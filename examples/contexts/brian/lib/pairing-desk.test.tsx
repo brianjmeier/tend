@@ -1,0 +1,1442 @@
+/**
+ * The shared pairing desk, tested the way a hand meets it: the desk's three
+ * surfaces in happy-dom, the kit's real FileEditor (CodeMirror) inside, a
+ * `dispatch` the test answers by hand for the four file actions, and plain
+ * components standing in the public Conversation and Boards slots. The
+ * behaviour tests carried from `examples/contexts/pairing/tend.view.test.tsx`
+ * that apply to the desk half (the region rows are each context's own),
+ * plus what the shared desk adds: a session without a `files` entry has no
+ * Files and says so, and the owner's crumb stands under the name. Never a
+ * snapshot, never a substitute for the daemon: nothing here proves a root,
+ * a machine or a language server.
+ */
+
+import "./test-dom"
+import { setScreenWidth } from "./test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { useState } from "react"
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { acceptCompletion, currentCompletions, startCompletion } from "@codemirror/autocomplete"
+import { EditorView } from "@codemirror/view"
+
+import { memoryDraftStore, type DeskProps, type DraftStore, type RegionStage } from "tend/kit"
+
+import { NO_FILES, PairingDesk, decodeCompleteAnswer, decodeListAnswer, decodeSaveAnswer, fileBlockOf } from "./pairing-desk"
+import { EMPTY_PAIRING_DRAW, TEND_FILE_HEADER, type FilesListEntry, type PairingCard, type PairingDraw, type PairingFiles } from "./pairing-types"
+
+afterEach(cleanup)
+afterEach(() => setScreenWidth(1440))
+/* Drafts live in the window's storage, keyed by session and file: a buffer
+   one test leaves dirty must not be restored into the next test's editor. */
+afterEach(() => window.localStorage.clear())
+
+/* ————— fakes: a daemon answered by hand, the shell's two slots ————— */
+
+type Deferred<T> = { readonly promise: Promise<T>; resolve: (value: T) => void; reject: (failure: unknown) => void }
+const deferred = <T,>(): Deferred<T> => {
+  let resolve!: (value: T) => void
+  let reject!: (failure: unknown) => void
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes
+    reject = no
+  })
+  return { promise, resolve, reject }
+}
+
+type Call = { readonly action: string; readonly input: Record<string, unknown> }
+
+function fakeDaemon() {
+  const files = new Map<string, { revision: string; text: string }>([
+    ["apps/dashboard/focus.tsx", { revision: "abcdef1234", text: "const scope = 1\n// 😀 wide\n" }],
+    ["apps/dashboard/prefetch.ts", { revision: "fedcba9876", text: "export const prefetch = true\n" }],
+    ["README.md", { revision: "1111111111", text: "# readme\n" }],
+  ])
+  const folders: Record<string, FilesListEntry[]> = {
+    "": [
+      { name: "apps", kind: "directory" },
+      { name: "README.md", kind: "file", bytes: 9 },
+      { name: "link", kind: "link" },
+    ],
+    apps: [{ name: "dashboard", kind: "directory" }, { name: "locked", kind: "directory" }],
+    "apps/dashboard": [
+      { name: "focus.tsx", kind: "file" },
+      { name: "prefetch.ts", kind: "file" },
+      { name: "ghost.ts", kind: "file" },
+    ],
+  }
+  const calls: Call[] = []
+  const saves: Array<{ readonly input: Record<string, unknown>; readonly answer: Deferred<object> }> = []
+  const completions: Array<{ readonly input: Record<string, unknown>; readonly answer: Deferred<object> }> = []
+  /* The documented backend rule (backend-contract.md, filesComplete): per
+     document — session, editor identity, root and path — a request whose
+     version is lower than the last one seen is stale, and so is an equal
+     version carrying different text; an equal version with the same text
+     is the same request again and is served. This is the action boundary
+     as the contract states it, not the production adapter. */
+  const documents = new Map<string, { readonly version: number; readonly text: string }>()
+  let truncated = false
+  const dispatch = async (action: string, input: object): Promise<object> => {
+    const record = input as Record<string, unknown>
+    calls.push({ action, input: record })
+    switch (action) {
+      case "filesList": {
+        const path = record.path as string
+        if (path === "apps/locked") throw new Error("Cannot list apps/locked: permission denied")
+        const entries = folders[path]
+        if (entries === undefined) throw new Error(`No such folder: ${path}`)
+        return { root: record.root, path, entries, truncated: truncated && path === "apps/dashboard", limit: 500 }
+      }
+      case "filesRead": {
+        const file = files.get(record.path as string)
+        if (file === undefined) throw new Error(`No such file: ${String(record.path)}`)
+        return file
+      }
+      case "filesSave": {
+        const answer = deferred<object>()
+        saves.push({ input: record, answer })
+        return answer.promise
+      }
+      case "filesComplete": {
+        const key = [record.sessionId, record.editorId, record.root, record.path].map(String).join("/")
+        const version = record.version as number
+        const text = record.text as string
+        const last = documents.get(key)
+        if (last !== undefined && (version < last.version || (version === last.version && text !== last.text))) {
+          throw new Error(`Completion version ${version} is stale for ${key}`)
+        }
+        documents.set(key, { version, text })
+        const answer = deferred<object>()
+        completions.push({ input: record, answer })
+        return answer.promise
+      }
+      default:
+        throw new Error(`No such action: ${action}`)
+    }
+  }
+  return { dispatch, calls, saves, completions, files, truncate: () => (truncated = true), of: (action: string) => calls.filter((call) => call.action === action) }
+}
+
+/** A store that keeps nothing: every write is refused, as a full or
+ *  private-mode storage refuses — the kit's own refusing fixture. */
+function refusingStore(): DraftStore {
+  const inner = memoryDraftStore()
+  return { ...inner, write: async () => { throw new Error("Quota exceeded") } }
+}
+
+/** The shell's conversation, stood in: a Send press that reads `attach` the
+ *  way the composer does before each send and prints what it read; a
+ *  Refused press that reads it and then fails the send, as a rejected
+ *  prompt would after the getter was read. */
+function FakeConversation({ sessionId, attach }: { readonly sessionId: string; readonly attach?: () => string | null }) {
+  const [read, setRead] = useState<string[]>([])
+  return (
+    <div data-conversation={sessionId}>
+      <button type="button" onClick={() => setRead((held) => [...held, attach?.() ?? "(nothing)"])}>
+        Send
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          const block = attach?.() ?? "(nothing)"
+          setRead((held) => [...held, `refused:${block}`])
+        }}
+      >
+        Send refused
+      </button>
+      {read.map((block, index) => (
+        <pre key={index} data-sent="">
+          {block}
+        </pre>
+      ))}
+    </div>
+  )
+}
+
+function FakeBoards({ address, boardId }: { readonly address: { readonly session: string } | { readonly context: string }; readonly boardId?: string }) {
+  return <div data-boards={JSON.stringify(address)} data-board-id={boardId} />
+}
+
+const pi = {
+  id: "sess-a1",
+  displayName: "Extract",
+  alive: true,
+  machine: "dev-brian",
+  terminal: "zellij",
+  mail: { revision: 0, count: 0 },
+  card: { context: null, agent: null },
+  conversation: { program: "pi", status: "idle" as const, revision: 1, epoch: 1, pendingRequests: 0 },
+}
+const { conversation: _piConversation, ...piFacts } = pi
+const shell = { ...piFacts, id: "sess-b2", displayName: "Shell", alive: false }
+
+const draw = (over: Partial<PairingDraw> = {}): PairingDraw => ({ roots: [{ name: "monorepo", label: "Monorepo" }], lsp: { kind: "on" }, reveal: {}, ...over })
+
+const stageOf = (opened: Array<{ readonly key: string; readonly how: string | undefined }>, key: string | null = null): RegionStage => ({
+  key,
+  open: (which, how) => opened.push({ key: which, how }),
+  close: () => opened.push({ key: "(closed)", how: undefined }),
+})
+
+const editorOf = (container: HTMLElement): EditorView => {
+  const editor = EditorView.findFromDOM(container.querySelector(".cm-editor") as HTMLElement)
+  if (editor === null) throw new Error("No CodeMirror view mounted")
+  return editor
+}
+const type = (editor: EditorView, text: string) => {
+  const at = editor.state.doc.length
+  editor.dispatch({ changes: { from: at, insert: text }, selection: { anchor: at + text.length }, userEvent: "input.type" })
+}
+const select = (editor: EditorView, from: number, to: number) => editor.dispatch({ selection: { anchor: from, head: to } })
+const selection = (editor: EditorView) => [editor.state.selection.main.from, editor.state.selection.main.to]
+const sent = (view: ReturnType<typeof render>) => [...view.container.querySelectorAll("[data-sent]")].map((node) => node.textContent)
+const filesStatus = (view: ReturnType<typeof render>) => view.container.querySelector("[data-pairing-files-status]")!.textContent
+const editorStatus = (view: ReturnType<typeof render>) => view.container.querySelector("[data-file-editor-status]")!.textContent
+const intent = (view: ReturnType<typeof render>) =>
+  within(view.getByRole("radiogroup", { name: "Intent" }))
+    .getAllByRole("radio")
+    .find((radio) => radio.getAttribute("aria-checked") === "true")!.textContent
+/** The card is two lines — what it holds, and what it does — and both must
+ *  print: they are read here as one sentence. */
+const attached = (view: ReturnType<typeof render>) => {
+  const card = view.container.querySelector("[data-pairing-attached]")
+  return card === null ? null : [...card.children].map((line) => line.textContent).join(" · ")
+}
+/** The completion word is the kit editor's own chip and is printed nowhere
+ *  else in the desk, so a plain `getByText` finds exactly one. */
+/** The file wears ONE header — the desk's path bar; the kit editor prints
+ *  none (chrome="host") and reports its words and verbs to the desk. */
+const pathBar = (view: ReturnType<typeof render>) => view.container.querySelector("[data-pairing-path-bar]") as HTMLElement | null
+const editorHeader = pathBar
+const completionWord = (view: ReturnType<typeof render>, word: string) => view.getByText(word)
+const noCompletionWord = (view: ReturnType<typeof render>, word: string) => {
+  const header = editorHeader(view)
+  return header === null ? null : within(header).queryByText(word)
+}
+/** Find hides behind its glyph in the path bar: open it, then use the field. */
+const openFind = (view: ReturnType<typeof render>) => {
+  fireEvent.click(view.getByRole("button", { name: "Find in file" }))
+  return view.getByRole("searchbox", { name: "Find in file" }) as HTMLInputElement
+}
+
+
+/** The owner's draw as the shared desk is handed it: every session's files
+ *  entry from the draw's first root and LSP word, the cue map, the roots
+ *  the tree may switch to — what the preview's `Desk` wrapper does. */
+const deskFacts = (region: PairingDraw | null, sessions: readonly { readonly id: string }[]) => {
+  const drawn = region ?? EMPTY_PAIRING_DRAW
+  const first = drawn.roots[0]
+  const entry: PairingFiles | undefined = first === undefined ? undefined : { root: first.name, label: first.label, lsp: drawn.lsp }
+  return { files: entry === undefined ? {} : Object.fromEntries(sessions.map((session) => [session.id, entry])), reveal: drawn.reveal, roots: drawn.roots }
+}
+
+type Mounted = DeskProps<PairingDraw, PairingCard>
+
+function mountDesk({
+  daemon,
+  region = draw(),
+  staged = pi.id,
+  sessions = [pi, shell],
+  opened = [],
+  drafts,
+}: {
+  readonly daemon: ReturnType<typeof fakeDaemon>
+  readonly region?: PairingDraw
+  readonly staged?: string
+  readonly sessions?: Mounted["sessions"]
+  readonly opened?: Array<{ readonly key: string; readonly how: string | undefined }>
+  readonly drafts?: DraftStore
+}) {
+  const props: Mounted = {
+    draw: region,
+    sessions,
+    frame: null,
+    dispatch: daemon.dispatch,
+    stage: stageOf(opened, staged),
+    staged,
+    Conversation: FakeConversation,
+    Boards: FakeBoards,
+  }
+  const extra = drafts === undefined ? {} : { drafts }
+  const mount = (over: Partial<Mounted>) => {
+    const merged = { ...props, ...over }
+    return <PairingDesk {...merged} {...deskFacts(merged.draw, merged.sessions)} {...extra} />
+  }
+  const view = render(mount({}))
+  return { view, props, rerender: (next: Partial<Mounted>) => view.rerender(mount(next)) }
+}
+
+async function openFocus(view: ReturnType<typeof render>): Promise<EditorView> {
+  fireEvent.click(await view.findByRole("button", { name: "apps" }))
+  fireEvent.click(await view.findByRole("button", { name: "dashboard" }))
+  fireEvent.click(await view.findByRole("button", { name: "focus.tsx" }))
+  await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+  await waitFor(() => expect(view.getByRole("button", { name: "focus.tsx" }).getAttribute("aria-current")).toBe("true"))
+  return editorOf(view.container)
+}
+
+
+/* ————— the desk's three surfaces ————— */
+
+describe("the desk", () => {
+  test("stands the files, the board and the chat at once — three labelled regions, no tab — and hands the session to the shell's two slots", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    expect(view.getByRole("region", { name: "Files" })).toBeDefined()
+    expect(view.getByRole("region", { name: "Board" })).toBeDefined()
+    expect(view.getByRole("region", { name: "Chat" })).toBeDefined()
+    expect(view.queryByRole("tab")).toBeNull()
+    expect(view.container.querySelector("[data-boards]")!.getAttribute("data-boards")).toBe(JSON.stringify({ session: pi.id }))
+    expect(view.container.querySelector("[data-conversation]")!.getAttribute("data-conversation")).toBe(pi.id)
+    expect(view.getByText("Extract")).toBeDefined()
+    expect(view.getByText("running")).toBeDefined()
+    /* One root: the tree's eyebrow, as the reference draws it. */
+    expect(view.container.querySelector("[data-pairing-root]")!.textContent).toBe("Monorepo")
+    expect(view.container.querySelector("[data-pairing-root]")!.className).toContain("uppercase")
+    /* The root is listed at once, for this session and this root. */
+    await waitFor(() => expect(daemon.of("filesList")).toHaveLength(1))
+    expect(daemon.of("filesList")[0]!.input).toEqual({ sessionId: pi.id, root: "monorepo", path: "" })
+  })
+
+  test("Layout is a bounded choice of proportions: every surface stays mounted whichever is given the room", () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    const layout = view.getByRole("radiogroup", { name: "Layout" })
+    expect(within(layout).getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["Even", "Files", "Board", "Chat"])
+    const grow = (name: string) => (view.getByRole("region", { name }) as HTMLElement).style.flexGrow
+    const floor = (name: string) => ((view.getByRole("region", { name }) as HTMLElement).className.match(/min-w-\[(\d+)px\]/) ?? [])[1]
+    expect([grow("Files"), grow("Board"), grow("Chat")]).toEqual(["6", "4", "3"])
+    /* Even: the largest share to Files, a third of the desk to the board —
+       never the 240px stub its 500px tools bar cannot stand in. */
+    expect([floor("Files"), floor("Board"), floor("Chat")]).toEqual(["500", "300", "200"])
+    fireEvent.click(within(layout).getByRole("radio", { name: "Board" }))
+    expect([grow("Files"), grow("Board"), grow("Chat")]).toEqual(["1", "5", "1"])
+    /* The surface given the room keeps a floor its chrome can live in, and
+       the two that gave it the room give their floors up too — otherwise
+       Files' 500 and Chat's would hold the board under its own tools bar. */
+    expect([floor("Files"), floor("Board"), floor("Chat")]).toEqual(["320", "480", "200"])
+    expect(view.getByRole("region", { name: "Files" })).toBeDefined()
+    expect(view.getByRole("region", { name: "Chat" })).toBeDefined()
+    fireEvent.click(within(layout).getByRole("radio", { name: "Chat" }))
+    expect(grow("Chat")).toBe("5")
+    expect([floor("Files"), floor("Board"), floor("Chat")]).toEqual(["320", "240", "440"])
+  })
+
+  test("wears one kit header, whatever the width: the phone rule is the header's own prop and a class, never a second tree", () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    const headers = view.container.querySelectorAll("[data-page-header]")
+    expect(headers).toHaveLength(1)
+    const header = headers[0] as HTMLElement
+    /* 50px on the desk; the phone's 48px screen bar is the same component
+       under its `phone` prop (kit panes.tsx), so nothing forks here. */
+    expect(header.className).toContain("h-[50px]")
+    const title = header.firstElementChild as HTMLElement
+    expect(title.textContent).toBe("ExtractPairing · dev-brian")
+    /* The phone's screen bar already carries the name: the title block hides
+       by a class there, and the verbs take the row. */
+    expect(title.className).toContain("phone:hidden")
+    expect(within(header).getByText("running")).toBeDefined()
+    expect(within(header).getByRole("radiogroup", { name: "Layout" })).toBeDefined()
+    expect(within(header).getByRole("button", { name: "Back to the board" })).toBeDefined()
+    /* The language server's word is the editor's, printed once, where
+       completion happens — never restated in the header. */
+    expect(view.container.querySelector("[data-pairing-lsp]")).toBeNull()
+    expect(within(header).queryByText(/^LSP/)).toBeNull()
+  })
+
+  test("a staged session that left the board is said plainly, with the fold", () => {
+    const daemon = fakeDaemon()
+    const opened: Array<{ key: string; how: string | undefined }> = []
+    const { view } = mountDesk({ daemon, staged: "sess-gone", opened })
+    expect(view.getByText("This session is no longer on the board")).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Back to the board" }))
+    expect(opened).toEqual([{ key: "(closed)", how: undefined }])
+    expect(daemon.calls).toHaveLength(0)
+  })
+
+  test("the frame is one banner row over the surfaces", () => {
+    const daemon = fakeDaemon()
+    const { view, rerender } = mountDesk({ daemon })
+    rerender({ frame: { kind: "loop-failing", detail: "poll: gh timeout" } })
+    expect(view.getByRole("alert").textContent).toContain("loop-failing · poll: gh timeout")
+  })
+})
+
+/* ————— the tree ————— */
+
+describe("the file tree", () => {
+  test("lists folders as they open, folds them, keeps links inert, prints a listing failure with Retry, and says when a folder was cut short", async () => {
+    const daemon = fakeDaemon()
+    daemon.truncate()
+    const { view } = mountDesk({ daemon })
+    const apps = await view.findByRole("button", { name: "apps" })
+    expect(apps.getAttribute("aria-expanded")).toBe("false")
+    expect(view.getByTitle("A link — not followed").textContent).toContain("link")
+    expect(view.queryByRole("button", { name: "link" })).toBeNull()
+
+    fireEvent.click(apps)
+    await waitFor(() => expect(daemon.of("filesList").map((call) => call.input.path)).toEqual(["", "apps"]))
+    expect(apps.getAttribute("aria-expanded")).toBe("true")
+    fireEvent.click(await view.findByRole("button", { name: "dashboard" }))
+    await waitFor(() => expect(view.getByRole("button", { name: "prefetch.ts" })).toBeDefined())
+    expect(view.getByText("Showing the first 500 entries; the folder holds more.")).toBeDefined()
+
+    /* A folder that refuses says why and can be asked again. */
+    fireEvent.click(view.getByRole("button", { name: "locked" }))
+    await waitFor(() => expect(view.getByRole("alert").textContent).toContain("Cannot list apps/locked: permission denied"))
+    fireEvent.click(within(view.getByRole("alert")).getByRole("button", { name: "Retry" }))
+    await waitFor(() => expect(daemon.of("filesList").filter((call) => call.input.path === "apps/locked")).toHaveLength(2))
+
+    /* Folding hides the children without forgetting them. */
+    fireEvent.click(apps)
+    expect(view.queryByRole("button", { name: "dashboard" })).toBeNull()
+    fireEvent.click(apps)
+    expect(view.getByRole("button", { name: "prefetch.ts" })).toBeDefined()
+    expect(daemon.of("filesList").filter((call) => call.input.path === "apps")).toHaveLength(1)
+  })
+
+  test("the filter searches the listed folders only, and says so", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    fireEvent.click(await view.findByRole("button", { name: "apps" }))
+    fireEvent.click(await view.findByRole("button", { name: "dashboard" }))
+    await waitFor(() => expect(view.getByRole("button", { name: "prefetch.ts" })).toBeDefined())
+    fireEvent.input(view.getByRole("searchbox", { name: "Filter files" }), { target: { value: "PREF" } })
+    expect(view.getByText("1 of the files in 3 listed folders match — expand folders to search deeper.")).toBeDefined()
+    expect(view.getByRole("button", { name: "apps/dashboard/prefetch.ts" })).toBeDefined()
+    expect(view.queryByRole("button", { name: "focus.tsx" })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "apps/dashboard/prefetch.ts" }))
+    await waitFor(() => expect(view.getByRole("button", { name: "apps/dashboard/prefetch.ts" }).getAttribute("aria-current")).toBe("true"))
+    fireEvent.input(view.getByRole("searchbox", { name: "Filter files" }), { target: { value: "" } })
+    expect(view.getByRole("button", { name: "focus.tsx" })).toBeDefined()
+    expect(view.getByRole("button", { name: "prefetch.ts" }).getAttribute("aria-current")).toBe("true")
+  })
+
+  test("several roots are the kit's choice press: choosing one lists that root", async () => {
+    const daemon = fakeDaemon()
+    const roots = [
+      { name: "monorepo", label: "Monorepo" },
+      { name: "docs", label: "Docs" },
+      { name: "infra", label: "Infra" },
+      { name: "scripts", label: "Scripts" },
+      { name: "notes", label: "Notes" },
+    ]
+    const { view } = mountDesk({ daemon, region: draw({ roots }) })
+    await waitFor(() => expect(daemon.of("filesList")).toHaveLength(1))
+    expect(view.queryByRole("combobox")).toBeNull()
+    const chooser = within(view.container.querySelector("[data-pairing-root]") as HTMLElement).getByRole("button", { name: "Monorepo" })
+    fireEvent.click(chooser)
+    fireEvent.click(view.getByRole("menuitem", { name: "Docs" }))
+    await waitFor(() => expect(daemon.of("filesList").at(-1)!.input).toEqual({ sessionId: pi.id, root: "docs", path: "" }))
+    expect(view.getByRole("group", { name: "Files in Docs" })).toBeDefined()
+    expect(within(view.container.querySelector("[data-pairing-root]") as HTMLElement).getByRole("button", { name: "Docs" })).toBeDefined()
+  })
+
+  test("the tree folds away and comes back; the editor stays", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    await openFocus(view)
+    fireEvent.click(view.getByRole("button", { name: "Hide the file tree" }))
+    expect(view.queryByRole("group", { name: "Files in Monorepo" })).toBeNull()
+    expect(view.getByRole("textbox", { name: "apps/dashboard/focus.tsx" })).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Show the file tree" }))
+    expect(view.getByRole("group", { name: "Files in Monorepo" })).toBeDefined()
+  })
+})
+
+/* ————— reading, saving, completing through the actions ————— */
+
+describe("the editor over the actions", () => {
+  test("opening a file reads it with the whole identity — session, machine, root, path — and a file that cannot be read says why", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    const editor = await openFocus(view)
+    expect(daemon.of("filesRead")).toEqual([{ action: "filesRead", input: { sessionId: pi.id, machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx" } }])
+    expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n")
+    expect(completionWord(view, "LSP on")).toBeDefined()
+
+    fireEvent.click(view.getByRole("button", { name: "ghost.ts" }))
+    await waitFor(() => expect(editorStatus(view)).toBe("Could not open the file: No such file: apps/dashboard/ghost.ts"))
+    await waitFor(() => expect(view.getByRole("button", { name: "ghost.ts" }).getAttribute("aria-current")).toBe("true"))
+    expect(view.getByRole("button", { name: "focus.tsx" }).getAttribute("aria-current")).toBeNull()
+  })
+
+  test("a save goes through filesSave with the expected revision; a conflict keeps the buffer and only Reload saved takes the newer copy", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    const editor = await openFocus(view)
+    type(editor, "mine\n")
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(daemon.saves).toHaveLength(1))
+    expect(daemon.saves[0]!.input).toEqual({ sessionId: pi.id, machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx", expectedRevision: "abcdef1234", text: "const scope = 1\n// 😀 wide\nmine\n" })
+    daemon.saves[0]!.answer.resolve({ kind: "conflict", saved: { revision: "aaaaaaa111", text: "theirs\n" } })
+    await waitFor(() => expect(view.getByText("Conflict")).toBeDefined())
+    expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nmine\n")
+    fireEvent.click(view.getByRole("button", { name: "Reload saved" }))
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    expect(editorOf(view.container).state.doc.toString()).toBe("theirs\n")
+
+    /* An answer that is neither saved nor conflict is refused, not believed.
+       (v4: open 1 → typed 2 → reload saved 3 → typed 4.) */
+    type(editorOf(view.container), "again\n")
+    await waitFor(() => expect(view.getByText("Unsaved · v4")).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(daemon.saves).toHaveLength(2))
+    daemon.saves[1]!.answer.resolve({ ok: true })
+    await waitFor(() => expect(view.getByText("Save failed")).toBeDefined())
+    expect(editorStatus(view)).toBe("Save failed: The filesSave answer is neither saved nor conflict. The buffer is unchanged.")
+    expect(editorOf(view.container).state.doc.toString()).toBe("theirs\nagain\n")
+  })
+
+  test("with the draw's LSP on, a completion names the editor, the buffer version and the caret, and the echoed version is believed; with it off, nothing is asked", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    const editor = await openFocus(view)
+    type(editor, "sc")
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+    startCompletion(editor)
+    await waitFor(() => expect(daemon.completions).toHaveLength(1))
+    const asked = daemon.completions[0]!.input
+    expect(String(asked.editorId).startsWith(`pair:${pi.id}:`)).toBe(true)
+    /* The wire version is the editor identity's own sequence (its first
+       request is 1), not the buffer's version 2. */
+    expect(asked).toMatchObject({ sessionId: pi.id, machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx", version: 1, text: "const scope = 1\n// 😀 wide\nsc", line: 3, column: 2 })
+    daemon.completions[0]!.answer.resolve({ version: 1, items: [{ label: "scope", text: "scope", start: { line: 3, column: 0 }, end: { line: 3, column: 2 }, detail: "const" }] })
+    await waitFor(() => expect(currentCompletions(editor.state).map((item) => item.label)).toEqual(["scope"]))
+    cleanup()
+    window.localStorage.clear()
+
+    const quiet = fakeDaemon()
+    const off = mountDesk({ daemon: quiet, region: draw({ lsp: { kind: "off", reason: "No language server is configured on dev-brian." } }) })
+    const second = await openFocus(off.view)
+    /* One LSP word in the whole desk, and it is the editor's own — the word
+       belongs where completion happens, never restated in the pane header. */
+    expect(off.view.getAllByText("LSP off")).toHaveLength(1)
+    expect(pathBar(off.view)!.contains(completionWord(off.view, "LSP off"))).toBe(true)
+    expect(off.view.container.querySelector("[data-file-editor-header]")).toBeNull()
+    expect(off.view.container.querySelector("[data-pairing-lsp]")).toBeNull()
+    startCompletion(second)
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(quiet.completions).toHaveLength(0)
+  })
+
+})
+
+/* ————— completion across reopened buffers: behaviour, not numbering ————— */
+
+type CompletionRequest = ReturnType<typeof fakeDaemon>["completions"][number]
+
+/** One completion item that replaces `sc…` on line 3 up to `end`. */
+const scopeItems = (version: number, end: number, label = "scope") => ({ version, items: [{ label, text: "scope", start: { line: 3, column: 0 }, end: { line: 3, column: end }, detail: "const" }] })
+const labelsOf = (editor: EditorView) => currentCompletions(editor.state).map((item) => item.label)
+const FOCUS_SAVED = "const scope = 1\n// 😀 wide\nsc"
+
+/** Controlled answers for the action boundary. `newest` is the request
+ *  the editor is waiting on now — the newest not yet answered and not the
+ *  one handed in as already known (the editor's own activate-on-typing
+ *  may have asked it; either way its answer is what the editor shows).
+ *  An action refusal shows first as 'LSP unavailable' and is named in the
+ *  failure, so a stale-refused request fails here for that reason. */
+function completionsOf(daemon: ReturnType<typeof fakeDaemon>, view: ReturnType<typeof render>) {
+  const answered = new Set<CompletionRequest>()
+  const answer = (request: CompletionRequest, value: object) => {
+    answered.add(request)
+    request.answer.resolve(value)
+  }
+  const newest = async (known?: CompletionRequest): Promise<CompletionRequest> => {
+    await waitFor(() => {
+      const unavailable = noCompletionWord(view, "LSP unavailable")
+      expect(unavailable === null ? null : unavailable.getAttribute("title")).toBeNull()
+      const last = daemon.completions.at(-1)
+      expect(last !== undefined && last !== known && !answered.has(last)).toBe(true)
+    })
+    return daemon.completions.at(-1)!
+  }
+  return { answer, newest }
+}
+
+/** Edit A to buffer v2, obtain a completion there, save it so the daemon
+ *  holds the new text, then open B and reopen A clean. Hands back the
+ *  reopened editor and the request that was answered before the save. */
+async function editCompleteSaveAndReopen(daemon: ReturnType<typeof fakeDaemon>, view: ReturnType<typeof render>, completion: ReturnType<typeof completionsOf>) {
+  const first = await openFocus(view)
+  type(first, "sc")
+  await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+  startCompletion(first)
+  const before = await completion.newest()
+  expect(before.input.text).toBe(FOCUS_SAVED)
+  completion.answer(before, scopeItems(before.input.version as number, 2))
+  await waitFor(() => expect(labelsOf(first)).toEqual(["scope"]))
+
+  fireEvent.click(view.getByRole("button", { name: "Save" }))
+  await waitFor(() => expect(daemon.saves).toHaveLength(1))
+  daemon.files.set("apps/dashboard/focus.tsx", { revision: "0123456789", text: FOCUS_SAVED })
+  daemon.saves[0]!.answer.resolve({ kind: "saved", revision: "0123456789" })
+  await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+
+  fireEvent.click(view.getByRole("button", { name: "prefetch.ts" }))
+  await waitFor(() => expect(view.getByRole("button", { name: "prefetch.ts" }).getAttribute("aria-current")).toBe("true"))
+  fireEvent.click(view.getByRole("button", { name: "focus.tsx" }))
+  await waitFor(() => expect(view.getByRole("button", { name: "focus.tsx" }).getAttribute("aria-current")).toBe("true"))
+  await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+  const again = editorOf(view.container)
+  await waitFor(() => expect(again.state.doc.toString()).toBe(FOCUS_SAVED))
+  return { again, before }
+}
+
+describe("completion across reopened buffers", () => {
+  test("a clean reopened file, asked without typing, still gets a usable completion after an earlier one at a higher buffer version was saved", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    const completion = completionsOf(daemon, view)
+    const { again, before } = await editCompleteSaveAndReopen(daemon, view, completion)
+
+    /* The clean reopened buffer, asked as it stands — no typing first. */
+    startCompletion(again)
+    const clean = await completion.newest(before)
+    expect(clean.input.editorId).toBe(before.input.editorId)
+    expect(clean.input.text).toBe(FOCUS_SAVED)
+    completion.answer(clean, scopeItems(clean.input.version as number, 2))
+    await waitFor(() => expect(labelsOf(again)).toEqual(["scope"]))
+    /* Usable: the pick lands (the picker refuses a pick inside its own
+       interaction delay, so the press is repeated until it takes). */
+    await waitFor(() => expect(acceptCompletion(again)).toBe(true))
+    expect(again.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nscope")
+    expect(completionWord(view, "LSP on")).toBeDefined()
+    expect(noCompletionWord(view, "LSP unavailable")).toBeNull()
+  })
+
+  test("a reply that arrives after newer typing is never shown: the fresh request's answer is", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    const completion = completionsOf(daemon, view)
+    const editor = await openFocus(view)
+    type(editor, "sc")
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+    startCompletion(editor)
+    const stale = await completion.newest()
+    type(editor, "o")
+    await waitFor(() => expect(view.getByText("Unsaved · v3")).toBeDefined())
+    startCompletion(editor)
+    const fresh = await completion.newest(stale)
+    expect(fresh.input.text).toBe("const scope = 1\n// 😀 wide\nsco")
+    completion.answer(stale, scopeItems(stale.input.version as number, 2, "stale"))
+    completion.answer(fresh, scopeItems(fresh.input.version as number, 3))
+    await waitFor(() => expect(labelsOf(editor)).toEqual(["scope"]))
+    expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nsco")
+    expect(completionWord(view, "LSP on")).toBeDefined()
+  })
+
+  test("a reply delayed across switching away and reopening cannot reach the reopened buffer: only the reopened buffer's own request is shown", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    const completion = completionsOf(daemon, view)
+    const first = await openFocus(view)
+    startCompletion(first)
+    const old = await completion.newest()
+
+    fireEvent.click(view.getByRole("button", { name: "prefetch.ts" }))
+    await waitFor(() => expect(view.getByRole("button", { name: "prefetch.ts" }).getAttribute("aria-current")).toBe("true"))
+    fireEvent.click(view.getByRole("button", { name: "focus.tsx" }))
+    await waitFor(() => expect(view.getByRole("button", { name: "focus.tsx" }).getAttribute("aria-current")).toBe("true"))
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    const again = editorOf(view.container)
+    startCompletion(again)
+    const fresh = await completion.newest(old)
+
+    completion.answer(old, scopeItems(old.input.version as number, 0, "old"))
+    completion.answer(fresh, scopeItems(fresh.input.version as number, 0))
+    await waitFor(() => expect(labelsOf(again)).toEqual(["scope"]))
+    expect(again.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n")
+    expect(completionWord(view, "LSP on")).toBeDefined()
+  })
+
+  test("turning the draw's LSP off and on again recreates the transport under the same editor identity: completion is usable again, a mismatched version is still refused, and typing still outruns a late reply", async () => {
+    const daemon = fakeDaemon()
+    const { view, rerender } = mountDesk({ daemon })
+    const completion = completionsOf(daemon, view)
+    const first = await openFocus(view)
+    startCompletion(first)
+    const earlier = await completion.newest()
+    completion.answer(earlier, scopeItems(earlier.input.version as number, 0))
+    await waitFor(() => expect(labelsOf(first)).toEqual(["scope"]))
+    /* A second completion on the same file before the toggle, so the
+       action's retained version for this document stands above the first:
+       a transport that restarted its sequence after the toggle would then
+       be refused as lower, whatever text it carried. */
+    startCompletion(first)
+    const second = await completion.newest(earlier)
+    expect(second.input.version).toBeGreaterThan(earlier.input.version as number)
+    completion.answer(second, scopeItems(second.input.version as number, 0, "scope-again"))
+    await waitFor(() => expect(labelsOf(first)).toEqual(["scope-again"]))
+
+    rerender({ draw: draw({ lsp: { kind: "off", reason: "The language server is being restarted." } }) })
+    await waitFor(() => expect(completionWord(view, "LSP off")).toBeDefined())
+    rerender({ draw: draw() })
+    await waitFor(() => expect(completionWord(view, "LSP on")).toBeDefined())
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    const again = editorOf(view.container)
+    await waitFor(() => expect(again.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n"))
+
+    startCompletion(again)
+    const afterToggle = await completion.newest(second)
+    expect(afterToggle.input.editorId).toBe(earlier.input.editorId)
+    completion.answer(afterToggle, scopeItems(afterToggle.input.version as number, 0))
+    await waitFor(() => expect(labelsOf(again)).toEqual(["scope"]))
+
+    /* A reply naming another version than the one sent is refused. */
+    startCompletion(again)
+    const mismatched = await completion.newest(afterToggle)
+    completion.answer(mismatched, scopeItems(99, 0))
+    await waitFor(() => expect(completionWord(view, "LSP unavailable")).toBeDefined())
+    expect(completionWord(view, "LSP unavailable").getAttribute("title")).toBe(`The filesComplete answer names version 99, not ${String(mismatched.input.version)}`)
+    expect(again.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n")
+
+    /* And a late reply after typing still lands nowhere. */
+    type(again, "sc")
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+    startCompletion(again)
+    const stale = await completion.newest(mismatched)
+    type(again, "o")
+    await waitFor(() => expect(view.getByText("Unsaved · v3")).toBeDefined())
+    startCompletion(again)
+    const fresh = await completion.newest(stale)
+    completion.answer(stale, scopeItems(stale.input.version as number, 2, "stale"))
+    completion.answer(fresh, scopeItems(fresh.input.version as number, 3))
+    await waitFor(() => expect(labelsOf(again)).toEqual(["scope"]))
+    expect(again.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nsco")
+  })
+})
+
+/* ————— the draw's LSP changing under a buffer the store refused ————— */
+
+describe("the draw's LSP under a live buffer", () => {
+  test("LSP going off keeps the very buffer the store refused, its view and its selection; completion asks nothing while off and serves that buffer once back on; nothing is read again; the refused switch still stands", async () => {
+    const daemon = fakeDaemon()
+    const { view, rerender } = mountDesk({ daemon, drafts: refusingStore() })
+    const editor = await openFocus(view)
+    type(editor, "// only here\n")
+    await waitFor(() => expect(editorStatus(view)).toContain("Draft not stored: Quota exceeded. It lives only in this editor."))
+    select(editor, 6, 21)
+    await waitFor(() => expect(view.getByText(/unsaved v2 over abcdef1/)).toBeDefined())
+
+    rerender({ draw: draw({ lsp: { kind: "off", reason: "The language server is being restarted." } }) })
+    await waitFor(() => expect(completionWord(view, "LSP off")).toBeDefined())
+    expect(editorOf(view.container)).toBe(editor)
+    expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n// only here\n")
+    expect(selection(editor)).toEqual([6, 21])
+    expect(view.getByText("Unsaved · v2")).toBeDefined()
+    expect(editorStatus(view)).toContain("Draft not stored: Quota exceeded")
+    expect(view.getByRole("button", { name: "focus.tsx" }).getAttribute("aria-current")).toBe("true")
+    expect(daemon.of("filesRead")).toHaveLength(1)
+    startCompletion(editor)
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(daemon.completions).toHaveLength(0)
+
+    rerender({ draw: draw() })
+    await waitFor(() => expect(completionWord(view, "LSP on")).toBeDefined())
+    expect(editorOf(view.container)).toBe(editor)
+    expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n// only here\n")
+    startCompletion(editor)
+    await waitFor(() => expect(daemon.completions).toHaveLength(1))
+    expect(daemon.completions[0]!.input).toMatchObject({ path: "apps/dashboard/focus.tsx", version: 1, text: "const scope = 1\n// 😀 wide\n// only here\n" })
+    expect(daemon.of("filesRead")).toHaveLength(1)
+
+    /* The store's refusal still guards the switch; Discard lets it through. */
+    fireEvent.click(view.getByRole("button", { name: "prefetch.ts" }))
+    await waitFor(() => expect(filesStatus(view)).toBe("Could not open prefetch.ts: Unsaved changes to apps/dashboard/focus.tsx are not stored: save or discard them first"))
+    expect(editorOf(view.container)).toBe(editor)
+    expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n// only here\n")
+    fireEvent.click(view.getByRole("button", { name: "Discard" }))
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "prefetch.ts" }))
+    await waitFor(() => expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined())
+    expect(daemon.of("filesRead").map((call) => call.input.path)).toEqual(["apps/dashboard/focus.tsx", "apps/dashboard/prefetch.ts"])
+  })
+})
+
+/* ————— a read that failed, asked for again ————— */
+
+/** The daemon with its reads refused until `available` is set — a machine
+ *  away, then back. Each attempt is counted, refused or served. */
+function transientDaemon() {
+  const daemon = fakeDaemon()
+  const state = { available: false, reads: 0 }
+  const inner = daemon.dispatch
+  const dispatch: typeof inner = async (action, input) => {
+    if (action === "filesRead") {
+      state.reads += 1
+      if (!state.available) throw new Error("Temporary unavailable")
+    }
+    return inner(action, input)
+  }
+  return { daemon: { ...daemon, dispatch }, state }
+}
+
+describe("a file the daemon could not read", () => {
+  test("is asked for again by the same tree press — each press a read — and opens once a read lands; a press on a file that is open, clean or dirty, reads nothing again", async () => {
+    const { daemon, state } = transientDaemon()
+    const { view } = mountDesk({ daemon })
+    fireEvent.click(await view.findByRole("button", { name: "README.md" }))
+    await waitFor(() => expect(editorStatus(view)).toBe("Could not open the file: Temporary unavailable"))
+    expect(state.reads).toBe(1)
+    await waitFor(() => expect(view.getByRole("button", { name: "README.md" }).getAttribute("aria-current")).toBe("true"))
+
+    /* Still away: the press reads again and the failure stands, said again. */
+    fireEvent.click(view.getByRole("button", { name: "README.md" }))
+    await waitFor(() => expect(state.reads).toBe(2))
+    await waitFor(() => expect(editorStatus(view)).toBe("Could not open the file: Temporary unavailable"))
+    expect(editorOf(view.container).state.doc.toString()).toBe("")
+
+    /* Back: the same press opens it. */
+    state.available = true
+    fireEvent.click(view.getByRole("button", { name: "README.md" }))
+    await waitFor(() => expect(editorOf(view.container).state.doc.toString()).toBe("# readme\n"))
+    expect(state.reads).toBe(3)
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    expect(editorStatus(view)).toBe("")
+    expect(view.getByRole("button", { name: "README.md" }).getAttribute("aria-current")).toBe("true")
+
+    /* Open and clean: a press reloads nothing. */
+    const editor = editorOf(view.container)
+    fireEvent.click(view.getByRole("button", { name: "README.md" }))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(state.reads).toBe(3)
+    expect(editorOf(view.container)).toBe(editor)
+
+    /* Open and dirty: neither — the buffer stands. */
+    type(editor, "typed\n")
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "README.md" }))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(state.reads).toBe(3)
+    expect(editorOf(view.container)).toBe(editor)
+    expect(editor.state.doc.toString()).toBe("# readme\ntyped\n")
+    expect(view.getByText("Unsaved · v2")).toBeDefined()
+  })
+
+  test("Reveal after a failed read asks for the file again: a ranged cue selects its lines once the read lands; a cue without lines says it opened only when it did", async () => {
+    const { daemon, state } = transientDaemon()
+    const ranged = { root: "monorepo", path: "README.md", range: { start: { line: 1, column: 2 }, end: { line: 1, column: 8 } }, at: "t1", by: "agent" as const }
+    const { view, rerender } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: ranged } }) })
+    const press = () => fireEvent.click(within(view.getByRole("group", { name: "Agent reveal cue" })).getByRole("button", { name: "Reveal" }))
+
+    press()
+    await waitFor(() => expect(editorStatus(view)).toBe("Could not open the file: Temporary unavailable"))
+    expect(state.reads).toBe(1)
+    expect(filesStatus(view)).toBe("")
+
+    state.available = true
+    press()
+    await waitFor(() => expect(filesStatus(view)).toBe("Revealed line 1 of README.md."))
+    expect(state.reads).toBe(2)
+    const editor = editorOf(view.container)
+    expect(editor.state.doc.toString()).toBe("# readme\n")
+    expect(editor.state.sliceDoc(editor.state.selection.main.from, editor.state.selection.main.to)).toBe("readme")
+
+    /* A cue without lines for a file that cannot be read now: nothing is
+       claimed until a read lands; the press that lands it says so. */
+    state.available = false
+    rerender({ draw: draw({ reveal: { [pi.id]: { root: "monorepo", path: "apps/dashboard/prefetch.ts", at: "t2", by: "agent" as const } } }) })
+    press()
+    await waitFor(() => expect(editorStatus(view)).toBe("Could not open the file: Temporary unavailable"))
+    expect(state.reads).toBe(3)
+    expect(filesStatus(view)).toBe("")
+    state.available = true
+    press()
+    await waitFor(() => expect(filesStatus(view)).toBe("Opened prefetch.ts from the cue."))
+    expect(state.reads).toBe(4)
+    expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined()
+    expect(editorOf(view.container).state.doc.toString()).toBe("export const prefetch = true\n")
+  })
+})
+
+/* ————— the selection accompanying the human's messages ————— */
+
+describe("Ask and Edit", () => {
+  test("Share attaches the exact selection with its provenance; Ask or Edit is the intent; the getter is pure — a refused send and a repeated read leave the attachment identical and never claim delivery", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    const editor = await openFocus(view)
+    /* Nothing rides with the next message until the human shares a selection. */
+    expect(attached(view)).toBeNull()
+    select(editor, 6, 21)
+    await waitFor(() => expect(view.getByText(/lines 1–2/)).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Share" }))
+    /* The card stands at the top of the chat, where the message is written —
+       two lines, so what it does is never the half a narrow chat truncates
+       away: only the file · lines · provenance line may ellipsise. */
+    const says = within(view.getByRole("region", { name: "Chat" })).getByText("rides with your next message")
+    expect(says.className).not.toContain("truncate")
+    const card = view.container.querySelector("[data-pairing-attached]") as HTMLElement
+    expect(card.className).toContain("flex-col")
+    expect(card.lastElementChild).toBe(says)
+    expect(card.firstElementChild!.querySelector(".truncate")!.textContent).toBe("focus.tsx · lines 1–2 · saved abcdef1")
+    expect(attached(view)).toBe("focus.tsx · lines 1–2 · saved abcdef1 · rides with your next message")
+    expect(intent(view)).toBe("Ask")
+    fireEvent.click(within(view.getByRole("radiogroup", { name: "Intent" })).getByRole("radio", { name: "Edit" }))
+    expect(intent(view)).toBe("Edit")
+    expect(attached(view)).toBe("focus.tsx · lines 1–2 · saved abcdef1 · rides with your next message")
+
+    const block = [
+      TEND_FILE_HEADER,
+      `session: ${pi.id} · machine: dev-brian · root: monorepo · path: apps/dashboard/focus.tsx`,
+      "lines 1–2 · saved abcdef1",
+      "intent: edit — propose a change to these lines; nothing has been written",
+      "```tsx",
+      "scope = 1\n// 😀",
+      "```",
+    ].join("\n")
+
+    /* The shell reads the getter, then the send fails: nothing was consumed. */
+    fireEvent.click(view.getByRole("button", { name: "Send refused" }))
+    expect(sent(view)).toEqual([`refused:${block}`])
+    expect(attached(view)).toBe("focus.tsx · lines 1–2 · saved abcdef1 · rides with your next message")
+    /* Read again on the next send: the same block, the attachment still standing. */
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    expect(sent(view)).toEqual([`refused:${block}`, block, block])
+    expect(attached(view)).toBe("focus.tsx · lines 1–2 · saved abcdef1 · rides with your next message")
+    expect(intent(view)).toBe("Edit")
+    expect(view.queryByText(/rode|sent|delivered/i)).toBeNull()
+    expect(daemon.saves).toHaveLength(0)
+    expect(daemon.of("filesSave")).toHaveLength(0)
+  })
+
+  test("an unsaved selection says so; Remove drops it; the editor opening another file drops it too, so a stale selection never accompanies a message", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    const editor = await openFocus(view)
+    type(editor, "more\n")
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+    /* The desk keeps drafts in web storage: the word is 'stored' once the write lands. */
+    await waitFor(() => expect(editorStatus(view)).toBe("Draft stored."))
+    select(editor, 6, 21)
+    await waitFor(() => expect(view.getByText(/unsaved v2 over abcdef1/)).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Share" }))
+    expect(attached(view)).toBe("focus.tsx · lines 1–2 · unsaved v2 over abcdef1 · draft stored · rides with your next message")
+    fireEvent.click(view.getByRole("button", { name: "Remove attachment" }))
+    expect(attached(view)).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    expect(sent(view)).toEqual(["(nothing)"])
+
+    select(editor, 6, 21)
+    fireEvent.click(view.getByRole("button", { name: "Share" }))
+    expect(attached(view)).toContain("focus.tsx · lines 1–2")
+    fireEvent.click(view.getByRole("button", { name: "prefetch.ts" }))
+    await waitFor(() => expect(view.getByRole("button", { name: "prefetch.ts" }).getAttribute("aria-current")).toBe("true"))
+    expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined()
+    expect(attached(view)).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    expect(sent(view)).toEqual(["(nothing)", "(nothing)"])
+  })
+
+  test("a refused switch — a dirty buffer the store would not keep — leaves the file, its selection, the focus, the tree's mark and the attachment exactly as they were; once the draft is dropped the switch goes through", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon, drafts: refusingStore() })
+    const editor = await openFocus(view)
+    type(editor, "fragile\n")
+    await waitFor(() => expect(editorStatus(view)).toContain("Draft not stored: Quota exceeded. It lives only in this editor."))
+    select(editor, 6, 21)
+    await waitFor(() => expect(view.getByText(/unsaved v2 over abcdef1/)).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Share" }))
+    expect(attached(view)).toBe("focus.tsx · lines 1–2 · unsaved v2 over abcdef1 · draft in memory only · rides with your next message")
+    const before = fileBlockOf(pi.id, { intent: "ask", share: { owner: pi.id, resource: { machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx" }, range: { start: { line: 1, column: 6 }, end: { line: 2, column: 5 } }, text: "scope = 1\n// 😀", provenance: { kind: "unsaved", version: 2, baseRevision: "abcdef1234", stored: false } } })
+    const field = view.getByRole("textbox", { name: "apps/dashboard/focus.tsx" })
+    field.focus()
+    expect(document.activeElement).toBe(field)
+
+    fireEvent.click(view.getByRole("button", { name: "prefetch.ts" }))
+    await waitFor(() => expect(filesStatus(view)).toBe("Could not open prefetch.ts: Unsaved changes to apps/dashboard/focus.tsx are not stored: save or discard them first"))
+    expect(view.container.querySelector("[data-pairing-files-status]")!.className).toContain("text-amber")
+    /* Nothing moved: the same view, the same buffer, the same selection, the hand where it was. */
+    expect(editorOf(view.container)).toBe(editor)
+    expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nfragile\n")
+    expect(selection(editor)).toEqual([6, 21])
+    expect(document.activeElement).toBe(field)
+    expect(view.getByRole("textbox", { name: "apps/dashboard/focus.tsx" })).toBe(field)
+    expect(view.getByRole("button", { name: "focus.tsx" }).getAttribute("aria-current")).toBe("true")
+    expect(view.getByRole("button", { name: "prefetch.ts" }).getAttribute("aria-current")).toBeNull()
+    expect(attached(view)).toBe("focus.tsx · lines 1–2 · unsaved v2 over abcdef1 · draft in memory only · rides with your next message")
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    expect(sent(view)).toEqual([before])
+    expect(daemon.of("filesRead").map((call) => call.input.path)).toEqual(["apps/dashboard/focus.tsx"])
+
+    /* The draft dropped, the same press opens the other file — and the selection that belonged to the first goes with it. */
+    fireEvent.click(view.getByRole("button", { name: "Discard" }))
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "prefetch.ts" }))
+    await waitFor(() => expect(view.getByRole("button", { name: "prefetch.ts" }).getAttribute("aria-current")).toBe("true"))
+    expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined()
+    expect(attached(view)).toBeNull()
+    expect(filesStatus(view)).toBe("")
+  })
+
+  test("another staged session starts clean: the attachment and the open file belong to the session they came from", async () => {
+    const daemon = fakeDaemon()
+    const { view, rerender } = mountDesk({ daemon })
+    const editor = await openFocus(view)
+    select(editor, 6, 21)
+    /* The selection line is the settled state: Share is disabled until the
+       editor has rendered the range it was given (the view's update
+       listener reaches React after the dispatch, not inside it). */
+    await waitFor(() => expect(view.getByText(/lines 1–2/)).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Share" }))
+    expect(attached(view)).toBe("focus.tsx · lines 1–2 · saved abcdef1 · rides with your next message")
+    rerender({ staged: shell.id, stage: stageOf([], shell.id) })
+    expect(view.getByText("Shell")).toBeDefined()
+    expect(attached(view)).toBeNull()
+    expect(view.getByText("Pick a file to read or write it here")).toBeDefined()
+    expect(view.container.querySelector("[data-conversation]")!.getAttribute("data-conversation")).toBe(shell.id)
+    await waitFor(() => expect(daemon.of("filesList").at(-1)!.input.sessionId).toBe(shell.id))
+  })
+})
+
+/* ————— the agent's cue ————— */
+
+describe("the agent's reveal cue", () => {
+  const cue = { root: "monorepo", path: "apps/dashboard/prefetch.ts", range: { start: { line: 1, column: 7 }, end: { line: 1, column: 12 } }, note: "the gate", revision: "fedcba9876", at: "2026-09-06T10:00:00Z", by: "agent" as const }
+
+  test("is a row with a Reveal press: the cue alone moves nothing; the press opens the file and selects the lines without taking the hand's focus; the agent's note wears the hand", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: cue } }) })
+    const editor = await openFocus(view)
+    const row = view.getByRole("group", { name: "Agent reveal cue" })
+    expect(row.textContent).toContain("The agent points at prefetch.ts · line 1 — the gate · at fedcba9")
+    expect(within(row).getByTitle("monorepo/apps/dashboard/prefetch.ts")).toBeDefined()
+    expect(within(row).getByText("the gate").className).toContain("type-hand-note")
+    /* The cue stood while focus.tsx was opened and stays put: nothing moved. */
+    expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n")
+    expect(daemon.of("filesRead").map((call) => call.input.path)).toEqual(["apps/dashboard/focus.tsx"])
+
+    const reveal = within(row).getByRole("button", { name: "Reveal" })
+    reveal.focus()
+    fireEvent.click(reveal)
+    await waitFor(() => expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined())
+    await waitFor(() => expect(filesStatus(view)).toBe("Revealed line 1 of prefetch.ts."))
+    const opened = editorOf(view.container)
+    expect(opened.state.sliceDoc(opened.state.selection.main.from, opened.state.selection.main.to)).toBe("const")
+    expect(document.activeElement).toBe(reveal)
+    await waitFor(() => expect(view.getByRole("button", { name: "prefetch.ts" }).getAttribute("aria-current")).toBe("true"))
+    /* The selection line reads the revealed lines; the attachment is still the human's to make. */
+    await waitFor(() => expect(view.getByText(/line 1 · saved fedcba9/)).toBeDefined())
+    expect(attached(view)).toBeNull()
+  })
+
+  test("a cue whose lines the file no longer has is said in amber rather than guessed; Dismiss folds the cue and a new cue is new", async () => {
+    const daemon = fakeDaemon()
+    const stale = { ...cue, path: "apps/dashboard/focus.tsx", range: { start: { line: 9, column: 0 }, end: { line: 9, column: 4 } } }
+    const { view, rerender } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: stale } }) })
+    await openFocus(view)
+    fireEvent.click(within(view.getByRole("group", { name: "Agent reveal cue" })).getByRole("button", { name: "Reveal" }))
+    await waitFor(() => expect(filesStatus(view)).toBe("focus.tsx no longer has line 9 as it stands now — the file changed since the cue."))
+    expect(view.container.querySelector("[data-pairing-files-status]")!.className).toContain("text-amber")
+
+    fireEvent.click(view.getByRole("button", { name: "Dismiss cue" }))
+    expect(view.queryByRole("group", { name: "Agent reveal cue" })).toBeNull()
+    rerender({ draw: draw({ reveal: { [pi.id]: { ...stale, at: "2026-09-06T10:05:00Z" } } }) })
+    expect(view.getByRole("group", { name: "Agent reveal cue" })).toBeDefined()
+  })
+
+  test("every ranged Reveal is applied: a ranged cue, then one without lines, then ranged cues again — across a file switch and within one file — each select their lines, report once, and never take the hand's focus", async () => {
+    const daemon = fakeDaemon()
+    const ranged = (path: string, start: [number, number], end: [number, number], at: string) => ({
+      root: "monorepo",
+      path,
+      range: { start: { line: start[0], column: start[1] }, end: { line: end[0], column: end[1] } },
+      at,
+      by: "agent" as const,
+    })
+    const { view, rerender } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: ranged("apps/dashboard/prefetch.ts", [1, 7], [1, 12], "t1") } }) })
+    await openFocus(view)
+    const selected = () => {
+      const editor = editorOf(view.container)
+      return editor.state.sliceDoc(editor.state.selection.main.from, editor.state.selection.main.to)
+    }
+    const press = () => {
+      const reveal = within(view.getByRole("group", { name: "Agent reveal cue" })).getByRole("button", { name: "Reveal" })
+      reveal.focus()
+      fireEvent.click(reveal)
+      return reveal
+    }
+
+    /* Ranged A: another file. */
+    const one = press()
+    await waitFor(() => expect(filesStatus(view)).toBe("Revealed line 1 of prefetch.ts."))
+    expect(selected()).toBe("const")
+    expect(document.activeElement).toBe(one)
+
+    /* A cue without lines: the open is the outcome. */
+    rerender({ draw: draw({ reveal: { [pi.id]: { root: "monorepo", path: "README.md", at: "t2", by: "agent" as const } } }) })
+    const two = press()
+    await waitFor(() => expect(filesStatus(view)).toBe("Opened README.md from the cue."))
+    expect(view.getByRole("textbox", { name: "README.md" })).toBeDefined()
+    expect(document.activeElement).toBe(two)
+
+    /* Ranged again, across a file switch: applied, not swallowed. */
+    rerender({ draw: draw({ reveal: { [pi.id]: ranged("apps/dashboard/focus.tsx", [1, 0], [1, 5], "t3") } }) })
+    const three = press()
+    await waitFor(() => expect(filesStatus(view)).toBe("Revealed line 1 of focus.tsx."))
+    expect(view.getByRole("textbox", { name: "apps/dashboard/focus.tsx" })).toBeDefined()
+    expect(selected()).toBe("const")
+    expect(document.activeElement).toBe(three)
+
+    /* Ranged again within the same file: the emoji on line 2 (two UTF-16 units). */
+    rerender({ draw: draw({ reveal: { [pi.id]: ranged("apps/dashboard/focus.tsx", [2, 3], [2, 5], "t4") } }) })
+    const four = press()
+    await waitFor(() => expect(filesStatus(view)).toBe("Revealed line 2 of focus.tsx."))
+    expect(selected()).toBe("😀")
+    expect(document.activeElement).toBe(four)
+    expect(document.activeElement).not.toBe(editorOf(view.container).contentDOM)
+
+    /* One outcome per press: the status is the last reveal's, unchanged by waiting. */
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(filesStatus(view)).toBe("Revealed line 2 of focus.tsx.")
+    expect(daemon.of("filesRead").map((call) => call.input.path)).toEqual(["apps/dashboard/focus.tsx", "apps/dashboard/prefetch.ts", "README.md", "apps/dashboard/focus.tsx"])
+  })
+
+  test("a cue without lines opens the file and says so; a cue for another session is not this desk's", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: { root: "monorepo", path: "README.md", at: "2026-09-06T10:00:00Z", by: "context" as const }, [shell.id]: cue } }) })
+    const row = await view.findByRole("group", { name: "Agent reveal cue" })
+    expect(row.textContent).toContain("The context points at README.md")
+    expect(row.textContent).not.toContain("prefetch")
+    fireEvent.click(within(row).getByRole("button", { name: "Reveal" }))
+    await waitFor(() => expect(view.getByRole("textbox", { name: "README.md" })).toBeDefined())
+    await waitFor(() => expect(filesStatus(view)).toBe("Opened README.md from the cue."))
+  })
+})
+
+/* ————— the files status after a refused cue Reveal ————— */
+
+describe("the files status after a refused cue Reveal", () => {
+  /** A cue without lines: the open itself is what the desk reports. */
+  const rangelessCue = { root: "monorepo", path: "README.md", at: "2026-09-07T10:00:00Z", by: "agent" as const }
+  const readPaths = (daemon: ReturnType<typeof fakeDaemon>) => daemon.of("filesRead").map((call) => call.input.path)
+  const pressReveal = (view: ReturnType<typeof render>) =>
+    fireEvent.click(within(view.getByRole("group", { name: "Agent reveal cue" })).getByRole("button", { name: "Reveal" }))
+
+  /** A plain press on a file row of the tree, waited for until the tree
+   *  marks it as the open file. The mark and the files status are set by
+   *  the same open report, so once the mark shows the status is settled. */
+  async function openFromTree(view: ReturnType<typeof render>, name: string) {
+    fireEvent.click(view.getByRole("button", { name }))
+    await waitFor(() => expect(view.getByRole("button", { name }).getAttribute("aria-current")).toBe("true"))
+  }
+
+  test("a plain tree open says nothing while a cue stands; the cue's own Reveal says opened from the cue; the next plain opens say nothing again", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: rangelessCue } }) })
+    await openFocus(view)
+    expect(view.getByRole("group", { name: "Agent reveal cue" })).toBeDefined()
+    expect(filesStatus(view)).toBe("")
+
+    pressReveal(view)
+    await waitFor(() => expect(filesStatus(view)).toBe("Opened README.md from the cue."))
+    expect(view.getByRole("textbox", { name: "README.md" })).toBeDefined()
+
+    await openFromTree(view, "prefetch.ts")
+    expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined()
+    expect(filesStatus(view)).toBe("")
+
+    /* The cue's file again, from the tree — an ordinary open now. */
+    await openFromTree(view, "README.md")
+    await waitFor(() => expect(editorOf(view.container).state.doc.toString()).toBe("# readme\n"))
+    expect(filesStatus(view)).toBe("")
+    expect(readPaths(daemon)).toEqual(["apps/dashboard/focus.tsx", "README.md", "apps/dashboard/prefetch.ts", "README.md"])
+  })
+
+  test("a range-less cue Reveal the editor refused does not make a later plain tree open of that file claim the cue", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: rangelessCue } }), drafts: refusingStore() })
+    const editor = await openFocus(view)
+    type(editor, "fragile\n")
+    await waitFor(() => expect(editorStatus(view)).toContain("Draft not stored: Quota exceeded. It lives only in this editor."))
+
+    /* The cue pressed: the switch is refused, the desk says so in amber,
+       and the request is withdrawn to the file the editor kept. */
+    pressReveal(view)
+    await waitFor(() => expect(filesStatus(view)).toBe("Could not open README.md: Unsaved changes to apps/dashboard/focus.tsx are not stored: save or discard them first"))
+    expect(view.container.querySelector("[data-pairing-files-status]")!.className).toContain("text-amber")
+    expect(editorOf(view.container)).toBe(editor)
+    expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nfragile\n")
+    expect(view.getByRole("textbox", { name: "apps/dashboard/focus.tsx" })).toBeDefined()
+    expect(view.getByRole("button", { name: "focus.tsx" }).getAttribute("aria-current")).toBe("true")
+    expect(readPaths(daemon)).toEqual(["apps/dashboard/focus.tsx"])
+
+    /* Recovery: the draft dropped by hand, then README.md opened from the
+       tree — the human's ordinary press, not the cue's Reveal. */
+    fireEvent.click(view.getByRole("button", { name: "Discard" }))
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    await openFromTree(view, "README.md")
+
+    /* Controls: the open itself lands as an ordinary open does. */
+    expect(view.getByRole("textbox", { name: "README.md" })).toBeDefined()
+    await waitFor(() => expect(editorOf(view.container).state.doc.toString()).toBe("# readme\n"))
+    expect(readPaths(daemon)).toEqual(["apps/dashboard/focus.tsx", "README.md"])
+    expect(view.getByRole("button", { name: "focus.tsx" }).getAttribute("aria-current")).toBeNull()
+
+    /* A plain tree open says nothing (the control above proves that): the
+       refused Reveal must not leave its provenance armed for this open. */
+    expect(filesStatus(view)).toBe("")
+  })
+})
+
+/* ————— the path bar ————— */
+
+describe("the files path bar", () => {
+  test("names the open file and what happened to it, and carries the cue's reveal after the cue row is dismissed", async () => {
+    const cue = { root: "monorepo", path: "apps/dashboard/prefetch.ts", note: "the gate", at: "2026-09-06T10:00:00Z", by: "agent" as const }
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: cue } }) })
+    const bar = view.container.querySelector("[data-pairing-path-bar]") as HTMLElement
+    /* Nothing open: the bar says so and prints no word about a file. */
+    expect(within(bar).getByText("No file open")).toBeDefined()
+    expect(bar.querySelector("[data-pairing-file-word]")).toBeNull()
+
+    await openFocus(view)
+    expect(within(bar).getByText("apps/dashboard/focus.tsx")).toBeDefined()
+    /* The word for a readable file is the editor's own (Saved), told to the
+       desk through onStatus and printed in this one bar; the kit prints no
+       header of its own under it. */
+    expect(bar.querySelector("[data-pairing-file-word]")).toBeNull()
+    await waitFor(() => expect(within(bar).getByText("Saved")).toBeDefined())
+    expect(within(bar).getByRole("button", { name: "Save" })).toBeDefined()
+    expect(view.container.querySelector("[data-file-editor-header]")).toBeNull()
+
+    /* The cue row folds, but the file it points at is still one press away. */
+    fireEvent.click(view.getByRole("button", { name: "Dismiss cue" }))
+    expect(view.queryByRole("group", { name: "Agent reveal cue" })).toBeNull()
+    fireEvent.click(within(bar).getByRole("button", { name: "Reveal the agent's lines · prefetch.ts" }))
+    await waitFor(() => expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined())
+    await waitFor(() => expect(within(bar).getByText("apps/dashboard/prefetch.ts")).toBeDefined())
+
+    /* A file that cannot be read says 'unread', not 'read'. */
+    fireEvent.click(view.getByRole("button", { name: "ghost.ts" }))
+    await waitFor(() => expect(bar.querySelector("[data-pairing-file-word]")!.textContent).toBe("unread"))
+  })
+
+  test("keeps the file name when the path does not fit: the folders are what the ellipsis eats, at every width", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    await openFocus(view)
+    const path = view.container.querySelector("[data-pairing-path]") as HTMLElement
+    /* The drawing's own rule: an RTL box around an isolated `bdi`, so the
+       ellipsis lands at the start and the basename always survives — on
+       touch there is no hover to fall back on the title. */
+    expect(path.getAttribute("dir")).toBe("rtl")
+    expect(path.className).toContain("truncate")
+    expect(path.className).toContain("text-left")
+    expect(path.querySelector("bdi")!.textContent).toBe("apps/dashboard/focus.tsx")
+  })
+})
+
+/* ————— the tree follows the open file ————— */
+
+describe("the tree", () => {
+  test("unfolds the folders the open file lives in, wherever the open came from, and lists each of them once", async () => {
+    const cue = { root: "monorepo", path: "apps/dashboard/prefetch.ts", at: "2026-09-06T10:00:00Z", by: "agent" as const }
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: cue } }) })
+    await waitFor(() => expect(view.getByRole("button", { name: "apps" })).toBeDefined())
+    expect(view.getByRole("button", { name: "apps" }).getAttribute("aria-expanded")).toBe("false")
+
+    fireEvent.click(within(view.getByRole("group", { name: "Agent reveal cue" })).getByRole("button", { name: "Reveal" }))
+    await waitFor(() => expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined())
+    await waitFor(() => expect(view.getByRole("button", { name: "prefetch.ts" }).getAttribute("aria-current")).toBe("true"))
+    expect(view.getByRole("button", { name: "apps" }).getAttribute("aria-expanded")).toBe("true")
+    expect(view.getByRole("button", { name: "dashboard" }).getAttribute("aria-expanded")).toBe("true")
+    /* The root, then apps, then apps/dashboard — each listed exactly once. */
+    expect(daemon.of("filesList").map((call) => call.input.path)).toEqual(["", "apps", "apps/dashboard"])
+  })
+
+  test("a fold the human closed stays closed: following the open file happens once per file, and no later listing reopens it", async () => {
+    const cue = { root: "monorepo", path: "apps/dashboard/prefetch.ts", at: "2026-09-06T10:00:00Z", by: "agent" as const }
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: cue } }) })
+    await waitFor(() => expect(view.getByRole("button", { name: "apps" })).toBeDefined())
+    await openFocus(view)
+    expect(view.getByRole("button", { name: "apps" }).getAttribute("aria-expanded")).toBe("true")
+
+    /* The human folds the open file's own folder away. */
+    fireEvent.click(view.getByRole("button", { name: "apps" }))
+    expect(view.getByRole("button", { name: "apps" }).getAttribute("aria-expanded")).toBe("false")
+
+    /* Any other press that lands a listing — here the root, listed again —
+       must not put the fold back: the file is still the open one. */
+    fireEvent.click(view.getByRole("button", { name: "List the folders again" }))
+    await waitFor(() => expect(daemon.of("filesList").filter((call) => call.input.path === "").length).toBeGreaterThan(1))
+    expect(view.getByRole("button", { name: "apps" }).getAttribute("aria-expanded")).toBe("false")
+
+    /* Another file opening — the cue's Reveal, with the fold still closed —
+       unfolds it again: that is a new file, and following it is what the
+       unfold is for. */
+    fireEvent.click(within(view.getByRole("group", { name: "Agent reveal cue" })).getByRole("button", { name: "Reveal" }))
+    await waitFor(() => expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined())
+    await waitFor(() => expect(view.getByRole("button", { name: "apps" }).getAttribute("aria-expanded")).toBe("true"))
+  })
+})
+
+/* ————— find ————— */
+
+describe("find in file", () => {
+  test("selects the next match as the query is typed or Next is pressed, counts the matches, and says when there are none", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    /* Nothing to find in before a file is open: the glyph refuses. */
+    expect((view.getByRole("button", { name: "Find in file" }) as HTMLButtonElement).disabled).toBe(true)
+    expect(view.queryByRole("searchbox", { name: "Find in file" })).toBeNull()
+    const editor = await openFocus(view)
+    const field = openFind(view)
+    const count = () => view.container.querySelector("[data-pairing-find-count]")!.textContent
+    fireEvent.input(field, { target: { value: "SCOPE" } })
+    await waitFor(() => expect(count()).toBe("1 of 1"))
+    expect(editor.state.sliceDoc(editor.state.selection.main.from, editor.state.selection.main.to)).toBe("scope")
+    fireEvent.input(field, { target: { value: "e" } })
+    await waitFor(() => expect(count()).toBe("1 of 2"))
+    fireEvent.click(view.getByRole("button", { name: "Next match" }))
+    await waitFor(() => expect(count()).toBe("2 of 2"))
+    fireEvent.keyDown(field, { key: "Enter" })
+    await waitFor(() => expect(count()).toBe("1 of 2"))
+    fireEvent.input(field, { target: { value: "nowhere" } })
+    await waitFor(() => expect(count()).toBe("No matches"))
+    /* Esc closes the field and drops the query; the file stays as it is, and
+       the focus goes back to the glyph that opens find — never to <body>,
+       where the next Tab would restart at the top of the document. */
+    fireEvent.keyDown(field, { key: "Escape" })
+    expect(view.queryByRole("searchbox", { name: "Find in file" })).toBeNull()
+    expect(document.activeElement).toBe(view.getByRole("button", { name: "Find in file" }))
+    expect(view.getByRole("textbox", { name: "apps/dashboard/focus.tsx" })).toBeDefined()
+
+    /* The × in the field closes it the same way, and hands the focus back. */
+    const again = openFind(view)
+    expect(document.activeElement).toBe(again)
+    fireEvent.click(within(view.container.querySelector("[data-pairing-find]") as HTMLElement).getByRole("button", { name: "Close find" }))
+    expect(view.queryByRole("searchbox", { name: "Find in file" })).toBeNull()
+    expect(document.activeElement).toBe(view.getByRole("button", { name: "Find in file" }))
+  })
+})
+
+/* ————— the phone ————— */
+
+describe("at 390px", () => {
+  test("kit presses take the phone's 36px, the desk's own rows wear the stylesheet's phone rule, and the three surfaces still stand", async () => {
+    setScreenWidth(390)
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    expect(view.getByRole("region", { name: "Files" })).toBeDefined()
+    expect(view.getByRole("region", { name: "Board" })).toBeDefined()
+    expect(view.getByRole("region", { name: "Chat" })).toBeDefined()
+    expect(within(view.getByRole("radiogroup", { name: "Layout" })).getAllByRole("radio")[0]!.className).toContain("h-9")
+    expect(view.container.querySelector("[data-pairing-path-bar]")!.className).toContain("phone:h-11")
+    /* Stacked, the editor column carries the floor and Files takes its
+       content-based minimum, so CodeMirror never stands at height 0 under
+       the tree, status and Share rows; beside, the row shares the height. */
+    const column = view.container.querySelector("[data-pairing-editor-column]")!
+    expect(column.className).toContain("min-h-[20rem]")
+    expect(column.className).toContain("@min-[1000px]/desk:min-h-0")
+    expect(column.className).toContain("contain-size")
+    expect(view.container.querySelector("[data-pairing-files]")!.className).not.toContain("min-h-[260px]")
+    /* The tree starts folded on the phone; shown, its rows wear the touch rule. */
+    expect(view.queryByRole("group", { name: "Files in Monorepo" })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Show the file tree" }))
+    expect(view.getByRole("group", { name: "Files in Monorepo" }).parentElement!.parentElement!.className).toContain("@max-[1000px]/desk:max-h-[30dvh]")
+    expect((await view.findByRole("button", { name: "apps" })).className).toContain("phone:min-h-11")
+    expect((view.getByRole("button", { name: "Back to the board" }) as HTMLElement).style.width).toBe("44px")
+    /* With a file open the find field wears the touch rule too. */
+    await openFocus(view)
+    expect(openFind(view).className).toContain("phone:h-9")
+  })
+})
+
+/* ————— what the shared desk adds over the preview's ————— */
+
+describe("the desk over an owner's per-session facts", () => {
+  test("a session without a files entry has no Files — said in the Files region, the board and the chat still standing — and nothing is listed for it", async () => {
+    const daemon = fakeDaemon()
+    const view = render(
+      <PairingDesk
+        draw={null}
+        sessions={[pi, shell]}
+        frame={null}
+        dispatch={daemon.dispatch}
+        stage={stageOf([], pi.id)}
+        staged={pi.id}
+        Conversation={FakeConversation}
+        Boards={FakeBoards}
+        files={{ [shell.id]: { root: "other", label: "Other", lsp: { kind: "on" } } }}
+        reveal={{}}
+      />,
+    )
+    expect(within(view.getByRole("region", { name: "Files" })).getByText(NO_FILES)).toBeDefined()
+    expect(view.container.querySelector("[data-pairing-no-files]")).not.toBeNull()
+    expect(view.container.querySelector("[data-pairing-path-bar]")).toBeNull()
+    expect(view.getByRole("region", { name: "Board" }).querySelector("[data-boards]")!.getAttribute("data-boards")).toBe(JSON.stringify({ session: pi.id }))
+    expect(view.getByRole("region", { name: "Chat" }).querySelector(`[data-conversation="${pi.id}"]`)).not.toBeNull()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(daemon.calls).toEqual([])
+  })
+
+  test("the session's own root is the tree's eyebrow and every call names it; the owner's crumb stands under the name; the LSP word is the entry's", async () => {
+    const daemon = fakeDaemon()
+    const view = render(
+      <PairingDesk
+        draw={null}
+        sessions={[pi, shell]}
+        frame={null}
+        dispatch={daemon.dispatch}
+        stage={stageOf([], pi.id)}
+        staged={pi.id}
+        Conversation={FakeConversation}
+        Boards={FakeBoards}
+        files={{ [pi.id]: { root: "worker:s-1", label: "monorepo · main", lsp: { kind: "off", reason: "No tsserver in this clone." } } }}
+        reveal={{}}
+        crumb={(session) => `Worker · ${session.machine} · monorepo · main`}
+      />,
+    )
+    expect(view.getByText("Worker · dev-brian · monorepo · main")).toBeDefined()
+    expect(view.container.querySelector("[data-pairing-root]")!.textContent).toBe("monorepo · main")
+    await waitFor(() => expect(daemon.of("filesList").map((call) => call.input.root)).toEqual(["worker:s-1"]))
+    await openFocus(view)
+    expect(daemon.of("filesRead").map((call) => [call.input.sessionId, call.input.machine, call.input.root, call.input.path])).toEqual([[pi.id, "dev-brian", "worker:s-1", "apps/dashboard/focus.tsx"]])
+    /* Completion is the entry's word: off here, so the editor asks nothing. */
+    const editor = editorOf(view.container)
+    type(editor, "sc")
+    startCompletion(editor)
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(daemon.of("filesComplete")).toEqual([])
+    /* The path bar wears the kit editor's own word for it; the entry's reason
+       is the owner's to print (the shell's status strip carries the draw's). */
+    expect(within(pathBar(view)!).getByText("LSP off")).toBeDefined()
+  })
+})
+
+/* ————— the words on the wire, checked before they are believed ————— */
+
+describe("decoding the answers", () => {
+  test("a listing must name the folder it was asked for; a save is saved or conflict; a completion carries positions", () => {
+    expect(() => decodeListAnswer({ root: "monorepo", path: "apps", entries: [] }, "monorepo", "")).toThrow("The filesList answer names monorepo/apps, not monorepo/")
+    expect(() => decodeListAnswer({ root: "monorepo", path: "", entries: [{ name: "a/b", kind: "file" }] }, "monorepo", "")).toThrow("plain name")
+    expect(decodeListAnswer({ root: "monorepo", path: "", entries: [{ name: "x", kind: "weird" }], truncated: "yes" }, "monorepo", "")).toEqual({ root: "monorepo", path: "", entries: [{ name: "x", kind: "other" }], truncated: false, limit: 1 })
+    expect(() => decodeSaveAnswer({ kind: "saved" })).toThrow("neither saved nor conflict")
+    expect(() => decodeSaveAnswer({ kind: "conflict", saved: { text: "x" } })).toThrow("The filesSave answer has no revision and text")
+    expect(() => decodeCompleteAnswer({ version: 1, items: [{ label: "a", text: "a" }] })).toThrow("positions")
+    expect(decodeCompleteAnswer({ version: 1, items: [{ label: "a", text: "a", start: { line: 1, column: 0 }, end: { line: 1, column: 1 }, detail: 3 }] })).toEqual({ version: 1, items: [{ label: "a", text: "a", start: { line: 1, column: 0 }, end: { line: 1, column: 1 } }] })
+  })
+
+  test("the block fences around text that holds a fence, and names an unsaved draft kept only in memory", () => {
+    const block = fileBlockOf("sess-a1", {
+      intent: "ask",
+      share: {
+        owner: "sess-a1",
+        resource: { machine: "dev-brian", root: "monorepo", path: "notes.md" },
+        range: { start: { line: 2, column: 0 }, end: { line: 4, column: 3 } },
+        text: "```ts\nx\n```",
+        provenance: { kind: "unsaved", version: 4, baseRevision: "0123456789", stored: false },
+      },
+    })
+    expect(block.split("\n")).toEqual([TEND_FILE_HEADER, "session: sess-a1 · machine: dev-brian · root: monorepo · path: notes.md", "lines 2–4 · unsaved v4 over 0123456 · draft in memory only", "intent: ask", "````md", "```ts", "x", "```", "````"])
+  })
+})

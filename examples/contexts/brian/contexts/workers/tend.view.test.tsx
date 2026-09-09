@@ -1,0 +1,194 @@
+/**
+ * The Workers page and desk after pairing landed (docs/pairing-on-workers.md),
+ * in happy-dom over a draw built by hand: a row keeps opening its session on
+ * press and gains a Pair verb that puts the Worker's desk beside the page; a
+ * Worker whose agent cued wears the cue as a chip, never a jump; the `Desk`
+ * export is the shared pairing desk over that Worker's own root — its name
+ * over `Worker · machine · repo · branch`, its clone's tree, every call
+ * naming its root — and a Worker without a workspace has no Files.
+ */
+
+import "./lib/test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+
+import { TendViewProvider, type DeskProps, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"
+
+import WorkersView, { Desk } from "./tend.view"
+import type { WorkerRegion } from "./context"
+import type { WorkerCard, WorkerSummary } from "./controller"
+import { NO_FILES } from "./lib/pairing-desk"
+import type { PairingReveal } from "./lib/pairing-types"
+
+afterEach(cleanup)
+
+/* ————— the world: two Workers on this Mac (selection.json is Personal) ————— */
+
+type Session = RegionProps<WorkerRegion, WorkerCard>["sessions"][number]
+const session = (id: string, displayName: string, status: "idle" | "running" = "idle"): Session => ({
+  id,
+  displayName,
+  alive: true,
+  machine: "local",
+  terminal: "zellij",
+  mail: { revision: 0, count: 0 },
+  card: { context: null, agent: null },
+  conversation: { program: "pi", status, revision: 1, epoch: 1, pendingRequests: 0 },
+  createdAt: new Date(Date.now() - 14 * 60_000).toISOString(),
+})
+const fix = session("w-fix", "Fix the wheel focus ring", "running")
+const bare = session("w-bare", "Dragged in from elsewhere")
+
+const worker = (slot: string, sessionId: string, goal: string, workspace: WorkerSummary["workspace"]): WorkerSummary => ({
+  slot, workerId: slot, sessionId, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, depth: 0, goal, state: "running", createdAt: fix.createdAt!, ...(workspace === undefined ? {} : { workspace }),
+})
+const cue: PairingReveal = {
+  root: "worker:s-fix",
+  path: "apps/dashboard/focus.tsx",
+  range: { start: { line: 127, column: 0 }, end: { line: 130, column: 4 } },
+  note: "this is the race",
+  at: "2026-09-09T10:00:00Z",
+  by: "agent",
+}
+const draw = (over: Partial<WorkerRegion> = {}): WorkerRegion => ({
+  summary: { live: 2, resting: 0, returned: 0, pending: 0, failed: 0, departed: 0, archived: 0, migratedConversations: 0 },
+  groups: [
+    { head: { kind: "frontline", sessionId: fix.id, slot: "s-fix", goal: "Fix the wheel focus ring" }, members: [{ slot: "s-fix", sessionId: fix.id, role: "frontline", depth: 0, status: "running", goal: "Fix the wheel focus ring" }] },
+    { head: { kind: "frontline", sessionId: bare.id, slot: "s-bare", goal: "Dragged in from elsewhere" }, members: [{ slot: "s-bare", sessionId: bare.id, role: "frontline", depth: 0, status: "running", goal: "Dragged in from elsewhere" }] },
+  ],
+  workers: [
+    worker("s-fix", fix.id, "Fix the wheel focus ring", { mode: "isolated", cwd: "/home/brian/tend/s-fix", repository: "tend", branch: "main" }),
+    worker("s-bare", bare.id, "Dragged in from elsewhere", { mode: "foreign" }),
+  ],
+  ungrouped: [],
+  cleanupFailures: [],
+  files: { [fix.id]: { root: "worker:s-fix", label: "tend · main", lsp: { kind: "off", reason: "No tsserver in this clone." } } },
+  reveal: { [fix.id]: cue },
+  ...over,
+})
+
+const stageOf = (
+  opened: Array<{ readonly key: string; readonly how: string | undefined }>,
+  sessions: Array<{ readonly id: string; readonly how: string }>,
+  key: string | null = null,
+): RegionStage => ({
+  key,
+  open: (which, how) => opened.push({ key: which, how }),
+  close: () => opened.push({ key: "(closed)", how: undefined }),
+  openSession: (id, how) => sessions.push({ id, how }),
+})
+
+/** The kit hooks the page reads (`useContextView`, `useSessionAffordances`)
+ *  need the shell's runtime around the region. */
+const runtime: TendViewRuntime = {
+  context: { id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, pendingVersion: null, sessions: [], frame: null } as unknown as TendViewRuntime["context"],
+  titleId: "workers-title",
+}
+
+function FakeConversation({ sessionId }: { readonly sessionId: string; readonly attach?: () => string | null }) {
+  return <div data-conversation={sessionId} />
+}
+function FakeBoards({ address }: { readonly address: { readonly session: string } | { readonly context: string }; readonly boardId?: string }) {
+  return <div data-boards={JSON.stringify(address)} />
+}
+
+const daemon = () => {
+  const calls: Array<{ action: string; input: Record<string, unknown> }> = []
+  const dispatch = async (action: string, input: object): Promise<object> => {
+    calls.push({ action, input: input as Record<string, unknown> })
+    if (action === "filesList") return { root: (input as { root: string }).root, path: (input as { path: string }).path, entries: [{ name: "a.ts", kind: "file" }], truncated: false, limit: 500 }
+    if (action === "filesRead") return { revision: "abcdef1234", text: "const a = 1\n" }
+    throw new Error(`No such action: ${action}`)
+  }
+  return { calls, dispatch, of: (action: string) => calls.filter((call) => call.action === action) }
+}
+
+/* ————— the page ————— */
+
+describe("the Workers page", () => {
+  test("a row keeps opening its session on press; its Pair verb puts the Worker's desk beside the page; the cued Worker wears the cue as a chip and the other does not", () => {
+    const opened: Array<{ key: string; how: string | undefined }> = []
+    const sessions: Array<{ id: string; how: string }> = []
+    const d = daemon()
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={draw()} sessions={[fix, bare]} frame={null} dispatch={d.dispatch} stage={stageOf(opened, sessions)} />
+      </TendViewProvider>,
+    )
+    /* The cue is a chip after repo · branch — read from the draw's reveal, keyed by session. */
+    const fixRow = view.getByText("Fix the wheel focus ring").closest("[role=button]") as HTMLElement
+    expect(within(fixRow).getByText("reveal · focus.tsx · lines 127–130")).toBeDefined()
+    expect(within(fixRow).getByText("tend")).toBeDefined()
+    const bareRow = view.getByText("Dragged in from elsewhere").closest("[role=button]") as HTMLElement
+    expect(within(bareRow).queryByText(/^reveal · /)).toBeNull()
+    /* Pair is a hover verb on every session row: beside, on the stage, under this region's key. */
+    const pair = within(fixRow).getByRole("button", { name: "Pair" })
+    fireEvent.click(pair)
+    expect(opened).toEqual([{ key: fix.id, how: "beside" }])
+    expect(sessions).toEqual([])
+    /* The row itself still opens the session, as today. */
+    fireEvent.click(fixRow)
+    expect(sessions).toEqual([{ id: fix.id, how: "replace" }])
+    expect(opened).toHaveLength(1)
+    /* Nothing was asked of the daemon for the page. */
+    expect(d.calls).toEqual([])
+  })
+})
+
+/* ————— the desk ————— */
+
+const deskProps = (staged: string, d: ReturnType<typeof daemon>, opened: Array<{ key: string; how: string | undefined }> = []): DeskProps<WorkerRegion, WorkerCard> => ({
+  draw: draw(),
+  sessions: [fix, bare],
+  frame: null,
+  dispatch: d.dispatch,
+  stage: stageOf(opened, [], staged),
+  staged,
+  Conversation: FakeConversation,
+  Boards: FakeBoards,
+})
+
+describe("the Workers desk", () => {
+  test("is the shared pairing desk over the Worker's own root: its name over Worker · machine · repo · branch, its clone's tree, every call naming its root, its board and chat, and the agent's cue as a row with Reveal", async () => {
+    const d = daemon()
+    const view = render(<Desk {...deskProps(fix.id, d)} />)
+    expect(view.container.querySelector(`[data-pairing-desk="${fix.id}"]`)).not.toBeNull()
+    expect(view.getByText("Fix the wheel focus ring")).toBeDefined()
+    expect(view.getByText("Worker · local · tend · main")).toBeDefined()
+    expect(view.container.querySelector("[data-pairing-root]")!.textContent).toBe("tend · main")
+    expect(view.getByRole("region", { name: "Board" }).querySelector("[data-boards]")!.getAttribute("data-boards")).toBe(JSON.stringify({ session: fix.id }))
+    expect(view.getByRole("region", { name: "Chat" }).querySelector(`[data-conversation="${fix.id}"]`)).not.toBeNull()
+    await waitFor(() => expect(d.of("filesList").map((call) => [call.input.sessionId, call.input.root, call.input.path])).toEqual([[fix.id, "worker:s-fix", ""]]))
+    expect(await view.findByRole("button", { name: "a.ts" })).toBeDefined()
+    /* The cue is a row with a Reveal press; the cue alone opened nothing. */
+    const cueRow = view.getByRole("group", { name: "Agent reveal cue" })
+    expect(cueRow.textContent).toContain("The agent points at focus.tsx · lines 127–130")
+    expect(cueRow.textContent).toContain("this is the race")
+    expect(within(cueRow).getByRole("button", { name: "Reveal" })).toBeDefined()
+    expect(d.of("filesRead")).toEqual([])
+    /* Opening a file reads it with the whole identity: session, machine, the Worker's root, path. */
+    fireEvent.click(view.getByRole("button", { name: "a.ts" }))
+    await waitFor(() => expect(d.of("filesRead").map((call) => [call.input.sessionId, call.input.machine, call.input.root, call.input.path])).toEqual([[fix.id, "local", "worker:s-fix", "a.ts"]]))
+  })
+
+  test("a foreign Worker has no Files: the desk says so and asks the daemon nothing; the board and the chat still stand", async () => {
+    const d = daemon()
+    const view = render(<Desk {...deskProps(bare.id, d)} />)
+    expect(view.container.querySelector(`[data-pairing-desk="${bare.id}"]`)).not.toBeNull()
+    expect(view.getByText("Worker · local")).toBeDefined()
+    expect(within(view.getByRole("region", { name: "Files" })).getByText(NO_FILES)).toBeDefined()
+    expect(view.getByRole("region", { name: "Board" }).querySelector("[data-boards]")).not.toBeNull()
+    expect(view.getByRole("region", { name: "Chat" }).querySelector(`[data-conversation="${bare.id}"]`)).not.toBeNull()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(d.calls).toEqual([])
+  })
+
+  test("a staged session the page does not hold is said plainly, with the fold", () => {
+    const opened: Array<{ key: string; how: string | undefined }> = []
+    const view = render(<Desk {...deskProps("w-gone", daemon(), opened)} />)
+    expect(view.getByText("This session is no longer on the board")).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Back to the board" }))
+    expect(opened).toEqual([{ key: "(closed)", how: undefined }])
+  })
+})

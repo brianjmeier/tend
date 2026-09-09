@@ -1252,42 +1252,48 @@ const pairingListing = (folder: string): FilesListEntry[] | null => {
   return [...directories.map((name): FilesListEntry => ({ name, kind: "directory" })), ...files]
 }
 
-/** The harness's pairing backend: the four file actions the desk dispatches,
- *  answered from the tree above; anything else is refused in a sentence. */
-async function dispatchPairingAction(contextId: string, action: string, input: object): Promise<object> {
-  if (contextId !== "pairing") throw new Error(`The harness answers the pairing context's actions only, not ${contextId}.${action}.`)
-  const named = input as Record<string, unknown>
-  const root = typeof named.root === "string" ? named.root : ""
-  const path = typeof named.path === "string" ? named.path : ""
-  const file = pairingFiles.get(path)
-  const fileAnswer = (held: { text: string; generation: number }) => ({ revision: pairingRevision(held.text, held.generation), text: held.text })
-  switch (action) {
-    case "filesList": {
-      if (root !== PAIRING_ROOT.name) throw new Error(`The file root "${root}" is not configured.`)
-      const entries = pairingListing(path)
-      if (entries === null) throw new Error(`There is no folder at ${path} under ${PAIRING_ROOT.label}.`)
-      return { root, path, entries, truncated: false, limit: 200 }
+/** The harness's file backend: the four file actions a desk dispatches,
+ *  answered from the tree above for one context and one root name (the
+ *  pairing example's `project`, or a Worker's `worker:<slot>` — the same
+ *  drawn tree standing as that Worker's clone); anything else is refused
+ *  in a sentence. */
+const filesDispatcher =
+  (owner: { readonly contextId: string; readonly root: { readonly name: string; readonly label: string } }) =>
+  async (contextId: string, action: string, input: object): Promise<object> => {
+    if (contextId !== owner.contextId) throw new Error(`The harness answers the ${owner.contextId} context's actions only, not ${contextId}.${action}.`)
+    const named = input as Record<string, unknown>
+    const root = typeof named.root === "string" ? named.root : ""
+    const path = typeof named.path === "string" ? named.path : ""
+    const file = pairingFiles.get(path)
+    const fileAnswer = (held: { text: string; generation: number }) => ({ revision: pairingRevision(held.text, held.generation), text: held.text })
+    switch (action) {
+      case "filesList": {
+        if (root !== owner.root.name) throw new Error(`The file root "${root}" is not configured.`)
+        const entries = pairingListing(path)
+        if (entries === null) throw new Error(`There is no folder at ${path} under ${owner.root.label}.`)
+        return { root, path, entries, truncated: false, limit: 200 }
+      }
+      case "filesRead": {
+        if (root !== owner.root.name) throw new Error(`The file root "${root}" is not configured.`)
+        if (file === undefined) throw new Error(`There is no file at ${path} under ${owner.root.label}.`)
+        return fileAnswer(file)
+      }
+      case "filesSave": {
+        if (root !== owner.root.name) throw new Error(`The file root "${root}" is not configured.`)
+        if (file === undefined) throw new Error(`There is no file at ${path} under ${owner.root.label}.`)
+        if (typeof named.text !== "string") throw new Error("A save needs text.")
+        if (named.expectedRevision !== pairingRevision(file.text, file.generation)) return { kind: "conflict", saved: fileAnswer(file) }
+        file.text = named.text
+        file.generation += 1
+        return { kind: "saved", revision: pairingRevision(file.text, file.generation) }
+      }
+      case "filesComplete":
+        return { version: typeof named.version === "number" ? named.version : 0, items: [] }
+      default:
+        throw new Error(`The ${owner.contextId} harness answers filesList, filesRead, filesSave and filesComplete; not "${action}".`)
     }
-    case "filesRead": {
-      if (root !== PAIRING_ROOT.name) throw new Error(`The file root "${root}" is not configured.`)
-      if (file === undefined) throw new Error(`There is no file at ${path} under ${PAIRING_ROOT.label}.`)
-      return fileAnswer(file)
-    }
-    case "filesSave": {
-      if (root !== PAIRING_ROOT.name) throw new Error(`The file root "${root}" is not configured.`)
-      if (file === undefined) throw new Error(`There is no file at ${path} under ${PAIRING_ROOT.label}.`)
-      if (typeof named.text !== "string") throw new Error("A save needs text.")
-      if (named.expectedRevision !== pairingRevision(file.text, file.generation)) return { kind: "conflict", saved: fileAnswer(file) }
-      file.text = named.text
-      file.generation += 1
-      return { kind: "saved", revision: pairingRevision(file.text, file.generation) }
-    }
-    case "filesComplete":
-      return { version: typeof named.version === "number" ? named.version : 0, items: [] }
-    default:
-      throw new Error(`The pairing harness answers filesList, filesRead, filesSave and filesComplete; not "${action}".`)
   }
-}
+const dispatchPairingAction = filesDispatcher({ contextId: "pairing", root: PAIRING_ROOT })
 
 /* The agent's cue on the focus session: the four highlighted lines of the
    race, in the agent's own words, at the revision it read. */
@@ -1327,6 +1333,31 @@ const pairingContext: TendBoardContext = {
 }
 const s2PairingContexts: readonly TendBoardContext[] = [...s2Contexts, pairingContext]
 const s2PairingPins: readonly TendBoardMachinePin[] = [...s2Pins, { contextId: "pairing", pinned: "local", declared: "local" }]
+
+/* ————— pairing on Workers: Brian's Workers desk (examples/contexts/brian) ————— */
+
+/* state=desk-workers; layout=x1workers opens the Extract Worker's desk: the
+   Stage 2 world whose Workers context wears Brian's own view
+   (fixture-views/brian-workers.js, built by fixture-views.ts from
+   examples/contexts/brian/contexts/workers/tend.view.tsx) and whose draw is
+   the roster's projection plus the pairing facts that context folds in
+   (docs/pairing-on-workers.md): one `files` entry for the Extract Worker —
+   its managed clone standing as the drawn tree, the LSP on — and the
+   agent's cue on it. Brian's view scopes its rows by the Personal
+   selection, so the sessions stand on `local` here. */
+const WORKERS_DESK_ROOT = { name: "worker:s-extract", label: "monorepo · main" } as const
+const brianWorkersContext: TendBoardContext = {
+  ...s2Contexts[0]!,
+  sessions: s2Contexts[0]!.sessions.map((session) => ({ ...session, machine: "local" })),
+  draw: {
+    ...(s2Draws.workers as object),
+    files: { "w-extract": { root: WORKERS_DESK_ROOT.name, label: WORKERS_DESK_ROOT.label, lsp: { kind: "on" } } },
+    reveal: { "w-extract": { ...pairingCue, root: WORKERS_DESK_ROOT.name } },
+  },
+  ...fixtureView("brian-workers"),
+}
+const s2WorkersDeskContexts: readonly TendBoardContext[] = [brianWorkersContext, ...s2Contexts.slice(1)]
+const s2WorkersDeskPins: readonly TendBoardMachinePin[] = s2Pins.map((pin) => (pin.contextId === "workers" ? { ...pin, pinned: "local", declared: "local" } : pin))
 
 /* Every shape a machine pin takes at once — held here, held away and agreed
    on, held away while the definition says otherwise — and every reach: two
@@ -1601,6 +1632,10 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
      over the last board, the page's slot as it stood (D-17). */
   "view-crashed-daemon-lost": unavailable("light", ready(viewFailureContexts.crash, "light", s2Pins, s2Inbox).snapshot),
   "view-crashed-daemon-lost-dark": unavailable("dark", ready(viewFailureContexts.crash, "dark", s2Pins, s2Inbox).snapshot),
+  /* Pairing on Workers: Brian's Workers desk for the Extract Worker
+     (`layout=x1workers`), its page under `s2contexts` and the rest. */
+  "desk-workers": ready(s2WorkersDeskContexts, "light", s2WorkersDeskPins, s2Inbox),
+  "desk-workers-dark": ready(s2WorkersDeskContexts, "dark", s2WorkersDeskPins, s2Inbox),
 }
 
 export const visualStateNames: readonly string[] = Object.keys(visualStates)
@@ -1716,6 +1751,14 @@ const pairingClientOptions: FakeTendClientOptions = {
   fetchViewBundle: fetchFixtureView,
   dispatchAction: dispatchPairingAction,
 }
+/* The Workers desk's client: the same chat and views, the drawn tree
+   answering as the Extract Worker's clone under its `worker:<slot>` root. */
+const workersDeskClientOptions: FakeTendClientOptions = {
+  chat: s2Chat("w-extract"),
+  machineFiles: fixtureMachineFiles,
+  fetchViewBundle: fetchFixtureView,
+  dispatchAction: filesDispatcher({ contextId: "workers", root: WORKERS_DESK_ROOT }),
+}
 
 const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   shell: { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
@@ -1764,6 +1807,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "view-reload-fixed-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: recoveringViewBundle("reload-fixed"), reloadContext: reloadFixedWorkersView },
   "view-crashed-daemon-lost": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("crash") },
   "view-crashed-daemon-lost-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("crash") },
+  "desk-workers": workersDeskClientOptions,
+  "desk-workers-dark": workersDeskClientOptions,
 }
 
 /* The harness's client, wired once it exists, for the fixtures that

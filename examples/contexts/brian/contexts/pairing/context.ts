@@ -2,17 +2,22 @@ import { defineContext, local, type AgentProgram, type Terminal, type Tend } fro
 import { createPairingBackend, type PairingConfiguration, type RevealInput } from './backend'
 import type { FilesListInput, FilesReadInput, FilesSaveInput, FilesCompleteInput, PairingDraw, PairingCard } from './types'
 
-/** Copy this local example with its file-authoring helpers and configure roots. */
+/** The local preview: static roots on this Mac over the shared backend and
+ *  desk (docs/pairing-on-workers.md); the Workers desk is the same desk
+ *  over each Worker's own workspace. */
 export function pairingContext(config: PairingConfiguration & { terminal: Terminal; agent?: AgentProgram }) {
+  /* The declared machine is the authority the backend reads: a session
+     must stand on it — here, this Mac. */
+  const machine = local({ terminal: config.terminal, ...(config.agent ? { agent: config.agent } : {}) })
   const owners = new WeakMap<Tend<PairingDraw, PairingCard>, ReturnType<typeof createPairingBackend>>()
   const owner = (tend: Tend<PairingDraw, PairingCard>) => {
     let backend = owners.get(tend)
-    if (!backend) { backend = createPairingBackend(tend, config); owners.set(tend, backend) }
+    if (!backend) { backend = createPairingBackend(tend, { ...config, machine }); owners.set(tend, backend) }
     return backend
   }
   const reference = { sessionId: 'string', machine: 'string', root: 'string', path: 'string' } as const
   return defineContext<PairingDraw, PairingCard>({
-    id: 'pairing', title: 'Pairing', machine: local({ terminal: config.terminal, ...(config.agent ? { agent: config.agent } : {}) }),
+    id: 'pairing', title: 'Pairing', machine,
     loop: { every: '2s', run: (tend, ctx) => owner(tend).draw(ctx) },
     actions: {
       open: {

@@ -18,12 +18,14 @@ import {
 	Row,
 	type RowProps,
 	StateDot,
+	type DeskProps,
 	useContextView,
 	useSessionAffordances,
 } from "tend/kit";
 
 import selection from "./profile/selection.json";
 import { profileConfigurationKey, profileSelectionOf } from "./lib/profile-display";
+import { PairingDesk, type DeskSession } from "./lib/pairing-desk";
 import { workerIntakeProfile } from "./intake-profile";
 import { presentProfileWorkers, scopeProfileWorkers } from "./profile-visibility";
 
@@ -212,7 +214,7 @@ export default function WorkersView({
 	const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
 	const [renaming, setRenaming] = useState<{ readonly id: string; readonly value: string } | null>(null);
 	const screen = useMemo(() => workersScreen(draw, sessions), [draw, sessions]);
-	const rows = useMemo(() => topRowsOf(screen, draw?.workers ?? [], sessions), [screen, draw, sessions]);
+	const rows = useMemo(() => topRowsOf(screen, draw?.workers ?? [], sessions, draw?.reveal ?? {}), [screen, draw, sessions]);
 	const plates = useMemo(() => platesOf(rows, groupBy), [rows, groupBy]);
 	const byId = useMemo(() => new Map(sessions.map((session) => [session.id, session])), [sessions]);
 	const now = Date.now();
@@ -242,7 +244,9 @@ export default function WorkersView({
 			state: row.life,
 			word: row.word,
 			age: ageOf(row.at, now),
-			chips: row.chips,
+			/* The agent's cue is a chip after repo · branch — a background
+			   Worker's cue, never a jump (docs/pairing-on-workers.md). */
+			chips: row.cue === null ? row.chips : [...row.chips, row.cue],
 			/* The row keeps its hover state while its ⋯ menu stands (h5). */
 			...(id !== null && stage.menuFor === id ? { menuOpen: true } : {}),
 			...(row.hand === null ? {} : { hand: row.hand }),
@@ -265,7 +269,12 @@ export default function WorkersView({
 					}
 				: {}),
 			...(id === null ? {} : { onOpen: () => stage.openSession?.(id, "replace") }),
-			...(id === null ? { hovered: true, verbs: <Press kind="ghost" size="sm" disabled={clearing} onClick={() => void clearSlots([row.slot])}>Clear</Press> } : {}),
+			/* The row's verbs: Clear for a delegation whose spawn was lost;
+			   Pair — this Worker's files, board and chat beside the page — for
+			   a session. The row's own press keeps opening the session. */
+			...(id === null
+				? { hovered: true, verbs: <Press kind="ghost" size="sm" disabled={clearing} onClick={() => void clearSlots([row.slot])}>Clear</Press> }
+				: { verbs: <Press kind="ghost" size="sm" icon="file" title="Files, board and chat for this Worker, beside" onClick={() => stage.open(id, "beside")}>Pair</Press> }),
 			onRename: id === null ? undefined : () => {
 				if (id !== null) setRenaming({ id, value: row.name });
 			},
@@ -398,3 +407,23 @@ export const present = (props: Parameters<typeof presentProfileWorkers>[0]) => (
 	...presentProfileWorkers(props, profileSelectionOf(selection)),
 	configurationKey,
 });
+
+/* ————— the desk: one Worker's files, board and chat (docs/pairing-on-workers.md) ————— */
+
+/**
+ * The shared pairing desk (`lib/pairing-desk.tsx`) over this Worker's own
+ * workspace: the draw's `files[sessionId]` is its root — the managed clone
+ * or the shared checkout the roster records — and `reveal[sessionId]` its
+ * agent's cue. A Worker without a workspace has no Files, and the desk says
+ * so. The same profile scope as the page: the other profile's Workers are
+ * not on this desk either.
+ */
+export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
+	const { draw, sessions } = scopeProfileWorkers(props.draw, props.sessions, profileSelectionOf(selection));
+	const files = draw?.files ?? {};
+	const crumb = (session: DeskSession): string => {
+		const entry = files[session.id];
+		return `Worker · ${session.machine}${entry === undefined ? "" : ` · ${entry.label}`}`;
+	};
+	return <PairingDesk {...props} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} crumb={crumb} />;
+}

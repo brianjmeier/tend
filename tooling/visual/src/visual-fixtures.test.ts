@@ -236,9 +236,49 @@ describe("the states themselves", () => {
     expect(cue?.by).toBe("agent")
     expect(cue?.revision).toMatch(/^[a-f0-9]{64}$/)
   })
+
+  test("desk-workers stages Brian's Workers view over the roster draw with the Extract Worker's files entry and cue, its sessions on this machine", () => {
+    const state = getVisualState("desk-workers")
+    const contexts = state.snapshot?.contexts ?? []
+    const workers = contexts.find((entry) => entry.id === "workers")
+
+    /* The Stage 2 world, the Workers context wearing Brian's own view and pinned local. */
+    expect(contexts.map((entry) => entry.id)).toEqual(["workers", "prs", "planner", "shells", "toolwrights"])
+    expect(state.snapshot?.machinePins?.find((pin) => pin.contextId === "workers")).toEqual({ contextId: "workers", pinned: "local", declared: "local" })
+    expect(workers?.view?.href).toBe("/fixture-views/brian-workers.js")
+    expect(new Set(workers?.sessions.map((session) => session.machine))).toEqual(new Set(["local"]))
+    expect(workers?.sessions.find((session) => session.id === "w-extract")?.displayName).toBe("Extract Sprint Grooming Action Items")
+
+    const draw = workers?.draw as {
+      workers: { slot: string; sessionId: string | null; workspace?: { mode: string; cwd?: string } }[]
+      files: Record<string, { root: string; label: string; lsp: { kind: string } }>
+      reveal: Record<string, { root: string; path: string; note?: string; by: string }>
+    }
+    /* The roster's projection stands under the pairing facts. */
+    expect(draw.workers.find((worker) => worker.sessionId === "w-extract")?.workspace).toMatchObject({ mode: "isolated", cwd: "/home/brian/tend/s-extract" })
+    expect(draw.files).toEqual({ "w-extract": { root: "worker:s-extract", label: "monorepo · main", lsp: { kind: "on" } } })
+    expect(draw.reveal["w-extract"]).toMatchObject({ root: "worker:s-extract", path: "apps/dashboard/lib/notification-center/focus.ts", note: "this is the race", by: "agent" })
+  })
 })
 
 describe("the client options", () => {
+  test("the desk-workers states answer the Workers context's file actions from the drawn tree under the Extract Worker's own root, and nothing else", async () => {
+    for (const name of ["desk-workers", "desk-workers-dark"]) {
+      const options = getVisualClientOptions(name)
+      expect(options?.chat).toBeDefined()
+      expect(options?.fetchViewBundle).toBeDefined()
+      const dispatch = options!.dispatchAction!
+      const root = (await dispatch("workers", "filesList", { sessionId: "w-extract", root: "worker:s-extract", path: "" })) as { root: string; entries: { name: string }[] }
+      expect(root.root).toBe("worker:s-extract")
+      expect(root.entries.map((entry) => entry.name)).toEqual(["apps", "test", "pred-eng", "src"])
+      const read = (await dispatch("workers", "filesRead", { sessionId: "w-extract", machine: "local", root: "worker:s-extract", path: "apps/dashboard/lib/notification-center/focus.ts" })) as { text: string }
+      expect(read.text.split("\n")[129]).toBe("  if (surface.isFetching(scope)) return false")
+      /* The pairing example's root is not a Worker's, and another context is not this harness's. */
+      await expect(dispatch("workers", "filesList", { sessionId: "w-extract", root: "project", path: "" })).rejects.toThrow('The file root "project" is not configured.')
+      await expect(dispatch("pairing", "filesList", { sessionId: "p-focus", root: "project", path: "" })).rejects.toThrow("workers context's actions only")
+    }
+  })
+
   test("the desk-pairing states answer the pairing actions from the drawn tree", async () => {
     const focus = { sessionId: "p-focus", machine: "local", root: "project", path: "apps/dashboard/lib/notification-center/focus.ts" }
     for (const name of ["desk-pairing", "desk-pairing-dark"]) {

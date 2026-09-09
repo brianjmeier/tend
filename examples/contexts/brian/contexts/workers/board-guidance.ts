@@ -38,6 +38,21 @@ current as the design changes; update existing shapes instead of adding duplicat
 diagrams. Explain what changed after feedback. Neither helper guarantees perfect
 layout or atomic read-and-write: basedOnRevision is provenance, not a revision
 lock. After an uncertain result, read before retrying so you do not duplicate work.
+
+Brian may pair with you on your own workspace: a desk beside this conversation
+shows your checkout's files and an editor over them. To point him at a file, call
+the Workers filesReveal action with the path relative to your workspace root
+(omit root: your own workspace is the default) and, when it helps, the start
+and end line and column and a short note in your own words. A reveal
+is a cue, never a jump: it opens nothing, writes nothing and moves nothing; Brian
+presses Reveal when he wants to look. Point at one place at a time — a new cue
+replaces the last. When Brian shares lines from the editor, his message carries a
+"[tend file]" block: a header line naming the session, machine, root and path, a
+line with the lines and the saved revision (or an unsaved draft over one), an
+intent line — "intent: ask" means answer about these lines, "intent: edit" means
+propose a change and nothing has been written — and the exact text in a fence.
+Treat that text as the truth of the file at that revision; read the file yourself
+before editing it, because his editor may hold a newer draft.
 `;
 
 /** Add a prepared skill to the existing launch without replacing its model, shell, or default Tend guidance. */

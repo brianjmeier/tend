@@ -109,6 +109,40 @@ All sessions launch Brian's normal Pi setup inside the repository's Nix
 development shell with `--workflow-profile tend`. The default repository is
 `example-org/monorepo`; `ai-sharing` is the other allowed repository.
 
+## Pairing
+
+A Worker's desk (`docs/pairing-on-workers.md`) is the shipped pairing desk
+over the Worker's own workspace: **Pair** on a row (or *Open beside* on its
+desk key) puts the Worker's Files, Board and Chat beside the page; the row's
+own press keeps opening the session. The root is the roster's — an isolated
+Worker's managed clone, or the shared checkout it joined, named
+`worker:<slot>` — so nothing is configured twice. A Worker still provisioning
+has no Files yet; a foreign one (dragged in from elsewhere) never has, and the
+desk says so.
+
+Five actions serve the desk (`lib/pairing-backend.ts`, root-agnostic):
+`filesList`, `filesRead`, `filesSave` and `filesComplete` are user-only and
+answer only for a session on this context's board standing on this context's
+declared machine (Personal: this Mac; Work: the devbox, where the files are);
+`filesReveal` is the Worker's cue (`access: "context"`) — an agent may cue only
+its own session, and a cue opens nothing. The projection carries the facts the
+desk and the row read: `files[sessionId]` (root, label, LSP word) and
+`reveal[sessionId]`; a cued Worker's row wears a `reveal · file · lines` chip.
+Completion runs this profile's `typescript-language-server` over the
+workspace's own `node_modules/typescript/lib/tsserver.js` and is off, with the
+reason, when either is missing or where the file-authoring helper's
+process-group retirement is unproven (Linux today; files still work there).
+The prepared Pi skill tells a Worker about `filesReveal` and the `[tend file]`
+block Brian's shared lines arrive in.
+
+Tests: `bun test examples/contexts/brian/contexts/workers` (the five actions
+through the testing kit; the page's Pair verb and cue chip; the `Desk`
+export) and `bun test examples/contexts/brian/lib` (the backend over an
+owner's `rootFor`; the desk's behaviour carried from the shipped example).
+The harness state `visual.html?state=desk-workers&layout=x1workers` renders
+this desk from fixtures once `bun run tooling/visual/fixture-views.ts` has
+built `fixture-views/brian-workers.js`.
+
 ## Hand-offs from other contexts
 
 `delegate` is served to every context's agents (`access: "all"`), so a lane

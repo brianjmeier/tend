@@ -1,7 +1,11 @@
+import { existsSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
+
 import {
 	createManagedCommandRunner,
 	type ManagedCommandRunner,
 } from "./managed-command";
+import type { PairingRoot, PairingTypeScript } from "./pairing-backend";
 import {
 	createManagedWorkspaces,
 	type ManagedWorkspaces,
@@ -85,3 +89,30 @@ export const createProfileWorkers = (
 		}),
 	};
 };
+
+/** The workspace's own TypeScript, as the language server is asked to use it. */
+export const WORKSPACE_TSSERVER = join("node_modules", "typescript", "lib", "tsserver.js");
+
+/**
+ * Where completion for one workspace comes from (docs/pairing-on-workers.md):
+ * this profile's language server over the workspace's own
+ * `node_modules/typescript/lib/tsserver.js`. Off, with the reason, when the
+ * server is not installed where the profile says or the workspace carries no
+ * TypeScript — the pairing desk prints the reason and never pretends.
+ * Presence is read here, on the profile's machine, where the files are.
+ */
+export const workspaceTypeScript = (
+	profile: WorkflowProfile,
+	root: PairingRoot,
+	found: (executable: string) => boolean = serverFound,
+): PairingTypeScript => {
+	const { executable, args } = profile.execution.typescript;
+	if (!found(executable)) return { reason: `${executable} is not installed on this machine; completion is off.` };
+	const tsserverPath = join(root.absolutePath, WORKSPACE_TSSERVER);
+	if (!existsSync(tsserverPath)) return { reason: `${root.label} carries no ${WORKSPACE_TSSERVER}; completion is off.` };
+	return { configuration: { roots: { [root.name]: root.absolutePath }, root: root.name, executable, args, tsserverPath } };
+};
+
+/** An absolute executable exists on disk; a bare name is on PATH. */
+const serverFound = (executable: string): boolean =>
+	isAbsolute(executable) ? existsSync(executable) : Bun.which(executable) !== null;

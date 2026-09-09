@@ -1,0 +1,150 @@
+/**
+ * The Workers context's five pairing actions (docs/pairing-on-workers.md),
+ * driven the way the daemon drives them — through `actions.<name>.run` with
+ * the testing kit's sessions and an explicit caller — over a real roster
+ * under a temp state root and real temp clones. What is proven: the roster
+ * is the one record of where a Worker's Files stand (isolated → its clone,
+ * shared → the checkout, foreign → refused, unrostered → no workspace yet);
+ * the user reads, lists and saves, and only the user; an agent cues only
+ * its own session, and the cue and the files entries ride the draw; the
+ * declared machine, not `'local'`, is the authority; completion is off with
+ * the reason where nothing serves it. Every other Workers action is
+ * untouched and still there.
+ */
+
+import { afterEach, beforeEach, expect, test } from "bun:test"
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import type { ActionProps, Tend } from "tend"
+import { conversationTestKit } from "tend/testing"
+
+import { createWorkersContext, FOREIGN_WORKSPACE, type WorkerRegion } from "./context"
+import type { WorkerCard } from "./controller"
+import { NO_WORKSPACE } from "./lib/pairing-backend"
+import { isVerifiedPlatform } from "./lib/file-authoring/rooted-read"
+import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
+import { createWorkflowProfile, type WorkflowProfile } from "./lib/workflow-profile"
+
+const nativeTest = isVerifiedPlatform() ? test : test.skip
+
+const garbage: string[] = []
+let previousState: string | undefined
+beforeEach(() => {
+  previousState = process.env.XDG_STATE_HOME
+})
+afterEach(() => {
+  if (previousState === undefined) delete process.env.XDG_STATE_HOME
+  else process.env.XDG_STATE_HOME = previousState
+  for (const path of garbage.splice(0)) rmSync(path, { recursive: true, force: true })
+})
+const temp = (prefix: string): string => {
+  const path = realpathSync(mkdtempSync(join(tmpdir(), prefix)))
+  garbage.push(path)
+  return path
+}
+
+const personal = (): WorkflowProfile => createWorkflowProfile({ mode: "personal", personalRepository: "tend" })
+const work = (): WorkflowProfile => createWorkflowProfile({ mode: "work", personalRepository: "tend" })
+
+/** The context over a private state root, the kit's sessions on its board,
+ *  and the roster it reads — seeded the way delegation would have left it. */
+const fixture = async (profile: WorkflowProfile = personal()) => {
+  process.env.XDG_STATE_HOME = temp("tend-state-")
+  const context = createWorkersContext(profile)
+  const kit = conversationTestKit()
+  const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")) })
+  const draws: WorkerRegion[] = []
+  const tend = { draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }) } as unknown as Tend<WorkerRegion, WorkerCard>
+  const spawn = (name: string) => kit.sessions.spawn({ displayName: name, conversation: {} })
+  const isolated = await spawn("worker:iso · Fix the thing")
+  const shared = await spawn("worker:shr · Read the thing")
+  const foreign = await spawn("Dragged in")
+  const unrostered = await spawn("Nobody's")
+  const clone = temp("tend-clone-")
+  const checkout = temp("tend-shared-")
+  writeFileSync(join(clone, "a.ts"), "iso\n")
+  writeFileSync(join(checkout, "a.ts"), "shr\n")
+  const entry = (slot: string, sessionId: string, workspace: RosterEntry["workspace"]): RosterEntry => ({
+    slot, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, goal: slot, sessionId, workspace, createdAt: "2026-09-09T00:00:00.000Z",
+  })
+  await roster.mutate(() => ({
+    entries: [
+      entry("iso", isolated.id, { mode: "isolated", cwd: clone, repository: "tend", branch: "main" }),
+      entry("shr", shared.id, { mode: "shared", cwd: checkout }),
+      entry("frn", foreign.id, { mode: "foreign" }),
+    ],
+    result: undefined,
+  }))
+  const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }) => {
+    const ctx: ActionProps = { id: "workers", title: "Workers", sessions: kit.props(), caller }
+    const action = context.actions?.[name]
+    if (action === undefined) throw new Error(`No action ${name}`)
+    return Promise.resolve(action.run(tend, input as never, ctx))
+  }
+  const file = (sessionId: string, root: string, path = "a.ts") => ({ sessionId, machine: "local", root, path })
+  return { context, kit, draws, invoke, file, isolated, shared, foreign, unrostered, clone, checkout }
+}
+
+test("the five actions stand beside every Workers action that was there, with the desk's authority: four for the user, the cue for a context's agent", async () => {
+  const { context } = await fixture()
+  const actions = context.actions ?? {}
+  for (const name of ["delegate", "inspect", "models", "logs", "cancel", "wait", "retry", "dismiss", "clearSettled", "clones", "deleteClone", "cleanupClones", "stopTree"]) {
+    expect(actions[name]).toBeDefined()
+  }
+  expect(["filesList", "filesRead", "filesSave", "filesComplete"].map((name) => actions[name]?.access)).toEqual(["user", "user", "user", "user"])
+  expect(actions.filesReveal?.access).toBe("context")
+  expect(context.machine.transport).toBe("local")
+})
+
+nativeTest("rootFor answers from the roster: an isolated Worker's clone, a shared Worker's checkout; foreign and unrostered sessions are refused with their own words", async () => {
+  const f = await fixture()
+  const listed = (await f.invoke("filesList", { sessionId: f.isolated.id, root: "worker:iso", path: "" })) as { entries: { name: string }[] }
+  expect(listed.entries.map((entry) => entry.name)).toEqual(["a.ts"])
+  expect(((await f.invoke("filesRead", f.file(f.isolated.id, "worker:iso"))) as { text: string }).text).toBe("iso\n")
+  expect(((await f.invoke("filesRead", f.file(f.shared.id, "worker:shr"))) as { text: string }).text).toBe("shr\n")
+  /* A Worker's root is its own: naming another's is refused. */
+  await expect(f.invoke("filesRead", f.file(f.isolated.id, "worker:shr"))).rejects.toThrow("not this session’s")
+  await expect(f.invoke("filesRead", f.file(f.foreign.id, "worker:frn"))).rejects.toThrow(FOREIGN_WORKSPACE)
+  await expect(f.invoke("filesRead", f.file(f.unrostered.id, "worker:none"))).rejects.toThrow(NO_WORKSPACE)
+  await expect(f.invoke("filesList", { sessionId: "sess-nowhere", root: "worker:iso", path: "" })).rejects.toThrow("not on this context’s board")
+})
+
+nativeTest("a save lands at the expected revision and conflicts at a stale one; completion is off with the reason where nothing serves it", async () => {
+  const f = await fixture()
+  const source = (await f.invoke("filesRead", f.file(f.isolated.id, "worker:iso"))) as { revision: string }
+  expect(await f.invoke("filesSave", { ...f.file(f.isolated.id, "worker:iso"), expectedRevision: source.revision, text: "edited\n" })).toMatchObject({ kind: "saved" })
+  expect(readFileSync(join(f.clone, "a.ts"), "utf8")).toBe("edited\n")
+  const stale = await f.invoke("filesSave", { ...f.file(f.isolated.id, "worker:iso"), expectedRevision: source.revision, text: "again\n" })
+  expect(stale).toMatchObject({ kind: "conflict", saved: { text: "edited\n" } })
+  expect(readFileSync(join(f.clone, "a.ts"), "utf8")).toBe("edited\n")
+  /* No server where the profile says, or no tsserver in the clone: off, with the reason, never pretended. */
+  await expect(f.invoke("filesComplete", { ...f.file(f.isolated.id, "worker:iso"), editorId: "e", version: 1, text: "edited\n", line: 1, column: 0 })).rejects.toThrow("completion is off")
+})
+
+nativeTest("filesReveal is the Worker's own cue: the user is refused, an agent cues only itself, and the cue and the files entries ride the next draw", async () => {
+  const f = await fixture()
+  await expect(f.invoke("filesReveal", { path: "a.ts" })).rejects.toThrow("agent")
+  const cue = (await f.invoke("filesReveal", { path: "a.ts", note: "start here", startLine: 1, startColumn: 0, endLine: 1, endColumn: 3 }, { kind: "agent", sessionId: f.isolated.id })) as { sessionId: string; at: string }
+  expect(cue.sessionId).toBe(f.isolated.id)
+  const drawn = f.draws.at(-1)!
+  expect(drawn.reveal?.[f.isolated.id]).toMatchObject({ root: "worker:iso", path: "a.ts", by: "agent", note: "start here" })
+  expect(drawn.reveal?.[f.shared.id]).toBeUndefined()
+  /* The files entries: one per Worker with a root, none for the foreign or unrostered session. */
+  expect(drawn.files?.[f.isolated.id]).toMatchObject({ root: "worker:iso", label: "tend · main", lsp: { kind: "off" } })
+  expect(drawn.files?.[f.shared.id]).toMatchObject({ root: "worker:shr", label: `${f.checkout.slice(f.checkout.lastIndexOf("/") + 1)} · shared` })
+  expect(drawn.files?.[f.foreign.id]).toBeUndefined()
+  expect(drawn.files?.[f.unrostered.id]).toBeUndefined()
+  expect(drawn.workers.map((worker) => worker.slot)).toEqual(["iso", "shr", "frn"])
+  /* A foreign Worker's agent and an unrostered one cannot cue; another Worker's root is not theirs. */
+  await expect(f.invoke("filesReveal", { path: "a.ts" }, { kind: "agent", sessionId: f.foreign.id })).rejects.toThrow(FOREIGN_WORKSPACE)
+  await expect(f.invoke("filesReveal", { path: "a.ts" }, { kind: "agent", sessionId: f.unrostered.id })).rejects.toThrow(NO_WORKSPACE)
+  await expect(f.invoke("filesReveal", { root: "worker:shr", path: "a.ts" }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow("not this session’s")
+})
+
+nativeTest("the authority is the declared machine: a Work context on the devbox refuses a session standing on the Mac", async () => {
+  const f = await fixture(work())
+  expect(f.context.machine.transport).toBe("ssh")
+  /* The kit's sessions stand on `local`; this context declared dev-example. */
+  await expect(f.invoke("filesRead", f.file(f.isolated.id, "worker:iso"))).rejects.toThrow("does not match this context’s machine (dev-example)")
+})

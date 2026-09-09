@@ -7,11 +7,11 @@ import { topRowsOf, type WorkerRow } from "./view-model-rows";
 
 /** The context keeps custody of both profiles' sessions. Only its active
  * profile is listed; switching never archives, kills, or moves a session. */
-export function scopeProfileWorkers<T extends ScreenSession>(
-	draw: WorkersProjection | null,
+export function scopeProfileWorkers<T extends ScreenSession, D extends WorkersProjection>(
+	draw: D | null,
 	allSessions: readonly T[],
 	selection: ProfileSelection,
-): { draw: WorkersProjection | null; sessions: T[] } {
+): { draw: D | null; sessions: T[] } {
 	const sessions = allSessions.filter((session) =>
 		session.machine !== undefined && (selection.mode === "personal" ? session.machine === "local" : session.machine !== "local"),
 	);

@@ -30,6 +30,12 @@ export type WorkflowProfile = Readonly<{
 	execution: {
 		machine(withAgent?: boolean): ProfileMachine;
 		access: ProfileAccess;
+		/** Where the TypeScript language server lives on this profile's
+		 *  machine: an absolute path on the Mac, a PATH name on the devbox.
+		 *  The pairing desk resolves it against each Worker's workspace
+		 *  (`workspaceTypeScript`) and is off, with the reason, when the
+		 *  server or the workspace's own tsserver is missing. */
+		typescript: { executable: string; args: readonly string[] };
 	};
 	models: {
 		resolve(requested?: string): string | undefined;
@@ -123,6 +129,8 @@ export const createWorkflowProfile = (
 				machine: (withAgent = true) =>
 					ssh({ host: "dev-example", terminal: zellij(), ...(withAgent ? { agent: devboxPi() } : {}) }),
 				access: workProfileAccess,
+				/* On the devbox the server is whatever its PATH offers. */
+				typescript: { executable: "typescript-language-server", args: ["--stdio"] },
 			},
 			models: {
 				resolve: (requested) => (requested === undefined ? undefined : validModelRoute(requested)),
@@ -154,6 +162,8 @@ export const createWorkflowProfile = (
 			machine: (withAgent = true) =>
 				local({ terminal: zellij(), ...(withAgent ? { agent: personalPi(model) } : {}) }),
 			access: localProfileAccess,
+			/* The Mac's installed server, as the pairing preview names it. */
+			typescript: { executable: "/usr/local/bin/typescript-language-server", args: ["--stdio"] },
 		},
 		models: {
 			resolve: (requested) => {

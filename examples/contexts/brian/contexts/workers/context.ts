@@ -1,15 +1,35 @@
-import { defineContext, local, ssh, type ActionProps, type InferActionInput, type Tend } from "tend";
+import { defineContext, local, ssh, type ActionProps, type ContextProps, type InferActionInput, type Tend } from "tend";
 
-import type { WorkerCard, WorkersProjection, WorkspaceChoice } from "./controller";
+import { isForeign, withPairing, workerRoot, type WorkerCard, type WorkersDraw, type WorkersProjection, type WorkspaceChoice } from "./controller";
 import { originOf } from "./lib/caller";
 import { opt } from "./lib/decode";
 import type { WorkflowProfile } from "./lib/workflow-profile";
-import { workerCard } from "./lib/worker-delegation";
-import { createProfileWorkers } from "./lib/profile-workers";
+import { projectWorkers, workerCard } from "./lib/worker-delegation";
+import { createProfileWorkers, workspaceTypeScript } from "./lib/profile-workers";
+import { createPairingBackend, type PairingBackend, type PairingRoot, type RevealInput } from "./lib/pairing-backend";
+import type { FilesCompleteInput, FilesListInput, FilesReadInput, FilesSaveInput } from "./lib/pairing-types";
 import { boardActions } from "./board-actions";
 import { withBoardGuidance } from "./board-guidance";
 
-export type WorkerRegion = WorkersProjection;
+/** The draw: the roster's projection with its pairing facts (files, reveal). */
+export type WorkerRegion = WorkersDraw;
+
+/** The one refusal with words of its own: a foreign checkout has no Files here. */
+export const FOREIGN_WORKSPACE =
+	"This Worker works in a foreign workspace Tend never provisioned; there are no Files to pair on.";
+
+/** The file actions' shared input (backend-contract.md): the whole identity. */
+const fileReference = { sessionId: "string", machine: "string", root: "string", path: "string" } as const;
+const revealInput = {
+	root: { type: "string", optional: true, description: "Omit: your own workspace." },
+	path: { type: "string", description: "The file, relative to your workspace root." },
+	startLine: { type: "number", optional: true },
+	startColumn: { type: "number", optional: true },
+	endLine: { type: "number", optional: true },
+	endColumn: { type: "number", optional: true },
+	note: { type: "string", optional: true, description: "A short note in your own words; it wears the hand on the desk." },
+	revision: { type: "string", optional: true, description: "The saved revision you read, when you know it." },
+} as const;
 
 const delegateInput = (profile: WorkflowProfile) =>
 	({
@@ -154,8 +174,48 @@ const workspaceChoice = (
 			};
 
 export const createWorkersContext = (profile: WorkflowProfile) => {
-	const workerController = createProfileWorkers(profile).delegation;
+	const { delegation: workerController, roster } = createProfileWorkers(profile);
 	const baseMachine = profile.execution.machine();
+
+	/* ————— pairing on Workers (docs/pairing-on-workers.md) ————— */
+
+	/** A Worker's root, read off the roster: its managed clone or shared
+	 *  checkout; null while it has no workspace yet; a foreign one refuses
+	 *  with its own words. The roster is the one record, so nothing here is
+	 *  configured twice. */
+	const rootFor = async (sessionId: string): Promise<PairingRoot | null> => {
+		const entries = await roster.entries();
+		const entry = entries.find((candidate) => candidate.sessionId === sessionId && candidate.archived !== true);
+		if (entry === undefined) return null;
+		if (isForeign(entry)) throw new Error(FOREIGN_WORKSPACE);
+		return workerRoot(entry);
+	};
+	/* The last projection this activation drew: a cue redraws from it, so
+	   the region never loses a cleanup failure between reconciles. */
+	let standing: WorkersProjection | undefined;
+	const backends = new WeakMap<object, PairingBackend>();
+	/** One backend per Tend handle — its completion servers live with it. */
+	const pairing = (tend: Tend<WorkerRegion, WorkerCard>): PairingBackend => {
+		let backend = backends.get(tend);
+		if (backend === undefined) {
+			backend = createPairingBackend(tend, {
+				machine: baseMachine,
+				rootFor,
+				typescriptFor: (root) => workspaceTypeScript(profile, root),
+				cued: async (ctx) => {
+					const projection = standing ?? projectWorkers(await roster.entries(), ctx.sessions);
+					await tend.draw(withPairing(projection, ctx.sessions, backend!));
+				},
+			});
+			backends.set(tend, backend);
+		}
+		return backend;
+	};
+	/** Every draw of the region carries the pairing facts. */
+	const publish = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps, projection: WorkersProjection) => {
+		standing = projection;
+		await tend.draw(withPairing(projection, ctx.sessions, pairing(tend)));
+	};
 	const machine = !baseMachine.agent ? baseMachine : baseMachine.transport === "local"
 		? local({ terminal: baseMachine.terminal, agent: withBoardGuidance(baseMachine.agent) })
 		: ssh({ host: baseMachine.host, terminal: baseMachine.terminal, agent: withBoardGuidance(baseMachine.agent) });
@@ -169,7 +229,7 @@ export const createWorkersContext = (profile: WorkflowProfile) => {
 		machine,
 		loop: {
 			every: "30s",
-			run: async (tend, ctx) => tend.draw(await workerController.reconcile(tend, ctx)),
+			run: async (tend, ctx) => publish(tend, ctx, await workerController.reconcile(tend, ctx)),
 		},
 		/**
 		 * A session arriving here — moved in, or returning to its own roster —
@@ -186,7 +246,7 @@ export const createWorkersContext = (profile: WorkflowProfile) => {
 				const projection = await workerController.reconcile(tend, ctx);
 				const worker = projection.workers.find((candidate) => candidate.sessionId === session.id);
 				await tend.sessions.draw(session.id, workerCard(worker));
-				await tend.draw(projection);
+				await publish(tend, ctx, projection);
 			},
 		},
 		/**
@@ -288,7 +348,7 @@ export const createWorkersContext = (profile: WorkflowProfile) => {
 					ctx: ActionProps,
 				) => {
 					const result = await workerController.dismiss(tend, ctx, input, originOf(ctx.caller));
-					await tend.draw(await workerController.reconcile(tend, ctx));
+					await publish(tend, ctx, await workerController.reconcile(tend, ctx));
 					return result;
 				},
 			},
@@ -313,7 +373,7 @@ export const createWorkersContext = (profile: WorkflowProfile) => {
 				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof deleteCloneInput>, ctx: ActionProps) => {
 					if (input.confirmDelete !== true) throw new Error("Confirm permanent deletion of the clone and its local work.");
 					const result = await workerController.deleteClone(tend, ctx, input.workerId);
-					await tend.draw(await workerController.reconcile(tend, ctx));
+					await publish(tend, ctx, await workerController.reconcile(tend, ctx));
 					return result;
 				},
 			},
@@ -323,7 +383,7 @@ export const createWorkersContext = (profile: WorkflowProfile) => {
 				access: "user",
 				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof cleanupClonesInput>, ctx: ActionProps) => {
 					const result = await workerController.cleanupClones(tend, ctx, input.workerIds);
-					await tend.draw(await workerController.reconcile(tend, ctx));
+					await publish(tend, ctx, await workerController.reconcile(tend, ctx));
 					return result;
 				},
 			},
@@ -338,6 +398,39 @@ export const createWorkersContext = (profile: WorkflowProfile) => {
 					input: InferActionInput<typeof stopTreeInput>,
 					ctx: ActionProps,
 				) => workerController.stopTree(tend, ctx, input),
+			},
+
+			/* ————— pairing on Workers: the desk's five actions ————— */
+			filesList: {
+				description: "List a folder of a Worker's own workspace (its managed clone or shared checkout), without following links. User only.",
+				access: "user",
+				input: { sessionId: "string", root: "string", path: "string" },
+				run: (tend, input: FilesListInput, ctx) => pairing(tend).list(input, ctx),
+			},
+			filesRead: {
+				description: "Read exact UTF-8 from a file of a Worker's own workspace. User only.",
+				access: "user",
+				input: fileReference,
+				run: (tend, input: FilesReadInput, ctx) => pairing(tend).read(input, ctx),
+			},
+			filesSave: {
+				description: "Save up to 8 KiB of UTF-8 into a Worker's own workspace at the expected saved revision; a conflict never overwrites. User only.",
+				access: "user",
+				input: { ...fileReference, expectedRevision: "string", text: "string" },
+				run: (tend, input: FilesSaveInput, ctx) => pairing(tend).save(input, ctx),
+			},
+			filesComplete: {
+				description: "Complete an editor buffer of up to 8 KiB through the TypeScript server over a Worker's workspace; off, with the reason, where none is served. User only.",
+				access: "user",
+				input: { ...fileReference, editorId: "string", version: "number", text: "string", line: "number", column: "number" },
+				run: (tend, input: FilesCompleteInput, ctx) => pairing(tend).complete(input, ctx),
+			},
+			filesReveal: {
+				description:
+					"Point Brian at a file (and lines) of your own workspace as a cue on the pairing desk. This opens nothing, writes nothing and moves nothing; a new cue replaces the last. Only your own session can be cued.",
+				access: "context",
+				input: revealInput,
+				run: (tend, input: RevealInput, ctx) => pairing(tend).reveal(input, ctx),
 			},
 		},
 	});

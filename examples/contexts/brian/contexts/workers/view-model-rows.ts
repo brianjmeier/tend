@@ -1,4 +1,5 @@
 import type { WorkerState, WorkerSummary } from "./controller";
+import { cueChip, type PairingReveal } from "./lib/pairing-types";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import type { ScreenSession, WorkerNode, WorkersScreen } from "./view-model";
 
@@ -35,6 +36,9 @@ export type WorkerRow = {
 	hand: string | null;
 	/** repo · branch, neutral mono. */
 	chips: string[];
+	/** `reveal · file · lines` when this Worker's agent has cued the human
+	 *  (docs/pairing-on-workers.md) — a chip on the row, never a jump. */
+	cue: string | null;
 	/** When the row's fact happened: the report for a returned Worker, the
 	 *  delegation otherwise; null when the roster never carried it. */
 	at: string | null;
@@ -112,10 +116,17 @@ const handOf = (session: ScreenSession | undefined): string | null => {
 	return line === undefined || line.trim() === "" ? null : line;
 };
 
+/** The cue chip a session's row wears, when its agent has cued. */
+const cueOf = (sessionId: string | null, reveal: Readonly<Record<string, PairingReveal>>): string | null => {
+	const cue = sessionId === null ? undefined : reveal[sessionId];
+	return cue === undefined ? null : cueChip(cue);
+};
+
 const rowOf = (
 	node: WorkerNode,
 	bySlot: ReadonlyMap<string, WorkerSummary>,
 	sessions: ReadonlyMap<string, ScreenSession>,
+	reveal: Readonly<Record<string, PairingReveal>>,
 ): WorkerRow => {
 	const worker = bySlot.get(node.slot);
 	const session = node.sessionId === null ? undefined : sessions.get(node.sessionId);
@@ -135,15 +146,16 @@ const rowOf = (
 						: ROW_WORD[life],
 		hand: handOf(session),
 		chips: chipsOf(worker?.workspace),
+		cue: cueOf(node.sessionId, reveal),
 		at: worker?.result?.at ?? worker?.outcome?.at ?? worker?.createdAt ?? null,
 		machine: session?.machine ?? null,
-		children: node.children.map((child) => rowOf(child, bySlot, sessions)),
+		children: node.children.map((child) => rowOf(child, bySlot, sessions, reveal)),
 	};
 };
 
 /** A session the roster does not place (an arrival, a moved conversation):
  *  a plain row, its name the goal once named. */
-const looseRowOf = (session: ScreenSession): WorkerRow => {
+const looseRowOf = (session: ScreenSession, reveal: Readonly<Record<string, PairingReveal>>): WorkerRow => {
 	const displayName = session.displayName ?? session.id;
 	const life = sessionLife(session);
 	return {
@@ -157,6 +169,7 @@ const looseRowOf = (session: ScreenSession): WorkerRow => {
 		word: ROW_WORD[life],
 		hand: handOf(session),
 		chips: [],
+		cue: cueOf(session.id, reveal),
 		/* A loose session ages by its own clock (ledger 18 a). */
 		at: session.createdAt ?? null,
 		machine: session.machine ?? null,
@@ -165,20 +178,22 @@ const looseRowOf = (session: ScreenSession): WorkerRow => {
 };
 
 /** Every top-level row of the page, in the screen's order (newest first),
- *  loose sessions after the roster's. */
+ *  loose sessions after the roster's. `reveal` is the draw's per-session
+ *  cue map; absent, no row wears a cue. */
 export const topRowsOf = (
 	screen: WorkersScreen,
 	workers: readonly WorkerSummary[],
 	sessions: readonly ScreenSession[],
+	reveal: Readonly<Record<string, PairingReveal>> = {},
 ): WorkerRow[] => {
 	const bySlot = new Map(workers.map((worker) => [worker.slot, worker]));
 	const byId = new Map(sessions.map((session) => [session.id, session]));
 	const rostered = screen.tops.flatMap((top) =>
-		(top.kind === "worker" ? [top.node] : top.nodes).map((node) => rowOf(node, bySlot, byId)),
+		(top.kind === "worker" ? [top.node] : top.nodes).map((node) => rowOf(node, bySlot, byId, reveal)),
 	);
 	const loose = screen.loose.flatMap((id) => {
 		const session = byId.get(id);
-		return session === undefined ? [] : [looseRowOf(session)];
+		return session === undefined ? [] : [looseRowOf(session, reveal)];
 	});
 	return [...rostered, ...loose];
 };

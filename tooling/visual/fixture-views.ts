@@ -30,6 +30,10 @@ const exampleIds = ["pairing"]
 const builds: readonly { readonly id: string; readonly viewPath: string; readonly optional: boolean }[] = [
   ...ids.map((id) => ({ id, viewPath: join(contextsDirectory, id, "tend.view.tsx"), optional: false })),
   ...exampleIds.map((id) => ({ id, viewPath: join(examplesDirectory, id, "tend.view.tsx"), optional: true })),
+  /* Brian's Workers view from the setup snapshot (state=desk-workers): its
+     `./lib` and `./profile` links resolve the way the daemon's compiler
+     resolves them for his live setup. */
+  { id: "brian-workers", viewPath: join(examplesDirectory, "brian", "contexts", "workers", "tend.view.tsx"), optional: true },
 ]
 for (const { id, viewPath, optional } of builds) {
   if (optional && !existsSync(viewPath)) {
