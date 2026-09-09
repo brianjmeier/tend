@@ -23,14 +23,14 @@ transition adapters and documentation that matches the final implementation.
 - [ ] Follow the EFF-01 decision. On adoption, wait for EFF-02/03/04, then migrate
   and verify the remaining inventory rows within this slice; on removal, the
   expansion slices are closed as inapplicable.
-- [ ] Adoption: account for every orchestration owner and remove superseded
+- [x] Adoption: account for every orchestration owner and remove superseded
   manual execution infrastructure, unused Effect adapters and alternate paths.
-- [ ] Removal: replace scoped subprocess handling and tagged errors with plain
+- [x] Removal: replace scoped subprocess handling and tagged errors with plain
   equivalents preserving behavior, remove the unused schedule adapter and
   eliminate the Effect dependency/imports through the normal lockfile workflow.
 - [ ] Preserve real subprocess cleanup, shutdown bounds, admission/revocation,
   error semantics and durable publication in the selected final implementation.
-- [ ] Update product contract, architecture/ADR and contributor guidance with
+- [x] Update product contract, architecture/ADR and contributor guidance with
   the final boundary and verify public authoring remains plain async/await.
 - [ ] Run appropriate behavior, type and dependency checks plus matched
   lifecycle/resource benchmarks; record remaining limitations explicitly.
@@ -55,6 +55,29 @@ runtime. Remove alternate execution/unused adapters only after their actual
 callers migrate, then repeat behavior, boundary and matched resource checks.
 
 2026-09-05 — Brian values consistency; either finish adoption or finish removal.
+
+2026-09-09 — Criteria 2, 3 and 5 are closed; 1, 4, 6 and 7 stay open.
+Criterion 2: the [finish inventory](../../research/2026-09-06-runtime-finish-inventory.md)
+accounts for every row of the comparison inventory with its scope and phase,
+joined foreign resource, evidence command and remaining limitation, and
+records the audit findings (`seal-client` is the phone's side and stays out;
+the provision lock scripts are shell text; `provision-lock-lease` is a
+caller-owned bracket already joined by the provisioner's fiber;
+`map-concurrent`/`backoff-schedules` stay pure; `pi-extension` is out by the
+ADR; `runtime.own(stop, phase)` is the intended phase API). The superseded
+manual execution infrastructure went with each EFF-03/04 slice, the unused
+`scheduleFrom` adapter was removed in `41bec66`, and the original supervisor
+survives only as recorded comparison evidence in history. Criterion 3 is
+inapplicable: adoption was selected. Criterion 5: the ADR,
+`docs/architecture.md`, `docs/rebuild-plan.md` and
+`docs/daemon-runtime-ownership.md` (contributor rule, PR #76) state the
+boundary; no package outside `apps/daemon` imports Effect, so public
+authoring remains plain `async`/`await`. Criterion 1 holds the checklist's
+pending rows and the five `check-runtime` allowances; criterion 4 (EFF-05.4)
+holds native/device and real-devbox acceptance; criterion 6 holds the Mac
+matched comparison re-run on the final source (Linux runtime/state/transport
+suites, ownership gate, types and boundaries pass as recorded in the
+inventory); criterion 7 waits on TEL-01/02.
 
 ## Sweep implementation guidance
 

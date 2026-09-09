@@ -44,8 +44,11 @@ Bootstrap supplies one common runtime, with owned scopes for supervision,
 discovery, activation, loops and managed work. The remote coordinator, hosting
 queue, gateway and pool also use its joined ownership, as do session retirement,
 conversation work, mailbox waits, terminal readers, wire handlers and durable
-publication. EFF-04.4 and EFF-05.4 retain the final source, resource-drain and
-applicable platform acceptance gates; integrated owners alone do not close them.
+publication. Linux passes the runtime, state and transport suites, the
+ownership gate, types and boundaries; EFF-04.4 and EFF-05.4 still hold the
+Mac matched resource comparison, native/device acceptance and the real SSH
+devbox gates (see the
+[finish inventory](../backlog/research/2026-09-06-runtime-finish-inventory.md)).
 No authored API, pure data transform,
 external Pi extension or native Rust owner is converted by this decision.
 [Daemon runtime ownership](daemon-runtime-ownership.md) is the authoring rule

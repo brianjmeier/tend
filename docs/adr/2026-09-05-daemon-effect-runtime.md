@@ -17,10 +17,16 @@ is the evidence for this choice. Independent Astra Medium decision review on
 correctness issue. The requested production-timer regression and report count
 reconciliation are complete in the comparison evidence. The runtime report also
 records the single cleanup pass and clean independent slice review. The owner
-implementations are integrated; EFF-04.4 and EFF-05.4 final acceptance remain
-open. Source identity, actual resource drain and applicable platform proof must
-be established for the accepted candidate; slice receipts alone do not close
-those gates.
+implementations are integrated. The
+[finish inventory](../../backlog/research/2026-09-06-runtime-finish-inventory.md)
+(2026-09-09) accounts for every owner row and names the gates: on Linux the
+runtime, state and transport suites, the `check-runtime` ownership gate, types
+and dependency boundaries pass (one pre-existing transport header case fails
+under Bun 1.3.11). EFF-04.4 and EFF-05.4 remain open for the gates that only
+other hosts can supply — the Mac matched resource comparison re-run on the
+final source identity, native/device acceptance including server-closed sealed
+pipes, and the SSH pool and provisioner against a real devbox. Slice receipts
+alone do not close those.
 
 ## Integrated owner inventory
 
@@ -77,7 +83,8 @@ required by the sidecar build and is not the packaged-runtime evidence.
   conversation and waits/attachments in its four passes. EFF-05 tracks phone,
   wire and writer lifetimes, transitional-adapter removal and matched lifecycle
   measurements. Integrated ownership does not complete the outstanding
-  EFF-04.4 and EFF-05.4 acceptance work.
+  EFF-04.4 and EFF-05.4 acceptance work: the Mac matched comparison,
+  native/device and real-devbox gates named in the finish inventory.
 
 The production supervisor retains only the chosen implementation. The original
 is preserved as a reproducible comparison fixture extracted from its recorded

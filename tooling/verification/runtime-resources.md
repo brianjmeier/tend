@@ -48,8 +48,8 @@ counts are boundary observations, not a claim to enumerate every internal Effect
 queue or runtime timer. `process.getActiveResourcesInfo()` and `lsof` FD counts
 are additional observations; unavailable native observations are reported as
 unavailable, never converted to zero. Queue/drain and arbitrary-rejection failure
-semantics additionally rely on the identity-matched behavior suites named in the
-[owner inventory](../../backlog/research/2026-09-06-runtime-finish-inventory.md).
+semantics additionally rely on the identity-matched behavior suites named per
+owner in the [finish inventory](../../backlog/research/2026-09-06-runtime-finish-inventory.md).
 
 After each cycle the observer records the source-stream lock states, then drops
 its references for **both** implementations. Keeping them alive would manufacture
@@ -164,7 +164,7 @@ identical. This bounded observation still cannot prove the absence of all leaks
 or establish a long-soak plateau. Raw CPU/latency in sidecar records are retained
 for completeness, not reused as a new timing claim.
 
-The completed timing and memory results, independent review receipts, absolute values and open stream-retention/native gaps are recorded in the [final owner inventory](../../backlog/research/2026-09-06-runtime-finish-inventory.md). Both comparison receipts retain a failed status for the baseline SSH EOF-reader defect. The memory-only stream result shows growth after observer release; it is not a no-leak or plateau claim.
+The completed timing and memory results, independent review receipts and absolute values stay in the retained `/private/tmp` directories named above; the [finish inventory](../../backlog/research/2026-09-06-runtime-finish-inventory.md) records their status and the open stream-retention/native gaps, and requires this comparison to be re-run on the final source identity before EFF-05 closes. Both comparison receipts retain a failed status for the baseline SSH EOF-reader defect. The memory-only stream result shows growth after observer release; it is not a no-leak or plateau claim.
 
 
 ## Supplemental retained-class diagnostics

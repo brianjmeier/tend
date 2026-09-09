@@ -34,7 +34,7 @@ export class DaemonStartupInterrupted extends Error {
 }
 
 /** Internal daemon boundary. Scopes own the finalizers; the callback index only
- * starts each legacy owner's same finalizer synchronously within its layer. */
+ * starts each owner's same finalizer synchronously within its layer. */
 export const createDaemonRuntime = () => {
   const runtime = Effect.runSync(Effect.runtime<never>())
   const sync = Runtime.runSync(runtime)

@@ -28,7 +28,7 @@ their lifetime through the `DaemonScope` contract:
 | `scope.runFork(effect, closeAdmission?)` | Run background work as a job owned by the scope. Closing the scope interrupts the fiber and joins it; a non-interrupt failure is the job's cleanup failure; a job that finishes on its own detaches immediately. |
 | `scope.close()` | Memoized. Closes admission, runs `closeAdmission`, awaits `beforeDrain`, then starts every owned stop and every child's close at once and resolves when all have finished. Sibling failures are preserved (one error, or an `AggregateError` in acquisition order), never collapsed. |
 | `scope.accepting` / `scope.activeChildren` | The synchronous admission fact and the count of children still pending or failed. Owners consult `accepting` at every commit point instead of keeping a second "stopped" flag. |
-| `runtime.own(stop, phase)` | A phase-level stop for owners that predate scopes. A phase keeps taking custody after it begins closing, so a late acquisition during boot still drains ahead of its dependencies. |
+| `runtime.own(stop, phase)` | A phase-level stop for an owner that builds its own scopes from the runtime and exposes a plain `stop()` — hosting, the remote coordinator, the snapshot merger, the boot-time watchers. It is the intended phase API, not a migration: unlike a scope, a phase keeps taking custody after it begins closing, so a late acquisition during boot still drains ahead of its dependencies. |
 | `runtime.checkpoint()` | Between boot steps: throws once shutdown has begun so partial startup rolls back through the same drain. |
 | `runtime.runFork` / `runtime.runPromise` | Services-phase jobs for code that has a runtime but no narrower scope; prefer `scope.runFork`. |
 
@@ -152,7 +152,10 @@ shrinks.
 ## Owner checklist
 
 One row per file in the
-[owner inventory](../backlog/research/2026-09-05-effect-supervisor-comparison.md#owner-inventory-and-closure-scope).
+[owner inventory](../backlog/research/2026-09-05-effect-supervisor-comparison.md#owner-inventory-and-closure-scope);
+the [finish inventory](../backlog/research/2026-09-06-runtime-finish-inventory.md)
+records, per owner group, the scope and phase, the foreign resource actually
+joined, the evidence command and the remaining limitation.
 **done** means the file takes its lifetime from the daemon runtime and every
 foreign boundary it has goes through `foreign-work.ts`, a runtime bracket, or
 needs none. **pending** names what a later pass still replaces. Pure
@@ -163,7 +166,7 @@ domain/codec files stay ordinary TypeScript and are done by definition.
 | `runtime/daemon-runtime` | done | The one runtime; phases, scopes, admission and drains. |
 | `runtime/foreign-work` | done | The foreign Promise/callback adapter (this pass). |
 | `runtime/disposable-subprocess` | done | Kill-and-reap bracket; owned post-boot subprocess. |
-| `runtime/map-concurrent`, `runtime/backoff-schedules` | done | Bounded admission and pure delay policies; `scheduleFrom` still has only test callers (EFF-05 removes or adopts it). |
+| `runtime/map-concurrent`, `runtime/backoff-schedules` | done | Bounded admission and pure delay policies; the unused `scheduleFrom` face was removed on 2026-09-06 (`41bec66`). |
 | `bootstrap/daemon-sidecar` | done | Creates and disposes the runtime; allowlisted as the runtime's owner. Its worker spawn goes through `startOwnedSubprocess`. |
 | `bootstrap/daemon-sidecar-lifecycle` | pending | Takes the runtime; signal admission and the bounded unclean-exit timer are raw `setTimeout`/`process` boundaries — adopt `foreignCallback`. |
 | `bootstrap/daemon-supervisor`, `bootstrap/boot-revive` | pending | Scoped; parent watcher and revive timers are raw boundaries — adopt `foreignCallback`. |
@@ -180,7 +183,7 @@ domain/codec files stay ordinary TypeScript and are done by definition.
 | `machines/remote-ownership`, `machines/remote-routing` | done | Pure custody and routing decisions. |
 | `machines/machine-ssh` | pending | Captures the fiber runtime to derive executors for the SSH pool (allowlisted); replace with a `DaemonScope` and route process/tunnel boundaries through the adapter (EFF-04 provisioner/SSH pass). |
 | `machines/machine-provisioner` | pending | Scoped; a lifetime `AbortController` and `Effect.promise` deployment steps stand beside the scope — adopt `foreignPromise` with the signal as the cancel. |
-| `machines/provision-lock-lease` | pending | Unscoped `AbortController` lease timer; hand it a scope and `foreignCallback`. |
+| `machines/provision-lock-lease` | done | Caller-owned acquire/operate/reverse-release bracket; its `AbortController` is the lease's cancellation, not a timer, and the provisioner's scoped deployment fiber already joins it. |
 | `machines/provision-lock-holder`, `provision-lock-runner`, `provision-transition-runner`, `provision-activation`, `machine-endpoint-ledger` | done | Pure phase ordering, rollback precedence and ledger records. |
 | `machines/machine-files` | pending | Scoped; synchronous `Effect.runSync` queue allocation (allowlisted) and transfer-lease timers — take the queue from the scope's fiber and adopt `foreignCallback`. |
 | `machines/remote-state-migration`, `machines/remote-user-service` | done | Pure migration and unit-file records. |
@@ -196,7 +199,7 @@ domain/codec files stay ordinary TypeScript and are done by definition.
 | `transport/daemon-server`, `transport/daemon-channel-client`, `transport/answer-frames` | pending | Scoped; request budgets, accepted response readers and RPC cancellation use raw `AbortController`/timers and own `Effect.promise` — adopt `foreignPromise` with the signal as the cancel (EFF-04 wait/attachment pass). |
 | `transport/attachment-routes` | done | Pure route framing. |
 | `phone/phone-gateway`, `phone/sealed-door`, `phone/device-sessions`, `phone/relay-link` | pending | Scoped; synchronous `Effect.runSync` queue allocation in the gateway (allowlisted), WebSocket/lease/dial timers and own `Effect.async` adapters remain (EFF-05 phone pass). |
-| `phone/seal-client`, `phone/home-link-timers` | pending | Unscoped timer boundaries; hand them the gateway's scope and `foreignCallback`. |
+| `phone/seal-client`, `phone/home-link-timers` | done | `seal-client` is the phone's side of the seal (test and tooling importers only) and stays outside the daemon runtime; `home-link-timers` is the pure timer contract the doors take. |
 | `phone/phone-app` | done | Pure asset table. |
 | `state/durable-document` | pending | Scoped; synchronous `Effect.runSync` queue allocation (allowlisted) — take the queue from the writer's fiber (EFF-05 writer pass). |
 | `state/state-writer` | done | Writer-phase scope; serialized durable writes with post-commit publication. |

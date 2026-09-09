@@ -1440,9 +1440,12 @@ complete aggregate finishes.
   data. The authoring surface never sees it. The
   [2026-09-05 runtime decision](adr/2026-09-05-daemon-effect-runtime.md)
   is implemented by one daemon-owned runtime with scoped feature lifetimes and
-  joined foreign-resource cleanup. EFF-04.4 and EFF-05.4 still require final
-  source identity, actual resource drain and applicable platform acceptance;
-  neither the supervisor comparison nor individual owner receipts close them.
+  joined foreign-resource cleanup. Every owner is accounted for in the
+  [finish inventory](../backlog/research/2026-09-06-runtime-finish-inventory.md);
+  the Linux suites, ownership gate, types and boundaries pass. EFF-04.4 and
+  EFF-05.4 still hold the Mac matched resource comparison, native/device
+  acceptance and the real SSH devbox gates; neither the supervisor comparison
+  nor individual owner receipts close them.
 - **Context identity is declared, not located.** Moving or renaming a
   directory changes nothing; changing the declared id removes one context
   and adds another.
