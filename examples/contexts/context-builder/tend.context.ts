@@ -1,0 +1,113 @@
+/**
+ * Context builder — a context whose sessions build contexts. Copy this
+ * directory; it is yours. Its agent is an ordinary, takeable Pi session with
+ * shipped guidance (`./guidance`) selected the way any context selects
+ * guidance; its actions are what that agent and you use: list the
+ * templates, create a draft as ordinary source, preview it with the
+ * bundler, activate it through `tend.contexts.load`, discard it. No builder
+ * kind, no special route — the approved load verb and plain files.
+ */
+import { homedir } from "node:os"
+import { join } from "node:path"
+import { defineContext, local, type AgentProgram, type Tend, type Terminal } from "tend"
+import { pi } from "tend/agents"
+import { zellij } from "tend/terminals"
+
+import { createBuilder, type ActivateInput, type Builder, type CreateInput } from "./builder"
+import { bunCompiler, type Compiler } from "./compile"
+import guidance from "./guidance"
+import type { BuilderDraw } from "./types"
+
+export type ContextBuilderConfiguration = {
+  readonly terminal: Terminal
+  readonly agent?: AgentProgram
+  /** Every subdirectory holding `tend.context.ts` is a template; null offers none. */
+  readonly templatesRoot: string | null
+  /** Where drafts are written, one directory per context id. */
+  readonly draftsRoot: string
+  /** The preview compiler; absent runs `bun build` in a bounded child. */
+  readonly compiler?: (tend: Tend<BuilderDraw>) => Compiler
+}
+
+export const BUILDER_SESSION_NAME = "Context builder"
+
+/** The first prompt of a builder conversation: the interview, then the
+ *  authored tools, in the order the guidance teaches. */
+export const builderPrompt = (brief: string | undefined): string =>
+  [
+    "Build a Tend context with me. Interview me about what it is for before writing anything,",
+    "then use listTemplates, create, preview and activate from your context's tools.",
+    ...(brief === undefined || brief.trim().length === 0 ? [] : [`What I want: ${brief.trim()}`]),
+  ].join(" ")
+
+export function contextBuilderContext(config: ContextBuilderConfiguration) {
+  const owners = new WeakMap<Tend<BuilderDraw>, Builder>()
+  const owner = (tend: Tend<BuilderDraw>): Builder => {
+    let builder = owners.get(tend)
+    if (builder === undefined) {
+      builder = createBuilder(tend, { templatesRoot: config.templatesRoot, draftsRoot: config.draftsRoot, compile: (config.compiler ?? bunCompiler)(tend) })
+      owners.set(tend, builder)
+    }
+    return builder
+  }
+  return defineContext<BuilderDraw>({
+    id: "context-builder",
+    title: "Context builder",
+    icon: "wrench",
+    machine: local({ terminal: config.terminal, ...(config.agent === undefined ? {} : { agent: config.agent }) }),
+    loop: { every: "10s", run: (tend) => owner(tend).draw() },
+    actions: {
+      start: {
+        title: "Start builder…",
+        primary: true,
+        access: "user",
+        description: "Start a builder conversation that interviews you and creates a context from a template.",
+        input: { brief: { type: "string", optional: true } },
+        run: async (tend, input: { brief?: string }) =>
+          tend.sessions.spawn({
+            displayName: BUILDER_SESSION_NAME,
+            conversation: { prompt: builderPrompt(input.brief), cwd: await owner(tend).ensureRoot() },
+          }),
+      },
+      listTemplates: {
+        title: "List templates",
+        description: "List the template contexts a draft can be created from.",
+        input: {},
+        run: (tend) => owner(tend).listTemplates(),
+      },
+      create: {
+        title: "New context…",
+        description: "Copy a template into the drafts root as ordinary source under a new context id.",
+        input: { id: "string", template: "string", title: { type: "string", optional: true } },
+        run: (tend, input: CreateInput) => owner(tend).create(input),
+      },
+      preview: {
+        title: "Preview draft…",
+        description: "Run the bundler over a draft's entry and view; a failure is reported as a fact, not thrown.",
+        input: { id: "string" },
+        run: (tend, input: { id: string }) => owner(tend).preview(input.id),
+      },
+      activate: {
+        title: "Activate draft…",
+        description: "Publish a compiling draft through tend.contexts.load and answer with the receipt.",
+        input: { id: "string", requestId: { type: "string", optional: true } },
+        run: (tend, input: ActivateInput) => owner(tend).activate(input),
+      },
+      discard: {
+        title: "Discard draft…",
+        description: "Remove a draft directory; an activated context is untouched.",
+        input: { id: "string" },
+        run: (tend, input: { id: string }) => owner(tend).discard(input.id),
+      },
+    },
+  })
+}
+
+/* Explicit owner configuration: where templates are read and drafts are
+   written. Neither is inferred from the daemon or from ~/.config/tend. */
+export default contextBuilderContext({
+  terminal: zellij(),
+  agent: pi({ guidance: { source: guidance } }),
+  templatesRoot: process.env.TEND_CONTEXT_TEMPLATES ?? null,
+  draftsRoot: process.env.TEND_CONTEXT_DRAFTS ?? join(homedir(), ".local", "state", "tend", "context-drafts"),
+})

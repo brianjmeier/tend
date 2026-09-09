@@ -1,0 +1,59 @@
+# Context builder
+
+A context whose sessions build contexts: an ordinary, takeable Pi session
+with shipped guidance interviews you, copies a template into a draft
+directory as ordinary source, previews it with the bundler, and activates it
+through `tend.contexts.load`. Copy this directory; it is yours.
+
+## Configure
+
+`tend.context.ts` reads two paths and refuses to guess either:
+
+- `TEND_CONTEXT_TEMPLATES` — a directory whose subdirectories holding
+  `tend.context.ts` are the templates. Point it at the shipped
+  `examples/contexts` (or your own contexts directory). Unset, the builder
+  offers no templates and its region says so.
+- `TEND_CONTEXT_DRAFTS` — where drafts are written, one directory per id.
+  Defaults to `~/.local/state/tend/context-drafts`; never `~/.config/tend`.
+
+Edit the constants in the default export when you would rather not use the
+environment. `contextBuilderContext({ … })` also takes `compiler` to replace
+the preview.
+
+## Actions
+
+| Action | Who | What it does |
+| --- | --- | --- |
+| `start` | you | Spawns the builder conversation (`pi({ guidance })`, `./guidance.ts`) with the drafts root as its working directory. |
+| `listTemplates` | you, its agents | The templates as rows: id, declared title, README's first line. |
+| `create({ id, template, title? })` | you, its agents | Copies the template to `<drafts>/<id>` through a staged rename, rewrites the literal `id: "…"` (and the title) in `tend.context.ts`. Refuses a malformed id, an unknown template and an existing draft. |
+| `preview({ id })` | you, its agents | Runs `bun build` over `tend.context.ts` (daemon target, SDK external) and `tend.view.tsx` (browser target; React, icons, kit and `@ui/` external) in a bounded child. A failure is answered as `{ status: "failed", detail }`, never thrown. |
+| `activate({ id, requestId? })` | you, its agents | Previews again, refuses a failing draft, then calls `tend.contexts.load({ source: { machine: "local", directory }, destinationName: id, operation: { kind: "create" } })` and answers with the receipt. A retry reuses the request id so the daemon recovers the same operation. |
+| `discard({ id })` | you, its agents | Removes the draft directory. An activated context is untouched. |
+
+## What the region says
+
+Templates and drafts are rows. A draft's word is what the builder actually
+established: `written` (copied, nothing run), `compiles`, `compile failed`,
+`active` (a receipt came back), `activation failed`. Chips carry the id, the
+template and the receipt's view fact — `view built`, `view failed`, `no
+view` — because activation and a working view are two different facts. A
+failed draft is a banner row with the bundler's or the daemon's sentence and
+a Retry. Verbs sit in the row's hover slot; on a phone, use the builder
+conversation or the titled actions in ⌘K.
+
+## Honest limits
+
+- The preview is Bun's bundler with the daemon's targets and externals, run
+  as a child `bun` from PATH (configure `compiler` to change that). It is
+  not the daemon's own compiler: the daemon compiles the captured source
+  again inside `tend.contexts.load` with its fences, and reports the view in
+  the receipt. The receipt is the authority.
+- `tend.contexts.load` currently accepts local source only and enumerates
+  source trees on macOS arm64; on Linux it refuses with "Source tree
+  enumeration is unverified on this platform". The builder reports that
+  refusal as the draft's activation failure. The tests here drive activation
+  through a fake `contexts.load`.
+- A template whose entry builds its config another way (no literal
+  `id: "…"`) is copied as it is; the answer's `declaredId` says so, and the
+  agent's guidance tells it to edit the entry before activating.

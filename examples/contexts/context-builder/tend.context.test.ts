@@ -1,0 +1,282 @@
+/**
+ * The builder's actions, driven the way the daemon drives them: a fake
+ * `Tend` whose conversation half is the testing kit and whose
+ * `contexts.load` is scripted — the real verb accepts local source on
+ * macOS arm64 only and refuses on Linux with "Source tree enumeration is
+ * unverified on this platform", which the last activation test replays.
+ * The bundler itself is real: the shipped compiler runs `bun build` in a
+ * child and its sentences are asserted verbatim.
+ */
+import { afterEach, describe, expect, test } from "bun:test"
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import type { ActionProps, ContextLoadInput, ContextLoadReceipt, Tend } from "tend"
+import { conversationTestKit } from "tend/testing"
+
+import { bunCompiler, compileDetailOf, type Compiler } from "./compile"
+import { rewriteIdentity, stateOf } from "./builder"
+import { contextBuilderContext, builderPrompt, BUILDER_SESSION_NAME } from "./tend.context"
+import { descriptionOf, listTemplates } from "./templates"
+import type { BuilderDraw, DraftRow, TemplateRow } from "./types"
+
+const props: ActionProps = { id: "context-builder", title: "Context builder", sessions: [], caller: { kind: "user" } }
+
+const STARTER_ENTRY = `import { defineContext, local } from "tend"
+import { zellij } from "tend/terminals"
+
+export default defineContext({
+  id: "starter",
+  title: "Starter",
+  machine: local({ terminal: zellij() }),
+  actions: {},
+})
+`
+const STARTER_VIEW = `import { EmptyState, type RegionProps } from "tend/kit"
+
+export default function StarterView(_props: RegionProps) {
+  return <EmptyState icon="file">Nothing yet</EmptyState>
+}
+`
+const STARTER_README = "# Starter\n\nA context with one empty region.\n"
+
+const isolated: string[] = []
+afterEach(async () => {
+  for (const directory of isolated.splice(0)) await rm(directory, { recursive: true, force: true })
+})
+
+const exists = async (path: string): Promise<boolean> => {
+  try {
+    await stat(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const setup = async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-context-builder-"))
+  isolated.push(root)
+  const templatesRoot = join(root, "templates")
+  await mkdir(join(templatesRoot, "starter"), { recursive: true })
+  await writeFile(join(templatesRoot, "starter", "tend.context.ts"), STARTER_ENTRY)
+  await writeFile(join(templatesRoot, "starter", "tend.view.tsx"), STARTER_VIEW)
+  await writeFile(join(templatesRoot, "starter", "README.md"), STARTER_README)
+  /* A directory without an entry is not a template. */
+  await mkdir(join(templatesRoot, "notes-only"), { recursive: true })
+  return { root, templatesRoot, draftsRoot: join(root, "drafts") }
+}
+
+const terminal = { id: "test", spawn: () => ({ result: Promise.resolve("t"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: [] }) }
+
+/** A `Tend` for the builder: draws recorded, managed work run to
+ *  completion then torn down, the conversation half the testing kit,
+ *  and `contexts.load` scripted per test. */
+const fakeTend = (load: (input: ContextLoadInput) => Promise<ContextLoadReceipt>) => {
+  const kit = conversationTestKit()
+  const draws: BuilderDraw[] = []
+  const tend = {
+    draw: async (draw: BuilderDraw) => {
+      draws.push(draw)
+    },
+    manage: async <T,>(start: () => { result: Promise<T>; teardown: () => Promise<void> }) => {
+      const work = start()
+      try {
+        return await work.result
+      } finally {
+        await work.teardown()
+      }
+    },
+    contexts: { load },
+    sessions: kit.sessions,
+  } as unknown as Tend<BuilderDraw>
+  return { tend, kit, draws, last: () => draws.at(-1)! }
+}
+
+const refusingLoad = async (): Promise<ContextLoadReceipt> => {
+  throw new Error("Source tree enumeration is unverified on this platform; only macOS arm64 is supported.")
+}
+
+const harness = async (compile: Compiler | undefined, load: (input: ContextLoadInput) => Promise<ContextLoadReceipt> = refusingLoad) => {
+  const paths = await setup()
+  const context = contextBuilderContext({ terminal, templatesRoot: paths.templatesRoot, draftsRoot: paths.draftsRoot, ...(compile === undefined ? {} : { compiler: () => compile }) })
+  const fake = fakeTend(load)
+  const run = (action: string, input: object = {}) => context.actions![action]!.run(fake.tend, input as never, props)
+  return { ...paths, ...fake, context, run }
+}
+
+const compiles: Compiler = async () => ({ status: "compiles" })
+
+describe("the Context builder context", () => {
+  test("start spawns one takeable builder conversation in the drafts root, for the user alone", async () => {
+    const { context, run, kit, draftsRoot } = await harness(compiles)
+    expect(context.id).toBe("context-builder")
+    expect(context.actions!.start!.access).toBe("user")
+    expect(context.actions!.start!.primary).toBe(true)
+    for (const name of ["listTemplates", "create", "preview", "activate", "discard"]) {
+      expect(context.actions![name]!.access).toBeUndefined()
+    }
+    const spawned = (await run("start", { brief: "a context that watches my release branch" })) as { id: string }
+    const lane = kit.get(spawned.id)
+    expect(lane.displayName).toBe(BUILDER_SESSION_NAME)
+    expect(lane.details.cwd).toBe(draftsRoot)
+    expect(await exists(draftsRoot)).toBe(true)
+    expect(lane.details.prompt).toBe(builderPrompt("a context that watches my release branch"))
+    expect(lane.details.prompt).toContain("What I want: a context that watches my release branch")
+    expect(builderPrompt(undefined)).not.toContain("What I want")
+  })
+
+  test("listTemplates reads the templates root as rows and draws them", async () => {
+    const { run, last, templatesRoot } = await harness(compiles)
+    const rows = (await run("listTemplates")) as TemplateRow[]
+    expect(rows).toEqual([{ id: "starter", title: "Starter", description: "A context with one empty region." }])
+    expect(last().templates).toEqual(rows)
+    expect(last().templatesRoot).toBe(templatesRoot)
+    expect(last().templatesFailure).toBeNull()
+    expect(await listTemplates(null)).toEqual([])
+    expect(descriptionOf("# Only a heading\n")).toBe("")
+  })
+
+  test("an unreadable templates root is a fact on the draw and a refusal from listTemplates", async () => {
+    const paths = await setup()
+    const context = contextBuilderContext({ terminal, templatesRoot: join(paths.root, "missing"), draftsRoot: paths.draftsRoot, compiler: () => compiles })
+    const { tend, last } = fakeTend(refusingLoad)
+    await expect(context.actions!.listTemplates!.run(tend, {} as never, props)).rejects.toThrow(/templates root .*missing cannot be read/)
+    await context.loop!.run(tend, props)
+    expect(last().templates).toEqual([])
+    expect(last().templatesFailure).toMatch(/cannot be read/)
+  })
+
+  test("create copies the template into the drafts root as ordinary source under the new identity", async () => {
+    const { run, last, draftsRoot } = await harness(compiles)
+    const row = (await run("create", { id: "notes", template: "starter", title: "Notes" })) as DraftRow
+    expect(row).toMatchObject({ id: "notes", title: "Notes", template: "starter", directory: join(draftsRoot, "notes"), declaredId: "notes", state: "written", compile: null, activation: null, failure: null })
+    const entry = await readFile(join(draftsRoot, "notes", "tend.context.ts"), "utf8")
+    expect(entry).toContain('id: "notes"')
+    expect(entry).toContain('title: "Notes"')
+    expect(entry).not.toContain('"starter"')
+    expect(await readFile(join(draftsRoot, "notes", "tend.view.tsx"), "utf8")).toBe(STARTER_VIEW)
+    expect(await readFile(join(draftsRoot, "notes", "README.md"), "utf8")).toBe(STARTER_README)
+    expect(last().drafts).toEqual([row])
+    /* The title is the template's when none is given. */
+    const second = (await run("create", { id: "second", template: "starter" })) as DraftRow
+    expect(second.title).toBe("Starter")
+    expect(await readFile(join(draftsRoot, "second", "tend.context.ts"), "utf8")).toContain('title: "Starter"')
+  })
+
+  test("create refuses a duplicate id, an unknown template and a malformed id, leaving no stage behind", async () => {
+    const { run, draftsRoot } = await harness(compiles)
+    await run("create", { id: "notes", template: "starter" })
+    await expect(run("create", { id: "notes", template: "starter" })).rejects.toThrow('A draft "notes" already exists')
+    await expect(run("create", { id: "other", template: "nope" })).rejects.toThrow('No template "nope" — the templates are starter.')
+    await expect(run("create", { id: "Not Valid", template: "starter" })).rejects.toThrow(/context id is lowercase/)
+    await expect(run("create", { id: "other", template: "starter", title: "" })).rejects.toThrow(/one line of at most 80/)
+    expect(await readdir(draftsRoot)).toEqual(["notes"])
+  })
+
+  test("a template without a literal id is copied as it is, and the answer says which id it declares", async () => {
+    const { templatesRoot, run } = await harness(compiles)
+    await mkdir(join(templatesRoot, "factory"))
+    await writeFile(join(templatesRoot, "factory", "tend.context.ts"), 'import { defineContext } from "tend"\nconst config = { id: "factory" }\nexport default defineContext({ ...config, title: "Factory", machine: null as never })\n')
+    const row = (await run("create", { id: "made", template: "factory" })) as DraftRow
+    expect(row.declaredId).toBe("made")
+    expect(rewriteIdentity('id: "a"', "b", "c", undefined)).toBe('id: "a"')
+    expect(rewriteIdentity("id: 'a', title: 'T'", "a", "c", 'Q"x')).toBe('id: "c", title: "Q\\"x"')
+  })
+
+  test("preview reports a compile failure as a fact, and activate refuses that draft without loading", async () => {
+    let loads = 0
+    const failing: Compiler = async ({ directory }) => ({ status: "failed", detail: `tend.view.tsx: Could not resolve: "./missing" at ${directory}/tend.view.tsx:1:1` })
+    const { run, last } = await harness(failing, async () => {
+      loads += 1
+      return refusingLoad()
+    })
+    await run("create", { id: "notes", template: "starter" })
+    const facts = await run("preview", { id: "notes" })
+    expect(facts).toEqual({ id: "notes", status: "failed", detail: expect.stringContaining('Could not resolve: "./missing"') })
+    expect(last().drafts[0]).toMatchObject({ state: "compile-failed", compile: { status: "failed" } })
+    await expect(run("activate", { id: "notes" })).rejects.toThrow(/The draft "notes" does not compile: tend\.view\.tsx: Could not resolve/)
+    expect(loads).toBe(0)
+    await expect(run("preview", { id: "ghost" })).rejects.toThrow('No draft "ghost"')
+  })
+
+  test("activate loads the compiling draft through tend.contexts.load and keeps the receipt as the draft's facts", async () => {
+    const inputs: ContextLoadInput[] = []
+    const { run, last, draftsRoot } = await harness(compiles, async (input) => {
+      inputs.push(input)
+      return { requestId: input.requestId, contextId: "notes", sourceDigest: "d".repeat(64), destinationName: input.destinationName, activation: { machine: "local", fingerprint: "f1", revision: 3 }, viewStatus: "built" }
+    })
+    await run("create", { id: "notes", template: "starter" })
+    const receipt = (await run("activate", { id: "notes" })) as ContextLoadReceipt
+    expect(inputs).toEqual([{ requestId: expect.stringMatching(/^create-notes-[0-9a-f-]+$/), source: { machine: "local", directory: join(draftsRoot, "notes") }, destinationName: "notes", operation: { kind: "create" } }])
+    expect(receipt.contextId).toBe("notes")
+    expect(last().drafts[0]).toMatchObject({
+      state: "active",
+      compile: { status: "compiles" },
+      requestId: inputs[0]!.requestId,
+      activation: { requestId: inputs[0]!.requestId, contextId: "notes", destinationName: "notes", machine: "local", fingerprint: "f1", viewStatus: "built" },
+      failure: null,
+    })
+    await expect(run("activate", { id: "notes", requestId: "bad id" })).rejects.toThrow(/request id is letters/)
+  })
+
+  test("a refused activation is the draft's failure, and a retry reuses the same request id", async () => {
+    const inputs: ContextLoadInput[] = []
+    let refuse = true
+    const { run, last } = await harness(compiles, async (input) => {
+      inputs.push(input)
+      if (refuse) return refusingLoad()
+      return { requestId: input.requestId, contextId: "notes", sourceDigest: "e".repeat(64), destinationName: input.destinationName, activation: { machine: "local", fingerprint: "f2", revision: 1 }, viewStatus: "failed" }
+    })
+    await run("create", { id: "notes", template: "starter" })
+    await expect(run("activate", { id: "notes", requestId: "req_1" })).rejects.toThrow(/enumeration is unverified/)
+    expect(last().drafts[0]).toMatchObject({ state: "activation-failed", failure: expect.stringContaining("only macOS arm64"), activation: null, requestId: "req_1" })
+    refuse = false
+    await run("activate", { id: "notes" })
+    expect(inputs.map((input) => input.requestId)).toEqual(["req_1", "req_1"])
+    /* Activation and a working view are separate facts: the receipt's view
+       status rides the row, and the context still counts as active. */
+    expect(last().drafts[0]).toMatchObject({ state: "active", failure: null, activation: { viewStatus: "failed" } })
+    expect(stateOf({ compile: { status: "failed", detail: "x" }, activation: last().drafts[0]!.activation, failure: null })).toBe("compile-failed")
+  })
+
+  test("discard removes the draft directory and its row; a hand-written directory joins the draw as written", async () => {
+    const { run, last, draftsRoot } = await harness(compiles)
+    await run("create", { id: "notes", template: "starter" })
+    await mkdir(join(draftsRoot, "by-hand"))
+    await writeFile(join(draftsRoot, "by-hand", "tend.context.ts"), 'export default { id: "by-hand", title: "By hand" }\n')
+    await mkdir(join(draftsRoot, "not-a-draft"))
+    const removed = await run("discard", { id: "notes" })
+    expect(removed).toEqual({ id: "notes", directory: join(draftsRoot, "notes"), published: null })
+    expect(await exists(join(draftsRoot, "notes"))).toBe(false)
+    expect(last().drafts).toEqual([expect.objectContaining({ id: "by-hand", title: "By hand", template: null, declaredId: "by-hand", state: "written" })])
+    await expect(run("discard", { id: "notes" })).rejects.toThrow('No draft "notes"')
+  })
+
+  test("the shipped compiler runs the bundler over a draft and reports its sentences as facts", async () => {
+    const { run, tend, draftsRoot } = await harness(undefined)
+    const compile = bunCompiler(tend, { bun: process.execPath })
+    await run("create", { id: "notes", template: "starter" })
+    const directory = join(draftsRoot, "notes")
+    expect(await compile({ directory })).toEqual({ status: "compiles" })
+
+    await writeFile(join(directory, "tend.view.tsx"), 'import { nothing } from "./missing"\nexport default () => nothing\n')
+    const view = await compile({ directory })
+    expect(view.status).toBe("failed")
+    if (view.status === "failed") {
+      expect(view.detail).toStartWith("tend.view.tsx: ")
+      expect(view.detail).toContain('Could not resolve: "./missing"')
+      expect(view.detail).toContain("tend.view.tsx:1:")
+    }
+
+    await writeFile(join(directory, "tend.context.ts"), "const broken = (\n")
+    const entry = await compile({ directory })
+    expect(entry).toMatchObject({ status: "failed", detail: expect.stringMatching(/^tend\.context\.ts: Unexpected end of file/) })
+
+    await rm(join(directory, "tend.context.ts"))
+    expect(await compile({ directory })).toMatchObject({ status: "failed", detail: expect.stringContaining("tend.context.ts") })
+    expect(compileDetailOf("")).toBe("the bundler exited without a message")
+    expect(compileDetailOf("1 | x\nerror: One\n    at /p/a.ts:1:1\nerror: Two\n")).toBe("One at /p/a.ts:1:1; Two")
+    expect(compileDetailOf(`error: ${"y".repeat(2_000)}`).length).toBe(1_000)
+  })
+})

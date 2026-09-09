@@ -22,7 +22,12 @@ const templates = [
   ["planner", "Planner"],
   ["pr-babysitters", "PR Babysitters"],
   ["pr-reviewers", "PR Reviewers"],
+  ["context-builder", "Context builder"],
 ] as const
+
+/* The two templates that run no external command: Shells opens a terminal,
+   the Context builder's only child is the bundler in `compile.ts`. */
+const withoutCommand: ReadonlySet<string> = new Set(["shells", "context-builder"])
 
 /* The reactive templates' one call to action each (§13). `access: "user"` is
    the same declaration the hosting projection reads to keep an action out of
@@ -230,7 +235,7 @@ describe("the copied context templates", () => {
         }
         expect(testFiles.length).toBeGreaterThan(0)
         expect(tests.success).toBe(true)
-        if (id !== "shells") {
+        if (!withoutCommand.has(id)) {
           const commandSource = await readFile(
             join(copiedDirectory, "command.ts"),
             "utf8",
