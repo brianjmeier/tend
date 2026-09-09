@@ -1,0 +1,139 @@
+# Pull Requests
+
+`prs` is the one board for the PR market, Brian's authored pull requests,
+review lanes, and deterministic fix folds. The loop reads the visible market
+from GitHub itself (one market search on an adaptive 30-second-to-four-minute
+cadence), repairs detail and landing facts on attention, reconciles visible
+workers, and draws cached state even when the poll is not due or the GitHub
+budget is resting. **Refresh** on the board reads again now; opening or hovering
+cards never rearms the full market poll. GitHub's cheap `updatedAt` fact re-arms the richer
+diagnosis only for watched PRs, so new review comments—including Codex P1/P2
+findings—are acted on without polling every thread on every market row.
+
+Every Tend context shares one GitHub command service. It permits at most one
+`gh` child process at a time, shares identical overlapping reads, and serializes
+mutations without coalescing them. The separate GitHub budget still governs API
+allowance; this service governs process and connection concurrency.
+
+Autonomy is two switches on the board, persisted in `board.json`: **Reviewing**
+gates the pilot's spawns, **Fixing** gates the fix list's own launches; both
+start off. Switching Reviewing on also makes every activation assert that the
+legacy `pr-review-agent` crontab entry is commented out; the two runners must
+never review the same market at once.
+
+Everything the context knows comes from Tend's own read of GitHub: the board
+and automatic review selection share one market read, and Brian's runner
+criteria and caps are applied to it. Nothing reads or writes another runner's
+data branch: there is no shared queue and no cross-developer lease file. A
+stale market read fails closed. Before a
+launch—and on due ticks while an automatic review is running—GitHub is
+rechecked for open/draft/merge queue/approval-bar state. Repeated failures use
+bounded backoff instead of starting another connection on every tick.
+
+Review publication is a separate persisted policy. **Agent decides** is the
+default; **Auto post** always publishes a valid returned review; **Ask me**
+always parks it in **Your call**. A round snapshots the policy it started with,
+and the context—not its Worker—performs the GitHub mutation.
+
+Review work has one durable run per PR: **starting** claims the PR immediately,
+**delegating** records the prepared checkout before the worker side effect, and
+**running** names the roster worker. Every transition is durable; the accepted
+**starting** state and adopted **running** state redraw immediately, so a press
+moves the PR into **Working** before remote setup completes and the board and
+opened desk always read the same state. Concurrent Review presses join the same
+launch rather than spawning or failing twice. Older `active`/`launching` board
+files migrate into this phased store when read.
+
+The review ledger (`review-ledger.json`, Tend's own durable file) is the one
+record of which reviews are live, drafted, posted or failed; there is no
+cross-host mutex. Review sessions use a pinned read-only
+checkout and Kimi K3 with `xhigh` thinking. Drafts return to **Your call** with per-finding consent;
+posting is performed by the context and refuses if the head has moved, leaving
+the draft for a fresh Review or Discard. A review posted directly on GitHub
+settles and clears the corresponding local draft on the next due observation;
+GitHub is the publication source of truth.
+
+Fixing calls the adjacent W3 module, which owns the durable list, ordered fold
+stack, writable checkout, and fix-report verification. **Watch** and
+**Unwatch** persist their intent immediately; remote diagnosis, delegation,
+interrupt and worktree-report collection run from the next observation rather
+than holding the button open. Retained stop/report cards are checked against
+GitHub even after Unwatch removes their watch entry. Merged or closed PRs leave
+the board once any current reporter settles; an absent PR last read as open is
+checked again on the next due observation.
+
+Open same-author PRs form a **PR stack tree** when one row's `baseRefName`
+exactly names another row's `headRefName`. That topology is inferred once in
+`internal/pr-stacks.ts` and shared by the board and fix scheduler; ambiguous
+heads, cycles, and cross-repository edges fail safe as standalone rows.
+The board renders that graph with the same card-folder language as Workers:
+the root card visibly contains its recursively nested children and sibling
+branches. The whole tree files under its most urgent member—**Needs you**, then
+**Working**, then its ambient list—while each contained card keeps its own
+state and actions. Searching for a child preserves its ancestors as context.
+Watching any member watches the whole tree. Fixing gives the tree one writer,
+visits parents before children, and inserts an exclusive rebase of every child
+onto its immediate parent before diagnosing the child's remaining CI/review
+work. Sibling branches share coordination but are not dependencies: a failed
+sibling does not block another branch whose own ancestors completed.
+
+### Stack-aware fixing state machine
+
+```mermaid
+flowchart TD
+    Watch[Watch any PR] --> Enlist[Durably enlist the whole open tree]
+    Enlist --> Lock{Tree writer free?}
+    Lock -- no --> Wait[Queued behind the active PR]
+    Wait --> Lock
+    Lock -- yes --> Pick[Pick the next node whose ancestors completed]
+    Pick --> Parent{Has an immediate parent?}
+    Parent -- yes --> Rebase[Rebase onto that parent]
+    Rebase --> Push[Verify the pushed head SHA]
+    Push --> Diagnose[Read a fresh diagnosis]
+    Parent -- no --> Diagnose
+    Diagnose --> Work{Outstanding fix fold?}
+    Work -- yes --> Worker[Run one fold worker and stream its conversation]
+    Worker --> Report[Collect its report]
+    Report --> Verify{GitHub agrees?}
+    Verify -- yes --> Diagnose
+    Verify -- needs Brian --> Brian[Needs you]
+    Brian -- answered --> Diagnose
+    Verify -- failed after retry --> Failed[Node failed]
+    Work -- no --> Complete[Node complete]
+    Complete --> More{Eligible nodes remain?}
+    More -- yes --> Lock
+    More -- no --> Done[Tree complete]
+    Failed --> Descendants[Block only this node's descendants]
+    Failed --> Sibling{Sibling with completed ancestors?}
+    Sibling -- yes --> Lock
+    Worker -. Stop this PR .-> Stopped[Stop its worker, collect the final report, then stop]
+```
+
+For a branch such as `base → A → A1` and `base → B`, only one of those nodes
+writes at once. `A` failing blocks `A1`; it does not block `B`, because `B`'s
+only ancestor is the completed `base`.
+
+**Talk** creates a normal context-origin Worker in the PR checkout. Returned
+PR conversations remain rostered and can be restored or woken from Workers;
+they no longer disappear merely because their session left the context view.
+Review and fix lanes use that same conversation surface: opening a PR whose
+Worker is running streams its live session in the desk, with no background-only
+rendering path.
+
+User actions remain live in every switch state. A market read older than ten
+minutes refuses autonomy, never a press: a pressed pull request is read from
+GitHub directly. **Merge** only arms GitHub auto-merge after a fresh readiness
+check; workers cannot invoke it.
+
+Requires an authenticated GitHub CLI that can read checks (CI is judged over
+the checks GitHub requires).
+
+## Handing work off to Workers
+
+Every lane's brief — a review, a fix, Brian's hand — ends with the same
+paragraph: when something comes up that is its own task rather than the PR's,
+call `actions.workers.delegate` (role `frontline`, an isolated clone of the
+repository at the PR's head branch). The new Worker is a peer in Workers, not
+the lane's child. A hand dragged to Workers on the Board is forgotten by this
+context on the next tick (its checkout is left alone — the moved session is
+still working in it), and Talk opens a fresh hand on the PR.

@@ -1,0 +1,191 @@
+# Workers
+
+Workers is Brian's Tend-native replacement for Pi subagents on the devbox.
+`delegate` durably accepts one goal and returns its roster slot immediately.
+Workspace provisioning and Pi startup continue as managed background work in
+either role:
+
+- **frontline** — a durable first-class peer, always drawn top-level, in its own
+  isolated shallow clone;
+- **background** — a bounded collaborator grouped under the Worker that
+  delegated it, in its own isolated shallow clone.
+
+Every `delegate` call must choose the role explicitly. There is no default:
+`frontline` creates a sibling; `background` creates a child.
+
+A caller may instead ask for `workspace: { mode: "shared" }` and join one shared
+managed checkout per repository and branch. There is no Worker limit: the region
+shows an advisory count, never a refusal.
+
+`delegate` is agent-callable, because Worker-to-Worker delegation is the
+replacement for subagents. Origin is stamped from the authenticated caller — the
+user, or the delegating agent's session — and never from input. A background
+Worker delegated by an agent records that agent as its supervisor when the
+launch is accepted. The durable recipe includes workspace choice, model route,
+thinking level, and interactive mode; a replacement activation resumes it, and
+the stable `worker:<slot>` identity adopts a session that already committed.
+
+`inspect` answers roster identity, origin, supervisor, goal, live or resting
+state, workspace path, and a mail summary (message count and last revision) for
+one session, one tree, or every Worker. The mail summary is read through the
+public `sessions.messages`, because a context's session props carry no mail.
+
+Every delegated Worker starts with its goal and, when supervised, the
+supervisor's session id—the one fact it cannot discover for itself. Before it
+rests, it sends that supervisor exactly one terminal report: a result on
+success, or a reason on failure. The report itself is the completion signal;
+the controller does not add redundant success mail. A startup failure, crash,
+or rest without a report is recorded durably and the controller sends the
+failure envelope, retrying delivery and waking a resting supervisor. Silence is
+never interpreted as success. A background Worker's natural end is report →
+rest → an explicit `dismiss`; at
+rest it is drawn as *returned* and keeps its card, mail, and outcome until then.
+
+A parent can call `actions.workers.clearSettled({})` to clear all its returned
+background children and failed launches at once. The authenticated caller determines the parent identity; an agent
+cannot name a different parent. Completed child trees archive through the same
+lifecycle hook, preserving their history and reclaiming clean managed clones. Trees
+with any unfinished background Worker stay visible. The result names cleared
+Worker ids, skipped trees, and cleanup failures; repeating the call is safe.
+The user can target a parent with `{ parentSessionId }`.
+
+`dismiss` is also available to Workers, but agent authority is narrow: a
+Worker may dismiss only its own direct background child, and only after that
+child has reported and returned, or its launch failed before creating a session. Mail wakes a Worker to handle a message. `dismiss` archives the completed
+child and safely attempts clone cleanup. The user may dismiss any
+Worker or pending slot; `stopTree` remains user-only. The region prints no
+"Dismiss" of its own: a returned Worker is a resting row wearing the word, and
+the kit's Archive on that row is its dismiss — the same path. Both archive
+through Tend's one `sessions.archive` path, so the Workers
+`sessionLifecycle.remove` hook is what reclaims a Tend-managed isolated clone:
+
+1. the hook writes a durable cleanup intent (slot plus managed path) beside the
+   roster, before any side effect;
+2. it archives supervised background descendants deepest-first through that same
+   public verb — a Worker that moved away detaches from the cascade, and
+   frontline Workers are peers that are never swept by ancestry;
+3. it checks this Worker's clone in the validated managed root, removes it only
+   when clean, and drops the intent after recording removal or retention.
+
+`dismiss` also takes a `slot` instead of a session id for an accepted launch
+that has not produced a session, including a terminal startup failure. This is
+the explicit act that attempts safe cleanup of the clone the launch prepared. Legacy roster
+entries that predate durable launch recipes remain pending rather than being
+guessed at.
+
+Cleanup preserves changed, untracked, and ignored files, local-only commits,
+stashes, and commits still reachable through reflogs. It also preserves a clone
+when its origin differs, extra files exist outside the checkout, or Git cannot
+prove it clean. Commit coverage uses locally recorded origin refs. No network
+fetch or force-delete is part of cleanup.
+
+A retained clone does not prevent archiving the Worker. Its path and reason
+remain visible in Workers, with a user-only retry button. `clones({})` inventories
+managed clones; `cleanupClones({ workerIds: [...] })` rechecks selected removed
+Workers, or all removed Workers when ids are omitted. Both actions are user-only.
+The retry still preserves local work: push or move it out before retrying.
+Ignored files are deliberately conservative, so generated caches may need manual
+removal. Agents can dismiss settled children but cannot bypass these checks.
+
+Shared checkouts, active Workers, and unrostered directories are never swept.
+Activation resumes interrupted cleanup and checks archived clones left behind,
+but does not repeatedly retry recorded retention. `restore` reuses a retained
+clone without resetting its contents, or reprovisions a missing one.
+
+The roster is durable, private, validated JSON under Tend's user state
+(`$XDG_STATE_HOME/tend/workers/roster.json`, owner-only). Delegation writes its
+complete launch recipe there before it provisions or spawns anything. Managed
+work is retired during activation replacement; the next activation resumes the
+recipe, while a session that committed before retirement is re-adopted through
+the `worker:<slot>` display name instead of being started again. Every count is
+derived from that file joined with the context's sessions;
+Workers that left this context stay as departed audit entries, and sessions here
+without a roster entry are drawn in an ungrouped lane.
+
+Conversations forked through `resume-conversation` are the frozen one-time
+import and never enter the roster.
+
+All sessions launch Brian's normal Pi setup inside the repository's Nix
+development shell with `--workflow-profile tend`. The default repository is
+`example-org/monorepo`; `ai-sharing` is the other allowed repository.
+
+## Hand-offs from other contexts
+
+`delegate` is served to every context's agents (`access: "all"`), so a lane
+working elsewhere — a PR review, a fix, Brian's hand on a PR — hands a task
+off by calling `actions.workers.delegate` with role `frontline`. The new
+Worker is a peer here: it does not report to the lane, and the lane stays on
+its own work. Its origin records the calling session.
+
+A session dragged onto Workers on the Board is adopted on arrival as a
+frontline Worker of the user's: its display name is its goal, its checkout is
+its own (`workspace: { mode: "foreign" }` — Tend never provisioned it, so it is
+never reclaimed or restored), and the record joins on the session id rather
+than the `worker:<slot>` name. Arrival is idempotent; a session the roster
+already knows is left alone.
+
+## Diagnostics and recovery
+
+Use `actions.workers.delegate`, not a harness-specific `subagent` tool. Its
+answer includes `workerId` (the durable slot); `inspect`, `logs`, `wait`,
+`cancel`, `retry`, and `dismiss` accept that identity. Existing `slot` and
+`sessionId` inputs remain compatible.
+
+Lifecycle and outcome are separate. A background worker can be `returned`
+with `result.status: failed`. Terminal provider errors from the public
+conversation transcript are persisted with their message, category, HTTP
+status, retryability, model and thinking setting when available. They appear
+in supervisor mail, `inspect.lastError`, and the Inbox. Old errors from earlier
+turns and failed tool calls do not mark a later successful turn failed.
+Unreported rests and unavailable diagnostics remain `unknown`.
+
+- `models` reads a live conversation's configured model catalog, filtered by
+  the active profile. When that catalog is available, delegate/retry reject
+  unknown model ids and reasoning on models declaring `reasoning: false`
+  before provisioning. A missing or temporarily unavailable catalog never
+  blocks the first PR/Worker launch or a retry: route syntax and profile
+  admission still apply, and Pi validates the model at startup. Only the
+  explicit `models` lookup needs a live conversation. The returned
+  thinking-level palette belongs to that source conversation; it is not a
+  per-model provider compatibility guarantee. Provider-specific compatibility
+  remains owned by Pi/LiteLLM configuration.
+- `logs` defaults to the latest 20 transcript items, with a maximum of 50 and
+  bounded text per item. `previousCursor` reads older pages; `nextCursor` reads
+  forward. A changed epoch/revision expires cursors. It reads the public
+  transcript API, omits thinking content and redacts common credential forms.
+- `wait` returns a fresh result after a bounded wait (default 30 seconds, maximum
+  60 seconds). Runtime failures return typed `unavailable` or `unsupported`
+  responses with recovery guidance rather than asking the agent to retry blindly.
+- `cancel` aborts a direct child's active turn through `sessions.abort`, leaving
+  the workspace and transcript intact. `cancelling` acknowledges the request;
+  only an observed idle/exited snapshot returns `stopped`. A worker still
+  provisioning must obtain a session before it can be cancelled this way.
+- `retry` creates a new, linked attempt from the recorded repository/branch,
+  with optional model/thinking overrides. It preserves the previous checkout;
+  uncommitted changes and conversation context are not copied. Running or
+  still-provisioning attempts are refused. Repeated requests reuse an active
+  replacement with matching configuration. Legacy/attached workers without a
+  safe replay recipe require explicit delegation.
+
+Recovery controls are restricted to the user or the worker's direct supervisor.
+A supervisor cannot abort or retry another supervisor's child. These tools do
+not change provider routes or silently select fallback models.
+
+Validation:
+
+```sh
+bun run check-types:examples
+```
+
+Failed launches have a **Clear** button on their row and **Clear failed** in the
+Workers toolbar. These archive the roster entry even when no session was created;
+clone cleanup still preserves local work. Any clear error is shown on the page.
+
+Retained clones are collapsed below the Workers list. Expand **Retained clones**
+and choose **Delete clone**, then **Delete permanently** to discard an archived
+clone including local work. The `deleteClone` action is user-only and requires
+`confirmDelete: true`. The Archive page’s permanent Delete and Clear all also
+delete the associated managed clones, including retained local work, through
+the user-only archive deletion verb. Ordinary archive and agent cleanup
+continue to preserve local work. A failed permanent cleanup keeps the archive
+entry available for retry.

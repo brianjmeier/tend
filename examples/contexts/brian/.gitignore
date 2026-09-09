@@ -1,0 +1,12 @@
+# Generated editor declarations.
+/tsconfig.json
+/types/
+
+# Local profile state, receipts, and backups must not enter a shared snapshot.
+/configuration/.applied-selection.json
+/lib/.profile-*.json
+*.bak
+.env
+.env.*
+!.env.example
+*.log

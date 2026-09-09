@@ -1,0 +1,258 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+	Banner,
+	Chip,
+	EmptyState,
+	ExternalLink,
+	Icon,
+	IconButton,
+	Loader,
+	Plate,
+	Press,
+	PrRow,
+	RegionActions,
+	Row,
+	type ContextPresenter,
+	type LifeState,
+	type RegionProps,
+} from "tend/kit";
+
+import type { WorkerCard } from "./lib/worker-delegation";
+import type { WorkerSummary } from "./lib/worker-delegation";
+import type { SoloPrBoard, SoloPrWorkResult } from "./controller";
+
+type SoloProps = RegionProps<SoloPrBoard, WorkerCard>;
+
+const record = (value: unknown): value is Record<string, unknown> =>
+	typeof value === "object" && value !== null;
+
+/** The router uses this before handing a draw to the Personal PR view. */
+export const isSoloPrsDraw = (draw: unknown): draw is SoloPrBoard =>
+	record(draw) &&
+		draw.kind === "solo" &&
+		typeof draw.repository === "string" &&
+		Array.isArray(draw.prs) &&
+		record(draw.workers) &&
+		Array.isArray(draw.workers.workers) &&
+		record(draw.profile) &&
+		draw.profile.id === "personal" &&
+		typeof draw.profile.label === "string";
+
+const life = (worker: WorkerSummary): LifeState => {
+	switch (worker.state) {
+		case "running": return "working";
+		case "pending": return "queued";
+		case "failed": return "broken";
+		case "returned": return "returned";
+		case "resting": return "resting";
+		default: return "gone";
+	}
+};
+
+const visibleLane = (worker: WorkerSummary): boolean =>
+	worker.state !== "archived" && worker.state !== "departed";
+
+const rootLane = (draw: SoloPrBoard, pr: number): WorkerSummary | undefined =>
+	draw.workers.workers.find(
+		(worker) =>
+			worker.role === "frontline" &&
+			visibleLane(worker) &&
+			worker.origin.kind === "context" &&
+			worker.origin.goal === `${draw.repository}#${pr}`,
+	);
+
+/** The root lane's live collaborators, including nested specialists. */
+export const childLanesFor = (draw: SoloPrBoard, lane: WorkerSummary): WorkerSummary[] =>
+	draw.workers.workers.filter(
+		(worker) => worker.slot !== lane.slot && worker.root === lane.slot && visibleLane(worker),
+	);
+
+const laneWord = (worker: WorkerSummary): string =>
+	worker.state === "pending" ? "Preparing" : worker.state;
+
+const orphanLanes = (draw: SoloPrBoard): WorkerSummary[] => {
+	const open = new Set(draw.prs.map((pr) => pr.number));
+	return draw.workers.workers.filter(
+		(worker) =>
+			worker.role === "frontline" &&
+			visibleLane(worker) &&
+			worker.origin.kind === "context" &&
+			worker.origin.goal.startsWith(`${draw.repository}#`) &&
+			!open.has(Number(worker.origin.goal.slice(draw.repository.length + 1))),
+	);
+};
+
+const laneLabel = (worker: WorkerSummary): string =>
+	worker.origin.kind === "context"
+		? `PR ${worker.origin.goal.slice(worker.origin.goal.lastIndexOf("#"))}`
+		: worker.goal;
+
+export default function SoloPrsView({ draw, dispatch, stage }: SoloProps) {
+	const [preparing, setPreparing] = useState<ReadonlySet<number>>(new Set());
+	const [failure, setFailure] = useState<{ message: string; retry?: () => void } | null>(null);
+	const [refreshFailure, setRefreshFailure] = useState<string | null>(null);
+	const board = draw !== null && isSoloPrsDraw(draw) ? draw : null;
+	const lanes = useMemo(
+		() => new Set(board?.workers.workers.map((worker) => worker.origin.kind === "context" ? worker.origin.goal : "") ?? []),
+		[board],
+	);
+	useEffect(() => {
+		if (board === null) return;
+		setPreparing((held) => {
+			const next = new Set([...held].filter((pr) => !lanes.has(`${board.repository}#${pr}`)));
+			return next.size === held.size ? held : next;
+		});
+	}, [board, lanes]);
+
+	if (board === null) {
+		return <div aria-busy="true" className="flex items-center gap-2 px-3 py-4 text-note text-muted"><Loader size="sm" label="Loading pull requests" /> Loading pull requests</div>;
+	}
+
+	const runWork = (pr: number) => {
+		setFailure(null);
+		setPreparing((held) => new Set(held).add(pr));
+		void dispatch("work", { pr })
+			.then((result) => {
+				const launched = result as SoloPrWorkResult;
+				if (launched.sessionId !== undefined) {
+					setPreparing((held) => {
+						const next = new Set(held);
+						next.delete(pr);
+						return next;
+					});
+					stage.openSession?.(launched.sessionId, "replace");
+				}
+			})
+			.catch((error: unknown) => {
+				setPreparing((held) => {
+					const next = new Set(held);
+					next.delete(pr);
+					return next;
+				});
+				setFailure({
+					message: error instanceof Error ? error.message : String(error),
+					retry: () => runWork(pr),
+				});
+			});
+	};
+	const refresh = () => {
+		setRefreshFailure(null);
+		void dispatch("refresh", {}).catch((error: unknown) =>
+			setRefreshFailure(error instanceof Error ? error.message : String(error)),
+		);
+	};
+	const dismiss = (slot: string) => {
+		setFailure(null);
+		void dispatch("dismiss", { slot }).catch((error: unknown) =>
+			setFailure({ message: error instanceof Error ? error.message : String(error) }),
+		);
+	};
+
+	return (
+		<>
+			<RegionActions>
+				<Chip tone="accent">Personal</Chip>
+				<Chip mono>{board.repository}</Chip>
+				<IconButton name="refresh" label="Refresh" size={14} onClick={refresh} />
+			</RegionActions>
+			<div className="px-2 pb-2 pt-[2px]">
+				{board.error === undefined ? null : <Banner tone="lost" onRetry={refresh}>{board.error}</Banner>}
+				{refreshFailure === null ? null : <Banner tone="lost" onRetry={refresh}>{refreshFailure}</Banner>}
+				{failure === null ? null : <Banner tone="lost" {...(failure.retry === undefined ? {} : { onRetry: failure.retry })}>{failure.message}</Banner>}
+				<Plate label="Open pull requests" count={board.prs.length} className="sticky top-0 z-[1] bg-surface" />
+				{board.prs.map((pr) => {
+					const lane = rootLane(board, pr.number);
+					const pending = preparing.has(pr.number) && lane === undefined;
+					const active = pending || lane?.state === "pending" || lane?.state === "running";
+					const openLane = lane?.sessionId === null || lane?.sessionId === undefined
+						? undefined
+						: () => stage.openSession?.(lane.sessionId!, "replace");
+					const rowOpen =
+						lane === undefined
+							? (pending ? undefined : () => runWork(pr.number))
+							: openLane;
+					const children = lane === undefined ? [] : childLanesFor(board, lane);
+					return (
+						<div key={pr.number}>
+							<PrRow
+								number={pr.number}
+								title={pr.title}
+								age=""
+								facts={[
+									{ text: `CI ${pr.checks.state}`, tone: pr.checks.state === "failing" ? "amber" : "muted" },
+									...(lane === undefined ? [] : [{ text: laneWord(lane), tone: lane.state === "running" ? "green" as const : "muted" as const }]),
+								]}
+								working={lane?.state === "running"}
+								onOpen={rowOpen}
+								verb={active ? (openLane === undefined ? "Preparing" : "Open") : "Review & fix"}
+								{...(active
+									? (openLane === undefined ? {} : { onVerb: openLane })
+									: { onVerb: () => runWork(pr.number) })}
+								chip={
+									<span className="ml-2 inline-flex" onClick={(event) => event.stopPropagation()}>
+										<ExternalLink href={pr.url} label={`#${pr.number} on GitHub`} className="inline-flex items-center gap-1 text-note text-muted hover:text-ink"><Icon name="external" size={14} /> GitHub</ExternalLink>
+									</span>
+								}
+								verbs={
+									active || lane?.sessionId === null || lane?.sessionId === undefined ? undefined :
+										<Press kind="quiet" size="sm" onClick={() => stage.openSession?.(lane.sessionId!, "replace")}>Open</Press>
+								}
+							/>
+							{pending ? <div aria-busy="true" className="flex items-center gap-2 px-3 py-1 text-note text-muted"><Loader size="sm" label="Preparing" /> Preparing</div> : null}
+							{lane?.outcome === undefined ? null : <div className="px-3 pb-2 text-note text-muted">{lane.outcome.summary}</div>}
+							{lane?.failure === undefined ? null : <div className="flex items-center justify-between gap-2 px-3 pb-2"><Banner tone="lost">{lane.failure.message}</Banner><Press kind="danger" size="sm" onClick={() => dismiss(lane.slot)}>Dismiss</Press></div>}
+							{children.map((child) => (
+								<Row
+									key={child.slot}
+									name={child.goal}
+									state={life(child)}
+									word={laneWord(child)}
+									age=""
+									child
+									{...(child.sessionId === null ? {} : { onOpen: () => stage.openSession?.(child.sessionId!, "replace") })}
+								/>
+							))}
+						</div>
+					);
+				})}
+				{board.prs.length === 0 ? <EmptyState icon="git">No open pull requests</EmptyState> : null}
+				{orphanLanes(board).length === 0 ? null : <>
+					<Plate label="Other PR sessions" count={orphanLanes(board).length} className="sticky top-0 z-[1] bg-surface" />
+					{orphanLanes(board).map((lane) => (
+						<Row
+							key={lane.slot}
+							name={laneLabel(lane)}
+							state={life(lane)}
+							word={laneWord(lane)}
+							age=""
+							{...(lane.outcome === undefined ? {} : { hand: lane.outcome.summary })}
+							{...(lane.sessionId === null ? {} : { onOpen: () => stage.openSession?.(lane.sessionId!, "replace") })}
+							verbs={lane.state !== "failed" ? undefined : <Press kind="danger" size="sm" onClick={() => dismiss(lane.slot)}>Dismiss</Press>}
+						/>
+					))}
+				</>}
+			</div>
+		</>
+	);
+}
+
+export const presentSoloPrs: ContextPresenter = ({ draw }) => {
+	if (!isSoloPrsDraw(draw)) return {};
+	const lanes = orphanLanes(draw);
+	return {
+		subtitle: `${draw.profile.label} · ${draw.repository}`,
+		navigation: {
+			label: "Pull requests",
+			rows: [
+				...draw.prs.flatMap((pr) => {
+					const lane = rootLane(draw, pr.number);
+					return lane?.sessionId === null || lane?.sessionId === undefined
+						? []
+						: [{ id: `pr:${pr.number}`, title: `#${pr.number} ${pr.title}`, state: life(lane), target: { session: lane.sessionId } }];
+				}),
+				...lanes.filter((lane) => lane.sessionId !== null).map((lane) => ({ id: `session:${lane.slot}`, title: laneLabel(lane), state: life(lane), target: { session: lane.sessionId! } })),
+			],
+		},
+		menu: [{ id: "refresh", label: "Refresh", action: "refresh", input: {} }],
+	};
+};
