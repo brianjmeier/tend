@@ -16,7 +16,7 @@ import { Window } from "happy-dom"
    reuse whichever stood first, so `setScreenWidth` always acts on the
    window the kit reads (a preload plus this copy used to leave two). */
 const testWindow =
-  (Reflect.get(globalThis, "window") as Window | undefined) ??
+  (Reflect.get(globalThis, "window") as unknown as Window | undefined) ??
   new Window({ url: "http://localhost" })
 
 class TestCSSStyleSheet {
