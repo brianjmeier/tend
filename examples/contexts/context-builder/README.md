@@ -3,7 +3,11 @@
 A context whose sessions build contexts: an ordinary, takeable Pi session
 with shipped guidance interviews you, copies a template into a draft
 directory as ordinary source, previews it with the bundler, and activates it
-through `tend.contexts.load`. Copy this directory; it is yours.
+through `tend.contexts.load`. Copy this directory; it is yours. The app
+copies it for you: Settings › Contexts › New context… (also the empty Home's
+verb and ⌘K's 'Add a context…') takes this directory's path and installs it
+under the contexts directory through the daemon's `contexts.load` — a copy,
+never a link; it refuses over an existing directory — then opens its page.
 
 ## Configure
 

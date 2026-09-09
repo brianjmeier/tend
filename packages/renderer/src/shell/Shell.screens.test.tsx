@@ -168,7 +168,7 @@ describe("the phone (390px)", () => {
     )
   })
 
-  test("the phone's Home with no context says so, and its one press lands on Settings › Contexts, which says adding is not available yet (TDA-04)", () => {
+  test("the phone's Home with no context says so, and its one press lands on Settings › Contexts, where the shipped builder is offered as a copy (TDA-04, CB-01)", () => {
     setScreenWidth(390)
     const state = world()
     const view = render(<TendApp client={createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [], machinePins: [] } })} />)
@@ -177,11 +177,15 @@ describe("the phone (390px)", () => {
     expect(within(screen).getByText("No contexts yet")).toBeDefined()
     /* The bar still stands: search, archive, settings. */
     expect(within(screen).getByRole("button", { name: "Settings" })).toBeDefined()
-    fireEvent.click(within(screen).getByRole("button", { name: "Add a context…" }))
+    fireEvent.click(within(screen).getByRole("button", { name: "New context…" }))
     expect(home(view)).toBeNull()
     expect(readBoardPreferences().workspace?.active).toBe("p:settings/contexts")
-    expect((view.getByRole("button", { name: "Add a context…" }) as HTMLButtonElement).disabled).toBe(true)
-    expect(view.getByText(/not available yet/)).toBeDefined()
+    /* The offer at touch height: the field asks where the template is; the press waits for it. */
+    const offer = view.container.querySelector("[data-new-context='absent']") as HTMLElement
+    expect(within(offer).getByRole("combobox", { name: "Shipped template" })).toBeDefined()
+    const press = within(offer).getByRole("button", { name: "New context…" }) as HTMLButtonElement
+    expect(press.disabled).toBe(true)
+    expect(press.className).toContain("h-9")
     /* ‹ walks back to Home. */
     fireEvent.click(back(view))
     expect(home(view)).not.toBeNull()
@@ -378,14 +382,14 @@ describe("the phone's mirrors and budgets (slice 5 review, ledger 243 / 247 / 25
     expect(view.container.querySelector("[data-settings-index]")).not.toBeNull()
   })
 
-  test("the phone's Settings › Contexts lists the contexts with Open, and says adding is not available yet (TDA-18)", () => {
+  test("the phone's Settings › Contexts lists the contexts with Open, and offers New context… (TDA-18, CB-01)", () => {
     setScreenWidth(390)
     const view = mount()
     fireEvent.click(view.getByRole("button", { name: "Settings" }))
     fireEvent.click(view.getByRole("button", { name: /^Contexts/ }))
     expect(readBoardPreferences().workspace?.active).toBe("p:settings/contexts")
-    expect((view.getByRole("button", { name: "Add a context…" }) as HTMLButtonElement).disabled).toBe(true)
-    expect(view.getByText(/not available yet/)).toBeDefined()
+    expect((view.getByRole("button", { name: "New context…" }) as HTMLButtonElement).disabled).toBe(true)
+    expect(view.container.querySelector("[data-new-context='absent']")).not.toBeNull()
     fireEvent.click(view.getByRole("button", { name: "Open Planner" }))
     expect(readBoardPreferences().workspace?.active).toBe("planner")
     expect(header(view).textContent).toContain("Planner")

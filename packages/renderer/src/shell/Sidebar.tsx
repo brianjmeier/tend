@@ -38,8 +38,9 @@ export type SidebarHandlers = {
   readonly onArchive: () => void
   readonly onSettings: () => void
   readonly onMachines: () => void
-  /** The phone's Home with no context at all (TDA-04): the one press goes
-   *  where adding is explained — it does not add anything itself. */
+  /** The phone's Home with no context at all (TDA-04): its one press is
+   *  New context… (CB-01) — Settings › Contexts, where installing the
+   *  shipped builder is offered; the press adds nothing itself. */
   readonly onAddContext: () => void
   readonly onRow: (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => void
   readonly onRowMenu: (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => void
@@ -306,7 +307,7 @@ export function Sidebar({
               icon="leaf"
               verb={
                 <Press kind="primary" size="touch" icon="plus" onClick={h.onAddContext}>
-                  Add a context…
+                  New context…
                 </Press>
               }
             >

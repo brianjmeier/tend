@@ -13,6 +13,7 @@ import { decodeInbox } from "../boards/board-stream"
 import type {
   TendBoardViewerFace,
   TendArchiveListing,
+  TendContextLoadReceipt,
   TendArchivedSession,
   TendArchivedBoard,
   TendBoardPresencePort,
@@ -68,6 +69,29 @@ const decodeArchiveListing = (value: unknown): TendArchiveListing => ({
      never a refused listing. */
   unreachable: isObject(value) ? decodeUnreachable(value.unreachable) : [],
 })
+
+const decodeContextLoadReceipt = (value: unknown): TendContextLoadReceipt => {
+  if (
+    !isObject(value) ||
+    typeof value.requestId !== "string" ||
+    typeof value.contextId !== "string" ||
+    typeof value.destinationName !== "string" ||
+    !isObject(value.activation) ||
+    typeof value.activation.machine !== "string" ||
+    typeof value.activation.fingerprint !== "string" ||
+    typeof value.activation.revision !== "number" ||
+    (value.viewStatus !== "absent" && value.viewStatus !== "built" && value.viewStatus !== "failed")
+  ) {
+    throw new Error("The daemon answered a malformed context load receipt.")
+  }
+  return {
+    requestId: value.requestId,
+    contextId: value.contextId,
+    destinationName: value.destinationName,
+    activation: { machine: value.activation.machine, fingerprint: value.activation.fingerprint, revision: value.activation.revision },
+    viewStatus: value.viewStatus,
+  }
+}
 
 const decodeDeleteArchivedResult = (value: unknown): TendDeleteArchivedResult => {
   if (!isObject(value) || typeof value.deleted !== "number" || typeof value.skipped !== "number") {
@@ -200,6 +224,7 @@ export type ChatVerbs = Omit<TendChatPort, "subscribe">
 
 export interface ProcedurePorts {
   readonly releaseContext: TendClientPort["releaseContext"]
+  readonly loadContext: TendClientPort["loadContext"]
   readonly configureContext: TendClientPort["configureContext"]
   readonly patchBoard: TendClientPort["patchBoard"]
   readonly boardArchive: TendClientPort["boardArchive"]
@@ -223,6 +248,9 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
     releaseContext: async (contextId) => {
       await call("host.release", { contextId })
     },
+    /* The request rides whole — the daemon's schema is the arbiter — and
+       only the facts the page acts on come back decoded (CB-01). */
+    loadContext: async (request) => decodeContextLoadReceipt(await call("contexts.load", request)),
     configureContext: async (contextId, change) => {
       await call("contexts.configure", { contextId, model: change.model })
     },

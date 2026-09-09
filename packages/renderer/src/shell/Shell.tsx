@@ -109,7 +109,7 @@ import { ContextPage, restingSessionsOf } from "./ContextPage"
 import { splitWord, washRectOf, type DropTarget } from "./drag-target"
 import { escapesOwnedSurface, ownsLetters, shellCommandOf, type ShellCommand } from "./keys"
 import { closingVerbs, contextMenuItems, sessionMenuItems } from "./menus"
-import { DOCS_HREF, paletteSections, type PaletteEntry } from "./palette-index"
+import { BUILDER_CONTEXT_ID, builderInstalled, DOCS_HREF, paletteSections, type PaletteEntry } from "./palette-index"
 import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
 import { goalOfName, shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
@@ -900,6 +900,14 @@ export function Shell({
     setSettingsSection(section)
     openTab(phone ? settingsTab(section) : SETTINGS_TAB, "replace", at)
   }
+  /* The one 'New context…' affordance (CB-01): the shipped Context
+     builder's page once it is discovered; else Settings › Contexts, where
+     installing it is offered. ⌘K's row, the empty stage's verb and the
+     phone's empty Home all land here. */
+  const newContext = (at?: readonly number[]) => {
+    if (builderInstalled(contexts)) openTab(pageTab(BUILDER_CONTEXT_ID), "replace", at)
+    else openSettingsAt("contexts", at)
+  }
 
   /* ————— ⌘K ————— */
   const panes = tree === null ? [] : tilePaths(tree).map((path) => ({ path, label: tabFacts(tileAtPath(tree, path)?.active ?? "").label }))
@@ -942,9 +950,9 @@ export function Shell({
         return
       }
       case "add-context":
-        /* Where adding happens — and where the page says what is and is
-           not available yet (TDA-04 / TDA-18). */
-        openSettingsAt("contexts", here)
+        /* The builder's page, or where installing it is offered (TDA-04 /
+           TDA-18, CB-01). */
+        newContext(here)
         return
       case "docs":
         openDocs()
@@ -1438,8 +1446,8 @@ export function Shell({
       openTab(SETTINGS_TAB)
     },
     onMachines: () => openSettingsAt("machines"),
-    /* The phone's empty Home (TDA-04): where adding is explained. */
-    onAddContext: () => openSettingsAt("contexts"),
+    /* The phone's empty Home (TDA-04, CB-01): the one New context… hand. */
+    onAddContext: () => newContext(),
     onRow: openRow,
     onRowMenu: (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => {
       event.preventDefault()
@@ -1737,8 +1745,9 @@ export function Shell({
           opening ? <Opening /> : <div className="flex-1" />
         ) : tree === null ? (
           /* The resting stage (TDA-04, FixEmptyStage): verbs that are true.
-             No contexts: nothing here opens, so the one press goes where
-             adding is explained (Settings › Contexts — it does not add).
+             No contexts: nothing here opens, so the one press is New
+             context… (CB-01) — Settings › Contexts, where installing the
+             shipped builder is offered; the press itself adds nothing.
              Otherwise 'Home layout' restores the saved panes and 'Open …'
              opens an existing context — the one directly, many from a menu.
              One mono line: the ⌘K hint, or that no Home is saved yet. The
@@ -1748,8 +1757,8 @@ export function Shell({
               <EmptyState
                 icon="leaf"
                 verb={
-                  <Press kind="primary" size={pressSize} icon="plus" onClick={() => openSettingsAt("contexts")}>
-                    Add a context…
+                  <Press kind="primary" size={pressSize} icon="plus" onClick={() => newContext()}>
+                    New context…
                   </Press>
                 }
               >

@@ -117,3 +117,41 @@ describe("the machine file upload", () => {
     expect(calls).toEqual([{ name: "machines.discard", body: uploaded }])
   })
 })
+
+describe("the user's hand on contexts.load (CB-01)", () => {
+  const request = {
+    requestId: "new-context-1",
+    source: { machine: "local" as const, directory: "/Users/sample/src/tend/examples/contexts/context-builder" },
+    destinationName: "context-builder",
+    operation: { kind: "create" as const },
+  }
+
+  test("rides contexts.load whole and decodes the receipt", async () => {
+    const calls: Array<{ name: string; body: object }> = []
+    const ports = wireVerbs(async (name, body) => {
+      calls.push({ name, body })
+      return {
+        requestId: "new-context-1",
+        contextId: "context-builder",
+        sourceDigest: "a".repeat(64),
+        destinationName: "context-builder",
+        activation: { machine: "local", fingerprint: "fp-1", revision: 1 },
+        viewStatus: "absent",
+      }
+    })
+
+    expect(await ports.loadContext(request)).toEqual({
+      requestId: "new-context-1",
+      contextId: "context-builder",
+      destinationName: "context-builder",
+      activation: { machine: "local", fingerprint: "fp-1", revision: 1 },
+      viewStatus: "absent",
+    })
+    expect(calls).toEqual([{ name: "contexts.load", body: request }])
+  })
+
+  test("refuses a malformed receipt before the page opens anything", async () => {
+    const ports = wireVerbs(async () => ({ contextId: "context-builder" }))
+    await expect(ports.loadContext(request)).rejects.toThrow(/malformed context load receipt/)
+  })
+})

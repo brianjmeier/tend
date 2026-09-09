@@ -559,6 +559,7 @@ export const createPageTendClient = (
         expectedFingerprint,
       })) as TendReloadReceipt,
     releaseContext: ports.releaseContext,
+    loadContext: ports.loadContext,
     configureContext: ports.configureContext,
     patchBoard: ports.patchBoard,
     boardArchive: ports.boardArchive,

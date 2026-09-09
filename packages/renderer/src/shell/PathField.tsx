@@ -9,6 +9,10 @@ interface PathFieldProps {
   readonly defaultValue: string
   readonly disabled: boolean
   readonly suggest?: DirectorySuggestionsPort
+  /** The value as it changes — typed or picked — for an owner that acts on
+   *  it before any blur (the New context… press, CB-01). Optional: the
+   *  settings form reads its fields on blur and needs no hand here. */
+  readonly onChange?: (value: string) => void
 }
 
 /* Path input with a suggestion popover on the kit's tokens (replaces the
@@ -21,6 +25,7 @@ export function PathField({
   defaultValue,
   disabled,
   suggest,
+  onChange,
 }: PathFieldProps) {
   const inputId = useId()
   const listId = useId()
@@ -54,6 +59,7 @@ export function PathField({
 
   const pick = (directory: string) => {
     setValue(directory)
+    onChange?.(directory)
     close()
   }
 
@@ -121,6 +127,7 @@ export function PathField({
         className="h-7 w-full rounded-press border border-line-strong bg-card px-[10px] font-mono text-fact text-ink outline-none disabled:opacity-40"
         onInput={(event) => {
           setValue(event.currentTarget.value)
+          onChange?.(event.currentTarget.value)
           fetchSuggestions(event.currentTarget.value)
         }}
         onBlur={close}

@@ -2,7 +2,7 @@ import { presentFixtureContext } from "../../../../tooling/visual/src/presentati
 import { describe, expect, test } from "bun:test"
 
 import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/client"
-import { addVerbOf, DOCS_HREF, homeLayoutSub, paletteSections, type PaletteWorld } from "./palette-index"
+import { addVerbOf, BUILDER_CONTEXT_ID, DOCS_HREF, homeLayoutSub, paletteSections, type PaletteWorld } from "./palette-index"
 
 const session = (id: string, displayName: string): TendBoardSession => ({
   id,
@@ -114,11 +114,21 @@ describe("⌘K's index", () => {
   test("rows that reach outside the panes say where they go (TDA-04): Add a context… names Settings › Contexts, Documentation opens the docs", () => {
     const [add] = paletteSections("add a context", world())[0]!.rows
     expect(add).toMatchObject({ label: "Add a context…", sub: "Settings › Contexts", run: { kind: "add-context" } })
-    /* 'create' and 'new context' find it too. */
+    /* 'create', 'new context' and 'builder' find it too. */
     expect(paletteSections("create", world())[0]?.rows.map((row) => row.label)).toContain("Add a context…")
+    expect(paletteSections("builder", world())[0]?.rows.map((row) => row.label)).toContain("Add a context…")
     const [docs] = paletteSections("docs", world())[0]!.rows
     expect(docs).toMatchObject({ label: "Documentation", run: { kind: "docs" } })
     expect(DOCS_HREF.startsWith("https://")).toBe(true)
+  })
+
+  test("once the shipped Context builder is discovered, Add a context… says it opens the builder (CB-01) — the same row, the same run", () => {
+    const builder = context(BUILDER_CONTEXT_ID, "Context builder", [], {
+      actions: [{ name: "start", title: "Start builder…", primary: true, takesInput: true }],
+    })
+    const [add] = paletteSections("add a context", world({ contexts: [...world().contexts, builder] }))[0]!.rows
+    expect(add).toMatchObject({ label: "Add a context…", sub: "the Context builder", run: { kind: "add-context" } })
+    expect(BUILDER_CONTEXT_ID).toBe("context-builder")
   })
 
   test("Home layout says what it restores (ledger 25 c / 51 b): the saved panes, or one empty pane when none is saved", () => {

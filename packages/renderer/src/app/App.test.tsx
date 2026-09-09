@@ -371,15 +371,15 @@ describe("the board", () => {
     expect(sectionCountOf(view, "workers")).toBe("1")
   })
 
-  test("an empty board says no contexts yet; Add a context… goes to Settings › Contexts, which says adding is not available yet", () => {
+  test("an empty board says no contexts yet; New context… goes to Settings › Contexts, where the shipped builder is offered as a copy (CB-01)", () => {
     const view = renderBoard(createFakeTendClient(ready([])))
 
     expect(view.getByText("No contexts yet")).toBeDefined()
-    fireEvent.click(view.getByRole("button", { name: "Add a context…" }))
+    fireEvent.click(view.getByRole("button", { name: "New context…" }))
     expect(view.container.querySelector("[data-settings-section='contexts']")).not.toBeNull()
-    /* Nothing was added, and the page does not pretend it could be (TDA-04). */
-    expect((view.getByRole("button", { name: "Add a context…" }) as HTMLButtonElement).disabled).toBe(true)
-    expect(view.getByText(/not available yet/)).toBeDefined()
+    /* Nothing was added: the press waits for the template's directory (TDA-04). */
+    expect(view.container.querySelector("[data-new-context='absent']")).not.toBeNull()
+    expect((view.getByRole("button", { name: "New context…" }) as HTMLButtonElement).disabled).toBe(true)
     expect(regionIds(view)).toEqual([])
   })
 
@@ -1250,7 +1250,7 @@ describe("explicit reload", () => {
     await waitForReloadToLeave(view)
     /* No context is left: the resting stage says so, not 'open one'. */
     expect(view.getByText("No contexts yet")).toBeDefined()
-    expect(view.getByRole("button", { name: "Add a context…" })).toBeDefined()
+    expect(view.getByRole("button", { name: "New context…" })).toBeDefined()
   })
 
   test("a newer pending default version does not strand the accepted reload", async () => {

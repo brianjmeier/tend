@@ -881,6 +881,7 @@ export const createTauriTendClient = (
        snapshot reports, so an answer lost in flight is read off the board
        rather than replayed from a receipt. */
     releaseContext: ports.releaseContext,
+    loadContext: ports.loadContext,
     configureContext: ports.configureContext,
     patchBoard: ports.patchBoard,
     boardArchive: ports.boardArchive,

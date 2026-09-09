@@ -426,6 +426,27 @@ export interface TendReloadReceipt {
   readonly revision: number
 }
 
+/** The user's hand on `contexts.load` (CB-01): a local source directory
+ *  copied — never linked — under the contexts directory as
+ *  `destinationName`, then activated. `create` refuses an existing
+ *  destination; the same `requestId` recovers the same operation, so a
+ *  retry of unchanged input reuses it and changed input takes a fresh one. */
+export interface TendContextLoadRequest {
+  readonly requestId: string
+  readonly source: { readonly machine: "local"; readonly directory: string }
+  readonly destinationName: string
+  readonly operation: { readonly kind: "create" }
+}
+
+/** What the daemon answers once the copy is admitted and activated. */
+export interface TendContextLoadReceipt {
+  readonly requestId: string
+  readonly contextId: string
+  readonly destinationName: string
+  readonly activation: { readonly machine: string; readonly fingerprint: string; readonly revision: number }
+  readonly viewStatus: "absent" | "built" | "failed"
+}
+
 /** The user's hand on the session verbs (§5) — same routes as everyone. */
 export interface TendSessionVerbsPort {
   readonly kill: (id: string) => Promise<void>
@@ -603,6 +624,10 @@ export interface TendClientPort {
   /** Drop one context's machine pin so the next load honors its
    *  definition. Rejects with the daemon's speakable refusal. */
   readonly releaseContext: (contextId: string) => Promise<void>
+  /** Copy a local source directory under the contexts directory and
+   *  activate it — `contexts.load`, the user's hand (CB-01). Rejects with
+   *  the daemon's speakable refusal. */
+  readonly loadContext: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
   readonly sessions: TendSessionVerbsPort
   readonly attachment: TendAttachmentPort
   /** Files already copied into their destination machine's Tend store. */
@@ -643,6 +668,7 @@ export interface FakeTendClientOptions {
     signal?: AbortSignal,
   ) => Promise<TendReloadReceipt>
   readonly releaseContext?: (contextId: string) => Promise<void>
+  readonly loadContext?: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
   readonly configureContext?: (
     contextId: string,
     change: { readonly model: TendModelRef | null },
@@ -861,6 +887,7 @@ export const createFakeTendClient = (
        own. */
     reloadContext: options.reloadContext ?? noDaemon,
     releaseContext: options.releaseContext ?? noDaemon,
+    loadContext: options.loadContext ?? noDaemon,
     configureContext: options.configureContext ?? noDaemon,
     patchBoard: options.patchBoard ?? noDaemon,
     boardArchive: options.boardArchive ?? boardArchiveUnavailable,

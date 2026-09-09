@@ -8,8 +8,11 @@
  * pieces are today's (PhoneSettings, PathField).
  *
  * Contexts (TDA-18) lists every discovered context under the directory
- * field — dot · name · machine · state · the verbs that exist — and says
- * plainly that adding one from here is not available yet. Machines (TDA-17)
+ * field — dot · name · machine · state · the verbs that exist — and carries
+ * the one 'New context…' affordance (CB-01): the shipped Context builder's
+ * page once it is discovered, else the offer to install it as a copy
+ * through the daemon's own `contexts.load` from the directory the field
+ * names — Tend does not know where a checkout is. Machines (TDA-17)
  * lists machines, not contexts: one row per machine with its state and the
  * contexts on it; Release stands beside the context it moves, with the
  * sentence saying what it releases.
@@ -23,7 +26,7 @@ import type { DirectorySuggestionsPort } from "../platform/directory-suggestions
 import { openExternalHref } from "../platform/external-links"
 import { shortMachine } from "../sessions/names"
 import { FRAME_WORD, frameBusy } from "./ContextPage"
-import { DOCS_HREF } from "./palette-index"
+import { BUILDER_CONTEXT_ID, builderInstalled, DOCS_HREF } from "./palette-index"
 import { PathField } from "./PathField"
 import { PhoneSettings } from "./PhoneSettings"
 
@@ -72,13 +75,31 @@ const SETTINGS_MEASURE_PX = 560
 export const settingsSectionLabel = (section: string): string =>
   SECTIONS.find(([id]) => id === section)?.[1] ?? section
 
-/** Adding a context from the app has no verb yet (CB-01 / `contexts.load`
- *  are approved, not built): the press is printed, dimmed, and this line
- *  says why — the same sentence for a pointer, a finger and a reader. */
-export const ADD_CONTEXT_UNAVAILABLE = "Adding a context from here is not available yet."
+/** What 'New context…' offers (CB-01): the shipped Context builder
+ *  template copied — never linked — into the configured contexts
+ *  directory through the daemon's `contexts.load`, where discovery
+ *  activates it and its page opens. The destination is named whole, so a
+ *  reader knows what would appear where. */
+export const newContextOffer = (contextsDirectory: string | undefined): string => {
+  const destination = contextsDirectory === undefined ? "the contexts directory" : `${contextsDirectory.replace(/\/+$/, "")}/${BUILDER_CONTEXT_ID}`
+  return `New context… copies the shipped Context builder template into ${destination} — a copy, never a link; it refuses over an existing directory — and opens its page once the context is active.`
+}
 
-/** What Tend does discover on its own: the honest way to add one today. */
-export const ADD_CONTEXT_HOW = "A directory under the contexts directory holding tend.context.ts is discovered on its own."
+/** Where the template lives, said as it is: the daemon names the contexts
+ *  directory and copies through `contexts.load`, but nothing tells Tend
+ *  where a checkout is — so the field asks, once. */
+export const NEW_CONTEXT_TEMPLATE = "The shipped template is examples/contexts/context-builder in a Tend checkout; Tend does not know where yours is, so the field asks."
+
+/** The daemon takes an absolute path only; the page says so before it asks. */
+export const NEW_CONTEXT_ABSOLUTE = "The shipped template's directory must be an absolute path."
+
+/** The builder stands: the press is live and opens it. */
+export const BUILDER_INSTALLED = "The Context builder is installed: New context… opens its page, where Start builder… begins an ordinary session."
+
+/** One `contexts.load` request id (the daemon's `^[A-Za-z0-9_-]+$`): the
+ *  same id retries the same operation, so the daemon recovers it rather
+ *  than admitting a second; a changed directory takes a fresh one. */
+const newContextRequestId = (): string => `new-context-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 
 /** A discovered context's standing (TDA-18): Tend's own frame word when it
  *  has one, else reloading · outdated · active. A frame that is failing
@@ -296,6 +317,33 @@ export function SettingsPage({
     })
   }, [settings])
   const live = settings === undefined ? undefined : { ...settings, ...pending }
+  /* New context… (CB-01): the template's directory as the field names it,
+     and the one copy in hand — its directory, its request id, and the
+     daemon's refusal when there is one. */
+  const [template, setTemplate] = useState("")
+  const [installing, setInstalling] = useState(false)
+  const [install, setInstall] = useState<{ readonly directory: string; readonly requestId: string; readonly failure?: string } | null>(null)
+  const installBuilder = () => {
+    const directory = template.trim().replace(/\/+$/, "")
+    if (!directory.startsWith("/")) {
+      setInstall({ directory, requestId: newContextRequestId(), failure: NEW_CONTEXT_ABSOLUTE })
+      return
+    }
+    /* The same directory retries the same operation; another is another request. */
+    const requestId = install !== null && install.directory === directory ? install.requestId : newContextRequestId()
+    setInstall({ directory, requestId })
+    setInstalling(true)
+    void client
+      .loadContext({ requestId, source: { machine: "local", directory }, destinationName: BUILDER_CONTEXT_ID, operation: { kind: "create" } })
+      .then(
+        (receipt) => {
+          setInstall(null)
+          onOpenContext(receipt.contextId)
+        },
+        (error: unknown) => setInstall({ directory, requestId, failure: error instanceof Error ? error.message : "Tend could not copy the shipped template." }),
+      )
+      .finally(() => setInstalling(false))
+  }
   const save = (patch: SettingsPatch) => {
     if (settings === undefined) return
     setFailure(null)
@@ -397,19 +445,57 @@ export function SettingsPage({
                 })
               )}
             </section>
-            {/* Adding (TDA-04 moved it here; CB-01 owns the builder): the
-                press is printed and dimmed, the reason beside it in words,
-                so no device and no reader is left guessing. */}
-            <section aria-label="Add a context" className={cx("grid gap-2", phone ? "px-4" : "px-[10px]")}>
-              <div>
-                <Press kind="quiet" size={pressSize} icon="plus" disabled title={ADD_CONTEXT_UNAVAILABLE}>
-                  Add a context…
-                </Press>
-              </div>
-              <p className="m-0 text-meta text-muted">
-                {ADD_CONTEXT_UNAVAILABLE} {ADD_CONTEXT_HOW} <DocsLink />
-              </p>
-            </section>
+            {/* New context… (CB-01; TDA-04 moved adding here): the one
+                affordance every entry lands on. With the shipped builder
+                discovered the press opens its page; without it the field
+                asks where the shipped template is and the press copies it
+                through the daemon's contexts.load — a refusal is a banner
+                row with Retry (h8), never a heading — and the receipt's
+                page opens. */}
+            {builderInstalled(contexts) ? (
+              <section aria-label="New context" className={cx("grid gap-2", phone ? "px-4" : "px-[10px]")} data-new-context="installed">
+                <div>
+                  <Press kind="quiet" size={pressSize} icon="plus" onClick={() => onOpenContext(BUILDER_CONTEXT_ID)}>
+                    New context…
+                  </Press>
+                </div>
+                <p className="m-0 text-meta text-muted">
+                  {BUILDER_INSTALLED} <DocsLink />
+                </p>
+              </section>
+            ) : (
+              <section aria-label="New context" className={cx("grid gap-[10px]", phone ? "px-4" : "px-[10px]")} data-new-context="absent">
+                <PathField
+                  label="Shipped template"
+                  name="templateDirectory"
+                  defaultValue={template}
+                  disabled={installing}
+                  {...(directorySuggestions === undefined ? {} : { suggest: directorySuggestions })}
+                  onChange={setTemplate}
+                />
+                <div>
+                  <Press
+                    kind="quiet"
+                    size={pressSize}
+                    icon="plus"
+                    disabled={installing || template.trim().length === 0}
+                    busy={installing}
+                    {...(template.trim().length === 0 ? { title: NEW_CONTEXT_TEMPLATE } : {})}
+                    onClick={installBuilder}
+                  >
+                    New context…
+                  </Press>
+                </div>
+                {install?.failure === undefined ? null : (
+                  <Banner tone="lost" onRetry={installBuilder}>
+                    {install.failure}
+                  </Banner>
+                )}
+                <p className="m-0 text-meta text-muted">
+                  {newContextOffer(settings?.contextsDirectory)} {NEW_CONTEXT_TEMPLATE} <DocsLink />
+                </p>
+              </section>
+            )}
           </div>
         )
       case "phone":

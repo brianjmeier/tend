@@ -26,9 +26,10 @@ export type PaletteRun =
   /** A context's own verb, off its declared actions (ledger 177): bare
    *  when the schema needs nothing, else the page (its intake). */
   | { readonly kind: "action"; readonly contextId: string; readonly action: string; readonly bare: boolean }
-  /** Settings › Contexts — where the directory is and where adding will
-   *  happen (TDA-04 / TDA-18). Creation itself has no verb yet (CB-01,
-   *  `contexts.load`), so the row names where it goes, never a result. */
+  /** The one 'New context…' affordance (CB-01, TDA-04 / TDA-18): the
+   *  shipped Context builder's page once it is discovered, else Settings ›
+   *  Contexts, where installing it is offered — the row names where it
+   *  goes, never a result. */
   | { readonly kind: "add-context" }
   | { readonly kind: "reload" }
   /** Keep the tree as it stands as Home (ledger 51 b). */
@@ -79,6 +80,19 @@ const ROWS_PER_SECTION = 12
 /** The documentation, the one door out the shell offers everywhere: this
  *  repository's `docs/` (the repository is private — signed-in readers). */
 export const DOCS_HREF = "https://github.com/brianjmeier/tend/tree/main/docs"
+
+/** The shipped Context builder template's declared context id
+ *  (examples/contexts/context-builder): discovered under that id, it is
+ *  where 'New context…' goes. */
+export const BUILDER_CONTEXT_ID = "context-builder"
+
+/** Whether the shipped builder stands on the board. */
+export const builderInstalled = (contexts: readonly Pick<TendBoardContext, "id">[]): boolean =>
+  contexts.some((context) => context.id === BUILDER_CONTEXT_ID)
+
+/** Where 'Add a context…' goes, said on its row. */
+export const addContextSub = (contexts: readonly Pick<TendBoardContext, "id">[]): string =>
+  builderInstalled(contexts) ? "the Context builder" : "Settings › Contexts"
 
 /** What 'Home layout' does right now (ledger 25 c / 51 b): the saved panes,
  *  or — none saved — one empty pane. Printed, never implied. */
@@ -142,9 +156,9 @@ export const paletteSections = (
     }),
     { id: "save-home", icon: "home", label: "Save layout as Home", sub: "the panes as they stand", run: { kind: "save-home" } },
     { id: "home-layout", icon: "home", label: "Home layout", sub: homeLayoutSub(world.homeSaved === true), run: { kind: "home-layout" } },
-    /* The ellipsis and the sub say the truth (TDA-04): the row opens
-       Settings › Contexts; it does not add anything itself. */
-    { id: "add-context", icon: "plus", label: "Add a context…", sub: "Settings › Contexts", keywords: ["new context", "create"], run: { kind: "add-context" } },
+    /* The ellipsis and the sub say the truth (TDA-04, CB-01): the row opens
+       the builder's page or Settings › Contexts; it adds nothing itself. */
+    { id: "add-context", icon: "plus", label: "Add a context…", sub: addContextSub(world.contexts), keywords: ["new context", "create", "builder"], run: { kind: "add-context" } },
     world.pending > 0
       ? { id: "reload", icon: "refresh" as const, label: "Reload contexts", sub: `${world.pending} outdated`, kbd: "⌘⇧R", run: { kind: "reload" as const } }
       : { id: "reload", icon: "refresh" as const, label: "Reload contexts", sub: "Every context is current", kbd: "⌘⇧R", disabled: true, run: { kind: "reload" as const } },
