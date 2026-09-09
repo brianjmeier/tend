@@ -821,19 +821,38 @@ test("the inbox merges: remote items wear the reader's marks, a kept local copy 
   ])
   expect(merger.current().inbox?.unread).toBe(2)
 
-  /* The reader marks the remote item: its local document changes, the local
-     snapshot republishes, and the mark reaches the merged row. */
+  /* The reader marks the remote item: its local document keeps a copy and
+     republishes it as projectInbox does — read, and settled as far as the
+     local document can tell. The mark reaches the merged row; the remote,
+     still standing behind the item, keeps it open (D-06). */
   marks.add("remote-1")
   local.publish({
     revision: 2,
     contexts: [context("local", "Local", "local", 1)],
-    inbox: { items: [item("local-1", "2026-09-03T10:00:00Z")], unread: 1 },
+    inbox: {
+      items: [
+        item("local-1", "2026-09-03T10:00:00Z"),
+        { ...item("remote-1", "2026-09-03T11:00:00Z", true), unresolved: false },
+      ],
+      unread: 1,
+    },
   })
-  expect(merger.current().inbox?.items.map((row) => [row.id, row.read])).toEqual([
-    ["remote-1", true],
-    ["local-1", false],
+  expect(merger.current().inbox?.items.map((row) => [row.id, row.read, row.unresolved])).toEqual([
+    ["remote-1", true, true],
+    ["local-1", false, true],
   ])
   expect(merger.current().inbox?.unread).toBe(1)
+
+  /* The remote settles the question: the kept copy prints, read and settled. */
+  stream.publish({
+    revision: 6,
+    contexts: [context("remote", "Remote", "remote@host", 4)],
+    inbox: { items: [], unread: 0 },
+  })
+  expect(merger.current().inbox?.items.map((row) => [row.id, row.read, row.unresolved])).toEqual([
+    ["remote-1", true, false],
+    ["local-1", false, true],
+  ])
 })
 
 

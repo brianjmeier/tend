@@ -318,6 +318,22 @@ describe("the merge", () => {
     expect(merged.unread).toBe(1)
     expect(mergeInbox(undefined, [], new Set())).toEqual({ items: [], unread: 0 })
   })
+
+  test("a kept copy of a remote item keeps the reader's mark but not the remote's resolution: the row stays open while the remote still stands behind it (D-06)", () => {
+    /* The desktop read a remote pr row: its own projection carries only the
+       kept copy — read, and settled as far as the local document can tell. */
+    const kept: WireInboxItem = { ...item("ctx:prs:3075", "2026-09-03T09:00:00Z", true), kind: "pr", unresolved: false, target: { kind: "desk", contextId: "prs", key: "3075" } }
+    const live: WireInboxItem = { ...kept, read: false, unresolved: true }
+    const local: WireInbox = { items: [kept], unread: 0 }
+    const open = mergeInbox(local, [{ items: [live], unread: 1 }], new Set(["ctx:prs:3075"]))
+    expect(open.items.map((row) => [row.id, row.read, row.unresolved])).toEqual([["ctx:prs:3075", true, true]])
+    expect(open.unread).toBe(0)
+    /* Once the remote settles it — or drops it — the kept copy is settled. */
+    const settledRemote = mergeInbox(local, [{ items: [{ ...live, unresolved: false }], unread: 1 }], new Set(["ctx:prs:3075"]))
+    expect(settledRemote.items.map((row) => [row.read, row.unresolved])).toEqual([[true, false]])
+    const gone = mergeInbox(local, [{ items: [], unread: 0 }], new Set(["ctx:prs:3075"]))
+    expect(gone.items.map((row) => [row.read, row.unresolved])).toEqual([[true, false]])
+  })
 })
 
 describe("the decoders", () => {

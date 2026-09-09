@@ -302,8 +302,10 @@ const toInbox = (items: WireInboxItem[]): WireInbox => {
 }
 
 /** The feed as the snapshot carries it: live items, plus the read ones
- *  whose source has left (kept until the host prunes them — settled, since
- *  nothing stands behind them), each with its read mark applied. */
+ *  whose source has left (kept until the host prunes them — settled as far
+ *  as THIS document can tell, since nothing local stands behind them; a
+ *  remote that still publishes one open reopens it in `mergeInbox`), each
+ *  with its read mark applied. */
 export const projectInbox = (document: StateDocument): WireInbox => {
   const record = document.inbox ?? emptyInboxRecord()
   const byId = new Map<string, LiveInboxItem>()
@@ -408,7 +410,10 @@ export const markInboxRead = (
 /** The reading daemon's feed: its own items as projected, then every
  *  remote daemon's, wearing THIS daemon's read marks — the marks are the
  *  reader's, wherever the item is held. An id the local feed already
- *  carries (a kept copy of a remote item) wins. */
+ *  carries (a kept copy of a remote item) keeps its body and its mark, but
+ *  resolution is every source's to speak (D-06): the local projection
+ *  settles a kept copy only because nothing LOCAL stands behind it, so a
+ *  remote that still publishes the id open keeps the row open. */
 export const mergeInbox = (
   local: WireInbox | undefined,
   remotes: readonly (WireInbox | undefined)[],
@@ -418,7 +423,9 @@ export const mergeInbox = (
   for (const item of local?.items ?? []) byId.set(item.id, item)
   for (const remote of remotes) {
     for (const item of remote?.items ?? []) {
-      if (!byId.has(item.id)) byId.set(item.id, { ...item, read: readMarks.has(item.id) })
+      const held = byId.get(item.id)
+      if (held === undefined) byId.set(item.id, { ...item, read: readMarks.has(item.id) })
+      else if (item.unresolved && !held.unresolved) byId.set(item.id, { ...held, unresolved: true })
     }
   }
   return toInbox([...byId.values()])
