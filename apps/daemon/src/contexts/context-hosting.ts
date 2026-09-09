@@ -2163,7 +2163,10 @@ export const startContextHosting = (options: {
     })
 
   /** Polling is one fiber of the hosting scope: shutdown interrupts it there,
-   *  and an interrupted turn joins whatever pass it was observing. */
+   *  and an interrupted turn joins whatever pass it was observing. The latch
+   *  is drained once more as the fiber ends, so a pass that fails while
+   *  shutdown joins it is reported like any other: the interruptor latches
+   *  the failure before the fiber can reach the report that follows a turn. */
   const startPolling = (): void => {
     if (!admitting() || pollingStarted || pollIntervalMs === 0) return
     pollingStarted = true
@@ -2187,7 +2190,7 @@ export const startContextHosting = (options: {
         yield* observe(runPass(() => pass()))
         reportLatchedFailure()
       }
-    }))
+    }).pipe(Effect.ensuring(Effect.sync(reportLatchedFailure))))
   }
 
   const views: ViewStore = {

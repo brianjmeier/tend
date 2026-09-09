@@ -3124,7 +3124,7 @@ describe("the walking skeleton", () => {
       },
     })
     running.push({ host, writer })
-    return { host, scheduled, reported }
+    return { host, writer, scheduled, reported }
   }
 
   test("a polled pass in flight at root disposal is joined, not orphaned", async () => {
@@ -3146,6 +3146,51 @@ describe("the walking skeleton", () => {
     expect(reconciliations).toBe(1)
     // The joined pass ends the cadence; shutdown arms nothing behind it.
     expect(scheduled).toHaveLength(1)
+  })
+
+  test("a pass failing while root disposal joins it is still reported", async () => {
+    const failure = new Error("remote convergence defect")
+    const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
+    const { host, scheduled, reported } = await openPolledWorld({
+      reconcileSources: async () => { entered.resolve(); await release.promise; throw failure },
+    })
+    host.startPolling()
+    await eventually(() => expect(scheduled).toHaveLength(1))
+    scheduled[0]!()
+    await entered.promise
+    const disposing = runtime.dispose()
+    await Bun.sleep(0)
+    expect(reported).toEqual([])
+    release.resolve()
+    // Disposal owns no handle on the pass: the report is its only witness.
+    await disposing
+    expect(reported).toEqual([failure])
+  })
+
+  test("a pass failing while an owned stop joins it is reported and surfaced by shutdown", async () => {
+    const failure = new Error("remote convergence defect")
+    const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
+    const { host, writer, scheduled, reported } = await openPolledWorld({
+      reconcileSources: async () => { entered.resolve(); await release.promise; throw failure },
+    })
+    // The remote-machine shape: shutdown stops hosting through the hosting layer.
+    runtime.own(() => host.stop(), "hosting")
+    expectedRuntimeCleanupFailure = failure
+    host.startPolling()
+    await eventually(() => expect(scheduled).toHaveLength(1))
+    scheduled[0]!()
+    await entered.promise
+    const disposing = runtime.dispose()
+    await Bun.sleep(0)
+    expect(reported).toEqual([])
+    release.resolve()
+    const error = await disposing.then(() => undefined, (error: unknown) => error)
+    expect(error).toBeInstanceOf(AggregateError)
+    expect((error as AggregateError).errors).toContain(failure)
+    expect(reported).toEqual([failure])
+    // stop() already settled with the failure; the fixture must not re-await it.
+    running.pop()
+    await writer.close()
   })
 
   test("a failed pass is latched until polling owns it, and the next pass clears the latch", async () => {
