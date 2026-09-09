@@ -288,6 +288,24 @@ if (ui === "context-menu" || ui === "intake" || ui.startsWith("press:")) {
   }
   window.setTimeout(() => press(0), 100)
 }
+/* X1 Files stands where the drawing does: the human has pressed the cue's
+   Reveal (the file open with the agent's lines selected) and then Share (the
+   selection riding with the next message). Both are ordinary presses on the
+   painted desk — the harness performs them, the view still refuses to move
+   itself. */
+if (layoutParam === "x1files") {
+  const pressOne = (label: string, then: () => void, attempt = 0) => {
+    const button = document.querySelector<HTMLButtonElement>(`[data-pairing-desk] button[aria-label="${label}"], [data-pairing-desk] button[title="${label}"]`)
+    if (button !== null && !button.disabled) {
+      button.click()
+      window.setTimeout(then, 120)
+    } else if (attempt < 60) window.setTimeout(() => pressOne(label, then, attempt + 1), 60)
+  }
+  window.setTimeout(
+    () => pressOne("Open the file here and select the lines", () => pressOne("Share the selected lines", () => {})),
+    300,
+  )
+}
 /* The phone's page layouts stand past its Home screen. */
 const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g1inbox|g2archive|g3settings|g4desk|g5menu|g6intake|g19home|x1files|x1region)$/.test(layoutParam)
 const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")

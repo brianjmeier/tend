@@ -4,20 +4,24 @@
  * that hides one behind another. A copy-owned authored example under the
  * §9 deal: it composes `tend/kit` and the public Desk slots, nothing else.
  *
- * Region (default export): this context's sessions, each with a Pair press
- * that puts the session on the stage (the stage key IS the session id), the
- * roots the draw labels, and the agent's reveal cue as a chip on the row it
- * belongs to — a background session's cue, never a jump.
+ * Region (default export): this context's sessions in the kit's own `Row`
+ * — one grammar for every list in Tend — each opening this session's desk
+ * (the stage key IS the session id), with a Pair press in the row's verb
+ * slot, the roots the draw labels, and the agent's reveal cue as a chip on
+ * the row it belongs to — a background session's cue, never a jump.
  *
- * Desk: a header (name · machine · state · Layout · fold) over three
- * labelled regions — Files (a collapsible tree from `filesList`, the kit's
- * FileEditor over `filesRead` / `filesSave` / `filesComplete`, find), Board
+ * Desk: the shell's own header grammar (one kit `PageHeader`, handed the
+ * phone rule as the prop it takes: the session's name over `Pairing ·
+ * machine` — dropped on the phone, whose screen bar already carries it —
+ * the state, Layout and the fold at the right) over three regions — Files
+ * (a path bar, a collapsible tree from `filesList`, the kit's FileEditor
+ * over `filesRead` / `filesSave` / `filesComplete`, an inline find), Board
  * (the shell's whiteboard for the session) and Chat (the shell's
- * conversation, with the shared selection accompanying the human's
- * messages as a `[tend file]` block). Layout is a bounded choice of
- * proportions. Geometry is the stylesheet's (`@container`, `phone:`);
- * JavaScript reads the phone rule only where a kit component takes its
- * size as a prop and for the tree's fold at mount.
+ * conversation, with the shared selection standing as a card above it and
+ * accompanying the human's messages as a `[tend file]` block). Layout is a
+ * bounded choice of proportions. Geometry is the stylesheet's
+ * (`@container`, `phone:`); JavaScript reads the phone rule only where a
+ * kit component takes its size as a prop and for the tree's fold at mount.
  *
  * What it refuses to do on its own: an agent's cue is a row with a Reveal
  * press — pressing it opens the file and selects the lines; the cue alone
@@ -39,8 +43,11 @@ import {
   Icon,
   IconButton,
   IntakeChoice,
+  PageHeader,
   Press,
+  Row,
   Segmented,
+  StateWord,
   cx,
   memoryDraftStore,
   refusalOf,
@@ -48,7 +55,9 @@ import {
   type DeskProps,
   type DraftStore,
   type FileEditorResource,
+  type FileEditorStatus,
   type FileEditorShare,
+  type ContextPresenter,
   type FileEditorTransport,
   type RegionProps,
 } from "tend/kit"
@@ -222,9 +231,6 @@ const provenanceWords = (share: FileEditorShare): string =>
     ? `saved ${shortRevision(share.provenance.revision)}`
     : `unsaved v${share.provenance.version} over ${shortRevision(share.provenance.baseRevision)} · ${share.provenance.stored ? "draft stored" : "draft in memory only"}`
 
-const attachmentWords = (attachment: PairingAttachment): string =>
-  `${baseName(attachment.share.resource.path)} · ${rangeWords(attachment.share.range)} · ${provenanceWords(attachment.share)}`
-
 const fenceFor = (text: string): string => {
   let fence = "```"
   while (text.includes(fence)) fence += "`"
@@ -273,27 +279,42 @@ export default function PairingRegion({ draw, sessions, stage }: Props) {
       {sessions.map((session) => {
         const cue = region.reveal[session.id]
         const staged = stage.key === session.id
+        const state = session.alive ? ("working" as const) : ("resting" as const)
+        /* The kit's own `Row` — the one list grammar in Tend (rows.tsx): the
+           row itself opens (press, Enter or Space), Pair rides in its verb
+           slot, the cue is a chip and the agent's note wears the hand. The
+           phone's four tracks are the kit's too, so the name keeps its share
+           and the cue follows on a quiet line of its own. */
         return (
-          <div
-            key={session.id}
-            data-pairing-row={session.id}
-            aria-current={staged ? "true" : undefined}
-            className={cx("flex h-[38px] items-center gap-2 border-b border-line px-2 phone:h-11 phone:pr-3", staged && "bg-selected")}
-          >
-            <span className={cx("min-w-0 flex-1 truncate text-row-title font-medium phone:text-touch", session.alive ? "text-ink" : "text-muted")}>{titleOf(session)}</span>
-            <span className="text-meta text-muted">{session.alive ? "running" : "resting"}</span>
-            <Chip className="phone:hidden" title={session.machine}>{session.machine}</Chip>
+          <div key={session.id} data-pairing-row={session.id} aria-current={staged ? "true" : undefined} className={cx("rounded-press", staged && "bg-selected")}>
+            <Row
+              name={titleOf(session)}
+              state={state}
+              word={session.alive ? "running" : "resting"}
+              age=""
+              chips={[session.machine, ...(cue === undefined ? [] : [`reveal · ${cueWords(cue)}`])]}
+              {...(cue?.note === undefined ? {} : { hand: cue.note })}
+              verbs={
+                <Press size={phone ? "touch" : "sm"} kind={staged ? "quiet" : "primary"} icon="file" title="Files, board and chat for this session" onClick={() => stage.open(session.id)}>
+                  Pair
+                </Press>
+              }
+              onOpen={() => stage.open(session.id)}
+              onOpenBeside={() => stage.open(session.id, "beside")}
+              {...(stage.sessionMenu === undefined ? {} : { onMore: (event) => stage.sessionMenu!(session.id, { x: event.clientX, y: event.clientY }) })}
+              menuOpen={stage.menuFor === session.id}
+            />
             {cue === undefined ? null : (
-              <Chip tone="accent" mono={false} title={`${cue.by === "agent" ? "The agent" : "The context"} points at ${cue.path}${cue.note === undefined ? "" : ` — ${cue.note}`}`}>
-                reveal · {cueWords(cue)}
-              </Chip>
+              /* The phone drops the chips track (the kit's row, h7), and the
+                 agent's cue is not a thing to lose: it stands under the row
+                 in the desk's own sentence. */
+              <div className="hidden items-center gap-[6px] px-3 pb-2 text-meta text-accent-text phone:flex" data-pairing-row-cue={session.id}>
+                <Icon name="pointer" size={12} className="flex-none" />
+                <span className="min-w-0 truncate">
+                  {cue.by === "agent" ? "The agent" : "The context"} points at {cueWords(cue)}
+                </span>
+              </div>
             )}
-            <Press size={phone ? "touch" : "sm"} kind={staged ? "quiet" : "primary"} icon="file" title="Files, board and chat for this session" onClick={() => stage.open(session.id)}>
-              Pair
-            </Press>
-            <span className="inline-flex phone:hidden">
-              <IconButton name="split" label={`Pair beside · ${titleOf(session)}`} size={13} box={24} onClick={() => stage.open(session.id, "beside")} />
-            </span>
           </div>
         )
       })}
@@ -301,14 +322,53 @@ export default function PairingRegion({ draw, sessions, stage }: Props) {
   )
 }
 
+/* ————— what the shell may print about this context on its own ————— */
+
+/** The desk key IS the session id, so a desk tab left to itself prints that
+ *  id. The presentation contract is where an author says otherwise: one
+ *  navigation row per session, targeting its desk, titled with the session's
+ *  own name. The shell reads it for the desk tab's label and state, for the
+ *  sidebar's rows and for ⌘K — all of which land on the pairing desk, which
+ *  is where this context's work is done. */
+export const present: ContextPresenter<PairingDraw | null> = ({ sessions }) => ({
+  navigation: {
+    label: "Pairing",
+    rows: sessions.map((session) => ({
+      id: session.id,
+      title: session.displayName.length > 0 ? session.displayName : session.id,
+      state: session.alive ? ("working" as const) : ("resting" as const),
+      target: { desk: session.id },
+    })),
+  },
+})
+
 /* ————— the desk ————— */
 
 type Layout = "even" | "files" | "board" | "chat"
 const GROW: Readonly<Record<Layout, { readonly files: number; readonly board: number; readonly chat: number }>> = {
-  even: { files: 3, board: 2, chat: 2 },
+  /* Even is not equal: the drawing's files pane carries a tree AND a code
+     column, so it takes the largest share — but never so large that the
+     board is left with chrome it cannot draw in. The shell's tools bar is a
+     fixed 500px island, wider than a third of a 1440 window's desk: Even
+     gives the board room for the diagram and most of that bar, and the
+     human who wants the whole of it presses Board, where the other two give
+     their floors up (FLOOR below) instead of holding it under its tools. */
+  even: { files: 6, board: 4, chat: 3 },
   files: { files: 6, board: 1, chat: 1 },
   board: { files: 1, board: 5, chat: 1 },
   chat: { files: 1, board: 1, chat: 5 },
+}
+/** Beside, the floors are the layout's own: the surface given the room keeps
+ *  a floor its chrome can live in (Files 500 = the 196px tree beside a code
+ *  column; Board 480 ≈ the shell's 500px tools bar; Chat 440), and the two
+ *  that gave it the room fall back to a plain minimum instead of pinning
+ *  every surface at once. Each row adds up to at most the 1000px of desk
+ *  the beside row itself begins at, so no layout ever overflows it. */
+const FLOOR: Readonly<Record<Layout, { readonly files: string; readonly board: string; readonly chat: string }>> = {
+  even: { files: "@min-[1000px]/desk:min-w-[500px]", board: "@min-[1000px]/desk:min-w-[300px]", chat: "@min-[1000px]/desk:min-w-[200px]" },
+  files: { files: "@min-[1000px]/desk:min-w-[500px]", board: "@min-[1000px]/desk:min-w-[240px]", chat: "@min-[1000px]/desk:min-w-[200px]" },
+  board: { files: "@min-[1000px]/desk:min-w-[320px]", board: "@min-[1000px]/desk:min-w-[480px]", chat: "@min-[1000px]/desk:min-w-[200px]" },
+  chat: { files: "@min-[1000px]/desk:min-w-[320px]", board: "@min-[1000px]/desk:min-w-[240px]", chat: "@min-[1000px]/desk:min-w-[440px]" },
 }
 const LAYOUTS: ReadonlyArray<{ readonly value: Layout; readonly label: string }> = [
   { value: "even", label: "Even" },
@@ -408,6 +468,7 @@ function SessionDesk({
   const cueOpening = useRef<string | null>(null)
 
   const [query, setQuery] = useState("")
+  const [findOpen, setFindOpen] = useState(false)
   const [find, setFind] = useState<{ query: string; nonce: number } | undefined>(undefined)
   const [found, setFound] = useState<{ matches: number; index: number } | null>(null)
   const nextFind = (text: string) => {
@@ -472,38 +533,71 @@ function SessionDesk({
     setReveal({ resource: target, range, nonce: ++revealSerial.current })
   }
 
+  /* Find is mounted only while it is open, so closing it takes the focused
+     element away with it: the focus goes back to the glyph that opens it,
+     never to <body> and the top of the document. */
+  const findGlyph = useRef<HTMLSpanElement | null>(null)
+  const closeFind = () => {
+    setFindOpen(false)
+    setQuery("")
+    setFound(null)
+    findGlyph.current?.querySelector("button")?.focus()
+  }
+
   const grow = GROW[layout]
+  const floor = FLOOR[layout]
   const pressSize = phone ? "touch" : "sm"
   /* The header's boxes are 28px, the row-level ones 24; both the phone's 44. */
   const boxSize = phone ? 44 : 28
   const smallBox = phone ? 44 : 24
   const frameBusy = frame !== null && (frame.kind === "provisioning" || frame.kind === "reconnecting")
 
+  /* The desk's own truth about the open file: the kit editor keeps its
+     saved/unsaved words to itself, so the path bar says only what this desk
+     knows — the file is read, or the read failed. */
+  const fileUnread = shown !== null && unread(shown)
+  /* The bar's word for the file is the editor's own (Saved · Unsaved · Conflict),
+     reported through `onStatus`; only an unread file has a word of the desk's. */
+  const fileWord = fileUnread ? "unread" : ""
+  const [editorStatus, setEditorStatus] = useState<FileEditorStatus | null>(null)
+  const status = requested === null ? null : editorStatus
+  const life = session.alive ? ("working" as const) : ("resting" as const)
+  const stateWord = session.alive ? "running" : "resting"
+
   return (
     <div data-pairing-desk={session.id} className="@container/desk flex min-h-0 min-w-0 flex-1 flex-col bg-paper text-ink">
-      <div className="flex flex-none flex-wrap items-center gap-2 border-b border-line bg-paper px-3 py-1" data-pairing-desk-header="">
-        <Icon name="file" size={14} className="text-muted" />
-        <span className="min-w-0 truncate text-ui font-semibold text-ink">{titleOf(session)}</span>
-        <Chip title={session.machine}>{session.machine}</Chip>
-        <span className="text-meta text-muted">{session.alive ? "running" : "resting"}</span>
-        <span className="flex-1" />
+      {/* One header, the kit's own (PageHeader, 50px; the phone's 48px screen
+          bar is the same component under its `phone` prop, which is why the
+          rule is handed to it and never forked in JavaScript): the session's
+          name over its crumb line, the verbs at the right. On the phone the
+          shell's screen bar already carries that name, so the title block
+          hides by a class and the verbs take the row. The language server's
+          word is not restated here: the editor prints it where completion
+          happens, and the shell's own status strip carries the draw's. */}
+      <PageHeader title={titleOf(session)} sub={`Pairing · ${session.machine}`} phone={phone} className="phone:hidden">
+        <span aria-hidden="true" className="hidden flex-1 phone:block" />
+        {/* One state, one word: the phone keeps the kit's dot and reads the
+            word out rather than printing it beside a 44px Layout. */}
+        <StateWord state={life} className="flex-none">
+          <span className="phone:sr-only">{stateWord}</span>
+        </StateWord>
         <Segmented label="Layout" value={layout} options={LAYOUTS} onChange={setLayout} size={pressSize} />
         <IconButton name="x" label="Back to the board" size={phone ? 18 : 14} box={boxSize} onClick={stage.close} />
-      </div>
+      </PageHeader>
       {frame === null ? null : (
         <Banner tone={frameBusy ? "warn" : "lost"} busy={frameBusy} title={frame.detail}>
           {frame.kind} · {frame.detail}
         </Banner>
       )}
       {cueShown === undefined ? null : (
-        <div role="group" aria-label="Agent reveal cue" data-pairing-cue={cueShown.at} className="flex flex-none flex-wrap items-center gap-2 border-b border-line bg-accent-wash px-3 py-1 text-meta text-ink">
-          <Icon name="pointer" size={13} className="text-accent-text" />
-          <span className="min-w-0 flex-1 truncate">
-            {cueShown.by === "agent" ? "The agent" : "The context"} points at <span className="font-mono text-fact">{cueShown.path}</span>
+        <div role="group" aria-label="Agent reveal cue" data-pairing-cue={cueShown.at} className="flex min-h-8 flex-none items-center gap-2 border-b border-line bg-accent-wash pl-3 pr-1 text-meta text-ink phone:min-h-11 phone:flex-wrap phone:py-1">
+          <Icon name="pointer" size={13} className="flex-none text-accent-text" />
+          <span className="min-w-0 flex-1 truncate phone:whitespace-normal" title={`${cueShown.root}/${cueShown.path}`}>
+            {cueShown.by === "agent" ? "The agent" : "The context"} points at <span className="font-mono text-fact">{baseName(cueShown.path)}</span>
             {cueShown.range === undefined ? "" : ` · ${rangeWords(cueShown.range)}`}
             {/* The note is the agent's own words: it wears the hand (§4). */}
-            {cueShown.note === undefined ? "" : <> — <span className={cx(cueShown.by === "agent" && "type-hand-note text-muted")}>{cueShown.note}</span></>}
-            {cueShown.revision === undefined ? "" : ` · at ${shortRevision(cueShown.revision)}`}
+            {cueShown.note === undefined ? "" : <> — <span className={cx(cueShown.by === "agent" && "type-hand-note text-accent-text")}>{cueShown.note}</span></>}
+            {cueShown.revision === undefined ? "" : <span className="text-muted"> · at {shortRevision(cueShown.revision)}</span>}
           </span>
           <Press size={pressSize} kind="accent" icon="arrow_ur" title="Open the file here and select the lines" onClick={() => revealCue(cueShown)}>
             Reveal
@@ -520,22 +614,81 @@ function SessionDesk({
              floor): the editor column below carries the floor, and the surfaces
              box scrolls when the three minimums outgrow the viewport. Beside,
              the row shares the height and Files may shrink to zero. */
-          className="flex min-w-0 basis-0 flex-col border-b border-line bg-surface @min-[1000px]:min-h-0 @min-[1000px]:min-w-[360px] @min-[1000px]:border-b-0 @min-[1000px]:border-r"
+          className={cx(
+            "@container/files flex min-w-0 basis-0 flex-col border-b border-line bg-surface @min-[1000px]/desk:min-h-0 @min-[1000px]/desk:border-b-0 @min-[1000px]/desk:border-r",
+            floor.files,
+          )}
         >
-          <div className="flex min-h-9 flex-none flex-wrap items-center gap-2 border-b border-line bg-paper px-2 py-1" data-pairing-files-header="">
-            <IconButton name="panel_left" label={treeOpen ? "Hide the file tree" : "Show the file tree"} active={treeOpen} size={14} box={boxSize} onClick={() => setTreeOpen((held) => !held)} />
-            <span data-pairing-files-word="" className="text-ui font-medium text-ink" title={lspTitle(region.lsp)}>
-              Files
+          {/* The drawing's path bar (36px): the file, where it stands, the
+              word for what has happened to it, then the quiet glyphs. */}
+          <div className="flex h-9 flex-none items-center gap-1 border-b border-line bg-paper pl-3 pr-1 phone:h-11" data-pairing-path-bar="">
+            <Icon name="file" size={13} className="flex-none text-faint" />
+            {/* The name is the half that must survive: the path ellipsises at
+                its START (the drawing's own rule — an RTL box around an
+                isolated `bdi`, so the words keep their order and only the
+                folders are eaten), because on touch there is no hover to
+                fall back on the title. */}
+            <span
+              data-pairing-path=""
+              dir="rtl"
+              className={cx("min-w-0 flex-1 truncate text-left font-mono text-fact", shown === null ? "text-faint" : "text-muted")}
+              title={shown === null ? undefined : `${shown.machine} · ${shown.root}/${shown.path}`}
+            >
+              <bdi>{shown === null ? "No file open" : shown.path}</bdi>
             </span>
-            <span className="inline-flex min-w-[140px] flex-1 items-center gap-1 rounded-press border border-line-strong bg-surface px-2 text-muted has-[:disabled]:opacity-40">
-              <Icon name="search" size={12} className="text-faint" />
+            {fileWord === "" ? null : (
+              <span data-pairing-file-word="" className={cx("flex-none px-1 text-meta", fileUnread ? "text-amber" : "text-faint")}>
+                {fileWord}
+              </span>
+            )}
+            {status === null ? null : (
+              <>
+                <Chip tone={status.saved.tone} mono={false} className="flex-none" title={status.saved.word}>{status.saved.word}</Chip>
+                <Chip tone={status.completion.tone} mono={false} className="flex-none phone:hidden" title={status.completion.title}>{status.completion.word}</Chip>
+              </>
+            )}
+            <span aria-hidden="true" className="mx-1 h-4 w-px flex-none bg-line-strong phone:hidden" />
+            <span ref={findGlyph} className="inline-flex flex-none">
+              <IconButton
+                name="search"
+                label={findOpen ? "Close find" : "Find in file"}
+                active={findOpen}
+                size={13}
+                box={smallBox}
+                disabled={requested === null}
+                onClick={() => (findOpen ? closeFind() : setFindOpen(true))}
+              />
+            </span>
+            <IconButton name="panel_left" label={treeOpen ? "Hide the file tree" : "Show the file tree"} active={treeOpen} size={13} box={smallBox} onClick={() => setTreeOpen((held) => !held)} />
+            {cue === undefined ? null : (
+              <IconButton name="arrow_ur" label={`Reveal the agent's lines · ${baseName(cue.path)}`} size={13} box={smallBox} onClick={() => revealCue(cue)} />
+            )}
+            {/* The editor's two verbs, drawn here so the file wears one header
+                (the kit prints none under chrome="host"): Discard / Reload saved
+                only while there is a draft or a conflict, Save always. */}
+            {status === null ? null : (
+              <>
+                {!status.dirty && !status.conflict ? null : (
+                  <Press size={pressSize} kind={status.conflict ? "danger" : "ghost"} disabled={status.saving} title={status.saving ? "Wait for the save to finish" : "Drop this draft and take the saved copy"} onClick={status.discard}>
+                    {status.conflict ? "Reload saved" : "Discard"}
+                  </Press>
+                )}
+                <Press size={pressSize} kind={status.dirty && !status.conflict ? "primary" : "quiet"} busy={status.saving} disabled={!status.dirty || status.conflict || status.saving || !status.ready} title={status.conflict ? "The saved file changed: reload it or keep the draft" : "Save · ⌘S"} onClick={status.save} className="ml-1">
+                  Save
+                </Press>
+              </>
+            )}
+          </div>
+          {findOpen ? (
+            <div className="flex h-8 flex-none items-center gap-1 border-b border-line bg-paper pl-3 pr-1 phone:h-11" data-pairing-find="">
+              <Icon name="search" size={12} className="flex-none text-faint" />
               <input
                 type="search"
                 aria-label="Find in file"
                 placeholder="Find"
+                autoFocus
                 value={query}
-                disabled={requested === null}
-                className={cx("h-6 min-w-0 flex-1 border-0 bg-transparent text-ui text-ink outline-none placeholder:text-faint phone:h-9", FOCUS_RING)}
+                className={cx("h-6 min-w-0 flex-1 border-0 bg-transparent text-ui text-ink outline-none placeholder:text-faint phone:h-9 phone:text-touch", FOCUS_RING)}
                 /* onInput and the capture phase, as the kit's own fields do:
                    both fire where React's delegated handlers do not (the
                    ui test-dom). */
@@ -549,28 +702,27 @@ function SessionDesk({
                   if (event.key === "Enter" && query !== "") {
                     event.preventDefault()
                     nextFind(query)
-                  } else if (event.key === "Escape" && query !== "") {
+                  } else if (event.key === "Escape") {
                     event.preventDefault()
                     event.stopPropagation()
-                    setQuery("")
-                    setFound(null)
+                    closeFind()
                   }
                 }}
               />
-              <span className="font-mono text-fact text-muted" data-pairing-find-count="">
+              <span className="flex-none whitespace-nowrap font-mono text-fact text-muted" data-pairing-find-count="">
                 {found === null ? "" : found.matches === 0 ? "No matches" : `${found.index} of ${found.matches}`}
               </span>
-            </span>
-            <Press size={pressSize} kind="ghost" disabled={requested === null || query === ""} title="Select the next match" onClick={() => nextFind(query)}>
-              Next
-            </Press>
-            <span role="status" aria-live="polite" data-pairing-files-status="" className={cx("min-w-0 basis-full truncate text-meta empty:hidden", filesStatus?.amber === true ? "text-amber" : "text-muted")}>
-              {filesStatus?.text}
-            </span>
+              <IconButton name="chevron_d" label="Next match" size={13} box={smallBox} disabled={query === ""} onClick={() => nextFind(query)} />
+              <IconButton name="x" label="Close find" size={13} box={smallBox} onClick={closeFind} />
+            </div>
+          ) : null}
+          {/* The pane's quiet second line: present only while it has words. */}
+          <div role="status" aria-live="polite" data-pairing-files-status="" className={cx("flex-none truncate border-b border-line bg-paper px-3 py-[3px] text-meta empty:hidden", filesStatus?.amber === true ? "text-amber" : "text-muted")}>
+            {filesStatus?.text}
           </div>
-          <div className="@container/files flex min-h-0 flex-1 flex-col @min-[640px]/files:flex-row">
+          <div className="flex min-h-0 flex-1 flex-col @min-[480px]/files:flex-row">
             {treeOpen ? (
-              <div className="flex max-h-[45%] min-h-[120px] flex-none flex-col border-b border-line bg-paper @max-[1000px]/desk:max-h-[30dvh] @min-[640px]/files:max-h-none @min-[640px]/files:min-h-0 @min-[640px]/files:w-[240px] @min-[640px]/files:border-b-0 @min-[640px]/files:border-r">
+              <div className="flex max-h-[45%] min-h-[120px] flex-none flex-col border-b border-line bg-paper @max-[1000px]/desk:max-h-[30dvh] @min-[480px]/files:max-h-none @min-[480px]/files:min-h-0 @min-[480px]/files:w-[196px] @min-[480px]/files:border-b-0 @min-[480px]/files:border-r @min-[760px]/files:w-[220px]">
                 <FileTree
                   sessionId={session.id}
                   roots={region.roots}
@@ -587,15 +739,15 @@ function SessionDesk({
             ) : null}
             {/* The editor column's stacked floor: the editor's own chrome (header
                 2.5rem, status 1.5rem, selection up to 4.5rem once Share wraps on
-                the phone, attachment 2.25rem) plus about nine lines of code. Without
-                it the zero-minimum column absorbed the whole shortage and CodeMirror
+                the phone) plus about nine lines of code. Without it the
+                zero-minimum column absorbed the whole shortage and CodeMirror
                 stood at height 0 on a 390px phone. Size containment keeps the
                 column's contribution at that floor rather than the whole document,
                 as the tree's viewport cap above does for the listing: Files then
-                asks for header + tree + floor and the surfaces box scrolls past it
+                asks for the bar + tree + floor and the surfaces box scrolls past it
                 to Board and Chat. Beside (≥1000px desk) the row shares the height
                 as before. */}
-            <div data-pairing-editor-column="" className="flex min-h-[22rem] min-w-0 flex-1 flex-col contain-size @min-[1000px]/desk:min-h-0">
+            <div data-pairing-editor-column="" className="flex min-h-[20rem] min-w-0 flex-1 flex-col contain-size @min-[1000px]/desk:min-h-0">
               {requested === null ? (
                 <EmptyState icon="file">{region.roots.length === 0 ? "No roots are configured for this context" : "Pick a file to read or write it here"}</EmptyState>
               ) : (
@@ -604,6 +756,8 @@ function SessionDesk({
                   resource={requested}
                   transport={transport}
                   store={store}
+                  chrome="host"
+                  onStatus={setEditorStatus}
                   onShare={(share) => setAttachment({ share, intent: "ask" })}
                   onOpened={onOpened}
                   retry={retry}
@@ -620,24 +774,6 @@ function SessionDesk({
                   }}
                 />
               )}
-              <div className="flex min-h-9 flex-none flex-wrap items-center gap-2 border-t border-line bg-paper px-3 py-1" data-pairing-attachment="">
-                {attachment === null ? (
-                  <span className="min-w-0 flex-1 truncate text-meta text-muted">Share a selection: it accompanies your messages until you remove it.</span>
-                ) : (
-                  <>
-                    {/* The reference's card: file · lines · provenance, then the word that says what it does. */}
-                    <span className="inline-flex min-w-0 items-center gap-[6px] rounded-card border border-line bg-card px-2 py-[3px] text-meta text-ink" title={attachment.share.text.slice(0, 240)} data-pairing-attached="">
-                      <Icon name="file" size={12} className="text-muted" />
-                      <span className="truncate">
-                        <span className="font-medium">{attachment.intent === "ask" ? "Ask about" : "Edit"}</span> · {attachmentWords(attachment)}
-                      </span>
-                    </span>
-                    <span className="text-meta text-muted">accompanies your messages · writes nothing</span>
-                    <Segmented label="Intent" value={attachment.intent} options={INTENTS} onChange={(intent) => setAttachment((held) => (held === null ? null : { ...held, intent }))} size={pressSize} />
-                    <IconButton name="x" label="Remove attachment" size={13} box={smallBox} onClick={() => setAttachment(null)} />
-                  </>
-                )}
-              </div>
             </div>
           </div>
         </section>
@@ -645,11 +781,39 @@ function SessionDesk({
           aria-label="Board"
           data-pairing-board=""
           style={{ flexGrow: grow.board }}
-          className="flex min-h-[180px] min-w-0 basis-0 flex-col border-b border-line @min-[1000px]:min-h-0 @min-[1000px]:border-b-0 @min-[1000px]:border-r"
+          /* Beside, each surface keeps the floor its layout names (FLOOR), so
+             the surface given the room is never held back by the two that
+             gave it — and none of them is pinned at a stub. */
+          className={cx("flex min-h-[180px] min-w-0 basis-0 flex-col border-b border-line @min-[1000px]/desk:min-h-0 @min-[1000px]/desk:border-b-0 @min-[1000px]/desk:border-r", floor.board)}
         >
+          {/* Stacked, each surface says its name once; beside, the hairline
+              between them is the whole label. */}
+          <div className="flex h-6 flex-none items-center border-b border-line bg-paper px-3 text-eyebrow uppercase text-faint @min-[1000px]:hidden">Board</div>
           <Boards address={{ session: session.id }} />
         </section>
-        <section aria-label="Chat" data-pairing-chat="" style={{ flexGrow: grow.chat }} className="flex min-h-[220px] min-w-0 basis-0 flex-col @min-[1000px]:min-h-0">
+        <section aria-label="Chat" data-pairing-chat="" style={{ flexGrow: grow.chat }} className={cx("flex min-h-[220px] min-w-0 basis-0 flex-col @min-[1000px]/desk:min-h-0", floor.chat)}>
+          <div className="flex h-6 flex-none items-center border-b border-line bg-paper px-3 text-eyebrow uppercase text-faint @min-[1000px]:hidden">Chat</div>
+          {/* The drawing's card: what rides with the next message, at the top
+              of the chat where the message is written. */}
+          {attachment === null ? null : (
+            <div className="flex flex-none flex-wrap items-center gap-2 border-b border-line bg-card px-3 py-[6px] text-meta text-ink" data-pairing-attachment="">
+              {/* Two lines, never one truncating one: what the card holds can
+                  ellipsise, but what it DOES is the only thing that explains
+                  the card, so it stands on a line of its own and always
+                  prints — at 390px as at 1440. */}
+              <span className="flex min-w-0 flex-1 flex-col" title={attachment.share.text.slice(0, 240)} data-pairing-attached="">
+                <span className="flex min-w-0 items-center gap-[6px]">
+                  <Icon name="file" size={12} className="flex-none text-muted" />
+                  <span className="min-w-0 truncate">
+                    <span className="font-medium">{baseName(attachment.share.resource.path)}</span> · {rangeWords(attachment.share.range)} · {provenanceWords(attachment.share)}
+                  </span>
+                </span>
+                <span className="pl-[18px] text-meta text-muted">rides with your next message</span>
+              </span>
+              <Segmented label="Intent" value={attachment.intent} options={INTENTS} onChange={(intent) => setAttachment((held) => (held === null ? null : { ...held, intent }))} size={pressSize} />
+              <IconButton name="x" label="Remove attachment" size={13} box={smallBox} onClick={() => setAttachment(null)} />
+            </div>
+          )}
           <Conversation sessionId={session.id} attach={attach} />
         </section>
       </div>
@@ -717,12 +881,38 @@ function FileTree({
     [sessionId, root, dispatchRef],
   )
 
+  /* What the fold below has already followed, and what is listed right now:
+     both read from a ref, so following a file never depends on — and never
+     re-runs with — the listings that answer while it happens. */
+  const listingsRef = useRef(listings)
+  listingsRef.current = listings
+  const followed = useRef<string | null>(null)
+
   useEffect(() => {
     generation.current += 1
+    followed.current = null
     setListings(new Map())
     setExpanded(new Set())
     list("")
   }, [list])
+
+  /* The tree follows the open file: whichever way it was opened — a press
+     here, the filter, the cue's Reveal — the folders it lives in unfold, so
+     the wash on its row is where the eye can find it. Once per newly opened
+     file, never again: a fold the human closed afterwards is theirs, and no
+     later listing (or any other press) may reopen it. Folders already listed
+     (or being listed) are never asked for twice. */
+  useEffect(() => {
+    if (current === null || followed.current === current) return
+    followed.current = current
+    const parts = current.split("/")
+    parts.pop()
+    if (parts.length === 0) return
+    const ancestors: string[] = []
+    for (const part of parts) ancestors.push(ancestors.length === 0 ? part : `${ancestors[ancestors.length - 1]!}/${part}`)
+    setExpanded((held) => (ancestors.every((path) => held.has(path)) ? held : new Set([...held, ...ancestors])))
+    for (const path of ancestors) if (!listingsRef.current.has(path)) list(path)
+  }, [current, list])
 
   const toggle = (path: string) => {
     const opening = !expanded.has(path)
@@ -833,7 +1023,7 @@ function FileTree({
   const rootLabel = roots.find((candidate) => candidate.name === root)?.label ?? root ?? ""
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-pairing-tree="">
-      <div className="flex flex-none items-center gap-2 border-b border-line px-2 py-1">
+      <div className="flex h-6 flex-none items-center gap-2 px-2 phone:h-11">
         {roots.length === 0 ? (
           <span className="text-meta text-muted">No roots are configured for this context.</span>
         ) : roots.length === 1 ? (
@@ -848,17 +1038,17 @@ function FileTree({
           </span>
         )}
         <span className="flex-1" />
-        <IconButton name="refresh" label="List the folders again" size={13} box={phone ? 44 : 24} disabled={root === null} onClick={refresh} />
+        <IconButton name="refresh" label="List the folders again" size={13} box={phone ? 44 : 22} disabled={root === null} onClick={refresh} />
       </div>
       {root === null ? null : (
-        <div className="flex flex-none items-center gap-2 border-b border-line px-2 py-1">
-          <Icon name="search" size={12} className="text-faint" />
+        <div className="flex flex-none items-center gap-[6px] px-2 pb-1">
+          <Icon name="search" size={11} className="flex-none text-faint" />
           <input
             type="search"
             aria-label="Filter files"
-            placeholder="Filter listed files"
+            placeholder="Filter"
             value={filter}
-            className="h-6 min-w-0 flex-1 border-0 bg-transparent text-ui text-ink outline-none placeholder:text-faint phone:h-9 phone:text-touch"
+            className="h-5 min-w-0 flex-1 border-0 bg-transparent text-meta text-ink outline-none placeholder:text-faint phone:h-9 phone:text-touch"
             onInput={(event) => setFilter((event.target as HTMLInputElement).value)}
             onKeyDownCapture={(event) => {
               if (event.key === "Escape" && filter !== "") {

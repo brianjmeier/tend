@@ -19,7 +19,7 @@ import { EditorView } from "@codemirror/view"
 
 import { memoryDraftStore, type DeskProps, type DraftStore, type RegionProps, type RegionStage } from "tend/kit"
 
-import PairingRegion, { Desk, decodeCompleteAnswer, decodeListAnswer, decodeSaveAnswer, fileBlockOf } from "./tend.view"
+import PairingRegion, { Desk, decodeCompleteAnswer, decodeListAnswer, decodeSaveAnswer, fileBlockOf, present } from "./tend.view"
 import { TEND_FILE_HEADER, type FilesListEntry, type PairingCard, type PairingDraw } from "./types"
 
 const testWindow = window as unknown as Record<string, unknown>
@@ -207,7 +207,32 @@ const selection = (editor: EditorView) => [editor.state.selection.main.from, edi
 const sent = (view: ReturnType<typeof render>) => [...view.container.querySelectorAll("[data-sent]")].map((node) => node.textContent)
 const filesStatus = (view: ReturnType<typeof render>) => view.container.querySelector("[data-pairing-files-status]")!.textContent
 const editorStatus = (view: ReturnType<typeof render>) => view.container.querySelector("[data-file-editor-status]")!.textContent
-const attached = (view: ReturnType<typeof render>) => view.container.querySelector("[data-pairing-attached]")?.textContent ?? null
+const intent = (view: ReturnType<typeof render>) =>
+  within(view.getByRole("radiogroup", { name: "Intent" }))
+    .getAllByRole("radio")
+    .find((radio) => radio.getAttribute("aria-checked") === "true")!.textContent
+/** The card is two lines — what it holds, and what it does — and both must
+ *  print: they are read here as one sentence. */
+const attached = (view: ReturnType<typeof render>) => {
+  const card = view.container.querySelector("[data-pairing-attached]")
+  return card === null ? null : [...card.children].map((line) => line.textContent).join(" · ")
+}
+/** The completion word is the kit editor's own chip and is printed nowhere
+ *  else in the desk, so a plain `getByText` finds exactly one. */
+/** The file wears ONE header — the desk's path bar; the kit editor prints
+ *  none (chrome="host") and reports its words and verbs to the desk. */
+const pathBar = (view: ReturnType<typeof render>) => view.container.querySelector("[data-pairing-path-bar]") as HTMLElement | null
+const editorHeader = pathBar
+const completionWord = (view: ReturnType<typeof render>, word: string) => view.getByText(word)
+const noCompletionWord = (view: ReturnType<typeof render>, word: string) => {
+  const header = editorHeader(view)
+  return header === null ? null : within(header).queryByText(word)
+}
+/** Find hides behind its glyph in the path bar: open it, then use the field. */
+const openFind = (view: ReturnType<typeof render>) => {
+  fireEvent.click(view.getByRole("button", { name: "Find in file" }))
+  return view.getByRole("searchbox", { name: "Find in file" }) as HTMLInputElement
+}
 
 function mountDesk({
   daemon,
@@ -262,7 +287,7 @@ const regionProps = (over: Partial<RegionProps<PairingDraw, PairingCard>> = {}):
 /* ————— the region ————— */
 
 describe("the region", () => {
-  test("lists the sessions with a Pair press that stages the session id, marks the staged row, and shows a background cue as a chip", () => {
+  test("lists the sessions in the kit's row — the row itself pairs, Pair rides in its verb slot, the staged row is marked and a background cue is a chip", () => {
     const opened: Array<{ key: string; how: string | undefined }> = []
     const cue = { root: "monorepo", path: "apps/dashboard/focus.tsx", range: { start: { line: 3, column: 0 }, end: { line: 5, column: 0 } }, note: "the gate", at: "2026-09-06T10:00:00Z", by: "agent" as const }
     const view = render(<PairingRegion {...regionProps({ draw: draw({ reveal: { [shell.id]: cue } }), stage: stageOf(opened, pi.id) })} />)
@@ -273,13 +298,23 @@ describe("the region", () => {
     expect(rows[0]!.getAttribute("aria-current")).toBe("true")
     expect(rows[1]!.getAttribute("aria-current")).toBeNull()
     expect(within(rows[1] as HTMLElement).getByText("reveal · focus.tsx · lines 3–5")).toBeDefined()
+    /* The agent's own words wear the hand, as every kit row's do. */
+    expect(within(rows[1] as HTMLElement).getByText("the gate").className).toContain("font-hand")
     expect(within(rows[0] as HTMLElement).queryByText(/reveal ·/)).toBeNull()
+    /* The kit's grid, not a grammar of this view's own (rows.tsx). */
+    const grid = rows[1]!.querySelector("[class*='grid-cols-']") as HTMLElement
+    expect(grid.className).toContain("minmax(150px,2fr)_40px_74px]")
+    expect(grid.getAttribute("role")).toBe("button")
+    expect(grid.getAttribute("tabindex")).toBe("0")
 
     fireEvent.click(within(rows[1] as HTMLElement).getByRole("button", { name: "Pair" }))
-    fireEvent.click(within(rows[0] as HTMLElement).getByRole("button", { name: "Pair beside · Extract" }))
+    fireEvent.click(within(rows[0] as HTMLElement).getByRole("button", { name: "Open beside" }))
+    /* The whole row opens too — from the pointer and from the keyboard. */
+    fireEvent.keyDown(grid, { key: "Enter" })
     expect(opened).toEqual([
       { key: shell.id, how: undefined },
       { key: pi.id, how: "beside" },
+      { key: shell.id, how: undefined },
     ])
     expect(view.queryByRole("tab")).toBeNull()
   })
@@ -321,13 +356,45 @@ describe("the desk", () => {
     const layout = view.getByRole("radiogroup", { name: "Layout" })
     expect(within(layout).getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["Even", "Files", "Board", "Chat"])
     const grow = (name: string) => (view.getByRole("region", { name }) as HTMLElement).style.flexGrow
-    expect([grow("Files"), grow("Board"), grow("Chat")]).toEqual(["3", "2", "2"])
+    const floor = (name: string) => ((view.getByRole("region", { name }) as HTMLElement).className.match(/min-w-\[(\d+)px\]/) ?? [])[1]
+    expect([grow("Files"), grow("Board"), grow("Chat")]).toEqual(["6", "4", "3"])
+    /* Even: the largest share to Files, a third of the desk to the board —
+       never the 240px stub its 500px tools bar cannot stand in. */
+    expect([floor("Files"), floor("Board"), floor("Chat")]).toEqual(["500", "300", "200"])
     fireEvent.click(within(layout).getByRole("radio", { name: "Board" }))
     expect([grow("Files"), grow("Board"), grow("Chat")]).toEqual(["1", "5", "1"])
+    /* The surface given the room keeps a floor its chrome can live in, and
+       the two that gave it the room give their floors up too — otherwise
+       Files' 500 and Chat's would hold the board under its own tools bar. */
+    expect([floor("Files"), floor("Board"), floor("Chat")]).toEqual(["320", "480", "200"])
     expect(view.getByRole("region", { name: "Files" })).toBeDefined()
     expect(view.getByRole("region", { name: "Chat" })).toBeDefined()
     fireEvent.click(within(layout).getByRole("radio", { name: "Chat" }))
     expect(grow("Chat")).toBe("5")
+    expect([floor("Files"), floor("Board"), floor("Chat")]).toEqual(["320", "240", "440"])
+  })
+
+  test("wears one kit header, whatever the width: the phone rule is the header's own prop and a class, never a second tree", () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    const headers = view.container.querySelectorAll("[data-page-header]")
+    expect(headers).toHaveLength(1)
+    const header = headers[0] as HTMLElement
+    /* 50px on the desk; the phone's 48px screen bar is the same component
+       under its `phone` prop (kit panes.tsx), so nothing forks here. */
+    expect(header.className).toContain("h-[50px]")
+    const title = header.firstElementChild as HTMLElement
+    expect(title.textContent).toBe("ExtractPairing · dev-brian")
+    /* The phone's screen bar already carries the name: the title block hides
+       by a class there, and the verbs take the row. */
+    expect(title.className).toContain("phone:hidden")
+    expect(within(header).getByText("running")).toBeDefined()
+    expect(within(header).getByRole("radiogroup", { name: "Layout" })).toBeDefined()
+    expect(within(header).getByRole("button", { name: "Back to the board" })).toBeDefined()
+    /* The language server's word is the editor's, printed once, where
+       completion happens — never restated in the header. */
+    expect(view.container.querySelector("[data-pairing-lsp]")).toBeNull()
+    expect(within(header).queryByText(/^LSP/)).toBeNull()
   })
 
   test("a staged session that left the board is said plainly, with the fold", () => {
@@ -439,7 +506,7 @@ describe("the editor over the actions", () => {
     const editor = await openFocus(view)
     expect(daemon.of("filesRead")).toEqual([{ action: "filesRead", input: { sessionId: pi.id, machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx" } }])
     expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n")
-    expect(view.getByText("LSP on")).toBeDefined()
+    expect(completionWord(view, "LSP on")).toBeDefined()
 
     fireEvent.click(view.getByRole("button", { name: "ghost.ts" }))
     await waitFor(() => expect(editorStatus(view)).toBe("Could not open the file: No such file: apps/dashboard/ghost.ts"))
@@ -496,8 +563,12 @@ describe("the editor over the actions", () => {
     const quiet = fakeDaemon()
     const off = mountDesk({ daemon: quiet, region: draw({ lsp: { kind: "off", reason: "No language server is configured on dev-brian." } }) })
     const second = await openFocus(off.view)
-    expect(off.view.getByText("LSP off")).toBeDefined()
-    expect(off.view.container.querySelector("[data-pairing-files-word]")!.getAttribute("title")).toBe("No language server is configured on dev-brian.")
+    /* One LSP word in the whole desk, and it is the editor's own — the word
+       belongs where completion happens, never restated in the pane header. */
+    expect(off.view.getAllByText("LSP off")).toHaveLength(1)
+    expect(pathBar(off.view)!.contains(completionWord(off.view, "LSP off"))).toBe(true)
+    expect(off.view.container.querySelector("[data-file-editor-header]")).toBeNull()
+    expect(off.view.container.querySelector("[data-pairing-lsp]")).toBeNull()
     startCompletion(second)
     await new Promise((resolve) => setTimeout(resolve, 30))
     expect(quiet.completions).toHaveLength(0)
@@ -528,7 +599,7 @@ function completionsOf(daemon: ReturnType<typeof fakeDaemon>, view: ReturnType<t
   }
   const newest = async (known?: CompletionRequest): Promise<CompletionRequest> => {
     await waitFor(() => {
-      const unavailable = view.queryByText("LSP unavailable")
+      const unavailable = noCompletionWord(view, "LSP unavailable")
       expect(unavailable === null ? null : unavailable.getAttribute("title")).toBeNull()
       const last = daemon.completions.at(-1)
       expect(last !== undefined && last !== known && !answered.has(last)).toBe(true)
@@ -585,8 +656,8 @@ describe("completion across reopened buffers", () => {
        interaction delay, so the press is repeated until it takes). */
     await waitFor(() => expect(acceptCompletion(again)).toBe(true))
     expect(again.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nscope")
-    expect(view.getByText("LSP on")).toBeDefined()
-    expect(view.queryByText("LSP unavailable")).toBeNull()
+    expect(completionWord(view, "LSP on")).toBeDefined()
+    expect(noCompletionWord(view, "LSP unavailable")).toBeNull()
   })
 
   test("a reply that arrives after newer typing is never shown: the fresh request's answer is", async () => {
@@ -607,7 +678,7 @@ describe("completion across reopened buffers", () => {
     completion.answer(fresh, scopeItems(fresh.input.version as number, 3))
     await waitFor(() => expect(labelsOf(editor)).toEqual(["scope"]))
     expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nsco")
-    expect(view.getByText("LSP on")).toBeDefined()
+    expect(completionWord(view, "LSP on")).toBeDefined()
   })
 
   test("a reply delayed across switching away and reopening cannot reach the reopened buffer: only the reopened buffer's own request is shown", async () => {
@@ -631,7 +702,7 @@ describe("completion across reopened buffers", () => {
     completion.answer(fresh, scopeItems(fresh.input.version as number, 0))
     await waitFor(() => expect(labelsOf(again)).toEqual(["scope"]))
     expect(again.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n")
-    expect(view.getByText("LSP on")).toBeDefined()
+    expect(completionWord(view, "LSP on")).toBeDefined()
   })
 
   test("turning the draw's LSP off and on again recreates the transport under the same editor identity: completion is usable again, a mismatched version is still refused, and typing still outruns a late reply", async () => {
@@ -654,9 +725,9 @@ describe("completion across reopened buffers", () => {
     await waitFor(() => expect(labelsOf(first)).toEqual(["scope-again"]))
 
     rerender({ draw: draw({ lsp: { kind: "off", reason: "The language server is being restarted." } }) })
-    await waitFor(() => expect(view.getByText("LSP off")).toBeDefined())
+    await waitFor(() => expect(completionWord(view, "LSP off")).toBeDefined())
     rerender({ draw: draw() })
-    await waitFor(() => expect(view.getByText("LSP on")).toBeDefined())
+    await waitFor(() => expect(completionWord(view, "LSP on")).toBeDefined())
     await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
     const again = editorOf(view.container)
     await waitFor(() => expect(again.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n"))
@@ -671,8 +742,8 @@ describe("completion across reopened buffers", () => {
     startCompletion(again)
     const mismatched = await completion.newest(afterToggle)
     completion.answer(mismatched, scopeItems(99, 0))
-    await waitFor(() => expect(view.getByText("LSP unavailable")).toBeDefined())
-    expect(view.getByText("LSP unavailable").getAttribute("title")).toBe(`The filesComplete answer names version 99, not ${String(mismatched.input.version)}`)
+    await waitFor(() => expect(completionWord(view, "LSP unavailable")).toBeDefined())
+    expect(completionWord(view, "LSP unavailable").getAttribute("title")).toBe(`The filesComplete answer names version 99, not ${String(mismatched.input.version)}`)
     expect(again.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n")
 
     /* And a late reply after typing still lands nowhere. */
@@ -704,7 +775,7 @@ describe("the draw's LSP under a live buffer", () => {
     await waitFor(() => expect(view.getByText(/unsaved v2 over abcdef1/)).toBeDefined())
 
     rerender({ draw: draw({ lsp: { kind: "off", reason: "The language server is being restarted." } }) })
-    await waitFor(() => expect(view.getByText("LSP off")).toBeDefined())
+    await waitFor(() => expect(completionWord(view, "LSP off")).toBeDefined())
     expect(editorOf(view.container)).toBe(editor)
     expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n// only here\n")
     expect(selection(editor)).toEqual([6, 21])
@@ -717,7 +788,7 @@ describe("the draw's LSP under a live buffer", () => {
     expect(daemon.completions).toHaveLength(0)
 
     rerender({ draw: draw() })
-    await waitFor(() => expect(view.getByText("LSP on")).toBeDefined())
+    await waitFor(() => expect(completionWord(view, "LSP on")).toBeDefined())
     expect(editorOf(view.container)).toBe(editor)
     expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n// only here\n")
     startCompletion(editor)
@@ -841,14 +912,25 @@ describe("Ask and Edit", () => {
     const daemon = fakeDaemon()
     const { view } = mountDesk({ daemon })
     const editor = await openFocus(view)
-    expect(view.getByText("Share a selection: it accompanies your messages until you remove it.")).toBeDefined()
+    /* Nothing rides with the next message until the human shares a selection. */
+    expect(attached(view)).toBeNull()
     select(editor, 6, 21)
     await waitFor(() => expect(view.getByText(/lines 1–2/)).toBeDefined())
     fireEvent.click(view.getByRole("button", { name: "Share" }))
-    expect(attached(view)).toBe("Ask about · focus.tsx · lines 1–2 · saved abcdef1")
-    expect(view.getByText("accompanies your messages · writes nothing")).toBeDefined()
+    /* The card stands at the top of the chat, where the message is written —
+       two lines, so what it does is never the half a narrow chat truncates
+       away: only the file · lines · provenance line may ellipsise. */
+    const says = within(view.getByRole("region", { name: "Chat" })).getByText("rides with your next message")
+    expect(says.className).not.toContain("truncate")
+    const card = view.container.querySelector("[data-pairing-attached]") as HTMLElement
+    expect(card.className).toContain("flex-col")
+    expect(card.lastElementChild).toBe(says)
+    expect(card.firstElementChild!.querySelector(".truncate")!.textContent).toBe("focus.tsx · lines 1–2 · saved abcdef1")
+    expect(attached(view)).toBe("focus.tsx · lines 1–2 · saved abcdef1 · rides with your next message")
+    expect(intent(view)).toBe("Ask")
     fireEvent.click(within(view.getByRole("radiogroup", { name: "Intent" })).getByRole("radio", { name: "Edit" }))
-    expect(attached(view)).toBe("Edit · focus.tsx · lines 1–2 · saved abcdef1")
+    expect(intent(view)).toBe("Edit")
+    expect(attached(view)).toBe("focus.tsx · lines 1–2 · saved abcdef1 · rides with your next message")
 
     const block = [
       TEND_FILE_HEADER,
@@ -863,12 +945,13 @@ describe("Ask and Edit", () => {
     /* The shell reads the getter, then the send fails: nothing was consumed. */
     fireEvent.click(view.getByRole("button", { name: "Send refused" }))
     expect(sent(view)).toEqual([`refused:${block}`])
-    expect(attached(view)).toBe("Edit · focus.tsx · lines 1–2 · saved abcdef1")
+    expect(attached(view)).toBe("focus.tsx · lines 1–2 · saved abcdef1 · rides with your next message")
     /* Read again on the next send: the same block, the attachment still standing. */
     fireEvent.click(view.getByRole("button", { name: "Send" }))
     fireEvent.click(view.getByRole("button", { name: "Send" }))
     expect(sent(view)).toEqual([`refused:${block}`, block, block])
-    expect(attached(view)).toBe("Edit · focus.tsx · lines 1–2 · saved abcdef1")
+    expect(attached(view)).toBe("focus.tsx · lines 1–2 · saved abcdef1 · rides with your next message")
+    expect(intent(view)).toBe("Edit")
     expect(view.queryByText(/rode|sent|delivered/i)).toBeNull()
     expect(daemon.saves).toHaveLength(0)
     expect(daemon.of("filesSave")).toHaveLength(0)
@@ -885,7 +968,7 @@ describe("Ask and Edit", () => {
     select(editor, 6, 21)
     await waitFor(() => expect(view.getByText(/unsaved v2 over abcdef1/)).toBeDefined())
     fireEvent.click(view.getByRole("button", { name: "Share" }))
-    expect(attached(view)).toBe("Ask about · focus.tsx · lines 1–2 · unsaved v2 over abcdef1 · draft stored")
+    expect(attached(view)).toBe("focus.tsx · lines 1–2 · unsaved v2 over abcdef1 · draft stored · rides with your next message")
     fireEvent.click(view.getByRole("button", { name: "Remove attachment" }))
     expect(attached(view)).toBeNull()
     fireEvent.click(view.getByRole("button", { name: "Send" }))
@@ -893,7 +976,7 @@ describe("Ask and Edit", () => {
 
     select(editor, 6, 21)
     fireEvent.click(view.getByRole("button", { name: "Share" }))
-    expect(attached(view)).toContain("Ask about · focus.tsx")
+    expect(attached(view)).toContain("focus.tsx · lines 1–2")
     fireEvent.click(view.getByRole("button", { name: "prefetch.ts" }))
     await waitFor(() => expect(view.getByRole("button", { name: "prefetch.ts" }).getAttribute("aria-current")).toBe("true"))
     expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined()
@@ -911,7 +994,7 @@ describe("Ask and Edit", () => {
     select(editor, 6, 21)
     await waitFor(() => expect(view.getByText(/unsaved v2 over abcdef1/)).toBeDefined())
     fireEvent.click(view.getByRole("button", { name: "Share" }))
-    expect(attached(view)).toBe("Ask about · focus.tsx · lines 1–2 · unsaved v2 over abcdef1 · draft in memory only")
+    expect(attached(view)).toBe("focus.tsx · lines 1–2 · unsaved v2 over abcdef1 · draft in memory only · rides with your next message")
     const before = fileBlockOf(pi.id, { intent: "ask", share: { owner: pi.id, resource: { machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx" }, range: { start: { line: 1, column: 6 }, end: { line: 2, column: 5 } }, text: "scope = 1\n// 😀", provenance: { kind: "unsaved", version: 2, baseRevision: "abcdef1234", stored: false } } })
     const field = view.getByRole("textbox", { name: "apps/dashboard/focus.tsx" })
     field.focus()
@@ -928,7 +1011,7 @@ describe("Ask and Edit", () => {
     expect(view.getByRole("textbox", { name: "apps/dashboard/focus.tsx" })).toBe(field)
     expect(view.getByRole("button", { name: "focus.tsx" }).getAttribute("aria-current")).toBe("true")
     expect(view.getByRole("button", { name: "prefetch.ts" }).getAttribute("aria-current")).toBeNull()
-    expect(attached(view)).toBe("Ask about · focus.tsx · lines 1–2 · unsaved v2 over abcdef1 · draft in memory only")
+    expect(attached(view)).toBe("focus.tsx · lines 1–2 · unsaved v2 over abcdef1 · draft in memory only · rides with your next message")
     fireEvent.click(view.getByRole("button", { name: "Send" }))
     expect(sent(view)).toEqual([before])
     expect(daemon.of("filesRead").map((call) => call.input.path)).toEqual(["apps/dashboard/focus.tsx"])
@@ -953,7 +1036,7 @@ describe("Ask and Edit", () => {
        listener reaches React after the dispatch, not inside it). */
     await waitFor(() => expect(view.getByText(/lines 1–2/)).toBeDefined())
     fireEvent.click(view.getByRole("button", { name: "Share" }))
-    expect(attached(view)).toBe("Ask about · focus.tsx · lines 1–2 · saved abcdef1")
+    expect(attached(view)).toBe("focus.tsx · lines 1–2 · saved abcdef1 · rides with your next message")
     rerender({ staged: shell.id, stage: stageOf([], shell.id) })
     expect(view.getByText("Shell")).toBeDefined()
     expect(attached(view)).toBeNull()
@@ -973,7 +1056,8 @@ describe("the agent's reveal cue", () => {
     const { view } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: cue } }) })
     const editor = await openFocus(view)
     const row = view.getByRole("group", { name: "Agent reveal cue" })
-    expect(row.textContent).toContain("The agent points at apps/dashboard/prefetch.ts · line 1 — the gate · at fedcba9")
+    expect(row.textContent).toContain("The agent points at prefetch.ts · line 1 — the gate · at fedcba9")
+    expect(within(row).getByTitle("monorepo/apps/dashboard/prefetch.ts")).toBeDefined()
     expect(within(row).getByText("the gate").className).toContain("type-hand-note")
     /* The cue stood while focus.tsx was opened and stays put: nothing moved. */
     expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n")
@@ -1152,28 +1236,153 @@ describe("the files status after a refused cue Reveal", () => {
   })
 })
 
+/* ————— the path bar ————— */
+
+describe("the files path bar", () => {
+  test("names the open file and what happened to it, and carries the cue's reveal after the cue row is dismissed", async () => {
+    const cue = { root: "monorepo", path: "apps/dashboard/prefetch.ts", note: "the gate", at: "2026-09-06T10:00:00Z", by: "agent" as const }
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: cue } }) })
+    const bar = view.container.querySelector("[data-pairing-path-bar]") as HTMLElement
+    /* Nothing open: the bar says so and prints no word about a file. */
+    expect(within(bar).getByText("No file open")).toBeDefined()
+    expect(bar.querySelector("[data-pairing-file-word]")).toBeNull()
+
+    await openFocus(view)
+    expect(within(bar).getByText("apps/dashboard/focus.tsx")).toBeDefined()
+    /* The word for a readable file is the editor's own (Saved), told to the
+       desk through onStatus and printed in this one bar; the kit prints no
+       header of its own under it. */
+    expect(bar.querySelector("[data-pairing-file-word]")).toBeNull()
+    await waitFor(() => expect(within(bar).getByText("Saved")).toBeDefined())
+    expect(within(bar).getByRole("button", { name: "Save" })).toBeDefined()
+    expect(view.container.querySelector("[data-file-editor-header]")).toBeNull()
+
+    /* The cue row folds, but the file it points at is still one press away. */
+    fireEvent.click(view.getByRole("button", { name: "Dismiss cue" }))
+    expect(view.queryByRole("group", { name: "Agent reveal cue" })).toBeNull()
+    fireEvent.click(within(bar).getByRole("button", { name: "Reveal the agent's lines · prefetch.ts" }))
+    await waitFor(() => expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined())
+    await waitFor(() => expect(within(bar).getByText("apps/dashboard/prefetch.ts")).toBeDefined())
+
+    /* A file that cannot be read says 'unread', not 'read'. */
+    fireEvent.click(view.getByRole("button", { name: "ghost.ts" }))
+    await waitFor(() => expect(bar.querySelector("[data-pairing-file-word]")!.textContent).toBe("unread"))
+  })
+
+  test("keeps the file name when the path does not fit: the folders are what the ellipsis eats, at every width", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    await openFocus(view)
+    const path = view.container.querySelector("[data-pairing-path]") as HTMLElement
+    /* The drawing's own rule: an RTL box around an isolated `bdi`, so the
+       ellipsis lands at the start and the basename always survives — on
+       touch there is no hover to fall back on the title. */
+    expect(path.getAttribute("dir")).toBe("rtl")
+    expect(path.className).toContain("truncate")
+    expect(path.className).toContain("text-left")
+    expect(path.querySelector("bdi")!.textContent).toBe("apps/dashboard/focus.tsx")
+  })
+})
+
+/* ————— the tree follows the open file ————— */
+
+describe("the tree", () => {
+  test("unfolds the folders the open file lives in, wherever the open came from, and lists each of them once", async () => {
+    const cue = { root: "monorepo", path: "apps/dashboard/prefetch.ts", at: "2026-09-06T10:00:00Z", by: "agent" as const }
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: cue } }) })
+    await waitFor(() => expect(view.getByRole("button", { name: "apps" })).toBeDefined())
+    expect(view.getByRole("button", { name: "apps" }).getAttribute("aria-expanded")).toBe("false")
+
+    fireEvent.click(within(view.getByRole("group", { name: "Agent reveal cue" })).getByRole("button", { name: "Reveal" }))
+    await waitFor(() => expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined())
+    await waitFor(() => expect(view.getByRole("button", { name: "prefetch.ts" }).getAttribute("aria-current")).toBe("true"))
+    expect(view.getByRole("button", { name: "apps" }).getAttribute("aria-expanded")).toBe("true")
+    expect(view.getByRole("button", { name: "dashboard" }).getAttribute("aria-expanded")).toBe("true")
+    /* The root, then apps, then apps/dashboard — each listed exactly once. */
+    expect(daemon.of("filesList").map((call) => call.input.path)).toEqual(["", "apps", "apps/dashboard"])
+  })
+
+  test("a fold the human closed stays closed: following the open file happens once per file, and no later listing reopens it", async () => {
+    const cue = { root: "monorepo", path: "apps/dashboard/prefetch.ts", at: "2026-09-06T10:00:00Z", by: "agent" as const }
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: cue } }) })
+    await waitFor(() => expect(view.getByRole("button", { name: "apps" })).toBeDefined())
+    await openFocus(view)
+    expect(view.getByRole("button", { name: "apps" }).getAttribute("aria-expanded")).toBe("true")
+
+    /* The human folds the open file's own folder away. */
+    fireEvent.click(view.getByRole("button", { name: "apps" }))
+    expect(view.getByRole("button", { name: "apps" }).getAttribute("aria-expanded")).toBe("false")
+
+    /* Any other press that lands a listing — here the root, listed again —
+       must not put the fold back: the file is still the open one. */
+    fireEvent.click(view.getByRole("button", { name: "List the folders again" }))
+    await waitFor(() => expect(daemon.of("filesList").filter((call) => call.input.path === "").length).toBeGreaterThan(1))
+    expect(view.getByRole("button", { name: "apps" }).getAttribute("aria-expanded")).toBe("false")
+
+    /* Another file opening — the cue's Reveal, with the fold still closed —
+       unfolds it again: that is a new file, and following it is what the
+       unfold is for. */
+    fireEvent.click(within(view.getByRole("group", { name: "Agent reveal cue" })).getByRole("button", { name: "Reveal" }))
+    await waitFor(() => expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined())
+    await waitFor(() => expect(view.getByRole("button", { name: "apps" }).getAttribute("aria-expanded")).toBe("true"))
+  })
+})
+
+/* ————— what the shell may print about this context ————— */
+
+describe("the presentation", () => {
+  test("titles each session's desk with the session's own name, so a desk tab never prints the session id", () => {
+    const presented = present({ draw: draw(), sessions: [pi, shell] as never })
+    expect(presented.navigation).toEqual({
+      label: "Pairing",
+      rows: [
+        { id: pi.id, title: "Extract", state: "working", target: { desk: pi.id } },
+        { id: shell.id, title: "Shell", state: "resting", target: { desk: shell.id } },
+      ],
+    })
+  })
+})
+
 /* ————— find ————— */
 
 describe("find in file", () => {
   test("selects the next match as the query is typed or Next is pressed, counts the matches, and says when there are none", async () => {
     const daemon = fakeDaemon()
     const { view } = mountDesk({ daemon })
-    const field = view.getByRole("searchbox", { name: "Find in file" }) as HTMLInputElement
-    expect(field.disabled).toBe(true)
+    /* Nothing to find in before a file is open: the glyph refuses. */
+    expect((view.getByRole("button", { name: "Find in file" }) as HTMLButtonElement).disabled).toBe(true)
+    expect(view.queryByRole("searchbox", { name: "Find in file" })).toBeNull()
     const editor = await openFocus(view)
-    expect(field.disabled).toBe(false)
+    const field = openFind(view)
     const count = () => view.container.querySelector("[data-pairing-find-count]")!.textContent
     fireEvent.input(field, { target: { value: "SCOPE" } })
     await waitFor(() => expect(count()).toBe("1 of 1"))
     expect(editor.state.sliceDoc(editor.state.selection.main.from, editor.state.selection.main.to)).toBe("scope")
     fireEvent.input(field, { target: { value: "e" } })
     await waitFor(() => expect(count()).toBe("1 of 2"))
-    fireEvent.click(view.getByRole("button", { name: "Next" }))
+    fireEvent.click(view.getByRole("button", { name: "Next match" }))
     await waitFor(() => expect(count()).toBe("2 of 2"))
     fireEvent.keyDown(field, { key: "Enter" })
     await waitFor(() => expect(count()).toBe("1 of 2"))
     fireEvent.input(field, { target: { value: "nowhere" } })
     await waitFor(() => expect(count()).toBe("No matches"))
+    /* Esc closes the field and drops the query; the file stays as it is, and
+       the focus goes back to the glyph that opens find — never to <body>,
+       where the next Tab would restart at the top of the document. */
+    fireEvent.keyDown(field, { key: "Escape" })
+    expect(view.queryByRole("searchbox", { name: "Find in file" })).toBeNull()
+    expect(document.activeElement).toBe(view.getByRole("button", { name: "Find in file" }))
+    expect(view.getByRole("textbox", { name: "apps/dashboard/focus.tsx" })).toBeDefined()
+
+    /* The × in the field closes it the same way, and hands the focus back. */
+    const again = openFind(view)
+    expect(document.activeElement).toBe(again)
+    fireEvent.click(within(view.container.querySelector("[data-pairing-find]") as HTMLElement).getByRole("button", { name: "Close find" }))
+    expect(view.queryByRole("searchbox", { name: "Find in file" })).toBeNull()
+    expect(document.activeElement).toBe(view.getByRole("button", { name: "Find in file" }))
   })
 })
 
@@ -1184,9 +1393,16 @@ describe("at 390px", () => {
     setScreenWidth(390)
     const opened: Array<{ key: string; how: string | undefined }> = []
     const region = render(<PairingRegion {...regionProps({ stage: stageOf(opened) })} />)
-    expect(region.getAllByRole("button", { name: "Pair" })[0]!.className).toContain("h-9")
-    expect(region.container.querySelector("[data-pairing-row]")!.className).toContain("phone:h-11")
-    expect(region.getByRole("button", { name: "Pair beside · Extract" }).parentElement!.className).toContain("phone:hidden")
+    /* The kit's own phone row (four tracks, 44px, the hover verbs gone): the
+       name keeps its share whether or not the row carries a cue, the cue
+       follows on a line of its own rather than in an `auto` track that eats
+       the name, and the row itself is what pairs under a thumb. */
+    const row = region.container.querySelector("[data-pairing-row] [class*='grid-cols-']")! as HTMLElement
+    expect(row.className).toContain("phone:h-11")
+    expect(row.className).toContain("grid-cols-[14px_minmax(0,1fr)_auto_28px]")
+    expect(region.queryByRole("button", { name: "Pair" })).toBeNull()
+    fireEvent.click(row)
+    expect(opened).toEqual([{ key: pi.id, how: undefined }])
     cleanup()
 
     const daemon = fakeDaemon()
@@ -1195,12 +1411,12 @@ describe("at 390px", () => {
     expect(view.getByRole("region", { name: "Board" })).toBeDefined()
     expect(view.getByRole("region", { name: "Chat" })).toBeDefined()
     expect(within(view.getByRole("radiogroup", { name: "Layout" })).getAllByRole("radio")[0]!.className).toContain("h-9")
-    expect(view.getByRole("searchbox", { name: "Find in file" }).className).toContain("phone:h-9")
+    expect(view.container.querySelector("[data-pairing-path-bar]")!.className).toContain("phone:h-11")
     /* Stacked, the editor column carries the floor and Files takes its
        content-based minimum, so CodeMirror never stands at height 0 under
        the tree, status and Share rows; beside, the row shares the height. */
     const column = view.container.querySelector("[data-pairing-editor-column]")!
-    expect(column.className).toContain("min-h-[22rem]")
+    expect(column.className).toContain("min-h-[20rem]")
     expect(column.className).toContain("@min-[1000px]/desk:min-h-0")
     expect(column.className).toContain("contain-size")
     expect(view.container.querySelector("[data-pairing-files]")!.className).not.toContain("min-h-[260px]")
@@ -1210,6 +1426,9 @@ describe("at 390px", () => {
     expect(view.getByRole("group", { name: "Files in Monorepo" }).parentElement!.parentElement!.className).toContain("@max-[1000px]/desk:max-h-[30dvh]")
     expect((await view.findByRole("button", { name: "apps" })).className).toContain("phone:min-h-11")
     expect((view.getByRole("button", { name: "Back to the board" }) as HTMLElement).style.width).toBe("44px")
+    /* With a file open the find field wears the touch rule too. */
+    await openFocus(view)
+    expect(openFind(view).className).toContain("phone:h-9")
   })
 })
 
