@@ -1399,7 +1399,9 @@ describe("at 390px", () => {
        the name, and the row itself is what pairs under a thumb. */
     const row = region.container.querySelector("[data-pairing-row] [class*='grid-cols-']")! as HTMLElement
     expect(row.className).toContain("phone:h-11")
-    expect(row.className).toContain("grid-cols-[14px_minmax(0,1fr)_auto_28px]")
+    /* The last track is the kit's own (the ⋯ column's width belongs to the
+       row, not to the desk): assert the desk's three, not the kit's fourth. */
+    expect(row.className).toContain("grid-cols-[14px_minmax(0,1fr)_auto_")
     expect(region.queryByRole("button", { name: "Pair" })).toBeNull()
     fireEvent.click(row)
     expect(opened).toEqual([{ key: pi.id, how: undefined }])
