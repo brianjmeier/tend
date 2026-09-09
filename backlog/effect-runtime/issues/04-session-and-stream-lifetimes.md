@@ -80,10 +80,15 @@ slices — [remote coordination](../../research/2026-09-05-effect-remote-coordin
 background publication owners (`9ededaf`); the queue lifetimes owned here
 (remote ownership, remote hosting, inbox) run as scope-owned worker fibers.
 Criterion 2: every owner in the four groups takes a `DaemonScope` or the
-runtime, and the manual pending sets, stop flags, timer registries and
-result waiters those slices replaced are gone. Criterion 3: each slice has
-red/green evidence that interruption reaches the real kill, abort or cancel
-and that the drain joins observed exit or reader release under the existing
+runtime, and the pending sets, timer registries and result waiters those
+slices replaced went with them. Five owners still keep a
+`stopped`/`stopping` boolean beside `scope.accepting` (`remote-contexts`,
+`inbox`, `board-presence`, `daemon-server`, `pi-rpc-client`); each mirrors
+its scope's close, is named on that owner's pending checklist row and in the
+inventory's audit findings, and retires with the EFF-05.1 adapter
+unification — the tick rests on the scope adoption, not on those flags.
+Criterion 3: each slice has red/green evidence that interruption reaches the
+real kill, abort or cancel and that the drain joins observed exit or reader release under the existing
 bounds and primary-error precedence. Criterion 6: wire/SDK/UI types are
 unchanged (no Effect import outside `apps/daemon`), and the owner completion
 checklist is `docs/daemon-runtime-ownership.md` with the

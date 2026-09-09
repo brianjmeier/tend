@@ -179,7 +179,7 @@ domain/codec files stay ordinary TypeScript and are done by definition.
 | `contexts/context-hosting` | pending | Scoped; the source poll timer and reload hand-off are raw boundaries — adopt `foreignCallback`. |
 | `contexts/context-pin` | done | Pure receipt. |
 | `machines/remote-machine-supervisor` | pending | Scoped, joined finalization; its `Effect.async` connection/stream adapters move to `foreignPromise`/`foreignCallback`. |
-| `machines/remote-contexts`, `machines/remote-context-ownership`, `machines/remote-hosting` | pending | Scoped; own `Effect.promise`/`Effect.async` request adapters remain (EFF-04 remote pass). |
+| `machines/remote-contexts`, `machines/remote-context-ownership`, `machines/remote-hosting` | pending | Scoped; own `Effect.promise`/`Effect.async` request adapters remain (EFF-04 remote pass); `remote-contexts` keeps a `stopped` boolean beside `scope.accepting` — retire it. |
 | `machines/remote-ownership`, `machines/remote-routing` | done | Pure custody and routing decisions. |
 | `machines/machine-ssh` | pending | Captures the fiber runtime to derive executors for the SSH pool (allowlisted); replace with a `DaemonScope` and route process/tunnel boundaries through the adapter (EFF-04 provisioner/SSH pass). |
 | `machines/machine-provisioner` | pending | Scoped; a lifetime `AbortController` and `Effect.promise` deployment steps stand beside the scope — adopt `foreignPromise` with the signal as the cancel. |
@@ -191,12 +191,12 @@ domain/codec files stay ordinary TypeScript and are done by definition.
 | `sessions/terminal-runtime` | pending | Scoped custody before/after commit; spawn/revive and orphan-retirement timers are raw boundaries — adopt the adapter (EFF-04 terminal pass). |
 | `sessions/session-host` | pending | Scoped; `Effect.async` hook deadlines and raw timers remain — adopt `foreignCallback`. |
 | `sessions/tend-handle` | done | Authored-facing handle; its `await` cancellation rides managed work, whose teardown aborts the signal. |
-| `conversations/conversation-host`, `conversations/pi-rpc-client` | pending | Scoped; Pi child exit and command-settlement timeouts use own `Effect.async`/`Effect.promise` adapters — adopt `foreignPromise` with the child's kill as the cancel. |
+| `conversations/conversation-host`, `conversations/pi-rpc-client` | pending | Scoped; Pi child exit and command-settlement timeouts use own `Effect.async`/`Effect.promise` adapters — adopt `foreignPromise` with the child's kill as the cancel; `pi-rpc-client` keeps a `stopping` boolean beside its scope — retire it. |
 | `conversations/conversation-stream`, `conversations/conversation-state` | done | Pure turn ownership and coalescing. |
-| `sessions/session-mail`, `sessions/board-presence` | pending | Scoped; mail waiters, heartbeats and reapers use raw `Timers` — adopt `foreignCallback`. |
+| `sessions/session-mail`, `sessions/board-presence` | pending | Scoped; mail waiters, heartbeats and reapers use raw `Timers` — adopt `foreignCallback`; `board-presence` keeps a `stopped` boolean beside `scope.accepting` — retire it. |
 | `sessions/terminal-attachments` | pending | Scoped; device lease/PTY child and slow-reader timers are raw boundaries — adopt the adapter. |
-| `sessions/inbox` | pending | Scoped; synchronous `Effect.runSync` queue allocation (allowlisted) — take the queue from the scope's fiber. |
-| `transport/daemon-server`, `transport/daemon-channel-client`, `transport/answer-frames` | pending | Scoped; request budgets, accepted response readers and RPC cancellation use raw `AbortController`/timers and own `Effect.promise` — adopt `foreignPromise` with the signal as the cancel (EFF-04 wait/attachment pass). |
+| `sessions/inbox` | pending | Scoped; synchronous `Effect.runSync` queue allocation (allowlisted) — take the queue from the scope's fiber; a `stopped` boolean stands beside `scope.accepting` — retire it. |
+| `transport/daemon-server`, `transport/daemon-channel-client`, `transport/answer-frames` | pending | Scoped; request budgets, accepted response readers and RPC cancellation use raw `AbortController`/timers and own `Effect.promise` — adopt `foreignPromise` with the signal as the cancel (EFF-04 wait/attachment pass); a stream owner in `daemon-server` keeps a `stopped` boolean beside its scope — retire it. |
 | `transport/attachment-routes` | done | Pure route framing. |
 | `phone/phone-gateway`, `phone/sealed-door`, `phone/device-sessions`, `phone/relay-link` | pending | Scoped; synchronous `Effect.runSync` queue allocation in the gateway (allowlisted), WebSocket/lease/dial timers and own `Effect.async` adapters remain (EFF-05 phone pass). |
 | `phone/seal-client`, `phone/home-link-timers` | done | `seal-client` is the phone's side of the seal (test and tooling importers only) and stays outside the daemon runtime; `home-link-timers` is the pure timer contract the doors take. |
