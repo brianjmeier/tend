@@ -789,6 +789,169 @@ describe("board.read", () => {
   })
 })
 
+/* WB-04: a file range pinned as evidence. To the patch it is one more
+   shape — placed, connected, moved, selected, removed, put back — and its
+   bytes never ride on the board: the card names them by reference, the
+   daemon stores the name and reads none of the provenance. */
+describe("evidence cards", () => {
+  const card = (id: string, x = 0) => ({
+    id,
+    kind: "evidence" as const,
+    x,
+    y: 0,
+    w: 320,
+    h: 120,
+    source: { machine: "devbox", root: "tend", path: "apps/daemon/src/state/state-writer.ts", revision: "a1b2c3" },
+    range: { from: 12, to: 40 },
+    retained: "blob:sha256-9f86d081",
+    revision: 0,
+  })
+
+  test("a card is placed, connected, moved, selected, removed and put back like any shape", async () => {
+    const { writer, boards, boardsOf } = await world()
+    const patch = (ops: unknown[]) => boards.patch({ session: "sess-plan", board: "plan", ops }, user)
+    const held = () => boardsOf("sess-plan")?.plan
+    await patch([
+      { op: "add", shape: rect("a") },
+      { op: "add", shape: card("ev", 400) },
+      { op: "add", shape: { id: "a-ev", kind: "arrow", from: "a", to: "ev" } },
+      { op: "select", ids: ["ev"] },
+    ])
+    /* Stored exactly: no fit grows it, no route touches it. The arrow
+       between a box and the card is the daemon's to route, like any. */
+    expect(held()?.shapes[1]).toEqual(card("ev", 400))
+    expect(held()?.shapes[2]).toEqual({ id: "a-ev", kind: "arrow", from: "a", to: "ev", route: "auto" })
+    expect(held()?.selection).toEqual(["ev"])
+    expect(held()?.selectedBy).toEqual("user")
+    /* A move is a set of its corner; the provenance and the card's own
+       revision ride through untouched. */
+    await patch([{ op: "set", id: "ev", fields: { x: 600, y: 80, color: "amber" } }])
+    expect(held()?.shapes[1]).toEqual({ ...card("ev", 600), y: 80, color: "amber" })
+    /* Undo, as the hand's history spells it: the prior shape back whole. */
+    await patch([{ op: "replace", shape: card("ev", 400) }])
+    expect(held()?.shapes[1]).toEqual(card("ev", 400))
+    /* An explicit refresh is a replace carrying new provenance and a new
+       card revision; its undo puts the earlier revision back. */
+    const refreshed = {
+      ...card("ev", 400),
+      source: { ...card("ev").source, revision: "d4e5f6" },
+      range: { from: 14, to: 42 },
+      retained: "blob:sha256-2c26b46b",
+      revision: 1,
+    }
+    await patch([{ op: "replace", shape: refreshed }])
+    expect(held()?.shapes[1]).toEqual(refreshed)
+    await patch([{ op: "replace", shape: card("ev", 400) }])
+    expect(held()?.shapes[1]).toEqual(card("ev", 400))
+    /* Removed: gone from the drawing and the selection; put back at its
+       index, as an undo does, the stack order returns. */
+    await patch([{ op: "remove", id: "ev" }])
+    expect(held()?.shapes.map((shape) => shape.id)).toEqual(["a", "a-ev"])
+    expect("selection" in (held() ?? {})).toBe(false)
+    await patch([{ op: "add", shape: card("ev", 400), at: 1 }])
+    expect(held()?.shapes.map((shape) => shape.id)).toEqual(["a", "ev", "a-ev"])
+    expect(held()?.revision).toBe(7)
+    await writer.close()
+  })
+
+  test("malformed provenance refuses the whole patch by name; a card never stands for a session", async () => {
+    const { writer, boards, boardsOf } = await world()
+    const attempt = (ops: unknown[]) => boards.patch({ session: "sess-plan", board: "plan", ops }, user)
+    await expect(attempt([{ op: "add", shape: { ...card("ev"), range: { from: 9, to: 4 } } }])).rejects.toThrow(
+      /ops\[0\] \(add\)\.shape\.range\.to must be at least ops\[0\] \(add\)\.shape\.range\.from\./,
+    )
+    await expect(
+      attempt([{ op: "add", shape: { ...card("ev"), source: { machine: "devbox", root: "tend", path: "a.ts" } } }]),
+    ).rejects.toThrow(/shape\.source is missing "revision"\./)
+    await expect(attempt([{ op: "add", shape: { ...card("ev"), retained: "" } }])).rejects.toThrow(
+      /shape\.retained must be a non-empty string\./,
+    )
+    await expect(attempt([{ op: "add", shape: { ...card("ev"), text: "const x = 1" } }])).rejects.toThrow(
+      /shape carries an unknown key "text"\./,
+    )
+    await expect(
+      attempt([{ op: "add", shape: { ...card("ev"), link: { session: "sess-worker" } } }]),
+    ).rejects.toThrow(/shape carries an unknown key "link"\./)
+    expect(boardsOf("sess-plan")).toBeUndefined()
+    await attempt([{ op: "add", shape: card("ev") }])
+    await expect(attempt([{ op: "set", id: "ev", fields: { excerpt: "const x = 1" } }])).rejects.toThrow(
+      /unknown key "excerpt"/,
+    )
+    await expect(attempt([{ op: "set", id: "ev", fields: { revision: -1 } }])).rejects.toThrow(
+      /revision must be a non-negative integer/,
+    )
+    await expect(attempt([{ op: "link", id: "ev", session: "sess-worker" }])).rejects.toThrow(
+      /only a box — rect, ellipse or diamond — stands for a session; "ev" is a evidence\./,
+    )
+    expect(boardsOf("sess-plan")?.plan?.shapes).toEqual([card("ev")])
+    await writer.close()
+  })
+
+  test("a read carries the card's reference and never its bytes; the image draws its provenance; a reopen keeps it", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-evidence-"))
+    const open = () => openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    let writer = await open()
+    await writer.write((document: StateDocument) => ({
+      ...document,
+      contexts: [
+        {
+          id: "planner",
+          title: "Planner",
+          updatedRevision: 0,
+          draw: null,
+          view: null,
+          pendingVersion: null,
+          conditions: [],
+          sessions: [conversation("sess-plan")],
+        },
+      ],
+    }))
+    let boards = createSessionBoards({ writer })
+    await boards.patch(
+      {
+        session: "sess-plan",
+        board: "plan",
+        ops: [
+          { op: "add", shape: rect("a") },
+          { op: "add", shape: card("ev", 400) },
+          { op: "add", shape: { id: "a-ev", kind: "arrow", from: "a", to: "ev" } },
+        ],
+      },
+      user,
+    )
+    const answer = await boards.read({ board: "plan" }, own)
+    const page = "boards" in answer ? answer.boards.plan : undefined
+    expect(page !== undefined && "shapes" in page ? page.shapes[1] : undefined).toEqual(card("ev", 400))
+    /* The card on the wire is provenance and a reference: no key of it is
+       a byte of the file — on the read, and on the snapshot every viewer
+       streams. */
+    const wire = JSON.stringify(page !== undefined && "shapes" in page ? page.shapes[1] : undefined)
+    expect(wire).toContain("blob:sha256-9f86d081")
+    for (const key of ["bytes", "excerpt", "content", "text"]) expect(wire).not.toContain(`"${key}"`)
+    const projected = projectSnapshot(writer.current()).contexts[0]!.sessions[0]!.conversation?.boards?.plan
+    const snapshot = JSON.stringify(projected?.shapes[1])
+    expect(snapshot).toContain("blob:sha256-9f86d081")
+    for (const key of ["bytes", "excerpt", "content", "text"]) expect(snapshot).not.toContain(`"${key}"`)
+    const image = await boards.read({ board: "plan", as: "image" }, own)
+    if (!("svg" in image)) throw new Error("unreachable")
+    expect(image.svg).toContain(">apps/daemon/src/state/state-writer.ts:12–40</text>")
+    expect(image.svg).not.toContain("blob:sha256")
+    /* The document on disk decodes with the card in it. */
+    await writer.close()
+    writer = await open()
+    boards = createSessionBoards({ writer })
+    const reopened = await boards.read({ board: "plan" }, own)
+    const kept = "boards" in reopened ? reopened.boards.plan : undefined
+    expect(kept !== undefined && "shapes" in kept ? kept.shapes.map((shape) => shape.id) : []).toEqual([
+      "a",
+      "ev",
+      "a-ev",
+    ])
+    expect(kept !== undefined && "shapes" in kept ? kept.shapes[1] : undefined).toEqual(card("ev", 400))
+    await writer.close()
+  })
+})
+
 /* A context's own boards: the second owner. prs keys one per PR, so the
    drawing outlives every lane that drew on it; the scope follows hosting. */
 describe("context boards", () => {

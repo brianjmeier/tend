@@ -500,6 +500,7 @@ export const duplicateOps = (
       case "ellipse":
       case "diamond":
       case "text":
+      case "evidence":
         made = { ...bare, id: copy, x: bare.x + DUPLICATE_OFFSET.x, y: bare.y + DUPLICATE_OFFSET.y }
         break
       case "path":
@@ -601,7 +602,8 @@ export const scaleOps = (world: PenWorld, ids: ReadonlySet<string>, from: Box, t
     switch (shape.kind) {
       case "rect":
       case "ellipse":
-      case "diamond": {
+      case "diamond":
+      case "evidence": {
         const origin = map({ x: shape.x, y: shape.y })
         return [{ op: "set", id: shape.id, fields: { x: origin.x, y: origin.y, w: shape.w * sx, h: shape.h * sy } }]
       }

@@ -1582,7 +1582,8 @@ export function BoardCanvas({
   const waypointArrow = waypointArrowOf(shapes, selection)
 
   const openEditorOn = (shape: BoardShape) => {
-    if (shape.kind === "path") return
+    /* A path has no words; a card's words are the retained bytes. */
+    if (shape.kind === "path" || shape.kind === "evidence") return
     setEditor({ kind: "shape", id: shape.id, value: shape.text ?? "" })
   }
   const commitEditor = () => {
@@ -1592,7 +1593,7 @@ export function BoardCanvas({
     switch (standing.kind) {
       case "shape": {
         const shape = byId.get(standing.id)
-        if (shape === undefined || shape.kind === "path" || (shape.text ?? "") === standing.value) return
+        if (shape === undefined || shape.kind === "path" || shape.kind === "evidence" || (shape.text ?? "") === standing.value) return
         patch([{ op: "set", id: standing.id, fields: { text: standing.value } }])
         return
       }

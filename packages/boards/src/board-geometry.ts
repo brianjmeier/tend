@@ -3,11 +3,15 @@
  * decoder every reader of it shares.
  *
  * A board is shapes at positions — rect, ellipse, text, arrow, freehand
- * path — and nothing else. Tend renders the geometry and never reads what it
- * means: a rectangle is a rectangle, whatever the text inside it says. The
- * one crossing into the rest of Tend is `link`: a shape may name a session,
- * and a renderer may paint that session's live facts inside the geometry
- * the author drew. Nothing here acts on a link; it is a reference by id.
+ * path, evidence card — and nothing else. Tend renders the geometry and
+ * never reads what it means: a rectangle is a rectangle, whatever the text
+ * inside it says. The one crossing into the rest of Tend is `link`: a shape
+ * may name a session, and a renderer may paint that session's live facts
+ * inside the geometry the author drew. Nothing here acts on a link; it is a
+ * reference by id. An evidence card is the same kind of crossing: it names
+ * where a file range came from and the bytes the daemon retains for it, by
+ * reference — the board stores the provenance and reads none of it, and
+ * the bytes never ride on a board.
  *
  * This module is pure and shared three ways — the state document's boot
  * decoder, the daemon-to-daemon channel client, and the renderer's stream
@@ -46,6 +50,20 @@ export type BoardTextSize = (typeof BOARD_TEXT_SIZES)[number]
 /** Who routes an arrow: the daemon, or the hand that drew it. */
 export const BOARD_ARROW_ROUTES = Object.freeze(["auto", "hand"] as const)
 export type BoardArrowRoute = (typeof BOARD_ARROW_ROUTES)[number]
+
+/** Where an evidence card's bytes came from: a machine, a root on it, a
+ *  path under that root, and the revision of the file the bytes were taken
+ *  at. Four names the board keeps and never interprets — the resource
+ *  owner that retained the bytes is the one that resolves them. */
+export type BoardEvidenceSource = {
+  machine: string
+  root: string
+  path: string
+  revision: string
+}
+
+/** The lines a card pins: 1-based, inclusive, `from` never after `to`. */
+export type BoardEvidenceRange = { from: number; to: number }
 
 type ShapeBase = { id: string; link?: BoardLink; color?: BoardColor }
 
@@ -95,8 +113,31 @@ export type BoardShape =
        *  Absent is BOARD_PATH_WIDTH_DEFAULT; a mouse never writes one. */
       width?: number
     })
+  | (ShapeBase & {
+      /** A file range pinned as evidence (WB-04): a box, placed and
+       *  connected like any other, whose words are bytes the daemon retains
+       *  under `retained` — never carried here, so a board snapshot stays a
+       *  drawing. A card never stands for a session: `link` is refused. */
+      kind: "evidence"
+      x: number
+      y: number
+      w: number
+      h: number
+      source: BoardEvidenceSource
+      range: BoardEvidenceRange
+      /** The retained bytes, by reference — a key for the resource owner
+       *  that keeps them while a board still claims them. */
+      retained: string
+      /** The card's own revision: an explicit refresh writes a new one; a
+       *  move never does. An undo may put an earlier one back. */
+      revision: number
+    })
 
 export type BoardShapeKind = BoardShape["kind"]
+
+/** How long any one name on an evidence card may be — a machine, a root, a
+ *  path, a revision, a reference. A name, never the bytes. */
+export const BOARD_MAX_EVIDENCE_CHARS = 512
 
 /** A freehand path's stroke when it names none, and the widest a pen
  *  can press — the renderer's unit, the same on every screen. */
@@ -262,6 +303,7 @@ export const BOARD_SHAPE_KINDS = Object.freeze([
   "arrow",
   "line",
   "path",
+  "evidence",
 ] as const)
 
 /** The kinds that are a box: the same four numbers, drawn differently. */
@@ -408,6 +450,50 @@ const decodeSelector = (value: unknown, where: string, refuse: Refuse): BoardSel
   return { session: expectId(value.session, `${where}.session`, refuse) }
 }
 
+const expectName = (value: unknown, where: string, refuse: Refuse): string => {
+  if (typeof value !== "string" || value.length === 0) {
+    refuse(`${where} must be a non-empty string`)
+  }
+  if (value.length > BOARD_MAX_EVIDENCE_CHARS) {
+    refuse(`${where} must be at most ${BOARD_MAX_EVIDENCE_CHARS} characters`)
+  }
+  return value
+}
+
+const decodeEvidenceSource = (
+  value: unknown,
+  where: string,
+  refuse: Refuse,
+): BoardEvidenceSource => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectKeys(value, ["machine", "root", "path", "revision"], [], where, refuse)
+  return {
+    machine: expectName(value.machine, `${where}.machine`, refuse),
+    root: expectName(value.root, `${where}.root`, refuse),
+    path: expectName(value.path, `${where}.path`, refuse),
+    revision: expectName(value.revision, `${where}.revision`, refuse),
+  }
+}
+
+const decodeEvidenceRange = (
+  value: unknown,
+  where: string,
+  refuse: Refuse,
+): BoardEvidenceRange => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectKeys(value, ["from", "to"], [], where, refuse)
+  const line = (candidate: unknown, at: string): number => {
+    if (typeof candidate !== "number" || !Number.isSafeInteger(candidate) || candidate < 1) {
+      refuse(`${at} must be a positive integer`)
+    }
+    return candidate
+  }
+  const from = line(value.from, `${where}.from`)
+  const to = line(value.to, `${where}.to`)
+  if (to < from) refuse(`${where}.to must be at least ${where}.from`)
+  return { from, to }
+}
+
 /** One shape, whole and exact for its kind. The geometry is checked for
  *  being numbers, never for making sense: a zero-width rect is a drawing. */
 export const decodeBoardShape = (
@@ -545,6 +631,33 @@ export const decodeBoardShape = (
         ...(width === undefined ? {} : { width }),
       }
     }
+    case "evidence": {
+      /* No `text` and no `link`: the card's words are the retained bytes,
+         reached by reference, and a card is nobody's session box. */
+      expectKeys(
+        value,
+        ["id", "kind", "x", "y", "w", "h", "source", "range", "retained", "revision"],
+        ["color"],
+        where,
+        refuse,
+      )
+      const revision = value.revision
+      if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0) {
+        refuse(`${where}.revision must be a non-negative integer`)
+      }
+      return {
+        ...base(),
+        kind: "evidence",
+        x: expectFinite(value.x, `${where}.x`, refuse),
+        y: expectFinite(value.y, `${where}.y`, refuse),
+        w: expectFinite(value.w, `${where}.w`, refuse),
+        h: expectFinite(value.h, `${where}.h`, refuse),
+        source: decodeEvidenceSource(value.source, `${where}.source`, refuse),
+        range: decodeEvidenceRange(value.range, `${where}.range`, refuse),
+        retained: expectName(value.retained, `${where}.retained`, refuse),
+        revision,
+      }
+    }
   }
 }
 
@@ -652,6 +765,13 @@ export const cloneBoardShape = (shape: BoardShape): BoardShape => {
       }
     case "path":
       return { ...shape, ...link, points: shape.points.map(clonePoint) }
+    case "evidence":
+      return {
+        ...shape,
+        ...link,
+        source: { ...shape.source },
+        range: { from: shape.range.from, to: shape.range.to },
+      }
   }
 }
 

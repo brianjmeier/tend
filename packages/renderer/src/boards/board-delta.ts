@@ -67,6 +67,8 @@ export const shapeLine = (shape: BoardShape): string => {
     }
     case "line":
       return `${shape.id} line ${anchor(shape.from)} → ${anchor(shape.to)}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}${link}`
+    case "evidence":
+      return `${shape.id} evidence ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)} ${quote(`${shape.source.path}:${shape.range.from}–${shape.range.to}`)} rev ${shape.revision}${link}`
     case "path": {
       const xs = shape.points.map((p) => p.x)
       const ys = shape.points.map((p) => p.y)

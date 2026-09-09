@@ -51,6 +51,35 @@ describe("boardToSvg", () => {
     expect(image.svg).toContain(`viewBox="-24 -24 ${image.width} ${image.height}"`)
   })
 
+  /* WB-04: an evidence card draws as a box wearing where it came from —
+     never the bytes, which the image has no way to reach. */
+  test("an evidence card draws as a box with its path and range, and an arrow lands on its edge", () => {
+    const image = boardToSvg(
+      board([
+        { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "intake" },
+        {
+          id: "ev",
+          kind: "evidence",
+          x: 200,
+          y: 0,
+          w: 300,
+          h: 120,
+          source: { machine: "devbox", root: "tend", path: "src/<a>.ts", revision: "a1b2c3" },
+          range: { from: 12, to: 40 },
+          retained: "blob:sha256-9f86d081",
+          revision: 2,
+        },
+        { id: "a-ev", kind: "arrow", from: "a", to: "ev" },
+      ]),
+    )
+    expect(image.svg).toContain("<rect x=\"200\" y=\"0\" width=\"300\" height=\"120\"")
+    expect(image.svg).toContain(">src/&lt;a&gt;.ts:12–40</text>")
+    expect(image.svg).not.toContain("blob:sha256")
+    expect(image.svg).toMatch(/<line x1="100" y1="26.7" x2="200" y2="40"/)
+    expect(image.svg).toMatch(/<polyline data-arrowhead="a-ev"/)
+    expect(image.width).toBe(548)
+  })
+
   test("a selection is drawn in the accent, a link is printed beneath its shape, text is escaped", () => {
     const image = boardToSvg(
       board(

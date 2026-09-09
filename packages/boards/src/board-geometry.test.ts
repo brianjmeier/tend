@@ -2,6 +2,7 @@ import { arrowHeadPoints } from "./board-geometry"
 import { describe, expect, test } from "bun:test"
 
 import {
+  BOARD_MAX_EVIDENCE_CHARS,
   BOARD_MAX_PATH_POINTS,
   BOARD_MAX_SHAPES,
   BOARD_MAX_TEXT_CHARS,
@@ -189,6 +190,117 @@ describe("decodeBoardShape", () => {
     expect(() => decodeBoardShape({ id: "r", kind: "rect", x: 0, y: 0, w: 1, h: 1, width: 2 }, "s", refuse)).toThrow(
       /width/,
     )
+  })
+})
+
+/* WB-04: a file range pinned onto the board as evidence. The card carries
+   where its bytes came from and a reference to the bytes the daemon retains
+   — never the bytes. Core stores the provenance and reads none of it. */
+describe("evidence cards", () => {
+  const card: BoardShape = {
+    id: "ev",
+    kind: "evidence",
+    x: 40,
+    y: 60,
+    w: 320,
+    h: 120,
+    source: { machine: "devbox", root: "tend", path: "apps/daemon/src/state/state-writer.ts", revision: "a1b2c3" },
+    range: { from: 12, to: 40 },
+    retained: "blob:sha256-9f86d081",
+    revision: 0,
+  }
+  const raw = () => JSON.parse(JSON.stringify(card)) as Record<string, unknown>
+
+  test("a card decodes and re-encodes exactly, colour included; a copy owns its provenance", () => {
+    expect(decodeBoardShape(raw(), "s", refuse)).toEqual(card)
+    const coloured = { ...card, color: "amber" as const, revision: 3 }
+    expect(decodeBoardShape(JSON.parse(JSON.stringify(coloured)), "s", refuse)).toEqual(coloured)
+    expect(JSON.parse(JSON.stringify(decodeBoardShape(raw(), "s", refuse)))).toEqual(raw())
+    const cloned = cloneBoardShape(card)
+    expect(cloned).toEqual(card)
+    if (cloned.kind !== "evidence") throw new Error("unreachable")
+    expect(cloned.source).not.toBe(card.source)
+    expect(cloned.range).not.toBe(card.range)
+  })
+
+  test("malformed provenance is refused by name", () => {
+    const without = (key: string) => {
+      const value = raw()
+      delete value[key]
+      return value
+    }
+    const withSource = (source: unknown) => ({ ...raw(), source })
+    const withRange = (range: unknown) => ({ ...raw(), range })
+    expect(() => decodeBoardShape(without("source"), "s", refuse)).toThrow(/s is missing "source"/)
+    expect(() => decodeBoardShape(without("range"), "s", refuse)).toThrow(/s is missing "range"/)
+    expect(() => decodeBoardShape(without("retained"), "s", refuse)).toThrow(/s is missing "retained"/)
+    expect(() => decodeBoardShape(without("revision"), "s", refuse)).toThrow(/s is missing "revision"/)
+    expect(() => decodeBoardShape(without("w"), "s", refuse)).toThrow(/s is missing "w"/)
+    expect(() => decodeBoardShape(withSource("devbox:tend"), "s", refuse)).toThrow(/s\.source must be an object/)
+    expect(() => decodeBoardShape(withSource({ machine: "devbox", root: "tend", path: "a.ts" }), "s", refuse)).toThrow(
+      /s\.source is missing "revision"/,
+    )
+    expect(() =>
+      decodeBoardShape(withSource({ ...card.source, path: "" }), "s", refuse),
+    ).toThrow(/s\.source\.path must be a non-empty string/)
+    expect(() =>
+      decodeBoardShape(withSource({ ...card.source, revision: 7 }), "s", refuse),
+    ).toThrow(/s\.source\.revision must be a non-empty string/)
+    expect(() =>
+      decodeBoardShape(withSource({ ...card.source, branch: "main" }), "s", refuse),
+    ).toThrow(/s\.source carries an unknown key "branch"/)
+    expect(() =>
+      decodeBoardShape(withSource({ ...card.source, machine: "m".repeat(BOARD_MAX_EVIDENCE_CHARS + 1) }), "s", refuse),
+    ).toThrow(new RegExp(`s\\.source\\.machine must be at most ${BOARD_MAX_EVIDENCE_CHARS} characters`))
+    expect(() => decodeBoardShape(withRange([12, 40]), "s", refuse)).toThrow(/s\.range must be an object/)
+    expect(() => decodeBoardShape(withRange({ from: 0, to: 4 }), "s", refuse)).toThrow(
+      /s\.range\.from must be a positive integer/,
+    )
+    expect(() => decodeBoardShape(withRange({ from: 1.5, to: 4 }), "s", refuse)).toThrow(
+      /s\.range\.from must be a positive integer/,
+    )
+    expect(() => decodeBoardShape(withRange({ from: 9, to: 4 }), "s", refuse)).toThrow(
+      /s\.range\.to must be at least s\.range\.from/,
+    )
+    expect(() => decodeBoardShape(withRange({ from: 1, to: 4, column: 2 }), "s", refuse)).toThrow(
+      /s\.range carries an unknown key "column"/,
+    )
+    expect(() => decodeBoardShape({ ...raw(), retained: "" }, "s", refuse)).toThrow(
+      /s\.retained must be a non-empty string/,
+    )
+    expect(() =>
+      decodeBoardShape({ ...raw(), retained: "x".repeat(BOARD_MAX_EVIDENCE_CHARS + 1) }, "s", refuse),
+    ).toThrow(new RegExp(`s\\.retained must be at most ${BOARD_MAX_EVIDENCE_CHARS} characters`))
+    expect(() => decodeBoardShape({ ...raw(), revision: -1 }, "s", refuse)).toThrow(
+      /s\.revision must be a non-negative integer/,
+    )
+    expect(() => decodeBoardShape({ ...raw(), revision: "2" }, "s", refuse)).toThrow(
+      /s\.revision must be a non-negative integer/,
+    )
+  })
+
+  test("the bytes never ride on the card: text, an excerpt and a link are stray keys", () => {
+    for (const key of ["text", "bytes", "excerpt", "content"]) {
+      expect(() => decodeBoardShape({ ...raw(), [key]: "const x = 1" }, "s", refuse)).toThrow(
+        new RegExp(`s carries an unknown key "${key}"`),
+      )
+    }
+    expect(() => decodeBoardShape({ ...raw(), link: { session: "sess-w1" } }, "s", refuse)).toThrow(
+      /s carries an unknown key "link"/,
+    )
+  })
+
+  test("a board holding a card round-trips, and every earlier fixture decodes unchanged beside it", () => {
+    const board: BoardRecord = {
+      revision: 4,
+      shapes: [...shapes, card, { id: "ev-a", kind: "arrow", from: "ev", to: "a", route: "auto" }],
+      selection: ["ev"],
+      selectedBy: "user",
+    }
+    const decoded = decodeBoard(JSON.parse(JSON.stringify(board)), "b", refuse)
+    expect(decoded).toEqual(board)
+    expect(cloneBoards({ b: decoded }).b).toEqual(board)
+    expect(decoded.shapes.slice(0, shapes.length)).toEqual(shapes)
   })
 })
 

@@ -54,7 +54,7 @@ const escape = (text: string): string =>
 
 const round = (n: number): string => (Number.isInteger(n) ? String(n) : n.toFixed(1))
 
-const boxOf = (shape: Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }>): Box =>
+const boxOf = (shape: { x: number; y: number; w: number; h: number }): Box =>
   shape.w < 0 || shape.h < 0
     ? { x: Math.min(shape.x, shape.x + shape.w), y: Math.min(shape.y, shape.y + shape.h), w: Math.abs(shape.w), h: Math.abs(shape.h) }
     : { x: shape.x, y: shape.y, w: shape.w, h: shape.h }
@@ -63,7 +63,8 @@ const centerOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>, dept
   switch (shape.kind) {
     case "rect":
     case "ellipse":
-    case "diamond": {
+    case "diamond":
+    case "evidence": {
       const box = boxOf(shape)
       return { x: box.x + box.w / 2, y: box.y + box.h / 2 }
     }
@@ -87,7 +88,12 @@ const centerOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>, dept
 
 /** Where a line leaving `shape` toward `target` crosses the shape's edge. */
 const edgeToward = (shape: BoardShape | undefined, center: Point, target: Point): Point => {
-  if (shape === undefined || (shape.kind !== "rect" && shape.kind !== "ellipse" && shape.kind !== "diamond")) return center
+  if (
+    shape === undefined ||
+    !(shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond" || shape.kind === "evidence")
+  ) {
+    return center
+  }
   const box = boxOf(shape)
   const dx = target.x - center.x
   const dy = target.y - center.y
@@ -97,6 +103,7 @@ const edgeToward = (shape: BoardShape | undefined, center: Point, target: Point)
   let t: number
   switch (shape.kind) {
     case "rect":
+    case "evidence":
       t = Math.min(hw / Math.abs(dx || Number.EPSILON), hh / Math.abs(dy || Number.EPSILON))
       break
     case "ellipse":
@@ -223,6 +230,25 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
             ...(shape.size === undefined ? {} : { size: shape.size }),
             ...(shape.bold === undefined ? {} : { bold: shape.bold }),
           }),
+        )
+        break
+      }
+      case "evidence": {
+        /* A card wears where it came from on its face — the path and the
+           lines — and nothing else: the bytes are the daemon's, by
+           reference, and the image has no way to reach them. */
+        const box = boxOf(shape)
+        take(box.x, box.y)
+        take(box.x + box.w, box.y + box.h)
+        bodies.push(
+          `<rect x="${round(box.x)}" y="${round(box.y)}" width="${round(box.w)}" height="${round(box.h)}" rx="2" ${stroke(shape)}/>`,
+          textBlock(
+            box.x + TEXT_LINE / 2,
+            box.y + TEXT_LINE,
+            [`${shape.source.path}:${shape.range.from}–${shape.range.to}`],
+            "start",
+            { fill: inkOf(shape) },
+          ),
         )
         break
       }

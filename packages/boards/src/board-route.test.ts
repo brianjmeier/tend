@@ -174,6 +174,33 @@ describe("routeArrow", () => {
     expect(again).toEqual(once!)
   })
 
+  /* WB-04: an evidence card is a box to the router — an arrow leaves it
+     from a port on its side, and a route goes round one in the way. */
+  test("an evidence card anchors an arrow and stands in the way like a box", () => {
+    const card: BoardShape = {
+      id: "ev",
+      kind: "evidence",
+      x: 200,
+      y: -20,
+      w: 100,
+      h: 100,
+      source: { machine: "devbox", root: "tend", path: "src/a.ts", revision: "a1b2c3" },
+      range: { from: 1, to: 9 },
+      retained: "blob:1",
+      revision: 0,
+    }
+    const around = auto("a", "b")
+    const route = routeArrow(around, [a, b, card, around])!
+    expect(route.length).toBeGreaterThan(0)
+    for (const point of route) expect(insideInflated(point, rect("ev", 200, -20, 100, 100))).toBe(false)
+    const onto = auto("a", "ev", "aev")
+    const straight = routeArrow(onto, [a, card, onto])
+    expect(straight).toEqual([])
+    const below = rect("c", 100, 10, 40, 40)
+    const bent = routeArrow(onto, [a, card, below, onto])!
+    expect(bent.at(-1)).toEqual({ x: 200 - BOARD_ROUTE_MARGIN_PX, y: 30 })
+  })
+
   test("free text is an obstacle too", () => {
     const words: BoardShape = { id: "t", kind: "text", x: 180, y: 30, text: "the middle of it all" }
     const arrow = auto("a", "b")
