@@ -15,7 +15,7 @@
  * sentence saying what it releases.
  */
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { Banner, cx, EmptyState, FOCUS_RING, Icon, Kbd, PageHeader, Plate, Press, Segmented, StateDot, type IconName, type LifeState, type PaneNav } from "../../../kit/src/index"
 import type { TendBoardContext, TendBoardMachinePin, TendClientPort, TendSettings } from "../../../protocol/src/client"
@@ -44,6 +44,24 @@ const APPEARANCES: ReadonlyArray<{ readonly value: TendSettings["appearance"]; r
   { value: "dark", label: "Dark" },
   { value: "system", label: "System" },
 ]
+
+/** The fields a settings edit can name (ledger 240 #4). */
+const SETTING_KEYS = ["appearance", "contextsDirectory"] as const
+
+export type SettingsPatch = Partial<TendSettings>
+
+/** The edits still in flight: an edit leaves the moment the served
+ *  settings carry it, so a choice made on another client is never fought
+ *  by a stale local one (ledger 240 #4). */
+export const pendingEdits = (edits: SettingsPatch, served: TendSettings | undefined): SettingsPatch => {
+  if (served === undefined) return {}
+  const rest: Record<string, unknown> = {}
+  for (const key of SETTING_KEYS) {
+    const edit = edits[key]
+    if (edit !== undefined && edit !== served[key]) rest[key] = edit
+  }
+  return rest as SettingsPatch
+}
 
 /** A settings panel's reading measure (TDA-20): every section reads at the
  *  same ~560px, whatever the pane's width. */
@@ -259,17 +277,47 @@ export function SettingsPage({
   const [ownSection, setOwnSection] = useState<SettingsSection | null>(initialSection ?? (phone ? null : "appearance"))
   const section = onSection === undefined ? ownSection : (controlledSection as SettingsSection | null | undefined) ?? null
   const setSection = onSection ?? setOwnSection
-  const save = (next: TendSettings) => {
+  /* Ledger 240 #4: an edit names a FIELD, never the whole object. The
+     overlay holds the fields whose save is still in flight, so a second
+     edit is merged onto the first instead of the older snapshot the props
+     still carry; each field leaves the overlay as soon as the served
+     settings say it landed. */
+  const [edits, setEdits] = useState<SettingsPatch>({})
+  const pending = pendingEdits(edits, settings)
+  const pendingRef = useRef(pending)
+  pendingRef.current = pending
+  useEffect(() => {
+    /* A field the served settings confirmed leaves the overlay for good —
+       otherwise a later choice from another client would be fought by an
+       edit that already landed. */
+    setEdits((held) => {
+      const kept = pendingEdits(held, settings)
+      return Object.keys(kept).length === Object.keys(held).length ? held : kept
+    })
+  }, [settings])
+  const live = settings === undefined ? undefined : { ...settings, ...pending }
+  const save = (patch: SettingsPatch) => {
+    if (settings === undefined) return
     setFailure(null)
-    void client.updateSettings(next).catch((error: unknown) =>
-      setFailure(error instanceof Error ? error.message : "Tend could not save these settings."),
-    )
+    const merged = { ...pendingRef.current, ...patch }
+    pendingRef.current = merged
+    setEdits(merged)
+    void client.updateSettings({ ...settings, ...merged }).catch((error: unknown) => {
+      /* A refusal takes its own edit back — never a later one on the same
+         field — and says why (h8). */
+      setEdits((held) => {
+        const rest: Record<string, unknown> = { ...held }
+        for (const key of SETTING_KEYS) if (patch[key] !== undefined && rest[key] === patch[key]) delete rest[key]
+        return rest as SettingsPatch
+      })
+      setFailure(error instanceof Error ? error.message : "Tend could not save these settings.")
+    })
   }
   const machines = machineRows(pins, contexts)
   const pinsById = new Map(pins.map((pin) => [pin.contextId, pin]))
   const facts: Readonly<Record<SettingsSection, string>> = {
-    appearance: settings?.appearance ?? "",
-    contexts: settings?.contextsDirectory.replace(/^\/Users\/[^/]+/, "~") ?? "",
+    appearance: live?.appearance ?? "",
+    contexts: live?.contextsDirectory.replace(/^\/Users\/[^/]+/, "~") ?? "",
     phone: "",
     machines: String(machines.length),
     keyboard: String(keyCount),
@@ -284,27 +332,27 @@ export function SettingsPage({
       case "appearance":
         /* The chosen appearance wears the wash, the rest are quiet words
            (TDA-20 / TDA-40). */
-        return settings === undefined ? null : (
+        return live === undefined ? null : (
           <div className={cx("flex", phone ? "h-[52px] items-center px-4" : "px-[10px] py-1")}>
-            <Segmented label="Appearance" value={settings.appearance} options={APPEARANCES} onChange={(appearance) => save({ ...settings, appearance })} size={phone ? "touch" : "sm"} />
+            <Segmented label="Appearance" value={live.appearance} options={APPEARANCES} onChange={(appearance) => save({ appearance })} size={phone ? "touch" : "sm"} />
           </div>
         )
       case "contexts":
         return (
           <div className="grid content-start gap-[18px]">
-            {settings === undefined ? null : (
+            {live === undefined ? null : (
               <form
                 className={cx("grid content-start gap-[18px]", phone ? "px-4 py-2" : "px-[10px] py-1")}
                 onSubmit={(event) => event.preventDefault()}
                 onBlur={(event) => {
                   const data = new FormData(event.currentTarget)
-                  save({ ...settings, contextsDirectory: String(data.get("contextsDirectory") ?? settings.contextsDirectory) })
+                  save({ contextsDirectory: String(data.get("contextsDirectory") ?? live.contextsDirectory) })
                 }}
               >
                 <PathField
                   label="Contexts directory"
                   name="contextsDirectory"
-                  defaultValue={settings.contextsDirectory}
+                  defaultValue={live.contextsDirectory}
                   disabled={false}
                   suggest={directorySuggestions}
                 />

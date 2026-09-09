@@ -11,9 +11,10 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Menu, SessionHeader, type MenuItem, type PaneNav } from "../../../kit/src/index"
 import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/client"
 import { goalOfName, shortMachine, shortModel } from "../sessions/names"
-import { ageOf, childrenOf } from "../sessions/subagents"
+import { ageOf } from "../sessions/subagents"
+import { useNow } from "./clock"
 import { sessionMenuItems, type SessionMenuFacts } from "./menus"
-import { sessionState, stateWord } from "./sidebar-model"
+import { insideChildrenOf, sessionState, stateWord } from "./sidebar-model"
 import { useDismiss } from "./use-dismiss"
 
 const NO_SESSIONS: ReadonlyMap<string, TendBoardSession> = new Map()
@@ -83,6 +84,7 @@ export function SessionPane({
   readonly verbs: SessionVerbs
   readonly children: ReactNode
 }) {
+  const now = useNow()
   const [editing, setEditing] = useState(false)
   const [menu, setMenu] = useState<"closed" | "verbs" | "move">("closed")
   const menuRef = useRef<HTMLDivElement | null>(null)
@@ -100,8 +102,10 @@ export function SessionPane({
   const state = lost ? "lost" : sessionState(session)
   /* The goal, never the join key (h6, h11); the id stays a copy verb away. */
   const name = session.displayName.length > 0 ? goalOfName(session.displayName) : session.id
-  /* 'N inside': the children the context's roster hangs under this session. */
-  const childCount = childrenOf(context?.presentation, session.id, new Map((context?.sessions ?? []).map((session) => [session.id, session])), 0).length
+  /* 'N inside': the LIVE children the context's roster hangs under this
+     session — the same rule the sidebar and the plates count by (ledger
+     119 a / 280); a returned child has left the tree. */
+  const childCount = context === undefined ? 0 : insideChildrenOf(context, session.id).length
   const facts: SessionMenuFacts = {
     resting: !session.alive,
     hasSheet: Object.keys(session.conversation?.boards ?? {}).length > 0,
@@ -139,7 +143,8 @@ export function SessionPane({
     <>
       <SessionHeader
         name={name}
-        meta={crumbOf(session, context)}
+        /* The crumb's age moves with the shell's clock (ledger 210 #11). */
+        meta={crumbOf(session, context, now)}
         state={state}
         word={stateWord(state)}
         inside={childCount}

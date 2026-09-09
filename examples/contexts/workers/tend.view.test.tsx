@@ -1,7 +1,7 @@
 import "./test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, render } from "@testing-library/react"
+import { cleanup, render, within } from "@testing-library/react"
 import { TendViewProvider, type TendBoardContext } from "tend/kit"
 
 import WorkersView from "./tend.view"
@@ -31,9 +31,14 @@ const aWorker = (id: string, displayName: string, card: WorkerCard) => ({
 })
 
 const stage = { key: null, open: () => {}, close: () => {}, openSession: () => {} }
-const mount = (sessions: ReturnType<typeof aWorker>[]) =>
+const mount = (sessions: ReturnType<typeof aWorker>[], presentation?: TendBoardContext["presentation"]) =>
   render(
-    <TendViewProvider runtime={{ context: boardContext(sessions), titleId: "workers-title" }}>
+    <TendViewProvider
+      runtime={{
+        context: { ...boardContext(sessions), ...(presentation === undefined ? {} : { presentation }) },
+        titleId: "workers-title",
+      }}
+    >
       <WorkersView draw={null} sessions={sessions} frame={null} stage={stage} dispatch={async () => ({})} />
     </TendViewProvider>,
   )
@@ -52,6 +57,29 @@ describe("the Workers view", () => {
     expect(plates).toEqual(["Canvas", "No project"])
     expect(view.getByRole("button", { name: /^TEN-15 · Ship workers/ })).toBeDefined()
     expect(view.container.querySelector("[data-plate='No project']")?.textContent).toContain("TEN-9 · Loose end")
+  })
+
+  /* Ledger 119 (a) / 280: one rule on the whole screen — 'N inside' counts
+     the LIVE children; a returned one has left the tree. */
+  test("'N inside' counts the live children only; a returned one stands as its own row and its plate counts it", () => {
+    const extract = aWorker("w-1", "Extract Sprint", { project: "Canvas" })
+    const rank = { ...aWorker("w-2", "rank worker", { project: "Canvas" }), parentId: "w-1" }
+    const deadline = { ...aWorker("w-3", "deadline worker", { project: "Canvas" }), parentId: "w-1" }
+    const spike = { ...aWorker("w-4", "spike worker", { project: "Canvas" }), parentId: "w-1", alive: false }
+    const view = mount([extract, rank, deadline, spike], {
+      relatedSessions: [
+        { id: "s-rank", parent: "w-1", sessionId: "w-2", title: "rank", state: "working", live: true },
+        { id: "s-deadline", parent: "w-1", sessionId: "w-3", title: "deadline", state: "working", live: true },
+        { id: "s-spike", parent: "w-1", sessionId: "w-4", title: "spike", state: "returned", live: false },
+      ],
+    })
+    expect(view.getByText("2 inside")).toBeDefined()
+    expect(view.queryByText("3 inside")).toBeNull()
+    /* Two live children ride under Extract; the returned one is a row of
+       the plate, so the plate counts Extract and spike — not the two. */
+    const plate = view.container.querySelector("[data-plate='Canvas']")!
+    expect(within(plate as HTMLElement).getByRole("button", { name: /^Canvas/ }).textContent).toBe("Canvas2")
+    expect(view.getByRole("button", { name: /^spike worker/ })).toBeDefined()
   })
 
   test("with no project anywhere, the plain list stands — no noise plate", () => {

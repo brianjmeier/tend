@@ -14,6 +14,7 @@ import type { ReactNode } from "react"
 
 import type { TendBoardSession } from "../../../protocol/src/client"
 import { ageOf, Chip, EmptyState, ExternalLink, Plate, Press, Refusal, Row, STATE_WORD, useControls, useDispatch, useRuntime } from "../../../kit/src/index"
+import { useNow } from "./clock"
 import { sessionState } from "./sidebar-model"
 
 /** The pinned shape a view-less context may draw (§9). */
@@ -168,7 +169,11 @@ function ObjectRow({ item }: { readonly item: ItemReading }) {
   )
 }
 
-export function DefaultContextView({ now = Date.now() }: { readonly now?: number }) {
+export function DefaultContextView({ now: given }: { readonly now?: number }) {
+  /* The rows' ages tick with the shell's clock (ledger 210 #11); a caller
+     may still pin the stamp. */
+  const ticking = useNow()
+  const now = given ?? ticking
   const { context } = useRuntime()
   const reading = readRegionDraw(context.draw ?? null)
   const rows = (sessions: readonly TendBoardSession[]): ReactNode =>

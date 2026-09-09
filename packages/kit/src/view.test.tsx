@@ -27,6 +27,16 @@ const aContext = (overrides: Partial<TendBoardContext> = {}): TendBoardContext =
   ...overrides,
 })
 
+const aSession = (id: string): TendBoardContext["sessions"][number] => ({
+  id,
+  displayName: id,
+  alive: true,
+  machine: "local",
+  terminal: "zellij",
+  mail: { revision: 0, count: 0 },
+  card: { context: null, agent: null },
+})
+
 /** A region with the shell's title slot lent, the way ContextPage lends it. */
 function WithSlot({ children, addsSessions = true }: { readonly children: ReactNode; readonly addsSessions?: boolean }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
@@ -60,6 +70,68 @@ describe("the region's intake (h5, the page-3 card)", () => {
     answers = [() => Promise.resolve({})]
     fireEvent.click(view.getByRole("button", { name: "Delegate" }))
     await waitFor(() => expect(view.queryByRole("textbox", { name: "Goal" })).toBeNull())
+  })
+
+  test("closes as soon as a session of the context arrives, long before the action answers (ledger 124)", async () => {
+    /* The context answers when the seat is ready; the row is on the board
+       first. A submit that never resolves stands for that minute. */
+    function Standing() {
+      const [sessions, setSessions] = useState<TendBoardContext["sessions"]>([])
+      const [slot, setSlot] = useState<HTMLElement | null>(null)
+      return (
+        <TendViewProvider runtime={{ context: aContext({ sessions }), titleId: "context-title-0", titleActions: slot, addsSessions: true }}>
+          <span data-title-actions-for="workers" ref={setSlot} />
+          <button type="button" onClick={() => setSessions([aSession("w-1")])}>
+            Land
+          </button>
+          <RegionIntake label="New worker" submitLabel="Delegate" onSubmit={() => new Promise(() => {})}>
+            <input aria-label="Goal" />
+          </RegionIntake>
+        </TendViewProvider>
+      )
+    }
+    const view = render(<Standing />)
+    fireEvent.click(view.getByRole("button", { name: "New worker" }))
+    fireEvent.click(view.getByRole("button", { name: "Delegate" }))
+    expect(view.getByRole("textbox", { name: "Goal" })).toBeDefined()
+
+    fireEvent.click(view.getByRole("button", { name: "Land" }))
+    await waitFor(() => expect(view.queryByRole("textbox", { name: "Goal" })).toBeNull())
+    /* The + stands ready again: nothing is left pending on the press. */
+    expect(view.getByRole("button", { name: "New worker" })).toBeDefined()
+  })
+
+  test("a refused dispatch still prints its refusal, even after an arrival closed the card (ledger 124)", async () => {
+    let refuse: ((failure: unknown) => void) | undefined
+    function Standing() {
+      const [sessions, setSessions] = useState<TendBoardContext["sessions"]>([])
+      const [slot, setSlot] = useState<HTMLElement | null>(null)
+      return (
+        <TendViewProvider runtime={{ context: aContext({ sessions }), titleId: "context-title-0", titleActions: slot, addsSessions: true }}>
+          <span data-title-actions-for="workers" ref={setSlot} />
+          <button type="button" onClick={() => setSessions([aSession("w-1")])}>
+            Land
+          </button>
+          <RegionIntake
+            label="New worker"
+            submitLabel="Delegate"
+            onSubmit={() => new Promise((_resolve, reject) => {
+              refuse = reject
+            })}
+          >
+            <input aria-label="Goal" />
+          </RegionIntake>
+        </TendViewProvider>
+      )
+    }
+    const view = render(<Standing />)
+    fireEvent.click(view.getByRole("button", { name: "New worker" }))
+    fireEvent.click(view.getByRole("button", { name: "Delegate" }))
+    fireEvent.click(view.getByRole("button", { name: "Land" }))
+    await waitFor(() => expect(view.queryByRole("textbox", { name: "Goal" })).toBeNull())
+
+    refuse!(new Error("No such repository."))
+    await waitFor(() => expect(view.getByText("No such repository.")).toBeDefined())
   })
 
   test("renders nothing where the shell lends no slot, or where the region adds nothing", () => {

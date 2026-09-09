@@ -5,6 +5,7 @@ import { describe, expect, test } from "bun:test"
 import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/client"
 import {
   contextIcon,
+  insideChildrenOf,
   sessionState,
   sidebarSections,
   stateWord,
@@ -51,6 +52,35 @@ const context = (
   sessions,
   frame: null,
   ...extra,
+})
+
+/* Ledger 119 (a) / 280: ONE rule for 'N inside' on the whole screen. */
+describe("the children that count as inside", () => {
+  test("the live ones only — a returned roster child is inside nothing", () => {
+    const parent = session("p", "Extract", { conversation: glance("running") })
+    const rank = session("c1", "rank worker", { parentId: "p", conversation: glance("running") })
+    const deadline = session("c2", "deadline worker", { parentId: "p", conversation: glance("running") })
+    const spike = session("c3", "spike worker", { parentId: "p", alive: false, conversation: glance("exited") })
+    const workers = context("workers", "Workers", [parent, rank, deadline, spike])
+    expect(insideChildrenOf(workers, "p").map((child) => child.id)).toEqual(["c1", "c2"])
+    /* Nothing hangs under a child, and a session that names itself is no
+       parent of itself. */
+    expect(insideChildrenOf(workers, "c1")).toEqual([])
+  })
+
+  test("an author's roster says which kinships are still live", () => {
+    const parent = session("p", "Extract", { conversation: glance("running") })
+    const live = session("c1", "rank worker", { conversation: glance("running") })
+    const returned = session("c3", "spike worker", { alive: false, conversation: glance("exited") })
+    const draw = {
+      workers: [
+        { slot: "s-p", sessionId: "p", supervisor: null, goal: "Extract", state: "running" },
+        { slot: "s-rank", sessionId: "c1", supervisor: "p", goal: "rank", state: "running" },
+        { slot: "s-spike", sessionId: "c3", supervisor: "p", goal: "spike", state: "returned" },
+      ],
+    }
+    expect(insideChildrenOf(context("workers", "Workers", [parent, live, returned], { draw }), "p").map((child) => child.id)).toEqual(["c1"])
+  })
 })
 
 describe("children off the roster", () => {

@@ -338,7 +338,7 @@ export function RegionIntake({
   readonly openRequest?: number
   readonly children: ReactNode
 }) {
-  const { titleActions, addsSessions, intakeRequest, consumeIntake } = useRuntime()
+  const { titleActions, addsSessions, intakeRequest, consumeIntake, context } = useRuntime()
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [refusal, setRefusal] = useState<string | undefined>()
@@ -363,7 +363,26 @@ export function RegionIntake({
       setOpen(true)
     }
   }, [openRequest])
-  const close = useCallback(() => setOpen(false), [])
+  /* ledger 124 (a): the card closes as soon as a session of this context
+     appears on the snapshot. A context answers its own action when the seat
+     is ready (a minute on some), and the session stands on the board long
+     before that — the arrival is the daemon's fact, so the card waits on it
+     and not on the answer. The ids standing at the submit; null while
+     nothing is in flight. */
+  const awaited = useRef<ReadonlySet<string> | null>(null)
+  const close = useCallback(() => {
+    awaited.current = null
+    setOpen(false)
+  }, [])
+  const roster = context.sessions.map((session) => session.id).join(" ")
+  useEffect(() => {
+    const standing = awaited.current
+    if (standing === null) return
+    if (!context.sessions.some((session) => !standing.has(session.id))) return
+    awaited.current = null
+    setPending(false)
+    setOpen(false)
+  }, [roster, context.sessions])
   const insideIntake = useCallback(
     (target: EventTarget | null) =>
       target instanceof Node && (card.current?.contains(target) === true || press.current?.contains(target) === true),
@@ -374,6 +393,7 @@ export function RegionIntake({
     if (pending || !canSubmit) return
     setPending(true)
     setRefusal(undefined)
+    awaited.current = new Set(context.sessions.map((session) => session.id))
     void onSubmit().then(
       () => {
         setPending(false)
@@ -381,6 +401,10 @@ export function RegionIntake({
       },
       (failure: unknown) => {
         setPending(false)
+        awaited.current = null
+        /* A refusal is always printed (h8), even where the card already
+           closed on an arrival: it opens again to say why. */
+        setOpen(true)
         setRefusal(refusalOf(failure))
       },
     )

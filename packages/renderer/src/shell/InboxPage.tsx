@@ -12,11 +12,12 @@ import { useMemo, useState } from "react"
 import type { TendInboxItem } from "../../../protocol/src/client"
 import { EmptyState, IconButton, InboxRow, PageHeader, Plate, Press, type PaneNav } from "../../../kit/src/index"
 import { Segmented } from "../../../kit/src/primitives"
+import { useNow } from "./clock"
 import { inboxAge, inboxBuckets, inboxEmptyLine, inboxFiltered, inboxSubtitle, type InboxFilter } from "./inbox-model"
 
 export function InboxPage({
   items,
-  now = Date.now(),
+  now: given,
   onOpen,
   onRead,
   onReadAll,
@@ -28,6 +29,7 @@ export function InboxPage({
   menuFor,
 }: {
   readonly items: readonly TendInboxItem[]
+  /** The caller's clock; absent, the shell's ticking one (ledger 210 #11). */
   readonly now?: number
   /** The row's menu on a long press (g-q4 a): mark read · open beside · Retry. */
   readonly onMenu?: (item: TendInboxItem, at: { readonly x: number; readonly y: number }) => void
@@ -43,6 +45,9 @@ export function InboxPage({
   /** A failed launch's Retry (h6). */
   readonly onRetry: (item: TendInboxItem) => void
 }) {
+  /* The ages move on their own: one tick a minute for the whole page. */
+  const ticking = useNow()
+  const now = given ?? ticking
   const [filter, setFilter] = useState<InboxFilter>("all")
   const buckets = useMemo(() => inboxBuckets(inboxFiltered(items, filter), now), [items, filter, now])
   const allRead = useMemo(() => items.every((item) => item.read), [items])

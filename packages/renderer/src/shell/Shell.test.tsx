@@ -14,6 +14,8 @@ import { act, cleanup, fireEvent, render, waitFor, within, type RenderResult } f
 
 import { TendApp } from "../app/App"
 import { readBoardPreferences, reloadBoardPreferences } from "../boards/board-preferences"
+import { ClockContext, makeMinuteClock, MINUTE_MS } from "./clock"
+import { manualTimers } from "./manual-timers.test-support"
 import { DOCS_HREF } from "./palette-index"
 import {
   createFakeTendClient,
@@ -593,6 +595,54 @@ describe("the sidebar and the panes", () => {
     fireEvent.click(view.getByText("asks: two scopes — which one?"))
     await waitFor(() => expect(tabIds(view)).toContain("s:w2"))
     await waitFor(() => expect(client.getState().snapshot?.inbox?.unread).toBe(0))
+  })
+
+  /* Ledger 119 (a) / 280: the page's chip counted every roster child while
+     the sidebar under it counted the live ones — both rules on one screen. */
+  test("the session header's 'N inside' counts the live children, the same ones the sidebar hangs under the row", () => {
+    const parent = session("p", "Extract Sprint")
+    const rank = { ...session("c1", "rank worker"), parentId: "p" }
+    const deadline = { ...session("c2", "deadline worker"), parentId: "p" }
+    const spike = { ...session("c3", "spike worker", false), parentId: "p" }
+    const state = world()
+    const workers = context("workers", "Workers", [parent, rank, deadline, spike])
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [workers] } })
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(rowOf(view, "Extract Sprint"))
+    expect(view.getByText("2 inside")).toBeDefined()
+    expect(view.queryByText("3 inside")).toBeNull()
+    const sidebar = within(view.getByRole("complementary", { name: "Sidebar" }))
+    expect(sidebar.getByRole("button", { name: /^rank worker/ })).toBeDefined()
+    expect(sidebar.queryByRole("button", { name: /^spike worker/ })).toBeNull()
+  })
+
+  /* Ledger 210 #11 / 11: the ages were read at render, so a board nobody
+     touched kept saying '2m' for an hour. */
+  test("a sidebar row's age moves on an idle board, off the shell's one minute clock", async () => {
+    const start = Date.parse("2026-09-09T12:00:00Z")
+    const timers = manualTimers()
+    let stamp = start
+    const clock = makeMinuteClock({ timers: timers.timers, read: () => stamp })
+    const state = world()
+    const workers = context("workers", "Workers", [
+      { ...session("w1", "Extract Sprint"), createdAt: new Date(start - 2 * MINUTE_MS).toISOString() },
+    ])
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [workers] } })
+    const view = render(
+      <ClockContext.Provider value={clock}>
+        <TendApp client={client} />
+      </ClockContext.Provider>,
+    )
+    const sidebar = within(view.getByRole("complementary", { name: "Sidebar" }))
+    expect(sidebar.getByText("2m")).toBeDefined()
+
+    stamp += MINUTE_MS
+    await act(async () => {
+      await timers.fire()
+    })
+    expect(sidebar.getByText("3m")).toBeDefined()
   })
 })
 

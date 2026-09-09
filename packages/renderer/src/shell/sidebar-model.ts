@@ -83,6 +83,24 @@ export const contextIcon = (context: Pick<TendBoardContext, "id" | "title" | "ic
   return "leaf"
 }
 
+/**
+ * The children that count as 'inside' one session (ledger 119 a, 280): the
+ * LIVE ones. One rule for the whole screen — the page's chip, the sidebar's
+ * indented rows and the plate's count all read this, so a returned child is
+ * never counted by one surface and dropped by the next.
+ */
+export const insideChildrenOf = (
+  context: Pick<TendBoardContext, "presentation" | "sessions">,
+  parentSessionId: string,
+): readonly TendBoardSession[] => {
+  const tree = childrenIndexOf(context.presentation, context.sessions)
+  const known = new Set(context.sessions.map((session) => session.id))
+  return context.sessions.filter((session) => {
+    const child = tree.get(session.id)
+    return child !== undefined && child.live && child.parent === parentSessionId && child.parent !== session.id && known.has(child.parent)
+  })
+}
+
 /** The context's + (ledger 177): the action it declares primary. */
 export const primaryActionOf = (context: Pick<TendBoardContext, "actions">): TendContextAction | undefined =>
   context.actions?.find((action) => action.primary === true)
@@ -173,9 +191,8 @@ export const sidebarSections = ({
         ? context.sessions
             .filter((session) => !isChild(session))
             .map((session) => {
-              const children = context.sessions
-                .filter((child) => isChild(child) && tree.get(child.id)?.parent === session.id && tree.get(child.id)?.live === true)
-                .map(rowOf)
+              /* The same rule the page's chip and the plate count read. */
+              const children = insideChildrenOf(context, session.id).map(rowOf)
               return children.length === 0 ? rowOf(session) : { ...rowOf(session), children }
             })
         : authoredRows.filter(row => authoredParent(row) === undefined).map(nestAuthored)

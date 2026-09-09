@@ -2,10 +2,11 @@
  * The shared `@ui/` layer the templates lean on: a context's sessions as
  * the kit's rows (page 1: dot · name · word · hand · chips · age). One
  * place to read a session's state off the wire, so every template's list
- * speaks the same state language (h1).
+ * speaks the same state language (h1) — and one place that says what
+ * 'N inside' counts (ledger 119 a / 280: the LIVE children).
  */
 
-import { ageOf, Row, STATE_WORD, useRuntime, type LifeState, type RegionProps, type RegionStage } from "tend/kit"
+import { ageOf, Row, STATE_WORD, useRuntime, type LifeState, type RegionProps, type RegionStage, type RelatedSession, type RowProps } from "tend/kit"
 
 type WireSession = RegionProps["sessions"][number]
 
@@ -25,41 +26,84 @@ export const stateOf = (session: WireSession): LifeState => {
   }
 }
 
+/** The children a row folds, by parent id. */
+export type InsideIndex<Session = WireSession> = ReadonlyMap<string, readonly Session[]>
+
+/** What the rule reads off a session: who its parent is and whether it is
+ *  still alive — a view's own richer session shape passes through. */
+type Kin = { readonly id: string; readonly alive: boolean; readonly parentId?: string }
+
+/**
+ * The one rule for 'N inside' (ledger 119 a, 280): a LIVE child rides under
+ * its parent and is no row of its own; a returned one has left the tree and
+ * stands on the page like any other session. The wire's `parentId` is
+ * authoritative; the roster the context published can add older kinships and
+ * says whether they are still live.
+ */
+export const nestLive = <Session extends Kin>(
+  sessions: readonly Session[],
+  related: readonly RelatedSession[] = [],
+): { readonly top: readonly Session[]; readonly inside: InsideIndex<Session> } => {
+  const declared = new Map(related.flatMap((child) => (child.sessionId === null ? [] : [[child.sessionId, { parent: child.parent, live: child.live }] as const])))
+  const known = new Set(sessions.map((session) => session.id))
+  const inside = new Map<string, Session[]>()
+  const top: Session[] = []
+  for (const session of sessions) {
+    const roster = declared.get(session.id)
+    const kin =
+      session.parentId !== undefined
+        ? { parent: session.parentId, live: roster?.parent === session.parentId ? roster.live : session.alive }
+        : roster
+    if (kin === undefined || !kin.live || kin.parent === session.id || !known.has(kin.parent)) {
+      top.push(session)
+      continue
+    }
+    inside.set(kin.parent, [...(inside.get(kin.parent) ?? []), session])
+  }
+  return { top, inside }
+}
+
 export function SessionRows({
   sessions,
   stage,
   now = Date.now(),
+  inside,
 }: {
   readonly sessions: readonly WireSession[]
   readonly stage?: RegionStage
   readonly now?: number
+  /** The children each row folds, when the view already split them out of
+   *  its own grouping; absent, these rows are split here. */
+  readonly inside?: InsideIndex
 }) {
   /* The rename verb the shell lends (§5) is the row's; the rest of the
      hand is the ⋯ menu the stage anchors. */
   const { affordances, context } = useRuntime()
+  const nested = inside === undefined ? nestLive(sessions, context.presentation?.relatedSessions) : { top: sessions, inside }
+  const rowOf = (session: WireSession): RowProps => {
+    const state = stateOf(session)
+    const whole = context.sessions.find((candidate) => candidate.id === session.id)
+    return {
+      name: session.displayName.length > 0 ? session.displayName : session.id,
+      state,
+      word: STATE_WORD[state],
+      age: session.createdAt === undefined ? "" : ageOf(session.createdAt, now),
+      ...(session.conversation?.statusLine === undefined ? {} : { hand: session.conversation.statusLine }),
+      ...(session.conversation?.model === undefined ? {} : { chips: [session.conversation.model] }),
+      ...(stage?.openSession === undefined ? {} : { onOpen: () => stage.openSession!(session.id, "replace"), onOpenBeside: () => stage.openSession!(session.id, "beside") }),
+      ...(stage?.sessionMenu === undefined
+        ? {}
+        : { onMore: (event) => stage.sessionMenu!(session.id, { x: event.clientX, y: event.clientY }) }),
+      ...(affordances === undefined || whole === undefined
+        ? {}
+        : { onRename: () => void affordances.rename(whole, whole.displayName).catch(() => {}) }),
+    }
+  }
   return (
     <>
-      {sessions.map((session) => {
-        const state = stateOf(session)
-        const whole = context.sessions.find((candidate) => candidate.id === session.id)
-        return (
-          <Row
-            key={session.id}
-            name={session.displayName.length > 0 ? session.displayName : session.id}
-            state={state}
-            word={STATE_WORD[state]}
-            age={session.createdAt === undefined ? "" : ageOf(session.createdAt, now)}
-            {...(session.conversation?.statusLine === undefined ? {} : { hand: session.conversation.statusLine })}
-            {...(session.conversation?.model === undefined ? {} : { chips: [session.conversation.model] })}
-            {...(stage?.openSession === undefined ? {} : { onOpen: () => stage.openSession!(session.id, "replace"), onOpenBeside: () => stage.openSession!(session.id, "beside") })}
-            {...(stage?.sessionMenu === undefined
-              ? {}
-              : { onMore: (event) => stage.sessionMenu!(session.id, { x: event.clientX, y: event.clientY }) })}
-            {...(affordances === undefined || whole === undefined
-              ? {}
-              : { onRename: () => void affordances.rename(whole, whole.displayName).catch(() => {}) })}
-          />
-        )
+      {nested.top.map((session) => {
+        const children = nested.inside.get(session.id) ?? []
+        return <Row key={session.id} {...rowOf(session)} {...(children.length === 0 ? {} : { inside: children.map(rowOf) })} />
       })}
     </>
   )

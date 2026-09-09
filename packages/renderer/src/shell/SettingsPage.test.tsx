@@ -14,7 +14,7 @@ import { setScreenWidth } from "../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
 
-import { createFakeTendClient, type TendBoardContext, type TendBoardMachinePin, type TendBoardSession } from "../../../protocol/src/client"
+import { createFakeTendClient, type TendBoardContext, type TendBoardMachinePin, type TendBoardSession, type TendSettings } from "../../../protocol/src/client"
 import { DOCS_HREF } from "./palette-index"
 import { ADD_CONTEXT_UNAVAILABLE, contextStanding, machineRows, releaseSentence, SettingsPage } from "./SettingsPage"
 
@@ -82,6 +82,80 @@ const mount = (
   )
   return { view, calls }
 }
+
+/* Ledger 240 #4: the page saved the WHOLE settings object off its props,
+   so a second edit made before the first one's answer came back carried the
+   props' stale value and undid it. */
+describe("saving (ledger 240 #4)", () => {
+  test("two edits in flight both land: the second save carries the first edit, not the props' stale field", () => {
+    const saved: TendSettings[] = []
+    const settings: TendSettings = { appearance: "light", contextsDirectory: "/Users/sample/.config/tend/contexts" }
+    /* Neither save ever answers: both are still in flight, and the props
+       still carry the settings the daemon last served. */
+    const client = createFakeTendClient(
+      { status: "ready", settings, snapshot: { revision: 1, contexts: [] } },
+      { updateSettings: (next) => {
+          saved.push(next)
+          return new Promise<void>(() => {})
+        } },
+    )
+    const view = render(
+      <SettingsPage
+        client={client}
+        settings={settings}
+        contexts={[]}
+        pins={[]}
+        reloading={new Set()}
+        releasing={new Set()}
+        onReload={() => {}}
+        onRelease={() => {}}
+        onOpenContext={() => {}}
+        initialSection="appearance"
+      />,
+    )
+    fireEvent.click(view.getByRole("radio", { name: /dark/i }))
+    fireEvent.click(view.getByRole("button", { name: "Contexts" }))
+    const field = view.getByLabelText("Contexts directory")
+    fireEvent.input(field, { target: { value: "/Users/sample/work/contexts" } })
+    fireEvent.blur(field)
+
+    expect(saved.map((next) => [next.appearance, next.contextsDirectory])).toEqual([
+      ["dark", "/Users/sample/.config/tend/contexts"],
+      ["dark", "/Users/sample/work/contexts"],
+    ])
+  })
+
+  test("the page prints the edit while it is in flight, and the snapshot takes it back over", () => {
+    const settings: TendSettings = { appearance: "light", contextsDirectory: "/Users/sample/.config/tend/contexts" }
+    const client = createFakeTendClient(
+      { status: "ready", settings, snapshot: { revision: 1, contexts: [] } },
+      { updateSettings: () => new Promise<void>(() => {}) },
+    )
+    const page = (settings: TendSettings) => (
+      <SettingsPage
+        client={client}
+        settings={settings}
+        contexts={[]}
+        pins={[]}
+        reloading={new Set()}
+        releasing={new Set()}
+        onReload={() => {}}
+        onRelease={() => {}}
+        onOpenContext={() => {}}
+        initialSection="appearance"
+      />
+    )
+    const view = render(page(settings))
+    fireEvent.click(view.getByRole("radio", { name: /dark/i }))
+    expect(view.getByRole("radio", { name: /dark/i }).getAttribute("aria-checked")).toBe("true")
+    /* The daemon serves it back: the overlay lets go, nothing flickers. */
+    view.rerender(page({ ...settings, appearance: "dark" }))
+    expect(view.getByRole("radio", { name: /dark/i }).getAttribute("aria-checked")).toBe("true")
+    /* And a choice made elsewhere still reaches this page. */
+    view.rerender(page({ ...settings, appearance: "system" }))
+    expect(view.getByRole("radio", { name: /system/i }).getAttribute("aria-checked")).toBe("true")
+  })
+})
 
 describe("Machines (TDA-17)", () => {
   test("groups the pins into one row per machine, in pin order, and claims nothing about the machine itself", () => {

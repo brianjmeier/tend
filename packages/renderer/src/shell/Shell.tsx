@@ -116,6 +116,7 @@ import { SessionPane } from "./SessionPane"
 import { SettingsPage, settingsSectionLabel, type SettingsSection } from "./SettingsPage"
 import { Sidebar } from "./Sidebar"
 import { stripInsetOf, windowInsetOf } from "./window-chrome"
+import { useNow } from "./clock"
 import { PHONE_SIDEBAR_ROW_BUDGET, sessionState, sidebarSections, type SidebarRowModel } from "./sidebar-model"
 import {
   ARCHIVE_TAB,
@@ -331,6 +332,9 @@ export function Shell({
      desktop folds the sidebar to the rail while a session pane is open. */
   const screen = useScreen()
   const phone = screen.kind === "phone"
+  /* The shell's ticking clock (ledger 210 #11, 11): every age the sidebar
+     prints is read against it, so an idle board's '2m' becomes '3m'. */
+  const now = useNow()
   const mobileSafeArea = shellKind === "mobile" && !phone
   const slideOver = screen.kind === "tablet" && fixed === undefined
   const onePane = phone || slideOver
@@ -1396,6 +1400,9 @@ export function Shell({
     folded: preferences.collapsedContextIds,
     expanded,
     detachedSessionIds,
+    /* The rows' ages move on an idle board (ledger 210 #11): one tick a
+       minute for the whole shell, not a timer per row. */
+    now,
     ...(phone ? { budget: PHONE_SIDEBAR_ROW_BUDGET } : {}),
   })
   const machines = new Set([...machinePins.values()].map((pin) => pin.pinned)).size
