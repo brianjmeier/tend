@@ -222,6 +222,24 @@ describe("the chat controller", () => {
     w.controller.stop()
   })
 
+  test.each(["idle", "reconnect"])("a %s recovery snapshot cannot swallow the next identical message", async (recovery) => {
+    const w = world()
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    await w.controller.prompt("again")
+    // The first message_end was lost; the daemon catches us up with a snapshot.
+    if (recovery === "reconnect") w.emit({ kind: "hello", epoch: 1 })
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 4, status: recovery === "idle" ? "idle" : "running", messages: [{ role: "user", content: "again" }] } })
+    w.flush()
+    await w.controller.prompt("again")
+    w.emit({ kind: "progress", revision: 5, event: { type: "message_end", message: { role: "user", content: "again" } } })
+    w.flush()
+    expect(w.controller.getModel().queued).toEqual([])
+    expect(userRows(w)).toHaveLength(2)
+    expect(userRows(w).every(row => row.local === false)).toBe(true)
+    w.controller.stop()
+  })
+
   test("a timeout retains the message and checking delivery never sends it again", async () => {
     const w = world({
       prompt: async () => { throw new Error("lost response") },
@@ -332,6 +350,84 @@ describe("the chat controller", () => {
     w.emit({ kind: "snapshot", state: { epoch: 1, revision: 3, status: "idle", draft: "", messages: [] } })
     w.flush()
     expect(w.controller.getModel().draft).toBe("next thought")
+    w.controller.stop()
+  })
+
+  test("reconnecting preserves offline typing and saves it without another keystroke", async () => {
+    let offline = false
+    let persisted = ""
+    const w = world({ draftDebounceMs: 1, draft: async (text) => {
+      if (offline) throw new Error("offline")
+      persisted = text
+    } })
+    const echo = (revision: number, draft: string) => {
+      w.emit({ kind: "snapshot", state: { epoch: 1, revision, status: "idle", draft, messages: [] } })
+      w.flush()
+    }
+    echo(1, "")
+    w.controller.draft("part")
+    await Bun.sleep(5)
+    echo(2, "part")
+    offline = true
+    w.close()
+    w.controller.draft("part written while offline")
+    await Bun.sleep(10)
+    expect(w.drafts).toEqual(["part"])
+    offline = false
+    w.emit({ kind: "hello", epoch: 1 })
+    echo(3, "part")
+    expect(w.controller.getModel().draft).toBe("part written while offline")
+    await Bun.sleep(5)
+    expect(w.drafts.filter(text => text === "part written while offline")).toHaveLength(1)
+    expect(persisted).toBe("part written while offline")
+    echo(4, "part written while offline")
+    // Once synchronized, another device can continue this draft normally.
+    echo(5, "continued on the phone")
+    expect(w.controller.getModel().draft).toBe("continued on the phone")
+    w.controller.stop()
+  })
+
+  test("a save response from a disconnected channel cannot release the local draft", async () => {
+    const saving = Promise.withResolvers<void>()
+    let writes = 0
+    const w = world({ draftDebounceMs: 1, draft: () => ++writes === 1 ? saving.promise : Promise.resolve() })
+    w.emit(snapshotAt(1, []))
+    w.controller.draft("local words")
+    await Bun.sleep(5)
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 2, draft: "local words" } })
+    w.close()
+    saving.resolve()
+    await Bun.sleep(10)
+    w.emit({ kind: "hello", epoch: 2 })
+    w.emit({ kind: "snapshot", state: { epoch: 2, revision: 1, draft: "older persisted words" } })
+    w.flush()
+    expect(w.controller.getModel().draft).toBe("local words")
+    await Bun.sleep(5)
+    expect(w.drafts).toEqual(["local words", "local words"])
+    w.controller.stop()
+  })
+
+  test.each(["", "newer local words"])("reconnect saves the latest edit %j after an old write settles", async (latest) => {
+    const saving = Promise.withResolvers<void>()
+    let writes = 0
+    const w = world({ draftDebounceMs: 1, draft: () => ++writes === 1 ? saving.promise : Promise.resolve() })
+    w.emit(snapshotAt(1, []))
+    w.controller.draft("partial message")
+    await Bun.sleep(5)
+    w.close()
+    w.controller.draft(latest)
+    await Bun.sleep(10)
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 2, draft: "partial message" } })
+    w.flush()
+    expect(w.controller.getModel().draft).toBe(latest)
+    expect(w.drafts).toEqual(["partial message"])
+    saving.resolve()
+    await Bun.sleep(5)
+    expect(w.drafts).toEqual(["partial message", latest])
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 3, draft: latest } })
+    w.flush()
+    expect(w.controller.getModel().draft).toBe(latest)
     w.controller.stop()
   })
 

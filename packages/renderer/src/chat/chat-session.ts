@@ -487,7 +487,7 @@ export const createChatController = (
     return stable
   }
 
-  const applySnapshot = (raw: unknown): void => {
+  const applySnapshot = (raw: unknown, streamBaseline = false): void => {
     consecutiveFailures = 0
     const state = (raw ?? {}) as ConversationSnapshot
     if (typeof state.revision === "number" && state.revision < lastRevision) return
@@ -502,6 +502,9 @@ export const createChatController = (
     )
     folded = []
     const status = statusOf(state.status)
+    // Idle and reconnect snapshots recover events that may never arrive.
+    // They cannot leave debt to consume a later identical user's message.
+    if (status !== "running" || streamBaseline) confirmedAhead.clear()
     if (typeof state.revision === "number") lastRevision = state.revision
     reconcilePending = false
 
@@ -543,7 +546,9 @@ export const createChatController = (
            fold it a second time (and nothing else is mistaken for it). */
         const ahead = count - countUser(previousFolded, text)
         // Initial history is a baseline, not a set of events still to arrive.
-        if (model.synced && ahead > 0) confirmedAhead.set(text, (confirmedAhead.get(text) ?? 0) + ahead)
+        if (model.synced && status === "running" && !streamBaseline && ahead > 0) {
+          confirmedAhead.set(text, (confirmedAhead.get(text) ?? 0) + ahead)
+        }
       }
       /* And the tools the daemon folded mid-run are still IN FLIGHT: hand
          their live state back so partials keep painting behind a dialog. */
@@ -941,6 +946,7 @@ export const createChatController = (
   let unsubscribe: () => void = () => {}
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let consecutiveFailures = 0
+  let awaitingStreamBaseline = false
   const reconnectDelay = (): number =>
     options?.reconnectDelayMs ??
     CHAT_RECONNECT_DELAYS_MS[
@@ -950,6 +956,7 @@ export const createChatController = (
     onLine: (line: import("../../../protocol/src/client").TendChatStreamLine) => {
       switch (line.kind) {
         case "hello":
+          awaitingStreamBaseline = true
           if (model.epoch !== null && line.epoch !== model.epoch) {
             /* A revive: the previous child's caches are history. */
             resetForEpoch(line.epoch)
@@ -966,7 +973,9 @@ export const createChatController = (
           }
           return
         case "snapshot":
-          applySnapshot(line.state)
+          applySnapshot(line.state, awaitingStreamBaseline)
+          awaitingStreamBaseline = false
+          draft.reconnect()
           return
         case "progress": {
           if (lastRevision !== -1 && line.revision > lastRevision + 1) {
@@ -992,6 +1001,7 @@ export const createChatController = (
     },
     onClosed: () => {
       if (stopped || model.connection === "over" || retryTimer !== null) return
+      draft.disconnect()
       consecutiveFailures += 1
       if (consecutiveFailures >= CHAT_RECONNECT_ERROR_AFTER) {
         model = { ...model, connection: "lost" }

@@ -69,18 +69,49 @@ The actual `SessionSurface`, controller, transcript and kit composer are mounted
 - `bun run check-deps`: passed.
 - `bun run build`: passed on the final main-based branch.
 - `bun run build:mobile`: passed on the final main-based branch.
-- Full `bun test`: 4,420 passed, 99 skipped, one failed across 357 files
+- Earlier full `bun test`: 4,420 passed, 99 skipped, one failed across 357 files
   (936.88 seconds). The failure reproduced in the desk attachment test: its fake
   chat never supplied an initial snapshot, so the new connection guard refused
   submission. The fixture now establishes a ready conversation; its attachment
   assertion is unchanged. All 93 `App.test.tsx` tests passed on rerun. The full
-  suite was not repeated after this test-fixture-only correction.
+  suite was subsequently repeated with all follow-ups and passed: 4,427 passed,
+  99 skipped, zero failures across 357 files (885.90 seconds).
 
 Dependencies were reused from the existing checkout; none were installed. The
 worktree has local dependency links and its own build-cache directories. Earlier
 build checks used Vite's runner loader while the top-level dependency directory
 was linked directly. The full test suite needs local socket access for its
 isolated relay/daemon servers; the first sandboxed attempt could not bind them.
+
+## Follow-up: typing through a disconnect
+
+Brian reported that a reconnect snapshot could replace words typed locally
+while the daemon was unreachable. Two controller regressions reproduced missing
+automatic resynchronization and a late old-channel save acknowledgement releasing
+local ownership before a stale reconnect snapshot.
+
+The draft owner now pauses writes during a stream outage, invalidates old-channel
+save acknowledgements, and flushes the current local edit after the returning
+stream supplies its snapshot. That snapshot cannot replace an unsynchronized
+local edit. Once the current write and echo agree, daemon draft sharing resumes.
+No concurrent-editor merge protocol is introduced.
+
+Verification: 171 tests passed across the chat controller, session surface,
+controller lifecycle, and app suites. `bun run check-types` and `git diff --check`
+also passed. Coverage includes offline typing, automatic
+save without another keystroke, old responses across an epoch change, clearing
+offline, a write held through reconnect, and subsequent edits from another device.
+An isolated reviewer then reviewed the entire PR and this follow-up. They found
+that an idle recovery snapshot could leave bookkeeping that swallowed the next
+identical message's confirmation. Idle snapshots and the first snapshot after a
+stream greeting now reset that bookkeeping. Both regression cases failed before
+the correction; the existing running snapshot-ahead test remains green.
+
+The reviewer approved the corrected full diff, independently rerunning all 47
+controller tests. The expanded controller/UI suite passed all 173 tests; type
+checks, dependency/runtime ownership checks, and desktop/mobile builds also
+passed. The fresh full-suite run passed: 4,427 passed, 99 skipped, zero failures
+across 357 files (885.90 seconds), including the new reconnect and review cases.
 
 ## Limits
 

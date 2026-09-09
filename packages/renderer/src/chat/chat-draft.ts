@@ -14,19 +14,24 @@ export function createChatDraft(
   let timer: ReturnType<typeof setTimeout> | undefined
   let queued: { value: string; version: number } | undefined
   let writing = false
+  let connected = true
+  let connectionVersion = 0
 
   const drain = async (): Promise<void> => {
     if (writing) return
     writing = true
     try {
-      while (queued !== undefined) {
+      while (connected && queued !== undefined) {
         const edit = queued
         queued = undefined
+        const connection = connectionVersion
         try {
           if (edit.value !== saved) await save(edit.value)
+          if (connection !== connectionVersion) continue
           saved = edit.value
           if (edit.version === version && observed === value) dirty = false
         } catch (error) {
+          if (connection !== connectionVersion) continue
           // A lost acknowledgement cannot justify skipping the next write.
           saved = undefined
           failed(error)
@@ -40,7 +45,7 @@ export function createChatDraft(
   const flush = (): void => {
     if (timer !== undefined) clearTimeout(timer)
     timer = undefined
-    if (!dirty) return
+    if (!dirty || !connected) return
     queued = { value, version }
     void drain()
   }
@@ -68,6 +73,21 @@ export function createChatDraft(
         value = next
         version += 1
       }
+    },
+    disconnect() {
+      connected = false
+      connectionVersion += 1
+      // The old channel's acknowledgement cannot establish the new daemon's
+      // saved state. Keep unsynchronized local words until a fresh write/echo.
+      saved = undefined
+      if (timer !== undefined) clearTimeout(timer)
+      timer = undefined
+      queued = undefined
+    },
+    reconnect() {
+      if (connected) return
+      connected = true
+      flush()
     },
     flush,
   }

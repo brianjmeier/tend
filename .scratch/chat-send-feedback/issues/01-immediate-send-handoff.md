@@ -85,3 +85,14 @@ implementation and PR deferred at the explicit “no coding just yet” checkpoi
 2026-09-09: Brian approved implementation after reviewing the code map. The agent
 reproduced the failures before fixing them, implemented the ownership cleanup,
 and verified desktop and phone behavior in an isolated browser fixture.
+
+2026-09-09: Brian requested local draft authority through disconnection. The
+renderer now retains unsynchronized edits, fences old-channel save responses,
+and writes the latest draft automatically after reconnect. Cross-device sharing
+resumes after synchronization.
+
+2026-09-09: An isolated reviewer requested an idle/reconnect snapshot correction
+for identical-message confirmation, then approved the whole corrected PR. The
+full suite passed with 4,427 passes, 99 skips, and zero failures. Brian authorized
+publishing the follow-up and marking the PR ready once verification and isolated
+review approval were complete.
