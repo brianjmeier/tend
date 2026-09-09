@@ -1497,6 +1497,79 @@ describe("archive, restore, rename — amendment 01", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  /* Ledger 300 (4): the record is already gone when the files are swept, so
+     a sweep that failed used to be a line in the log and nothing else. One
+     bounded retry stands between a busy moment and a transcript left behind;
+     a second failure is recorded, because there is no one left to ask. */
+  test("a failed archive cleanup is retried once and then recorded", async () => {
+    const world = async () => {
+      const { writer, host } = await openWorld()
+      const { id } = await host.verbsFor("workers").spawn({
+        displayName: "Forget me",
+        launch: { executable: "sh" },
+      })
+      await host.userVerbs().archive(id)
+      await writer.write((document) => ({
+        ...document,
+        archived: document.archived.map((entry) =>
+          entry.session.id === id
+            ? {
+                ...entry,
+                session: {
+                  ...entry.session,
+                  run: {
+                    kind: "conversation" as const,
+                    program: "pi",
+                    sessionFile: `/state/${id}.jsonl`,
+                    summary: {
+                      status: "exited" as const,
+                      revision: 1,
+                      epoch: 1,
+                      pendingRequests: 0,
+                    },
+                  },
+                },
+              }
+            : entry,
+        ),
+      }))
+      return { writer, host, id }
+    }
+
+    const once = await world()
+    let attempts = 0
+    once.host.wireConversations({
+      deleteArchived: async () => {
+        attempts += 1
+        if (attempts === 1) throw new Error("the transcript is busy")
+      },
+    } as never)
+    const quiet = spyOn(console, "error").mockImplementation(() => {})
+    await once.host.userVerbs().delete(once.id)
+    expect(attempts).toBe(2)
+    expect(quiet.mock.calls).toEqual([])
+    quiet.mockRestore()
+    await once.writer.close()
+
+    const twice = await world()
+    let tries = 0
+    twice.host.wireConversations({
+      deleteArchived: async () => {
+        tries += 1
+        throw new Error("the transcript is busy")
+      },
+    } as never)
+    const errors = spyOn(console, "error").mockImplementation(() => {})
+    await twice.host.userVerbs().delete(twice.id)
+    expect(tries).toBe(2)
+    expect(errors.mock.calls).toHaveLength(1)
+    expect(String(errors.mock.calls[0]?.[0])).toContain(twice.id)
+    errors.mockRestore()
+    /* The record is gone either way — the commit was durable first. */
+    expect(twice.writer.current().archived).toEqual([])
+    await runtime.dispose(); await twice.writer.close()
+  })
+
   test("deleteArchived commits every permitted deletion once and counts skips", async () => {
     const { writer, host } = await openWorld()
     for (const [contextId, displayName] of [
@@ -3875,6 +3948,39 @@ describe("session lifecycle hooks (§6)", () => {
     expect(sessionsOf(world.writer, "workers").map((session) => session.id)).toEqual([
       id,
     ])
+    await runtime.dispose(); await world.writer.close()
+  })
+
+  /* Ledger 300 (6): the owner reprovisions outside the writer, so a delete
+     that arrived mid-hook used to take the record the restore was preparing
+     — and the restore then refused with the archive already swept. The
+     restore holds the record for the width of its hook. */
+  test("a restore holds the record it is provisioning: a delete and a clear wait", async () => {
+    const world = await lifecycleWorld()
+    const id = await spawnOwned(world, "Returning")
+    await world.host.userVerbs().archive(id)
+    const refusals: string[] = []
+    let clear: { deleted: number; skipped: number } | undefined
+    world.hooks.onRestore = async () => {
+      await world.host
+        .userVerbs()
+        .delete(id)
+        .catch((error: unknown) => refusals.push((error as Error).message))
+      clear = await world.host.userVerbs().deleteArchived()
+    }
+
+    await world.host.userVerbs().restore(id)
+
+    expect(refusals).toEqual([
+      `The session "${id}" is being restored; it can be deleted once that finishes.`,
+    ])
+    expect(clear).toEqual({ deleted: 0, skipped: 1 })
+    expect(sessionsOf(world.writer, "workers").map((session) => session.id)).toEqual([id])
+    /* The hold lifts with the restore: the record is on the board now, and
+       a delete refuses for the reason it should. */
+    await expect(world.host.userVerbs().delete(id)).rejects.toThrow(
+      `The session "${id}" is not archived; archive it first, or kill it.`,
+    )
     await runtime.dispose(); await world.writer.close()
   })
 

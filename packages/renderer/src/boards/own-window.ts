@@ -318,11 +318,17 @@ export const installDetachedWindowPort = (port?: DetachedWindowPort): void => {
 
 export const detachedWindowPort = (): DetachedWindowPort | null => installedPort
 
+/* Ledger 171 (#17): what another window sends is read strictly — an empty
+   id names no session and no board, and a non-finite coordinate lands
+   nowhere on any screen. Neither is a fact this side can act on. */
+const namesSomething = (value: unknown): value is string =>
+  typeof value === "string" && value.length > 0
+
 export const isBoardRef = (value: unknown): value is BoardRef =>
   typeof value === "object" &&
   value !== null &&
-  typeof (value as { sessionId?: unknown }).sessionId === "string" &&
-  typeof (value as { boardId?: unknown }).boardId === "string"
+  namesSomething((value as { sessionId?: unknown }).sessionId) &&
+  namesSomething((value as { boardId?: unknown }).boardId)
 
 export const boardsIn = (value: unknown): readonly BoardRef[] | undefined =>
   Array.isArray(value) && value.every(isBoardRef) ? value : undefined
@@ -334,8 +340,8 @@ export const carryOutIn = (value: unknown): CarryOutIntent | undefined => {
   if (
     typeof screen !== "object" ||
     screen === null ||
-    typeof (screen as { x?: unknown }).x !== "number" ||
-    typeof (screen as { y?: unknown }).y !== "number"
+    !Number.isFinite((screen as { x?: unknown }).x) ||
+    !Number.isFinite((screen as { y?: unknown }).y)
   ) {
     return undefined
   }

@@ -41,7 +41,7 @@ import type {
   UploadedFile,
 } from "../../../../packages/tend/src/index"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../../../packages/protocol/src/wire-vocabulary"
-import { mkdir, readFile, stat, unlink } from "node:fs/promises"
+import { lstat, mkdir, readFile, stat, unlink } from "node:fs/promises"
 import { createReadStream } from "node:fs"
 import { createInterface } from "node:readline"
 import { dirname, join, resolve } from "node:path"
@@ -107,6 +107,24 @@ const requireAnswer = (answer: {
       `pi refused the ${answer.command}: ${answer.error ?? "no answer"}.`,
     )
   }
+}
+
+/**
+ * Whether a path pi named is a transcript this daemon owns (ledger 300, 2).
+ *
+ * A fork answers with the file the session's transcript becomes — the file
+ * `sessions.delete` will one day unlink. Membership in the conversation store
+ * by name is not enough: the name must stand on a regular file of the store's
+ * own, so a symlink someone dropped there cannot make a delete reach out of
+ * it. `lstat` reads the name, never what it points at.
+ */
+export const isStoredTranscript = async (
+  path: string,
+  directory: string,
+): Promise<boolean> => {
+  if (path === "" || resolve(dirname(path)) !== resolve(directory)) return false
+  const standing = await lstat(path).catch(() => undefined)
+  return standing !== undefined && standing.isFile()
 }
 
 /** How much transcript history one read returns — the tail, which is what
@@ -1587,11 +1605,10 @@ export const createConversationHost = (options: {
       const nextFile = stateData.sessionFile
       if (
         typeof nextFile !== "string" ||
-        nextFile === "" ||
-        resolve(dirname(nextFile)) !== resolve(conversationsDirectory)
+        !(await isStoredTranscript(nextFile, conversationsDirectory))
       ) {
         return abandonFork(
-          "pi forked to a session file outside Tend's conversation store.",
+          "pi forked to a path that is not a file in Tend's conversation store.",
         )
       }
       const launch = reboundLaunch(found.session, previousFile, nextFile)

@@ -29,7 +29,9 @@ import {
   BOARDS_MAX_PER_SESSION,
   cloneBoard,
   decodeBoardShape,
+  isBoxKind,
   type BoardRecord,
+  type BoardShape,
   type BoardSelector,
   type BoardsRecord,
   type Refuse,
@@ -93,6 +95,20 @@ export const findLive = (
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
+/* 'Only boxes link' is the daemon's rule, not the island's alone (ledger 171
+   #12): a session stands inside a shape someone can read its name in, and an
+   arrow, a line, a path or a bare text is not that. Every hand — the canvas,
+   the agent's patch, a spawn — arrives through one of these two checks. */
+const assertBoxLinks = (
+  shape: Pick<BoardShape, "id" | "kind">,
+  where: string,
+): void => {
+  if (isBoxKind(shape.kind)) return
+  speakably(
+    `${where}: only a box — rect, ellipse or diamond — stands for a session; "${shape.id}" is a ${shape.kind}.`,
+  )
+}
+
 /* The ops arrive through the catalogue's schema (every key known, `shape`
    and `fields` opaque there); this is where each op is read whole. The
    refusals are the speakable kind — a bad op is a caller's mistake, not a
@@ -129,15 +145,19 @@ const decodeOps = (value: unknown[]): BoardOp[] => {
         }
         if (!Object.hasOwn(entry, "shape")) speakably(`${where} needs "shape".`)
         const shape = decodeBoardShape(entry.shape, `${where}.shape`, refuse)
+        if (shape.link !== undefined) assertBoxLinks(shape, where)
         if (!Object.hasOwn(entry, "at")) return { op: "add", shape }
         if (typeof entry.at !== "number" || !Number.isSafeInteger(entry.at) || entry.at < 0) {
           speakably(`${where}.at must be a non-negative integer.`)
         }
         return { op: "add", shape, at: entry.at }
       }
-      case "replace":
+      case "replace": {
         only(entry, ["shape"], where)
-        return { op: "replace", shape: decodeBoardShape(entry.shape, `${where}.shape`, refuse) }
+        const shape = decodeBoardShape(entry.shape, `${where}.shape`, refuse)
+        if (shape.link !== undefined) assertBoxLinks(shape, where)
+        return { op: "replace", shape }
+      }
       case "set": {
         only(entry, ["id", "fields"], where)
         if (!isRecord(entry.fields)) speakably(`${where}.fields must be an object.`)
@@ -331,6 +351,7 @@ export const validateSpawnLink = (
       `The shape "${link.shape}" already stands for "${shape.link.session}"; unlink it first.`,
     )
   }
+  assertBoxLinks(shape, `The board "${link.board}"`)
   return ownerId
 }
 
@@ -564,6 +585,7 @@ export const applyBoardPatch = (
       }
       case "link": {
         const index = shapeAt(op.id, where)
+        assertBoxLinks(board.shapes[index]!, where)
         if (!sessionExists(op.session)) {
           speakably(`${where}: no session "${op.session}" is on the board to link.`)
         }

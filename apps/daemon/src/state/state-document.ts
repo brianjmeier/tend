@@ -28,6 +28,7 @@ import {
   FRAME_KINDS,
   isConversationStatus,
   isFrameKind,
+  isIconName,
   isIsoStamp,
   isRecord,
   type ConversationStatus,
@@ -930,11 +931,24 @@ const expectStamp = (value: unknown, where: string): string => {
   return stamp
 }
 
+/** A context's icon is drawn by name: a name the kit has no glyph for would
+ *  print as nothing at all, so the decoder refuses it (ledger 177). */
+const expectIconName = (value: unknown, where: string): string => {
+  const name = expectString(value, where)
+  if (!isIconName(name)) {
+    refuse(`${where} must be one of the kit's icon names — got ${JSON.stringify(name)}`)
+  }
+  return name
+}
+
 export const decodeContextActions = (
   value: unknown,
   where: string,
 ): ContextActionFacts[] => {
   if (!Array.isArray(value)) refuse(`${where} must be an array`)
+  /* The primary is the one action the head wears (ledger 177): a second one
+     has nowhere to stand, so the decoder refuses rather than pick. */
+  let primary: string | undefined
   return value.map((entry: unknown, index: number): ContextActionFacts => {
     const at = `${where}[${index}]`
     if (!isRecord(entry)) refuse(`${at} must be an object`)
@@ -943,8 +957,17 @@ export const decodeContextActions = (
     if (Object.hasOwn(entry, "primary") && entry.primary !== true) {
       refuse(`${at}.primary must be true when present`)
     }
+    const name = expectString(entry.name, `${at}.name`)
+    if (entry.primary === true) {
+      if (primary !== undefined) {
+        refuse(
+          `${where} takes one primary action; "${primary}" and "${name}" are both primary`,
+        )
+      }
+      primary = name
+    }
     return {
-      name: expectString(entry.name, `${at}.name`),
+      name,
       title: expectString(entry.title, `${at}.title`),
       takesInput: entry.takesInput,
       ...(entry.primary === true ? { primary: true as const } : {}),
@@ -956,6 +979,9 @@ export const decodeComposer = (value: unknown, where: string): ComposerRecord =>
   if (!isRecord(value)) refuse(`${where} must be an object`)
   expectKeys(value, ["recents"], [], where)
   if (!Array.isArray(value.recents)) refuse(`${where}.recents must be an array`)
+  if (value.recents.length > COMPOSER_RECENTS_MAX) {
+    refuse(`${where} keeps at most ${COMPOSER_RECENTS_MAX} recents`)
+  }
   return {
     recents: value.recents.map((entry: unknown, index: number) => {
       const at = `${where}.recents[${index}]`
@@ -1063,7 +1089,7 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
       ? { boards: decodeBoards(record.boards, `${where}.boards`, refuse) }
       : {}),
     ...(Object.hasOwn(record, "icon")
-      ? { icon: expectString(record.icon, `${where}.icon`) }
+      ? { icon: expectIconName(record.icon, `${where}.icon`) }
       : {}),
     ...(Object.hasOwn(record, "actions")
       ? { actions: decodeContextActions(record.actions, `${where}.actions`) }
@@ -1163,19 +1189,34 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
     }
     retained.add(id)
   }
+  const contexts = record.contexts.map((context: unknown, index: number) =>
+    decodeContext(context, `contexts[${index}]`),
+  )
+  const archived = record.archived.map((entry: unknown, index: number) => {
+    if (!isRecord(entry)) refuse(`archived[${index}] must be an object`)
+    expectExactKeys(entry, ["contextId", "session"], `archived[${index}]`)
+    return {
+      contextId: expectString(entry.contextId, `archived[${index}].contextId`),
+      session: decodeSession(entry.session, `archived[${index}].session`),
+    }
+  })
+  /* A session id names one record, board or archive (ledger 300): a
+     duplicate would let one delete take the other's transcript, since the
+     post-commit cleanup keys by id. */
+  const seenSessionIds = new Set<string>()
+  for (const session of [
+    ...contexts.flatMap((context) => context.sessions),
+    ...archived.map((entry) => entry.session),
+  ]) {
+    if (seenSessionIds.has(session.id)) {
+      refuse(`the session "${session.id}" is recorded twice`)
+    }
+    seenSessionIds.add(session.id)
+  }
   return {
     revision: record.revision,
-    contexts: record.contexts.map((context: unknown, index: number) =>
-      decodeContext(context, `contexts[${index}]`),
-    ),
-    archived: record.archived.map((entry: unknown, index: number) => {
-      if (!isRecord(entry)) refuse(`archived[${index}] must be an object`)
-      expectExactKeys(entry, ["contextId", "session"], `archived[${index}]`)
-      return {
-        contextId: expectString(entry.contextId, `archived[${index}].contextId`),
-        session: decodeSession(entry.session, `archived[${index}].session`),
-      }
-    }),
+    contexts,
+    archived,
     invocations,
     retainedInvocations,
     ...(Object.hasOwn(record, "inbox")

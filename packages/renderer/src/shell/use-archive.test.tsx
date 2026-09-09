@@ -1,7 +1,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, renderHook, waitFor, within } from "@testing-library/react"
 import { useMemo } from "react"
 
 import {
@@ -140,5 +140,58 @@ describe("the archive surface", () => {
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete forever" }))
 
     await waitFor(() => expect(view.getByRole("alert").textContent).toContain("Archive it first, or kill it."))
+  })
+
+  /* Ledger 300 (5): the stamp is what decides which listing may paint. A
+     refusal claims one too, so a listing that was already in the air when
+     the delete failed cannot land on top of its sentence with a clean
+     "ready" and leave the person with no idea the delete refused. */
+  test("a listing already in the air cannot overwrite a failed delete", async () => {
+    let hold: (() => void) | undefined
+    let holding = false
+    const client = clientWith(
+      sessions({
+        archiveListing: async () => {
+          if (holding) await new Promise<void>((settle) => { hold = settle })
+          return { sessions: [archived("s1", "Loop backoff")], unreachable: [] }
+        },
+        delete: async () => {
+          throw new Error("The machine holding this session is unreachable.")
+        },
+      }),
+    )
+    const hook = renderHook(() => useArchive(client, client.getState().snapshot))
+    await waitFor(() => expect(hook.result.current.surface.phase).toBe("ready"))
+
+    /* A reread starts — the shell's own, off a snapshot that just changed. */
+    holding = true
+    let reread: Promise<void> | undefined
+    act(() => {
+      reread = hook.result.current.read()
+    })
+    await waitFor(() => expect(hold).toBeDefined())
+
+    await act(async () => {
+      hook.result.current.remove({
+        kind: "session",
+        key: "session:s1",
+        contextId: "toolwrights",
+        id: "s1",
+        title: "Loop backoff",
+      })
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(hook.result.current.surface.phase).toBe("failed"))
+
+    await act(async () => {
+      hold?.()
+      await reread
+    })
+
+    const after = hook.result.current.surface
+    expect(after.phase).toBe("failed")
+    expect(after.phase === "failed" ? after.message : "").toBe(
+      "The machine holding this session is unreachable.",
+    )
   })
 })

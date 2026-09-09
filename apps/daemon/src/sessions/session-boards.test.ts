@@ -250,6 +250,66 @@ describe("board.patch", () => {
     await writer.close()
   })
 
+  /* Ledger 171 (#12), the daemon's half: 'only boxes link' was the island's
+     rule alone, so any hand that skipped the island could stand a session on
+     an arrow, a line, a path or a text. The daemon says no. */
+  test("only a box stands for a session: add, link and replace refuse any other kind", async () => {
+    const { writer, boards, boardsOf } = await world()
+    const attempt = (ops: unknown[], caller = user) =>
+      boards.patch({ session: "sess-plan", board: "plan", ops }, caller)
+    await expect(
+      attempt([
+        {
+          op: "add",
+          shape: { id: "t", kind: "text", x: 0, y: 0, text: "worker", link: { session: "sess-worker" } },
+        },
+      ]),
+    ).rejects.toThrow(
+      /ops\[0\] \(add\): only a box — rect, ellipse or diamond — stands for a session; "t" is a text\./,
+    )
+    await expect(
+      attempt([
+        { op: "add", shape: rect("a") },
+        { op: "add", shape: rect("b", 200) },
+        { op: "add", shape: { id: "ab", kind: "arrow", from: "a", to: "b", link: { session: "sess-worker" } } },
+      ]),
+    ).rejects.toThrow(/"ab" is a arrow\./)
+    expect(boardsOf("sess-plan")).toBeUndefined()
+
+    await attempt([
+      { op: "add", shape: rect("a") },
+      { op: "add", shape: rect("b", 200) },
+      { op: "add", shape: { id: "ab", kind: "arrow", from: "a", to: "b" } },
+      { op: "add", shape: { id: "p", kind: "path", points: [{ x: 0, y: 0 }, { x: 3, y: 3 }] } },
+    ])
+    await expect(attempt([{ op: "link", id: "ab", session: "sess-worker" }])).rejects.toThrow(
+      /ops\[0\] \(link\): only a box — rect, ellipse or diamond — stands for a session; "ab" is a arrow\./,
+    )
+    await expect(attempt([{ op: "link", id: "p", session: "sess-worker" }])).rejects.toThrow(
+      /"p" is a path\./,
+    )
+    /* A replace carries the link through unchanged — including through a
+       change of kind, which is where the invariant used to slip. */
+    await attempt([{ op: "link", id: "a", session: "sess-worker" }])
+    await expect(
+      attempt([
+        {
+          op: "replace",
+          shape: { id: "a", kind: "text", x: 0, y: 0, text: "a", link: { session: "sess-worker" } },
+        },
+      ]),
+    ).rejects.toThrow(/"a" is a text\./)
+    expect(boardsOf("sess-plan")?.plan?.shapes[0]?.kind).toBe("rect")
+    /* An ellipse and a diamond are boxes too. */
+    await attempt([
+      { op: "add", shape: { id: "e", kind: "ellipse", x: 400, y: 0, w: 90, h: 40, link: { session: "sess-worker" } } },
+      { op: "add", shape: { id: "d", kind: "diamond", x: 500, y: 0, w: 90, h: 40 } },
+      { op: "link", id: "d", session: "sess-worker" },
+    ])
+    expect(boardsOf("sess-plan")?.plan?.shapes.at(-1)?.link).toEqual({ session: "sess-worker" })
+    await writer.close()
+  })
+
   test("a session credential implies its own conversation; the user and context code name one", async () => {
     const { writer, boards, boardsOf } = await world()
     await expect(boards.patch({ board: "plan", ops: [{ op: "clear" }] }, user)).rejects.toThrow(
@@ -454,6 +514,7 @@ describe("board.patch", () => {
         ops: [
           { op: "add", shape: rect("free") },
           { op: "add", shape: { ...rect("taken", 200), link: { session: "sess-worker" } } },
+          { op: "add", shape: { id: "note", kind: "text", x: 400, y: 0, text: "a note" } },
         ],
       },
       user,
@@ -471,6 +532,11 @@ describe("board.patch", () => {
       /already stands for "sess-worker"; unlink it first/,
     )
     expect(() => validateSpawnLink(document, { ...link, session: "sess-shell" }, user)).toThrow(/is a terminal/)
+    /* Ledger 171 (#12): a spawn stands its session on a box, never on the
+       arrow that points at one. */
+    expect(() => validateSpawnLink(document, { ...link, shape: "note" }, user)).toThrow(
+      /only a box — rect, ellipse or diamond — stands for a session; "note" is a text\./,
+    )
     /* A session not linked on the board has no reach; the linked one does. */
     expect(() => validateSpawnLink(document, link, { kind: "agent", sessionId: "sess-nobody" })).toThrow(/neither/)
     expect(validateSpawnLink(document, link, worker)).toBe("sess-plan")

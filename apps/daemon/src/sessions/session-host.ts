@@ -84,6 +84,10 @@ const LOCAL_MACHINE_ID = "local"
 
 const ALIVE_POLL_MS = 2_000
 const ALIVE_POLL_CONCURRENCY = 8
+/** How long a failed archive sweep waits before its one retry (ledger 300,
+ *  4). The delete has already committed and is waiting on this, so the bound
+ *  is short: a busy moment, not an outage. */
+const ARCHIVE_CLEANUP_RETRY_MS = 100
 const ADAPTER_CALL_TIMEOUT_MESSAGE =
   "The terminal adapter did not answer within 5 seconds."
 /** §6's bound on one lifecycle hook invocation. A hook that runs longer has
@@ -1133,6 +1137,24 @@ export const createSessionHost = (options: {
     }
   }
 
+  /** The mirror of the removal hold, for the way back (ledger 300, 6): a
+   *  restore reprovisions outside the writer, and a delete that landed in
+   *  that window would take the record the owner is preparing — and leave
+   *  the restore refusing over an archive already swept. */
+  const heldForRestore = new Set<string>()
+
+  const holdForRestore = (id: string): (() => void) => {
+    heldForRestore.add(id)
+    return () => heldForRestore.delete(id)
+  }
+
+  const refuseHeldForRestore = (id: string): void => {
+    if (!heldForRestore.has(id)) return
+    speakably(
+      `The session "${id}" is being restored; it can be deleted once that finishes.`,
+    )
+  }
+
   /** `clause` names what the caller wanted, in the verb's own voice. */
   const refuseHeldForRemoval = (id: string, clause: string): void => {
     const reason = heldForRemoval.get(id)
@@ -1845,64 +1867,74 @@ export const createSessionHost = (options: {
     /* §6: the owner reprovisions what a later revive will need, before the
        record returns. A refusal leaves it archived, and retry is safe. */
     const lifecycleOwner = entry.session.lifecycleOwner?.contextId
-    if (lifecycleOwner !== undefined) {
-      refuseNestedDispatch(id, lifecycleOwner)
-      /* Reprovisioning can cost a whole checkout, so the destination is
-         judged against the document as it stands before the hook runs.
-         Authority still lives at the commit below — this only spares the
-         owner work for a restore that was already doomed. */
-      requireRestorableBoard(writer.current(), id, entry.contextId)
-      await dispatchLifecycleHook(
-        id,
-        lifecycleOwner,
-        "restore",
-        (port) =>
-          port.runSessionRestore(lifecycleOwner, {
-            id,
-            displayName: entry.session.displayName,
-          }),
-      )
+    /* Ledger 300 (6): the hold runs from before the owner's hook through
+       this restore's own commit, exactly as an owned archive's does, so a
+       delete that arrives mid-provision refuses instead of taking the record
+       the owner is preparing. With no hook there is no window to hold. */
+    const releaseHold =
+      lifecycleOwner === undefined ? () => {} : holdForRestore(id)
+    try {
+      if (lifecycleOwner !== undefined) {
+        refuseNestedDispatch(id, lifecycleOwner)
+        /* Reprovisioning can cost a whole checkout, so the destination is
+           judged against the document as it stands before the hook runs.
+           Authority still lives at the commit below — this only spares the
+           owner work for a restore that was already doomed. */
+        requireRestorableBoard(writer.current(), id, entry.contextId)
+        await dispatchLifecycleHook(
+          id,
+          lifecycleOwner,
+          "restore",
+          (port) =>
+            port.runSessionRestore(lifecycleOwner, {
+              id,
+              displayName: entry.session.displayName,
+            }),
+        )
+      }
+      await writer.write((document: StateDocument) => {
+        lease?.assertLive()
+        refuseHeldForRemoval(id, "it can be restored")
+        /* Authority lives at commit: a concurrent restore already took the
+           entry, or already put the id back on the board — both refuse
+           rather than duplicate. */
+        const committed = document.archived.find(
+          (candidate) => candidate.session.id === id,
+        )
+        if (committed === undefined) {
+          speakably(`The session "${id}" is not in the archive.`)
+        }
+        if (!isIncarnation(committed.session, expected)) {
+          speakably(`The session "${id}" is not in the archive.`)
+        }
+        requireOwnership(
+          id,
+          committed.contextId,
+          withinContextId,
+          "a context restores only its own sessions",
+        )
+        requireRestorableBoard(document, id, committed.contextId)
+        return {
+          ...document,
+          contexts: document.contexts.map((candidate) =>
+            candidate.id === committed.contextId
+              ? {
+                  ...candidate,
+                  sessions: [
+                    ...candidate.sessions,
+                    { ...committed.session, alive: false },
+                  ],
+                }
+              : candidate,
+          ),
+          archived: document.archived.filter(
+            (candidate) => candidate.session.id !== id,
+          ),
+        }
+      })
+    } finally {
+      releaseHold()
     }
-    await writer.write((document: StateDocument) => {
-      lease?.assertLive()
-      refuseHeldForRemoval(id, "it can be restored")
-      /* Authority lives at commit: a concurrent restore already took the
-         entry, or already put the id back on the board — both refuse
-         rather than duplicate. */
-      const committed = document.archived.find(
-        (candidate) => candidate.session.id === id,
-      )
-      if (committed === undefined) {
-        speakably(`The session "${id}" is not in the archive.`)
-      }
-      if (!isIncarnation(committed.session, expected)) {
-        speakably(`The session "${id}" is not in the archive.`)
-      }
-      requireOwnership(
-        id,
-        committed.contextId,
-        withinContextId,
-        "a context restores only its own sessions",
-      )
-      requireRestorableBoard(document, id, committed.contextId)
-      return {
-        ...document,
-        contexts: document.contexts.map((candidate) =>
-          candidate.id === committed.contextId
-            ? {
-                ...candidate,
-                sessions: [
-                  ...candidate.sessions,
-                  { ...committed.session, alive: false },
-                ],
-              }
-            : candidate,
-        ),
-        archived: document.archived.filter(
-          (candidate) => candidate.session.id !== id,
-        ),
-      }
-    })
   }
 
   const liveSessionIn = (
@@ -1918,17 +1950,30 @@ export const createSessionHost = (options: {
 
   const cleanupDeletedArchive = async (session: SessionRecord): Promise<void> => {
     if (session.run?.kind !== "conversation") return
-    await conversationsOr()
-      .deleteArchived(session.id, session.run.sessionFile)
-      .catch((error: unknown) => {
-        /* The archive deletion is already durable. A failed file cleanup is
-           not retryable through this verb; report it without disguising the
-           committed state change as a refusal. */
-        console.error(
-          `[tend] resource cleanup for deleted archive "${session.id}" failed:`,
-          error,
-        )
+    const sessionFile = session.run.sessionFile
+    const sweep = () => conversationsOr().deleteArchived(session.id, sessionFile)
+    try {
+      await sweep()
+      return
+    } catch {
+      /* The archive deletion is already durable and no verb will come back
+         for these files, so a sweep gets one more turn after a bounded wait
+         (ledger 300, 4) — long enough for a busy moment to pass, short
+         enough that a delete answers in the same breath. */
+      await new Promise<void>((settle) => {
+        timers.setTimeout(() => settle(), ARCHIVE_CLEANUP_RETRY_MS)
       })
+    }
+    try {
+      await sweep()
+    } catch (error: unknown) {
+      /* Twice is all there is: report it without disguising the committed
+         state change as a refusal. */
+      console.error(
+        `[tend] resource cleanup for deleted archive "${session.id}" failed twice:`,
+        error,
+      )
+    }
   }
 
   /** Both permanent-delete verbs share resource release, the archive commit,
@@ -1946,6 +1991,7 @@ export const createSessionHost = (options: {
         }
         const entry = document.archived.find(candidate => candidate.session.id === id)
         if (entry === undefined) speakably(`The session "${id}" is not in the archive.`)
+        refuseHeldForRestore(id)
         requireOwnership(id, entry.contextId, withinContextId,
           "a context deletes only its own archived sessions")
         if (entry.session.run?.kind === "conversation") conversationsOr()
@@ -1955,6 +2001,7 @@ export const createSessionHost = (options: {
         context.sessions.map(session => session.id)))
       return document.archived.filter(entry =>
         !standingIds.has(entry.session.id) &&
+        !heldForRestore.has(entry.session.id) &&
         (withinContextId === undefined || entry.contextId === withinContextId) &&
         (entry.session.run?.kind !== "conversation" || conversationCustody !== undefined))
     }

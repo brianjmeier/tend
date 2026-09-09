@@ -3,7 +3,7 @@ import { createSessionHost } from "../sessions/session-host"
 import { makeTendHandle } from "../sessions/tend-handle"
 import { afterEach, describe, expect, test } from "bun:test"
 import { chmod } from "node:fs/promises"
-import { mkdtempSync, readdirSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
@@ -15,6 +15,7 @@ import { createMachineFileStore, type MachineFileStore } from "../machines/machi
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../../../packages/tend/src/index"
 import {
   createConversationHost,
+  isStoredTranscript,
   type AgentProgramSpawn,
   type ConversationHost,
 } from "./conversation-host"
@@ -1308,4 +1309,36 @@ test.each(["success", "fail", "abort"])("extension-triggered compaction publishe
   }
   await host.prompt(id, { message: "resume after compaction", mode: "followUp" })
   await until(() => JSON.stringify(host.transcript(id)?.messages).includes("resume after compaction") ? true : undefined, "resumed prompt")
+})
+
+/* Ledger 300 (2): a fork's answer names the file this session's transcript
+   becomes — and the file a delete-forever will one day unlink. Membership in
+   the store by name is not enough: the name must stand on a regular file of
+   the store, never on a symlink pointing out of it. */
+describe("the fork's transcript path", () => {
+  test("only a regular file standing in the conversation store is taken", async () => {
+    const store = fixtureDirectory("tend-fork-path-")
+    const elsewhere = fixtureDirectory("tend-fork-outside-")
+    const secret = join(elsewhere, "secret.jsonl")
+    await Bun.write(secret, "not pi's\n")
+    const held = join(store, "sess-a-fork-1.jsonl")
+    await Bun.write(held, "")
+    await Bun.write(join(store, "neighbour.jsonl"), "")
+
+    expect(await isStoredTranscript(held, store)).toBe(true)
+    /* Same directory by name, but the name stands on a link out of it. */
+    const escape = join(store, "escape.jsonl")
+    symlinkSync(secret, escape)
+    expect(await isStoredTranscript(escape, store)).toBe(false)
+    /* A link that stays inside the store is still not a file of its own. */
+    const inward = join(store, "inward.jsonl")
+    symlinkSync(join(store, "neighbour.jsonl"), inward)
+    expect(await isStoredTranscript(inward, store)).toBe(false)
+    /* A directory, a name that stands on nothing, and a file next door. */
+    mkdirSync(join(store, "adir.jsonl"))
+    expect(await isStoredTranscript(join(store, "adir.jsonl"), store)).toBe(false)
+    expect(await isStoredTranscript(join(store, "gone.jsonl"), store)).toBe(false)
+    expect(await isStoredTranscript(secret, store)).toBe(false)
+    expect(await isStoredTranscript("", store)).toBe(false)
+  })
 })

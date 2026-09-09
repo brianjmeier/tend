@@ -31,6 +31,15 @@ export type ArchiveSurface =
 const speakable = (error: unknown, fallback: string): string =>
   error instanceof Error && error.message.length > 0 ? error.message : fallback
 
+/** What a refused verb leaves behind. The stamp moves with it (ledger 300,
+ *  5): a listing that was already in the air when the verb refused belongs
+ *  to the page before the refusal, and must not land on top of its sentence
+ *  with a clean "ready". */
+const failedBy = (error: unknown, fallback: string): ArchiveSurface => ({
+  phase: "failed",
+  message: speakable(error, fallback),
+})
+
 export const useArchive = (client: TendClientPort, snapshot: TendBoardSnapshot | undefined) => {
   const [surface, setSurface] = useState<ArchiveSurface>({ phase: "loading" })
   const request = useRef(0)
@@ -108,9 +117,10 @@ export const useArchive = (client: TendClientPort, snapshot: TendBoardSnapshot |
       row.kind === "session"
         ? client.sessions.restore(row.id)
         : client.boardArchive.restore(row.sessionId, row.boardId)
-    void verb.then(() => read(), (error: unknown) =>
-      setSurface({ phase: "failed", message: speakable(error, "Tend could not restore this.") }),
-    )
+    void verb.then(() => read(), (error: unknown) => {
+      request.current += 1
+      setSurface(failedBy(error, "Tend could not restore this."))
+    })
   }
   const remove = (row: ArchiveSessionRow) => {
     if (
@@ -120,9 +130,10 @@ export const useArchive = (client: TendClientPort, snapshot: TendBoardSnapshot |
       surface.clearing
     ) return
     setSurface({ ...surface, deleting: row.key })
-    void client.sessions.delete(row.id).then(() => read(), (error: unknown) =>
-      setSurface({ phase: "failed", message: speakable(error, "Tend could not delete this.") }),
-    )
+    void client.sessions.delete(row.id).then(() => read(), (error: unknown) => {
+      request.current += 1
+      setSurface(failedBy(error, "Tend could not delete this."))
+    })
   }
   const clear = () => {
     if (
@@ -135,8 +146,10 @@ export const useArchive = (client: TendClientPort, snapshot: TendBoardSnapshot |
     setSurface({ ...surface, clearing: true })
     void client.sessions.deleteArchived().then(
       (answer) => read(answer.unreachable ?? []),
-      (error: unknown) =>
-        setSurface({ phase: "failed", message: speakable(error, "Tend could not clear the archive.") }),
+      (error: unknown) => {
+        request.current += 1
+        setSurface(failedBy(error, "Tend could not clear the archive."))
+      },
     )
   }
   return { surface, read, restore, remove, clear }

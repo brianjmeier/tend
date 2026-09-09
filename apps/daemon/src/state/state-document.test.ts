@@ -832,3 +832,84 @@ test("explicit inbox projections restore privately and old documents need no pro
   malformed.contexts[0].inboxItems[0].at = "yesterday"
   expect(() => decodeStateDocument(malformed)).toThrow("must be a date")
 })
+
+/* Ledger 210 (#12) and 300 (3): the document's decoder is the hostile one —
+   a tampered state file must not restore into a board that breaks its own
+   invariants. Each of these decoded before: shape-valid and untrue. */
+describe("decodeStateDocument invariants", () => {
+  const withContext = (extra: Record<string, unknown>): unknown => {
+    const raw = JSON.parse(JSON.stringify(populatedDocument()))
+    Object.assign(raw.contexts[0], extra)
+    return raw
+  }
+
+  test("a context naming two primary actions is refused", () => {
+    expect(() =>
+      decodeStateDocument(
+        withContext({
+          actions: [
+            { name: "review", title: "Review", takesInput: false, primary: true },
+            { name: "merge", title: "Merge", takesInput: false, primary: true },
+          ],
+        }),
+      ),
+    ).toThrow(/one primary action[\s\S]*"review"[\s\S]*"merge"/)
+    expect(() =>
+      decodeStateDocument(
+        withContext({
+          actions: [
+            { name: "review", title: "Review", takesInput: false, primary: true },
+            { name: "merge", title: "Merge", takesInput: false },
+          ],
+        }),
+      ),
+    ).not.toThrow()
+  })
+
+  test("a context wearing an icon the kit cannot draw is refused", () => {
+    expect(() => decodeStateDocument(withContext({ icon: "banana" }))).toThrow(
+      /icon must be one of the kit's icon names/,
+    )
+    expect(() => decodeStateDocument(withContext({ icon: "users" }))).not.toThrow()
+  })
+
+  test("more composer recents than the composer keeps is refused", () => {
+    const withRecents = (count: number): unknown => ({
+      ...JSON.parse(JSON.stringify(emptyStateDocument())),
+      composer: {
+        recents: Array.from({ length: count }, (_, index) => ({
+          provider: "anthropic",
+          modelId: `m${index}`,
+        })),
+      },
+    })
+    expect(() => decodeStateDocument(withRecents(6))).toThrow(/at most 5 recents/)
+    expect(() => decodeStateDocument(withRecents(5))).not.toThrow()
+  })
+
+  test("the same session id twice — on the board or in the archive — is refused", () => {
+    const twiceOnBoard = JSON.parse(JSON.stringify(populatedDocument()))
+    twiceOnBoard.contexts[0].sessions.push({
+      ...twiceOnBoard.contexts[0].sessions[0],
+      token: "tok-2",
+    })
+    expect(() => decodeStateDocument(twiceOnBoard)).toThrow(
+      /the session "sess-a1" is recorded twice/,
+    )
+
+    const twiceArchived = JSON.parse(JSON.stringify(populatedDocument()))
+    twiceArchived.archived.push(JSON.parse(JSON.stringify(twiceArchived.archived[0])))
+    expect(() => decodeStateDocument(twiceArchived)).toThrow(
+      /the session "sess-old" is recorded twice/,
+    )
+
+    const bothPlaces = JSON.parse(JSON.stringify(populatedDocument()))
+    bothPlaces.archived.push({
+      contextId: "pr-babysitters",
+      session: JSON.parse(JSON.stringify(bothPlaces.contexts[0].sessions[0])),
+    })
+    expect(() => decodeStateDocument(bothPlaces)).toThrow(
+      /the session "sess-a1" is recorded twice/,
+    )
+  })
+})

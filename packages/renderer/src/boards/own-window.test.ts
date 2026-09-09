@@ -27,6 +27,10 @@ import {
   reorderBoard,
   sameDetachedSubject,
   windowHolding,
+  boardsIn,
+  carryOutIn,
+  isBoardRef,
+  openSessionIn,
   type BoardRef,
   type BoardWindowSubject,
   type DetachedWindowPort,
@@ -541,5 +545,43 @@ describe("the browser stand-in", () => {
     )
     expect(heard).toEqual([[b1]])
     stop()
+  })
+})
+
+/* Ledger 171 (#17): these decoders read what another window sent, so they
+   are the hostile boundary — an empty id names nothing and a non-finite
+   coordinate lands nowhere. Both used to decode. */
+describe("the window events' decoders", () => {
+  test("an empty id is not a board ref", () => {
+    expect(isBoardRef(b1)).toBe(true)
+    expect(isBoardRef({ sessionId: "", boardId: "b1" })).toBe(false)
+    expect(isBoardRef({ sessionId: "ses_1", boardId: "" })).toBe(false)
+    expect(boardsIn([b1, { sessionId: "", boardId: "b1" }])).toBeUndefined()
+    expect(boardsIn([b1])).toEqual([b1])
+  })
+
+  test("an empty session id is not a session to open", () => {
+    expect(openSessionIn({ sessionId: "ses_1", how: "tab" })).toEqual({
+      sessionId: "ses_1",
+      how: "tab",
+    })
+    expect(openSessionIn({ sessionId: "", how: "tab" })).toBeUndefined()
+  })
+
+  test("a carry-out lands at a finite point on a real board, or nowhere", () => {
+    expect(carryOutIn({ from: "detached-boards-w1", ref: b1, screen: { x: 3, y: 4 } })).toEqual({
+      from: "detached-boards-w1",
+      ref: b1,
+      screen: { x: 3, y: 4 },
+    })
+    expect(
+      carryOutIn({ from: "detached-boards-w1", ref: b1, screen: { x: Number.NaN, y: 4 } }),
+    ).toBeUndefined()
+    expect(
+      carryOutIn({ from: "detached-boards-w1", ref: b1, screen: { x: 3, y: Number.POSITIVE_INFINITY } }),
+    ).toBeUndefined()
+    expect(
+      carryOutIn({ from: "detached-boards-w1", ref: { sessionId: "", boardId: "b1" }, screen: { x: 3, y: 4 } }),
+    ).toBeUndefined()
   })
 })
