@@ -6,8 +6,10 @@
  *
  * The reducer here is pure and folds only what the snapshot owns: completed
  * messages, the queue, pending dialogs, status lines, liveness. Streaming
- * deltas (message_update, tool_execution_*) are NOT folded — they relay to
- * subscribers as progress and are superseded whole by the settle reconcile.
+ * deltas (message_update, tool_execution_update) are NOT folded — they relay
+ * to subscribers as progress and are superseded whole by the settle
+ * reconcile. The one fold of a tool event is the set of tools RUNNING
+ * (start/end), kept so a dialog can be tied to the tool that asked it.
  * That split is the M0 lesson written into types: a snapshot missing a
  * field wipes that field renderer-side, so everything a snapshot carries
  * must be complete, and everything transient must never be in it.
@@ -60,6 +62,14 @@ export type ConversationState = {
   forkMessages: ConversationForkMessage[]
   queue: { steering: unknown[]; followUp: unknown[] }
   pendingRequests: ConversationPendingRequest[]
+  /** The tools pi is executing right now, start order. pi may batch a
+   *  turn's tool calls, so a dialog is tied to its asker here and ends
+   *  with that tool alone (ledger 285 #18). */
+  runningTools: Array<{ toolCallId: string; toolName: string }>
+  /** Which running tool asked each pending dialog, by request id — absent
+   *  when no tool could be tied to it (the dialog then lives until the
+   *  last running tool ends). */
+  dialogTools: Record<string, string>
   /** `setStatus`-fed lines by key — the agent's hand on its own card. */
   statusLines: Record<string, string>
   /** pi's model/thinking/stats facts, refreshed at spawn and settle. */
@@ -82,6 +92,8 @@ export const initialConversationState = (
   forkMessages: [],
   queue: { steering: [], followUp: [] },
   pendingRequests: [],
+  runningTools: [],
+  dialogTools: {},
   statusLines: {},
   model: null,
   thinkingLevel: null,
@@ -100,6 +112,20 @@ export const withConversationDraft = (
     : { ...state, revision: state.revision + 1, draft }
 
 const DIALOG_METHODS = ["select", "confirm", "input", "editor"] as const
+
+/** pi-ask-user's tool, the one that asks dialogs (the renderer reads the
+ *  same name). */
+const isAskerTool = (toolName: string): boolean => /ask/i.test(toolName)
+
+/** The running tool a fresh dialog is asked from: the asker by name (the
+ *  latest, if several), else the only tool running, else unknown. */
+const askerOf = (
+  running: ConversationState["runningTools"],
+): string | undefined => {
+  const asker = [...running].reverse().find((tool) => isAskerTool(tool.toolName))
+  if (asker !== undefined) return asker.toolCallId
+  return running.length === 1 ? running[0]!.toolCallId : undefined
+}
 
 /**
  * What one event does to the snapshot. `coarse` marks the transitions the
@@ -144,6 +170,8 @@ export const reduceConversationEvent = (
           revision: state.revision + 1,
           status: state.status === "compacting" ? "compacting" : "idle",
           pendingRequests: [],
+          runningTools: [],
+          dialogTools: {},
         },
         coarse: true,
       }
@@ -176,18 +204,44 @@ export const reduceConversationEvent = (
         },
         coarse: true,
       }
-    case "tool_execution_end":
-      /* A dialog is asked from inside a tool's execution (pi-ask-user's
-         select / input) and pi runs one tool at a time: the tool ending —
-         answered, timed out or ABORTED (Esc, then re-asked in the same
-         turn) — ends every dialog it held open. Without this a stale
-         request outlived its abort until the agent settled, and the cards
-         answered a question pi had already closed (ledger 269). */
-      if (state.pendingRequests.length === 0) break
+    case "tool_execution_start": {
+      const toolCallId = typeof event.toolCallId === "string" ? event.toolCallId : ""
+      if (toolCallId === "" || state.runningTools.some((tool) => tool.toolCallId === toolCallId)) break
+      const toolName = typeof event.toolName === "string" ? event.toolName : ""
       return {
-        state: { ...state, revision: state.revision + 1, pendingRequests: [] },
-        coarse: true,
+        state: {
+          ...state,
+          revision: state.revision + 1,
+          runningTools: [...state.runningTools, { toolCallId, toolName }],
+        },
+        coarse: false,
       }
+    }
+    case "tool_execution_end": {
+      /* A dialog is asked from inside a tool's execution (pi-ask-user's
+         select / input): the tool ending — answered, timed out or ABORTED
+         (Esc, then re-asked in the same turn) — ends the dialog it held
+         open. Without this a stale request outlived its abort until the
+         agent settled, and the cards answered a question pi had already
+         closed (ledger 269). pi may batch a turn's tool calls, so only the
+         ASKING tool's end ends its dialog — a sibling's end leaves a live
+         ask standing (ledger 285 #18); a dialog tied to no tool ends with
+         the last running one. */
+      const toolCallId = typeof event.toolCallId === "string" ? event.toolCallId : ""
+      const runningTools = state.runningTools.filter((tool) => tool.toolCallId !== toolCallId)
+      const pendingRequests = state.pendingRequests.filter((request) => {
+        const asker = state.dialogTools[request.id]
+        return asker === undefined ? runningTools.length > 0 : asker !== toolCallId
+      })
+      const ended = pendingRequests.length !== state.pendingRequests.length
+      const dialogTools = ended
+        ? Object.fromEntries(Object.entries(state.dialogTools).filter(([id]) => pendingRequests.some((request) => request.id === id)))
+        : state.dialogTools
+      return {
+        state: { ...state, revision: state.revision + 1, runningTools, pendingRequests, dialogTools },
+        coarse: ended,
+      }
+    }
     case "extension_ui_request": {
       const method = typeof event.method === "string" ? event.method : ""
       const id = typeof event.id === "string" ? event.id : undefined
@@ -198,11 +252,13 @@ export const reduceConversationEvent = (
         /* A blocking dialog stands alone: a new one supersedes whatever an
            earlier ask left standing (the same guard as above, from the
            other side). */
+        const asker = askerOf(state.runningTools)
         return {
           state: {
             ...state,
             revision: state.revision + 1,
             pendingRequests: [{ ...event, id, method } as ConversationPendingRequest],
+            dialogTools: asker === undefined ? {} : { [id]: asker },
           },
           coarse: true,
         }
@@ -253,6 +309,9 @@ export const withRequestAnswered = (
   revision: state.revision + 1,
   pendingRequests: state.pendingRequests.filter(
     (request) => request.id !== requestId,
+  ),
+  dialogTools: Object.fromEntries(
+    Object.entries(state.dialogTools).filter(([id]) => id !== requestId),
   ),
 })
 
@@ -313,6 +372,8 @@ export const withExit = (
   status: "exited",
   /* The asker is gone: a dialog no child is waiting on is not pending. */
   pendingRequests: [],
+  runningTools: [],
+  dialogTools: {},
   exit,
 })
 

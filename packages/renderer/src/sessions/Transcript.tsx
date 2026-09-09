@@ -299,8 +299,15 @@ function EntryRow({ entry, onFork, hostsAsk }: { readonly entry: ChatEntry; read
       return (
         <div data-turn="agent">
           <AgentParts thinkingParts={entry.thinkingParts} textParts={entry.textParts} tools={entry.tools} {...(hostsAsk === undefined ? {} : { hostsAsk })} />
-          {entry.errorMessage !== null ? <p className="my-1 text-meta text-red">{entry.errorMessage}</p> : null}
-          {entry.stopReason === "aborted" ? <p className="my-1 font-mono text-fact text-faint">aborted</p> : null}
+          {/* An abort is the hand's own Esc, not a failure: one muted row,
+              never pi's sentence in red (ledger 191, h8). */}
+          {entry.stopReason === "aborted" ? (
+            <p className="my-1 text-meta text-muted" data-aborted="">
+              aborted
+            </p>
+          ) : entry.errorMessage !== null ? (
+            <p className="my-1 text-meta text-red">{entry.errorMessage}</p>
+          ) : null}
         </div>
       )
     case "bash":
@@ -350,8 +357,10 @@ export function Ask({
   onAnswer,
 }: {
   readonly request: PendingRequest
-  /** The letter answered, once the answer went. */
-  readonly answered?: string
+  /** The letter answered, once the answer went — null when the composer's
+   *  words answered (a freeform select): the cards stay whole, none ringed,
+   *  none faded (ledger 285 #21). */
+  readonly answered?: string | null
   readonly onAnswer: (requestId: string, answer: object, letter: string) => void
 }) {
   const ask: AskFacts = askOf(request)
@@ -397,7 +406,7 @@ export function Ask({
             {...(card.body === undefined ? {} : { body: card.body })}
             {...(card.lean === true ? { lean: true } : {})}
             chosen={answered === card.letter}
-            faded={answered !== undefined && answered !== card.letter}
+            faded={typeof answered === "string" && answered !== card.letter}
             focused={focused === null ? index === 0 : focused === index}
             onFocus={() => setFocused(index)}
             onAnswer={answered === undefined ? () => onAnswer(request.id, card.answer, card.letter) : undefined}

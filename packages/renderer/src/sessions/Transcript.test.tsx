@@ -3,7 +3,7 @@ import "../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, render, waitFor } from "@testing-library/react"
 
-import { LEAF_PHRASES, TailLoader } from "./Transcript"
+import { Entry, LEAF_PHRASES, TailLoader } from "./Transcript"
 
 afterEach(cleanup)
 
@@ -24,5 +24,39 @@ describe("the leaf's calm working words", () => {
 
     await waitFor(() => expect(view.getByText("Meditating")).toBeDefined())
     expect(view.getByRole("status", { name: "working" })).toBeDefined()
+  })
+})
+
+describe("an aborted turn (ledger 191, h8)", () => {
+  test("prints one muted 'aborted' row — never a red heading, never pi's sentence", () => {
+    const view = render(
+      <Entry
+        entry={{
+          kind: "assistant",
+          key: "a1",
+          textParts: ["partway"],
+          thinkingParts: [],
+          tools: [],
+          stopReason: "aborted",
+          errorMessage: "Request was aborted",
+          model: null,
+        }}
+      />,
+    )
+    expect(view.queryByText("Request was aborted")).toBeNull()
+    expect(view.container.querySelector(".text-red")).toBeNull()
+    const rows = view.getAllByText(/aborted/)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.textContent).toBe("aborted")
+    expect(rows[0]!.className).toContain("text-muted")
+    expect(rows[0]!.className).toContain("text-meta")
+  })
+
+  test("a turn that failed for another reason keeps its words", () => {
+    const view = render(
+      <Entry entry={{ kind: "assistant", key: "a2", textParts: [], thinkingParts: [], tools: [], stopReason: "error", errorMessage: "rate limited", model: null }} />,
+    )
+    expect(view.getByText("rate limited")).toBeDefined()
+    expect(view.queryByText("aborted")).toBeNull()
   })
 })

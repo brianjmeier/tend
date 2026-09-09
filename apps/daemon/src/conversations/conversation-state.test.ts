@@ -126,6 +126,31 @@ describe("a dialog's life (ledger 269)", () => {
     expect(reduceConversationEvent(ended.state, { type: "tool_execution_end", toolCallId: "call-2", toolName: "read" }).coarse).toBe(false)
   })
 
+  test("a sibling tool's end leaves a live ask standing: the dialog ends with the tool that asked it (ledger 285 #18)", () => {
+    const started = (state: ReturnType<typeof initialConversationState>, toolCallId: string, toolName: string) =>
+      reduceConversationEvent(state, { type: "tool_execution_start", toolCallId, toolName, args: {} }).state
+    /* pi batches the turn's tool calls: the ask and a read run side by side. */
+    const running = started(started(initialConversationState(1), "call-ask", "ask_user"), "call-read", "read")
+    const asked = reduceConversationEvent(running, dialog("r1")).state
+    const siblingEnded = reduceConversationEvent(asked, { type: "tool_execution_end", toolCallId: "call-read", toolName: "read" })
+    expect(siblingEnded.state.pendingRequests.map((request) => request.id)).toEqual(["r1"])
+    expect(siblingEnded.coarse).toBe(false)
+    const askEnded = reduceConversationEvent(siblingEnded.state, { type: "tool_execution_end", toolCallId: "call-ask", toolName: "ask_user", isError: true })
+    expect(askEnded.state.pendingRequests).toEqual([])
+    expect(askEnded.coarse).toBe(true)
+  })
+
+  test("a dialog no tool can be tied to lives until the last running tool ends", () => {
+    const started = (state: ReturnType<typeof initialConversationState>, toolCallId: string, toolName: string) =>
+      reduceConversationEvent(state, { type: "tool_execution_start", toolCallId, toolName, args: {} }).state
+    const running = started(started(initialConversationState(1), "call-a", "plan"), "call-b", "read")
+    const asked = reduceConversationEvent(running, dialog("r1")).state
+    const oneEnded = reduceConversationEvent(asked, { type: "tool_execution_end", toolCallId: "call-b", toolName: "read" }).state
+    expect(oneEnded.pendingRequests.map((request) => request.id)).toEqual(["r1"])
+    const allEnded = reduceConversationEvent(oneEnded, { type: "tool_execution_end", toolCallId: "call-a", toolName: "plan" }).state
+    expect(allEnded.pendingRequests).toEqual([])
+  })
+
   test("a blocking dialog stands alone: the next supersedes a stale one", () => {
     const first = reduceConversationEvent(initialConversationState(1), dialog("r1")).state
     const second = reduceConversationEvent(first, dialog("r2")).state

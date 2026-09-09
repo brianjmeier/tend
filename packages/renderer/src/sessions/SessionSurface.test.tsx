@@ -460,6 +460,48 @@ describe("option cards, live (ledger 269)", () => {
     expect(ask.nextElementSibling?.textContent).toContain("Later output")
   })
 
+  test("a freeform answer leaves ONE ask on the page: the cards stay whole, none ringed, and the follow-up input never prints as a second ask (ledger 285 #21)", async () => {
+    const { view, spoken } = mount(asking("r1", "Which scope?", ["Emit only", "Emit + deliver", "\u270f\ufe0f Type custom response..."]))
+    await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(2))
+    fireEvent.input(field(view), { target: { value: "neither — split it" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(spoken.responses).toHaveLength(1))
+    pushSnapshot("s1", { status: "running", revision: 4, messages: asking("r1", "Which scope?", []).messages, pendingRequests: [{ id: "r1-text", method: "input", message: "Which scope?" }] })
+    await waitFor(() => expect(spoken.responses).toHaveLength(2))
+    /* The daemon drops the answered input; the select's cards keep their place. */
+    pushSnapshot("s1", { status: "running", revision: 5, messages: asking("r1", "Which scope?", []).messages, pendingRequests: [] })
+    await waitFor(() => expect(view.container.querySelector("[data-ask='r1-text']")).toBeNull())
+    expect(view.getAllByRole("radiogroup")).toHaveLength(1)
+    expect(view.queryByText("input")).toBeNull()
+    const cards = view.getAllByRole("radio")
+    expect(cards).toHaveLength(2)
+    expect(cards.every((card) => !card.className.includes("opacity-60"))).toBe(true)
+    expect(cards.every((card) => card.getAttribute("aria-checked") === "false")).toBe(true)
+    /* Answered: a press does nothing. */
+    fireEvent.click(cards[0]!)
+    expect(spoken.responses).toHaveLength(2)
+  })
+
+  test("with the transcript focused ↓ and a letter reach the cards, and ↵ answers the one they land on (ledger 285 #22)", async () => {
+    const { view, spoken } = mount(asking("r1", "Which scope?", ["Emit only", "Emit + deliver"]))
+    await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(2))
+    const transcript = view.container.querySelector("[data-transcript]") as HTMLElement
+    transcript.focus()
+    expect(document.activeElement).toBe(transcript)
+    fireEvent.keyDown(transcript, { key: "ArrowDown" })
+    await waitFor(() => expect(document.activeElement).toBe(view.getAllByRole("radio")[0]))
+    transcript.focus()
+    /* A bare letter is the cards' — never the shell's verb (B opens the board). */
+    expect(fireEvent.keyDown(transcript, { key: "b" })).toBe(false)
+    await waitFor(() => expect(document.activeElement).toBe(view.getAllByRole("radio")[1]))
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Enter" })
+    fireEvent.click(document.activeElement as HTMLElement)
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "r1", response: { value: "Emit + deliver" } }]))
+    /* Answered, the transcript's keys are its own again. */
+    transcript.focus()
+    expect(fireEvent.keyDown(transcript, { key: "a" })).toBe(true)
+  })
+
   test("the ask renders once, in place under the turn whose tool asked it — never pinned; an aborted ask leaves with its request and the cards bind to the live one", async () => {
     const { view, spoken } = mount(asking("r1", "Which scope?", ["A first", "B second"]))
     await waitFor(() => expect(view.getAllByRole("radiogroup")).toHaveLength(1))

@@ -54,7 +54,7 @@ import type { SessionOpening } from "../../../kit/src/index"
 import { admit, attachmentLabel, isImage, pastedFiles, uploadFromFile } from "./attachments"
 import { composerCommandOf, slashQueryOf } from "./composer-keys"
 import { shortModel } from "./names"
-import { askOf, FREEFORM_SENTINEL } from "./option-cards"
+import { askOf, FREEFORM_SENTINEL, nextCardOf } from "./option-cards"
 import { placeholderOf } from "./placeholder"
 import { moreFactsOf, printFactsOf } from "./print-line"
 import { LevelSlider, ModelMenu, modelKey } from "./model-menu"
@@ -335,8 +335,11 @@ function Connected({
   const [fork, setFork] = useState<{ readonly index: number } | null>(null)
   const [popover, setPopover] = useState<"model" | "level" | "more" | null>(null)
   /* Answered asks keep their cards on the page — the chosen ring, the rest
-     faded — after the daemon drops them from the pending list (h3). */
-  const [answered, setAnswered] = useState<Readonly<Record<string, { readonly request: PendingRequest; readonly letter: string }>>>({})
+     faded — after the daemon drops them from the pending list (h3). A null
+     letter is the composer's words answering (an input / editor, or a
+     freeform select): no card was chosen, so none rings and none fades, and
+     an ask without cards is not kept on the page at all (ledger 285 #21). */
+  const [answered, setAnswered] = useState<Readonly<Record<string, { readonly request: PendingRequest; readonly letter: string | null }>>>({})
   const [confirm, setConfirm] = useState<{ readonly title: string; readonly body: string; readonly verb: string; readonly run: () => void } | null>(null)
   const [childMenu, setChildMenu] = useState<string | null>(null)
   const [reveal, setReveal] = useState<Reveal>({ boundary: null, count: 0 })
@@ -388,7 +391,7 @@ function Connected({
   }, [ask?.id])
   /** An answer goes to the daemon first; the card wears its ring only once
    *  the daemon took it (a refusal toasts and leaves the ask open). */
-  const answer = async (request: PendingRequest, response: object, letter: string) => {
+  const answer = async (request: PendingRequest, response: object, letter: string | null) => {
     await controller.respond(request.id, response)
     setAnswered((held) => ({ ...held, [request.id]: { request, letter } }))
   }
@@ -405,7 +408,7 @@ function Connected({
     if (model.pendingRequests.some((candidate) => candidate.id === held.forId)) return
     heldWords.current = null
     const request = model.pendingRequests.find((candidate) => candidate.id === ask.id)
-    if (request !== undefined) void answer(request, { value: held.words }, "").catch(() => setDraft((draft) => (draft === "" ? held.words : draft)))
+    if (request !== undefined) void answer(request, { value: held.words }, null).catch(() => setDraft((draft) => (draft === "" ? held.words : draft)))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask?.id, model.pendingRequests])
   const speak = async (message: string, files: readonly TendUploadedFile[]) => {
@@ -431,14 +434,14 @@ function Connected({
       /* The composer answers the ask (input / editor): free text is the answer. */
       const request = model.pendingRequests.find((candidate) => candidate.id === ask.id)!
       setDraft("")
-      void answer(request, { value: words }, "").catch(() => setDraft((held) => (held === "" ? words : held)))
+      void answer(request, { value: words }, null).catch(() => setDraft((held) => (held === "" ? words : held)))
       return
     }
     if (freeformAsk !== undefined) {
       const request = model.pendingRequests.find((candidate) => candidate.id === freeformAsk.id)!
       setDraft("")
       heldWords.current = { forId: request.id, words }
-      void answer(request, { value: FREEFORM_SENTINEL }, "").catch(() => {
+      void answer(request, { value: FREEFORM_SENTINEL }, null).catch(() => {
         heldWords.current = null
         setDraft((held) => (held === "" ? words : held))
       })
@@ -802,8 +805,26 @@ function Connected({
     ...model.pendingRequests,
     ...Object.values(answered)
       .map((receipt) => receipt.request)
-      .filter((request) => !model.pendingRequests.some((pending) => pending.id === request.id)),
+      .filter((request) => !model.pendingRequests.some((pending) => pending.id === request.id))
+      /* Only cards are worth keeping: an answered input / editor (the
+         freeform follow-up) would print as an empty second ask. */
+      .filter((request) => askOf(request).cards.length > 0),
   ]
+  /* With the transcript itself focused, ↓↑ and a letter reach the live
+     ask's cards (h3; ledger 285 #22): the key lands focus on its card, and
+     from there the ask's own keys take over (↵ answers). */
+  const steerCards = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget || event.metaKey || event.ctrlKey || event.altKey) return
+    const live = pendingAsks.map(askOf).find((candidate) => candidate.cards.length > 0)
+    if (live === undefined) return
+    const at = nextCardOf(event.key, null, live.cards.length)
+    if (at === null) return
+    const card = event.currentTarget.querySelectorAll<HTMLElement>(`[data-ask="${live.id}"] [role="radio"]`)[at]
+    if (card === undefined) return
+    event.preventDefault()
+    event.stopPropagation()
+    card.focus()
+  }
   const askPlaces = useRef(new Map<string, string>())
   const hostOf = (): string | null => {
     for (let at = model.entries.length - 1; at >= 0; at -= 1) {
@@ -899,6 +920,7 @@ function Connected({
         className={cx("min-h-0 flex-1 overflow-y-auto pt-[14px] phone:pt-3", phone ? "px-4" : "px-5", drawer !== undefined && !drawer.open && "hidden")}
         data-transcript=""
         tabIndex={-1}
+        onKeyDown={steerCards}
         onScroll={(event) => {
           const element = event.currentTarget
           pinned.current = element.scrollTop + element.clientHeight >= element.scrollHeight - 48
