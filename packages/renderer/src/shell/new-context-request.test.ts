@@ -30,6 +30,17 @@ const memoryStorage = (refuse = false): Storage => {
 }
 
 describe("the new-context record", () => {
+  test("without a browser, a request cannot be recorded", async () => {
+    // UI suites share a window; prove the absent-storage case in a fresh process.
+    const source = `import { writeNewContextRecord, EMPTY_NEW_CONTEXT_RECORD } from ${JSON.stringify(new URL("./new-context-request.ts", import.meta.url).pathname)};
+      console.log(typeof window, writeNewContextRecord(EMPTY_NEW_CONTEXT_RECORD, undefined));`
+    const child = Bun.spawn([process.execPath, "-e", source], { stdout: "pipe", stderr: "pipe" })
+    const [stdout, stderr, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+    expect(exit).toBe(0)
+    expect(stderr).toBe("")
+    expect(stdout.trim()).toBe("undefined false")
+  })
+
   /* Review (#78): ten admissions once trimmed the record to eight and the
      first request was gone — an unresolved request must never be evicted
      to admit another; the record refuses at capacity instead. */
@@ -70,7 +81,6 @@ describe("the new-context record", () => {
     const refusing = memoryStorage(true)
     expect(writeNewContextRecord(first.record, refusing)).toBe(false)
     expect(readNewContextRecord(refusing)).toEqual(EMPTY_NEW_CONTEXT_RECORD)
-    expect(writeNewContextRecord(first.record, undefined)).toBe(false)
     expect(readNewContextRecord(storage).pending?.requestId).toBe("pending-0")
   })
 })

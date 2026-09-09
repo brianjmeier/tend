@@ -1044,7 +1044,7 @@ describe("recovering a failed view through the shell", () => {
     const view = render(<TendApp client={client} />)
 
     await waitFor(() => expect(headerSlot(view)?.getAttribute("data-view-failure")).toBe("module"))
-    expect(cueOf(view)?.textContent).toBe("view invalid")
+    await waitFor(() => expect(cueOf(view)?.textContent).toBe("view invalid"))
     const reload = within(headerSlot(view)!).getByRole("button", { name: "Reload" })
     reload.focus()
     fireEvent.click(reload)
