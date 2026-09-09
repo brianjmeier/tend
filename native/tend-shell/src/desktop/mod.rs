@@ -4,6 +4,7 @@ mod daemon;
 mod launch_agent;
 mod machine_file_link;
 mod preferences;
+mod request_cancellation;
 mod settings;
 mod uds;
 /* Mostly a test-time concern: the wire-contract ratchets read the renderer's
@@ -297,6 +298,7 @@ struct NativeState {
     attachments: AttachmentManager,
     board_stream_cancellation: Mutex<BoardStreamSlots>,
     conversation_stream_cancellation: Mutex<ConversationStreamSlots>,
+    request_cancellation: request_cancellation::RequestSlots,
 }
 
 impl NativeState {
@@ -322,6 +324,7 @@ impl NativeState {
             attachments: AttachmentManager::new(),
             board_stream_cancellation: Mutex::new(HashMap::new()),
             conversation_stream_cancellation: Mutex::new(HashMap::new()),
+            request_cancellation: request_cancellation::RequestSlots::default(),
         })
     }
 
@@ -373,11 +376,13 @@ impl NativeState {
 
     /// A window went away: whatever it was reading stops with it.
     fn cancel_window_streams(&self, label: &str) {
+        self.request_cancellation.cancel_window(Some(label));
         cancel_stream_slot(&self.board_stream_cancellation, label);
         cancel_window_conversation_streams(&self.conversation_stream_cancellation, label);
     }
 
     fn cancel_streams(&self) {
+        self.request_cancellation.cancel_window(None);
         if let Ok(mut slots) = self.board_stream_cancellation.lock() {
             for (_, slot) in slots.drain() {
                 slot.cancellation.store(true, Ordering::Release);
@@ -648,14 +653,32 @@ fn native_directory_suggestions(prefix: String) -> Vec<String> {
 }
 
 #[tauri::command]
+fn native_daemon_request_register(window: tauri::Window, request_id: String, state: State<'_, NativeState>) -> Result<(), BridgeIssue> {
+    if !valid_stream_id(&request_id) { return Err(BridgeIssue::invalid_request()); }
+    state.request_cancellation.register(window.label(), &request_id).map_err(|_| BridgeIssue::invalid_request())
+}
+
+#[tauri::command]
+fn native_daemon_request_cancel(window: tauri::Window, request_id: String, state: State<'_, NativeState>) {
+    state.request_cancellation.cancel(window.label(), &request_id);
+}
+
+#[tauri::command]
 async fn native_daemon_request(
+    window: tauri::Window,
     request: DaemonRequest,
+    request_id: Option<String>,
     state: State<'_, NativeState>,
 ) -> Result<DaemonResponse, BridgeIssue> {
     let socket_path = state.socket_path.clone();
-    tauri::async_runtime::spawn_blocking(move || uds::round_trip(&socket_path, &request))
-        .await
-        .map_err(|_| BridgeIssue::unavailable())?
+    let owner = request_id.as_ref().map(|id| state.request_cancellation.get(window.label(), id)).transpose().map_err(|_| BridgeIssue::invalid_request())?;
+    let worker_owner = owner.clone();
+    let outcome = tauri::async_runtime::spawn_blocking(move || match worker_owner {
+        Some(owner) => uds::round_trip_cancellable(&socket_path, &request, &owner),
+        None => uds::round_trip(&socket_path, &request),
+    }).await;
+    if let (Some(id), Some(owner)) = (request_id.as_ref(), owner.as_ref()) { state.request_cancellation.finish(window.label(), id, owner); }
+    outcome.map_err(|_| BridgeIssue::unavailable())?
 }
 
 #[tauri::command]
@@ -1046,6 +1069,8 @@ pub fn run() {
             native_set_zoom,
             native_directory_suggestions,
             native_daemon_request,
+            native_daemon_request_register,
+            native_daemon_request_cancel,
             native_board_stream,
             native_board_stream_stop,
             native_conversation_stream_register,

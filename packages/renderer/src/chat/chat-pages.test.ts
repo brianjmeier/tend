@@ -108,3 +108,33 @@ test("same-epoch history rewrite preserves in-flight delivery custody", async ()
   expect(w.controller.getModel().notices.some(notice => notice.message.includes("restarted"))).toBe(false)
   w.controller.stop()
 })
+
+test("retiring a conversation cancels an in-flight real page-client body", async () => {
+  const { createPageTendClient } = await import("../client/page-client")
+  let signal: AbortSignal | undefined; let cancelled = false
+  let accepted!: () => void; const bodyStarted = new Promise<void>(resolve => { accepted = resolve })
+  const client = createPageTendClient({ fetch: async (_url, init) => {
+    signal = init?.signal ?? undefined
+    return new Response(new ReadableStream({ pull() { accepted() }, cancel() { cancelled = true } }), { headers: { "content-type": "application/x-tend-objects" } })
+  } })
+  const w = harness(client.chat.transcript)
+  const result = w.controller.readContent({ id: "ref", byteLength: 1 }).catch(error => error)
+  await bodyStarted; await Promise.resolve(); w.controller.stop()
+  expect(signal?.aborted).toBe(true)
+  expect((await result).name).toBe("AbortError")
+  expect(cancelled).toBe(true)
+})
+
+test("caller cancellation and timeline replacement abort owned reads", async () => {
+  const signals: AbortSignal[] = []
+  const w = harness((_id, _query, signal) => new Promise((_resolve, reject) => {
+    signals.push(signal!); signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
+  }))
+  w.emit(snapshot(20,30,1))
+  const abort = new AbortController()
+  const content = w.controller.readContent({ id: "ref", byteLength: 1 }, 0, abort.signal).catch(error => error)
+  abort.abort(); expect(signals[0]?.aborted).toBe(true); expect((await content).name).toBe("AbortError")
+  const older = w.controller.loadHistory("older")
+  w.emit(snapshot(20,30,2,"recent",2)); expect(signals[1]?.aborted).toBe(true)
+  await older; w.controller.stop()
+})

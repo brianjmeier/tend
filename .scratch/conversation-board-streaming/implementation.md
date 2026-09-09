@@ -31,7 +31,7 @@ The delivery-workflow UI spawn test times out in the combined suite. Its entire 
 
 The [synthetic benchmark](benchmark.md) records 5,634,927 history bytes reduced to a 22,771-byte recent page and 2,068 framed gzip bytes. These are local Bun measurements, not iPad paint or latency claims. The fairness probe collected 99 timer samples with a 20.9 ms maximum scheduling gap; it includes synchronous JSON work and does not establish a control-latency guarantee.
 
-Cold provider history still parses a bounded whole source file (64 MiB), and each detail read serializes its referenced original JSON again. There is no retained full-content cache. Finite renderer requests lack an AbortSignal in the port, so obsolete responses are ignored rather than physically cancelled. Actual iPad memory, paint, scroll and sealed-network performance remain unverified. No additional design decision is required to review the local implementation.
+Cold provider history still parses a bounded whole source file (64 MiB), and each detail read serializes its referenced original JSON again. There is no retained full-content cache. Finite renderer reads now carry caller cancellation through the page response reader/decoder and the desktop registered unary socket owner. Conversation retirement, timeline replacement and detail-dialog cleanup abort pending reads; the constrained-link gate verifies that history/content downloads stop. Actual iPad memory, paint, scroll and sealed-network performance remain unverified. No additional design decision is required to review the local implementation.
 
 ## Changed paths
 
@@ -52,3 +52,7 @@ Final combined affected run after all code changes: **1,726 passed, 3 skipped, 0
 ## Review follow-up
 
 The [review response](review-response.md) records each correctness/discussion item, applied simplifications and intentionally retained optional refactors. Final follow-up verification: **1,835 tests passed, 45 skipped, 0 failures** across 148 affected files, all seven mobile performance gates included. The 14 current native UDS/request-limit tests pass in an isolated harness of the actual source. All types, dependency/runtime ownership checks and desktop/mobile/sidecar builds pass. A PR/main workflow now installs the existing locked dependencies and runs the mobile gates; hosted execution is not claimed by local evidence. No merge or installation was performed.
+
+## Second review follow-up
+
+Tool results without a loaded owning assistant now remain visible as stable receipts and fold once when the owner is loaded. Finite history/content reads cancel through page bodies and decoders or the desktop socket owner; detail dialog cleanup owns its read cancellation. Verification: **2,018 passed, 45 skipped, 0 failures** across 148 affected files, all eight mobile performance gates included; **17 native UDS/cancellation tests** pass. Types, boundaries, builds and native compilation with tests pass. See the [review response](review-response.md) for changed paths, decisions and retained device/native-runner limits.

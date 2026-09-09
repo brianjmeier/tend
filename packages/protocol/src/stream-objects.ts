@@ -285,22 +285,30 @@ export const isStreamObjectContentType = (value: string | null | undefined): boo
 export const acceptsStreamObjects = (value: string | null): boolean =>
   value?.split(",").some(part => isStreamObjectContentType(part) && !/;\s*q=0(?:\.0*)?\s*(?:;|$)/.test(part)) === true
 /** Finite RPC bodies contain exactly one logical answer, including its semantic wrapper. */
-export const decodeStreamObjectBytes = async (bytes: Uint8Array, options: { maxObjectBytes?: number } = {}): Promise<unknown> => {
+export const decodeStreamObjectBytes = async (bytes: Uint8Array, options: { maxObjectBytes?: number; signal?: AbortSignal } = {}): Promise<unknown> => {
   let result: unknown, count = 0, failure: StreamObjectError | undefined
   const consumer = createStreamObjectConsumer({
     ...options,
     onObject(value) { count++; if (count > 1) throw new StreamObjectError("malformed-transfer", "An object response contained multiple answers."); result = value },
     onFailure(error) { failure = error },
   })
+  const abort = () => consumer.cancel()
+  options.signal?.addEventListener("abort", abort, { once: true })
   try {
-    for (let offset = 0; offset < bytes.length && !failure; offset += STREAM_BLOCK_BYTES) await consumer.receive(bytes.subarray(offset, offset + STREAM_BLOCK_BYTES))
+    options.signal?.throwIfAborted()
+    for (let offset = 0; offset < bytes.length && !failure; offset += STREAM_BLOCK_BYTES) {
+      options.signal?.throwIfAborted()
+      await consumer.receive(bytes.subarray(offset, offset + STREAM_BLOCK_BYTES))
+    }
+    options.signal?.throwIfAborted()
     await consumer.closed()
+    options.signal?.throwIfAborted()
     if (failure) throw failure
     if (count !== 1) refusal("malformed-transfer", "An object response contained no complete answer.")
     return result
-  } finally { consumer.cancel() }
+  } finally { options.signal?.removeEventListener("abort", abort); consumer.cancel() }
 }
 
 
-export const decodeStreamObjectText = (text: string, options: { maxObjectBytes?: number } = {}): Promise<unknown> =>
+export const decodeStreamObjectText = (text: string, options: { maxObjectBytes?: number; signal?: AbortSignal } = {}): Promise<unknown> =>
   decodeStreamObjectBytes(utf8.encode(text), options)

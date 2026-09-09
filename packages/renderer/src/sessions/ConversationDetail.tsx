@@ -12,9 +12,10 @@ export function ConversationDetail({ controller, content, onClose }: { controlle
   const close = useRef<HTMLButtonElement>(null)
   useEffect(() => { const focused = document.activeElement; close.current?.focus(); return () => { if (focused instanceof HTMLElement) focused.focus() } }, [])
   useEffect(() => {
+    const abort = new AbortController()
     let active = true; setPage(null); setError(null)
-    void controller.readContent(content, offset).then(answer => { if (active) setPage(answer) }, failure => { if (active) setError(failure instanceof Error ? failure.message : "Content could not be read") })
-    return () => { active = false }
+    void controller.readContent(content, offset, abort.signal).then(answer => { if (active) setPage(answer) }, failure => { if (active) setError(failure instanceof Error ? failure.message : "Content could not be read") })
+    return () => { active = false; abort.abort() }
   }, [controller, content.id, offset])
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Full conversation content" onKeyDown={event => {
     if (event.key === "Escape") { event.stopPropagation(); onClose(); return }

@@ -608,6 +608,14 @@ pub(crate) fn round_trip_classified(
     request: &DaemonRequest,
     timeout: Duration,
 ) -> Result<DaemonResponse, RoundTripFailure> {
+    round_trip_owned(socket_path, request, timeout, None)
+}
+
+pub fn round_trip_cancellable(socket_path: &Path, request: &DaemonRequest, cancellation: &super::request_cancellation::RequestCancellation) -> Result<DaemonResponse, BridgeIssue> {
+    round_trip_owned(socket_path, request, REQUEST_TIMEOUT, Some(cancellation)).map_err(RoundTripFailure::issue)
+}
+
+fn round_trip_owned(socket_path: &Path, request: &DaemonRequest, timeout: Duration, cancellation: Option<&super::request_cancellation::RequestCancellation>) -> Result<DaemonResponse, RoundTripFailure> {
     validate_request(request).map_err(|_| RoundTripFailure::InvalidRequest)?;
     #[cfg(unix)]
     {
@@ -623,6 +631,7 @@ pub(crate) fn round_trip_classified(
                 RoundTripFailure::Unavailable
             }
         })?;
+        if let Some(cancellation) = cancellation { cancellation.attach(&stream).map_err(|_| RoundTripFailure::Unavailable)?; }
         stream
             .set_read_timeout(Some(timeout))
             .and_then(|()| stream.set_write_timeout(Some(timeout)))
@@ -1087,6 +1096,26 @@ mod tests {
                 "expected {name} to be rejected",
             );
         }
+    }
+
+    #[test]
+    fn cancelling_unary_read_closes_socket_before_response_headers() {
+        use std::{io::Read, os::unix::net::UnixListener, sync::{Arc, mpsc}, thread, time::Duration};
+        let path = std::env::temp_dir().join(format!("tend-cancel-{}.sock", std::process::id()));
+        let listener = UnixListener::bind(&path).unwrap();
+        let (accepted, wait) = mpsc::channel();
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            stream.read(&mut [0; 4096]).unwrap(); accepted.send(()).unwrap();
+            assert_eq!(stream.read(&mut [0; 1]).unwrap(), 0);
+        });
+        let owner = Arc::new(super::super::request_cancellation::RequestCancellation::default());
+        let worker_owner = owner.clone(); let worker_path = path.clone();
+        let worker = thread::spawn(move || super::round_trip_cancellable(&worker_path, &operational(DaemonMethod::Get, "/v1/health", None), &worker_owner));
+        wait.recv_timeout(Duration::from_secs(2)).unwrap(); owner.cancel();
+        assert!(worker.join().unwrap().is_err()); server.join().unwrap();
+        std::fs::remove_file(path).unwrap();
     }
 
     #[cfg(unix)]

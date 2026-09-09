@@ -86,6 +86,8 @@ export type NativeInvoke = (
     | "native_conversation_stream"
     | "native_conversation_stream_stop"
     | "native_daemon_request"
+    | "native_daemon_request_register"
+    | "native_daemon_request_cancel"
     | "native_attachment_attach"
     | "native_attachment_write"
     | "native_attachment_resize"
@@ -171,16 +173,38 @@ const bridgeRequest = async (
   invoke: NativeInvoke,
   request: { method: "GET" | "POST"; path: string; body?: number[] },
   diagnostics?: unknown,
+  signal?: AbortSignal,
 ): Promise<{ status: number; text: string; bytes: Uint8Array; contentType?: string }> => {
   const context = acceptedDiagnosticContext(diagnostics)
-  const response = await invoke("native_daemon_request", {
-    request:
-      context === undefined ? request : { ...request, diagnostics: context },
-  }).catch(() => {
-    throw new AmbiguousProcedureOutcome(
-      "Tend’s local service could not be reached. Retry to reconnect.",
-    )
-  })
+  signal?.throwIfAborted()
+  const requestId = signal ? crypto.randomUUID() : undefined
+  let cancellation: Promise<unknown> | undefined
+  const cancel = () => {
+    cancellation ??= invoke("native_daemon_request_cancel", { requestId }).catch(() => {})
+  }
+  if (requestId) {
+    await invoke("native_daemon_request_register", { requestId })
+    signal!.addEventListener("abort", cancel, { once: true })
+    if (signal!.aborted) cancel()
+  }
+  let response: unknown
+  try {
+    signal?.throwIfAborted()
+    response = await invoke("native_daemon_request", {
+      request: context === undefined ? request : { ...request, diagnostics: context },
+      ...(requestId ? { requestId } : {}),
+    })
+    signal?.throwIfAborted()
+  } catch {
+    signal?.throwIfAborted()
+    throw new AmbiguousProcedureOutcome("Tend’s local service could not be reached. Retry to reconnect.")
+  } finally {
+    signal?.removeEventListener("abort", cancel)
+    // Also retire registrations when dispatch itself failed before native admission.
+    if (requestId) cancel()
+    await cancellation
+  }
+  signal?.throwIfAborted()
   if (
     !isRecord(response) ||
     typeof response.status !== "number" ||
@@ -211,6 +235,7 @@ export const callProcedure = async (
   name: string,
   body: Record<string, unknown>,
   diagnostics?: unknown,
+  signal?: AbortSignal,
 ): Promise<unknown> => {
   const { status, text, bytes, contentType } = await bridgeRequest(
     invoke,
@@ -220,11 +245,14 @@ export const callProcedure = async (
       body: Array.from(new TextEncoder().encode(JSON.stringify(body))),
     },
     diagnostics,
+    signal,
   )
   let payload: unknown
   try {
-    payload = isStreamObjectContentType(contentType) ? await decodeStreamObjectBytes(bytes) : JSON.parse(text)
+    signal?.throwIfAborted()
+    payload = isStreamObjectContentType(contentType) ? await decodeStreamObjectBytes(bytes, { signal }) : JSON.parse(text)
   } catch {
+    signal?.throwIfAborted()
     throw new AmbiguousProcedureOutcome(INVALID_NATIVE_RESPONSE_MESSAGE)
   }
   if (status === 200) return payload
@@ -876,8 +904,8 @@ export const createTauriTendClient = (
   }
 
   /* The verbs every transport speaks the same way, over the unary bridge. */
-  const ports = wireVerbs((name, body) =>
-    callProcedure(invoke, name, body as Record<string, unknown>),
+  const ports = wireVerbs((name, body, signal) =>
+    callProcedure(invoke, name, body as Record<string, unknown>, undefined, signal),
   )
   return {
     getState: () => state,

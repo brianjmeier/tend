@@ -221,7 +221,7 @@ export const createPageTendClient = (
     return renewing
   }
 
-  const rpc = async (name: string, body: object, renewed = false): Promise<unknown> => {
+  const rpc = async (name: string, body: object, signal?: AbortSignal, renewed = false): Promise<unknown> => {
     if (state.status === "unavailable") {
       if (state.issue.code === DEVICE_UNPAIRED_CODE) {
         throw new DeviceUnpairedError(state.issue.message)
@@ -232,14 +232,21 @@ export const createPageTendClient = (
           : state.issue.message,
       )
     }
+    signal?.throwIfAborted()
     const response = await request(wirePath(`/v1/rpc/${name}`), {
       method: "POST",
       headers: { "content-type": "application/json", accept: STREAM_OBJECT_ACCEPT },
       body: JSON.stringify(body),
+      signal,
     })
+    if (signal?.aborted) {
+      await response.body?.cancel().catch(() => {})
+      signal.throwIfAborted()
+    }
     const encoded = isStreamObjectContentType(response.headers.get("content-type"))
-    const bytes = encoded ? await readBoundedResponseBytes(response, STREAM_INPUT_MAX_BYTES) : undefined
-    if (response.ok && bytes) return decodeStreamObjectBytes(bytes)
+    const bytes = encoded || signal ? await readBoundedResponseBytes(response, STREAM_INPUT_MAX_BYTES, signal) : undefined
+    signal?.throwIfAborted()
+    if (response.ok && encoded && bytes) return decodeStreamObjectBytes(bytes, { signal })
     const text = bytes ? new TextDecoder("utf-8", { fatal: true }).decode(bytes) : await response.text()
     if (!response.ok) {
       if (isDeviceUnpaired(response.status, text)) {
@@ -247,7 +254,7 @@ export const createPageTendClient = (
         throw new DeviceUnpairedError()
       }
       if (!renewed && isSessionExpired(response.status, text) && (await renew())) {
-        return rpc(name, body, true)
+        return rpc(name, body, signal, true)
       }
       let message = `${name} refused (${response.status})`
       let code: string | undefined

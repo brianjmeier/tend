@@ -171,3 +171,14 @@ test("fragmented transfer progress keeps an active transfer alive between comple
   await consumer.receive(chunks[2]!)
   expect(closed).toBe(0); expect(seen).toHaveLength(1); consumer.cancel()
 })
+
+test("aborting a finite response during decoding discards the answer", async () => {
+  const { decodeStreamObjectBytes } = await import("./stream-objects")
+  const value = { text: "finite response 😀".repeat(10000) }
+  const chunks = await frames(value)
+  const abort = new AbortController()
+  const answer = decodeStreamObjectBytes(Buffer.concat(chunks), { signal: abort.signal }).catch(error => error)
+  abort.abort()
+  expect((await answer as Error).name).toBe("AbortError")
+  expect(await decodeStreamObjectBytes(Buffer.concat(chunks))).toEqual(value)
+})

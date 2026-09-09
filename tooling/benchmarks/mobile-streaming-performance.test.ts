@@ -109,3 +109,26 @@ test("opening part of a huge result fits a mobile interaction budget without dow
     expect(world.traffic.reduce((sum, request) => sum + request.bytes, 0) - before).toBeLessThan(128 * 1024)
   } finally { await world.close() }
 })
+
+test("retiring mobile history and content reads stops their download", async () => {
+  const { createChatController } = await import("../../packages/renderer/src/chat/chat-session")
+  const world = await createMobileStreamingWorld(200, { ...cellular, fragmentBytes: 32 }, 4 * 1024 * 1024)
+  try {
+    const recent = await world.client.chat.transcript("chat") as ConversationTranscriptAnswer
+    const reference = recent.page!.entries.flatMap(entry => entry.content ? [entry.content] : []).at(-1)!
+    for (const kind of ["older", "content", "older", "content"] as const) {
+      const controller = createChatController({ ...world.client.chat, subscribe: (_id, handlers) => {
+        handlers.onLine({ kind: "snapshot", state: { ...recent, messages: recent.items } }); return () => {}
+      } }, "chat")
+      try {
+        const index = world.traffic.length
+        const result = (kind === "older" ? controller.loadHistory("older") : controller.readContent(reference)).catch(error => error)
+        await eventually(() => (world.traffic[index]?.bytes ?? 0) > 0)
+        controller.stop(); await result
+        const bytes = world.traffic[index]!.bytes
+        await Bun.sleep(40)
+        expect(world.traffic[index]!.bytes).toBe(bytes)
+      } finally { controller.stop() }
+    }
+  } finally { await world.close() }
+})

@@ -535,7 +535,7 @@ export interface TendChatPort {
     },
   ) => () => void
   /** The pull-read: `sessions.transcript`, answered tolerantly. */
-  readonly transcript: (sessionId: string, query?: ConversationRead) => Promise<unknown>
+  readonly transcript: (sessionId: string, query?: ConversationRead, signal?: AbortSignal) => Promise<unknown>
   readonly prompt: (
     sessionId: string,
     input: {

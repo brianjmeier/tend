@@ -1,0 +1,23 @@
+import "../../test-support/test-dom"
+import { expect, test } from "bun:test"
+import { render } from "@testing-library/react"
+import { createPageTendClient } from "../client/page-client"
+import { createChatController } from "../chat/chat-session"
+import { ConversationDetail } from "./ConversationDetail"
+
+test("replacing and closing the detail dialog cancel response bodies while the conversation stays open", async () => {
+  const signals: AbortSignal[] = []; let cancelled = 0
+  const client = createPageTendClient({ fetch: async (_url, init) => {
+    signals.push(init!.signal!)
+    return new Response(new ReadableStream({ cancel() { cancelled++ } }))
+  } })
+  const controller = createChatController({ ...client.chat, subscribe: () => () => {} }, "s")
+  const view = render(<ConversationDetail controller={controller} content={{ id: "one", byteLength: 1 }} onClose={() => {}} />)
+  await Promise.resolve(); await Promise.resolve()
+  view.rerender(<ConversationDetail controller={controller} content={{ id: "two", byteLength: 1 }} onClose={() => {}} />)
+  await Promise.resolve(); await Promise.resolve()
+  expect(signals[0]!.aborted).toBe(true); expect(signals[1]!.aborted).toBe(false)
+  view.unmount(); await Promise.resolve(); await Promise.resolve()
+  expect(signals[1]!.aborted).toBe(true); expect(cancelled).toBe(2)
+  controller.stop()
+})

@@ -247,17 +247,20 @@ const reduceMessages = (
   const toolOwners = new Map<string, ToolCallView>()
   messages.forEach((candidate, index) => {
     const message: PiMessage = typeof candidate === "object" && candidate !== null ? candidate : { role: "unknown", content: JSON.stringify(candidate) }
-    if (message.role === "toolResult" && message.deferred === true) {
-      entries.push({ kind: "receipt", key: keyAt(index), label: "Deferred tool result", body: textOf(message.content) })
-      return
-    }
     if (message.role === "toolResult") {
       const owner = message.toolCallId ? toolOwners.get(message.toolCallId) : undefined
-      if (owner !== undefined) {
+      if (owner !== undefined && message.deferred !== true) {
         owner.resultText = textOf(message.content)
         owner.details = (message.details as Json | undefined) ?? null
         owner.isError = message.isError === true
         owner.done = true
+      } else {
+        // Paging and assistant previews can omit a tool call while its result
+        // is loaded. Keep that independent message readable by its stable key;
+        // reducing again folds it once if the complete owner later arrives.
+        entries.push({ kind: "receipt", key: keyAt(index),
+          label: message.deferred ? "Deferred tool result" : "Tool result",
+          body: textOf(message.content) || JSON.stringify(message) })
       }
       return
     }
@@ -334,7 +337,7 @@ export type ChatController = {
   getModel: () => ChatModel
   loadHistory: (direction: "older" | "newer", cursor?: string) => Promise<void>
   pinHistory: (keys: readonly string[]) => void
-  readContent: (reference: ConversationContentRef, offset?: number) => Promise<{ text: string; offset: number; nextOffset: number | null; byteLength: number }>
+  readContent: (reference: ConversationContentRef, offset?: number, signal?: AbortSignal) => Promise<{ text: string; offset: number; nextOffset: number | null; byteLength: number }>
   subscribe: (listener: () => void) => () => void
   /** Hold composer words durably. Writes debounce and coalesce; clearing is immediate. */
   draft: (draft: string) => void
@@ -425,6 +428,11 @@ export const createChatController = (
   let sourceKeys = new Map<string, string>()
   let readFence = 0
   let activeReads = 0
+  const reads = new Set<AbortController>()
+  const invalidateReads = () => {
+    readFence += 1
+    for (const read of reads) read.abort()
+  }
   let loadingHistory = false
   let protocolFailed = false
   let confirmed: ChatEntry[] = []
@@ -559,7 +567,7 @@ export const createChatController = (
         if (held && !sameConversationTimeline(held, next)) {
           // Compaction/reconciliation replaces history, not the running session
           // or its custody of messages awaiting delivery confirmation.
-          readFence += 1
+          invalidateReads()
           history.clear(); historyRows = []; sourceKeys.clear()
           entryCache = []
           model = { ...model, history: undefined, contentRefs: {}, details: [], controlsDeferred: false }
@@ -676,7 +684,7 @@ export const createChatController = (
   }
 
   const resetForEpoch = (epoch: number): void => {
-    readFence += 1
+    invalidateReads()
     history.clear(); historyRows = []; sourceKeys.clear()
     liveBytes = 0
     foldedBytes = 0
@@ -1043,11 +1051,25 @@ export const createChatController = (
   /** The gap reconcile: lines were lost, the pull-read is the snapshot —
    *  but only if it still describes THIS epoch and is not older than what
    *  the stream has shown since. */
-  const boundedRead = async (query: ConversationRead): Promise<unknown> => {
+  const boundedRead = async (query: ConversationRead, signal?: AbortSignal): Promise<unknown> => {
     if (stopped) throw new Error("The conversation is closed")
     if (activeReads >= CONVERSATION_MAX_PARALLEL_READS) throw new Error("Too many conversation reads are in progress")
     activeReads += 1
-    try { return await port.transcript(sessionId, query) } finally { activeReads -= 1 }
+    const read = new AbortController()
+    const abort = () => read.abort(signal?.reason)
+    reads.add(read)
+    signal?.addEventListener("abort", abort, { once: true })
+    if (signal?.aborted) abort()
+    try {
+      read.signal.throwIfAborted()
+      const answer = await port.transcript(sessionId, query, read.signal)
+      read.signal.throwIfAborted()
+      return answer
+    } finally {
+      signal?.removeEventListener("abort", abort)
+      reads.delete(read)
+      activeReads -= 1
+    }
   }
 
   const reconcile = (): void => {
@@ -1130,7 +1152,7 @@ export const createChatController = (
           return
         }
         case "end":
-          readFence += 1
+          invalidateReads()
           model = { ...model, connection: "over" }
           publish()
           return
@@ -1139,7 +1161,7 @@ export const createChatController = (
     onProtocolFailure: (detail: string) => {
       if (protocolFailed || stopped) return
       protocolFailed = true
-      readFence += 1
+      invalidateReads()
       if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null }
       unsubscribe()
       model = { ...model, connection: "lost" }
@@ -1197,9 +1219,9 @@ export const createChatController = (
         if (!stopped) { updateHistoryModel(); await publishAndWait() }
       }
     },
-    readContent: async (reference, offset = 0) => {
+    readContent: async (reference, offset = 0, signal) => {
       const fence = readFence
-      const answer = await boundedRead({ read: "content", contentId: reference.id, offset }).catch(error => {
+      const answer = await boundedRead({ read: "content", contentId: reference.id, offset }, signal).catch(error => {
         const code = error instanceof ConversationReadFailure ? error.code : undefined
         if (!stopped && fence === readFence && (code === "stale-cursor" || code === "stale-content")) reconcile()
         throw error
@@ -1376,7 +1398,7 @@ export const createChatController = (
       draft.flush()
       stopped = true
       finishPublication()
-      readFence += 1
+      invalidateReads()
       history.clear(); historyRows = []; sourceKeys.clear()
       if (retryTimer !== null) clearTimeout(retryTimer)
       unsubscribe()

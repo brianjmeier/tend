@@ -50,7 +50,7 @@ const decodeViewerFace = (
   return { kind: announced.kind, name: announced.name ?? announced.kind }
 }
 
-export type ProcedureCall = (name: string, body: object) => Promise<unknown>
+export type ProcedureCall = (name: string, body: object, signal?: AbortSignal) => Promise<unknown>
 
 const decodeUnreachable = (
   value: unknown,
@@ -345,7 +345,7 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       },
     },
     chatVerbs: {
-      transcript: (sessionId, query) => call("sessions.transcript", { id: sessionId, ...query }),
+      transcript: (sessionId, query, signal) => call("sessions.transcript", { id: sessionId, ...query }, signal),
       prompt: async (sessionId, input) => {
         await call("sessions.prompt", { id: sessionId, ...input })
       },

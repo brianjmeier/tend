@@ -1656,3 +1656,30 @@ describe("the explicit diagnostic carrier", () => {
     ).toEqual(parentOf(PARENT_A))
   })
 })
+
+test("transcript cancellation registers before dispatch and joins native stop", async () => {
+  const calls: string[] = []; let finish!: () => void
+  const invoke: NativeInvoke = async (command) => {
+    calls.push(command)
+    if (command === "native_daemon_request") return new Promise(resolve => { finish = () => resolve({ status: 200, body: [123,125] }) })
+    if (command === "native_daemon_request_cancel") finish()
+  }
+  const abort = new AbortController()
+  const answer = callProcedure(invoke, "sessions.transcript", { id: "s" }, undefined, abort.signal).catch(error => error)
+  await Promise.resolve(); abort.abort()
+  expect((await answer as Error).name).toBe("AbortError")
+  expect(calls).toEqual(["native_daemon_request_register", "native_daemon_request", "native_daemon_request_cancel"])
+})
+
+test("cancellation during native registration prevents unary dispatch", async () => {
+  const calls: string[] = []; let registered!: () => void
+  const invoke: NativeInvoke = async command => {
+    calls.push(command)
+    if (command === "native_daemon_request_register") await new Promise<void>(resolve => { registered = resolve })
+  }
+  const abort = new AbortController()
+  const answer = callProcedure(invoke, "sessions.transcript", { id: "s" }, undefined, abort.signal).catch(error => error)
+  abort.abort(); registered()
+  expect((await answer as Error).name).toBe("AbortError")
+  expect(calls).toEqual(["native_daemon_request_register", "native_daemon_request_cancel"])
+})
