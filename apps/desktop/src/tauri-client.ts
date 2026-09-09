@@ -595,8 +595,14 @@ export const createTauriTendClient = (
         finishAutomaticRecovery()
         publish({ status: "ready", settings: currentSettings(), snapshot })
       },
-      onProtocolFailure: (detail) => {
+      onProtocolFailure: (detail, kind) => {
         if (!isCurrent()) return
+        // A transport can end between bytes of a valid record. Discard that
+        // incomplete record and fetch a fresh snapshot through normal recovery.
+        if (kind === "truncated" && lastSnapshot !== undefined) {
+          void scheduleAutomaticRecovery(currentSettings())
+          return
+        }
         finishAutomaticRecovery()
         publish(
           unavailableState(

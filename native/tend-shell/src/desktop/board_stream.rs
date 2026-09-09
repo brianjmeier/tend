@@ -306,11 +306,29 @@ fn stream_ndjson(
         stream
             .write_all(&ndjson_request(request_path))
             .map_err(|_| BridgeIssue::unavailable())?;
+        let started = std::time::Instant::now();
+        let mut received_bytes = 0_u64;
         let outcome = forward_response(
             &mut stream,
-            &mut |event| channel.send(event).map_err(|_| ()),
+            &mut |event| {
+                if let NativeBoardTransportEvent::Chunk { ref bytes } = event {
+                    received_bytes = received_bytes.saturating_add(bytes.len() as u64);
+                }
+                channel.send(event).map_err(|_| ())
+            },
             &|| shutdown.load(Ordering::Acquire),
         );
+        // Deliberately omit socket paths, session IDs and payloads. A quiet EOF
+        // and a bridge failure used to collapse into the same retry banner.
+        if !matches!(&outcome, Err(StreamFailure::Cancelled)) {
+            eprintln!(
+                "[tend connection] transport=uds stream={} outcome={} elapsed_ms={} received_bytes={}",
+                if request_path == BOARD_STREAM_PATH { "board" } else { "chat" },
+                if outcome.is_ok() { "closed" } else { "transport-error" },
+                started.elapsed().as_millis(),
+                received_bytes,
+            );
+        }
         match outcome {
             Ok(()) | Err(StreamFailure::Cancelled) => Ok(()),
             Err(StreamFailure::Bridge) => Err(BridgeIssue::unavailable()),

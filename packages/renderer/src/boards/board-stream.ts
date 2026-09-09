@@ -43,8 +43,9 @@ const PROTOCOL_VERSION = 1
 
 export interface BoardStreamHandlers {
   readonly onSnapshot: (snapshot: TendBoardSnapshot) => void
-  /** A line this decoder refuses — the label names what and where. */
-  readonly onProtocolFailure: (detail: string) => void
+  /** A line this decoder refuses. Truncation identifies a transport ending
+   *  mid-record, so clients can recover without accepting invalid data. */
+  readonly onProtocolFailure: (detail: string, kind?: "invalid-data" | "truncated") => void
   /** A healthy daemon of a different Tend. Retrying cannot change it. */
   readonly onBuildSkew: (buildId: string) => void
   readonly onClosed: () => void
@@ -632,10 +633,10 @@ export const createBoardStreamByteConsumer = (
   })
   let terminal = false
 
-  const fail = (detail: string) => {
+  const fail = (detail: string, kind: "invalid-data" | "truncated" = "invalid-data") => {
     if (terminal) return
     terminal = true
-    handlers.onProtocolFailure(`${transport} ${detail}`)
+    handlers.onProtocolFailure(`${transport} ${detail}`, kind)
   }
   const wireConsumer = createBoardStreamConsumer({
     ...handlers,
@@ -684,7 +685,7 @@ export const createBoardStreamByteConsumer = (
       try {
         framer.finish()
       } catch (refusal) {
-        fail(refusal instanceof FramingRefusal ? "ended without an NDJSON newline" : "sent invalid UTF-8")
+        fail(refusal instanceof FramingRefusal ? "ended without an NDJSON newline" : "sent invalid UTF-8", "truncated")
         return
       }
       terminal = true

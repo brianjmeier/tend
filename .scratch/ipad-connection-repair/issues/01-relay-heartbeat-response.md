@@ -1,6 +1,12 @@
 # Relay returns 500 for a successful empty heartbeat
 
-Status: ready-for-agent
+Status: ready-for-human
+
+2026-09-09: fixed locally in `apps/relay/relay-core.ts`. Bodyless responses now
+return a null body and retire the upstream flight/ticket. Direct regressions
+cover 204/205/304; the shared runtime suite covers an empty heartbeat whose
+upstream stays open. Bun passes; workerd was unavailable (Wrangler not installed).
+No deployment was made. See [connection investigation](../../connection-stability/investigation.md).
 
 Observed on 2026-09-08 in the physical iPad Web Inspector: authenticated
 `/v1/session/heartbeat` requests returned 500 through both the home route and

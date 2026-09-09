@@ -102,6 +102,7 @@ struct Shared {
     pending: Mutex<HashMap<u32, Pending>>,
     dead: AtomicBool,
     end: Mutex<Option<(u16, String)>>,
+    started: std::time::Instant,
 }
 
 impl Shared {
@@ -119,6 +120,12 @@ impl Shared {
 
     /// The reader saw the line end: remember how, and fail every answer in flight.
     fn ended(&self, code: u16, reason: String) {
+        eprintln!(
+            "[tend connection] transport=seal outcome=closed code={} elapsed_ms={} pending_requests={}",
+            code,
+            self.started.elapsed().as_millis(),
+            self.pending.lock().unwrap().len(),
+        );
         self.dead.store(true, Ordering::SeqCst);
         *self.end.lock().unwrap() = Some((code, reason.clone()));
         self.fail_all(|| LineError::Closed { code, reason: reason.clone() });
@@ -174,6 +181,7 @@ impl SealedLine {
             pending: Mutex::new(HashMap::new()),
             dead: AtomicBool::new(false),
             end: Mutex::new(None),
+            started: std::time::Instant::now(),
         });
         let (out, mut outgoing) = mpsc::channel::<Vec<u8>>(64);
 

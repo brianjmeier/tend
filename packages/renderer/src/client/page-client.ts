@@ -47,6 +47,16 @@ export interface PageTendClientOptions {
   readonly fetch?: FetchLike
   /** Injected under test; the page's own clock otherwise. */
   readonly timers?: StreamTimers
+  /** Connection metadata only: never credentials, URLs or conversation text. */
+  readonly report?: (event: PageConnectionEvent) => void
+}
+
+export type PageConnectionEvent = {
+  readonly stream: "board" | "chat"
+  readonly outcome: "closed" | "transport-error" | "protocol-error" | "truncated" | "recovered"
+  readonly elapsedMs: number
+  readonly receivedBytes: number
+  readonly httpStatus?: number
 }
 
 export type StreamTimers = {
@@ -116,6 +126,10 @@ export const createPageTendClient = (
   const doFetch: FetchLike =
     options.fetch ?? ((input, init) => fetch(input, init))
   const session = options.session
+  const report = (event: PageConnectionEvent): void => {
+    try { (options.report ?? (event => console.info("[tend connection]", event)))(event) }
+    catch { /* Diagnostics never change connection behavior. */ }
+  }
 
   /* The page has no settings document of its own: it follows the OS until
      a choice is made through this client (`updateSettings` below). */
@@ -130,6 +144,7 @@ export const createPageTendClient = (
     for (const listener of listeners) listener()
   }
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+  let boardAbort: AbortController | undefined
 
   /** Any authenticated route answering device-unpaired unpairs the whole
    *  client, not just the one call. */
@@ -256,12 +271,20 @@ export const createPageTendClient = (
     ...ports.chatVerbs,
     subscribe: (sessionId, handlers) => {
       let cancelled = false
+      const abort = new AbortController()
+      const startedAt = Date.now()
+      let receivedBytes = 0
+      let httpStatus: number | undefined
+      const diagnostic: { outcome: PageConnectionEvent["outcome"] } = { outcome: "closed" }
       let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
       const consumer = createChatStreamConsumer({
         onLine: (line) => {
           if (!cancelled) handlers.onLine(line)
         },
         onProtocolFailure: () => {
+          diagnostic.outcome = "protocol-error"
+          abort.abort()
+          void reader?.cancel().catch(() => {})
           if (!cancelled) handlers.onClosed()
         },
         onClosed: () => {
@@ -272,11 +295,13 @@ export const createPageTendClient = (
         try {
           let response = await request(
             wirePath(`/v1/sessions/${sessionId}/conversation/stream`),
+            { signal: abort.signal },
           )
           if (response.status === 401 && isSessionExpired(401, await response.clone().text())) {
             if (!(await renew())) throw new Error("the session ended")
-            response = await request(wirePath(`/v1/sessions/${sessionId}/conversation/stream`))
+            response = await request(wirePath(`/v1/sessions/${sessionId}/conversation/stream`), { signal: abort.signal })
           }
+          httpStatus = response.status
           if (!response.ok || response.body === null) {
             throw new Error(`the stream answered ${response.status}`)
           }
@@ -286,14 +311,18 @@ export const createPageTendClient = (
             await reader.cancel().catch(() => {})
             return
           }
-          await pump(reader, consumer, () => cancelled)
+          await pump(reader, { receive: bytes => { receivedBytes += bytes.byteLength; consumer.receive(bytes) } }, () => cancelled)
         } catch {
-          /* fall through to closed */
+          if (diagnostic.outcome !== "protocol-error") diagnostic.outcome = "transport-error"
         }
-        if (!cancelled) consumer.closed()
+        if (!cancelled) {
+          consumer.closed()
+          report({ stream: "chat", outcome: diagnostic.outcome, elapsedMs: Date.now() - startedAt, receivedBytes, ...(httpStatus === undefined ? {} : { httpStatus }) })
+        }
       })()
       return () => {
         cancelled = true
+        abort.abort()
         void reader?.cancel().catch(() => {})
       }
     },
@@ -329,14 +358,25 @@ export const createPageTendClient = (
 
   const open = async (): Promise<void> => {
     const epoch = ++generation
+    const abort = new AbortController()
+    boardAbort = abort
+    let activeReader: ReadableStreamDefaultReader<Uint8Array> | undefined
+    const startedAt = Date.now()
+    let receivedBytes = 0
+    let httpStatus: number | undefined
+    let finished = false
     const live = (): boolean =>
       epoch === generation &&
       !(
         state.status === "unavailable" &&
         (state.issue.code === DEVICE_UNPAIRED_CODE || state.issue.code === "daemon-build-skew")
       )
-    const ended = (report: () => void): void => {
-      if (!live()) return
+    const ended = (publishFailure: () => void, outcome: PageConnectionEvent["outcome"] = "closed"): void => {
+      if (!live() || finished) return
+      finished = true
+      report({ stream: "board", outcome, elapsedMs: Date.now() - startedAt, receivedBytes, ...(httpStatus === undefined ? {} : { httpStatus }) })
+      abort.abort()
+      void activeReader?.cancel().catch(() => {})
       clearReopen()
       if (session !== undefined) {
         const last = REOPEN_LADDER_MS.length - 1
@@ -344,7 +384,7 @@ export const createPageTendClient = (
         if (rung < REOPEN_LADDER_MS.length) rung += 1
         else if (!reportedUnavailable) {
           reportedUnavailable = true
-          report()
+          publishFailure()
         }
         reopenPending = timers.setTimeout(() => {
           reopenPending = undefined
@@ -352,7 +392,7 @@ export const createPageTendClient = (
         }, wait)
         return
       }
-      report()
+      publishFailure()
     }
     const consumer = createBoardStreamByteConsumer({
       onSnapshot: (snapshot) => {
@@ -360,20 +400,36 @@ export const createPageTendClient = (
         setState({ status: "ready", snapshot, settings })
         if (rung > 0 && reopenHealing === undefined) {
           reopenHealing = timers.setTimeout(() => {
+            report({ stream: "board", outcome: "recovered", elapsedMs: Date.now() - startedAt, receivedBytes })
             rung = 0
             reportedUnavailable = false
             reopenHealing = undefined
           }, REOPEN_HEAL_MS)
         }
       },
-      onProtocolFailure: (detail) =>
-        setState({
+      onProtocolFailure: (detail, kind) => {
+        if (!live()) return
+        const publishFailure = () => setState({
           status: "unavailable",
           issue: { code: "protocol-unavailable", message: detail },
+          ...(state.snapshot === undefined ? {} : { snapshot: state.snapshot }),
           settings,
-        }),
+        })
+        if (kind === "truncated") {
+          ended(publishFailure, "truncated")
+        } else {
+          // A complete invalid envelope stays a labeled refusal. Only a
+          // transport ending mid-record is treated as an ordinary disconnect.
+          finished = true
+          clearReopen()
+          abort.abort()
+          void activeReader?.cancel().catch(() => {})
+          report({ stream: "board", outcome: "protocol-error", elapsedMs: Date.now() - startedAt, receivedBytes, ...(httpStatus === undefined ? {} : { httpStatus }) })
+          publishFailure()
+        }
+      },
       onBuildSkew: (buildId) =>
-        setState({
+        live() && setState({
           status: "unavailable",
           issue: {
             code: "daemon-build-skew",
@@ -385,11 +441,12 @@ export const createPageTendClient = (
         ended(() => setState(disconnectedState())),
     })
     try {
-      const response = await request(wirePath("/v1/board/stream"))
+      const response = await request(wirePath("/v1/board/stream"), { signal: abort.signal })
       if (epoch !== generation) {
         await response.body?.cancel().catch(() => {})
         return
       }
+      httpStatus = response.status
       if (!response.ok || response.body === null) {
         const text = await response.text()
         if (isDeviceUnpaired(response.status, text)) {
@@ -410,8 +467,9 @@ export const createPageTendClient = (
         }
         throw new Error(`the stream answered ${response.status}`)
       }
-      reader = response.body.getReader()
-      await pump(reader, consumer, () => epoch !== generation)
+      activeReader = response.body.getReader()
+      reader = activeReader
+      await pump(activeReader, { receive: bytes => { receivedBytes += bytes.byteLength; consumer.receive(bytes) } }, () => epoch !== generation)
       consumer.closed()
     } catch (error) {
       if (error instanceof DeviceUnpairedError) {
@@ -423,8 +481,34 @@ export const createPageTendClient = (
         })
         return
       }
-      ended(() => setState(disconnectedState()))
+      ended(() => setState(disconnectedState()), "transport-error")
     }
+  }
+
+  // pageshow, visibilitychange and online can arrive together on iPadOS.
+  // Fence the old stream before any await and share the replacement attempt.
+  let retrying: Promise<void> | undefined
+  const retry = (): Promise<void> => {
+    if (retrying !== undefined) return retrying
+    const snapshot = state.snapshot
+    generation += 1
+    boardAbort?.abort()
+    void reader?.cancel().catch(() => {})
+    reader = undefined
+    clearReopen()
+    rung = 0
+    reportedUnavailable = false
+    // Resume uses this same entry point as the Retry button. A routine refresh
+    // of a healthy page must not invent an outage while headers are pending.
+    // Existing failures stay visible until a fresh snapshot establishes recovery.
+    if (state.status !== "ready") {
+      setState(snapshot === undefined ? { status: "connecting", settings } : disconnectedState(snapshot))
+    }
+    retrying = Promise.resolve().then(async () => {
+      if (session !== undefined) await renew()
+      void open()
+    }).finally(() => { retrying = undefined })
+    return retrying
   }
 
   const fetchViewBundle = async (href: string, renewed = false): Promise<string> => {
@@ -464,24 +548,7 @@ export const createPageTendClient = (
       if (session !== undefined) await renew()
       void open()
     },
-    retry: async () => {
-      /* Cancel can let the old stream finish before the new generation starts;
-         remember its last good screen first. With one, Retry is an explicit
-         reconnecting state (and therefore mutation-blocked), never a blank
-         initial-connect screen. */
-      const snapshot = state.snapshot
-      await reader?.cancel().catch(() => {})
-      clearReopen()
-      rung = 0
-      reportedUnavailable = false
-      setState(
-        snapshot === undefined
-          ? { status: "connecting", settings }
-          : disconnectedState(snapshot),
-      )
-      if (session !== undefined) await renew()
-      void open()
-    },
+    retry,
     updateSettings: async (next) => {
       settings = next
       if (state.status === "ready") setState({ ...state, settings })

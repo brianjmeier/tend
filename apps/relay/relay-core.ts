@@ -871,6 +871,13 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       responseHeaders.append(key, value)
     }
     responseHeaders.set("cache-control", responseHeaders.get("cache-control") ?? "no-store")
+    // These responses have no body by HTTP contract. In particular, workerd
+    // rejects a stream-backed 204 heartbeat. Retire the upstream flight now:
+    // no browser will consume this stream or propagate its cancellation.
+    if (request.method === "HEAD" || [204, 205, 304].includes(answered.status)) {
+      await stream.cancel()
+      return new Response(null, { status: answered.status, headers: responseHeaders })
+    }
     return new Response(stream, { status: answered.status, headers: responseHeaders })
   }
 

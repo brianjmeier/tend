@@ -91,6 +91,24 @@ const carriedRequest = (core: RelayCore, ticket?: string): Promise<Response> => 
   return core.carry(request, route, "192.0.2.1", ticket)
 }
 
+test.each([204, 205, 304])("a bodyless %i releases the relay request before upstream end", async (status) => {
+  const { core, session, sent } = await relayCoreWorld()
+  try {
+    const response = carriedRequest(core, "empty-response")
+    await Bun.sleep(0)
+    const request = sent.find(frame => !(frame instanceof Uint8Array) && frame.t === "req")
+    if (request === undefined || request instanceof Uint8Array || request.t !== "req") throw new Error("missing request")
+    await session.control(JSON.stringify({ t: "res", id: request.id, status, headers: {} }))
+    const answer = await response
+    expect(answer.status).toBe(status)
+    expect(answer.body).toBeNull()
+    expect(session.home?.pending.size).toBe(0)
+    expect(sent).toContainEqual({ t: "abort", id: request.id })
+    core.hangUp("empty-response")
+    expect(sent.filter(frame => !(frame instanceof Uint8Array) && frame.t === "abort")).toHaveLength(1)
+  } finally { core.stop() }
+})
+
 /** A machine endpoint, authenticated straight into the core: no socket,
  *  no runtime — the pipe routing a phone reaches it by. */
 const machineCoreWorld = async () => {

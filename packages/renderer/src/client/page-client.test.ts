@@ -19,6 +19,7 @@ import {
   SESSION_EXPIRED_CODE,
 } from "./page-client"
 import type { FetchLike } from "../shell/pairing"
+import { installPhoneConnection } from "./phone-connection"
 import { manualTimers } from "../shell/manual-timers.test-support"
 
 interface Call {
@@ -483,20 +484,116 @@ describe("a 401 from the network arm", () => {
 })
 
 describe("stream generations", () => {
-  test("manual retry keeps the last screen reconnecting and refuses its verbs", async () => {
+  test("retry aborts a fetch still waiting for headers", async () => {
+    const signals: AbortSignal[] = []
+    const client = createPageTendClient({
+      fetch: async (_path, init) => {
+        signals.push(init!.signal!)
+        return new Promise<Response>(() => {})
+      },
+    })
+    await client.start()
+    await client.retry()
+    expect(signals).toHaveLength(2)
+    expect(signals[0]!.aborted).toBe(true)
+    expect(signals[1]!.aborted).toBe(false)
+  })
+
+  test("overlapping resume retries retire the old stream and open only one replacement", async () => {
+    let streams = 0
+    let cancelled = 0
+    const { fetch } = fakeFetch(() => {
+      streams += 1
+      return new Response(new ReadableStream({
+        start(controller) {
+          for (const line of boardLines()) controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`))
+        },
+        cancel() { cancelled += 1 },
+      }))
+    })
+    const client = createPageTendClient({ fetch, session: sessionPort(), timers: manualTimers(settle).timers })
+    await client.start()
+    await settle()
+    await Promise.all([client.retry(), client.retry(), client.retry()])
+    await settle()
+    expect(streams).toBe(2)
+    expect(cancelled).toBe(1)
+    expect(client.getState().status).toBe("ready")
+  })
+
+  test("a truncated board stream reconnects automatically with the last snapshot retained", async () => {
+    let streams = 0
+    let source!: ReadableStreamDefaultController<Uint8Array>
+    const clock = manualTimers(settle)
+    const { fetch } = fakeFetch(() => {
+      streams += 1
+      if (streams > 1) return new Response(ndjson(boardLines()))
+      return new Response(new ReadableStream({ start(controller) { source = controller } }))
+    })
+    const client = createPageTendClient({ fetch, session: sessionPort(), timers: clock.timers })
+    await client.start()
+    for (const line of boardLines()) source.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`))
+    await settle()
+    source.enqueue(new TextEncoder().encode('{"protocolVersion":1'))
+    source.close()
+    await settle()
+    expect(client.getState().snapshot?.revision).toBe(1)
+    await clock.fire()
+    expect(streams).toBe(2)
+    expect(client.getState().status).toBe("ready")
+  })
+
+  test("returning to a healthy phone keeps the screen usable while replacement headers are pending", async () => {
+    let streams = 0
+    let finishOpen!: (response: Response) => void
+    const { fetch } = fakeFetch((call) => {
+      if (call.path !== "/v1/board/stream") return answerEverything(call)
+      streams += 1
+      return streams === 1
+        ? new Response(ndjson(boardLines()))
+        : new Promise<Response>((resolve) => { finishOpen = resolve })
+    })
+    const client = createPageTendClient({ fetch, session: sessionPort() })
+    await client.start()
+    await settle()
+    const states: string[] = []
+    const unsubscribe = client.subscribe(() => states.push(client.getState().status))
+    const page = new EventTarget() as Document
+    Object.defineProperty(page, "visibilityState", { value: "visible" })
+    const browser = new EventTarget() as Window
+    const stop = installPhoneConnection({
+      client, page, browser, heartbeat: async () => {},
+      timers: { setInterval: () => 1, clearInterval: () => {} },
+    })
+    try {
+      page.dispatchEvent(new Event("visibilitychange"))
+      browser.dispatchEvent(new Event("pageshow"))
+      browser.dispatchEvent(new Event("online"))
+      await settle()
+      expect(streams).toBe(2)
+      expect(client.getState().status).toBe("ready")
+      expect(client.getState().snapshot?.revision).toBe(1)
+      expect(states).not.toContain("unavailable")
+      finishOpen(new Response(ndjson(boardLines())))
+      await settle()
+      expect(client.getState().status).toBe("ready")
+    } finally { stop(); unsubscribe() }
+  })
+
+  test("manual retry from a lost connection keeps the last screen and refuses its verbs", async () => {
     let streams = 0
     const { fetch, calls } = fakeFetch((call) => {
       if (call.path !== "/v1/board/stream") return answerEverything(call)
       streams += 1
       return streams === 1
-        ? new Response(ndjson(boardLines()))
+        ? new Response(ndjsonEnded(boardLines()))
         : new Promise<Response>(() => {})
     })
     const client = createPageTendClient({ fetch })
 
     await client.start()
     await settle()
-    expect(client.getState().status).toBe("ready")
+    expect(client.getState().status).toBe("unavailable")
 
     await client.retry()
     const retrying = client.getState()

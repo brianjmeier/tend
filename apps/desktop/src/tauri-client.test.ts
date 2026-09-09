@@ -605,6 +605,20 @@ describe("createTauriTendClient", () => {
     expect(world.recoveryWaits).toEqual([1, 1])
   })
 
+  test("a stream cut mid-record after a board uses automatic recovery", async () => {
+    const world = await started()
+    world.streams[0].channel.onmessage(transportChunk('{"protocolVersion":1'))
+    world.streams[0].close()
+    await settle()
+    expect(world.recoveryWaits).toEqual([1])
+    expect(world.client.getState().snapshot?.revision).toBe(3)
+    world.streams[1].emit(helloLine(TEND_BUILD_ID, "s-2"))
+    world.streams[1].emit(statusLine("s-2"))
+    world.streams[1].emit(snapshotLine(board(4), 2, "s-2"))
+    expect(world.client.getState().status).toBe("ready")
+    expect(world.client.getState().snapshot?.revision).toBe(4)
+  })
+
   test("a stream that dies over and over admits the outage after two recoveries", async () => {
     const world = await started()
 

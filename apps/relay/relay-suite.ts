@@ -183,6 +183,19 @@ export const runRelaySuite = (
   }
 
   describe(`the relay (${name})`, () => {
+    test("an empty session heartbeat stays a 204 and releases its upstream answer", async () => {
+      const relay = await relayOn()
+      const it = await home(relay, HOME_A, "a-secret-long-enough", () => ({ status: 204, hang: true }))
+      const response = await fetch(`${relay.url}/h/${HOME_A}/v1/session/heartbeat`, {
+        method: "POST",
+        headers: { "sec-fetch-site": "same-origin" },
+      })
+      expect(response.status).toBe(204)
+      expect(await response.text()).toBe("")
+      await until(() => it.aborted.length > 0)
+      expect(it.aborted).toEqual([1])
+    })
+
     test("a home dials in, is greeted with its public origin, and answers a phone", async () => {
       const relay = await relayOn()
       const seen: Array<{ method: string; path: string; headers: Record<string, string>; body?: string }> = []
