@@ -15,6 +15,13 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
  * body of every read item so it can still print for seven days after its
  * source leaves. Items ride the snapshot; `inbox.list / read / readAll` are
  * the verbs. Pure over the document, apart from the host at the end.
+ *
+ * Two facts ride each item apart (D-06): `read`, the person's mark, and
+ * `unresolved`, the source's — a question still waiting, a row its context
+ * still publishes as open. Reading never resolves; a kept copy whose source
+ * left is settled. The document never stores resolution: it is derived on
+ * every projection, so a record written before the fact existed reads the
+ * same as one written after.
  */
 
 import { expectKeys, type Refuse } from "../../../../packages/boards/src/board-geometry"
@@ -48,8 +55,12 @@ export type WireInboxItem = {
   /** When the ITEM arrived — never the session's age. */
   at: string
   read: boolean
-  /** kind needs | pr — h6's 'M need you'. */
+  /** kind needs | pr — the attention kinds. */
   needsYou: boolean
+  /** Open until its source settles it (D-06): a question still waiting, an
+   *  authored row its context still publishes as open (`unresolved` on the
+   *  row, else its kind's attention). Independent of `read`. */
+  unresolved: boolean
   target: InboxTarget
   /** A failed launch's Retry (ledger 190 / 101 b): the action to dispatch
    *  again, with what was asked. Only on `failed` rows born of a refused
@@ -59,9 +70,13 @@ export type WireInboxItem = {
 
 export type WireInbox = { items: WireInboxItem[]; unread: number }
 
-/** A read item as the document keeps it: everything but the two facts the
+/** A read item as the document keeps it: everything but the three facts the
  *  projection derives. */
-export type KeptInboxItem = Omit<WireInboxItem, "read" | "needsYou">
+export type KeptInboxItem = Omit<WireInboxItem, "read" | "needsYou" | "unresolved">
+
+/** An item a source stands behind right now, with the resolution only the
+ *  source can speak. */
+export type LiveInboxItem = KeptInboxItem & { unresolved: boolean }
 
 /** The one user's inbox state (the wire has one user today). */
 export type InboxRecord = {
@@ -121,7 +136,7 @@ const needsItemOf = (
   context: ContextRecord,
   session: SessionRecord,
   seen: Record<string, string>,
-): KeptInboxItem | null => {
+): LiveInboxItem | null => {
   const id = needsItemIdOf(session)
   if (id === null || session.run?.kind !== "conversation") return null
   /* The age is the first sighting; until the host records one there is
@@ -146,6 +161,8 @@ const needsItemOf = (
         : `${context.title} · ${spokenNameOf(parent)} › ${spokenNameOf(session)}`,
     contextId: context.id,
     at,
+    /* Waiting is open by definition; the answer takes the item with it. */
+    unresolved: true,
     target: { kind: "session", id: session.id },
   }
 }
@@ -156,7 +173,7 @@ const needsItemOf = (
 const mailItemsOf = (
   context: ContextRecord,
   session: SessionRecord,
-): KeptInboxItem[] =>
+): LiveInboxItem[] =>
   (session.mail?.messages ?? []).flatMap((message) =>
     message.from.kind === "user" || message.to?.kind !== "user"
       ? []
@@ -169,6 +186,7 @@ const mailItemsOf = (
             source: context.title,
             contextId: context.id,
             at: message.createdAt,
+            unresolved: false,
             target: { kind: "session" as const, id: session.id },
           },
         ],
@@ -187,9 +205,11 @@ const targetOf = (value: unknown, context: ContextRecord): InboxTarget | null =>
   return null
 }
 
-/** Only explicit materialized rows are projected; the draw is never read. */
-const publishedItemsOf = (context: ContextRecord): KeptInboxItem[] => {
-  return (context.inboxItems ?? []).flatMap((row: unknown): KeptInboxItem[] => {
+/** Only explicit materialized rows are projected; the draw is never read.
+ *  A row speaks its own resolution when it carries `unresolved`; otherwise
+ *  its kind's attention stands in, as it did before the fact existed. */
+const publishedItemsOf = (context: ContextRecord): LiveInboxItem[] => {
+  return (context.inboxItems ?? []).flatMap((row: unknown): LiveInboxItem[] => {
     if (
       !isRecord(row) ||
       typeof row.id !== "string" ||
@@ -212,6 +232,7 @@ const publishedItemsOf = (context: ContextRecord): KeptInboxItem[] => {
         source: typeof row.source === "string" ? row.source : context.title,
         contextId: context.id,
         at: row.at,
+        unresolved: typeof row.unresolved === "boolean" ? row.unresolved : needsYouOf(row.kind),
         target,
       },
     ]
@@ -223,7 +244,7 @@ const ACTION_VERB = /^actions\.([^.]+)\.([^.]+)$/
 /** A refused action from ANY caller — the intake, ⌘K, the CLI, an agent —
  *  is a failed launch (ledger 190): the invocation record keeps the verb,
  *  the input and the instant, and the row's Retry dispatches it again. */
-const failedLaunchItemsOf = (document: StateDocument): KeptInboxItem[] =>
+const failedLaunchItemsOf = (document: StateDocument): LiveInboxItem[] =>
   Object.entries(document.invocations).flatMap(([invocationId, answer]) => {
     if (answer.outcome !== "error" || answer.failed === undefined) return []
     const match = ACTION_VERB.exec(answer.failed.verb)
@@ -242,6 +263,7 @@ const failedLaunchItemsOf = (document: StateDocument): KeptInboxItem[] =>
         source: context.title,
         contextId: context.id,
         at: answer.failed.at,
+        unresolved: false,
         target: { kind: "page" as const, contextId: context.id },
         retry: { action, input },
       },
@@ -249,7 +271,7 @@ const failedLaunchItemsOf = (document: StateDocument): KeptInboxItem[] =>
   })
 
 /** Every item a source stands behind right now. */
-export const liveInboxItemsOf = (document: StateDocument): KeptInboxItem[] => {
+export const liveInboxItemsOf = (document: StateDocument): LiveInboxItem[] => {
   const seen = document.inbox?.seen ?? emptyRecord<string>()
   return [
     ...document.contexts.flatMap((context) => [
@@ -280,14 +302,14 @@ const toInbox = (items: WireInboxItem[]): WireInbox => {
 }
 
 /** The feed as the snapshot carries it: live items, plus the read ones
- *  whose source has left (kept until the host prunes them), each with its
- *  read mark applied. */
+ *  whose source has left (kept until the host prunes them — settled, since
+ *  nothing stands behind them), each with its read mark applied. */
 export const projectInbox = (document: StateDocument): WireInbox => {
   const record = document.inbox ?? emptyInboxRecord()
-  const byId = new Map<string, KeptInboxItem>()
+  const byId = new Map<string, LiveInboxItem>()
   for (const item of liveInboxItemsOf(document)) byId.set(item.id, item)
   for (const [id, kept] of Object.entries(record.kept)) {
-    if (!byId.has(id)) byId.set(id, kept)
+    if (!byId.has(id)) byId.set(id, { ...kept, unresolved: false })
   }
   return toInbox(
     [...byId.values()].map((item) => ({
@@ -374,7 +396,7 @@ export const markInboxRead = (
   const read = { ...record.read }
   const kept = { ...record.kept }
   for (const item of unread) {
-    const { read: _read, needsYou: _needsYou, ...body } = item
+    const { read: _read, needsYou: _needsYou, unresolved: _unresolved, ...body } = item
     read[item.id] = stamp
     kept[item.id] = cloneKept(body)
   }
@@ -428,6 +450,7 @@ const sameItem = (left: WireInboxItem, right: WireInboxItem): boolean =>
   left.at === right.at &&
   left.read === right.read &&
   left.needsYou === right.needsYou &&
+  left.unresolved === right.unresolved &&
   sameTarget(left.target, right.target)
 
 export const sameInbox = (
@@ -472,6 +495,10 @@ export const INBOX_ITEM_KEYS = Object.freeze([
 /** `retry` rides only a failed launch born of a refused action. */
 export const INBOX_ITEM_OPTIONAL_KEYS = Object.freeze(["retry"] as const)
 
+/** `unresolved` is always sent, and tolerated absent from a daemon that
+ *  predates it (D-06): for such an item attention was resolution. */
+export const INBOX_ITEM_LEGACY_ABSENT_KEYS = Object.freeze(["unresolved"] as const)
+
 const expectExact = (
   value: unknown,
   keys: readonly string[],
@@ -509,12 +536,15 @@ export const decodeContextInboxItems = (
   const ids = new Set<string>()
   return value.map((item: unknown, index: number): ContextInboxItem => {
     const at = `${where}[${index}]`
-    const row = expectExact(item, ["id", "kind", "title", "what", "at"], at, refuse, ["source", "target"])
+    const row = expectExact(item, ["id", "kind", "title", "what", "at"], at, refuse, ["source", "target", "unresolved"])
     const id = expectString(row.id, `${at}.id`, refuse)
     if (id.length === 0 || ids.has(id)) refuse(`${at}.id must be nonempty and unique`)
     ids.add(id)
     if (!isInboxKind(row.kind)) refuse(`${at}.kind must be an inbox kind`)
     if (!isIsoStamp(row.at)) refuse(`${at}.at must be a date`)
+    if (row.unresolved !== undefined && typeof row.unresolved !== "boolean") {
+      refuse(`${at}.unresolved must be a boolean`)
+    }
     let target: ContextInboxItem["target"]
     if (row.target !== undefined) {
       if (!isRecord(row.target)) refuse(`${at}.target must be an object`)
@@ -536,6 +566,7 @@ export const decodeContextInboxItems = (
       what: expectString(row.what, `${at}.what`, refuse),
       at: row.at,
       ...(row.source === undefined ? {} : { source: expectString(row.source, `${at}.source`, refuse) }),
+      ...(row.unresolved === undefined ? {} : { unresolved: row.unresolved }),
       ...(target === undefined ? {} : { target }),
     }
   })
@@ -596,11 +627,17 @@ export const decodeWireInboxItem = (
   where: string,
   refuse: Refuse,
 ): WireInboxItem => {
-  const record = expectExact(value, INBOX_ITEM_KEYS, where, refuse, INBOX_ITEM_OPTIONAL_KEYS)
-  const { read, needsYou, ...rest } = record
+  const record = expectExact(value, INBOX_ITEM_KEYS, where, refuse, [
+    ...INBOX_ITEM_OPTIONAL_KEYS,
+    ...INBOX_ITEM_LEGACY_ABSENT_KEYS,
+  ])
+  const { read, needsYou, unresolved, ...rest } = record
   if (typeof read !== "boolean") refuse(`${where}.read must be a boolean`)
   if (typeof needsYou !== "boolean") refuse(`${where}.needsYou must be a boolean`)
-  return { ...decodeKept(rest, where, refuse), read, needsYou }
+  if (unresolved !== undefined && typeof unresolved !== "boolean") {
+    refuse(`${where}.unresolved must be a boolean`)
+  }
+  return { ...decodeKept(rest, where, refuse), read, needsYou, unresolved: unresolved ?? needsYou }
 }
 
 export const decodeWireInbox = (

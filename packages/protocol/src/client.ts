@@ -215,9 +215,16 @@ export interface TendInboxItem {
   readonly contextId: string
   /** When the ITEM arrived — never the session's age. */
   readonly at: string
+  /** Seen by the person. Separate from resolution (D-06): reading never
+   *  settles a request. */
   readonly read: boolean
-  /** kind needs | pr — 'M need you'. */
+  /** kind needs | pr — the attention kinds. */
   readonly needsYou: boolean
+  /** Open until its source settles it: a question still waiting, an
+   *  authored row its context still publishes as open. Independent of
+   *  `read`; the Needs you filter is this fact alone. A daemon that
+   *  predates the fact omits it; the decoder then reads `needsYou`. */
+  readonly unresolved: boolean
   readonly target: TendInboxTarget
   /** A failed launch's Retry: the action to dispatch again, with what was
    *  asked (ledger 190). */

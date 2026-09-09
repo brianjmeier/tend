@@ -795,6 +795,7 @@ test("the inbox merges: remote items wear the reader's marks, a kept local copy 
     at,
     read,
     needsYou: true,
+    unresolved: true,
     target: { kind: "session" as const, id },
   })
   const marks = new Set<string>()

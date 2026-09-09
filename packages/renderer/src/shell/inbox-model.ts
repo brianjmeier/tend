@@ -1,8 +1,10 @@
 /**
  * The Inbox page's rules (h6), pure: the items as the wire carries them go
  * in; the filter, the Today / Earlier buckets, the subtitle and the empty
- * line come out. A read item leaves Needs you at once and stays in All,
- * muted, until the daemon drops it (7 days).
+ * line come out. Read and resolved are separate facts (D-06): reading mutes
+ * an item and keeps it in All until the daemon drops it (7 days); only its
+ * source settling — the answer, the context withdrawing the row — takes it
+ * out of Needs you.
  */
 
 import type { TendInboxItem } from "../../../protocol/src/client"
@@ -19,8 +21,9 @@ export const midnightOf = (now: number): number => {
   return date.getTime()
 }
 
+/** Needs you = unresolved, read or not; never the unread. */
 export const inboxFiltered = (items: readonly TendInboxItem[], filter: InboxFilter): readonly TendInboxItem[] =>
-  filter === "all" ? items : items.filter((item) => item.needsYou && !item.read)
+  filter === "all" ? items : items.filter((item) => item.unresolved)
 
 export const inboxBuckets = (items: readonly TendInboxItem[], now: number): readonly InboxBucket[] => {
   const midnight = midnightOf(now)
@@ -33,14 +36,14 @@ export const inboxBuckets = (items: readonly TendInboxItem[], now: number): read
   ]
 }
 
-/** 'N unread · M need you' — M = unread items that need you (h6). */
+/** 'N unread · M need you' — M = the unresolved items, what Needs you
+ *  lists (h6, D-06); a read request still needs you. */
 export const inboxSubtitle = (items: readonly TendInboxItem[]): string => {
   let unread = 0
   let needs = 0
   for (const item of items) {
-    if (item.read) continue
-    unread += 1
-    if (item.needsYou) needs += 1
+    if (!item.read) unread += 1
+    if (item.unresolved) needs += 1
   }
   return `${unread} unread · ${needs} need you`
 }
