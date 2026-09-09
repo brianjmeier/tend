@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { openRoots } from './rooted-read'
 import { readReference, selectExcerpt } from './file-reference'
 import { openExcerptStore } from './excerpt-store'
-import { isVerifiedPlatform, isEnumerationFailure, loadPlatformLibrary, VERIFIED_PLATFORMS } from './rooted-read'
+import { isVerifiedPlatform, loadPlatformLibrary, VERIFIED_PLATFORMS } from './rooted-read'
 const supported = isVerifiedPlatform()
 const nativeTest = supported ? test : test.skip
 const garbage: string[] = []
@@ -358,13 +358,7 @@ const errnoSlot = () => {
   const locate = '__error' in library.symbols ? library.symbols.__error : library.symbols.__errno_location
   return { view: new Int32Array(toArrayBuffer(locate()!, 0, 4)), close: () => library.close() }
 }
-test("readdir's own error set is the only evidence of a listing failure", () => {
-  const { errno } = systemConstants
-  for (const value of [errno.EBADF, errno.EFAULT, errno.EINVAL, errno.ENOENT, errno.ENOTDIR, errno.EOVERFLOW]) expect(isEnumerationFailure(value)).toBe(true)
-  // readdir cannot return either of these, so neither is evidence of anything.
-  for (const value of [0, errno.EAGAIN, errno.EINTR, errno.EPERM, errno.ENOMEM]) expect(isEnumerationFailure(value)).toBe(false)
-})
-nativeTest('a foreign errno left in every readdir window does not fail a listing', () => {
+nativeTest('a foreign errno set before each native read does not fail a listing', () => {
   const dir = fixture(); mkdirSync(join(dir, 'sub'))
   for (let index = 0; index < 64; index++) writeFileSync(join(dir, `f-${index}.txt`), 'x')
   const slot = errnoSlot()
@@ -373,13 +367,33 @@ nativeTest('a foreign errno left in every readdir window does not fail a listing
     // End of directory leaves errno untouched, so whatever the runtime parked
     // there — EAGAIN from a futex or non-blocking read, EINTR from a signal —
     // used to be read back as a readdir failure.
-    for (const foreign of [systemConstants.errno.EAGAIN, systemConstants.errno.EINTR]) {
+    for (const foreign of [systemConstants.errno.EAGAIN, systemConstants.errno.EINTR, systemConstants.errno.EBADF, systemConstants.errno.EIO]) {
       const listed = roots.list({ root: 'work', path: '' }, undefined, () => { slot.view[0] = foreign })
       expect(listed.truncated).toBe(false)
       expect(listed.entries).toHaveLength(65)
       expect(listed.entries[0]).toEqual({ name: 'sub', kind: 'directory' })
     }
-    // An errno readdir can actually return is still a failure.
-    expect(() => roots.list({ root: 'work', path: '' }, undefined, () => { slot.view[0] = systemConstants.errno.EBADF })).toThrow('Cannot enumerate directory')
   } finally { roots.close(); slot.close() }
+})
+
+for (const code of ['EIO', 'EBADF', 'ENAMETOOLONG', 'EINTR', 'EAGAIN'] as const) nativeTest(`native ${code} after a collected prefix rejects the entire listing`, () => {
+  const dir = sourceFile()
+  let calls = 0
+  const roots = openRoots({ work: dir }, { readDirectoryEntry(read) {
+    // Three successful records include at least one non-dot entry.
+    if (++calls === 4) return systemConstants.errno[code]
+    return read()
+  } })
+  try {
+    expect(() => roots.list({ root: 'work', path: '' })).toThrow('Cannot enumerate directory')
+    expect(calls).toBe(4)
+  } finally { roots.close() }
+})
+
+if (process.platform === 'darwin') nativeTest('a native name above 255 UTF-8 bytes is refused without truncation', () => {
+  const dir = fixture()
+  writeFileSync(join(dir, 'é'.repeat(128)), 'oversized')
+  const roots = openRoots({ work: dir })
+  try { expect(() => roots.list({ root: 'work', path: '' })).toThrow('Invalid directory name') }
+  finally { roots.close() }
 })

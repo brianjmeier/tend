@@ -1,6 +1,5 @@
 import { dlopen, ptr, read, toArrayBuffer } from 'bun:ffi'
 import { constants, openSync, closeSync, fstatSync, readSync, writeFileSync, fsyncSync, fchmodSync } from 'node:fs'
-import { constants as systemConstants } from 'node:os'
 import { createHash, randomUUID } from 'node:crypto'
 import { isAbsolute } from 'node:path'
 export type FileReference = { root: string; path: string }
@@ -17,19 +16,6 @@ export const VERIFIED_PLATFORMS = [{ platform: 'darwin', arch: 'arm64' }, { plat
 export const UNVERIFIED_PLATFORM = 'Unsupported platform: verified Darwin arm64 and Linux x64 only'
 export const isVerifiedPlatform = (platform: string = process.platform, arch: string = process.arch) =>
   VERIFIED_PLATFORMS.some(target => target.platform === platform && target.arch === arch)
-// readdir reports end of directory by returning NULL without touching errno, so
-// the only protocol is: zero errno, call readdir, read errno back on NULL. The
-// zeroing and the call are separate operations under this runtime, and anything
-// it does between them — a collection, a futex wait, non-blocking IO — can leave
-// an unrelated value in the thread's errno slot; a stale EAGAIN, which readdir
-// never returns, failed the daemon's identical loop in 2 of 30 Linux x64 runs on
-// 2026-09-09. Only readdir's own errors count (EBADF, EFAULT, EINVAL, ENOENT,
-// ENOTDIR, EOVERFLOW), numbered from this platform's own headers.
-const READDIR_ERRNOS: readonly number[] = [
-  systemConstants.errno.EBADF, systemConstants.errno.EFAULT, systemConstants.errno.EINVAL,
-  systemConstants.errno.ENOENT, systemConstants.errno.ENOTDIR, systemConstants.errno.EOVERFLOW,
-]
-export const isEnumerationFailure = (errno: number): boolean => errno !== 0 && READDIR_ERRNOS.includes(errno)
 const darwin = process.platform === 'darwin'
 export const O_CLOEXEC = darwin ? 0x01000000 : 0x00080000
 // Directory record layout pinned per target by the harness above. The record
@@ -50,7 +36,7 @@ export function readFully(fd: number, size: number): Buffer {
   return bytes.subarray(0, length)
 }
 // Configured root names are local to this owner; no session or machine inference.
-export function openRoots(configured: Readonly<Record<string, string>>) {
+export function openRoots(configured: Readonly<Record<string, string>>, io: { readDirectoryEntry?: (read: () => number) => number } = {}) {
   // Current context-source-filesystem uses this ABI for read-only opens; mode is unused.
   const shared = {
     openat: { args: ['i32', 'ptr', 'i32', 'u32'], returns: 'i32' },
@@ -58,7 +44,7 @@ export function openRoots(configured: Readonly<Record<string, string>>) {
     unlinkat: { args: ['i32', 'ptr', 'i32'], returns: 'i32' },
     flock: { args: ['i32', 'i32'], returns: 'i32' },
     fdopendir: { args: ['i32'], returns: 'ptr' },
-    readdir: { args: ['ptr'], returns: 'ptr' },
+    readdir_r: { args: ['ptr', 'ptr', 'ptr'], returns: 'i32' },
     closedir: { args: ['ptr'], returns: 'i32' },
   } as const
   const native = darwin
@@ -72,7 +58,6 @@ export function openRoots(configured: Readonly<Record<string, string>>) {
     // with a 4-byte mode_t carries the mode on x86-64; the harness proves an
     // exclusive close-on-exec 0600 creation through exactly that cast.
     : loadPlatformLibrary({ ...shared, __errno_location: { args: [], returns: 'ptr' } })
-  const errorPointer = '__error' in native.symbols ? native.symbols.__error : native.symbols.__errno_location
   const createAt = '__openat' in native.symbols ? native.symbols.__openat : native.symbols.openat
   const directoryFlags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW | O_CLOEXEC
   const leafFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
@@ -149,25 +134,20 @@ export function openRoots(configured: Readonly<Record<string, string>>) {
         const entries: { name: string; kind: 'file' | 'directory' | 'link' | 'other' }[] = []
         let encodedBytes = 2
         let truncated = false
-        // One view over this thread's errno slot: nothing is allocated between
-        // the zeroing and the call, and a foreign errno is not read as failure.
-        const errnoView = new Int32Array(toArrayBuffer(errorPointer()!, 0, 4))
-        // `duringEnumeration` stands in, deterministically, for whatever the
-        // runtime leaves in that slot inside the zero-then-call window.
-        const nextEntry = () => { errnoView[0] = 0; duringEnumeration?.(); return native.symbols.readdir(stream) }
+        // Direct native status avoids the JS errno race. readdir_r is
+        // deprecated for unknown NAME_MAX; on these verified ABIs libc's copy
+        // fits the complete struct (Darwin d_name[1024], glibc NAME_MAX+1=256).
+        // Allocate before calling, then retain our stricter 255-byte name bound.
+        const record = Buffer.alloc(DIRENT.maximumRecord), result = Buffer.alloc(8)
+        const nextEntry = () => native.symbols.readdir_r(stream, ptr(record), ptr(result))
         try {
           duringList?.()
           for (;;) {
-            let entry = nextEntry()
-            if (!entry) {
-              // End of directory until readdir's own error set says otherwise twice.
-              const observed = errnoView[0]
-              entry = nextEntry()
-              if (!entry) {
-                if (isEnumerationFailure(observed) && isEnumerationFailure(errnoView[0])) throw new Error('Cannot enumerate directory')
-                break
-              }
-            }
+            duringEnumeration?.()
+            const status = io.readDirectoryEntry ? io.readDirectoryEntry(nextEntry) : nextEntry()
+            if (status !== 0) throw new Error('Cannot enumerate directory')
+            if (read.ptr(ptr(result)) === 0) break
+            const entry = ptr(record)
             // Each target's layout is pinned by context-source-dirent.c.
             const length = read.u16(entry, 16)
             if (length < DIRENT.minimumRecord || length > DIRENT.maximumRecord) throw new Error('Invalid directory record')

@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, lstatSync, renameS
 import { dlopen, toArrayBuffer } from "bun:ffi"
 import { tmpdir, constants as systemConstants } from "node:os"
 import { join } from "node:path"
-import { openContextSourceFilesystem, isSourceEnumerationFailure, SourceTreeCreationError, SourceTreeMoveError, SourceTreeReleaseError, type ContextSourceFilesystem, type RecordedSourceTree, type SourceTreeExchangeIntent } from "./context-source-filesystem"
+import { openContextSourceFilesystem, SourceTreeCreationError, SourceTreeMoveError, SourceTreeReleaseError, type ContextSourceFilesystem, type RecordedSourceTree, type SourceTreeExchangeIntent } from "./context-source-filesystem"
 import { createContextSourceManifest } from "./context-source-snapshot"
 import { digestEncodedContextTransferFiles } from "./context-transfer"
 
@@ -689,20 +689,13 @@ const populated = (path: string) => {
   for (let index = 0; index < 64; index++) writeFileSync(join(path, "canonical", "lib", `value-${index}.ts`), `value ${index}`)
 }
 
-test("readdir's own error set is the only evidence of an enumeration failure", () => {
-  const { errno } = systemConstants
-  for (const value of [errno.EBADF, errno.EFAULT, errno.EINVAL, errno.ENOENT, errno.ENOTDIR, errno.EOVERFLOW]) expect(isSourceEnumerationFailure(value)).toBe(true)
-  // readdir cannot return either of these, so neither is evidence of anything.
-  for (const value of [0, errno.EAGAIN, errno.EINTR, errno.EPERM, errno.ENOMEM]) expect(isSourceEnumerationFailure(value)).toBe(false)
-})
-
-test("a foreign errno left in every readdir window does not fail enumeration", () => {
+test("a foreign errno set before each native read does not fail enumeration", () => {
   const slot = errnoSlot()
   try {
     // glibc and Darwin both leave errno untouched at end of directory, so a
     // value the runtime parks there — EAGAIN from a futex or non-blocking read,
     // EINTR from a signal — used to be read back as a readdir failure.
-    for (const foreign of [systemConstants.errno.EAGAIN, systemConstants.errno.EINTR]) {
+    for (const foreign of [systemConstants.errno.EAGAIN, systemConstants.errno.EINTR, systemConstants.errno.EBADF, systemConstants.errno.EIO]) {
       const { fs, path, root } = world({ duringEnumeration: () => { slot.view[0] = foreign } })
       populated(path)
       const canonical = fs.openDirectory(root, "canonical")
@@ -716,11 +709,14 @@ test("a foreign errno left in every readdir window does not fail enumeration", (
   } finally { slot.close() }
 })
 
-test("an errno readdir can actually return is still reported as a failure", () => {
-  const slot = errnoSlot()
-  try {
-    const { fs, path, root } = world({ duringEnumeration: () => { slot.view[0] = systemConstants.errno.EBADF } })
-    populated(path)
-    expect(() => fs.inspectTree(fs.openDirectory(root, "canonical"))).toThrow("(EBADF). readdir")
-  } finally { slot.close() }
+for (const code of ["EIO", "EBADF", "ENAMETOOLONG", "EINTR", "EAGAIN"] as const) test(`native ${code} after a collected prefix rejects the entire source enumeration`, () => {
+  let calls = 0
+  const { fs, path, root } = world({ readDirectoryEntry(read) {
+    // Three successful records include at least one non-dot entry.
+    if (++calls === 4) return systemConstants.errno[code]
+    return read()
+  } })
+  populated(path)
+  expect(() => fs.inspectTree(fs.openDirectory(root, "canonical"))).toThrow(`(${code}). readdir_r`)
+  expect(calls).toBe(4) // A retry could mistake the next successful read for recovery.
 })
