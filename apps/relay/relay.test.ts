@@ -91,6 +91,76 @@ const carriedRequest = (core: RelayCore, ticket?: string): Promise<Response> => 
   return core.carry(request, route, "192.0.2.1", ticket)
 }
 
+/** A machine endpoint, authenticated straight into the core: no socket,
+ *  no runtime — the pipe routing a phone reaches it by. */
+const machineCoreWorld = async () => {
+  const registry = createMemoryMachineFenceRegistry()
+  await registry.enroll({
+    installationId: INSTALLATION_A,
+    machineRouteId: MACHINE_A,
+    generation: 0,
+    secretDigest: await sha256Hex("machine-a-secret-long-enough"),
+  })
+  const sent: Array<RelayControl | Uint8Array> = []
+  const core = createRelayCore({ publicUrl: "https://relay.test", machineFences: registry })
+  const session = core.homeOpened({
+    send: (data) => {
+      sent.push(typeof data === "string" ? JSON.parse(data) as RelayControl : data)
+    },
+    close: () => {},
+  })
+  await session.control(JSON.stringify({
+    t: "machine-auth",
+    installationId: INSTALLATION_A,
+    machineRouteId: MACHINE_A,
+    generation: 0,
+    secret: "machine-a-secret-long-enough",
+  } satisfies RelayControl))
+  return { core, session, sent }
+}
+
+describe("relay core pipes", () => {
+  test("a pipe opens on a machine's route and carries its refusal back to the phone", async () => {
+    const world = await machineCoreWorld()
+    const request = new Request(
+      `https://relay.test/i/${INSTALLATION_A}/m/${MACHINE_A}/pipe`,
+      { headers: { "sec-fetch-site": "same-origin" } },
+    )
+    const route = world.core.routeOf(request)
+    if (route === undefined) throw new Error("expected a relay route")
+    expect(route.kind).toBe("machine")
+    expect(world.core.isPipeRoute(route)).toBe(true)
+
+    const heard: Uint8Array[] = []
+    const closed: Array<{ code?: number; reason?: string }> = []
+    const opened = world.core.pipeOpened({
+      send: (data) => heard.push(data),
+      close: (code, reason) => closed.push({ code, reason }),
+    }, route)
+    if ("refused" in opened) throw new Error(`the pipe was refused: ${opened.reason}`)
+    expect(opened.key).toBe(`machine:${INSTALLATION_A}:${MACHINE_A}`)
+    expect(world.sent.at(-1)).toEqual({ t: "pipe-open", id: opened.id })
+
+    /* The phone's bytes ride down the machine's socket, unread. */
+    const sealed = new Uint8Array([0x9f, 0x00, 0x7b])
+    opened.frame(sealed)
+    const carried = world.sent.at(-1)
+    expect(carried).toBeInstanceOf(Uint8Array)
+    expect(decodeChunk(carried as Uint8Array)).toEqual({ id: opened.id, data: sealed })
+
+    /* A machine carries no seal key, so its door refuses the pipe — and the
+       relay hands the phone that refusal, not a plain close. */
+    await world.session.control(JSON.stringify({
+      t: "pipe-close",
+      id: opened.id,
+      code: 4403,
+      reason: "this door has no key",
+    } satisfies RelayControl))
+    expect(closed).toEqual([{ code: 4403, reason: "this door has no key" }])
+    world.core.stop()
+  })
+})
+
 describe("relay liveness", () => {
   test("an authenticated endpoint receives an acknowledgement for its exact probe", async () => {
     const world = await relayCoreWorld()

@@ -2682,7 +2682,25 @@ export const startContextHosting = (options: {
       ) {
         return admitReload(contextId, state, async () => {
           if (contested(collectClaims(), contextId)) throw new Error(duplicateContextMessage(contextId))
-          if (state.activation?.versionFingerprint !== expectedFingerprint) throw reloadRefusal(contextId)
+          const running = state.activation
+          if (running?.versionFingerprint !== expectedFingerprint) throw reloadRefusal(contextId)
+          /* Nothing new to activate, so the running pair IS the reload's
+             answer — and this build's receipt for it: no reload leaves
+             another Tend's receipt standing under the version it just
+             confirmed (ledger 292's (a) for this path; the boot pass
+             re-pins the same pair on its own). */
+          await persistActivatedPins([
+            {
+              state,
+              ready: {
+                versionFingerprint: running.versionFingerprint,
+                activationFingerprint: running.activationFingerprint,
+                config: running.config,
+                contextSource: running.contextSource,
+              },
+            },
+          ])
+          state.unpinnedFrame = undefined
           if (retainedInvocationId !== undefined) {
             let receipt: ContextReloadReceipt | undefined
             await writer.write((document) => {
