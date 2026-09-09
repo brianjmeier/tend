@@ -46,6 +46,9 @@ export type PiCommandInfo = {
   description?: string
   source: "extension" | "prompt" | "skill"
   location?: string
+  /** Pi's per-command source detail (paths and the like) — kept whole, read
+   *  only by `sessions/guidance-facts`. */
+  sourceInfo?: unknown
 }
 
 export type PendingRequest = Json & { id: string; method: string }

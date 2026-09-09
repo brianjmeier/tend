@@ -5,7 +5,7 @@ import { act, cleanup, render, waitFor } from "@testing-library/react"
 
 import type { TendChatPort } from "../../../protocol/src/client"
 import { createChatController } from "../chat/chat-session"
-import { useAgentPalette, useChatController } from "./use-chat"
+import { paletteOf, useAgentPalette, useChatController } from "./use-chat"
 
 const portWithSubscriptions = () => {
   let subscriptions = 0
@@ -111,5 +111,38 @@ test("agent palette survives idle/running transitions while its request is pendi
   view.rerender(<Harness status="idle" />)
   expect(view.container.textContent).toBe("Model 1")
   expect(calls).toBe(1)
+  cleanup()
+})
+
+test("the palette keeps each command's source metadata and carries the guidance fact", () => {
+  const launched = `/state/conversations/sess-1.launch-files/${"b".repeat(64)}-tend-pairing.md`
+  const palette = paletteOf({
+    commands: { commands: [{ name: "skill:my-pairing", description: "Mine", source: "skill", location: "path", sourceInfo: { path: launched } }] },
+  })
+  expect(palette.commands[0]?.sourceInfo).toEqual({ path: launched })
+  expect(palette.guidance?.supplied).toEqual(["my-pairing"])
+  expect(paletteOf({}).guidance).toBeNull()
+  expect(paletteOf({ commands: { commands: [] } }).guidance?.line).toContain("No skill guidance is registered")
+})
+
+test("the guidance fact refreshes through the palette's refresh path (what /reload calls)", async () => {
+  const launched = `/state/conversations/sess-2.launch-files/${"c".repeat(64)}-tend-pairing.md`
+  const answers: unknown[] = [
+    { commands: { commands: [] } },
+    { commands: { commands: [{ name: "skill:authored", source: "skill", location: "path", sourceInfo: { path: launched } }] } },
+  ]
+  const chat = portWithSubscriptions()
+  const controller = createChatController({ ...chat.port, agentInfo: async () => answers.shift() }, "sess-refresh")
+  let refresh: () => void = () => {}
+  const Harness = () => {
+    const asked = useAgentPalette(controller, { ...controller.getModel(), epoch: 1, connection: "live", status: "idle" }, true)
+    refresh = asked.refresh
+    return <span>{asked.palette.guidance?.line ?? "no fact"}</span>
+  }
+  const view = render(<Harness />)
+  await waitFor(() => expect(view.container.textContent).toContain("No skill guidance is registered"))
+  act(() => refresh())
+  await waitFor(() => expect(view.container.textContent).toContain("authored"))
+  expect(view.container.textContent).toContain("registration only")
   cleanup()
 })

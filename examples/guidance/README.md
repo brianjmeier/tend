@@ -1,11 +1,18 @@
 # User-owned Pi guidance
 
-Copy `pairing.ts` into your context directory when you want your own preferences.
-Edit that copy and select it in your ordinary context source:
+Three short preference sources live here, one per kind of work; each is an
+ordinary selectable source and none is mandatory:
+
+- `pairing.ts` — discussing engineering changes on the board (SS-05).
+- `authoring.ts` — writing or changing a context, view or example (CA-04).
+- `workflow.ts` — splitting work across sessions (WF-05).
+
+Copy the one you want into your context directory when you want your own
+preferences. Edit that copy and select it in your ordinary context source:
 
 ```ts
 import { pi } from 'tend/agents'
-import pairing from './pairing'
+import pairing from './pairing' // or './authoring', './workflow', or your own
 
 const agent = pi({ guidance: { source: pairing } })
 // Use agent in your existing local({ terminal, agent }) or ssh({...}) declaration.
@@ -14,6 +21,10 @@ const agent = pi({ guidance: { source: pairing } })
 `pi()` supplies the shipped pairing default. `pi({ guidance: false })` omits
 Tend's pairing preferences while retaining its capability reference. These choices
 do not disable your other Pi skills or change any context tool permissions.
+One selection holds one source; to combine preferences, copy the sentences you
+want into a single source of your own. `guidance.test.ts` is the proof that each
+shipped source validates, supplies exactly the capability reference plus itself,
+and grants no tool or workflow verb — copy it beside your own source if you like.
 For a fuller starting point, the editable default source is
 `packages/tend/src/agent-guidance.ts`; `tend/agents` also exports
 `TEND_PAIRING_SKILL` and `TEND_BOARD_SKILL` as source strings. Copy source only
@@ -27,7 +38,10 @@ later edits affect new launches. Your context decides how to handle existing wor
 
 Inspect `sessions.agentInfo` for Pi's registered `skill:*` commands and `sourceInfo`.
 This shows the actual source selected for that process. It does not prove the model
-has read or followed the instructions. The opt-in no-prompt integration check is:
+has read or followed the instructions. The session's command picker (`/`) prints
+the same fact as one line — which skills this process registered from Tend's
+launch files, or honestly that none are — and refreshes it after `/reload`.
+The opt-in no-prompt integration check is:
 
 ```sh
 bun run tooling/verification/live-pi-guidance.ts --pi /absolute/path/to/pi

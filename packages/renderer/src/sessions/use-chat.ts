@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { createChatController, type ChatController, type ChatModel } from "../chat/chat-session"
 import type { PiCommandInfo } from "../chat/chat-protocol"
 import type { TendChatPort } from "../../../protocol/src/client"
+import { guidanceFactOf, type GuidanceFact } from "./guidance-facts"
 
 export type ModelChoice = { readonly id: string; readonly name: string; readonly provider: string }
 
@@ -17,6 +18,9 @@ export type AgentPalette = {
   readonly commands: readonly PiCommandInfo[]
   readonly models: readonly ModelChoice[]
   readonly levels: readonly string[]
+  /** Which guidance this process registered (from the commands' source
+   *  metadata); null until the agent has answered with a commands list. */
+  readonly guidance: GuidanceFact | null
 }
 
 /** How long a refused palette ask waits before knocking again. */
@@ -73,10 +77,11 @@ export const useChatController = (
   return controller
 }
 
-const NONE: AgentPalette = { commands: [], models: [], levels: [] }
+const NONE: AgentPalette = { commands: [], models: [], levels: [], guidance: null }
 
 /** What `agentInfo` answered, as the palette — every shape the agent does
- *  not carry reads as empty. */
+ *  not carry reads as empty. Commands are kept whole: their source metadata
+ *  is what the guidance fact is derived from. */
 export const paletteOf = (answer: unknown): AgentPalette => {
   const info = (answer ?? {}) as {
     commands?: { commands?: PiCommandInfo[] }
@@ -85,6 +90,7 @@ export const paletteOf = (answer: unknown): AgentPalette => {
   }
   return {
     commands: Array.isArray(info.commands?.commands) ? info.commands.commands : [],
+    guidance: guidanceFactOf(info.commands),
     models: Array.isArray(info.models?.models)
       ? info.models.models.map((entry) => ({
           id: String(entry.id),

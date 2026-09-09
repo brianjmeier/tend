@@ -41,3 +41,18 @@ that is the evidence of actual registration. Registration does not prove a model
 read or followed the skill. SS-05, CA-04 and WF-05 use this distribution path and
 retain their separate behavioral demonstrations. Context code decides what to do
 with existing workers. Guidance grants no tools and adds no SDK verb.
+
+Addendum, 2026-09-09. The renderer now derives that registration fact rather
+than leaving it to a reader of raw `sourceInfo`: `sessions/guidance-facts.ts`
+reads each skill command's `location`/`sourceInfo` and names the skills whose
+source lies in a private `<session>.launch-files` directory as supplied by Tend
+for that process; other skills are Pi's own; no skills is reported as none
+registered, never as the shipped default; a malformed answer yields no fact.
+The command picker prints the one line and it refreshes with the palette after
+`/reload`. The line says registration only, never that a model read or followed
+the guidance. SS-05 (pairing), CA-04 (context authoring) and WF-05 (workflow
+composition) each point at one copy-owned source under `examples/guidance/`
+(`pairing.ts`, `authoring.ts`, `workflow.ts`), selected through the same
+`pi({guidance:{source}})` path; a person who copied that directory ports the
+two new files if they want them. None is mandatory, grants a tool or names a
+workflow verb; `examples/guidance/guidance.test.ts` proves it.

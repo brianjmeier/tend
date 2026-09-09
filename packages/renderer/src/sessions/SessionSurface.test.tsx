@@ -220,6 +220,15 @@ describe("the composer", () => {
     expect(spoken.prompts).toEqual([])
   })
 
+  test("the command picker prints which guidance the process registered — honestly none here, never the default", async () => {
+    const { view } = mount({ status: "idle", messages: [] })
+    await ready(view)
+    fireEvent.input(field(view), { target: { value: "/" } })
+    const picker = view.getByRole("listbox", { name: "Commands" })
+    await waitFor(() => expect(within(picker).getByTestId("guidance-fact").textContent).toContain("No skill guidance is registered"))
+    expect(within(picker).queryByRole("option", { name: /guidance/ })).toBeNull()
+  })
+
   test("Tab queues the draft as a follow-up only while a run is live; idle it does nothing", async () => {
     const live = mount({ status: "running", messages: [{ role: "user", content: "go" }] })
     await waitFor(() => expect(live.view.getByRole("button", { name: "Stop" })).toBeDefined())

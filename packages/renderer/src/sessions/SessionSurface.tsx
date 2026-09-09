@@ -776,6 +776,14 @@ function Connected({
             onHover={() => setSlashIndex(index)}
           />
         ))}
+        {/* Which guidance this process registered — a machine fact, not a row
+            to pick, and only ever a registration claim. Refreshed with the
+            palette after /reload. */}
+        {palette.guidance === null ? null : (
+          <div data-testid="guidance-fact" className="px-2 pb-1 pt-1.5 text-meta text-faint">
+            {palette.guidance.line}
+          </div>
+        )}
       </div>
     )
   }
