@@ -1130,7 +1130,7 @@ export function Shell({
   )
   /* The bar's facts every page tab takes on the phone (h7) and the tablet's
      slide-over (T3: the handle's inset). */
-  const barOf = (nav: PaneNav) => ({ phone, nav: phone ? nav : undefined, inset: slideOver })
+  const barOf = (nav: PaneNav) => ({ phone, nav: phone ? nav : undefined })
   const renderBody = (tabId: string, path: readonly number[], active: boolean, nav: PaneNav): ReactNode => {
     const tabRef = decodeTab(tabId)
     switch (tabRef.kind) {
@@ -1310,7 +1310,9 @@ export function Shell({
   }
 
   /* ————— the panes' handlers ————— */
+  const sidebarToggle = slideOver ? <IconButton name="panel_left" label="Sidebar" size={16} box={28} onClick={() => setSidebarOpen(true)} /> : undefined
   const paneHandlers: PaneTreeHandlers = {
+    ...(sidebarToggle === undefined ? {} : { firstStripLeading: sidebarToggle }),
     tabOf: tabFacts,
     renderBody,
     closable: fixed === undefined,
@@ -1713,13 +1715,6 @@ export function Shell({
       {slideOver && sidebarOpen ? (
         <div data-scrim="" aria-hidden="true" className="fixed inset-0 z-[calc(var(--z-menu)-1)] bg-scrim" onPointerDown={() => setSidebarOpen(false)} />
       ) : null}
-      {slideOver && !sidebarOpen ? (
-        /* The slide-over's handle (T3): top-left, over the header's inset;
-           an edge swipe opens it too. */
-        <div className="absolute left-2 top-[54px] z-[9]">
-          <IconButton name="panel_left" label="Sidebar" size={18} box={36} className="bg-surface shadow-pop" onClick={() => setSidebarOpen(true)} />
-        </div>
-      ) : null}
       {phone && atHome ? null : (
       <main
         data-stage=""
@@ -1728,6 +1723,7 @@ export function Shell({
         aria-disabled={lost || undefined}
         onPointerDown={onStageEdgeSwipe}
       >
+        {slideOver && (snapshot === undefined || tree === null) ? <div className="flex h-10 flex-none items-center border-b border-line px-2">{sidebarToggle}</div> : null}
         {banner === null ? null : <div style={stripInset > 0 ? { paddingLeft: stripInset } : undefined}>{banner}</div>}
         <div
           className="contents"

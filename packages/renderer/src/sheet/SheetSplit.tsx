@@ -12,7 +12,7 @@
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
-import { cx, Dock, FOCUS_RING, Press } from "../../../kit/src/index"
+import { cx, Dock, FOCUS_RING, Icon } from "../../../kit/src/index"
 import {
   DIVIDER_PX,
   DRAWN_SHEET_SHARE,
@@ -83,18 +83,21 @@ export function SheetSplit({
   const wasCollapsed = useRef(collapsed)
   useLayoutEffect(() => {
     if (!collapsed && dragging.current === null && share > 0 && share < 1) previousShare.current = share
-    if (collapsed && !wasCollapsed.current) restoreButton.current?.focus({ preventScroll: true })
+    if (collapsed && !wasCollapsed.current &&
+      (document.activeElement === separator.current || chatSide.current?.contains(document.activeElement))) {
+      restoreButton.current?.focus({ preventScroll: true })
+    }
     if (!collapsed && wasCollapsed.current) {
       (separator.current ?? chatSide.current?.querySelector<HTMLButtonElement>("button"))?.focus({ preventScroll: true })
     }
     wasCollapsed.current = collapsed
   }, [collapsed, share])
   const restore = collapsed ? (
-    <Press ref={restoreButton} icon="split" title="Restore chat and the previous split"
-      className="absolute right-3 top-14 z-[8] min-h-11 rounded-full px-4"
+    <button ref={restoreButton} type="button" aria-label="Show chat" title="Show chat"
+      className={cx("absolute right-0 top-1/2 z-[8] flex h-11 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-l-tab border border-r-0 border-line bg-paper text-muted hover:bg-hover hover:text-ink", FOCUS_RING)}
       onClick={() => onShare?.(previousShare.current)}>
-      Show chat
-    </Press>
+      <Icon name="chevron_l" size={14} />
+    </button>
   ) : null
   if (sheet !== null && drawer !== undefined) {
     return (

@@ -201,7 +201,7 @@ describe("the tablet's portrait (820px)", () => {
     setScreenWidth(820)
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const view = mount()
-    expect(view.container.querySelector("[data-pane-strip]")).not.toBeNull()
+    expect(view.getByRole("button", { name: "Sidebar" }).closest("[data-pane-strip]")).not.toBeNull()
     expect(view.queryByRole("complementary", { name: "Sidebar" })?.tagName).toBeUndefined()
     fireEvent.click(view.getByRole("button", { name: "Sidebar" }))
     const sidebar = view.getByRole("complementary", { name: "Sidebar" })

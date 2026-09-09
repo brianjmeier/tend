@@ -75,6 +75,15 @@ try {
         await chat.waitFor({ state: 'visible' })
         assert.ok(await handle.evaluate(node => node === document.activeElement), 'focus returns to divider')
       }
+      if (device === 'tablet-portrait') {
+        const toggle = page.getByRole('button', { name: 'Sidebar', exact: true })
+        assert.ok(await toggle.evaluate(node => node.closest('[data-pane-strip]') !== null), 'sidebar toggle belongs to tab strip')
+        await toggle.click()
+        await page.getByRole('complementary', { name: 'Sidebar' }).waitFor()
+        await shot('sidebar-open')
+        await page.locator('[data-scrim]').click({ position: { x: width - 20, y: height / 2 } })
+        await page.getByRole('complementary', { name: 'Sidebar' }).waitFor({ state: 'hidden' })
+      }
       assert.deepEqual(errors, [])
       console.log(`${device} ${appearance}: drag, full pane, retained chat, restore${device === 'phone' ? '' : ', keyboard'} OK`)
       await context.close()

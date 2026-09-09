@@ -1,8 +1,10 @@
 # Board fullscreen proof
 
-Drag the sheet divider to the right edge (wide panes) or bottom edge (stacked panes) to hide chat. On phones, drag the drawer handle down. Show chat restores the prior split or drawer state. The board fills its session pane; the app navigation remains available.
+Drag the sheet divider to the right edge (wide panes) or bottom edge (stacked panes) to hide chat. On phones, drag the drawer handle down. A quiet chevron attached to the right edge (accessible name: Show chat) restores the prior split or drawer state. The board fills its session pane; the app navigation remains available.
 
 The existing sheet-share preference stores the collapsed state as 1. Chat stays mounted while hidden, retaining its draft and transcript. The phone tool strip moves down into the space previously reserved for the drawer. The divider has a wider invisible hit target, and the phone handle is 44px tall. Keyboard users can press End on the divider or phone handle to hide chat, then Enter on Show chat to restore it.
+
+The portrait tablet sidebar toggle now belongs to the top tab strip beside the back/forward controls, with no floating button or unused title inset.
 
 ## Verification
 
@@ -52,3 +54,9 @@ node tooling/visual/board-fullscreen.mjs http://127.0.0.1:5187 /tmp/tend-board-f
 | Dark | ![phone dark split](screenshots/phone-dark-split.png) | ![phone dark fullscreen](screenshots/phone-dark-fullscreen.png) | ![phone dark restored](screenshots/phone-dark-restored.png) |
 
 Open questions: none. Native builds and device testing remain outside the requested run-only scope.
+
+## Tablet sidebar
+
+| Light | Dark |
+| --- | --- |
+| ![Tablet sidebar light](screenshots/tablet-portrait-light-sidebar-open.png) | ![Tablet sidebar dark](screenshots/tablet-portrait-dark-sidebar-open.png) |

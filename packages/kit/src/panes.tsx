@@ -171,6 +171,7 @@ export function PaneTab({
 
 export function PaneTabs({
   children,
+  leading,
   nav,
   onAdd,
   onSplit,
@@ -180,6 +181,8 @@ export function PaneTabs({
   insetLeft,
   className,
 }: {
+  /** A shell navigation control anchored before the pane trail. */
+  readonly leading?: ReactNode
   readonly children: ReactNode
   /** ‹ › before the first tab (G21 A). */
   readonly nav?: PaneNav
@@ -204,6 +207,7 @@ export function PaneTabs({
       )}
       style={insetLeft === undefined ? undefined : { paddingLeft: 8 + insetLeft }}
     >
+      {leading === undefined ? null : <span className="mb-[3px] mr-1 inline-flex flex-none">{leading}</span>}
       {nav === undefined ? null : (
         <span className="mb-[3px] mr-1 inline-flex flex-none">
           <NavArrows nav={nav} />

@@ -48,6 +48,7 @@ export type PaneTreeHandlers = {
   /** Extra left padding on the FIRST pane's strip (the window's traffic
    *  lights overflow a folded rail, ledger 149). */
   readonly firstStripInset?: number
+  readonly firstStripLeading?: ReactNode
 }
 
 const isPath = (a: readonly number[] | null, b: readonly number[]): boolean =>
@@ -99,6 +100,7 @@ function Pane({
       {h.bare ? null : (
         <PaneTabs
           nav={nav}
+          {...(first && h.firstStripLeading !== undefined ? { leading: h.firstStripLeading } : {})}
           onAdd={() => h.onAdd(path)}
           onSplit={h.onePane ? undefined : () => h.onSplit(path)}
           onMore={(anchor) => h.onMore(path, anchor)}
