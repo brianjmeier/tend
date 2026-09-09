@@ -2685,9 +2685,10 @@ export const startContextHosting = (options: {
           const running = state.activation
           if (running?.versionFingerprint !== expectedFingerprint) throw reloadRefusal(contextId)
           /* Nothing new to activate, so the running pair IS the reload's
-             answer — and this build's receipt for it. A version bump leaves
-             the last build's pin behind; re-pinning here ends the frame that
-             said so instead of waiting for the files to change. */
+             answer — and this build's receipt for it: no reload leaves
+             another Tend's receipt standing under the version it just
+             confirmed (ledger 292's (a) for this path; the boot pass
+             re-pins the same pair on its own). */
           await persistActivatedPins([
             {
               state,

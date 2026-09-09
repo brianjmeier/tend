@@ -518,6 +518,42 @@ describe("the walking skeleton", () => {
     })
   })
 
+  test("a version bump over unchanged files re-pins at boot, and the frame leaves with the next pass", async () => {
+    const { contextsRoot, stateDirectory, writer, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      staticContextSource("workers", "Workers"),
+    )
+    await host.tick()
+    await closeWorld(host, writer)
+    /* What a version bump leaves on disk: the same files, and a receipt from
+       the Tend that is gone (ledger 292). */
+    const pinPath = join(stateDirectory, "context-pins", "workers", "pin.json")
+    const pin = JSON.parse(await readFile(pinPath, "utf8"))
+    await writeFile(pinPath, JSON.stringify({ ...pin, buildId: "0.0.0-other" }))
+
+    const restarted = await restartWorld({ contextsRoot, stateDirectory })
+    await restarted.host.tick()
+
+    /* The boot activates the disk pair and writes this build's receipt for
+       it, so the frame it published speaks for that one pass. */
+    expect(JSON.parse(await readFile(pinPath, "utf8"))).toMatchObject({
+      buildId: TEND_BUILD_ID,
+      fingerprint: pin.fingerprint,
+    })
+    expect(contextsOf(restarted.writer)[0].conditions).toContainEqual({
+      kind: "unpinned-activation",
+      detail: unpinnedActivationMessage("different-build"),
+    })
+
+    await restarted.host.tick()
+
+    expect(contextsOf(restarted.writer)[0].conditions).not.toContainEqual(
+      expect.objectContaining({ kind: "unpinned-activation" }),
+    )
+  })
+
   test("a first activation writes its local receipt without an unpinned frame", async () => {
     const { contextsRoot, stateDirectory, writer, host } = await openWorld()
     await writeContextDirectory(
@@ -553,8 +589,7 @@ describe("the walking skeleton", () => {
     )
     await host.tick()
     const fingerprint = contextsOf(writer)[0].view!.fingerprint
-    /* The receipt a previous Tend left behind: the pair on disk is the pair
-       running, only the build that pinned it is gone. */
+    /* A receipt another Tend left behind under the pair that is running. */
     const pinPath = join(stateDirectory, "context-pins", "workers", "pin.json")
     const pin = JSON.parse(await readFile(pinPath, "utf8"))
     await writeFile(pinPath, JSON.stringify({ ...pin, buildId: "0.0.0-other" }))
@@ -567,14 +602,6 @@ describe("the walking skeleton", () => {
       buildId: TEND_BUILD_ID,
       fingerprint,
     })
-    /* And the next Tend to start finds its own receipt: nothing left to say
-       about the version that is running. */
-    await closeWorld(host, writer)
-    const restarted = await restartWorld({ contextsRoot, stateDirectory })
-    await restarted.host.tick()
-    expect(contextsOf(restarted.writer)[0].conditions).not.toContainEqual(
-      expect.objectContaining({ kind: "unpinned-activation" }),
-    )
   })
 
   test("a failed reload leaves the prior activated receipt in place", async () => {
