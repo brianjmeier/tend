@@ -135,3 +135,75 @@ test("a readdir failure other than a missing root still fails the check", async 
   expect(result.stdout).toBe("")
   expect(result.violations.join("\n")).toMatch(/ENOTDIR/)
 })
+
+/* Review (#84): the walk once caught ENOENT for the whole recursion, so a
+   directory that vanished between its listing and its own readdir ended the
+   root's walk quietly — the siblings after it were never read, and another
+   clean root printed success. The preload removes `examples/a-gone` at the
+   moment the checker reads it; `examples/z-context` behind it carries the
+   violation that must not be skipped. */
+const vanishing = async (root: string, target: string) => {
+  const preload = join(root, "vanish.preload.ts")
+  await writeFile(
+    preload,
+    [
+      `import { promises } from "node:fs"`,
+      `import { rmSync } from "node:fs"`,
+      `const readdir = promises.readdir`,
+      `promises.readdir = ((path: string, ...rest: unknown[]) => {`,
+      `  if (String(path) === ${JSON.stringify(target)}) rmSync(path, { recursive: true, force: true })`,
+      `  return (readdir as (...args: unknown[]) => unknown)(path, ...rest)`,
+      `}) as typeof readdir`,
+      "",
+    ].join("\n"),
+  )
+  const child = Bun.spawn([process.execPath, "--preload", preload, checker, root], { stdout: "pipe", stderr: "pipe" })
+  const [stdout, stderr, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+  return { exit, stdout: stdout.trim(), stderr: stderr.trim() }
+}
+
+test("a directory that vanishes once the walk has begun fails the check instead of skipping the rest of the root", async () => {
+  const root = await tree({
+    "packages/kit/src/token.ts": plainKit,
+    "examples/a-gone/keep.ts": plainKit,
+    "examples/z-context/tend.context.ts": `import { Effect } from "effect"\nexport const x = Effect.void\n`,
+  })
+  /* Undisturbed, the later context's violation is found. */
+  const intact = await check(root)
+  expect(intact.exit).not.toBe(0)
+  expect(intact.violations).toEqual(["examples/z-context/tend.context.ts: code outside the daemon runtime imports effect"])
+  /* With a-gone removed at its own readdir, the walk must not answer success. */
+  const result = await vanishing(root, join(root, "examples", "a-gone"))
+  expect(result.exit).not.toBe(0)
+  expect(result.stdout).toBe("")
+  expect(result.stderr).toMatch(/ENOENT/)
+  expect(result.stderr).toContain("a-gone")
+})
+
+/* Review (#84): a literal CommonJS load is the same runtime dependency as an
+   import, and the boundary rule reads it the same way. */
+test("a literal require of effect outside the daemon is a violation, in a package and in an authored context", async () => {
+  const root = await tree({
+    "packages/kit/src/clock.ts": `const { Effect } = require("effect")\nexport const tick = Effect.void\n`,
+    "examples/late/tend.context.ts": `const Schedule = require("effect/Schedule")\nexport const cadence = Schedule.spaced("1 second")\n`,
+    "apps/daemon/src/runtime/owner.ts": `const { Effect } = require("effect")\nexport const owner = Effect.void\n`,
+  })
+  const result = await check(root)
+  expect(result.exit).not.toBe(0)
+  expect(result.stdout).toBe("")
+  expect(result.violations).toEqual([
+    "examples/late/tend.context.ts: code outside the daemon runtime imports effect/Schedule",
+    "packages/kit/src/clock.ts: code outside the daemon runtime imports effect",
+  ])
+})
+
+test("a require whose argument is not a literal is not read as a boundary crossing", async () => {
+  const root = await tree({
+    "packages/kit/src/clock.ts": `const name = "eff" + "ect"\nexport const load = () => require(name)\n`,
+    "apps/daemon/src/runtime/owner.ts": daemonOwner,
+  })
+  const result = await check(root)
+  expect(result.exit).toBe(0)
+  expect(result.violations).toEqual([])
+  expect(result.stdout).toBe("Architecture boundaries checked across 2 source modules.")
+})

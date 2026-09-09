@@ -1,26 +1,41 @@
+import type { Dirent } from "node:fs"
 import { readdir, readFile } from "node:fs/promises"
 import { resolve, relative, dirname } from "node:path"
 import ts from "typescript"
 
 const root = resolve(process.argv[2] ?? resolve(import.meta.dir, ".."))
 const sources: string[] = []
+const skipped = (name: string) => name.startsWith(".") || ["node_modules", "dist", "gen", "target"].includes(name)
+const isSource = (name: string, path: string) => /\.(ts|tsx)$/.test(name) && !/\.test\.|\.d\.ts$/.test(name) && !path.includes("test-support")
+// Once a walk has begun, every failure is the check's failure: a directory
+// that vanishes between its listing and its own readdir must not leave the
+// rest of the tree unvisited behind a clean exit.
 const walk = async (directory: string, into: string[]): Promise<void> => {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
-    if (entry.name.startsWith(".") || ["node_modules", "dist", "gen", "target"].includes(entry.name)) continue
+    if (skipped(entry.name)) continue
     const path = resolve(directory, entry.name)
     if (entry.isDirectory()) await walk(path, into)
-    else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.|\.d\.ts$/.test(entry.name) && !path.includes("test-support")) into.push(path)
+    else if (isSource(entry.name, path)) into.push(path)
   }
 }
-// Only a top-level root may be absent; any deeper readdir failure still fails the check.
+// Only the top-level root itself may be absent (the tree simply has no such
+// directory); its own readdir is the one read allowed to answer ENOENT.
 const walkRoot = async (name: string, into: string[]): Promise<boolean> => {
+  const directory = resolve(root, name)
+  let entries: Dirent[]
   try {
-    await walk(resolve(root, name), into)
-    return true
+    entries = await readdir(directory, { withFileTypes: true })
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return false
     throw error
   }
+  for (const entry of entries) {
+    if (skipped(entry.name)) continue
+    const path = resolve(directory, entry.name)
+    if (entry.isDirectory()) await walk(path, into)
+    else if (isSource(entry.name, path)) into.push(path)
+  }
+  return true
 }
 // Authored contexts and tooling answer only for the runtime boundary: Effect
 // stays inside daemon lifecycle owners, and the authoring surface stays plain.
@@ -69,6 +84,9 @@ for (const file of [...sources, ...runtimeOnly]) {
     } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal)) {
       check(node.argument.literal.text, true)
     } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments.length === 1 && ts.isStringLiteral(node.arguments[0]!)) {
+      check((node.arguments[0] as ts.StringLiteral).text, false)
+    } else if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "require" && node.arguments.length === 1 && ts.isStringLiteral(node.arguments[0]!)) {
+      // A literal CommonJS load is the same runtime dependency as an import.
       check((node.arguments[0] as ts.StringLiteral).text, false)
     }
     ts.forEachChild(node, visit)
