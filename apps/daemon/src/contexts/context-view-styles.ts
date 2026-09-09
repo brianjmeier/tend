@@ -126,6 +126,8 @@ const stylesheetCache = new Map<string, string>()
 
 type CompileStyles = typeof compile
 
+const HOSTILE_IN_DECLARATION = /[{};]/
+
 const tailwindCandidatesFrom = (
   files: readonly StyleCandidateFile[],
 ): readonly string[] => {
@@ -134,7 +136,12 @@ const tailwindCandidatesFrom = (
     let token = ""
     let brackets = 0
     const flush = () => {
-      if (token.length > 0) candidates.add(token)
+      /* A token that would carry a brace or a semicolon into a declaration
+         is never a utility: `[aClaim("x", { … })]` read out of a test beside
+         the view compiled to a rule whose unbalanced `{` made Chromium drop
+         every rule after it, `@container` included (the pairing desk stacked
+         at any width). */
+      if (token.length > 0 && !HOSTILE_IN_DECLARATION.test(token)) candidates.add(token)
       token = ""
     }
     for (const character of content) {
@@ -211,6 +218,33 @@ export const buildContextViewStylesFromCandidates = async (
   return { css, hash }
 }
 
+/** Braces outside strings and comments open and close in step; a sheet
+ *  that does not is cut short by the browser at the first stray one. */
+const bracesBalance = (css: string): boolean => {
+  let depth = 0
+  let quote: string | null = null
+  for (let index = 0; index < css.length; index += 1) {
+    const character = css[index]!
+    if (quote !== null) {
+      if (character === "\\") index += 1
+      else if (character === quote) quote = null
+      continue
+    }
+    if (character === "\\") index += 1
+    else if (character === '"' || character === "'") quote = character
+    else if (character === "/" && css[index + 1] === "*") {
+      const end = css.indexOf("*/", index + 2)
+      if (end < 0) return false
+      index = end + 1
+    } else if (character === "{") depth += 1
+    else if (character === "}") {
+      depth -= 1
+      if (depth < 0) return false
+    }
+  }
+  return depth === 0
+}
+
 /** The mark the width variants wear; a marked rule may weigh (0,3,0). */
 const WIDTH_MARK = /\[data-(phone|tablet)\]/
 const VARIANT_WEIGHT: Specificity = [0, 3, 0]
@@ -223,6 +257,7 @@ const VARIANT_WEIGHT: Specificity = [0, 3, 0]
  */
 export const viewSheetFault = (css: string): string | null => {
   if (/!important/.test(css)) return "carries !important (a `!` utility is refused: it would outrank the shell)"
+  if (!bracesBalance(css)) return "carries unbalanced braces (the browser would cut the sheet short at the first)"
   for (const rule of rulesOf(css)) {
     if (rule.layer === null) return `carries an unlayered rule \`${rule.selector}\` (it would outrank every layered rule of the shell)`
     if (namesRoot(rule.selector)) return `carries a \`${rule.selector}\` token block (the shell's tokens are the shell's)`

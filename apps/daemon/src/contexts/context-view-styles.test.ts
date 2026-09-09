@@ -165,6 +165,35 @@ describe("context-authored view styles", () => {
     expect(bundle).not.toContain(".mt-96")
   })
 
+  test("a bracketed token carrying a brace never reaches the sheet: the rules after it stand (the pairing desk's @container rules)", async () => {
+    const { contextDirectory, viewPath } = writeStyleFixture()
+    /* A test beside the view (delivery-workflow/tend.view.test.tsx:491): the
+       scanner read `[aClaim("x", { … }), aClaim("y", { … })]` as one arbitrary
+       property whose declaration carries an unbalanced `{`; Chromium then
+       swallowed every rule after it in `@layer utilities`, `@container`
+       included, and the desk stacked at any width. */
+    writeFileSync(
+      join(contextDirectory, "tend.view.test.tsx"),
+      `const claims = [aClaim("x", { originSessionId: b.id, sessionId: a.id }), aClaim("y", { originSessionId: a.id, sessionId: b.id })]`,
+    )
+    writeFileSync(
+      join(contextDirectory, "tend.view.tsx"),
+      `export default () => <section className="@container flex flex-col @min-[1000px]:flex-row [color:red]">Demo</section>`,
+    )
+
+    const { css } = await buildContextViewStyles(contextDirectory)
+
+    expect(css).not.toContain("aClaim")
+    expect(css).toContain("@container (width >= 1000px)")
+    expect(css).toContain("flex-direction: row")
+    expect(css).toContain("color: red")
+    expect(viewSheetFault(css)).toBeNull()
+  })
+
+  test("the sheet reader refuses unbalanced braces (a sheet Chromium would cut short)", () => {
+    expect(viewSheetFault("@layer utilities {\n  .a {\n    x: {;\n  }\n}")).toMatch(/unbalanced/)
+  })
+
   test("reuses a stylesheet when the scanned content fingerprint is unchanged", async () => {
     const { contextDirectory, viewPath } = writeStyleFixture()
     writeFileSync(
