@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { BoardRecord } from "./board-geometry"
+import { BOARD_LABEL_CHAR_PX } from "./board-text"
 import { boardToSvg } from "./board-svg"
 
 /**
@@ -73,7 +74,8 @@ describe("boardToSvg", () => {
       ]),
     )
     expect(image.svg).toContain("<rect x=\"200\" y=\"0\" width=\"300\" height=\"120\"")
-    expect(image.svg).toContain(">src/&lt;a&gt;.ts:12–40</text>")
+    expect(image.svg).toContain(">&lt;a&gt;.ts:12–40</text>")
+    expect(image.svg).toContain(">devbox · tend/src</text>")
     expect(image.svg).not.toContain("blob:sha256")
     expect(image.svg).toMatch(/<line x1="100" y1="26.7" x2="200" y2="40"/)
     expect(image.svg).toMatch(/<polyline data-arrowhead="a-ev"/)
@@ -153,5 +155,46 @@ describe("boardToSvg", () => {
     expect(blank.width).toBe(160)
     expect(blank.height).toBe(90)
     expect(blank.svg).toContain("viewBox=\"0 0 160 90\"")
+  })
+
+  /* Review (#85): the path used to print as one unwrapped line, so a long
+     directory pushed the filename and the range past the card — and two
+     cards naming different files drew the same image. Each line is fitted
+     from its head to the card's width: the filename and range always show,
+     and nothing extends past the card. */
+  test("a long path is fitted from its head so the filename and range stay on the card, and differ between cards", () => {
+    const prefix = "apps/daemon/src/conversations/resources/persistent/source-capture/".repeat(2)
+    const card = (id: string, path: string, from: number, to: number, h = 120) => ({
+      id,
+      kind: "evidence" as const,
+      x: 0,
+      y: 0,
+      w: 320,
+      h,
+      source: { machine: "devbox", root: "tend", path, revision: "a1b2c3" },
+      range: { from, to },
+      retained: "blob:sha256-9f86d081",
+      revision: 1,
+    })
+    const first = boardToSvg(board([card("e1", `${prefix}first-file.ts`, 12, 20)]))
+    const second = boardToSvg(board([card("e2", `${prefix}second-file.ts`, 88, 99)]))
+    expect(first.svg).toContain("first-file.ts:12–20</text>")
+    expect(second.svg).toContain("second-file.ts:88–99</text>")
+    expect(first.svg).not.toBe(second.svg)
+    /* Every printed line fits the card's width; the directory line is cut from its head. */
+    const texts = [...first.svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((match) => match[1]!)
+    expect(texts).toHaveLength(2)
+    for (const line of texts) expect(line.length * BOARD_LABEL_CHAR_PX).toBeLessThanOrEqual(320)
+    expect(texts[1]!.startsWith("…")).toBe(true)
+    expect(texts[1]!.endsWith("source-capture")).toBe(true)
+    expect(first.width).toBe(320 + 48)
+    /* A card too short for two lines keeps the file and the range; one too
+       narrow for the file keeps its tail and the range. */
+    const short = boardToSvg(board([card("e3", `${prefix}first-file.ts`, 12, 20, 24)]))
+    expect([...short.svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((match) => match[1]!)).toEqual(["first-file.ts:12–20"])
+    const narrow = boardToSvg(board([{ ...card("e4", "a-very-long-file-name-indeed.ts", 1, 2), w: 90 }]))
+    const [narrowHead] = [...narrow.svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((match) => match[1]!)
+    expect(narrowHead!.startsWith("…")).toBe(true)
+    expect(narrowHead!.endsWith(".ts:1–2")).toBe(true)
   })
 })

@@ -26,3 +26,36 @@ test("concurrent first image reads share initialization, and empty boards are va
   const { pixels } = readPng(images[0]!.data)
   expect(pixels.every((channel) => channel === 255)).toBe(true)
 })
+
+/* Review (#85): two evidence cards naming different files and ranges once
+   rendered byte-identical PNGs — the path was one unwrapped line and the
+   filename and range fell past the card. Different provenance must reach
+   the pixels. */
+test("evidence cards with different files and ranges render different images, and their filename and range are on the card", async () => {
+  const prefix = "apps/daemon/src/conversations/resources/persistent/source-capture/".repeat(2)
+  const card = (path: string, from: number, to: number) => ({
+    revision: 1,
+    shapes: [
+      {
+        id: "ev",
+        kind: "evidence" as const,
+        x: 0,
+        y: 0,
+        w: 320,
+        h: 120,
+        source: { machine: "devbox", root: "tend", path, revision: "a1b2c3" },
+        range: { from, to },
+        retained: "blob:sha256-9f86d081",
+        revision: 1,
+      },
+    ],
+  })
+  const first = await boardToImage(card(`${prefix}first-file.ts`, 12, 20))
+  const second = await boardToImage(card(`${prefix}second-file.ts`, 88, 99))
+  expect(first.width).toBe(second.width)
+  expect(first.height).toBe(second.height)
+  expect(first.data).not.toBe(second.data)
+  const a = readPng(first.data)
+  const b = readPng(second.data)
+  expect(Buffer.compare(Buffer.from(a.pixels), Buffer.from(b.pixels))).not.toBe(0)
+})

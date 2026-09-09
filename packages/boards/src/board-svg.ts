@@ -141,6 +141,29 @@ const endsOf = (
 }
 
 
+/** `text` cut from its head to `columns` characters, an ellipsis first —
+ *  the tail is what a reader needs from a path: the file and the lines. */
+const fitFromHead = (text: string, columns: number): string =>
+  text.length <= columns ? text : `…${text.slice(Math.max(0, text.length - Math.max(1, columns - 1)))}`
+
+/**
+ * What an evidence card prints, fitted to its box: line one is the file
+ * and the range (`focus.ts:118–148`), line two — when the card is tall
+ * enough — the machine, root and directory. A card too narrow for even the
+ * file keeps the range and the file's tail; a card too short for two lines
+ * keeps the first.
+ */
+const evidenceCardLines = (shape: Extract<BoardShape, { kind: "evidence" }>, box: Box): readonly string[] => {
+  const columns = Math.max(1, Math.floor((box.w - TEXT_LINE) / TEXT_CHAR))
+  const slash = shape.source.path.lastIndexOf("/")
+  const file = slash === -1 ? shape.source.path : shape.source.path.slice(slash + 1)
+  const directory = slash === -1 ? "" : shape.source.path.slice(0, slash)
+  const head = fitFromHead(`${file}:${shape.range.from}–${shape.range.to}`, columns)
+  if (box.h < TEXT_LINE * 2.5) return [head]
+  const where = [shape.source.machine, directory === "" ? shape.source.root : `${shape.source.root}/${directory}`].join(" · ")
+  return [head, fitFromHead(where, columns)]
+}
+
 const textBlock = (
   x: number,
   y: number,
@@ -234,22 +257,29 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         break
       }
       case "evidence": {
-        /* A card wears where it came from on its face — the path and the
-           lines — and nothing else: the bytes are the daemon's, by
-           reference, and the image has no way to reach them. */
+        /* A card wears where it came from on its face — the file and its
+           lines first, the machine, root and directory beneath — and
+           nothing else: the bytes are the daemon's, by reference, and the
+           image has no way to reach them. Every line is fitted to the
+           card's width from the head, so the filename and the range are the
+           part that always shows, whatever the path's length; nothing
+           extends past the card. */
         const box = boxOf(shape)
         take(box.x, box.y)
         take(box.x + box.w, box.y + box.h)
+        const lines = evidenceCardLines(shape, box)
         bodies.push(
           `<rect x="${round(box.x)}" y="${round(box.y)}" width="${round(box.w)}" height="${round(box.h)}" rx="2" ${stroke(shape)}/>`,
-          textBlock(
-            box.x + TEXT_LINE / 2,
-            box.y + TEXT_LINE,
-            [`${shape.source.path}:${shape.range.from}–${shape.range.to}`],
-            "start",
-            { fill: inkOf(shape) },
+          ...lines.map((line, index) =>
+            textBlock(box.x + TEXT_LINE / 2, box.y + TEXT_LINE * (1 + index), [line], "start", { fill: index === 0 ? inkOf(shape) : "#555" }),
           ),
         )
+        /* The head's rule: below it stands the excerpt's place, which the
+           image leaves blank — the bytes are not its to print. */
+        if (lines.length > 1 && box.h >= TEXT_LINE * (lines.length + 1.5)) {
+          const rule = round(box.y + TEXT_LINE * (lines.length + 0.5))
+          bodies.push(`<line x1="${round(box.x)}" y1="${rule}" x2="${round(box.x + box.w)}" y2="${rule}" stroke="#ccc" stroke-width="1"/>`)
+        }
         break
       }
       case "path": {
