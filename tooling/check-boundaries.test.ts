@@ -91,3 +91,47 @@ test("the repository itself keeps effect inside apps/daemon/src", async () => {
   expect(result.exit).toBe(0)
   expect(result.stdout).toMatch(/^Architecture boundaries checked across \d+ source modules\.$/)
 }, 30_000)
+
+// A walk that finds nothing must not read as a clean check.
+test("a nonexistent root fails instead of reporting an empty check as success", async () => {
+  const root = join(tmpdir(), "tend-boundaries-missing-" + Math.random().toString(36).slice(2))
+  const result = await check(root)
+  expect(result.exit).toBe(1)
+  expect(result.stdout).toBe("")
+  expect(result.violations).toEqual([`${root}: no apps/ or packages/ tree to check`])
+})
+
+test("a tree with neither apps/ nor packages/ fails even when other roots hold modules", async () => {
+  const root = await tree({
+    "examples/contexts/delivery/context.tsx": `export const context = () => "plain"\n`,
+    "tooling/visual/shot.ts": `export const shot = 1\n`,
+  })
+  const result = await check(root)
+  expect(result.exit).toBe(1)
+  expect(result.stdout).toBe("")
+  expect(result.violations).toEqual([`${root}: no apps/ or packages/ tree to check`])
+})
+
+test("a tree whose roots hold no modules fails rather than counting zero", async () => {
+  const root = await tree({ "apps/daemon/README.md": "no sources here\n", "packages/kit/package.json": "{}\n" })
+  const result = await check(root)
+  expect(result.exit).toBe(1)
+  expect(result.stdout).toBe("")
+  expect(result.violations).toEqual([`${root}: no source modules found under apps/, packages/, examples/ or tooling/`])
+})
+
+test("a missing optional root is tolerated while the present ones are checked", async () => {
+  const root = await tree({ "apps/daemon/src/runtime/owner.ts": daemonOwner })
+  const result = await check(root)
+  expect(result.exit).toBe(0)
+  expect(result.violations).toEqual([])
+  expect(result.stdout).toBe("Architecture boundaries checked across 1 source modules.")
+})
+
+test("a readdir failure other than a missing root still fails the check", async () => {
+  const root = await tree({ "packages/kit/src/token.ts": plainKit, apps: "not a directory\n" })
+  const result = await check(root)
+  expect(result.exit).not.toBe(0)
+  expect(result.stdout).toBe("")
+  expect(result.violations.join("\n")).toMatch(/ENOTDIR/)
+})

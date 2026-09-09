@@ -5,20 +5,40 @@ import ts from "typescript"
 const root = resolve(process.argv[2] ?? resolve(import.meta.dir, ".."))
 const sources: string[] = []
 const walk = async (directory: string, into: string[]): Promise<void> => {
-  for (const entry of await readdir(directory, { withFileTypes: true }).catch(() => [])) {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (entry.name.startsWith(".") || ["node_modules", "dist", "gen", "target"].includes(entry.name)) continue
     const path = resolve(directory, entry.name)
     if (entry.isDirectory()) await walk(path, into)
     else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.|\.d\.ts$/.test(entry.name) && !path.includes("test-support")) into.push(path)
   }
 }
+// Only a top-level root may be absent; any deeper readdir failure still fails the check.
+const walkRoot = async (name: string, into: string[]): Promise<boolean> => {
+  try {
+    await walk(resolve(root, name), into)
+    return true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false
+    throw error
+  }
+}
 // Authored contexts and tooling answer only for the runtime boundary: Effect
 // stays inside daemon lifecycle owners, and the authoring surface stays plain.
 const runtimeOnly: string[] = []
-await Promise.all([
-  ...["apps", "packages"].map((name) => walk(resolve(root, name), sources)),
-  ...["examples", "tooling"].map((name) => walk(resolve(root, name), runtimeOnly)),
+const [hasApps, hasPackages] = await Promise.all([
+  ...["apps", "packages"].map((name) => walkRoot(name, sources)),
+  ...["examples", "tooling"].map((name) => walkRoot(name, runtimeOnly)),
 ])
+// An empty walk is not a clean check.
+const missing = !hasApps && !hasPackages
+  ? `${root}: no apps/ or packages/ tree to check`
+  : sources.length + runtimeOnly.length === 0
+    ? `${root}: no source modules found under apps/, packages/, examples/ or tooling/`
+    : undefined
+if (missing !== undefined) {
+  console.error(missing)
+  process.exit(1)
+}
 const sourceSet = new Set(sources)
 const isDaemonRuntime = (name: string) => name.startsWith("apps/daemon/src/")
 const violations: string[] = []
