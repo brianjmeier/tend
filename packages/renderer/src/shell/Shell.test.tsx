@@ -7,7 +7,7 @@ import { presentFixtureContext } from "../../../../tooling/visual/src/presentati
  * against the fake client — the same seam every screen meets.
  */
 
-import { overrideWindowDimensions } from "../../test-support/test-dom"
+import { overrideWindowDimensions, setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within, type RenderResult } from "@testing-library/react"
@@ -30,6 +30,7 @@ afterEach(() => {
   window.localStorage.clear()
   reloadBoardPreferences()
   resetViewFailures()
+  setScreenWidth(1440)
 })
 
 const session = (id: string, displayName: string, alive = true): TendBoardSession => ({
@@ -716,6 +717,95 @@ describe("the sidebar and the panes", () => {
       await timers.fire()
     })
     expect(sidebar.getByText("3m")).toBeDefined()
+  })
+
+  /* An authored row that carries its context's Reply (D-06), open and
+     addressed to a session the board still holds. */
+  const askedRow = {
+    id: "ctx:workers:ask:review-lane",
+    kind: "needs" as const,
+    title: "review worker",
+    what: "asks: merge #3307 as is?",
+    source: "Workers · review worker",
+    contextId: "workers",
+    at: new Date().toISOString(),
+    read: false,
+    needsYou: true,
+    unresolved: true,
+    target: { kind: "session" as const, id: "w2" },
+    reply: { action: "answer", input: { request: "review-lane", answer: "yes" } },
+  }
+  /* The same ask, settled by its source: the reply still rides the row,
+     but nothing offers it. */
+  const settledRow = { ...askedRow, id: "ctx:workers:ask:sigterm", title: "spike worker", what: "asked: keep the SIGTERM test?", unresolved: false, at: new Date(Date.now() - 3_600_000).toISOString() }
+
+  const inboxSpy = (items: readonly (typeof askedRow)[]) => {
+    const reads: string[] = []
+    const dispatched: [string, string, object][] = []
+    const state = world()
+    const client = createFakeTendClient(
+      { ...state, snapshot: { ...state.snapshot!, inbox: { items, unread: items.filter((item) => !item.read).length } } },
+      {
+        inbox: { list: async () => ({ items, unread: 0 }), read: async (id) => { reads.push(id) }, readAll: async () => 0 },
+        dispatchAction: async (contextId, action, input) => {
+          dispatched.push([contextId, action, input])
+          return {}
+        },
+      },
+    )
+    return { client, reads, dispatched }
+  }
+
+  test("Open on a row whose target left the board says so and marks nothing: no tab, no read, no false success (HR-02)", async () => {
+    leftAs({ active: "p:inbox", tree: { kind: "tile", tabs: ["p:inbox"], active: "p:inbox" } })
+    const gone = { ...askedRow, target: { kind: "session" as const, id: "c-review" } }
+    const { client, reads } = inboxSpy([gone])
+    const view = render(<TendApp client={client} />)
+    /* The row prints the fact before any press. */
+    expect(view.container.querySelector("[data-word]")?.textContent).toBe("needs you· unavailable")
+    fireEvent.click(view.getByText("asks: merge #3307 as is?"))
+    expect(view.getByText("review worker is no longer on the board")).toBeDefined()
+    expect(tabIds(view)).toEqual(["p:inbox"])
+    fireEvent.click(view.getByRole("button", { name: "Open beside" }))
+    expect(tabIds(view)).toEqual(["p:inbox"])
+    expect(panes(view)).toBe(1)
+    await act(async () => {})
+    expect(reads).toEqual([])
+    /* Its real verbs stay: Reply still sends, and reading is a mark of its own. */
+    expect(view.getByRole("button", { name: "Reply" })).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Mark read" }))
+    await waitFor(() => expect(reads).toEqual([gone.id]))
+  })
+
+  test("Reply on an open authored row dispatches the row's own action with what it said to send and reads the row; a settled row offers no Reply (D-06)", async () => {
+    leftAs({ active: "p:inbox", tree: { kind: "tile", tabs: ["p:inbox"], active: "p:inbox" } })
+    const { client, reads, dispatched } = inboxSpy([askedRow, settledRow])
+    const view = render(<TendApp client={client} />)
+    expect(view.getAllByRole("button", { name: "Mark read" })).toHaveLength(2)
+    expect(view.getAllByRole("button", { name: "Reply" })).toHaveLength(1)
+    fireEvent.click(view.getByRole("button", { name: "Reply" }))
+    await waitFor(() => expect(dispatched).toEqual([["workers", "answer", { request: "review-lane", answer: "yes" }]]))
+    await waitFor(() => expect(reads).toEqual([askedRow.id]))
+    /* Replying is not opening: the target stays where it was. */
+    expect(tabIds(view)).toEqual(["p:inbox"])
+  })
+
+  test("the phone's long press lists Reply only for an open row that carries one, and it dispatches the same (g-q4 a, D-06)", async () => {
+    setScreenWidth(390)
+    const { client, reads, dispatched } = inboxSpy([askedRow, settledRow])
+    const view = render(<TendApp client={client} />)
+    fireEvent.click(view.getByRole("button", { name: /^Inbox/ }))
+    expect(view.getByText("2 unread · 1 need you")).toBeDefined()
+    fireEvent.pointerDown(view.getByText("asks: merge #3307 as is?"), { pointerId: 1, button: 0, clientX: 120, clientY: 300 })
+    await waitFor(() => expect(view.getByRole("menuitem", { name: "Reply" })).toBeDefined())
+    expect(view.getByRole("menuitem", { name: "Mark read" })).toBeDefined()
+    fireEvent.click(view.getByRole("menuitem", { name: "Reply" }))
+    await waitFor(() => expect(dispatched).toEqual([["workers", "answer", { request: "review-lane", answer: "yes" }]]))
+    await waitFor(() => expect(reads).toEqual([askedRow.id]))
+    await waitFor(() => expect(view.queryByRole("menuitem", { name: "Reply" })).toBeNull())
+    fireEvent.pointerDown(view.getByText("asked: keep the SIGTERM test?"), { pointerId: 2, button: 0, clientX: 120, clientY: 360 })
+    await waitFor(() => expect(view.getByRole("menuitem", { name: "Mark read" })).toBeDefined())
+    expect(view.queryByRole("menuitem", { name: "Reply" })).toBeNull()
   })
 })
 

@@ -469,6 +469,33 @@ describe("a failed launch (ledger 190)", () => {
     const read = markInboxRead(document, wire.items, NOW)!
     expect(read.inbox?.kept["failed:inv-git"]?.retry).toEqual(wire.items[0]!.retry)
   })
+
+  test("a refused Reply is never a failed row: a launch whose verb and input are a row's reply — the row still published, or read and withdrawn — is not listed; the same action asked another way is (HR-02, D-06)", () => {
+    const at = "2026-09-03T11:40:00Z"
+    const workers = withItems("workers", "Workers", [], {
+      inbox: [{ id: "ask", kind: "needs", title: "review worker", what: "asks: merge #3307 as is?", at: "2026-09-03T08:00:00Z", unresolved: true, reply: { action: "answer", input: { request: "ask", answer: "yes" } } }],
+    })
+    /* A reply that carries no input: the hand sends `{}`. */
+    const prs = withItems("prs", "Pull requests", [], {
+      inbox: [{ id: "b", kind: "needs", title: "t", what: "w", at: "2026-09-03T07:00:00Z", reply: { action: "nudge" } }],
+    })
+    const invocations: StateDocument["invocations"] = {
+      "inv-reply": { outcome: "error", message: "The request was already answered.", failed: { verb: "actions.workers.answer", input: { request: "ask", answer: "yes" }, at } },
+      "inv-bare": { outcome: "error", message: "Nothing to nudge.", failed: { verb: "actions.prs.nudge", input: {}, at } },
+      "inv-other": { outcome: "error", message: "No such request.", failed: { verb: "actions.workers.answer", input: { request: "other", answer: "yes" }, at } },
+    }
+    const document: StateDocument = { ...documentOf([workers, prs]), invocations }
+    const failedOf = (candidate: StateDocument) => liveInboxItemsOf(candidate).filter((item) => item.kind === "failed").map((item) => item.id)
+    expect(failedOf(document)).toEqual(["failed:inv-other"])
+    /* The row read, then withdrawn by its context (answered): the kept copy
+       still says what its Reply sent, so the refusal stays a toast. */
+    const read = markInboxRead(document, projectInbox(document).items, NOW)!
+    const withdrawn: StateDocument = { ...read, contexts: [withItems("workers", "Workers", [], { inbox: [] }), withItems("prs", "Pull requests", [], { inbox: [] })] }
+    expect(read.inbox?.kept["ctx:workers:ask"]?.reply).toBeDefined()
+    expect(failedOf(withdrawn)).toEqual(["failed:inv-other"])
+    /* No row ever carried it: the refusal is a failed launch, as before. */
+    expect(failedOf({ ...documentOf([withItems("workers", "Workers", [], { inbox: [] })]), invocations })).toEqual(["failed:inv-reply", "failed:inv-other"])
+  })
 })
 
 

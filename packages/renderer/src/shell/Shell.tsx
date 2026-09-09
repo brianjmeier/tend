@@ -103,6 +103,7 @@ import {
 import { ArchivePage } from "./ArchivePage"
 import { HomePage } from "./HomePage"
 import { InboxPage } from "./InboxPage"
+import { inboxAvailable } from "./inbox-model"
 import { CommandPalette } from "./CommandPalette"
 import { ContextPage, restingSessionsOf } from "./ContextPage"
 import { splitWord, washRectOf, type DropTarget } from "./drag-target"
@@ -647,6 +648,19 @@ export function Shell({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [writeTree, focusTab, split, show, onePane],
   )
+  /* Opening a row (h6): its target in the focused pane, in a tab, or
+     beside, and the row reads. A target that left the snapshot is the fact
+     the row already prints ('unavailable'); the press says it in a
+     sentence and marks nothing — no tab (the tree would only prune it), no
+     read, no false success (HR-02). */
+  const openInboxItem = (item: TendInboxItem, how: "replace" | "tab" | "beside"): void => {
+    if (!inboxAvailable(item, snapshot?.contexts)) {
+      toast(`${item.target.kind === "session" ? item.title : item.source} is no longer on the board`)
+      return
+    }
+    openTab(inboxTargetTab(item.target), how)
+    void client.inbox.read(item.id).catch(refuse)
+  }
   useImperativeHandle(ref, () => ({ openTab }), [openTab])
   const closeTab = useCallback(
     (tabId: string) => {
@@ -1231,10 +1245,7 @@ export function Shell({
             }}
             items={snapshot?.inbox?.items ?? []}
             contexts={snapshot?.contexts ?? []}
-            onOpen={(item, how) => {
-              openTab(inboxTargetTab(item.target), how)
-              void client.inbox.read(item.id).catch(refuse)
-            }}
+            onOpen={openInboxItem}
             onReply={replyTo}
             onRead={(item) => void client.inbox.read(item.id).catch(refuse)}
             onReadAll={() => void client.inbox.readAll().catch(refuse)}
@@ -1632,7 +1643,7 @@ export function Shell({
                   else openTab(pageTab(item.contextId))
                   read()
                 }) }]
-              : [{ label: "Open beside", onSelect: closing(() => { openTab(inboxTargetTab(item.target), "beside"); read() }) }]),
+              : [{ label: "Open beside", onSelect: closing(() => openInboxItem(item, "beside")) }]),
           ]}
         />
       )

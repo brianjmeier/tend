@@ -257,12 +257,40 @@ const replyOf = (value: unknown): WireInboxItem["reply"] =>
 
 const ACTION_VERB = /^actions\.([^.]+)\.([^.]+)$/
 
+/** One dispatch as the invocation record and a row's reply both spell it:
+ *  the verb, and the input by the same rule `sameRetry` compares by. */
+const dispatchKeyOf = (verb: string, input: unknown): string =>
+  `${verb} ${JSON.stringify(input)}`
+
+/** What the feed's own Reply verbs dispatch — `actions.<context>.<action>`
+ *  with the row's input (`{}` when it carries none, as the hand sends it)
+ *  — off every authored row a context still publishes and every kept copy
+ *  (a row answered and withdrawn still reads for seven days). */
+const replyDispatchesOf = (document: StateDocument): ReadonlySet<string> => {
+  const keys = new Set<string>()
+  const note = (contextId: string, reply: WireInboxItem["reply"]): void => {
+    if (reply === undefined) return
+    keys.add(dispatchKeyOf(`actions.${contextId}.${reply.action}`, reply.input ?? {}))
+  }
+  for (const context of document.contexts) {
+    for (const item of publishedItemsOf(context)) note(item.contextId, item.reply)
+  }
+  for (const kept of Object.values(document.inbox?.kept ?? {})) note(kept.contextId, kept.reply)
+  return keys
+}
+
 /** A refused action from ANY caller — the intake, ⌘K, the CLI, an agent —
  *  is a failed launch (ledger 190): the invocation record keeps the verb,
- *  the input and the instant, and the row's Retry dispatches it again. */
-const failedLaunchItemsOf = (document: StateDocument): LiveInboxItem[] =>
-  Object.entries(document.invocations).flatMap(([invocationId, answer]) => {
+ *  the input and the instant, and the row's Retry dispatches it again.
+ *  Except a row's own Reply (D-06, HR-02): the request it answered IS the
+ *  row, and a refusal — stale, already answered — is a toast on the hand
+ *  that sent it, never a second request wearing a Retry that would send
+ *  the stale reply again. */
+const failedLaunchItemsOf = (document: StateDocument): LiveInboxItem[] => {
+  const replies = replyDispatchesOf(document)
+  return Object.entries(document.invocations).flatMap(([invocationId, answer]) => {
     if (answer.outcome !== "error" || answer.failed === undefined) return []
+    if (replies.has(dispatchKeyOf(answer.failed.verb, answer.failed.input))) return []
     const match = ACTION_VERB.exec(answer.failed.verb)
     if (match === null) return []
     const context = document.contexts.find((candidate) => candidate.id === match[1])
@@ -285,6 +313,7 @@ const failedLaunchItemsOf = (document: StateDocument): LiveInboxItem[] =>
       },
     ]
   })
+}
 
 /** Every item a source stands behind right now. */
 export const liveInboxItemsOf = (document: StateDocument): LiveInboxItem[] => {
