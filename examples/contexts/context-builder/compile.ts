@@ -103,15 +103,16 @@ export const sharedUiRootsFor = (directory: string): readonly string[] => [join(
  */
 export const PREVIEW_WORKER = String.raw`
 const { builtinModules } = await import("node:module")
-const { stat } = await import("node:fs/promises")
-const { join, relative } = await import("node:path")
+const { realpath, stat } = await import("node:fs/promises")
+const { isAbsolute, join, relative } = await import("node:path")
 const [directory, encoded] = Bun.argv.slice(2)
 const tables = JSON.parse(encoded)
+const diagnosticRoot = await realpath(directory)
 
 const isFile = async (path) => {
   try { return (await stat(path)).isFile() } catch { return false }
 }
-const where = (importer) => (importer === "" ? tables.view : relative(directory, importer))
+const where = (importer) => (importer === "" ? tables.view : isAbsolute(importer) ? relative(diagnosticRoot, importer) : importer)
 const bareBuiltins = new Set(builtinModules.filter((specifier) => !specifier.startsWith("node:")))
 const daemonSdk = new Set(tables.daemonSdkSpecifiers)
 
@@ -192,7 +193,7 @@ const describe = (messages) => {
   for (const message of messages) {
     if (message && message.level !== undefined && message.level !== "error") continue
     const text = restored(message && typeof message.message === "string" ? message.message : String(message))
-    const position = message && message.position && message.position.line > 0 ? " at " + relative(directory, message.position.file) + ":" + message.position.line + ":" + message.position.column : ""
+    const position = message && message.position && message.position.line > 0 ? " at " + where(message.position.file) + ":" + message.position.line + ":" + message.position.column : ""
     sentences.push(text.trim() + position)
   }
   return sentences.join("; ") || "the bundler exited without a message"

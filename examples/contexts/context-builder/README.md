@@ -32,14 +32,35 @@ the preview.
 | `listTemplates` | you, its agents | The templates as rows: id, the title the entry's `defineContext` declares, README's first line. |
 | `create({ id, template, title? })` | you, its agents | Copies the template to `<drafts>/<id>` through a staged rename, rewrites the literal `id: "…"` (and the title) inside the entry's `defineContext({ … })` — a card word earlier in the file is left alone. Refuses a malformed id, an unknown template and an existing draft. |
 | `preview({ id })` | you, its agents | Runs Bun's bundler in a bounded child with the daemon's fences: the entry for the daemon target with `tend`, `tend/terminals` and `tend/agents` external and `tend/testing` refused; the view for the browser with React, the icons and `tend/kit` external, `node:`, bare builtins and the daemon SDK refused anywhere in its graph, `@ui/…` resolved against the shared ui roots, and the served size bound. A failure is answered as `{ status: "failed", detail }`, never thrown. |
-| `activate({ id, requestId? })` | you, its agents | Reads the entry again and refuses a draft whose `defineContext` does not declare the draft's id, or that already activated (changing a published context is `replace`, which this builder does not offer). Previews again, refuses a failing draft, then calls `tend.contexts.load({ source: { machine: "local", directory }, destinationName: id, operation: { kind: "create" } })` and answers with the receipt. An unchanged draft retries under its previous request id, so the daemon recovers the same operation; an edited draft is a fresh request, because the daemon answers a known id with the source it captured first. |
-| `discard({ id })` | you, its agents | Removes the draft directory. An activated context is untouched. |
+| `activate({ id, requestId? })` | you, its agents | On the first attempt, checks the declared id and preview, saves the request, then calls `tend.contexts.load` with local source and operation `create`. Later calls recover the saved request **before reading or compiling today's source**, including after edits or restart. An explicit saved `requestId` recovers that historical attempt, even after discard; an explicit initial id is also accepted. A confirmed active draft is not republished; explicit recovery returns its full saved receipt. |
+| `startNewAttempt({ id })` | you only | Checks and previews today's draft, then saves and dispatches a new `create` request. Older requests remain in history and may still be pending; this does not cancel them, clear their reservations, or infer a `replace`. The daemon may refuse a reserved or occupied destination. |
+| `discard({ id })` | you, its agents | Removes draft files and their row. Publication history remains recoverable; discard neither cancels publication nor removes an activated context. |
+
+Publication intent and full receipts live in `<drafts>/.builder/publications.sqlite`,
+outside every draft directory passed to `contexts.load`. Each intent commits
+before dispatch. A separate SQLite lock serializes publication and discard
+across actions and activations and releases on process death. No database
+transaction containing publication history stays open across a load call.
+The history retains at most 128 attempts and refuses another before dispatch;
+it never evicts an old recovery identity, including on discard. Do not remove
+this state directory while an outcome is unconfirmed.
+
+The SDK's plain errors do not prove whether a request was admitted or refused
+permanently. The builder therefore calls every rejected outcome **unconfirmed**
+and saves its sentence. Retry keeps the original request and inputs; a source
+edit never silently abandons it. If correction needs a different request,
+the user explicitly chooses **Start new attempt**. Every old request remains
+selectable through **Recover** in Publication history or `activate({ id,
+requestId })`. A recovered receipt describes the daemon's original capture,
+not necessarily the draft's current bytes. A pre-dispatch intent may have
+reached no daemon at all; replay then lets the daemon perform its ordinary
+admission under that same identity.
 
 ## What the region says
 
 Templates and drafts are rows. A draft's word is what the builder actually
 established: `written` (copied, nothing run), `compiles`, `compile failed`,
-`active` (a receipt came back), `activation failed`. Chips carry the id, the
+`active` (a receipt came back), `publication unconfirmed`. Chips carry the id, the
 template and the receipt's view fact — `view built`, `view failed`, `no
 view` — because activation and a working view are two different facts. A
 failed draft is a banner row with the bundler's or the daemon's sentence and

@@ -89,13 +89,20 @@ export function contextBuilderContext(config: ContextBuilderConfiguration) {
       },
       activate: {
         title: "Activate draft…",
-        description: "Publish a compiling draft through tend.contexts.load and answer with the receipt.",
+        description: "Publish a first compiling draft or recover its saved request before reading edited source. Supply a historical requestId to recover that exact attempt, including after discard.",
         input: { id: "string", requestId: { type: "string", optional: true } },
         run: (tend, input: ActivateInput) => owner(tend).activate(input),
       },
+      startNewAttempt: {
+        title: "Start a new publication attempt…",
+        access: "user",
+        description: "Publish today's draft under a new request. Previous outcomes remain unconfirmed and recoverable; the daemon may refuse a reserved or occupied destination. This never replaces a context.",
+        input: { id: "string" },
+        run: (tend, input: { id: string }) => owner(tend).startNewAttempt(input.id),
+      },
       discard: {
         title: "Discard draft…",
-        description: "Remove a draft directory; an activated context is untouched.",
+        description: "Remove draft files, retaining publication history for recovery. This does not cancel publication or remove an activated context.",
         input: { id: "string" },
         run: (tend, input: { id: string }) => owner(tend).discard(input.id),
       },

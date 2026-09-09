@@ -10,6 +10,7 @@ import { basename, join, relative, sep } from "node:path"
 import type { ContextLoadReceipt, Tend } from "tend"
 
 import type { Compiler } from "./compile"
+import { publicationHistory, type PublicationAttempt } from "./publications"
 import { ENTRY, declaredIdOf, declaredTitleOf, identityStartOf, listTemplates, wellFormedId } from "./templates"
 import type { BuilderDraw, CompileFacts, DraftRow, TemplateRow } from "./types"
 
@@ -59,10 +60,9 @@ export const rewriteIdentity = (entrySource: string, templateId: string, id: str
 }
 
 /** One digest over a draft's tree — every file's path and bytes, sorted,
- *  `node_modules` left out as the copy leaves it out. A load request id
- *  is reused only while this stays what it was when the id was minted:
- *  the daemon answers a known request id with the source it captured
- *  the first time, never with what is on disk now. */
+ *  `node_modules` left out as the copy leaves it out. This records the
+ *  source an attempt started with; it never decides whether to abandon an
+ *  unresolved request after the author edits that source. */
 export const digestOf = async (directory: string): Promise<string> => {
   const hash = createHash("sha256")
   const files: string[] = []
@@ -94,6 +94,7 @@ export const stateOf = (facts: Pick<DraftRow, "compile" | "activation" | "failur
 
 export const createBuilder = (tend: Tend<BuilderDraw>, config: BuilderConfiguration) => {
   const drafts = new Map<string, DraftRow>()
+  const history = publicationHistory(config.draftsRoot)
   let templatesFailure: string | null = null
   const directoryOf = (id: string): string => join(config.draftsRoot, id)
 
@@ -114,22 +115,48 @@ export const createBuilder = (tend: Tend<BuilderDraw>, config: BuilderConfigurat
     return whole
   }
 
+  const activationOf = ({ receipt }: PublicationAttempt): DraftRow["activation"] => receipt === null ? null : ({
+    requestId: receipt.requestId, contextId: receipt.contextId, destinationName: receipt.destinationName,
+    machine: receipt.activation.machine, fingerprint: receipt.activation.fingerprint, viewStatus: receipt.viewStatus,
+  })
+  const currentAttempt = (attempts: readonly PublicationAttempt[], id: string): PublicationAttempt | undefined => {
+    const own = attempts.filter(attempt => attempt.draft.id === id).reverse()
+    return own.find(attempt => attempt.receipt !== null) ?? own[0]
+  }
+
   /** Directories on disk the map does not know: a draft written before
-   *  this activation, or by hand. They stand as written. */
+   *  this activation, or by hand. Publication history restores their facts,
+   *  even when an unresolved request's source has since been removed. */
   const scan = async (): Promise<void> => {
     await mkdir(config.draftsRoot, { recursive: true })
-    for (const name of (await readdir(config.draftsRoot)).sort()) {
-      if (drafts.has(name) || !wellFormedId.test(name)) continue
+    const saved = history.read()
+    const names = new Set([...(await readdir(config.draftsRoot)), ...saved.attempts.map(attempt => attempt.draft.id)])
+    for (const name of [...names].sort()) {
+      if (!wellFormedId.test(name)) continue
+      const attempt = currentAttempt(saved.attempts, name)
       const entry = await readFile(join(directoryOf(name), ENTRY), "utf8").catch(() => null)
-      if (entry === null) continue
-      set({ id: name, title: declaredTitleOf(entry) ?? name, template: null, directory: directoryOf(name), declaredId: declaredIdOf(entry), compile: null, activation: null, requestId: null, requestDigest: null, failure: null })
+      if (entry === null && (attempt === undefined || saved.discarded.has(name))) {
+        drafts.delete(name)
+        continue
+      }
+      const row = drafts.get(name) ?? { id: name, title: attempt?.draft.title ?? name, template: attempt?.draft.template ?? null, directory: directoryOf(name), declaredId: null, compile: null, activation: null, requestId: null, requestDigest: null, failure: null }
+      set({
+        ...row,
+        ...(entry === null ? {} : { title: declaredTitleOf(entry) ?? row.title, declaredId: declaredIdOf(entry) }),
+        ...(attempt === undefined ? {} : {
+          compile: row.compile ?? { status: "compiles" as const },
+          activation: activationOf(attempt), requestId: attempt.input.requestId, requestDigest: attempt.digest,
+          failure: attempt.receipt === null ? attempt.failure ?? `Publication is unconfirmed; retry request ${attempt.input.requestId}.` : null,
+        }),
+      })
     }
   }
 
   const draw = async (): Promise<void> => {
     const rows = await templates()
     await scan()
-    await tend.draw({ templatesRoot: config.templatesRoot, draftsRoot: config.draftsRoot, templatesFailure, templates: rows, drafts: [...drafts.values()] })
+    const publications = history.read().attempts.map(attempt => ({ id: attempt.draft.id, requestId: attempt.input.requestId, activation: activationOf(attempt), failure: attempt.failure }))
+    await tend.draw({ templatesRoot: config.templatesRoot, draftsRoot: config.draftsRoot, templatesFailure, templates: rows, drafts: [...drafts.values()], publications })
   }
 
   const known = async (id: string): Promise<DraftRow> => {
@@ -152,7 +179,7 @@ export const createBuilder = (tend: Tend<BuilderDraw>, config: BuilderConfigurat
     return rows
   }
 
-  const create = async ({ id, template, title }: CreateInput): Promise<DraftRow> => {
+  const create = ({ id, template, title }: CreateInput): Promise<DraftRow> => history.exclusive(async () => {
     if (typeof id !== "string" || !wellFormedId.test(id)) {
       speakably(`A context id is lowercase letters, digits and hyphens, starting with a letter — got ${JSON.stringify(id)}.`)
     }
@@ -182,10 +209,11 @@ export const createBuilder = (tend: Tend<BuilderDraw>, config: BuilderConfigurat
     } finally {
       await rm(stage, { recursive: true, force: true })
     }
+    history.restore(id)
     const row = set({ id, title: title ?? declaredTitleOf(rewritten) ?? chosen!.title, template, directory, declaredId: declaredIdOf(rewritten), compile: null, activation: null, requestId: null, requestDigest: null, failure: null })
     await draw()
-    return row
-  }
+    return drafts.get(id) ?? row
+  })
 
   const preview = async (id: string): Promise<{ id: string } & CompileFacts> => {
     const row = await refreshed(await known(id))
@@ -195,8 +223,7 @@ export const createBuilder = (tend: Tend<BuilderDraw>, config: BuilderConfigurat
     return { id, ...compile }
   }
 
-  const activate = async ({ id, requestId }: ActivateInput): Promise<ContextLoadReceipt> => {
-    if (requestId !== undefined && !wellFormedRequestId.test(requestId)) speakably("A request id is letters, digits, hyphens and underscores, at most 128.")
+  const prepareAttempt = async (id: string, requestId: string): Promise<PublicationAttempt> => {
     const row = await refreshed(await known(id))
     if (row.activation !== null) {
       speakably(
@@ -213,48 +240,68 @@ export const createBuilder = (tend: Tend<BuilderDraw>, config: BuilderConfigurat
       await draw()
       speakably(`The draft "${id}" does not compile: ${compile.detail}`)
     }
-    /* A retry recovers the daemon's original capture only while the tree
-       is what that request captured; an edited draft is a new request. */
     const digest = await digestOf(row.directory)
-    const request = requestId ?? (row.requestId !== null && row.requestDigest === digest ? row.requestId : `create-${id}-${crypto.randomUUID()}`)
+    const attempt: PublicationAttempt = {
+      draft: { id, title: row.title, template: row.template, directory: row.directory },
+      input: { requestId, source: { machine: "local", directory: row.directory }, destinationName: id, operation: { kind: "create" } },
+      digest, receipt: null, failure: null,
+    }
+    // Committed before dispatch; neither a rejected call nor process death
+    // can make the next owner mint another identity automatically.
+    history.begin(attempt)
+    set({ ...row, compile })
+    return attempt
+  }
+
+  const publish = async (attempt: PublicationAttempt): Promise<ContextLoadReceipt> => {
+    if (attempt.receipt !== null) return attempt.receipt
+    let receipt: ContextLoadReceipt
     try {
-      const receipt = await tend.contexts.load({
-        requestId: request,
-        source: { machine: "local", directory: row.directory },
-        destinationName: id,
-        operation: { kind: "create" },
-      })
-      set({
-        ...row,
-        compile,
-        requestId: request,
-        requestDigest: digest,
-        failure: null,
-        activation: {
-          requestId: receipt.requestId,
-          contextId: receipt.contextId,
-          destinationName: receipt.destinationName,
-          machine: receipt.activation.machine,
-          fingerprint: receipt.activation.fingerprint,
-          viewStatus: receipt.viewStatus,
-        },
-      })
-      await draw()
-      return receipt
+      receipt = await tend.contexts.load(attempt.input)
     } catch (error) {
-      set({ ...row, compile, requestId: request, requestDigest: digest, failure: messageOf(error) })
+      history.settle(attempt.input.requestId, { failure: messageOf(error).slice(0, 2_000) })
       await draw()
       throw error
     }
+    // A local save failure leaves the original intent recoverable. Do not
+    // turn it into a daemon refusal or report success before it is saved.
+    history.settle(attempt.input.requestId, { receipt })
+    await draw()
+    return receipt
   }
 
-  const discard = async (id: string): Promise<{ id: string; directory: string; published: string | null }> => {
+  const activate = ({ id, requestId }: ActivateInput): Promise<ContextLoadReceipt> => history.exclusive(async () => {
+    if (requestId !== undefined && !wellFormedRequestId.test(requestId)) speakably("A request id is letters, digits, hyphens and underscores, at most 128.")
+    const saved = history.read().attempts
+    const current = currentAttempt(saved, id)
+    if (requestId !== undefined) {
+      const previous = saved.find(attempt => attempt.input.requestId === requestId)
+      if (previous !== undefined) {
+        if (previous.draft.id !== id) speakably("That publication request belongs to another draft.")
+        return publish(previous)
+      }
+      if (current !== undefined) speakably("Use an existing request id to recover it. Only the user can start a new attempt; previous publication outcomes may still be unconfirmed.")
+    }
+    if (current !== undefined && current.receipt !== null) {
+      speakably(`The draft "${id}" is already active as context "${current.receipt.contextId}" (request ${current.input.requestId}); changing a published context is operation "replace", which this builder does not offer.`)
+    }
+    // Recovery comes before reading or compiling today's (possibly edited
+    // or deleted) source. The daemon owns the admitted capture.
+    return publish(current ?? await prepareAttempt(id, requestId ?? `create-${id}-${crypto.randomUUID()}`))
+  })
+
+  const startNewAttempt = (id: string): Promise<ContextLoadReceipt> => history.exclusive(async () =>
+    publish(await prepareAttempt(id, `create-${id}-${crypto.randomUUID()}`)),
+  )
+
+  const discard = (id: string): Promise<{ id: string; directory: string; published: string | null }> => history.exclusive(async () => {
     const row = await known(id)
     await rm(row.directory, { recursive: true, force: true })
+    history.discard(id)
     drafts.delete(id)
     await draw()
     return { id, directory: row.directory, published: row.activation?.contextId ?? null }
-  }
+  })
 
   /** The drafts root exists before a conversation is given it as a cwd. */
   const ensureRoot = async (): Promise<string> => {
@@ -262,7 +309,7 @@ export const createBuilder = (tend: Tend<BuilderDraw>, config: BuilderConfigurat
     return config.draftsRoot
   }
 
-  return { draw, listTemplates: listTemplateRows, create, preview, activate, discard, ensureRoot }
+  return { draw, listTemplates: listTemplateRows, create, preview, activate, startNewAttempt, discard, ensureRoot }
 }
 
 export type Builder = ReturnType<typeof createBuilder>

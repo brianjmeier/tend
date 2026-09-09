@@ -34,12 +34,19 @@ Use only the tools listed for your context. Guidance grants nothing.
    answers with the receipt. Report it as it is: the context id, the machine
    and fingerprint, and \`viewStatus\` — \`failed\` means the context runs with
    the default region, not that it is ready. A refusal names its reason;
-   fix what it names and activate again — an unchanged draft retries the
-   same request, an edited one is a new request. A draft that already
+   an error alone cannot prove that publication was refused. Activate again
+   to recover the same saved request, even after source edits or restart.
+   If correction needs a fresh request, the person uses the user-only
+   \`startNewAttempt({ id })\` action. It keeps previous requests recoverable
+   and does not cancel them or replace any context. Use
+   \`activate({ id, requestId })\` to recover an older request shown in
+   Publication history; its receipt describes its original capture.
+   A draft that already
    activated is not loaded again: edit the published context where it
    lives, or discard the draft and create it under another id.
-7. \`discard({ id })\` removes a draft directory. It never removes a context
-   the daemon already activated.
+7. \`discard({ id })\` removes draft files. It never cancels a publication or
+   removes a context the daemon already activated. Saved requests remain in
+   Publication history and can be recovered even after discard.
 
 Show the result and discuss it; a written directory is not a finished
 context until the person has seen it activated and agrees it does what they

@@ -102,12 +102,12 @@ describe("the Context builder view", () => {
     expect(view.queryByText("No templates")).toBeNull()
     /* Each draft's word, in row order — the ids are chips, so they are
        chosen not to spell a state word. */
-    const rows = view.getAllByText(/^(written|compiles|compile failed|active|activation failed)$/)
-    expect(rows.map((node) => node.textContent)).toEqual(["written", "compiles", "compile failed", "active", "active", "activation failed", "written"])
+    const rows = view.getAllByText(/^(written|compiles|compile failed|active|publication unconfirmed)$/)
+    expect(rows.map((node) => node.textContent)).toEqual(["written", "compiles", "compile failed", "active", "active", "publication unconfirmed", "written"])
     expect(view.getByText("view built")).toBeDefined()
     expect(view.getByText("view failed")).toBeDefined()
     expect(view.getAllByText("starter")).toHaveLength(6)
-    expect(Object.values(DRAFT_STATE).map((state) => state.word)).toEqual(["written", "compiles", "compile failed", "active", "activation failed"])
+    expect(Object.values(DRAFT_STATE).map((state) => state.word)).toEqual(["written", "compiles", "compile failed", "active", "publication unconfirmed"])
     expect(viewWordOf("absent")).toBe("no view")
   })
 
@@ -126,7 +126,7 @@ describe("the Context builder view", () => {
     expect(compileBanner.textContent).toContain('Could not resolve: "./missing"')
     fireEvent.click(within(compileBanner).getByRole("button", { name: "Retry" }))
     const activationBanner = view.getByRole("alert")
-    expect(activationBanner.textContent).toContain("Refused · activation failed")
+    expect(activationBanner.textContent).toContain("Refused · publication unconfirmed")
     expect(activationBanner.textContent).toContain("only macOS arm64")
     fireEvent.click(within(activationBanner).getByRole("button", { name: "Retry" }))
     expect(dispatched).toEqual([
@@ -177,5 +177,21 @@ describe("the Context builder view", () => {
     const view = renderView(aDraw(), async () => ({}), [session])
     expect(view.getByRole("button", { name: /^Context builder/ })).toBeDefined()
     expect(view.queryByText("No builder sessions")).toBeNull()
+  })
+
+  test("publication history recovers a discarded draft's exact request and new attempts stay explicit", async () => {
+    const dispatched: Array<[string, object]> = []
+    const view = renderView(aDraw({
+      drafts: [aDraft("notes", { requestId: "latest", state: "activation-failed", failure: "Unconfirmed" })],
+      publications: [{ id: "discarded", requestId: "older-request", activation: null, failure: "Lost response" }],
+    }), async (action, input) => (dispatched.push([action, input]), {}))
+    expect(view.getByText("older-request")).toBeDefined()
+    expect(view.getByText(/Discard removes draft files, not publication/)).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Recover" }))
+    fireEvent.click(view.getByRole("button", { name: "Start new attempt" }))
+    await waitFor(() => expect(dispatched).toEqual([
+      ["activate", { id: "discarded", requestId: "older-request" }],
+      ["startNewAttempt", { id: "notes" }],
+    ]))
   })
 })

@@ -43,13 +43,18 @@ export type DraftRow = {
   readonly state: DraftState
   readonly compile: CompileFacts | null
   readonly activation: ActivationFacts | null
-  /** The load request this draft last activated under, and the digest of
-   *  the tree it was minted for. A retry reuses the id only while the tree
-   *  still matches — the daemon answers a known id with its original
-   *  capture — and an edited draft activates under a fresh one. */
+  /** The saved publication attempt. Retries recover its original input,
+   *  including after edits or restart; only the user starts another attempt. */
   readonly requestId: string | null
   readonly requestDigest: string | null
-  /** The sentence the last activation refused with. */
+  /** The last error, or the reminder that publication is unconfirmed. */
+  readonly failure: string | null
+}
+
+export type PublicationRow = {
+  readonly id: string
+  readonly requestId: string
+  readonly activation: ActivationFacts | null
   readonly failure: string | null
 }
 
@@ -60,4 +65,6 @@ export type BuilderDraw = {
   readonly templatesFailure: string | null
   readonly templates: readonly TemplateRow[]
   readonly drafts: readonly DraftRow[]
+  /** Retained after discard, so an uncertain publication remains recoverable. */
+  readonly publications?: readonly PublicationRow[]
 }

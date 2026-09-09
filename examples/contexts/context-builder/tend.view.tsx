@@ -16,13 +16,13 @@ export const DRAFT_STATE: Readonly<Record<DraftState, { readonly life: LifeState
   compiles: { life: "settled", word: "compiles" },
   "compile-failed": { life: "broken", word: "compile failed" },
   active: { life: "settled", word: "active" },
-  "activation-failed": { life: "broken", word: "activation failed" },
+  "activation-failed": { life: "broken", word: "publication unconfirmed" },
 }
 
 export const viewWordOf = (status: "absent" | "built" | "failed"): string =>
   status === "built" ? "view built" : status === "failed" ? "view failed" : "no view"
 
-const VERBS = ["preview", "activate", "discard"] as const
+const VERBS = ["preview", "activate", "discard", "startNewAttempt"] as const
 
 export default function ContextBuilderView({ draw, sessions, dispatch, stage }: RegionProps<BuilderDraw>) {
   const controls = useControls(dispatch)
@@ -30,6 +30,7 @@ export default function ContextBuilderView({ draw, sessions, dispatch, stage }: 
   const listing = controls.state("templates")
   const templates = draw?.templates ?? []
   const drafts = draw?.drafts ?? []
+  const publications = draw?.publications ?? []
 
   const chipsOf = (draft: DraftRow): string[] => [
     draft.id,
@@ -99,16 +100,36 @@ export default function ContextBuilderView({ draw, sessions, dispatch, stage }: 
               word={DRAFT_STATE[draft.state].word}
               age=""
               chips={chipsOf(draft)}
-              verbs={VERBS.map((verb) => {
+              verbs={VERBS.filter(verb => verb !== "startNewAttempt" || (draft.requestId !== null && draft.activation === null)).map((verb) => {
                 const state = controls.state(controlKey(verb, draft.id))
                 return (
                   <Press key={verb} kind="quiet" size="sm" busy={state.busy === true} disabled={state.busy === true} onClick={() => controls.run(controlKey(verb, draft.id), verb, { id: draft.id })}>
-                    {verb[0]!.toUpperCase() + verb.slice(1)}
+                    {verb === "startNewAttempt" ? "Start new attempt" : verb[0]!.toUpperCase() + verb.slice(1)}
                   </Press>
                 )
               })}
             />
           ))
+        )}
+
+        {publications.length === 0 ? null : (
+          <>
+            <Plate label="Publication history" count={publications.length} className="mt-3" />
+            <p className="px-3 text-meta text-muted">Discard removes draft files, not publication. Recover retries the saved request. Start new attempt creates another request without cancelling earlier ones; the destination may still be reserved or occupied.</p>
+            {publications.map(attempt => {
+              const key = controlKey("recover", attempt.requestId)
+              const state = controls.state(key)
+              const recover = () => controls.run(key, "activate", { id: attempt.id, requestId: attempt.requestId })
+              return (
+                <div key={attempt.requestId}>
+                  <Row name={attempt.requestId} state={attempt.activation === null ? "broken" : "settled"} word={attempt.activation === null ? "unconfirmed" : "active"} age="" chips={[attempt.id]} verbs={attempt.activation === null ? [
+                    <Press key="recover" kind="quiet" size="sm" busy={state.busy === true} disabled={state.busy === true} onClick={recover}>Recover</Press>,
+                  ] : []} />
+                  {state.failure === undefined ? null : <Banner tone="lost" onRetry={recover}>{state.failure}</Banner>}
+                </div>
+              )
+            })}
+          </>
         )}
 
         <Plate label="Sessions" count={sessions.length} className="mt-3" />

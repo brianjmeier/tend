@@ -8,7 +8,7 @@
  * child and its sentences are asserted verbatim.
  */
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ActionProps, ContextLoadInput, ContextLoadReceipt, Tend } from "tend"
@@ -144,6 +144,7 @@ describe("the Context builder context", () => {
     expect(context.id).toBe("context-builder")
     expect(context.actions!.start!.access).toBe("user")
     expect(context.actions!.start!.primary).toBe(true)
+    expect(context.actions!.startNewAttempt!.access).toBe("user")
     for (const name of ["listTemplates", "create", "preview", "activate", "discard"]) {
       expect(context.actions![name]!.access).toBeUndefined()
     }
@@ -231,7 +232,7 @@ describe("the Context builder context", () => {
     await expect(run("create", { id: "other", template: "nope" })).rejects.toThrow('No template "nope" — the templates are starter.')
     await expect(run("create", { id: "Not Valid", template: "starter" })).rejects.toThrow(/context id is lowercase/)
     await expect(run("create", { id: "other", template: "starter", title: "" })).rejects.toThrow(/one line of at most 80/)
-    expect(await readdir(draftsRoot)).toEqual(["notes"])
+    expect((await readdir(draftsRoot)).sort()).toEqual([".builder", "notes"])
   })
 
   test("a template whose id is a constant is copied byte for byte, and activate refuses it until the entry declares the draft's id", async () => {
@@ -327,7 +328,7 @@ describe("the Context builder context", () => {
     expect(last().drafts[0]).toMatchObject({ state: "active", requestId: "req_1" })
   })
 
-  test("an edited draft retries under a fresh request id — the old one would recover the daemon's original capture", async () => {
+  test("edits preserve the recovery id; only the user's new-attempt action creates a fresh request", async () => {
     const inputs: ContextLoadInput[] = []
     const { run, last, draftsRoot } = await harness(compiles, async (input) => {
       inputs.push(input)
@@ -336,18 +337,23 @@ describe("the Context builder context", () => {
     await run("create", { id: "notes", template: "starter" })
     await expect(run("activate", { id: "notes" })).rejects.toThrow(/enumeration is unverified/)
     const first = inputs[0]!.requestId
+    const firstDigest = last().drafts[0]!.requestDigest
     expect(first).toMatch(/^create-notes-[0-9a-f-]+$/)
     await expect(run("activate", { id: "notes" })).rejects.toThrow(/enumeration is unverified/)
     expect(inputs[1]!.requestId).toBe(first)
     await writeFile(join(draftsRoot, "notes", "README.md"), "# Notes\n\nEdited.\n")
     await expect(run("activate", { id: "notes" })).rejects.toThrow(/enumeration is unverified/)
-    const second = inputs[2]!.requestId
+    expect(inputs[2]!.requestId).toBe(first)
+    expect(last().drafts[0]!.requestDigest).toBe(firstDigest)
+    await expect(run("startNewAttempt", { id: "notes" })).rejects.toThrow(/enumeration is unverified/)
+    const second = inputs[3]!.requestId
     expect(second).toMatch(/^create-notes-[0-9a-f-]+$/)
     expect(second).not.toBe(first)
     expect(last().drafts[0]).toMatchObject({ requestId: second, requestDigest: await digestOf(join(draftsRoot, "notes")) })
-    /* An id the caller names is the caller's choice. */
-    await expect(run("activate", { id: "notes", requestId: "mine" })).rejects.toThrow(/enumeration is unverified/)
-    expect(inputs.map((input) => input.requestId)).toEqual([first, first, second, "mine"])
+    /* Agents may recover old identities, but cannot rotate them. */
+    await expect(run("activate", { id: "notes", requestId: "mine" })).rejects.toThrow(/Only the user can start a new attempt/)
+    await expect(run("activate", { id: "notes", requestId: first })).rejects.toThrow(/enumeration is unverified/)
+    expect(inputs.map((input) => input.requestId)).toEqual([first, first, first, second, first])
     /* The digest is the tree's bytes and paths, node_modules aside. */
     await mkdir(join(draftsRoot, "notes", "node_modules", "dep"), { recursive: true })
     await writeFile(join(draftsRoot, "notes", "node_modules", "dep", "index.js"), "module.exports = 1\n")
@@ -411,6 +417,9 @@ describe("the Context builder context", () => {
        where the browser target would have stubbed them, naming the file. */
     await writeFile(viewPath, 'import { homedir } from "node:os"\nexport default () => homedir()\n')
     expect(await failing()).toBe("tend.view.tsx: tend.view.tsx -> node:os -- a view renders in the browser, where node:os does not exist; do that work in tend.context.ts and put its result in the draw.")
+    const alias = join(root, "linked-draft")
+    await symlink(directory, alias)
+    expect(await compile({ directory: alias })).toEqual({ status: "failed", detail: await failing() })
     await writeFile(join(directory, "helper.ts"), 'import { platform } from "os"\nexport const where = platform\n')
     await writeFile(viewPath, 'import { where } from "./helper"\nexport default () => where()\n')
     expect(await failing()).toContain("helper.ts -> os -- a view renders in the browser")
