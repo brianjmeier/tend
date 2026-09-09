@@ -26,6 +26,8 @@ import type {
 } from "../../../protocol/src/client"
 import type { ConversationStatus } from "../../../protocol/src/wire-vocabulary"
 import { compactionStatus } from "../../../protocol/src/compaction-status"
+import { createChatDraft } from "./chat-draft"
+import { OutgoingMessages, type Delivery, type OutgoingMessage } from "./outgoing-messages"
 import type {
   AssistantBlock,
   ConversationSnapshot,
@@ -55,8 +57,11 @@ export type ChatEntry =
       key: string
       text: string
       imageCount: number
+      attachmentNames?: readonly string[]
       local: boolean
       entryId: string | null
+      delivery?: Delivery
+      deliveryError?: string
     }
   | {
       kind: "assistant"
@@ -97,6 +102,8 @@ export type QueuedMessage = {
   key: string
   text: string
   mode: "steer" | "followUp"
+  delivery?: Delivery
+  deliveryError?: string
 }
 
 export type ChatModel = {
@@ -106,8 +113,10 @@ export type ChatModel = {
    *  not the client's opening 'starting' (ledger 278). */
   synced: boolean
   epoch: number | null
-  /** The daemon-owned, text-only composer draft for this conversation. */
+  /** The visible draft; local edits stay protected until their saved echo. */
   draft: string
+  draftVersion: number
+  checkingDelivery: boolean
   modelName: string | null
   thinkingLevel: string | null
   stats: ChatStats | null
@@ -311,6 +320,16 @@ export type ChatController = {
   subscribe: (listener: () => void) => () => void
   /** Hold composer words durably. Writes debounce and coalesce; clearing is immediate. */
   draft: (draft: string) => void
+  /** Consume exactly this edit and publish its outgoing row in one update.
+   * A repeated click from an old render is ignored. Validation throws before
+   * consuming anything; transport outcomes belong to the outgoing row. */
+  submit: (input: {
+    draftVersion: number
+    message: string
+    attachments?: readonly TendUploadedFile[]
+    mode?: "steer" | "followUp"
+  }) => Promise<void> | null
+  checkDelivery: () => Promise<void>
   prompt: (
     message: string,
     attachments?: TendUploadedFile[],
@@ -366,6 +385,8 @@ export const createChatController = (
     synced: false,
     epoch: null,
     draft: "",
+    draftVersion: 0,
+    checkingDelivery: false,
     modelName: null,
     thinkingLevel: null,
     stats: null,
@@ -382,20 +403,12 @@ export const createChatController = (
      snapshot replaces confirmed + folded together. */
   let confirmed: ChatEntry[] = []
   let folded: ChatEntry[] = []
-  let localUser: ChatEntry[] = []
-  /* The daemon's queue as last snapshotted, and the optimistic copies of
-     what this client queued — merged at publish, see `mergeQueued`. */
-  let snapshotQueue: { steering: string[]; followUp: string[] } = {
-    steering: [],
-    followUp: [],
-  }
-  let localQueued: QueuedMessage[] = []
-  /** Texts a mid-run snapshot confirmed with no local copy to retire — pi's
- *  message_end for them is still coming and must not fold them twice. */
+  const outgoing = new OutgoingMessages()
+  /** Snapshot confirmations whose message_end events have not arrived yet. */
   const confirmedAhead = new Map<string, number>()
   /* Compaction is a client-side admission boundary: words remain visible
      here until the daemon can accept them as its ordinary follow-up queue. */
-  let afterCompaction: Array<{ key: string; message: string }> = []
+  let afterCompaction: OutgoingMessage[] = []
   let drainingAfterCompaction = false
   let live: LiveTail | null = null
   const liveTools = new Map<string, ToolCallView>()
@@ -405,71 +418,28 @@ export const createChatController = (
   let lastRevision = -1
   let reconcilePending = false
   let stopped = false
-  let draftTimer: ReturnType<typeof setTimeout> | null = null
-  let draftTouched = false
-  let latestDraft = ""
-  let acceptedDraft: string | undefined
-  let queuedDraft: string | undefined
-  let writingDraft = false
 
   const listeners = new Set<() => void>()
   let scheduled = false
+  const publishNow = (): void => {
+    scheduled = false
+    model = {
+      ...model,
+      draft: draft.value,
+      draftVersion: draft.version,
+      entries: [...confirmed, ...folded, ...outgoing.entries()],
+      live: live === null ? null : { ...live, tools: [...liveTools.values()] },
+      queued: outgoing.queue(),
+    }
+    for (const listener of listeners) listener()
+  }
   const publish = (): void => {
     /* Coalesce delta storms: one render per scheduled frame. */
     if (scheduled) return
     scheduled = true
     schedule(() => {
-      scheduled = false
-      model = {
-        ...model,
-        entries: [...confirmed, ...folded, ...localUser],
-        live: live === null ? null : { ...live, tools: [...liveTools.values()] },
-        queued: mergeQueued(),
-      }
-      for (const listener of listeners) listener()
+      if (scheduled) publishNow()
     })
-  }
-
-  /** One row per queued message. A snapshot row claims the optimistic copy
-   *  with the same words (keeping its key, so the row never remounts);
-   *  copies the snapshot has not caught up with — or that pi already
-   *  pulled from its queue but has not folded into the transcript yet —
-   *  stay until `message_end` confirms them. */
-  const mergeQueued = (): QueuedMessage[] => {
-    const unclaimed = [...localQueued]
-    const claim = (mode: QueuedMessage["mode"], text: string, index: number) => {
-      const at = unclaimed.findIndex((q) => q.mode === mode && q.text === text)
-      if (at !== -1) return unclaimed.splice(at, 1)[0]!
-      return { key: `q-${mode}-${index}`, text, mode }
-    }
-    const rows = [
-      ...snapshotQueue.steering.map((text, i) => claim("steer", text, i)),
-      ...snapshotQueue.followUp.map((text, i) => claim("followUp", text, i)),
-      ...unclaimed,
-    ]
-    return [
-      ...rows.filter((row) => row.mode === "steer"),
-      ...rows.filter((row) => row.mode === "followUp"),
-    ]
-  }
-
-  /** Retire ONE optimistic copy of `text` — a transcript copy first, then
-   *  a queued one — so a person who says the same thing twice still sees
-   *  both while they travel. */
-  const retireLocal = (text: string): boolean => {
-    const at = localUser.findIndex(
-      (entry) => entry.kind === "user" && entry.local && entry.text === text,
-    )
-    if (at !== -1) {
-      localUser = [...localUser.slice(0, at), ...localUser.slice(at + 1)]
-      return true
-    }
-    const queuedAt = localQueued.findIndex((q) => q.text === text)
-    if (queuedAt !== -1) {
-      localQueued = [...localQueued.slice(0, queuedAt), ...localQueued.slice(queuedAt + 1)]
-      return true
-    }
-    return false
   }
 
   const countUser = (entries: readonly ChatEntry[], text: string): number =>
@@ -502,6 +472,13 @@ export const createChatController = (
     const stable = reduced.map((entry, index) => {
       const source = JSON.stringify(entry)
       const cached = previous[index]
+      // Pi may supply the durable entry ID on a later snapshot. That adds
+      // the fork affordance; it must not replace the user's existing row.
+      if (entry.kind === "user" && cached?.entry.kind === "user" &&
+          entry.text === cached.entry.text && entry.imageCount === cached.entry.imageCount &&
+          (entry.entryId === null || cached.entry.entryId === null || entry.entryId === cached.entry.entryId)) {
+        entry.key = cached.entry.key
+      }
       const kept = cached !== undefined && cached.source === source ? cached.entry : entry
       nextCache.push({ source, entry: kept })
       return kept
@@ -513,11 +490,8 @@ export const createChatController = (
   const applySnapshot = (raw: unknown): void => {
     consecutiveFailures = 0
     const state = (raw ?? {}) as ConversationSnapshot
-    const snapshotDraft = typeof state.draft === "string" ? state.draft : ""
-    if (!draftTouched) {
-      latestDraft = snapshotDraft
-      acceptedDraft = snapshotDraft
-    }
+    if (typeof state.revision === "number" && state.revision < lastRevision) return
+    draft.observe(typeof state.draft === "string" ? state.draft : "")
     /* Snapshot authority is total: an absent message list is an empty one
        (the M0 lesson — a partial snapshot must wipe, not linger). */
     const previousConfirmed = confirmed
@@ -530,23 +504,11 @@ export const createChatController = (
     const status = statusOf(state.status)
     if (typeof state.revision === "number") lastRevision = state.revision
     reconcilePending = false
-    snapshotQueue = {
-      steering: queueTexts(state.queue?.steering ?? []),
-      followUp: queueTexts(state.queue?.followUp ?? []),
-    }
-    if (status !== "running") {
-      confirmedAhead.clear()
-      localUser = []
-      const waiting = new Set(afterCompaction.map((queued) => queued.key))
-      localQueued = localQueued.filter((queued) => waiting.has(queued.key))
-      live = null
-      liveTools.clear()
-    } else {
-      /* A mid-run snapshot (a dialog, a queue change) already carries any
-         user message the daemon folded — the optimistic copies retire ONE
-         per newly confirmed copy of the same text, so a prompt that merely
-         repeats history is not swallowed by it. The live tail stays: it is
-         client-side paint a snapshot cannot carry. */
+
+    {
+      /* Only newly confirmed messages release outgoing custody, regardless
+         of agent status. A draft save or a repeated historical message is
+         not evidence that a pending prompt disappeared or was delivered. */
       const countTexts = (entries: ChatEntry[]): Map<string, number> => {
         const counts = new Map<string, number>()
         for (const entry of entries) {
@@ -562,17 +524,38 @@ export const createChatController = (
         const grown = count - (before.get(text) ?? 0)
         if (grown > 0) newlyConfirmed.set(text, grown)
       }
+      const foldedUsers = previousFolded.filter(entry => entry.kind === "user")
+      const seen = new Map<string, number>()
+      for (const entry of confirmed) {
+        if (entry.kind !== "user") continue
+        const occurrence = (seen.get(entry.text) ?? 0) + 1
+        seen.set(entry.text, occurrence)
+        if (occurrence <= (before.get(entry.text) ?? 0)) continue
+        const foldedAt = foldedUsers.findIndex(fold => fold.text === entry.text)
+        const key = foldedAt === -1
+          ? outgoing.confirm(entry.text)?.key
+          : foldedUsers.splice(foldedAt, 1)[0]!.key
+        if (key !== undefined) entry.key = key
+      }
       for (const [text, count] of newlyConfirmed) {
-        for (let n = 0; n < count; n += 1) retireLocal(text)
         /* A copy the snapshot confirmed whose message_end had NOT folded it
            yet is pi's own coming event: remembered so that event does not
            fold it a second time (and nothing else is mistaken for it). */
         const ahead = count - countUser(previousFolded, text)
-        if (ahead > 0) confirmedAhead.set(text, (confirmedAhead.get(text) ?? 0) + ahead)
+        // Initial history is a baseline, not a set of events still to arrive.
+        if (model.synced && ahead > 0) confirmedAhead.set(text, (confirmedAhead.get(text) ?? 0) + ahead)
       }
       /* And the tools the daemon folded mid-run are still IN FLIGHT: hand
          their live state back so partials keep painting behind a dialog. */
-      reconnectRunningTools()
+      if (status === "running") reconnectRunningTools()
+    }
+    outgoing.observeQueue({
+      steering: queueTexts(state.queue?.steering ?? []),
+      followUp: queueTexts(state.queue?.followUp ?? []),
+    })
+    if (status !== "running") {
+      live = null
+      liveTools.clear()
     }
     model = {
       ...model,
@@ -580,7 +563,8 @@ export const createChatController = (
       status,
       synced: true,
       epoch: typeof state.epoch === "number" ? state.epoch : model.epoch,
-      draft: snapshotDraft,
+      draft: draft.value,
+      draftVersion: draft.version,
       modelName: modelNameOf(state.model),
       thinkingLevel: state.thinkingLevel ?? null,
       stats: statsOf(state.stats),
@@ -598,10 +582,8 @@ export const createChatController = (
   const resetForEpoch = (epoch: number): void => {
     confirmed = []
     folded = []
-    localUser = []
-    const waiting = new Set(afterCompaction.map((queued) => queued.key))
-    localQueued = localQueued.filter((queued) => waiting.has(queued.key))
-    snapshotQueue = { steering: [], followUp: [] }
+    outgoing.changeEpoch(new Set(afterCompaction.map(queued => queued.key)))
+    confirmedAhead.clear()
     live = null
     liveTools.clear()
     entryCache = []
@@ -709,99 +691,74 @@ export const createChatController = (
     publish()
   }
 
-  /** One write at a time, one newest value waiting behind it. This keeps a
-   *  slow earlier save from arriving after a later local edit. */
-  const drainDrafts = (): void => {
-    if (writingDraft) return
-    writingDraft = true
-    void (async () => {
-      while (queuedDraft !== undefined) {
-        const value = queuedDraft
-        queuedDraft = undefined
-        if (value === acceptedDraft) continue
-        try {
-          await port.draft(sessionId, value)
-          acceptedDraft = value
-          if (
-            latestDraft === value &&
-            queuedDraft === undefined &&
-            draftTimer === null
-          ) {
-            draftTouched = false
-          }
-        } catch (error) {
-          notice(
-            "error",
-            error instanceof Error ? error.message : "the draft could not be saved",
-          )
-        }
-      }
-    })().finally(() => {
-      writingDraft = false
-      if (queuedDraft !== undefined) drainDrafts()
-    })
-  }
-
-  const flushDraft = (): void => {
-    if (draftTimer !== null) {
-      clearTimeout(draftTimer)
-      draftTimer = null
-    }
-    if (!draftTouched) return
-    queuedDraft = latestDraft
-    drainDrafts()
-  }
-
+  const draft = createChatDraft(
+    value => port.draft(sessionId, value),
+    error => notice("error", error instanceof Error ? error.message : "The draft could not be saved."),
+    options?.draftDebounceMs,
+  )
   const holdDraft = (value: string): void => {
-    latestDraft = value
-    draftTouched = true
-    if (draftTimer !== null) clearTimeout(draftTimer)
-    draftTimer = null
-    if (value === "") {
-      flushDraft()
-      return
-    }
-    draftTimer = setTimeout(flushDraft, options?.draftDebounceMs ?? 350)
+    draft.edit(value)
+    publishNow()
   }
 
-  const queueAfterCompaction = (message: string): void => {
-    const key = nextKey("u")
-    afterCompaction = [...afterCompaction, { key, message }]
-    localQueued = [...localQueued, { key, text: message, mode: "followUp" }]
-    publish()
+  const deliver = async (message: OutgoingMessage): Promise<void> => {
+    try {
+      await port.prompt(sessionId, {
+        message: message.text,
+        ...(message.attachments.length === 0 ? {} : { attachments: message.attachments }),
+        ...(message.mode === undefined ? {} : { mode: message.mode }),
+      })
+      outgoing.accept(message)
+    } catch (error) {
+      // Stream confirmation wins over a lost or failed RPC response. Otherwise
+      // retain custody: a plain Error does not prove the prompt was not sent.
+      if (message.observed) return
+      outgoing.uncertain(message, error)
+      throw error
+    } finally {
+      if (!stopped) publishNow()
+    }
+  }
+
+  const sendPrompt = (
+    message: string,
+    attachments: readonly TendUploadedFile[] = [],
+    mode?: "steer" | "followUp",
+    consumeDraft?: number,
+  ): Promise<void> | null => {
+    if (consumeDraft !== undefined && consumeDraft !== draft.version) return null
+    const refuse = (reason: string): never => {
+      if (consumeDraft === undefined) notice("error", reason)
+      throw new Error(reason)
+    }
+    if (stopped) refuse("This conversation is no longer open.")
+    if (consumeDraft !== undefined && !model.synced) refuse("The conversation is still connecting. Try sending again in a moment.")
+    if (message.trim() === "" && attachments.length === 0) refuse("A prompt needs words or an attachment.")
+    const compacting = model.status === "compacting"
+    if (attachments.length > 0 && (compacting || mode !== undefined)) {
+      refuse(compacting
+        ? "Attachments cannot queue during compaction — send them after it finishes."
+        : "Attachments ride only an ordinary prompt — send them after the run settles.")
+    }
+    const receipt = outgoing.add(nextKey("u"), message, attachments, compacting ? "followUp" : mode, compacting)
+    if (compacting) afterCompaction.push(receipt)
+    if (consumeDraft !== undefined) draft.edit("")
+    publishNow()
+    return compacting ? Promise.resolve() : deliver(receipt)
   }
 
   const drainAfterCompaction = (): void => {
-    if (
-      stopped ||
-      drainingAfterCompaction ||
-      model.status === "compacting" ||
-      afterCompaction.length === 0
-    ) {
-      return
-    }
+    if (stopped || drainingAfterCompaction || model.status === "compacting" || afterCompaction.length === 0) return
     drainingAfterCompaction = true
     void (async () => {
       while (!stopped && model.status !== "compacting") {
-        const queued = afterCompaction[0]
+        const queued = afterCompaction.shift()
         if (queued === undefined) break
-        try {
-          await port.prompt(sessionId, {
-            message: queued.message,
-            // Pi may already have resumed an extension's original message
-            // before its agent_start snapshot reaches us. prompt + followUp
-            // starts an idle agent too, so no stale status decision is needed.
-            mode: "followUp",
-          })
-        } catch (error) {
-          localQueued = localQueued.filter((item) => item.key !== queued.key)
-          notice(
-            "error",
-            error instanceof Error ? error.message : "the follow-up was refused",
-          )
-        } finally {
-          afterCompaction = afterCompaction.filter((item) => item.key !== queued.key)
-        }
+        queued.delivery = "sending"
+        publishNow()
+        // Follow-up starts an idle agent too. The daemon, not a stale local
+        // status, decides whether to start or queue it.
+        await deliver(queued).catch(() => {})
       }
     })().finally(() => {
       drainingAfterCompaction = false
@@ -845,27 +802,24 @@ export const createChatController = (
       case "message_end": {
         const message = event.message as PiMessage | undefined
         if (message === undefined) break
+        let confirmedKey: string | undefined
         if (message.role === "user") {
-          /* The agent read it: the transcript copy (or the queued one)
-             yields to the confirmed message. When no copy is left to
-             retire and the snapshot ALREADY confirmed these words (a
-             mid-run snapshot beat the event), folding them again would
-             print the turn twice — so the fold is skipped. */
+          /* Consume snapshot-ahead evidence first: a delayed event for an
+             earlier message must not claim a newer identical submission. */
           const text = textOf(message.content)
-          if (!retireLocal(text)) {
-            const ahead = confirmedAhead.get(text) ?? 0
-            if (ahead > 0) {
-              if (ahead === 1) confirmedAhead.delete(text)
-              else confirmedAhead.set(text, ahead - 1)
-              break
-            }
+          const ahead = confirmedAhead.get(text) ?? 0
+          if (ahead > 0) {
+            if (ahead === 1) confirmedAhead.delete(text)
+            else confirmedAhead.set(text, ahead - 1)
+            break
           }
+          confirmedKey = outgoing.confirm(text)?.key
         }
         if (message.role === "assistant") {
           live = null
           /* keep running tools painting until their execution ends */
         }
-        const entry = entryFromMessage(message, nextKey("f"))
+        const entry = entryFromMessage(message, confirmedKey ?? nextKey("f"))
         if (entry !== null) {
           if (entry.kind === "assistant") {
             for (const tool of entry.tools) {
@@ -1065,67 +1019,27 @@ export const createChatController = (
       return () => listeners.delete(listener)
     },
     draft: holdDraft,
-    prompt: async (message, attachments, options) => {
-      if (model.status === "compacting") {
-        if (attachments !== undefined && attachments.length > 0) {
-          const error = new Error(
-            "Attachments cannot queue during compaction — send them after it finishes.",
-          )
-          notice("error", error.message)
-          throw error
-        }
-        queueAfterCompaction(message)
-        return
-      }
-      const streaming = model.status === "running" || options?.steer === true
-      if (
-        streaming &&
-        attachments !== undefined && attachments.length > 0
-      ) {
-        notice("error", "Attachments ride only an ordinary prompt — send them after the run settles.")
-        throw new Error("attachments wait for the settle")
-      }
-      /* Idle: the agent reads it now — it prints as the next turn. Mid-run:
-         pi holds it until the current tool call ends — it waits BELOW the
-         agent's work as a queued row, never as a turn already read. */
-      const key = nextKey("u")
-      if (streaming) {
-        localQueued = [...localQueued, { key, text: message, mode: "steer" }]
-      } else {
-        localUser = [
-          ...localUser,
-          {
-            kind: "user",
-            key,
-            text: message,
-            imageCount:
-              attachments?.filter((file) => file.mimeType.startsWith("image/"))
-                .length ?? 0,
-            local: true,
-            entryId: null,
-          },
-        ]
-      }
-      publish()
+    submit: ({ draftVersion, message, attachments, mode }) =>
+      sendPrompt(message, attachments, mode ?? (model.status === "running" ? "steer" : undefined), draftVersion),
+    checkDelivery: async () => {
+      if (model.checkingDelivery || stopped) return
+      const epoch = model.epoch
+      model = { ...model, checkingDelivery: true }
+      publishNow()
       try {
-        await port.prompt(sessionId, {
-          message,
-          ...(attachments !== undefined && attachments.length > 0
-            ? { attachments }
-            : {}),
-          ...(streaming ? { mode: "steer" as const } : {}),
-        })
+        const answer = await port.transcript(sessionId) as { epoch?: number; revision?: number; items?: unknown[] }
+        if (stopped || epoch !== model.epoch || answer.epoch !== epoch) return
+        if (typeof answer.revision !== "number" || answer.revision < lastRevision || !Array.isArray(answer.items)) return
+        applySnapshot({ ...answer, messages: answer.items })
       } catch (error) {
-        if (streaming) localQueued = localQueued.filter((q) => q.key !== key)
-        else localUser = localUser.filter((entry) => entry.key !== key)
-        notice(
-          "error",
-          error instanceof Error ? error.message : "the prompt was refused",
-        )
-        publish()
-        /* The refusal travels: the composer hands the words back. */
-        throw error
+        notice("error", error instanceof Error ? error.message : "Delivery could not be checked.")
+      } finally {
+        model = { ...model, checkingDelivery: false }
+        if (!stopped) publishNow()
       }
+    },
+    prompt: async (message, attachments, options) => {
+      await sendPrompt(message, attachments, model.status === "running" || options?.steer === true ? "steer" : undefined)
     },
     reload: async () => {
       if (model.status === "running") {
@@ -1163,24 +1077,7 @@ export const createChatController = (
       }
     },
     followUp: async (message) => {
-      if (model.status === "compacting") {
-        queueAfterCompaction(message)
-        return
-      }
-      const key = nextKey("u")
-      localQueued = [...localQueued, { key, text: message, mode: "followUp" }]
-      publish()
-      try {
-        await port.prompt(sessionId, { message, mode: "followUp" })
-      } catch (error) {
-        localQueued = localQueued.filter((q) => q.key !== key)
-        publish()
-        notice(
-          "error",
-          error instanceof Error ? error.message : "the follow-up was refused",
-        )
-        throw error
-      }
+      await sendPrompt(message, [], "followUp")
     },
     abort: async () => {
       try {
@@ -1267,7 +1164,7 @@ export const createChatController = (
       notice(tone, message)
     },
     stop: () => {
-      flushDraft()
+      draft.flush()
       stopped = true
       if (retryTimer !== null) clearTimeout(retryTimer)
       unsubscribe()

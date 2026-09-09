@@ -106,6 +106,10 @@ export function UserTurn({
   children,
   queued,
   pending,
+  delivery,
+  deliveryError,
+  onCheckDelivery,
+  checkingDelivery,
   onFork,
 }: {
   readonly children: ReactNode
@@ -114,6 +118,10 @@ export function UserTurn({
   readonly queued?: "steer" | "follow-up"
   /** Sent, not yet echoed by the daemon. */
   readonly pending?: boolean
+  readonly delivery?: "sending" | "accepted" | "uncertain"
+  readonly deliveryError?: string
+  readonly onCheckDelivery?: () => void
+  readonly checkingDelivery?: boolean
   readonly onFork?: () => void
 }) {
   return (
@@ -137,12 +145,24 @@ export function UserTurn({
             /* The turn's own ground (TDA-31): paper-deep in light; in dark a
                lifted grey, since paper-deep sinks under the paper there. */
             "rounded-pane bg-turn px-3 py-2 text-prose leading-[1.5] text-ink phone:text-touch",
-            pending && "opacity-60",
+            (delivery === "sending" || (delivery === undefined && pending)) && "opacity-60",
           )}
         >
           {children}
         </div>
-        {queued === undefined ? null : (
+        {delivery === "uncertain" ? (
+          <div className="mt-1 max-w-full text-meta text-muted">
+            <span role="status">Delivery unconfirmed</span>
+            {deliveryError === undefined ? null : <p className="mt-1">{deliveryError}</p>}
+            {onCheckDelivery === undefined ? null : (
+              <Press kind="ghost" size="sm" disabled={checkingDelivery} onClick={onCheckDelivery}>
+                {checkingDelivery ? "Checking…" : "Check delivery"}
+              </Press>
+            )}
+          </div>
+        ) : delivery === "sending" || (delivery === undefined && pending) ? (
+          <span role="status" className="mt-[3px] pr-1 text-meta text-faint">Sending…</span>
+        ) : queued === undefined ? null : (
           <span className="mt-[3px] pr-1 text-meta text-faint" data-queued-caption="">
             {queued === "steer" ? "Steering…" : "Queued…"}
           </span>
@@ -337,7 +357,7 @@ export function Composer({
             value={text}
             onInput={(event) => {
               const next = (event.target as HTMLTextAreaElement).value
-              setDraft(next)
+              if (value === undefined) setDraft(next)
               onChange?.(next)
             }}
             onKeyDownCapture={onKeyDown ?? defaultKeys}
@@ -415,7 +435,7 @@ export function Composer({
              delegated onChange / onKeyDown do not (the ui test-dom). */
           onInput={(event) => {
             const next = (event.target as HTMLTextAreaElement).value
-            setDraft(next)
+            if (value === undefined) setDraft(next)
             onChange?.(next)
           }}
           onKeyDownCapture={onKeyDown ?? defaultKeys}

@@ -283,6 +283,13 @@ function Connected({
   const sessionId = session.id
   const alive = session.alive
   const model = useChatModel(controller)
+  const checkDelivery = useCallback(async () => {
+    const focused = document.activeElement
+    await controller.checkDelivery()
+    // The recovery button disappears on confirmation. Return its focus to
+    // the composer only if the user has not already moved somewhere else.
+    if (focused !== null && !focused.isConnected && document.activeElement === document.body) textarea.current?.focus()
+  }, [controller])
   const { palette, refresh } = useAgentPalette(controller, model, alive)
   const running = model.status === "running" && alive
   const busy = (model.status === "running" || model.status === "compacting") && alive
@@ -308,26 +315,10 @@ function Connected({
   }, [facts])
 
   /* ————— the composer's state ————— */
-  const [draft, holdDraft] = useState(model.draft)
-  const draftRef = useRef(model.draft)
-  const acceptedDraft = useRef(model.draft)
+  const draft = model.draft
   const setDraft = useCallback<Dispatch<SetStateAction<string>>>((next) => {
-    const value = typeof next === "function" ? next(draftRef.current) : next
-    draftRef.current = value
-    holdDraft(value)
-    controller.draft(value)
+    controller.draft(typeof next === "function" ? next(controller.getModel().draft) : next)
   }, [controller])
-  /* A stream update from another device replaces a clean composer. Local
-     unsaved words stay in hand until their debounced write wins. */
-  useEffect(() => {
-    const incoming = model.draft
-    const current = draftRef.current
-    const clean = current === acceptedDraft.current
-    acceptedDraft.current = incoming
-    if (!clean || current === incoming) return
-    draftRef.current = incoming
-    holdDraft(incoming)
-  }, [model.draft])
   const { attachments, setAttachments, encoding, attachFiles, discard } = useAttachments(client, session.machine, toast)
   const { stash, setStash } = useStash(sessionId)
   const [slashIndex, setSlashIndex] = useState(0)
@@ -411,14 +402,6 @@ function Connected({
     if (request !== undefined) void answer(request, { value: held.words }, null).catch(() => setDraft((draft) => (draft === "" ? held.words : draft)))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask?.id, model.pendingRequests])
-  const speak = async (message: string, files: readonly TendUploadedFile[]) => {
-    const { spoken, remember } = speakWithBoards(boardsSeen, sessionId, session.conversation?.boards, withPromptBlock(message, attach?.() ?? null))
-    /* Words beside a card ask (select / confirm) steer: the agent is waiting
-       on its dialog, not idle (ledger 58). */
-    const steer = pendingAsks.length > 0 && ask === undefined
-    await controller.prompt(spoken, files.length > 0 ? [...files] : undefined, steer ? { steer } : undefined)
-    remember()
-  }
   const send = (mode: "send" | "follow-up") => {
     const words = draft.trim()
     if (words === "" && attachments.length === 0) return
@@ -451,16 +434,28 @@ function Connected({
       toast("Attachments ride only an ordinary prompt — send them after the run settles.")
       return
     }
-    const files = attachments
-    setDraft("")
-    setSlashIndex(0)
-    if (mode === "send") setAttachments([])
-    const spoken = mode === "follow-up" ? controller.followUp(words) : speak(words, files)
-    void spoken.catch(() => {
-      /* A refusal hands the words back — into an empty composer only. */
-      setDraft((held) => (held === "" ? words : held))
-      if (mode === "send" && files.length > 0) setAttachments((held) => (held.length === 0 ? files : held))
-    })
+    try {
+      const prepared = mode === "follow-up"
+        ? { spoken: words, remember: () => {} }
+        : speakWithBoards(boardsSeen, sessionId, session.conversation?.boards, withPromptBlock(words, attach?.() ?? null))
+      // One admission consumes this edit and publishes its outgoing message.
+      // Dialog steering remains the same ordinary prompt mode.
+      const sending = controller.submit({
+        draftVersion: model.draftVersion,
+        message: prepared.spoken,
+        attachments,
+        ...(mode === "follow-up" ? { mode: "followUp" as const }
+          : pendingAsks.length > 0 && ask === undefined ? { mode: "steer" as const } : {}),
+      })
+      if (sending === null) return
+      setSlashIndex(0)
+      setAttachments([])
+      textarea.current?.focus()
+      void sending.then(prepared.remember, () => {})
+    } catch (error) {
+      // Local validation refused admission: the draft and files are intact.
+      toast(reasonOf(error, "The message could not be submitted."))
+    }
   }
   const forkChoices = useMemo(
     () => [...model.forkMessages].reverse().map((choice) => ({ ...choice, label: splitPromptBlocks(choice.text).words || choice.text })),
@@ -981,7 +976,7 @@ function Connected({
               stream) when a snapshot moves it under another turn. */}
           {[
             ...shown.flatMap((entry) => [
-              <Entry key={entry.key} entry={entry} {...(asksUnder.has(entry.key) ? { hostsAsk: true } : {})} {...(busy || !alive ? {} : { onFork: (entryId: string) => void forkAt(entryId) })} />,
+              <Entry key={entry.key} entry={entry} onCheckDelivery={checkDelivery} checkingDelivery={model.checkingDelivery} {...(asksUnder.has(entry.key) ? { hostsAsk: true } : {})} {...(busy || !alive ? {} : { onFork: (entryId: string) => void forkAt(entryId) })} />,
               ...(asksUnder.get(entry.key) ?? []).map(askNode),
               ...(placed.under.get(entry.key) ?? []).map(childCard),
             ]),
@@ -991,7 +986,7 @@ function Connected({
           {asksLoose.map(askNode)}
           {/* Unread: after the live work and any ask that blocks it. */}
           {model.queued.map((queued) => (
-            <QueuedRow key={queued.key} queued={queued} />
+            <QueuedRow key={queued.key} queued={queued} onCheckDelivery={checkDelivery} checkingDelivery={model.checkingDelivery} />
           ))}
         </div>
       </div>

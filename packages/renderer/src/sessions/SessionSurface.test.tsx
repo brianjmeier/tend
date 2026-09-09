@@ -124,11 +124,11 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock } = {}) => {
+const mount = (snapshot: Snapshot, options: { chat?: Partial<TendChatPort>; alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0 }
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context(options.draw)] } },
-    { chat: chatPort(snapshot, spoken, options.byId), sessions: { ...neverVerbs, revive: async () => {} } },
+    { chat: { ...chatPort(snapshot, spoken, options.byId), ...options.chat }, sessions: { ...neverVerbs, revive: async () => {} } },
   )
   /* A pinned stamp by default; a test that watches the ages move hands the
      shell's clock instead and lets the surface read its tick. */
@@ -159,6 +159,73 @@ const field = (view: ReturnType<typeof render>) => view.getByRole("textbox", { n
 const ready = (view: ReturnType<typeof render>) => waitFor(() => expect(view.getByRole("button", { name: "Kimi K3" })).toBeDefined())
 
 describe("the composer", () => {
+  test("an unconfirmed send stays beside its recovery action while a newer draft stays editable", async () => {
+    const delivery = Promise.withResolvers<void>()
+    let sends = 0
+    let reads = 0
+    const { view } = mount({ status: "idle", messages: [] }, {
+      chat: {
+        prompt: () => { sends += 1; return delivery.promise },
+        transcript: async () => { reads += 1; return { epoch: 1, revision: 10, status: "idle", draft: "", items: [{ role: "user", content: "first message" }] } },
+      },
+    })
+    await ready(view)
+    fireEvent.input(field(view), { target: { value: "first message" } })
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    expect(document.activeElement).toBe(field(view))
+    fireEvent.input(field(view), { target: { value: "my next thought" } })
+    delivery.reject(new Error("Response lost"))
+    await waitFor(() => expect(view.getByText("Delivery unconfirmed")).toBeDefined())
+    expect(field(view).value).toBe("my next thought")
+    expect(view.getByText("first message")).toBeDefined()
+    const check = view.getByRole("button", { name: "Check delivery" })
+    check.focus()
+    fireEvent.click(check)
+    await waitFor(() => expect(view.queryByText("Delivery unconfirmed")).toBeNull())
+    expect(view.getAllByText("first message")).toHaveLength(1)
+    expect(field(view).value).toBe("my next thought")
+    expect(sends).toBe(1)
+    expect(reads).toBe(1)
+    expect(document.activeElement).toBe(field(view))
+  })
+
+  test("Send clears and displays the words together; a delayed draft echo cannot refill the input", async () => {
+    const delivery = Promise.withResolvers<void>()
+    const saved = Promise.withResolvers<void>()
+    const drafts: string[] = []
+    const { view } = mount({ status: "idle", messages: [] }, {
+      chat: { prompt: () => delivery.promise, draft: async (_id, text) => { drafts.push(text); await saved.promise } },
+    })
+    await ready(view)
+    fireEvent.input(field(view), { target: { value: "Please check the tests" } })
+    await waitFor(() => expect(drafts).toContain("Please check the tests"))
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    expect(field(view).value).toBe("")
+    expect(view.getByText("Please check the tests")).toBeDefined()
+    expect(view.getByText("Sending…")).toBeDefined()
+    pushSnapshot("s1", { revision: 2, status: "idle", messages: [], draft: "Please check the tests" })
+    await new Promise(resolve => setTimeout(resolve, 30))
+    expect(field(view).value).toBe("")
+    expect(view.getByText("Please check the tests")).toBeDefined()
+    saved.resolve()
+    delivery.resolve()
+  })
+
+  test("a late send error never puts confirmed words back into the composer", async () => {
+    const delivery = Promise.withResolvers<void>()
+    const { view } = mount({ status: "idle", messages: [] }, { chat: { prompt: () => delivery.promise } })
+    await ready(view)
+    fireEvent.input(field(view), { target: { value: "already sent" } })
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    pushSnapshot("s1", { revision: 2, status: "running", messages: [{ role: "user", content: "already sent" }] })
+    await waitFor(() => expect(view.getByText("already sent")).toBeDefined())
+    delivery.reject(new Error("response timed out"))
+    await new Promise(resolve => setTimeout(resolve, 30))
+    expect(field(view).value).toBe("")
+    expect(view.getAllByText("already sent")).toHaveLength(1)
+    expect(view.queryByText("response timed out")).toBeNull()
+  })
+
   test("a daemon draft from another device fills a clean composer", async () => {
     const { view } = mount({
       status: "idle",

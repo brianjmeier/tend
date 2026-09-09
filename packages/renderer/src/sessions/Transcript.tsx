@@ -193,7 +193,7 @@ function AttachedBlock({ block }: { readonly block: PromptBlock }) {
   )
 }
 
-function UserWords({ text, imageCount }: { readonly text: string; readonly imageCount: number }) {
+function UserWords({ text, imageCount, attachmentNames = [] }: { readonly text: string; readonly imageCount: number; readonly attachmentNames?: readonly string[] }) {
   const { words, blocks } = splitPromptBlocks(text)
   return (
     <>
@@ -203,6 +203,7 @@ function UserWords({ text, imageCount }: { readonly text: string; readonly image
           {imageCount} image{imageCount > 1 ? "s" : ""}
         </span>
       ) : null}
+      {attachmentNames.length === 0 ? null : <span className="block text-fact text-muted">{attachmentNames.join(" · ")}</span>}
       {blocks.map((block) => (
         <AttachedBlock key={block.text} block={block} />
       ))}
@@ -284,15 +285,21 @@ function AgentParts({
 /** pi-ask-user's tool, the one that asks dialogs. */
 export const isAsker = (tool: ToolCallView): boolean => /ask/i.test(tool.toolName)
 
-function EntryRow({ entry, onFork, hostsAsk }: { readonly entry: ChatEntry; readonly onFork?: (entryId: string) => void; readonly hostsAsk?: boolean }) {
+type DeliveryActions = { readonly onCheckDelivery?: () => void; readonly checkingDelivery?: boolean }
+
+function EntryRow({ entry, onFork, hostsAsk, onCheckDelivery, checkingDelivery }: { readonly entry: ChatEntry; readonly onFork?: (entryId: string) => void; readonly hostsAsk?: boolean } & DeliveryActions) {
   switch (entry.kind) {
     case "user":
       return (
         <UserTurn
           pending={entry.local}
+          delivery={entry.delivery}
+          deliveryError={entry.deliveryError}
+          onCheckDelivery={onCheckDelivery}
+          checkingDelivery={checkingDelivery}
           {...(entry.entryId !== null && onFork !== undefined ? { onFork: () => onFork(entry.entryId!) } : {})}
         >
-          <UserWords text={entry.text} imageCount={entry.imageCount} />
+          <UserWords text={entry.text} imageCount={entry.imageCount} attachmentNames={entry.attachmentNames} />
         </UserTurn>
       )
     case "assistant":
@@ -339,9 +346,9 @@ export function LiveTailRows({ live }: { readonly live: LiveTail }) {
   )
 }
 
-export function QueuedRow({ queued }: { readonly queued: QueuedMessage }) {
+export function QueuedRow({ queued, onCheckDelivery, checkingDelivery }: { readonly queued: QueuedMessage } & DeliveryActions) {
   return (
-    <UserTurn queued={queued.mode === "steer" ? "steer" : "follow-up"}>
+    <UserTurn queued={queued.mode === "steer" ? "steer" : "follow-up"} delivery={queued.delivery} deliveryError={queued.deliveryError} onCheckDelivery={onCheckDelivery} checkingDelivery={checkingDelivery}>
       <UserWords text={queued.text} imageCount={0} />
     </UserTurn>
   )

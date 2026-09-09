@@ -154,6 +154,187 @@ const textDelta = (revision: number, delta: string): TendChatStreamLine => ({
 })
 
 describe("the chat controller", () => {
+  test("a later durable entry ID does not remount the confirmed outgoing row", async () => {
+    const w = world()
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    await w.controller.prompt("stable row")
+    const key = userRows(w)[0]!.key
+    w.emit(snapshotAt(2, [{ role: "user", content: "stable row" }]))
+    w.flush()
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 3, status: "idle", messages: [{ role: "user", content: "stable row" }], messageEntryIds: ["durable-id"] } })
+    w.flush()
+    expect(userRows(w)).toMatchObject([{ key, entryId: "durable-id" }])
+    w.controller.stop()
+  })
+
+  test("queue confirmation wins over a late error, and consumption removes its queued row", async () => {
+    const delivery = Promise.withResolvers<void>()
+    const w = world({ prompt: () => delivery.promise })
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "running", messages: [] } })
+    w.flush()
+    const sending = w.controller.prompt("next tool please")
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 2, status: "running", messages: [], queue: { steering: ["next tool please"], followUp: [] } } })
+    delivery.reject(new Error("response lost"))
+    await expect(sending).resolves.toBeUndefined()
+    w.emit({ kind: "progress", revision: 3, event: { type: "message_end", message: { role: "user", content: "next tool please" } } })
+    w.flush()
+    expect(w.controller.getModel().queued).toEqual([])
+    expect(userRows(w).map(row => row.text)).toEqual(["next tool please"])
+    w.controller.stop()
+  })
+
+  test("a restarted session's old history cannot confirm a send from the previous epoch", async () => {
+    const delivery = Promise.withResolvers<void>()
+    const w = world({ prompt: () => delivery.promise })
+    w.emit(snapshotAt(1, [{ role: "user", content: "again" }]))
+    w.flush()
+    const sending = w.controller.prompt("again")
+    const pendingKey = userRows(w)[1]!.key
+    w.emit({ kind: "hello", epoch: 2 })
+    w.emit(snapshotAt(1, [{ role: "user", content: "again" }], 2))
+    w.flush()
+    expect(userRows(w)).toHaveLength(2)
+    expect(userRows(w)[1]).toMatchObject({ key: pendingKey, delivery: "uncertain" })
+    delivery.resolve()
+    await sending
+    expect(userRows(w)[1]).toMatchObject({ key: pendingKey, delivery: "uncertain" })
+    w.controller.stop()
+  })
+
+  test("historical identical words and a snapshot-before-event cannot consume the next submission", async () => {
+    const w = world()
+    w.emit(snapshotAt(1, [{ role: "user", content: "again" }]))
+    w.flush()
+    await w.controller.prompt("again")
+    const firstKey = userRows(w)[1]!.key
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 2, status: "running", messages: [{ role: "user", content: "again" }, { role: "user", content: "again" }] } })
+    w.flush()
+    await w.controller.prompt("again")
+    const secondKey = w.controller.getModel().queued[0]!.key
+    w.emit({ kind: "progress", revision: 3, event: { type: "message_end", message: { role: "user", content: "again" } } })
+    w.flush()
+    expect(w.controller.getModel().queued.map(row => row.key)).toEqual([secondKey])
+    w.emit({ kind: "progress", revision: 4, event: { type: "message_end", message: { role: "user", content: "again" } } })
+    w.flush()
+    expect(w.controller.getModel().queued).toEqual([])
+    expect(userRows(w).map(row => row.key).slice(1)).toEqual([firstKey, secondKey])
+    w.controller.stop()
+  })
+
+  test("a timeout retains the message and checking delivery never sends it again", async () => {
+    const w = world({
+      prompt: async () => { throw new Error("lost response") },
+      transcript: async () => ({ epoch: 1, revision: 3, status: "idle", items: [{ role: "user", content: "keep my words" }] }),
+    })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    await expect(w.controller.prompt("keep my words")).rejects.toThrow("lost response")
+    const key = userRows(w)[0]!.key
+    expect(userRows(w)[0]).toMatchObject({ delivery: "uncertain", text: "keep my words" })
+    w.controller.draft("a new thought")
+    w.emit(snapshotAt(2, []))
+    w.flush()
+    expect(userRows(w)[0]!.key).toBe(key)
+    await w.controller.checkDelivery()
+    expect(userRows(w)).toMatchObject([{ key, local: false }])
+    expect(w.controller.getModel().draft).toBe("a new thought")
+    expect(w.prompts).toHaveLength(1)
+    w.controller.stop()
+  })
+
+  test("submission consumes an edit once, but two intentional identical messages remain distinct", async () => {
+    const w = world()
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    w.controller.draft("yes")
+    const input = { draftVersion: w.controller.getModel().draftVersion, message: "yes" }
+    const first = w.controller.submit(input)
+    expect(w.controller.getModel().draft).toBe("")
+    expect(w.controller.submit(input)).toBeNull()
+    await first
+    w.controller.draft("yes")
+    await w.controller.submit({ ...input, draftVersion: w.controller.getModel().draftVersion })
+    expect(w.prompts).toHaveLength(2)
+    const keys = userRows(w).map(row => row.key)
+    w.emit(snapshotAt(2, [{ role: "user", content: "yes" }, { role: "user", content: "yes" }]))
+    w.flush()
+    expect(userRows(w).map(row => row.key)).toEqual(keys)
+    w.controller.stop()
+  })
+
+  test("the daemon's attachment manifest confirms the original outgoing row", async () => {
+    const w = world()
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    await w.controller.prompt("read this", [{ type: "file", id: "f1", machine: "local", name: "notes.txt", mimeType: "text/plain", sizeBytes: 10 }])
+    const key = userRows(w)[0]!.key
+    w.emit(snapshotAt(2, [{ role: "user", content: "read this\n\n[tend attachments]\n[Attached file notes.txt]" }]))
+    w.flush()
+    expect(userRows(w)).toMatchObject([{ key, local: false }])
+    expect(userRows(w)).toHaveLength(1)
+    w.controller.stop()
+  })
+
+  test("an idle draft snapshot cannot erase an in-flight prompt, even before its first paint", async () => {
+    const delivery = Promise.withResolvers<void>()
+    const w = world({ prompt: () => delivery.promise })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    const sending = w.controller.prompt("keep this visible")
+    expect(userRows(w).map(row => row.text)).toEqual(["keep this visible"])
+    w.emit(snapshotAt(2, []))
+    w.flush()
+    expect(userRows(w).map(row => row.text)).toEqual(["keep this visible"])
+    delivery.resolve()
+    await sending
+    w.emit(snapshotAt(3, []))
+    w.flush()
+    expect(userRows(w).map(row => row.text)).toEqual(["keep this visible"])
+    const key = userRows(w)[0]!.key
+    w.emit(snapshotAt(4, [{ role: "user", content: "keep this visible" }]))
+    w.flush()
+    expect(userRows(w)).toHaveLength(1)
+    expect(userRows(w)[0]!.key).toBe(key)
+    expect(userRows(w)[0]!.local).toBe(false)
+    w.controller.stop()
+  })
+
+  test("a late transport error cannot undo transcript confirmation", async () => {
+    const delivery = Promise.withResolvers<void>()
+    const w = world({ prompt: () => delivery.promise })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    const sending = w.controller.prompt("already received")
+    w.emit(snapshotAt(2, [{ role: "user", content: "already received" }]))
+    w.flush()
+    delivery.reject(new Error("response timed out"))
+    await expect(sending).resolves.toBeUndefined()
+    expect(userRows(w).map(row => row.text)).toEqual(["already received"])
+    expect(w.controller.getModel().notices).toEqual([])
+    w.controller.stop()
+  })
+
+  test("clearing a draft fences a delayed echo of the submitted words", async () => {
+    const saving = Promise.withResolvers<void>()
+    const w = world({ draft: () => saving.promise, draftDebounceMs: 1 })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    w.controller.draft("old words")
+    await new Promise(resolve => setTimeout(resolve, 5))
+    w.controller.draft("")
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 2, status: "idle", draft: "old words", messages: [] } })
+    w.flush()
+    expect(w.controller.getModel().draft).toBe("")
+    w.controller.draft("next thought")
+    saving.resolve()
+    await new Promise(resolve => setTimeout(resolve, 5))
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 3, status: "idle", draft: "", messages: [] } })
+    w.flush()
+    expect(w.controller.getModel().draft).toBe("next thought")
+    w.controller.stop()
+  })
+
   test("draft writes debounce, coalesce behind a slow write, and flush on stop", async () => {
     let releaseFirst: (() => void) | undefined
     let first = true
@@ -504,7 +685,7 @@ describe("the chat controller", () => {
     w.emit(snapshotAt(3, []))
     w.flush()
     await Promise.all([first, second])
-    await Promise.resolve()
+    await new Promise(resolve => setTimeout(resolve, 0))
 
     expect(w.promptInputs.map((input) => input.message)).toEqual([
       "first after compaction",
@@ -658,7 +839,7 @@ describe("the chat controller", () => {
     ])
   })
 
-  test("a follow-up queues dashed behind the steers; a refusal takes it back", async () => {
+  test("a follow-up queues behind the steers; an unconfirmed error retains its words", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
     w.emit({
@@ -691,12 +872,12 @@ describe("the chat controller", () => {
       state: { epoch: 1, revision: 1, status: "running", messages: [] },
     })
     refusing.flush()
-    /* A queue nothing confirms and a wire that refuses: the row leaves. */
+    /* A plain error cannot prove non-delivery. Keep the row for checking. */
     refuseNext = true
     await expect(refusing.controller.followUp("never lands")).rejects.toThrow()
-    refusing.flush()
-    expect(refusing.controller.getModel().queued).toEqual([])
     refuseNext = false
+    refusing.flush()
+    expect(refusing.controller.getModel().queued).toMatchObject([{ text: "never lands", delivery: "uncertain" }])
   })
 
   test("prompting mid-run steers; images mid-run refuse without a wire call", async () => {
