@@ -6,6 +6,7 @@ import type { ActionProps, Tend } from 'tend'
 import { createPairingBackend } from './backend'
 import type { PairingDraw, PairingCard } from './types'
 import { isVerifiedPlatform } from '../../file-authoring/rooted-read'
+import { isProvenProcessGroupPlatform, UNPROVEN_PROCESS_GROUP } from '../../file-authoring/typescript-completion'
 const supported = isVerifiedPlatform()
 const nativeTest = supported ? test : test.skip
 const garbage: string[] = []
@@ -59,4 +60,25 @@ nativeTest('pairing bounds encoded read replies and preserves save UTF-8 limits'
   const saved = backend.read(input,ctx)
   expect(() => backend.save({...input,text:'\ud800',expectedRevision:saved.revision},ctx)).toThrow('UTF-8')
   expect(backend.save({...input,text:'\u0001'.repeat(8192),expectedRevision:saved.revision},ctx).kind).toBe('saved')
+})
+
+nativeTest('a TypeScript configuration is refused where process-group retirement is unproven, files are not', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'pairing-'))); garbage.push(root)
+  const tend = { draw: async (_draw: PairingDraw) => {} } as Tend<PairingDraw, PairingCard>
+  const roots = [{name:'project',label:'Project',absolutePath:root}]
+  const typescript = { roots:{project:root}, root:'project', executable:process.execPath, args:[], tsserverPath:join(root,'tsserver.js') }
+  // Linux x64 has the file ABI proof and no process-group proof: exactly the
+  // pair that separates the two capabilities.
+  const described = (['platform', 'arch'] as const).map(key => [key, Object.getOwnPropertyDescriptor(process, key)!] as const)
+  for (const [key, value] of [['platform', 'linux'], ['arch', 'x64']] as const) Object.defineProperty(process, key, { ...Object.getOwnPropertyDescriptor(process, key)!, value })
+  try {
+    expect(isVerifiedPlatform()).toBe(true)
+    expect(isProvenProcessGroupPlatform()).toBe(false)
+    expect(() => createPairingBackend(tend, { roots, typescript })).toThrow(UNPROVEN_PROCESS_GROUP)
+    // The narrower capability is refused on its own; reading files still is not.
+    writeFileSync(join(root, 'a.ts'), 'hello')
+    const backend = createPairingBackend(tend, { roots })
+    const ctx: ActionProps = { id:'pairing',title:'Pairing',sessions:[{id:'s',machine:'local',displayName:'S',alive:true}],caller:{kind:'user'} }
+    expect(backend.read({sessionId:'s',machine:'local',root:'project',path:'a.ts'}, ctx).text).toBe('hello')
+  } finally { for (const [key, value] of described) Object.defineProperty(process, key, value) }
 })

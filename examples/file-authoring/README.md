@@ -113,12 +113,22 @@ on Darwin arm64 with Bun 1.3.5 and the configured language-server CLI on `PATH`.
 The acceptance proof requires permission to bind its temporary local Unix socket.
 Isolated strict TypeScript checks pass. No shared harness, SDK, board, or
 session-binding behavior is added. The Linux x64 run of the same acceptance file
-passes its non-language-server test; the completion test needs a
-`typescript-language-server` executable that is absent there, and nothing is
-installed to supply one. Detached process-group retirement stays Darwin-only: on
-Linux a killed group remains present until its reaper collects the zombies, and
-a zombie-only group reports no `EPERM` at all, so `retireProcessGroup`'s timing
-rule is unproven there.
+passes its non-language-server test and reports the completion test as a named
+skip: it needs a `typescript-language-server` executable that is absent there,
+and nothing is installed to supply one. A missing dependency is a skip, never a
+failure.
+
+Detached process-group retirement is a **separate** platform question from the
+file ABI and has its own predicate, `isProvenProcessGroupPlatform` — Darwin
+arm64 only. `createTypeScriptCompletion` refuses to spawn anywhere else, and
+`createPairingBackend` refuses a `typescript` configuration there while keeping
+the file capability the libc proof does cover. On Linux a killed group remains
+present until its reaper collects the zombies, and a zombie-only group reports
+no `EPERM` at all; measured on a Linux x64 host, a SIGKILLed group took
+1749-1889 ms to disappear against `retireProcessGroup`'s 2000 ms budget, so its
+timing rule is unproven there. Every test that spawns the owner runs exactly
+where the owner admits itself. See
+`backlog/research/2026-09-09-linux-x64-enumeration-proof.md`.
 
 The bounded backend pass completed scoped cleanup and independent review.
 Coordinator verification reproduced 24 passed, one platform-conditional skip

@@ -4,6 +4,7 @@ import { cp, mkdir, symlink, writeFile, realpath } from "node:fs/promises"
 import { join } from "node:path"
 import { applyCompletion, type Draft } from "../../examples/file-authoring/typescript-completion"
 import { isVerifiedPlatform, UNVERIFIED_PLATFORM } from "../../examples/file-authoring/rooted-read"
+import { isProvenProcessGroupPlatform, UNPROVEN_PROCESS_GROUP } from "../../examples/file-authoring/typescript-completion"
 import { closeWorlds, expectOk, installTerminal, openWorld, rpc, TEST_TIMEOUT_MS } from "./world"
 
 if (process.env.TEND_ACCEPTANCE !== "1") {
@@ -12,6 +13,14 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
   test.skip(`file-authoring acceptance refuses this platform: ${UNVERIFIED_PLATFORM}`, () => {})
 } else {
   afterEach(closeWorlds)
+  // Completion owns a detached process group and needs language-server
+  // executables this suite never installs; absent either it is a skipped
+  // dependency, not a failure of the file helpers it sits beside.
+  const completionUnavailable = !isProvenProcessGroupPlatform() ? UNPROVEN_PROCESS_GROUP
+    : !Bun.which("node") || !Bun.which("typescript-language-server") ? "Existing Node and TypeScript language server executables are required; no installation is performed"
+    : undefined
+  if (completionUnavailable) test.skip(`file-authoring completion acceptance needs a capability this host lacks: ${completionUnavailable}`, () => {})
+  const completionTest = completionUnavailable ? test.skip : test
 
   test("copied file helpers preserve exact excerpts through authored actions", async () => {
     const world = await openWorld()
@@ -92,13 +101,13 @@ export default defineContext({ id: 'files', title: 'Files', machine: local({ ter
     }
   }, TEST_TIMEOUT_MS)
 
-  test("real TS and TSX completions become revision-checked saved excerpts", async () => {
+  completionTest("real TS and TSX completions become revision-checked saved excerpts", async () => {
     const world = await openWorld()
     const directory = join(world.contextsRoot, "editing")
     const sourceRoot = join(world.root, "editable-files"); const storage = join(world.root, "saved-excerpts")
     await Promise.all([directory, sourceRoot, storage].map(path => mkdir(path)))
     const node = Bun.which("node"); const server = Bun.which("typescript-language-server")
-    if (!node || !server) throw new Error("Configure the existing Node and TypeScript language server executables")
+    if (completionUnavailable || !node || !server) throw new Error(completionUnavailable ?? "Configure the existing Node and TypeScript language server executables")
     const config = { roots: { project: sourceRoot }, root: "project", executable: await realpath(node), args: [await realpath(server), "--stdio"], tsserverPath: await realpath(join(import.meta.dir, "../../node_modules/typescript/lib/tsserver.js")) }
     const { import: terminalImport, terminal } = await installTerminal(world, directory)
     await Promise.all(["rooted-read.ts", "file-reference.ts", "excerpt-store.ts", "typescript-completion.ts"].map(helper => cp(join(import.meta.dir, "../../examples/file-authoring", helper), join(directory, helper))))

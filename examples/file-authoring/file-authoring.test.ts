@@ -1,12 +1,13 @@
 import { spawnSync } from 'node:child_process'
+import { toArrayBuffer } from 'bun:ffi'
 import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, realpathSync, mkdirSync, writeFileSync, renameSync, symlinkSync, rmSync, statSync, utimesSync, appendFileSync, readdirSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { tmpdir, constants as systemConstants } from 'node:os'
 import { join } from 'node:path'
 import { openRoots } from './rooted-read'
 import { readReference, selectExcerpt } from './file-reference'
 import { openExcerptStore } from './excerpt-store'
-import { isVerifiedPlatform, loadPlatformLibrary, VERIFIED_PLATFORMS } from './rooted-read'
+import { isVerifiedPlatform, isEnumerationFailure, loadPlatformLibrary, VERIFIED_PLATFORMS } from './rooted-read'
 const supported = isVerifiedPlatform()
 const nativeTest = supported ? test : test.skip
 const garbage: string[] = []
@@ -14,6 +15,11 @@ const fixture = () => { const dir = realpathSync(mkdtempSync(join(tmpdir(), 'fil
 afterEach(() => { for (const dir of garbage.splice(0)) rmSync(dir, { recursive: true, force: true }) })
 const sourceFile = (content: string | Buffer = 'abc') => { const dir = fixture(); writeFileSync(join(dir, 'a.txt'), content); return dir }
 const openFds = () => readdirSync('/dev/fd').length
+// A whole-process descriptor count is not this owner's ledger: it also falls
+// when the runtime finalizes an unrelated handle part-way through a test, which
+// failed this file in roughly 1 run in 25 here. A leaked descriptor is a rise
+// in that count, and only a rise, so that is what these tests assert.
+const expectNoLeakedFds = (before: number) => expect(openFds()).toBeLessThanOrEqual(before)
 const storeModule = new URL('./excerpt-store.ts', import.meta.url).href
 const storeScript = (body: string) => `import { openExcerptStore } from ${JSON.stringify(storeModule)}; ${body}`
 const ref = { root: 'work', path: 'a.txt' }
@@ -98,7 +104,7 @@ nativeTest('all descriptors close after repeated success, failure and partial in
     roots.close(); roots.close()
     expect(() => openRoots({ first: dir, second: dir + '/missing' })).toThrow()
   }
-  expect(openFds()).toBe(before)
+  expectNoLeakedFds(before)
 })
 nativeTest('replaced configured root and symlink-swapped ancestor are refused', () => {
   const parent = fixture(); const root = join(parent, 'root'); mkdirSync(root); mkdirSync(join(root, 'sub')); writeFileSync(join(root, 'sub/a'), 'safe')
@@ -146,7 +152,7 @@ nativeTest('process death releases store ownership without deleting the lock ino
     const reopened = openExcerptStore(storage)
     expect(statSync(join(storage, '.owner')).ino).toBe(inode)
     reopened.close()
-    expect(openFds()).toBe(before)
+    expectNoLeakedFds(before)
     expect(statSync(join(storage, '.owner')).ino).toBe(inode)
   } finally { child.kill(); await child.exited }
 })
@@ -166,7 +172,7 @@ nativeTest('store ownership descriptors close on repeated competing admissions a
     expect(() => openExcerptStore(storage)).toThrow('owner')
     store.close(); store.close()
   }
-  expect(openFds()).toBe(before)
+  expectNoLeakedFds(before)
 })
 
 const unsupportedTest = supported ? test.skip : test
@@ -251,7 +257,7 @@ nativeTest('failed save closes descriptors and does not publish its temporary fi
     try { roots.save(ref, readReference(roots, ref).revision, 'new', () => { throw failure }) } catch (error) { observed = error }
     expect(observed).toBe(failure)
     expect(readReference(roots, ref).text).toBe('abc')
-    expect(openFds()).toBe(before)
+    expectNoLeakedFds(before)
     expect(readdirSync(dir)).toEqual(['a.txt'])
   } finally { roots.close() }
 })
@@ -298,7 +304,7 @@ nativeTest('rooted directory listing is bounded, exact, and never follows links'
     const long = roots.list({ root: 'work', path: 'long' })
     expect(long.truncated).toBe(true); expect(long.entries.length).toBeLessThan(200)
     expect(Buffer.byteLength(JSON.stringify(long.entries))).toBeLessThanOrEqual(32 * 1024)
-    expect(openFds()).toBe(before)
+    expectNoLeakedFds(before)
   } finally { roots.close() }
 })
 
@@ -309,9 +315,9 @@ nativeTest('rooted directory enumeration refuses observed mutations and closes d
     expect(() => roots.list({ root: 'work', path: 'sub' }, () => {
       renameSync(join(dir, 'sub'), join(dir, 'old')); symlinkSync('old', join(dir, 'sub'))
     })).toThrow('changed')
-    expect(openFds()).toBe(before)
+    expectNoLeakedFds(before)
     expect(() => roots.list({ root: 'work', path: '' }, () => writeFileSync(join(dir, 'new'), ''))).toThrow('changed')
-    expect(openFds()).toBe(before)
+    expectNoLeakedFds(before)
   } finally { roots.close() }
 })
 
@@ -340,6 +346,40 @@ nativeTest('the longest component the platform allows is decoded exactly from it
       { name: longest, kind: 'file' },
     ])
     expect(roots.read({ root: 'work', path: longest }).toString()).toBe('exact')
-    expect(openFds()).toBe(before)
+    expectNoLeakedFds(before)
   } finally { roots.close() }
+})
+
+const darwinErrnoSlot = { __error: { args: [], returns: 'ptr' } } as const
+const linuxErrnoSlot = { __errno_location: { args: [], returns: 'ptr' } } as const
+/** A live view of this thread's errno slot, so a test can dirty it exactly. */
+const errnoSlot = () => {
+  const library = loadPlatformLibrary(process.platform === 'darwin' ? darwinErrnoSlot : linuxErrnoSlot)
+  const locate = '__error' in library.symbols ? library.symbols.__error : library.symbols.__errno_location
+  return { view: new Int32Array(toArrayBuffer(locate()!, 0, 4)), close: () => library.close() }
+}
+test("readdir's own error set is the only evidence of a listing failure", () => {
+  const { errno } = systemConstants
+  for (const value of [errno.EBADF, errno.EFAULT, errno.EINVAL, errno.ENOENT, errno.ENOTDIR, errno.EOVERFLOW]) expect(isEnumerationFailure(value)).toBe(true)
+  // readdir cannot return either of these, so neither is evidence of anything.
+  for (const value of [0, errno.EAGAIN, errno.EINTR, errno.EPERM, errno.ENOMEM]) expect(isEnumerationFailure(value)).toBe(false)
+})
+nativeTest('a foreign errno left in every readdir window does not fail a listing', () => {
+  const dir = fixture(); mkdirSync(join(dir, 'sub'))
+  for (let index = 0; index < 64; index++) writeFileSync(join(dir, `f-${index}.txt`), 'x')
+  const slot = errnoSlot()
+  const roots = openRoots({ work: dir })
+  try {
+    // End of directory leaves errno untouched, so whatever the runtime parked
+    // there — EAGAIN from a futex or non-blocking read, EINTR from a signal —
+    // used to be read back as a readdir failure.
+    for (const foreign of [systemConstants.errno.EAGAIN, systemConstants.errno.EINTR]) {
+      const listed = roots.list({ root: 'work', path: '' }, undefined, () => { slot.view[0] = foreign })
+      expect(listed.truncated).toBe(false)
+      expect(listed.entries).toHaveLength(65)
+      expect(listed.entries[0]).toEqual({ name: 'sub', kind: 'directory' })
+    }
+    // An errno readdir can actually return is still a failure.
+    expect(() => roots.list({ root: 'work', path: '' }, undefined, () => { slot.view[0] = systemConstants.errno.EBADF })).toThrow('Cannot enumerate directory')
+  } finally { roots.close(); slot.close() }
 })

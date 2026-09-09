@@ -196,12 +196,16 @@ None of these are enumeration failures; each is named with its cause.
      against `retireProcessGroup`'s 2 s budget measured from *before* its 500 ms
      SIGTERM wait — about 1.5 s of headroom. It therefore fails intermittently
      under load with "TypeScript descendants did not exit".
+   *(Superseded by the second round below: re-measured on this host, a killed
+   group takes 1749-1889 ms of the 2000 ms budget, and the owner now refuses to
+   spawn on Linux at all.)*
    This is a real Linux behaviour difference in `retireProcessGroup`'s timing
    assumption, not a defect introduced here, and it is an **open question**: the
    helper is Darwin-tuned and needs its own proof (and probably a reap-aware
    waiting rule) before a Linux devbox can be trusted to retire an LSP process
    group. The three LSP fault-fixture tests in the same file *do* use the file
-   ABI and now run on Linux.
+   ABI, and after the second round they follow the process-group predicate and
+   skip on Linux with the rest.
 
 ## Explicitly not established
 
@@ -213,3 +217,142 @@ publication, hosting, activation, the SDK surface, or the remote return path is
 changed, and the concurrency limitation recorded in the extension proof — that
 identity checks around `unlinkat` are guarded observations, not inode-CAS —
 is unchanged.
+
+## Second round: three defects found by review, and what was measured
+
+The first round of this slice was reviewed and three findings were reproduced
+here before anything was changed. Each is recorded with the measurement that
+settles it.
+
+### 1. `readdir`'s end-of-directory protocol was not sound (critical)
+
+Running `apps/daemon/src/contexts/context-source-filesystem.test.ts` 30 times
+serially on this host failed **2 times**, always with
+
+```
+error: The source operation failed (EAGAIN). readdir
+```
+
+on a different test each run, always inside a plain `describeOwnedTree` over a
+static tree the same call had just created. `EAGAIN` is not in `readdir`'s error
+set at all (Linux: `EBADF`, `EFAULT`, `EINVAL`, `ENOENT`, `ENOTDIR`,
+`EOVERFLOW`), so this was never a real enumeration failure.
+
+Executed on this host with a direct FFI probe: with errno deliberately set to
+`EAGAIN` before each call, `readdir` walked the whole directory and returned
+`NULL` at the end with errno **still 11** —
+
+```json
+{"entriesSeen":3,"errnoAtEof":11,"readI32":11}
+```
+
+so glibc confirms it does **not** touch errno at end of directory. The loop's
+protocol (zero errno, call `readdir`, treat any nonzero errno on `NULL` as a
+failure) therefore depends on nothing else writing errno between the zeroing and
+the call — and the zeroing and the call are two separate operations under this
+runtime, with a collection, a futex wait or non-blocking IO free to land in
+between. That is exactly what a stray `EAGAIN` is.
+
+The rule is now: a bare nonzero errno is not evidence. Only `readdir`'s own
+error set counts (numbered from this platform's own headers via
+`os.constants.errno`, never hardcoded), nothing is allocated inside the window,
+and the stream is asked a **second** time before end-of-directory is called a
+failure. The same loop in `examples/file-authoring/rooted-read.ts` carried the
+identical pattern and got the identical fix.
+
+Both loops gained one deterministic seam, `duringEnumeration`, which stands in
+for whatever the runtime leaves in errno inside that window, so the defect is
+now a test rather than a probability: injecting `EAGAIN`/`EINTR` before every
+`readdir` must not disturb a 65-entry enumeration, and injecting `EBADF` must
+still fail it. Confirmed both ways — the new daemon test fails under the old
+rule and passes under the new one.
+
+Repeatability after the fix, on this host: **0 failures in 40** serial runs of
+`context-source-filesystem.test.ts` (was 2 in 30), and **0 in 30** of
+`bun test examples/file-authoring` (see §3).
+
+### 2. Process-group retirement is refused on Linux, with a measurement
+
+The first round lifted the pairing backend's platform gate to the file-ABI
+predicate, which also admitted `createTypeScriptCompletion` — and with it
+`retireProcessGroup`, whose SIGTERM/SIGKILL budget has only ever been proven on
+Darwin arm64. Measured here, five rounds, a detached `/bin/sh` group that traps
+`TERM` with a live grandchild:
+
+| round | SIGTERM waited | SIGKILL sent at | group gone at |
+|---|---|---|---|
+| 0 | 507 ms | 507 ms | **1749 ms** |
+| 1 | 504 ms | 504 ms | **1875 ms** |
+| 2 | 500 ms | 500 ms | **1889 ms** |
+| 3 | 503 ms | 503 ms | **1887 ms** |
+| 4 | 508 ms | 508 ms | **1889 ms** |
+
+against `retireProcessGroup`'s 2000 ms budget: **87–94 % of it consumed**, not
+the 60–75 % estimated in the first round. A SIGKILLed group stays present on
+Linux until its reaper collects the zombies, which this owner does not control,
+so the margin is a property of the host's scheduling, not of this code. That is
+not a rule to ship on.
+
+`isProvenProcessGroupPlatform()` is therefore a **separate** predicate from
+`isVerifiedPlatform()`: Darwin arm64 only. `createTypeScriptCompletion` refuses
+at construction anywhere else, and `createPairingBackend` refuses a `typescript`
+configuration there while keeping the file capability, which the libc proof does
+cover. Every test that spawns the owner now runs exactly where the owner admits
+itself, so predicate and coverage cannot drift apart: the three LSP fault-fixture
+tests moved from the file predicate to the process-group predicate and skip on
+Linux. Those three did pass on Linux (10 runs, 10 green) — but their fixture
+exits on SIGTERM and so never reaches the SIGKILL path measured above, which is
+the path with no headroom.
+
+The open question from the first round is unchanged and now quantified:
+`retireProcessGroup` needs a reap-aware waiting rule (joining the owned child's
+own exit, which is what actually releases the group leader's zombie) before a
+Linux devbox can be trusted to retire an LSP process group.
+
+### 3. Acceptance gates: skip a missing dependency, never fail it
+
+`tests/acceptance/pairing.test.ts` and `tests/acceptance/file-authoring.test.ts`
+each ended 1 pass / 1 fail on this host after the first round, because their
+completion cases require a `typescript-language-server` executable that this
+machine does not have (`Bun.which` is null; only `/opt/node22/bin/tsserver` is
+on PATH) and this suite installs nothing. A missing dependency is a skip, not a
+failure, so both files now compute one reason — the unproven process-group
+platform, or the absent executables — report it as a named skip, and skip the
+completion case. Both are 1 pass / 2 skip / 0 fail here, and the file capability
+they sit beside still runs for real.
+
+While re-running these gates, `examples/file-authoring/file-authoring.test.ts`
+was found to fail about **1 run in 25 at HEAD** (3 in 25 with the first round's
+changes) on `expect(openFds()).toBe(before)`, always with the count having
+*fallen* (137 against 139). A whole-process descriptor count is not this owner's
+ledger: it also drops when the runtime finalizes an unrelated handle mid-test. A
+leaked descriptor is a rise in that count and only a rise, so all eight of those
+assertions now assert exactly that. **0 failures in 30** runs afterwards.
+
+### Open, and deliberately not claimed: `context-source-journal.test.ts` flakes
+
+The review's standard — "a single green run does not distinguish this from the
+reported result" — applies to the first round's own numbers, so every gate was
+re-run repeatedly rather than once. One did not come back clean.
+`context-source-journal.test.ts` (69 tests, about 103 s a run, real daemon
+runtimes throughout) fails roughly **1 run in 20** on this host, on a *different*
+test each time and never the same one twice:
+
+- `admission survives preparation failure and restart resumes its original
+  capture`
+- `canonical recovery preserves a competing inode and keeps unrelated work
+  available` (seen only in a whole-directory `bun test apps/daemon/src/contexts`)
+
+Measured: **1 failure in 40** serial runs on this branch (the one failure in the
+first 20, none in the next 20), **0 in 12** with the enumeration file reverted to
+the first round's version, and **0 in 40** runs of the first of those tests in
+isolation (`-t`). Those samples do not distinguish the two versions — 0 in 12 is
+entirely ordinary at a 2-5 % rate — and nothing in
+this round touches admission, restart or canonical recovery: the only production
+change is which errno values end a `readdir` loop, and neither failure is a
+readdir failure. The honest reading is a pre-existing whole-file flake in a
+suite that only began passing on Linux in the first round, which reported it
+from a single run as "69 pass, 0 fail".
+
+It is recorded here rather than claimed either way. Characterising it needs the
+failing assertions captured in full across many runs, which is its own slice.

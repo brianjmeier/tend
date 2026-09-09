@@ -1,9 +1,9 @@
 import { afterEach, expect, test } from "bun:test"
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, lstatSync, renameSync, symlinkSync, rmSync, rmdirSync, realpathSync, readdirSync, fstatSync, writeSync, fsyncSync, closeSync } from "node:fs"
-import { dlopen } from "bun:ffi"
-import { tmpdir } from "node:os"
+import { dlopen, toArrayBuffer } from "bun:ffi"
+import { tmpdir, constants as systemConstants } from "node:os"
 import { join } from "node:path"
-import { openContextSourceFilesystem, SourceTreeCreationError, SourceTreeMoveError, SourceTreeReleaseError, type ContextSourceFilesystem, type RecordedSourceTree, type SourceTreeExchangeIntent } from "./context-source-filesystem"
+import { openContextSourceFilesystem, isSourceEnumerationFailure, SourceTreeCreationError, SourceTreeMoveError, SourceTreeReleaseError, type ContextSourceFilesystem, type RecordedSourceTree, type SourceTreeExchangeIntent } from "./context-source-filesystem"
 import { createContextSourceManifest } from "./context-source-snapshot"
 import { digestEncodedContextTransferFiles } from "./context-transfer"
 
@@ -671,4 +671,56 @@ test("an unverified platform pair refuses enumeration and creation while ordinar
     expect(readFileSync(join(path, "other", "tend.context.ts"), "utf8")).toBe("controller")
     expect(readdirSync(join(path, "canonical"))).toEqual([])
   } finally { Object.defineProperty(process, "arch", architecture) }
+})
+
+
+const darwinErrnoSlot = { __error: { args: [], returns: "ptr" } } as const
+const linuxErrnoSlot = { __errno_location: { args: [], returns: "ptr" } } as const
+/** A live view of this thread's errno slot, so a test can dirty it exactly. */
+const errnoSlot = () => {
+  const darwin = process.platform === "darwin"
+  const library = dlopen(darwin ? "/usr/lib/libSystem.B.dylib" : "libc.so.6", darwin ? darwinErrnoSlot : linuxErrnoSlot)
+  const locate = "__error" in library.symbols ? library.symbols.__error : library.symbols.__errno_location
+  return { view: new Int32Array(toArrayBuffer(locate()!, 0, 4)), close: () => library.close() }
+}
+const populated = (path: string) => {
+  mkdirSync(join(path, "canonical")); mkdirSync(join(path, "canonical", "lib"))
+  writeFileSync(join(path, "canonical", "tend.context.ts"), "controller")
+  for (let index = 0; index < 64; index++) writeFileSync(join(path, "canonical", "lib", `value-${index}.ts`), `value ${index}`)
+}
+
+test("readdir's own error set is the only evidence of an enumeration failure", () => {
+  const { errno } = systemConstants
+  for (const value of [errno.EBADF, errno.EFAULT, errno.EINVAL, errno.ENOENT, errno.ENOTDIR, errno.EOVERFLOW]) expect(isSourceEnumerationFailure(value)).toBe(true)
+  // readdir cannot return either of these, so neither is evidence of anything.
+  for (const value of [0, errno.EAGAIN, errno.EINTR, errno.EPERM, errno.ENOMEM]) expect(isSourceEnumerationFailure(value)).toBe(false)
+})
+
+test("a foreign errno left in every readdir window does not fail enumeration", () => {
+  const slot = errnoSlot()
+  try {
+    // glibc and Darwin both leave errno untouched at end of directory, so a
+    // value the runtime parks there — EAGAIN from a futex or non-blocking read,
+    // EINTR from a signal — used to be read back as a readdir failure.
+    for (const foreign of [systemConstants.errno.EAGAIN, systemConstants.errno.EINTR]) {
+      const { fs, path, root } = world({ duringEnumeration: () => { slot.view[0] = foreign } })
+      populated(path)
+      const canonical = fs.openDirectory(root, "canonical")
+      const inspected = fs.inspectTree(canonical)
+      expect(inspected.directories).toEqual(["lib"])
+      expect(inspected.source.files.map(file => file.path)).toContain("tend.context.ts")
+      expect(inspected.source.files).toHaveLength(65)
+      // The same window on the creation path, which enumerates its own staging.
+      expect(fs.inspectTree(fs.openDirectory(root, "canonical")).source.sourceDigest).toBe(inspected.source.sourceDigest)
+    }
+  } finally { slot.close() }
+})
+
+test("an errno readdir can actually return is still reported as a failure", () => {
+  const slot = errnoSlot()
+  try {
+    const { fs, path, root } = world({ duringEnumeration: () => { slot.view[0] = systemConstants.errno.EBADF } })
+    populated(path)
+    expect(() => fs.inspectTree(fs.openDirectory(root, "canonical"))).toThrow("(EBADF). readdir")
+  } finally { slot.close() }
 })

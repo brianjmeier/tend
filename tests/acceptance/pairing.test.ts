@@ -3,6 +3,7 @@ import { cp, mkdir, writeFile, readFile, realpath, symlink } from 'node:fs/promi
 import { join } from 'node:path'
 import { closeWorlds, expectOk, installTerminal, openWorld, region, rpc, sessionById, TEST_TIMEOUT_MS } from './world'
 import { isVerifiedPlatform, UNVERIFIED_PLATFORM } from '../../examples/file-authoring/rooted-read'
+import { isProvenProcessGroupPlatform, UNPROVEN_PROCESS_GROUP } from '../../examples/file-authoring/typescript-completion'
 
 if (process.env.TEND_ACCEPTANCE !== '1') {
   test.skip('pairing acceptance: set TEND_ACCEPTANCE=1', () => {})
@@ -10,6 +11,15 @@ if (process.env.TEND_ACCEPTANCE !== '1') {
   test.skip(`pairing file backend refuses this platform: ${UNVERIFIED_PLATFORM}`, () => {})
 } else {
   afterEach(closeWorlds)
+  // Completion is a strictly narrower capability than files: it owns a detached
+  // process group, and it needs language-server executables this suite never
+  // installs. Absent either, the completion acceptance is reported as the
+  // skipped dependency it is, not as a failure of the file capability.
+  const completionUnavailable = !isProvenProcessGroupPlatform() ? UNPROVEN_PROCESS_GROUP
+    : !Bun.which('node') || !Bun.which('typescript-language-server') ? 'Existing Node and TypeScript language server executables are required; no installation is performed'
+    : undefined
+  if (completionUnavailable) test.skip(`pairing completion acceptance needs a capability this host lacks: ${completionUnavailable}`, () => {})
+  const completionTest = completionUnavailable ? test.skip : test
   const setup = async (lsp = false) => {
     const world = await openWorld()
     const directory = join(world.contextsRoot, 'pairing')
@@ -22,7 +32,7 @@ if (process.env.TEND_ACCEPTANCE !== '1') {
     let typescript
     if (lsp) {
       const node = Bun.which('node'), server = Bun.which('typescript-language-server')
-      if (!node || !server) throw new Error('Existing Node and TypeScript language server are required; no installation is performed')
+      if (completionUnavailable || !node || !server) throw new Error(completionUnavailable ?? 'Existing Node and TypeScript language server are required; no installation is performed')
       typescript = {roots:{project:root},root:'project',executable:'/bin/sh',args:['-c','printf "%s\\n" "$$" >> "$1"; shift; exec "$@"','pairing-lsp',join(root,'lsp-pids'),await realpath(node),await realpath(server),'--stdio'],tsserverPath:await realpath(join(import.meta.dir,'../../node_modules/typescript/lib/tsserver.js'))}
     }
     await writeFile(join(directory,'tend.context.ts'), `${terminal.import}
@@ -67,7 +77,7 @@ export default pairingContext({terminal:${terminal.terminal},roots:${JSON.string
     expect((await rpc(world,'actions.pairing.filesSave',{...input,text:'x'.repeat(8193),expectedRevision:current.revision})).status).toBe(400)
   }, TEST_TIMEOUT_MS)
 
-  test('two real editors complete independent versions through one TypeScript owner', async () => {
+  completionTest('two real editors complete independent versions through one TypeScript owner', async () => {
     const {world,root,input} = await setup(true)
     await writeFile(join(root,'a.ts'),'export {}')
     const a = {...input,editorId:'editor-a',version:20,text:'const fruit = { apple: 1 }; fruit.ap',line:1,column:34}

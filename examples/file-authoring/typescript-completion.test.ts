@@ -3,9 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ManagedWork, Tend } from 'tend'
 import { expect, test } from 'bun:test'
-import { applyCompletion, createTypeScriptCompletion, retireProcessGroup, type CompletionReply, type Draft } from './typescript-completion'
+import { applyCompletion, createTypeScriptCompletion, isProvenProcessGroupPlatform, retireProcessGroup, UNPROVEN_PROCESS_GROUP, type CompletionReply, type Draft } from './typescript-completion'
 import { revisionOf } from './file-reference'
-import { isVerifiedPlatform } from './rooted-read'
 const draft: Draft = { reference: { root: 'project', path: 'a.ts' }, version: 2, text: 'const a = "😀"; a.to' }
 const reply: CompletionReply = { reference: draft.reference, version: 2, draftRevision: revisionOf(Buffer.from(draft.text)), items: [{ label: 'toString', text: 'toString', start: { line: 1, column: 18 }, end: { line: 1, column: 20 } }] }
 test('completion applies only to the exact draft version and UTF16 range', () => {
@@ -22,20 +21,32 @@ test('completion rejects invalid ranges, surrogate splits and oversized edits', 
   }
 })
 
-const nativeTest = isVerifiedPlatform() ? test : test.skip
 // Detached process-group retirement is a separate platform question from the
 // file ABI: Linux keeps a SIGKILLed group present until its init reaper
 // collects the zombies, which this owner does not control, and it reports no
-// EPERM for a zombie-only group at all. Unproven there, so still Darwin-only;
-// see backlog/research/2026-09-09-linux-x64-enumeration-proof.md.
-const processGroupTest = process.platform === 'darwin' && process.arch === 'arm64' ? test : test.skip
+// EPERM for a zombie-only group at all. Unproven there, so Darwin arm64 only;
+// see backlog/research/2026-09-09-linux-x64-enumeration-proof.md. Every test
+// that spawns the owner runs exactly where the owner admits itself, so the
+// predicate and its coverage cannot drift apart.
+const processGroupTest = isProvenProcessGroupPlatform() ? test : test.skip
+const unprovenConfig = { roots: { project: '/tmp' }, root: 'project', executable: process.execPath, args: [], tsserverPath: '/tmp/tsserver.js' }
+test('the TypeScript owner refuses platforms whose process-group retirement is unproven', () => {
+  expect(isProvenProcessGroupPlatform('darwin', 'arm64')).toBe(true)
+  for (const [platform, arch] of [['linux', 'x64'], ['linux', 'arm64'], ['darwin', 'x64'], ['win32', 'x64']] as const) expect(isProvenProcessGroupPlatform(platform, arch)).toBe(false)
+  const architecture = Object.getOwnPropertyDescriptor(process, 'arch')!
+  Object.defineProperty(process, 'arch', { ...architecture, value: process.platform === 'darwin' ? 'x64' : 'arm64' })
+  try {
+    const owner = { manage: () => { throw new Error('The refused owner started a process group') } }
+    expect(() => createTypeScriptCompletion(owner, unprovenConfig)).toThrow(UNPROVEN_PROCESS_GROUP)
+  } finally { Object.defineProperty(process, 'arch', architecture) }
+})
 const alive = (pid: number) => { try { process.kill(-pid, 0); return true } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false; if ((error as NodeJS.ErrnoException).code === 'EPERM') return true; throw error } }
 const until = async (condition: () => boolean) => {
   const deadline = Date.now() + 2500
   while (!condition() && Date.now() < deadline) await Bun.sleep(10)
   expect(condition()).toBe(true)
 }
-for (const mode of ['stall', 'malformed', 'oversized']) nativeTest(`configured executable ${mode} replies remain bounded and retire`, async () => {
+for (const mode of ['stall', 'malformed', 'oversized']) processGroupTest(`configured executable ${mode} replies remain bounded and retire`, async () => {
   const directory = realpathSync(mkdtempSync(join(tmpdir(), 'lsp-fault-')))
   writeFileSync(join(directory, 'a.ts'), draft.text)
   const work: ManagedWork<unknown>[] = []

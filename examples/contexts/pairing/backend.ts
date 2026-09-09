@@ -1,7 +1,7 @@
 import type { ActionProps, ContextProps, Tend } from 'tend'
 import { openRoots, DRAFT_LIMIT, isVerifiedPlatform } from '../../file-authoring/rooted-read'
 import { readReference, selectExcerpt } from '../../file-authoring/file-reference'
-import { createTypeScriptCompletion, type TypeScriptConfiguration } from '../../file-authoring/typescript-completion'
+import { createTypeScriptCompletion, isProvenProcessGroupPlatform, UNPROVEN_PROCESS_GROUP, type TypeScriptConfiguration } from '../../file-authoring/typescript-completion'
 import type { FilesListInput, FilesReadInput, FilesReadAnswer, FilesSaveInput, FilesSaveAnswer, FilesCompleteInput, FilesCompleteAnswer, PairingDraw, PairingCard, PairingReveal } from './types'
 
 export type PairingConfiguration = {
@@ -35,6 +35,10 @@ export function createPairingBackend(tend: Tend<PairingDraw, PairingCard>, confi
     configured[root.name] = root.absolutePath
   }
   const lsp = configuration.typescript
+  // Files are enabled by the libc proof above; completion additionally owns a
+  // detached process group, whose retirement is proven on fewer platforms. The
+  // file capability stays available where completion is refused.
+  if (lsp && !isProvenProcessGroupPlatform()) throw new Error(UNPROVEN_PROCESS_GROUP)
   if (lsp && (lsp.roots[lsp.root] !== configured[lsp.root] || Object.entries(lsp.roots).some(([name, path]) => configured[name] !== path))) throw new Error('TypeScript roots must match configured file roots')
   let completion: ReturnType<typeof createTypeScriptCompletion> | undefined
   let serial = Promise.resolve()

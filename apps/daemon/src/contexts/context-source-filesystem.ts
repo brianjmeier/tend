@@ -7,6 +7,7 @@
 import { dlopen, ptr, read, toArrayBuffer } from "bun:ffi"
 import { constants, openSync, closeSync, fstatSync, readSync, writeSync, fsyncSync } from "node:fs"
 import { isAbsolute, normalize } from "node:path"
+import { constants as systemConstants } from "node:os"
 import { getSystemErrorName } from "node:util"
 import { decodeCapturedContextSource, createContextSourceManifest, type CapturedContextSource } from "./context-source-snapshot"
 import { digestEncodedContextTransferFiles } from "./context-transfer"
@@ -78,6 +79,23 @@ export type ContextSourceFilesystem = {
   close(): void
 }
 
+// readdir reports end of directory by returning NULL without touching errno,
+// so the only protocol is: zero errno, call readdir, and read errno back when
+// it answers NULL. The zeroing and the call are two separate operations under
+// this runtime and anything it does between them — a collection, a futex wait,
+// non-blocking IO — can leave an unrelated value in the thread's errno slot. A
+// bare nonzero errno is therefore not evidence that readdir failed: on
+// 2026-09-09 a stale EAGAIN, which is not in readdir's error set at all, failed
+// this enumeration in 2 of 30 Linux x64 runs of its own suite. Only readdir's
+// own errors count (POSIX/Linux/Darwin: EBADF, EFAULT, EINVAL, ENOENT, ENOTDIR,
+// EOVERFLOW), the numbers come from this platform's own headers, and the stream
+// is asked a second time before end of directory is called a failure.
+const READDIR_ERRNOS: readonly number[] = [
+  systemConstants.errno.EBADF, systemConstants.errno.EFAULT, systemConstants.errno.EINVAL,
+  systemConstants.errno.ENOENT, systemConstants.errno.ENOTDIR, systemConstants.errno.EOVERFLOW,
+]
+export const isSourceEnumerationFailure = (errno: number): boolean => errno !== 0 && READDIR_ERRNOS.includes(errno)
+
 const component = (name: string): string => {
   if (!name || name === "." || name === ".." || Buffer.byteLength(name) > 255 || /[/\\\0]/.test(name)) {
     throw new Error("A source path component is invalid.")
@@ -108,7 +126,7 @@ const withCleanup = <Value>(run: () => Value, cleanup: () => void): Value => {
   return result
 }
 
-export const openContextSourceFilesystem = (io: { write?: (fd: number, bytes: Buffer, offset: number, length: number, position: number) => number; sync?: typeof fsyncSync; beforeMove?: () => void; beforeExchange?: () => void; afterExchange?: () => void; closeReleased?: typeof closeSync } = {}): ContextSourceFilesystem => {
+export const openContextSourceFilesystem = (io: { write?: (fd: number, bytes: Buffer, offset: number, length: number, position: number) => number; sync?: typeof fsyncSync; beforeMove?: () => void; beforeExchange?: () => void; afterExchange?: () => void; duringEnumeration?: () => void; closeReleased?: typeof closeSync } = {}): ContextSourceFilesystem => {
   if (process.platform !== "darwin" && process.platform !== "linux") {
     throw new Error("Atomic source moves are unsupported on this platform.")
   }
@@ -222,11 +240,24 @@ export const openContextSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
     const stream = enumeration!.symbols.fdopendir(copy)
     if (!stream) { const error = nativeFailure("fdopendir"); return withCleanup(() => { throw error }, () => closeSync(copy)) }
     const answer: string[] = []
+    // One view over this thread's errno slot: nothing is allocated between the
+    // zeroing and the call, and a foreign errno is not read as a failure.
+    const errnoView = new Int32Array(toArrayBuffer(errorPointer()!, 0, 4))
+    // `duringEnumeration` stands in, deterministically, for whatever the
+    // runtime leaves in that slot inside the zero-then-call window.
+    const nextEntry = () => { errnoView[0] = 0; io.duringEnumeration?.(); return enumeration!.symbols.readdir(stream) }
     return withCleanup(() => {
       while (true) {
-        new Int32Array(toArrayBuffer(errorPointer()!, 0, 4))[0] = 0
-        const entry = enumeration!.symbols.readdir(stream)
-        if (!entry) { if (read.i32(errorPointer()!) !== 0) failed("readdir"); break }
+        let entry = nextEntry()
+        if (!entry) {
+          // End of directory until readdir's own error set says otherwise twice.
+          const observed = errnoView[0]
+          entry = nextEntry()
+          if (!entry) {
+            if (isSourceEnumerationFailure(observed) && isSourceEnumerationFailure(errnoView[0])) failed("readdir")
+            break
+          }
+        }
         const length = read.u16(entry, 16)
         if (length < dirent.minimumRecord || length > dirent.maximumRecord) throw new Error("The directory entry ABI is invalid.")
         const bytes = Buffer.from(toArrayBuffer(entry, dirent.nameOffset, Math.min(length - dirent.nameOffset, 256)))
