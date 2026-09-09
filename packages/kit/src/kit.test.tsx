@@ -922,6 +922,79 @@ describe("the overlays' focus contract (UX-07, ledger 15): in on open, Tab kept 
     expect(document.activeElement).toBe(field)
   })
 
+  /** The app's every Confirm: a ⋯ button hangs a menu whose row swaps the
+   *  menu for the dialog in one commit — the row that "opened" the confirm
+   *  is gone by the time it closes. */
+  const Chain = ({ onKill }: { readonly onKill?: () => void }) => {
+    const [menu, setMenu] = useState(false)
+    const [confirm, setConfirm] = useState(false)
+    return (
+      <>
+        <button type="button" data-menu-trigger onClick={() => setMenu(true)}>
+          ⋯
+        </button>
+        {menu ? (
+          <Menu
+            label="Extract Sprint"
+            items={[
+              { label: "Rename" },
+              {
+                label: "Kill",
+                danger: true,
+                onSelect: () => {
+                  setMenu(false)
+                  setConfirm(true)
+                },
+              },
+            ]}
+          />
+        ) : null}
+        {confirm ? (
+          <Confirm
+            title="Kill Extract?"
+            verb="Kill"
+            onConfirm={() => {
+              setConfirm(false)
+              onKill?.()
+            }}
+            onCancel={() => setConfirm(false)}
+          />
+        ) : null}
+      </>
+    )
+  }
+
+  const openConfirmFromMenu = async (view: ReturnType<typeof render>) => {
+    const more = view.getByRole("button", { name: "⋯" })
+    more.focus()
+    fireEvent.click(more)
+    await waitFor(() => expect(document.activeElement).toBe(view.getByRole("menuitem", { name: "Rename" })))
+    fireEvent.click(view.getByRole("menuitem", { name: "Kill" }))
+    await waitFor(() => expect(document.activeElement).toBe(view.getByRole("button", { name: "Cancel" })))
+    expect(view.queryByRole("menu")).toBeNull()
+    return more
+  }
+
+  test("a confirm opened from a menu row hands focus back to the ⋯ that hung the menu — on Cancel, on Esc, and on the verb", async () => {
+    let killed = 0
+    const view = render(<Chain onKill={() => killed++} />)
+    const more = await openConfirmFromMenu(view)
+    fireEvent.click(view.getByRole("button", { name: "Cancel" }))
+    expect(view.queryByRole("alertdialog")).toBeNull()
+    expect(document.activeElement).toBe(more)
+
+    await openConfirmFromMenu(view)
+    fireEvent.keyDown(view.getByRole("button", { name: "Cancel" }), { key: "Escape" })
+    expect(view.queryByRole("alertdialog")).toBeNull()
+    expect(document.activeElement).toBe(more)
+
+    await openConfirmFromMenu(view)
+    fireEvent.click(view.getByRole("button", { name: "Kill" }))
+    expect(killed).toBe(1)
+    expect(view.queryByRole("alertdialog")).toBeNull()
+    expect(document.activeElement).toBe(more)
+  })
+
   test("a confirm lands on Cancel, keeps Tab between its two presses, and returns focus to the invoker", async () => {
     const kill = opener()
     try {

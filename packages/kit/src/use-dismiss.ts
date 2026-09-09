@@ -11,7 +11,7 @@
  * sheets all speak it; a shell hanging one needs no focus code of its own.
  */
 
-import { useCallback, useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react"
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react"
 
 export const useDismiss = (
   open: boolean,
@@ -64,14 +64,34 @@ const focusIsDropped = (): boolean => {
  * unmounts with focus dropped, hands it back. A pick that moved focus into
  * what it opened keeps that focus: the hook never takes it away from a
  * living element.
+ *
+ * Two readings of the opener, because the app's every Confirm is hung
+ * from a menu row that leaves in the same commit: at render the row still
+ * has focus (and is dead by the time the dialog closes); after commit the
+ * closing menu's own cleanup has handed focus back to the ⋯ that hung it.
+ * The first reading wins when it is still there (a live button, the ⌘K
+ * key's field); the second stands in when it is not.
  */
 export const useRestoreFocus = (enabled = true): void => {
   /* Read at mount, before anything inside the overlay (autoFocus, the
      first menu item) takes focus itself. */
   const [opener] = useState<Element | null>(() => (enabled && typeof document !== "undefined" ? document.activeElement : null))
+  /* Read once committed — a passive effect, so a sibling overlay leaving
+     in this commit has already restored its own opener — and before this
+     overlay's own effect moves focus in (useOverlayFocus declares it after). */
+  const fallback = useRef<Element | null>(null)
+  useEffect(() => {
+    if (!enabled) return
+    const active = document.activeElement
+    fallback.current = active !== null && active !== document.body ? active : null
+    /* Once, as the overlay mounts. */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   useEffect(
     () => () => {
-      if (opener instanceof HTMLElement && opener.isConnected && focusIsDropped()) opener.focus()
+      if (!focusIsDropped()) return
+      const target = [opener, fallback.current].find((item) => item instanceof HTMLElement && item.isConnected)
+      if (target instanceof HTMLElement) target.focus()
     },
     [opener],
   )
