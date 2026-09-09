@@ -86,12 +86,5 @@ above. Representative desktop/phone/iPad drawing and human editing remain
 unverified. Automatic arrow routing and text fit can refine the submitted
 geometry; neither helper guarantees arbitrary text measurement or a layout clear
 of existing content. Caller-selected placement and source grammar are documented
-limits, not additional public capabilities.
-
-The authorized single Claude `/simplify` pass ran on 2026-09-05. It found the helpers already lean, with no correctness defect or structural change needed. The coordinator retained the existing explicit guards and small types rather than applying optional cosmetic rewrites or introducing another lookup collection. Report: `/private/tmp/tend-board-helpers-single-simplify-result.md`. This completes that cleanup pass; native and full WB acceptance remain open.
-
-## Isolated candidate on the migrated acceptance harness
-
-After rebasing onto merged main `f0f1136a`, the copied-helper authored-action scenario passes again: **one test, 16 assertions, zero failures**. All 11 helper tests pass (81 assertions), all three TypeScript projects pass, and 310 dependency boundaries pass. Independent Astra Medium review cleared the exact seven-path assembly, with only the local dependency link outside it.
-
-Final plain Bun 1.3.5 suite: **3,308 pass, 68 opt-in skips, zero failures**, 16,188 assertions across 268 files (604.28 seconds). Logs: `/private/tmp/tend-board-authoring-rebased-acceptance.log` and `/private/tmp/tend-board-authoring-final-full-tests.log`. The enabled board proof above covers this slice's opt-in scenario; this does not establish the unrun native editing or stale-anchor acceptance.
+limits, not additional public capabilities. The `/simplify` external-sharing
+gate remains pending the user and is not waived here.

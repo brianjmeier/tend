@@ -90,11 +90,11 @@ Resolve EFF-01 before substantial telemetry implementation. Signal vocabulary
 and benchmark fixtures can be designed earlier; the first performance probes
 must work without waiting for Effect adoption or the telemetry project.
 
-Use [PERF-01 (historical checkpoint)](https://github.com/brianjmeier/tend/blob/1cdc0114e5a6909ad03f9b4dedaff39665fc56d0/backlog/performance/issues/01-responsiveness-baseline.md) for comparable
+Use [PERF-01](../performance/issues/01-responsiveness-baseline.md) for comparable
 measurements where available, and keep the supervisor comparison runnable on
 its own. Feed failure/overload scenarios into PERF-03/04 rather than duplicating
 their infrastructure. Effect tracing can implement the daemon portion of
-[telemetry (historical checkpoint)](https://github.com/brianjmeier/tend/blob/1cdc0114e5a6909ad03f9b4dedaff39665fc56d0/backlog/telemetry/spec.md), but diagnostic correlation still spans
+[telemetry](../telemetry/spec.md), but diagnostic correlation still spans
 non-Effect browser/native/remote boundaries. Keep its signal contract independent
 of Effect internals and measure instrumentation overhead separately.
 

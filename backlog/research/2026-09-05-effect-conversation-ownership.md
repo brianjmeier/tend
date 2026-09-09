@@ -93,20 +93,3 @@ Final reviewed source is frozen at
 `/private/tmp/tend-eff04-conversation-after-review`. Isolated assembly must include
 the previously reviewed guidance-file prerequisite before claiming integrated
 verification. No additional cleanup was performed.
-
-
-Integrated verification completed on 2026-09-06 in the isolated Conversation
-candidate, based on guidance foundation commit
-`0b4a33141493208cedd37aff9534de96e6f0087d`. Independent assembly review confirmed
-the thirteen-path projection and retained foundation changes. Fresh core, UI and
-examples type checks, dependency boundaries, and desktop, mobile and sidecar
-builds passed. Enabled acceptance passed 44 tests with 400 assertions. The full
-suite passed 3,452 tests, skipped 68, and failed none, with 17,288 assertions
-across 275 files in 733.66 seconds. Both runs used Bun 1.3.5 with
-`TEND_TEST_NO_INSTALL=1`; the full suite had `TEND_ACCEPTANCE` unset. All thirteen
-reviewed hashes remained unchanged through verification; only this final evidence
-paragraph was appended afterward. Fresh gate logs and manifests are retained in
-`/private/tmp/tend-conversation-ownership-gates-20260906a` and
-`/private/tmp/tend-conversation-ownership-full-20260906a`. No additional cleanup
-was performed. Remaining PTY and transport-reader work continues separately under
-EFF-04; this verified conversation slice does not close the whole ticket.

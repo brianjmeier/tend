@@ -49,7 +49,7 @@ belong to Tend's hosting runtime. This is the missing public boundary to prove.
 
 Today [host.reload](../../apps/daemon/src/transport/procedures.ts:484) is user-only
 and requires an expected fingerprint. The existing
-view affordance (documented in the broader integration ADR, not included in this bounded PR) waits for
+[view affordance](../../docs/adr/2026-09-05-authored-context-reload.md) waits for
 discovery and reload/presentation through the renderer. Neither establishes an
 ordinary worker's context-action path. The proposal should reuse those existing
 hosting and receipt owners rather than creating a parallel loader.

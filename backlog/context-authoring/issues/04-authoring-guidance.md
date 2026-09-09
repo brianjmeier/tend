@@ -1,0 +1,50 @@
+# CA-04 — Teach and verify context authoring for humans and agents
+
+ID: CA-04
+Status: ready-for-agent
+Type: task
+Priority: unprioritized
+Blocked by: [CA-02](02-editable-examples.md), [CA-03](03-context-preview.md)
+Spec: [Easier context authoring](../spec.md)
+Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+
+## Problem
+
+Context authors and builder agents must currently assemble scattered knowledge
+about design, host surfaces and verification. Better primitives need guidance
+that makes them useful in practice.
+
+## Outcome
+
+Concise human documentation and editable agent skills teach one public authoring
+workflow: choose source, customize, preview, discuss and verify.
+
+## Acceptance criteria
+
+- [ ] Teach resilient authored draw handling, visible related-session routes on phone, proportional rows, accessible choice controls and refusal feedback using the merged audit examples; avoid private renderer imports and core workflow policy.
+
+- [ ] Document the supported import/copy path, source ownership, draw/action types,
+  design patterns, host sizing/scrolling, sidebar presentation and troubleshooting.
+- [ ] Teach agents to use the shipped examples and preview tools, preserve user
+  edits, verify multiple surfaces and explain remaining limitations honestly.
+- [ ] Include a visual pairing loop: show the context, discuss behavior and design
+  with the user, and incorporate their code or feedback before claiming success.
+- [ ] Demonstrate the same CA-01 tasks through the human-facing UI and an ordinary Pi session using the shipped guidance;
+  compare effort and corrective iterations, including deliberate custom design.
+- [ ] Integrate the material with CB-01 when its builder template is available;
+  the skill must also work in an ordinary authoring session without it.
+- [ ] Keep guidance editable and avoid teaching private source patches or opaque
+  generation as the normal way to configure Tend.
+
+## Open questions / prerequisites
+
+Guidance can be drafted alongside the tools; completion requires their working
+examples and previews. Choose packaging/discovery with CB-01 without creating a
+dependency cycle or overwriting user-owned skills.
+
+## Delivery
+
+Follow the [Fable build and review contract](../../research/2026-09-05-fable-design-audit.md).
+Engineering evidence: [research brief](../../research/2026-09-05-authoring-surfaces.md).
+
+## Comments

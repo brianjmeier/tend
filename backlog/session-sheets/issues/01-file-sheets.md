@@ -1,0 +1,74 @@
+# SS-01 — Show and discuss files beside a session
+
+ID: SS-01
+Status: ready-for-agent
+Type: task
+Priority: unprioritized
+Blocked by: none (ticket dependencies)
+Spec: [Feature context](../spec.md)
+Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+
+## Motivation
+
+[Visual pairing with the agent](../motivation.md) governs this ticket: the board is the
+shared place to reason together, and this surface helps both participants show,
+question and revise engineering ideas. Develop the supporting agent guidance
+alongside the primitive; [SS-05](05-visual-pairing-skills.md) verifies the integrated behavior.
+
+## Problem
+
+When discussing code, a user needs to see the actual file and share a precise selection with the agent without leaving the conversation.
+
+## Outcome
+
+The user or agent opens a read-only file from the session’s machine beside the chat. The agent highlights a range; the user selects lines and sends an accurately scoped question or edit instruction.
+
+## Acceptance criteria
+
+- [ ] Coordinate the merged audit's session overflow/focus and navigation changes with the same Shell owner; keep board and file coexistence and focus preservation ahead of the older exclusive-tab mockup.
+
+- [ ] Implement and demonstrate shared board/file composition, tabs/divider and supported detached behavior, preserving board access and human focus.
+- [ ] Demonstrate a local file and a file on the session’s remote machine, with a collapsible file tree, line numbers, range reveal and find.
+- [ ] Distinguish the agent’s highlight/presence from the user’s selection; show which selected path and line range accompany the next message.
+- [ ] Ask and Edit send the intended selection as context; Edit-as-instruction does not replace the human-authored code path required in SS-04; neither action implicitly writes a file.
+- [ ] Define and demonstrate Copy link and Open in editor for the supported machine/editor combinations.
+- [ ] Missing, changed or inaccessible files have clear recovery states; switching sheets does not silently attach a stale selection.
+
+- [ ] Keep the board visible while the agent shows code and asks for the human’s feedback; demonstrate reference continuity between board, file and chat.
+- [ ] Accompany the file primitive with agent guidance developed and exercised under SS-05.
+
+## Open questions / prerequisites
+
+Show in the active session beside the board without stealing focus/selection;
+background sessions receive a cue. Scope reads to the session working directory
+plus explicitly configured roots; enforce canonical paths and symlinks at the
+owning daemon. First supply list/read/reveal and exact versioned selection through optional
+context libraries, existing actions and public composition. Do not infer approval
+for new SDK verbs from the requested file features; prove any missing capability
+before proposing it. Include supported author types. SS-01 owns the first vertical resource/reference implementation reused
+by SS-02–04 and WB-04/05. Final layout should be prototyped by Fable/Opus across
+phone/iPad/desktop; geometry is an engineering/design proposal, not a core workflow
+policy. Frozen pinning is WB-04 and file writing with LSP is SS-04.
+
+## Design reference and collaboration
+
+[Tend Audit and Explorations](https://claude.ai/code/artifact/d4b7f42e-a83f-40cd-a354-b28707a8ff73?org=349ce479-cb17-468c-9749-7b605e085cc3) — X1 Files, X1 Files dark, and the FILES / shared-sheet notes.
+These are design proposals, not evidence of shipped behavior or approval of
+a new SDK verb. Light/dark variants are references for the same feature.
+
+Implementation will be built collaboratively by Codex and Fable 5.1. Brian confirmed that the implementing agents will have access to this artifact; consult it together for visual details and resolve its open questions before fixing the design.
+
+## Delivery
+
+Follow the [Fable build and review contract](../../research/2026-09-05-fable-design-audit.md).
+Engineering evidence: [research brief](../../research/2026-09-05-authoring-surfaces.md).
+
+## Comments
+
+2026-09-05 — Brian requested adding the visible Files / Editor / Browser /
+Board Cards explorations to the backlog, with Fable 5.1 collaboration and
+access to the artifact during implementation.
+
+2026-09-05 — Brian’s pairing motivation adds board coexistence, two-way
+engineering discussion and accompanying agent skills as delivery requirements;
+the visual artifact does not override those outcomes.

@@ -1,6 +1,6 @@
 # Public local replacement through contexts.load
 
-Status: public local replacement and preflight integration independently reviewed and verified on the merged internal rejection prerequisite.
+Status: public local replacement and preflight integration frozen for review. The internal rejection prerequisite passed independent review; this public integration awaits its own bounded review.
 
 ## Scope and contract
 
@@ -39,9 +39,3 @@ A competing declaration injected after successful preflight exercises the later 
 ## Remaining CB-02 boundaries
 
 Remote source, SSH execution, coordinated multi-file authoring snapshots, physical client workflows, and move/spawn continuation are not established here. Displaced source retention, missing-tree repair, and cross-build migration remain the existing internal recovery boundaries. CB-02 stays open. The public service changes do not establish renderer mounting/readiness.
-
-## Final isolated candidate
-
-The eight-path candidate was assembled on merged main `482ea1fa`. Files with matching original hashes were copied exactly; the SDK and three documentation files received only their reviewed incremental patches, preserving other merged content. Independent Astra Medium review cleared both the implementation and exact assembly. The single bounded cleanup pass found no substantive simplification; the approved backend-tooling fallback was used while Claude was unavailable.
-
-The isolated load/catalogue run passed **73 tests, 307 assertions, zero failures** in 54.34 seconds. All three TypeScript projects, 310 dependency boundaries, and desktop/mobile/sidecar builds pass. Final plain Bun 1.3.5 suite: **3,341 pass, 68 opt-in skips, zero failures**, 16,420 assertions across 268 files (740.80 seconds). The separate enabled acceptance run passes **40 tests, 335 assertions, zero failures** in 79.73 seconds. Logs: `/private/tmp/tend-public-replacement-candidate-focused.log`, `/private/tmp/tend-public-replacement-candidate-full-tests.log`, and `/private/tmp/tend-public-replacement-candidate-enabled.log`. These execution results do not close the broader boundaries above.

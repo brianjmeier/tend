@@ -85,5 +85,5 @@ installed Tend configuration changes were made.
 Independent final review is clean. The combined provisioner/custody gate passes
 **3,151 tests, 66 skipped, zero failures**, all core/UI/example types,
 313 dependency boundaries and standard sidecar builds. See the
-integration baseline (larger integration-branch document, excluded from this PR) for exact logs and
+[integration baseline](2026-09-05-integration-baseline.md) for exact logs and
 remaining implementation and environment gates.
