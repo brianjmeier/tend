@@ -6,6 +6,7 @@ import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/c
 import {
   contextIcon,
   insideChildrenOf,
+  insideOf,
   sessionState,
   sidebarSections,
   stateWord,
@@ -80,6 +81,24 @@ describe("the children that count as inside", () => {
       ],
     }
     expect(insideChildrenOf(context("workers", "Workers", [parent, live, returned], { draw }), "p").map((child) => child.id)).toEqual(["c1"])
+  })
+
+  test("a live child whose seat is not open yet is inside all the same", () => {
+    const parent = session("p", "Extract", { conversation: glance("running") })
+    const rank = session("c1", "rank worker", { parentId: "p", conversation: glance("running") })
+    /* A worker just delegated: live on the roster, no session on the
+       snapshot yet — the pane draws its row, so the chip counts it. */
+    const draw = {
+      workers: [
+        { slot: "s-p", sessionId: "p", supervisor: null, goal: "Extract", state: "running" },
+        { slot: "s-rank", sessionId: "c1", supervisor: "p", goal: "rank", state: "running" },
+        { slot: "s-deadline", sessionId: null, supervisor: "p", goal: "deadline", state: "pending" },
+      ],
+    }
+    const workers = context("workers", "Workers", [parent, rank], { draw })
+    expect(insideOf(workers, "p").map((child) => child.sessionId)).toEqual(["c1", null])
+    /* The surfaces that draw a ROW still get only the seated one. */
+    expect(insideChildrenOf(workers, "p").map((child) => child.id)).toEqual(["c1"])
   })
 })
 

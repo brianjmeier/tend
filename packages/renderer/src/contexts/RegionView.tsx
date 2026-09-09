@@ -32,6 +32,7 @@ import {
 import type { TendBoardContext, TendClientPort } from "../../../protocol/src/client"
 import { openExternalHref } from "../platform/external-links"
 import { DefaultContextView } from "../shell/DefaultContextView"
+import { useNow } from "../shell/clock"
 import { TendViewProvider, type DeskProps, type RegionProps, type RegionStage, type SessionAffordances } from "../../../kit/src/index"
 import { publishContextViewRuntime } from "./tend-view-runtime"
 
@@ -248,6 +249,10 @@ export function RegionView({
   readonly reloadContexts?: (contextIds: readonly string[]) => Promise<void>
   readonly applyContextConfiguration?: (targets: readonly { readonly contextId: string; readonly key: string }[]) => Promise<void>
 }) {
+  /* The shell's one minute clock, lent to the view so its rows' ages move
+     on an idle board (ledger 210 #11) — one tick for the window, never a
+     timer per row. */
+  const now = useNow()
   const href = context.view?.href ?? null
   const [loaded, setLoaded] = useState<{
     readonly href: string
@@ -410,6 +415,7 @@ export function RegionView({
         dispatch,
         /* The crash fallback's rows open through the same stage (codex #8). */
         stage,
+        now,
       }}
     >
       <ViewErrorBoundary key={loaded.href} revision={compatible.revision}>

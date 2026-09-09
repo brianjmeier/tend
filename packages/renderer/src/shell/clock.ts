@@ -2,8 +2,15 @@
  * The shell's one ticking clock (ledger 210 #11, 11): every printed age is
  * `ageOf(iso, now)`, and `now` used to be read at render — so an idle board
  * kept saying '2m' until something else made it draw. One tick a minute,
- * one timer for the whole window (never one per row), and every surface
- * that prints an age subscribes to it through `useNow`.
+ * one timer for the whole window (never one per row).
+ *
+ * Who reads it: the sidebar and the inbox subscribe through `useNow`; so do
+ * the session pane's crumb, the default interior's rows and the subagent
+ * rows in an open pane. An authored view never imports the shell, so the
+ * same stamp reaches it as `now` on the kit's view runtime (`useNow` from
+ * `tend/kit`), which is what `@ui/session-rows` prints its ages against.
+ * A surface outside the shell's tree — a harness, a test — falls back to
+ * this machine's clock, as it always did.
  *
  * The tick is armed only while something is listening, so a shell with no
  * ages on screen holds no timer at all.

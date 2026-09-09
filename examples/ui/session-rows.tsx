@@ -6,7 +6,7 @@
  * 'N inside' counts (ledger 119 a / 280: the LIVE children).
  */
 
-import { ageOf, Row, STATE_WORD, useRuntime, type LifeState, type RegionProps, type RegionStage, type RelatedSession, type RowProps } from "tend/kit"
+import { ageOf, Row, STATE_WORD, useNow, useRuntime, type LifeState, type RegionProps, type RegionStage, type RelatedSession, type RowProps } from "tend/kit"
 
 type WireSession = RegionProps["sessions"][number]
 
@@ -66,11 +66,13 @@ export const nestLive = <Session extends Kin>(
 export function SessionRows({
   sessions,
   stage,
-  now = Date.now(),
+  now: given,
   inside,
 }: {
   readonly sessions: readonly WireSession[]
   readonly stage?: RegionStage
+  /** The stamp the ages print against; absent, the shell's minute clock,
+   *  so an idle board's '2m' becomes '3m' (ledger 210 #11). */
   readonly now?: number
   /** The children each row folds, when the view already split them out of
    *  its own grouping; absent, these rows are split here. */
@@ -79,6 +81,8 @@ export function SessionRows({
   /* The rename verb the shell lends (§5) is the row's; the rest of the
      hand is the ⋯ menu the stage anchors. */
   const { affordances, context } = useRuntime()
+  const ticking = useNow()
+  const now = given ?? ticking
   const nested = inside === undefined ? nestLive(sessions, context.presentation?.relatedSessions) : { top: sessions, inside }
   const rowOf = (session: WireSession): RowProps => {
     const state = stateOf(session)

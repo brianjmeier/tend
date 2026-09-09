@@ -246,6 +246,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "useContextView",
     "useControls",
     "useDispatch",
+    "useNow",
     "useRuntime",
     "useSelection",
     "useSessionAffordances",

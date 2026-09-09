@@ -1,0 +1,99 @@
+/**
+ * The interior a context gets with no view of its own — and the one rule it
+ * must speak: 'N inside' counts the LIVE children (ledger 119 a / 280), so
+ * this page and the sidebar beside it never print two different rules on one
+ * screen. The rows' ages move with the shell's clock (ledger 210 #11).
+ */
+
+import "../../test-support/test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, render } from "@testing-library/react"
+
+import { presentFixtureContext } from "../../../../tooling/visual/src/presentation-fixtures"
+import { TendViewProvider } from "../../../kit/src/index"
+import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/client"
+import { ClockContext, makeMinuteClock, MINUTE_MS } from "./clock"
+import { DefaultContextView } from "./DefaultContextView"
+import { manualTimers } from "./manual-timers.test-support"
+
+afterEach(cleanup)
+
+const START = Date.parse("2026-09-09T12:00:00Z")
+
+const session = (id: string, displayName: string, extra: Partial<TendBoardSession> = {}): TendBoardSession => ({
+  id,
+  displayName,
+  alive: true,
+  machine: "local",
+  terminal: "zellij",
+  mail: { revision: 0, count: 0 },
+  card: { context: null, agent: null },
+  conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
+  ...extra,
+})
+
+const context = (sessions: readonly TendBoardSession[], draw: unknown = null): TendBoardContext =>
+  presentFixtureContext({
+    id: "workers",
+    title: "Workers",
+    updatedRevision: 0,
+    draw,
+    view: null,
+    pendingVersion: null,
+    sessions,
+    frame: null,
+  })
+
+const mount = (context: TendBoardContext, now?: number) =>
+  render(
+    <TendViewProvider runtime={{ context, titleId: "workers-title" }}>
+      <DefaultContextView {...(now === undefined ? {} : { now })} />
+    </TendViewProvider>,
+  )
+
+/** A row's own line, without the children folded under it. */
+const rowNames = (view: ReturnType<typeof mount>): string[] =>
+  [...view.container.querySelectorAll("[data-default-view] > div[role='button'], [data-default-view] > div")]
+    .flatMap((row) => (row.className.includes("pl-3") ? [row.textContent ?? ""] : []))
+
+describe("the default interior's rows", () => {
+  test("a live child rides under its parent as 'N inside'; a returned one stands", () => {
+    const parent = session("p", "Extract")
+    const rank = session("c1", "rank worker", { parentId: "p" })
+    const spike = session("c2", "spike worker", { parentId: "p", alive: false })
+    const view = mount(context([parent, rank, spike]), START)
+    /* One rule for the whole screen: the chip counts the live child, and
+       the child is no peer row of its parent. */
+    expect(view.getByText("1 inside")).toBeDefined()
+    const top = rowNames(view)
+    expect(top.some((row) => row.includes("Extract"))).toBe(true)
+    expect(top.some((row) => row.includes("rank worker"))).toBe(false)
+    /* A returned child has left the tree and stands on the page. */
+    expect(top.some((row) => row.includes("spike worker"))).toBe(true)
+  })
+
+  test("a child whose parent is not on this list keeps its own row", () => {
+    const orphan = session("c1", "rank worker", { parentId: "gone" })
+    expect(rowNames(mount(context([orphan]), START)).some((row) => row.includes("rank worker"))).toBe(true)
+  })
+
+  test("the ages move on an idle board", async () => {
+    const timers = manualTimers()
+    let stamp = START
+    const clock = makeMinuteClock({ timers: timers.timers, read: () => stamp })
+    const view = render(
+      <ClockContext.Provider value={clock}>
+        <TendViewProvider runtime={{ context: context([session("p", "Extract", { createdAt: new Date(START - 2 * MINUTE_MS).toISOString() })]), titleId: "workers-title" }}>
+          <DefaultContextView />
+        </TendViewProvider>
+      </ClockContext.Provider>,
+    )
+    expect(view.getByText("2m")).toBeDefined()
+    stamp += MINUTE_MS
+    await act(async () => {
+      await timers.fire()
+    })
+    expect(view.getByText("3m")).toBeDefined()
+  })
+})

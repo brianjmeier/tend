@@ -12,11 +12,13 @@ import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { createFakeTendClient, type TendBoardContext, type TendBoardSession, type TendChatPort } from "../../../protocol/src/client"
 import { installMachineFileLinkPort } from "../platform/machine-file-links"
 import { SessionSurface } from "./SessionSurface"
+import { ClockContext, makeMinuteClock, MINUTE_MS, type Clock } from "../shell/clock"
+import { manualTimers } from "../shell/manual-timers.test-support"
 
 afterEach(() => {
   cleanup()
@@ -122,14 +124,19 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void }; machine?: string; sshHost?: string } = {}) => {
+const mount = (snapshot: Snapshot, options: { alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void }; machine?: string; sshHost?: string; clock?: Clock } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0 }
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context(options.draw)] } },
     { chat: chatPort(snapshot, spoken, options.byId), sessions: { ...neverVerbs, revive: async () => {} } },
   )
+  /* A pinned stamp by default; a test that watches the ages move hands the
+     shell's clock instead and lets the surface read its tick. */
+  const surface = (
+    <SessionSurface client={client} session={session("s1", options.alive, options.machine)} context={context(options.draw)} sessions={new Map([session("s1", options.alive, options.machine), ...(options.also ?? [])].map((entry) => [entry.id, entry]))} {...(options.clock === undefined ? { now: () => Date.parse("2026-09-03T12:00:00Z") } : {})} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} />
+  )
   const view = render(
-    <SessionSurface client={client} session={session("s1", options.alive, options.machine)} context={context(options.draw)} sessions={new Map([session("s1", options.alive, options.machine), ...(options.also ?? [])].map((entry) => [entry.id, entry]))} now={() => Date.parse("2026-09-03T12:00:00Z")} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} />,
+    options.clock === undefined ? surface : <ClockContext.Provider value={options.clock}>{surface}</ClockContext.Provider>,
   )
   return { view, spoken, client }
 }
@@ -345,6 +352,33 @@ describe("the transcript", () => {
     /* The card stands after 'Delegated.', at the transcript's end. */
     const delegated = await view.findByText("Delegated.")
     expect(delegated.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  /* Ledger 210 #11: a pane left open on an idle board kept saying '14m'. */
+  test("a child card's age moves with the shell's minute clock", async () => {
+    const timers = manualTimers()
+    let stamp = Date.parse("2026-09-03T12:00:00Z")
+    const clock = makeMinuteClock({ timers: timers.timers, read: () => stamp })
+    const { view } = mount(
+      { status: "running", messages: [{ role: "assistant", content: [{ type: "text", text: "Delegated." }] }] },
+      {
+        clock,
+        draw: {
+          workers: [
+            { slot: "p", sessionId: "s1", supervisor: null, goal: "Extract", state: "running" },
+            { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: "2026-09-03T11:46:00Z" },
+          ],
+        },
+        also: [{ ...session("c1"), displayName: "rank the boxes" }],
+      },
+    )
+    const card = await waitFor(() => view.container.querySelector("[data-subagent='rank the boxes']") as HTMLElement)
+    expect(within(card).getByText("14m")).toBeDefined()
+    stamp += MINUTE_MS
+    await act(async () => {
+      await timers.fire()
+    })
+    expect(within(card).getByText("15m")).toBeDefined()
   })
 })
 

@@ -14,7 +14,7 @@ import { goalOfName, shortMachine, shortModel } from "../sessions/names"
 import { ageOf } from "../sessions/subagents"
 import { useNow } from "./clock"
 import { sessionMenuItems, type SessionMenuFacts } from "./menus"
-import { insideChildrenOf, sessionState, stateWord } from "./sidebar-model"
+import { insideOf, sessionState, stateWord } from "./sidebar-model"
 import { useDismiss } from "./use-dismiss"
 
 const NO_SESSIONS: ReadonlyMap<string, TendBoardSession> = new Map()
@@ -104,8 +104,9 @@ export function SessionPane({
   const name = session.displayName.length > 0 ? goalOfName(session.displayName) : session.id
   /* 'N inside': the LIVE children the context's roster hangs under this
      session — the same rule the sidebar and the plates count by (ledger
-     119 a / 280); a returned child has left the tree. */
-  const childCount = context === undefined ? 0 : insideChildrenOf(context, session.id).length
+     119 a / 280); a returned child has left the tree, and one whose seat is
+     still being prepared is counted, because the pane already lists it. */
+  const childCount = context === undefined ? 0 : insideOf(context, session.id).length
   const facts: SessionMenuFacts = {
     resting: !session.alive,
     hasSheet: Object.keys(session.conversation?.boards ?? {}).length > 0,

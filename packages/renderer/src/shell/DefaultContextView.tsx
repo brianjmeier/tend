@@ -13,9 +13,9 @@
 import type { ReactNode } from "react"
 
 import type { TendBoardSession } from "../../../protocol/src/client"
-import { ageOf, Chip, EmptyState, ExternalLink, Plate, Press, Refusal, Row, STATE_WORD, useControls, useDispatch, useRuntime } from "../../../kit/src/index"
+import { ageOf, Chip, EmptyState, ExternalLink, Plate, Press, Refusal, Row, STATE_WORD, useControls, useDispatch, useRuntime, type RowProps, type RegionStage } from "../../../kit/src/index"
 import { useNow } from "./clock"
-import { sessionState } from "./sidebar-model"
+import { insideChildrenOf, sessionState } from "./sidebar-model"
 
 /** The pinned shape a view-less context may draw (§9). */
 export type DefaultRegionDraw = {
@@ -121,8 +121,7 @@ const readSlot = (slot: unknown): { readonly title?: string; readonly chips: rea
   }
 }
 
-function SessionRow({ session, now }: { readonly session: TendBoardSession; readonly now: number }) {
-  const { stage } = useRuntime()
+const rowOf = (session: TendBoardSession, now: number, stage: RegionStage | undefined): RowProps => {
   const state = sessionState(session)
   const agent = readSlot(session.card.agent)
   const context = readSlot(session.card.context)
@@ -130,17 +129,28 @@ function SessionRow({ session, now }: { readonly session: TendBoardSession; read
      drew on its slot; the chips are both slots' and the model. */
   const hand = session.conversation?.statusLine ?? agent.title
   const chips = [...agent.chips, ...context.chips, ...(session.conversation?.model === undefined ? [] : [session.conversation.model])]
+  return {
+    ...(stage?.openSession === undefined ? {} : { onOpen: () => stage.openSession!(session.id, "replace"), onOpenBeside: () => stage.openSession!(session.id, "beside") }),
+    ...(stage?.sessionMenu === undefined ? {} : { onMore: (event) => stage.sessionMenu!(session.id, { x: event.clientX, y: event.clientY }) }),
+    menuOpen: stage?.menuFor === session.id,
+    name: session.displayName.length > 0 ? session.displayName : session.id,
+    state,
+    word: STATE_WORD[state],
+    age: session.createdAt === undefined ? "" : ageOf(session.createdAt, now),
+    ...(hand === undefined ? {} : { hand }),
+    ...(chips.length === 0 ? {} : { chips }),
+  }
+}
+
+/* A live child rides under its parent as 'N inside' and is no row of its
+   own (ledger 119 a / 280) — the rule the sidebar and the pane's chip read,
+   so this page never prints the other one. */
+function SessionRow({ session, now, inside = [] }: { readonly session: TendBoardSession; readonly now: number; readonly inside?: readonly TendBoardSession[] }) {
+  const { stage } = useRuntime()
   return (
     <Row
-      {...(stage?.openSession === undefined ? {} : { onOpen: () => stage.openSession!(session.id, "replace"), onOpenBeside: () => stage.openSession!(session.id, "beside") })}
-      {...(stage?.sessionMenu === undefined ? {} : { onMore: (event) => stage.sessionMenu!(session.id, { x: event.clientX, y: event.clientY }) })}
-      menuOpen={stage?.menuFor === session.id}
-      name={session.displayName.length > 0 ? session.displayName : session.id}
-      state={state}
-      word={STATE_WORD[state]}
-      age={session.createdAt === undefined ? "" : ageOf(session.createdAt, now)}
-      {...(hand === undefined ? {} : { hand })}
-      {...(chips.length === 0 ? {} : { chips })}
+      {...rowOf(session, now, stage)}
+      {...(inside.length === 0 ? {} : { inside: inside.map((child) => rowOf(child, now, stage)) })}
     />
   )
 }
@@ -176,8 +186,20 @@ export function DefaultContextView({ now: given }: { readonly now?: number }) {
   const now = given ?? ticking
   const { context } = useRuntime()
   const reading = readRegionDraw(context.draw ?? null)
-  const rows = (sessions: readonly TendBoardSession[]): ReactNode =>
-    sessions.map((session) => <SessionRow key={session.id} session={session} now={now} />)
+  /* A child folds into the parent standing in the SAME list; one whose
+     parent is not on this list keeps its own row, so nothing is hidden. */
+  const rows = (sessions: readonly TendBoardSession[]): ReactNode => {
+    const present = new Set(sessions.map((session) => session.id))
+    const inside = new Map<string, readonly TendBoardSession[]>()
+    for (const session of sessions) {
+      const children = insideChildrenOf(context, session.id).filter((child) => present.has(child.id))
+      if (children.length > 0) inside.set(session.id, children)
+    }
+    const folded = new Set([...inside.values()].flatMap((children) => children.map((child) => child.id)))
+    return sessions
+      .filter((session) => !folded.has(session.id))
+      .map((session) => <SessionRow key={session.id} session={session} now={now} inside={inside.get(session.id) ?? []} />)
+  }
   if (reading === null) {
     return context.sessions.length === 0 ? (
       <EmptyState icon="leaf">No sessions</EmptyState>

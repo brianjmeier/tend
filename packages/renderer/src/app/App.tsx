@@ -84,6 +84,7 @@ import {
 import { selectionBlockOf, sheetSelectionOf } from "../sheet/selection-block"
 import { useOwnWindows } from "../shell/use-own-windows"
 import { DefaultContextView } from "../shell/DefaultContextView"
+import { useNow } from "../shell/clock"
 import { DeskStage } from "../boards/DeskStage"
 import { RegionView } from "../contexts/RegionView"
 import { SessionSurface } from "../sessions/SessionSurface"
@@ -250,6 +251,7 @@ function ContextRegion({
   readonly reloadContexts?: (contextIds: readonly string[]) => Promise<void>
   readonly applyContextConfiguration?: (targets: readonly { readonly contextId: string; readonly key: string }[]) => Promise<void>
 }) {
+  const now = useNow()
   const runtime: TendViewRuntime = {
     context,
     titleId: `context-title-${index}`,
@@ -267,6 +269,9 @@ function ContextRegion({
     ...(reloadContexts === undefined ? {} : { reloadContexts }),
     ...(applyContextConfiguration === undefined ? {} : { applyContextConfiguration }),
     stage,
+    /* The shell's one minute clock, so the default interior's ages move on
+       an idle board (ledger 210 #11). */
+    now,
   }
   /* h8: a failing loop grays the interior; the shell's banner over it says why. */
   const failing = context.frame?.kind === "loop-failing"

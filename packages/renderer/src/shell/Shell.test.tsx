@@ -611,11 +611,39 @@ describe("the sidebar and the panes", () => {
     const view = render(<TendApp client={client} />)
 
     fireEvent.click(rowOf(view, "Extract Sprint"))
-    expect(view.getByText("2 inside")).toBeDefined()
+    /* Both surfaces standing on this screen say the same number: the pane's
+       header chip and the page row's own fold. */
+    expect(view.getAllByText("2 inside").length).toBe(2)
     expect(view.queryByText("3 inside")).toBeNull()
     const sidebar = within(view.getByRole("complementary", { name: "Sidebar" }))
     expect(sidebar.getByRole("button", { name: /^rank worker/ })).toBeDefined()
     expect(sidebar.queryByRole("button", { name: /^spike worker/ })).toBeNull()
+  })
+
+  /* The chip counts what the pane LISTS: a worker just delegated is live on
+     the roster with no seat on the snapshot yet, and its row already stands
+     under the supervisor — the chip must not say one less. */
+  test("'N inside' counts a live child whose seat is not open yet", () => {
+    const parent = session("p", "Extract Sprint")
+    const rank = { ...session("c1", "rank worker"), parentId: "p" }
+    const draw = {
+      workers: [
+        { slot: "s-p", sessionId: "p", supervisor: null, goal: "Extract Sprint", state: "running" },
+        { slot: "s-rank", sessionId: "c1", supervisor: "p", goal: "rank", state: "running" },
+        { slot: "s-deadline", sessionId: null, supervisor: "p", goal: "deadline", state: "pending" },
+      ],
+    }
+    const state = world()
+    const workers = context("workers", "Workers", [parent, rank], { draw })
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [workers] } })
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(rowOf(view, "Extract Sprint"))
+    /* The pane's own chip is the span beside the crumb; the page row's fold
+       is a button, and it can only fold the child that HAS a row. */
+    const chip = view.getAllByText(/^\d+ inside$/).find((node) => node.tagName === "SPAN")
+    expect(chip?.textContent).toBe("2 inside")
   })
 
   /* Ledger 210 #11 / 11: the ages were read at render, so a board nobody

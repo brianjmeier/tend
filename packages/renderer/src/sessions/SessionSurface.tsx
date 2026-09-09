@@ -49,6 +49,7 @@ import {
 } from "../../../kit/src/index"
 import { useScreen } from "../../../kit/src/screen"
 import { useDismiss } from "../shell/use-dismiss"
+import { useNow } from "../shell/clock"
 import type { SessionOpening } from "../../../kit/src/index"
 import { admit, attachmentLabel, isImage, pastedFiles, uploadFromFile } from "./attachments"
 import { composerCommandOf, slashQueryOf } from "./composer-keys"
@@ -239,7 +240,8 @@ export type SessionSurfaceProps = {
    *  the transcript. */
   readonly drawer?: { readonly open: boolean; readonly onToggle: () => void }
   readonly className?: string
-  /** The clock, for the children's ages. */
+  /** The clock, for the children's ages; absent, the shell's ticking one,
+   *  so an idle pane's '2m' becomes '3m' (ledger 210 #11). */
   readonly now?: () => number
   /** The composer's model recents off the snapshot (ledger 59): the
    *  daemon's, never local storage. */
@@ -268,11 +270,16 @@ function Connected({
   openSessionIds,
   drawer,
   className,
-  now = () => Date.now(),
+  now,
   recents,
   controller,
 }: SessionSurfaceProps & { readonly controller: ChatController }) {
   const phone = useScreen().kind === "phone"
+  /* The window's one minute clock: the child rows re-read their ages on its
+     tick and hold no timer of their own (ledger 210 #11). A caller may still
+     pin the stamp. */
+  const ticking = useNow()
+  const stamp = now === undefined ? ticking : now()
   const sessionId = session.id
   const alive = session.alive
   const model = useChatModel(controller)
@@ -611,7 +618,7 @@ function Connected({
   const { boundary, start, shown } = windowOf(model.entries, reveal)
 
   /* ————— the children ————— */
-  const children = useMemo(() => childrenOf(context.presentation, sessionId, sessions, now()), [context.presentation, sessionId, sessions, now])
+  const children = useMemo(() => childrenOf(context.presentation, sessionId, sessions, stamp), [context.presentation, sessionId, sessions, stamp])
   const placed = useMemo(() => placeChildren(model.entries, children), [model.entries, children])
   /* Every verb behind a child's ⋯ closes the menu first, then speaks. */
   const childMenuItems = (child: SubagentFacts): readonly MenuItem[] => {

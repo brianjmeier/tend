@@ -117,6 +117,7 @@ export {
   useContextView,
   useControls,
   useDispatch,
+  useNow,
   useRuntime,
   useSelection,
   useSessionAffordances,

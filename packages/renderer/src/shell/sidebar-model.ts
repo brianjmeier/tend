@@ -83,23 +83,51 @@ export const contextIcon = (context: Pick<TendBoardContext, "id" | "title" | "ic
   return "leaf"
 }
 
+/** One LIVE child inside a session: the seat it took, when the snapshot
+ *  already carries one — a worker just delegated is live with no session
+ *  row yet, and the pane lists it under its supervisor all the same. */
+export type InsideChild = {
+  readonly sessionId: string | null
+  readonly session?: TendBoardSession
+}
+
 /**
  * The children that count as 'inside' one session (ledger 119 a, 280): the
- * LIVE ones. One rule for the whole screen — the page's chip, the sidebar's
- * indented rows and the plate's count all read this, so a returned child is
+ * LIVE ones — every one the roster hangs there, seated or not. One rule for
+ * the whole screen: the page's chip, the sidebar's indented rows, the
+ * default view's folds and the plate's count all read this, so a child is
  * never counted by one surface and dropped by the next.
  */
+export const insideOf = (
+  context: Pick<TendBoardContext, "presentation" | "sessions">,
+  parentSessionId: string,
+): readonly InsideChild[] => {
+  const tree = childrenIndexOf(context.presentation, context.sessions)
+  const known = new Set(context.sessions.map((session) => session.id))
+  const seated: InsideChild[] = context.sessions.flatMap((session) => {
+    const child = tree.get(session.id)
+    return child !== undefined && child.live && child.parent === parentSessionId && child.parent !== session.id && known.has(child.parent)
+      ? [{ sessionId: session.id, session }]
+      : []
+  })
+  /* A roster child whose seat is not on the snapshot yet (a pending
+     delegation carries `sessionId: null`) is still inside its supervisor:
+     the pane draws its row, so the chip counts it. */
+  const waiting: InsideChild[] = (context.presentation?.relatedSessions ?? []).flatMap((related) =>
+    related.parent === parentSessionId && related.live && related.parent !== related.sessionId && (related.sessionId === null || !known.has(related.sessionId))
+      ? [{ sessionId: related.sessionId }]
+      : [],
+  )
+  return [...seated, ...waiting]
+}
+
+/** The live children a surface can draw a session row for — `insideOf`
+ *  without the seats the snapshot has not opened yet. */
 export const insideChildrenOf = (
   context: Pick<TendBoardContext, "presentation" | "sessions">,
   parentSessionId: string,
-): readonly TendBoardSession[] => {
-  const tree = childrenIndexOf(context.presentation, context.sessions)
-  const known = new Set(context.sessions.map((session) => session.id))
-  return context.sessions.filter((session) => {
-    const child = tree.get(session.id)
-    return child !== undefined && child.live && child.parent === parentSessionId && child.parent !== session.id && known.has(child.parent)
-  })
-}
+): readonly TendBoardSession[] =>
+  insideOf(context, parentSessionId).flatMap((child) => (child.session === undefined ? [] : [child.session]))
 
 /** The context's + (ledger 177): the action it declares primary. */
 export const primaryActionOf = (context: Pick<TendBoardContext, "actions">): TendContextAction | undefined =>

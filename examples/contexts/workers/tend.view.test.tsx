@@ -31,17 +31,19 @@ const aWorker = (id: string, displayName: string, card: WorkerCard) => ({
 })
 
 const stage = { key: null, open: () => {}, close: () => {}, openSession: () => {} }
+const viewOf = (sessions: ReturnType<typeof aWorker>[], presentation?: TendBoardContext["presentation"], now?: number) => (
+  <TendViewProvider
+    runtime={{
+      context: { ...boardContext(sessions), ...(presentation === undefined ? {} : { presentation }) },
+      titleId: "workers-title",
+      ...(now === undefined ? {} : { now }),
+    }}
+  >
+    <WorkersView draw={null} sessions={sessions} frame={null} stage={stage} dispatch={async () => ({})} />
+  </TendViewProvider>
+)
 const mount = (sessions: ReturnType<typeof aWorker>[], presentation?: TendBoardContext["presentation"]) =>
-  render(
-    <TendViewProvider
-      runtime={{
-        context: { ...boardContext(sessions), ...(presentation === undefined ? {} : { presentation }) },
-        titleId: "workers-title",
-      }}
-    >
-      <WorkersView draw={null} sessions={sessions} frame={null} stage={stage} dispatch={async () => ({})} />
-    </TendViewProvider>,
-  )
+  render(viewOf(sessions, presentation))
 
 describe("the Workers view", () => {
   test("shows its empty state", () => {
@@ -80,6 +82,18 @@ describe("the Workers view", () => {
     const plate = view.container.querySelector("[data-plate='Canvas']")!
     expect(within(plate as HTMLElement).getByRole("button", { name: /^Canvas/ }).textContent).toBe("Canvas2")
     expect(view.getByRole("button", { name: /^spike worker/ })).toBeDefined()
+  })
+
+  /* Ledger 210 #11: the ages were read off this machine's clock at render,
+     so an idle board's '2m' stayed '2m'. The shell's one minute clock
+     reaches an authored view as `now` on the runtime. */
+  test("a row's age moves when the shell's clock ticks", () => {
+    const start = Date.parse("2026-09-09T12:00:00Z")
+    const worker = { ...aWorker("w-1", "Extract Sprint", {}), createdAt: new Date(start - 120_000).toISOString() }
+    const view = render(viewOf([worker], undefined, start))
+    expect(view.getByText("2m")).toBeDefined()
+    view.rerender(viewOf([worker], undefined, start + 60_000))
+    expect(view.getByText("3m")).toBeDefined()
   })
 
   test("with no project anywhere, the plain list stands — no noise plate", () => {
