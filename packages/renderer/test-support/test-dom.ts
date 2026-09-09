@@ -6,7 +6,7 @@ import { Window } from "happy-dom"
    two windows would leave the phone and tablet assertions talking to a
    window nobody renders in. */
 const testWindow =
-  (Reflect.get(globalThis, "window") as Window | undefined) ??
+  (Reflect.get(globalThis, "window") as unknown as Window | undefined) ??
   new Window({ url: "http://localhost" })
 
 class TestCSSStyleSheet {
