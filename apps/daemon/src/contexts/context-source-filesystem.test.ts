@@ -52,7 +52,7 @@ test("occupied names and symlink creation targets never acquire tree custody", (
   const { fs, path, root } = world()
   mkdirSync(join(path, "occupied")); symlinkSync("missing", join(path, "link"))
   for (const name of ["occupied", "link"]) expect(() => fs.createTree(root, name, captured())).toThrow("already exists")
-  expect(readdirSync(path)).toEqual(["link", "occupied"])
+  expect(readdirSync(path).sort()).toEqual(["link", "occupied"])
   expect(() => fs.removeOwnedTree({ name: "occupied" })).toThrow("not owned")
 })
 
@@ -186,7 +186,7 @@ test("tracked movement preserves occupied destinations and updates cleanup to th
   expect(moved.parentIdentity).toEqual(fs.identity(destination))
   fs.removeOwnedTree(tree)
   expect(readdirSync(join(path, "destination"))).toEqual([])
-  expect(readdirSync(path)).toEqual(["destination", "occupied"])
+  expect(readdirSync(path).sort()).toEqual(["destination", "occupied"])
 })
 
 test("post-move directory sync failure retains the moved tree's cleanup location", () => {
