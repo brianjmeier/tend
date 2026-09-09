@@ -1,7 +1,7 @@
 import { beforeEach, afterEach as afterRuntimeTest } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { describe, expect, test } from "bun:test"
-import { mkdtemp, readFile } from "node:fs/promises"
+import { mkdtemp, readFile, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -225,9 +225,11 @@ describe("the sources", () => {
       ],
     })
     const inbox = projectInbox(documentOf([prs]))
+    /* A pr row that declares no attention is news (CFG-04): its kind is a
+       workflow's word, never the core's reason to list it under Needs you. */
     expect(inbox.items.map((item) => [item.id, item.kind, item.source, item.needsYou, item.target])).toEqual([
       ["ctx:prs:lane-3202", "failed", "Pull requests", false, { kind: "page", contextId: "prs" }],
-      ["ctx:prs:3075", "pr", "Pull requests · yours", true, { kind: "desk", contextId: "prs", key: "3075" }],
+      ["ctx:prs:3075", "pr", "Pull requests · yours", false, { kind: "desk", contextId: "prs", key: "3075" }],
     ])
     expect(projectInbox(documentOf([context("p", "P", [], "not even an object")])).items).toEqual([])
   })
@@ -256,6 +258,8 @@ describe("read marks", () => {
     const item = projectInbox(document).items[0]!
     const marked = markInboxRead(document, [item], NOW)!
     expect(marked.inbox?.read).toEqual({ "ctx:prs:1": new Date(NOW).toISOString() })
+    /* The kept body carries the attention the row bore (CFG-04) — the
+       source's fact, so a copy never has to read it off its kind again. */
     expect(marked.inbox?.kept["ctx:prs:1"]).toEqual({
       id: "ctx:prs:1",
       kind: "pr",
@@ -264,6 +268,7 @@ describe("read marks", () => {
       source: "Pull requests",
       contextId: "prs",
       at: "2026-09-03T08:00:00Z",
+      needsYou: false,
       target: { kind: "page", contextId: "prs" },
     })
     const inbox = projectInbox(marked)
@@ -457,6 +462,7 @@ describe("a failed launch (ledger 190)", () => {
         source: "Toolwrights",
         contextId: "toolwrights",
         at: "2026-09-03T11:30:00Z",
+        needsYou: false,
         unresolved: false,
         target: { kind: "page", contextId: "toolwrights" },
         retry: { action: "send", input: { goal: "Review throwaway A", bench: "tend" } },
@@ -567,11 +573,16 @@ describe("resolution (D-06: read is not resolved)", () => {
     throw new Error(detail)
   }
 
-  test("a waiting question and an attention row are unresolved; mail, a return and a failed launch are not", () => {
+  test("a waiting question and a row that declares attention are unresolved; mail, a return, a failed launch and a pr row that declares nothing are not (CFG-04)", () => {
     const prs = withItems("prs", "Pull requests", [], {
       inbox: [
+        /* A pr row that says nothing: news. Its kind is the workflow's word. */
         { id: "3075", kind: "pr", title: "#3075", what: "changes requested", at: "2026-09-03T08:00:00Z" },
+        /* One that says it wants the person: open, whatever its kind. */
+        { id: "3080", kind: "pr", title: "#3080", what: "your review is blocking", at: "2026-09-03T07:30:00Z", unresolved: true },
         { id: "spike", kind: "returned", title: "spike worker", what: "returned", at: "2026-09-03T07:00:00Z" },
+        /* An authored `needs` row that says nothing: attention, the shipped default. */
+        { id: "ask", kind: "needs", title: "scope", what: "asks: which scope?", at: "2026-09-03T06:30:00Z" },
         /* An authored row that declares its own settlement: needs, resolved. */
         { id: "answered", kind: "needs", title: "scope", what: "chosen: the small one", at: "2026-09-03T06:00:00Z", unresolved: false },
         /* And one that declares itself open regardless of kind. */
@@ -580,12 +591,16 @@ describe("resolution (D-06: read is not resolved)", () => {
     })
     const asked = documentOf([context("workers", "Workers", [waiting("s-ask", "Scope THE-4335")]), prs])
     const inbox = projectInbox(reconcileInbox(asked, NOW) ?? asked)
+    /* Attention is the row's declared fact; while its source stands behind
+       it, that is what is unresolved. */
     expect(inbox.items.map((item) => [item.id, item.needsYou, item.unresolved])).toEqual([
       ["needs:s-ask:2", true, true],
-      ["ctx:prs:3075", true, true],
+      ["ctx:prs:3075", false, false],
+      ["ctx:prs:3080", true, true],
       ["ctx:prs:spike", false, false],
-      ["ctx:prs:answered", true, false],
-      ["ctx:prs:open-note", false, true],
+      ["ctx:prs:ask", true, true],
+      ["ctx:prs:answered", false, false],
+      ["ctx:prs:open-note", true, true],
     ])
   })
 
@@ -601,8 +616,8 @@ describe("resolution (D-06: read is not resolved)", () => {
     expect(marked.inbox?.kept[item.id]).not.toHaveProperty("read")
   })
 
-  test("a read copy whose source left is settled: it prints, resolved, for its seven days", () => {
-    const withRow = documentOf([withItems("prs", "Pull requests", [], { inbox: [{ id: "1", kind: "pr", title: "#1", what: "w", at: "2026-09-03T08:00:00Z" }] })])
+  test("a read copy whose source left is settled: it prints, resolved, for its seven days, still wearing the attention it bore", () => {
+    const withRow = documentOf([withItems("prs", "Pull requests", [], { inbox: [{ id: "1", kind: "pr", title: "#1", what: "w", at: "2026-09-03T08:00:00Z", unresolved: true }] })])
     const marked = markInboxRead(withRow, projectInbox(withRow).items, NOW)!
     expect(projectInbox(marked).items.map((row) => [row.read, row.unresolved])).toEqual([[true, true]])
     const gone = { ...marked, contexts: [withItems("prs", "Pull requests", [], { inbox: [] })] }
@@ -614,7 +629,7 @@ describe("resolution (D-06: read is not resolved)", () => {
   test("the wire decoder tolerates an older daemon's item without the fact: unresolved iff it needs you", () => {
     const wire = projectSnapshot(
       documentOf([withItems("prs", "Pull requests", [], { inbox: [
-        { id: "1", kind: "pr", title: "#1", what: "w", at: "2026-09-03T08:00:00Z" },
+        { id: "1", kind: "needs", title: "#1", what: "w", at: "2026-09-03T08:00:00Z" },
         { id: "2", kind: "returned", title: "#2", what: "w", at: "2026-09-03T07:00:00Z" },
       ] })]),
     ).inbox!
@@ -699,11 +714,126 @@ describe("resolution (D-06: read is not resolved)", () => {
     const restored = decodeStateDocument(legacy)
     expect(reconcileInbox(restored, NOW)).toBeUndefined()
     const inbox = projectInbox(restored)
-    /* Same stamp, so newest-first falls back to the id order. */
+    /* Same stamp, so newest-first falls back to the id order. The kept pr
+       copy no longer implies attention by kind alone (CFG-04). */
     expect(inbox.items.map((item) => [item.id, item.read, item.needsYou, item.unresolved])).toEqual([
-      ["ctx:prs:3075", true, true, false],
+      ["ctx:prs:3075", true, false, false],
       ["needs:s-ask:2", true, true, true],
     ])
     expect(inbox.unread).toBe(0)
+  })
+})
+
+/* CFG-04: attention is the row's declared fact — a waiting conversation's
+   by the daemon, an authored row's own `unresolved`, else `needs` as the
+   shipped default — never read off a workflow's kind. The fixture is the
+   document the daemon wrote before that: read marks and kept bodies keyed by
+   id, and `pr` rows listed under Needs you by kind alone. */
+describe("the attention migration (CFG-04)", () => {
+  const FIXTURE = join(import.meta.dir, "..", "state", "fixtures", "inbox-before-attention.json")
+  const legacy = async (): Promise<StateDocument> => decodeStateDocument(JSON.parse(await readFile(FIXTURE, "utf8")))
+  const READ_AT = Date.parse("2026-09-03T11:00:00Z")
+  const DAY = 24 * HOUR
+  /* [id, read] as the pre-migration daemon listed this document. */
+  const BEFORE: readonly (readonly [string, boolean])[] = [
+    ["needs:s-ask:2", true],
+    ["mail:m:2", false],
+    ["failed:inv-git", false],
+    ["ctx:prs:3090", false],
+    ["ctx:prs:3075", true],
+    ["ctx:prs:spike", false],
+    ["ctx:prs:ask-merge", false],
+    ["ctx:workers:scope-old", true],
+    ["ctx:prs:3001", true],
+  ]
+
+  test("every pre-migration item survives with its id, its place and its read mark; unread is unchanged", async () => {
+    const restored = await legacy()
+    const inbox = projectInbox(restored)
+    expect(inbox.items.map((item) => [item.id, item.read])).toEqual(BEFORE.map(([id, read]) => [id, read]))
+    expect(inbox.unread).toBe(5)
+    /* The record is the record: nothing re-keyed, no mark moved. */
+    expect(Object.keys(restored.inbox?.read ?? {}).sort()).toEqual(["ctx:prs:3001", "ctx:prs:3075", "ctx:workers:scope-old", "needs:s-ask:2"])
+    expect(Object.values(restored.inbox?.read ?? {})).toEqual(Array(4).fill(new Date(READ_AT).toISOString()))
+    expect(restored.inbox?.seen).toEqual({ "needs:s-ask:2": new Date(READ_AT).toISOString() })
+    /* The host's reconciliation finds nothing to rewrite. */
+    expect(reconcileInbox(restored, READ_AT + HOUR)).toBeUndefined()
+  })
+
+  test("a legacy pr row keeps its id and read state while no longer implying attention by kind alone; a needs row keeps it as the shipped default", async () => {
+    const inbox = projectInbox(await legacy())
+    const row = (id: string) => inbox.items.find((item) => item.id === id)!
+    /* Live, read: still listed, still read — now news, not a request. */
+    expect([row("ctx:prs:3075").read, row("ctx:prs:3075").needsYou, row("ctx:prs:3075").unresolved]).toEqual([true, false, false])
+    /* Live, unread: the one row a running Tend moves out of Needs you. */
+    expect([row("ctx:prs:3090").read, row("ctx:prs:3090").needsYou, row("ctx:prs:3090").unresolved]).toEqual([false, false, false])
+    /* Derived and authored `needs` rows keep their attention. */
+    expect([row("needs:s-ask:2").needsYou, row("needs:s-ask:2").unresolved]).toEqual([true, true])
+    expect([row("ctx:prs:ask-merge").needsYou, row("ctx:prs:ask-merge").unresolved]).toEqual([true, true])
+    expect(row("ctx:prs:ask-merge").reply).toEqual({ action: "lane", input: { pr: 3307 } })
+    /* Kept copies whose source left: settled either way, wearing what they bore. */
+    expect([row("ctx:workers:scope-old").needsYou, row("ctx:workers:scope-old").unresolved]).toEqual([true, false])
+    expect([row("ctx:prs:3001").needsYou, row("ctx:prs:3001").unresolved]).toEqual([false, false])
+    /* Once its context says so, a pr row is a request again — the same id. */
+    const restored = await legacy()
+    const declared: StateDocument = {
+      ...restored,
+      contexts: restored.contexts.map((context) =>
+        context.id !== "prs" ? context : { ...context, inboxItems: context.inboxItems!.map((item) => item.id === "3075" ? { ...item, unresolved: true } : item) },
+      ),
+    }
+    const reopened = projectInbox(declared).items.find((item) => item.id === "ctx:prs:3075")!
+    expect([reopened.read, reopened.needsYou, reopened.unresolved]).toEqual([true, true, true])
+  })
+
+  test("the seven-day retention survives: kept copies whose source left print at six days and leave at seven, marks with a source stay", async () => {
+    const restored = await legacy()
+    expect(reconcileInbox(restored, READ_AT + 6 * DAY)).toBeUndefined()
+    const sixth = projectInbox(restored).items.map((item) => item.id)
+    expect(sixth).toContain("ctx:workers:scope-old")
+    expect(sixth).toContain("ctx:prs:3001")
+    const pruned = reconcileInbox(restored, READ_AT + 7 * DAY + 1)!
+    expect(Object.keys(pruned.inbox?.kept ?? {}).sort()).toEqual(["ctx:prs:3075", "needs:s-ask:2"])
+    expect(Object.keys(pruned.inbox?.read ?? {}).sort()).toEqual(["ctx:prs:3075", "needs:s-ask:2"])
+    expect(projectInbox(pruned).items.map((item) => item.id)).toEqual(BEFORE.map(([id]) => id).filter((id) => id !== "ctx:workers:scope-old" && id !== "ctx:prs:3001"))
+  })
+
+  test("a publication concurrent with the migration loses no row: the migrated marks and kept copies meet the new projection in the writer", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-inbox-migration-"))
+    await writeFile(join(directory, STATE_DOCUMENT_FILENAME), await readFile(FIXTURE, "utf8"))
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    const host = createInboxHost({ scope: runtime.scope("merger"), writer, snapshots: createStateSnapshotSource(writer), now: () => READ_AT + HOUR })
+    try {
+      /* The host's first reconciliation is queued; the context publishes a
+         new projection — one more row, the rest as they were — before it
+         lands. */
+      const publication = writer.write((document) => ({
+        ...document,
+        contexts: document.contexts.map((context) =>
+          context.id !== "prs"
+            ? context
+            : { ...context, inboxItems: [...context.inboxItems!, { id: "3100", kind: "pr", title: "#3100", what: "opened", at: "2026-09-03T11:30:00Z", unresolved: true }] },
+        ),
+      }))
+      await publication
+      await writer.writeIfChanged(() => undefined)
+      const listed = host.list()
+      expect(listed.items.map((item) => [item.id, item.read])).toEqual([["ctx:prs:3100", false], ...BEFORE.map(([id, read]) => [id, read])])
+      expect(listed.unread).toBe(6)
+      expect(listed.items.find((item) => item.id === "ctx:prs:3100")?.unresolved).toBe(true)
+      const current = writer.current()
+      expect(Object.keys(current.inbox?.kept ?? {}).sort()).toEqual(["ctx:prs:3001", "ctx:prs:3075", "ctx:workers:scope-old", "needs:s-ask:2"])
+      expect(current.inbox?.kept["ctx:prs:3001"]?.needsYou).toBe(false)
+      expect(current.inbox?.kept["ctx:workers:scope-old"]?.needsYou).toBe(true)
+      /* Reading the new row keeps its attention with its body. */
+      await host.read("ctx:prs:3100")
+      expect(writer.current().inbox?.kept["ctx:prs:3100"]?.needsYou).toBe(true)
+      /* What the writer saved restores as the migrated document. */
+      const saved = decodeStateDocument(JSON.parse(await readFile(join(directory, STATE_DOCUMENT_FILENAME), "utf8")))
+      expect(saved.inbox).toEqual(writer.current().inbox)
+    } finally {
+      await host.stop()
+      await writer.close()
+    }
   })
 })

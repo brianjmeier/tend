@@ -293,7 +293,9 @@ export type StateDocument = {
   retainedInvocations: string[]
   /** The one user's inbox state (h6): first sightings, read marks, kept
    *  bodies. Absent = nothing seen or read, so every document written
-   *  before the inbox existed restores unchanged. */
+   *  before the inbox existed restores unchanged. A kept body written
+   *  before a row's attention was stored (CFG-04) migrates at the decoder
+   *  — same id, same mark, the attention its kind stood in for then. */
   inbox?: InboxRecord
   /** The one user's composer state (ledger 59): the models chosen last,
    *  newest first, at most five — read by every renderer's model menu. */

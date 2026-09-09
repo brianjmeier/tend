@@ -22,6 +22,13 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
  * left is settled. The document never stores resolution: it is derived on
  * every projection, so a record written before the fact existed reads the
  * same as one written after.
+ *
+ * Attention is the row's declared fact (CFG-04), never its kind's: a
+ * waiting conversation's by the daemon, an authored row's own `unresolved`,
+ * else `needs` as the shipped default — a `pr` row that says nothing is
+ * news. A read copy keeps the attention it bore, so a source that left
+ * never has to be read off a workflow's word; a copy kept before the fact
+ * was written migrates at the decoder.
  */
 
 import { expectKeys, type Refuse } from "../../../../packages/boards/src/board-geometry"
@@ -55,11 +62,14 @@ export type WireInboxItem = {
   /** When the ITEM arrived — never the session's age. */
   at: string
   read: boolean
-  /** kind needs | pr — the attention kinds. */
+  /** The attention the row bears (CFG-04): what its source declared — a
+   *  waiting question, an authored row's own `unresolved`, else `needs` as
+   *  the shipped default. Never a kind's workflow meaning: a `pr` row is
+   *  news unless it says otherwise. A kept copy wears what it bore. */
   needsYou: boolean
-  /** Open until its source settles it (D-06): a question still waiting, an
-   *  authored row its context still publishes as open (`unresolved` on the
-   *  row, else its kind's attention). Independent of `read`. */
+  /** Open until its source settles it (D-06): the attention a source still
+   *  stands behind — a question still waiting, an authored row its context
+   *  still publishes. Independent of `read`; a kept copy is settled. */
   unresolved: boolean
   target: InboxTarget
   /** A failed launch's Retry (ledger 190 / 101 b): the action to dispatch
@@ -74,9 +84,10 @@ export type WireInboxItem = {
 
 export type WireInbox = { items: WireInboxItem[]; unread: number }
 
-/** A read item as the document keeps it: everything but the three facts the
- *  projection derives. */
-export type KeptInboxItem = Omit<WireInboxItem, "read" | "needsYou" | "unresolved">
+/** A read item as the document keeps it: everything but the two facts the
+ *  projection derives — the mark is the record's, resolution the source's.
+ *  The attention it bore rides with the body (CFG-04). */
+export type KeptInboxItem = Omit<WireInboxItem, "read" | "unresolved">
 
 /** An item a source stands behind right now, with the resolution only the
  *  source can speak. */
@@ -101,8 +112,12 @@ export const emptyInboxRecord = (): InboxRecord => ({
   kept: emptyRecord(),
 })
 
-export const needsYouOf = (kind: InboxKind): boolean =>
-  kind === "needs" || kind === "pr"
+/** The attention an authored row declares (CFG-04): its own `unresolved`,
+ *  else the shipped default — `needs` asks for the person; every other
+ *  kind, `pr` included, is news until the row says otherwise. The core
+ *  never reads a workflow's meaning off a kind. */
+const declaredAttentionOf = (row: { kind: InboxKind; unresolved?: boolean }): boolean =>
+  row.unresolved ?? row.kind === "needs"
 
 /** `worker:9f1c… · Fix PR #3129` → `Fix PR #3129`: a display name still
  *  wearing its join key speaks its goal (the same rule the renderer's
@@ -168,7 +183,9 @@ const needsItemOf = (
         : `${context.title} · ${spokenNameOf(parent)} › ${spokenNameOf(session)}`,
     contextId: context.id,
     at,
-    /* Waiting is open by definition; the answer takes the item with it. */
+    /* Waiting is attention by definition — the shipped default the daemon
+       derives; the answer takes the item with it. */
+    needsYou: true,
     unresolved: true,
     target: { kind: "session", id: session.id },
   }
@@ -193,6 +210,7 @@ const mailItemsOf = (
             source: context.title,
             contextId: context.id,
             at: message.createdAt,
+            needsYou: false,
             unresolved: false,
             target: { kind: "session" as const, id: session.id },
           },
@@ -213,8 +231,9 @@ const targetOf = (value: unknown, context: ContextRecord): InboxTarget | null =>
 }
 
 /** Only explicit materialized rows are projected; the draw is never read.
- *  A row speaks its own resolution when it carries `unresolved`; otherwise
- *  its kind's attention stands in, as it did before the fact existed. */
+ *  A row speaks its own attention when it carries `unresolved`; otherwise
+ *  the shipped default stands in (`declaredAttentionOf`). While the context
+ *  still publishes the row, that attention is what is unresolved. */
 const publishedItemsOf = (context: ContextRecord): LiveInboxItem[] => {
   return (context.inboxItems ?? []).flatMap((row: unknown): LiveInboxItem[] => {
     if (
@@ -231,6 +250,10 @@ const publishedItemsOf = (context: ContextRecord): LiveInboxItem[] => {
     const target = targetOf(row.target, context)
     if (target === null) return []
     const reply = replyOf(row.reply)
+    const attention = declaredAttentionOf({
+      kind: row.kind,
+      ...(typeof row.unresolved === "boolean" ? { unresolved: row.unresolved } : {}),
+    })
     return [
       {
         id: `ctx:${context.id}:${row.id}`,
@@ -240,7 +263,8 @@ const publishedItemsOf = (context: ContextRecord): LiveInboxItem[] => {
         source: typeof row.source === "string" ? row.source : context.title,
         contextId: context.id,
         at: row.at,
-        unresolved: typeof row.unresolved === "boolean" ? row.unresolved : needsYouOf(row.kind),
+        needsYou: attention,
+        unresolved: attention,
         target,
         ...(reply === undefined ? {} : { reply }),
       },
@@ -307,6 +331,7 @@ const failedLaunchItemsOf = (document: StateDocument): LiveInboxItem[] => {
         source: context.title,
         contextId: context.id,
         at: answer.failed.at,
+        needsYou: false,
         unresolved: false,
         target: { kind: "page" as const, contextId: context.id },
         retry: { action, input },
@@ -362,7 +387,6 @@ export const projectInbox = (document: StateDocument): WireInbox => {
     [...byId.values()].map((item) => ({
       ...cloneKept(item),
       read: Object.hasOwn(record.read, item.id),
-      needsYou: needsYouOf(item.kind),
     })),
   )
 }
@@ -443,7 +467,9 @@ export const markInboxRead = (
   const read = { ...record.read }
   const kept = { ...record.kept }
   for (const item of unread) {
-    const { read: _read, needsYou: _needsYou, unresolved: _unresolved, ...body } = item
+    /* The body keeps the attention it bore; the mark and the resolution
+       are derived again on every projection. */
+    const { read: _read, unresolved: _unresolved, ...body } = item
     read[item.id] = stamp
     kept[item.id] = cloneKept(body)
   }
@@ -669,18 +695,26 @@ const decodeTarget = (value: unknown, where: string, refuse: Refuse): InboxTarge
   refuse(`${where}.kind must be "session", "desk", or "page"`)
 }
 
+/** A kept body, or a wire item less its derived facts. `needsYou` is
+ *  tolerated absent: a copy the document kept before attention was written
+ *  (CFG-04) migrates to the shipped default its kind stood in for then — a
+ *  `needs` copy bore attention; every other kind, `pr` included, was news
+ *  by kind alone and no longer implies attention. The wire never omits it
+ *  (`decodeWireInboxItem` requires the key before it gets here). */
 const decodeKept = (value: unknown, where: string, refuse: Refuse): KeptInboxItem => {
   const record = expectExact(
     value,
     INBOX_ITEM_KEYS.filter((key) => key !== "read" && key !== "needsYou"),
     where,
     refuse,
-    INBOX_ITEM_OPTIONAL_KEYS,
+    [...INBOX_ITEM_OPTIONAL_KEYS, "needsYou"],
   )
   const kind = expectString(record.kind, `${where}.kind`, refuse)
   if (!isInboxKind(kind)) refuse(`${where}.kind "${kind}" is not an inbox kind`)
   const at = expectString(record.at, `${where}.at`, refuse)
   if (!isIsoStamp(at)) refuse(`${where}.at must be a date`)
+  const needsYou = Object.hasOwn(record, "needsYou") ? record.needsYou : declaredAttentionOf({ kind })
+  if (typeof needsYou !== "boolean") refuse(`${where}.needsYou must be a boolean`)
   return {
     id: expectString(record.id, `${where}.id`, refuse),
     kind,
@@ -689,6 +723,7 @@ const decodeKept = (value: unknown, where: string, refuse: Refuse): KeptInboxIte
     source: expectString(record.source, `${where}.source`, refuse),
     contextId: expectString(record.contextId, `${where}.contextId`, refuse),
     at,
+    needsYou,
     target: decodeTarget(record.target, `${where}.target`, refuse),
     ...(Object.hasOwn(record, "retry")
       ? { retry: decodeRetry(record.retry, `${where}.retry`, refuse) }
@@ -710,13 +745,15 @@ export const decodeWireInboxItem = (
     ...INBOX_ITEM_OPTIONAL_KEYS,
     ...INBOX_ITEM_LEGACY_ABSENT_KEYS,
   ])
-  const { read, needsYou, unresolved, ...rest } = record
+  const { read, unresolved, ...rest } = record
   if (typeof read !== "boolean") refuse(`${where}.read must be a boolean`)
-  if (typeof needsYou !== "boolean") refuse(`${where}.needsYou must be a boolean`)
   if (unresolved !== undefined && typeof unresolved !== "boolean") {
     refuse(`${where}.unresolved must be a boolean`)
   }
-  return { ...decodeKept(rest, where, refuse), read, needsYou, unresolved: unresolved ?? needsYou }
+  /* `needsYou` is a required wire key (`INBOX_ITEM_KEYS`), so the kept
+     decoder sees it present and refuses anything but a boolean. */
+  const kept = decodeKept(rest, where, refuse)
+  return { ...kept, read, unresolved: unresolved ?? kept.needsYou }
 }
 
 export const decodeWireInbox = (

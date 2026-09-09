@@ -1,0 +1,252 @@
+{
+  "revision": 12,
+  "contexts": [
+    {
+      "id": "workers",
+      "title": "Workers",
+      "updatedRevision": 0,
+      "draw": null,
+      "view": null,
+      "pendingVersion": null,
+      "conditions": [],
+      "sessions": [
+        {
+          "id": "s-ask",
+          "displayName": "worker:s-ask \u00b7 Scope THE-4335",
+          "alive": true,
+          "machine": "local",
+          "terminal": "pi",
+          "terminalSessionId": null,
+          "token": "tok-s-ask",
+          "launch": {
+            "executable": "pi"
+          },
+          "card": {
+            "context": null,
+            "agent": null
+          },
+          "run": {
+            "kind": "conversation",
+            "program": "pi",
+            "sessionFile": "/tmp/s-ask.jsonl",
+            "summary": {
+              "status": "waiting",
+              "revision": 3,
+              "epoch": 2,
+              "pendingRequests": 1
+            }
+          },
+          "parentId": "p"
+        },
+        {
+          "id": "p",
+          "displayName": "Extract Sprint Grooming",
+          "alive": true,
+          "machine": "local",
+          "terminal": "pi",
+          "terminalSessionId": null,
+          "token": "tok-p",
+          "launch": {
+            "executable": "pi"
+          },
+          "card": {
+            "context": null,
+            "agent": null
+          },
+          "run": {
+            "kind": "conversation",
+            "program": "pi",
+            "sessionFile": "/tmp/p.jsonl",
+            "summary": {
+              "status": "idle",
+              "revision": 3,
+              "epoch": 2,
+              "pendingRequests": 0
+            }
+          }
+        },
+        {
+          "id": "m",
+          "displayName": "rank worker",
+          "alive": true,
+          "machine": "local",
+          "terminal": "pi",
+          "terminalSessionId": null,
+          "token": "tok-m",
+          "launch": {
+            "executable": "pi"
+          },
+          "card": {
+            "context": null,
+            "agent": null
+          },
+          "mail": {
+            "revision": 2,
+            "bytes": 40,
+            "messages": [
+              {
+                "id": "m2",
+                "revision": 2,
+                "from": {
+                  "kind": "agent",
+                  "sessionId": "rank"
+                },
+                "body": "the ranking needs the PR list \u2014 can you refresh it?",
+                "createdAt": "2026-09-03T10:30:00Z",
+                "to": {
+                  "kind": "user"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "inboxItems": []
+    },
+    {
+      "id": "prs",
+      "title": "Pull requests",
+      "updatedRevision": 0,
+      "draw": null,
+      "view": null,
+      "pendingVersion": null,
+      "conditions": [],
+      "sessions": [],
+      "inboxItems": [
+        {
+          "id": "3075",
+          "kind": "pr",
+          "title": "#3075",
+          "what": "changes requested by @alanpog",
+          "at": "2026-09-03T08:00:00Z",
+          "source": "Pull requests \u00b7 yours",
+          "target": {
+            "kind": "desk",
+            "key": "3075"
+          }
+        },
+        {
+          "id": "3090",
+          "kind": "pr",
+          "title": "#3090",
+          "what": "review requested",
+          "at": "2026-09-03T09:00:00Z",
+          "target": {
+            "kind": "desk",
+            "key": "3090"
+          }
+        },
+        {
+          "id": "spike",
+          "kind": "returned",
+          "title": "spike worker",
+          "what": "returned: the spike is on the branch",
+          "at": "2026-09-03T07:00:00Z"
+        },
+        {
+          "id": "ask-merge",
+          "kind": "needs",
+          "title": "review worker",
+          "what": "asks: merge #3307 as is?",
+          "at": "2026-09-03T06:00:00Z",
+          "reply": {
+            "action": "lane",
+            "input": {
+              "pr": 3307
+            }
+          }
+        }
+      ],
+      "actions": [
+        {
+          "name": "lane",
+          "title": "Open a fix lane\u2026",
+          "primary": true,
+          "takesInput": true
+        }
+      ]
+    }
+  ],
+  "archived": [],
+  "invocations": {
+    "inv-git": {
+      "outcome": "error",
+      "message": "git timed out after 120000ms.",
+      "failed": {
+        "verb": "actions.prs.lane",
+        "input": {
+          "pr": 3202
+        },
+        "at": "2026-09-03T10:00:00Z"
+      }
+    }
+  },
+  "retainedInvocations": [],
+  "inbox": {
+    "seen": {
+      "needs:s-ask:2": "2026-09-03T11:00:00.000Z"
+    },
+    "read": {
+      "needs:s-ask:2": "2026-09-03T11:00:00.000Z",
+      "ctx:prs:3075": "2026-09-03T11:00:00.000Z",
+      "ctx:workers:scope-old": "2026-09-03T11:00:00.000Z",
+      "ctx:prs:3001": "2026-09-03T11:00:00.000Z"
+    },
+    "kept": {
+      "needs:s-ask:2": {
+        "id": "needs:s-ask:2",
+        "kind": "needs",
+        "title": "Scope THE-4335",
+        "what": "asks: two scopes \u2014 which one?",
+        "source": "Workers \u00b7 Extract Sprint Grooming \u203a Scope THE-4335",
+        "contextId": "workers",
+        "at": "2026-09-03T11:00:00.000Z",
+        "target": {
+          "kind": "session",
+          "id": "s-ask"
+        }
+      },
+      "ctx:prs:3075": {
+        "id": "ctx:prs:3075",
+        "kind": "pr",
+        "title": "#3075",
+        "what": "changes requested by @alanpog",
+        "source": "Pull requests \u00b7 yours",
+        "contextId": "prs",
+        "at": "2026-09-03T08:00:00Z",
+        "target": {
+          "kind": "desk",
+          "contextId": "prs",
+          "key": "3075"
+        }
+      },
+      "ctx:workers:scope-old": {
+        "id": "ctx:workers:scope-old",
+        "kind": "needs",
+        "title": "scope worker",
+        "what": "asks: keep the old scope?",
+        "source": "Workers",
+        "contextId": "workers",
+        "at": "2026-09-02T10:00:00Z",
+        "target": {
+          "kind": "session",
+          "id": "p"
+        }
+      },
+      "ctx:prs:3001": {
+        "id": "ctx:prs:3001",
+        "kind": "pr",
+        "title": "#3001",
+        "what": "changes requested",
+        "source": "Pull requests",
+        "contextId": "prs",
+        "at": "2026-09-02T09:00:00Z",
+        "target": {
+          "kind": "desk",
+          "contextId": "prs",
+          "key": "3001"
+        }
+      }
+    }
+  }
+}
