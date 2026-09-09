@@ -1141,11 +1141,17 @@ export const createSessionHost = (options: {
    *  restore reprovisions outside the writer, and a delete that landed in
    *  that window would take the record the owner is preparing — and leave
    *  the restore refusing over an archive already swept. */
-  const heldForRestore = new Set<string>()
+  /*  The hold is keyed by a token, not by the id alone: a second restore of
+   *  the same session is refused, and its release must not lift the hold the
+   *  first one is still standing on. */
+  const heldForRestore = new Map<string, symbol>()
 
   const holdForRestore = (id: string): (() => void) => {
-    heldForRestore.add(id)
-    return () => heldForRestore.delete(id)
+    const token = Symbol(id)
+    heldForRestore.set(id, token)
+    return () => {
+      if (heldForRestore.get(id) === token) heldForRestore.delete(id)
+    }
   }
 
   const refuseHeldForRestore = (id: string): void => {
@@ -1867,6 +1873,10 @@ export const createSessionHost = (options: {
     /* §6: the owner reprovisions what a later revive will need, before the
        record returns. A refusal leaves it archived, and retry is safe. */
     const lifecycleOwner = entry.session.lifecycleOwner?.contextId
+    /* The nested refusal comes before the hold, as an owned removal's does:
+       a second restore that took the hold only to refuse would release it on
+       the way out, and the first restore would be left unheld mid-hook. */
+    if (lifecycleOwner !== undefined) refuseNestedDispatch(id, lifecycleOwner)
     /* Ledger 300 (6): the hold runs from before the owner's hook through
        this restore's own commit, exactly as an owned archive's does, so a
        delete that arrives mid-provision refuses instead of taking the record
@@ -1875,7 +1885,6 @@ export const createSessionHost = (options: {
       lifecycleOwner === undefined ? () => {} : holdForRestore(id)
     try {
       if (lifecycleOwner !== undefined) {
-        refuseNestedDispatch(id, lifecycleOwner)
         /* Reprovisioning can cost a whole checkout, so the destination is
            judged against the document as it stands before the hook runs.
            Authority still lives at the commit below — this only spares the

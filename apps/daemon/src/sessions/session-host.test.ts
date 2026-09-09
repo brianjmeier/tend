@@ -3984,6 +3984,40 @@ describe("session lifecycle hooks (§6)", () => {
     await runtime.dispose(); await world.writer.close()
   })
 
+  /* Ledger 300 (6), review: the hold must survive a second restore that
+     refuses. Keyed by id alone, the refused caller's own release cleared the
+     hold the first restore was still standing on, and a delete took the
+     record mid-provision. */
+  test("a second restore refused mid-hook leaves the first restore's hold standing", async () => {
+    const world = await lifecycleWorld()
+    const id = await spawnOwned(world, "Returning")
+    await world.host.userVerbs().archive(id)
+    const refusals: string[] = []
+    let entered = false
+    world.hooks.onRestore = async () => {
+      if (entered) return
+      entered = true
+      await world.host
+        .userVerbs()
+        .restore(id)
+        .catch((error: unknown) => refusals.push((error as Error).message))
+      await world.host
+        .userVerbs()
+        .delete(id)
+        .catch((error: unknown) => refusals.push((error as Error).message))
+    }
+
+    await world.host.userVerbs().restore(id)
+
+    expect(refusals).toEqual([
+      `The session "${id}" is already inside "workers"'s lifecycle hook; that hook must finish first.`,
+      `The session "${id}" is being restored; it can be deleted once that finishes.`,
+    ])
+    expect(sessionsOf(world.writer, "workers").map((session) => session.id)).toEqual([id])
+    expect(world.writer.current().archived).toEqual([])
+    await runtime.dispose(); await world.writer.close()
+  })
+
   test("a restore hook that fails leaves the record archived", async () => {
     const world = await lifecycleWorld()
     const id = await spawnOwned(world, "Stuck")
