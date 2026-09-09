@@ -93,6 +93,19 @@ const renderRegion = (
     </TendViewProvider>,
   )
 
+/** What the header's state slot says about a failed view: which failure,
+ *  its word, the sentence behind the word, and the verbs offered. */
+const failureOf = (root: ParentNode) => {
+  const slot = root.querySelector("[data-view-failure]")
+  if (slot === null) return null
+  return {
+    kind: slot.getAttribute("data-view-failure"),
+    word: slot.querySelector("[data-header-state] > *")?.textContent ?? null,
+    sentence: slot.querySelector("[data-header-state-detail]")?.textContent ?? null,
+    verbs: [...slot.querySelectorAll("button")].slice(1).map((button) => button.textContent?.trim()),
+  }
+}
+
 /* A source shaped exactly like the daemon's output: bare specifiers already
    compiled to reads of the renderer's published globals. */
 const globalsReactSource = (body: string) =>
@@ -283,9 +296,12 @@ describe("RegionView", () => {
         view.container.querySelector("[data-view-failure]"),
       ).not.toBeNull(),
     )
-    expect(
-      view.container.querySelector("[data-view-failure]")?.textContent,
-    ).toBe("This context’s view crashed — stacks is not iterable")
+    expect(failureOf(view.container)).toEqual({
+      kind: "crash",
+      word: "view crashed",
+      sentence: "stacks is not iterable",
+      verbs: ["Retry", "Use default view"],
+    })
     expect(view.getByText("No sessions")).toBeDefined()
   })
 
@@ -304,11 +320,13 @@ describe("RegionView", () => {
         view.container.querySelector("[data-view-failure]"),
       ).not.toBeNull(),
     )
-    expect(
-      view.container.querySelector("[data-view-failure]")?.textContent,
-    ).toBe(
-      "This context’s view failed — The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot.",
-    )
+    expect(failureOf(view.container)).toEqual({
+      kind: "fetch",
+      word: "view not loaded",
+      sentence:
+        "The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot.",
+      verbs: ["Retry", "Use default view"],
+    })
     expect(view.getByText("No sessions")).toBeDefined()
   })
 
@@ -438,11 +456,15 @@ describe("RegionView", () => {
         view.container.querySelector("[data-view-failure]"),
       ).not.toBeNull(),
     )
-    expect(
-      view.container.querySelector("[data-view-failure]")?.textContent,
-    ).toBe(
-      "This context’s view failed — The view module does not default-export a React component.",
-    )
+    /* An immutable bundle that is not a component cannot be refetched into
+       one: the verb is the context's reload, and only where the shell
+       lends it — a harness offers the default interior alone. */
+    expect(failureOf(view.container)).toEqual({
+      kind: "module",
+      word: "view invalid",
+      sentence: "The view module does not default-export a React component.",
+      verbs: ["Use default view"],
+    })
   })
 
   test.each([
@@ -613,6 +635,168 @@ describe("RegionView", () => {
     expect(
       world.fetched.filter((href) => href.endsWith("/bounded-0")),
     ).toHaveLength(1)
+  })
+})
+
+/* UX-09 (TDA-01, D-17): the three failures are named apart in the header's
+   state slot, each with the recovery that is real for it — a fetch is
+   retried, a bad module needs the context reloaded, a crash is re-rendered —
+   and every one can settle into the default interior. The person's focus
+   stays where it was: nothing navigates, the sessions beneath keep working. */
+describe("recovering a failed view", () => {
+  test("Retry refetches a bundle that failed to load; the slot clears when it lands", async () => {
+    let attempt = 0
+    const world = recordingClient(() => {
+      attempt += 1
+      return attempt === 1
+        ? Promise.reject(new Error("The bundle is not ready yet."))
+        : Promise.resolve(
+            globalsReactSource(
+              `export default () => runtime.createElement("p", null, "loaded on retry")`,
+            ),
+          )
+    })
+    const view = renderRegion(aContext("retry-fetch", "fp1"), world.client)
+    await waitFor(() =>
+      expect(failureOf(view.container)?.kind).toBe("fetch"),
+    )
+
+    fireEvent.click(view.getByRole("button", { name: "Retry" }))
+
+    await waitFor(() => expect(view.getByText("loaded on retry")).toBeDefined())
+    expect(view.container.querySelector("[data-view-failure]")).toBeNull()
+    expect(world.fetched).toEqual(["/v1/views/retry-fetch/fp1", "/v1/views/retry-fetch/fp1"])
+  })
+
+  test("a Retry that fails again keeps the slot, the new sentence, and the press under the person's hand", async () => {
+    let attempt = 0
+    const world = recordingClient(() => {
+      attempt += 1
+      return Promise.reject(new Error(`attempt ${attempt} refused`))
+    })
+    const view = renderRegion(aContext("retry-refused", "fp1"), world.client)
+    await waitFor(() =>
+      expect(failureOf(view.container)?.sentence).toBe("attempt 1 refused"),
+    )
+
+    const retry = view.getByRole("button", { name: "Retry" })
+    retry.focus()
+    fireEvent.click(retry)
+
+    await waitFor(() =>
+      expect(failureOf(view.container)?.sentence).toBe("attempt 2 refused"),
+    )
+    expect(document.activeElement).toBe(view.getByRole("button", { name: "Retry" }))
+    expect((view.getByRole("button", { name: "Retry" }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  test("Retry re-renders a crashed view once its data can draw", async () => {
+    /* The crash comes and goes with the world outside the draw — a global
+       the view reads, which the test flips before the person's Retry. */
+    const crashing = globalThis as { __tendViewCrashes?: boolean }
+    crashing.__tendViewCrashes = true
+    const world = recordingClient(() =>
+      Promise.resolve(
+        globalsReactSource(
+          `export default () => {
+             if (globalThis.__tendViewCrashes) throw new Error("stacks is not iterable")
+             return runtime.createElement("p", null, "drawn on retry")
+           }`,
+        ),
+      ),
+    )
+    const view = renderRegion(aContext("retry-crash", "fp1"), world.client)
+    await waitFor(() =>
+      expect(failureOf(view.container)?.kind).toBe("crash"),
+    )
+
+    crashing.__tendViewCrashes = false
+    fireEvent.click(view.getByRole("button", { name: "Retry" }))
+
+    await waitFor(() => expect(view.getByText("drawn on retry")).toBeDefined())
+    expect(view.container.querySelector("[data-view-failure]")).toBeNull()
+    expect(world.fetched).toEqual(["/v1/views/retry-crash/fp1"])
+  })
+
+  test("Reload is the verb for a module that is not a component; it runs the shell's reload once and shows its refusal", async () => {
+    const world = recordingClient(() => Promise.resolve("export default 42"))
+    let finishReload!: (outcome: "ok" | Error) => void
+    const reloaded: string[][] = []
+    const reloadContexts = (ids: readonly string[]) => {
+      reloaded.push([...ids])
+      return new Promise<void>((resolve, reject) => {
+        finishReload = (outcome) => (outcome === "ok" ? resolve() : reject(outcome))
+      })
+    }
+    const context = aContext("reload-module", "fp1")
+    const view = render(
+      <TendViewProvider runtime={{ context, titleId: "region-title-0" }}>
+        <RegionView context={context} client={world.client} revision={1} reloadContexts={reloadContexts} />
+      </TendViewProvider>,
+    )
+    await waitFor(() =>
+      expect(failureOf(view.container)?.verbs).toEqual(["Reload", "Use default view"]),
+    )
+
+    const reload = view.getByRole("button", { name: "Reload" }) as HTMLButtonElement
+    fireEvent.click(reload)
+    fireEvent.click(reload)
+    expect(reloaded).toEqual([["reload-module"]])
+    await waitFor(() => expect(reload.getAttribute("aria-busy")).toBe("true"))
+    expect(reload.disabled).toBe(true)
+
+    finishReload(new Error("The context has no pending version to load."))
+    await waitFor(() =>
+      expect(
+        view.container.querySelector("[data-header-state-refusal]")?.textContent,
+      ).toBe("The context has no pending version to load."),
+    )
+    expect(reload.disabled).toBe(false)
+  })
+
+  test("Use default view settles the failure into the default interior until the next fingerprint", async () => {
+    const world = recordingClient((href) =>
+      href.endsWith("/fp1")
+        ? Promise.resolve(globalsReactSource(`export default () => { throw new Error("stacks is not iterable") }`))
+        : Promise.resolve(globalsReactSource(`export default () => runtime.createElement("p", null, "second version")`)),
+    )
+    const first = aContext("settle-default", "fp1", { sessions: [aSession("sess-a", "PR #15")] })
+    const view = renderRegion(first, world.client)
+    await waitFor(() =>
+      expect(failureOf(view.container)?.kind).toBe("crash"),
+    )
+
+    fireEvent.click(view.getByRole("button", { name: "Use default view" }))
+
+    expect(view.container.querySelector("[data-view-failure]")).toBeNull()
+    expect(view.getByText("PR #15")).toBeDefined()
+
+    const second = aContext("settle-default", "fp2", { sessions: [aSession("sess-a", "PR #15")] })
+    view.rerender(
+      <TendViewProvider runtime={{ context: second, titleId: "region-title-0" }}>
+        <RegionView context={second} client={world.client} revision={2} />
+      </TendViewProvider>,
+    )
+    await waitFor(() => expect(view.getByText("second version")).toBeDefined())
+  })
+
+  test("the failure stands in the header slot the shell lends, above a region that keeps working", async () => {
+    const host = document.createElement("span")
+    document.body.appendChild(host)
+    const world = recordingClient(() =>
+      Promise.reject(new Error("The Tend daemon could not be reached.")),
+    )
+    const context = aContext("lent-slot", "fp1", { sessions: [aSession("sess-a", "PR #15")] })
+    const view = render(
+      <TendViewProvider runtime={{ context, titleId: "region-title-0" }}>
+        <RegionView context={context} client={world.client} revision={1} titleActions={host} />
+      </TendViewProvider>,
+    )
+
+    await waitFor(() => expect(failureOf(host)?.kind).toBe("fetch"))
+    expect(view.container.querySelector("[data-view-failure]")).toBeNull()
+    expect(view.getByText("PR #15")).toBeDefined()
+    host.remove()
   })
 })
 

@@ -149,6 +149,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "Dock",
     "Banner",
     "Chip",
+    "HeaderState",
     "CiMark",
     "ClockBusy",
     "Composer",

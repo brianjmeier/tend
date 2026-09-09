@@ -1723,6 +1723,18 @@ describe("explicit reload", () => {
     expect(reloadStanding(view)).toBe(true)
   })
 
+  /* UX-09 (TDA-01): a failed view is named in the header's state slot —
+     which failure, and the sentence behind its word. */
+  const viewFailureOf = () => {
+    const slot = document.querySelector("[data-view-failure]")
+    return slot === null
+      ? null
+      : {
+          kind: slot.getAttribute("data-view-failure"),
+          sentence: slot.querySelector("[data-header-state-detail]")?.textContent ?? null,
+        }
+  }
+
   test("a replacement bundle failure keeps the barrier and retries until that view presents", async () => {
     let finishRpc!: () => void
     let replacementFetches = 0
@@ -1785,9 +1797,7 @@ describe("explicit reload", () => {
     await act(async () => finishRpc())
 
     await waitFor(() =>
-      expect(view.getByRole("alert").textContent).toBe(
-        "This context’s view failed — the bridge blinked",
-      ),
+      expect(viewFailureOf()).toEqual({ kind: "fetch", sentence: "the bridge blinked" }),
     )
     expect(
       regionOf(view, "retry-view")
@@ -1819,14 +1829,14 @@ describe("explicit reload", () => {
     [
       "a permanent module failure",
       "module" as const,
-      "This context’s view failed — The view module does not default-export a React component.",
+      { kind: "module", sentence: "The view module does not default-export a React component." },
     ],
     [
       "repeated bundle fetch failure",
       "fetch" as const,
-      "This context’s view failed — the bridge stays down",
+      { kind: "fetch", sentence: "the bridge stays down" },
     ],
-  ])("%s settles into the existing fallback after bounded retries", async (_, mode, message) => {
+  ])("%s settles into the existing fallback after bounded retries", async (_, mode, failure) => {
     let finishRpc!: () => void
     let replacementFetches = 0
     const oldContext: TendBoardContext = {
@@ -1876,7 +1886,7 @@ describe("explicit reload", () => {
     )
     await act(async () => finishRpc())
 
-    await waitFor(() => expect(view.getByRole("alert").textContent).toBe(message))
+    await waitFor(() => expect(viewFailureOf()).toEqual(failure))
     expect(
       regionOf(view, newContext.id)
         .querySelector("[data-region-interior]")!
@@ -1892,7 +1902,7 @@ describe("explicit reload", () => {
       { timeout: 2_000 },
     )
     expect(replacementFetches).toBe(3)
-    expect(view.getByRole("alert").textContent).toBe(message)
+    expect(viewFailureOf()).toEqual(failure)
     expect(reloadStanding(view)).toBe(false)
   })
 })

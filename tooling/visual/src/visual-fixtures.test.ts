@@ -327,4 +327,30 @@ describe("the client options", () => {
   test("a state with no staged verbs has no options", () => {
     expect(getVisualClientOptions("populated")).toBeUndefined()
   })
+
+  /* UX-09: each failed-view state carries a Workers view the fake daemon
+     answers with exactly that failure, and serves every other page's
+     built bundle the usual way. */
+  test("the failed-view states answer the Workers bundle with the failure they name", async () => {
+    const workersView = (name: string) =>
+      getVisualState(name).snapshot?.contexts.find((context) => context.id === "workers")?.view
+    const bundle = (name: string) => getVisualClientOptions(name)!.fetchViewBundle!
+
+    for (const name of ["view-fetch-failed", "view-fetch-failed-dark"]) {
+      await expect(bundle(name)(workersView(name)!.href)).rejects.toThrow(
+        "The Tend daemon no longer serves this view bundle.",
+      )
+    }
+    for (const name of ["view-invalid", "view-invalid-dark"]) {
+      await expect(bundle(name)(workersView(name)!.href)).resolves.toBe("export default 42")
+      /* A reload the person can watch: held, never answered. */
+      expect(getVisualClientOptions(name)?.reloadContext).toBeDefined()
+    }
+    for (const name of ["view-crashed", "view-crashed-dark"]) {
+      await expect(bundle(name)(workersView(name)!.href)).resolves.toContain("props.draw.stacks.length")
+    }
+    /* Three different hrefs: the loader caches one import per href for the
+       app's lifetime, so one href must never mean two failures. */
+    expect(new Set(["view-fetch-failed", "view-invalid", "view-crashed"].map((name) => workersView(name)!.href)).size).toBe(3)
+  })
 })

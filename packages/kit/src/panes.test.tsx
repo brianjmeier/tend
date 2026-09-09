@@ -1,0 +1,139 @@
+/**
+ * The header's state slot (design audit 2026-09-05, TDA-01; D-17): a
+ * failure is a state of the thing the header names, so it stands in the
+ * header's state slot — dot · word · the verb that recovers it — never a
+ * red heading or a strip under the header. The sentence behind the word
+ * opens on press, so touch and the keyboard reach what hover's tooltip
+ * shows; the sidebar wears the same dot beside its count as the cue.
+ */
+
+import "../../renderer/test-support/test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, fireEvent, render } from "@testing-library/react"
+
+import { HeaderState, PageHeader, SidebarSection } from "./index"
+
+afterEach(cleanup)
+
+const slot = () => document.querySelector("[data-header-state]") as HTMLElement
+
+describe("the header state slot", () => {
+  test("prints the red dot and the word; the sentence stays behind the word, spoken but folded", () => {
+    const view = render(<HeaderState state="broken" word="view crashed" sentence="stacks is not iterable" />)
+
+    expect(slot().getAttribute("data-header-state")).toBe("broken")
+    expect(slot().getAttribute("role")).toBe("alert")
+    expect(slot().querySelector('[data-state="broken"]')).not.toBeNull()
+    const word = view.getByRole("button", { name: "view crashed" })
+    expect(word.title).toBe("stacks is not iterable")
+    expect(word.getAttribute("aria-expanded")).toBe("false")
+    const sentence = document.getElementById(word.getAttribute("aria-controls")!)!
+    expect(sentence.textContent).toBe("stacks is not iterable")
+    expect(sentence.classList.contains("sr-only")).toBe(true)
+  })
+
+  test("pressing the word opens the sentence for touch and the keyboard; Esc folds it again", () => {
+    const view = render(<HeaderState state="broken" word="view crashed" sentence="stacks is not iterable" />)
+    const word = view.getByRole("button", { name: "view crashed" })
+
+    fireEvent.click(word)
+    expect(word.getAttribute("aria-expanded")).toBe("true")
+    const sentence = document.getElementById(word.getAttribute("aria-controls")!)!
+    expect(sentence.classList.contains("sr-only")).toBe(false)
+    expect(sentence.getAttribute("data-header-state-detail")).toBe("open")
+
+    fireEvent.keyDown(document, { key: "Escape" })
+    expect(word.getAttribute("aria-expanded")).toBe("false")
+    expect(sentence.classList.contains("sr-only")).toBe(true)
+  })
+
+  test("a word with no sentence is not a press", () => {
+    const view = render(<HeaderState state="lost" word="daemon lost" />)
+
+    expect(view.queryByRole("button", { name: "daemon lost" })).toBeNull()
+    expect(slot().textContent).toContain("daemon lost")
+  })
+
+  test("each verb runs its own operation; a running verb is busy and cannot be pressed twice", () => {
+    const pressed: string[] = []
+    const view = render(
+      <HeaderState
+        state="broken"
+        word="view not loaded"
+        sentence="The bundle is not ready yet."
+        actions={[
+          { label: "Retry", onPress: () => pressed.push("retry") },
+          { label: "Use default view", onPress: () => pressed.push("default") },
+        ]}
+      />,
+    )
+    fireEvent.click(view.getByRole("button", { name: "Retry" }))
+    fireEvent.click(view.getByRole("button", { name: "Use default view" }))
+    expect(pressed).toEqual(["retry", "default"])
+
+    view.rerender(
+      <HeaderState
+        state="broken"
+        word="view not loaded"
+        sentence="The bundle is not ready yet."
+        actions={[{ label: "Retry", onPress: () => pressed.push("retry"), busy: true }]}
+      />,
+    )
+    const retry = view.getByRole("button", { name: "Retry" }) as HTMLButtonElement
+    expect(retry.getAttribute("aria-busy")).toBe("true")
+    expect(retry.disabled).toBe(true)
+    fireEvent.click(retry)
+    expect(pressed).toEqual(["retry", "default"])
+  })
+
+  test("a state in motion is a status in the word's amber, its leaf in the wind, with no verb", () => {
+    const view = render(<HeaderState state="needs" word="Reconnecting" sentence="dev-brian answered nothing for 20s" busy />)
+
+    expect(slot().getAttribute("role")).toBe("status")
+    expect(slot().querySelector("[data-busy]")).not.toBeNull()
+    expect(slot().querySelector('[data-state="needs"]')).toBeNull()
+    expect(view.queryByRole("button", { name: /Retry|Reload/ })).toBeNull()
+  })
+
+  test("a refusal opens beside the verbs so the person sees why nothing changed", () => {
+    render(
+      <HeaderState
+        state="broken"
+        word="view invalid"
+        sentence="The view module does not default-export a React component."
+        actions={[{ label: "Reload", onPress: () => {} }]}
+        refusal="The daemon refused the reload: the context has no pending version."
+      />,
+    )
+
+    const refusal = document.querySelector("[data-header-state-refusal]")!
+    expect(refusal.getAttribute("role")).toBe("alert")
+    expect(refusal.textContent).toBe("The daemon refused the reload: the context has no pending version.")
+    expect(refusal.classList.contains("sr-only")).toBe(false)
+  })
+
+  test("the page header stands the slot at its right, before the page's own verbs", () => {
+    render(
+      <PageHeader title="Pull requests" sub="get-theo-ai/monorepo · 11 open" state={{ state: "broken", word: "build failed", sentence: "team.view.tsx:88 — Cannot find name 'PrFact'", actions: [{ label: "Reload", onPress: () => {} }] }}>
+        <button type="button">More</button>
+      </PageHeader>,
+    )
+
+    const header = document.querySelector("[data-page-header]")!
+    const order = [...header.querySelectorAll("button")].map((button) => button.textContent?.trim())
+    expect(order).toEqual(["build failed", "Reload", "More"])
+    expect(header.textContent).toContain("Pull requests")
+  })
+
+  test("the sidebar's section wears the cue beside its count, the sentence as its tooltip", () => {
+    render(<SidebarSection label="Pull requests" icon="git" count={6} cue={{ state: "broken", word: "view failed", sentence: "Cannot read properties of undefined (reading 'length')" }} />)
+
+    const cue = document.querySelector("[data-section-cue]") as HTMLElement
+    expect(cue.getAttribute("data-section-cue")).toBe("broken")
+    expect(cue.title).toBe("Cannot read properties of undefined (reading 'length')")
+    expect(cue.querySelector('[data-state="broken"]')).not.toBeNull()
+    expect(cue.textContent).toBe("view failed")
+    expect(cue.nextElementSibling?.getAttribute("data-count")).toBe("")
+  })
+})

@@ -41,7 +41,7 @@ export {
   type PrFact,
   type RowProps,
 } from "./rows"
-export { NavArrows, PageHeader, PaneTab, PaneTabs, SessionHeader, type PaneNav, type TabKind } from "./panes"
+export { HeaderState, NavArrows, PageHeader, PaneTab, PaneTabs, SessionHeader, type HeaderStateAction, type HeaderStateProps, type PaneNav, type TabKind } from "./panes"
 export { INTAKE_WIDTH, Intake, IntakeChoice, IntakeField, IntakeGrid, IntakeInput, IntakeText } from "./intake"
 export { useDismiss } from "./use-dismiss"
 export { FileEditor, type FileEditorFind, type FileEditorReveal, type FileEditorStatus } from "./file-editor"

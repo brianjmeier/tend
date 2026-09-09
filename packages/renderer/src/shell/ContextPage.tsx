@@ -11,7 +11,7 @@ import { usePresentationMenu } from "./presentation-menu"
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
-import { Banner, IconButton, Menu, PageHeader, type PaneNav } from "../../../kit/src/index"
+import { IconButton, Menu, PageHeader, type HeaderStateProps, type PaneNav } from "../../../kit/src/index"
 import type { TendBoardContext, TendBoardMachinePin, TendBoardSession, TendClientPort } from "../../../protocol/src/client"
 import { ModelMenu } from "../sessions/model-menu"
 import { shortMachine } from "../sessions/names"
@@ -151,9 +151,30 @@ export function ContextPage({
     },
   )
   const defaultKey = context.defaults?.model === undefined ? null : `${context.defaults.model.provider}/${context.defaults.model.modelId}`
+  /* D-17 / TDA-01: the frame is the context's runtime state, so it stands
+     in the header's state slot — the word and the machine, never the
+     sentence (h1; the sentence is the word's detail) — with the verb that
+     really runs: Reload while a version waits, Retry otherwise; nothing
+     while the frame is in motion. Daemon loss is the shell's to say, once. */
+  const frame = context.frame
+  const frameState: HeaderStateProps | undefined =
+    frame === null
+      ? undefined
+      : {
+          state: frameBusy(frame.kind) ? "needs" : "broken",
+          word: [FRAME_WORD[frame.kind] ?? frame.kind, pin === undefined ? undefined : shortMachine(pin.pinned)]
+            .filter((part): part is string => part !== undefined && part.length > 0)
+            .join(" · "),
+          sentence: frame.detail,
+          busy: frameBusy(frame.kind),
+          actions:
+            onRetry === undefined || frameBusy(frame.kind)
+              ? []
+              : [{ label: context.pendingVersion === null ? "Retry" : "Reload", onPress: onRetry }],
+        }
   return (
     <>
-      <PageHeader title={context.title} sub={subtitle} nav={nav} phone={phone} inset={inset}>
+      <PageHeader title={context.title} sub={subtitle} nav={nav} phone={phone} inset={inset} {...(frameState === undefined ? {} : { state: frameState })}>
         {phone ? null : (
           <span
             ref={setHost}
@@ -198,21 +219,6 @@ export function ContextPage({
           className="flex flex-none items-center gap-2 px-4 pt-[10px] empty:hidden"
         />
       ) : null}
-      {/* h8: the frame is ONE banner row under the header, never a red
-          heading (ledger 49); the view's own frame block yields to it. */}
-      {context.frame === null ? null : (
-        <Banner
-          tone={frameBusy(context.frame.kind) ? "warn" : "lost"}
-          busy={frameBusy(context.frame.kind)}
-          {...(onRetry === undefined ? {} : { onRetry })}
-        >
-          {/* The word and the machine, never the sentence (h1; the words are
-              ledger 32's pending ruling). */}
-          {[FRAME_WORD[context.frame.kind] ?? context.frame.kind, pin === undefined ? undefined : shortMachine(pin.pinned)]
-            .filter((part): part is string => part !== undefined && part.length > 0)
-            .join(" · ")}
-        </Banner>
-      )}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
         {renderBody(host)}
       </div>

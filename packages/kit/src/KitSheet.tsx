@@ -24,6 +24,8 @@ import {
   Menu,
   NavArrows,
   OptionCard,
+  HeaderState,
+  PageHeader,
   Palette,
   PaneTab,
   PaneTabs,
@@ -288,6 +290,84 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
             <SidebarRow name="Assess Deadline Notifications" state="needs" age="41m" />
             <SidebarRow name="Investigate Missing Tend Workers" state="resting" age="3d" />
           </div>
+        </Sec>
+
+        <Sec title="Header state slot (TDA-01, D-17) — a failure is a state of the thing the header names, not a strip: dot · word · the verb that really recovers it; the sentence opens on press (touch, keyboard); the rail wears the dot beside the count">
+          <div className="flex w-[760px] flex-col overflow-hidden rounded-card border border-line bg-paper">
+            <PageHeader
+              title="Pull requests"
+              sub="get-theo-ai/monorepo · 11 open · fixing on · reviewing off"
+              state={{
+                state: "broken",
+                word: "view crashed",
+                sentence: "Cannot read properties of undefined (reading 'length')",
+                actions: [
+                  { label: "Retry", onPress: () => {} },
+                  { label: "Use default view", onPress: () => {} },
+                ],
+              }}
+            >
+              <IconButton name="dots" label="Context menu" size={15} box={28} />
+            </PageHeader>
+            <PageHeader
+              title="Workers"
+              sub="dev-brian · 6 sessions · 2 live"
+              state={{
+                state: "broken",
+                word: "view not loaded",
+                sentence: "The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot.",
+                actions: [
+                  { label: "Retry", onPress: () => {}, busy: true },
+                  { label: "Use default view", onPress: () => {} },
+                ],
+              }}
+            >
+              <IconButton name="dots" label="Context menu" size={15} box={28} />
+            </PageHeader>
+            <PageHeader
+              title="Pull requests"
+              sub="get-theo-ai/monorepo"
+              state={{
+                state: "broken",
+                word: "Build failed · dev-brian",
+                sentence: "team.view.tsx:88:23 — Cannot find name 'PrFact'.",
+                actions: [{ label: "Reload", onPress: () => {} }],
+              }}
+            >
+              <IconButton name="dots" label="Context menu" size={15} box={28} />
+            </PageHeader>
+            <PageHeader
+              title="Workers"
+              sub="dev-brian · 6 sessions · 2 live"
+              state={{ state: "needs", word: "Reconnecting · dev-brian", sentence: "dev-brian answered nothing for 20s", busy: true }}
+            >
+              <IconButton name="dots" label="Context menu" size={15} box={28} />
+            </PageHeader>
+          </div>
+          <Line gap={24}>
+            <Lab name="daemon lost · the shell's, once">
+              <HeaderState state="lost" word="daemon lost" sentence="Tend lost its local service connection." actions={[{ label: "Retry", onPress: () => {} }]} />
+            </Lab>
+            <Lab name="a refusal, spoken under the verbs">
+              <span className="inline-flex h-[60px] items-start">
+                <HeaderState
+                  state="broken"
+                  word="view invalid"
+                  sentence="The view module does not default-export a React component."
+                  actions={[
+                    { label: "Reload", onPress: () => {} },
+                    { label: "Use default view", onPress: () => {} },
+                  ]}
+                  refusal="The context has no pending version to load."
+                />
+              </span>
+            </Lab>
+            <Lab name="the rail's cue">
+              <div className="w-[244px] rounded-card border border-line bg-paper-deep px-2 py-[6px]">
+                <SidebarSection label="Pull requests" icon="git" add={false} count={6} cue={{ state: "broken", word: "view failed", sentence: "Cannot read properties of undefined (reading 'length') · team.view.tsx:412" }} />
+              </div>
+            </Lab>
+          </Line>
         </Sec>
 
         <Sec title="Pane tab strip — icon · name · state dot · × ; + adds a tab; split and ⋯ at the end">

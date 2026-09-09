@@ -17,6 +17,7 @@ import {
   Press,
   STATE_WORD,
   StateDot,
+  type DotState,
   type LifeState,
 } from "./primitives"
 
@@ -467,6 +468,7 @@ export function SidebarSection({
   onMore,
   onContextMenu,
   phone,
+  cue,
 }: {
   readonly label: string
   readonly icon: IconName
@@ -479,6 +481,11 @@ export function SidebarSection({
   readonly phone?: boolean
   /** A version waiting to load. */
   readonly pending?: boolean
+  /** The navigation cue (TDA-01): the context's failure, a 6px dot beside
+   *  the count the way session rows wear theirs — visible before the page
+   *  opens without a word shouting from the rail; the word for a reader,
+   *  the sentence as the tooltip. */
+  readonly cue?: { readonly state: DotState; readonly word: string; readonly sentence?: string }
   readonly menuOpen?: boolean
   readonly onToggle?: () => void
   readonly onAdd?: () => void
@@ -518,6 +525,12 @@ export function SidebarSection({
       {/* The machine yields to the outdated chip (h8); the ⋯ still names it. */}
       {machine === undefined || pending ? null : (
         <span className="font-mono text-fact text-faint" data-machine="">{machine}</span>
+      )}
+      {cue === undefined ? null : (
+        <span data-section-cue={cue.state} title={cue.sentence} className="inline-flex flex-none items-center">
+          <StateDot state={cue.state} size={6} />
+          <span className="sr-only">{cue.word}</span>
+        </span>
       )}
       <span className={cx("font-mono font-normal text-faint", phone ? "text-[12px]" : "text-fact")} data-count="">
         {count}

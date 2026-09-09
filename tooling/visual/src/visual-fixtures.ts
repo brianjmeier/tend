@@ -1337,6 +1337,47 @@ const unavailable = (
   ...(snapshot === undefined ? {} : { snapshot }),
 })
 
+/* UX-09 (TDA-01): the Workers page whose view failed one of the three ways
+   a view can — the bundle did not load, it loaded but is not a component,
+   it crashed drawing — over the sessions the context still holds. Which
+   one is the fake client's answer for the failing href (`failingViewBundle`);
+   the other pages keep their built views. */
+export type ViewFailureFixture = "fetch" | "module" | "crash"
+const failingViewHref = (kind: ViewFailureFixture): string => `/fixture-views/workers-failing-${kind}.js`
+const failedViewContexts = (kind: ViewFailureFixture): readonly TendBoardContext[] =>
+  s2Contexts.map((entry) =>
+    entry.id === "workers"
+      ? { ...entry, view: { href: failingViewHref(kind), fingerprint: `fixture-workers-failing-${kind}` } }
+      : entry,
+  )
+const viewFailureContexts: Readonly<Record<ViewFailureFixture, readonly TendBoardContext[]>> = {
+  fetch: failedViewContexts("fetch"),
+  module: failedViewContexts("module"),
+  crash: failedViewContexts("crash"),
+}
+export const failingViewBundle =
+  (kind: ViewFailureFixture) =>
+  (href: string): Promise<string> => {
+    if (href !== failingViewHref(kind)) return fetchFixtureView(href)
+    switch (kind) {
+      case "fetch":
+        return Promise.reject(
+          new Error("The Tend daemon no longer serves this view bundle. The board catches up on its next snapshot."),
+        )
+      case "module":
+        return Promise.resolve("export default 42")
+      case "crash":
+        /* The Workers draw has no `stacks`: the same sentence the audit's
+           screenshot printed, from a real read of undefined. */
+        return Promise.resolve(
+          [
+            `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+            `export default (props) => runtime.createElement("p", null, props.draw.stacks.length)`,
+          ].join("\n"),
+        )
+    }
+  }
+
 const visualStates: Readonly<Record<string, TendClientState>> = {
   empty: ready([]),
   "empty-dark": ready([], "dark"),
@@ -1404,6 +1445,14 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
      (`x1region`); `pairing` itself names the phone's pairing screen. */
   "desk-pairing": ready(s2PairingContexts, "light", s2PairingPins, s2Inbox),
   "desk-pairing-dark": ready(s2PairingContexts, "dark", s2PairingPins, s2Inbox),
+  /* UX-09: `layout=single` (desktop) / `layout=g6intake` (phone) open the
+     Workers page wearing each failure in its header's state slot. */
+  "view-fetch-failed": ready(viewFailureContexts.fetch, "light", s2Pins, s2Inbox),
+  "view-fetch-failed-dark": ready(viewFailureContexts.fetch, "dark", s2Pins, s2Inbox),
+  "view-invalid": ready(viewFailureContexts.module, "light", s2Pins, s2Inbox),
+  "view-invalid-dark": ready(viewFailureContexts.module, "dark", s2Pins, s2Inbox),
+  "view-crashed": ready(viewFailureContexts.crash, "light", s2Pins, s2Inbox),
+  "view-crashed-dark": ready(viewFailureContexts.crash, "dark", s2Pins, s2Inbox),
 }
 
 export const visualStateNames: readonly string[] = Object.keys(visualStates)
@@ -1548,6 +1597,15 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "shell-presence-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   "desk-pairing": pairingClientOptions,
   "desk-pairing-dark": pairingClientOptions,
+  /* The failed views' daemon: it answers the Workers bundle with the
+     failure the state names, reloads nothing (a held reload keeps the
+     Reload press busy for inspection), and serves the other pages. */
+  "view-fetch-failed": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("fetch") },
+  "view-fetch-failed-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("fetch") },
+  "view-invalid": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("module"), reloadContext: () => new Promise(() => {}) },
+  "view-invalid-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("module"), reloadContext: () => new Promise(() => {}) },
+  "view-crashed": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("crash") },
+  "view-crashed-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("crash") },
 }
 
 /* The harness's stand-in for the daemon's board update: the ops the pen

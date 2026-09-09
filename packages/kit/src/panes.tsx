@@ -8,11 +8,13 @@
  * the same component, a width rule (h7).
  */
 
-import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from "react"
+import { useCallback, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 
 import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
-import { FOCUS_RING, IconButton, STATE_WORD, StateDot, StateWord, type LifeState } from "./primitives"
+import { Loader } from "./loader"
+import { FOCUS_RING, IconButton, Press, STATE_WORD, StateDot, StateWord, type DotState, type LifeState } from "./primitives"
+import { useDismiss } from "./use-dismiss"
 
 export type TabKind =
   | "session"
@@ -268,13 +270,146 @@ function HeaderFrame({
   )
 }
 
-/** A page tab's header (h5/h6): title · subtitle · the verbs at the right. */
+/* ——— the header's state slot (design audit 2026-09-05, TDA-01; D-17) ——— */
+
+export type HeaderStateAction = {
+  /** The verb, named for the operation it really runs: Retry a fetch,
+   *  Reload a context, Use default view. */
+  readonly label: string
+  readonly onPress: () => void
+  /** The operation is running: the press is busy and cannot be pressed
+   *  again until it answers. */
+  readonly busy?: boolean
+  readonly disabled?: boolean
+  /** The reason, when disabled; otherwise a tooltip. */
+  readonly title?: string
+}
+
+/** A failure is a state of the thing the header names, so it stands in the
+ *  header's state slot — dot · word · the verb — the grammar sessions
+ *  already use; never a red heading, never a strip under the header. */
+export type HeaderStateProps = {
+  readonly state: DotState
+  /** The state's word: 'view crashed', 'build failed', 'daemon lost'. */
+  readonly word: string
+  /** The sentence behind the word: the word's tooltip, read to a screen
+   *  reader while folded, and opened under the slot by pressing the word,
+   *  so touch and the keyboard reach what hover shows. */
+  readonly sentence?: string
+  /** The state is in motion (reconnecting, provisioning): the XS leaf in
+   *  the wind takes the dot's place, in amber; a status, not an alert. */
+  readonly busy?: boolean
+  /** The verbs that recover it. */
+  readonly actions?: readonly HeaderStateAction[]
+  /** A verb's refusal, spoken beside the verbs until the next attempt. */
+  readonly refusal?: string
+  /** The phone's bar: touch-height presses. */
+  readonly phone?: boolean
+  readonly className?: string
+}
+
+const inkOf = (state: DotState): string =>
+  state === "broken" || state === "lost" ? "text-red" : state === "needs" ? "text-amber" : "text-muted"
+
+/** The opened sentence and a refusal: a small card under the slot's right
+ *  end, the way the ⋯ menu hangs under the header. */
+const DETAIL =
+  "absolute right-0 top-full z-[3] mt-[6px] flex w-max max-w-[min(420px,calc(100vw-32px))] flex-col gap-1 whitespace-normal break-words rounded-card border border-line bg-surface px-3 py-2 text-left font-mono text-fact text-muted shadow-pop"
+
+export function HeaderState({
+  state,
+  word,
+  sentence,
+  busy = false,
+  actions = [],
+  refusal,
+  phone,
+  className,
+}: HeaderStateProps) {
+  const id = useId()
+  const sentenceId = `${id}-sentence`
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLSpanElement | null>(null)
+  const inside = useCallback(
+    (target: EventTarget | null) => target instanceof Node && (root.current?.contains(target) ?? false),
+    [],
+  )
+  const close = useCallback(() => setOpen(false), [])
+  useDismiss(open, inside, close)
+  const shown = open || refusal !== undefined
+  const mark = busy ? (
+    <span aria-hidden="true" className="inline-flex flex-none" data-busy="">
+      <Loader size="xs" quiet />
+    </span>
+  ) : (
+    <StateDot state={state} />
+  )
+  const wordLook = cx("inline-flex items-center gap-[6px] whitespace-nowrap text-ui", inkOf(state))
+  return (
+    <span
+      ref={root}
+      role={busy ? "status" : "alert"}
+      data-header-state={state}
+      className={cx("relative inline-flex flex-none items-center gap-[10px]", className)}
+    >
+      {sentence === undefined ? (
+        <span className={wordLook}>
+          {mark}
+          {word}
+        </span>
+      ) : (
+        <button
+          type="button"
+          title={sentence}
+          aria-expanded={open}
+          aria-controls={sentenceId}
+          onClick={() => setOpen((held) => !held)}
+          className={cx(wordLook, "cursor-pointer rounded-chip border-0 bg-transparent p-0", FOCUS_RING)}
+        >
+          {mark}
+          {word}
+        </button>
+      )}
+      {actions.map((action) => (
+        <Press
+          key={action.label}
+          kind="quiet"
+          size={phone ? "touch" : "sm"}
+          busy={action.busy ?? false}
+          disabled={action.busy === true || action.disabled === true}
+          title={action.title}
+          onClick={action.onPress}
+        >
+          {action.label}
+        </Press>
+      ))}
+      {sentence === undefined && refusal === undefined ? null : (
+        <span className={shown ? DETAIL : "contents"} data-header-state-popover={shown ? "" : undefined}>
+          {sentence === undefined ? null : (
+            <span id={sentenceId} data-header-state-detail={open ? "open" : "folded"} className={open ? undefined : "sr-only"}>
+              {sentence}
+            </span>
+          )}
+          {refusal === undefined ? null : (
+            <span role="alert" data-header-state-refusal="" className="text-red">
+              {refusal}
+            </span>
+          )}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** A page tab's header (h5/h6): title · subtitle · the state slot · the
+ *  verbs at the right. */
 export function PageHeader({
   title,
   sub,
   phone,
   nav,
   inset,
+  state,
   children,
   className,
 }: {
@@ -283,6 +418,9 @@ export function PageHeader({
   readonly phone?: boolean
   readonly nav?: PaneNav
   readonly inset?: boolean
+  /** The state slot (TDA-01): a local failure or a state in motion, in
+   *  the header that owns it, before the verbs. */
+  readonly state?: HeaderStateProps
   /** The verbs, at the right. */
   readonly children?: ReactNode
   readonly className?: string
@@ -294,6 +432,7 @@ export function PageHeader({
         {sub === undefined || sub.length === 0 ? null : <div className="truncate text-meta text-muted">{sub}</div>}
       </div>
       {phone ? null : <span className="flex-1" data-tauri-drag-region="" />}
+      {state === undefined ? null : <HeaderState {...state} phone={phone} />}
       {children}
     </HeaderFrame>
   )
