@@ -9,8 +9,9 @@
  * that daemon's configured root. There is no SSH host, tunnel or login here —
  * the peer is a local process reached through a socket. What this proves is
  * custody: the owning daemon reads, saves, refuses and cues its own files, its
- * sessions carry its machine id honestly, and the local renderer sees the cue
- * in the region draw it reads. SSH transport remains unproven by this case.
+ * sessions carry its machine id honestly, the reading daemon's action router
+ * forwards the same verbs to it over the socket, and the local renderer sees
+ * the cue in the region draw it reads. SSH transport remains unproven here.
  */
 import { afterEach, expect, test } from "bun:test"
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
@@ -18,7 +19,7 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { STATE_DOCUMENT_FILENAME } from "../../apps/daemon/src/state/state-writer"
 import { isVerifiedPlatform, UNVERIFIED_PLATFORM } from "../../examples/file-authoring/rooted-read"
-import { closeWorlds, installTerminal, openWorld, rpc, TEST_TIMEOUT_MS, until, type WorldPeer } from "./world"
+import { closeWorlds, expectOk, installTerminal, openWorld, rpc, TEST_TIMEOUT_MS, until, type WorldPeer } from "./world"
 
 const daemonSource = resolve(import.meta.dir, "../../apps/daemon/src")
 const EXAMPLES = resolve(import.meta.dir, "../../examples")
@@ -148,13 +149,17 @@ export default defineContext({ ...desk, machine: ssh({ host: ${JSON.stringify(PE
       expect(await readFile(join(files, "a.ts"), "utf8")).toBe("external")
 
       /* Identity is carried honestly: the local literal is a mismatch on the
-         peer, an unconfigured root and a path outside the root are refused,
-         and the reading daemon holds no custody of its own for this desk. */
+         peer, and an unconfigured root and a path outside the root are refused. */
       for (const bad of [{ ...file, machine: "local" }, { ...file, root: "missing" }, { ...file, path: "../outside.ts" }, { ...file, sessionId: "forged" }]) {
         expect((await peerRpc(peerSocket, "actions.pairing.filesRead", bad)).status, JSON.stringify(bad)).toBe(400)
       }
       expect((await peerRpc(peerSocket, "actions.pairing.filesList", { sessionId: session.id, root: "missing", path: "" })).status).toBe(400)
-      expect((await rpc(world, "actions.pairing.filesRead", file)).status).toBe(400)
+
+      /* The local renderer's real path: the reading daemon hosts nothing for
+         this desk, so its action router forwards the call to the owning
+         daemon, whose bytes — and whose refusal — come back on the local socket. */
+      expect(await expectOk(world, "actions.pairing.filesRead", file)).toEqual({ ...(await peerOk(peerSocket, "actions.pairing.filesRead", file)), text: "external" })
+      expect((await rpc(world, "actions.pairing.filesRead", { ...file, path: "../outside.ts" })).status).toBe(400)
 
       /* The agent's cue lands in the region draw the local renderer reads. */
       const cue = { root: "project", path: "a.ts", note: "Look here" }

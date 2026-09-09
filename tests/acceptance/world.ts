@@ -14,12 +14,13 @@ import {
 import { startDaemonServer, type DaemonServer } from "../../apps/daemon/src/transport/daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "../../apps/daemon/src/transport/procedures"
 import { createDaemonChannelClient } from "../../apps/daemon/src/transport/daemon-channel-client"
+import { createInstallationView } from "../../apps/daemon/src/bootstrap/installation-view"
 import { collectContextTransferSnapshot } from "../../apps/daemon/src/contexts/context-discovery"
 import { createMachineFileStore } from "../../apps/daemon/src/machines/machine-files"
 import { createRemoteContextCoordinator } from "../../apps/daemon/src/machines/remote-contexts"
+import { createRemoteProcedureRouter } from "../../apps/daemon/src/machines/remote-routing"
 import { openSourcePublicationAuthority } from "../../apps/daemon/src/machines/remote-source-publication-relay"
 import { createStateSnapshotSource } from "../../apps/daemon/src/state/daemon-snapshot-projections"
-import { createSnapshotMerger } from "../../apps/daemon/src/state/snapshot-merge"
 import { createSessionHost, type SessionHost } from "../../apps/daemon/src/sessions/session-host"
 import type { SessionRecord } from "../../apps/daemon/src/state/state-document"
 import { openStateWriter, type StateWriter } from "../../apps/daemon/src/state/state-writer"
@@ -107,10 +108,13 @@ const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "sock
     sessions.wireConversations(conversations)
     /* With a peer, this daemon is the reading daemon of the real remote
        path: it merges the peer's board, issues the publication the peer
-       accepts, and hands ssh declarations to the coordinator — the same
-       owners the sidecar wires, over a Unix socket instead of an SSH tunnel. */
+       accepts, hands ssh declarations to the coordinator, and routes a user's
+       calls on a peer-held context to the peer's channel client — the owners
+       the sidecar wires for a local daemon, over a Unix socket instead of an
+       SSH tunnel. It hosts nothing for the peer's contexts itself; the
+       publication origin (a hosting daemon's side) is not wired. */
     const peer = world.dependencies.peer
-    const merger = peer === undefined ? undefined : createSnapshotMerger({ local: createStateSnapshotSource(writer) })
+    const merger = peer === undefined ? undefined : createInstallationView({ local: createStateSnapshotSource(writer) })
     if (merger !== undefined) runtime.own(() => merger.stop(), "merger")
     const authority = peer === undefined ? undefined
       : await openSourcePublicationAuthority({ runtime, stateDirectory: world.stateDirectory, machineId: "local" })
@@ -144,26 +148,30 @@ const boot = async (world: Pick<World, "contextsRoot" | "stateDirectory" | "sock
       ...(authority === undefined ? {} : { verifyPublication: authority.verify, remoteExecution: true }) })
     await loads.restoreReservations()
     await host.reconcileBeforeServing()
+    const local = buildProcedures({
+      sessions,
+      loadContext: input => loads.load({ kind: "user" }, input),
+      machineFiles,
+      drawContext: (contextId, view) => host.drawContext(contextId, view),
+      actionTools: (audience) => host.actionTools(audience),
+      releaseMachinePin: async () => {},
+      reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
+        host.reload(contextId, expectedFingerprint, retainedInvocationId),
+    })
+    const localAction = makeActionProcedureResolver(host.invokeAction)
+    const routed = remoteContexts === undefined || merger === undefined ? undefined
+      : createRemoteProcedureRouter({ local, localAction, view: merger, remote: remoteContexts, localFacts: host.declaredFacts })
     const server = await world.dependencies.startServer({
       scope: runtime.scope("services"),
       socketPath: world.socketPath,
       writer,
       ...(merger === undefined ? {} : { snapshots: merger }),
-      procedures: buildProcedures({
-        sessions,
-        loadContext: input => loads.load({ kind: "user" }, input),
-        machineFiles,
-        drawContext: (contextId, view) => host.drawContext(contextId, view),
-        actionTools: (audience) => host.actionTools(audience),
-        releaseMachinePin: async () => {},
-        reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
-          host.reload(contextId, expectedFingerprint, retainedInvocationId),
-      }),
-      views: host.views,
+      procedures: routed?.procedures ?? local,
+      views: { get: (contextId, fingerprint) => host.views.get(contextId, fingerprint) ?? remoteContexts?.views.get(contextId, fingerprint) },
       conversations,
       resolveAgent: (token) => sessions.resolveAgent(token),
       resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
-      resolveProcedure: makeActionProcedureResolver(host.invokeAction),
+      resolveProcedure: routed?.resolveProcedure ?? localAction,
     })
     runtime.own(() => server.stop())
     return { runtime, writer, host, server, sessions, conversations }
