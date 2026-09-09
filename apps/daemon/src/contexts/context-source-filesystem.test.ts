@@ -585,3 +585,90 @@ test("exchange refuses an ancestor pair without entering the native operation", 
   expect(() => fs.close()).toThrow("cleanup failed")
   expect(readFileSync(join(path, "outer/inner/tend.context.ts"), "utf8")).toBe("inner")
 })
+
+// Adversarial coverage for the newly proven Linux x64 record layout. These run
+// on every verified target: the component bound, the entry-kind refusals and
+// the flood bound are the adapter's own rules, not a platform's.
+test("the longest supported component round-trips and a longer one is refused by both the adapter and the kernel", () => {
+  const { fs, path, root } = world()
+  const longest = "n".repeat(255), longestFile = `${"n".repeat(252)}.ts`
+  const tree = fs.createTree(root, "stage", captured({ "tend.context.ts": "controller", [`${longest}/${longestFile}`]: "deep" }))
+  const staged = fs.openDirectory(root, "stage")
+  const inspected = fs.inspectTree(staged)
+  expect(inspected.directories).toEqual([longest])
+  expect(inspected.source.files.map(file => file.path).sort()).toEqual([`${longest}/${longestFile}`, "tend.context.ts"])
+  expect(readdirSync(join(path, "stage", longest))).toEqual([longestFile])
+  // The decoded name is the exact 255 bytes, not a record-length artefact.
+  expect(readdirSync(join(path, "stage"))).toContain(longest)
+  const tooLong = "n".repeat(256)
+  expect(() => fs.openDirectory(staged, tooLong)).toThrow("component is invalid")
+  expect(() => fs.readFile(staged, tooLong, 0)).toThrow("component is invalid")
+  expect(() => fs.createTree(root, tooLong, captured())).toThrow("component is invalid")
+  // The platform agrees: a 256-byte component cannot exist to be enumerated.
+  expect(() => mkdirSync(join(path, tooLong))).toThrow(/ENAMETOOLONG|EINVAL/)
+  fs.removeOwnedTree(tree)
+})
+
+test("enumeration refuses unsupported entry kinds, unsupported spellings and followed symlinks", () => {
+  const { fs, path, root } = world()
+  const directory = join(path, "tree")
+  mkdirSync(directory)
+  const opened = fs.openDirectory(root, "tree")
+  writeFileSync(join(directory, "tend.context.ts"), "keep")
+  expect(fs.inspectTree(opened).source.files.map(file => file.path)).toEqual(["tend.context.ts"])
+  // A symlink to a real directory is still a link: it is refused, never walked.
+  mkdirSync(join(path, "elsewhere")); writeFileSync(join(path, "elsewhere", "secret.ts"), "secret")
+  symlinkSync(join(path, "elsewhere"), join(directory, "linked"))
+  expect(() => fs.inspectTree(opened)).toThrow()
+  expect(readFileSync(join(path, "elsewhere", "secret.ts"), "utf8")).toBe("secret")
+  rmSync(join(directory, "linked"))
+  expect(Bun.spawnSync({ cmd: ["mkfifo", join(directory, "pipe")] }).exitCode).toBe(0)
+  expect(() => fs.inspectTree(opened)).toThrow("special file")
+  rmSync(join(directory, "pipe"))
+  // Names outside the portable component set are refused during enumeration,
+  // before any content is read, whatever the platform allows on disk.
+  for (const name of ["a b.ts", "café.ts", ".hidden.ts", "value.ts.bak", "node_modules"]) {
+    writeFileSync(join(directory, name), "x")
+    expect(() => fs.inspectTree(opened)).toThrow("unsupported entry")
+    rmSync(join(directory, name))
+  }
+  expect(fs.inspectTree(opened).source.files.map(file => file.path)).toEqual(["tend.context.ts"])
+})
+
+test("a directory flood is refused by the entry bound before any content is read", () => {
+  const { fs, path, root } = world()
+  const directory = join(path, "flood")
+  mkdirSync(directory)
+  const opened = fs.openDirectory(root, "flood")
+  writeFileSync(join(directory, "tend.context.ts"), "")
+  for (let index = 0; index < 8191; index++) writeFileSync(join(directory, `e${index}`), "")
+  // 8,192 entries are enumerable; the file bound, not the entry bound, decides.
+  expect(() => fs.inspectTree(opened)).toThrow("file or byte limit")
+  writeFileSync(join(directory, "e8191"), "")
+  expect(() => fs.inspectTree(opened)).toThrow("exceeds its entry limit")
+})
+
+test("an unverified platform pair refuses enumeration and creation while ordinary reads keep working", () => {
+  const architecture = Object.getOwnPropertyDescriptor(process, "arch")!
+  // Linux arm64 has no executed libc proof: the same refusal as every other
+  // unverified pair, and no inference from the proven Linux x64 layout.
+  Object.defineProperty(process, "arch", { ...architecture, value: process.platform === "darwin" ? "x64" : "arm64" })
+  try {
+    const { fs, path, root } = world()
+    mkdirSync(join(path, "canonical")); writeFileSync(join(path, "canonical", "tend.context.ts"), "controller")
+    const message = "Source tree enumeration is unverified on this platform; only macOS arm64 and Linux x64 are supported."
+    const canonical = fs.openDirectory(root, "canonical")
+    for (const attempt of [
+      () => fs.inspectTree(canonical),
+      () => fs.createTree(root, "stage", captured()),
+      () => fs.adoptTree(root, { parentIdentity: fs.identity(root), name: "canonical", treeIdentity: fs.identity(canonical), source: captured(), directories: [] }),
+      () => fs.removeOwnedTree({ name: "canonical" }),
+    ]) expect(attempt).toThrow(message)
+    // Read, open and no-clobber rename remain available on every platform.
+    expect(fs.readFile(canonical, "tend.context.ts", 10).toString()).toBe("controller")
+    mkdirSync(join(path, "other"))
+    fs.renameAbsent(canonical, "tend.context.ts", fs.openDirectory(root, "other"), "tend.context.ts")
+    expect(readFileSync(join(path, "other", "tend.context.ts"), "utf8")).toBe("controller")
+    expect(readdirSync(join(path, "canonical"))).toEqual([])
+  } finally { Object.defineProperty(process, "arch", architecture) }
+})

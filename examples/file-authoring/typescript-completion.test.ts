@@ -5,6 +5,7 @@ import type { ManagedWork, Tend } from 'tend'
 import { expect, test } from 'bun:test'
 import { applyCompletion, createTypeScriptCompletion, retireProcessGroup, type CompletionReply, type Draft } from './typescript-completion'
 import { revisionOf } from './file-reference'
+import { isVerifiedPlatform } from './rooted-read'
 const draft: Draft = { reference: { root: 'project', path: 'a.ts' }, version: 2, text: 'const a = "😀"; a.to' }
 const reply: CompletionReply = { reference: draft.reference, version: 2, draftRevision: revisionOf(Buffer.from(draft.text)), items: [{ label: 'toString', text: 'toString', start: { line: 1, column: 18 }, end: { line: 1, column: 20 } }] }
 test('completion applies only to the exact draft version and UTF16 range', () => {
@@ -21,7 +22,13 @@ test('completion rejects invalid ranges, surrogate splits and oversized edits', 
   }
 })
 
-const nativeTest = process.platform === 'darwin' && process.arch === 'arm64' ? test : test.skip
+const nativeTest = isVerifiedPlatform() ? test : test.skip
+// Detached process-group retirement is a separate platform question from the
+// file ABI: Linux keeps a SIGKILLed group present until its init reaper
+// collects the zombies, which this owner does not control, and it reports no
+// EPERM for a zombie-only group at all. Unproven there, so still Darwin-only;
+// see backlog/research/2026-09-09-linux-x64-enumeration-proof.md.
+const processGroupTest = process.platform === 'darwin' && process.arch === 'arm64' ? test : test.skip
 const alive = (pid: number) => { try { process.kill(-pid, 0); return true } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false; if ((error as NodeJS.ErrnoException).code === 'EPERM') return true; throw error } }
 const until = async (condition: () => boolean) => {
   const deadline = Date.now() + 2500
@@ -104,7 +111,7 @@ const zombieGroup = async () => {
   } catch (error) { await release(); throw error }
 }
 
-nativeTest('process-group retirement waits for real zombie-group disappearance after EPERM', async () => {
+processGroupTest('process-group retirement waits for real zombie-group disappearance after EPERM', async () => {
   const group = await zombieGroup()
   let finished = false
   const retiring = retireProcessGroup(group.pid, Promise.resolve())
@@ -120,7 +127,7 @@ nativeTest('process-group retirement waits for real zombie-group disappearance a
   } finally { await group.release(); await retiring.catch(() => {}) }
 }, 8000)
 
-nativeTest('process-group retirement retains EPERM when disappearance cannot be proved', async () => {
+processGroupTest('process-group retirement retains EPERM when disappearance cannot be proved', async () => {
   const group = await zombieGroup()
   const started = Date.now()
   try {
@@ -130,7 +137,7 @@ nativeTest('process-group retirement retains EPERM when disappearance cannot be 
 }, 8000)
 
 
-nativeTest('process-group retirement terminates real live descendants that ignore SIGTERM', async () => {
+processGroupTest('process-group retirement terminates real live descendants that ignore SIGTERM', async () => {
   const parent = Bun.spawn([nodeExecutable(), '-e', String.raw`
     const { spawn } = require('node:child_process')
     process.on('SIGTERM', () => {})

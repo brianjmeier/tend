@@ -3,12 +3,13 @@ import { createHash } from "node:crypto"
 import { cp, mkdir, symlink, writeFile, realpath } from "node:fs/promises"
 import { join } from "node:path"
 import { applyCompletion, type Draft } from "../../examples/file-authoring/typescript-completion"
+import { isVerifiedPlatform, UNVERIFIED_PLATFORM } from "../../examples/file-authoring/rooted-read"
 import { closeWorlds, expectOk, installTerminal, openWorld, rpc, TEST_TIMEOUT_MS } from "./world"
 
 if (process.env.TEND_ACCEPTANCE !== "1") {
   test.skip("acceptance suite: set TEND_ACCEPTANCE=1", () => {})
-} else if (process.platform !== "darwin" || process.arch !== "arm64") {
-  test.skip("file-authoring acceptance requires Darwin arm64", () => {})
+} else if (!isVerifiedPlatform()) {
+  test.skip(`file-authoring acceptance refuses this platform: ${UNVERIFIED_PLATFORM}`, () => {})
 } else {
   afterEach(closeWorlds)
 

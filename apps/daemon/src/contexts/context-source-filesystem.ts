@@ -138,19 +138,43 @@ export const openContextSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
   const renameFlag = process.platform === "darwin" ? 4 : 1
   // node:fs omits O_CLOEXEC; these are the Darwin / Linux x64-arm64 ABI values.
   const closeOnExec = process.platform === "darwin" ? 0x01000000 : 0x00080000
-  // Verified by tooling/verification/context-source-dirent.c on macOS arm64.
-  // Other targets retain read/rename support, but cannot enumerate or create trees.
-  const enumeration = (() => { try { return process.platform === "darwin" && process.arch === "arm64"
-    ? dlopen("/usr/lib/libSystem.B.dylib", {
-      fdopendir: { args: ["i32"], returns: "ptr" },
-      readdir: { args: ["ptr"], returns: "ptr" },
-      closedir: { args: ["ptr"], returns: "i32" },
+  // Enumeration and creation are enabled only for platform/architecture pairs
+  // whose libc ABI has an executed proof: macOS arm64 (2026-09-05) and Linux
+  // x64 (2026-09-09), both recorded by running
+  // tooling/verification/context-source-dirent.c on the target itself; the
+  // Linux run and its JSON are in
+  // backlog/research/2026-09-09-linux-x64-enumeration-proof.md. Every
+  // other pair — Linux arm64 included — keeps read/open/rename support and
+  // refuses enumeration and creation with one message; nothing is inferred
+  // from a neighbouring architecture.
+  const verifiedTarget = (process.platform === "darwin" && process.arch === "arm64") || (process.platform === "linux" && process.arch === "x64")
+  // The record length is a u16 at offset 16 on both proven targets; the name
+  // offset and the record bounds are not shared and are never carried across.
+  // Darwin arm64: d_reclen 16, d_name 21, d_name capacity 1024.
+  // Linux x64: d_ino 0, d_off 8, d_reclen 16, d_type 18, d_name 19,
+  // sizeof(struct dirent) 280, observed record lengths 24..280.
+  const dirent = process.platform === "darwin"
+    ? { nameOffset: 21, minimumRecord: 22, maximumRecord: 1048 }
+    : { nameOffset: 19, minimumRecord: 20, maximumRecord: 280 }
+  const library = process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6"
+  const enumeration = (() => {
+    const held: { close(): void }[] = []
+    const release = () => { for (const handle of held.splice(0).reverse()) handle.close() }
+    try {
+      if (!verifiedTarget) return undefined
+      const streams = dlopen(library, { fdopendir: { args: ["i32"], returns: "ptr" }, readdir: { args: ["ptr"], returns: "ptr" }, closedir: { args: ["ptr"], returns: "i32" } })
+      held.push(streams)
       // Apple's libsyscall/wrappers/open-base.c declares this fixed-arity
       // syscall. The public variadic openat ABI cannot pass mode through FFI.
-      __openat: { args: ["i32", "ptr", "i32", "u16"], returns: "i32" },
-    }) : undefined
-  } catch (error) { return withCleanup(() => { throw error }, () => native.close()) } })()
-  const requireEnumeration = () => { if (!enumeration) throw new Error("Source tree enumeration is unverified on this platform; only macOS arm64 is supported.") }
+      // glibc also declares openat variadic, but on x86-64 the same fixed-arity
+      // declaration already used for read-only opens carries a 4-byte mode_t:
+      // the harness creates an exclusive close-on-exec 0600 file through it.
+      const create = process.platform === "darwin" ? dlopen(library, { __openat: { args: ["i32", "ptr", "i32", "u16"], returns: "i32" } }) : undefined
+      if (create) held.push(create)
+      return { symbols: streams.symbols, createAt: create ? create.symbols.__openat : native.symbols.openat, close: release }
+    } catch (error) { return withCleanup(() => { throw error }, () => withCleanup(release, () => native.close())) }
+  })()
+  const requireEnumeration = () => { if (!enumeration) throw new Error("Source tree enumeration is unverified on this platform; only macOS arm64 and Linux x64 are supported.") }
   const directories = new WeakMap<ContextSourceDirectory, { fd: number; closed: boolean }>()
   const liveDirectories = new Set<ContextSourceDirectory>()
   let closed = false
@@ -174,9 +198,13 @@ export const openContextSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
   const failed = (operation: string): never => { throw nativeFailure(operation) }
   const openChild = (parent: number, name: string, flags: number): number => {
     const bytes = Buffer.from(component(name) + "\0")
-    const fd = flags & constants.O_CREAT
-      ? enumeration!.symbols.__openat(parent, ptr(bytes), flags | closeOnExec, 0o600)
-      : native.symbols.openat(parent, ptr(bytes), flags | closeOnExec, 0)
+    let fd: number
+    if (flags & constants.O_CREAT) {
+      // Creation only exists on a proven target: Darwin needs Apple's
+      // fixed-arity wrapper, Linux uses the fixed-arity glibc declaration.
+      requireEnumeration()
+      fd = enumeration!.createAt(parent, ptr(bytes), flags | closeOnExec, 0o600)
+    } else fd = native.symbols.openat(parent, ptr(bytes), flags | closeOnExec, 0)
     if (fd === -1) failed("openat")
     return fd
   }
@@ -200,8 +228,8 @@ export const openContextSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
         const entry = enumeration!.symbols.readdir(stream)
         if (!entry) { if (read.i32(errorPointer()!) !== 0) failed("readdir"); break }
         const length = read.u16(entry, 16)
-        if (length < 22 || length > 1048) throw new Error("The directory entry ABI is invalid.")
-        const bytes = Buffer.from(toArrayBuffer(entry, 21, Math.min(length - 21, 256)))
+        if (length < dirent.minimumRecord || length > dirent.maximumRecord) throw new Error("The directory entry ABI is invalid.")
+        const bytes = Buffer.from(toArrayBuffer(entry, dirent.nameOffset, Math.min(length - dirent.nameOffset, 256)))
         const end = bytes.indexOf(0)
         if (end < 0) throw new Error("The directory entry name is invalid.")
         const name = bytes.subarray(0, end).toString("utf8")

@@ -2,11 +2,12 @@ import { afterEach, expect, test } from 'bun:test'
 import { cp, mkdir, writeFile, readFile, realpath, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { closeWorlds, expectOk, installTerminal, openWorld, region, rpc, sessionById, TEST_TIMEOUT_MS } from './world'
+import { isVerifiedPlatform, UNVERIFIED_PLATFORM } from '../../examples/file-authoring/rooted-read'
 
 if (process.env.TEND_ACCEPTANCE !== '1') {
   test.skip('pairing acceptance: set TEND_ACCEPTANCE=1', () => {})
-} else if (process.platform !== 'darwin' || process.arch !== 'arm64') {
-  test.skip('pairing file backend requires Darwin arm64; Linux proof remains required', () => {})
+} else if (!isVerifiedPlatform()) {
+  test.skip(`pairing file backend refuses this platform: ${UNVERIFIED_PLATFORM}`, () => {})
 } else {
   afterEach(closeWorlds)
   const setup = async (lsp = false) => {

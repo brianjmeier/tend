@@ -2,7 +2,7 @@ import { closeSync, constants, fstatSync, fsyncSync, openSync, readdirSync, link
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { readReference, selectExcerpt, revisionOf, EXCERPT_LIMIT, LINE_LIMIT, type Selection } from './file-reference'
-import { SOURCE_LIMIT, O_CLOEXEC, badComponent, loadLibSystem, readFully, type FileReference, type RootReader } from './rooted-read'
+import { SOURCE_LIMIT, O_CLOEXEC, badComponent, loadPlatformLibrary, readFully, type FileReference, type RootReader } from './rooted-read'
 type Excerpt = { id: string; reference: FileReference; revision: string; selection: Selection; text: string; digest: string }
 // On-disk JSON bytes per entry, enforced identically when writing and reading back.
 const ENTRY_LIMIT = 256 * 1024
@@ -44,7 +44,7 @@ function validateExcerpt(value: unknown): asserts value is Excerpt {
 export function openExcerptStore(directory: string, limits = { maxEntries: 128, maxBytes: 4 * 1024 * 1024 }) {
   const { maxEntries, maxBytes } = limits
   if (!Number.isSafeInteger(maxEntries) || maxEntries < 1 || !Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new Error('Invalid capacity')
-  const native = loadLibSystem({ flock: { args: ['i32', 'i32'], returns: 'i32' } })
+  const native = loadPlatformLibrary({ flock: { args: ['i32', 'i32'], returns: 'i32' } })
   let lockFd: number | undefined
   try {
     lockFd = openSync(join(directory, '.owner'), constants.O_RDWR | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK | O_CLOEXEC, 0o600)

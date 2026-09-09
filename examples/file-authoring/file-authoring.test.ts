@@ -1,5 +1,4 @@
 import { spawnSync } from 'node:child_process'
-import { dlopen } from 'bun:ffi'
 import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, realpathSync, mkdirSync, writeFileSync, renameSync, symlinkSync, rmSync, statSync, utimesSync, appendFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,7 +6,8 @@ import { join } from 'node:path'
 import { openRoots } from './rooted-read'
 import { readReference, selectExcerpt } from './file-reference'
 import { openExcerptStore } from './excerpt-store'
-const supported = process.platform === 'darwin' && process.arch === 'arm64'
+import { isVerifiedPlatform, loadPlatformLibrary, VERIFIED_PLATFORMS } from './rooted-read'
+const supported = isVerifiedPlatform()
 const nativeTest = supported ? test : test.skip
 const garbage: string[] = []
 const fixture = () => { const dir = realpathSync(mkdtempSync(join(tmpdir(), 'file-authoring-'))); garbage.push(dir); return dir }
@@ -110,9 +110,9 @@ nativeTest('replaced configured root and symlink-swapped ancestor are refused', 
   } finally { roots.close() }
 })
 
-nativeTest('held source descriptors have close-on-exec on verified macOS ABI', () => {
+nativeTest('held source descriptors have close-on-exec on every verified ABI', () => {
   const dir = sourceFile()
-  const native = dlopen('/usr/lib/libSystem.B.dylib', { fcntl: { args: ['i32', 'i32'], returns: 'i32' } })
+  const native = loadPlatformLibrary({ fcntl: { args: ['i32', 'i32'], returns: 'i32' } })
   const descriptors = () => new Set(readdirSync('/dev/fd').map(Number).filter(fd => native.symbols.fcntl(fd, 1) >= 0))
   const before = descriptors(); const roots = openRoots({ work: dir })
   try {
@@ -311,6 +311,35 @@ nativeTest('rooted directory enumeration refuses observed mutations and closes d
     })).toThrow('changed')
     expect(openFds()).toBe(before)
     expect(() => roots.list({ root: 'work', path: '' }, () => writeFileSync(join(dir, 'new'), ''))).toThrow('changed')
+    expect(openFds()).toBe(before)
+  } finally { roots.close() }
+})
+
+// The verified-platform predicate is the one gate every file owner shares, so
+// it is asserted directly rather than through whichever pair happens to run.
+test('only pairs with an executed libc proof are verified', () => {
+  expect(VERIFIED_PLATFORMS.map(target => `${target.platform}-${target.arch}`)).toEqual(['darwin-arm64', 'linux-x64'])
+  for (const [platform, arch] of [['darwin', 'arm64'], ['linux', 'x64']]) expect(isVerifiedPlatform(platform, arch)).toBe(true)
+  for (const [platform, arch] of [['linux', 'arm64'], ['darwin', 'x64'], ['win32', 'x64'], ['freebsd', 'x64'], ['linux', 'ia32']]) {
+    expect(isVerifiedPlatform(platform, arch)).toBe(false)
+  }
+  expect(isVerifiedPlatform()).toBe(isVerifiedPlatform(process.platform, process.arch))
+})
+
+nativeTest('the longest component the platform allows is decoded exactly from its directory record', () => {
+  const dir = fixture()
+  const longest = 'n'.repeat(255)
+  writeFileSync(join(dir, longest), 'exact')
+  mkdirSync(join(dir, `d${'n'.repeat(254)}`))
+  // A longer component cannot exist on disk, so no record can carry one.
+  expect(() => writeFileSync(join(dir, 'n'.repeat(256)), '')).toThrow(/ENAMETOOLONG|EINVAL/)
+  const roots = openRoots({ work: dir }); const before = openFds()
+  try {
+    expect(roots.list({ root: 'work', path: '' }).entries).toEqual([
+      { name: `d${'n'.repeat(254)}`, kind: 'directory' },
+      { name: longest, kind: 'file' },
+    ])
+    expect(roots.read({ root: 'work', path: longest }).toString()).toBe('exact')
     expect(openFds()).toBe(before)
   } finally { roots.close() }
 })

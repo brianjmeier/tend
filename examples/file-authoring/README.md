@@ -54,9 +54,15 @@ that owner. Close and process death release the lock automatically. The reusable
 are no PID heuristics or force-unlock operations. Publication syncs the file and
 store directory; this proof does not include interrupted-write recovery.
 
-Support is explicitly **Darwin arm64 only**. Native constants and descriptor
-close-on-exec behavior were verified locally. Linux is unsupported and unexecuted;
-other platforms register API-refusal tests instead of native filesystem tests.
+Support is explicitly **Darwin arm64 and Linux x64** — the pairs with an
+executed libc ABI proof from `tooling/verification/context-source-dirent.c`
+(Darwin 2026-09-05, Linux x64 2026-09-09; see
+`backlog/research/2026-09-09-linux-x64-enumeration-proof.md`). Native constants,
+directory-record offsets and descriptor close-on-exec behavior were verified on
+each target separately, never inferred across them. `isVerifiedPlatform` is the
+one predicate every owner here shares. **Linux arm64 and every other pair remain
+unsupported and unexecuted**; they register API-refusal tests instead of native
+filesystem tests.
 
 The optional `typescript-completion.ts` helper owns one configured Node /
 TypeScript language-server process through `tend.manage`; its entire process
@@ -84,7 +90,9 @@ file. A post-publication sync failure can report an error after replacement.
 
 Verification: `bun test examples/file-authoring/file-authoring.test.ts
 examples/file-authoring/typescript-completion.test.ts` reports **24 passed, one
-platform-conditional skip, 243 assertions** on Darwin arm64 with Bun 1.3.5.
+platform-conditional skip, 243 assertions** on Darwin arm64 with Bun 1.3.5, and
+**28 passed, four platform-conditional skips, 265 assertions** on Linux x64 with
+Bun 1.3.11.
 Coverage includes exact Unicode content, filesystem substitutions, save conflicts,
 competing owners, descriptor closure, retained provenance, stale completion,
 and invalid/oversized edits. Configured executable fault fixtures prove reply
@@ -104,7 +112,13 @@ tests/acceptance/file-authoring.test.ts` reports **two passed, 43 assertions**
 on Darwin arm64 with Bun 1.3.5 and the configured language-server CLI on `PATH`.
 The acceptance proof requires permission to bind its temporary local Unix socket.
 Isolated strict TypeScript checks pass. No shared harness, SDK, board, or
-session-binding behavior is added. Linux remains unsupported and unexecuted.
+session-binding behavior is added. The Linux x64 run of the same acceptance file
+passes its non-language-server test; the completion test needs a
+`typescript-language-server` executable that is absent there, and nothing is
+installed to supply one. Detached process-group retirement stays Darwin-only: on
+Linux a killed group remains present until its reaper collects the zombies, and
+a zombie-only group reports no `EPERM` at all, so `retireProcessGroup`'s timing
+rule is unproven there.
 
 The bounded backend pass completed scoped cleanup and independent review.
 Coordinator verification reproduced 24 passed, one platform-conditional skip

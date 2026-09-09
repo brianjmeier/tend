@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import type { ActionProps, Tend } from 'tend'
 import { createPairingBackend } from './backend'
 import type { PairingDraw, PairingCard } from './types'
-const supported = process.platform === 'darwin' && process.arch === 'arm64'
+import { isVerifiedPlatform } from '../../file-authoring/rooted-read'
+const supported = isVerifiedPlatform()
 const nativeTest = supported ? test : test.skip
 const garbage: string[] = []
 afterEach(() => { for (const path of garbage.splice(0)) rmSync(path, {recursive:true,force:true}) })

@@ -1,5 +1,5 @@
 import type { ActionProps, ContextProps, Tend } from 'tend'
-import { openRoots, DRAFT_LIMIT } from '../../file-authoring/rooted-read'
+import { openRoots, DRAFT_LIMIT, isVerifiedPlatform } from '../../file-authoring/rooted-read'
 import { readReference, selectExcerpt } from '../../file-authoring/file-reference'
 import { createTypeScriptCompletion, type TypeScriptConfiguration } from '../../file-authoring/typescript-completion'
 import type { FilesListInput, FilesReadInput, FilesReadAnswer, FilesSaveInput, FilesSaveAnswer, FilesCompleteInput, FilesCompleteAnswer, PairingDraw, PairingCard, PairingReveal } from './types'
@@ -25,7 +25,9 @@ const answer = <A>(value: A): A => {
 
 /** Local authored policy, using public context/session facts and explicit roots. */
 export function createPairingBackend(tend: Tend<PairingDraw, PairingCard>, configuration: PairingConfiguration) {
-  if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('Pairing files require local Darwin arm64; Linux is not yet verified.')
+  // One predicate with the file helper: Darwin arm64 and Linux x64 both have
+  // an executed libc proof; every other pair, Linux arm64 included, refuses.
+  if (!isVerifiedPlatform()) throw new Error('Pairing files require a verified local platform: Darwin arm64 or Linux x64.')
   const configured: Record<string, string> = Object.create(null)
   for (const root of configuration.roots) {
     boundedString(root.name, 'Root name', 64)

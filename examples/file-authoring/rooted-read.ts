@@ -6,11 +6,26 @@ export type FileReference = { root: string; path: string }
 export const SOURCE_LIMIT = 1024 * 1024
 export const DRAFT_LIMIT = 8 * 1024
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
-// Proof verified on Darwin arm64 only. No unverified Linux ABI fallback.
-export const O_CLOEXEC = 0x01000000
-export function loadLibSystem<S extends Parameters<typeof dlopen>[1]>(symbols: S) {
-  if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('Unsupported platform: verified Darwin arm64 only')
-  return dlopen('/usr/lib/libSystem.B.dylib', symbols)
+// One verified-platform predicate for every owner that depends on this ABI:
+// each pair below has an executed libc proof (tooling/verification/context-source-dirent.c).
+// Darwin arm64 2026-09-05, Linux x64 2026-09-09 (the executed Linux run and
+// its layout JSON: backlog/research/2026-09-09-linux-x64-enumeration-proof.md).
+// No unverified ABI fallback:
+// Linux arm64 and every other pair are refused with this same message.
+export const VERIFIED_PLATFORMS = [{ platform: 'darwin', arch: 'arm64' }, { platform: 'linux', arch: 'x64' }] as const
+export const UNVERIFIED_PLATFORM = 'Unsupported platform: verified Darwin arm64 and Linux x64 only'
+export const isVerifiedPlatform = (platform: string = process.platform, arch: string = process.arch) =>
+  VERIFIED_PLATFORMS.some(target => target.platform === platform && target.arch === arch)
+const darwin = process.platform === 'darwin'
+export const O_CLOEXEC = darwin ? 0x01000000 : 0x00080000
+// Directory record layout pinned per target by the harness above. The record
+// length is a u16 at offset 16 on both; nothing else is shared between them.
+export const DIRENT = darwin
+  ? { nameOffset: 21, typeOffset: 20, minimumRecord: 22, maximumRecord: 1048 }
+  : { nameOffset: 19, typeOffset: 18, minimumRecord: 20, maximumRecord: 280 }
+export function loadPlatformLibrary<S extends Parameters<typeof dlopen>[1]>(symbols: S) {
+  if (!isVerifiedPlatform()) throw new Error(UNVERIFIED_PLATFORM)
+  return dlopen(darwin ? '/usr/lib/libSystem.B.dylib' : 'libc.so.6', symbols)
 }
 // One traversal rule for configured roots, read paths and persisted references.
 export const badComponent = (part: string) => !part || part === '.' || part === '..' || part.includes('\0')
@@ -23,18 +38,28 @@ export function readFully(fd: number, size: number): Buffer {
 // Configured root names are local to this owner; no session or machine inference.
 export function openRoots(configured: Readonly<Record<string, string>>) {
   // Current context-source-filesystem uses this ABI for read-only opens; mode is unused.
-  const native = loadLibSystem({
+  const shared = {
     openat: { args: ['i32', 'ptr', 'i32', 'u32'], returns: 'i32' },
-    // Darwin's fixed-arity create wrapper; the public variadic mode ABI is unsuitable.
-    __openat: { args: ['i32', 'ptr', 'i32', 'u16'], returns: 'i32' },
     renameat: { args: ['i32', 'ptr', 'i32', 'ptr'], returns: 'i32' },
     unlinkat: { args: ['i32', 'ptr', 'i32'], returns: 'i32' },
     flock: { args: ['i32', 'i32'], returns: 'i32' },
     fdopendir: { args: ['i32'], returns: 'ptr' },
     readdir: { args: ['ptr'], returns: 'ptr' },
     closedir: { args: ['ptr'], returns: 'i32' },
-    __error: { args: [], returns: 'ptr' },
-  })
+  } as const
+  const native = darwin
+    ? loadPlatformLibrary({
+      ...shared,
+      // Darwin's fixed-arity create wrapper; the public variadic mode ABI is unsuitable.
+      __openat: { args: ['i32', 'ptr', 'i32', 'u16'], returns: 'i32' },
+      __error: { args: [], returns: 'ptr' },
+    })
+    // glibc's openat is variadic in the header, but the fixed-arity declaration
+    // with a 4-byte mode_t carries the mode on x86-64; the harness proves an
+    // exclusive close-on-exec 0600 creation through exactly that cast.
+    : loadPlatformLibrary({ ...shared, __errno_location: { args: [], returns: 'ptr' } })
+  const errorPointer = '__error' in native.symbols ? native.symbols.__error : native.symbols.__errno_location
+  const createAt = '__openat' in native.symbols ? native.symbols.__openat : native.symbols.openat
   const directoryFlags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW | O_CLOEXEC
   const leafFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
   const flagsAt = (index: number, length: number) => (index === length - 1 ? leafFlags : directoryFlags)
@@ -113,22 +138,22 @@ export function openRoots(configured: Readonly<Record<string, string>>) {
         try {
           duringList?.()
           for (;;) {
-            new Int32Array(toArrayBuffer(native.symbols.__error()!, 0, 4))[0] = 0
+            new Int32Array(toArrayBuffer(errorPointer()!, 0, 4))[0] = 0
             const entry = native.symbols.readdir(stream)
             if (!entry) {
-              if (read.i32(native.symbols.__error()!) !== 0) throw new Error('Cannot enumerate directory')
+              if (read.i32(errorPointer()!) !== 0) throw new Error('Cannot enumerate directory')
               break
             }
-            // Darwin arm64 layout is pinned by context-source-dirent.c.
+            // Each target's layout is pinned by context-source-dirent.c.
             const length = read.u16(entry, 16)
-            if (length < 22 || length > 1048) throw new Error('Invalid directory record')
-            const bytes = Buffer.from(toArrayBuffer(entry, 21, Math.min(length - 21, 256)))
+            if (length < DIRENT.minimumRecord || length > DIRENT.maximumRecord) throw new Error('Invalid directory record')
+            const bytes = Buffer.from(toArrayBuffer(entry, DIRENT.nameOffset, Math.min(length - DIRENT.nameOffset, 256)))
             const end = bytes.indexOf(0)
             if (end < 0) throw new Error('Invalid directory name')
             const name = bytes.subarray(0, end).toString('utf8')
             if (name === '.' || name === '..') continue
             if (!Buffer.from(name).equals(bytes.subarray(0, end)) || badComponent(name) || name.includes('/')) throw new Error('Invalid directory name')
-            const type = read.u8(entry, 20)
+            const type = read.u8(entry, DIRENT.typeOffset)
             const kind = type === 4 ? 'directory' : type === 8 ? 'file' : type === 10 ? 'link' : 'other'
             const next = { name, kind } as const
             const nextBytes = Buffer.byteLength(JSON.stringify(next)) + (entries.length ? 1 : 0)
@@ -159,7 +184,7 @@ export function openRoots(configured: Readonly<Record<string, string>>) {
           if (digest(readHeld(fds, names)) !== expectedRevision) throw new Error('Source revision is stale')
           const mode = fstatSync(fds.at(-1)!).mode & 0o777
           temporary = '.tend-save-' + randomUUID()
-          fd = take(native.symbols.__openat(parent, ptr(Buffer.from(temporary + '\0')), constants.O_RDWR | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW | O_CLOEXEC, 0o600))
+          fd = take(createAt(parent, ptr(Buffer.from(temporary + '\0')), constants.O_RDWR | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW | O_CLOEXEC, 0o600))
           writeFileSync(fd, bytes); fchmodSync(fd, mode); fsyncSync(fd)
           beforePublish?.()
           if (digest(readHeld(fds, names)) !== expectedRevision) throw new Error('Source revision is stale')
