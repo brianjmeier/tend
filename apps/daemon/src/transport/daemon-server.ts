@@ -25,8 +25,17 @@ import {
   type DiagnosticDropReason,
   type DiagnosticOutcome,
 } from "../../../../packages/protocol/src/diagnostic-context"
+import {
+  newSpanId,
+  TRACE_PROCEDURE_PATTERN,
+  traceCorrelation,
+  type TraceAttributes,
+  type TraceOutcome,
+  type TraceStage,
+} from "../../../../packages/protocol/src/trace-record"
 import { Effect } from "effect"
 import { DaemonStartupInterrupted, type DaemonScope } from "../runtime/daemon-runtime"
+import type { TraceCapture } from "../runtime/trace-capture"
 import { createHash } from "node:crypto"
 import { unlink } from "node:fs/promises"
 import { createAttachmentRoutes } from "./attachment-routes"
@@ -171,6 +180,55 @@ const answerResponse = (answer: StoredInvocationAnswer): Response =>
     ? Response.json(answer.result)
     : errorResponse(answer.message)
 
+/** One request's trace (TEL-01): the daemon's own span under the carrier's
+ *  parent, told in contiguous stages on the daemon's monotonic clock —
+ *  arrival, authorization, outcome — each beginning where the last ended.
+ *  A stage that never happened (a replay resolves no caller) is simply
+ *  absent. Attributes are the closed vocabulary only: the arm, the caller's
+ *  kind, the procedure's name when it is an identifier, sizes and status;
+ *  never an id, a credential, an input or a message. */
+type RpcTrace = {
+  stage(stage: Exclude<TraceStage, "outcome">, outcome: TraceOutcome, attributes?: TraceAttributes): void
+  /** A procedure answered (fresh or replayed) — as opposed to the daemon refusing. */
+  answered(answer: StoredInvocationAnswer, replay: boolean): void
+  finish(status: number, cancelled: boolean): void
+}
+
+/** The caller's kind only — never its session, device or credential. */
+const callerKind = (caller: ProcedureCaller): NonNullable<TraceAttributes["caller"]> =>
+  caller.kind === "agent" && "forwarded" in caller ? "forwarded-agent" : caller.kind
+
+const openRpcTrace = (
+  capture: TraceCapture,
+  context: DiagnosticContextV1,
+  arm: WireArm,
+  name: string,
+  arrivedAt: number,
+): RpcTrace => {
+  const { traceId, parentSpanId } = traceCorrelation(context)
+  const spanId = newSpanId()
+  const base: TraceAttributes = { arm, ...(TRACE_PROCEDURE_PATTERN.test(name) ? { procedure: name } : {}) }
+  let previous = arrivedAt
+  let answer: { readonly outcome: TraceOutcome; readonly replay: boolean } | undefined
+  const emit = (stage: TraceStage, outcome: TraceOutcome, attributes: TraceAttributes = {}) => {
+    const end = performance.now()
+    capture.record({
+      schemaVersion: 1, traceId, spanId, parentSpanId, name: "daemon.rpc", stage,
+      start: previous, end, outcome, attributes: { ...base, ...attributes },
+    })
+    previous = end
+  }
+  return {
+    stage: emit,
+    answered: (stored, replay) => { answer = { outcome: stored.outcome === "result" ? "ok" : "error", replay } },
+    finish: (status, cancelled) => emit(
+      "outcome",
+      status >= 500 ? (cancelled ? "cancelled" : "unavailable") : status === 200 ? "ok" : answer?.outcome ?? "refused",
+      { status, ...(status < 500 && answer !== undefined ? { replay: answer.replay } : {}) },
+    ),
+  }
+}
+
 const invocationRecord = (
   entries: ReadonlyArray<readonly [string, StoredInvocationAnswer]>,
 ): Record<string, StoredInvocationAnswer> => {
@@ -254,6 +312,11 @@ export const startDaemonServer = async (options: {
    *  proxy's idle limit never cuts it (the away link's edge closes after
    *  100 s of silence). Default a minute; tests shorten it. */
   keepaliveMs?: number
+  /** The process-local trace capture (TEL-01). When present, every RPC that
+   *  carries a valid diagnostic carrier records its arrival, authorization
+   *  and outcome there under the carrier's trace id. Absent, nothing is
+   *  recorded and nothing else changes. */
+  traces?: TraceCapture
 }): Promise<DaemonServer> => {
   const { socketPath, writer, procedures } = options
   let acceptingRpc = true
@@ -798,6 +861,7 @@ export const startDaemonServer = async (options: {
     signal: AbortSignal | undefined,
     hold: (work: Promise<unknown>) => void,
     diagnosticOutcome: DiagnosticOutcome,
+    trace?: RpcTrace,
   ): Promise<Response> => {
     let diagnosticAdmitted = false
     const admitDiagnostics = (): DiagnosticContextV1 | undefined => {
@@ -827,13 +891,16 @@ export const startDaemonServer = async (options: {
         name === "tools" && Object.keys(input).length === 0,
       )
       if (caller === undefined) {
+        trace?.stage("authorization", "refused")
         return errorResponse("The Tend session credential is invalid.")
       }
       if (!agentMayCall(name, caller)) {
+        trace?.stage("authorization", "refused")
         return errorResponse(
           "The Tend session credential cannot reach that procedure.",
         )
       }
+      trace?.stage("authorization", "ok", { caller: callerKind(caller) })
       const procedure = Object.hasOwn(procedures, name)
         ? procedures[name]
         : options.resolveProcedure?.(name)
@@ -845,6 +912,7 @@ export const startDaemonServer = async (options: {
         input,
         executionFor(caller, signal, undefined, false, admitDiagnostics()),
       )
+      trace?.answered(answer, false)
       /* A refused action from a caller that stamps no invocation (the phone)
          is a failed launch all the same (ledger 190): kept under a minted id
          so the inbox lists it with its Retry. */
@@ -869,15 +937,19 @@ export const startDaemonServer = async (options: {
       const acknowledged = await acknowledgeStoredAnswer(storedInvocationId)
       if (acknowledged !== undefined) {
         admitDiagnostics()
+        trace?.answered(acknowledged, true)
         return answerResponse(acknowledged)
       }
       const caller = activeCallerFor(authorization)
       if (caller === undefined) {
+        trace?.stage("authorization", "refused")
         return errorResponse("The Tend session credential is invalid.")
       }
       if (!agentMayCall(name, caller)) {
+        trace?.stage("authorization", "refused")
         return errorResponse("The Tend session credential cannot reach that procedure.")
       }
+      trace?.stage("authorization", "ok", { caller: callerKind(caller) })
       admitDiagnostics()
       return Response.json({})
     }
@@ -888,6 +960,7 @@ export const startDaemonServer = async (options: {
     if (stored !== undefined) {
       admitDiagnostics()
       if (hasRetainAnswer) await storeAnswer(storedInvocationId, stored, true)
+      trace?.answered(stored, true)
       return answerResponse(stored)
     }
     const inFlight = inFlightInvocations.get(storedInvocationId)
@@ -896,6 +969,7 @@ export const startDaemonServer = async (options: {
       hold(inFlight)
       const answer = await inFlight
       if (hasRetainAnswer) await storeAnswer(storedInvocationId, answer, true)
+      trace?.answered(answer, true)
       return answerResponse(answer)
     }
     const completed = completedInvocations.get(storedInvocationId)
@@ -910,20 +984,25 @@ export const startDaemonServer = async (options: {
       })
       inFlightInvocations.set(storedInvocationId, recovering)
       hold(recovering)
-      return answerResponse(await recovering)
+      const recovered = await recovering
+      trace?.answered(recovered, true)
+      return answerResponse(recovered)
     }
     /* An exact replay is safe from its credential epoch + procedure + id.
        A miss must resolve current durable identity and scope immediately
        before any new procedure lookup or execution. */
     const caller = activeCallerFor(authorization)
     if (caller === undefined) {
+      trace?.stage("authorization", "refused")
       return errorResponse("The Tend session credential is invalid.")
     }
     if (!agentMayCall(name, caller)) {
+      trace?.stage("authorization", "refused")
       return errorResponse(
         "The Tend session credential cannot reach that procedure.",
       )
     }
+    trace?.stage("authorization", "ok", { caller: callerKind(caller) })
     const procedure = Object.hasOwn(procedures, name)
       ? procedures[name]
       : options.resolveProcedure?.(name)
@@ -981,14 +1060,22 @@ export const startDaemonServer = async (options: {
       const onAbort = () => disconnected.reject(new ProcedureInfrastructureFailure("The Tend caller left before the answer arrived."))
       signal.addEventListener("abort", onAbort, { once: true })
       if (signal.aborted) onAbort()
-      try { return answerResponse(await Promise.race([running, disconnected.promise])) }
+      try {
+        const answer = await Promise.race([running, disconnected.promise])
+        trace?.answered(answer, false)
+        return answerResponse(answer)
+      }
       finally { signal.removeEventListener("abort", onAbort) }
     }
-    return answerResponse(await running)
+    const answer = await running
+    trace?.answered(answer, false)
+    return answerResponse(answer)
   }
 
   type RpcLifetime = {
     signal: AbortSignal
+    /** The daemon's clock at admission: where a request's trace begins. */
+    arrivedAt: number
     cleanupFailure?: { error: unknown }
     cancelBody?: () => Promise<unknown>
     execution?: Promise<unknown>
@@ -1038,7 +1125,32 @@ export const startDaemonServer = async (options: {
       try { return Response.json(await options.publicationRpc(publication[1] as "list" | "read" | "settle", credential, input)) }
       catch (error) { return errorResponse(speakable(error)) }
     }
+    const diagnosticOutcome = decodeDiagnosticHeaders(request.headers)
+    const trace = options.traces !== undefined && diagnosticOutcome.kind === "valid"
+      ? openRpcTrace(options.traces, diagnosticOutcome.context, phone === undefined ? "socket" : "gateway", name, lifetime.arrivedAt)
+      : undefined
+    let response: Response
+    try { response = await answerRpc(request, name, lifetime, phone, diagnosticOutcome, trace) }
+    catch (error) {
+      // Unreachable by construction (answerRpc answers 500 itself); still no lost outcome.
+      trace?.finish(500, lifetime.signal.aborted)
+      throw error
+    }
+    trace?.finish(response.status, lifetime.signal.aborted)
+    return response
+  }
+
+  /** The envelope past the arm's door: the body, the caller, the procedure. */
+  const answerRpc = async (
+    request: Request,
+    name: string,
+    lifetime: RpcLifetime,
+    phone: PairedPhone | undefined,
+    diagnosticOutcome: DiagnosticOutcome,
+    trace: RpcTrace | undefined,
+  ): Promise<Response> => {
     let body: unknown
+    let bytes = 0
     const reader = request.body?.getReader()
     let cancellation: Promise<void> | undefined
     let primaryFailure: { error: unknown } | undefined
@@ -1056,18 +1168,23 @@ export const startDaemonServer = async (options: {
           chunks.push(next.value)
         }
       }
-      body = JSON.parse(new TextDecoder().decode(Buffer.concat(chunks)))
+      const raw = Buffer.concat(chunks)
+      bytes = raw.byteLength
+      body = JSON.parse(new TextDecoder().decode(raw))
     } catch (error) {
       primaryFailure = { error }
       await cancelBody()
+      trace?.stage("arrival", lifetime.signal.aborted ? "cancelled" : "refused", { bytes })
       return errorResponse("The request body is not valid JSON.")
     } finally {
       try { await cancellation }
       finally { reader?.releaseLock(); lifetime.cancelBody = undefined }
     }
     if (!isRecord(body)) {
+      trace?.stage("arrival", "refused", { bytes })
       return errorResponse("The request body must be a JSON object.")
     }
+    trace?.stage("arrival", "ok", { bytes })
     let authorization: ProcedureAuthorization
     if (phone !== undefined) {
       /* The phone was checked at the arm's door: every call it makes is
@@ -1081,6 +1198,7 @@ export const startDaemonServer = async (options: {
           typeof body.invocationId === "string" && body.invocationId.length > 0
         authorization = authorizationFor(name, request, hasInvocationId)
       } catch {
+        trace?.stage("authorization", "refused")
         return errorResponse("The Tend session credential is invalid.")
       }
     }
@@ -1092,7 +1210,8 @@ export const startDaemonServer = async (options: {
       authorization,
       lifetime.signal,
       work => { lifetime.execution = work },
-      decodeDiagnosticHeaders(request.headers),
+      diagnosticOutcome,
+      trace,
     ).catch(infrastructureResponse)
   }
 
@@ -1103,7 +1222,7 @@ export const startDaemonServer = async (options: {
   ): Promise<Response> => {
     if (!acceptingRpc || !handlers.accepting) return Promise.resolve(infrastructureResponse())
     const abort = new AbortController()
-    const lifetime: RpcLifetime = { signal: abort.signal }
+    const lifetime: RpcLifetime = { signal: abort.signal, arrivedAt: performance.now() }
     const cancel = () => {
       abort.abort(request.signal.reason)
       void lifetime.cancelBody?.().catch(() => undefined)

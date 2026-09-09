@@ -12,6 +12,7 @@
 
 import { createDaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime"
 import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
+import { createTraceCapture } from "../runtime/trace-capture"
 import { createInboxHost } from "../sessions/inbox"
 import { noteRecentModel } from "../sessions/composer-recents"
 import { backfillSessionClocks } from "../sessions/session-clocks"
@@ -452,9 +453,13 @@ const boot = bootDaemonWithRollback({
           })
         : undefined
 
+    /* The bounded trace ring (TEL-01): the wire records a carried request's
+       stages here; nothing reads or exports it yet (TEL-03). */
+    const traces = createTraceCapture({ scope: runtime.scope("services") })
     const server = await startDaemonServer({
       scope: runtime.scope("services"),
       socketPath,
+      traces,
       ...(publicationOrigin === undefined ? {} : { publicationRpc: publicationOrigin.dispatch }),
       ...(artifactGeneration === undefined ? {} : { artifactGeneration }),
       writer,

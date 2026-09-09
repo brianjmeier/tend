@@ -33,6 +33,8 @@ import type { SnapshotSource } from "../state/snapshot-merge"
 import type { Terminal } from "../../../../packages/tend/src/index"
 import { encodeForwardedAgent } from "./daemon-forwarded-agent"
 import { createDaemonChannelClient } from "./daemon-channel-client"
+import { createTraceCapture } from "../runtime/trace-capture"
+import type { TraceRecordV1 } from "../../../../packages/protocol/src/trace-record"
 
 const running: Array<{
   server: DaemonServer
@@ -59,7 +61,7 @@ const startTestDaemon = async (
   artifactGeneration?: ArtifactGeneration,
   streaming: Pick<
     Parameters<typeof startDaemonServer>[0],
-    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "keepaliveMs"
+    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "keepaliveMs" | "traces"
   > = {},
   testRuntime = runtime,
 ) => {
@@ -2964,4 +2966,105 @@ test("diagnostic carrier uses actual Bun UDS delimiter-whitespace normalization 
     expect(seen.at(-1)).toEqual(expected)
   }
   expect(server.diagnosticDrops()).toEqual({ invalid: 3, "unsupported-version": 0, oversized: 1 })
+})
+
+const tracedStages = (records: readonly TraceRecordV1[]) => records.map(record => [record.stage, record.outcome])
+const carriedHeaders = { "tend-diagnostic-version": "1", traceparent: diagnosticParent }
+
+test("the ingress traces a carried request from arrival through authorization to its outcome, by its trace id", async () => {
+  const traces = createTraceCapture({ scope: runtime.scope("services") })
+  const { socketPath, server } = await startTestDaemon(
+    {
+      diagnosticProbe: async () => ({ ok: true }),
+      failing: async () => { throw new Error("The rename of 'Quarterly plan' failed.") },
+    },
+    undefined, { resolveAgent: () => undefined }, undefined, { traces },
+  )
+  expect((await diagnosticRpc(socketPath, { value: 1 }, carriedHeaders)).status).toBe(200)
+  const success = traces.drain().records
+  expect(tracedStages(success)).toEqual([["arrival", "ok"], ["authorization", "ok"], ["outcome", "ok"]])
+  const spanId = success[0]!.spanId
+  expect(spanId).toMatch(/^[0-9a-f]{16}$/)
+  expect(spanId).not.toBe("0123456789abcdef")
+  for (const record of success) {
+    expect(record).toMatchObject({ schemaVersion: 1, traceId: "0123456789abcdef0123456789abcdef", parentSpanId: "0123456789abcdef", spanId, name: "daemon.rpc" })
+    expect(record.start).toBeLessThanOrEqual(record.end)
+  }
+  /* Stages are contiguous on the daemon's own clock: each begins where the
+     previous ended, so the timeline has no gap to misread as work. */
+  expect(success[1]!.start).toBe(success[0]!.end)
+  expect(success[2]!.start).toBe(success[1]!.end)
+  expect(success.map(record => record.attributes)).toEqual([
+    { arm: "socket", procedure: "diagnosticProbe", bytes: JSON.stringify({ value: 1 }).length },
+    { arm: "socket", procedure: "diagnosticProbe", caller: "user" },
+    { arm: "socket", procedure: "diagnosticProbe", status: 200, replay: false },
+  ])
+
+  /* No carrier, or a dropped one, produces nothing: the drop counts already
+     say so, and an uncarried request costs no buffer. */
+  expect((await diagnosticRpc(socketPath, { value: 1 })).status).toBe(200)
+  expect((await diagnosticRpc(socketPath, { value: 1 }, { traceparent: "bad" })).status).toBe(200)
+  expect(traces.read().records).toEqual([])
+  expect(server.diagnosticDrops().invalid).toBe(1)
+
+  /* A procedure's spoken failure sits at the outcome; its words stay out. */
+  const failing = await call(socketPath, "/v1/rpc/failing", { method: "POST", body: "{}", headers: { "content-type": "application/json", ...carriedHeaders } })
+  expect(failing.status).toBe(400)
+  const failed = traces.drain()
+  expect(tracedStages(failed.records)).toEqual([["arrival", "ok"], ["authorization", "ok"], ["outcome", "error"]])
+  expect(failed.records[2]!.attributes).toEqual({ arm: "socket", procedure: "failing", status: 400, replay: false })
+  expect(JSON.stringify(failed)).not.toContain("Quarterly")
+
+  /* A refused credential is located at authorization, before any procedure. */
+  const refused = await diagnosticRpc(socketPath, { value: 1 }, { authorization: "Bearer " + "a".repeat(32), ...carriedHeaders })
+  expect(refused.status).toBe(400)
+  expect(tracedStages(traces.drain().records)).toEqual([["arrival", "ok"], ["authorization", "refused"], ["outcome", "refused"]])
+  const malformed = await call(socketPath, "/v1/rpc/diagnosticProbe", { method: "POST", body: "{", headers: { "content-type": "application/json", authorization: "bad", ...carriedHeaders } })
+  expect(malformed.status).toBe(400)
+  expect(tracedStages(traces.drain().records)).toEqual([["arrival", "refused"], ["outcome", "refused"]])
+  const missing = await call(socketPath, "/v1/rpc/no such procedure", { method: "POST", body: "{}", headers: { "content-type": "application/json", ...carriedHeaders } })
+  expect(missing.status).toBe(400)
+  const unknown = traces.drain().records
+  expect(tracedStages(unknown)).toEqual([["arrival", "ok"], ["authorization", "ok"], ["outcome", "refused"]])
+  expect(unknown.map(record => record.attributes.procedure)).toEqual([undefined, undefined, undefined])
+
+  /* A replay answers from the invocation store without resolving a caller:
+     the authorization stage is honestly absent and the outcome says replay. */
+  expect((await diagnosticRpc(socketPath, { invocationId: "traced-once" }, carriedHeaders)).status).toBe(200)
+  expect(tracedStages(traces.drain().records)).toEqual([["arrival", "ok"], ["authorization", "ok"], ["outcome", "ok"]])
+  expect((await diagnosticRpc(socketPath, { invocationId: "traced-once" }, carriedHeaders)).status).toBe(200)
+  const replayed = traces.drain().records
+  expect(tracedStages(replayed)).toEqual([["arrival", "ok"], ["outcome", "ok"]])
+  expect(replayed[1]!.attributes).toEqual({ arm: "socket", procedure: "diagnosticProbe", status: 200, replay: true })
+
+  /* The phone arm names itself and its device caller, never the device. */
+  const phoned = await server.arm.wire(new Request("http://tend/v1/rpc/diagnosticProbe", {
+    method: "POST", headers: { "content-type": "application/json", ...carriedHeaders }, body: "{}",
+  }), "/v1/rpc/diagnosticProbe", { deviceId: "phone-7", name: "Brian's phone" })
+  expect(phoned.status).toBe(200)
+  const gateway = traces.drain()
+  expect(gateway.records[1]!.attributes).toEqual({ arm: "gateway", procedure: "diagnosticProbe", caller: "device" })
+  expect(JSON.stringify(gateway)).not.toContain("phone-7")
+  expect(JSON.stringify(gateway)).not.toContain("Brian")
+})
+
+test("a caller that leaves mid-execution is traced as cancelled at the outcome, and execution still completes", async () => {
+  const traces = createTraceCapture({ scope: runtime.scope("services") })
+  const admitted = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const { server } = await startTestDaemon({ held: async () => { admitted.resolve(); await release.promise; return { receipt: "kept" } } }, undefined, {}, undefined, { traces })
+  const abort = new AbortController()
+  const answering = server.arm.wire(new Request("http://tend/v1/rpc/held", {
+    method: "POST", signal: abort.signal,
+    headers: { "content-type": "application/json", ...carriedHeaders }, body: JSON.stringify({ invocationId: "held-traced" }),
+  }), "/v1/rpc/held", { deviceId: "phone", name: "Phone" })
+  await admitted.promise
+  abort.abort()
+  expect((await answering).status).toBe(500)
+  const records = traces.read().records
+  expect(tracedStages(records)).toEqual([["arrival", "ok"], ["authorization", "ok"], ["outcome", "cancelled"]])
+  expect(records[2]!.attributes).toEqual({ arm: "gateway", procedure: "held", status: 500 })
+  release.resolve()
+  await server.stop()
+  expect(traces.read().records.length).toBe(3)
 })
