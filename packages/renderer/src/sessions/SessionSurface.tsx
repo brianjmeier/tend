@@ -238,7 +238,7 @@ export type SessionSurfaceProps = {
   /** The phone's sheet (page 3 M5): the chat as a bottom DRAWER — the
    *  handle, 'N new', the selection line and the composer show; pulled up,
    *  the transcript. */
-  readonly drawer?: { readonly open: boolean; readonly onToggle: () => void }
+  readonly drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }
   readonly className?: string
   /** The clock, for the children's ages; absent, the shell's ticking one,
    *  so an idle pane's '2m' becomes '3m' (ledger 210 #11). */
@@ -793,6 +793,8 @@ function Connected({
     if (alive) setWaking(false)
   }, [alive])
 
+  const drawerDrag = useRef<number | null>(null)
+  const drawerDragged = useRef(false)
   /* The drawer's 'N new' chip: entries that arrived while it stood closed. */
   const seenEntries = useRef(model.entries.length)
   /* What the stream brings first is the transcript, not news. */
@@ -901,7 +903,30 @@ function Connected({
       ) : null}
       {drawer === undefined ? null : (
         <div className="flex flex-none flex-col gap-2 px-3 pt-[6px]" data-drawer-head="">
-          <button type="button" aria-label={drawer.open ? "Close the transcript" : "Open the transcript"} aria-expanded={drawer.open} className={cx("mx-auto block h-1 w-9 cursor-pointer rounded-[2px] border-0 bg-line-strong p-0", FOCUS_RING)} onClick={drawer.onToggle} />
+          <button type="button" aria-label={drawer.open ? "Close the transcript" : "Open the transcript"} aria-expanded={drawer.open} title="Drag down to hide chat" className={cx("relative mx-auto block h-11 w-16 touch-none cursor-row-resize rounded border-0 bg-transparent p-0", FOCUS_RING)}
+            onKeyDown={(event) => {
+              if (event.key === "End" && drawer.onHide !== undefined) { event.preventDefault(); drawer.onHide() }
+            }}
+            onPointerDown={(event) => {
+              if (event.button !== 0) return
+              drawerDrag.current = event.clientY
+              drawerDragged.current = false
+              event.currentTarget.setPointerCapture?.(event.pointerId)
+            }}
+            onPointerMove={(event) => {
+              if (drawerDrag.current === null) return
+              const delta = event.clientY - drawerDrag.current
+              if (Math.abs(delta) < 48) return
+              drawerDragged.current = true
+              drawerDrag.current = null
+              if (delta > 0) drawer.onHide?.()
+              else if (!drawer.open) drawer.onToggle()
+            }}
+            onPointerUp={() => { drawerDrag.current = null }}
+            onPointerCancel={() => { drawerDrag.current = null; drawerDragged.current = true }}
+            onClick={() => { if (!drawerDragged.current) drawer.onToggle(); drawerDragged.current = false }}>
+            <span aria-hidden="true" className="absolute left-1/2 top-1/2 h-1 w-9 -translate-x-1/2 -translate-y-1/2 rounded bg-line-strong" />
+          </button>
           <div className="flex h-5 items-center gap-2 text-row-title text-muted">
             {selection === undefined ? null : (
               <>

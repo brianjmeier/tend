@@ -84,12 +84,14 @@ describe("what the board remembers about how it was left", () => {
     expect(readBoardPreferences().chatColumn).toBeUndefined()
   })
 
-  test("the sheet's share of its pane is remembered to a thousandth, inside (0, 1); null is the drawn split", () => {
+  test("the sheet's share of its pane is remembered to a thousandth, inside (0, 1]; null is the drawn split", () => {
     setSheetShare(0.6078431)
     expect(stored().sheetShare).toBe(0.608)
     expect(readBoardPreferences().sheetShare).toBe(0.608)
     setSheetShare(1.2)
     expect(readBoardPreferences().sheetShare).toBe(0.608)
+    setSheetShare(1)
+    expect(readBoardPreferences().sheetShare).toBe(1)
     setSheetShare(null)
     expect("sheetShare" in stored()).toBe(false)
     writeDocument({ collapsed: [], orders: {}, sheetShare: "wide" })

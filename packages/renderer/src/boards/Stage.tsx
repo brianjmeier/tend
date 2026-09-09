@@ -77,7 +77,7 @@ export function Stage({
   /** The Stage 2 session surface (slice 2), handed the chat column's
    *  utilities beside a board and, on the phone's sheet, the drawer it
    *  stands in (page 3 M5). */
-  readonly renderChat: (className: string | undefined, drawer?: { readonly open: boolean; readonly onToggle: () => void }) => ReactNode
+  readonly renderChat: (className: string | undefined, drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }) => ReactNode
   readonly client: TendClientPort
   readonly appearance: TendAppearance
   /** Whether a conversation's whiteboards split the stage. The phone draws
@@ -180,6 +180,7 @@ export function Stage({
           client={client}
           session={session}
           viewer={viewer}
+          {...(preferences.sheetShare === 1 ? { toolStripBottom: 12 } : {})}
           {...(companion === undefined ? {} : { companion })}
           {...(initialCamera === undefined ? {} : { initialCamera })}
           active={sheetFacts?.focused !== false}
@@ -208,7 +209,7 @@ export function Stage({
         >
           <SheetSplit
             sheet={canvas}
-            chat={renderChat(undefined, companion === "phone" && canvas !== null ? { open: drawerOpen, onToggle: () => setDrawerOpen((open) => !open) } : undefined)}
+            chat={renderChat(undefined, companion === "phone" && canvas !== null ? { open: drawerOpen, onHide: () => setSheetShare(1), onToggle: () => setDrawerOpen((open) => !open) } : undefined)}
             {...(companion === "phone" ? { drawer: { open: drawerOpen } } : {})}
             {...(preferences.sheetShare === undefined ? {} : { share: preferences.sheetShare })}
             /* The tablet's session pane = the sheet + a 340px chat column

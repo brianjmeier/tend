@@ -28,10 +28,16 @@ describe("the divider", () => {
     expect(sheet).toBe(722)
   })
 
-  test("dragging to the end leaves the chat its narrow column — never board-only", () => {
+  test("dragging to the edge hides chat; ordinary resizing keeps its minimum", () => {
     const across = 1188
-    expect(splitPx(draggedShare(DRAWN_SHEET_SHARE, 10_000, across), across).chat).toBe(CHAT_MIN_PX)
+    expect(splitPx(draggedShare(DRAWN_SHEET_SHARE, 10_000, across), across).chat).toBe(0)
     expect(splitPx(draggedShare(DRAWN_SHEET_SHARE, -10_000, across), across).sheet).toBe(SHEET_MIN_PX)
+  })
+
+  test("only an intentional drag near the edge snaps closed", () => {
+    expect(draggedShare(0.6, 350, 1000)).toBe(1)
+    expect(draggedShare(0.6, 250, 1000)).toBe(0.72)
+    expect(splitPx(1, 500)).toEqual({ sheet: 500, chat: 0 })
   })
 
   test("a pane too short for both minimums keeps the chat's", () => {

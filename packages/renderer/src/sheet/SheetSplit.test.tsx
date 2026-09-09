@@ -37,11 +37,11 @@ describe("the sheet split", () => {
     fireEvent.pointerDown(divider, { button: 0, clientX: 600, pointerId: 1 })
     fireEvent.pointerMove(divider, { clientX: 700, pointerId: 1 })
     fireEvent.pointerUp(divider, { clientX: 700, pointerId: 1 })
-    expect(shares[0]).toBeCloseTo(draggedShare(DRAWN_SHEET_SHARE, 100, 992), 6)
-    /* Past the end the chat keeps its narrow column: never board-only. */
+    expect(shares[0]).toBeCloseTo(draggedShare(Math.round(DRAWN_SHEET_SHARE * 992) / 992, 100, 992), 6)
+    /* Past the end the sheet fills the pane. */
     fireEvent.pointerDown(divider, { button: 0, clientX: 600, pointerId: 2 })
     fireEvent.pointerMove(divider, { clientX: 5000, pointerId: 2 })
-    expect(Math.round(shares.at(-1)! * 992)).toBe(992 - 280)
+    expect(Math.round(shares.at(-1)! * 992)).toBe(992)
     fireEvent.pointerUp(divider, { clientX: 5000, pointerId: 2 })
     fireEvent.dblClick(divider)
     expect(shares.at(-1)).toBe(EQUAL_SHEET_SHARE)
@@ -75,3 +75,19 @@ describe("the sheet split", () => {
     expect(back).toBe(1)
   })
 })
+
+for (const drawer of [undefined, { open: false }, { open: true }]) {
+  test(`board-only hides chat without unmounting it and restores the split (${JSON.stringify(drawer)})`, () => {
+    let share = 0
+    const props = { fixedWidth: 1196, sheet: <div>Board</div>, chat: <input aria-label="Draft" defaultValue="Keep me" />, onShare: (next: number) => { share = next }, ...(drawer === undefined ? {} : { drawer }) }
+    const view = render(<SheetSplit {...props} share={0.65} />)
+    const draft = view.getByRole("textbox") as HTMLInputElement
+    view.rerender(<SheetSplit {...props} share={1} />)
+    expect(view.queryByRole("textbox")).toBeNull()
+    expect(view.container.querySelector("input")).toBe(draft)
+    fireEvent.click(view.getByRole("button", { name: "Show chat" }))
+    expect(share).toBe(0.65)
+    view.rerender(<SheetSplit {...props} share={share} />)
+    expect(view.getByRole("textbox")).toBe(draft)
+  })
+}

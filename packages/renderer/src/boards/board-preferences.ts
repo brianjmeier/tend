@@ -589,7 +589,7 @@ export const setChatColumn = (width: number | null): void =>
     return current.chatColumn === rounded ? current : { ...current, chatColumn: rounded }
   })
 
-const sheetShareStands = (share: number): boolean => Number.isFinite(share) && share > 0 && share < 1
+const sheetShareStands = (share: number): boolean => Number.isFinite(share) && share > 0 && share <= 1
 
 /** Where the hand left the sheet's divider, as the sheet's share of the
  *  pane; `null` returns to the drawn split. */

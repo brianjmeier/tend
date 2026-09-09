@@ -1016,6 +1016,7 @@ export function BoardCanvas({
   initialCamera,
   onDropped,
   companion,
+  toolStripBottom,
   onCarryOut,
   initialBoardId,
   viewer,
@@ -1078,6 +1079,8 @@ export function BoardCanvas({
   /** Test seam: a board was dropped by the hand. */
   readonly onDropped?: (board: string) => void
   /** The whiteboard on a tablet or a phone: a touch palette, a pinch. */
+  /** Layout-owned clearance beneath the tool strip. */
+  readonly toolStripBottom?: number
   readonly companion?: BoardCompanion
 }) {
   /* The holder: a conversation's boards, or a context's. Both read from the
@@ -2224,7 +2227,7 @@ export function BoardCanvas({
         {board === undefined ? null : (
           <ToolStrip
             active={TOOL_GLYPH[tool]}
-            {...(companion === "phone" ? { tools: PHONE_TOOLS.map((candidate) => TOOL_GLYPH[candidate]), bottom: PHONE_STRIP_BOTTOM } : {})}
+            {...(companion === "phone" ? { tools: PHONE_TOOLS.map((candidate) => TOOL_GLYPH[candidate]), bottom: toolStripBottom ?? PHONE_STRIP_BOTTOM } : {})}
             touch={touchUi}
             keys={keys && !touchUi}
             redo={companion !== "phone"}

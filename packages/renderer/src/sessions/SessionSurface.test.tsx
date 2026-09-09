@@ -124,7 +124,7 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void }; machine?: string; sshHost?: string; clock?: Clock } = {}) => {
+const mount = (snapshot: Snapshot, options: { alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0 }
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context(options.draw)] } },
@@ -396,6 +396,21 @@ describe("the transcript", () => {
 })
 
 describe("the sheet's chat drawer (page 3 M5, ledger 257)", () => {
+  test("its touch handle hides the whole chat on a downward drag without also toggling", () => {
+    let hidden = 0
+    let toggled = 0
+    const { view } = mount({ status: "idle", revision: 1, messages: [] }, { drawer: { open: false, onToggle: () => { toggled++ }, onHide: () => { hidden++ } } })
+    const handle = view.getByRole("button", { name: "Open the transcript" })
+    fireEvent.pointerDown(handle, { button: 0, clientY: 100, pointerId: 1 })
+    fireEvent.pointerMove(handle, { clientY: 170, pointerId: 1 })
+    fireEvent.pointerUp(handle, { pointerId: 1 })
+    fireEvent.click(handle)
+    expect(hidden).toBe(1)
+    expect(toggled).toBe(0)
+    fireEvent.click(handle)
+    expect(toggled).toBe(1)
+  })
+
   test("closed, it counts what arrived since — never the transcript it opened on; open, it counts nothing", async () => {
     const { view } = mount({ status: "idle", revision: 1, messages: [{ role: "user", content: "first" }] }, { drawer: { open: false, onToggle: () => {} } })
     await waitFor(() => expect(view.getByRole("button", { name: "Open the transcript" })).toBeDefined())

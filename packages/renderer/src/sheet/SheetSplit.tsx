@@ -3,8 +3,8 @@
  * board_wide / board_detached_main): the sheet takes its share, an 8px
  * divider stands between, the chat takes the rest. A container rule on
  * the pane: under 900px of width the divider goes horizontal, sheet above,
- * chat below. Dragging to the end leaves a narrow chat column; there is no
- * board-only mode; double-click = sheet 60 / chat 40. While the sheet is
+ * chat below. Dragging to the end hides chat; double-click = sheet 60 /
+ * chat 40. While the sheet is
  * out in a window of its own the pane is the chat and a 40px dock at its
  * right edge stands for the sheet. The shares are `divider.ts`; the
  * remembered share is the caller's.
@@ -12,7 +12,7 @@
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
-import { cx, Dock } from "../../../kit/src/index"
+import { cx, Dock, FOCUS_RING, Press } from "../../../kit/src/index"
 import {
   DIVIDER_PX,
   DRAWN_SHEET_SHARE,
@@ -72,9 +72,30 @@ export function SheetSplit({
   const row = orientation === "row"
   const across = Math.max(0, (row ? size.width : size.height) - DIVIDER_PX)
   const fixedChat = chatPx === undefined ? undefined : row ? chatPx.row : chatPx.column
-  const share = fixedChat !== undefined && across > fixedChat ? 1 - fixedChat / across : givenShare
+  const share = givenShare === 1 ? 1 : fixedChat !== undefined && across > fixedChat ? 1 - fixedChat / across : givenShare
   const px = across > 0 ? splitPx(share, across) : undefined
+  const collapsed = sheet !== null && share === 1
   const dragging = useRef<{ readonly start: number; readonly share: number } | null>(null)
+  const previousShare = useRef(DRAWN_SHEET_SHARE)
+  const restoreButton = useRef<HTMLButtonElement>(null)
+  const separator = useRef<HTMLDivElement>(null)
+  const chatSide = useRef<HTMLDivElement>(null)
+  const wasCollapsed = useRef(collapsed)
+  useLayoutEffect(() => {
+    if (!collapsed && dragging.current === null && share > 0 && share < 1) previousShare.current = share
+    if (collapsed && !wasCollapsed.current) restoreButton.current?.focus({ preventScroll: true })
+    if (!collapsed && wasCollapsed.current) {
+      (separator.current ?? chatSide.current?.querySelector<HTMLButtonElement>("button"))?.focus({ preventScroll: true })
+    }
+    wasCollapsed.current = collapsed
+  }, [collapsed, share])
+  const restore = collapsed ? (
+    <Press ref={restoreButton} icon="split" title="Restore chat and the previous split"
+      className="absolute right-3 top-14 z-[8] min-h-11 rounded-full px-4"
+      onClick={() => onShare?.(previousShare.current)}>
+      Show chat
+    </Press>
+  ) : null
   if (sheet !== null && drawer !== undefined) {
     return (
       <div ref={root} data-sheet-split="" data-orientation="drawer" className={cx("relative flex min-h-0 min-w-0 flex-1", className)}>
@@ -82,6 +103,8 @@ export function SheetSplit({
           {sheet}
         </div>
         <div
+          ref={chatSide}
+          style={collapsed ? { display: "none" } : undefined}
           data-chat-side=""
           data-drawer={drawer.open ? "open" : "closed"}
           className={cx(
@@ -91,6 +114,7 @@ export function SheetSplit({
         >
           {chat}
         </div>
+        {restore}
       </div>
     )
   }
@@ -106,28 +130,35 @@ export function SheetSplit({
           <div
             data-sheet-side=""
             className="flex min-h-0 min-w-0 flex-none flex-col"
-            style={px === undefined ? { flexBasis: `${share * 100}%` } : row ? { width: px.sheet } : { height: px.sheet }}
+            style={collapsed ? { flex: "1 1 0%" } : px === undefined ? { flexBasis: `${share * 100}%` } : row ? { width: px.sheet } : { height: px.sheet }}
           >
             {sheet}
           </div>
           <div
+            ref={separator}
+            style={collapsed ? { display: "none" } : undefined}
             role="separator"
             aria-orientation={row ? "vertical" : "horizontal"}
             aria-label="Sheet divider"
-            aria-valuenow={Math.round(share * 100)}
+            aria-valuenow={Math.round((px === undefined || across <= 0 ? share : px.sheet / across) * 100)}
             aria-valuemin={0}
             aria-valuemax={100}
+            aria-valuetext={collapsed ? "Chat hidden" : `Board ${Math.round((px === undefined || across <= 0 ? share : px.sheet / across) * 100)}%`}
+            title="Drag to the edge to hide chat · Double-click to reset"
             tabIndex={0}
             data-sheet-divider=""
             className={cx(
-              "relative flex-none touch-none bg-paper outline-none",
-              row ? "w-2 cursor-col-resize border-l border-r border-line" : "h-2 cursor-row-resize border-b border-t border-line",
+              "relative z-[8] flex-none touch-none bg-paper",
+              FOCUS_RING,
+              row ? "w-2 cursor-col-resize border-l border-r border-line after:absolute after:-inset-x-2 after:inset-y-0" : "h-2 cursor-row-resize border-b border-t border-line after:absolute after:inset-x-0 after:-inset-y-2",
             )}
             onDoubleClick={() => onShare?.(EQUAL_SHEET_SHARE)}
             onKeyDown={(event) => {
               const step = event.shiftKey ? 0.1 : 0.02
               const less = row ? "ArrowLeft" : "ArrowUp"
               const more = row ? "ArrowRight" : "ArrowDown"
+              if (event.key === "End") { event.preventDefault(); onShare?.(1); return }
+              if (event.key === "Home" || event.key === "Enter") { event.preventDefault(); onShare?.(EQUAL_SHEET_SHARE); return }
               if (event.key !== less && event.key !== more) return
               event.preventDefault()
               onShare?.(draggedShare(share, (event.key === more ? step : -step) * across, across))
@@ -135,7 +166,8 @@ export function SheetSplit({
             onPointerDown={(event) => {
               if (event.button !== 0 || across <= 0) return
               event.preventDefault()
-              dragging.current = { start: row ? event.clientX : event.clientY, share }
+              previousShare.current = share
+              dragging.current = { start: row ? event.clientX : event.clientY, share: px === undefined ? share : px.sheet / across }
               event.currentTarget.setPointerCapture?.(event.pointerId)
             }}
             onPointerMove={(event) => {
@@ -146,6 +178,7 @@ export function SheetSplit({
             onPointerUp={() => {
               dragging.current = null
             }}
+            onLostPointerCapture={() => { dragging.current = null }}
             onPointerCancel={() => {
               dragging.current = null
             }}
@@ -161,9 +194,10 @@ export function SheetSplit({
           </div>
         </>
       )}
-      <div data-chat-side="" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
+      <div ref={chatSide} style={collapsed ? { display: "none" } : undefined} data-chat-side="" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
         {chat}
       </div>
+      {restore}
       {dock === undefined ? null : <Dock name={dock.name} tooltip={dock.tooltip} onBringBack={dock.onBringBack} />}
     </div>
   )
