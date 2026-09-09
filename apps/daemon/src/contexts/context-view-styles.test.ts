@@ -589,7 +589,9 @@ describe("no context source carries a class escaped twice (ledger 287)", () => {
     expect(sources.length).toBeGreaterThan(20)
 
     const escapedTwice = [...tailwindCandidatesFrom(sources)]
-      .filter(([candidate]) => candidate.includes("\\\\:"))
+      /* A class-shaped token — a name before the doubled backslash — not a
+         bare `\\:` quoted in a comment, which compiles to nothing. */
+      .filter(([candidate]) => /[A-Za-z0-9\]_-]\\\\:/.test(candidate))
       .map(([candidate, file]) => `${file.relativePath}: ${candidate}`)
 
     expect(escapedTwice).toEqual([])

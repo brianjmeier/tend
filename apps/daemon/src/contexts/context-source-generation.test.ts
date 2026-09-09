@@ -165,7 +165,7 @@ test("editing the authoring directory after capture cannot replace the retained 
   expect(retained.view.status).toBe("built")
 }, 30_000)
 
-test("ordinary sibling style scans differ from captured styles without changing the context fingerprint", async () => {
+test("the shared lib/ reaches an ordinary build but not the captured one; a sibling context reaches neither (ledger 288); the fingerprint holds", async () => {
   const paths = await world()
   const source = capture({ ...sourceFiles, "tend.view.tsx": view })
   await materialize(paths.canonical, source)
@@ -173,11 +173,17 @@ test("ordinary sibling style scans differ from captured styles without changing 
   const retained = await prepare(source, paths.stateDirectory)
   await mkdir(join(paths.contextsRoot, "sibling"))
   await writeFile(join(paths.contextsRoot, "sibling", "style.tsx"), 'export const candidates = "p-[9876px]"')
+  await mkdir(join(paths.contextsRoot, "lib"), { recursive: true })
+  await writeFile(join(paths.contextsRoot, "lib", "style.tsx"), 'export const candidates = "p-[5432px]"')
   const ordinary = await buildContextViewModule(join(paths.canonical, "tend.view.tsx"))
   if (retained.view.status !== "built") throw new Error("captured view did not build")
   expect(retained.view.source).toContain("37px")
   expect(retained.view.source).not.toContain("9876px")
-  expect(ordinary).toContain("9876px")
+  expect(retained.view.source).not.toContain("5432px")
+  /* A context's sheet is compiled from its own files and the shared lib/,
+     never from another context's (ledger 288). */
+  expect(ordinary).not.toContain("9876px")
+  expect(ordinary).toContain("5432px")
   expect(await fingerprints([paths.canonical])).toEqual([before!])
 }, 30_000)
 
@@ -353,8 +359,10 @@ test.each(["absent", "failed"] as const)("prepared %s view keeps its outcome on 
 test("later edits build and reload under ordinary view rules", async () => {
   const setup = await installWorld({ ...sourceFiles, "tend.view.tsx": view })
   const first = await setup.host.installPreparedCreate(setup.input)
-  await mkdir(join(setup.paths.contextsRoot, "sibling"))
-  await writeFile(join(setup.paths.contextsRoot, "sibling", "styles.tsx"), 'const candidates = "p-[9876px]"')
+  /* The shared lib/ is in the context's own scan (ledger 288); a sibling
+     context's file would not be. */
+  await mkdir(join(setup.paths.contextsRoot, "lib"), { recursive: true })
+  await writeFile(join(setup.paths.contextsRoot, "lib", "styles.tsx"), 'const candidates = "p-[9876px]"')
   await writeFile(join(setup.paths.canonical, "tend.view.tsx"), view.replace("37px", "41px"))
   await setup.host.tick()
   const pending = contextRecord(setup.writer)!.pendingVersion!
