@@ -142,19 +142,6 @@ const rowOf = (session: TendBoardSession, now: number, stage: RegionStage | unde
   }
 }
 
-/* A live child rides under its parent as 'N inside' and is no row of its
-   own (ledger 119 a / 280) — the rule the sidebar and the pane's chip read,
-   so this page never prints the other one. */
-function SessionRow({ session, now, inside = [] }: { readonly session: TendBoardSession; readonly now: number; readonly inside?: readonly TendBoardSession[] }) {
-  const { stage } = useRuntime()
-  return (
-    <Row
-      {...rowOf(session, now, stage)}
-      {...(inside.length === 0 ? {} : { inside: inside.map((child) => rowOf(child, now, stage)) })}
-    />
-  )
-}
-
 function ObjectRow({ item }: { readonly item: ItemReading }) {
   const dispatch = useDispatch()
   /* The press waits on its dispatch and prints the refusal (codex #6). */
@@ -184,7 +171,7 @@ export function DefaultContextView({ now: given }: { readonly now?: number }) {
      may still pin the stamp. */
   const ticking = useNow()
   const now = given ?? ticking
-  const { context } = useRuntime()
+  const { context, stage } = useRuntime()
   const reading = readRegionDraw(context.draw ?? null)
   /* A child folds into the parent standing in the SAME list; one whose
      parent is not on this list keeps its own row, so nothing is hidden. */
@@ -196,9 +183,16 @@ export function DefaultContextView({ now: given }: { readonly now?: number }) {
       if (children.length > 0) inside.set(session.id, children)
     }
     const folded = new Set([...inside.values()].flatMap((children) => children.map((child) => child.id)))
-    return sessions
-      .filter((session) => !folded.has(session.id))
-      .map((session) => <SessionRow key={session.id} session={session} now={now} inside={inside.get(session.id) ?? []} />)
+    const rendered = new Set<string>()
+    const nestedRowOf = (session: TendBoardSession): RowProps => {
+      rendered.add(session.id)
+      const children = (inside.get(session.id) ?? []).flatMap((child) => rendered.has(child.id) ? [] : [nestedRowOf(child)])
+      return { ...rowOf(session, now, stage), ...(children.length === 0 ? {} : { inside: children }) }
+    }
+    /* Start at roots, then give any rootless cycle a visible entry. The
+       same visited set cuts cycles and prints each session exactly once. */
+    return [...sessions.filter((session) => !folded.has(session.id)), ...sessions]
+      .flatMap((session) => rendered.has(session.id) ? [] : [<Row key={session.id} {...nestedRowOf(session)} />])
   }
   if (reading === null) {
     return context.sessions.length === 0 ? (
@@ -223,7 +217,7 @@ export function DefaultContextView({ now: given }: { readonly now?: number }) {
           {section.items.map((item, itemIndex) => {
             const session = item.sessionId === undefined ? undefined : bySession.get(item.sessionId)
             const key = item.key ?? item.sessionId ?? `${index}-${itemIndex}`
-            return session === undefined ? <ObjectRow key={key} item={item} /> : <SessionRow key={key} session={session} now={now} />
+            return session === undefined ? <ObjectRow key={key} item={item} /> : <Row key={key} {...rowOf(session, now, stage)} />
           })}
         </div>
       ))}

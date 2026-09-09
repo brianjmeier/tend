@@ -1,0 +1,64 @@
+import "./test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, fireEvent, render } from "@testing-library/react"
+import { TendViewProvider, type TendBoardContext } from "tend/kit"
+
+import { nestLive, SessionRows } from "./session-rows"
+
+afterEach(cleanup)
+
+type Session = TendBoardContext["sessions"][number]
+const session = (id: string, parentId?: string, alive = true): Session => ({
+  id, displayName: id, alive, machine: "local", terminal: "zellij",
+  mail: { revision: 0, count: 0 }, card: { context: null, agent: null },
+  ...(parentId === undefined ? {} : { parentId }),
+})
+
+for (const precomputed of [false, true]) {
+  describe(`session rows with ${precomputed ? "precomputed" : "local"} nesting`, () => {
+    const mount = (sessions: readonly Session[]) => {
+      const opened: string[] = []
+      const context: TendBoardContext = {
+        id: "demo", title: "Demo", updatedRevision: 0, draw: null,
+        view: null, pendingVersion: null, frame: null, sessions,
+      }
+      const nested = nestLive(sessions)
+      const view = render(
+        <TendViewProvider runtime={{ context, titleId: "demo-title" }}>
+          <SessionRows
+            sessions={precomputed ? nested.top : sessions}
+            {...(precomputed ? { inside: nested.inside } : {})}
+            stage={{ key: null, open: () => {}, close: () => {}, openSession: (id) => { opened.push(id) } }}
+          />
+        </TendViewProvider>,
+      )
+      return { view, opened }
+    }
+
+    test("all generations and their session actions survive", () => {
+      const { view, opened } = mount([
+        session("Grandchild", "Child"), session("Parent"),
+        session("Child", "Parent"), session("Great-grandchild", "Grandchild"),
+      ])
+      for (const name of ["Parent", "Child", "Grandchild", "Great-grandchild"]) expect(view.getAllByText(name)).toHaveLength(1)
+      expect(view.getAllByText("1 inside")).toHaveLength(3)
+      fireEvent.click(view.getByText("Great-grandchild"))
+      expect(opened).toEqual(["Great-grandchild"])
+    })
+
+    test("returned children and orphans stand while their live children nest", () => {
+      const sessions = [session("Parent"), session("Returned", "Parent", false), session("Grandchild", "Returned"), session("Orphan", "Missing")]
+      expect(nestLive(sessions).top.map((row) => row.id)).toEqual(["Parent", "Returned", "Orphan"])
+      const { view } = mount(sessions)
+      for (const row of sessions) expect(view.getAllByText(row.id)).toHaveLength(1)
+      expect(view.getAllByText("1 inside")).toHaveLength(1)
+    })
+
+    test("cycles and self references leave every session reachable once", () => {
+      const sessions = [session("First", "Second"), session("Second", "First"), session("Descendant", "Second"), session("Self", "Self")]
+      const { view } = mount(sessions)
+      for (const row of sessions) expect(view.getAllByText(row.id)).toHaveLength(1)
+    })
+  })
+}

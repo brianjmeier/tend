@@ -47,6 +47,7 @@ export const nestLive = <Session extends Kin>(
   const declared = new Map(related.flatMap((child) => (child.sessionId === null ? [] : [[child.sessionId, { parent: child.parent, live: child.live }] as const])))
   const known = new Set(sessions.map((session) => session.id))
   const inside = new Map<string, Session[]>()
+  const parents = new Map<string, string>()
   const top: Session[] = []
   for (const session of sessions) {
     const roster = declared.get(session.id)
@@ -58,6 +59,14 @@ export const nestLive = <Session extends Kin>(
       top.push(session)
       continue
     }
+    // Keep a root when an authored relationship would close a cycle.
+    let ancestor: string | undefined = kin.parent
+    while (ancestor !== undefined && ancestor !== session.id) ancestor = parents.get(ancestor)
+    if (ancestor === session.id) {
+      top.push(session)
+      continue
+    }
+    parents.set(session.id, kin.parent)
     inside.set(kin.parent, [...(inside.get(kin.parent) ?? []), session])
   }
   return { top, inside }
@@ -84,10 +93,14 @@ export function SessionRows({
   const ticking = useNow()
   const now = given ?? ticking
   const nested = inside === undefined ? nestLive(sessions, context.presentation?.relatedSessions) : { top: sessions, inside }
+  const rendered = new Set<string>()
   const rowOf = (session: WireSession): RowProps => {
+    rendered.add(session.id)
+    const children = (nested.inside.get(session.id) ?? []).flatMap((child) => rendered.has(child.id) ? [] : [rowOf(child)])
     const state = stateOf(session)
     const whole = context.sessions.find((candidate) => candidate.id === session.id)
     return {
+      ...(children.length === 0 ? {} : { inside: children }),
       name: session.displayName.length > 0 ? session.displayName : session.id,
       state,
       word: STATE_WORD[state],
@@ -105,10 +118,7 @@ export function SessionRows({
   }
   return (
     <>
-      {nested.top.map((session) => {
-        const children = nested.inside.get(session.id) ?? []
-        return <Row key={session.id} {...rowOf(session)} {...(children.length === 0 ? {} : { inside: children.map(rowOf) })} />
-      })}
+      {nested.top.flatMap((session) => rendered.has(session.id) ? [] : [<Row key={session.id} {...rowOf(session)} />])}
     </>
   )
 }

@@ -8,10 +8,10 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, render } from "@testing-library/react"
+import { act, cleanup, fireEvent, render } from "@testing-library/react"
 
 import { presentFixtureContext } from "../../../../tooling/visual/src/presentation-fixtures"
-import { TendViewProvider } from "../../../kit/src/index"
+import { TendViewProvider, type RegionStage } from "../../../kit/src/index"
 import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/client"
 import { ClockContext, makeMinuteClock, MINUTE_MS } from "./clock"
 import { DefaultContextView } from "./DefaultContextView"
@@ -45,9 +45,9 @@ const context = (sessions: readonly TendBoardSession[], draw: unknown = null): T
     frame: null,
   })
 
-const mount = (context: TendBoardContext, now?: number) =>
+const mount = (context: TendBoardContext, now?: number, stage?: RegionStage) =>
   render(
-    <TendViewProvider runtime={{ context, titleId: "workers-title" }}>
+    <TendViewProvider runtime={{ context, titleId: "workers-title", ...(stage === undefined ? {} : { stage }) }}>
       <DefaultContextView {...(now === undefined ? {} : { now })} />
     </TendViewProvider>,
   )
@@ -76,6 +76,42 @@ describe("the default interior's rows", () => {
   test("a child whose parent is not on this list keeps its own row", () => {
     const orphan = session("c1", "rank worker", { parentId: "gone" })
     expect(rowNames(mount(context([orphan]), START)).some((row) => row.includes("rank worker"))).toBe(true)
+  })
+
+  test("every generation stays visible once and the deepest row still opens its session", () => {
+    const opened: string[] = []
+    const view = mount(context([
+      session("g", "Grandchild", { parentId: "c" }),
+      session("p", "Parent"),
+      session("c", "Child", { parentId: "p" }),
+      session("gg", "Great-grandchild", { parentId: "g" }),
+    ]), START, { key: null, open: () => {}, close: () => {}, openSession: (id) => { opened.push(id) } })
+
+    for (const name of ["Parent", "Child", "Grandchild", "Great-grandchild"]) expect(view.getAllByText(name)).toHaveLength(1)
+    expect(view.getAllByText("1 inside")).toHaveLength(3)
+    fireEvent.click(view.getByText("Great-grandchild"))
+    expect(opened).toEqual(["gg"])
+  })
+
+  test("a returned child stands at the top with its own live descendants", () => {
+    const view = mount(context([
+      session("p", "Parent"),
+      session("c", "Returned", { parentId: "p", alive: false }),
+      session("g", "Grandchild", { parentId: "c" }),
+    ]), START)
+    expect(rowNames(view).some((row) => row.includes("Returned"))).toBe(true)
+    expect(rowNames(view).some((row) => row.includes("Grandchild"))).toBe(false)
+    expect(view.getAllByText("Grandchild")).toHaveLength(1)
+  })
+
+  test("cyclic relationships keep every session reachable once", () => {
+    const view = mount(context([
+      session("a", "First", { parentId: "b" }),
+      session("b", "Second", { parentId: "a" }),
+      session("c", "Descendant", { parentId: "b" }),
+      session("s", "Self", { parentId: "s" }),
+    ]), START)
+    for (const name of ["First", "Second", "Descendant", "Self"]) expect(view.getAllByText(name)).toHaveLength(1)
   })
 
   test("the ages move on an idle board", async () => {
