@@ -38,6 +38,32 @@ export const setScreenWidth = (width: number): void => {
 }
 setScreenWidth(1440)
 
+/* What a failing matcher prints for a node. bun:test inspects the received
+   value to build its message; a happy-dom node's own graph (parent →
+   document → window → every listener) runs to hundreds of megabytes and
+   takes seconds — synchronously, so nothing else runs. Inside `waitFor`
+   every poll before the DOM settles is such a failure, and one poll
+   already exhausts the test's timeout. Bun honours the same hook Node's
+   util.inspect does, so a node prints as its opening tag (an element), its
+   words (text) or its name (a document), and the message fits a line. */
+const INSPECT_LIMIT = 160
+const cut = (text: string): string => (text.length > INSPECT_LIMIT ? `${text.slice(0, INSPECT_LIMIT)}…` : text)
+const describeNode = (node: Node): string => {
+  if (node.nodeType === node.ELEMENT_NODE) {
+    const element = node as Element
+    const attributes = Array.from(element.attributes, (attribute) => ` ${attribute.name}="${attribute.value}"`).join("")
+    return cut(`<${element.tagName.toLowerCase()}${attributes}>`)
+  }
+  if (node.nodeType === node.TEXT_NODE) return cut(`#text ${JSON.stringify(node.textContent ?? "")}`)
+  return node.nodeName
+}
+Object.defineProperty(testWindow.Node.prototype, Symbol.for("nodejs.util.inspect.custom"), {
+  configurable: true,
+  value: function (this: Node) {
+    return describeNode(this)
+  },
+})
+
 Object.assign(globalThis, {
   CSSStyleSheet: cssStyleSheet,
   document: testWindow.document,
