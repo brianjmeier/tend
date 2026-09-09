@@ -14,6 +14,9 @@ export type InboxFilter = "needs" | "all"
 
 export type InboxBucket = { readonly label: "Today" | "Earlier"; readonly items: readonly TendInboxItem[] }
 
+/** What the page needs of the snapshot to say whether a target is here. */
+export type InboxWorldContext = { readonly id: string; readonly sessions: readonly { readonly id: string }[] }
+
 /** Local midnight, before which an item is 'Earlier'. */
 export const midnightOf = (now: number): number => {
   const date = new Date(now)
@@ -49,6 +52,43 @@ export const inboxSubtitle = (items: readonly TendInboxItem[]): string => {
 }
 
 export const inboxEmptyLine = (filter: InboxFilter): string => (filter === "needs" ? "Nothing needs you" : "Nothing yet")
+
+/** The row's kind word — the state vocabulary, never a workflow's: a row
+ *  its source still publishes open needs you, whatever its kind; one that
+ *  settled says so (the core cannot tell answered from withdrawn); the
+ *  rest speak their kind. */
+export const inboxWord = (item: TendInboxItem): string => {
+  if (item.unresolved) return "needs you"
+  switch (item.kind) {
+    case "returned":
+      return "returned"
+    case "mail":
+      return "note"
+    case "failed":
+      return "failed"
+    default:
+      return "settled"
+  }
+}
+
+/** The item's target is on the snapshot: its session, or its context for a
+ *  desk or page. No world to ask leaves it available — nothing honest to
+ *  print otherwise. */
+export const inboxAvailable = (item: TendInboxItem, contexts: readonly InboxWorldContext[] | undefined): boolean => {
+  if (contexts === undefined) return true
+  const { target } = item
+  return target.kind === "session"
+    ? contexts.some((context) => context.sessions.some((session) => session.id === target.id))
+    : contexts.some((context) => context.id === target.contextId)
+}
+
+/** The quiet facts after the word: 'read' while the row is still open (a
+ *  read request stays a request, D-06); 'unavailable' when the target left
+ *  the snapshot — the fact, not a guess at why. */
+export const inboxFacts = (item: TendInboxItem, available: boolean): readonly string[] => [
+  ...(item.unresolved && item.read ? ["read"] : []),
+  ...(available ? [] : ["unavailable"]),
+]
 
 /** '14m' · '3h' · '2d' — the item's age, the row's own rule. */
 export const inboxAge = (iso: string, now: number): string => ageOf(iso, now)

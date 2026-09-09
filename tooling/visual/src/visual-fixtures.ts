@@ -1358,6 +1358,29 @@ const brianWorkersContext: TendBoardContext = {
 }
 const s2WorkersDeskContexts: readonly TendBoardContext[] = [brianWorkersContext, ...s2Contexts.slice(1)]
 const s2WorkersDeskPins: readonly TendBoardMachinePin[] = s2Pins.map((pin) => (pin.contextId === "workers" ? { ...pin, pinned: "local", declared: "local" } : pin))
+/* HR-02 (D-06): the three states a request row takes apart from unread —
+   read but still open (it stays in Needs you and says 'read'); settled by
+   its context (the word, no Reply); still open while its target left the
+   snapshot ('unavailable' — a fact, with the real verbs: Open · Reply as
+   the row carries one · Mark read). `layout=s2inbox` / `g1inbox`. */
+const s2InboxStates: TendInbox = {
+  items: [
+    { ...inboxItem("needs:c-deadline:1", "needs", "deadline worker", "asks: two scopes for THE-4335 — which one?", "Workers · Extract Sprint Grooming › deadline worker", 41, { kind: "session", id: "c-deadline" }, true) },
+    {
+      ...inboxItem("ctx:workers:ask:sigterm", "needs", "spike worker", "asked: keep the SIGTERM test? · kept", "Workers · Extract Sprint Grooming › spike worker", 2 * 60, { kind: "session", id: "c-spike" }, true),
+      unresolved: false,
+    },
+    {
+      ...inboxItem("ctx:workers:ask:review-lane", "needs", "review worker", "asks: merge #3307 as is?", "Workers · Extract Sprint Grooming › review worker", 26 * 60, { kind: "session", id: "c-review" }),
+      reply: { action: "answer", input: { request: "review-lane", answer: "yes" } },
+    },
+    ...s2Inbox.items.filter((item) => item.id !== "needs:c-deadline:1"),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
+  unread: 0,
+}
+s2InboxStates.items.forEach((item) => {
+  if (!item.read) (s2InboxStates as { unread: number }).unread += 1
+})
 
 /* Every shape a machine pin takes at once — held here, held away and agreed
    on, held away while the definition says otherwise — and every reach: two
@@ -1607,6 +1630,10 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "shell-terminal-lost": ready(s2TerminalContexts, "light", s2Pins, s2Inbox),
   "shell-empty": ready([]),
   "shell-empty-dark": ready([], "dark"),
+  /* HR-02: the Inbox's request states (read · settled · unavailable);
+     `layout=s2inbox` on the desktop, `g1inbox` on the phone. */
+  "shell-inbox": ready(s2Contexts, "light", s2Pins, s2InboxStates),
+  "shell-inbox-dark": ready(s2Contexts, "dark", s2Pins, s2InboxStates),
   /* Page 1 Board with the agent's hand on the diamond (h4 presence). */
   "shell-presence": ready(s2PresenceContexts, "light", s2Pins, s2Inbox),
   "shell-presence-dark": ready(s2PresenceContexts, "dark", s2Pins, s2Inbox),

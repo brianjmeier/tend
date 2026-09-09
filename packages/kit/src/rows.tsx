@@ -892,6 +892,8 @@ const INBOX_ICON: Readonly<Record<InboxKind, readonly [IconName, string]>> = {
 export function InboxRow({
   kind,
   title,
+  word,
+  facts,
   what,
   source,
   age,
@@ -903,10 +905,16 @@ export function InboxRow({
   onRead,
   onOpenBeside,
   onRetry,
+  onReply,
   onLongPress,
 }: {
   readonly kind: InboxKind
   readonly title: string
+  /** The kind word, the state vocabulary's ('needs you' · 'settled' ·
+   *  'returned'): a fact between the title and the sentence. */
+  readonly word?: string
+  /** Quiet facts after the word ('read', 'unavailable'), never verbs. */
+  readonly facts?: readonly string[]
   readonly what: string
   readonly source: string
   /** The item's age — when it arrived. */
@@ -922,6 +930,9 @@ export function InboxRow({
   readonly onOpenBeside?: () => void
   /** A failed launch's verb: Retry · mark read (h6). */
   readonly onRetry?: () => void
+  /** An authored row's Reply (D-06): given only while the row carries one
+   *  and is still open — the caller decides, the row only offers it. */
+  readonly onReply?: () => void
   /** Held under a finger (h7): the row's verbs as a menu, at the point. */
   readonly onLongPress?: (at: { readonly x: number; readonly y: number }) => void
 }) {
@@ -958,8 +969,23 @@ export function InboxRow({
             unread ? "text-ink" : "text-muted",
           )}
         >
-          <span className={cx("whitespace-nowrap", unread ? "font-semibold" : "font-medium")}>{title}</span>
-          <span className="truncate text-muted">{what}</span>
+          {/* What gives way, in order: the sentence (it takes only what is
+              left), then the word, and last the title — which keeps up to
+              60% of the line before it truncates, so a long name never runs
+              under the age (the phone). */}
+          <span className={cx("min-w-0 max-w-[60%] flex-none truncate", unread ? "font-semibold" : "font-medium")} title={title}>{title}</span>
+          {word === undefined ? null : (
+            <span className="flex min-w-0 items-baseline gap-[5px] overflow-hidden whitespace-nowrap text-meta text-muted" data-word="">
+              {word}
+              {(facts ?? []).map((fact) => (
+                <span key={fact} className="text-faint">
+                  <span aria-hidden="true">· </span>
+                  {fact}
+                </span>
+              ))}
+            </span>
+          )}
+          <span className="min-w-0 flex-1 truncate text-muted">{what}</span>
         </div>
         <div className="truncate text-meta text-faint">{source}</div>
       </div>
@@ -970,6 +996,11 @@ export function InboxRow({
             Retry
           </Press>
         ) : null}
+        {onReply === undefined ? null : (
+          <Press kind="quiet" size="sm" onClick={onReply}>
+            Reply
+          </Press>
+        )}
         <IconButton name="check" label="Mark read" size={14} box={26} onClick={onRead} />
         {kind === "failed" ? null : (
           <IconButton name="split" label="Open beside" size={14} box={26} onClick={onOpenBeside} />

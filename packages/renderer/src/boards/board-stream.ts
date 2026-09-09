@@ -408,7 +408,7 @@ const decodeInboxItem = (value: unknown, where: string): TendInboxItem => {
   expectKeys(
     record,
     ["id", "kind", "title", "what", "source", "contextId", "at", "read", "needsYou", "target"],
-    ["retry", "unresolved"],
+    ["retry", "reply", "unresolved"],
     where,
   )
   const kind = expectString(record.kind, `${where}.kind`)
@@ -419,8 +419,19 @@ const decodeInboxItem = (value: unknown, where: string): TendInboxItem => {
     expectExactKeys(record.retry, ["action", "input"], `${where}.retry`)
     retry = { action: expectString(record.retry.action, `${where}.retry.action`), input: record.retry.input }
   }
+  /* The reply as the authored row carried it: an action, its input opaque. */
+  let reply: TendInboxItem["reply"]
+  if (Object.hasOwn(record, "reply")) {
+    if (!isRecord(record.reply)) refuse(`${where}.reply must be an object`)
+    expectKeys(record.reply, ["action"], ["input"], `${where}.reply`)
+    reply = {
+      action: expectString(record.reply.action, `${where}.reply.action`),
+      ...(Object.hasOwn(record.reply, "input") ? { input: record.reply.input } : {}),
+    }
+  }
   return {
     ...(retry === undefined ? {} : { retry }),
+    ...(reply === undefined ? {} : { reply }),
     id: expectString(record.id, `${where}.id`),
     kind,
     title: expectString(record.title, `${where}.title`),

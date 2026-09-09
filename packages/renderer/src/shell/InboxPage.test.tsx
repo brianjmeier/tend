@@ -78,6 +78,60 @@ describe("the Inbox page", () => {
     expect(settled.getByText("Nothing needs you")).toBeDefined()
   })
 
+  test("a read request reads as such and keeps its Reply; a settled one prints settled and offers none; Mark all read never resolves", () => {
+    const replied: string[] = []
+    const reply = { action: "answer", input: { request: "a", answer: "yes" } }
+    const view = render(
+      <InboxPage
+        items={[item("a", { read: true, reply }), item("b", { read: true, unresolved: false, reply })]}
+        now={NOW}
+        onOpen={() => {}}
+        onRead={() => {}}
+        onReadAll={() => {}}
+        onRetry={() => {}}
+        onReply={(each) => replied.push(each.id)}
+      />,
+    )
+    /* Everything is read, and one still needs you: the count says so and
+       Mark all read has nothing left to mark — reading never resolved it. */
+    expect(view.getByText("0 unread · 1 need you")).toBeDefined()
+    expect((view.getByRole("button", { name: "Mark all read" }) as HTMLButtonElement).disabled).toBe(true)
+    expect(view.getByText("needs you")).toBeDefined()
+    expect(view.getByText("read")).toBeDefined()
+    expect(view.getByText("settled")).toBeDefined()
+    expect(view.getAllByRole("button", { name: "Reply" })).toHaveLength(1)
+    fireEvent.click(view.getByRole("button", { name: "Reply" }))
+    expect(replied).toEqual(["a"])
+    fireEvent.click(view.getByRole("radio", { name: "Needs you" }))
+    expect(view.getByText("a")).toBeDefined()
+    expect(view.queryByText("b")).toBeNull()
+  })
+
+  test("a row whose target left the snapshot says so and keeps the real verbs: Open · Mark read, no Retry", () => {
+    const opened: string[] = []
+    const read: string[] = []
+    const view = render(
+      <InboxPage
+        items={[item("review worker", { target: { kind: "session", id: "c-review" } })]}
+        contexts={[{ id: "workers", sessions: [{ id: "c-deadline" }] }]}
+        now={NOW}
+        onOpen={(each, how) => opened.push(`${each.id}:${how}`)}
+        onRead={(each) => read.push(each.id)}
+        onReadAll={() => {}}
+        onRetry={() => {}}
+      />,
+    )
+    expect(view.getByText("needs you")).toBeDefined()
+    expect(view.getByText("unavailable")).toBeDefined()
+    expect(view.queryByRole("button", { name: "Retry" })).toBeNull()
+    expect(view.queryByRole("button", { name: "Reply" })).toBeNull()
+    fireEvent.click(view.getByText("review worker"))
+    fireEvent.click(view.getByRole("button", { name: "Open beside" }))
+    expect(opened).toEqual(["review worker:replace", "review worker:beside"])
+    fireEvent.click(view.getByRole("button", { name: "Mark read" }))
+    expect(read).toEqual(["review worker"])
+  })
+
   test("a failed launch offers Retry instead of open beside", () => {
     const retried: string[] = []
     const view = render(

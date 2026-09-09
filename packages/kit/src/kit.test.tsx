@@ -361,6 +361,38 @@ describe("rows and tabs", () => {
     expect(view.getByText("asks: two scopes for THE-4335 — which one?")).not.toBeNull()
   })
 
+  test("an inbox row prints its kind word and quiet facts, and offers Reply only when the row carries one", () => {
+    let replied = 0
+    const view = render(
+      <InboxRow
+        kind="needs"
+        title="review worker"
+        word="needs you"
+        facts={["read", "unavailable"]}
+        what="asks: merge #3307 as is?"
+        source="Workers · Extract › review worker"
+        age="2h"
+        unread={false}
+        onReply={() => replied++}
+      />,
+    )
+    expect(view.getByText("needs you")).not.toBeNull()
+    expect(view.getByText("read")).not.toBeNull()
+    expect(view.getByText("unavailable")).not.toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Reply" }))
+    expect(replied).toBe(1)
+    /* The real verbs stand beside it: Open beside, Mark read — no Retry. */
+    expect(view.getByRole("button", { name: "Open beside" })).not.toBeNull()
+    expect(view.getByRole("button", { name: "Mark read" })).not.toBeNull()
+    expect(view.queryByRole("button", { name: "Retry" })).toBeNull()
+    view.rerender(
+      <InboxRow kind="needs" title="review worker" word="settled" what="asks: merge #3307 as is?" source="Workers" age="2h" unread={false} />,
+    )
+    expect(view.getByText("settled")).not.toBeNull()
+    expect(view.queryByRole("button", { name: "Reply" })).toBeNull()
+    expect(view.queryByText("read")).toBeNull()
+  })
+
   test("a row's verbs slot rides beside rename · open beside · ⋯", () => {
     let watched = 0
     const view = render(

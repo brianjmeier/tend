@@ -66,6 +66,10 @@ export type WireInboxItem = {
    *  again, with what was asked. Only on `failed` rows born of a refused
    *  action invocation. */
   retry?: { action: string; input: unknown }
+  /** An authored row's Reply (D-06): the context's user-only action the
+   *  verb dispatches, with what to send. Carried as the row carries it;
+   *  the renderer offers it only while the row is unresolved. */
+  reply?: { action: string; input?: unknown }
 }
 
 export type WireInbox = { items: WireInboxItem[]; unread: number }
@@ -226,6 +230,7 @@ const publishedItemsOf = (context: ContextRecord): LiveInboxItem[] => {
     }
     const target = targetOf(row.target, context)
     if (target === null) return []
+    const reply = replyOf(row.reply)
     return [
       {
         id: `ctx:${context.id}:${row.id}`,
@@ -237,10 +242,18 @@ const publishedItemsOf = (context: ContextRecord): LiveInboxItem[] => {
         at: row.at,
         unresolved: typeof row.unresolved === "boolean" ? row.unresolved : needsYouOf(row.kind),
         target,
+        ...(reply === undefined ? {} : { reply }),
       },
     ]
   })
 }
+
+/** The reply as the decoded row carries it (`decodeContextInboxItems`
+ *  refused anything else before the row was committed). */
+const replyOf = (value: unknown): WireInboxItem["reply"] =>
+  isRecord(value) && typeof value.action === "string"
+    ? { action: value.action, ...(Object.hasOwn(value, "input") ? { input: value.input } : {}) }
+    : undefined
 
 const ACTION_VERB = /^actions\.([^.]+)\.([^.]+)$/
 
@@ -440,8 +453,8 @@ const sameTarget = (left: InboxTarget, right: InboxTarget): boolean =>
   (left.kind !== "desk" || left.key === (right as { key: string }).key)
 
 const sameRetry = (
-  left: WireInboxItem["retry"],
-  right: WireInboxItem["retry"],
+  left: WireInboxItem["retry"] | WireInboxItem["reply"],
+  right: WireInboxItem["retry"] | WireInboxItem["reply"],
 ): boolean =>
   left === right ||
   (left !== undefined &&
@@ -452,6 +465,7 @@ const sameRetry = (
 const sameItem = (left: WireInboxItem, right: WireInboxItem): boolean =>
   left.id === right.id &&
   sameRetry(left.retry, right.retry) &&
+  sameRetry(left.reply, right.reply) &&
   left.kind === right.kind &&
   left.title === right.title &&
   left.what === right.what &&
@@ -480,6 +494,14 @@ const cloneKept = <Item extends KeptInboxItem>(item: Item): Item => ({
   ...(item.retry === undefined
     ? {}
     : { retry: { action: item.retry.action, input: structuredClone(item.retry.input) } }),
+  ...(item.reply === undefined
+    ? {}
+    : {
+        reply: {
+          action: item.reply.action,
+          ...(Object.hasOwn(item.reply, "input") ? { input: structuredClone(item.reply.input) } : {}),
+        },
+      }),
 })
 
 export const cloneInbox = (inbox: WireInbox): WireInbox => ({
@@ -502,8 +524,9 @@ export const INBOX_ITEM_KEYS = Object.freeze([
   "target",
 ] as const)
 
-/** `retry` rides only a failed launch born of a refused action. */
-export const INBOX_ITEM_OPTIONAL_KEYS = Object.freeze(["retry"] as const)
+/** `retry` rides only a failed launch born of a refused action; `reply`
+ *  only an authored row that carries one. */
+export const INBOX_ITEM_OPTIONAL_KEYS = Object.freeze(["retry", "reply"] as const)
 
 /** `unresolved` is always sent, and tolerated absent from a daemon that
  *  predates it (D-06): for such an item attention was resolution. */
@@ -535,6 +558,19 @@ const expectString = (value: unknown, where: string, refuse: Refuse): string => 
   return value
 }
 
+/** `{ action, input? }` — the input is the action's, opaque here. */
+const decodeReply = (
+  value: unknown,
+  where: string,
+  refuse: Refuse,
+): NonNullable<WireInboxItem["reply"]> => {
+  const record = expectExact(value, ["action"], where, refuse, ["input"])
+  return {
+    action: expectString(record.action, `${where}.action`, refuse),
+    ...(Object.hasOwn(record, "input") ? { input: record.input } : {}),
+  }
+}
+
 /** The author's explicit boundary is strict; malformed output rejects its
  * draw before either the paint or notifications can be published. */
 export const decodeContextInboxItems = (
@@ -546,7 +582,7 @@ export const decodeContextInboxItems = (
   const ids = new Set<string>()
   return value.map((item: unknown, index: number): ContextInboxItem => {
     const at = `${where}[${index}]`
-    const row = expectExact(item, ["id", "kind", "title", "what", "at"], at, refuse, ["source", "target", "unresolved"])
+    const row = expectExact(item, ["id", "kind", "title", "what", "at"], at, refuse, ["source", "target", "unresolved", "reply"])
     const id = expectString(row.id, `${at}.id`, refuse)
     if (id.length === 0 || ids.has(id)) refuse(`${at}.id must be nonempty and unique`)
     ids.add(id)
@@ -577,6 +613,7 @@ export const decodeContextInboxItems = (
       at: row.at,
       ...(row.source === undefined ? {} : { source: expectString(row.source, `${at}.source`, refuse) }),
       ...(row.unresolved === undefined ? {} : { unresolved: row.unresolved }),
+      ...(row.reply === undefined ? {} : { reply: decodeReply(row.reply, `${at}.reply`, refuse) }),
       ...(target === undefined ? {} : { target }),
     }
   })
@@ -626,6 +663,9 @@ const decodeKept = (value: unknown, where: string, refuse: Refuse): KeptInboxIte
     target: decodeTarget(record.target, `${where}.target`, refuse),
     ...(Object.hasOwn(record, "retry")
       ? { retry: decodeRetry(record.retry, `${where}.retry`, refuse) }
+      : {}),
+    ...(Object.hasOwn(record, "reply")
+      ? { reply: decodeReply(record.reply, `${where}.reply`, refuse) }
       : {}),
   }
 }

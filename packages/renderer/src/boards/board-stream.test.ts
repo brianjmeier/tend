@@ -425,6 +425,43 @@ describe("createBoardStreamConsumer", () => {
     expect(world.failures[0]).toContain("inbox.items[0].unresolved must be a boolean")
   })
 
+  test("an authored row's reply rides the wire as carried; anything but an action refuses", () => {
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    opening(consumer)
+    const base = {
+      id: "ctx:prs:ask-1",
+      kind: "needs",
+      title: "review worker",
+      what: "asks: merge #3307 as is?",
+      source: "Pull requests",
+      contextId: "pr-babysitters",
+      at: "2026-09-03T11:19:00Z",
+      read: false,
+      needsYou: true,
+      unresolved: true,
+      target: { kind: "desk", contextId: "pr-babysitters", key: "ask-1" },
+    }
+    const withInput = { ...base, reply: { action: "answer", input: { request: "ask-1", answer: "yes" } } }
+    const bare = { ...base, id: "ctx:prs:ask-2", reply: { action: "answer" } }
+    consumer.receive(
+      snapshotLine({ revision: 1, contexts: [wireContext()], inbox: { items: [withInput, bare], unread: 2 } }, 2),
+    )
+    expect(world.failures).toEqual([])
+    expect(world.snapshots[0].inbox?.items.map((item) => item.reply)).toEqual([
+      { action: "answer", input: { request: "ask-1", answer: "yes" } },
+      { action: "answer" },
+    ])
+    consumer.receive(
+      snapshotLine({ revision: 2, contexts: [wireContext()], inbox: { items: [{ ...base, reply: "answer" }], unread: 1 } }, 3),
+    )
+    expect(world.failures[0]).toContain("inbox.items[0].reply must be an object")
+    consumer.receive(
+      snapshotLine({ revision: 3, contexts: [wireContext()], inbox: { items: [{ ...base, reply: { action: "answer", when: "now" } }], unread: 1 } }, 4),
+    )
+    expect(world.failures[1]).toContain('inbox.items[0].reply carries an unknown key "when"')
+  })
+
   test("a machine pin the wire never promised is a protocol failure", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)

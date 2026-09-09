@@ -4,7 +4,9 @@
  * · Needs you / All (the active filter is the quiet press, the other ghost)
  * · Mark all read; no ⋯. Rows = kit InboxRow under Today / Earlier plates.
  * Click = open the target in the focused pane and mark read; hover = mark
- * read · open beside (a failed launch: Retry · mark read).
+ * read · open beside (a failed launch: Retry · mark read; an open authored
+ * row that carries one: Reply). Each row prints its kind word and the quiet
+ * facts (read · unavailable) — D-06: read is not resolved.
  */
 
 import { useMemo, useState } from "react"
@@ -13,15 +15,28 @@ import type { TendInboxItem } from "../../../protocol/src/client"
 import { EmptyState, IconButton, InboxRow, PageHeader, Plate, Press, type PaneNav } from "../../../kit/src/index"
 import { Segmented } from "../../../kit/src/primitives"
 import { useNow } from "./clock"
-import { inboxAge, inboxBuckets, inboxEmptyLine, inboxFiltered, inboxSubtitle, type InboxFilter } from "./inbox-model"
+import {
+  inboxAge,
+  inboxAvailable,
+  inboxBuckets,
+  inboxEmptyLine,
+  inboxFacts,
+  inboxFiltered,
+  inboxSubtitle,
+  inboxWord,
+  type InboxFilter,
+  type InboxWorldContext,
+} from "./inbox-model"
 
 export function InboxPage({
   items,
+  contexts,
   now: given,
   onOpen,
   onRead,
   onReadAll,
   onRetry,
+  onReply,
   onMenu,
   nav,
   phone,
@@ -29,6 +44,8 @@ export function InboxPage({
   menuFor,
 }: {
   readonly items: readonly TendInboxItem[]
+  /** The snapshot's contexts, to say whether a row's target is still here. */
+  readonly contexts?: readonly InboxWorldContext[]
   /** The caller's clock; absent, the shell's ticking one (ledger 210 #11). */
   readonly now?: number
   /** The row's menu on a long press (g-q4 a): mark read · open beside · Retry. */
@@ -44,6 +61,9 @@ export function InboxPage({
   readonly onReadAll: () => void
   /** A failed launch's Retry (h6). */
   readonly onRetry: (item: TendInboxItem) => void
+  /** An authored row's Reply — dispatched only for a row that carries one
+   *  and is still unresolved. */
+  readonly onReply?: (item: TendInboxItem) => void
 }) {
   /* The ages move on their own: one tick a minute for the whole page. */
   const ticking = useNow()
@@ -93,6 +113,8 @@ export function InboxPage({
                 menuOpen={menuFor === item.id}
                 kind={item.kind}
                 title={item.title}
+                word={inboxWord(item)}
+                facts={inboxFacts(item, inboxAvailable(item, contexts))}
                 what={item.what}
                 source={item.source}
                 age={inboxAge(item.at, now)}
@@ -101,6 +123,7 @@ export function InboxPage({
                 onRead={() => onRead(item)}
                 onOpenBeside={() => onOpen(item, "beside")}
                 onRetry={() => onRetry(item)}
+                onReply={onReply === undefined || item.reply === undefined || !item.unresolved ? undefined : () => onReply(item)}
                 onLongPress={onMenu === undefined ? undefined : (at) => onMenu(item, at)}
               />
             ))}

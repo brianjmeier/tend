@@ -16,6 +16,7 @@ import {
   mergeInbox,
   projectInbox,
   reconcileInbox,
+  sameInbox,
   spokenNameOf,
   type WireInbox,
   type WireInboxItem,
@@ -610,6 +611,40 @@ describe("resolution (D-06: read is not resolved)", () => {
     expect(() =>
       decodeContextInboxItems([{ id: "a", kind: "needs", title: "t", what: "w", at: "2026-09-03T08:00:00Z", unresolved: 1 }], "inbox", refuse),
     ).toThrow("inbox[0].unresolved must be a boolean")
+  })
+
+  test("an authored row may carry the reply its context answers with; the wire and a read copy keep it, and anything but an action refuses the draw", () => {
+    const rows = decodeContextInboxItems(
+      [
+        { id: "a", kind: "needs", title: "t", what: "w", at: "2026-09-03T08:00:00Z", reply: { action: "answer", input: { request: "a", answer: "yes" } } },
+        { id: "b", kind: "needs", title: "t", what: "w", at: "2026-09-03T07:00:00Z", reply: { action: "answer" } },
+      ],
+      "inbox",
+      refuse,
+    )
+    expect(rows.map((row) => row.reply)).toEqual([{ action: "answer", input: { request: "a", answer: "yes" } }, { action: "answer" }])
+    const row = { id: "a", kind: "needs", title: "t", what: "w", at: "2026-09-03T08:00:00Z" }
+    expect(() => decodeContextInboxItems([{ ...row, reply: "answer" }], "inbox", refuse)).toThrow("inbox[0].reply must be an object")
+    expect(() => decodeContextInboxItems([{ ...row, reply: { action: 1 } }], "inbox", refuse)).toThrow("inbox[0].reply.action must be a string")
+    expect(() => decodeContextInboxItems([{ ...row, reply: { action: "answer", when: "now" } }], "inbox", refuse)).toThrow('inbox[0].reply carries an unknown key "when"')
+    const document = documentOf([withItems("prs", "Pull requests", [], { inbox: rows })])
+    const wire = projectSnapshot(document).inbox!
+    expect(wire.items.map((item) => item.reply)).toEqual([{ action: "answer", input: { request: "a", answer: "yes" } }, { action: "answer" }])
+    expect(decodeWireInbox(JSON.parse(JSON.stringify(wire)), "inbox", refuse)).toEqual(wire)
+    expect(() => decodeWireInbox({ items: [{ ...wire.items[0], reply: { action: "answer", input: {}, when: "now" } }], unread: 1 }, "inbox", refuse)).toThrow('inbox.items[0].reply carries an unknown key "when"')
+    /* A read copy keeps the reply it carried: a remote that still publishes
+       the row open reopens it (mergeInbox) with its reply intact. Settled
+       locally, the renderer offers no Reply — the verb rides `unresolved`. */
+    const read = markInboxRead(document, wire.items, NOW)!
+    expect(read.inbox?.kept["ctx:prs:a"]?.reply).toEqual(rows[0]!.reply)
+    const gone = { ...read, contexts: [withItems("prs", "Pull requests", [], { inbox: [] })] }
+    expect(projectInbox(gone).items.map((item) => [item.id, item.unresolved, item.reply])).toEqual([
+      ["ctx:prs:a", false, { action: "answer", input: { request: "a", answer: "yes" } }],
+      ["ctx:prs:b", false, { action: "answer" }],
+    ])
+    /* Two feeds differ by the reply alone. */
+    const other = { ...wire, items: [{ ...wire.items[0]!, reply: { action: "decline" } }, wire.items[1]!] }
+    expect(sameInbox(wire, other)).toBe(false)
   })
 
   test("a legacy document migrates: a read, still-waiting question stays unresolved; a read copy whose source left is settled", () => {

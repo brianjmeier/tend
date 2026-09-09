@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { TendInboxItem } from "../../../protocol/src/client"
-import { inboxAge, inboxBuckets, inboxEmptyLine, inboxFiltered, inboxSubtitle, midnightOf } from "./inbox-model"
+import { inboxAge, inboxAvailable, inboxBuckets, inboxEmptyLine, inboxFacts, inboxFiltered, inboxSubtitle, inboxWord, midnightOf } from "./inbox-model"
 
 const NOW = new Date(2026, 8, 3, 12, 0, 0).getTime()
 
@@ -65,6 +65,41 @@ describe("the inbox page's rules", () => {
         item("e", { read: true }),
       ]),
     ).toBe("3 unread · 3 need you")
+  })
+
+  test("the kind word is a fact: needs you while unresolved, settled once the source settles, else the kind's own word", () => {
+    expect(inboxWord(item("a"))).toBe("needs you")
+    expect(inboxWord(item("a", { read: true }))).toBe("needs you")
+    expect(inboxWord(item("a", { kind: "pr" }))).toBe("needs you")
+    /* A row of any kind its context publishes open needs you (D-06). */
+    expect(inboxWord(item("a", { kind: "mail", needsYou: false }))).toBe("needs you")
+    expect(inboxWord(item("a", { unresolved: false }))).toBe("settled")
+    expect(inboxWord(item("a", { kind: "pr", unresolved: false }))).toBe("settled")
+    expect(inboxWord(item("a", { kind: "returned", needsYou: false, unresolved: false }))).toBe("returned")
+    expect(inboxWord(item("a", { kind: "mail", needsYou: false, unresolved: false }))).toBe("note")
+    expect(inboxWord(item("a", { kind: "failed", needsYou: false, unresolved: false }))).toBe("failed")
+  })
+
+  test("the quiet facts: read only while the row is still open; unavailable when its target left the snapshot", () => {
+    expect(inboxFacts(item("a"), true)).toEqual([])
+    expect(inboxFacts(item("a", { read: true }), true)).toEqual(["read"])
+    /* Settled and read is just a muted row — nothing to say twice. */
+    expect(inboxFacts(item("a", { read: true, unresolved: false }), true)).toEqual([])
+    expect(inboxFacts(item("a"), false)).toEqual(["unavailable"])
+    expect(inboxFacts(item("a", { read: true }), false)).toEqual(["read", "unavailable"])
+  })
+
+  test("a target is available while the snapshot carries its session or its context", () => {
+    const world = [
+      { id: "workers", sessions: [{ id: "c-deadline" }] },
+      { id: "prs", sessions: [] },
+    ]
+    expect(inboxAvailable(item("a", { target: { kind: "session", id: "c-deadline" } }), world)).toBe(true)
+    expect(inboxAvailable(item("a", { target: { kind: "session", id: "c-review" } }), world)).toBe(false)
+    expect(inboxAvailable(item("a", { target: { kind: "desk", contextId: "prs", key: "3075" } }), world)).toBe(true)
+    expect(inboxAvailable(item("a", { target: { kind: "page", contextId: "planner" } }), world)).toBe(false)
+    /* No world to ask: nothing honest to print, so the row stands as available. */
+    expect(inboxAvailable(item("a", { target: { kind: "session", id: "c-review" } }), undefined)).toBe(true)
   })
 
   test("the empty lines and the ages", () => {

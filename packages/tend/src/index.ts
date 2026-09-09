@@ -1468,6 +1468,12 @@ export type ContextInboxItem = {
    *  that has settled (answered, expired, withdrawn) says `false`; a row of
    *  any kind that wants an answer says `true`. */
   unresolved?: boolean
+  /** The row's Reply: a user-only action of this context, with what to
+   *  send it. The Inbox offers the verb only while the row is unresolved;
+   *  the action decides what the reply means and validates the request
+   *  and its version — a stale reply is the action's to refuse. Absent,
+   *  the row's target is where the person answers. */
+  reply?: { action: string; input?: unknown }
   target?:
     | { kind: "session"; id: string }
     | { kind: "page" }

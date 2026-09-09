@@ -237,6 +237,10 @@ export interface TendInboxItem {
   /** A failed launch's Retry: the action to dispatch again, with what was
    *  asked (ledger 190). */
   readonly retry?: { readonly action: string; readonly input: unknown }
+  /** An authored row's Reply (D-06): the context's user-only action the
+   *  verb dispatches, with what to send. Offered only while the row is
+   *  unresolved; the action validates the request and its version. */
+  readonly reply?: { readonly action: string; readonly input?: unknown }
 }
 
 export interface TendInbox {

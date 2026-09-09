@@ -496,6 +496,15 @@ export function Shell({
   const [openMenu, setOpenMenu] = useState(false)
   /* An inbox row held under a finger (g-q4 a): its verbs as a sheet. */
   const [inboxMenu, setInboxMenu] = useState<{ readonly item: TendInboxItem; readonly at: { readonly x: number; readonly y: number } } | null>(null)
+  /* An authored row's Reply (D-06): the context's user-only action, with
+     what the row said to send; the action validates the request and its
+     version, and a refusal is a toast, never a new request. Replying is
+     seeing: the row reads. */
+  const replyTo = useCallback((item: TendInboxItem) => {
+    if (item.reply === undefined) return
+    void client.dispatchAction(item.contextId, item.reply.action, (item.reply.input ?? {}) as object).catch(refuse)
+    void client.inbox.read(item.id).catch(refuse)
+  }, [client, refuse])
   /* The section Settings opens on (the sidebar's machines press; ⌘K's
      'Add a context…' lands on Contexts). */
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null)
@@ -1221,10 +1230,12 @@ export function Shell({
               setInboxMenu({ item, at })
             }}
             items={snapshot?.inbox?.items ?? []}
+            contexts={snapshot?.contexts ?? []}
             onOpen={(item, how) => {
               openTab(inboxTargetTab(item.target), how)
               void client.inbox.read(item.id).catch(refuse)
             }}
+            onReply={replyTo}
             onRead={(item) => void client.inbox.read(item.id).catch(refuse)}
             onReadAll={() => void client.inbox.readAll().catch(refuse)}
             onRetry={(item) => {
@@ -1614,6 +1625,7 @@ export function Shell({
           title={{ label: item.title }}
           items={[
             { label: "Mark read", onSelect: closing(read) },
+            ...(item.reply !== undefined && item.unresolved ? [{ label: "Reply", onSelect: closing(() => replyTo(item)) }] : []),
             ...(item.kind === "failed"
               ? [{ label: "Retry", onSelect: closing(() => {
                   if (item.retry !== undefined) void client.dispatchAction(item.contextId, item.retry.action, (item.retry.input ?? {}) as object).catch(refuse)
