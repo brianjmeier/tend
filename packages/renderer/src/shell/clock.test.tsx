@@ -85,6 +85,7 @@ const anItem = (at: string): TendInboxItem => ({
   at,
   read: false,
   needsYou: true,
+  unresolved: true,
   target: { kind: "session", id: "deadline worker" },
 })
 
