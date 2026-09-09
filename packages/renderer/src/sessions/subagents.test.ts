@@ -66,6 +66,30 @@ describe("a session's background workers off the roster", () => {
     expect(rows[0]?.name).not.toContain("c9")
   })
 
+  test("a child carries its effort and its question, so the card can print both (ledger 223, 127)", () => {
+    const asking = session("c2", "deadline worker", "waiting")
+    const sessions = new Map([
+      ["c1", session("c1", "worker:s-rank · rank the boxes", "running", "ranking by project now")],
+      [
+        "c2",
+        {
+          ...asking,
+          conversation: {
+            ...asking.conversation!,
+            thinkingLevel: "xhigh",
+            question: "two scopes for THE-4335 — which one?",
+          },
+        },
+      ],
+    ])
+    const rows = childrenOf(presentWorkers({ draw: roster, sessions: [] }), "p", sessions, NOW)
+    expect(rows.map((row) => [row.effort ?? null, row.question ?? null])).toEqual([
+      [null, null],
+      ["xhigh", "two scopes for THE-4335 — which one?"],
+      [null, null],
+    ])
+  })
+
   test("a draw that is not the roster yields nothing", () => {
     expect(childrenOf(undefined, "p", new Map(), NOW)).toEqual([])
     expect(childrenOf({}, "p", new Map(), NOW)).toEqual([])

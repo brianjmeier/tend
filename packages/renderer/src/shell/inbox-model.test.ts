@@ -33,6 +33,18 @@ describe("the inbox page's rules", () => {
     expect(inboxFiltered(items, "all").map((each) => each.id)).toEqual(["a", "b", "c", "d"])
   })
 
+  test("a needs-you row keeps the daemon's words — the child's question, never one of ours (ledger 127)", () => {
+    const asked = item("deadline worker", { what: "asks: two scopes for THE-4335 — which one?" })
+    const items = [asked, item("rank worker", { kind: "mail", needsYou: false, unresolved: false, what: "sent a note: refresh the PR list" })]
+    expect(inboxFiltered(items, "needs").map((each) => each.what)).toEqual([
+      "asks: two scopes for THE-4335 — which one?",
+    ])
+    expect(inboxBuckets(items, NOW)[0]?.items.map((each) => each.what)).toEqual([
+      "asks: two scopes for THE-4335 — which one?",
+      "sent a note: refresh the PR list",
+    ])
+  })
+
   test("Today is since local midnight; Earlier is the rest; empty buckets do not print", () => {
     const yesterday = new Date(midnightOf(NOW) - 60_000).toISOString()
     const buckets = inboxBuckets([item("a"), item("b", { at: yesterday })], NOW)

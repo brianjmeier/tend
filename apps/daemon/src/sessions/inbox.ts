@@ -143,7 +143,10 @@ const needsItemOf = (
      nothing honest to print, and the host records it on the next commit. */
   const at = seen[id]
   if (at === undefined) return null
-  const statusLine = session.run.summary.statusLine
+  /* The row's 'what' is the QUESTION the child asked, in its own words
+     (ledger 127) — never the hand, which narrates something else ('MCP:
+     0/3 servers' is not an ask). A wordless dialog says only that it asks. */
+  const question = session.run.summary.question
   const parent = context.sessions.find((candidate) =>
     candidate.id === session.parentId && candidate.id !== session.id,
   )
@@ -152,9 +155,9 @@ const needsItemOf = (
     kind: "needs",
     title: spokenNameOf(session),
     what:
-      statusLine === undefined || statusLine.length === 0
+      question === undefined || question.length === 0
         ? "asks a question"
-        : `asks: ${statusLine}`,
+        : `asks: ${firstLineOf(question)}`,
     source:
       parent === undefined
         ? context.title

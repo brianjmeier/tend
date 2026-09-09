@@ -406,6 +406,25 @@ const contextPercentOf = (stats: unknown): number | undefined => {
   return Math.max(0, Math.min(100, Math.round(percent)))
 }
 
+/** The child's own question, for a glance that cannot open the dialog: the
+ *  ask's title, else the first line of its message — pi's words, clipped,
+ *  never Tend's (h3). A wordless ask (a bare `confirm`) answers nothing:
+ *  the card then prints the state word alone. */
+const QUESTION_CLIP = 140
+
+const questionOf = (
+  pending: readonly ConversationPendingRequest[],
+): string | undefined => {
+  /* A blocking dialog stands alone: the newest is the one being waited on. */
+  const asked = pending[pending.length - 1]
+  if (asked === undefined) return undefined
+  const title = typeof asked.title === "string" ? asked.title : ""
+  const message = typeof asked.message === "string" ? asked.message : ""
+  const line = (title.trim() === "" ? message.split(/\r?\n/, 1)[0] ?? "" : title).trim()
+  if (line === "") return undefined
+  return line.length > QUESTION_CLIP ? `${line.slice(0, QUESTION_CLIP - 1)}…` : line
+}
+
 /** The facts-only summary the state writer persists on coarse transitions.
  *  Waiting is derived from the pending queue, so the S1 decoder invariant
  *  (waiting ⇔ pendingRequests > 0) holds by construction. */
@@ -426,13 +445,21 @@ export const summarizeConversation = (
     status === "exited" || hand === undefined || hand.trim() === ""
       ? undefined
       : hand.slice(0, 140)
+  /* What the child is asking, so a card and an inbox row can print the
+     question itself instead of whatever else was on the glance (ledger
+     127). Only while it is waiting: a gone child asks nothing. */
+  const question =
+    status === "exited" ? undefined : questionOf(state.pendingRequests)
   return {
     status,
     revision: state.revision,
     epoch: state.epoch,
     pendingRequests: state.pendingRequests.length,
     ...(model === undefined ? {} : { model }),
+    /* The effort the child is thinking at, beside its model (ledger 223). */
+    ...(state.thinkingLevel === null ? {} : { thinkingLevel: state.thinkingLevel }),
     ...(contextPercent === undefined ? {} : { contextPercent }),
     ...(statusLine === undefined ? {} : { statusLine }),
+    ...(question === undefined ? {} : { question }),
   }
 }

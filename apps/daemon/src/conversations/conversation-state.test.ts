@@ -8,6 +8,7 @@ import {
   withCompactionFinished,
   withCompactionStarted,
   withConversationDraft,
+  withReconciled,
 } from "./conversation-state"
 
 type Event = Parameters<typeof reduceConversationEvent>[1]
@@ -176,5 +177,38 @@ describe("Pi compaction events", () => {
       expect(ended.state.status).toBe("idle")
       expect(ended.coarse).toBe(true)
     }
+  })
+})
+
+describe("what the glance carries at rest (ledger 223, 127)", () => {
+  const asked = (request: Record<string, unknown>) =>
+    reduceConversationEvent(initialConversationState(1), {
+      type: "extension_ui_request",
+      ...request,
+    } as unknown as Event).state
+
+  test("the child's thinking effort rides the summary beside its model", () => {
+    const plain = initialConversationState(1)
+    expect(Object.hasOwn(summarizeConversation(plain), "thinkingLevel")).toBe(false)
+    expect(summarizeConversation(withReconciled(plain, { thinkingLevel: "xhigh" })).thinkingLevel).toBe("xhigh")
+  })
+
+  test("a waiting child's QUESTION rides the summary — the title, else the message's first line", () => {
+    const titled = asked({
+      id: "r1",
+      method: "select",
+      title: "two scopes for THE-4335 — which one?",
+      message: "two scopes for THE-4335 — which one?\n\nContext:\nfor the proof",
+      options: ["a", "b"],
+    })
+    expect(summarizeConversation(titled).question).toBe("two scopes for THE-4335 — which one?")
+
+    const messaged = asked({ id: "r2", method: "select", message: "Which scope?\nboth are cheap", options: ["a", "b"] })
+    expect(summarizeConversation(messaged).question).toBe("Which scope?")
+
+    /* Nothing pending, nothing asked: the key stays off the wire. */
+    expect(Object.hasOwn(summarizeConversation(initialConversationState(1)), "question")).toBe(false)
+    /* A wordless ask says nothing rather than something untrue (h3). */
+    expect(Object.hasOwn(summarizeConversation(asked({ id: "r3", method: "confirm" })), "question")).toBe(false)
   })
 })

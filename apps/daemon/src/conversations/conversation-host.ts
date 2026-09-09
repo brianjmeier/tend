@@ -342,9 +342,10 @@ export const readRestingTranscript = async (
 }
 
 /** A summary at rest: the child is gone, and so is anything waiting on
- *  it — including the hand-line; a dead agent narrates nothing. */
+ *  it — including the hand-line and the question it was asking; a dead
+ *  agent narrates nothing and asks nothing. */
 const restingSummary = (summary: ConversationSummary): ConversationSummary => {
-  const { statusLine: _statusLine, ...rest } = summary
+  const { statusLine: _statusLine, question: _question, ...rest } = summary
   return { ...rest, status: "exited", pendingRequests: 0 }
 }
 

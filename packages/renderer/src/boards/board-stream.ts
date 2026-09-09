@@ -144,6 +144,12 @@ const decodeConversation = (
   if (Object.hasOwn(record, "model")) {
     summary.model = expectString(record.model, `${where}.model`)
   }
+  if (Object.hasOwn(record, "thinkingLevel")) {
+    summary.thinkingLevel = expectString(
+      record.thinkingLevel,
+      `${where}.thinkingLevel`,
+    )
+  }
   if (Object.hasOwn(record, "contextPercent")) {
     const percent = expectRevision(
       record.contextPercent,
@@ -158,6 +164,13 @@ const decodeConversation = (
       refuse(`${where}.statusLine must be at most 140 characters`)
     }
     summary.statusLine = statusLine
+  }
+  if (Object.hasOwn(record, "question")) {
+    const question = expectString(record.question, `${where}.question`)
+    if (question.length > 140) {
+      refuse(`${where}.question must be at most 140 characters`)
+    }
+    summary.question = question
   }
   /* waiting ⇔ pending requests — one writer sets both in one stroke. */
   if ((summary.status === "waiting") !== (summary.pendingRequests > 0)) {

@@ -315,6 +315,7 @@ describe("the transcript", () => {
       workers: [
         { slot: "p", sessionId: "s1", supervisor: null, goal: "Extract", state: "running" },
         { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: "2026-09-03T11:46:00Z" },
+        { slot: "d", sessionId: "c2", supervisor: "s1", goal: "scope THE-4335", state: "running", createdAt: "2026-09-03T11:19:00Z" },
       ],
     }
     const opened: string[] = []
@@ -330,7 +331,12 @@ describe("the transcript", () => {
       },
       {
         draw,
-        also: [{ ...session("c1"), displayName: "rank the boxes", conversation: { ...session("c1").conversation!, status: "running", model: "moonshot/Kimi K3", statusLine: "ranking by project now" } }],
+        also: [
+          { ...session("c1"), displayName: "rank the boxes", conversation: { ...session("c1").conversation!, status: "running", model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "ranking by project now" } },
+          /* A needs-you child: the hand narrates something else, the card
+             prints the QUESTION (ledger 127). */
+          { ...session("c2"), displayName: "scope THE-4335", conversation: { ...session("c2").conversation!, status: "waiting", pendingRequests: 1, model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "MCP: 0/3 servers", question: "two scopes for THE-4335 — which one?" } },
+        ],
         onOpenSession: (id, how) => opened.push(`${id}:${how}`),
       },
     )
@@ -340,9 +346,16 @@ describe("the transcript", () => {
     expect(card.querySelector("[data-state-chip='working']")?.textContent).toBe("working")
     expect(within(card).getByText("rank the boxes")).toBeDefined()
     expect(within(card).getByText("Kimi K3")).toBeDefined()
+    /* The effort chip, beside the model (ledger 223). */
+    expect(within(card).getByText("xhigh")).toBeDefined()
     expect(within(card).getByText("14m")).toBeDefined()
     expect(card.querySelector("[data-last]")?.textContent).toBe("ranking by project now")
     expect(card.querySelector("[data-last]")?.className).not.toContain("font-hand")
+    /* The needs-you card's last line is the question itself, never the
+       hand narrating an extension's fact (ledger 127). */
+    const asking = view.container.querySelector("[data-subagent='scope THE-4335']") as HTMLElement
+    expect(asking.querySelector("[data-state-chip='needs']")?.textContent).toBe("needs you")
+    expect(asking.querySelector("[data-last]")?.textContent).toBe("two scopes for THE-4335 — which one?")
     expect(within(card).queryByRole("textbox")).toBeNull()
     /* The click is the sidebar row's click: here, or a tab with ⌘. */
     fireEvent.click(card)

@@ -51,9 +51,17 @@ export interface TendBoardConversation {
   readonly epoch: number
   readonly pendingRequests: number
   readonly model?: string
+  /** The effort the child is thinking at, as pi names it ("xhigh") — the
+   *  card's chip beside the model (ledger 223). Absent from an older
+   *  daemon's glance, and from a lane that never said. */
+  readonly thinkingLevel?: string
   readonly contextPercent?: number
   /** The agent's own `setStatus` hand-line — the glance's one sentence. */
   readonly statusLine?: string
+  /** What a waiting child is asking, in its own words: the pending dialog's
+   *  title, else its message's first line (ledger 127). Present only while
+   *  it waits; absent from an older daemon's glance. */
+  readonly question?: string
   /** The conversation's whiteboards, by id — the drawing itself, whole.
    *  Absent is none. */
   readonly boards?: Readonly<Record<string, BoardRecord>>

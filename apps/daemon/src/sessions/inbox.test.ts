@@ -55,7 +55,7 @@ const session = (
   ...extra,
 })
 
-const waiting = (id: string, displayName: string, statusLine?: string): SessionRecord =>
+const waiting = (id: string, displayName: string, question?: string, statusLine?: string): SessionRecord =>
   session(id, displayName, {
     run: {
       kind: "conversation",
@@ -66,6 +66,7 @@ const waiting = (id: string, displayName: string, statusLine?: string): SessionR
         revision: 3,
         epoch: 2,
         pendingRequests: 1,
+        ...(question === undefined ? {} : { question }),
         ...(statusLine === undefined ? {} : { statusLine }),
       },
     },
@@ -167,6 +168,18 @@ describe("the sources", () => {
     expect(reconcileInbox(asked, NOW)).toBeUndefined()
     expect(projectInbox(asked).items[0]?.at).toBe(first)
     expect(projectInbox(asked).items[0]?.what).toBe("asks a question")
+    /* The row prints the QUESTION, never the hand narrating something else
+       (ledger 127): 'asks: MCP: 0/3 servers' was never a question. */
+    const narrating = documentOf(
+      [context("w", "Workers", [waiting("a", "A", undefined, "MCP: 0/3 servers")])],
+      { seen: { "needs:a:2": first }, read: {}, kept: {} },
+    )
+    expect(projectInbox(narrating).items[0]?.what).toBe("asks a question")
+    const asking = documentOf(
+      [context("w", "Workers", [waiting("a", "A", "two scopes — which one?", "MCP: 0/3 servers")])],
+      { seen: { "needs:a:2": first }, read: {}, kept: {} },
+    )
+    expect(projectInbox(asking).items[0]?.what).toBe("asks: two scopes — which one?")
     const answered = { ...asked, contexts: [context("w", "Workers", [settled("a", "A")])] }
     const after = reconcileInbox(answered, NOW)
     expect(after?.inbox?.seen).toEqual({})

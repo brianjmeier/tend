@@ -579,6 +579,61 @@ describe("decodeStateDocument", () => {
     ).toBe(false)
   })
 
+  test("the glance carries the child's effort and its question (ledger 223, 127)", () => {
+    const document = populatedDocument()
+    const asking = (summary: Record<string, unknown>): StateDocument => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: context.sessions.map((session) => ({
+          ...session,
+          run: {
+            kind: "conversation" as const,
+            program: "pi",
+            sessionFile: "/state/conversations/sess-a1.jsonl",
+            summary: summary as never,
+          },
+        })),
+      })),
+    })
+    const waiting = asking({
+      status: "waiting",
+      revision: 4,
+      epoch: 1,
+      pendingRequests: 1,
+      model: "Kimi K3",
+      thinkingLevel: "xhigh",
+      question: "two scopes for THE-4335 — which one?",
+    })
+
+    expect(projectSnapshot(waiting).contexts[0]!.sessions[0]!.conversation).toEqual({
+      program: "pi",
+      status: "waiting",
+      revision: 4,
+      epoch: 1,
+      pendingRequests: 1,
+      model: "Kimi K3",
+      thinkingLevel: "xhigh",
+      question: "two scopes for THE-4335 — which one?",
+    })
+    expect(decodeStateDocument(JSON.parse(JSON.stringify(waiting)))).toEqual(waiting)
+
+    /* Written by a daemon that knew neither field: both keys stay off. */
+    const older = projectSnapshot(
+      asking({ status: "waiting", revision: 4, epoch: 1, pendingRequests: 1 }),
+    ).contexts[0]!.sessions[0]!.conversation!
+    expect(Object.hasOwn(older, "thinkingLevel")).toBe(false)
+    expect(Object.hasOwn(older, "question")).toBe(false)
+
+    /* Words, not shapes, and never a paragraph. */
+    const raw = (summary: Record<string, unknown>) =>
+      JSON.parse(
+        JSON.stringify(asking({ status: "waiting", revision: 4, epoch: 1, pendingRequests: 1, ...summary })),
+      ) as unknown
+    expect(() => decodeStateDocument(raw({ question: "a".repeat(141) }))).toThrow(/question/)
+    expect(() => decodeStateDocument(raw({ thinkingLevel: 3 }))).toThrow(/thinkingLevel/)
+  })
+
   test("a malformed run refuses loudly rather than booting without it", () => {
     const withRun = (run: unknown) => {
       const raw = JSON.parse(JSON.stringify(populatedDocument()))

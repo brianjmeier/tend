@@ -143,7 +143,10 @@ describe("createBoardStreamConsumer", () => {
       epoch: 2,
       pendingRequests: 1,
       model: "gpt-5.4",
+      /* The card's second chip and the needs-you line (ledger 223, 127). */
+      thinkingLevel: "xhigh",
       contextPercent: 61,
+      question: "two scopes for THE-4335 — which one?",
     }
     consumer.receive(
       snapshotLine(
@@ -316,6 +319,14 @@ describe("createBoardStreamConsumer", () => {
     expect(
       receiveConversation({ ...summary, contextPercent: 101 }).failures[0],
     ).toMatch(/contextPercent/)
+    expect(
+      receiveConversation({ ...summary, thinkingLevel: 3 }).failures[0],
+    ).toMatch(/thinkingLevel/)
+    expect(
+      receiveConversation({ ...summary, question: "a".repeat(141) }).failures[0],
+    ).toMatch(/question/)
+    /* An older daemon says neither, and its glance still lands. */
+    expect(receiveConversation(summary).failures).toEqual([])
   })
 
   test("machine pins ride the snapshot, and a board without them carries none", () => {

@@ -131,6 +131,9 @@ const decodeConversation = (
   if (Object.hasOwn(value, "model")) {
     summary.model = expectString(value.model)
   }
+  if (Object.hasOwn(value, "thinkingLevel")) {
+    summary.thinkingLevel = expectString(value.thinkingLevel)
+  }
   if (Object.hasOwn(value, "contextPercent")) {
     const percent = expectRevision(value.contextPercent)
     if (percent > 100) refuse()
@@ -140,6 +143,11 @@ const decodeConversation = (
     const statusLine = expectString(value.statusLine)
     if (statusLine.length > 140) refuse()
     summary.statusLine = statusLine
+  }
+  if (Object.hasOwn(value, "question")) {
+    const question = expectString(value.question)
+    if (question.length > 140) refuse()
+    summary.question = question
   }
   /* waiting ⇔ pending requests — one writer sets both in one stroke. */
   if ((summary.status === "waiting") !== (summary.pendingRequests > 0)) refuse()

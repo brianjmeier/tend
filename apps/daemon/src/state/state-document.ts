@@ -100,11 +100,18 @@ export type ConversationSummary = {
   /** Extension-UI dialogs currently blocked on the user. */
   pendingRequests: number
   model?: string
+  /** The effort the child is thinking at, as pi names it ("xhigh") — the
+   *  card's second chip, beside the model (ledger 223). */
+  thinkingLevel?: string
   /** Rounded 0–100, from pi's session stats. */
   contextPercent?: number
   /** The agent's own `setStatus` hand-line — the one sanctioned sentence
    *  on the glance (D3), agent-authored and opt-in. */
   statusLine?: string
+  /** What a waiting child is asking, in its own words: the pending dialog's
+   *  title, else its message's first line (ledger 127). Present only while
+   *  it waits — and never a word Tend wrote. */
+  question?: string
 }
 
 /**
@@ -728,6 +735,12 @@ const decodeConversationSummary = (
   if (Object.hasOwn(record, "model")) {
     summary.model = expectString(record.model, `${where}.model`)
   }
+  if (Object.hasOwn(record, "thinkingLevel")) {
+    summary.thinkingLevel = expectString(
+      record.thinkingLevel,
+      `${where}.thinkingLevel`,
+    )
+  }
   if (Object.hasOwn(record, "contextPercent")) {
     const percent = expectRevision(record.contextPercent, `${where}.contextPercent`)
     if (percent > 100) refuse(`${where}.contextPercent must be at most 100`)
@@ -739,6 +752,13 @@ const decodeConversationSummary = (
       refuse(`${where}.statusLine must be at most 140 characters`)
     }
     summary.statusLine = statusLine
+  }
+  if (Object.hasOwn(record, "question")) {
+    const question = expectString(record.question, `${where}.question`)
+    if (question.length > 140) {
+      refuse(`${where}.question must be at most 140 characters`)
+    }
+    summary.question = question
   }
   /* The writer sets both in one stroke, so a split is corruption: waiting
      is what having pending requests is called. */

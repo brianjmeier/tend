@@ -616,12 +616,14 @@ const s2Contexts: readonly TendBoardContext[] = [
     s2Session("c-rank", "rank worker", "running", {
       ...since(14),
       parentId: "w-extract",
-      conversation: { ...conversationGlance("running"), model: "moonshot/Kimi K3", statusLine: "ranking by project now" },
+      conversation: { ...conversationGlance("running"), model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "ranking by project now" },
     }),
     s2Session("c-deadline", "deadline worker", "waiting", {
       ...since(41),
       parentId: "w-extract",
-      conversation: { ...conversationGlance("waiting"), model: "moonshot/Kimi K3", statusLine: "two scopes for THE-4335 — which one?" },
+      /* The hand narrates its own work; the QUESTION is its own fact
+         (ledger 127), and the effort rides beside the model (223). */
+      conversation: { ...conversationGlance("waiting"), model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "reading the two scopes", question: "two scopes for THE-4335 — which one?" },
     }),
     s2Session("c-spike", "spike worker", "exited", { ...since(3 * 60), parentId: "w-extract" }),
   ]),
@@ -837,11 +839,11 @@ const s2SubagentContexts: readonly TendBoardContext[] = s2Contexts.map((entry) =
             ),
           s2Session("c-rank", "rank worker", "running", {
             ...since(14),
-            conversation: { ...conversationGlance("running"), model: "moonshot/Kimi K3", statusLine: "ranking by project now" },
+            conversation: { ...conversationGlance("running"), model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "ranking by project now" },
           }),
           s2Session("c-deadline", "deadline worker", "waiting", {
             ...since(41),
-            conversation: { ...conversationGlance("waiting"), model: "moonshot/Kimi K3", statusLine: "two scopes for THE-4335 — which one?" },
+            conversation: { ...conversationGlance("waiting"), model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "reading the two scopes", question: "two scopes for THE-4335 — which one?" },
           }),
           s2Session("c-spike", "spike worker", "exited", since(3 * 60)),
         ],

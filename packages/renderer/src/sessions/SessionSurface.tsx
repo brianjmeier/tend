@@ -669,12 +669,17 @@ function Connected({
   }
   /* The subagent CARD (page 5 G22b + G22c b): everything at rest, the click
      is the sidebar row's click, the drag is a row's drag; no small view, no
-     steer line (Brian's ruling 3). The last line is sans: the child's own
-     words (its hand), the returned summary — never Caveat, never an
+     steer line (Brian's ruling 3). The last line is sans: the returned
+     summary, else the QUESTION a needs-you child is asking (ledger 127),
+     else the child's own words (its hand) — never Caveat, never an
      extension fact (the glance's statusLine is the `hand` key alone). */
   const childCard = (child: SubagentFacts): ReactNode => {
     const childId = child.sessionId
-    const chips = child.model === undefined ? [] : [shortModel(child.model)]
+    /* Model then effort, the two facts the glance carries (ledger 223). */
+    const chips = [
+      ...(child.model === undefined ? [] : [shortModel(child.model)]),
+      ...(child.effort === undefined ? [] : [child.effort]),
+    ]
     return (
       <SubagentCard
         key={child.slot}
@@ -683,7 +688,7 @@ function Connected({
         word={child.word}
         age={child.age}
         chips={chips}
-        last={child.returned ?? child.hand}
+        last={child.returned ?? child.question ?? child.hand}
         ring={childId !== null && openSessionIds?.has(childId) === true}
         {...(childId !== null && onOpenSession !== undefined
           ? {

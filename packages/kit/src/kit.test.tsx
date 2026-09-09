@@ -354,9 +354,11 @@ describe("rows and tabs", () => {
     expect(view.getByRole("button", { name: "Mark read" })).not.toBeNull()
     expect(view.queryByRole("button", { name: "Open beside" })).toBeNull()
     view.rerender(
-      <InboxRow kind="needs" title="deadline worker" what="asks" source="Workers" age="41m" />,
+      /* A needs-you row's 'what' is the question itself (ledger 127). */
+      <InboxRow kind="needs" title="deadline worker" what="asks: two scopes for THE-4335 — which one?" source="Workers" age="41m" />,
     )
     expect(view.getByRole("button", { name: "Open beside" })).not.toBeNull()
+    expect(view.getByText("asks: two scopes for THE-4335 — which one?")).not.toBeNull()
   })
 
   test("a row's verbs slot rides beside rename · open beside · ⋯", () => {
@@ -574,6 +576,30 @@ describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
     expect(card.className.split(" ")).toContain("@container")
     expect(view.getByText("Kimi K3").closest("span[class*='@max-[400px]:hidden']")).not.toBeNull()
     expect(card.querySelector("svg.lucide-bot")).not.toBeNull()
+  })
+
+  test("the card draws everything at rest: model and effort chips, and a needs-you child's question as its last line (ledger 223, 127)", () => {
+    const view = render(
+      <SubagentCard
+        name="deadline worker"
+        state="needs"
+        word="needs you"
+        age="41m"
+        chips={["Kimi K3", "xhigh"]}
+        last="two scopes for THE-4335 — which one?"
+      />,
+    )
+    const card = view.container.querySelector("[data-subagent]") as HTMLElement
+    expect(card.querySelector("[data-state-chip='needs']")?.textContent).toBe("needs you")
+    expect([...card.querySelectorAll("[class*='font-mono']")].map((chip) => chip.textContent)).toEqual([
+      "Kimi K3",
+      "xhigh",
+      "41m",
+    ])
+    /* The question is the child's own words in sans — never the hand's Caveat. */
+    const last = card.querySelector("[data-last]") as HTMLElement
+    expect(last.textContent).toBe("two scopes for THE-4335 — which one?")
+    expect(last.className).not.toContain("font-hand")
   })
 })
 

@@ -23,6 +23,11 @@ export type SubagentFacts = {
   /** The model on the child's conversation (what the crumb prints, ledger
    *  248); the author’s model until the wire carries it. */
   readonly model?: string
+  /** The effort the child is thinking at, as the glance names it — the
+   *  card's chip beside the model (ledger 223). */
+  readonly effort?: string
+  /** What a needs-you child is asking, in its own words (ledger 127). */
+  readonly question?: string
 }
 
 export { ageOf }
@@ -61,6 +66,8 @@ export const childrenOf = (
         const named = session !== undefined && session.displayName.length > 0 ? goalOfName(session.displayName) : related.title
         const hand = session?.conversation?.statusLine
         const model = session?.conversation?.model ?? related.model
+        const effort = session?.conversation?.thinkingLevel
+        const question = session?.conversation?.question
         return [
           {
             slot: related.id,
@@ -73,6 +80,8 @@ export const childrenOf = (
             ...(related.summary === undefined ? {} : { returned: related.summary }),
             ...(session === undefined ? {} : { session }),
             ...(model === undefined ? {} : { model }),
+            ...(effort === undefined ? {} : { effort }),
+            ...(question === undefined || question.length === 0 ? {} : { question }),
           },
         ]
       })
@@ -91,6 +100,10 @@ export const childrenOf = (
         ...(hand === undefined || hand.length === 0 ? {} : { hand }),
         session,
         ...(session.conversation?.model === undefined ? {} : { model: session.conversation.model }),
+        ...(session.conversation?.thinkingLevel === undefined ? {} : { effort: session.conversation.thinkingLevel }),
+        ...(session.conversation?.question === undefined || session.conversation.question.length === 0
+          ? {}
+          : { question: session.conversation.question }),
       },
     ]
   })
