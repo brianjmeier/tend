@@ -1,8 +1,10 @@
 import {
   defineContext,
   local,
+  type ActionInputSchema,
   type ContextProps,
   type ConversationSpawnDetails,
+  type SpawnLink,
   type Tend,
 } from "tend"
 import { pi } from "tend/agents"
@@ -98,6 +100,53 @@ export const synchronizeWorkers = async (
   for (const id of sessionsToArchive) await tend.sessions.archive(id)
 }
 
+/* A worker started by hand (WB-01): the page's + and Delegate… on a
+   whiteboard shape both answer this action. The goal is the first prompt;
+   the shape the intake was opened from, if any, is the spawn's link — the
+   daemon writes the session and the link in one accept, so a shape that
+   cannot take the card refuses the spawn speakably and nothing is
+   launched or drawn. The Linear loop leaves such a session alone: its
+   name carries no ticket identifier. */
+export type Delegation = { goal: string; link?: SpawnLink }
+
+const delegationInput: ActionInputSchema = {
+  goal: "string",
+  link: {
+    type: "object",
+    optional: true,
+    properties: {
+      session: { type: "string", optional: true },
+      board: "string",
+      shape: "string",
+    },
+  },
+}
+
+const MAX_GOAL_NAME_LENGTH = 80
+
+/** The goal's first line, bounded like a ticket's name. */
+const displayNameForGoal = (goal: string): string => {
+  const line = goal.split("\n")[0]!.trim()
+  return line.length <= MAX_GOAL_NAME_LENGTH
+    ? line
+    : `${line.slice(0, MAX_GOAL_NAME_LENGTH - 1)}…`
+}
+
+export const delegateWorker = async (
+  tend: Tend<unknown, WorkerCard>,
+  input: Delegation,
+): Promise<{ id: string }> => {
+  const goal = input.goal.trim()
+  if (goal.length === 0) throw new Error("A worker needs a goal.")
+  const spawned = await tend.sessions.spawn({
+    displayName: displayNameForGoal(goal),
+    conversation: { prompt: goal },
+    ...(input.link === undefined ? {} : { link: input.link }),
+  })
+  await tend.sessions.draw(spawned.id, { title: "working", tone: "active" })
+  return { id: spawned.id }
+}
+
 export default defineContext<unknown, WorkerCard>({
   id: "workers",
   title: "Workers",
@@ -105,5 +154,16 @@ export default defineContext<unknown, WorkerCard>({
   loop: {
     every: "30s",
     run: synchronizeWorkers,
+  },
+  actions: {
+    delegate: {
+      description:
+        "Start a worker conversation on a goal; the whiteboard shape it was delegated from, if any, gains its card.",
+      title: "New worker…",
+      primary: true,
+      access: "user",
+      input: delegationInput,
+      run: (tend, input: Delegation) => delegateWorker(tend, input),
+    },
   },
 })

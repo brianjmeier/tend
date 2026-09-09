@@ -17,7 +17,12 @@ Optional fields:
 - `relatedSessions`: explicit parent relationships and display facts. Wire
   `parentId` remains authoritative when present.
 - `boardIntake`: maps a selected board shape to the input vocabulary understood
-  by this context's intake.
+  by this context's intake. Declaring it is a promise the view keeps: the
+  shell offers Delegate… on a shape whenever it is present, so the view needs a
+  `RegionIntake` whose `onRequest` reads the prefill (`goal`, and `link` as
+  `{ session, board, shape }`) and an action whose schema admits that `link`
+  and passes it to `tend.sessions.spawn`. Without a consumer, leave it out —
+  the shell then withholds Delegate…, which is the honest unavailable state.
 
 Existing view modules remain valid. Missing, unavailable, or throwing presenters
 leave the generic session presentation available; a presentation failure does

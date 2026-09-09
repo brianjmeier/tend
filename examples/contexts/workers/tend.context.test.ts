@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { Tend } from "tend"
 
-import context, { synchronizeWorkers } from "./tend.context"
+import context, { delegateWorker, synchronizeWorkers } from "./tend.context"
 import type { LinearTicket, WorkerCard } from "./types"
 
 const ticket: LinearTicket = {
@@ -17,9 +17,11 @@ const recordingTend = () => {
   const renamed: Array<[string, string]> = []
   const archived: string[] = []
   const revived: string[] = []
+  let refuseSpawn: Error | undefined
   const tend = {
     sessions: {
       spawn: async (input: unknown) => {
+        if (refuseSpawn !== undefined) throw refuseSpawn
         spawned.push(input)
         return { id: `worker-${spawned.length}` }
       },
@@ -37,7 +39,7 @@ const recordingTend = () => {
       },
     },
   } as unknown as Tend<unknown, WorkerCard>
-  return { tend, spawned, drawn, renamed, archived, revived }
+  return { tend, spawned, drawn, renamed, archived, revived, refuse: (error: Error) => { refuseSpawn = error } }
 }
 
 describe("the Workers context", () => {
@@ -243,10 +245,77 @@ describe("the Workers context", () => {
     expect(recording.spawned).toEqual([])
   })
 
-  test("declares the active assignment loop and no manual action", () => {
+  test("declares the active assignment loop and, for the hand alone, the delegate action", () => {
     expect(context.id).toBe("workers")
     expect(context.title).toBe("Workers")
     expect(context.loop?.every).toBe("30s")
-    expect(context.actions).toBeUndefined()
+    expect(Object.keys(context.actions ?? {})).toEqual(["delegate"])
+  })
+})
+
+/* WB-01: a worker started by hand — from the page's + or Delegate… on a
+   whiteboard shape. The shape rides to the spawn as its link; the daemon
+   judges it in the spawn's one accept. */
+describe("delegating a worker", () => {
+  const link = { session: "sess-owner", board: "plan", shape: "deliver" }
+
+  test("spawns a conversation on the goal with the shape as the spawn's link, and draws its card", async () => {
+    const recording = recordingTend()
+
+    const answer = await delegateWorker(recording.tend, { goal: "  Deliver the diff  ", link })
+
+    expect(answer).toEqual({ id: "worker-1" })
+    expect(recording.spawned).toEqual([
+      { displayName: "Deliver the diff", conversation: { prompt: "Deliver the diff" }, link },
+    ])
+    expect(recording.drawn).toEqual([["worker-1", { title: "working", tone: "active" }]])
+  })
+
+  test("without a shape the spawn carries no link at all", async () => {
+    const recording = recordingTend()
+
+    await delegateWorker(recording.tend, { goal: "Deliver the diff" })
+
+    expect(recording.spawned).toEqual([{ displayName: "Deliver the diff", conversation: { prompt: "Deliver the diff" } }])
+  })
+
+  test("names the session by the goal's first line, bounded like a ticket's name", async () => {
+    const recording = recordingTend()
+    const long = "x".repeat(120)
+
+    await delegateWorker(recording.tend, { goal: `${long}
+second line` })
+
+    const [spawned] = recording.spawned as Array<{ displayName: string; conversation: { prompt: string } }>
+    expect(spawned?.displayName).toBe(`${"x".repeat(79)}…`)
+    expect(spawned?.conversation.prompt).toBe(`${long}
+second line`)
+  })
+
+  test("a link the daemon refuses spawns nothing, draws nothing and speaks the daemon's reason", async () => {
+    const recording = recordingTend()
+    recording.refuse(new Error('The board "plan" holds no shape "ghost".'))
+
+    await expect(delegateWorker(recording.tend, { goal: "Never", link: { ...link, shape: "ghost" } }))
+      .rejects.toThrow('The board "plan" holds no shape "ghost".')
+    expect(recording.drawn).toEqual([])
+  })
+
+  test("refuses an empty goal before anything is spawned", async () => {
+    const recording = recordingTend()
+
+    await expect(delegateWorker(recording.tend, { goal: "   " })).rejects.toThrow("A worker needs a goal.")
+    expect(recording.spawned).toEqual([])
+  })
+
+  test("is the context's +, kept from agents, whose schema admits the intake's link", () => {
+    const delegate = context.actions?.delegate
+    expect(delegate?.primary).toBe(true)
+    expect(delegate?.title).toBe("New worker…")
+    expect(delegate?.access).toBe("user")
+    expect(delegate?.input).toEqual({
+      goal: "string",
+      link: { type: "object", optional: true, properties: { session: { type: "string", optional: true }, board: "string", shape: "string" } },
+    })
   })
 })

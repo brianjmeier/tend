@@ -1,8 +1,9 @@
 import "./test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, render, within } from "@testing-library/react"
-import { TendViewProvider, type TendBoardContext } from "tend/kit"
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { useState } from "react"
+import { TendViewProvider, type IntakeRequest, type RegionProps, type TendBoardContext } from "tend/kit"
 
 import WorkersView from "./tend.view"
 import type { WorkerCard } from "./types"
@@ -100,5 +101,84 @@ describe("the Workers view", () => {
     const view = mount([aWorker("w-2", "TEN-9 · Loose end", {})])
     expect(view.container.querySelector("[data-plate]")).toBeNull()
     expect(view.getByRole("button", { name: /^TEN-9 · Loose end/ })).toBeDefined()
+  })
+})
+
+/* WB-01: the shell's Delegate… on a whiteboard shape (and ⌘K's New worker…)
+   asks this page for its intake with a prefill. The view's intake is a
+   kit `RegionIntake` in the shell's title slot; the harness lends one. */
+function Harness({
+  intakeRequest,
+  dispatch,
+  consumed,
+}: {
+  readonly intakeRequest?: IntakeRequest
+  readonly dispatch: RegionProps["dispatch"]
+  readonly consumed?: () => void
+}) {
+  const [host, setHost] = useState<HTMLElement | null>(null)
+  return (
+    <TendViewProvider
+      runtime={{
+        context: boardContext([]),
+        titleId: "workers-title",
+        titleActions: host,
+        addsSessions: true,
+        ...(intakeRequest === undefined ? {} : { intakeRequest }),
+        ...(consumed === undefined ? {} : { consumeIntake: consumed }),
+      }}
+    >
+      <span data-title-actions-for="workers" ref={setHost} />
+      <WorkersView draw={null} sessions={[]} frame={null} stage={stage} dispatch={dispatch} />
+    </TendViewProvider>
+  )
+}
+
+const recorder = (answer: () => Promise<object> = async () => ({ id: "sess-new" })) => {
+  const calls: Array<{ action: string; input: object }> = []
+  return { calls, dispatch: async (action: string, input: object) => { calls.push({ action, input }); return answer() } }
+}
+
+describe("the Workers intake", () => {
+  const link = { session: "sess-owner", board: "plan", shape: "deliver" }
+
+  test("Delegate… from a shape opens the intake on the box's words and dispatches goal and link exactly", async () => {
+    const { calls, dispatch } = recorder()
+    let consumed = 0
+    const view = render(<Harness intakeRequest={{ id: 1, prefill: { goal: "Deliver the diff", link } }} dispatch={dispatch} consumed={() => { consumed++ }} />)
+
+    const goal = view.getByRole("textbox", { name: "Goal" }) as HTMLTextAreaElement
+    expect(goal.value).toBe("Deliver the diff")
+    expect(view.container.querySelector("[data-intake-link='deliver']")?.textContent).toContain("plan")
+    expect(consumed).toBe(1)
+
+    fireEvent.input(goal, { target: { value: "Deliver the diff, then report" } })
+    fireEvent.click(view.getByRole("button", { name: "Start" }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls).toEqual([{ action: "delegate", input: { goal: "Deliver the diff, then report", link } }])
+
+    /* The link was that request's alone: the next + carries none. */
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
+    fireEvent.click(view.getByRole("button", { name: "New worker" }))
+    expect((view.getByRole("textbox", { name: "Goal" }) as HTMLTextAreaElement).value).toBe("")
+    expect(view.container.querySelector("[data-intake-link]")).toBeNull()
+  })
+
+  test("⌘K's request carries no shape: the goal alone is dispatched, and a refusal prints in the card", async () => {
+    const answers: Array<() => Promise<object>> = [() => Promise.reject(new Error('The board "plan" holds no shape "ghost".'))]
+    const { calls, dispatch } = recorder(() => answers.shift()!())
+    const view = render(<Harness intakeRequest={{ id: 1 }} dispatch={dispatch} />)
+
+    expect((view.getByRole("button", { name: "Start" }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.input(view.getByRole("textbox", { name: "Goal" }), { target: { value: " Fix the build " } })
+    fireEvent.click(view.getByRole("button", { name: "Start" }))
+    await waitFor(() => expect(view.getByText('The board "plan" holds no shape "ghost".')).toBeDefined())
+    expect(calls).toEqual([{ action: "delegate", input: { goal: "Fix the build" } }])
+  })
+
+  test("renders no + where the shell lends no title slot, and the roster still stands", () => {
+    const view = mount([])
+    expect(view.queryByRole("button", { name: "New worker" })).toBeNull()
+    expect(view.getByText("No assigned tickets")).toBeDefined()
   })
 })

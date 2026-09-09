@@ -1,5 +1,6 @@
 export { presentWorkers as present } from "@ui/delegated-presentation"
-import { EmptyState, Plate, useContextView, type RegionProps } from "tend/kit"
+import { useState } from "react"
+import { EmptyState, IntakeField, IntakeText, Plate, RegionIntake, useContextView, type IntakePrefill, type RegionProps } from "tend/kit"
 import { nestLive, SessionRows } from "@ui/session-rows"
 
 import type { WorkerCard } from "./types"
@@ -13,7 +14,57 @@ import type { WorkerCard } from "./types"
  * 280) — it is no row of its own here, and no plate counts it; a returned
  * one has left the tree and files under its own project.
  */
-export default function WorkersView({ sessions, stage }: RegionProps<unknown, WorkerCard>) {
+export default function WorkersView({ sessions, stage, dispatch }: RegionProps<unknown, WorkerCard>) {
+  return (
+    <>
+      <WorkerIntake dispatch={dispatch} />
+      <Roster sessions={sessions} stage={stage} />
+    </>
+  )
+}
+
+/**
+ * The page's + (and Delegate… from a whiteboard shape, WB-01): one goal,
+ * answered by the context's `delegate` action. The shape the shell named
+ * rides along as the spawn's link and is shown so the person knows where
+ * the card will stand; it belongs to that request alone. A refusal — the
+ * daemon's own words when the shape cannot take the card — prints in the
+ * card, the drawing untouched.
+ */
+function WorkerIntake({ dispatch }: { readonly dispatch: RegionProps["dispatch"] }) {
+  const [goal, setGoal] = useState("")
+  const [link, setLink] = useState<IntakePrefill["link"]>()
+  return (
+    <RegionIntake
+      label="New worker"
+      title="Start a worker"
+      submitLabel="Start"
+      canSubmit={goal.trim().length > 0}
+      onSubmit={() =>
+        dispatch("delegate", { goal: goal.trim(), ...(link === undefined ? {} : { link }) }).then((answer) => {
+          setGoal("")
+          setLink(undefined)
+          return answer
+        })
+      }
+      onRequest={(prefill) => {
+        setGoal(prefill?.goal ?? "")
+        setLink(prefill?.link)
+      }}
+    >
+      <IntakeField label="Goal">
+        <IntakeText value={goal} placeholder="What this worker should do…" autoFocus onInput={setGoal} />
+      </IntakeField>
+      {link === undefined ? null : (
+        <p className="m-0 text-meta text-muted" data-intake-link={link.shape}>
+          Its card will stand on shape “{link.shape}” of the “{link.board}” board.
+        </p>
+      )}
+    </RegionIntake>
+  )
+}
+
+function Roster({ sessions, stage }: Pick<RegionProps<unknown, WorkerCard>, "sessions" | "stage">) {
   const { top, inside } = nestLive(sessions, useContextView().presentation?.relatedSessions)
   if (sessions.length === 0) return <EmptyState icon="users">No assigned tickets</EmptyState>
   const projects = [...new Set(top.map((session) => session.card.context?.project).filter((project): project is string => project !== undefined))]

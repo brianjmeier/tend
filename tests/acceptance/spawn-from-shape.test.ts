@@ -5,7 +5,10 @@
  * driven here from the prefill down, through the real daemon RPC: the
  * new session's card stands on the shape the moment the session exists,
  * survives a daemon restart, and a link that cannot be honored is refused
- * speakably before anything is admitted or launched.
+ * speakably before anything is admitted or launched. The action here is
+ * the lifecycle fixture's `delegate`; the shipped Workers example's
+ * `delegate` (examples/contexts/workers) takes the same `{ goal, link }`
+ * and hands the link to the same spawn — its own suite proves that half.
  */
 
 import { afterEach, expect, test } from "bun:test"
