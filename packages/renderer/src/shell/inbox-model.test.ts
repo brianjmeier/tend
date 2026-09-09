@@ -15,15 +15,22 @@ const item = (id: string, overrides: Partial<TendInboxItem> = {}): TendInboxItem
   at: new Date(NOW - 41 * 60_000).toISOString(),
   read: false,
   needsYou: true,
+  unresolved: true,
   target: { kind: "session", id },
   ...overrides,
 })
 
 describe("the inbox page's rules", () => {
-  test("Needs you lists unread items that need you; All lists everything", () => {
-    const items = [item("a"), item("b", { read: true }), item("c", { kind: "mail", needsYou: false })]
-    expect(inboxFiltered(items, "needs").map((each) => each.id)).toEqual(["a"])
-    expect(inboxFiltered(items, "all").map((each) => each.id)).toEqual(["a", "b", "c"])
+  test("Needs you lists unresolved items, read or not (D-06); All lists everything", () => {
+    const items = [
+      item("a"),
+      item("b", { read: true }),
+      item("c", { kind: "mail", needsYou: false, unresolved: false }),
+      /* A request the context has settled, still unread: news, not a call. */
+      item("d", { unresolved: false }),
+    ]
+    expect(inboxFiltered(items, "needs").map((each) => each.id)).toEqual(["a", "b"])
+    expect(inboxFiltered(items, "all").map((each) => each.id)).toEqual(["a", "b", "c", "d"])
   })
 
   test("Today is since local midnight; Earlier is the rest; empty buckets do not print", () => {
@@ -36,8 +43,16 @@ describe("the inbox page's rules", () => {
     expect(inboxBuckets([item("a")], NOW).map((bucket) => bucket.label)).toEqual(["Today"])
   })
 
-  test("the subtitle counts unread, and the unread that need you", () => {
-    expect(inboxSubtitle([item("a"), item("b", { kind: "returned", needsYou: false }), item("c", { read: true })])).toBe("2 unread · 1 need you")
+  test("the subtitle counts unread, and the unresolved — a read request still needs you", () => {
+    expect(
+      inboxSubtitle([
+        item("a"),
+        item("b", { kind: "returned", needsYou: false, unresolved: false }),
+        item("c", { read: true }),
+        item("d", { unresolved: false }),
+        item("e", { read: true }),
+      ]),
+    ).toBe("3 unread · 3 need you")
   })
 
   test("the empty lines and the ages", () => {

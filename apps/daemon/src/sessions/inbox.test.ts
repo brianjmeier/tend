@@ -7,6 +7,7 @@ import { join } from "node:path"
 
 import {
   createInboxHost,
+  decodeContextInboxItems,
   decodeInboxRecord,
   decodeWireInbox,
   INBOX_READ_RETENTION_MS,
@@ -151,6 +152,7 @@ describe("the sources", () => {
       at: new Date(NOW).toISOString(),
       read: false,
       needsYou: true,
+      unresolved: true,
       target: { kind: "session", id: "c-deadline" },
     })
   })
@@ -300,6 +302,7 @@ describe("the merge", () => {
     at,
     read,
     needsYou: true,
+    unresolved: true,
     target: { kind: "session", id },
   })
 
@@ -314,6 +317,22 @@ describe("the merge", () => {
     ])
     expect(merged.unread).toBe(1)
     expect(mergeInbox(undefined, [], new Set())).toEqual({ items: [], unread: 0 })
+  })
+
+  test("a kept copy of a remote item keeps the reader's mark but not the remote's resolution: the row stays open while the remote still stands behind it (D-06)", () => {
+    /* The desktop read a remote pr row: its own projection carries only the
+       kept copy — read, and settled as far as the local document can tell. */
+    const kept: WireInboxItem = { ...item("ctx:prs:3075", "2026-09-03T09:00:00Z", true), kind: "pr", unresolved: false, target: { kind: "desk", contextId: "prs", key: "3075" } }
+    const live: WireInboxItem = { ...kept, read: false, unresolved: true }
+    const local: WireInbox = { items: [kept], unread: 0 }
+    const open = mergeInbox(local, [{ items: [live], unread: 1 }], new Set(["ctx:prs:3075"]))
+    expect(open.items.map((row) => [row.id, row.read, row.unresolved])).toEqual([["ctx:prs:3075", true, true]])
+    expect(open.unread).toBe(0)
+    /* Once the remote settles it — or drops it — the kept copy is settled. */
+    const settledRemote = mergeInbox(local, [{ items: [{ ...live, unresolved: false }], unread: 1 }], new Set(["ctx:prs:3075"]))
+    expect(settledRemote.items.map((row) => [row.read, row.unresolved])).toEqual([[true, false]])
+    const gone = mergeInbox(local, [{ items: [], unread: 0 }], new Set(["ctx:prs:3075"]))
+    expect(gone.items.map((row) => [row.read, row.unresolved])).toEqual([[true, false]])
   })
 })
 
@@ -424,6 +443,7 @@ describe("a failed launch (ledger 190)", () => {
         source: "Toolwrights",
         contextId: "toolwrights",
         at: "2026-09-03T11:30:00Z",
+        unresolved: false,
         target: { kind: "page", contextId: "toolwrights" },
         retry: { action: "send", input: { goal: "Review throwaway A", bench: "tend" } },
       },
@@ -499,4 +519,116 @@ test("inbox records earlier-phase admitted publications after root shutdown begi
   const saved = decodeStateDocument(JSON.parse(await readFile(join(directory, STATE_DOCUMENT_FILENAME), "utf8")))
   expect(saved.inbox?.seen["needs:a:2"]).toBe(new Date(NOW).toISOString())
   await expect(host.readAll()).rejects.toThrow("closed")
+})
+
+describe("resolution (D-06: read is not resolved)", () => {
+  const refuse = (detail: string): never => {
+    throw new Error(detail)
+  }
+
+  test("a waiting question and an attention row are unresolved; mail, a return and a failed launch are not", () => {
+    const prs = withItems("prs", "Pull requests", [], {
+      inbox: [
+        { id: "3075", kind: "pr", title: "#3075", what: "changes requested", at: "2026-09-03T08:00:00Z" },
+        { id: "spike", kind: "returned", title: "spike worker", what: "returned", at: "2026-09-03T07:00:00Z" },
+        /* An authored row that declares its own settlement: needs, resolved. */
+        { id: "answered", kind: "needs", title: "scope", what: "chosen: the small one", at: "2026-09-03T06:00:00Z", unresolved: false },
+        /* And one that declares itself open regardless of kind. */
+        { id: "open-note", kind: "mail", title: "note", what: "reply wanted", at: "2026-09-03T05:00:00Z", unresolved: true },
+      ],
+    })
+    const asked = documentOf([context("workers", "Workers", [waiting("s-ask", "Scope THE-4335")]), prs])
+    const inbox = projectInbox(reconcileInbox(asked, NOW) ?? asked)
+    expect(inbox.items.map((item) => [item.id, item.needsYou, item.unresolved])).toEqual([
+      ["needs:s-ask:2", true, true],
+      ["ctx:prs:3075", true, true],
+      ["ctx:prs:spike", false, false],
+      ["ctx:prs:answered", true, false],
+      ["ctx:prs:open-note", false, true],
+    ])
+  })
+
+  test("reading marks read only: the request stays unresolved until its source settles", () => {
+    const asked = documentOf([context("workers", "Workers", [waiting("s-ask", "Scope THE-4335")])])
+    const recorded = reconcileInbox(asked, NOW) ?? asked
+    const item = projectInbox(recorded).items[0]!
+    const marked = markInboxRead(recorded, [item], NOW)!
+    const read = projectInbox(marked).items[0]!
+    expect([read.read, read.unresolved]).toEqual([true, true])
+    /* The kept body carries no derived fact — resolution is the source's. */
+    expect(marked.inbox?.kept[item.id]).not.toHaveProperty("unresolved")
+    expect(marked.inbox?.kept[item.id]).not.toHaveProperty("read")
+  })
+
+  test("a read copy whose source left is settled: it prints, resolved, for its seven days", () => {
+    const withRow = documentOf([withItems("prs", "Pull requests", [], { inbox: [{ id: "1", kind: "pr", title: "#1", what: "w", at: "2026-09-03T08:00:00Z" }] })])
+    const marked = markInboxRead(withRow, projectInbox(withRow).items, NOW)!
+    expect(projectInbox(marked).items.map((row) => [row.read, row.unresolved])).toEqual([[true, true]])
+    const gone = { ...marked, contexts: [withItems("prs", "Pull requests", [], { inbox: [] })] }
+    expect(projectInbox(gone).items.map((row) => [row.id, row.read, row.needsYou, row.unresolved])).toEqual([
+      ["ctx:prs:1", true, true, false],
+    ])
+  })
+
+  test("the wire decoder tolerates an older daemon's item without the fact: unresolved iff it needs you", () => {
+    const wire = projectSnapshot(
+      documentOf([withItems("prs", "Pull requests", [], { inbox: [
+        { id: "1", kind: "pr", title: "#1", what: "w", at: "2026-09-03T08:00:00Z" },
+        { id: "2", kind: "returned", title: "#2", what: "w", at: "2026-09-03T07:00:00Z" },
+      ] })]),
+    ).inbox!
+    const legacy = JSON.parse(JSON.stringify(wire)) as { items: Record<string, unknown>[]; unread: number }
+    for (const item of legacy.items) delete item.unresolved
+    expect(decodeWireInbox(legacy, "inbox", refuse)).toEqual(wire)
+    expect(decodeWireInbox(JSON.parse(JSON.stringify(wire)), "inbox", refuse).items.map((item) => item.unresolved)).toEqual([true, false])
+    expect(() => decodeWireInbox({ items: [{ ...wire.items[0], unresolved: "yes" }], unread: 1 }, "inbox", refuse)).toThrow("unresolved must be a boolean")
+  })
+
+  test("an authored row may declare its resolution; anything but a boolean refuses the draw", () => {
+    const rows = decodeContextInboxItems(
+      [
+        { id: "a", kind: "needs", title: "t", what: "w", at: "2026-09-03T08:00:00Z", unresolved: false },
+        { id: "b", kind: "needs", title: "t", what: "w", at: "2026-09-03T08:00:00Z" },
+      ],
+      "inbox",
+      refuse,
+    )
+    expect(rows.map((row) => row.unresolved)).toEqual([false, undefined])
+    expect(() =>
+      decodeContextInboxItems([{ id: "a", kind: "needs", title: "t", what: "w", at: "2026-09-03T08:00:00Z", unresolved: 1 }], "inbox", refuse),
+    ).toThrow("inbox[0].unresolved must be a boolean")
+  })
+
+  test("a legacy document migrates: a read, still-waiting question stays unresolved; a read copy whose source left is settled", () => {
+    const asked = documentOf([context("workers", "Workers", [waiting("s-ask", "Scope THE-4335")])])
+    const stamp = new Date(NOW - HOUR).toISOString()
+    /* The record as the pre-D-06 daemon wrote it: read marks and kept bodies,
+       no resolution anywhere — reading hid the row from Needs you then. */
+    const legacy = JSON.parse(JSON.stringify({
+      ...asked,
+      inbox: {
+        seen: { "needs:s-ask:2": stamp },
+        read: { "needs:s-ask:2": stamp, "ctx:prs:3075": stamp },
+        kept: {
+          "needs:s-ask:2": {
+            id: "needs:s-ask:2", kind: "needs", title: "Scope THE-4335", what: "asks a question",
+            source: "Workers", contextId: "workers", at: stamp, target: { kind: "session", id: "s-ask" },
+          },
+          "ctx:prs:3075": {
+            id: "ctx:prs:3075", kind: "pr", title: "#3075", what: "changes requested",
+            source: "Pull requests", contextId: "prs", at: stamp, target: { kind: "desk", contextId: "prs", key: "3075" },
+          },
+        },
+      },
+    }))
+    const restored = decodeStateDocument(legacy)
+    expect(reconcileInbox(restored, NOW)).toBeUndefined()
+    const inbox = projectInbox(restored)
+    /* Same stamp, so newest-first falls back to the id order. */
+    expect(inbox.items.map((item) => [item.id, item.read, item.needsYou, item.unresolved])).toEqual([
+      ["ctx:prs:3075", true, true, false],
+      ["needs:s-ask:2", true, true, true],
+    ])
+    expect(inbox.unread).toBe(0)
+  })
 })

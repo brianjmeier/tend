@@ -1460,6 +1460,12 @@ export type ContextInboxItem = {
   what: string
   at: string
   source?: string
+  /** Whether the row still calls for the person (D-06): the Inbox's Needs
+   *  you lists unresolved rows whether or not they were read. Absent, the
+   *  kind decides — `needs` and `pr` are open, the rest are news. A row
+   *  that has settled (answered, expired, withdrawn) says `false`; a row of
+   *  any kind that wants an answer says `true`. */
+  unresolved?: boolean
   target?:
     | { kind: "session"; id: string }
     | { kind: "page" }

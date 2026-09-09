@@ -362,6 +362,7 @@ describe("createBoardStreamConsumer", () => {
       at: "2026-09-03T11:19:00Z",
       read: false,
       needsYou: true,
+      unresolved: true,
       target: { kind: "session", id: "sess-a1" },
     }
     consumer.receive(
@@ -378,6 +379,39 @@ describe("createBoardStreamConsumer", () => {
       snapshotLine({ revision: 3, contexts: [wireContext()], inbox: { items: [{ ...item, since: 1 }], unread: 1 } }, 4),
     )
     expect(world.failures[0]).toContain('inbox.items[0] carries an unknown key "since"')
+  })
+
+  test("an item's resolution is explicit; absent (an older daemon), it is unresolved iff it needs you", () => {
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    opening(consumer)
+    const base = {
+      id: "needs:sess-a1:2",
+      kind: "needs",
+      title: "deadline worker",
+      what: "asks: two scopes — which one?",
+      source: "Workers · Extract › deadline worker",
+      contextId: "pr-babysitters",
+      at: "2026-09-03T11:19:00Z",
+      read: true,
+      needsYou: true,
+      target: { kind: "session", id: "sess-a1" },
+    }
+    const legacyMail = { ...base, id: "mail:sess-a1:1", kind: "mail", needsYou: false }
+    const settled = { ...base, id: "ctx:prs:1", kind: "pr", unresolved: false }
+    consumer.receive(
+      snapshotLine({ revision: 1, contexts: [wireContext()], inbox: { items: [base, legacyMail, settled], unread: 0 } }, 2),
+    )
+    expect(world.failures).toEqual([])
+    expect(world.snapshots[0].inbox?.items.map((item) => [item.id, item.read, item.unresolved])).toEqual([
+      ["needs:sess-a1:2", true, true],
+      ["mail:sess-a1:1", true, false],
+      ["ctx:prs:1", true, false],
+    ])
+    consumer.receive(
+      snapshotLine({ revision: 2, contexts: [wireContext()], inbox: { items: [{ ...base, unresolved: "yes" }], unread: 0 } }, 3),
+    )
+    expect(world.failures[0]).toContain("inbox.items[0].unresolved must be a boolean")
   })
 
   test("a machine pin the wire never promised is a protocol failure", () => {

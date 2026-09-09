@@ -389,10 +389,12 @@ const decodeInboxTarget = (value: unknown, where: string): TendInboxTarget => {
 const decodeInboxItem = (value: unknown, where: string): TendInboxItem => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
+  /* `unresolved` is tolerated absent: a daemon from before D-06 omits it,
+     and for its rows attention was resolution — unresolved iff needsYou. */
   expectKeys(
     record,
     ["id", "kind", "title", "what", "source", "contextId", "at", "read", "needsYou", "target"],
-    ["retry"],
+    ["retry", "unresolved"],
     where,
   )
   const kind = expectString(record.kind, `${where}.kind`)
@@ -414,6 +416,9 @@ const decodeInboxItem = (value: unknown, where: string): TendInboxItem => {
     at: expectString(record.at, `${where}.at`),
     read: expectBoolean(record.read, `${where}.read`),
     needsYou: expectBoolean(record.needsYou, `${where}.needsYou`),
+    unresolved: Object.hasOwn(record, "unresolved")
+      ? expectBoolean(record.unresolved, `${where}.unresolved`)
+      : expectBoolean(record.needsYou, `${where}.needsYou`),
     target: decodeInboxTarget(record.target, `${where}.target`),
   }
 }

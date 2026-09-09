@@ -366,6 +366,7 @@ describe("the sidebar and the panes", () => {
       at: new Date().toISOString(),
       read: false,
       needsYou: true,
+      unresolved: true,
       target: { kind: "session" as const, id: "w2" },
     }
     const view = render(
@@ -580,6 +581,7 @@ describe("the sidebar and the panes", () => {
       at: new Date().toISOString(),
       read: false,
       needsYou: true,
+      unresolved: true,
       target: { kind: "session" as const, id: "w2" },
     }
     const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, inbox: { items: [item], unread: 1 } } })

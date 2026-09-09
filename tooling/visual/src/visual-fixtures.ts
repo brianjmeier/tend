@@ -966,6 +966,7 @@ const inboxItem = (
   at: ago(minutesAgo),
   read,
   needsYou: kind === "needs" || kind === "pr",
+  unresolved: kind === "needs" || kind === "pr",
   target,
 })
 const s2Inbox: TendInbox = {

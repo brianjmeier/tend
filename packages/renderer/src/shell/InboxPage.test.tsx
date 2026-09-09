@@ -18,6 +18,7 @@ const item = (id: string, overrides: Partial<TendInboxItem> = {}): TendInboxItem
   at: new Date(NOW - 41 * 60_000).toISOString(),
   read: false,
   needsYou: true,
+  unresolved: true,
   target: { kind: "session", id },
   ...overrides,
 })
@@ -53,15 +54,12 @@ describe("the Inbox page", () => {
     expect(read).toEqual(["#3075", "all"])
   })
 
-  test("Needs you hides read items and the ones that came back; the empty lines name the filter", () => {
+  test("Needs you keeps a read request until it settles and hides the ones that came back; the empty lines name the filter", () => {
+    const props = { now: NOW, onOpen: () => {}, onRead: () => {}, onReadAll: () => {}, onRetry: () => {} }
     const view = render(
       <InboxPage
-        items={[item("a", { read: true }), item("b", { kind: "returned", needsYou: false })]}
-        now={NOW}
-        onOpen={() => {}}
-        onRead={() => {}}
-        onReadAll={() => {}}
-        onRetry={() => {}}
+        items={[item("a", { read: true }), item("b", { kind: "returned", needsYou: false, unresolved: false })]}
+        {...props}
       />,
     )
     expect(view.getByText("b")).toBeDefined()
@@ -70,9 +68,14 @@ describe("the Inbox page", () => {
     fireEvent.click(view.getByRole("radio", { name: "Needs you" }))
     expect(view.getByRole("radio", { name: "Needs you" }).getAttribute("aria-checked")).toBe("true")
     expect(view.queryByText("b")).toBeNull()
-    expect(view.getByText("Nothing needs you")).toBeDefined()
+    /* Read is not resolved (D-06): the opened request is still actionable. */
+    expect(view.getByText("a")).toBeDefined()
     fireEvent.click(view.getByRole("radio", { name: "All" }))
     expect(view.getByText("a")).toBeDefined()
+    view.unmount()
+    const settled = render(<InboxPage items={[item("a", { read: true, unresolved: false })]} {...props} />)
+    fireEvent.click(settled.getByRole("radio", { name: "Needs you" }))
+    expect(settled.getByText("Nothing needs you")).toBeDefined()
   })
 
   test("a failed launch offers Retry instead of open beside", () => {
