@@ -407,6 +407,49 @@ describe("the sidebar and the panes", () => {
     expect(patches).toEqual([{ session: "w1", board: "proof", ops: [{ op: "select", ids: ["c1"] }] }])
   })
 
+  test("Delegate… on a box opens the context's intake beside the sheet with the authored prefill: the box's words and { session, board, shape } exactly (WB-01)", async () => {
+    const state = world()
+    const workers = state.snapshot!.contexts[0]!
+    const owner = { ...workers.sessions[0]!, conversation: { ...workers.sessions[0]!.conversation!, boards: { proof: { name: "diagram-proof", revision: 2, selection: ["c1"], shapes: [{ id: "c1", kind: "rect" as const, x: 0, y: 0, w: 200, h: 96, text: "rank by project" }] } } } }
+    const contexts = [
+      { ...workers, sessions: [owner, ...workers.sessions.slice(1)], view: { href: "/v1/views/workers/intakefp", fingerprint: "intakefp" } },
+      ...state.snapshot!.contexts.slice(1),
+    ]
+    /* The context's view, as production has it: `present` is the view's own
+       export (a presentation never rides the wire — a snapshot's function
+       would not survive the republish), its boardIntake echoing what the
+       shell hands it; the intake prints whatever prefill arrives. */
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts } }, {
+      fetchViewBundle: async () => [
+        `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+        `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/kit")]`,
+        `export const present = () => ({ boardIntake: ({ session, board, shape }) => ({ goal: shape.text, link: { session, board, shape: shape.id } }) })`,
+        `export default () => {`,
+        `  const [prefill, setPrefill] = runtime.useState(null)`,
+        `  return runtime.createElement("div", { "data-workers-view": "", ...(prefill === null ? {} : { "data-intake-prefill": JSON.stringify(prefill) }) },`,
+        `    runtime.createElement(ui.RegionIntake, { label: "New worker", submitLabel: "Delegate", onSubmit: () => Promise.resolve({}), onRequest: (given) => setPrefill(given ?? null) },`,
+        `      runtime.createElement("p", null, "fields")))`,
+        `}`,
+      ].join("\n"),
+    })
+    leftAs({ active: "s:w1", tree: { kind: "tile", tabs: ["s:w1"], active: "s:w1" } })
+    const view = render(<TendApp client={client} />)
+    ;(view.container.querySelector("[data-pane-path]") as HTMLElement).getBoundingClientRect = () => box(244, 0, 1196, 900)
+    /* The sheet lands lazily; the island of the selected box offers Delegate… once it has. */
+    await waitFor(() => expect(view.getByRole("button", { name: "Delegate…" })).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Delegate…" }))
+    /* The page opens beside the sheet, and its intake receives the prefill once. */
+    await waitFor(() => expect(tabIds(view)).toEqual(["s:w1", "workers"]))
+    await waitFor(() => expect(view.container.querySelector("[data-intake-prefill]")).not.toBeNull())
+    expect(JSON.parse(view.container.querySelector("[data-intake-prefill]")!.getAttribute("data-intake-prefill")!)).toEqual({
+      goal: "rank by project",
+      link: { session: "w1", board: "proof", shape: "c1" },
+    })
+    expect(view.getByRole("dialog", { name: "New worker" })).toBeDefined()
+    /* The drawing is untouched: the shape stays selected and unlinked. */
+    expect(view.container.querySelector("[data-link-chip]")).toBeNull()
+  })
+
   test("a desk tab wears the PR's state dot", () => {
     leftAs({ active: "d:prs/3075", tree: { kind: "tile", tabs: ["d:prs/3075"], active: "d:prs/3075" } })
     const view = render(<TendApp client={createFakeTendClient(world())} />)

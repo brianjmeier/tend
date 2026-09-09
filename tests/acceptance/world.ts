@@ -389,6 +389,8 @@ export const cleanupIntents = async (world: World) => (await roster(world)).clea
 export const delegateWorker = async (world: World, input: {
   role: "frontline" | "background"; goal: string; scenario: Scenario; model?: string
   workspace?: { mode: "isolated" | "shared"; branch?: string }
+  /** The shape the new Worker's card will stand on (WB-01). */
+  link?: { session?: string; board: string; shape: string }
 }): Promise<{ sessionId: string; slot: string }> => {
   const accepted = await expectOk(world, "actions.workers.delegate", { ...input, scenario: JSON.stringify(input.scenario) })
   return until(`accepted Worker ${accepted.slot} to launch`, async () => {

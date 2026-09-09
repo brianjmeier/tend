@@ -1,4 +1,4 @@
-import { defineContext, local, type ActionInputSchema, type AgentProgram, type ContextProps, type Tend, type Terminal } from "tend"
+import { defineContext, local, type ActionInputSchema, type AgentProgram, type ContextProps, type SpawnLink, type Tend, type Terminal } from "tend"
 import type { LifecycleState, LifecycleStore, Worker } from "./store"
 import type { LifecycleWorkspaces } from "./workspaces"
 import type { Scenario } from "./scenario-program"
@@ -6,6 +6,8 @@ import type { Scenario } from "./scenario-program"
 type Delegate = {
   role: "frontline" | "background"; goal: string; model?: string
   workspace?: { mode: "isolated" | "shared"; branch?: string }; scenario?: string
+  /** The whiteboard shape the new Worker's card stands on (WB-01): the intake's Delegate… prefill. */
+  link?: SpawnLink
 }
 const delegateInput: ActionInputSchema = {
   role: { type: "string", optional: true }, goal: "string", model: { type: "string", optional: true },
@@ -13,6 +15,20 @@ const delegateInput: ActionInputSchema = {
   workspace: { type: "object", optional: true, properties: {
     mode: { type: "string", enum: ["isolated", "shared"] }, branch: { type: "string", optional: true },
   } },
+  link: { type: "object", optional: true, properties: {
+    session: { type: "string", optional: true }, board: "string", shape: "string",
+  } },
+}
+/** A link is judged before a slot is admitted: the delegate answers "accepted" and launches later, so a
+ *  shape that cannot take the card refuses here, speakably, and nothing is recorded or spawned. The daemon
+ *  judges the same link again in the spawn's one accept — this is the intake's honesty, not the authority. */
+const assertLinkable = async (tend: Tend, link: SpawnLink): Promise<void> => {
+  if (link.session === undefined) throw new Error("A spawn link needs the session whose board holds the shape.")
+  const answer = await tend.board.read({ session: link.session, board: link.board })
+  const board = "boards" in answer ? answer.boards[link.board] : undefined
+  const shape = board !== undefined && "shapes" in board ? board.shapes.find((candidate) => candidate.id === link.shape) : undefined
+  if (shape === undefined) throw new Error(`The board "${link.board}" holds no shape "${link.shape}".`)
+  if (shape.link !== undefined) throw new Error(`The shape "${link.shape}" already stands for "${shape.link.session}"; unlink it first.`)
 }
 const modelRoute = (route?: string) => {
   if (route === undefined) return undefined
@@ -160,6 +176,7 @@ export const lifecycleContext = (ports: {
         async run(tend, input: Delegate, ctx) {
           if (input.role !== "frontline" && input.role !== "background") throw new Error('The input is missing "role". Choose one of "frontline" or "background". Choose explicitly: frontline creates a durable top-level sibling; background creates a bounded child grouped under the Worker that delegates it.')
           const model = modelRoute(input.model)
+          if (input.link !== undefined) await assertLinkable(tend, input.link)
           const workspaces = ports.workspaces(tend)
           const supervisor = input.role === "background" && ctx.caller.kind === "agent" ? ctx.caller.sessionId : null
           const parentRoot = (await ports.store.read()).entries.find((entry) => entry.sessionId === supervisor)?.root
@@ -174,6 +191,7 @@ export const lifecycleContext = (ports: {
                 await workspaces.prepare(worker.workspace)
                 const spawned = await tend.sessions.spawn({ displayName: `worker:${slot} · ${input.goal}`,
                   ...(supervisor ? { parent: supervisor } : {}),
+                  ...(input.link ? { link: input.link } : {}),
                   conversation: { cwd: worker.workspace.cwd,
                     prompt: `${input.goal}${supervisor ? `\n\nSupervisor session: ${supervisor}.` : ""}`,
                     ...(model ? { model } : {}),

@@ -46,6 +46,7 @@ The migrated world-backed cases and the separately integrated board-helper proof
 | `discovery.test.ts` | **4:** two discovery turns draw without starting sessions/clones; point-read precedes real clone and spawn, repeat reuses; closed PR refuses without clone; installed public sources remain byte-identical. Wrapper-source assertions now describe explicit dependency wiring. |
 | `conversation.test.ts` | **8:** prompt/transcript/dialog/configure/info/abort/kill; restart/revive; context glance; socket streaming; conversation/terminal spawn union; archive/restore/revive; pi session import by copying a v3 JSONL over an archived conversation's file (resting read, revive, follow-up chained off the imported leaf — `docs/import-pi-session.md`); agent credential restrictions. |
 | `board-authoring.test.ts` | **1:** copied public helpers act through authored actions and preserve editable geometry. |
+| `spawn-from-shape.test.ts` | **1 (WB-01):** the shell's Delegate… prefill, driven through the lifecycle fixture's delegate action, spawns a session whose card stands on the shape in the spawn's own accept; the link survives a daemon restart; a link to a missing shape, board or session — or a taken shape — is refused speakably with nothing admitted or spawned and the drawing untouched. |
 | `world.test.ts` | **2:** injected server-start failure preserves outer process state and removes temporary root; cleanup still drains/removes state when an acquired owner fails. |
 
 `profile.test.ts` replaces the private-filename existence assertion with one real
