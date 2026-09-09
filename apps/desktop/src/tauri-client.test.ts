@@ -12,7 +12,8 @@
 import { describe, expect, test } from "bun:test"
 
 import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
-import type { TendAttachmentEvent, TendClientState, TendSettings } from "../../../packages/protocol/src/client"
+import { WIRE_LINE_BOUND } from "../../../packages/protocol/src/wire-lines"
+import type { TendAttachmentEvent, TendChatStreamLine, TendClientState, TendSettings } from "../../../packages/protocol/src/client"
 import {
   createTauriTendClient,
   LOCAL_BUILD_SKEW_ISSUE,
@@ -352,12 +353,16 @@ describe("createTauriTendClient", () => {
     expect(issue.message).toContain("sent an invalid NDJSON line")
   })
 
-  test("bounds a pending NDJSON line at four MiB", async () => {
+  test("bounds a pending NDJSON line at the shared byte limit", async () => {
     const world = await connected()
-    const chunk = transportChunk(" ".repeat(64 * 1024))
-    for (let index = 0; index < 65; index += 1) {
+    const blockLength = 1024 * 1024
+    const chunk = transportChunk(" ".repeat(blockLength))
+    for (let index = 0; index < Math.floor(WIRE_LINE_BOUND / blockLength); index += 1) {
       world.streams[0].channel.onmessage(chunk)
     }
+    world.streams[0].channel.onmessage(transportChunk(" ".repeat(WIRE_LINE_BOUND % blockLength)))
+    expect(world.client.getState().status).toBe("connecting")
+    world.streams[0].channel.onmessage(transportChunk(" "))
 
     const issue = issueOf(world.client.getState())
     expect(issue.code).toBe("protocol-unavailable")
@@ -366,15 +371,16 @@ describe("createTauriTendClient", () => {
 
   test("drains a maximum-sized complete record before bounding the residual fragment", async () => {
     const world = await connected()
-    const maxLineLength = 4 * 1024 * 1024
-    const blockLength = 64 * 1024
+    const maxLineLength = WIRE_LINE_BOUND
+    const blockLength = 1024 * 1024
+    const fullBlocks = Math.floor((maxLineLength - 4) / blockLength)
     const block = transportChunk(" ".repeat(blockLength))
-    for (let index = 0; index < 63; index += 1) {
+    for (let index = 0; index < fullBlocks; index += 1) {
       world.streams[0].channel.onmessage(block)
     }
     world.streams[0].channel.onmessage(
       transportChunk(
-        `${" ".repeat(maxLineLength - 4 - 63 * blockLength)}null\n`,
+        `${" ".repeat(maxLineLength - 4 - fullBlocks * blockLength)}null\n`,
       ),
     )
 
@@ -770,6 +776,28 @@ describe("createTauriTendClient", () => {
 })
 
 describe("the native conversation bridge", () => {
+  test("delivers a conversation snapshot above the former four MiB limit across native chunks", async () => {
+    const world = createHarness()
+    const lines: TendChatStreamLine[] = []
+    let closed = 0
+    const stop = world.client.chat.subscribe("sess-large", {
+      onLine: (line) => lines.push(line),
+      onClosed: () => { closed += 1 },
+    })
+    await settle()
+    const stream = world.streams[0]!
+    stream.emit({ ...helloLine(), epoch: 1 })
+    const state = { messages: [{ role: "assistant", content: [{ type: "text", text: "x".repeat(6 * 1024 * 1024) }] }] }
+    const bytes = new TextEncoder().encode(`${JSON.stringify({ ...envelope("s-1", 1), type: "snapshot", state })}\n`)
+    for (let offset = 0; offset < bytes.length; offset += 64 * 1024) {
+      stream.channel.onmessage(transportBytes(bytes.subarray(offset, offset + 64 * 1024)))
+    }
+    expect(closed).toBe(0)
+    expect(lines).toEqual([{ kind: "hello", epoch: 1 }, { kind: "snapshot", state }])
+    stop()
+    await settle()
+  })
+
   test("registration completes before an immediate stop may overtake stream start", async () => {
     const world = createHarness()
     const stop = world.client.chat.subscribe("sess-left", {
