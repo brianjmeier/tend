@@ -42,7 +42,7 @@ describe("the Planner context", () => {
 
     await refreshPlanner(
       recording.tend,
-      { id: "planner", title: "Planner", sessions: [] },
+      { machine: "local", id: "planner", title: "Planner", sessions: [] },
       async () => [ticket],
     )
 
@@ -79,6 +79,7 @@ describe("the Planner context", () => {
     await refreshPlanner(
       recording.tend,
       {
+        machine: "local",
         id: "planner",
         title: "Planner",
         sessions: [
@@ -98,7 +99,7 @@ describe("the Planner context", () => {
 
     await refreshPlanner(
       recording.tend,
-      { id: "planner", title: "Planner", sessions: [] },
+      { machine: "local", id: "planner", title: "Planner", sessions: [] },
       async () => [],
     )
 
@@ -112,7 +113,7 @@ describe("the Planner context", () => {
 
     const result = await planTicket(
       recording.tend,
-      { id: "planner", title: "Planner", sessions: [] },
+      { machine: "local", id: "planner", title: "Planner", sessions: [] },
       "TEN-16",
       async () => [ticket],
     )
@@ -132,6 +133,7 @@ describe("the Planner context", () => {
   test("Plan returns the existing live ticket session and refuses stale input", async () => {
     const recording = recordingTend()
     const props = {
+      machine: "local",
       id: "planner",
       title: "Planner",
       sessions: [
@@ -153,7 +155,7 @@ describe("the Planner context", () => {
     const current = { ...ticket, title: "Current planning scope" }
     await planTicket(
       recording.tend,
-      { id: "planner", title: "Planner", sessions: [] },
+      { machine: "local", id: "planner", title: "Planner", sessions: [] },
       ticket.identifier,
       async () => [current],
       (found) => ({ executable: "/runtime/bun", args: ["/owned/plan.ts", found.identifier, found.title],
@@ -172,6 +174,7 @@ describe("the Planner context", () => {
       planTicket(
         recording.tend,
         {
+          machine: "local",
           id: "planner",
           title: "Planner",
           sessions: [
@@ -188,7 +191,7 @@ describe("the Planner context", () => {
 
   test("concurrent Plan calls share one ticket session", async () => {
     const recording = recordingTend()
-    const props = { id: "planner", title: "Planner", sessions: [] }
+    const props = { machine: "local", id: "planner", title: "Planner", sessions: [] }
 
     const [first, second] = await Promise.all([
       planTicket(recording.tend, props, "TEN-16", async () => [ticket]),
@@ -203,7 +206,7 @@ describe("the Planner context", () => {
     const spawned = recordingTend()
     await planTicket(
       spawned.tend,
-      { id: "planner", title: "Planner", sessions: [] },
+      { machine: "local", id: "planner", title: "Planner", sessions: [] },
       "TEN-16",
       async () => [{ ...ticket, title: "🧵".repeat(60) }],
     )
@@ -215,6 +218,7 @@ describe("the Planner context", () => {
     await planTicket(
       existing.tend,
       {
+        machine: "local",
         id: "planner",
         title: "Planner",
         sessions: [

@@ -11,7 +11,7 @@
  * TypeScript server configured per root (`typescriptFor`).
  *
  * Authority is the context's, not `'local'` literally: the session must be
- * on this context's board AND stand on the machine this context declared —
+ * on this context's board AND stand on this activation’s canonical execution machine —
  * Workers on the devbox read the devbox's files, the Mac's read the Mac's.
  * The platform guard is the helper's own `isVerifiedPlatform` (Darwin arm64
  * and Linux x64); completion additionally refuses where owned process-group
@@ -22,7 +22,7 @@
  * `reveals(ctx)` into its own draw and is told (`cued`) when a cue changes.
  */
 
-import type { ActionProps, ContextProps, MachineDeclaration, Tend } from "tend"
+import type { ActionProps, ContextProps, Tend } from "tend"
 
 import { openRoots, DRAFT_LIMIT, isVerifiedPlatform, UNVERIFIED_PLATFORM } from "./file-authoring/rooted-read"
 import { readReference, selectExcerpt } from "./file-authoring/file-reference"
@@ -55,8 +55,6 @@ export type PairingRoot = { readonly name: string; readonly label: string; reado
 export type PairingTypeScript = { readonly configuration: TypeScriptConfiguration } | { readonly reason: string }
 
 export type PairingBackendConfiguration = {
-  /** The machine this context declared: its sessions must stand on it. */
-  readonly machine: MachineDeclaration
   /** The session's root, or `null` when it has none here. The preview's
    *  static roots are the one case that answers several: the first is the
    *  session's own, the rest are what its tree may switch to. A refusal
@@ -86,10 +84,6 @@ export type RevealInput = {
 export const NO_WORKSPACE = "This Worker has no workspace yet."
 const NO_SESSION = "The session is not on this context’s board"
 
-/** The id a session wears on the wire for a declaration: the local daemon's
- *  `local`, or the ssh host's own — the same rule the daemon pins by. */
-export const machineIdOf = (machine: MachineDeclaration): string => (machine.transport === "local" ? "local" : machine.host)
-
 const boundedString = (value: string, label: string, maximum: number) => {
   if (typeof value !== "string" || Buffer.byteLength(value) > maximum || value.includes("\0")) throw new Error(`${label} limit exceeded`)
 }
@@ -103,7 +97,6 @@ const answer = <A>(value: A): A => {
 const off = (reason: string): PairingLsp => ({ kind: "off", reason })
 
 export function createPairingBackend(tend: Pick<Tend, "manage">, configuration: PairingBackendConfiguration) {
-  const machineId = machineIdOf(configuration.machine)
   /* One server per configuration, however many times the owner spells it. */
   const completions = new Map<string, ReturnType<typeof createTypeScriptCompletion>>()
   let serial = Promise.resolve()
@@ -144,6 +137,8 @@ export function createPairingBackend(tend: Pick<Tend, "manage">, configuration: 
   /** The one authority rule: on this board, on this machine, a root this
    *  session has. Answers the roots to open. */
   const authority = async (input: FilesListInput & { machine?: string }, ctx: ActionProps): Promise<Record<string, string>> => {
+    const machineId = ctx.machine
+    if (typeof machineId !== "string" || machineId.length === 0) throw new Error("The context’s execution machine is unavailable")
     boundedString(input.sessionId, "Session id", 128)
     const session = ctx.sessions.find((candidate) => candidate.id === input.sessionId)
     if (!session) throw new Error(NO_SESSION)
@@ -171,7 +166,6 @@ export function createPairingBackend(tend: Pick<Tend, "manage">, configuration: 
   }
 
   return {
-    machineId,
     /** The draw's entry for a session standing on `root`. */
     filesEntry(root: PairingRoot): PairingFiles {
       return { root: root.name, label: root.label, lsp: completionOf(root).lsp }
@@ -267,7 +261,7 @@ export function createPairingBackend(tend: Pick<Tend, "manage">, configuration: 
         if (roots === null) throw new Error(NO_WORKSPACE)
         root = roots[0]!.name
       }
-      const file = { ...input, root, sessionId, machine: machineId }
+      const file = { ...input, root, sessionId, machine: ctx.machine }
       const source = await read(file, ctx)
       if (input.revision !== undefined) revision(input.revision)
       if (input.note !== undefined) boundedString(input.note, "Reveal note", 2048)

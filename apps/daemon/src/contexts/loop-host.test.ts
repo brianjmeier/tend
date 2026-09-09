@@ -52,7 +52,7 @@ const openLoopWorld = async () => {
     contexts: [bareContext("c")],
   }))
   const handle = makeTendHandle({ contextId: "c", writer })
-  const props = (): ContextProps => ({ id: "c", title: "c", sessions: [] })
+  const props = (): ContextProps => ({ machine: "local", id: "c", title: "c", sessions: [] })
   return { writer, handle, props }
 }
 
@@ -439,6 +439,7 @@ describe("startLoopHost", () => {
       handle,
       writer,
       contextProps: () => ({
+        machine: "local",
         id: "c",
         title: "C",
         sessions: [{ machine: "local", id: "s", displayName: "S", alive: true }],
@@ -447,6 +448,7 @@ describe("startLoopHost", () => {
     })
     await host.settled()
     expect(seen).toEqual({
+      machine: "local",
       id: "c",
       title: "C",
       sessions: [{ machine: "local", id: "s", displayName: "S", alive: true }],

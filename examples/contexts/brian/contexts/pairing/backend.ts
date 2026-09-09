@@ -1,4 +1,4 @@
-import type { ActionProps, ContextProps, MachineDeclaration, Tend } from 'tend'
+import type { ActionProps, ContextProps, Tend } from 'tend'
 import { createPairingBackend as createSharedBackend, type PairingRoot, type RevealInput } from './lib/pairing-backend'
 import type { TypeScriptConfiguration } from './file-authoring/typescript-completion'
 import type { FilesListInput, FilesReadInput, FilesSaveInput, FilesCompleteInput, PairingDraw, PairingCard } from './types'
@@ -19,14 +19,13 @@ export type PairingConfiguration = {
  * always did. Authority, the disk, saves, cues and completion are the shared
  * backend's; this file only says which roots and which machine.
  */
-export function createPairingBackend(tend: Tend<PairingDraw, PairingCard>, configuration: PairingConfiguration & { machine: MachineDeclaration }) {
+export function createPairingBackend(tend: Tend<PairingDraw, PairingCard>, configuration: PairingConfiguration) {
   if (configuration.roots.length === 0) throw new Error('Configure at least one named root')
   const lsp = configuration.typescript
   if (lsp && (lsp.roots[lsp.root] !== configuration.roots.find(root => root.name === lsp.root)?.absolutePath || Object.entries(lsp.roots).some(([name, path]) => configuration.roots.find(root => root.name === name)?.absolutePath !== path))) {
     throw new Error('TypeScript roots must match configured file roots')
   }
   const backend = createSharedBackend(tend, {
-    machine: configuration.machine,
     /* Every session on the board stands on the same static roots; the first is its own. */
     rootFor: (sessionId, ctx) => (ctx.sessions.some(session => session.id === sessionId) ? configuration.roots : null),
     typescriptFor: root => (lsp && Object.hasOwn(lsp.roots, root.name) ? { configuration: lsp } : { reason: 'No TypeScript language server is configured.' }),

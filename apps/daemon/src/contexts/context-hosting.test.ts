@@ -3862,12 +3862,16 @@ describe("the walking skeleton", () => {
         id: "remote",
         title: "Remote",
         machine: ssh({ host: "dev-brian", terminal }),
+        loop: { every: "30s", run(tend, ctx) { return tend.draw({ machine: ctx.machine }) } },
+        actions: { machine: { description: "Read hosting identity.", input: {}, run(_tend, _input, ctx) { return { machine: ctx.machine } } } },
       })
       `,
     )
 
     await host.tick()
 
+    await eventually(() => expect(contextsOf(writer)[0]?.draw).toEqual({ machine: machineId }))
+    expect(await host.invokeAction("remote", "machine", {})).toEqual({ machine: machineId })
     expect(contextsOf(writer)[0]?.id).toBe("remote")
     expect(host.declaredFacts("remote")).toEqual({
       machine: machineId,
@@ -3997,7 +4001,7 @@ describe("the walking skeleton", () => {
         actions: {
           machines: {
             description: "Read the recorded session machines.", input: {},
-            run(_tend, _input, ctx) { return ctx.sessions.map(session => ({ id: session.id, machine: session.machine })) },
+            run(_tend, _input, ctx) { return { machine: ctx.machine, sessions: ctx.sessions.map(session => ({ id: session.id, machine: session.machine })) } },
           },
           who: {
             description: "Name the caller.",
@@ -4032,7 +4036,7 @@ describe("the walking skeleton", () => {
       launch: { executable: "sh" },
     })
     const token = contextsOf(writer)[0].sessions[0]!.token
-    expect(await host.invokeAction("workers", "machines", {})).toEqual([{ id, machine: "local" }])
+    expect(await host.invokeAction("workers", "machines", {})).toEqual({ machine: "local", sessions: [{ id, machine: "local" }] })
     expect(await host.invokeAction("workers", "who", {}, token)).toEqual({
       caller: { kind: "agent", sessionId: id },
     })

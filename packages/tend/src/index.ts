@@ -1141,6 +1141,8 @@ export type ConversationGlance = {
 
 /** Reads are props (§5): what a closure needs to know arrives as this. */
 export type ContextProps = {
+  /** Canonical execution machine of this activation: local or resolved user@hostname, never the authored SSH alias. */
+  machine: string
   id: string
   title: string
   sessions: Array<{

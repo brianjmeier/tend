@@ -47,6 +47,7 @@ describe("the Workers context", () => {
     const recording = recordingTend()
 
     await synchronizeWorkers(recording.tend, {
+      machine: "local",
       id: "workers",
       title: "Workers",
       sessions: [],
@@ -73,6 +74,7 @@ describe("the Workers context", () => {
     const recording = recordingTend()
 
     await synchronizeWorkers(recording.tend, {
+      machine: "local",
       id: "workers",
       title: "Workers",
       sessions: [
@@ -97,6 +99,7 @@ describe("the Workers context", () => {
     await synchronizeWorkers(
       recording.tend,
       {
+        machine: "local",
         id: "workers",
         title: "Workers",
         sessions: [
@@ -129,6 +132,7 @@ describe("the Workers context", () => {
       synchronizeWorkers(
         recording.tend,
         {
+          machine: "local",
           id: "workers",
           title: "Workers",
           sessions: [
@@ -144,6 +148,7 @@ describe("the Workers context", () => {
     await synchronizeWorkers(
       recording.tend,
       {
+        machine: "local",
         id: "workers",
         title: "Workers",
         sessions: [
@@ -163,6 +168,7 @@ describe("the Workers context", () => {
       await synchronizeWorkers(
         recording.tend,
         {
+          machine: "local",
           id: "workers",
           title: "Workers",
           sessions: [
@@ -181,7 +187,7 @@ describe("the Workers context", () => {
       const recording = recordingTend()
       await synchronizeWorkers(
         recording.tend,
-        { id: "workers", title: "Workers", sessions: [] },
+        { machine: "local", id: "workers", title: "Workers", sessions: [] },
         async () => [{ ...ticket, title }],
       )
       const name = (recording.spawned[0] as { displayName: string }).displayName
@@ -194,6 +200,7 @@ describe("the Workers context", () => {
     await synchronizeWorkers(
       recording.tend,
       {
+        machine: "local",
         id: "workers",
         title: "Workers",
         sessions: [
@@ -212,6 +219,7 @@ describe("the Workers context", () => {
       synchronizeWorkers(
         recording.tend,
         {
+          machine: "local",
           id: "workers",
           title: "Workers",
           sessions: [
@@ -232,6 +240,7 @@ describe("the Workers context", () => {
     await synchronizeWorkers(
       recording.tend,
       {
+        machine: "local",
         id: "workers",
         title: "Workers",
         sessions: [

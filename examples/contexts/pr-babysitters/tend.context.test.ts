@@ -57,7 +57,7 @@ describe("the PR Babysitters context", () => {
 
     await observePullRequests(
       recording.tend,
-      { id: "pr-babysitters", title: "PR Babysitters", sessions: [] },
+      { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [] },
       async () => [pullRequest],
     )
 
@@ -74,6 +74,7 @@ describe("the PR Babysitters context", () => {
     await observePullRequests(
       recording.tend,
       {
+        machine: "local",
         id: "pr-babysitters",
         title: "PR Babysitters",
         sessions: [
@@ -93,6 +94,7 @@ describe("the PR Babysitters context", () => {
     await observePullRequests(
       recording.tend,
       {
+        machine: "local",
         id: "pr-babysitters",
         title: "PR Babysitters",
         sessions: [
@@ -122,7 +124,7 @@ describe("the PR Babysitters context", () => {
     await expect(
       babysitPullRequest(
         recording.tend,
-        { id: "pr-babysitters", title: "PR Babysitters", sessions: [] },
+        { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [] },
         42,
         async (number) => {
           read.push(number)
@@ -162,7 +164,7 @@ describe("the PR Babysitters context", () => {
     await expect(
       babysitPullRequest(
         recording.tend,
-        { id: "pr-babysitters", title: "PR Babysitters", sessions: [] },
+        { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [] },
         42,
         async () => ({ ...pullRequest, state: "MERGED" }),
       ),
@@ -176,7 +178,7 @@ describe("the PR Babysitters context", () => {
     await expect(
       babysitPullRequest(
         recording.tend,
-        { id: "pr-babysitters", title: "PR Babysitters", sessions: [] },
+        { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [] },
         0,
         async () => pullRequest,
       ),
@@ -191,6 +193,7 @@ describe("the PR Babysitters context", () => {
       babysitPullRequest(
         recording.tend,
         {
+          machine: "local",
           id: "pr-babysitters",
           title: "PR Babysitters",
           sessions: [
@@ -212,7 +215,7 @@ describe("the PR Babysitters context", () => {
     const recording = recordingTend()
     await babysitPullRequest(
       recording.tend,
-      { id: "pr-babysitters", title: "PR Babysitters", sessions: [] },
+      { machine: "local", id: "pr-babysitters", title: "PR Babysitters", sessions: [] },
       42,
       async () => ({ ...pullRequest, title: "🧵".repeat(60) }),
     )
@@ -227,6 +230,7 @@ describe("the PR Babysitters context", () => {
     await observePullRequests(
       recording.tend,
       {
+        machine: "local",
         id: "pr-babysitters",
         title: "PR Babysitters",
         sessions: [
@@ -247,6 +251,7 @@ describe("the PR Babysitters context", () => {
     await observePullRequests(
       recording.tend,
       {
+        machine: "local",
         id: "pr-babysitters",
         title: "PR Babysitters",
         sessions: [

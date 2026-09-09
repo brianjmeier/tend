@@ -46,7 +46,7 @@ const reconciliationFixture = async (send: () => Promise<void>) => {
       alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["unused"] }) },
     program: scenarioProgram(process.execPath, join(root, "unused.ts")), scenarioEnvironment: () => ({}),
   }
-  const props = (alive: boolean): ContextProps => ({ id: "workers", title: "Workers", sessions: [
+  const props = (alive: boolean): ContextProps => ({ machine: "local", id: "workers", title: "Workers", sessions: [
     { machine: "local", id: "supervisor", displayName: "Supervisor", alive: true },
     { machine: "local", id: "lane", displayName: "Lane", alive },
   ] })

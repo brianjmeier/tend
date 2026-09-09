@@ -16,7 +16,7 @@ const fixture = () => {
   const draws: PairingDraw[] = []
   const tend = { draw: async (draw: PairingDraw) => { draws.push(draw) } } as Tend<PairingDraw, PairingCard>
   const backend = createPairingBackend(tend, { roots:[{name:'project',label:'Project',absolutePath:root}] })
-  const ctx: ActionProps = { id:'pairing',title:'Pairing',sessions:[{id:'s',machine:'local',displayName:'S',alive:true}],caller:{kind:'user'} }
+  const ctx: ActionProps = { machine: "local", id:'pairing',title:'Pairing',sessions:[{id:'s',machine:'local',displayName:'S',alive:true}],caller:{kind:'user'} }
   const input = {sessionId:'s',machine:'local',root:'project',path:'a.ts'}
   writeFileSync(join(root, 'a.ts'), '\uFEFFhello😀\r\n')
   return {root,backend,ctx,input,draws}
@@ -78,7 +78,7 @@ nativeTest('a TypeScript configuration is refused where process-group retirement
     // The narrower capability is refused on its own; reading files still is not.
     writeFileSync(join(root, 'a.ts'), 'hello')
     const backend = createPairingBackend(tend, { roots })
-    const ctx: ActionProps = { id:'pairing',title:'Pairing',sessions:[{id:'s',machine:'local',displayName:'S',alive:true}],caller:{kind:'user'} }
+    const ctx: ActionProps = { machine: "local", id:'pairing',title:'Pairing',sessions:[{id:'s',machine:'local',displayName:'S',alive:true}],caller:{kind:'user'} }
     expect(backend.read({sessionId:'s',machine:'local',root:'project',path:'a.ts'}, ctx).text).toBe('hello')
   } finally { for (const [key, value] of described) Object.defineProperty(process, key, value) }
 })

@@ -80,8 +80,8 @@ tool, the PR lanes. A Worker with no workspace yet simply has no Files.
   owner folds `filesEntry(root)` and `reveals(sessions)` into its own draw
   and is told through `cued` when a cue changes, because the Workers draw is
   the roster's projection, not a `{ roots, lsp, reveal }` of its own. The
-  machine is the declaration (`machineIdOf`: `local`, or the ssh host), read
-  off `MachineDeclaration` rather than the string `'local'`. `filesReveal`
+  machine is the canonical execution identity supplied by hosting in
+  `ContextProps.machine`, never the authored SSH alias. `filesReveal`
   accepts an omitted `root` (the caller's own), so a Worker need not know its
   slot. The platform guard no longer throws at construction (that would take
   the whole Workers context down on an unverified platform): file actions

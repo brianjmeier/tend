@@ -79,7 +79,7 @@ describe("the PR Reviewers context", () => {
 
     await observeReviewRequests(
       recording.tend,
-      { id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
+      { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
       async () => [pullRequest],
     )
 
@@ -96,6 +96,7 @@ describe("the PR Reviewers context", () => {
     await observeReviewRequests(
       recording.tend,
       {
+        machine: "local",
         id: "pr-reviewers",
         title: "PR Reviewers",
         sessions: [
@@ -122,7 +123,7 @@ describe("the PR Reviewers context", () => {
     await expect(
       startReview(
         recording.tend,
-        { id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
+        { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
         42,
         workspace.workspaces,
         async (number) => {
@@ -161,7 +162,7 @@ describe("the PR Reviewers context", () => {
     await expect(
       startReview(
         recording.tend,
-        { id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
+        { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
         42,
         workspace.workspaces,
         async () => ({ ...pullRequest, state: "MERGED" }),
@@ -177,7 +178,7 @@ describe("the PR Reviewers context", () => {
     const current = { ...pullRequest, title: "Current review scope" }
     await startReview(
       recording.tend,
-      { id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
+      { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
       current.number,
       workspace.workspaces,
       async () => current,
@@ -198,7 +199,7 @@ describe("the PR Reviewers context", () => {
     await expect(
       startReview(
         recording.tend,
-        { id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
+        { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
         0,
         workspace.workspaces,
         async () => pullRequest,
@@ -216,6 +217,7 @@ describe("the PR Reviewers context", () => {
       startReview(
         recording.tend,
         {
+          machine: "local",
           id: "pr-reviewers",
           title: "PR Reviewers",
           sessions: [
@@ -238,7 +240,7 @@ describe("the PR Reviewers context", () => {
     const recording = recordingTend()
     await startReview(
       recording.tend,
-      { id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
+      { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
       42,
       recordingWorkspaces().workspaces,
       async () => ({ ...pullRequest, title: "🧵".repeat(60) }),
@@ -254,6 +256,7 @@ describe("the PR Reviewers context", () => {
     await observeReviewRequests(
       recording.tend,
       {
+        machine: "local",
         id: "pr-reviewers",
         title: "PR Reviewers",
         sessions: [
@@ -358,6 +361,7 @@ describe("the PR Reviewers context", () => {
     await observeReviewRequests(
       recording.tend,
       {
+        machine: "local",
         id: "pr-reviewers",
         title: "PR Reviewers",
         sessions: [

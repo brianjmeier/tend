@@ -199,7 +199,6 @@ export const createWorkersContext = (profile: WorkflowProfile) => {
 		let backend = backends.get(tend);
 		if (backend === undefined) {
 			backend = createPairingBackend(tend, {
-				machine: baseMachine,
 				rootFor,
 				typescriptFor: (root) => workspaceTypeScript(profile, root),
 				cued: async (ctx) => {

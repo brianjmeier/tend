@@ -503,6 +503,7 @@ export const startContextHosting = (options: {
     return {
       id: config.id,
       title: config.title,
+      machine: machineId,
       sessions: (record?.sessions ?? []).map((session) => ({
         id: session.id,
         machine: session.machine,

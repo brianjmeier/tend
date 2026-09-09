@@ -6,13 +6,12 @@ import type { FilesListInput, FilesReadInput, FilesSaveInput, FilesCompleteInput
  *  desk (docs/pairing-on-workers.md); the Workers desk is the same desk
  *  over each Worker's own workspace. */
 export function pairingContext(config: PairingConfiguration & { terminal: Terminal; agent?: AgentProgram }) {
-  /* The declared machine is the authority the backend reads: a session
-     must stand on it — here, this Mac. */
+  /* Hosting passes this activation’s canonical machine to each action. */
   const machine = local({ terminal: config.terminal, ...(config.agent ? { agent: config.agent } : {}) })
   const owners = new WeakMap<Tend<PairingDraw, PairingCard>, ReturnType<typeof createPairingBackend>>()
   const owner = (tend: Tend<PairingDraw, PairingCard>) => {
     let backend = owners.get(tend)
-    if (!backend) { backend = createPairingBackend(tend, { ...config, machine }); owners.set(tend, backend) }
+    if (!backend) { backend = createPairingBackend(tend, config); owners.set(tend, backend) }
     return backend
   }
   const reference = { sessionId: 'string', machine: 'string', root: 'string', path: 'string' } as const

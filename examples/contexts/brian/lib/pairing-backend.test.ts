@@ -14,10 +14,9 @@ import { afterEach, expect, test } from "bun:test"
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { ActionProps, ContextProps, MachineDeclaration, Tend } from "tend"
-import { zellij } from "tend/terminals"
+import type { ActionProps, ContextProps, Tend } from "tend"
 
-import { createPairingBackend, NO_WORKSPACE, machineIdOf, type PairingRoot } from "./pairing-backend"
+import { createPairingBackend, NO_WORKSPACE, type PairingRoot } from "./pairing-backend"
 import { isVerifiedPlatform } from "./file-authoring/rooted-read"
 import { isProvenProcessGroupPlatform, UNPROVEN_PROCESS_GROUP } from "./file-authoring/typescript-completion"
 import type { PairingReveal } from "./pairing-types"
@@ -29,9 +28,6 @@ afterEach(() => {
 })
 
 const tend = { manage: () => ({ retire: async () => {} }) } as unknown as Pick<Tend, "manage">
-const localMachine: MachineDeclaration = { transport: "local", terminal: zellij() }
-const devbox: MachineDeclaration = { transport: "ssh", host: "dev-example", terminal: zellij() }
-
 const tempRoot = (prefix: string): string => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)))
   garbage.push(root)
@@ -40,7 +36,7 @@ const tempRoot = (prefix: string): string => {
 
 /** Two Workers on the board, each with a clone of its own; one dragged in
  *  from elsewhere (foreign); one still provisioning (no root yet). */
-const fixture = (machine: MachineDeclaration = localMachine) => {
+const fixture = () => {
   const roots: Record<string, PairingRoot> = {
     one: { name: "worker:one", label: "monorepo · main", absolutePath: tempRoot("pair-one-") },
     two: { name: "worker:two", label: "monorepo · brian/x", absolutePath: tempRoot("pair-two-") },
@@ -49,7 +45,6 @@ const fixture = (machine: MachineDeclaration = localMachine) => {
   writeFileSync(join(roots.two!.absolutePath, "a.ts"), "two\n")
   const cued: string[][] = []
   const backend = createPairingBackend(tend, {
-    machine,
     rootFor: (sessionId) => {
       if (sessionId === "foreign") throw new Error("This Worker works in a foreign workspace Tend never provisioned.")
       return roots[sessionId] ?? null
@@ -59,16 +54,11 @@ const fixture = (machine: MachineDeclaration = localMachine) => {
     },
   })
   const sessions: ActionProps["sessions"] = ["one", "two", "foreign", "pending"].map((id) => ({ id, machine: "local", displayName: id, alive: true }))
-  const ctx: ActionProps = { id: "workers", title: "Workers", sessions, caller: { kind: "user" } }
+  const ctx: ActionProps = { id: "workers", title: "Workers", machine: "local", sessions, caller: { kind: "user" } }
   const agent = (sessionId: string): ActionProps => ({ ...ctx, caller: { kind: "agent", sessionId } })
   const file = (sessionId: string, root = `worker:${sessionId}`) => ({ sessionId, machine: "local", root, path: "a.ts" })
   return { roots, backend, ctx, agent, file, cued }
 }
-
-test("the machine a session must stand on is the declaration's: local, or the ssh host", () => {
-  expect(machineIdOf(localMachine)).toBe("local")
-  expect(machineIdOf(devbox)).toBe("dev-example")
-})
 
 nativeTest("each session reads its own root — one slot's clone is one root, another's another — and a root that is not the session's is refused", async () => {
   const { backend, ctx, file, roots } = fixture()
@@ -89,12 +79,20 @@ nativeTest("a session with no root here, a foreign one, one off the board and on
   await expect(backend.read(file("missing"), ctx)).rejects.toThrow("not on this context’s board")
   /* The wire's machine must be the session's, and the session's must be the context's. */
   await expect(backend.read({ ...file("one"), machine: "elsewhere" }, ctx)).rejects.toThrow("machine")
-  await expect(backend.read(file("one"), { ...ctx, sessions: ctx.sessions.map((session) => ({ ...session, machine: "dev-example" })) })).rejects.toThrow("does not match this context’s machine (local)")
+  await expect(backend.read(file("one"), { ...ctx, sessions: ctx.sessions.map((session) => ({ ...session, machine: "brian@dev.internal" })) })).rejects.toThrow("does not match this context’s machine (local)")
   /* A context declared on the devbox reads the devbox's sessions, not a local one's. */
-  const remote = fixture(devbox)
-  await expect(remote.backend.read(remote.file("one"), remote.ctx)).rejects.toThrow("does not match this context’s machine (dev-example)")
-  const onDevbox = { ...remote.ctx, sessions: remote.ctx.sessions.map((session) => ({ ...session, machine: "dev-example" })) }
-  expect((await remote.backend.read({ ...remote.file("one"), machine: "dev-example" }, onDevbox)).text).toBe("one\n")
+  const remote = fixture()
+  remote.ctx.machine = "brian@dev.internal"
+  await expect(remote.backend.read(remote.file("one"), remote.ctx)).rejects.toThrow("does not match this context’s machine (brian@dev.internal)")
+  const onDevbox = { ...remote.ctx, sessions: remote.ctx.sessions.map((session) => ({ ...session, machine: "brian@dev.internal" })) }
+  const remoteFile = { ...remote.file("one"), machine: "brian@dev.internal" }
+  const source = await remote.backend.read(remoteFile, onDevbox)
+  expect(source.text).toBe("one\n")
+  expect((await remote.backend.list({ ...remoteFile, path: "" }, onDevbox)).entries.map(entry => entry.name)).toEqual(["a.ts"])
+  expect(await remote.backend.save({ ...remoteFile, text: "remote edit\n", expectedRevision: source.revision }, onDevbox)).toMatchObject({ kind: "saved" })
+  expect(await remote.backend.reveal({ path: "a.ts" }, { ...onDevbox, caller: { kind: "agent", sessionId: "one" } })).toMatchObject({ sessionId: "one" })
+  await expect(remote.backend.complete({ ...remoteFile, editorId: "e", version: 1, text: "", line: 1, column: 0 }, onDevbox)).rejects.toThrow("No TypeScript language server is configured")
+  await expect(remote.backend.read({ ...remoteFile, machine: "dev-example" }, onDevbox)).rejects.toThrow("machine")
 })
 
 nativeTest("a save at the expected revision lands; at a stale one it is a conflict that overwrites nothing and answers the saved copy", async () => {
@@ -140,14 +138,14 @@ nativeTest("completion is decided per root: off with the owner's reason, off whe
   const root: PairingRoot = { name: "worker:one", label: "monorepo · main", absolutePath: one }
   const configuration = { roots: { "worker:one": one }, root: "worker:one", executable: process.execPath, args: [], tsserverPath: join(one, "tsserver.js") }
   const sessions: ContextProps["sessions"] = [{ id: "one", machine: "local", displayName: "one", alive: true }]
-  const ctx: ActionProps = { id: "workers", title: "Workers", sessions, caller: { kind: "user" } }
+  const ctx: ActionProps = { id: "workers", title: "Workers", machine: "local", sessions, caller: { kind: "user" } }
   const input = { sessionId: "one", machine: "local", root: "worker:one", path: "a.ts", editorId: "e", version: 1, text: "const a = 1\n", line: 1, column: 0 }
 
-  const reasoned = createPairingBackend(tend, { machine: localMachine, rootFor: () => root, typescriptFor: () => ({ reason: "monorepo · main carries no tsserver; completion is off." }) })
+  const reasoned = createPairingBackend(tend, { rootFor: () => root, typescriptFor: () => ({ reason: "monorepo · main carries no tsserver; completion is off." }) })
   expect(reasoned.filesEntry(root).lsp).toEqual({ kind: "off", reason: "monorepo · main carries no tsserver; completion is off." })
   await expect(reasoned.complete(input, ctx)).rejects.toThrow("carries no tsserver")
 
-  const configured = createPairingBackend(tend, { machine: localMachine, rootFor: () => root, typescriptFor: () => ({ configuration }) })
+  const configured = createPairingBackend(tend, { rootFor: () => root, typescriptFor: () => ({ configuration }) })
   if (isProvenProcessGroupPlatform()) {
     expect(configured.filesEntry(root).lsp).toEqual({ kind: "on" })
   } else {
@@ -157,6 +155,23 @@ nativeTest("completion is decided per root: off with the owner's reason, off whe
     expect((await configured.read(input, ctx)).text).toBe("const a = 1\n")
   }
   /* A configuration that does not name the root is not served for it. */
-  const misnamed = createPairingBackend(tend, { machine: localMachine, rootFor: () => root, typescriptFor: () => ({ configuration: { ...configuration, roots: { other: "/elsewhere" } } }) })
+  const misnamed = createPairingBackend(tend, { rootFor: () => root, typescriptFor: () => ({ configuration: { ...configuration, roots: { other: "/elsewhere" } } }) })
   expect(misnamed.filesEntry(root).lsp.kind).toBe("off")
+})
+
+
+test("all file actions refuse a historical foreign session before resolving its root", async () => {
+  let rootCalls = 0
+  const backend = createPairingBackend(tend, { rootFor: () => { rootCalls++; return null } })
+  const ctx: ActionProps = { id: "workers", title: "Workers", machine: "local", sessions: [{ id: "old", machine: "brian@dev.internal", displayName: "Old", alive: false }], caller: { kind: "agent", sessionId: "old" } }
+  const file = { sessionId: "old", machine: "brian@dev.internal", root: "worker:old", path: "a.ts" }
+  for (const call of [
+    () => backend.list(file, ctx),
+    () => backend.read(file, ctx),
+    () => backend.save({ ...file, text: "edit", expectedRevision: "a".repeat(64) }, ctx),
+    () => backend.complete({ ...file, editorId: "e", version: 1, text: "", line: 1, column: 0 }, ctx),
+    () => backend.reveal(file, ctx),
+  ]) await expect(call()).rejects.toThrow("does not match this context’s machine (local)")
+  expect(rootCalls).toBe(0)
+  await expect(backend.list(file, { ...ctx, machine: undefined } as unknown as ActionProps)).rejects.toThrow("execution machine is unavailable")
 })

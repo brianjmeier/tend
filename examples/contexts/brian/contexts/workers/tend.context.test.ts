@@ -49,7 +49,7 @@ const work = (): WorkflowProfile => createWorkflowProfile({ mode: "work", person
 
 /** The context over a private state root, the kit's sessions on its board,
  *  and the roster it reads — seeded the way delegation would have left it. */
-const fixture = async (profile: WorkflowProfile = personal()) => {
+const fixture = async (profile: WorkflowProfile = personal(), machine = "local", sessionMachine = "local") => {
   process.env.XDG_STATE_HOME = temp("tend-state-")
   const context = createWorkersContext(profile)
   const kit = conversationTestKit()
@@ -77,12 +77,12 @@ const fixture = async (profile: WorkflowProfile = personal()) => {
     result: undefined,
   }))
   const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }) => {
-    const ctx: ActionProps = { id: "workers", title: "Workers", sessions: kit.props(), caller }
+    const ctx: ActionProps = { machine, id: "workers", title: "Workers", sessions: kit.props().map(session => ({ ...session, machine: sessionMachine })), caller }
     const action = context.actions?.[name]
     if (action === undefined) throw new Error(`No action ${name}`)
     return Promise.resolve(action.run(tend, input as never, ctx))
   }
-  const file = (sessionId: string, root: string, path = "a.ts") => ({ sessionId, machine: "local", root, path })
+  const file = (sessionId: string, root: string, path = "a.ts") => ({ sessionId, machine: sessionMachine, root, path })
   return { context, kit, draws, invoke, file, isolated, shared, foreign, unrostered, clone, checkout }
 }
 
@@ -142,9 +142,12 @@ nativeTest("filesReveal is the Worker's own cue: the user is refused, an agent c
   await expect(f.invoke("filesReveal", { root: "worker:shr", path: "a.ts" }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow("not this session’s")
 })
 
-nativeTest("the authority is the declared machine: a Work context on the devbox refuses a session standing on the Mac", async () => {
-  const f = await fixture(work())
+nativeTest("the authority is the canonical hosting machine: an SSH alias accepts its resolved sessions and refuses historical local sessions", async () => {
+  const f = await fixture(work(), "brian@dev.internal")
   expect(f.context.machine.transport).toBe("ssh")
-  /* The kit's sessions stand on `local`; this context declared dev-example. */
-  await expect(f.invoke("filesRead", f.file(f.isolated.id, "worker:iso"))).rejects.toThrow("does not match this context’s machine (dev-example)")
+  /* Historical local sessions remain local even when the context now runs remotely. */
+  await expect(f.invoke("filesRead", f.file(f.isolated.id, "worker:iso"))).rejects.toThrow("does not match this context’s machine (brian@dev.internal)")
+  const resolved = await fixture(work(), "brian@dev.internal", "brian@dev.internal")
+  expect(resolved.context.machine).toMatchObject({ transport: "ssh", host: "dev-example" })
+  expect(await resolved.invoke("filesRead", resolved.file(resolved.isolated.id, "worker:iso"))).toMatchObject({ text: "iso\n" })
 })

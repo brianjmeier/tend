@@ -9,7 +9,7 @@ import { deliveryFiles, type DeliveryFiles } from "./state"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-const props: ActionProps = { id: "steering", title: "Steering", sessions: [], caller: {kind:"user"} }
+const props: ActionProps = { machine: "local", id: "steering", title: "Steering", sessions: [], caller: {kind:"user"} }
 const setup = async (builder = false, files: DeliveryFiles = deliveryFiles, policy?: DeliveryOptions["setup"]) => {
   const root = await mkdtemp(join(tmpdir(), "tend-delivery-steering-test-"))
   if (builder) { await mkdir(join(root, "template")); await writeFile(join(root, "template", "tend.context.ts"), "export default {}") }
