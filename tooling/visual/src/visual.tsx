@@ -184,6 +184,15 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
 } else if (layoutParam === "g4desk") {
   setWorkspaceTree({ ...s2Tile(["d:prs/3075"]), history: { entries: ["prs", "d:prs/3075"], at: 1 } })
   setWorkspaceActiveContext("d:prs/3075")
+} else if (layoutParam === "x1files") {
+  /* X1 Files: the pairing desk for the focus session (state=desk-pairing),
+     reached from the Pairing page the way G4 reaches its desk. */
+  setWorkspaceTree({ ...s2Tile(["d:pairing/p-focus"]), history: { entries: ["pairing", "d:pairing/p-focus"], at: 1 } })
+  setWorkspaceActiveContext("d:pairing/p-focus")
+} else if (layoutParam === "x1region") {
+  /* The Pairing page itself: the roots line and the session rows. */
+  setWorkspaceTree({ ...s2Tile(["pairing"]), history: { entries: ["pairing"], at: 0 } })
+  setWorkspaceActiveContext("pairing")
 } else if (layoutParam === "g6intake") {
   setWorkspaceTree({ ...s2Tile(["workers"]), history: { entries: ["workers"], at: 0 } })
   setWorkspaceActiveContext("workers")
@@ -269,7 +278,7 @@ if (ui === "context-menu" || ui === "intake") {
   window.setTimeout(() => press(0), 100)
 }
 /* The phone's page layouts stand past its Home screen. */
-const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g1inbox|g2archive|g3settings|g4desk|g5menu|g6intake|g19home)$/.test(layoutParam)
+const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g1inbox|g2archive|g3settings|g4desk|g5menu|g6intake|g19home|x1files|x1region)$/.test(layoutParam)
 const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")
   ? { palette: ui.slice("palette".length + 1), ...(pastHome ? { home: false } : {}) }
   : pastHome

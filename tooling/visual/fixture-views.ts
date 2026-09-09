@@ -6,9 +6,14 @@
  * interior. Throwaway output — never committed; run again after a view changes.
  *
  *   bun run tooling/visual/fixture-views.ts [contextsDirectory]
+ *
+ * Two sources: Brian's contexts directory (the five ids the Stage 2 states
+ * name, overridable by the argument) and the shipped examples under
+ * `examples/contexts` (`pairing`, for `state=desk-pairing`). An example that
+ * is not checked out is skipped with a word, never a failure.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 
@@ -16,12 +21,21 @@ import { buildContextViewModule } from "../../apps/daemon/src/contexts/context-v
 
 const contextsDirectory =
   process.argv[2] ?? join(homedir(), "dev", "ai-sharing", "brian-setup", "tend", "contexts")
+const examplesDirectory = join(import.meta.dir, "../../examples/contexts")
 const outDirectory = join(import.meta.dir, "../../packages/renderer/public/fixture-views")
 mkdirSync(outDirectory, { recursive: true })
 
 const ids = ["workers", "prs", "planner", "shells", "toolwrights"]
-for (const id of ids) {
-  const viewPath = join(contextsDirectory, id, "tend.view.tsx")
+const exampleIds = ["pairing"]
+const builds: readonly { readonly id: string; readonly viewPath: string; readonly optional: boolean }[] = [
+  ...ids.map((id) => ({ id, viewPath: join(contextsDirectory, id, "tend.view.tsx"), optional: false })),
+  ...exampleIds.map((id) => ({ id, viewPath: join(examplesDirectory, id, "tend.view.tsx"), optional: true })),
+]
+for (const { id, viewPath, optional } of builds) {
+  if (optional && !existsSync(viewPath)) {
+    console.log(`${id}: no example at ${viewPath}, skipped`)
+    continue
+  }
   try {
     const source = await buildContextViewModule(viewPath)
     writeFileSync(join(outDirectory, `${id}.js`), source)

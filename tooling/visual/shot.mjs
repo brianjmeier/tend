@@ -6,6 +6,10 @@
  * 1 so a pixel is a pixel, fonts settled, animations parked — the same
  * frame for an artboard (*.dc.html served from docs/redesign/design) and
  * the harness (visual.html?state=…), so the two PNGs compare like-for-like.
+ *
+ * `TEND_CHROMIUM=/path/to/chrome` launches that binary instead of the
+ * Chromium Playwright downloaded (a machine whose revision differs);
+ * unset, the default launch stands.
  */
 
 import { chromium } from "playwright"
@@ -25,7 +29,8 @@ if (!Number.isFinite(width) || !Number.isFinite(height)) {
   process.exit(2)
 }
 
-const browser = await chromium.launch()
+const executablePath = process.env.TEND_CHROMIUM
+const browser = await chromium.launch(executablePath === undefined || executablePath === "" ? {} : { executablePath })
 try {
   const page = await browser.newPage({
     viewport: { width, height },

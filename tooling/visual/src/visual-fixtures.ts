@@ -29,6 +29,11 @@ import type {
 } from "../../../packages/protocol/src/client"
 import { LOCAL_BUILD_SKEW_ISSUE } from "../../../apps/desktop/src/tauri-client"
 import { S2_DRAWS } from "../../../packages/renderer/src/shell/s2-draws.generated"
+import type {
+  FilesListEntry,
+  PairingDraw,
+  PairingReveal,
+} from "../../../examples/contexts/pairing/types"
 
 /* The generated draws are pinned to 2026-09-03T12:00Z; the pages print ages
    against the clock, so every ISO instant inside them slides to now. */
@@ -738,6 +743,23 @@ const s2Transcripts: Readonly<Record<string, { readonly status: string; readonly
     messages: [{ role: "user", content: "scope THE-4335" }, say("Two honest scopes — pick one. I lean A.")],
     pendingRequests: [{ id: "ask-2", method: "select", options: ["Emit only — ~1 day", "Emit + deliver — ~3 days, touches RLS"], default: "Emit only — ~1 day" }],
   },
+  /* The X1 Files drawing's conversation: the human asks for the race, the
+     agent greps, points at focus.ts through the pairing context's reveal
+     action, and answers in a sentence; then the selected paused branch. */
+  "p-focus": {
+    status: "idle",
+    messages: [
+      { role: "user", content: "Where exactly does the stale index defeat the deep link? Show me, don't explain." },
+      ...call("t1", "bash", { command: "rg -n 'isFetching' apps/dashboard/lib | head" }, "", "Where is the freshness gate?"),
+      ...call("t2", "tend", {
+        command: "actions.pairing.filesReveal",
+        input: { root: "project", path: "apps/dashboard/lib/notification-center/focus.ts", startLine: 127, startColumn: 0, endLine: 130, endColumn: 45, note: "this is the race" },
+      }),
+      say("It's the freshness gate: a cached index that is *fresh-but-stale* passes the first two checks and only the `isFetching` guard (highlighted) stops the focus from firing on a card that isn't there yet."),
+      { role: "user", content: "And the paused branch, lines 132–140 — same race?" },
+      say("The paused branch you selected is the second half: paused fetches look settled to the caller, so I treat them as unsettled. Want me to pin both ranges on the diagram next to “who handles the signal?”"),
+    ],
+  },
   "c-spike": {
     status: "exited",
     messages: [{ role: "user", content: "the SIGTERM spike" }, say("The SIGTERM test went green; two files changed. Report above.")],
@@ -962,6 +984,301 @@ s2Inbox.items.forEach((item) => {
   if (!item.read) (s2Inbox as { unread: number }).unread += 1
 })
 
+/* ————— X1 Files: the pairing desk (examples/contexts/pairing) ————— */
+
+/* The shipped pairing example's world (state=desk-pairing; layout=x1files
+   opens the desk, x1region the page): the Stage 2 shell plus a Pairing
+   context whose view is the example's own (fixture-views/pairing.js, built
+   by fixture-views.ts), three sessions, and the draw the example's backend
+   would publish — one root, the LSP on, and the agent's cue on the focus
+   session pointing at the race the X1 Files drawing highlights. The four
+   file actions are answered from an in-memory tree modelled on that
+   drawing (`dispatchPairingAction`); nothing touches a disk. */
+
+const PAIRING_ROOT = { name: "project", label: "monorepo" } as const
+const PAIRING_FOCUS_PATH = "apps/dashboard/lib/notification-center/focus.ts"
+/** focus.ts as the drawing prints it: lines 118–148 verbatim, the rest
+ *  authored so the file reads as a real module above the highlighted race. */
+const PAIRING_FOCUS_TS = `/**
+ * Thread-scoped notification focus: the gate between a deep link landing
+ * in the dashboard and the card it names being selected on screen.
+ *
+ * A notification carries an href and a thread id. The href resolves to a
+ * workspace route; the route owns a thread index (fetched, cached, and
+ * refreshed on its own clock); the thread names a card the notification
+ * center may or may not have mounted yet. Focus fires only when all three
+ * agree, and it never fires on a card that is not there.
+ */
+
+import type { WorkspaceRouteId } from '../workspace/routes'
+import { parseWorkspaceRoute } from '../workspace/routes'
+
+export type NotificationThreadStatus = 'open' | 'paused' | 'resolved'
+
+export interface NotificationThread {
+  readonly id: string
+  readonly cardId: string
+  readonly status: NotificationThreadStatus
+  readonly updatedAt: number
+}
+
+/** A route's cached index of threads, keyed both ways. */
+export interface NotificationThreadIndex {
+  readonly byId: ReadonlyMap<string, NotificationThread>
+  readonly byCard: ReadonlyMap<string, NotificationThread>
+  /** When the index was last confirmed against the server. */
+  readonly freshAt: number
+}
+
+/** What a deep link asks for: the route it points into and the thread. */
+export interface NotificationIntent {
+  readonly href: string
+  readonly threadId: string
+  readonly source: 'push' | 'email' | 'in-app'
+}
+
+export interface SelectOptions {
+  readonly reveal: 'before-content' | 'center' | 'none'
+}
+
+/**
+ * The surface the focus logic reads and writes: the index per route, the
+ * fetch state per route, and which cards are mounted. Kept as an interface
+ * so the notification center and its tests can hand different ones in.
+ */
+export interface NotificationFocusSurface {
+  threadIndex(scope: WorkspaceRouteId): NotificationThreadIndex | undefined
+  isFetching(scope: WorkspaceRouteId): boolean
+  isMounted(cardId: string): boolean
+  select(threadId: string, options: SelectOptions): void
+}
+
+/** How long a cached index is trusted without a status check. */
+export const INDEX_FRESHNESS_MS = 30_000
+
+/** The reveal a deep link asks for when it lands: the card's header in
+ *  view and the content below it free to scroll, so a long thread does
+ *  not open at its tail. */
+export const DEEP_LINK_REVEAL: SelectOptions = { reveal: 'before-content' }
+
+/**
+ * The route a deep link points into, or null when the href is not one of
+ * ours (an external link, a malformed one, a route we no longer serve).
+ */
+export function resolveWorkspaceRouteId(href: string): WorkspaceRouteId | null {
+  let url: URL
+  try {
+    url = new URL(href, 'https://dashboard.local')
+  } catch {
+    return null
+  }
+  const route = parseWorkspaceRoute(url.pathname)
+  if (route === undefined) return null
+  return route.id
+}
+
+/** Whether an index is fresh enough to be believed without a status check. */
+export function isIndexFresh(index: NotificationThreadIndex, now: number = Date.now()): boolean {
+  return now - index.freshAt < INDEX_FRESHNESS_MS
+}
+
+/**
+ * The thread a deep link names, when the surface already holds it. This
+ * does not consult fetch state: callers that need to know whether the
+ * index can be trusted go through isThreadScopedNotificationFocusReady.
+ */
+export function findDeepLinkedThread(
+  surface: NotificationFocusSurface,
+  intent: NotificationIntent,
+): NotificationThread | undefined {
+  const scope = resolveWorkspaceRouteId(intent.href)
+  if (scope === null) return undefined
+  return surface.threadIndex(scope)?.byId.get(intent.threadId)
+}
+
+/**
+ * Which card a thread would land on, for the callers that scroll a list
+ * into place before the focus fires (the mobile shell, the print view).
+ */
+export function cardForThread(
+  surface: NotificationFocusSurface,
+  intent: NotificationIntent,
+): string | undefined {
+  const thread = findDeepLinkedThread(surface, intent)
+  if (thread === undefined) return undefined
+  return surface.isMounted(thread.cardId) ? thread.cardId : undefined
+}
+
+/**
+ * Whether the focus may fire now. Every early return here is a case the
+ * deep link once got wrong in production: a route we do not serve, an
+ * index that has not arrived, an index that is cached but being refreshed,
+ * a thread the index does not hold, a paused thread whose fetch only looks
+ * settled, and a card the notification center has not mounted.
+ */
+export function isThreadScopedNotificationFocusReady(
+  surface: NotificationFocusSurface,
+  intent: NotificationIntent,
+): boolean {
+  const scope = resolveWorkspaceRouteId(intent.href)
+  if (scope === null) return false
+  const index = surface.threadIndex(scope)
+  if (index === undefined) return false
+
+  // A cached index that is fresh-but-stale still defeats the
+  // deep link: the card the notification points at may not be
+  // in it yet. Wait for status freshness before selecting.
+  if (surface.isFetching(scope)) return false
+
+  const thread = index.byId.get(intent.threadId)
+  if (thread === undefined) return false
+  if (thread.status === 'paused') {
+    // paused fetches look settled to the caller — treat them
+    // as unsettled or the focus fires on an empty card
+    return false
+  }
+  return surface.isMounted(thread.cardId)
+}
+
+export function selectDeepLinkedCard(
+  surface: NotificationFocusSurface,
+  intent: NotificationIntent,
+): void {
+  if (!isThreadScopedNotificationFocusReady(surface, intent)) return
+  surface.select(intent.threadId, { reveal: 'before-content' })
+}
+`
+
+/* The drawn tree, root to leaf: apps › dashboard › lib › comments and
+   notification-center, then test, pred-eng, src. Folders are derived from
+   the paths in this order, so the listing lands as the drawing has it. */
+const pairingFiles = new Map<string, { text: string; generation: number }>(
+  (
+    [
+      ["apps/dashboard/lib/comments/comment-thread.ts", "export type CommentThread = { readonly id: string; readonly cardId: string; readonly resolved: boolean }\n"],
+      ["apps/dashboard/lib/comments/mention-composer.ts", "export const MENTION_PATTERN = /@([a-z0-9_-]+)/gi\n"],
+      [PAIRING_FOCUS_PATH, PAIRING_FOCUS_TS],
+      [
+        "apps/dashboard/lib/notification-center/gc-case-focus-surface.ts",
+        "import type { NotificationFocusSurface } from './focus'\n\n/** The GC case list as a focus surface: one route, one mounted list. */\nexport function gcCaseFocusSurface(): NotificationFocusSurface {\n  throw new Error('not wired in this fixture')\n}\n",
+      ],
+      [
+        "apps/dashboard/lib/notification-center/notification-deep-link-prefetch.ts",
+        "import { resolveWorkspaceRouteId, type NotificationIntent } from './focus'\n\n/** Warm the thread index for a deep link before the route mounts. */\nexport function prefetchDeepLink(intent: NotificationIntent): void {\n  const scope = resolveWorkspaceRouteId(intent.href)\n  if (scope === null) return\n  void scope\n}\n",
+      ],
+      ["test/focus.test.ts", "import { test } from 'bun:test'\n\ntest.todo('a paused thread does not fire the focus')\n"],
+      ["pred-eng/deadline-events.ts", "export type DeadlineEvent = { readonly caseId: string; readonly dueAt: string }\n"],
+      ["src/index.ts", "export {}\n"],
+    ] as const
+  ).map(([path, text]) => [path, { text, generation: 0 }]),
+)
+
+/** A 64-hex revision the example's backend would accept, from the text and
+ *  the number of saves — so a save bumps it and a re-read agrees. */
+const pairingRevision = (text: string, generation: number): string => {
+  let out = ""
+  for (let seed = 0; seed < 8; seed++) {
+    let hash = (0x811c9dc5 ^ Math.imul(seed + 1, 0x9e3779b1) ^ generation) >>> 0
+    for (let index = 0; index < text.length; index++) {
+      hash ^= text.charCodeAt(index)
+      hash = Math.imul(hash, 0x01000193) >>> 0
+    }
+    out += hash.toString(16).padStart(8, "0")
+  }
+  return out
+}
+const pairingFocusLine = (line: number): string => PAIRING_FOCUS_TS.split("\n")[line - 1] ?? ""
+const pairingListing = (folder: string): FilesListEntry[] | null => {
+  const prefix = folder === "" ? "" : `${folder}/`
+  const held = [...pairingFiles].filter(([path]) => path.startsWith(prefix))
+  if (folder !== "" && held.length === 0) return null
+  const directories: string[] = []
+  const files: FilesListEntry[] = []
+  for (const [path, file] of held) {
+    const rest = path.slice(prefix.length)
+    const slash = rest.indexOf("/")
+    if (slash < 0) files.push({ name: rest, kind: "file", bytes: new TextEncoder().encode(file.text).length })
+    else if (!directories.includes(rest.slice(0, slash))) directories.push(rest.slice(0, slash))
+  }
+  return [...directories.map((name): FilesListEntry => ({ name, kind: "directory" })), ...files]
+}
+
+/** The harness's pairing backend: the four file actions the desk dispatches,
+ *  answered from the tree above; anything else is refused in a sentence. */
+async function dispatchPairingAction(contextId: string, action: string, input: object): Promise<object> {
+  if (contextId !== "pairing") throw new Error(`The harness answers the pairing context's actions only, not ${contextId}.${action}.`)
+  const named = input as Record<string, unknown>
+  const root = typeof named.root === "string" ? named.root : ""
+  const path = typeof named.path === "string" ? named.path : ""
+  const file = pairingFiles.get(path)
+  const fileAnswer = (held: { text: string; generation: number }) => ({ revision: pairingRevision(held.text, held.generation), text: held.text })
+  switch (action) {
+    case "filesList": {
+      if (root !== PAIRING_ROOT.name) throw new Error(`The file root "${root}" is not configured.`)
+      const entries = pairingListing(path)
+      if (entries === null) throw new Error(`There is no folder at ${path} under ${PAIRING_ROOT.label}.`)
+      return { root, path, entries, truncated: false, limit: 200 }
+    }
+    case "filesRead": {
+      if (root !== PAIRING_ROOT.name) throw new Error(`The file root "${root}" is not configured.`)
+      if (file === undefined) throw new Error(`There is no file at ${path} under ${PAIRING_ROOT.label}.`)
+      return fileAnswer(file)
+    }
+    case "filesSave": {
+      if (root !== PAIRING_ROOT.name) throw new Error(`The file root "${root}" is not configured.`)
+      if (file === undefined) throw new Error(`There is no file at ${path} under ${PAIRING_ROOT.label}.`)
+      if (typeof named.text !== "string") throw new Error("A save needs text.")
+      if (named.expectedRevision !== pairingRevision(file.text, file.generation)) return { kind: "conflict", saved: fileAnswer(file) }
+      file.text = named.text
+      file.generation += 1
+      return { kind: "saved", revision: pairingRevision(file.text, file.generation) }
+    }
+    case "filesComplete":
+      return { version: typeof named.version === "number" ? named.version : 0, items: [] }
+    default:
+      throw new Error(`The pairing harness answers filesList, filesRead, filesSave and filesComplete; not "${action}".`)
+  }
+}
+
+/* The agent's cue on the focus session: the four highlighted lines of the
+   race, in the agent's own words, at the revision it read. */
+const pairingCue: PairingReveal = {
+  root: PAIRING_ROOT.name,
+  path: PAIRING_FOCUS_PATH,
+  range: { start: { line: 127, column: 0 }, end: { line: 130, column: pairingFocusLine(130).length } },
+  note: "this is the race",
+  revision: pairingRevision(PAIRING_FOCUS_TS, 0),
+  at: ago(3),
+  by: "agent",
+}
+const pairingDraw: PairingDraw = {
+  roots: [PAIRING_ROOT],
+  lsp: { kind: "on" },
+  reveal: { "p-focus": pairingCue },
+}
+/* The example's context is `local(...)`: its sessions stand on this machine. */
+const pairingSession = (
+  id: string,
+  displayName: string,
+  status: "idle" | "running" | "waiting" | "exited",
+  extra: Partial<TendBoardContext["sessions"][number]> = {},
+): TendBoardContext["sessions"][number] => ({ ...s2Session(id, displayName, status, extra), machine: "local" })
+const pairingContext: TendBoardContext = {
+  ...context("pairing", "Pairing", [
+    /* The staged session of the drawing, settled, with its diagram on the board. */
+    pairingSession("p-focus", "Extract Sprint Grooming Action Items", "idle", {
+      ...since(2 * 60),
+      conversation: { ...conversationGlance("idle"), model: "moonshot/Kimi K3", boards: s2Board("user") },
+    }),
+    pairingSession("p-prefetch", "Prefetch the notification index", "exited", since(5 * 60)),
+    pairingSession("p-idle", "Assess Deadline Notifications Scope", "running", since(41)),
+  ]),
+  draw: pairingDraw,
+  ...fixtureView("pairing"),
+}
+const s2PairingContexts: readonly TendBoardContext[] = [...s2Contexts, pairingContext]
+const s2PairingPins: readonly TendBoardMachinePin[] = [...s2Pins, { contextId: "pairing", pinned: "local", declared: "local" }]
+
 /* Every shape a machine pin takes at once — held here, held away and agreed
    on, held away while the definition says otherwise — and every reach: two
    contexts on a machine that has dropped, one of them still running work
@@ -1082,6 +1399,10 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   /* Page 1 Board with the agent's hand on the diamond (h4 presence). */
   "shell-presence": ready(s2PresenceContexts, "light", s2Pins, s2Inbox),
   "shell-presence-dark": ready(s2PresenceContexts, "dark", s2Pins, s2Inbox),
+  /* X1 Files: the pairing example's desk (`layout=x1files`) and page
+     (`x1region`); `pairing` itself names the phone's pairing screen. */
+  "desk-pairing": ready(s2PairingContexts, "light", s2PairingPins, s2Inbox),
+  "desk-pairing-dark": ready(s2PairingContexts, "dark", s2PairingPins, s2Inbox),
 }
 
 export const visualStateNames: readonly string[] = Object.keys(visualStates)
@@ -1189,6 +1510,15 @@ const fixtureMachineFiles: NonNullable<FakeTendClientOptions["machineFiles"]> = 
   discard: async () => {},
 }
 
+/* The pairing desk's client: the Stage 2 chat (the focus session's transcript
+   is its own), the fixture views, and the in-memory file backend above. */
+const pairingClientOptions: FakeTendClientOptions = {
+  chat: s2Chat("w-extract"),
+  machineFiles: fixtureMachineFiles,
+  fetchViewBundle: fetchFixtureView,
+  dispatchAction: dispatchPairingAction,
+}
+
 const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   shell: { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   archived: { sessions: archivedSessionVerbs },
@@ -1215,6 +1545,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "shell-terminal-lost": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, attachment: lostAttachment },
   "shell-presence": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   "shell-presence-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
+  "desk-pairing": pairingClientOptions,
+  "desk-pairing-dark": pairingClientOptions,
 }
 
 /* The harness's stand-in for the daemon's board update: the ops the pen
