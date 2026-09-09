@@ -771,7 +771,7 @@ describe("the attention migration (CFG-04)", () => {
     expect([row("needs:s-ask:2").needsYou, row("needs:s-ask:2").unresolved]).toEqual([true, true])
     expect([row("ctx:prs:ask-merge").needsYou, row("ctx:prs:ask-merge").unresolved]).toEqual([true, true])
     expect(row("ctx:prs:ask-merge").reply).toEqual({ action: "lane", input: { pr: 3307 } })
-    /* Kept copies whose source left: settled either way, wearing what they bore. */
+    /* Legacy kept copies stay settled; pr loses its formerly inferred attention. */
     expect([row("ctx:workers:scope-old").needsYou, row("ctx:workers:scope-old").unresolved]).toEqual([true, false])
     expect([row("ctx:prs:3001").needsYou, row("ctx:prs:3001").unresolved]).toEqual([false, false])
     /* Once its context says so, a pr row is a request again — the same id. */

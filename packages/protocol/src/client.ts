@@ -226,7 +226,8 @@ export interface TendInboxItem {
   /** Seen by the person. Separate from resolution (D-06): reading never
    *  settles a request. */
   readonly read: boolean
-  /** kind needs | pr — the attention kinds. */
+  /** Authored unresolved, or the shipped needs-only default; kept copies retain
+   *  their persisted attention. Legacy copies without it use the same default. */
   readonly needsYou: boolean
   /** Open until its source settles it: a question still waiting, an
    *  authored row its context still publishes as open. Independent of

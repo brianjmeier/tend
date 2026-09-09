@@ -295,7 +295,9 @@ export type StateDocument = {
    *  bodies. Absent = nothing seen or read, so every document written
    *  before the inbox existed restores unchanged. A kept body written
    *  before a row's attention was stored (CFG-04) migrates at the decoder
-   *  — same id, same mark, the attention its kind stood in for then. */
+   *  — same id and read mark, with needs-only attention by default. A legacy
+   *  pr copy without stored needsYou changes from inferred true to false;
+   *  explicit stored attention is preserved. */
   inbox?: InboxRecord
   /** The one user's composer state (ledger 59): the models chosen last,
    *  newest first, at most five — read by every renderer's model menu. */

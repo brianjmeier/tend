@@ -1453,8 +1453,9 @@ export type SessionLifecycleSection<Region, Card> = {
   ): Promise<void> | void
 }
 
-/** One authored notification. Use `needs` for attention, `returned`, `failed`,
- * or `mail` for other updates. `pr` remains a legacy attention kind. */
+/** One authored notification. Declare `unresolved` for attention; absent,
+ * `needs` is the shipped default. `pr` remains accepted vocabulary without
+ * implying attention. */
 export type ContextInboxItem = {
   id: string
   kind: InboxKind
@@ -1464,7 +1465,7 @@ export type ContextInboxItem = {
   source?: string
   /** Whether the row still calls for the person (D-06): the Inbox's Needs
    *  you lists unresolved rows whether or not they were read. Absent, the
-   *  kind decides — `needs` and `pr` are open, the rest are news. A row
+   *  only `needs` defaults to open; every other kind defaults to false. A row
    *  that has settled (answered, expired, withdrawn) says `false`; a row of
    *  any kind that wants an answer says `true`. */
   unresolved?: boolean

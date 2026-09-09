@@ -980,7 +980,7 @@ describe("a document written before attention was stored (CFG-04)", () => {
     JSON.parse(await readFile(join(import.meta.dir, "fixtures", "inbox-before-attention.json"), "utf8"))
   const READ_AT = "2026-09-03T11:00:00.000Z"
 
-  test("restores with every id, read mark and kept copy; a kept copy learns the attention its kind stood in for", async () => {
+  test("restores with every id, read mark and kept copy; legacy kept attention uses the needs-only default", async () => {
     const raw = (await legacy()) as {
       inbox: { seen: Record<string, string>; read: Record<string, string>; kept: Record<string, { kind: string }> }
     }
@@ -989,8 +989,8 @@ describe("a document written before attention was stored (CFG-04)", () => {
     expect(restored.inbox?.read).toEqual(raw.inbox.read)
     expect(Object.keys(restored.inbox?.kept ?? {})).toEqual(Object.keys(raw.inbox.kept))
     /* The body is the body the old daemon kept, plus the fact it never
-       wrote: a `needs` copy bore attention; a `pr` copy was news by kind
-       alone and no longer implies attention. */
+       wrote: a `needs` copy keeps attention; a legacy `pr` copy loses its
+       formerly inferred attention under the needs-only migration default. */
     for (const [id, body] of Object.entries(raw.inbox.kept)) {
       expect(body).not.toHaveProperty("needsYou")
       expect(restored.inbox?.kept[id] as unknown).toEqual({ ...body, needsYou: body.kind === "needs" })
@@ -1029,7 +1029,7 @@ describe("a document written before attention was stored (CFG-04)", () => {
       ["ctx:prs:3075", true, false, false],
       ["ctx:prs:spike", false, false, false],
       ["ctx:prs:ask-merge", false, true, true],
-      /* Kept copies whose source left: settled, wearing what they bore. */
+      /* Legacy kept copies remain settled; pr loses its inferred attention. */
       ["ctx:workers:scope-old", true, true, false],
       ["ctx:prs:3001", true, false, false],
     ])

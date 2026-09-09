@@ -697,9 +697,9 @@ const decodeTarget = (value: unknown, where: string, refuse: Refuse): InboxTarge
 
 /** A kept body, or a wire item less its derived facts. `needsYou` is
  *  tolerated absent: a copy the document kept before attention was written
- *  (CFG-04) migrates to the shipped default its kind stood in for then — a
- *  `needs` copy bore attention; every other kind, `pr` included, was news
- *  by kind alone and no longer implies attention. The wire never omits it
+ *  (CFG-04) migrates to the current needs-only default. Legacy `pr` copies
+ *  therefore change from inferred attention to false; IDs, read marks and
+ *  retention are preserved. Explicit stored attention is unchanged. The wire never omits it
  *  (`decodeWireInboxItem` requires the key before it gets here). */
 const decodeKept = (value: unknown, where: string, refuse: Refuse): KeptInboxItem => {
   const record = expectExact(
