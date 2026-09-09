@@ -4,7 +4,7 @@
  * board-stream decoder → TendApp, over a fake `fetch` that plays the
  * daemon's network arm and a memory credential store. What it proves
  * (UX-04's empty phone Home): pairing into an empty world keeps the
- * credential and shows 'No contexts yet'; Add a context… reaches Settings ›
+ * credential and shows 'No contexts yet'; New context… reaches Settings ›
  * Contexts and ‹ returns Home; the last context leaving keeps the pairing;
  * only the daemon's own device-unpaired refusal clears it back to the code.
  */
@@ -100,7 +100,7 @@ const networkArm = () => {
 
 const home = (view: ReturnType<typeof render>) => view.container.querySelector("[data-phone-home]")
 
-test("a phone pairs into an empty world and stays paired: 'No contexts yet', Add a context… to Settings › Contexts and back, the last context leaving, and only revocation clears the credential", async () => {
+test("a phone pairs into an empty world and stays paired: 'No contexts yet', New context… to Settings › Contexts and back, the last context leaving, and only revocation clears the credential", async () => {
   setScreenWidth(390)
   installPairingScanner()
   const arm = networkArm()
@@ -126,11 +126,14 @@ test("a phone pairs into an empty world and stays paired: 'No contexts yet', Add
   expect(store.held()?.deviceId).toBe("phone-1")
   expect(arm.calls).toEqual(expect.arrayContaining(["POST /v1/pair", "POST /v1/session", "GET /v1/board/stream"]))
 
-  /* Add a context… lands on Settings › Contexts, honest about adding; ‹ returns Home. */
-  fireEvent.click(within(home(view) as HTMLElement).getByRole("button", { name: "Add a context…" }))
+  /* New context… lands on Settings › Contexts, honest about adding; ‹ returns Home. */
+  fireEvent.click(within(home(view) as HTMLElement).getByRole("button", { name: "New context…" }))
   await waitFor(() => expect(view.container.querySelector("[data-settings-section='contexts']")).not.toBeNull())
-  expect((view.getByRole("button", { name: "Add a context…" }) as HTMLButtonElement).disabled).toBe(true)
-  expect(view.getByText(/not available yet/)).toBeDefined()
+  expect((view.getByRole("button", { name: "New context…" }) as HTMLButtonElement).disabled).toBe(true)
+  /* CB-01: the offer stands in its absent state — the shipped template is
+     named, and the press waits for it. */
+  const offer = view.container.querySelector("[data-new-context]") as HTMLElement
+  expect(offer.dataset.newContext).toBe("absent")
   fireEvent.click(within(view.container.querySelector("[data-page-header]") as HTMLElement).getByRole("button", { name: "Back" }))
   await waitFor(() => expect(home(view)).not.toBeNull())
 
