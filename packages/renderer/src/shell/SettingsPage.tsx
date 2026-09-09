@@ -103,6 +103,15 @@ export const BUILDER_INSTALLED = "The Context builder is installed: New context�
 export const NEW_CONTEXT_PENDING = (directory: string): string =>
   `A copy from ${directory} was sent and not confirmed. New context… sends that same request again; Start another… begins a fresh copy from the field and keeps this one on record.`
 
+/** The record could not be written, so nothing was sent: a request that
+ *  lives only in this page is the recovery a restart loses. */
+export const NEW_CONTEXT_UNRECORDED =
+  "Tend could not keep this copy's request on record, so nothing was sent — a request must outlive this page to be retried. Free some browser storage and press New context… again."
+
+/** The record is full of unconfirmed copies; none is dropped to make room. */
+export const NEW_CONTEXT_AT_CAPACITY = (unresolved: number): string =>
+  `${unresolved} copies were sent and not confirmed — the most Tend keeps on record. Retry one of them; a new copy is refused until one is confirmed.`
+
 /** A discovered context's standing (TDA-18): Tend's own frame word when it
  *  has one, else reloading · outdated · active. A frame that is failing
  *  carries its detail, printed under the row the loud way. */
@@ -270,6 +279,7 @@ export function SettingsPage({
   initialSection,
   section: controlledSection,
   onSection,
+  storage,
 }: {
   readonly client: TendClientPort
   readonly settings: TendSettings | undefined
@@ -294,6 +304,8 @@ export function SettingsPage({
    *  and ‹ walks the trail; absent, the page keeps its own. */
   readonly section?: string | null
   readonly onSection?: (section: SettingsSection | null) => void
+  /** Where the New context… record lives; absent, the window's local storage. */
+  readonly storage?: Storage
 }) {
   const [failure, setFailure] = useState<string | null>(null)
   /* The phone starts on the index (null); a pane on the first section. */
@@ -325,17 +337,22 @@ export function SettingsPage({
      daemon never confirmed is retried under its own id. The field starts
      on the pending directory; the daemon's refusal, when there is one, is
      this render's alone. */
-  const [record, setRecord] = useState(() => readNewContextRecord())
+  const [record, setRecord] = useState(() => readNewContextRecord(storage ?? (typeof window === "undefined" ? undefined : window.localStorage)))
   const pendingCopy = record.pending
   const [template, setTemplate] = useState(pendingCopy?.directory ?? "")
   const [installing, setInstalling] = useState(false)
   const [loadFailure, setLoadFailure] = useState<string | null>(null)
-  const persist = (next: ReturnType<typeof readNewContextRecord>) => {
+  /* The attempt the last send carried, so the banner's Retry sends it again. */
+  const [lastSent, setLastSent] = useState<NewContextAttempt | null>(null)
+  /** On disk first; a record the storage refused is not the page's to act on. */
+  const persist = (next: ReturnType<typeof readNewContextRecord>): boolean => {
+    if (!writeNewContextRecord(next, storage ?? (typeof window === "undefined" ? undefined : window.localStorage))) return false
     setRecord(next)
-    writeNewContextRecord(next)
+    return true
   }
   const send = (attempt: NewContextAttempt) => {
     setLoadFailure(null)
+    setLastSent(attempt)
     setInstalling(true)
     void client
       .loadContext({ requestId: attempt.requestId, source: { machine: "local", directory: attempt.directory }, destinationName: BUILDER_CONTEXT_ID, operation: { kind: "create" } })
@@ -356,13 +373,28 @@ export function SettingsPage({
       return
     }
     const attempt: NewContextAttempt = { requestId: newContextRequestId(), directory, at: new Date().toISOString() }
-    persist(beginNewContext(record, attempt))
+    const admission = beginNewContext(record, attempt)
+    if (admission.kind === "at-capacity") {
+      setLoadFailure(NEW_CONTEXT_AT_CAPACITY(admission.unresolved))
+      return
+    }
+    /* Not on record means not sent: nothing was admitted, so the next press
+       may try again from the field. */
+    if (!persist(admission.record)) {
+      setLoadFailure(NEW_CONTEXT_UNRECORDED)
+      return
+    }
     send(attempt)
   }
   /** The press: the pending request again while one stands, else a first attempt. */
   const installBuilder = () => {
     if (pendingCopy !== null) send(pendingCopy)
     else startAnother()
+  }
+  /** The banner's Retry: whatever was sent last, else the press. */
+  const retryLast = () => {
+    if (lastSent !== null) send(lastSent)
+    else installBuilder()
   }
   const save = (patch: SettingsPatch) => {
     if (settings === undefined) return
@@ -516,8 +548,23 @@ export function SettingsPage({
                     {NEW_CONTEXT_PENDING(pendingCopy.directory)}
                   </p>
                 )}
+                {/* Every copy set aside for a newer one stays retryable under
+                    its own request until a receipt settles the destination. */}
+                {record.earlier.length === 0 ? null : (
+                  <ul className="m-0 grid list-none gap-1 p-0" aria-label="Earlier copies" data-new-context-earlier={record.earlier.length}>
+                    {record.earlier.map((attempt) => (
+                      <li key={attempt.requestId} className={cx(row, "text-meta")} data-new-context-attempt={attempt.requestId}>
+                        <span className="min-w-0 flex-1 truncate font-mono text-fact text-muted" title={attempt.directory}>{attempt.directory}</span>
+                        <span className="font-mono text-fact text-faint">{attempt.at.slice(0, 16).replace("T", " ")}</span>
+                        <Press kind="ghost" size={pressSize} disabled={installing} label={`Retry ${attempt.directory}`} onClick={() => send(attempt)}>
+                          Retry
+                        </Press>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {loadFailure === null ? null : (
-                  <Banner tone="lost" onRetry={installBuilder}>
+                  <Banner tone="lost" onRetry={retryLast}>
                     {loadFailure}
                   </Banner>
                 )}

@@ -6,8 +6,14 @@
  * whose answer never arrived (a dropped transport, a closed pane, a
  * restart) is recovered by sending the SAME id again, never by minting a
  * fresh create against the destination the first one already reserved.
- * A person who deliberately starts another copy keeps the earlier attempt
- * on record; nothing here classifies an error as a refusal.
+ *
+ * Two rules follow. A request is written here BEFORE it is sent, and a
+ * request that could not be written is not sent: an id that lives only in
+ * a page's state is exactly the recovery a restart loses. And no unresolved
+ * request is ever evicted to admit another: every attempt stays on record,
+ * retryable under its own id and directory, until a receipt settles the
+ * destination — at capacity a new attempt is refused, never an old one
+ * dropped. Nothing here classifies an error as a refusal.
  */
 
 export type NewContextAttempt = {
@@ -19,12 +25,13 @@ export type NewContextAttempt = {
 export type NewContextRecord = {
   /** The attempt the daemon has not confirmed; null when none is in hand. */
   readonly pending: NewContextAttempt | null
-  /** Attempts a person set aside for a new one, newest last, bounded. */
+  /** Attempts a person set aside for a new one — unresolved, kept whole, oldest first. */
   readonly earlier: readonly NewContextAttempt[]
 }
 
 export const NEW_CONTEXT_STORE_KEY = "tend.new-context"
-const EARLIER_LIMIT = 8
+/** How many unresolved attempts the record holds before a new one is refused. */
+export const NEW_CONTEXT_CAPACITY = 8
 
 export const EMPTY_NEW_CONTEXT_RECORD: NewContextRecord = { pending: null, earlier: [] }
 
@@ -38,34 +45,49 @@ const isAttempt = (value: unknown): value is NewContextAttempt =>
   typeof (value as { directory?: unknown }).directory === "string" &&
   typeof (value as { at?: unknown }).at === "string"
 
-/** Shape-checked, the way the pane tree is read: take what matches, never crash. */
+/** Shape-checked, the way the pane tree is read: take what matches, never
+ *  crash — and never trim: an attempt on disk is an attempt on record. */
 export const readNewContextRecord = (storage: Storage | undefined = storageOf()): NewContextRecord => {
   try {
     const raw = storage?.getItem(NEW_CONTEXT_STORE_KEY) ?? null
     if (raw === null) return EMPTY_NEW_CONTEXT_RECORD
     const parsed = JSON.parse(raw) as { pending?: unknown; earlier?: unknown }
     const pending = isAttempt(parsed.pending) ? parsed.pending : null
-    const earlier = Array.isArray(parsed.earlier) ? parsed.earlier.filter(isAttempt).slice(-EARLIER_LIMIT) : []
+    const earlier = Array.isArray(parsed.earlier) ? parsed.earlier.filter(isAttempt) : []
     return { pending, earlier }
   } catch {
     return EMPTY_NEW_CONTEXT_RECORD
   }
 }
 
-export const writeNewContextRecord = (record: NewContextRecord, storage: Storage | undefined = storageOf()): void => {
+/** True when the record is on disk; false when the storage refused it (a
+ *  full quota, no storage at all) — the caller must not send a request the
+ *  record does not hold. */
+export const writeNewContextRecord = (record: NewContextRecord, storage: Storage | undefined = storageOf()): boolean => {
+  if (storage === undefined) return false
   try {
-    if (record.pending === null && record.earlier.length === 0) storage?.removeItem(NEW_CONTEXT_STORE_KEY)
-    else storage?.setItem(NEW_CONTEXT_STORE_KEY, JSON.stringify(record))
+    if (record.pending === null && record.earlier.length === 0) storage.removeItem(NEW_CONTEXT_STORE_KEY)
+    else storage.setItem(NEW_CONTEXT_STORE_KEY, JSON.stringify(record))
+    return true
   } catch {
-    /* a full or absent storage only costs recovery across a restart */
+    return false
   }
 }
 
-/** A new attempt: the pending one, if any, is set aside — kept, never lost. */
-export const beginNewContext = (record: NewContextRecord, attempt: NewContextAttempt): NewContextRecord => ({
-  pending: attempt,
-  earlier: (record.pending === null ? record.earlier : [...record.earlier, record.pending]).slice(-EARLIER_LIMIT),
-})
+/** Every unresolved attempt the record holds, oldest first, the pending one last. */
+export const unresolvedNewContextAttempts = (record: NewContextRecord): readonly NewContextAttempt[] =>
+  record.pending === null ? record.earlier : [...record.earlier, record.pending]
+
+/** A new attempt: the pending one, if any, is set aside — kept, never lost.
+ *  At capacity the new attempt is refused; no unresolved request is evicted. */
+export const beginNewContext = (
+  record: NewContextRecord,
+  attempt: NewContextAttempt,
+): { readonly kind: "admitted"; readonly record: NewContextRecord } | { readonly kind: "at-capacity"; readonly unresolved: number } => {
+  const unresolved = unresolvedNewContextAttempts(record)
+  if (unresolved.length >= NEW_CONTEXT_CAPACITY) return { kind: "at-capacity", unresolved: unresolved.length }
+  return { kind: "admitted", record: { pending: attempt, earlier: unresolved } }
+}
 
 /** The daemon answered: the destination stands, so every attempt is over. */
 export const settleNewContext = (): NewContextRecord => EMPTY_NEW_CONTEXT_RECORD

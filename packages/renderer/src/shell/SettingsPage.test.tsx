@@ -18,8 +18,8 @@ import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/re
 
 import { createFakeTendClient, type TendBoardContext, type TendBoardMachinePin, type TendBoardSession, type TendContextLoadReceipt, type TendContextLoadRequest, type TendSettings } from "../../../protocol/src/client"
 import { BUILDER_CONTEXT_ID, DOCS_HREF } from "./palette-index"
-import { NEW_CONTEXT_STORE_KEY, readNewContextRecord } from "./new-context-request"
-import { BUILDER_INSTALLED, contextStanding, machineRows, NEW_CONTEXT_ABSOLUTE, NEW_CONTEXT_PENDING, NEW_CONTEXT_TEMPLATE, newContextOffer, releaseSentence, SettingsPage } from "./SettingsPage"
+import { NEW_CONTEXT_CAPACITY, NEW_CONTEXT_STORE_KEY, readNewContextRecord, unresolvedNewContextAttempts } from "./new-context-request"
+import { BUILDER_INSTALLED, contextStanding, machineRows, NEW_CONTEXT_ABSOLUTE, NEW_CONTEXT_AT_CAPACITY, NEW_CONTEXT_PENDING, NEW_CONTEXT_TEMPLATE, NEW_CONTEXT_UNRECORDED, newContextOffer, releaseSentence, SettingsPage } from "./SettingsPage"
 
 afterEach(() => {
   cleanup()
@@ -77,6 +77,8 @@ const mount = (
     readonly phone?: boolean
     /** The daemon's answer to `contexts.load`; every request is recorded in `calls.loaded` first. */
     readonly loadContext?: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
+    /** Where the page keeps the New context… record; absent, the window's local storage. */
+    readonly storage?: Storage
   } = {},
 ) => {
   const calls: Calls = { reloaded: [], released: [], opened: [], loaded: [] }
@@ -94,6 +96,7 @@ const mount = (
   const view = render(
     <SettingsPage
       client={client}
+      {...(facts.storage === undefined ? {} : { storage: facts.storage })}
       settings={client.getState().settings}
       contexts={facts.contexts ?? contexts}
       pins={facts.pins ?? pins}
@@ -438,6 +441,107 @@ describe("Contexts (TDA-18)", () => {
     const record = readNewContextRecord(window.localStorage)
     expect(record.pending).toMatchObject({ requestId: requestIds[2], directory: "/Users/sample/other/context-builder" })
     expect(record.earlier.map((entry) => entry.requestId)).toEqual([requestIds[0]])
+    second.view.unmount()
+    window.localStorage.removeItem(NEW_CONTEXT_STORE_KEY)
+  })
+
+  /* Review (#78): a write the storage refused was swallowed and the request
+     went out with an id only the page held — the recovery a restart loses.
+     Not on record means not sent. */
+  test("a request the storage cannot keep is not sent: the words say so, nothing is loaded, and the next press tries again once the storage takes it", async () => {
+    /* A storage over a map that can refuse every write the way a full quota does. */
+    const held = new Map<string, string>()
+    let refuse = true
+    const storage: Storage = {
+      get length() { return held.size },
+      clear: () => held.clear(),
+      getItem: (key) => held.get(key) ?? null,
+      key: (index) => [...held.keys()][index] ?? null,
+      removeItem: (key) => { held.delete(key) },
+      setItem: (key, value) => {
+        if (refuse) throw new DOMException("The quota has been exceeded.", "QuotaExceededError")
+        held.set(key, value)
+      },
+    }
+    const { view, calls } = mount("contexts", { loadContext: async () => receipt(), storage })
+    const { section, press, name } = newContext(view)
+    name(TEMPLATE)
+    fireEvent.click(press)
+    const banner = await within(section).findByRole("alert")
+    expect(banner.textContent).toContain(NEW_CONTEXT_UNRECORDED)
+    expect(calls.loaded).toEqual([])
+    expect(calls.opened).toEqual([])
+    expect(readNewContextRecord(storage)).toEqual({ pending: null, earlier: [] })
+    /* Retryable: the banner's Retry, still refused, still nothing sent. */
+    fireEvent.click(within(banner).getByRole("button", { name: "Retry" }))
+    await waitFor(() => expect(within(section).getByRole("alert").textContent).toContain(NEW_CONTEXT_UNRECORDED))
+    expect(calls.loaded).toEqual([])
+    /* The storage takes it: one request, on record before it went out. */
+    refuse = false
+    fireEvent.click(press)
+    await waitFor(() => expect(calls.opened).toEqual([BUILDER_CONTEXT_ID]))
+    expect(calls.loaded).toHaveLength(1)
+    expect(calls.loaded[0]!.source.directory).toBe(TEMPLATE)
+    expect(within(section).queryByRole("alert")).toBeNull()
+  })
+
+  /* Review (#78): a copy set aside by Start another… was on record but not
+     reachable — every unresolved attempt is listed with its own Retry, across
+     a remount, and none is evicted to admit another. */
+  test("earlier copies stay retryable under their original request — after Start another…, after reopening Settings — and at capacity a new copy is refused rather than an old one dropped", async () => {
+    window.localStorage.removeItem(NEW_CONTEXT_STORE_KEY)
+    const requests: Array<{ requestId: string; directory: string }> = []
+    const attempt = () =>
+      mount("contexts", {
+        loadContext: async (request) => {
+          requests.push({ requestId: request.requestId, directory: request.source.directory })
+          throw new Error("The daemon could not confirm publication; retry the same request.")
+        },
+      })
+    const first = attempt()
+    const one = newContext(first.view)
+    one.name(TEMPLATE)
+    fireEvent.click(one.press)
+    await within(one.section).findByRole("alert")
+    const original = requests[0]!
+    /* Start another…: the first copy is listed as an earlier one, with Retry. */
+    one.name("/Users/sample/other/context-builder")
+    fireEvent.click(within(one.section).getByRole("button", { name: "Start another…" }))
+    await waitFor(() => expect(requests).toHaveLength(2))
+    const earlier = within(one.section).getByRole("list", { name: "Earlier copies" })
+    expect(within(earlier).getByText(TEMPLATE)).toBeDefined()
+    fireEvent.click(within(earlier).getByRole("button", { name: `Retry ${TEMPLATE}` }))
+    await waitFor(() => expect(requests).toHaveLength(3))
+    expect(requests[2]).toEqual(original)
+    first.view.unmount()
+
+    /* Reopened: the earlier copy is still listed and still retries under its own request. */
+    const second = attempt()
+    const two = newContext(second.view)
+    const listed = within(two.section).getByRole("list", { name: "Earlier copies" })
+    fireEvent.click(within(listed).getByRole("button", { name: `Retry ${TEMPLATE}` }))
+    await waitFor(() => expect(requests).toHaveLength(4))
+    expect(requests[3]).toEqual(original)
+
+    /* Capacity: every unresolved copy stays; the one past the limit is refused and nothing is sent. */
+    let unresolved = unresolvedNewContextAttempts(readNewContextRecord(window.localStorage)).length
+    while (unresolved < NEW_CONTEXT_CAPACITY) {
+      const sent = requests.length
+      two.name(`/Users/sample/copies/${unresolved}`)
+      fireEvent.click(within(two.section).getByRole("button", { name: "Start another…" }))
+      await waitFor(() => expect(requests).toHaveLength(sent + 1))
+      unresolved += 1
+    }
+    const before = requests.length
+    two.name("/Users/sample/copies/one-too-many")
+    fireEvent.click(within(two.section).getByRole("button", { name: "Start another…" }))
+    await waitFor(() => expect(within(two.section).getByRole("alert").textContent).toContain(NEW_CONTEXT_AT_CAPACITY(NEW_CONTEXT_CAPACITY)))
+    expect(requests).toHaveLength(before)
+    const record = readNewContextRecord(window.localStorage)
+    const ids = unresolvedNewContextAttempts(record).map((entry) => entry.requestId)
+    expect(ids).toHaveLength(NEW_CONTEXT_CAPACITY)
+    expect(ids[0]).toBe(original.requestId)
+    expect(record.earlier.map((entry) => entry.directory)).toContain(TEMPLATE)
     second.view.unmount()
     window.localStorage.removeItem(NEW_CONTEXT_STORE_KEY)
   })
