@@ -6,11 +6,12 @@ import { conversationTestKit } from "tend/testing"
 import { acceptanceTerminal } from "../../../tests/acceptance/terminal"
 import { deliveryContext, type DeliveryOptions } from "./context"
 import { deliveryFiles, type DeliveryFiles } from "./state"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 const props: ActionProps = { id: "steering", title: "Steering", sessions: [], caller: {kind:"user"} }
 const setup = async (builder = false, files: DeliveryFiles = deliveryFiles, policy?: DeliveryOptions["setup"]) => {
-  const root = await mkdtemp("/private/tmp/tend-delivery-steering-test-")
+  const root = await mkdtemp(join(tmpdir(), "tend-delivery-steering-test-"))
   if (builder) { await mkdir(join(root, "template")); await writeFile(join(root, "template", "tend.context.ts"), "export default {}") }
   const context = deliveryContext({id:props.id,stateDirectory:root,setup:policy,
     ...(builder ? {creation:{templateDirectory:join(root,"template"),sourceDirectory:join(root,"written"),contextsRoot:join(root,"contexts"),destinationName:"review",contextId:"review"}} : {}),

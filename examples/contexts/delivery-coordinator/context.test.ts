@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { local, type ActionProps, type Tend } from "tend"
 import { pi } from "tend/agents"
 import { conversationTestKit } from "tend/testing"
@@ -14,7 +16,7 @@ const units=[
   {id:"WC-02.1",brief:"Distinct prefix work",dependsOn:[],paths:["backend2"],evidenceRequirements:["Focused check"]},
 ]
 const fixture=async(files:DeliveryFiles=deliveryFiles)=>{
-  const root=await mkdtemp("/private/tmp/tend-coordinator-unit-")
+  const root=await mkdtemp(join(tmpdir(),"tend-coordinator-unit-"))
   const kit=conversationTestKit()
   const context=coordinatorContext({id:"coordinator",stateDirectory:root,units,machine:local({terminal:acceptanceTerminal({home:root}),agent:pi()})},files)
   const tend={sessions:{...kit.sessions,transcript:async({id}:{id:string})=>kit.get(id).glance}} as unknown as Tend
