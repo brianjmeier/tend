@@ -1,3 +1,5 @@
+import { decodeStreamObjectText, STREAM_OBJECT_CONTENT_TYPE, STREAM_INPUT_MAX_BYTES } from "../../../protocol/src/stream-objects"
+import { readBoundedResponseText } from "../../../protocol/src/bounded-response"
 /**
  * The HTTP client: the daemon's `/v1` routes over plain `fetch` from a page
  * the daemon (or the dev server's socket proxy) served — same origin,
@@ -110,13 +112,18 @@ const isSessionExpired = (status: number, text: string): boolean =>
  *  loses interest — the one pump both streams ride. */
 const pump = async (
   reader: ReadableStreamDefaultReader<Uint8Array>,
-  consumer: { readonly receive: (bytes: Uint8Array) => void },
+  consumer: { readonly receive: (bytes: Uint8Array) => void | Promise<void> },
   stopped: () => boolean,
 ): Promise<void> => {
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done || stopped()) return
-    consumer.receive(value)
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done || stopped()) return
+      await consumer.receive(value)
+    }
+  } finally {
+    await reader.cancel().catch(() => {})
+    reader.releaseLock()
   }
 }
 
@@ -145,6 +152,7 @@ export const createPageTendClient = (
   }
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
   let boardAbort: AbortController | undefined
+  let cancelBoardConsumer = () => {}
 
   /** Any authenticated route answering device-unpaired unpairs the whole
    *  client, not just the one call. */
@@ -152,6 +160,7 @@ export const createPageTendClient = (
     if (state.status === "unavailable" && state.issue.code === DEVICE_UNPAIRED_CODE) return
     timers.clearTimeout(renewTimer)
     attachment.stop()
+    cancelBoardConsumer()
     void reader?.cancel().catch(() => {})
     setState({
       status: "unavailable",
@@ -223,10 +232,10 @@ export const createPageTendClient = (
     }
     const response = await request(wirePath(`/v1/rpc/${name}`), {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...(name === "sessions.transcript" ? { accept: STREAM_OBJECT_CONTENT_TYPE } : {}) },
       body: JSON.stringify(body),
     })
-    const text = await response.text()
+    const text = name === "sessions.transcript" ? await readBoundedResponseText(response, STREAM_INPUT_MAX_BYTES) : await response.text()
     if (!response.ok) {
       if (isDeviceUnpaired(response.status, text)) {
         onUnpaired()
@@ -236,14 +245,17 @@ export const createPageTendClient = (
         return rpc(name, body, true)
       }
       let message = `${name} refused (${response.status})`
+      let code: string | undefined
       try {
-        const parsed = JSON.parse(text) as { error?: { message?: string } }
+        const parsed = JSON.parse(text) as { error?: { message?: string; code?: string } }
         if (typeof parsed.error?.message === "string") message = parsed.error.message
+        if (typeof parsed.error?.code === "string") code = parsed.error.code
       } catch {
         // The status line above already speaks.
       }
-      throw new Error(message)
+      throw Object.assign(new Error(message), code === undefined ? {} : { code })
     }
+    if (response.headers.get("content-type")?.split(";")[0] === STREAM_OBJECT_CONTENT_TYPE) return decodeStreamObjectText(text)
     return text === "" ? {} : (JSON.parse(text) as unknown)
   }
 
@@ -271,6 +283,7 @@ export const createPageTendClient = (
     ...ports.chatVerbs,
     subscribe: (sessionId, handlers) => {
       let cancelled = false
+      let disposed = false
       const abort = new AbortController()
       const startedAt = Date.now()
       let receivedBytes = 0
@@ -281,14 +294,20 @@ export const createPageTendClient = (
         onLine: (line) => {
           if (!cancelled) handlers.onLine(line)
         },
-        onProtocolFailure: () => {
+        onProtocolFailure: detail => {
+          if (cancelled) return
           diagnostic.outcome = "protocol-error"
+          cancelled = true
           abort.abort()
           void reader?.cancel().catch(() => {})
-          if (!cancelled) handlers.onClosed()
+          if (handlers.onProtocolFailure !== undefined) handlers.onProtocolFailure(detail)
+          else handlers.onClosed()
         },
         onClosed: () => {
-          if (!cancelled) handlers.onClosed()
+          if (cancelled) return
+          cancelled = true
+          void reader?.cancel().catch(() => {})
+          handlers.onClosed()
         },
       })
       void (async () => {
@@ -311,18 +330,20 @@ export const createPageTendClient = (
             await reader.cancel().catch(() => {})
             return
           }
-          await pump(reader, { receive: bytes => { receivedBytes += bytes.byteLength; consumer.receive(bytes) } }, () => cancelled)
+          await pump(reader, { receive: bytes => { receivedBytes += bytes.byteLength; return consumer.receive(bytes) } }, () => cancelled)
         } catch {
           if (diagnostic.outcome !== "protocol-error") diagnostic.outcome = "transport-error"
         }
-        if (!cancelled) {
-          consumer.closed()
+        if (!cancelled) await consumer.closed()
+        if (!disposed) {
           report({ stream: "chat", outcome: diagnostic.outcome, elapsedMs: Date.now() - startedAt, receivedBytes, ...(httpStatus === undefined ? {} : { httpStatus }) })
         }
       })()
       return () => {
+        disposed = true
         cancelled = true
         abort.abort()
+        consumer.cancel()
         void reader?.cancel().catch(() => {})
       }
     },
@@ -358,6 +379,7 @@ export const createPageTendClient = (
 
   const open = async (): Promise<void> => {
     const epoch = ++generation
+    cancelBoardConsumer()
     const abort = new AbortController()
     boardAbort = abort
     let activeReader: ReadableStreamDefaultReader<Uint8Array> | undefined
@@ -366,7 +388,7 @@ export const createPageTendClient = (
     let httpStatus: number | undefined
     let finished = false
     const live = (): boolean =>
-      epoch === generation &&
+      epoch === generation && !finished &&
       !(
         state.status === "unavailable" &&
         (state.issue.code === DEVICE_UNPAIRED_CODE || state.issue.code === "daemon-build-skew")
@@ -428,18 +450,26 @@ export const createPageTendClient = (
           publishFailure()
         }
       },
-      onBuildSkew: (buildId) =>
-        live() && setState({
+      onBuildSkew: (buildId) => {
+        if (!live()) return
+        finished = true
+        clearReopen()
+        abort.abort()
+        void activeReader?.cancel().catch(() => {})
+        setState({
           status: "unavailable",
           issue: {
             code: "daemon-build-skew",
             message: `the daemon was built from ${buildId}`,
           },
           settings,
-        }),
+          ...(state.snapshot === undefined ? {} : { snapshot: state.snapshot }),
+        })
+      },
       onClosed: () =>
         ended(() => setState(disconnectedState())),
     })
+    cancelBoardConsumer = () => { consumer.cancel(); abort.abort(); void activeReader?.cancel().catch(() => {}) }
     try {
       const response = await request(wirePath("/v1/board/stream"), { signal: abort.signal })
       if (epoch !== generation) {
@@ -469,8 +499,8 @@ export const createPageTendClient = (
       }
       activeReader = response.body.getReader()
       reader = activeReader
-      await pump(activeReader, { receive: bytes => { receivedBytes += bytes.byteLength; consumer.receive(bytes) } }, () => epoch !== generation)
-      consumer.closed()
+      await pump(activeReader, { receive: bytes => { receivedBytes += bytes.byteLength; return consumer.receive(bytes) } }, () => epoch !== generation)
+      await consumer.closed()
     } catch (error) {
       if (error instanceof DeviceUnpairedError) {
         if (epoch !== generation) return
@@ -492,6 +522,7 @@ export const createPageTendClient = (
     if (retrying !== undefined) return retrying
     const snapshot = state.snapshot
     generation += 1
+    cancelBoardConsumer()
     boardAbort?.abort()
     void reader?.cancel().catch(() => {})
     reader = undefined

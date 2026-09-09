@@ -13,7 +13,7 @@
  * thing that can (replace the daemon) is the shell's move, not ours.
  */
 
-import { createLineFramer, WIRE_LINE_BOUND } from "../../../protocol/src/wire-lines"
+import { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES, STREAM_RECORD_MAX_BYTES } from "../../../protocol/src/stream-objects"
 import { decodeBoards } from "../../../boards/src/board-geometry"
 import { decodeBoardViewers } from "../../../boards/src/board-hands"
 import {
@@ -629,92 +629,47 @@ export const createBoardStreamConsumer = (
 // body both hand bytes here; neither frames on its own.
 // ---------------------------------------------------------------------------
 
-export const MAX_BOARD_STREAM_BUFFER_LENGTH = WIRE_LINE_BOUND
-
-/** The framer's refusal, told apart from the decoder's UTF-8 throw. */
-class FramingRefusal extends Error {}
+export const MAX_BOARD_STREAM_BUFFER_LENGTH = STREAM_RECORD_MAX_BYTES
 
 export interface BoardStreamByteConsumer {
-  readonly receive: (bytes: Uint8Array) => void
-  /** The transport ended; a pending partial line is a refusal. */
-  readonly closed: () => void
-  /** The transport itself misbehaved (not its bytes): one refusal, then
-   *  silence — the same terminal state a bad line reaches. */
+  readonly receive: (bytes: Uint8Array) => void | Promise<void>
+  readonly closed: () => void | Promise<void>
   readonly refuse: (detail: string) => void
+  readonly cancel: () => void
 }
 
 export const createBoardStreamByteConsumer = (
   handlers: BoardStreamHandlers,
   transport = "the board stream",
 ): BoardStreamByteConsumer => {
-  /* The wire's one framer: UTF-8 that is not UTF-8 throws from the decoder,
-     a line past the bound or a stream ending mid-line refuses. */
-  const framer = createLineFramer({
-    refuse: (why) => {
-      throw new FramingRefusal(why)
-    },
-    bound: MAX_BOARD_STREAM_BUFFER_LENGTH,
-  })
   let terminal = false
-
-  const fail = (detail: string, kind: "invalid-data" | "truncated" = "invalid-data") => {
+  const fail = (detail: string) => {
     if (terminal) return
     terminal = true
-    handlers.onProtocolFailure(`${transport} ${detail}`, kind)
+    consumer.cancel()
+    handlers.onProtocolFailure(`${transport} ${detail}`)
   }
   const wireConsumer = createBoardStreamConsumer({
     ...handlers,
-    onProtocolFailure: (detail) => {
-      if (terminal) return
-      terminal = true
-      handlers.onProtocolFailure(detail)
-    },
+    onProtocolFailure: fail,
     onBuildSkew: (buildId) => {
       if (terminal) return
       terminal = true
+      consumer.cancel()
       handlers.onBuildSkew(buildId)
     },
   })
-
-  const receiveLine = (line: string): boolean => {
-    if (line.length === 0 || line.length > MAX_BOARD_STREAM_BUFFER_LENGTH) {
-      fail("sent an invalid NDJSON line")
-      return false
-    }
-    let event: unknown
-    try {
-      event = JSON.parse(line)
-    } catch {
-      fail("sent malformed NDJSON")
-      return false
-    }
-    wireConsumer.receive(event)
-    return !terminal
-  }
-
+  const consumer = createStreamObjectConsumer({
+    allowTruncatedClose: true,
+    maxObjectBytes: STREAM_BOARD_MAX_BYTES,
+    onObject: (event) => { if (!terminal) wireConsumer.receive(event) },
+    onFailure: (error) => fail(`${error.code}: ${error.message}`),
+    onClosed: () => { if (!terminal) { terminal = true; wireConsumer.closed() } },
+  })
   return {
-    receive: (bytes) => {
-      if (terminal) return
-      let lines: string[]
-      try {
-        lines = framer.push(bytes)
-      } catch (refusal) {
-        fail(refusal instanceof FramingRefusal ? "exceeded its NDJSON buffer limit" : "sent invalid UTF-8")
-        return
-      }
-      for (const line of lines) if (!receiveLine(line)) return
-    },
-    closed: () => {
-      if (terminal) return
-      try {
-        framer.finish()
-      } catch (refusal) {
-        fail(refusal instanceof FramingRefusal ? "ended without an NDJSON newline" : "sent invalid UTF-8", "truncated")
-        return
-      }
-      terminal = true
-      wireConsumer.closed()
-    },
+    receive: (bytes) => { if (!terminal) return consumer.receive(bytes) },
+    closed: () => { if (!terminal) return consumer.closed() },
     refuse: fail,
+    cancel: () => { terminal = true; consumer.cancel() },
   }
 }

@@ -1,0 +1,100 @@
+import { afterEach, expect, test } from "bun:test"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { openStateWriter } from "../state/state-writer"
+import { initialConversationState } from "../conversations/conversation-state"
+import { createConversationPager } from "../conversations/conversation-pages"
+import { createSessionHost, type ConversationCustody } from "./session-host"
+
+const cleanup: Array<() => Promise<void>> = []
+afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close() })
+
+const world = async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-paged-read-"))
+  const runtime = createDaemonRuntime()
+  cleanup.push(async () => { await runtime.dispose(); await rm(directory, { recursive: true, force: true }) })
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+  await writer.write(document => ({ ...document, contexts: [{
+    id: "c", title: "C", updatedRevision: 0, draw: null, view: null,
+    pendingVersion: null, conditions: [], sessions: [{
+      id: "conversation", displayName: "Conversation", alive: true, machine: "local",
+      terminal: "conversation", terminalSessionId: null, token: "test-token",
+      launch: { executable: "test" }, card: { context: null, agent: null },
+      run: { kind: "conversation", program: "pi", sessionFile: join(directory, "history.jsonl"),
+        summary: { status: "idle", revision: 7, epoch: 1, pendingRequests: 0 } },
+    }],
+  }] }))
+  const state = { ...initialConversationState(1), revision: 7,
+    messages: Array.from({ length: 260 }, (_, n) => ({ role: "user", content: `${n}: ${"x".repeat(21_000)}` })),
+    messageEntryIds: Array.from({ length: 260 }, (_, n) => `entry-${n}`),
+  }
+  const pager = createConversationPager({ incarnation: "test-daemon" })
+  const host = createSessionHost({ scope: runtime.scope("services"), writer, socketPath: "/unused", conversationPager: pager })
+  host.wireConversations({ transcript: () => state } as unknown as ConversationCustody)
+  return { host, state, pager, writer, runtime, directory }
+}
+
+test("catalogued session reads share stream cursors and keep a 5.3MB history bounded", async () => {
+  const { host, state, pager } = await world()
+  expect(Buffer.byteLength(JSON.stringify(state))).toBeGreaterThan(5_300_000)
+  const streamed = pager.snapshot("conversation", state)
+  const recent = await host.userVerbs().transcript({ id: "conversation" })
+  expect(recent.page?.timeline).toEqual(streamed.page.timeline)
+  expect(Buffer.byteLength(JSON.stringify(recent))).toBeLessThan(512 * 1024)
+  expect(recent.items).toHaveLength(10)
+  const older = await host.userVerbs().transcript({ id: "conversation", read: "older", cursor: streamed.page.before! })
+  expect(older.page?.end).toBe(streamed.page.start)
+  const ref = recent.page!.entries[0]!.content!
+  const detail = await host.userVerbs().transcript({ id: "conversation", read: "content", contentId: ref.id })
+  expect(detail.kind).toBe("content")
+  expect(JSON.parse(Buffer.from(detail.data, "base64").toString())).toEqual(state.messages[250])
+})
+
+test("history/detail reads retain context ownership and fail after removal", async () => {
+  const { host, writer } = await world()
+  const recent = await host.userVerbs().transcript({ id: "conversation" })
+  const input = { id: "conversation", read: "content" as const, contentId: recent.page!.entries[0]!.content!.id }
+  await expect(host.verbsFor("another-context").transcript(input)).rejects.toThrow(/own sessions/)
+  await writer.write(document => ({ ...document, contexts: document.contexts.map(context => ({ ...context, sessions: [] })) }))
+  await expect(host.userVerbs().transcript(input)).rejects.toThrow()
+})
+
+
+test("the actual stream and encoded RPC share a bounded baseline and its older cursor", async () => {
+  const { startDaemonServer } = await import("../transport/daemon-server")
+  const { createStreamObjectConsumer, decodeStreamObjectText, STREAM_OBJECT_CONTENT_TYPE, STREAM_CHAT_MAX_BYTES } = await import("../../../../packages/protocol/src/stream-objects")
+  const { host, state, pager, writer, runtime, directory } = await world()
+  const server = await startDaemonServer({ scope: runtime.scope("services"), writer,
+    socketPath: join(directory, "server.sock"), conversationPager: pager,
+    procedures: { "sessions.transcript": input => host.userVerbs().transcript(input as { id: string }) },
+    conversations: { transcript: () => state, subscribe(_id, listener) {
+      listener({ type: "hello", epoch: 1 }); listener({ type: "snapshot", state }); return () => {}
+    } },
+  })
+  const path = "/v1/sessions/conversation/conversation/stream"
+  const response = await server.arm.wire(new Request(`http://tend.local${path}`), path, { deviceId: "test", name: "Test" })
+  const reader = response.body!.getReader()
+  let baseline: any
+  let wireBytes = 0
+  const consumer = createStreamObjectConsumer({ maxObjectBytes: STREAM_CHAT_MAX_BYTES,
+    onObject: value => { if ((value as any).type === "snapshot") baseline = (value as any).state }, onFailure: error => { throw error } })
+  try {
+    while (!baseline) {
+      const next = await reader.read(); expect(next.done).toBe(false)
+      wireBytes += next.value!.byteLength; await consumer.receive(next.value!)
+    }
+    expect(baseline.messages).toHaveLength(10)
+    expect(wireBytes).toBeLessThan(512 * 1024)
+    const result = await server.arm.wire(new Request("http://tend.local/v1/rpc/sessions.transcript", {
+      method: "POST", headers: { "content-type": "application/json", accept: STREAM_OBJECT_CONTENT_TYPE },
+      body: JSON.stringify({ id: "conversation", read: "older", cursor: baseline.page.before }),
+    }), "/v1/rpc/sessions.transcript", { deviceId: "test", name: "Test" })
+    expect(result.status).toBe(200)
+    const page = await decodeStreamObjectText(await result.text()) as any
+    expect(page.page.timeline).toEqual(baseline.page.timeline)
+    expect(page.page.end).toBe(baseline.page.start)
+    expect(page.items).toHaveLength(20)
+  } finally { consumer.cancel(); await reader.cancel(); await server.stop() }
+})

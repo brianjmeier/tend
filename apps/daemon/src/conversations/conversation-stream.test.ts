@@ -174,3 +174,18 @@ describe("the conversation stream source", () => {
     expect(w.unsubscribed()).toBe(1)
   })
 })
+
+test("an encoding refusal errors the stream and releases a synchronous subscription", async () => {
+  let released = 0
+  const source = createConversationStreamSource({ subscribe: listener => { listener({ type: "hello", epoch: 1 }); return () => { released++ } }, current: () => undefined, fallbackEpoch: 1, encode: () => { throw new Error("resource-limit") } })
+  await expect(source.getReader().read()).rejects.toThrow("resource-limit")
+  expect(released).toBe(1)
+})
+
+test("lost running paint is marked interrupted on the coalesced authoritative snapshot", async () => {
+  const w = world({ current: () => ({ ...stateAt(3), status: "running" }), greeting: [{ type: "hello", epoch: 1 }, { type: "snapshot", state: stateAt(1) }] })
+  w.emit({ type: "progress", revision: 3, event: { type: "message_update" } })
+  await w.read(); await w.read()
+  expect(await w.read()).toMatchObject({ type: "snapshot", state: { progressInterrupted: true } })
+  await w.cancel()
+})

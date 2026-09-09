@@ -124,11 +124,11 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { chat?: Partial<TendChatPort>; alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock } = {}) => {
+const mount = (snapshot: Snapshot, options: { transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0 }
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context(options.draw)] } },
-    { chat: { ...chatPort(snapshot, spoken, options.byId), ...options.chat }, sessions: { ...neverVerbs, revive: async () => {} } },
+    { chat: { ...chatPort(snapshot, spoken, options.byId), ...options.chat, ...(options.transcript ? { transcript: options.transcript } : {}) }, sessions: { ...neverVerbs, revive: async () => {} } },
   )
   /* A pinned stamp by default; a test that watches the ages move hands the
      shell's clock instead and lets the surface read its tick. */
@@ -745,4 +745,61 @@ test("Compact, then send keeps the composer available for additional queued mess
     { message: "additional one", mode: "followUp" },
     { message: "additional two", mode: "followUp" },
   ]))
+})
+
+const paged = (start: number, end: number, mode = "recent") => ({
+  status: "idle", revision: 1, messages: Array.from({ length: end - start }, (_, n) => ({ role: "user", content: `history-${start+n}` })),
+  page: { timeline: { sessionId: "s1", incarnation: "test", epoch: 1, generation: 1 }, mode, start, end, total: 30, before: start ? "older-cursor" : null, after: end < 30 ? "newer-cursor" : null, continuedTurn: false, entries: Array.from({ length: end-start }, (_, n) => ({ key: `k${start+n}`, entryId: `e${start+n}`, order: start+n, version: "1" })) },
+})
+
+test("the earlier button reads an actual older page and prepends its messages", async () => {
+  const queries: unknown[] = []
+  const { view } = mount(paged(20,30), { transcript: async (_id, query) => { queries.push(query); const older = paged(0,20,"older"); return { ...older, items: older.messages } } })
+  fireEvent.click(await view.findByRole("button", { name: "Load earlier messages" }))
+  await view.findByText("history-0")
+  expect(queries).toEqual([{ read: "older", cursor: "older-cursor" }])
+  expect(view.getByText("history-29")).toBeDefined()
+})
+
+test("a deferred draft is explicit and cannot be edited as a truncated draft", async () => {
+  const snapshot = paged(20,30)
+  const { view } = mount({ ...snapshot, draft: "", page: { ...snapshot.page, details: [{ field: "draft", content: { id: "draft-ref", byteLength: 200000 } }] } })
+  await view.findByRole("button", { name: "Open draft" })
+  expect(view.queryByRole("textbox", { name: "Message" })).toBeNull()
+  expect(view.getByText(/Conversation controls are unavailable/)).toBeDefined()
+})
+
+test("deferred entry opens exact JSON in the bounded content viewer", async () => {
+  const snapshot = paged(20,21); const content = JSON.stringify({ unknown: "full original" })
+  const { view } = mount({ ...snapshot, page: { ...snapshot.page, entries: [{ ...snapshot.page.entries[0], content: { id: "entry-ref", byteLength: content.length } }] } }, { transcript: async (_id, query) => ({ kind: "content", contentId: "entry-ref", offset: 0, nextOffset: null, byteLength: content.length, data: btoa(content) }) })
+  fireEvent.click(await view.findByRole("button", { name: "Open full content" }))
+  const dialog = await view.findByRole("dialog", { name: "Full conversation content" })
+  const text = await within(dialog).findByText(content)
+  text.focus()
+  fireEvent.keyDown(text, { key: "Tab" })
+  const close = within(dialog).getByRole("button", { name: "Close" })
+  expect(document.activeElement).toBe(close)
+  fireEvent.keyDown(close, { key: "Tab", shiftKey: true })
+  expect(document.activeElement).toBe(text)
+  fireEvent.click(close)
+  expect(view.queryByRole("dialog", { name: "Full conversation content" })).toBeNull()
+})
+
+test("prepending preserves the first visible row offset across the loading render", async () => {
+  let resolve!: (answer: unknown) => void
+  const { view } = mount(paged(20,30), { transcript: () => new Promise(answer => { resolve = answer }) })
+  await view.findByRole("button", { name: "Load earlier messages" })
+  const scroller = view.container.querySelector("[data-transcript]") as HTMLElement
+  const row = view.container.querySelector('[data-entry-key="k20"]') as HTMLElement
+  scroller.getBoundingClientRect = () => ({ top: 0, bottom: 200 }) as DOMRect
+  row.getBoundingClientRect = () => {
+    const rowTop = (view.container.querySelector('[data-entry-key="k0"]') ? 220 : 20) - (scroller.scrollTop - 100)
+    return { top: rowTop, bottom: rowTop + 30 } as DOMRect
+  }
+  scroller.scrollTop = 100
+  fireEvent.click(view.getByRole("button", { name: "Load earlier messages" }))
+  await view.findByRole("button", { name: "Loading earlier…" })
+  const older = paged(0,20,"older"); resolve({ ...older, items: older.messages })
+  await view.findByText("history-0")
+  await waitFor(() => expect(scroller.scrollTop).toBe(300))
 })

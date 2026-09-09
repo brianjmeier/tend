@@ -9,7 +9,7 @@
  * shell bridge feeds it channel chunks. `\n` is the only delimiter.
  */
 
-import { createLineFramer } from "../../../protocol/src/wire-lines"
+import { createStreamObjectConsumer } from "../../../protocol/src/stream-objects"
 import {
   isBuildIdentity,
   isRecord,
@@ -47,20 +47,14 @@ export interface ChatStreamHandlers {
 }
 
 export interface ChatByteConsumer {
-  readonly receive: (chunk: Uint8Array) => void
-  readonly closed: () => void
+  readonly receive: (chunk: Uint8Array) => void | Promise<void>
+  readonly closed: () => void | Promise<void>
+  readonly cancel: () => void
 }
 
 export const createChatStreamConsumer = (
   handlers: ChatStreamHandlers,
 ): ChatByteConsumer => {
-  /* The wire's one framer: text that is not UTF-8, a line past the bound,
-     a stream ending mid-line — each a refusal, as on the board stream. */
-  const framer = createLineFramer({
-    refuse: (why) => {
-      throw new Error(why)
-    },
-  })
   let streamId: string | null = null
   let daemonInstanceId: string | null = null
   let greeted = false
@@ -73,14 +67,8 @@ export const createChatStreamConsumer = (
     handlers.onProtocolFailure(detail)
   }
 
-  const receiveLine = (text: string): void => {
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(text)
-    } catch {
-      refuse("a stream line is not JSON")
-      return
-    }
+  const receiveObject = (parsed: unknown): void => {
+    if (failed) return
     if (!isRecord(parsed)) {
       refuse("a stream line must be an object")
       return
@@ -185,31 +173,11 @@ export const createChatStreamConsumer = (
     }
   }
 
-  return {
-    receive: (chunk) => {
-      if (failed) return
-      let lines: string[]
-      try {
-        lines = framer.push(chunk)
-      } catch (refusal) {
-        refuse(refusal instanceof Error ? refusal.message : "the stream sent invalid UTF-8")
-        return
-      }
-      for (const line of lines) {
-        if (failed) return
-        if (line.trim() !== "") receiveLine(line)
-      }
-    },
-    closed: () => {
-      if (!failed) {
-        try {
-          framer.finish()
-        } catch (refusal) {
-          refuse(refusal instanceof Error ? refusal.message : "the stream sent invalid UTF-8")
-          return
-        }
-      }
-      handlers.onClosed()
-    },
-  }
+  const consumer = createStreamObjectConsumer({
+    allowTruncatedClose: true,
+    onObject: receiveObject,
+    onFailure: (error) => refuse(`${error.code}: ${error.message}`),
+    onClosed: handlers.onClosed,
+  })
+  return { receive: consumer.receive, closed: consumer.closed, cancel: consumer.cancel }
 }

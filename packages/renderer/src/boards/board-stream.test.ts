@@ -1,8 +1,10 @@
+import { encodeStreamObject, STREAM_BOARD_MAX_BYTES } from "../../../protocol/src/stream-objects"
 import { describe, expect, test } from "bun:test"
 
 import { TEND_BUILD_ID } from "../../../protocol/src/wire-vocabulary"
 import {
   createBoardStreamConsumer,
+  createBoardStreamByteConsumer,
   type BoardStreamHandlers,
 } from "./board-stream"
 import type { TendBoardSnapshot,
@@ -813,4 +815,13 @@ describe("createBoardStreamConsumer", () => {
       fingerprint: "ready456",
     })
   })
+})
+
+test("a framed board larger than the old line cap publishes its opaque draw atomically", async () => {
+  const world = collect(); const consumer = createBoardStreamByteConsumer(world.handlers)
+  opening({ receive: event => { consumer.receive(new TextEncoder().encode(JSON.stringify(event) + "\n")) } })
+  const snapshot = { revision: 1, contexts: [wireContext({ draw: { opaque: "x".repeat(5 * 1024 * 1024) } })] }
+  const records = await Array.fromAsync(encodeStreamObject(snapshotLine(snapshot, 2), { maxObjectBytes: STREAM_BOARD_MAX_BYTES }))
+  for (const record of records.slice(0,-1)) { await consumer.receive(record); expect(world.snapshots).toHaveLength(0) }
+  await consumer.receive(records.at(-1)!); expect(world.snapshots[0]).toEqual({ ...snapshot, machinePins: [] }); expect(world.failures).toEqual([]); consumer.cancel()
 })

@@ -1,0 +1,145 @@
+import { describe, expect, test } from "bun:test"
+import { createStreamObjectConsumer, encodeStreamObject, STREAM_BOARD_MAX_BYTES, STREAM_RECORD_MAX_BYTES, platformGzip, StreamObjectError, createStreamObjectBudget } from "./stream-objects"
+const wire = (value: unknown) => new TextEncoder().encode(JSON.stringify(value) + "\n")
+const frames = async (value: unknown, gzip = platformGzip) => { const result: Uint8Array[] = []; for await (const frame of encodeStreamObject(value, { gzip, maxObjectBytes: STREAM_BOARD_MAX_BYTES })) result.push(frame); return result }
+describe("bounded stream objects", () => {
+  test("idle small records publish synchronously", () => {
+    const seen: unknown[] = []; const consumer = createStreamObjectConsumer({ onObject: v => { seen.push(v) }, onFailure: e => { throw e } })
+    expect(consumer.receive(wire({ type: "hello", protocolVersion: 1 }))).toBeUndefined()
+    expect(seen).toEqual([{ type: "hello", protocolVersion: 1 }]); consumer.closed()
+  })
+  test("large opaque multibyte board publishes only after end without the old line bound", async () => {
+    const value = { type: "snapshot", protocolVersion: 1, snapshot: { revision: 42, draw: { nested: ["🦋a".repeat(1_100_000)] } } }
+    const chunks = await frames(value); const seen: unknown[] = []
+    const consumer = createStreamObjectConsumer({ maxObjectBytes: STREAM_BOARD_MAX_BYTES, onObject: v => { seen.push(v) }, onFailure: e => { throw e } })
+    for (const chunk of chunks.slice(0, -1)) { expect(chunk.length).toBeLessThanOrEqual(STREAM_RECORD_MAX_BYTES); await consumer.receive(chunk); expect(seen).toHaveLength(0) }
+    await consumer.receive(chunks.at(-1)!); await consumer.closed(); expect(seen).toEqual([value])
+  })
+  test("identity wins when gzip grows; cancellation never publishes partial objects", async () => {
+    const chunks = await frames({ text: "x".repeat(10000) }, async bytes => new Uint8Array(bytes.length + 200))
+    expect(JSON.parse(new TextDecoder().decode(chunks[1])).encoding).toBe("identity")
+    const seen: unknown[] = []; const errors: StreamObjectError[] = []
+    const c = createStreamObjectConsumer({ onObject: v => { seen.push(v) }, onFailure: e => errors.push(e) })
+    await c.receive(chunks[0]!); c.cancel(); for (const chunk of chunks.slice(1)) await c.receive(chunk)
+    expect(seen).toEqual([]); expect(errors).toEqual([])
+  })
+  test("truncated transfers and incorrect order refuse atomically and release reservations", async () => {
+    const chunks = await frames({ text: "x".repeat(10000) }); const budget = createStreamObjectBudget(20000)
+    const errors: StreamObjectError[] = []; const c = createStreamObjectConsumer({ budget, onObject: () => { throw Error("partial") }, onFailure: e => errors.push(e) })
+    await c.receive(chunks[0]!); expect(budget.usedBytes).toBeGreaterThan(0); await c.receive(chunks.at(-1)!)
+    expect(errors[0]?.code).toBe("malformed-transfer"); expect(budget.usedBytes).toBe(0)
+    const d = createStreamObjectConsumer({ budget, onObject: () => {}, onFailure: e => errors.push(e) }); await d.receive(chunks[0]!); await d.closed()
+    expect(errors).toHaveLength(2); expect(budget.usedBytes).toBe(0)
+  })
+  test("aggregate and declared size limits refuse before allocation", async () => {
+    const chunks = await frames({ text: "x".repeat(10000) }); const budget = createStreamObjectBudget(11000); const errors: StreamObjectError[] = []
+    const make = () => createStreamObjectConsumer({ budget, onObject: () => {}, onFailure: e => errors.push(e) })
+    const a = make(), b = make(); await a.receive(chunks[0]!); await b.receive(chunks[0]!); expect(errors[0]?.code).toBe("resource-limit"); a.cancel(); expect(budget.usedBytes).toBe(0)
+  })
+  test("async input queue is bounded and cancelled decompression cannot publish", async () => {
+    const chunks = await frames({ text: "x".repeat(10000) }); let resolve!: (bytes: Uint8Array) => void
+    const errors: StreamObjectError[] = []; const seen: unknown[] = []
+    const c = createStreamObjectConsumer({ gunzip: () => new Promise(r => { resolve = r }), onObject: v => { seen.push(v) }, onFailure: e => errors.push(e) })
+    c.receive(chunks[0]!); const pending = c.receive(chunks[1]!); c.receive(new Uint8Array(1024 * 1024 + 1)); resolve(new Uint8Array(10011)); await pending
+    expect(errors[0]?.code).toBe("resource-limit"); expect(seen).toEqual([])
+  })
+})
+
+test("async semantic consumers hold subsequent records until publication completes", async () => {
+  const seen: unknown[] = []; let release!: () => void
+  const c = createStreamObjectConsumer({ onObject: v => { seen.push(v); if (seen.length === 1) return new Promise<void>(r => { release = r }) }, onFailure: e => { throw e } })
+  const first = c.receive(wire({ n: 1 })); const second = c.receive(wire({ n: 2 })); expect(seen).toEqual([{ n: 1 }]); release(); await first; await second
+  expect(seen).toEqual([{ n: 1 }, { n: 2 }]); await c.closed()
+})
+
+test("every disconnect boundary refuses without partial publication", async () => {
+  const chunks = await frames({ draw: "🧭".repeat(40000) })
+  for (let boundary = 1; boundary < chunks.length; boundary++) {
+    const seen: unknown[] = [], errors: StreamObjectError[] = []
+    const c = createStreamObjectConsumer({ onObject: v => { seen.push(v) }, onFailure: e => errors.push(e) })
+    for (const chunk of chunks.slice(0, boundary)) await c.receive(chunk)
+    await c.closed(); expect(seen).toEqual([]); expect(errors[0]?.code).toBe("malformed-transfer")
+  }
+})
+
+test("corrupt gzip and excessive decoded output refuse within block budget", async () => {
+  const chunks = await frames({ text: "x".repeat(10000) }); const block = JSON.parse(new TextDecoder().decode(chunks[1]))
+  const errors: StreamObjectError[] = []
+  const c = createStreamObjectConsumer({ onObject: () => { throw Error("partial") }, onFailure: e => errors.push(e) })
+  c.receive(chunks[0]!); await c.receive(wire({ ...block, data: "AAAA" })); expect(errors[0]?.code).toBe("malformed-transfer")
+  const bomb = await platformGzip(new Uint8Array(200000), { maxOutputBytes: 1000 })
+  const d = createStreamObjectConsumer({ onObject: () => { throw Error("partial") }, onFailure: e => errors.push(e) })
+  d.receive(chunks[0]!); await d.receive(wire({ ...block, data: btoa(String.fromCharCode(...bomb)) })); expect(errors[1]?.code).toBe("resource-limit")
+})
+
+test("split outer UTF-8 and incompressible blocks round trip with no record over the limit", async () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(60000))
+  const value = { opaque: Array.from(bytes, b => String.fromCharCode(b)).join(""), name: "🦋" }
+  const chunks = await frames(value); const seen: unknown[] = []
+  const c = createStreamObjectConsumer({ onObject: v => { seen.push(v) }, onFailure: e => { throw e } })
+  for (const chunk of chunks) for (let index = 0; index < chunk.length; index += 137) await c.receive(chunk.subarray(index, index + 137))
+  await c.closed(); expect(seen).toEqual([value])
+})
+
+test("unknown versions, encodings and oversized outer records refuse explicitly", async () => {
+  const chunks = await frames({ text: "x".repeat(10000) }); const errors: StreamObjectError[] = []
+  const make = () => createStreamObjectConsumer({ onObject: () => {}, onFailure: e => errors.push(e) })
+  const a = make(); a.receive(wire({ streamObjectVersion: 999, type: "begin", transferId: "x" }))
+  const b = make(); b.receive(chunks[0]!); b.receive(wire({ ...JSON.parse(new TextDecoder().decode(chunks[1])), encoding: "zstd" }))
+  const c = make(); c.receive(new Uint8Array(STREAM_RECORD_MAX_BYTES).fill(32))
+  expect(errors.map(e => e.code)).toEqual(["unsupported-protocol", "unsupported-codec", "resource-limit"])
+})
+
+test("finite object text requires exactly one completed answer", async () => {
+  const { decodeStreamObjectText } = await import("./stream-objects")
+  const value = { items: ["x".repeat(10000)] }; const chunks = await frames(value)
+  const text = chunks.map(c => new TextDecoder().decode(c)).join("")
+  expect(await decodeStreamObjectText(text)).toEqual(value)
+  await expect(decodeStreamObjectText("")).rejects.toThrow(/no complete/)
+  await expect(decodeStreamObjectText(text + text)).rejects.toThrow(/multiple/)
+  await expect(decodeStreamObjectText(chunks.slice(0, -1).map(c => new TextDecoder().decode(c)).join(""))).rejects.toThrow(/incomplete/)
+})
+
+test("producer refusal terminates an active transfer with its typed reason", async () => {
+  const { encodeStreamObjectFailure } = await import("./stream-objects")
+  const chunks = await frames({ text: "x".repeat(10000) }); const budget = createStreamObjectBudget(20000); const errors: StreamObjectError[] = []
+  const c = createStreamObjectConsumer({ budget, onObject() { throw Error("partial") }, onFailure: e => errors.push(e) })
+  c.receive(chunks[0]!); c.receive(encodeStreamObjectFailure(new StreamObjectError("resource-limit", "Board exceeded its object budget.")))
+  expect(errors[0]?.code).toBe("resource-limit"); expect(budget.usedBytes).toBe(0)
+})
+
+test("reentrant synchronous delivery queues work without corrupting input accounting", () => {
+  const seen: unknown[] = []; const errors: StreamObjectError[] = []
+  const c = createStreamObjectConsumer({ onObject(value) { seen.push(value); if (seen.length === 1) void c.receive(wire({ n: 2 })) }, onFailure: e => errors.push(e) })
+  c.receive(wire({ n: 1 })); expect(seen).toEqual([{ n: 1 }, { n: 2 }])
+  c.receive(new Uint8Array(1024 * 1024 + 1).fill(10)); expect(errors[0]?.code).toBe("resource-limit")
+})
+
+test("a throwing failure callback after asynchronous work rejects receive once", async () => {
+  let release!: () => void; let failures = 0; const sentinel = new Error("application failed to handle refusal")
+  const c = createStreamObjectConsumer({ onObject: () => new Promise<void>(r => { release = r }), onFailure() { failures++; throw sentinel } })
+  const pending = c.receive(wire({ n: 1 })); c.receive(new TextEncoder().encode("not-json\n")); release()
+  await expect(Promise.resolve(pending)).rejects.toBe(sentinel); expect(failures).toBe(1)
+})
+
+test("encoder reservations bound concurrent retained objects and release on early return", async () => {
+  const budget = createStreamObjectBudget(30000)
+  const first = encodeStreamObject({ draw: "x".repeat(20000) }, { budget })
+  await first.next(); expect(budget.usedBytes).toBeGreaterThan(20000)
+  const second = encodeStreamObject({ draw: "x".repeat(20000) }, { budget })
+  await expect(second.next()).rejects.toMatchObject({ code: "resource-limit" })
+  await first.return(undefined); expect(budget.usedBytes).toBe(0)
+})
+
+test("live EOF discards an incomplete object and closes transiently while finite EOF refuses", async () => {
+  const chunks = await frames({ draw: "x".repeat(10000) }); const budget = createStreamObjectBudget(20000); let closed = 0; const errors: StreamObjectError[] = []
+  const c = createStreamObjectConsumer({ allowTruncatedClose: true, budget, onObject() { throw Error("partial") }, onFailure: e => errors.push(e), onClosed() { closed++ } })
+  c.receive(chunks[0]!); await c.closed(); expect(closed).toBe(1); expect(errors).toEqual([]); expect(budget.usedBytes).toBe(0)
+})
+
+test("partial transfer timeout releases reservations despite transport heartbeats", async () => {
+  const chunks = await frames({ draw: "x".repeat(10000) }); const budget = createStreamObjectBudget(20000); let closed = 0
+  const c = createStreamObjectConsumer({ allowTruncatedClose: true, transferTimeoutMs: 5, budget, onObject() { throw Error("partial") }, onFailure(e) { throw e }, onClosed() { closed++ } })
+  c.receive(chunks[0]!); c.receive(new TextEncoder().encode("\n")); await Bun.sleep(15)
+  expect(closed).toBe(1); expect(budget.usedBytes).toBe(0); c.receive(chunks[1]!); expect(budget.usedBytes).toBe(0)
+})

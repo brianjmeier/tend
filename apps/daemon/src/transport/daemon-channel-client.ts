@@ -23,7 +23,8 @@ import {
   TEND_BUILD_ID,
   isIsoStamp,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { createLineFramer } from "../../../../packages/protocol/src/wire-lines"
+import { createStreamObjectConsumer, decodeStreamObjectText, STREAM_BOARD_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
+import { ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import {
   encodeForwardedAgent,
   type ForwardedAgent,
@@ -518,6 +519,7 @@ export const createDaemonChannelClient = (options: {
             method: "POST",
             headers: {
               "content-type": "application/json",
+              ...(name === "sessions.transcript" ? { accept: STREAM_OBJECT_CONTENT_TYPE } : {}),
               ...(publicationCredential === undefined ? {} : { authorization: `Tend-Publication ${publicationCredential}` }),
               ...(callOptions?.forwardedAgent === undefined
                 ? {}
@@ -530,19 +532,21 @@ export const createDaemonChannelClient = (options: {
             body: JSON.stringify(input),
             signal,
           }, transportGeneration)
-          if (contentType(response) !== "application/json") {
+          const encodedObject = name === "sessions.transcript" && contentType(response) === STREAM_OBJECT_CONTENT_TYPE
+          if (contentType(response) !== "application/json" && !encodedObject) {
             await discardResponse(response)
             throw unavailable()
           }
           const body = await readResponseBody(
             signal,
             transportGeneration,
-            () => responseText(response, signal, maximumResponseBytes),
+            () => responseText(response, signal, name === "sessions.transcript" ? Math.min(maximumResponseBytes ?? 1024 * 1024, 1024 * 1024) : maximumResponseBytes),
           )
           let answer: unknown
           try {
-            answer = JSON.parse(body)
-          } catch {
+            answer = encodedObject ? await decodeStreamObjectText(body) : JSON.parse(body)
+          } catch (error) {
+            if (error instanceof StreamObjectError) throw new StreamObjectError(error.code, "The remote daemon refused the encoded answer.")
             /* A complete malformed answer is a protocol refusal, not proof
                that the shared SSH transport broke underneath the request. */
             throw unavailable()
@@ -551,10 +555,16 @@ export const createDaemonChannelClient = (options: {
           if (response.status === 400) {
             try {
               const outer = exact(answer, ["error"])
-              const error = exact(outer.error, ["message"])
+              const typed = name === "sessions.transcript" && isRecord(outer.error) && Object.hasOwn(outer.error, "code")
+              const error = exact(outer.error, typed ? ["code", "message"] : ["message"])
               const message = expectString(error.message)
               if (message.length === 0 || message.length > 1_024) {
                 throw unavailable()
+              }
+              if (typed) {
+                const code = error.code
+                if (code !== "stale-cursor" && code !== "stale-content" && code !== "invalid-cursor" && code !== "resource-limit") refuse()
+                throw new ConversationReadFailure(code, message)
               }
               throw new Error(message)
             } catch (error) {
@@ -691,9 +701,11 @@ export const createDaemonChannelClient = (options: {
           throw unavailable()
         }
         const reader = response.body.getReader()
+        let decoder: ReturnType<typeof createStreamObjectConsumer> | undefined
         let pendingRead: ReturnType<typeof reader.read> | undefined
         let cancellation: Promise<void> | undefined
         const cancel = () => {
+          decoder?.cancel()
           cancellation ??= reader.cancel()
           void cancellation.catch(() => undefined)
           return cancellation
@@ -703,21 +715,13 @@ export const createDaemonChannelClient = (options: {
         if (handlers.signal?.aborted) cancel()
         let primaryFailure: { readonly error: unknown } | undefined
         try {
-          const lines = createLineFramer({ refuse: () => refuse() })
           let sequence = 0
           let daemonInstanceId: string | undefined
           let streamId: string | undefined
           let ready = false
           let latestRevision = -1
 
-          const receive = async (line: string): Promise<void> => {
-            if (line.length === 0 || line.length > 4 * 1024 * 1024) refuse()
-            let value: unknown
-            try {
-              value = JSON.parse(line)
-            } catch {
-              refuse()
-            }
+          const receive = async (value: unknown): Promise<void> => {
             if (!isRecord(value) || value.protocolVersion !== 1) refuse()
             const lineDaemon = expectString(value.daemonInstanceId)
             const lineStream = expectString(value.streamId)
@@ -856,15 +860,34 @@ export const createDaemonChannelClient = (options: {
             }
           }
 
+          let codecFailure: StreamObjectError | undefined
+          let codecClosed = false
+          let semanticFailure: { error: unknown } | undefined
+          decoder = createStreamObjectConsumer({
+            maxObjectBytes: STREAM_BOARD_MAX_BYTES,
+            allowTruncatedClose: true,
+            onObject: async value => {
+              try { await receive(value) }
+              catch (error) { semanticFailure = { error }; throw error }
+            },
+            onFailure: error => { codecFailure = error },
+            onClosed: () => { codecClosed = true; void cancel() },
+          })
           for (;;) {
             const chunk = await readChunk()
             if (chunk.done) break
-            for (const line of lines.push(chunk.value)) await receive(line)
+            await decoder.receive(chunk.value)
+            if (semanticFailure) throw semanticFailure.error
+            if (codecFailure) throw codecFailure
+            if (codecClosed) break
           }
-          lines.finish()
+          await decoder.closed()
+          if (semanticFailure) throw semanticFailure.error
+          if (codecFailure) throw codecFailure
         } catch (error) {
           primaryFailure = { error }
         }
+        decoder?.cancel()
         let cancellationFailure: { readonly error: unknown } | undefined
         try {
           /* A completed or rejected protocol/handler must release its accepted
@@ -906,6 +929,7 @@ export const createDaemonChannelClient = (options: {
         }
         if (error instanceof DaemonStreamCleanupError) throw error
         if (error instanceof ProtocolRefusal) throw unavailable()
+        if (error instanceof StreamObjectError) throw new StreamObjectError(error.code, "The remote daemon refused the stream object.")
         /* An already-tagged unavailability passes through untouched;
            anything else collapses into it. */
         if (isMachineUnavailable(error, options.machineId)) throw error

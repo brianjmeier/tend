@@ -11,6 +11,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -23,6 +24,8 @@ import {
   type SetStateAction,
 } from "react"
 
+import { ConversationDetail } from "./ConversationDetail"
+import type { ConversationContentRef } from "../../../protocol/src/conversation-pages"
 import { speakWithBoards, type BoardsMemory } from "../boards/board-delta"
 import type { PendingRequest } from "../chat/chat-protocol"
 import type { ChatController, ChatEntry } from "../chat/chat-session"
@@ -335,6 +338,10 @@ function Connected({
   const [childMenu, setChildMenu] = useState<string | null>(null)
   const [reveal, setReveal] = useState<Reveal>({ boundary: null, count: 0 })
   const [waking, setWaking] = useState(false)
+  const [detail, setDetail] = useState<ConversationContentRef | null>(null)
+  const detailTimeline = JSON.stringify(model.history?.timeline)
+  useEffect(() => { setDetail(null); prependAnchor.current = null }, [detailTimeline])
+  const prependAnchor = useRef<{ key: string; offset: number; waiting: boolean } | null>(null)
   const textarea = useRef<HTMLTextAreaElement | null>(null)
   const fileInput = useRef<HTMLInputElement | null>(null)
   const scroller = useRef<HTMLDivElement | null>(null)
@@ -355,11 +362,36 @@ function Connected({
      the alias it is reached by (ProxyJump and friends still apply). */
   const linkMachine = useMemo<ChatLinkMachine>(() => ({ id: session.machine, ...(sshHost === undefined ? {} : { sshHost }) }), [session.machine, sshHost])
 
-  /* Pinned to the tail while the reader has not scrolled up. */
-  useEffect(() => {
+  const pinVisible = (): void => {
     const element = scroller.current
-    if (element !== null && pinned.current) element.scrollTop = element.scrollHeight
-  }, [model])
+    if (!element) return
+    const viewport = element.getBoundingClientRect()
+    const keys = [...element.querySelectorAll<HTMLElement>("[data-entry-key]")].filter(row => {
+      const rect = row.getBoundingClientRect()
+      return (rect.bottom >= viewport.top && rect.top <= viewport.bottom) || row.contains(document.activeElement)
+    }).map(row => row.dataset.entryKey!)
+    controller.pinHistory(keys)
+  }
+  const captureAnchor = (): void => {
+    const element = scroller.current
+    if (!element) return
+    const top = element.getBoundingClientRect().top
+    const row = [...element.querySelectorAll<HTMLElement>("[data-entry-key]")].find(candidate => candidate.getBoundingClientRect().bottom > top)
+    prependAnchor.current = row ? { key: row.dataset.entryKey!, offset: row.getBoundingClientRect().top - top, waiting: false } : null
+    pinned.current = false
+  }
+  /* Restore the exact visible row after a prepend, before the browser paints. */
+  useLayoutEffect(() => {
+    const element = scroller.current
+    if (!element) return
+    const anchor = prependAnchor.current
+    if (anchor?.waiting) { pinVisible(); return }
+    if (anchor) {
+      const row = [...element.querySelectorAll<HTMLElement>("[data-entry-key]")].find(candidate => candidate.dataset.entryKey === anchor.key)
+      if (row) { element.scrollTop += row.getBoundingClientRect().top - element.getBoundingClientRect().top - anchor.offset; prependAnchor.current = null }
+    } else if (pinned.current) element.scrollTop = element.scrollHeight
+    pinVisible()
+  }, [model.entries, reveal])
 
   /* ————— menus close on a press outside or Esc (Esc closes them first) ————— */
   const insideFloating = useCallback(
@@ -613,7 +645,18 @@ function Connected({
   }
 
   /* ————— the transcript's window ————— */
-  const { boundary, start, shown } = windowOf(model.entries, reveal)
+  const { boundary, start, shown: loadedWindow } = windowOf(model.entries, reveal)
+  const shown = model.history ? loadedWindow.slice(0, PAGE * 2) : loadedWindow
+  const moreLoadedBelow = start + shown.length < model.entries.length
+  const loadHistory = async (direction: "older" | "newer", cursor?: string): Promise<void> => {
+    captureAnchor()
+    if (prependAnchor.current) prependAnchor.current.waiting = true
+    const count = controller.getModel().entries.length
+    await controller.loadHistory(direction, cursor)
+    if (prependAnchor.current) prependAnchor.current.waiting = false
+    setReveal(held => ({ boundary, count: (held.boundary === boundary ? held.count : 0) + (direction === "older" ? Math.max(0, controller.getModel().entries.length - count) : 0) }))
+  }
+  const controlsDeferred = model.details?.some(item => ["draft", "queue", "pendingRequests"].includes(item.field)) === true
 
   /* ————— the children ————— */
   const children = useMemo(() => childrenOf(context.presentation, sessionId, sessions, stamp), [context.presentation, sessionId, sessions, stamp])
@@ -953,13 +996,14 @@ function Connected({
       <AnnotationContext.Provider value={annotationPort}>
       <div
         ref={scroller}
-        className={cx("min-h-0 flex-1 overflow-y-auto pt-[14px] phone:pt-3", phone ? "px-4" : "px-5", drawer !== undefined && !drawer.open && "hidden")}
+        className={cx("min-h-0 flex-1 overflow-y-auto [overflow-anchor:none] pt-[14px] phone:pt-3", phone ? "px-4" : "px-5", drawer !== undefined && !drawer.open && "hidden")}
         data-transcript=""
         tabIndex={-1}
         onKeyDown={steerCards}
         onScroll={(event) => {
           const element = event.currentTarget
           pinned.current = element.scrollTop + element.clientHeight >= element.scrollHeight - 48
+          pinVisible()
         }}
       >
         {/* The transcript column: capped at 800 and CENTRED in the pane
@@ -967,21 +1011,33 @@ function Connected({
             the pane's width minus the 20px padding. */}
         <div className="mx-auto w-full max-w-[800px]" data-column="">
           {loading ? <SkeletonRows /> : null}
+          {model.details?.length ? <div className="my-3 text-meta" role="status">
+            <p>Some current data is too large for this view. Open its full content below.</p>
+            {model.details.map(item => <button className="mr-3 underline" type="button" key={item.field} onClick={() => setDetail(item.content)}>Open {item.field}</button>)}
+          </div> : null}
           {start > 0 ? (
-            <DividerRow onToggle={() => setReveal((held) => ({ boundary, count: (held.boundary === boundary ? held.count : 0) + PAGE }))}>
+            <DividerRow onToggle={() => { captureAnchor(); setReveal((held) => ({ boundary, count: (held.boundary === boundary ? held.count : 0) + PAGE })) }}>
               show {Math.min(PAGE, start)} earlier · {start} above
             </DividerRow>
           ) : null}
+          {start === 0 && model.history?.before ? <DividerRow onToggle={() => { if (!model.history?.loading) void loadHistory("older") }}>{model.history.loading ? "Loading earlier…" : "Load earlier messages"}</DividerRow> : null}
           {/* One flat, keyed list: a child row keeps its instance (and its
               stream) when a snapshot moves it under another turn. */}
           {[
             ...shown.flatMap((entry) => [
-              <Entry key={entry.key} entry={entry} onCheckDelivery={checkDelivery} checkingDelivery={model.checkingDelivery} {...(asksUnder.has(entry.key) ? { hostsAsk: true } : {})} {...(busy || !alive ? {} : { onFork: (entryId: string) => void forkAt(entryId) })} />,
+              <div key={entry.key} data-entry-key={entry.key} data-turn={entry.kind === "assistant" ? "agent" : undefined}>
+                <Entry entry={entry} onCheckDelivery={checkDelivery} checkingDelivery={model.checkingDelivery} {...(asksUnder.has(entry.key) ? { hostsAsk: true } : {})} {...(busy || !alive ? {} : { onFork: (entryId: string) => void forkAt(entryId) })} />
+                {model.contentRefs?.[entry.key] ? <button className="my-2 text-meta underline" type="button" onClick={() => setDetail(model.contentRefs![entry.key]!)}>Open full content</button> : null}
+                {model.history?.gaps.filter(gap => gap.afterKey === entry.key).map(gap => <DividerRow key={gap.cursor} onToggle={() => { if (!model.history?.loading) void loadHistory("newer", gap.cursor) }}>Load messages in this gap</DividerRow>)}
+              </div>,
               ...(asksUnder.get(entry.key) ?? []).map(askNode),
               ...(placed.under.get(entry.key) ?? []).map(childCard),
             ]),
             ...placed.rest.map(childCard),
           ]}
+          {moreLoadedBelow ? <DividerRow onToggle={() => { captureAnchor(); setReveal(held => ({ boundary, count: Math.max(0, held.count - PAGE) })) }}>Show newer loaded messages</DividerRow> : null}
+          {!moreLoadedBelow && model.history?.after ? <DividerRow onToggle={() => { if (!model.history?.loading) void loadHistory("newer") }}>Load newer messages</DividerRow> : null}
+          {model.interrupted ? <p className="my-3 text-meta" role="status">Live output was interrupted. Waiting for the completed message.</p> : null}
           {model.live !== null ? <LiveTailRows live={model.live} /> : null}
           {asksLoose.map(askNode)}
           {/* Unread: after the live work and any ask that blocks it. */}
@@ -1018,7 +1074,7 @@ function Connected({
               <TailLoader word={model.status === "compacting" ? "compacting" : "working"} />
             </div>
           ) : null}
-          <Composer
+          {controlsDeferred ? <div className="py-3 text-meta" role="status">Conversation controls are unavailable while their full data is deferred.{running ? <button className="ml-3 underline" type="button" onClick={abortRun}>Stop</button> : null}</div> : <Composer
             padding="pb-[6px] pt-2"
             phone={phone}
             bare={drawer !== undefined}
@@ -1063,11 +1119,12 @@ function Connected({
             onMore={() => setPopover((held) => (held === "more" ? null : "more"))}
             onKeyDown={onKeyDown}
             onPaste={onPaste}
-          />
+          />}
           </div>
           </div>
         </>
       )}
+      {detail ? <ConversationDetail key={detail.id} controller={controller} content={detail} onClose={() => setDetail(null)} /> : null}
       {confirm === null ? null : (
         <Confirm
           title={confirm.title}

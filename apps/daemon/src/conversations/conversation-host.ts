@@ -42,6 +42,7 @@ import type {
 } from "../../../../packages/tend/src/index"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../../../packages/protocol/src/wire-vocabulary"
 import { lstat, mkdir, readFile, stat, unlink } from "node:fs/promises"
+import { ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import { createReadStream } from "node:fs"
 import { createInterface } from "node:readline"
 import { dirname, join, resolve } from "node:path"
@@ -127,9 +128,6 @@ export const isStoredTranscript = async (
   return standing !== undefined && standing.isFile()
 }
 
-/** How much transcript history one read returns — the tail, which is what
- *  the windowed panel can progressively reveal. */
-const TRANSCRIPT_MESSAGE_CAP = 500
 const RESTING_TRANSCRIPT_MAX_BYTES = 64 * 1024 * 1024
 
 export type ConversationTranscriptFacts = {
@@ -302,14 +300,20 @@ export const readRestingTranscript = async (
        lines stream: a 64 MiB transcript must not also exist twice as a
        string plus a split array just to be parsed. */
     const stats = await stat(sessionFile)
-    if (!stats.isFile() || stats.size > RESTING_TRANSCRIPT_MAX_BYTES) {
-      return emptyTranscriptFacts()
+    if (!stats.isFile()) return emptyTranscriptFacts()
+    if (stats.size > RESTING_TRANSCRIPT_MAX_BYTES) {
+      throw new ConversationReadFailure("resource-limit", "Conversation history exceeds the 64 MiB source-file budget")
     }
     const lines = createInterface({
       input: createReadStream(sessionFile, { encoding: "utf8" }),
       crlfDelay: Infinity,
     })
+    let consumedBytes = 0
     for await (const line of lines) {
+      consumedBytes += Buffer.byteLength(line) + 1
+      if (consumedBytes > RESTING_TRANSCRIPT_MAX_BYTES) {
+        throw new ConversationReadFailure("resource-limit", "Conversation history grew beyond the 64 MiB source-file budget")
+      }
       if (line.trim() === "") continue
       try {
         const parsed = JSON.parse(line) as PiSessionEntry
@@ -318,7 +322,8 @@ export const readRestingTranscript = async (
         /* pi's file, pi's business */
       }
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof ConversationReadFailure) throw error
     return emptyTranscriptFacts()
   }
   /* Walk the active path from the leaf — the LAST id-bearing entry. */
@@ -333,7 +338,7 @@ export const readRestingTranscript = async (
      path carries no messages but the file does, file order stands in. */
   const walked = transcriptRowsOf(path)
   const chosen = walked.length > 0 ? walked : transcriptRowsOf(entries)
-  const tail = chosen.slice(-TRANSCRIPT_MESSAGE_CAP)
+  const tail = chosen
   return {
     messages: tail.map((row) => row.message),
     messageEntryIds: tail.map((row) => row.entryId),
@@ -699,7 +704,7 @@ export const createConversationHost = (options: {
       : []
     const active = entryPathTo(entries, record.leafId)
     if (active.some((entry) => entry.type === "compaction")) {
-      const rows = transcriptRowsOf(active).slice(-TRANSCRIPT_MESSAGE_CAP)
+      const rows = transcriptRowsOf(active)
       return {
         messages: rows.map((row) => row.message),
         messageEntryIds: rows.map((row) => row.entryId),

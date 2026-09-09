@@ -61,3 +61,10 @@ test("a resting transcript keeps earlier turns around its written compaction bou
     "The user chose the direct board controls.",
   )
 })
+
+test("resting authoritative history retains more than 500 messages", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "tend-paged-history-"))
+  const path = join(directory, "session.jsonl")
+  await Bun.write(path, Array.from({ length: 650 }, (_, n) => JSON.stringify({ type: "message", id: String(n), parentId: n ? String(n - 1) : null, message: { role: "user", content: String(n) } })).join("\n"))
+  expect((await readRestingTranscript(path)).messages).toHaveLength(650)
+})

@@ -1,3 +1,4 @@
+import { decodeStreamObjectText, STREAM_OBJECT_CONTENT_TYPE } from "../../../packages/protocol/src/stream-objects"
 /**
  * The production client: the shell's native commands wrapped into the
  * `TendClientPort` the app holds.
@@ -78,6 +79,7 @@ export type NativeInvoke = (
     | "native_settings_get"
     | "native_settings_update"
     | "native_board_stream"
+    | "native_board_stream_stop"
     | "native_conversation_stream_register"
     | "native_conversation_stream"
     | "native_conversation_stream_stop"
@@ -130,7 +132,9 @@ const isByte = (value: unknown): value is number =>
 
 class AmbiguousProcedureOutcome extends Error {}
 
-class DefinitiveProcedureRefusal extends Error {}
+class DefinitiveProcedureRefusal extends Error {
+  constructor(message: string, readonly code?: string) { super(message) }
+}
 
 /**
  * The optional diagnostic member of one bridge request. Only the shared
@@ -167,7 +171,7 @@ const bridgeRequest = async (
   invoke: NativeInvoke,
   request: { method: "GET" | "POST"; path: string; body?: number[] },
   diagnostics?: unknown,
-): Promise<{ status: number; text: string }> => {
+): Promise<{ status: number; text: string; contentType?: string }> => {
   const context = acceptedDiagnosticContext(diagnostics)
   const response = await invoke("native_daemon_request", {
     request:
@@ -187,7 +191,8 @@ const bridgeRequest = async (
   }
   return {
     status: response.status,
-    text: new TextDecoder().decode(Uint8Array.from(response.body as number[])),
+    text: new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(response.body as number[])),
+    ...(typeof response.contentType === "string" ? { contentType: response.contentType } : {}),
   }
 }
 
@@ -205,7 +210,7 @@ export const callProcedure = async (
   body: Record<string, unknown>,
   diagnostics?: unknown,
 ): Promise<unknown> => {
-  const { status, text } = await bridgeRequest(
+  const { status, text, contentType } = await bridgeRequest(
     invoke,
     {
       method: "POST",
@@ -216,7 +221,7 @@ export const callProcedure = async (
   )
   let payload: unknown
   try {
-    payload = JSON.parse(text)
+    payload = contentType?.split(";")[0] === STREAM_OBJECT_CONTENT_TYPE ? await decodeStreamObjectText(text) : JSON.parse(text)
   } catch {
     throw new AmbiguousProcedureOutcome(INVALID_NATIVE_RESPONSE_MESSAGE)
   }
@@ -227,7 +232,7 @@ export const callProcedure = async (
     isRecord(payload.error) &&
     typeof payload.error.message === "string"
   ) {
-    throw new DefinitiveProcedureRefusal(payload.error.message)
+    throw new DefinitiveProcedureRefusal(payload.error.message, typeof payload.error.code === "string" ? payload.error.code : undefined)
   }
   throw new AmbiguousProcedureOutcome(INVALID_NATIVE_RESPONSE_MESSAGE)
 }
@@ -260,7 +265,7 @@ const fetchViewBundleOverBridge = async (
   invoke: NativeInvoke,
   href: string,
 ): Promise<string> => {
-  const { status, text } = await bridgeRequest(invoke, {
+  const { status, text, contentType } = await bridgeRequest(invoke, {
     method: "GET",
     path: href,
   })
@@ -359,6 +364,7 @@ const createNativeBoardTransportDecoder = (
       bytes.refuse("sent a malformed event")
     },
     closed: bytes.closed,
+    cancel: bytes.cancel,
   }
 }
 
@@ -463,6 +469,7 @@ export const createTauriTendClient = (
   let retryAttempt: Promise<void> | undefined
   let automaticRecovery: AutomaticRecovery | undefined
   let connectionRecoveryAttempts = 0
+  let cancelBoardConsumer = () => {}
   let lastSnapshot: TendClientState["snapshot"]
   let streamAttempt = 0
   const listeners = new Set<() => void>()
@@ -618,6 +625,10 @@ export const createTauriTendClient = (
     readinessDeadline?: number,
   ) => {
     const attempt = ++streamAttempt
+    cancelBoardConsumer()
+    const streamId = crypto.randomUUID()
+    let started = false
+    let cancelAttempt = () => {}
     const isCurrent = () => attempt === streamAttempt
     const channel = (options.createChannel ?? createTauriChannel)()
     let receivedEvent = false
@@ -637,12 +648,8 @@ export const createTauriTendClient = (
       },
       onProtocolFailure: (detail, kind) => {
         if (!isCurrent()) return
-        // A transport can end between bytes of a valid record. Discard that
-        // incomplete record and fetch a fresh snapshot through normal recovery.
-        if (kind === "truncated" && lastSnapshot !== undefined) {
-          void scheduleAutomaticRecovery(currentSettings())
-          return
-        }
+        cancelAttempt()
+        streamAttempt += 1
         finishAutomaticRecovery()
         publish(
           unavailableState(
@@ -667,12 +674,14 @@ export const createTauriTendClient = (
            board this renderer was not built for, or a decode refusal that
            would re-collapse skew into retryable corruption — are never
            heard over it. */
+        cancelAttempt()
         streamAttempt += 1
         finishAutomaticRecovery()
         publish(unavailableState(LOCAL_BUILD_SKEW_ISSUE, currentSettings()))
       },
       onClosed: () => {
         if (!isCurrent()) return
+        cancelAttempt()
         if (lastSnapshot !== undefined) {
           void scheduleAutomaticRecovery(currentSettings())
           return
@@ -680,12 +689,22 @@ export const createTauriTendClient = (
         publish(unavailableState(lostConnectionIssue(), currentSettings()))
       },
     })
+    cancelAttempt = () => {
+      consumer.cancel()
+      if (started) void invoke("native_board_stream_stop", { streamId }).catch(() => {})
+    }
+    cancelBoardConsumer = cancelAttempt
     channel.onmessage = (event) => {
+      if (!isCurrent()) return
       receivedEvent = true
       consumer.receive(event)
     }
     void Promise.resolve()
-      .then(() => invoke("native_board_stream", { channel }))
+      .then(() => {
+        if (!isCurrent()) return
+        started = true
+        return invoke("native_board_stream", { channel, streamId })
+      })
       .then(
         () => {
           if (isCurrent()) consumer.closed()
@@ -714,6 +733,7 @@ export const createTauriTendClient = (
 
   bootstrap = async (silentRecovery) => {
     const bootstrapAttempt = ++streamAttempt
+    cancelBoardConsumer()
     const isCurrentBootstrap = () => bootstrapAttempt === streamAttempt
     let payload: unknown
     try {
@@ -940,11 +960,18 @@ export const createTauriTendClient = (
           onLine: (line) => {
             if (!cancelled) handlers.onLine(line)
           },
-          onProtocolFailure: () => {
-            if (!cancelled) handlers.onClosed()
+          onProtocolFailure: detail => {
+            if (cancelled) return
+            cancelled = true
+            if (handlers.onProtocolFailure !== undefined) handlers.onProtocolFailure(detail)
+            else handlers.onClosed()
+            void invoke("native_conversation_stream_stop", { streamId }).catch(() => {})
           },
           onClosed: () => {
-            if (!cancelled) handlers.onClosed()
+            if (cancelled) return
+            cancelled = true
+            void invoke("native_conversation_stream_stop", { streamId }).catch(() => {})
+            handlers.onClosed()
           },
         })
         const channel = (options.createChannel ?? createTauriChannel)()
@@ -983,6 +1010,7 @@ export const createTauriTendClient = (
         )
         return () => {
           cancelled = true
+          consumer.cancel()
           /* Folding the stage must CLOSE its native stream, not merely go
              deaf to it — a daemon subscription with no listener is a leak.
              The id makes this exact: another pane in the same Tauri window

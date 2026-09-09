@@ -39,6 +39,7 @@ import {
   type ConversationForkInput,
   type ConversationPromptInput,
   type ConversationRespondInput,
+  type ConversationTranscriptInput,
   type ConversationSpawnDetails,
   type ContextLoadInput,
   type ContextLoadReceipt,
@@ -405,7 +406,7 @@ export const buildProcedures = (options: {
       }),
     "sessions.transcript": async (input, execution) => {
       requireUser(execution)
-      return user.transcript(input as { id: string })
+      return user.transcript(input as ConversationTranscriptInput)
     },
     "sessions.agentInfo": async (input, execution) => {
       requireUser(execution)

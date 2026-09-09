@@ -645,14 +645,14 @@ describe("proxied conversation streams", () => {
     let text = ""
     /* Read until the keepalive line shows; a stream that never says so
        fails on the test's own clock rather than on a timer raced per read. */
-    while (!text.includes('"keepalive"')) {
+    while (!text.includes("\n\n")) {
       const { value, done } = await reader.read()
       if (done) break
       text += decoder.decode(value, { stream: true })
     }
     const lines = text.split("\n").filter((line) => line.length > 0).map((line) => JSON.parse(line) as { type: string })
     expect(lines[0]?.type).toBe("hello")
-    expect(lines.some((line) => line.type === "keepalive")).toBe(true)
+    expect(text).toContain("\n\n")
     await reader.cancel()
   })
 })
@@ -2375,9 +2375,10 @@ test("server stop joins a late proxy acquisition without publishing a stream", a
 test("server stop removes the board subscription and heartbeat on both arms", async () => {
   const heartbeat = observeHeartbeats()
   const listeners = new Set<unknown>()
+  let unsubscribeCalls = 0
   const source: SnapshotSource = {
     current: () => ({ revision: 0, contexts: [] }),
-    subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener) } },
+    subscribe(listener) { listeners.add(listener); return () => { unsubscribeCalls += 1; listeners.delete(listener) } },
   }
   const { server, socketPath } = await startTestDaemon({}, source)
   const desktop = await readStreamLinesKeepOpen(await call(socketPath, "/v1/board/stream"), 3)
@@ -2392,6 +2393,7 @@ test("server stop removes the board subscription and heartbeat on both arms", as
     expect(heartbeat.pending.size).toBe(0)
     expect(listeners.size).toBe(0)
     await stopping
+    expect(unsubscribeCalls).toBe(2)
   } finally {
     await Promise.allSettled([desktop.cancel(), phone.cancel()])
     heartbeat.restore()
@@ -2513,8 +2515,7 @@ test("a slow board reader receives its opening frames before any heartbeat seque
     const next = reader.read()
     await Bun.sleep(0)
     clock.fire()
-    frames.push(JSON.parse(new TextDecoder().decode((await next).value)))
-    expect(frames[3]).toMatchObject({ type: "keepalive", sequence: 3 })
+    expect(new TextDecoder().decode((await next).value)).toBe("\n")
     await reader.cancel()
   } finally {
     await server.stop()
@@ -2544,18 +2545,17 @@ test("paused heartbeats stay bounded and resumed board reads receive the latest 
     expect(clock.armed).toBe(1)
     const reader = response.body!.getReader()
     const frames = []
-    for (let index = 0; index < 4; index += 1) {
+    for (let index = 0; index < 3; index += 1) {
       frames.push(JSON.parse(new TextDecoder().decode((await reader.read()).value)))
     }
     expect(frames.map(({ type, sequence }) => [type, sequence])).toEqual([
-      ["hello", 0], ["status", 1], ["snapshot", 2], ["snapshot", 3],
+      ["hello", 0], ["status", 1], ["snapshot", 2],
     ])
-    expect(frames[3].snapshot.revision).toBe(100)
+    expect(frames[2].snapshot.revision).toBe(100)
     const next = reader.read()
     await Bun.sleep(0)
     clock.fire()
-    expect(JSON.parse(new TextDecoder().decode((await next).value)))
-      .toMatchObject({ type: "keepalive", sequence: 4 })
+    expect(new TextDecoder().decode((await next).value)).toBe("\n")
     await reader.cancel()
     expect(clock.armed).toBe(0)
   } finally {
@@ -2573,12 +2573,13 @@ test("real heartbeat timers cannot overtake queued board frames while the consum
   const reader = response.body!.getReader()
   try {
     const frames = []
-    for (let index = 0; index < 4; index += 1) {
+    for (let index = 0; index < 3; index += 1) {
       frames.push(JSON.parse(new TextDecoder().decode((await reader.read()).value)))
     }
     expect(frames.map(({ type, sequence }) => [type, sequence])).toEqual([
-      ["hello", 0], ["status", 1], ["snapshot", 2], ["keepalive", 3],
+      ["hello", 0], ["status", 1], ["snapshot", 2],
     ])
+    expect(new TextDecoder().decode((await reader.read()).value)).toBe("\n")
   } finally {
     await reader.cancel()
   }
@@ -2623,8 +2624,7 @@ test("a paused local conversation keeps its hello and snapshot ahead of heartbea
     const next = reader.read()
     await Bun.sleep(0)
     clock.fire()
-    expect(JSON.parse(new TextDecoder().decode((await next).value)))
-      .toMatchObject({ type: "keepalive", sequence: 2 })
+    expect(new TextDecoder().decode((await next).value)).toBe("\n")
     await reader.cancel()
   } finally {
     await server.stop()
@@ -3067,4 +3067,55 @@ test("a caller that leaves mid-execution is traced as cancelled at the outcome, 
   release.resolve()
   await server.stop()
   expect(traces.read().records.length).toBe(3)
+})
+
+test("a board larger than the former 4MiB line ceiling arrives atomically with its complete draw", async () => {
+  const { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES, STREAM_RECORD_MAX_BYTES } = await import("../../../../packages/protocol/src/stream-objects")
+  const draw = { whiteboard: "full authored content ".repeat(260_000) }
+  const snapshot = { revision: 12, contexts: [{ id: "large", title: "Large", updatedRevision: 12,
+    draw, view: null, pendingVersion: null, sessions: [], frame: null }] }
+  expect(Buffer.byteLength(JSON.stringify(snapshot))).toBeGreaterThan(4 * 1024 * 1024)
+  const { server } = await startTestDaemon({}, { current: () => snapshot, subscribe: () => () => {} })
+  const path = "/v1/board/stream"
+  const response = await server.arm.wire(new Request(`http://tend.local${path}`), path, { deviceId: "phone", name: "Test" })
+  const reader = response.body!.getReader()
+  const received: any[] = []
+  const consumer = createStreamObjectConsumer({ maxObjectBytes: STREAM_BOARD_MAX_BYTES,
+    onObject: value => { received.push(value) }, onFailure: error => { throw error } })
+  let records = 0
+  try {
+    while (!received.some(value => value.type === "snapshot")) {
+      const next = await reader.read()
+      expect(next.done).toBe(false)
+      expect(next.value!.byteLength).toBeLessThanOrEqual(STREAM_RECORD_MAX_BYTES)
+      await consumer.receive(next.value!)
+      records += 1
+      expect(received.filter(value => value.type === "snapshot").length).toBeLessThanOrEqual(1)
+    }
+    expect(records).toBeGreaterThan(4)
+    expect(received.map(value => [value.type, value.sequence])).toEqual([["hello", 0], ["status", 1], ["snapshot", 2]])
+    expect(received[2].snapshot).toEqual(snapshot)
+  } finally { consumer.cancel(); await reader.cancel() }
+})
+
+test("transcript RPC negotiates compressed bounded answers and preserves typed read refusals", async () => {
+  const { STREAM_OBJECT_CONTENT_TYPE, decodeStreamObjectText } = await import("../../../../packages/protocol/src/stream-objects")
+  const { ConversationReadFailure } = await import("../../../../packages/protocol/src/conversation-pages")
+  const answer = { epoch: 1, revision: 2, items: [{ role: "user", content: "page ".repeat(20_000) }] }
+  const { socketPath } = await startTestDaemon({ "sessions.transcript": async input => {
+    if ((input as { cursor?: string }).cursor === "stale") throw new ConversationReadFailure("stale-cursor", "Timeline changed.")
+    return answer
+  } })
+  const request = (input: object) => call(socketPath, "/v1/rpc/sessions.transcript", {
+    method: "POST", headers: { "content-type": "application/json", accept: STREAM_OBJECT_CONTENT_TYPE }, body: JSON.stringify(input),
+  })
+  const response = await request({ id: "conversation" })
+  expect(response.status).toBe(200)
+  expect(response.headers.get("content-type")).toBe(STREAM_OBJECT_CONTENT_TYPE)
+  const body = await response.text()
+  expect(Buffer.byteLength(body)).toBeLessThan(Buffer.byteLength(JSON.stringify(answer)))
+  expect(await decodeStreamObjectText(body)).toEqual(answer)
+  const failure = await request({ id: "conversation", read: "older", cursor: "stale" })
+  expect(failure.status).toBe(400)
+  expect(await failure.json()).toEqual({ error: { code: "stale-cursor", message: "Timeline changed." } })
 })

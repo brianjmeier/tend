@@ -1,0 +1,272 @@
+{
+  "fixtureKind": "synthetic-only",
+  "platform": "darwin/arm64",
+  "runtime": "Bun 1.4.2",
+  "blockBytes": 65536,
+  "limitations": [
+    "Single local run; timings are not browser or iPad paint measurements.",
+    "RSS sampled at record boundaries across one process; not an isolated allocation peak.",
+    "Control delay samples event-loop scheduling during board encoding, not transport/UI end-to-end latency.",
+    "Larger-block comparisons measure gzip/base64 overhead only; 128/256 KiB blocks violate the chosen 128 KiB outer limit on incompressible data."
+  ],
+  "pageProjection": [
+    {
+      "name": "compressible-history",
+      "sourceBytes": 5634927,
+      "pageBytes": 22771,
+      "selectedEntries": 20,
+      "coldProjectionMs": 6.829624999999993,
+      "warmProjectionMs": 0.053542000000007306
+    },
+    {
+      "name": "random-history",
+      "sourceBytes": 5759429,
+      "pageBytes": 23039,
+      "selectedEntries": 20,
+      "coldProjectionMs": 7.665291999999994,
+      "warmProjectionMs": 0.06383299999998826
+    }
+  ],
+  "results": [
+    {
+      "name": "compressible-history-whole",
+      "encoding": "identity",
+      "rawBytes": 5634927,
+      "encodedBytes": 7526866,
+      "ratio": 1.335752175671486,
+      "records": 88,
+      "maxRecordBytes": 87537,
+      "peakAssemblyBytes": 5634927,
+      "sampledPeakRssBytes": 204390400,
+      "stringifyMs": 0.9104580000000055,
+      "encodeMs": 57.100251,
+      "decodeMs": 26.94741299999997,
+      "firstRecordMs": 7.6748329999999925,
+      "firstLogicalObjectMs": 84.31345799999998
+    },
+    {
+      "name": "compressible-history-recent-page",
+      "encoding": "identity",
+      "rawBytes": 22771,
+      "encodedBytes": 30764,
+      "ratio": 1.3510166439769882,
+      "records": 3,
+      "maxRecordBytes": 30516,
+      "peakAssemblyBytes": 22771,
+      "sampledPeakRssBytes": 211091456,
+      "stringifyMs": 0.015041999999994005,
+      "encodeMs": 0.23666699999998286,
+      "decodeMs": 0.5011250000000018,
+      "firstRecordMs": 0.04258400000000506,
+      "firstLogicalObjectMs": 0.7505000000000166
+    },
+    {
+      "name": "compressible-history-whole",
+      "encoding": "adaptive-gzip",
+      "rawBytes": 5634927,
+      "encodedBytes": 79066,
+      "ratio": 0.014031415136345156,
+      "records": 88,
+      "maxRecordBytes": 3465,
+      "peakAssemblyBytes": 5634927,
+      "sampledPeakRssBytes": 246628352,
+      "stringifyMs": 0.9878329999999949,
+      "encodeMs": 62.27932899999993,
+      "decodeMs": 12.138669000000135,
+      "firstRecordMs": 7.503416000000016,
+      "firstLogicalObjectMs": 74.577875
+    },
+    {
+      "name": "compressible-history-recent-page",
+      "encoding": "adaptive-gzip",
+      "rawBytes": 22771,
+      "encodedBytes": 2068,
+      "ratio": 0.0908172675771815,
+      "records": 3,
+      "maxRecordBytes": 1820,
+      "peakAssemblyBytes": 22771,
+      "sampledPeakRssBytes": 258293760,
+      "stringifyMs": 0.016541999999986956,
+      "encodeMs": 0.3249150000000043,
+      "decodeMs": 0.1318330000000003,
+      "firstRecordMs": 0.03725000000000023,
+      "firstLogicalObjectMs": 0.46862500000000296
+    },
+    {
+      "name": "random-history-whole",
+      "encoding": "identity",
+      "rawBytes": 5759429,
+      "encodedBytes": 7693180,
+      "ratio": 1.3357539436635124,
+      "records": 90,
+      "maxRecordBytes": 87537,
+      "peakAssemblyBytes": 5759429,
+      "sampledPeakRssBytes": 320192512,
+      "stringifyMs": 3.938666000000012,
+      "encodeMs": 57.9734489999999,
+      "decodeMs": 27.533047999999894,
+      "firstRecordMs": 10.635249999999985,
+      "firstLogicalObjectMs": 85.64466700000003
+    },
+    {
+      "name": "random-history-recent-page",
+      "encoding": "identity",
+      "rawBytes": 23039,
+      "encodedBytes": 31120,
+      "ratio": 1.3507530708798126,
+      "records": 3,
+      "maxRecordBytes": 30872,
+      "peakAssemblyBytes": 23039,
+      "sampledPeakRssBytes": 321241088,
+      "stringifyMs": 0.02295899999995754,
+      "encodeMs": 0.24383199999994076,
+      "decodeMs": 0.1479580000000169,
+      "firstRecordMs": 0.05133299999999963,
+      "firstLogicalObjectMs": 0.40183300000001054
+    },
+    {
+      "name": "random-history-whole",
+      "encoding": "adaptive-gzip",
+      "rawBytes": 5759429,
+      "encodedBytes": 6280432,
+      "ratio": 1.0904608772848836,
+      "records": 90,
+      "maxRecordBytes": 71621,
+      "peakAssemblyBytes": 5759429,
+      "sampledPeakRssBytes": 343179264,
+      "stringifyMs": 4.104791999999975,
+      "encodeMs": 150.7572120000002,
+      "decodeMs": 44.337375999999495,
+      "firstRecordMs": 11.198166000000015,
+      "firstLogicalObjectMs": 195.27149999999995
+    },
+    {
+      "name": "random-history-recent-page",
+      "encoding": "adaptive-gzip",
+      "rawBytes": 23039,
+      "encodedBytes": 20840,
+      "ratio": 0.9045531490082035,
+      "records": 3,
+      "maxRecordBytes": 20592,
+      "peakAssemblyBytes": 23039,
+      "sampledPeakRssBytes": 345309184,
+      "stringifyMs": 0.0297090000000253,
+      "encodeMs": 0.6801659999999856,
+      "decodeMs": 0.36191699999994853,
+      "firstRecordMs": 0.05245800000000145,
+      "firstLogicalObjectMs": 1.0592080000000124
+    },
+    {
+      "name": "compressible-board",
+      "encoding": "identity",
+      "rawBytes": 6291652,
+      "encodedBytes": 8404211,
+      "ratio": 1.335771749613615,
+      "records": 99,
+      "maxRecordBytes": 87537,
+      "peakAssemblyBytes": 6291652,
+      "sampledPeakRssBytes": 382484480,
+      "stringifyMs": 0.6594160000000784,
+      "encodeMs": 58.83378999999945,
+      "decodeMs": 24.82225000000051,
+      "firstRecordMs": 7.888458000000014,
+      "firstLogicalObjectMs": 83.836458
+    },
+    {
+      "name": "compressible-board",
+      "encoding": "adaptive-gzip",
+      "rawBytes": 6291652,
+      "encodedBytes": 75423,
+      "ratio": 0.011987789534449777,
+      "records": 99,
+      "maxRecordBytes": 948,
+      "peakAssemblyBytes": 6291652,
+      "sampledPeakRssBytes": 415170560,
+      "stringifyMs": 0.7224169999999503,
+      "encodeMs": 62.78212800000006,
+      "decodeMs": 6.066832999999747,
+      "firstRecordMs": 8.47300000000007,
+      "firstLogicalObjectMs": 69.00591700000007
+    },
+    {
+      "name": "random-board",
+      "encoding": "identity",
+      "rawBytes": 6431464,
+      "encodedBytes": 8590938,
+      "ratio": 1.3357670975068818,
+      "records": 101,
+      "maxRecordBytes": 87537,
+      "peakAssemblyBytes": 6431464,
+      "sampledPeakRssBytes": 463601664,
+      "stringifyMs": 4.339334000000008,
+      "encodeMs": 60.31395700000064,
+      "decodeMs": 31.209041000000184,
+      "firstRecordMs": 10.265166000000022,
+      "firstLogicalObjectMs": 91.69170799999995
+    },
+    {
+      "name": "random-board",
+      "encoding": "adaptive-gzip",
+      "rawBytes": 6431464,
+      "encodedBytes": 7041926,
+      "ratio": 1.0949180466531414,
+      "records": 101,
+      "maxRecordBytes": 71801,
+      "peakAssemblyBytes": 6431464,
+      "sampledPeakRssBytes": 478052352,
+      "stringifyMs": 4.394666000000029,
+      "encodeMs": 166.19945100000075,
+      "decodeMs": 50.15820800000074,
+      "firstRecordMs": 9.84295899999995,
+      "firstLogicalObjectMs": 216.5916249999999
+    }
+  ],
+  "blockComparison": [
+    {
+      "blockBytes": 65536,
+      "fixture": "compressible",
+      "compressedBytes": 7514,
+      "framedBytes": 12422,
+      "elapsedMs": 0.45116600000005747
+    },
+    {
+      "blockBytes": 65536,
+      "fixture": "random-ascii",
+      "compressedBytes": 861996,
+      "framedBytes": 1151722,
+      "elapsedMs": 10.016250000000127
+    },
+    {
+      "blockBytes": 131072,
+      "fixture": "compressible",
+      "compressedBytes": 6804,
+      "framedBytes": 10280,
+      "elapsedMs": 0.3669160000001739
+    },
+    {
+      "blockBytes": 131072,
+      "fixture": "random-ascii",
+      "compressedBytes": 861862,
+      "framedBytes": 1150356,
+      "elapsedMs": 10.759624999999915
+    },
+    {
+      "blockBytes": 262144,
+      "fixture": "compressible",
+      "compressedBytes": 6449,
+      "framedBytes": 9204,
+      "elapsedMs": 1.2114590000001044
+    },
+    {
+      "blockBytes": 262144,
+      "fixture": "random-ascii",
+      "compressedBytes": 861912,
+      "framedBytes": 1149820,
+      "elapsedMs": 11.228875000000016
+    }
+  ],
+  "concurrency": {
+    "controlSamples": 99,
+    "maxControlDelayMs": 20.897500000000036
+  }
+}

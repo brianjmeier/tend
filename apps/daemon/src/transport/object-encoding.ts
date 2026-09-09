@@ -1,0 +1,105 @@
+import { Effect } from "effect"
+import type { DaemonScope } from "../runtime/daemon-runtime"
+import { encodeStreamObject, encodeStreamObjectFailure, platformGzip, STREAM_BLOCK_BYTES, STREAM_BOARD_MAX_BYTES, StreamObjectError, type EncodeStreamObjectOptions, type StreamCodec } from "../../../../packages/protocol/src/stream-objects"
+
+/** One daemon-owned codec pool, shared by streams. No cache retains previous revisions. */
+export const createObjectEncodingRuntime = (options: { scope: DaemonScope; gzip?: StreamCodec }) => {
+  type Job = { bytes: Uint8Array; options: Parameters<StreamCodec>[1]; abort: AbortController; resolve(value: Uint8Array): void; reject(error: unknown): void; detach(): void }
+  const waiting: Job[] = [], running = new Set<Job>()
+  let closed = false
+  const cancelled = () => new DOMException("Object encoding was cancelled.", "AbortError")
+  const scope = options.scope.child(() => {
+    closed = true
+    for (const job of waiting.splice(0)) { job.detach(); job.reject(cancelled()) }
+    for (const job of running) job.abort.abort()
+  })
+  const start = (job: Job) => {
+    running.add(job)
+    scope.runFork(Effect.promise(async () => {
+      try {
+        // Promise-only codecs may complete entirely in microtasks. A real
+        // event-loop turn between blocks lets control sockets and timers run.
+        await new Promise<void>(resolve => setImmediate(resolve))
+        if (job.abort.signal.aborted || closed) throw cancelled()
+        const bytes = await (options.gzip ?? platformGzip)(job.bytes, { maxOutputBytes: job.options.maxOutputBytes, signal: job.abort.signal })
+        if (job.abort.signal.aborted || closed) throw cancelled()
+        job.resolve(bytes)
+      } catch (error) { job.reject(error) }
+      finally {
+        job.detach(); running.delete(job)
+        if (!closed && waiting.length) start(waiting.shift()!)
+      }
+    }).pipe(Effect.uninterruptible))
+  }
+  const gzip: StreamCodec = (bytes, codecOptions) => {
+    if (closed || !scope.accepting || codecOptions.signal?.aborted) return Promise.reject(cancelled())
+    if (bytes.length > STREAM_BLOCK_BYTES || (running.size >= 2 && waiting.length >= 32)) return Promise.reject(new StreamObjectError("resource-limit", "Object compression admission exceeded its bounded capacity."))
+    const completion = Promise.withResolvers<Uint8Array>()
+    const abort = new AbortController()
+    const onAbort = () => {
+      abort.abort()
+      const index = waiting.indexOf(job)
+      if (index !== -1) { waiting.splice(index, 1); job.detach(); job.reject(cancelled()) }
+    }
+    const job: Job = { bytes, options: codecOptions, abort, resolve: completion.resolve, reject: completion.reject, detach: () => codecOptions.signal?.removeEventListener("abort", onAbort) }
+    codecOptions.signal?.addEventListener("abort", onAbort, { once: true })
+    if (running.size < 2) start(job)
+    else waiting.push(job)
+    return completion.promise
+  }
+  return { gzip, close: () => scope.close(), get activeJobs() { return running.size }, get pendingJobs() { return waiting.length } }
+}
+
+/** Publication only stores immutable object references. Serialization begins on pull.
+ * Finish the current revision, then encode the newest pending one. */
+export const createLatestObjectStream = (options: EncodeStreamObjectOptions & { onCancel?: () => void | Promise<void>; mapObject?: (value: unknown) => unknown } = {}) => {
+  const abort = new AbortController()
+  let pending: unknown, hasPending = false, ended = false, cancelled = false
+  let active: AsyncGenerator<Uint8Array> | undefined
+  let wake: (() => void) | undefined
+  let cancellation: Promise<void> | undefined
+  const cancel = (): Promise<void> => {
+    if (cancellation) return cancellation
+    options.signal?.removeEventListener("abort", externalAbort)
+    cancelled = true; abort.abort(); hasPending = false; pending = undefined; wake?.(); wake = undefined
+    cancellation = (async () => { try { await active?.return(undefined) } finally { active = undefined; await options.onCancel?.() } })()
+    return cancellation
+  }
+  const externalAbort = () => { void cancel().catch(() => {}) }
+  options.signal?.addEventListener("abort", externalAbort, { once: true })
+  if (options.signal?.aborted) externalAbort()
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        for (;;) {
+          if (cancelled) { controller.close(); return }
+          if (!active && hasPending) {
+            const value = pending; pending = undefined; hasPending = false
+            active = encodeStreamObject(options.mapObject ? options.mapObject(value) : value, { ...options, maxObjectBytes: options.maxObjectBytes ?? STREAM_BOARD_MAX_BYTES, signal: abort.signal })
+          }
+          if (active) {
+            const next = await active.next()
+            if (cancelled) { controller.close(); return }
+            if (!next.done) { controller.enqueue(next.value); return }
+            active = undefined; continue
+          }
+          if (ended) { options.signal?.removeEventListener("abort", externalAbort); controller.close(); return }
+          await new Promise<void>(resolve => { wake = resolve })
+          wake = undefined
+        }
+      } catch (error) {
+        await cancel()
+        if (error instanceof StreamObjectError) { controller.enqueue(encodeStreamObjectFailure(error)); controller.close() }
+        else controller.error(error)
+      }
+    },
+    async cancel() { options.signal?.removeEventListener("abort", externalAbort); await cancel() },
+  }, { highWaterMark: 0 })
+  return {
+    stream,
+    publish(value: unknown) { if (ended || cancelled) return; pending = value; hasPending = true; wake?.() },
+    end() { ended = true; wake?.() },
+    cancel,
+    get pendingObjects() { return hasPending ? 1 : 0 },
+  }
+}

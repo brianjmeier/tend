@@ -110,29 +110,52 @@ fn hide_main_window_with_visibility(
     }
 }
 
-/// Replace one window's stream cancellation, cancelling the reader it
-/// displaces. One reader per window: starting a stream always ends the one
-/// the same window had before it, and never another window's — a detached
-/// context window reads the board beside the main window, not instead of it.
+struct BoardStreamSlot {
+    stream_id: String,
+    cancellation: Arc<AtomicBool>,
+}
+
+type BoardStreamSlots = HashMap<String, BoardStreamSlot>;
+
+/// One board reader per window. The attempt ID fences delayed renderer stops;
+/// pointer identity fences an old blocking worker's final retirement.
 fn replace_board_stream_cancellation(
-    slots: &Mutex<HashMap<String, Arc<AtomicBool>>>,
+    slots: &Mutex<BoardStreamSlots>,
     label: &str,
+    stream_id: &str,
 ) -> Result<Arc<AtomicBool>, BridgeIssue> {
     let cancellation = Arc::new(AtomicBool::new(false));
     let mut slots = slots.lock().map_err(|_| BridgeIssue::unavailable())?;
-    if let Some(previous) = slots.insert(label.to_owned(), cancellation.clone()) {
-        previous.store(true, Ordering::Release);
+    let next = BoardStreamSlot { stream_id: stream_id.to_owned(), cancellation: cancellation.clone() };
+    if let Some(previous) = slots.insert(label.to_owned(), next) {
+        previous.cancellation.store(true, Ordering::Release);
     }
     Ok(cancellation)
 }
 
-/// A window's stream slot let go: the reader is cancelled and the slot
-/// forgotten, so a window that closes leaves nothing reading on its behalf.
-fn cancel_stream_slot(slots: &Mutex<HashMap<String, Arc<AtomicBool>>>, label: &str) {
+fn cancel_board_stream_attempt(slots: &Mutex<BoardStreamSlots>, label: &str, stream_id: &str) {
     if let Ok(mut slots) = slots.lock()
-        && let Some(cancellation) = slots.remove(label)
+        && slots.get(label).is_some_and(|slot| slot.stream_id == stream_id)
+        && let Some(slot) = slots.remove(label)
     {
-        cancellation.store(true, Ordering::Release);
+        slot.cancellation.store(true, Ordering::Release);
+    }
+}
+
+fn finish_board_stream_cancellation(slots: &Mutex<BoardStreamSlots>, label: &str, cancellation: &Arc<AtomicBool>) {
+    if let Ok(mut slots) = slots.lock()
+        && slots.get(label).is_some_and(|slot| Arc::ptr_eq(&slot.cancellation, cancellation))
+    {
+        slots.remove(label);
+    }
+}
+
+/// Window closure cancels whichever attempt it currently owns.
+fn cancel_stream_slot(slots: &Mutex<BoardStreamSlots>, label: &str) {
+    if let Ok(mut slots) = slots.lock()
+        && let Some(slot) = slots.remove(label)
+    {
+        slot.cancellation.store(true, Ordering::Release);
     }
 }
 
@@ -272,7 +295,7 @@ struct NativeState {
     daemon_lifecycle: LifecycleGate,
     launch_agent: LaunchAgent,
     attachments: AttachmentManager,
-    board_stream_cancellation: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    board_stream_cancellation: Mutex<BoardStreamSlots>,
     conversation_stream_cancellation: Mutex<ConversationStreamSlots>,
 }
 
@@ -302,8 +325,8 @@ impl NativeState {
         })
     }
 
-    fn begin_board_stream(&self, label: &str) -> Result<Arc<AtomicBool>, BridgeIssue> {
-        replace_board_stream_cancellation(&self.board_stream_cancellation, label)
+    fn begin_board_stream(&self, label: &str, stream_id: &str) -> Result<Arc<AtomicBool>, BridgeIssue> {
+        replace_board_stream_cancellation(&self.board_stream_cancellation, label, stream_id)
     }
 
     fn begin_conversation_stream(
@@ -356,8 +379,8 @@ impl NativeState {
 
     fn cancel_streams(&self) {
         if let Ok(mut slots) = self.board_stream_cancellation.lock() {
-            for (_, cancellation) in slots.drain() {
-                cancellation.store(true, Ordering::Release);
+            for (_, slot) in slots.drain() {
+                slot.cancellation.store(true, Ordering::Release);
             }
         }
         if let Ok(mut slots) = self.conversation_stream_cancellation.lock() {
@@ -638,16 +661,35 @@ async fn native_daemon_request(
 #[tauri::command]
 async fn native_board_stream(
     window: tauri::Window,
+    stream_id: String,
     channel: tauri::ipc::Channel<board_stream::NativeBoardTransportEvent>,
     state: State<'_, NativeState>,
 ) -> Result<(), BridgeIssue> {
+    if !valid_conversation_stream_id(&stream_id) {
+        return Err(BridgeIssue::invalid_request());
+    }
     let socket_path = state.socket_path.clone();
-    let cancellation = state.begin_board_stream(window.label())?;
-    tauri::async_runtime::spawn_blocking(move || {
-        board_stream::stream_board(&socket_path, channel, cancellation)
-    })
-    .await
-    .map_err(|_| BridgeIssue::unavailable())?
+    let label = window.label().to_owned();
+    let cancellation = state.begin_board_stream(&label, &stream_id)?;
+    let worker_cancellation = Arc::clone(&cancellation);
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        board_stream::stream_board(&socket_path, channel, worker_cancellation)
+    }).await;
+    finish_board_stream_cancellation(&state.board_stream_cancellation, &label, &cancellation);
+    outcome.map_err(|_| BridgeIssue::unavailable())?
+}
+
+#[tauri::command]
+fn native_board_stream_stop(
+    window: tauri::Window,
+    stream_id: String,
+    state: State<'_, NativeState>,
+) -> Result<(), BridgeIssue> {
+    if !valid_conversation_stream_id(&stream_id) {
+        return Err(BridgeIssue::invalid_request());
+    }
+    cancel_board_stream_attempt(&state.board_stream_cancellation, window.label(), &stream_id);
+    Ok(())
 }
 
 /// Take-over. The argv and env arrive verbatim from `sessions.attach` — the
@@ -1005,6 +1047,7 @@ pub fn run() {
             native_directory_suggestions,
             native_daemon_request,
             native_board_stream,
+            native_board_stream_stop,
             native_conversation_stream_register,
             native_conversation_stream,
             native_conversation_stream_stop,
@@ -1083,7 +1126,8 @@ mod tests {
     use super::{
         LifecycleGate, MAIN_WINDOW_VISIBILITY_EVENT, NativeBootstrap, TendSettings,
         begin_conversation_stream_cancellation, cancel_conversation_stream_slot,
-        cancel_stream_slot, cancel_window_conversation_streams,
+        cancel_stream_slot, cancel_window_conversation_streams, cancel_board_stream_attempt,
+        finish_board_stream_cancellation,
         finish_conversation_stream_cancellation, hide_main_window_with_visibility,
         is_openable_web_url, main_window_visibility_event, prepare_private_data_directory,
         registered_conversation_stream_cancellation, replace_board_stream_cancellation,
@@ -1334,11 +1378,26 @@ mod tests {
     }
 
     #[test]
+    fn a_delayed_board_stop_and_completion_cannot_cancel_a_successor() {
+        let slots = Mutex::new(HashMap::new());
+        let old = replace_board_stream_cancellation(&slots, "main", "attempt-1").unwrap();
+        let current = replace_board_stream_cancellation(&slots, "main", "attempt-2").unwrap();
+        cancel_board_stream_attempt(&slots, "main", "attempt-1");
+        finish_board_stream_cancellation(&slots, "main", &old);
+        assert!(old.load(Ordering::Acquire));
+        assert!(!current.load(Ordering::Acquire));
+        assert_eq!(slots.lock().unwrap().len(), 1);
+        cancel_board_stream_attempt(&slots, "main", "attempt-2");
+        assert!(current.load(Ordering::Acquire));
+        assert!(slots.lock().unwrap().is_empty());
+    }
+
+    #[test]
     fn starting_a_board_stream_cancels_the_reader_it_replaces() {
         let stream = Mutex::new(HashMap::new());
-        let first = replace_board_stream_cancellation(&stream, "main").expect("start");
+        let first = replace_board_stream_cancellation(&stream, "main", "first").expect("start");
 
-        let second = replace_board_stream_cancellation(&stream, "main").expect("replace");
+        let second = replace_board_stream_cancellation(&stream, "main", "second").expect("replace");
 
         assert!(first.load(Ordering::Acquire));
         assert!(!second.load(Ordering::Acquire));
@@ -1347,10 +1406,10 @@ mod tests {
     #[test]
     fn a_detached_window_reads_beside_the_main_window_not_instead_of_it() {
         let stream = Mutex::new(HashMap::new());
-        let main = replace_board_stream_cancellation(&stream, "main").expect("main");
+        let main = replace_board_stream_cancellation(&stream, "main", "main-1").expect("main");
 
         let detached =
-            replace_board_stream_cancellation(&stream, "detached-context-prs").expect("detached");
+            replace_board_stream_cancellation(&stream, "detached-context-prs", "detached-1").expect("detached");
         assert!(!main.load(Ordering::Acquire));
         assert!(!detached.load(Ordering::Acquire));
 

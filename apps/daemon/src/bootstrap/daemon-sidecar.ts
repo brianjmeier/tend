@@ -64,6 +64,7 @@ import {
   assertEmbeddedProgramAdapterSources,
   materializeProgramAdapters,
 } from "../agents/source"
+import { createConversationPager } from "../conversations/conversation-pages"
 import { createConversationHost } from "../conversations/conversation-host"
 import { createMachineFileStore } from "../machines/machine-files"
 import { createSessionHost } from "../sessions/session-host"
@@ -244,7 +245,10 @@ const boot = bootDaemonWithRollback({
     })
     runtime.checkpoint()
 
+    const conversationPager = createConversationPager()
+    runtime.own(() => conversationPager.close(), "services")
     const sessions = createSessionHost({
+      conversationPager,
       scope: runtime.scope(machineId === "local" ? "services" : "sessions"),
       writer,
       socketPath,
@@ -457,6 +461,7 @@ const boot = bootDaemonWithRollback({
        stages here; nothing reads or exports it yet (TEL-03). */
     const traces = createTraceCapture({ scope: runtime.scope("services") })
     const server = await startDaemonServer({
+      conversationPager,
       scope: runtime.scope("services"),
       socketPath,
       traces,

@@ -1,0 +1,99 @@
+import { expect, test } from "bun:test"
+import type { TendChatPort, TendChatStreamLine } from "../../../protocol/src/client"
+import type { ConversationPage } from "../../../protocol/src/conversation-pages"
+import { createChatController } from "./chat-session"
+const snapshot = (start: number, end: number, revision: number, mode: ConversationPage["mode"] = "recent", generation = 1) => ({ epoch: 1, revision, status: "idle", draft: `draft-${revision}`, messages: Array.from({ length: end - start }, (_, n) => ({ role: "user", content: `row-${start+n}` })), page: { timeline: { sessionId: "s", incarnation: "one", epoch: 1, generation }, mode, entries: Array.from({ length: end-start }, (_, n) => ({ key: `k${start+n}`, entryId: `e${start+n}`, version: "1", order: start+n })), before: start ? `before-${start}` : null, after: null, start, end, total: end, continuedTurn: false } })
+const harness = (read: TendChatPort["transcript"], schedule: (run: () => void) => void = run => run()) => {
+  let emit!: (line: TendChatStreamLine) => void; let failure!: (message: string) => void; let close!: () => void; let subscribes = 0
+  const port = { transcript: read, subscribe: (_id, handlers) => { emit = handlers.onLine; failure = handlers.onProtocolFailure!; close = handlers.onClosed; subscribes++; return () => {} }, draft: async () => {}, prompt: async () => {}, fork: async () => ({ cancelled: true, text: "" }), abort: async () => {}, respond: async () => {}, configure: async () => {}, agentInfo: async () => ({}) } satisfies TendChatPort
+  const controller = createChatController(port, "s", { schedule, reconnectDelayMs: 1 })
+  return { controller, progress: (revision: number, event: unknown) => emit({ kind: "progress", revision, event }), emit: (state: unknown) => emit({ kind: "snapshot", state }), failure: (message: string) => failure(message), close: () => close(), subscribes: () => subscribes }
+}
+test("older page resolving after live snapshot preserves controls and stable rows", async () => {
+  let resolve!: (value: unknown) => void
+  const w = harness(() => new Promise(r => { resolve = r })); w.emit(snapshot(20,30,1)); const row = w.controller.getModel().entries[0]
+  const pending = w.controller.loadHistory("older"); w.emit(snapshot(20,31,3)); const older = snapshot(0,20,1,"older"); resolve({ ...older, items: older.messages }); await pending
+  expect(w.controller.getModel().draft).toBe("draft-3"); expect(w.controller.getModel().entries).toHaveLength(31); expect(w.controller.getModel().entries[20]).toBe(row)
+  w.emit(snapshot(25,31,4)); expect(w.controller.getModel().entries).toHaveLength(31); w.controller.stop()
+})
+test("generation change fences a pending older page", async () => {
+  let resolve!: (value: unknown) => void; const w = harness(() => new Promise(r => { resolve = r })); w.emit(snapshot(20,30,1)); const pending = w.controller.loadHistory("older")
+  w.emit(snapshot(20,30,2,"recent",2)); const older = snapshot(0,20,1,"older"); resolve({ ...older, items: older.messages }); await pending
+  expect(w.controller.getModel().entries).toHaveLength(10); w.controller.stop()
+})
+test("protocol failure stays visible without automatic retries", async () => {
+  const w = harness(async () => ({})); w.failure("resource-limit: too large"); w.close(); await new Promise(r => setTimeout(r, 5)); expect(w.subscribes()).toBe(1); expect(w.controller.getModel().notices.at(-1)?.message).toContain("resource-limit"); w.controller.stop()
+})
+
+test("detail viewer pages recover exact multibyte JSON without retaining full bodies", async () => {
+  const source = Buffer.from(JSON.stringify({ strange: "😀".repeat(50000) }))
+  const w = harness(async (_id, query) => {
+    if (query?.read !== "content") throw Error()
+    const offset = query.offset ?? 0; const end = Math.min(offset + 65536, source.length)
+    return { kind: "content", contentId: "ref", data: source.subarray(offset, end).toString("base64"), offset, nextOffset: end < source.length ? end : null, byteLength: source.length }
+  })
+  let offset: number | null = 0; let text = ""
+  while (offset !== null) { const page = await w.controller.readContent({ id: "ref", byteLength: source.length }, offset); text += page.text; offset = page.nextOffset }
+  expect(text).toBe(source.toString()); w.controller.stop()
+})
+
+test("a typed stale history failure asks for one bounded recent repair", async () => {
+  const queries: unknown[] = []
+  const w = harness(async (_id, query) => {
+    queries.push(query)
+    if (query?.read === "older") throw Object.assign(new Error("refresh"), { code: "stale-cursor" })
+    const recent = snapshot(20,30,2,"recent",2); return { ...recent, held: true, items: recent.messages }
+  })
+  w.emit(snapshot(20,30,1)); await w.controller.loadHistory("older"); await Promise.resolve(); await Promise.resolve()
+  expect(queries).toEqual([{ read: "older", cursor: "before-20" }, { read: "recent" }]); w.controller.stop()
+})
+
+test("many small append deltas are bounded and cannot pretend to be complete", () => {
+  const w = harness(async () => ({})); w.emit({ ...snapshot(20,30,1), status: "running" })
+  for (let revision = 2; revision < 100; revision++) w.progress(revision, { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "x".repeat(8192) } })
+  expect(w.controller.getModel().interrupted).toBe(true); expect(w.controller.getModel().live).toBeNull()
+  w.emit({ ...snapshot(20,30,100), status: "running" }); expect(w.controller.getModel().interrupted).toBe(true)
+  w.emit(snapshot(20,31,101)); expect(w.controller.getModel().interrupted).toBe(false); w.controller.stop()
+})
+
+test("deferred compaction and tool result entries keep visible full-content targets", () => {
+  const w = harness(async () => ({})); const state = snapshot(0,2,1)
+  w.emit({ ...state, messages: [{ role: "compactionSummary", deferred: true, content: [{ type: "text", text: "Deferred summary" }] }, { role: "toolResult", deferred: true, content: [{ type: "text", text: "Deferred output" }] }], page: { ...state.page, entries: state.page.entries.map(entry => ({ ...entry, content: { id: entry.key, byteLength: 100000 } })) } })
+  expect(w.controller.getModel().entries).toHaveLength(2); expect(Object.keys(w.controller.getModel().contentRefs!)).toEqual(["k0","k1"]); w.controller.stop()
+})
+
+test("history completion waits for coalesced model publication and stop releases that wait", async () => {
+  const frames: Array<() => void> = []
+  const older = snapshot(0,20,1,"older")
+  const w = harness(async () => ({ ...older, items: older.messages }), run => frames.push(run))
+  w.emit(snapshot(20,30,1)); frames.shift()!()
+  let completed = false
+  const read = w.controller.loadHistory("older").then(() => { completed = true })
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(completed).toBe(false)
+  expect(w.controller.getModel().entries).toHaveLength(10)
+  frames.shift()!(); await read
+  expect(w.controller.getModel().entries).toHaveLength(30)
+  w.controller.stop()
+
+  const ending = harness(async () => ({ ...older, items: older.messages }), run => frames.push(run))
+  ending.emit(snapshot(20,30,1)); frames.shift()!()
+  const pending = ending.controller.loadHistory("older")
+  await new Promise(resolve => setTimeout(resolve, 0))
+  ending.controller.stop(); await pending
+})
+
+
+test("paged outgoing confirmation keeps its row and content target when the durable ID arrives", async () => {
+  const w = harness(async () => ({}))
+  w.emit(snapshot(0, 0, 1))
+  await w.controller.prompt("row-0")
+  const key = w.controller.getModel().entries[0]!.key
+  const first = snapshot(0, 1, 2)
+  w.emit({ ...first, page: { ...first.page, entries: [{ ...first.page.entries[0]!, entryId: null }] } })
+  const adopted = snapshot(0, 1, 3)
+  w.emit({ ...adopted, page: { ...adopted.page, entries: [{ ...adopted.page.entries[0]!, content: { id: "full", byteLength: 100000 } }] } })
+  expect(w.controller.getModel().entries).toMatchObject([{ key, entryId: "e0" }])
+  expect(w.controller.getModel().contentRefs?.[key]).toEqual({ id: "full", byteLength: 100000 })
+  w.controller.stop()
+})

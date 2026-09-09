@@ -21,6 +21,18 @@
  */
 
 import type { BoardShape, BoardSelector } from "../../boards/src/board-geometry"
+import type {
+  ConversationContentAnswer,
+  ConversationPage,
+  ConversationRead,
+  ConversationTranscriptInput,
+} from "../../protocol/src/conversation-pages"
+export type {
+  ConversationContentAnswer,
+  ConversationPage,
+  ConversationRead,
+  ConversationTranscriptInput,
+} from "../../protocol/src/conversation-pages"
 import {
   CONVERSATION_DRAFT_MAX_BYTES,
   isIconName,
@@ -225,6 +237,16 @@ export type ConversationTranscriptAnswer = {
   model: unknown
   thinkingLevel: string | null
   stats: unknown
+  /** Bounded history coverage. Absent only in older in-memory test doubles. */
+  page?: ConversationPage
+}
+
+/** Every caller uses the same catalogued read. Omission selects the recent
+ * page; it never requests all history. Content reads return exact JSON bytes. */
+export type ConversationTranscriptReader = {
+  (input: { id: string } & Exclude<ConversationRead, { read: "content" }>): Promise<ConversationTranscriptAnswer>
+  (input: { id: string } & Extract<ConversationRead, { read: "content" }>): Promise<ConversationContentAnswer>
+  (input: ConversationTranscriptInput): Promise<ConversationTranscriptAnswer | ConversationContentAnswer>
 }
 
 export type ConversationAgentInfoAnswer = {
@@ -363,8 +385,8 @@ export interface Tend<Region = unknown, Card = unknown> {
     respond(input: ConversationRespondInput): Promise<void>
     /** Verb: one control change — model, thinking level, or compaction. */
     configure(input: ConversationConfigureInput): Promise<void>
-    /** Read: the conversation's snapshot — epoch, revision, items. */
-    transcript(input: { id: string }): Promise<ConversationTranscriptAnswer>
+    /** Read: recent/older/newer history page or an exact content segment. */
+    transcript: ConversationTranscriptReader
     /** Read: the agent's palette — commands, models, thinking levels,
      *  session stats. Needs a running child. */
     agentInfo(input: { id: string }): Promise<ConversationAgentInfoAnswer>
@@ -949,12 +971,18 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.transcript",
     kind: "read",
     description:
-      "Read a conversation's snapshot: epoch, revision, and the items.",
+      "Read a bounded conversation page: epoch, revision, current state, items and page cursors. Omit read or use recent for the newest turns. Use older/newer with the page's corresponding cursor to continue history. A message with page.entries[].content is a preview; read content with its contentId and successive byte offsets for the exact original JSON. No read returns the entire conversation implicitly.",
     input: {
       type: "object",
       additionalProperties: false,
       required: ["id"],
-      properties: { id: nonEmptyStringToolSchema },
+      properties: {
+        id: nonEmptyStringToolSchema,
+        read: { type: "string", enum: ["recent", "older", "newer", "content"] },
+        cursor: { ...nonEmptyStringToolSchema, description: "Required only for older or newer; use the opaque page cursor unchanged." },
+        contentId: { ...nonEmptyStringToolSchema, description: "Required only for content; use the reference from the page unchanged." },
+        offset: { type: "number", description: "Nonnegative integer byte offset, only for content. Omit for the first segment." },
+      },
     },
   },
   {
@@ -1116,6 +1144,17 @@ export const decodeTendToolInput = (
   if (name === "contexts.load") {
     const source = decoded.source as Record<string, unknown>
     if (source.machine !== "local" && source.expectedManifest === undefined) throw new Error("Remote context source requires source.expectedManifest describing the intended bytes.")
+  }
+  if (name === "sessions.transcript") {
+    const mode = decoded.read ?? "recent"
+    const allowed = mode === "content" ? ["id", "read", "contentId", "offset"]
+      : mode === "older" || mode === "newer" ? ["id", "read", "cursor"] : ["id", "read"]
+    if (Object.keys(decoded).some(key => !allowed.includes(key))) throw new Error("The transcript read combines incompatible page and content fields.")
+    if ((mode === "older" || mode === "newer") && typeof decoded.cursor !== "string") throw new Error("An older/newer transcript read requires its page cursor.")
+    if (mode === "content" && typeof decoded.contentId !== "string") throw new Error("A content read requires its contentId.")
+    if (decoded.offset !== undefined && (!Number.isSafeInteger(decoded.offset) || (decoded.offset as number) < 0)) throw new Error("A content offset must be a nonnegative safe integer.")
+    if (typeof decoded.cursor === "string" && decoded.cursor.length > 4096) throw new Error("The transcript cursor is too large.")
+    if (typeof decoded.contentId === "string" && decoded.contentId.length > 4096) throw new Error("The transcript content reference is too large.")
   }
   return decoded
 }

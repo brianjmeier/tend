@@ -345,7 +345,7 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       },
     },
     chatVerbs: {
-      transcript: (sessionId) => call("sessions.transcript", { id: sessionId }),
+      transcript: (sessionId, query) => call("sessions.transcript", { id: sessionId, ...query }),
       prompt: async (sessionId, input) => {
         await call("sessions.prompt", { id: sessionId, ...input })
       },

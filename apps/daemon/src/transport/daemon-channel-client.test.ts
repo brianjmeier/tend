@@ -941,7 +941,7 @@ test("a refused remote stream cancels its response body", async () => {
       onSnapshot: () => {},
       onClosed: () => {},
     }),
-  ).rejects.toThrow('The machine "brian@dev.internal" is unreachable.')
+  ).rejects.toMatchObject({ code: "malformed-transfer", message: "The remote daemon refused the stream object." })
   expect(cancelled).toBe(true)
   expect(body.locked).toBe(false)
 })
@@ -988,9 +988,7 @@ test("a refused remote stream stays owned until response cancellation settles", 
   expect(settled).toBe(false)
 
   releaseCancellation()
-  await expect(reading).rejects.toThrow(
-    'The machine "brian@dev.internal" is unreachable.',
-  )
+  await expect(reading).rejects.toMatchObject({ code: "malformed-transfer", message: "The remote daemon refused the stream object." })
 })
 
 test("response cancellation failure cannot mask the primary stream failure", async () => {
@@ -1174,4 +1172,60 @@ test("a unary deadline cancels and unlocks an accepted body that ignores the fet
   expect(result).toBeInstanceOf(Error)
   expect(cancelledByDeadline).toBe(true)
   expect(body.locked).toBe(false)
+})
+
+test("remote board decodes a compressed opaque revision beyond the old 4 MiB line bound", async () => {
+  const { encodeStreamObject, platformGzip, STREAM_BOARD_MAX_BYTES } = await import("../../../../packages/protocol/src/stream-objects")
+  const snapshot = { revision: 1, contexts: [{ id: "opaque", title: "Opaque", updatedRevision: 1, draw: { arbitrary: ["🦋".repeat(1_400_000)] }, view: null, pendingVersion: null, sessions: [], frame: null }] }
+  const values = [envelope(0, { type: "hello", buildId: TEND_BUILD_ID }), envelope(1, { type: "status", status: "ready" }), envelope(2, { type: "snapshot", snapshot })]
+  async function* encoded() { for (const value of values) yield* encodeStreamObject(value, { gzip: platformGzip, maxObjectBytes: STREAM_BOARD_MAX_BYTES }) }
+  const iterator = encoded(); const source = new ReadableStream<Uint8Array>({ async pull(c) { const next = await iterator.next(); if (next.done) c.close(); else c.enqueue(next.value) } })
+  const client = createDaemonChannelClient({ socketPath: "/tmp/large-board.sock", machineId: "remote", fetch: async () => new Response(source, { headers: { "content-type": "application/x-ndjson" } }) })
+  const seen: unknown[] = []; await client.readSnapshots({ onOpen() {}, async onSnapshot(v) { await Promise.resolve(); seen.push(v) }, onClosed() {} })
+  expect(seen).toEqual([snapshot]); expect(source.locked).toBe(false)
+})
+
+test("remote transcript negotiates and decodes one bounded compressed page", async () => {
+  const { encodeStreamObject, platformGzip, STREAM_OBJECT_CONTENT_TYPE } = await import("../../../../packages/protocol/src/stream-objects")
+  const value = { items: ["x".repeat(200000)] }; const chunks: Uint8Array[] = []
+  for await (const chunk of encodeStreamObject(value, { gzip: platformGzip })) chunks.push(chunk)
+  const accepts: (string | null)[] = []
+  const client = createDaemonChannelClient({ socketPath: "/tmp/page.sock", machineId: "remote", fetch: async (_url, init) => { accepts.push(new Headers(init.headers).get("accept")); return new Response(Buffer.concat(chunks), { headers: { "content-type": STREAM_OBJECT_CONTENT_TYPE } }) } })
+  expect(await client.rpc("sessions.transcript", { id: "s", read: "recent" })).toEqual(value); expect(accepts).toEqual([STREAM_OBJECT_CONTENT_TYPE])
+})
+
+test("remote transcript preserves recognized cursor failures but refuses unknown error codes", async () => {
+  const { ConversationReadFailure } = await import("../../../../packages/protocol/src/conversation-pages")
+  const make = (code: string) => createDaemonChannelClient({ socketPath: "/tmp/page.sock", machineId: "remote", fetch: async () => Response.json({ error: { code, message: "Refresh the current history." } }, { status: 400 }) })
+  const failure = await make("stale-cursor").rpc("sessions.transcript", { id: "s" }).catch(e => e)
+  expect(failure).toBeInstanceOf(ConversationReadFailure); if (!(failure instanceof ConversationReadFailure)) throw failure; expect(failure.code).toBe("stale-cursor")
+  await expect(make("anything").rpc("sessions.transcript", { id: "s" })).rejects.toThrow(/unreachable/)
+})
+
+test("remote transcript refuses oversized encoded bodies and cancels the source", async () => {
+  const { STREAM_OBJECT_CONTENT_TYPE } = await import("../../../../packages/protocol/src/stream-objects")
+  let cancelled = false
+  const source = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new Uint8Array(1024 * 1024 + 1)) }, cancel() { cancelled = true } })
+  const client = createDaemonChannelClient({ socketPath: "/tmp/page.sock", machineId: "remote", fetch: async () => new Response(source, { headers: { "content-type": STREAM_OBJECT_CONTENT_TYPE } }) })
+  await expect(client.rpc("sessions.transcript", { id: "s" }, { maximumResponseBytes: 2 * 1024 * 1024 })).rejects.toThrow(/unreachable/)
+  expect(cancelled).toBe(true); expect(source.locked).toBe(false)
+})
+
+test("remote producer size refusal keeps its deterministic code without exposing remote detail", async () => {
+  const { encodeStreamObjectFailure, StreamObjectError } = await import("../../../../packages/protocol/src/stream-objects")
+  const client = createDaemonChannelClient({ socketPath: "/tmp/board.sock", machineId: "remote", fetch: async () => new Response(Buffer.from(encodeStreamObjectFailure(new StreamObjectError("resource-limit", "secret /remote/path"))), { headers: { "content-type": "application/x-ndjson" } }) })
+  const failure = await client.readSnapshots({ onOpen() {}, onSnapshot() {}, onClosed() {} }).catch(e => e)
+  expect(failure).toBeInstanceOf(StreamObjectError)
+  if (!(failure instanceof StreamObjectError)) throw failure
+  expect(failure.code).toBe("resource-limit"); expect(failure.message).not.toContain("/remote/path")
+})
+
+test("remote EOF during a board transfer closes transiently and never publishes a partial revision", async () => {
+  const { encodeStreamObject } = await import("../../../../packages/protocol/src/stream-objects")
+  const iterator = encodeStreamObject({ draw: "x".repeat(10000) }); const begin = await iterator.next(); await iterator.return(undefined)
+  let closed = 0; const seen: unknown[] = []
+  const body = Buffer.concat([encodeNdjson([envelope(0, { type: "hello", buildId: TEND_BUILD_ID }), envelope(1, { type: "status", status: "ready" })]), Buffer.from(begin.value!)])
+  const client = createDaemonChannelClient({ socketPath: "/tmp/board.sock", machineId: "remote", fetch: async () => new Response(body, { headers: { "content-type": "application/x-ndjson" } }) })
+  await client.readSnapshots({ onOpen() {}, onSnapshot: v => { seen.push(v) }, onClosed() { closed++ } })
+  expect(closed).toBe(1); expect(seen).toEqual([])
 })

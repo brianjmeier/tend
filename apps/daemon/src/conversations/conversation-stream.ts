@@ -40,6 +40,16 @@ export const createConversationStreamSource = (
   let dirty = false
   let greeted = false
 
+  const enqueue = (controller: ReadableStreamDefaultController<Uint8Array>, line: Record<string, unknown>): void => {
+    if (cancelled) return
+    try { controller.enqueue(options.encode(line)) } catch (error) {
+      cancelled = true
+      pendingHello = undefined; pendingSnapshot = null; dirty = false
+      unsubscribe()
+      controller.error(error)
+    }
+  }
+
   const flush = (
     controller: ReadableStreamDefaultController<Uint8Array>,
     /** The start() prime: the first hello/snapshot go out unconditionally —
@@ -49,9 +59,7 @@ export const createConversationStreamSource = (
   ): void => {
     while (!cancelled && (force || (controller.desiredSize ?? 0) > 0)) {
       if (pendingHello !== undefined) {
-        controller.enqueue(
-          options.encode({ type: "hello", epoch: pendingHello.epoch }),
-        )
+        enqueue(controller, { type: "hello", epoch: pendingHello.epoch })
         pendingHello = undefined
         continue
       }
@@ -59,18 +67,20 @@ export const createConversationStreamSource = (
         /* Progress was dropped after whatever snapshot is queued, so the
            queued one is already stale: the authoritative NOW supersedes
            both it and the lost paint. */
-        const state = options.current()
+        let state: ConversationState | undefined
+        try { state = options.current() } catch (error) {
+          cancelled = true; pendingHello = undefined; pendingSnapshot = null; dirty = false
+          unsubscribe(); controller.error(error); return
+        }
         dirty = false
         if (state !== undefined) {
           pendingSnapshot = null
-          controller.enqueue(options.encode({ type: "snapshot", state }))
+          enqueue(controller, { type: "snapshot", state: { ...state, progressInterrupted: state.status === "running" } })
           continue
         }
       }
       if (pendingSnapshot !== null) {
-        controller.enqueue(
-          options.encode({ type: "snapshot", state: pendingSnapshot }),
-        )
+        enqueue(controller, { type: "snapshot", state: pendingSnapshot })
         pendingSnapshot = null
         continue
       }
@@ -105,13 +115,7 @@ export const createConversationStreamSource = (
               !dirty &&
               (controller.desiredSize ?? 0) > 0
             ) {
-              controller.enqueue(
-                options.encode({
-                  type: "progress",
-                  revision: line.revision,
-                  event: line.event,
-                }),
-              )
+              enqueue(controller, { type: "progress", revision: line.revision, event: line.event })
             } else {
               dirty = true
             }
@@ -123,7 +127,7 @@ export const createConversationStreamSource = (
                is a verdict. A socket with no idle timeout must not wait on
                it forever. */
             try {
-              controller.enqueue(options.encode({ type: "end" }))
+              enqueue(controller, { type: "end" })
             } catch {
               /* the consumer already left */
             }
@@ -138,6 +142,7 @@ export const createConversationStreamSource = (
           }
         }
       })
+      if (cancelled) { unsubscribe(); return }
       /* A resting session with nothing retained still greets — with the
          record's durable epoch, so a reconnecting client can anchor. A
          later revive re-greets with the next one. */

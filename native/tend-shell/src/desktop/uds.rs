@@ -464,6 +464,9 @@ fn encode_request_with_counters(
     if !body.is_empty() {
         encoded.extend_from_slice(b"Content-Type: application/json\r\n");
     }
+    if request.path == "/v1/rpc/sessions.transcript" {
+        encoded.extend_from_slice(b"Accept: application/x-tend-objects\r\n");
+    }
     match &request.diagnostics.0 {
         DiagnosticOutcome::Valid(parent) => {
             encoded.extend_from_slice(b"tend-diagnostic-version: 1\r\ntraceparent: ");
@@ -651,6 +654,16 @@ mod tests {
             serde_json::json!({ "method": method.as_str(), "path": path, "body": body }),
         )
         .expect("operational request")
+    }
+
+    #[test]
+    fn transcript_requests_negotiate_bounded_object_encoding_only_on_that_route() {
+        for path in ["/v1/rpc/sessions.transcript", "/v1/rpc/sessions.messages"] {
+            let request = operational(DaemonMethod::Post, path, Some(br#"{"id":"session"}"#));
+            let encoded = String::from_utf8(encode_request(&request).unwrap()).unwrap();
+            assert_eq!(encoded.contains("Accept: application/x-tend-objects\r\n"), path.ends_with("sessions.transcript"));
+            assert!(encoded.ends_with("\r\n\r\n{\"id\":\"session\"}"));
+        }
     }
 
     #[test]

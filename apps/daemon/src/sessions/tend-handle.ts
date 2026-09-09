@@ -39,7 +39,7 @@ import type {
   ConversationPromptInput,
   ConversationRespondInput,
   ConversationSpawnDetails,
-  ConversationTranscriptAnswer,
+  ConversationTranscriptReader,
   ContextConfig,
   ContextLoadInput,
   ContextLoadReceipt,
@@ -234,7 +234,7 @@ export type SessionVerbs = {
   abort(id: string): Promise<void>
   respond(input: ConversationRespondInput): Promise<void>
   configure(input: ConversationConfigureInput): Promise<void>
-  transcript(input: { id: string }): Promise<ConversationTranscriptAnswer>
+  transcript: ConversationTranscriptReader
   agentInfo(input: { id: string }): Promise<ConversationAgentInfoAnswer>
   /** `board.patch` in the context's voice — the session is named, never
    *  implied, since context code holds no conversation of its own. */
@@ -443,10 +443,10 @@ export const makeTendHandle = (options: {
         assertLive()
         return sessionVerbs.configure(input)
       },
-      transcript: async (input) => {
+      transcript: (async (input: Parameters<ConversationTranscriptReader>[0]) => {
         assertLive()
         return sessionVerbs.transcript(input)
-      },
+      }) as ConversationTranscriptReader,
       agentInfo: async (input) => {
         assertLive()
         return sessionVerbs.agentInfo(input)

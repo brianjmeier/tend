@@ -1,3 +1,8 @@
+import { createConversationPager } from "../conversations/conversation-pages"
+import { ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
+import { STREAM_BOARD_MAX_BYTES, STREAM_CHAT_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
+import { createLatestObjectStream, createObjectEncodingRuntime } from "./object-encoding"
+import { encodeConversationEvents, encodeFiniteObject } from "./encoded-events"
 /**
  * The daemon's wire: RPC semantics, HTTP framing — not REST (§7).
  *
@@ -248,6 +253,8 @@ const bunListen: DaemonListen = options =>
 
 export const startDaemonServer = async (options: {
   scope: DaemonScope
+  /** Shared with catalogued reads, so stream cursors resolve on the same index. */
+  conversationPager?: ReturnType<typeof createConversationPager>
   socketPath: string
   /** Present only for a daemon launched from a validated Linux active pair. */
   artifactGeneration?: ArtifactGeneration
@@ -333,6 +340,9 @@ export const startDaemonServer = async (options: {
   const conversationProxies = scope.child()
   const streams = scope.child()
   const handlers = scope.child()
+  const conversationPager = options.conversationPager ?? createConversationPager()
+  if (options.conversationPager === undefined) scope.own(() => conversationPager.close())
+  const objectEncoding = createObjectEncodingRuntime({ scope })
   const snapshots: SnapshotSource =
     options.snapshots ?? createStateSnapshotSource(writer)
   const gatewaySnapshots = options.gatewaySnapshots ?? snapshots
@@ -606,64 +616,50 @@ export const startDaemonServer = async (options: {
 
   const boardStream = (source: SnapshotSource, lifetime: StreamLifetime) => {
     const streamId = crypto.randomUUID()
-    const encoder = new TextEncoder()
     let sequence = 0
-    let pending: WireSnapshot | null = null
-    let unsubscribe = () => {}
-    /* Set by cancel() before unsubscribing, so a write landing in the same
-       tick cannot enqueue into a controller the consumer already left. The
-       flag makes the race unrepresentable; there is nothing to catch. */
-    let cancelled = false
-    const line = (event: Record<string, unknown>) =>
-      encoder.encode(
-        `${JSON.stringify({
-          protocolVersion: WIRE_PROTOCOL_VERSION,
-          daemonInstanceId,
-          streamId,
-          sequence: sequence++,
-          ...event,
-        })}\n`,
-      )
-    const enqueueSnapshot = (
-      controller: ReadableStreamDefaultController<Uint8Array>,
-      snapshot: WireSnapshot,
-    ) => {
-      controller.enqueue(
-        line({ type: "snapshot", snapshot }),
-      )
+    const envelope = (event: Record<string, unknown>) => ({
+      protocolVersion: WIRE_PROTOCOL_VERSION,
+      daemonInstanceId,
+      streamId,
+      sequence: sequence++,
+      ...event,
+    })
+    const text = new TextEncoder()
+    const greeting = [
+      text.encode(JSON.stringify(envelope({ type: "hello", buildId: TEND_BUILD_ID, ...deploymentIdentity })) + "\n"),
+      text.encode(JSON.stringify(envelope({ type: "status", status: "ready" })) + "\n"),
+    ]
+    let stopSubscription = () => {}
+    let subscribed = true
+    const unsubscribe = () => {
+      if (!subscribed) return
+      subscribed = false
+      stopSubscription()
     }
-    return keptAlive(lifetime, new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(
-          line({
-            type: "hello",
-            buildId: TEND_BUILD_ID,
-            ...deploymentIdentity,
-          }),
-        )
-        controller.enqueue(line({ type: "status", status: "ready" }))
-        enqueueSnapshot(controller, source.current())
-        unsubscribe = source.subscribe((snapshot) => {
-          if (cancelled) return
-          if ((controller.desiredSize ?? 0) > 0) {
-            enqueueSnapshot(controller, snapshot)
-          } else {
-            pending = snapshot
-          }
-        })
+    const latest = createLatestObjectStream({
+      gzip: objectEncoding.gzip,
+      maxObjectBytes: STREAM_BOARD_MAX_BYTES,
+      // Stamp sequence only when a revision actually starts encoding. Pending
+      // revisions may be coalesced before any work or wire identity is spent.
+      mapObject: snapshot => envelope({ type: "snapshot", snapshot }),
+      onCancel: () => unsubscribe(),
+    })
+    latest.publish(source.current())
+    stopSubscription = source.subscribe(snapshot => latest.publish(snapshot))
+    const reader = latest.stream.getReader()
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        const first = greeting.shift()
+        if (first !== undefined) { controller.enqueue(first); return }
+        const next = await reader.read()
+        if (next.done) controller.close()
+        else controller.enqueue(next.value)
       },
-      pull(controller) {
-        if (pending !== null && !cancelled) {
-          const snapshot = pending
-          pending = null
-          enqueueSnapshot(controller, snapshot)
-        }
-      },
-      cancel() {
-        cancelled = true
-        unsubscribe()
-      },
-    }), () => line({ type: "keepalive" }), keepaliveMs)
+      async cancel() { unsubscribe(); await reader.cancel(); reader.releaseLock() },
+    }, { highWaterMark: 0 })
+    // A transport heartbeat must not advance the logical sequence past a board
+    // still being assembled. Blank NDJSON is already the proxy's keepalive.
+    return keptAlive(lifetime, body, () => new Uint8Array([0x0a]), keepaliveMs)
   }
 
   /** One conversation's stream (chat-surface S5): the same envelope
@@ -681,29 +677,37 @@ export const startDaemonServer = async (options: {
     const streamId = crypto.randomUUID()
     const encoder = new TextEncoder()
     let sequence = 0
-    const encode = (line: Record<string, unknown>) =>
-      encoder.encode(
-        `${JSON.stringify({
-          protocolVersion: WIRE_PROTOCOL_VERSION,
-          daemonInstanceId,
-          streamId,
-          sequence: sequence++,
-          /* Build identity travels once, on the greeting — like the
-             board stream's hello. */
-          ...(line.type === "hello" ? { buildId: TEND_BUILD_ID } : {}),
-          ...line,
-        })}\n`,
-      )
+    const encode = (line: Record<string, unknown>) => {
+      let event = line
+      try {
+        if (line.type === "snapshot") {
+          event = { ...line, state: conversationPager.snapshot(sessionId, line.state as ConversationState) }
+        } else if (line.type === "progress") {
+          const current = conversations.transcript(sessionId)
+          if (current !== undefined) event = { ...line, event: conversationPager.progress(sessionId, current, line.event) }
+        }
+      } catch (error) {
+        if (error instanceof ConversationReadFailure) throw new StreamObjectError("resource-limit", error.message)
+        throw error
+      }
+      return encoder.encode(`${JSON.stringify({
+        protocolVersion: WIRE_PROTOCOL_VERSION,
+        daemonInstanceId,
+        streamId,
+        sequence: sequence++,
+        ...(event.type === "hello" ? { buildId: TEND_BUILD_ID } : {}),
+        ...event,
+      })}\n`)
+    }
     return keptAlive(
       lifetime,
-      createConversationStreamSource({
-        subscribe: (listener) => conversations.subscribe(sessionId, listener),
+      encodeConversationEvents(createConversationStreamSource({
+        subscribe: listener => conversations.subscribe(sessionId, listener),
         current: () => conversations.transcript(sessionId),
-        /* A resting session greets with its durable epoch, never null. */
         fallbackEpoch: record.run.summary.epoch,
         encode,
-      }),
-      () => encode({ type: "keepalive" }),
+      }), { gzip: objectEncoding.gzip, maxObjectBytes: STREAM_CHAT_MAX_BYTES }),
+      () => new Uint8Array([0x0a]),
       keepaliveMs,
     )
   }
@@ -791,7 +795,7 @@ export const startDaemonServer = async (options: {
       const result = await procedure(input, execution)
       return { outcome: "result", result: result === undefined ? {} : result }
     } catch (error) {
-      if (error instanceof ProcedureInfrastructureFailure) throw error
+      if (error instanceof ProcedureInfrastructureFailure || error instanceof ConversationReadFailure) throw error
       return { outcome: "error", message: speakable(error) }
     }
   }
@@ -1212,7 +1216,17 @@ export const startDaemonServer = async (options: {
       work => { lifetime.execution = work },
       diagnosticOutcome,
       trace,
-    ).catch(infrastructureResponse)
+    ).then(async response => {
+      if (name !== "sessions.transcript" || !response.ok || request.headers.get("accept") !== STREAM_OBJECT_CONTENT_TYPE) return response
+      const bytes = await encodeFiniteObject(await response.json(), {
+        gzip: objectEncoding.gzip, maxObjectBytes: STREAM_CHAT_MAX_BYTES, signal: lifetime.signal,
+      })
+      return new Response(bytes as Uint8Array<ArrayBuffer>, {
+        headers: { "content-type": STREAM_OBJECT_CONTENT_TYPE, "cache-control": "no-store", "content-length": String(bytes.byteLength) },
+      })
+    }).catch(error => error instanceof ConversationReadFailure || error instanceof StreamObjectError
+      ? errorResponse(error.message, { status: 400, code: error.code })
+      : infrastructureResponse())
   }
 
   const admitRpc = (

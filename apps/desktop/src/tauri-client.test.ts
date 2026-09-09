@@ -1,3 +1,4 @@
+import { STREAM_RECORD_MAX_BYTES } from "../../../packages/protocol/src/stream-objects"
 /**
  * The production client under a fake shell.
  *
@@ -12,7 +13,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
-import { WIRE_LINE_BOUND } from "../../../packages/protocol/src/wire-lines"
+import { encodeFiniteObject } from "../../daemon/src/transport/encoded-events"
 import type { TendAttachmentEvent, TendChatStreamLine, TendClientState, TendSettings } from "../../../packages/protocol/src/client"
 import {
   callProcedure,
@@ -334,7 +335,7 @@ describe("createTauriTendClient", () => {
     expect(world.client.getState().snapshot?.contexts[0].title).toBe(title)
   })
 
-  test("refuses a final NDJSON record without its newline", async () => {
+  test("an interrupted final NDJSON record closes as a transient disconnect", async () => {
     const world = await connected()
     world.streams[0].channel.onmessage(
       transportChunk(JSON.stringify(helloLine())),
@@ -342,47 +343,43 @@ describe("createTauriTendClient", () => {
     world.streams[0].close()
 
     const issue = issueOf(world.client.getState())
-    expect(issue.code).toBe("protocol-unavailable")
-    expect(issue.message).toContain("ended without an NDJSON newline")
+    expect(issue.code).toBe("daemon-unavailable")
+    expect(issue.message).toBeTruthy()
   })
 
-  test("refuses empty NDJSON records", async () => {
+  test("blank transport heartbeats do not advance the logical sequence", async () => {
     const world = await connected()
     world.streams[0].channel.onmessage(transportChunk("\n"))
-
-    const issue = issueOf(world.client.getState())
-    expect(issue.code).toBe("protocol-unavailable")
-    expect(issue.message).toContain("sent an invalid NDJSON line")
+    world.streams[0].emit(helloLine())
+    world.streams[0].emit(statusLine())
+    world.streams[0].channel.onmessage(transportChunk("\n"))
+    world.streams[0].emit(snapshotLine(board(3)))
+    expect(world.client.getState().snapshot?.revision).toBe(3)
   })
 
-  test("bounds a pending NDJSON line at the shared byte limit", async () => {
+  test("bounds a pending outer record at 128 KiB", async () => {
     const world = await connected()
-    const blockLength = 1024 * 1024
-    const chunk = transportChunk(" ".repeat(blockLength))
-    for (let index = 0; index < Math.floor(WIRE_LINE_BOUND / blockLength); index += 1) {
+    const chunk = transportChunk(" ".repeat(64 * 1024))
+    for (let index = 0; index < 3; index += 1) {
       world.streams[0].channel.onmessage(chunk)
     }
-    world.streams[0].channel.onmessage(transportChunk(" ".repeat(WIRE_LINE_BOUND % blockLength)))
-    expect(world.client.getState().status).toBe("connecting")
-    world.streams[0].channel.onmessage(transportChunk(" "))
 
     const issue = issueOf(world.client.getState())
     expect(issue.code).toBe("protocol-unavailable")
-    expect(issue.message).toContain("exceeded its NDJSON buffer limit")
+    expect(issue.message).toContain("resource-limit")
   })
 
   test("drains a maximum-sized complete record before bounding the residual fragment", async () => {
     const world = await connected()
-    const maxLineLength = WIRE_LINE_BOUND
-    const blockLength = 1024 * 1024
-    const fullBlocks = Math.floor((maxLineLength - 4) / blockLength)
+    const maxLineLength = STREAM_RECORD_MAX_BYTES - 1
+    const blockLength = 64 * 1024
     const block = transportChunk(" ".repeat(blockLength))
-    for (let index = 0; index < fullBlocks; index += 1) {
+    for (let index = 0; index < 1; index += 1) {
       world.streams[0].channel.onmessage(block)
     }
     world.streams[0].channel.onmessage(
       transportChunk(
-        `${" ".repeat(maxLineLength - 4 - fullBlocks * blockLength)}null\n`,
+        `${" ".repeat(maxLineLength - 4 - blockLength)}null\n`,
       ),
     )
 
@@ -416,11 +413,11 @@ describe("createTauriTendClient", () => {
       },
       {
         event: { kind: "chunk", bytes: [0xc3, 0x28] },
-        detail: "sent invalid UTF-8",
+        detail: "malformed-transfer",
       },
       {
         event: transportChunk("not JSON\n"),
-        detail: "sent malformed NDJSON",
+        detail: "malformed-transfer",
       },
     ]
 
@@ -778,7 +775,7 @@ describe("createTauriTendClient", () => {
 })
 
 describe("the native conversation bridge", () => {
-  test("delivers a conversation snapshot above the former four MiB limit across native chunks", async () => {
+  test("delivers a bounded conversation page across framed native chunks", async () => {
     const world = createHarness()
     const lines: TendChatStreamLine[] = []
     let closed = 0
@@ -789,11 +786,12 @@ describe("the native conversation bridge", () => {
     await settle()
     const stream = world.streams[0]!
     stream.emit({ ...helloLine(), epoch: 1 })
-    const state = { messages: [{ role: "assistant", content: [{ type: "text", text: "x".repeat(6 * 1024 * 1024) }] }] }
-    const bytes = new TextEncoder().encode(`${JSON.stringify({ ...envelope("s-1", 1), type: "snapshot", state })}\n`)
+    const state = { messages: [{ role: "assistant", content: [{ type: "text", text: "x".repeat(192 * 1024) }] }] }
+    const bytes = await encodeFiniteObject({ ...envelope("s-1", 1), type: "snapshot", state })
     for (let offset = 0; offset < bytes.length; offset += 64 * 1024) {
       stream.channel.onmessage(transportBytes(bytes.subarray(offset, offset + 64 * 1024)))
     }
+    await settle()
     expect(closed).toBe(0)
     expect(lines).toEqual([{ kind: "hello", epoch: 1 }, { kind: "snapshot", state }])
     stop()

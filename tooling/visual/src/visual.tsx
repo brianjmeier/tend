@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client"
+import { ConversationPagesFixture } from "./ConversationPagesFixture"
 
 import { TendApp } from "../../../packages/renderer/src/app/App"
 import { DetachedBoardWindow } from "../../../packages/renderer/src/app/DetachedBoardWindow"
@@ -30,6 +31,8 @@ if (rootElement === null) throw new Error("Tend visual root is missing")
 /* Page 3 M1: the phone's pairing screen, on its own. */
 if (stateName === "chat-send") {
   createRoot(rootElement).render(<ChatSendFixture />)
+} else if (stateName === "conversation-pages") {
+  createRoot(rootElement).render(<ConversationPagesFixture />)
 } else if (stateName === "pairing" || stateName === "pairing-native") {
   createRoot(rootElement).render(<PairingScreen pending={false} refusal={null} onPair={() => {}} onScan={stateName === "pairing-native" ? async () => {} : undefined} />)
 } else

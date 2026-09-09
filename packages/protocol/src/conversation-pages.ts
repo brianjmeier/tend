@@ -1,0 +1,84 @@
+/** Bounded conversation reads. Pi payloads remain tolerant; these identities
+ * and page boundaries belong to Tend, not to the provider's message schema. */
+export const CONVERSATION_INITIAL_TURNS = 10
+export const CONVERSATION_OLDER_TURNS = 20
+export const CONVERSATION_PAGE_BYTES = 512 * 1024
+export const CONVERSATION_CONTENT_SEGMENT_BYTES = 64 * 1024
+export const CONVERSATION_MESSAGE_PREVIEW_BYTES = 8 * 1024
+export const CONVERSATION_RENDERER_HISTORY_BYTES = 8 * 1024 * 1024
+export const CONVERSATION_RENDERER_DETAIL_BYTES = 8 * 1024 * 1024
+export const CONVERSATION_MAX_PARALLEL_READS = 4
+
+export type ConversationTimeline = {
+  sessionId: string
+  incarnation: string
+  epoch: number
+  generation: number
+}
+
+export type ConversationContentRef = {
+  /** Opaque, scoped to the session and source content revision. */
+  id: string
+  byteLength: number
+}
+
+export type ConversationPageEntry = {
+  /** Stable across ordinary appends and provisional-to-durable ID adoption. */
+  key: string
+  entryId: string | null
+  order: number
+  version: string
+  /** Present when the displayed message is a preview of the original JSON. */
+  content?: ConversationContentRef
+}
+
+export type ConversationPage = {
+  timeline: ConversationTimeline
+  mode: "recent" | "older" | "newer"
+  /** Metadata aligned exactly with the snapshot's messages/read's items. */
+  entries: ConversationPageEntry[]
+  /** Exclusive stable cursor; null means no further history in that direction. */
+  before: string | null
+  after: string | null
+  /** Half-open coverage in the current timeline, never used as identity. */
+  start: number
+  end: number
+  total: number
+  continuedTurn: boolean
+  /** Oversized current fields are explicitly available through content reads. */
+  details?: Array<{ field: string; content: ConversationContentRef }>
+}
+
+export type ConversationRead =
+  | { read?: "recent" }
+  | { read: "older" | "newer"; cursor: string }
+  | { read: "content"; contentId: string; offset?: number }
+
+export type ConversationTranscriptInput = { id: string } & ConversationRead
+
+export type ConversationContentAnswer = {
+  kind: "content"
+  contentId: string
+  /** UTF-8 JSON bytes as base64; boundaries can split a code point. */
+  data: string
+  offset: number
+  nextOffset: number | null
+  byteLength: number
+}
+
+export type ConversationReadFailureCode =
+  | "stale-cursor"
+  | "stale-content"
+  | "invalid-cursor"
+  | "resource-limit"
+
+export class ConversationReadFailure extends Error {
+  constructor(readonly code: ConversationReadFailureCode, message: string) {
+    super(message)
+    this.name = "ConversationReadFailure"
+  }
+}
+
+export const sameConversationTimeline = (a: ConversationTimeline, b: ConversationTimeline): boolean =>
+  a.sessionId === b.sessionId && a.incarnation === b.incarnation &&
+  a.epoch === b.epoch && a.generation === b.generation

@@ -602,7 +602,7 @@ describe("the gateway arm", () => {
     expect(foreignPair.status).toBe(403)
   })
 
-  test("a quiet stream on the arm says it is still there, in its own envelope", async () => {
+  test("a quiet stream on the arm stays alive without advancing object sequence", async () => {
     const it = await world({ keepaliveMs: 40 })
     const base = await it.enable()
     const paired = await pairPhone(it, base)
@@ -612,20 +612,17 @@ describe("the gateway arm", () => {
     const decoder = new TextDecoder()
     let text = ""
     const deadline = Date.now() + 2_000
-    while (!text.includes('"keepalive"') && Date.now() < deadline) {
+    while (!text.includes("\n\n") && Date.now() < deadline) {
       const { value, done } = await reader.read()
       if (done) break
       text += decoder.decode(value, { stream: true })
     }
     await reader.cancel()
     const lines = text.split("\n").filter((line) => line.length > 0).map((line) => JSON.parse(line) as Record<string, unknown>)
-    const keepalive = lines.find((line) => line.type === "keepalive")
-    expect(keepalive).toBeDefined()
-    /* Sequence discipline holds across the greeting, the snapshot and the keepalive. */
+    expect(text).toContain("\n\n")
+    /* Transport heartbeats leave logical object sequence untouched. */
     expect(lines.map((line) => line.sequence)).toEqual(lines.map((_line, index) => index))
-    expect(Object.keys(keepalive!).sort()).toEqual(
-      ["daemonInstanceId", "protocolVersion", "sequence", "streamId", "type"],
-    )
+    expect(lines.map(line => line.type)).toEqual(["hello", "status", "snapshot"])
   })
 
   test("behind a TLS terminator the forwarded host is the served origin and the cookie is Secure", async () => {

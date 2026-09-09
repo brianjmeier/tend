@@ -664,3 +664,21 @@ describe("the page's first appearance", () => {
     expect(client.getState().settings?.appearance).toBe("dark")
   })
 })
+
+test("transcript reads negotiate the object codec and retain typed stale-cursor refusals", async () => {
+  const { encodeStreamObject, STREAM_OBJECT_CONTENT_TYPE } = await import("../../../protocol/src/stream-objects")
+  const value = { epoch: 1, revision: 2, items: [{ role: "user", content: "bounded content ".repeat(8000) }] }
+  let body = ""
+  for await (const chunk of encodeStreamObject(value)) body += new TextDecoder().decode(chunk)
+  const transport = fakeFetch(call => {
+    if (call.path === "/v1/rpc/sessions.transcript") {
+      expect(call.headers.accept).toBe(STREAM_OBJECT_CONTENT_TYPE)
+      if (JSON.parse(call.body!).cursor === "stale") return new Response(JSON.stringify({ error: { code: "stale-cursor", message: "Timeline changed." } }), { status: 400 })
+      return new Response(body, { headers: { "content-type": STREAM_OBJECT_CONTENT_TYPE } })
+    }
+    throw new Error(`Unexpected request ${call.path}`)
+  })
+  const client = createPageTendClient({ fetch: transport.fetch })
+  expect(await client.chat.transcript("s")).toEqual(value)
+  await expect(client.chat.transcript("s", { read: "older", cursor: "stale" })).rejects.toMatchObject({ code: "stale-cursor", message: "Timeline changed." })
+})

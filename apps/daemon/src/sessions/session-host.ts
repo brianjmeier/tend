@@ -68,6 +68,9 @@ import type {
   ConversationResponse,
   ConversationSpawnDetails,
   ConversationTranscriptAnswer,
+  ConversationTranscriptInput,
+  ConversationTranscriptReader,
+  ConversationContentAnswer,
   Launch,
   UploadedFile,
   SessionRemovalReason,
@@ -76,8 +79,11 @@ import type {
 import { decodeTendToolInput } from "../../../../packages/tend/src/index"
 import {
   summarizeConversation,
+  initialConversationState,
   type ConversationState,
 } from "../conversations/conversation-state"
+import { createConversationPager } from "../conversations/conversation-pages"
+import { CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import type { ConversationTranscriptFacts } from "../conversations/conversation-host"
 
 const LOCAL_MACHINE_ID = "local"
@@ -192,7 +198,7 @@ export type UserSessionVerbs = {
     contextId: string,
     change: ContextDefaultsChange,
   ): Promise<void>
-  transcript(input: { id: string }): Promise<ConversationTranscriptAnswer>
+  transcript: ConversationTranscriptReader
   agentInfo(input: { id: string }): Promise<ConversationAgentInfoAnswer>
 }
 
@@ -389,6 +395,8 @@ export const createSessionHost = (options: {
   programAdapterBinDirectory?: string
   /** Test seam for the daemon process PATH inherited by a launch. */
   inheritedPath?: string
+  /** The same pager used by the stream, so read cursors name that baseline. */
+  conversationPager?: ReturnType<typeof createConversationPager>
 }): SessionHost => {
   const { writer, socketPath } = options
   const machineId = options.machineId ?? LOCAL_MACHINE_ID
@@ -409,6 +417,19 @@ export const createSessionHost = (options: {
     for (const starting of [...startingAgents.values()]) {
       if (starting.phase === "result") starting.settle()
     }
+  })
+  const conversationPager = options.conversationPager ?? createConversationPager()
+  const transcriptReads = new Set<Promise<unknown>>()
+  let indexedSessionIds = new Set(writer.current().contexts.flatMap(context => context.sessions.map(session => session.id)))
+  const stopPruningPages = writer.subscribe(document => {
+    const next = new Set(document.contexts.flatMap(context => context.sessions.map(session => session.id)))
+    for (const id of indexedSessionIds) if (!next.has(id)) conversationPager.forget(id)
+    indexedSessionIds = next
+  })
+  scope.own(async () => {
+    stopPruningPages()
+    await Promise.allSettled([...transcriptReads])
+    if (options.conversationPager === undefined) conversationPager.close()
   })
   const polling = scope.child()
   const terminalRuntime = createTerminalRuntime({
@@ -835,57 +856,51 @@ export const createSessionHost = (options: {
     )
   }
 
-  const conversationTranscript = async (
-    input: { id: string },
+  const conversationTranscript = (
+    input: ConversationTranscriptInput,
     withinContextId?: string,
-  ): Promise<ConversationTranscriptAnswer> => {
-    const { run } = requireOwnedConversation(
-      input.id,
-      withinContextId,
-      "a context reads only its own sessions",
-    )
-    const state = conversationCustody?.transcript(input.id)
-    if (state !== undefined) {
-      const summary = summarizeConversation(state)
-      return {
-        epoch: state.epoch,
-        revision: state.revision,
-        status: summary.status,
-        held: true,
-        items: state.messages,
-        messageEntryIds: state.messageEntryIds,
-        forkMessages: state.forkMessages,
-        pendingRequests: state.pendingRequests,
-        statusLines: state.statusLines,
-        model: state.model,
-        thinkingLevel: state.thinkingLevel,
-        stats: state.stats,
-        draft: state.draft,
+  ): Promise<ConversationTranscriptAnswer | ConversationContentAnswer> => {
+    if (!scope.accepting) return Promise.reject(new Error("The session host is closed."))
+    if (transcriptReads.size >= CONVERSATION_MAX_PARALLEL_READS) {
+      return Promise.reject(new ConversationReadFailure("resource-limit", "Too many conversation reads are in flight. Retry after the current reads finish."))
+    }
+    const work = (async (): Promise<ConversationTranscriptAnswer | ConversationContentAnswer> => {
+      decodeTendToolInput("sessions.transcript", input)
+      const { run } = requireOwnedConversation(input.id, withinContextId, "a context reads only its own sessions")
+      let source = conversationCustody?.transcript(input.id)
+      let held = source !== undefined
+      if (source === undefined) {
+        // No child or model call: authoritative history is on the existing file.
+        const facts = conversationCustody === undefined
+          ? { messages: [], messageEntryIds: [], forkMessages: [] }
+          : await conversationCustody.readRestingTranscript(run.sessionFile)
+        if (!scope.accepting) throw new Error("The session host is closed.")
+        const current = requireOwnedConversation(input.id, withinContextId, "a context reads only its own sessions").run
+        // A revive can win while the disk read is in flight. Its live state is
+        // authoritative; an unrelated file/epoch may never inherit old rows.
+        source = conversationCustody?.transcript(input.id)
+        held = source !== undefined
+        if (source === undefined) {
+          if (current.sessionFile !== run.sessionFile || current.summary.epoch !== run.summary.epoch) {
+            throw new ConversationReadFailure("stale-cursor", "The conversation changed while history was loading. Refresh this view.")
+          }
+          source = {
+            ...initialConversationState(current.summary.epoch, current.draft ?? ""),
+            ...facts,
+            revision: current.summary.revision,
+            status: current.summary.status === "waiting" ? "idle" : current.summary.status,
+            model: current.summary.model ?? null,
+          }
+        }
       }
-    }
-    /* After a daemon restart nothing lives in memory — but the session
-       file is the durable transcript (decision D5): read it whole, no
-       model call, no child. `held` stays false: this is the record's word,
-       not a live child's. */
-    const facts =
-      conversationCustody === undefined
-        ? { messages: [], messageEntryIds: [], forkMessages: [] }
-        : await conversationCustody.readRestingTranscript(run.sessionFile)
-    return {
-      epoch: run.summary.epoch,
-      revision: run.summary.revision,
-      status: run.summary.status,
-      held: false,
-      items: facts.messages,
-      messageEntryIds: facts.messageEntryIds,
-      forkMessages: facts.forkMessages,
-      pendingRequests: [],
-      statusLines: {},
-      model: run.summary.model ?? null,
-      thinkingLevel: null,
-      stats: null,
-      draft: run.draft ?? "",
-    }
+      const result = conversationPager.read(input.id, source, input)
+      if ("kind" in result) return result
+      const { messages, ...state } = result
+      return { ...state, status: summarizeConversation(source).status, held, items: messages }
+    })()
+    transcriptReads.add(work)
+    void work.then(() => transcriptReads.delete(work), () => transcriptReads.delete(work))
+    return work
   }
 
   const conversationAgentInfo = async (
@@ -2395,7 +2410,7 @@ export const createSessionHost = (options: {
       abort: (id) => conversationAbort(id, contextId),
       respond: (input) => conversationRespond(input, contextId),
       configure: (input) => conversationConfigure(input, contextId, lease),
-      transcript: (input) => conversationTranscript(input, contextId),
+      transcript: ((input: ConversationTranscriptInput) => conversationTranscript(input, contextId)) as ConversationTranscriptReader,
       agentInfo: (input) => conversationAgentInfo(input, contextId),
     }),
     userVerbs: (): UserSessionVerbs => ({
@@ -2417,7 +2432,7 @@ export const createSessionHost = (options: {
       configure: (input) => conversationConfigure(input),
       configureContext: (contextId, change) =>
         configureContext(contextId, change),
-      transcript: (input) => conversationTranscript(input),
+      transcript: conversationTranscript as ConversationTranscriptReader,
       agentInfo: (input) => conversationAgentInfo(input),
       archived: () =>
         writer.current().archived.map((entry) => ({

@@ -1,5 +1,6 @@
 /** One lifecycle owner for a canonical remote machine. */
 
+import { StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
 import { Cause, Effect, Either, Exit, Option, Queue } from "effect"
 
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
@@ -206,7 +207,7 @@ export const createRemoteMachineSupervisor = (options: {
       if (error instanceof DaemonStreamCleanupError) cleanupFailure = error
     }))
     publisher = undefined
-    if (Either.isLeft(result) && result.left instanceof DaemonStreamCleanupError) {
+    if (Either.isLeft(result) && (result.left instanceof DaemonStreamCleanupError || result.left instanceof StreamObjectError)) {
       park(result.left)
       return
     }
@@ -240,6 +241,8 @@ export const createRemoteMachineSupervisor = (options: {
       if (stopped) break
       if (parked?.cleanup) {
         yield* Effect.never
+      } else if (parked?.error instanceof StreamObjectError) {
+        yield* nextRequest
       } else if (needsDeployment && adoptedClient !== undefined) {
         // Successful deployment flows directly into its first stream.
         continue

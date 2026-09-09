@@ -1,3 +1,4 @@
+import type { ConversationPage } from "../../../protocol/src/conversation-pages"
 /**
  * The pi shapes the chat renderer reads — deliberately tolerant. Every
  * field the renderer does not read stays `unknown`; pi may grow fields and
@@ -19,6 +20,7 @@ export type AssistantBlock = TextBlock | ThinkingBlock | ToolCallBlock
 
 export type PiMessage = {
   role: string
+  deferred?: boolean
   content?: unknown
   /* assistant */
   stopReason?: string
@@ -56,6 +58,8 @@ export type PendingRequest = Json & { id: string; method: string }
 /** The conversation snapshot as the stream carries it — the daemon's
  *  ConversationState, read tolerantly. */
 export type ConversationSnapshot = {
+  page?: ConversationPage
+  progressInterrupted?: boolean
   epoch?: number
   revision?: number
   draft?: string

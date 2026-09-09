@@ -3,6 +3,7 @@ import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runti
 let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
+import { StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
 import { expect, test } from "bun:test"
 import { mkdtemp, rmdir, unlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -916,4 +917,35 @@ test("the production retry timer is interrupted by explicit connect and stop", a
   } finally {
     await supervisor.stop()
   }
+})
+
+
+test("a deterministic stream refusal parks automatic work until an explicit retry", async () => {
+  const waits = controlledWait()
+  const fatal = new StreamObjectError("resource-limit", "Board exceeds the decoded budget.")
+  let deployments = 0
+  let streams = 0
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("unused") },
+    rpc: inertRpc,
+    view: async () => "",
+    readSnapshots: async ({ signal }) => {
+      streams += 1
+      if (streams === 1) throw fatal
+      await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve(), { once: true }))
+    },
+  }
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon: async () => { deployments += 1; return client } },
+    snapshots: createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian"),
+    prepareSnapshot: async () => {}, wait: waits.wait,
+  })
+  await supervisor.connect()
+  await waitFor(() => streams === 1 && supervisor.currentClient() === undefined)
+  expect(waits.waits).toHaveLength(0)
+  await expect(supervisor.connect()).rejects.toBe(fatal)
+  await supervisor.connect()
+  await waitFor(() => streams === 2)
+  expect(deployments).toBe(2)
+  await supervisor.stop()
 })

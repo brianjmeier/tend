@@ -14,6 +14,7 @@
  */
 
 import type { BoardRecord } from "../../boards/src/board-geometry"
+import type { ConversationRead } from "./conversation-pages"
 import type {
   GatewayAddress,
   GatewayStatus,
@@ -529,10 +530,12 @@ export interface TendChatPort {
     handlers: {
       readonly onLine: (line: TendChatStreamLine) => void
       readonly onClosed: () => void
+      /** Deterministic protocol/size refusal, distinct from transient loss. */
+      readonly onProtocolFailure?: (detail: string) => void
     },
   ) => () => void
   /** The pull-read: `sessions.transcript`, answered tolerantly. */
-  readonly transcript: (sessionId: string) => Promise<unknown>
+  readonly transcript: (sessionId: string, query?: ConversationRead) => Promise<unknown>
   readonly prompt: (
     sessionId: string,
     input: {
