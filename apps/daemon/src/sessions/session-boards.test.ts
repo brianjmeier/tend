@@ -1,4 +1,5 @@
 import { boardToImage } from "../boards/board-image"
+import { boardToSvg } from "../../../../packages/boards/src/board-svg"
 import { readPng } from "../test-support/png"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
@@ -932,10 +933,14 @@ describe("evidence cards", () => {
     const snapshot = JSON.stringify(projected?.shapes[1])
     expect(snapshot).toContain("blob:sha256-9f86d081")
     for (const key of ["bytes", "excerpt", "content", "text"]) expect(snapshot).not.toContain(`"${key}"`)
+    /* The image the daemon serves is a PNG rendered from the drawing; the
+       drawing of the page it read names the provenance and never the
+       reference (the boards package proves the SVG's text itself). */
     const image = await boards.read({ board: "plan", as: "image" }, own)
-    if (!("svg" in image)) throw new Error("unreachable")
-    expect(image.svg).toContain(">apps/daemon/src/state/state-writer.ts:12–40</text>")
-    expect(image.svg).not.toContain("blob:sha256")
+    expect("data" in image && image.mimeType === "image/png").toBe(true)
+    const drawn = boardToSvg(page as Parameters<typeof boardToSvg>[0]).svg
+    expect(drawn).toContain(">apps/daemon/src/state/state-writer.ts:12–40</text>")
+    expect(drawn).not.toContain("blob:sha256")
     /* The document on disk decodes with the card in it. */
     await writer.close()
     writer = await open()
