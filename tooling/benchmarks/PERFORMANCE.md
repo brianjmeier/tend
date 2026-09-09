@@ -25,3 +25,7 @@ The harness is the only place that knows how to assemble test daemon services. T
 Latency is measured after fixture creation, using a generous interaction ceiling rather than exact timing or a machine-relative baseline. Byte budgets provide stable primary gates; the latency ceilings catch stalls and major CPU/responsiveness regressions. Failures are not retried or averaged away. The UI cases run in the DOM test environment: they cover React content/composer readiness at mobile breakpoints, not browser layout, actual paint, mobile heap/RSS, battery use, thermal throttling, or physical iPad performance.
 
 For exploratory timing and allocation observations, retain `bun run tooling/benchmarks/streaming.ts`. Its diagnostic measurements are separate from these outcome-based gates. Change a gate only when the interaction budget intentionally changes, not merely to accept a slower run.
+
+The board contention gate also waits up to 30 seconds for the complete board and verifies its exact authored draw. This makes dropping or permanently stalling the update a failure, even if conversation reads stay fast. The test has a 35-second overall timeout.
+
+`.github/workflows/streaming-performance.yml` runs all seven gates on pull requests and main after `bun install --frozen-lockfile`. `effect` is an existing declared/locked runtime dependency; a checkout without its dependencies cannot assemble the isolated daemon. No additional dependency was introduced for these tests.

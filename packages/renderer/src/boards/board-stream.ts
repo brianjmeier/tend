@@ -629,7 +629,6 @@ export const createBoardStreamConsumer = (
 // body both hand bytes here; neither frames on its own.
 // ---------------------------------------------------------------------------
 
-export const MAX_BOARD_STREAM_BUFFER_LENGTH = STREAM_RECORD_MAX_BYTES
 
 export interface BoardStreamByteConsumer {
   readonly receive: (bytes: Uint8Array) => void | Promise<void>

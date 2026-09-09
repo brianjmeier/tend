@@ -1,3 +1,4 @@
+import { acceptsStreamObjects } from "../../../../packages/protocol/src/stream-objects"
 import { createConversationPager } from "../conversations/conversation-pages"
 import { ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import { STREAM_BOARD_MAX_BYTES, STREAM_CHAT_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
@@ -143,10 +144,12 @@ export type ProcedureCaller =
       readonly credentialEpoch?: string
     }
 
-export type Procedure = (
+export type Procedure = ((
   input: unknown,
   execution?: ProcedureExecutionContext,
-) => Promise<unknown>
+) => Promise<unknown>) & { readonly encoding?: "objects" }
+
+export const objectProcedure = (run: Procedure): Procedure => Object.assign(run, { encoding: "objects" as const })
 
 /** A procedure reached another daemon but could not know its outcome. The
  *  generic invocation layer must answer 500 and retain nothing so the exact
@@ -675,36 +678,19 @@ export const startDaemonServer = async (options: {
       .find((session) => session.id === sessionId)
     if (record?.run?.kind !== "conversation") return undefined
     const streamId = crypto.randomUUID()
-    const encoder = new TextEncoder()
     let sequence = 0
-    const encode = (line: Record<string, unknown>) => {
-      let event = line
-      try {
-        if (line.type === "snapshot") {
-          event = { ...line, state: conversationPager.snapshot(sessionId, line.state as ConversationState) }
-        } else if (line.type === "progress") {
-          const current = conversations.transcript(sessionId)
-          if (current !== undefined) event = { ...line, event: conversationPager.progress(sessionId, current, line.event) }
-        }
-      } catch (error) {
-        if (error instanceof ConversationReadFailure) throw new StreamObjectError("resource-limit", error.message)
-        throw error
-      }
-      return encoder.encode(`${JSON.stringify({
-        protocolVersion: WIRE_PROTOCOL_VERSION,
-        daemonInstanceId,
-        streamId,
-        sequence: sequence++,
-        ...(event.type === "hello" ? { buildId: TEND_BUILD_ID } : {}),
-        ...event,
-      })}\n`)
-    }
+    const encode = (event: Record<string, unknown>) => ({
+      protocolVersion: WIRE_PROTOCOL_VERSION, daemonInstanceId, streamId,
+      sequence: sequence++, ...(event.type === "hello" ? { buildId: TEND_BUILD_ID } : {}), ...event,
+    })
     return keptAlive(
       lifetime,
       encodeConversationEvents(createConversationStreamSource({
         subscribe: listener => conversations.subscribe(sessionId, listener),
         current: () => conversations.transcript(sessionId),
         fallbackEpoch: record.run.summary.epoch,
+        snapshot: state => conversationPager.snapshot(sessionId, state),
+        progress: event => conversationPager.progress(event),
         encode,
       }), { gzip: objectEncoding.gzip, maxObjectBytes: STREAM_CHAT_MAX_BYTES }),
       () => new Uint8Array([0x0a]),
@@ -1217,7 +1203,7 @@ export const startDaemonServer = async (options: {
       diagnosticOutcome,
       trace,
     ).then(async response => {
-      if (name !== "sessions.transcript" || !response.ok || request.headers.get("accept") !== STREAM_OBJECT_CONTENT_TYPE) return response
+      if (!Object.hasOwn(options.procedures, name) || options.procedures[name]?.encoding !== "objects" || !response.ok || !acceptsStreamObjects(request.headers.get("accept"))) return response
       const bytes = await encodeFiniteObject(await response.json(), {
         gzip: objectEncoding.gzip, maxObjectBytes: STREAM_CHAT_MAX_BYTES, signal: lifetime.signal,
       })

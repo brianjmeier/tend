@@ -1191,7 +1191,7 @@ test("remote transcript negotiates and decodes one bounded compressed page", asy
   for await (const chunk of encodeStreamObject(value, { gzip: platformGzip })) chunks.push(chunk)
   const accepts: (string | null)[] = []
   const client = createDaemonChannelClient({ socketPath: "/tmp/page.sock", machineId: "remote", fetch: async (_url, init) => { accepts.push(new Headers(init.headers).get("accept")); return new Response(Buffer.concat(chunks), { headers: { "content-type": STREAM_OBJECT_CONTENT_TYPE } }) } })
-  expect(await client.rpc("sessions.transcript", { id: "s", read: "recent" })).toEqual(value); expect(accepts).toEqual([STREAM_OBJECT_CONTENT_TYPE])
+  expect(await client.rpc("sessions.transcript", { id: "s", read: "recent" })).toEqual(value); expect(accepts).toEqual([`application/json, ${STREAM_OBJECT_CONTENT_TYPE}`])
 })
 
 test("remote transcript preserves recognized cursor failures but refuses unknown error codes", async () => {

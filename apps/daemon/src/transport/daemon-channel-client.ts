@@ -1,3 +1,4 @@
+import { STREAM_OBJECT_ACCEPT, STREAM_INPUT_MAX_BYTES, isStreamObjectContentType } from "../../../../packages/protocol/src/stream-objects"
 /** Strict client for one local Unix socket, whether native or SSH-forwarded. */
 
 import type { DaemonScope } from "../runtime/daemon-runtime"
@@ -24,7 +25,7 @@ import {
   isIsoStamp,
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createStreamObjectConsumer, decodeStreamObjectText, STREAM_BOARD_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
-import { ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
+import { decodeConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import {
   encodeForwardedAgent,
   type ForwardedAgent,
@@ -519,7 +520,7 @@ export const createDaemonChannelClient = (options: {
             method: "POST",
             headers: {
               "content-type": "application/json",
-              ...(name === "sessions.transcript" ? { accept: STREAM_OBJECT_CONTENT_TYPE } : {}),
+              accept: STREAM_OBJECT_ACCEPT,
               ...(publicationCredential === undefined ? {} : { authorization: `Tend-Publication ${publicationCredential}` }),
               ...(callOptions?.forwardedAgent === undefined
                 ? {}
@@ -532,7 +533,7 @@ export const createDaemonChannelClient = (options: {
             body: JSON.stringify(input),
             signal,
           }, transportGeneration)
-          const encodedObject = name === "sessions.transcript" && contentType(response) === STREAM_OBJECT_CONTENT_TYPE
+          const encodedObject = isStreamObjectContentType(contentType(response))
           if (contentType(response) !== "application/json" && !encodedObject) {
             await discardResponse(response)
             throw unavailable()
@@ -540,7 +541,7 @@ export const createDaemonChannelClient = (options: {
           const body = await readResponseBody(
             signal,
             transportGeneration,
-            () => responseText(response, signal, name === "sessions.transcript" ? Math.min(maximumResponseBytes ?? 1024 * 1024, 1024 * 1024) : maximumResponseBytes),
+            () => responseText(response, signal, encodedObject ? Math.min(maximumResponseBytes ?? STREAM_INPUT_MAX_BYTES, STREAM_INPUT_MAX_BYTES) : maximumResponseBytes),
           )
           let answer: unknown
           try {
@@ -555,16 +556,16 @@ export const createDaemonChannelClient = (options: {
           if (response.status === 400) {
             try {
               const outer = exact(answer, ["error"])
-              const typed = name === "sessions.transcript" && isRecord(outer.error) && Object.hasOwn(outer.error, "code")
+              const typed = isRecord(outer.error) && Object.hasOwn(outer.error, "code")
               const error = exact(outer.error, typed ? ["code", "message"] : ["message"])
               const message = expectString(error.message)
               if (message.length === 0 || message.length > 1_024) {
                 throw unavailable()
               }
               if (typed) {
-                const code = error.code
-                if (code !== "stale-cursor" && code !== "stale-content" && code !== "invalid-cursor" && code !== "resource-limit") refuse()
-                throw new ConversationReadFailure(code, message)
+                const failure = decodeConversationReadFailure(error.code, message)
+                if (!failure) refuse()
+                throw failure
               }
               throw new Error(message)
             } catch (error) {

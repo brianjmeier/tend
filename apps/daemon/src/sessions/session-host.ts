@@ -83,7 +83,7 @@ import {
   type ConversationState,
 } from "../conversations/conversation-state"
 import { createConversationPager } from "../conversations/conversation-pages"
-import { CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
+import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import type { ConversationTranscriptFacts } from "../conversations/conversation-host"
 
 const LOCAL_MACHINE_ID = "local"
@@ -420,6 +420,8 @@ export const createSessionHost = (options: {
   })
   const conversationPager = options.conversationPager ?? createConversationPager()
   const transcriptReads = new Set<Promise<unknown>>()
+  let activeTranscriptReads = 0
+  const waitingTranscriptReads: Array<() => void> = []
   let indexedSessionIds = new Set(writer.current().contexts.flatMap(context => context.sessions.map(session => session.id)))
   const stopPruningPages = writer.subscribe(document => {
     const next = new Set(document.contexts.flatMap(context => context.sessions.map(session => session.id)))
@@ -861,10 +863,16 @@ export const createSessionHost = (options: {
     withinContextId?: string,
   ): Promise<ConversationTranscriptAnswer | ConversationContentAnswer> => {
     if (!scope.accepting) return Promise.reject(new Error("The session host is closed."))
-    if (transcriptReads.size >= CONVERSATION_MAX_PARALLEL_READS) {
-      return Promise.reject(new ConversationReadFailure("resource-limit", "Too many conversation reads are in flight. Retry after the current reads finish."))
+    if (waitingTranscriptReads.length >= CONVERSATION_MAX_QUEUED_READS) {
+      return Promise.reject(new ConversationReadFailure("resource-busy", "Conversation reads are busy. Retry after the current reads finish."))
     }
+    const admission = activeTranscriptReads < CONVERSATION_MAX_PARALLEL_READS
+      ? (activeTranscriptReads++, undefined)
+      : new Promise<void>(resolve => waitingTranscriptReads.push(resolve))
     const work = (async (): Promise<ConversationTranscriptAnswer | ConversationContentAnswer> => {
+      if (admission) await admission
+      try {
+      if (!scope.accepting) throw new Error("The session host is closed.")
       decodeTendToolInput("sessions.transcript", input)
       const { run } = requireOwnedConversation(input.id, withinContextId, "a context reads only its own sessions")
       let source = conversationCustody?.transcript(input.id)
@@ -897,6 +905,11 @@ export const createSessionHost = (options: {
       if ("kind" in result) return result
       const { messages, ...state } = result
       return { ...state, status: summarizeConversation(source).status, held, items: messages }
+      } finally {
+        const next = waitingTranscriptReads.shift()
+        if (next) next()
+        else activeTranscriptReads--
+      }
     })()
     transcriptReads.add(work)
     void work.then(() => transcriptReads.delete(work), () => transcriptReads.delete(work))

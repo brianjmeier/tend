@@ -1,3 +1,4 @@
+import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createHash, randomUUID } from "node:crypto"
 import {
   CONVERSATION_CONTENT_SEGMENT_BYTES,
@@ -38,14 +39,16 @@ type Index = {
   messages: unknown[]
   ids: Array<string | null>
   rows: Row[]
+  byKey: Map<string, number>
   bytes: number
 }
 type PagedState = ConversationState & { page: ConversationPage }
 
 const json = (value: unknown): string => JSON.stringify(value) ?? "null"
+const canonicalJson = (value: unknown): string => JSON.stringify(value, (_key, item) => isRecord(item) ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item) ?? "null"
 const hash = (value: string): string => createHash("sha256").update(value).digest("hex")
 const object = (value: unknown): Record<string, unknown> | undefined =>
-  typeof value === "object" && value !== null ? value as Record<string, unknown> : undefined
+  isRecord(value) ? value : undefined
 const pack = (value: unknown): string => Buffer.from(json(value)).toString("base64url")
 const fail = (
   code: ConstructorParameters<typeof ConversationReadFailure>[0],
@@ -54,7 +57,7 @@ const fail = (
 
 const unpack = (value: string): Record<string, unknown> => {
   try {
-    if (value.length > 4096) throw new Error()
+    if (value.length > 4096 || Buffer.from(value, "base64url").toString("base64url") !== value) throw new Error()
     const parsed = object(JSON.parse(Buffer.from(value, "base64url").toString()))
     if (!parsed) throw new Error()
     return parsed
@@ -77,7 +80,7 @@ export const createConversationPager = (
     const prior = record && cache?.get(record)
     if (prior) return prior
     const serialized = json(value)
-    const next = { version: hash(serialized), byteLength: Buffer.byteLength(serialized) }
+    const next = { version: hash(canonicalJson(value)), byteLength: Buffer.byteLength(serialized) }
     if (record) cache?.set(record, next)
     return next
   }
@@ -122,20 +125,8 @@ export const createConversationPager = (
     if (bytes > INDEX_BYTES) {
       return fail("resource-limit", "Conversation index exceeds its memory budget")
     }
-    // Facts belong to the LRU index, rather than a global weak map that could
-    // retain metadata for every still-live provider object after index eviction.
-    const retainedFacts = compatible ? cache : new WeakMap<object, SourceFacts>()
-    if (!compatible) {
-      state.messages.forEach((message, n) => {
-        const record = object(message)
-        if (record) retainedFacts.set(record, {
-          version: rows[n]!.version,
-          byteLength: rows[n]!.byteLength,
-        })
-      })
-    }
     index = {
-      facts: retainedFacts, timeline, rows, bytes,
+      facts: cache, timeline, rows, bytes, byKey: new Map(rows.map((row, index) => [row.key, index])),
       messages: state.messages, ids: state.messageEntryIds,
     }
     indexes.delete(sessionId)
@@ -173,11 +164,11 @@ export const createConversationPager = (
       validate(index, data, true)
       const value = typeof data.field === "string"
         ? (state as unknown as Record<string, unknown>)[data.field]
-        : state.messages[index.rows.findIndex(row => row.key === data.key)]
+        : state.messages[index.byKey.get(String(data.key)) ?? -1]
       if (value === undefined || facts(value).version !== data.version) {
         return fail("stale-content", "The referenced content changed")
       }
-      const bytes = Buffer.from(json(value))
+      const bytes = Buffer.from(canonicalJson(value))
       const offset = query.offset ?? 0
       if (!Number.isSafeInteger(offset) || offset < 0 || offset > bytes.length) {
         return fail("invalid-cursor", "Invalid content offset")
@@ -207,7 +198,7 @@ export const createConversationPager = (
     let controlBytes = 0
     for (const field of CONTROL_FIELDS) {
       const value = state[field]
-      const fieldBytes = facts(value).byteLength
+      const fieldBytes = Buffer.byteLength(json(value))
       if (controlBytes + fieldBytes > CONTROL_BYTES) {
         details.push({ field, content: reference(index, value, { field }) })
         const placeholder = field === "queue" ? { steering: [], followUp: [] }
@@ -294,7 +285,7 @@ export const createConversationPager = (
     snapshot: (sessionId: string, state: ConversationState): PagedState =>
       read(sessionId, state) as PagedState,
     read,
-    progress: (_sessionId: string, _state: ConversationState, event: unknown): unknown =>
+    progress: (event: unknown): unknown =>
       Buffer.byteLength(json(event)) <= CONVERSATION_MESSAGE_PREVIEW_BYTES ? event : {
         type: "tend_progress_interrupted",
         reason: "Progress exceeded the preview budget; awaiting authoritative settlement",

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type { TendChatPort, TendChatStreamLine } from "../../../protocol/src/client"
-import type { ConversationPage } from "../../../protocol/src/conversation-pages"
+import { ConversationReadFailure, type ConversationPage } from "../../../protocol/src/conversation-pages"
 import { createChatController } from "./chat-session"
 const snapshot = (start: number, end: number, revision: number, mode: ConversationPage["mode"] = "recent", generation = 1) => ({ epoch: 1, revision, status: "idle", draft: `draft-${revision}`, messages: Array.from({ length: end - start }, (_, n) => ({ role: "user", content: `row-${start+n}` })), page: { timeline: { sessionId: "s", incarnation: "one", epoch: 1, generation }, mode, entries: Array.from({ length: end-start }, (_, n) => ({ key: `k${start+n}`, entryId: `e${start+n}`, version: "1", order: start+n })), before: start ? `before-${start}` : null, after: null, start, end, total: end, continuedTurn: false } })
 const harness = (read: TendChatPort["transcript"], schedule: (run: () => void) => void = run => run()) => {
@@ -41,7 +41,7 @@ test("a typed stale history failure asks for one bounded recent repair", async (
   const queries: unknown[] = []
   const w = harness(async (_id, query) => {
     queries.push(query)
-    if (query?.read === "older") throw Object.assign(new Error("refresh"), { code: "stale-cursor" })
+    if (query?.read === "older") throw new ConversationReadFailure("stale-cursor", "refresh")
     const recent = snapshot(20,30,2,"recent",2); return { ...recent, held: true, items: recent.messages }
   })
   w.emit(snapshot(20,30,1)); await w.controller.loadHistory("older"); await Promise.resolve(); await Promise.resolve()
@@ -95,5 +95,16 @@ test("paged outgoing confirmation keeps its row and content target when the dura
   w.emit({ ...adopted, page: { ...adopted.page, entries: [{ ...adopted.page.entries[0]!, content: { id: "full", byteLength: 100000 } }] } })
   expect(w.controller.getModel().entries).toMatchObject([{ key, entryId: "e0" }])
   expect(w.controller.getModel().contentRefs?.[key]).toEqual({ id: "full", byteLength: 100000 })
+  w.controller.stop()
+})
+
+test("same-epoch history rewrite preserves in-flight delivery custody", async () => {
+  const w = harness(async () => ({}))
+  w.emit(snapshot(0, 2, 1))
+  await w.controller.prompt("pending words")
+  const outgoing = w.controller.getModel().entries.at(-1)!
+  w.emit(snapshot(0, 1, 2, "recent", 2))
+  expect(w.controller.getModel().entries.at(-1)).toEqual(outgoing)
+  expect(w.controller.getModel().notices.some(notice => notice.message.includes("restarted"))).toBe(false)
   w.controller.stop()
 })

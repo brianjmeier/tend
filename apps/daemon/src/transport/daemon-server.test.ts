@@ -1,3 +1,4 @@
+import { objectProcedure } from "./daemon-server"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 let runtime: DaemonRuntime
@@ -3098,15 +3099,15 @@ test("a board larger than the former 4MiB line ceiling arrives atomically with i
   } finally { consumer.cancel(); await reader.cancel() }
 })
 
-test("transcript RPC negotiates compressed bounded answers and preserves typed read refusals", async () => {
+test("a procedure declaring object encoding negotiates compressed bounded answers and preserves typed read refusals", async () => {
   const { STREAM_OBJECT_CONTENT_TYPE, decodeStreamObjectText } = await import("../../../../packages/protocol/src/stream-objects")
   const { ConversationReadFailure } = await import("../../../../packages/protocol/src/conversation-pages")
   const answer = { epoch: 1, revision: 2, items: [{ role: "user", content: "page ".repeat(20_000) }] }
-  const { socketPath } = await startTestDaemon({ "sessions.transcript": async input => {
+  const { socketPath } = await startTestDaemon({ "test.page": objectProcedure(async input => {
     if ((input as { cursor?: string }).cursor === "stale") throw new ConversationReadFailure("stale-cursor", "Timeline changed.")
     return answer
-  } })
-  const request = (input: object) => call(socketPath, "/v1/rpc/sessions.transcript", {
+  }) })
+  const request = (input: object) => call(socketPath, "/v1/rpc/test.page", {
     method: "POST", headers: { "content-type": "application/json", accept: STREAM_OBJECT_CONTENT_TYPE }, body: JSON.stringify(input),
   })
   const response = await request({ id: "conversation" })

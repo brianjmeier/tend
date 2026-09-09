@@ -1,4 +1,4 @@
-import { decodeBase64, encodeBase64 } from "./frames"
+import { concatBytes, decodeBase64, encodeBase64 } from "./frames"
 
 export const STREAM_OBJECT_VERSION = 1
 export const STREAM_BLOCK_BYTES = 64 * 1024
@@ -11,8 +11,8 @@ export const STREAM_ENCODE_MAX_BYTES = 64 * 1024 * 1024
 export const STREAM_COMPRESSION_THRESHOLD = 4 * 1024
 export const STREAM_TRANSFER_IDLE_MS = 30_000
 
-export type StreamObjectFailureCode = "malformed-transfer" | "resource-limit" | "unsupported-codec" | "unsupported-protocol"
-const isFailureCode = (value: unknown): value is StreamObjectFailureCode => value === "malformed-transfer" || value === "resource-limit" || value === "unsupported-codec" || value === "unsupported-protocol"
+export type StreamObjectFailureCode = "malformed-transfer" | "resource-busy" | "resource-limit" | "unsupported-codec" | "unsupported-protocol"
+const isFailureCode = (value: unknown): value is StreamObjectFailureCode => value === "resource-busy" || value === "malformed-transfer" || value === "resource-limit" || value === "unsupported-codec" || value === "unsupported-protocol"
 export class StreamObjectError extends Error {
   constructor(readonly code: StreamObjectFailureCode, message: string) { super(message); this.name = "StreamObjectError" }
 }
@@ -24,7 +24,8 @@ export const createStreamObjectBudget = (maxBytes = STREAM_DECODE_MAX_BYTES): St
   return {
     get usedBytes() { return used },
     reserve(bytes) {
-      if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > maxBytes - used) refusal("resource-limit", "Stream objects exceeded the shared decode budget.")
+      if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > maxBytes) refusal("resource-limit", "Stream object exceeded the shared memory budget.")
+      if (bytes > maxBytes - used) refusal("resource-busy", "Stream memory is busy. Retry when active transfers finish.")
       used += bytes; let released = false
       return () => { if (!released) { released = true; used -= bytes } }
     },
@@ -53,9 +54,7 @@ const transform = async (bytes: Uint8Array, options: { maxOutputBytes: number; s
       chunks.push(next.value)
     }
     await write; abortCheck(options.signal)
-    const result = new Uint8Array(total); let offset = 0
-    for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length }
-    return result
+    return concatBytes(chunks, total)
   } finally {
     options.signal?.removeEventListener("abort", abort)
     await Promise.allSettled([reader.cancel(), writer.abort(), write])
@@ -95,7 +94,7 @@ export async function* encodeStreamObject(value: unknown, options: EncodeStreamO
   const limit = options.maxObjectBytes ?? STREAM_CHAT_MAX_BYTES
   if (json.length > limit) refusal("resource-limit", "Stream object exceeded its decoded byte limit.")
   const size = utf8Length(json, limit)
-  if (size < STREAM_COMPRESSION_THRESHOLD) { yield frame(value); return }
+  if (size < STREAM_COMPRESSION_THRESHOLD) { yield utf8.encode(json + "\n"); return }
   // A block subarray keeps its entire object alive, including while awaiting
   // compression admission. Reserve that object until the generator retires.
   const release = (options.budget ?? sharedEncodeBudget).reserve(size)
@@ -110,16 +109,17 @@ export async function* encodeStreamObject(value: unknown, options: EncodeStreamO
       abortCheck(options.signal)
       const raw = bytes.subarray(index * STREAM_BLOCK_BYTES, (index + 1) * STREAM_BLOCK_BYTES)
       const metadata = { ...base, type: "block", index, rawBytes: raw.length }
-      let encoded = frame({ ...metadata, encoding: "identity", data: encodeBase64(raw) })
+      let encoded: Uint8Array | undefined
       if (options.gzip && raw.length >= STREAM_COMPRESSION_THRESHOLD) {
         const compressed = await options.gzip(raw, { maxOutputBytes: STREAM_RECORD_MAX_BYTES, ...(options.signal ? { signal: options.signal } : {}) })
         abortCheck(options.signal)
         if (compressed.length < raw.length) {
           const candidate = frame({ ...metadata, encoding: "gzip", data: encodeBase64(compressed) })
-          if (candidate.length < encoded.length) encoded = candidate
+          const identityBytes = frame({ ...metadata, encoding: "identity", data: "" }).length + 4 * Math.ceil(raw.length / 3)
+          if (candidate.length < identityBytes) encoded = candidate
         }
       }
-      yield encoded
+      yield encoded ?? frame({ ...metadata, encoding: "identity", data: encodeBase64(raw) })
     }
     abortCheck(options.signal)
     yield frame({ ...base, type: "end", decodedBytes: bytes.length, blocks })
@@ -156,7 +156,8 @@ export const createStreamObjectConsumer = (options: StreamObjectConsumerOptions)
   const fail = (error: unknown) => {
     if (stopped) return
     cleanup()
-    options.onFailure(error instanceof StreamObjectError ? error : new StreamObjectError("malformed-transfer", error instanceof Error ? error.message : "Invalid stream object."))
+    if (error instanceof StreamObjectError && error.code === "resource-busy" && options.allowTruncatedClose) options.onClosed?.()
+    else options.onFailure(error instanceof StreamObjectError ? error : new StreamObjectError("malformed-transfer", error instanceof Error ? error.message : "Invalid stream object."))
   }
   const expireTransfer = () => {
     if (stopped) return
@@ -167,7 +168,8 @@ export const createStreamObjectConsumer = (options: StreamObjectConsumerOptions)
     clearTransferTimer()
     transferTimer = setTimeout(expireTransfer, Math.max(1, Math.min(options.transferTimeoutMs ?? STREAM_TRANSFER_IDLE_MS, STREAM_TRANSFER_IDLE_MS)))
   }
-  const parse = (bytes: Uint8Array) => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown
+  const decoder = new TextDecoder("utf-8", { fatal: true })
+  const parse = (bytes: Uint8Array) => JSON.parse(decoder.decode(bytes)) as unknown
   const integer = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0
   const process = (value: unknown, recordBytes: number): void | Promise<void> => {
     if (typeof value !== "object" || value === null || !("streamObjectVersion" in value)) {
@@ -221,13 +223,18 @@ export const createStreamObjectConsumer = (options: StreamObjectConsumerOptions)
       while (!stopped && queue.length) {
         const first = queue[0]!
         while (first.offset < first.bytes.length) {
-          const byte = first.bytes[first.offset++]!
-          if (byte !== 10) {
-            if (lineLength >= STREAM_RECORD_MAX_BYTES - 1) refusal("resource-limit", "Stream record exceeded its byte limit.")
+          const newline = first.bytes.indexOf(10, first.offset)
+          const end = newline === -1 ? first.bytes.length : newline
+          const length = end - first.offset
+          if (lineLength + length >= STREAM_RECORD_MAX_BYTES) refusal("resource-limit", "Stream record exceeded its byte limit.")
+          if (length) {
             line ??= new Uint8Array(STREAM_RECORD_MAX_BYTES)
-            line[lineLength++] = byte; continue
+            line.set(first.bytes.subarray(first.offset, end), lineLength)
+            lineLength += length
+            if (active) armTransferTimer()
           }
-          if (!lineLength) continue
+          first.offset = newline === -1 ? end : end + 1
+          if (newline === -1 || !lineLength) continue
           const recordBytes = lineLength
           const value = parse(line!.subarray(0, lineLength)); lineLength = 0
           const work = process(value, recordBytes)
@@ -272,8 +279,13 @@ export const createStreamObjectConsumer = (options: StreamObjectConsumerOptions)
 }
 
 export const STREAM_OBJECT_CONTENT_TYPE = "application/x-tend-objects"
+export const STREAM_OBJECT_ACCEPT = `application/json, ${STREAM_OBJECT_CONTENT_TYPE}`
+export const isStreamObjectContentType = (value: string | null | undefined): boolean =>
+  value?.split(";")[0]?.trim().toLowerCase() === STREAM_OBJECT_CONTENT_TYPE
+export const acceptsStreamObjects = (value: string | null): boolean =>
+  value?.split(",").some(part => isStreamObjectContentType(part) && !/;\s*q=0(?:\.0*)?\s*(?:;|$)/.test(part)) === true
 /** Finite RPC bodies contain exactly one logical answer, including its semantic wrapper. */
-export const decodeStreamObjectText = async (text: string, options: { maxObjectBytes?: number } = {}): Promise<unknown> => {
+export const decodeStreamObjectBytes = async (bytes: Uint8Array, options: { maxObjectBytes?: number } = {}): Promise<unknown> => {
   let result: unknown, count = 0, failure: StreamObjectError | undefined
   const consumer = createStreamObjectConsumer({
     ...options,
@@ -281,7 +293,6 @@ export const decodeStreamObjectText = async (text: string, options: { maxObjectB
     onFailure(error) { failure = error },
   })
   try {
-    const bytes = utf8.encode(text)
     for (let offset = 0; offset < bytes.length && !failure; offset += STREAM_BLOCK_BYTES) await consumer.receive(bytes.subarray(offset, offset + STREAM_BLOCK_BYTES))
     await consumer.closed()
     if (failure) throw failure
@@ -289,3 +300,7 @@ export const decodeStreamObjectText = async (text: string, options: { maxObjectB
     return result
   } finally { consumer.cancel() }
 }
+
+
+export const decodeStreamObjectText = (text: string, options: { maxObjectBytes?: number } = {}): Promise<unknown> =>
+  decodeStreamObjectBytes(utf8.encode(text), options)

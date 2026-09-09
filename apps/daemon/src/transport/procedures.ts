@@ -12,7 +12,7 @@
 
 import { callerOf } from "./caller"
 import type { Procedure, ProcedureCaller } from "./daemon-server"
-import { ProcedureInfrastructureFailure } from "./daemon-server"
+import { ProcedureInfrastructureFailure, objectProcedure } from "./daemon-server"
 import { ContextLoadPendingError } from "../contexts/context-load"
 import { decodePublicationProvision } from "../machines/remote-source-publication-protocol"
 import type { PhoneGateway } from "../phone/phone-gateway"
@@ -404,10 +404,10 @@ export const buildProcedures = (options: {
       options.sessions.mail.await(input, callerOf(execution), {
         ...(execution?.signal === undefined ? {} : { signal: execution.signal }),
       }),
-    "sessions.transcript": async (input, execution) => {
+    "sessions.transcript": objectProcedure(async (input, execution) => {
       requireUser(execution)
       return user.transcript(input as ConversationTranscriptInput)
-    },
+    }),
     "sessions.agentInfo": async (input, execution) => {
       requireUser(execution)
       return user.agentInfo(input as { id: string })
@@ -433,6 +433,7 @@ export const buildProcedures = (options: {
         ),
         execution,
       )
+    if (implementation.encoding === "objects") objectProcedure(procedures[definition.name]!)
   }
   /* File transfer is machine infrastructure, not a Tend context tool and
      not a session action. The returned machine-bound handle may later ride

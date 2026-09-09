@@ -63,12 +63,12 @@ test("history/detail reads retain context ownership and fail after removal", asy
 
 
 test("the actual stream and encoded RPC share a bounded baseline and its older cursor", async () => {
-  const { startDaemonServer } = await import("../transport/daemon-server")
+  const { startDaemonServer, objectProcedure } = await import("../transport/daemon-server")
   const { createStreamObjectConsumer, decodeStreamObjectText, STREAM_OBJECT_CONTENT_TYPE, STREAM_CHAT_MAX_BYTES } = await import("../../../../packages/protocol/src/stream-objects")
   const { host, state, pager, writer, runtime, directory } = await world()
   const server = await startDaemonServer({ scope: runtime.scope("services"), writer,
     socketPath: join(directory, "server.sock"), conversationPager: pager,
-    procedures: { "sessions.transcript": input => host.userVerbs().transcript(input as { id: string }) },
+    procedures: { "sessions.transcript": objectProcedure(input => host.userVerbs().transcript(input as { id: string })) },
     conversations: { transcript: () => state, subscribe(_id, listener) {
       listener({ type: "hello", epoch: 1 }); listener({ type: "snapshot", state }); return () => {}
     } },
@@ -97,4 +97,21 @@ test("the actual stream and encoded RPC share a bounded baseline and its older c
     expect(page.page.end).toBe(baseline.page.start)
     expect(page.items).toHaveLength(20)
   } finally { consumer.cancel(); await reader.cancel(); await server.stop() }
+})
+
+test("a fifth resting read waits for capacity and completes without a resource refusal", async () => {
+  const { host, state } = await world()
+  const release = Promise.withResolvers<void>()
+  let started = 0
+  host.wireConversations({ transcript: () => undefined, readRestingTranscript: async () => {
+    started++; await release.promise
+    return { messages: state.messages, messageEntryIds: state.messageEntryIds, forkMessages: [] }
+  } } as unknown as ConversationCustody)
+  const reads = Array.from({ length: 5 }, () => host.userVerbs().transcript({ id: "conversation" }))
+  await Promise.resolve()
+  expect(started).toBe(4)
+  release.resolve()
+  const answers = await Promise.all(reads)
+  expect(answers.every(answer => answer.items.length > 0)).toBe(true)
+  expect(started).toBe(5)
 })

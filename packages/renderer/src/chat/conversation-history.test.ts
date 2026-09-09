@@ -25,3 +25,14 @@ test("eviction keeps visible and recent rows and exposes a refill boundary", () 
   expect(history.rows().some(row => row.metadata.key === "k90")).toBe(true)
   expect(history.navigation().gaps.length).toBeGreaterThan(0)
 })
+
+test("sliding recent pages keep advancing under the history budget while newest rows are visible", () => {
+  const history = createConversationHistory()
+  history.pin(["k9"])
+  for (let end = 10; end < 80; end++) {
+    const recent = page(end - 10, end)
+    history.merge(recent, messages(recent).map(row => ({ ...row, content: "x".repeat(20000) })), end)
+    expect(history.rows().at(-1)?.metadata.key).toBe(`k${end - 1}`)
+    expect(history.byteLength()).toBeLessThanOrEqual(8 * 1024 * 1024)
+  }
+})

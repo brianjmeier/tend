@@ -33,7 +33,8 @@ export const createObjectEncodingRuntime = (options: { scope: DaemonScope; gzip?
   }
   const gzip: StreamCodec = (bytes, codecOptions) => {
     if (closed || !scope.accepting || codecOptions.signal?.aborted) return Promise.reject(cancelled())
-    if (bytes.length > STREAM_BLOCK_BYTES || (running.size >= 2 && waiting.length >= 32)) return Promise.reject(new StreamObjectError("resource-limit", "Object compression admission exceeded its bounded capacity."))
+    if (bytes.length > STREAM_BLOCK_BYTES) return Promise.reject(new StreamObjectError("resource-limit", "Object compression block exceeded its byte budget."))
+    if (running.size >= 2 && waiting.length >= 32) return Promise.reject(new StreamObjectError("resource-busy", "Object compression is busy. Retry when active jobs finish."))
     const completion = Promise.withResolvers<Uint8Array>()
     const abort = new AbortController()
     const onAbort = () => {
@@ -54,7 +55,7 @@ export const createObjectEncodingRuntime = (options: { scope: DaemonScope; gzip?
  * Finish the current revision, then encode the newest pending one. */
 export const createLatestObjectStream = (options: EncodeStreamObjectOptions & { onCancel?: () => void | Promise<void>; mapObject?: (value: unknown) => unknown } = {}) => {
   const abort = new AbortController()
-  let pending: unknown, hasPending = false, ended = false, cancelled = false
+  let pending: unknown, hasPending = false, cancelled = false
   let active: AsyncGenerator<Uint8Array> | undefined
   let wake: (() => void) | undefined
   let cancellation: Promise<void> | undefined
@@ -83,7 +84,6 @@ export const createLatestObjectStream = (options: EncodeStreamObjectOptions & { 
             if (!next.done) { controller.enqueue(next.value); return }
             active = undefined; continue
           }
-          if (ended) { options.signal?.removeEventListener("abort", externalAbort); controller.close(); return }
           await new Promise<void>(resolve => { wake = resolve })
           wake = undefined
         }
@@ -97,8 +97,7 @@ export const createLatestObjectStream = (options: EncodeStreamObjectOptions & { 
   }, { highWaterMark: 0 })
   return {
     stream,
-    publish(value: unknown) { if (ended || cancelled) return; pending = value; hasPending = true; wake?.() },
-    end() { ended = true; wake?.() },
+    publish(value: unknown) { if (cancelled) return; pending = value; hasPending = true; wake?.() },
     cancel,
     get pendingObjects() { return hasPending ? 1 : 0 },
   }

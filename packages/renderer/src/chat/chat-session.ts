@@ -25,8 +25,8 @@ import type {
   TendChatPort,
 } from "../../../protocol/src/client"
 import type { ConversationStatus } from "../../../protocol/src/wire-vocabulary"
-import { CONVERSATION_CONTENT_SEGMENT_BYTES, CONVERSATION_MAX_PARALLEL_READS, sameConversationTimeline, type ConversationTimeline, type ConversationRead, type ConversationContentRef, type ConversationContentAnswer } from "../../../protocol/src/conversation-pages"
-import { createConversationHistory, type HistoryNavigation } from "./conversation-history"
+import { CONVERSATION_PAINT_BYTES, CONVERSATION_PAINT_MAX_PART_INDEX, CONVERSATION_PAINT_MAX_TOOLS, ConversationReadFailure, CONVERSATION_CONTENT_SEGMENT_BYTES, CONVERSATION_MAX_PARALLEL_READS, sameConversationTimeline, type ConversationTimeline, type ConversationRead, type ConversationContentRef, type ConversationContentAnswer } from "../../../protocol/src/conversation-pages"
+import { createConversationHistory, type HistoryNavigation, type HistoryRow } from "./conversation-history"
 import { compactionStatus } from "../../../protocol/src/compaction-status"
 import { createChatDraft } from "./chat-draft"
 import { OutgoingMessages, type Delivery, type OutgoingMessage } from "./outgoing-messages"
@@ -112,6 +112,7 @@ export type ChatModel = {
   history?: HistoryNavigation & { loading: boolean; bytes: number; timeline?: ConversationTimeline }
   contentRefs?: Record<string, ConversationContentRef>
   details?: Array<{ field: string; content: ConversationContentRef }>
+  controlsDeferred?: boolean
   interrupted?: boolean
   connection: "connecting" | "live" | "lost" | "over"
   status: ChatStatus
@@ -226,7 +227,7 @@ const entryFromMessage = (
         : null
     default: {
       const body = textOf(message.content) || JSON.stringify(message)
-      if (message.display === false && message.deferred !== true) return null
+      if (message.display === false) return null
       return {
         kind: "receipt",
         key,
@@ -419,6 +420,9 @@ export const createChatController = (
   /* Entries appended from message_end since the last snapshot; the next
      snapshot replaces confirmed + folded together. */
   const history = createConversationHistory()
+  const utf8 = new TextEncoder()
+  let historyRows: HistoryRow[] = []
+  let sourceKeys = new Map<string, string>()
   let readFence = 0
   let activeReads = 0
   let loadingHistory = false
@@ -454,7 +458,6 @@ export const createChatController = (
   const publishNow = (): void => {
     scheduled = false
     if (stopped) { finishPublication(); return }
-    const renderedKeys = new Map(entryCache.map(cached => [cached.sourceKey, cached.entry.key]))
     model = {
       ...model,
       draft: draft.value,
@@ -462,10 +465,7 @@ export const createChatController = (
       entries: [...confirmed, ...folded, ...outgoing.entries()],
       live: live === null ? null : { ...live, tools: [...liveTools.values()] },
       queued: outgoing.queue(),
-      ...(model.history ? {
-        contentRefs: Object.fromEntries(history.rows().flatMap(row => row.metadata.content ? [[renderedKeys.get(row.metadata.key) ?? row.metadata.key, row.metadata.content]] : [])),
-        history: { ...model.history, gaps: history.navigation().gaps.map(gap => ({ ...gap, afterKey: renderedKeys.get(gap.afterKey) ?? gap.afterKey })) },
-      } : {}),
+
     }
     try { for (const listener of listeners) listener() } finally { finishPublication() }
   }
@@ -528,10 +528,21 @@ export const createChatController = (
     return stable
   }
 
+  const updateHistoryModel = (): void => {
+    if (!history.timeline()) return
+    const renderedKeys = new Map(entryCache.map(cached => [cached.sourceKey, cached.entry.key]))
+    sourceKeys = new Map(entryCache.map(cached => [cached.entry.key, cached.sourceKey]))
+    const navigation = history.navigation()
+    model = { ...model,
+      history: { ...navigation, timeline: history.timeline(), loading: loadingHistory, bytes: history.byteLength(),
+        gaps: navigation.gaps.map(gap => ({ ...gap, afterKey: renderedKeys.get(gap.afterKey) ?? gap.afterKey })) },
+      contentRefs: Object.fromEntries(historyRows.flatMap(row => row.metadata.content ? [[renderedKeys.get(row.metadata.key) ?? row.metadata.key, row.metadata.content]] : [])),
+    }
+  }
   const reduceHistory = (): void => {
-    const rows = history.rows()
-    confirmed = reduceConfirmed(rows.map(row => row.message), rows.map(row => row.metadata.entryId), rows.map(row => row.metadata.key))
-    model = { ...model, history: { ...history.navigation(), timeline: history.timeline(), loading: loadingHistory, bytes: history.byteLength() }, contentRefs: Object.fromEntries(rows.flatMap(row => row.metadata.content ? [[row.metadata.key, row.metadata.content]] : [])) }
+    historyRows = history.rows()
+    confirmed = reduceConfirmed(historyRows.map(row => row.message), historyRows.map(row => row.metadata.entryId), historyRows.map(row => row.metadata.key))
+    updateHistoryModel()
   }
 
   const applySnapshot = (raw: unknown, streamBaseline = false): void => {
@@ -540,8 +551,20 @@ export const createChatController = (
     const state = (raw ?? {}) as ConversationSnapshot
     if (state.page) {
       const held = history.timeline()
-      if (held && !sameConversationTimeline(held, state.page.timeline)) resetForEpoch(state.epoch ?? state.page.timeline.epoch)
-      else if (typeof state.revision === "number" && state.revision < lastRevision) return
+      const next = state.page.timeline
+      if (held && (held.sessionId !== next.sessionId || held.incarnation !== next.incarnation || held.epoch !== next.epoch)) {
+        resetForEpoch(state.epoch ?? next.epoch)
+      } else {
+        if (typeof state.revision === "number" && state.revision < lastRevision) return
+        if (held && !sameConversationTimeline(held, next)) {
+          // Compaction/reconciliation replaces history, not the running session
+          // or its custody of messages awaiting delivery confirmation.
+          readFence += 1
+          history.clear(); historyRows = []; sourceKeys.clear()
+          entryCache = []
+          model = { ...model, history: undefined, contentRefs: {}, details: [], controlsDeferred: false }
+        }
+      }
     }
     if (!state.page && typeof state.revision === "number" && state.revision < lastRevision) return
     const draftDeferred = state.page?.details?.some(detail => detail.field === "draft") === true
@@ -632,6 +655,7 @@ export const createChatController = (
       synced: true,
       interrupted: status === "running" && (model.interrupted === true || state.progressInterrupted === true),
       details: state.page?.details ?? [],
+      controlsDeferred: state.page?.details?.some(detail => ["draft", "queue", "pendingRequests"].includes(detail.field)) === true,
       epoch: typeof state.epoch === "number" ? state.epoch : model.epoch,
       draft: draft.value,
       draftVersion: draft.version,
@@ -645,6 +669,7 @@ export const createChatController = (
       statusLines: Object.values(state.statusLines ?? {}),
       exit: state.exit ?? null,
     }
+    updateHistoryModel()
     if (model.interrupted || status !== "running") { live = null; liveBytes = 0; liveTools.clear() }
     publish()
     if (status !== "compacting") drainAfterCompaction()
@@ -652,10 +677,10 @@ export const createChatController = (
 
   const resetForEpoch = (epoch: number): void => {
     readFence += 1
-    history.clear()
+    history.clear(); historyRows = []; sourceKeys.clear()
     liveBytes = 0
     foldedBytes = 0
-    model = { ...model, history: undefined, contentRefs: {}, details: [], interrupted: false }
+    model = { ...model, history: undefined, contentRefs: {}, details: [], controlsDeferred: false, interrupted: false }
     confirmed = []
     folded = []
     outgoing.changeEpoch(new Set(afterCompaction.map(queued => queued.key)))
@@ -684,8 +709,8 @@ export const createChatController = (
   }
   const applyDelta = (delta: Json): void => {
     const index = typeof delta.contentIndex === "number" ? delta.contentIndex : 0
-    const growth = typeof delta.delta === "string" ? new TextEncoder().encode(delta.delta).byteLength : 0
-    if (!Number.isSafeInteger(index) || index < 0 || index > 4096 || liveBytes + growth > 512 * 1024 || liveTools.size >= 128) {
+    const growth = typeof delta.delta === "string" ? utf8.encode(delta.delta).byteLength : 0
+    if (!Number.isSafeInteger(index) || index < 0 || index > CONVERSATION_PAINT_MAX_PART_INDEX || liveBytes + growth > CONVERSATION_PAINT_BYTES || liveTools.size >= CONVERSATION_PAINT_MAX_TOOLS) {
       interruptPaint()
       reconcile()
       return
@@ -822,7 +847,7 @@ export const createChatController = (
       if (consumeDraft === undefined) notice("error", reason)
       throw new Error(reason)
     }
-    if (model.details?.some(detail => ["draft", "queue", "pendingRequests"].includes(detail.field))) refuse("Current controls exceed the view budget and cannot be edited here")
+    if (model.controlsDeferred) refuse("Current controls exceed the view budget and cannot be edited here")
     if (stopped) refuse("This conversation is no longer open.")
     if (consumeDraft !== undefined && !model.synced) refuse("The conversation is still connecting. Try sending again in a moment.")
     if (message.trim() === "" && attachments.length === 0) refuse("A prompt needs words or an attachment.")
@@ -934,8 +959,8 @@ export const createChatController = (
               liveTools.set(tool.toolCallId, tool)
             }
           }
-          foldedBytes += new TextEncoder().encode(JSON.stringify(entry)).byteLength
-          if (foldedBytes > 512 * 1024) {
+          foldedBytes += utf8.encode(JSON.stringify(entry)).byteLength
+          if (foldedBytes > CONVERSATION_PAINT_BYTES) {
             folded = []
             foldedBytes = 0
             interruptPaint()
@@ -957,7 +982,7 @@ export const createChatController = (
         break
       }
       case "tool_execution_start": {
-        if (liveTools.size >= 128) { interruptPaint(); reconcile(); break }
+        if (liveTools.size >= CONVERSATION_PAINT_MAX_TOOLS) { interruptPaint(); reconcile(); break }
         const id = String(event.toolCallId ?? "")
         const existing = liveTools.get(id)
         if (existing === undefined) {
@@ -1145,14 +1170,14 @@ export const createChatController = (
 
   return {
     getModel: () => model,
-    pinHistory: keys => history.pin(keys.map(key => entryCache.find(cached => cached.entry.key === key)?.sourceKey ?? key)),
+    pinHistory: keys => history.pin(keys.map(key => sourceKeys.get(key) ?? key)),
     loadHistory: async (direction, explicitCursor) => {
       const navigation = history.navigation()
       const cursor = explicitCursor ?? (direction === "older" ? navigation.before : navigation.after)
       const timeline = history.timeline()
       if (!cursor || !timeline || loadingHistory || stopped) return
       loadingHistory = true
-      model = { ...model, history: { ...navigation, timeline: history.timeline(), loading: true, bytes: history.byteLength() } }
+      updateHistoryModel()
       publish()
       const fence = readFence
       try {
@@ -1164,18 +1189,18 @@ export const createChatController = (
       } catch (error) {
         if (!stopped && fence === readFence) {
           notice("error", error instanceof Error ? error.message : "History could not be loaded")
-          const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined
+          const code = error instanceof ConversationReadFailure ? error.code : undefined
           if (code === "stale-cursor" || code === "stale-content") reconcile()
         }
       } finally {
         loadingHistory = false
-        if (!stopped) { model = { ...model, history: { ...history.navigation(), timeline: history.timeline(), loading: false, bytes: history.byteLength() } }; await publishAndWait() }
+        if (!stopped) { updateHistoryModel(); await publishAndWait() }
       }
     },
     readContent: async (reference, offset = 0) => {
       const fence = readFence
       const answer = await boundedRead({ read: "content", contentId: reference.id, offset }).catch(error => {
-        const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined
+        const code = error instanceof ConversationReadFailure ? error.code : undefined
         if (!stopped && fence === readFence && (code === "stale-cursor" || code === "stale-content")) reconcile()
         throw error
       }) as ConversationContentAnswer
@@ -1352,7 +1377,7 @@ export const createChatController = (
       stopped = true
       finishPublication()
       readFence += 1
-      history.clear()
+      history.clear(); historyRows = []; sourceKeys.clear()
       if (retryTimer !== null) clearTimeout(retryTimer)
       unsubscribe()
     },

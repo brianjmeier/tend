@@ -1,5 +1,5 @@
 /**
- * One conversation's NDJSON stream source: the coalescing law, extracted so
+ * One conversation's bounded logical stream source: the coalescing law, extracted so
  * it can be tested without a socket.
  *
  * hello{epoch} → snapshot{state} → progress{revision, event}. When the
@@ -15,7 +15,7 @@ import type {
 } from "./conversation-host"
 import type { ConversationState } from "./conversation-state"
 
-export type ConversationStreamSourceOptions = {
+export type ConversationStreamSourceOptions<T> = {
   subscribe(listener: (line: ConversationStreamLine) => void): () => void
   /** The authoritative now — what a dirty consumer is caught up with. */
   current(): ConversationState | undefined
@@ -25,12 +25,14 @@ export type ConversationStreamSourceOptions = {
   fallbackEpoch: number
   /** Stamp one wire line: the caller owns the envelope (protocol, stream
    *  identity, sequence) and the encoding. */
-  encode(line: Record<string, unknown>): Uint8Array
+  snapshot?(state: ConversationState): unknown
+  progress?(event: unknown): unknown
+  encode(line: Record<string, unknown>): T
 }
 
-export const createConversationStreamSource = (
-  options: ConversationStreamSourceOptions,
-): ReadableStream<Uint8Array> => {
+export const createConversationStreamSource = <T>(
+  options: ConversationStreamSourceOptions<T>,
+): ReadableStream<T> => {
   let unsubscribe = () => {}
   let cancelled = false
   /* Coalescing state: at most one pending hello and one pending snapshot;
@@ -40,9 +42,12 @@ export const createConversationStreamSource = (
   let dirty = false
   let greeted = false
 
-  const enqueue = (controller: ReadableStreamDefaultController<Uint8Array>, line: Record<string, unknown>): void => {
+  const enqueue = (controller: ReadableStreamDefaultController<T>, line: Record<string, unknown>): void => {
     if (cancelled) return
-    try { controller.enqueue(options.encode(line)) } catch (error) {
+    try { const projected = line.type === "snapshot" && options.snapshot
+        ? { ...line, state: options.snapshot(line.state as ConversationState) }
+        : line.type === "progress" && options.progress ? { ...line, event: options.progress(line.event) } : line
+      controller.enqueue(options.encode(projected)) } catch (error) {
       cancelled = true
       pendingHello = undefined; pendingSnapshot = null; dirty = false
       unsubscribe()
@@ -51,7 +56,7 @@ export const createConversationStreamSource = (
   }
 
   const flush = (
-    controller: ReadableStreamDefaultController<Uint8Array>,
+    controller: ReadableStreamDefaultController<T>,
     /** The start() prime: the first hello/snapshot go out unconditionally —
      *  a consumer that has never been handed a byte may report no demand,
      *  and a stream nobody primed is a stream nobody ever pulls. */
@@ -88,7 +93,7 @@ export const createConversationStreamSource = (
     }
   }
 
-  return new ReadableStream<Uint8Array>({
+  return new ReadableStream<T>({
     start(controller) {
       unsubscribe = options.subscribe((line) => {
         if (cancelled) return
@@ -126,11 +131,7 @@ export const createConversationStreamSource = (
                close — a bare EOF reads as a lost connection, and this one
                is a verdict. A socket with no idle timeout must not wait on
                it forever. */
-            try {
-              enqueue(controller, { type: "end" })
-            } catch {
-              /* the consumer already left */
-            }
+            enqueue(controller, { type: "end" })
             cancelled = true
             unsubscribe()
             try {

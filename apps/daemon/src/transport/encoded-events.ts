@@ -1,7 +1,8 @@
+import { concatBytes } from "../../../../packages/protocol/src/frames"
+import { ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import {
   encodeStreamObject,
   encodeStreamObjectFailure,
-  STREAM_CHAT_MAX_BYTES,
   STREAM_INPUT_MAX_BYTES,
   StreamObjectError,
   type EncodeStreamObjectOptions,
@@ -20,17 +21,12 @@ export const encodeFiniteObject = async (
     if (length > STREAM_INPUT_MAX_BYTES) throw new StreamObjectError("resource-limit", "The encoded read exceeds the native response budget.")
     chunks.push(chunk)
   }
-  const result = new Uint8Array(length)
-  let offset = 0
-  for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.byteLength }
-  return result
+  return concatBytes(chunks, length)
 }
 
-/** The conversation source emits one logical NDJSON event per chunk. Encode it
- * lazily before the transport seal, holding at most one event plus one pending
- * source event. This is deliberately not a general arbitrary-chunk line parser. */
+/** Encode logical conversation envelopes once, lazily before the transport seal. */
 export const encodeConversationEvents = (
-  source: ReadableStream<Uint8Array>,
+  source: ReadableStream<Record<string, unknown>>,
   options: EncodeStreamObjectOptions,
 ): ReadableStream<Uint8Array> => {
   const reader = source.getReader()
@@ -64,14 +60,11 @@ export const encodeConversationEvents = (
           const next = await reader.read()
           if (stopped) return
           if (next.done) { controller.close(); await cancel(); return }
-          if (next.value.byteLength > (options.maxObjectBytes ?? STREAM_CHAT_MAX_BYTES) + 1) {
-            throw new StreamObjectError("resource-limit", "A conversation event exceeds its decoded object budget.")
-          }
-          const text = new TextDecoder("utf-8", { fatal: true }).decode(next.value)
-          if (!text.endsWith("\n")) throw new StreamObjectError("malformed-transfer", "Conversation source ended a record without a newline.")
-          active = encodeStreamObject(JSON.parse(text), { ...options, signal: abort.signal })
+          active = encodeStreamObject(next.value, { ...options, signal: abort.signal })
         }
-      } catch (error) {
+      } catch (caught) {
+        const error = caught instanceof ConversationReadFailure
+          ? new StreamObjectError(caught.code === "resource-busy" ? "resource-busy" : "resource-limit", caught.message) : caught
         if (error instanceof StreamObjectError) {
           controller.enqueue(encodeStreamObjectFailure(error))
           controller.close()

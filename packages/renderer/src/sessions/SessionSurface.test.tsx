@@ -803,3 +803,24 @@ test("prepending preserves the first visible row offset across the loading rende
   await view.findByText("history-0")
   await waitFor(() => expect(scroller.scrollTop).toBe(300))
 })
+
+test("a deep history window can return to the newest messages and keep following them", async () => {
+  let incoming!: Parameters<TendChatPort["subscribe"]>[1]
+  let olderStart = 400
+  const recent = paged(600,610)
+  const { view } = mount(recent, { chat: {
+    subscribe: (_id, handlers) => { incoming = handlers; handlers.onLine({ kind: "hello", epoch: 1 }); handlers.onLine({ kind: "snapshot", state: recent }); return () => {} },
+  }, transcript: async () => {
+    const older = paged(olderStart, olderStart + 200, "older"); olderStart -= 200
+    return { ...older, items: older.messages }
+  } })
+  fireEvent.click(await view.findByRole("button", { name: "Load earlier messages" }))
+  await view.findByText("history-400")
+  fireEvent.click(view.getByRole("button", { name: "Load earlier messages" }))
+  await view.findByText("history-200")
+  expect(view.queryByText("history-609")).toBeNull()
+  fireEvent.click(view.getByRole("button", { name: "Jump to latest" }))
+  await view.findByText("history-609")
+  incoming.onLine({ kind: "snapshot", state: { ...paged(601,611), revision: 2 } })
+  await view.findByText("history-610")
+})

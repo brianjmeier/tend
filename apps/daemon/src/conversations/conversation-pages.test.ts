@@ -60,3 +60,23 @@ test("ordinary large drafts remain complete while huge indexes refuse before all
   expect(pager.snapshot("s", source).draft).toBe(source.draft)
   expect(() => pager.snapshot("huge", state(30000))).toThrow("memory budget")
 })
+
+test("provider JSON property order does not replace the timeline", () => {
+  const pager = createConversationPager()
+  const first = { ...state(1), messages: [{ role: "user", content: "hello", extra: { a: 1, b: 2 } }] }
+  const next = { ...first, messages: [{ extra: { b: 2, a: 1 }, content: "hello", role: "user" }] }
+  expect(pager.snapshot("s", next).page.timeline).toEqual(pager.snapshot("s", first).page.timeline)
+})
+
+test("content segments remain consistent across semantically identical provider reserialization", () => {
+  const pager = createConversationPager()
+  const message = { role: "user", content: "a".repeat(90000), extra: "tail" }
+  const source = { ...state(1), messages: [message] }
+  const reference = pager.snapshot("s", source).page.entries[0]!.content!
+  const first = pager.read("s", source, { read: "content", contentId: reference.id })
+  if (!("kind" in first)) throw Error()
+  const reordered = { ...source, messages: [{ extra: message.extra, content: message.content, role: message.role }] }
+  const second = pager.read("s", reordered, { read: "content", contentId: reference.id, offset: first.nextOffset! })
+  if (!("kind" in second)) throw Error()
+  expect(JSON.parse(Buffer.concat([Buffer.from(first.data, "base64"), Buffer.from(second.data, "base64")]).toString())).toEqual(message)
+})

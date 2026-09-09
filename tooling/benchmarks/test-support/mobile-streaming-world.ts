@@ -8,7 +8,7 @@ import { openStateWriter } from "../../../apps/daemon/src/state/state-writer"
 import { createSessionHost, type ConversationCustody } from "../../../apps/daemon/src/sessions/session-host"
 import { createConversationPager } from "../../../apps/daemon/src/conversations/conversation-pages"
 import { initialConversationState } from "../../../apps/daemon/src/conversations/conversation-state"
-import { startDaemonServer } from "../../../apps/daemon/src/transport/daemon-server"
+import { startDaemonServer, objectProcedure } from "../../../apps/daemon/src/transport/daemon-server"
 import { createPageTendClient } from "../../../packages/renderer/src/client/page-client"
 import type { ConversationRead } from "../../../packages/protocol/src/conversation-pages"
 
@@ -31,7 +31,7 @@ export const createMobileStreamingWorld = async (turns: number, link: MobileLink
   host.wireConversations({ transcript: () => state } as unknown as ConversationCustody)
   const server = await startDaemonServer({ scope: runtime.scope("services"), writer, conversationPager: pager,
     socketPath: join(directory, "daemon.sock"),
-    procedures: { "sessions.transcript": input => host.userVerbs().transcript(input as { id: string } & ConversationRead) },
+    procedures: { "sessions.transcript": objectProcedure(input => host.userVerbs().transcript(input as { id: string } & ConversationRead)) },
     conversations: { transcript: () => state, subscribe(_id, listener) {
       listener({ type: "hello", epoch: 1 }); listener({ type: "snapshot", state }); return () => {}
     } },

@@ -1,4 +1,6 @@
-import { decodeStreamObjectText, STREAM_OBJECT_CONTENT_TYPE } from "../../../packages/protocol/src/stream-objects"
+import { decodeConversationReadFailure } from "../../../packages/protocol/src/conversation-pages"
+import { isStreamObjectContentType } from "../../../packages/protocol/src/stream-objects"
+import { decodeStreamObjectBytes } from "../../../packages/protocol/src/stream-objects"
 /**
  * The production client: the shell's native commands wrapped into the
  * `TendClientPort` the app holds.
@@ -132,9 +134,7 @@ const isByte = (value: unknown): value is number =>
 
 class AmbiguousProcedureOutcome extends Error {}
 
-class DefinitiveProcedureRefusal extends Error {
-  constructor(message: string, readonly code?: string) { super(message) }
-}
+class DefinitiveProcedureRefusal extends Error {}
 
 /**
  * The optional diagnostic member of one bridge request. Only the shared
@@ -171,7 +171,7 @@ const bridgeRequest = async (
   invoke: NativeInvoke,
   request: { method: "GET" | "POST"; path: string; body?: number[] },
   diagnostics?: unknown,
-): Promise<{ status: number; text: string; contentType?: string }> => {
+): Promise<{ status: number; text: string; bytes: Uint8Array; contentType?: string }> => {
   const context = acceptedDiagnosticContext(diagnostics)
   const response = await invoke("native_daemon_request", {
     request:
@@ -189,9 +189,11 @@ const bridgeRequest = async (
   ) {
     throw new AmbiguousProcedureOutcome(INVALID_NATIVE_RESPONSE_MESSAGE)
   }
+  const bytes = Uint8Array.from(response.body as number[])
   return {
     status: response.status,
-    text: new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(response.body as number[])),
+    bytes,
+    text: isStreamObjectContentType(typeof response.contentType === "string" ? response.contentType : undefined) ? "" : new TextDecoder("utf-8", { fatal: true }).decode(bytes),
     ...(typeof response.contentType === "string" ? { contentType: response.contentType } : {}),
   }
 }
@@ -210,7 +212,7 @@ export const callProcedure = async (
   body: Record<string, unknown>,
   diagnostics?: unknown,
 ): Promise<unknown> => {
-  const { status, text, contentType } = await bridgeRequest(
+  const { status, text, bytes, contentType } = await bridgeRequest(
     invoke,
     {
       method: "POST",
@@ -221,7 +223,7 @@ export const callProcedure = async (
   )
   let payload: unknown
   try {
-    payload = contentType?.split(";")[0] === STREAM_OBJECT_CONTENT_TYPE ? await decodeStreamObjectText(text) : JSON.parse(text)
+    payload = isStreamObjectContentType(contentType) ? await decodeStreamObjectBytes(bytes) : JSON.parse(text)
   } catch {
     throw new AmbiguousProcedureOutcome(INVALID_NATIVE_RESPONSE_MESSAGE)
   }
@@ -232,7 +234,7 @@ export const callProcedure = async (
     isRecord(payload.error) &&
     typeof payload.error.message === "string"
   ) {
-    throw new DefinitiveProcedureRefusal(payload.error.message, typeof payload.error.code === "string" ? payload.error.code : undefined)
+    throw decodeConversationReadFailure(payload.error.code, payload.error.message) ?? new DefinitiveProcedureRefusal(payload.error.message)
   }
   throw new AmbiguousProcedureOutcome(INVALID_NATIVE_RESPONSE_MESSAGE)
 }
@@ -265,7 +267,7 @@ const fetchViewBundleOverBridge = async (
   invoke: NativeInvoke,
   href: string,
 ): Promise<string> => {
-  const { status, text, contentType } = await bridgeRequest(invoke, {
+  const { status, text } = await bridgeRequest(invoke, {
     method: "GET",
     path: href,
   })

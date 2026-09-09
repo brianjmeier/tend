@@ -672,7 +672,7 @@ test("transcript reads negotiate the object codec and retain typed stale-cursor 
   for await (const chunk of encodeStreamObject(value)) body += new TextDecoder().decode(chunk)
   const transport = fakeFetch(call => {
     if (call.path === "/v1/rpc/sessions.transcript") {
-      expect(call.headers.accept).toBe(STREAM_OBJECT_CONTENT_TYPE)
+      expect(call.headers.accept).toBe(`application/json, ${STREAM_OBJECT_CONTENT_TYPE}`)
       if (JSON.parse(call.body!).cursor === "stale") return new Response(JSON.stringify({ error: { code: "stale-cursor", message: "Timeline changed." } }), { status: 400 })
       return new Response(body, { headers: { "content-type": STREAM_OBJECT_CONTENT_TYPE } })
     }

@@ -63,8 +63,11 @@ test("a large board on a slow link does not block a conversation read or replace
     expect(answer.items.length).toBeGreaterThan(1)
     expect(performance.now() - start).toBeLessThan(1500)
     expect(world.client.getState().snapshot).toEqual(initial)
+    await eventually(() => world.client.getState().snapshot?.revision !== initial?.revision, 30000)
+    expect(world.client.getState().snapshot?.contexts[0]?.draw).toEqual({ text })
+    expect(world.client.getState().status).toBe("ready")
   } finally { await world.close() }
-})
+}, 35000)
 
 test("repeated mobile view close/reopen cycles stop downloads and recover useful content without replaying history", async () => {
   const world = await createMobileStreamingWorld(2000, { ...cellular, latencyMs: 10 })

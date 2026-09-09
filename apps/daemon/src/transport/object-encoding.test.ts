@@ -13,7 +13,7 @@ test("compression admission bounds active and pending jobs, cancellation removes
   } })
   const jobs = Array.from({ length: 34 }, () => codec.gzip(new Uint8Array(10), { maxOutputBytes: 100 }).catch(e => e))
   const extra = await codec.gzip(new Uint8Array(10), { maxOutputBytes: 100 }).catch(e => e)
-  expect(extra.code).toBe("resource-limit"); expect(codec.pendingJobs).toBe(32)
+  expect(extra.code).toBe("resource-busy"); expect(codec.pendingJobs).toBe(32)
   await new Promise<void>(resolve => setImmediate(resolve))
   await codec.close(); await Promise.all(jobs); expect(peak).toBe(2); expect(running).toBe(0); expect(codec.pendingJobs).toBe(0)
   await runtime.dispose()

@@ -34,7 +34,7 @@ describe("bounded stream objects", () => {
   test("aggregate and declared size limits refuse before allocation", async () => {
     const chunks = await frames({ text: "x".repeat(10000) }); const budget = createStreamObjectBudget(11000); const errors: StreamObjectError[] = []
     const make = () => createStreamObjectConsumer({ budget, onObject: () => {}, onFailure: e => errors.push(e) })
-    const a = make(), b = make(); await a.receive(chunks[0]!); await b.receive(chunks[0]!); expect(errors[0]?.code).toBe("resource-limit"); a.cancel(); expect(budget.usedBytes).toBe(0)
+    const a = make(), b = make(); await a.receive(chunks[0]!); await b.receive(chunks[0]!); expect(errors[0]?.code).toBe("resource-busy"); a.cancel(); expect(budget.usedBytes).toBe(0)
   })
   test("async input queue is bounded and cancelled decompression cannot publish", async () => {
     const chunks = await frames({ text: "x".repeat(10000) }); let resolve!: (bytes: Uint8Array) => void
@@ -127,7 +127,7 @@ test("encoder reservations bound concurrent retained objects and release on earl
   const first = encodeStreamObject({ draw: "x".repeat(20000) }, { budget })
   await first.next(); expect(budget.usedBytes).toBeGreaterThan(20000)
   const second = encodeStreamObject({ draw: "x".repeat(20000) }, { budget })
-  await expect(second.next()).rejects.toMatchObject({ code: "resource-limit" })
+  await expect(second.next()).rejects.toMatchObject({ code: "resource-busy" })
   await first.return(undefined); expect(budget.usedBytes).toBe(0)
 })
 
@@ -142,4 +142,32 @@ test("partial transfer timeout releases reservations despite transport heartbeat
   const c = createStreamObjectConsumer({ allowTruncatedClose: true, transferTimeoutMs: 5, budget, onObject() { throw Error("partial") }, onFailure(e) { throw e }, onClosed() { closed++ } })
   c.receive(chunks[0]!); c.receive(new TextEncoder().encode("\n")); await Bun.sleep(15)
   expect(closed).toBe(1); expect(budget.usedBytes).toBe(0); c.receive(chunks[1]!); expect(budget.usedBytes).toBe(0)
+})
+
+test("live shared-budget contention closes for recovery and a later attempt succeeds", async () => {
+  const value = { text: "x".repeat(10000) }
+  const chunks = await frames(value)
+  const budget = createStreamObjectBudget(15000)
+  const release = budget.reserve(14000)
+  let closed = 0
+  const errors: StreamObjectError[] = [], seen: unknown[] = []
+  const make = () => createStreamObjectConsumer({ allowTruncatedClose: true, budget, onObject: value => { seen.push(value) }, onFailure: error => errors.push(error), onClosed: () => { closed++ } })
+  const first = make(); await first.receive(chunks[0]!)
+  expect(closed).toBe(1); expect(errors).toEqual([])
+  release()
+  const retry = make(); for (const chunk of chunks) await retry.receive(chunk)
+  expect(seen).toEqual([value]); retry.cancel(); expect(budget.usedBytes).toBe(0)
+})
+
+test("fragmented transfer progress keeps an active transfer alive between complete blocks", async () => {
+  const chunks = await frames({ text: "x".repeat(10000) }, async bytes => bytes)
+  let closed = 0; const seen: unknown[] = []
+  const consumer = createStreamObjectConsumer({ allowTruncatedClose: true, transferTimeoutMs: 40, onObject: value => { seen.push(value) }, onFailure: error => { throw error }, onClosed: () => { closed++ } })
+  await consumer.receive(chunks[0]!)
+  for (let offset = 0; offset < chunks[1]!.length; offset += 1000) {
+    await Bun.sleep(10)
+    await consumer.receive(chunks[1]!.subarray(offset, offset + 1000))
+  }
+  await consumer.receive(chunks[2]!)
+  expect(closed).toBe(0); expect(seen).toHaveLength(1); consumer.cancel()
 })

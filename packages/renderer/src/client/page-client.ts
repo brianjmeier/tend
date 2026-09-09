@@ -1,5 +1,7 @@
-import { decodeStreamObjectText, STREAM_OBJECT_CONTENT_TYPE, STREAM_INPUT_MAX_BYTES } from "../../../protocol/src/stream-objects"
-import { readBoundedResponseText } from "../../../protocol/src/bounded-response"
+import { decodeConversationReadFailure } from "../../../protocol/src/conversation-pages"
+import { STREAM_OBJECT_ACCEPT, isStreamObjectContentType } from "../../../protocol/src/stream-objects"
+import { decodeStreamObjectBytes, STREAM_INPUT_MAX_BYTES } from "../../../protocol/src/stream-objects"
+import { readBoundedResponseBytes } from "../../../protocol/src/bounded-response"
 /**
  * The HTTP client: the daemon's `/v1` routes over plain `fetch` from a page
  * the daemon (or the dev server's socket proxy) served — same origin,
@@ -232,10 +234,13 @@ export const createPageTendClient = (
     }
     const response = await request(wirePath(`/v1/rpc/${name}`), {
       method: "POST",
-      headers: { "content-type": "application/json", ...(name === "sessions.transcript" ? { accept: STREAM_OBJECT_CONTENT_TYPE } : {}) },
+      headers: { "content-type": "application/json", accept: STREAM_OBJECT_ACCEPT },
       body: JSON.stringify(body),
     })
-    const text = name === "sessions.transcript" ? await readBoundedResponseText(response, STREAM_INPUT_MAX_BYTES) : await response.text()
+    const encoded = isStreamObjectContentType(response.headers.get("content-type"))
+    const bytes = encoded ? await readBoundedResponseBytes(response, STREAM_INPUT_MAX_BYTES) : undefined
+    if (response.ok && bytes) return decodeStreamObjectBytes(bytes)
+    const text = bytes ? new TextDecoder("utf-8", { fatal: true }).decode(bytes) : await response.text()
     if (!response.ok) {
       if (isDeviceUnpaired(response.status, text)) {
         onUnpaired()
@@ -253,9 +258,8 @@ export const createPageTendClient = (
       } catch {
         // The status line above already speaks.
       }
-      throw Object.assign(new Error(message), code === undefined ? {} : { code })
+      throw decodeConversationReadFailure(code, message) ?? new Error(message)
     }
-    if (response.headers.get("content-type")?.split(";")[0] === STREAM_OBJECT_CONTENT_TYPE) return decodeStreamObjectText(text)
     return text === "" ? {} : (JSON.parse(text) as unknown)
   }
 

@@ -38,3 +38,7 @@ All files outside the three named slices, including protocol client/catalogue, p
 Build identity is 0.0.1-alpha.15. Separate encoder and decoder active raw-buffer reservations each cap at 64MiB. Live readers discard interrupted transfers on EOF and reconnect; strict finite RPC decoding still refuses truncation. A 30-second idle transfer timeout releases assembly and closes the live attempt; heartbeats do not extend it. Deterministic complete-object corruption/resource refusal stops automatic retry. The daemon yields an event-loop turn per compression job so control work can run between blocks.
 
 The renderer history budget conservatively accounts for six times the wire footprint; oversized current controls remain explicitly read-only with content links. Detail pages mount only one 64KiB segment, with UTF-8 boundaries preserved. Stable provisional entry keys survive durable-ID adoption without an extra alias map.
+
+## Review refinements
+
+Overlapping retained history is replaced as disjoint coverage, with cursor boundaries preserved. Generation-only rewrites do not restart delivery custody. Canonical JSON content identity and serialization ignore provider property-order changes while preserving values. Temporary stream memory/compression contention is `resource-busy` and follows live reconnect; permanent object-size refusals remain terminal. Four daemon reads may run with 32 bounded FIFO waiters. Incoming block fragments, but not blank transport heartbeats, count as transfer progress.

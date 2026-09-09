@@ -1,0 +1,20 @@
+name: Streaming performance
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  performance:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - run: bun test tooling/benchmarks/mobile-streaming-performance.test.ts packages/renderer/src/sessions/mobile-conversation-performance.test.tsx

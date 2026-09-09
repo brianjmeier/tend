@@ -665,7 +665,7 @@ async fn native_board_stream(
     channel: tauri::ipc::Channel<board_stream::NativeBoardTransportEvent>,
     state: State<'_, NativeState>,
 ) -> Result<(), BridgeIssue> {
-    if !valid_conversation_stream_id(&stream_id) {
+    if !valid_stream_id(&stream_id) {
         return Err(BridgeIssue::invalid_request());
     }
     let socket_path = state.socket_path.clone();
@@ -685,7 +685,7 @@ fn native_board_stream_stop(
     stream_id: String,
     state: State<'_, NativeState>,
 ) -> Result<(), BridgeIssue> {
-    if !valid_conversation_stream_id(&stream_id) {
+    if !valid_stream_id(&stream_id) {
         return Err(BridgeIssue::invalid_request());
     }
     cancel_board_stream_attempt(&state.board_stream_cancellation, window.label(), &stream_id);
@@ -697,7 +697,7 @@ fn native_board_stream_stop(
 /// the string (docs/rebuild-plan.md §10).
 /// One conversation's NDJSON stream (chat-surface S5), forwarded as bytes
 /// over a channel exactly like the board's.
-fn valid_conversation_stream_id(stream_id: &str) -> bool {
+fn valid_stream_id(stream_id: &str) -> bool {
     !stream_id.is_empty()
         && stream_id.len() <= 64
         && stream_id
@@ -713,7 +713,7 @@ fn native_conversation_stream_register(
     stream_id: String,
     state: State<'_, NativeState>,
 ) -> Result<(), BridgeIssue> {
-    if !valid_conversation_stream_id(&stream_id) {
+    if !valid_stream_id(&stream_id) {
         return Err(BridgeIssue::invalid_request());
     }
     state.begin_conversation_stream(window.label(), &stream_id)?;
@@ -728,7 +728,7 @@ async fn native_conversation_stream(
     channel: tauri::ipc::Channel<board_stream::NativeBoardTransportEvent>,
     state: State<'_, NativeState>,
 ) -> Result<(), BridgeIssue> {
-    if !valid_conversation_stream_id(&stream_id) {
+    if !valid_stream_id(&stream_id) {
         return Err(BridgeIssue::invalid_request());
     }
     let socket_path = state.socket_path.clone();
@@ -751,7 +751,7 @@ async fn native_conversation_stream_stop(
     stream_id: String,
     state: State<'_, NativeState>,
 ) -> Result<(), BridgeIssue> {
-    if !valid_conversation_stream_id(&stream_id) {
+    if !valid_stream_id(&stream_id) {
         return Err(BridgeIssue::invalid_request());
     }
     state.cancel_conversation_stream(window.label(), &stream_id);
@@ -1131,7 +1131,7 @@ mod tests {
         finish_conversation_stream_cancellation, hide_main_window_with_visibility,
         is_openable_web_url, main_window_visibility_event, prepare_private_data_directory,
         registered_conversation_stream_cancellation, replace_board_stream_cancellation,
-        valid_conversation_stream_id,
+        valid_stream_id,
     };
     use crate::desktop::daemon::{DaemonBootstrap, DaemonStatus};
     use std::collections::HashMap;
@@ -1479,12 +1479,12 @@ mod tests {
 
     #[test]
     fn conversation_stream_ids_are_small_ascii_tokens() {
-        assert!(valid_conversation_stream_id(
+        assert!(valid_stream_id(
             "018f6aa0-d2a5-7a3c-9d3c-4cf1ff71d701"
         ));
-        assert!(!valid_conversation_stream_id(""));
-        assert!(!valid_conversation_stream_id("chat/../../other"));
-        assert!(!valid_conversation_stream_id(&"x".repeat(65)));
+        assert!(!valid_stream_id(""));
+        assert!(!valid_stream_id("chat/../../other"));
+        assert!(!valid_stream_id(&"x".repeat(65)));
     }
 
     #[test]

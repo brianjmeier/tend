@@ -12,8 +12,8 @@ test("bounded finite reads compress and reconstruct the exact selected page", as
 test("conversation event encoding preserves logical order and cancels its source", async () => {
   let cancelled = false
   const values = [{ type: "hello" }, { type: "snapshot", text: "x".repeat(100_000) }, { type: "progress", text: "later" }]
-  const source = new ReadableStream<Uint8Array>({
-    start(controller) { for (const value of values) controller.enqueue(new TextEncoder().encode(JSON.stringify(value) + "\n")) },
+  const source = new ReadableStream<Record<string, unknown>>({
+    start(controller) { for (const value of values) controller.enqueue(value) },
     cancel() { cancelled = true },
   })
   const stream = encodeConversationEvents(source, { gzip: platformGzip })
@@ -31,8 +31,8 @@ test("conversation event encoding preserves logical order and cancels its source
 
 test("conversation source cannot slip an oversized logical event through small encoding blocks", async () => {
   let cancelled = false
-  const stream = encodeConversationEvents(new ReadableStream<Uint8Array>({
-    start(controller) { controller.enqueue(new TextEncoder().encode(JSON.stringify({ text: "x".repeat(STREAM_CHAT_MAX_BYTES) }) + "\n")) },
+  const stream = encodeConversationEvents(new ReadableStream<Record<string, unknown>>({
+    start(controller) { controller.enqueue({ text: "x".repeat(STREAM_CHAT_MAX_BYTES) }) },
     cancel() { cancelled = true },
   }), {})
   const next = await stream.getReader().read()

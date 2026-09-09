@@ -8,6 +8,10 @@ export const CONVERSATION_MESSAGE_PREVIEW_BYTES = 8 * 1024
 export const CONVERSATION_RENDERER_HISTORY_BYTES = 8 * 1024 * 1024
 export const CONVERSATION_RENDERER_DETAIL_BYTES = 8 * 1024 * 1024
 export const CONVERSATION_MAX_PARALLEL_READS = 4
+export const CONVERSATION_MAX_QUEUED_READS = 32
+export const CONVERSATION_PAINT_BYTES = 512 * 1024
+export const CONVERSATION_PAINT_MAX_PART_INDEX = 4096
+export const CONVERSATION_PAINT_MAX_TOOLS = 128
 
 export type ConversationTimeline = {
   sessionId: string
@@ -71,6 +75,7 @@ export type ConversationReadFailureCode =
   | "stale-content"
   | "invalid-cursor"
   | "resource-limit"
+  | "resource-busy"
 
 export class ConversationReadFailure extends Error {
   constructor(readonly code: ConversationReadFailureCode, message: string) {
@@ -82,3 +87,9 @@ export class ConversationReadFailure extends Error {
 export const sameConversationTimeline = (a: ConversationTimeline, b: ConversationTimeline): boolean =>
   a.sessionId === b.sessionId && a.incarnation === b.incarnation &&
   a.epoch === b.epoch && a.generation === b.generation
+
+
+/** Decode the shared read refusal at each client boundary. */
+export const decodeConversationReadFailure = (code: unknown, message: string): ConversationReadFailure | undefined =>
+  code === "stale-cursor" || code === "stale-content" || code === "invalid-cursor" || code === "resource-limit" || code === "resource-busy"
+    ? new ConversationReadFailure(code, message) : undefined

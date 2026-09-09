@@ -645,8 +645,9 @@ function Connected({
   }
 
   /* ————— the transcript's window ————— */
-  const { boundary, start, shown: loadedWindow } = windowOf(model.entries, reveal)
-  const shown = model.history ? loadedWindow.slice(0, PAGE * 2) : loadedWindow
+  const { boundary, start: windowStart, shown: loadedWindow } = windowOf(model.entries, reveal)
+  const start = model.history && pinned.current ? Math.max(windowStart, model.entries.length - PAGE * 2) : windowStart
+  const shown = model.history ? model.entries.slice(start, start + PAGE * 2) : loadedWindow
   const moreLoadedBelow = start + shown.length < model.entries.length
   const loadHistory = async (direction: "older" | "newer", cursor?: string): Promise<void> => {
     captureAnchor()
@@ -656,7 +657,7 @@ function Connected({
     if (prependAnchor.current) prependAnchor.current.waiting = false
     setReveal(held => ({ boundary, count: (held.boundary === boundary ? held.count : 0) + (direction === "older" ? Math.max(0, controller.getModel().entries.length - count) : 0) }))
   }
-  const controlsDeferred = model.details?.some(item => ["draft", "queue", "pendingRequests"].includes(item.field)) === true
+  const controlsDeferred = model.controlsDeferred === true
 
   /* ————— the children ————— */
   const children = useMemo(() => childrenOf(context.presentation, sessionId, sessions, stamp), [context.presentation, sessionId, sessions, stamp])
@@ -1002,7 +1003,7 @@ function Connected({
         onKeyDown={steerCards}
         onScroll={(event) => {
           const element = event.currentTarget
-          pinned.current = element.scrollTop + element.clientHeight >= element.scrollHeight - 48
+          pinned.current = !moreLoadedBelow && element.scrollTop + element.clientHeight >= element.scrollHeight - 48
           pinVisible()
         }}
       >
@@ -1035,7 +1036,10 @@ function Connected({
             ]),
             ...placed.rest.map(childCard),
           ]}
-          {moreLoadedBelow ? <DividerRow onToggle={() => { captureAnchor(); setReveal(held => ({ boundary, count: Math.max(0, held.count - PAGE) })) }}>Show newer loaded messages</DividerRow> : null}
+          {moreLoadedBelow ? <>
+            <DividerRow onToggle={() => { captureAnchor(); setReveal(held => ({ boundary, count: Math.max(0, held.count - PAGE) })) }}>Show newer loaded messages</DividerRow>
+            <DividerRow onToggle={() => { prependAnchor.current = null; pinned.current = true; setReveal({ boundary, count: 0 }) }}>Jump to latest</DividerRow>
+          </> : null}
           {!moreLoadedBelow && model.history?.after ? <DividerRow onToggle={() => { if (!model.history?.loading) void loadHistory("newer") }}>Load newer messages</DividerRow> : null}
           {model.interrupted ? <p className="my-3 text-meta" role="status">Live output was interrupted. Waiting for the completed message.</p> : null}
           {model.live !== null ? <LiveTailRows live={model.live} /> : null}
