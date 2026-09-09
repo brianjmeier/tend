@@ -8,6 +8,7 @@
  */
 
 import "./test-dom"
+import { setScreenWidth } from "./test-dom"
 
 import { describe, expect, test } from "bun:test"
 
@@ -51,4 +52,16 @@ describe("a failing matcher's picture of a DOM node", () => {
     expect(message.length).toBeLessThan(400)
     expect(message).toContain("…")
   })
+})
+
+/* The window `setScreenWidth` drives is the one every renderer reads:
+   `globalThis.window` — so a second bootstrap in the same process (an
+   example's own copy, a preload) reuses it rather than standing up a
+   window the assertions cannot see. */
+test("setScreenWidth acts on the global window the kit reads", () => {
+  setScreenWidth(390)
+  expect(globalThis.window.matchMedia("(max-width: 500px)").matches).toBe(true)
+  setScreenWidth(1440)
+  expect(globalThis.window.matchMedia("(max-width: 500px)").matches).toBe(false)
+  expect(Reflect.get(globalThis, "window")).toBe(window)
 })

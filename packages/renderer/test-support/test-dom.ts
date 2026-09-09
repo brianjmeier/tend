@@ -1,6 +1,13 @@
 import { Window } from "happy-dom"
 
-const testWindow = new Window({ url: "http://localhost" })
+/* One window per process: a suite that stands its own bootstrap up (an
+   example's copy of this file, a preload) must find this one, and this one
+   must find theirs — `setScreenWidth` acts on the window the kit reads, so
+   two windows would leave the phone and tablet assertions talking to a
+   window nobody renders in. */
+const testWindow =
+  (Reflect.get(globalThis, "window") as Window | undefined) ??
+  new Window({ url: "http://localhost" })
 
 class TestCSSStyleSheet {
   replaceSync(_css: string) {}
