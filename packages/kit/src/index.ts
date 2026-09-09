@@ -44,7 +44,7 @@ export {
 export { NavArrows, PageHeader, PaneTab, PaneTabs, SessionHeader, type PaneNav, type TabKind } from "./panes"
 export { INTAKE_WIDTH, Intake, IntakeChoice, IntakeField, IntakeGrid, IntakeInput, IntakeText } from "./intake"
 export { useDismiss } from "./use-dismiss"
-export { FileEditor } from "./file-editor"
+export { FileEditor, type FileEditorFind, type FileEditorReveal, type FileEditorStatus } from "./file-editor"
 export {
   createFileEditorController,
   draftKey,

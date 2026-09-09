@@ -132,6 +132,21 @@ export type FileEditorReveal = {
  *  after the caret, wrapping. Applied once per `nonce`. */
 export type FileEditorFind = { readonly query: string; readonly nonce: number }
 
+/** What a host that draws the file's header needs (`chrome="host"`). */
+export type FileEditorStatus = {
+  readonly resource: FileEditorResource
+  readonly saved: { readonly word: string; readonly tone: "neutral" | "amber" | "red" }
+  readonly completion: { readonly word: string; readonly tone: "neutral" | "amber"; readonly title?: string }
+  readonly dirty: boolean
+  readonly conflict: boolean
+  readonly saving: boolean
+  readonly ready: boolean
+  /** Save · ⌘S — the same verb the kit's header presses. */
+  readonly save: () => void
+  /** Drop the draft: under a conflict it takes the saved copy. */
+  readonly discard: () => void
+}
+
 /** Length-preserving fold, so a match's width is the query's. */
 const fold = (text: string): string => text.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
 
@@ -179,6 +194,8 @@ export function FileEditor({
   onFound,
   companion,
   companionLabel = "Board",
+  chrome = "own",
+  onStatus,
   className,
 }: {
   /** Who holds the buffer — the session or context id the draft is kept under. */
@@ -209,6 +226,17 @@ export function FileEditor({
   /** What stays visible beside the editor (the board). */
   readonly companion?: ReactNode
   readonly companionLabel?: string
+  /** Who draws the file's header. `own` (the default) prints the kit's
+   *  header — name · machine/root · saved word · LSP word · Discard · Save.
+   *  `host` prints none: the host already has a bar for the file (a desk's
+   *  path bar) and draws these truths there from `onStatus`, so the file
+   *  never wears two headers. */
+  readonly chrome?: "own" | "host"
+  /** The header's truths, reported whenever they change: the words, the
+   *  buffer's dirty/conflict/saving facts and the two verbs. A host that
+   *  draws the header itself reads them here; the words are exactly the
+   *  ones the kit's own header prints. */
+  readonly onStatus?: (status: FileEditorStatus) => void
   readonly className?: string
 }) {
   /* The controller's life is an effect's: React may run an effect, clean it
@@ -293,11 +321,35 @@ export function FileEditor({
   /* The requests applied so far, kept here rather than in the host: the
      host remounts per file, and a request must not replay on the next one. */
   const applied = useRef({ reveal: -1, find: -1 })
+  /* The header's truths, told to a host that draws them (chrome="host").
+     Read through a ref so a host handing a fresh function each render
+     never re-fires the report; the facts themselves are what changes. */
+  const status = useRef(onStatus)
+  status.current = onStatus
+  const saving = state.save.kind === "saving"
+  const conflicted = state.conflict !== null
+  const ready = state.phase === "ready"
+  useEffect(() => {
+    status.current?.({
+      resource: shown,
+      saved: words.saved,
+      completion: words.completion,
+      dirty: state.dirty,
+      conflict: conflicted,
+      saving,
+      ready,
+      save: () => void controller.save(),
+      discard: () => void controller.discardDraft(),
+    })
+    // The words are derived from the same state facts listed here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown.machine, shown.root, shown.path, words.saved.word, words.saved.tone, words.completion.word, words.completion.tone, words.completion.title, state.dirty, conflicted, saving, ready, controller])
 
   return (
     <div data-file-editor="" className={cx("@container flex min-h-0 min-w-0 flex-1 flex-col bg-surface text-ink", className)}>
       <div className="flex min-h-0 flex-1 flex-col @min-[900px]:flex-row">
         <section aria-label={`Editor · ${shown.path}`} className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {chrome === "host" ? null : (
           <header className="flex h-10 flex-none items-center gap-2 border-b border-line bg-paper px-3" data-file-editor-header="">
             <span className="text-muted"><Icon name="file" size={14} /></span>
             <span className="max-w-[45%] flex-none truncate text-ui font-medium text-ink" title={shown.path}>{name}</span>
@@ -332,6 +384,7 @@ export function FileEditor({
               Save
             </Press>
           </header>
+          )}
           <CodeMirrorHost
             key={draftKey(owner, shown)}
             controller={controller}
