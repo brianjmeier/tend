@@ -265,15 +265,26 @@ if (ui === "dock-tip") {
 /* `ui=context-menu` opens the focused page's ⋯ (page 1 S2ContextsMenu);
    `ui=intake` presses the page's + (S2NewWorker). Both press the drawn
    control once the shell has painted, so the harness shows the popover. */
-if (ui === "context-menu" || ui === "intake") {
-  const label = ui === "context-menu" ? "Context menu" : /^(New worker|Open shell|Send a Toolwright|New plan)$/
+/* `ui=press:<verb>` presses the header state slot's verb by its label once
+   it stands (UX-09-4: Retry, Reload, Use default view) — focused first, the
+   way a keyboard press lands, so the recovery's focus handoff is the real
+   one; `bun run shot … --wait=<ms>` then leaves time for the answer. */
+if (ui === "context-menu" || ui === "intake" || ui.startsWith("press:")) {
+  const verb = ui.startsWith("press:") ? ui.slice("press:".length) : null
+  const label = verb !== null ? verb : ui === "context-menu" ? "Context menu" : /^(New worker|Open shell|Send a Toolwright|New plan)$/
   const press = (attempt: number) => {
     const buttons = [...document.querySelectorAll<HTMLButtonElement>("button")]
     const button = buttons.find((each) =>
-      typeof label === "string" ? each.getAttribute("aria-label") === label : label.test(each.textContent?.trim() ?? ""),
+      verb !== null
+        ? each.closest("[data-header-state]") !== null && each.textContent?.trim() === verb
+        : typeof label === "string"
+          ? each.getAttribute("aria-label") === label
+          : label.test(each.textContent?.trim() ?? ""),
     )
-    if (button !== undefined) button.click()
-    else if (attempt < 40) window.setTimeout(() => press(attempt + 1), 50)
+    if (button !== undefined) {
+      if (verb !== null) button.focus()
+      button.click()
+    } else if (attempt < 40) window.setTimeout(() => press(attempt + 1), 50)
   }
   window.setTimeout(() => press(0), 100)
 }

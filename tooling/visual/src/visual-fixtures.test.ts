@@ -353,4 +353,46 @@ describe("the client options", () => {
        app's lifetime, so one href must never mean two failures. */
     expect(new Set(["view-fetch-failed", "view-invalid", "view-crashed"].map((name) => workersView(name)!.href)).size).toBe(3)
   })
+
+  /* UX-09-4: the recovery states stage the five cases the header slot
+     promises, each pressed through by the harness (`ui=press:<verb>`). */
+  test("the recovery states stage a failure the person's verb really recovers from", async () => {
+    const workersOf = (name: string) => getVisualState(name).snapshot?.contexts.find((context) => context.id === "workers")
+    const bundle = (name: string) => getVisualClientOptions(name)!.fetchViewBundle!
+
+    /* (1) The fetch refuses once; the Retry's fetch is answered another way. */
+    for (const name of ["view-fetch-retried", "view-fetch-retried-dark"]) {
+      const href = workersOf(name)!.view!.href
+      const first = await bundle(name)(href).then(() => null, (error: Error) => error.message)
+      expect(first).toBe("The Tend daemon answered 503 for this view bundle. Retry when it is back.")
+      const second = await bundle(name)(href).then(() => null, (error: Error) => error.message)
+      expect(second).not.toBe(first)
+    }
+    /* (3) Every draw crashes, and says which draw it was. */
+    for (const name of ["view-crashed-again", "view-crashed-again-dark"]) {
+      const source = await bundle(name)(workersOf(name)!.view!.href)
+      expect(source).toContain("props.draw.stacks.length")
+      expect(source).toContain("draw ${draws.count}")
+    }
+    /* (4) Not a component, with the authored fix waiting as the pending
+       version and a daemon whose reload lands it. */
+    for (const name of ["view-reload-fixed", "view-reload-fixed-dark"]) {
+      await expect(bundle(name)(workersOf(name)!.view!.href)).resolves.toBe("export default 42")
+      expect(workersOf(name)!.pendingVersion).toEqual({ fingerprint: "fixture-workers" })
+      expect(getVisualClientOptions(name)?.reloadContext).toBeDefined()
+    }
+    /* (5) The daemon went away behind the crashed view: the same board,
+       the same failing bundle, the outage the shell says once. */
+    for (const name of ["view-crashed-daemon-lost", "view-crashed-daemon-lost-dark"]) {
+      const state = getVisualState(name)
+      expect(state.status).toBe("unavailable")
+      expect(workersOf(name)!.view).toEqual(workersOf(name.replace("-daemon-lost", ""))!.view)
+      await expect(bundle(name)(workersOf(name)!.view!.href)).resolves.toContain("props.draw.stacks.length")
+    }
+    /* Each recovery is its own href: one href never means two bundles. */
+    const hrefs = ["view-fetch-failed", "view-invalid", "view-crashed", "view-fetch-retried", "view-crashed-again", "view-reload-fixed"].map(
+      (name) => workersOf(name)!.view!.href,
+    )
+    expect(new Set(hrefs).size).toBe(hrefs.length)
+  })
 })

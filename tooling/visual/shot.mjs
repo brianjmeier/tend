@@ -18,9 +18,13 @@ const args = process.argv.slice(2)
 /* --full: the whole document, not only the viewport (the page-2 sheet runs
    past its 2560px frame in both the artboard and the harness). */
 const fullPage = args.includes("--full")
-const [url, out, size = "1440x900"] = args.filter((arg) => arg !== "--full")
-if (url === undefined || out === undefined) {
-  console.error("usage: bun run shot <url> <out.png> [WxH] [--full]")
+/* --wait=<ms>: time left after the network settles for a scripted press
+   (visual.html?ui=press:…) to be answered before the frame is taken. */
+const waitArg = args.find((arg) => arg.startsWith("--wait="))
+const waitMs = waitArg === undefined ? 0 : Number(waitArg.slice("--wait=".length))
+const [url, out, size = "1440x900"] = args.filter((arg) => arg !== "--full" && !arg.startsWith("--wait="))
+if (url === undefined || out === undefined || !Number.isFinite(waitMs) || waitMs < 0) {
+  console.error("usage: bun run shot <url> <out.png> [WxH] [--full] [--wait=<ms>]")
   process.exit(2)
 }
 const [width, height] = size.split("x").map(Number)
@@ -43,6 +47,7 @@ try {
     throw new Error(`${url} answered ${response?.status() ?? "nothing"}`)
   }
   await page.evaluate(() => document.fonts.ready)
+  if (waitMs > 0) await page.waitForTimeout(waitMs)
   await page.screenshot({ path: out, animations: "disabled", fullPage })
   const documentHeight = await page.evaluate(() => document.documentElement.scrollHeight)
   console.log(

@@ -307,6 +307,11 @@ export type HeaderStateProps = {
   readonly refusal?: string
   /** The phone's bar: touch-height presses. */
   readonly phone?: boolean
+  /** Where the focus goes when the slot leaves under the person's hand —
+   *  a recovery clears the slot and the press they were holding with it.
+   *  An element's id (the region's heading); absent, the title of the
+   *  header the slot stood in. Never the body. */
+  readonly homeId?: string
   readonly className?: string
 }
 
@@ -330,12 +335,31 @@ export function HeaderState({
   actions = [],
   refusal,
   phone,
+  homeId,
   className,
 }: HeaderStateProps) {
   const id = useId()
   const sentenceId = `${id}-sentence`
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLSpanElement | null>(null)
+  /* The slot leaves with the recovery — and with the press the person
+     held. The focus is handed to the slot's home before the DOM goes
+     (a layout cleanup runs while the slot still stands), never dropped
+     to the body: the next Tab goes on from where the slot was. */
+  const home = useRef(homeId)
+  home.current = homeId
+  useLayoutEffect(
+    () => () => {
+      const slot = root.current
+      if (slot === null || !slot.contains(document.activeElement)) return
+      const named = home.current === undefined ? null : document.getElementById(home.current)
+      const target = named ?? slot.closest("[data-page-header]")?.querySelector<HTMLElement>("[data-page-title]") ?? null
+      if (target === null) return
+      if (!target.hasAttribute("tabindex")) target.tabIndex = -1
+      target.focus()
+    },
+    [],
+  )
   const inside = useCallback(
     (target: EventTarget | null) => target instanceof Node && (root.current?.contains(target) ?? false),
     [],
@@ -450,7 +474,9 @@ export function PageHeader({
   return (
     <HeaderFrame phone={phone} nav={nav} inset={inset}>
       <div className={cx("min-w-0", phone && "flex-1 px-1", className)}>
-        <div className={cx("truncate font-semibold text-ink", phone ? "text-[15px]" : "text-pane-title")}>{title}</div>
+        {/* The title is where a leaving state slot hands the focus (a
+            programmatic stop only: it takes no Tab and draws no ring). */}
+        <div data-page-title="" tabIndex={-1} className={cx("truncate font-semibold text-ink outline-none", phone ? "text-[15px]" : "text-pane-title")}>{title}</div>
         {sub === undefined || sub.length === 0 ? null : <div className="truncate text-meta text-muted">{sub}</div>}
       </div>
       {phone ? null : <span className="flex-1" data-tauri-drag-region="" />}

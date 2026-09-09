@@ -167,6 +167,63 @@ describe("the header state slot", () => {
     expect(header.textContent).toContain("Pull requests")
   })
 
+  /* UX-09-3: a recovery clears the slot — and the press the person was
+     holding with it. The focus is handed on, never dropped to the body:
+     to the home the slot names, else to the title of the header it stood
+     in, so the next Tab goes on from where the slot was. */
+  test("a slot that leaves under the person's hand hands the focus to its header's title", () => {
+    const view = render(
+      <PageHeader title="Workers" state={{ state: "broken", word: "view invalid", sentence: "Not a component.", actions: [{ label: "Reload", onPress: () => {} }] }}>
+        <button type="button">More</button>
+      </PageHeader>,
+    )
+    const reload = view.getByRole("button", { name: "Reload" })
+    reload.focus()
+    expect(document.activeElement).toBe(reload)
+
+    view.rerender(
+      <PageHeader title="Workers">
+        <button type="button">More</button>
+      </PageHeader>,
+    )
+
+    const title = document.querySelector("[data-page-header] [data-page-title]") as HTMLElement
+    expect(title.textContent).toBe("Workers")
+    expect(document.activeElement).toBe(title)
+  })
+
+  test("a slot that names its home hands the focus there, made focusable if it was not", () => {
+    const view = render(
+      <>
+        <h2 id="region-title">Workers</h2>
+        <HeaderState state="broken" word="view not loaded" homeId="region-title" actions={[{ label: "Retry", onPress: () => {} }]} />
+      </>,
+    )
+    view.getByRole("button", { name: "Retry" }).focus()
+
+    view.rerender(<h2 id="region-title">Workers</h2>)
+
+    expect(document.activeElement).toBe(document.getElementById("region-title"))
+  })
+
+  test("a slot that leaves while the hand is elsewhere moves nothing", () => {
+    const view = render(
+      <PageHeader title="Workers" state={{ state: "broken", word: "view invalid", actions: [{ label: "Reload", onPress: () => {} }] }}>
+        <button type="button">More</button>
+      </PageHeader>,
+    )
+    const more = view.getByRole("button", { name: "More" })
+    more.focus()
+
+    view.rerender(
+      <PageHeader title="Workers">
+        <button type="button">More</button>
+      </PageHeader>,
+    )
+
+    expect(document.activeElement).toBe(more)
+  })
+
   test("the sidebar's section wears the cue beside its count, the sentence as its tooltip", () => {
     render(<SidebarSection label="Pull requests" icon="git" count={6} cue={{ state: "broken", word: "view failed", sentence: "Cannot read properties of undefined (reading 'length')" }} />)
 

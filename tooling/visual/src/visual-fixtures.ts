@@ -1378,6 +1378,92 @@ export const failingViewBundle =
     }
   }
 
+/* UX-09-4: the recovery cases, each a Workers page whose failure the
+   harness presses through (`ui=press:<verb>`, visual.tsx) — the fetch
+   that fails once and lands on Retry; the crash that crashes again on
+   Retry, honestly counted; the bundle that is not a component until the
+   authored fix waiting as the pending version is reloaded in; and the
+   crash the daemon goes away behind. */
+export type ViewRecoveryFixture = "fetch-retried" | "crash-again" | "reload-fixed"
+const recoveringViewHref = (kind: ViewRecoveryFixture): string => `/fixture-views/workers-recovering-${kind}.js`
+const recoveringViewContexts = (kind: ViewRecoveryFixture): readonly TendBoardContext[] =>
+  s2Contexts.map((entry) =>
+    entry.id === "workers"
+      ? {
+          ...entry,
+          view: { href: recoveringViewHref(kind), fingerprint: `fixture-workers-recovering-${kind}` },
+          /* The authored fix, built and waiting: what the Reload takes. */
+          ...(kind === "reload-fixed" ? { pendingVersion: { fingerprint: "fixture-workers" } } : {}),
+        }
+      : entry,
+  )
+const viewRecoveryContexts: Readonly<Record<ViewRecoveryFixture, readonly TendBoardContext[]>> = {
+  "fetch-retried": recoveringViewContexts("fetch-retried"),
+  "crash-again": recoveringViewContexts("crash-again"),
+  "reload-fixed": recoveringViewContexts("reload-fixed"),
+}
+export const recoveringViewBundle = (kind: ViewRecoveryFixture): ((href: string) => Promise<string>) => {
+  let fetches = 0
+  return (href) => {
+    if (href !== recoveringViewHref(kind)) return fetchFixtureView(href)
+    switch (kind) {
+      case "fetch-retried":
+        /* The first fetch refuses; the person's Retry lands the built view. */
+        fetches += 1
+        return fetches === 1
+          ? Promise.reject(new Error("The Tend daemon answered 503 for this view bundle. Retry when it is back."))
+          : fetchFixtureView("/fixture-views/workers.js")
+      case "crash-again":
+        /* Every draw crashes on the same missing `stacks`; the sentence
+           counts the draws so a Retry that crashes again says so. React
+           replays a throwing render once, synchronously in the same task
+           — one draw, so the count moves once per task. */
+        return Promise.resolve(
+          [
+            `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+            `const draws = { count: 0, counting: false }`,
+            `export default (props) => {`,
+            `  if (!draws.counting) {`,
+            `    draws.count += 1`,
+            `    draws.counting = true`,
+            `    queueMicrotask(() => { draws.counting = false })`,
+            `  }`,
+            `  try {`,
+            `    return runtime.createElement("p", null, props.draw.stacks.length)`,
+            `  } catch (error) {`,
+            "    throw new Error(`draw ${draws.count}: ${error instanceof Error ? error.message : String(error)}`)",
+            `  }`,
+            `}`,
+          ].join("\n"),
+        )
+      case "reload-fixed":
+        return Promise.resolve("export default 42")
+    }
+  }
+}
+/** The daemon's reload for `view-reload-fixed`: the pending version lands
+ *  as the built Workers view — published as the snapshot the real daemon
+ *  would send, then the receipt the shell waits on. */
+const reloadFixedWorkersView: NonNullable<FakeTendClientOptions["reloadContext"]> = async (contextId, expectedFingerprint) => {
+  const client = wiredClient
+  const state = client?.getState()
+  if (client === undefined || state === undefined || state.status !== "ready" || state.snapshot === undefined) {
+    throw new Error("Tend is disconnected.")
+  }
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  client.publish({
+    ...state,
+    snapshot: {
+      ...state.snapshot,
+      revision: state.snapshot.revision + 1,
+      contexts: state.snapshot.contexts.map((entry) =>
+        entry.id === contextId ? { ...entry, ...fixtureView("workers"), pendingVersion: null } : entry,
+      ),
+    },
+  })
+  return { fingerprint: expectedFingerprint, revision: state.snapshot.revision + 1 }
+}
+
 const visualStates: Readonly<Record<string, TendClientState>> = {
   empty: ready([]),
   "empty-dark": ready([], "dark"),
@@ -1453,6 +1539,16 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "view-invalid-dark": ready(viewFailureContexts.module, "dark", s2Pins, s2Inbox),
   "view-crashed": ready(viewFailureContexts.crash, "light", s2Pins, s2Inbox),
   "view-crashed-dark": ready(viewFailureContexts.crash, "dark", s2Pins, s2Inbox),
+  "view-fetch-retried": ready(viewRecoveryContexts["fetch-retried"], "light", s2Pins, s2Inbox),
+  "view-fetch-retried-dark": ready(viewRecoveryContexts["fetch-retried"], "dark", s2Pins, s2Inbox),
+  "view-crashed-again": ready(viewRecoveryContexts["crash-again"], "light", s2Pins, s2Inbox),
+  "view-crashed-again-dark": ready(viewRecoveryContexts["crash-again"], "dark", s2Pins, s2Inbox),
+  "view-reload-fixed": ready(viewRecoveryContexts["reload-fixed"], "light", s2Pins, s2Inbox),
+  "view-reload-fixed-dark": ready(viewRecoveryContexts["reload-fixed"], "dark", s2Pins, s2Inbox),
+  /* The daemon went away behind a crashed view: the shell's one banner
+     over the last board, the page's slot as it stood (D-17). */
+  "view-crashed-daemon-lost": unavailable("light", ready(viewFailureContexts.crash, "light", s2Pins, s2Inbox).snapshot),
+  "view-crashed-daemon-lost-dark": unavailable("dark", ready(viewFailureContexts.crash, "dark", s2Pins, s2Inbox).snapshot),
 }
 
 export const visualStateNames: readonly string[] = Object.keys(visualStates)
@@ -1606,21 +1702,32 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "view-invalid-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("module"), reloadContext: () => new Promise(() => {}) },
   "view-crashed": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("crash") },
   "view-crashed-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("crash") },
+  "view-fetch-retried": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: recoveringViewBundle("fetch-retried") },
+  "view-fetch-retried-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: recoveringViewBundle("fetch-retried") },
+  "view-crashed-again": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: recoveringViewBundle("crash-again") },
+  "view-crashed-again-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: recoveringViewBundle("crash-again") },
+  "view-reload-fixed": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: recoveringViewBundle("reload-fixed"), reloadContext: reloadFixedWorkersView },
+  "view-reload-fixed-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: recoveringViewBundle("reload-fixed"), reloadContext: reloadFixedWorkersView },
+  "view-crashed-daemon-lost": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("crash") },
+  "view-crashed-daemon-lost-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("crash") },
 }
 
+/* The harness's client, wired once it exists, for the fixtures that
+   publish the way the daemon would: the board update the pen sends, the
+   reload that lands a fixed view. */
+let wiredClient: FakeTendClient | undefined
 /* The harness's stand-in for the daemon's board update: the ops the pen
    sends, applied to the fixture's snapshot and republished. Only the ops
    the pen uses; the daemon's own applier is the law. */
-let whiteboardClient: FakeTendClient | undefined
 export const wireVisualWhiteboard = (client: FakeTendClient): void => {
-  whiteboardClient = client
+  wiredClient = client
 }
 async function applyWhiteboardPatch(input: {
   session?: string
   board: string
   ops: BoardOp[]
 }): Promise<void> {
-  const client = whiteboardClient
+  const client = wiredClient
   if (client === undefined) return
   const state = client.getState()
   if (state.status !== "ready" || state.snapshot === undefined) return

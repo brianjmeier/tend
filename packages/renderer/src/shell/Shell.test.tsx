@@ -858,3 +858,95 @@ describe("the rail's cue for a failed view", () => {
     expect(view.container.querySelector("[data-view-failure]")).toBeNull()
   })
 })
+
+/* UX-09-4: the recovery cases the header slot promises, proved through the
+   shell — the authored reload that fixes a view, and the daemon going away
+   while a failure stands. */
+describe("recovering a failed view through the shell", () => {
+  const viewSource = (text: string) =>
+    [
+      `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+      `export default () => runtime.createElement("p", null, ${JSON.stringify(text)})`,
+    ].join("\n")
+  const headerSlot = (view: RenderResult) => view.container.querySelector("[data-page-header] [data-view-failure]") as HTMLElement | null
+  const cueOf = (view: RenderResult) => view.container.querySelector("[data-sidebar-section='workers'] [data-section-cue]") as HTMLElement | null
+
+  test("an authored reload that fixes the view clears the slot and the cue; the view returns and the focus goes to its heading", async () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const state = world()
+    const [workers, ...others] = state.snapshot!.contexts
+    /* The bundle the daemon serves is not a component; the authored fix
+       waits as the pending version the Reload takes. */
+    const broken: TendBoardContext = { ...workers!, view: { href: "/v1/views/workers/not-a-component", fingerprint: "not-a-component" }, pendingVersion: { fingerprint: "fixed" } }
+    const fixed: TendBoardContext = { ...broken, view: { href: "/v1/views/workers/fixed", fingerprint: "fixed" }, pendingVersion: null }
+    const reloads: string[] = []
+    const client = createFakeTendClient(
+      { ...state, snapshot: { ...state.snapshot!, contexts: [broken, ...others] } },
+      {
+        fetchViewBundle: async (href) => (href.endsWith("/not-a-component") ? "export default 42" : viewSource("Workers drawn again")),
+        reloadContext: async (contextId, expectedFingerprint) => {
+          reloads.push(`${contextId}@${expectedFingerprint}`)
+          client.publish({ ...state, snapshot: { revision: 2, contexts: [fixed, ...others], machinePins: state.snapshot!.machinePins } })
+          return { fingerprint: "fixed", revision: 2 }
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    await waitFor(() => expect(headerSlot(view)?.getAttribute("data-view-failure")).toBe("module"))
+    expect(cueOf(view)?.textContent).toBe("view invalid")
+    const reload = within(headerSlot(view)!).getByRole("button", { name: "Reload" })
+    reload.focus()
+    fireEvent.click(reload)
+
+    await waitFor(() => expect(view.getByText("Workers drawn again")).toBeDefined())
+    expect(reloads).toEqual(["workers@fixed"])
+    expect(headerSlot(view)).toBeNull()
+    expect(view.container.querySelector("[data-view-failure]")).toBeNull()
+    expect(cueOf(view)).toBeNull()
+    /* The press the person held left with the slot; the focus went to the
+       region's heading, not the body. */
+    const heading = view.container.querySelector("[data-context-id='workers'] h2") as HTMLElement
+    expect(heading.textContent).toBe("Workers")
+    expect(document.activeElement).toBe(heading)
+  })
+
+  test("daemon loss while a view failure stands is said once, at the shell; the context's slot is unchanged", async () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const state = world()
+    const [workers, ...others] = state.snapshot!.contexts
+    const crashing: TendBoardContext = { ...workers!, view: { href: "/v1/views/workers/crash-then-lost", fingerprint: "crash-then-lost" } }
+    const snapshot = { ...state.snapshot!, contexts: [crashing, ...others] }
+    const client = createFakeTendClient(
+      { ...state, snapshot },
+      { fetchViewBundle: async () => `export default () => { throw new Error("stacks is not iterable") }` },
+    )
+    const view = render(<TendApp client={client} />)
+    await waitFor(() => expect(headerSlot(view)?.getAttribute("data-view-failure")).toBe("crash"))
+    const slot = headerSlot(view)!
+    expect(view.getAllByRole("alert")).toHaveLength(1)
+
+    act(() =>
+      client.publish({
+        status: "unavailable",
+        issue: { code: "daemon-unavailable", message: "Tend lost its local service connection. Retry to reconnect." },
+        settings: state.settings!,
+        snapshot,
+      }),
+    )
+
+    /* One notice, the shell's banner, with the daemon's sentence behind
+       its word — and the failed view's slot exactly as it stood: the same
+       element, the same word, no second 'daemon lost' in any header. */
+    const alerts = view.getAllByRole("alert")
+    const banners = alerts.filter((alert) => alert.textContent?.includes("daemon lost"))
+    expect(banners).toHaveLength(1)
+    expect(banners[0]!.title).toBe("Tend lost its local service connection. Retry to reconnect.")
+    expect(headerSlot(view)).toBe(slot)
+    expect(slot.textContent).toContain("view crashed")
+    expect(slot.textContent).not.toContain("daemon")
+    expect(alerts).toHaveLength(2)
+    expect(cueOf(view)?.textContent).toBe("view crashed")
+    expect(view.container.querySelectorAll("[data-header-state]")).toHaveLength(1)
+  })
+})

@@ -89,7 +89,7 @@ export function ContextPage({
   readonly client: Pick<TendClientPort, "chat" | "configureContext" | "dispatchAction">
   readonly verbs: Omit<ContextMenuVerbs, "defaultModel">
   readonly onRefuse: (error: unknown) => void
-  /** The frame banner's Retry. */
+  /** The frame slot's verb (Reload while a version waits, Retry otherwise). */
   readonly onRetry?: () => void
   /** The body, handed the header's action slot for the view's + and verbs. */
   readonly renderBody: (host: HTMLElement | null) => ReactNode

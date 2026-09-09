@@ -181,6 +181,7 @@ function ViewFailure({
   actions,
   refusal,
   host,
+  homeId,
 }: {
   readonly contextId: string
   readonly href: string
@@ -189,6 +190,9 @@ function ViewFailure({
   readonly actions: readonly HeaderStateAction[]
   readonly refusal: string | null
   readonly host: HTMLElement | null
+  /** The region's heading: where the focus goes when a recovery clears
+   *  the slot under the person's hand (UX-09-3). */
+  readonly homeId: string
 }) {
   const phone = useScreen().kind === "phone"
   /* The rail's cue (TDA-01): reported while this slot stands, forgotten
@@ -202,6 +206,7 @@ function ViewFailure({
         sentence={message}
         actions={actions}
         phone={phone}
+        homeId={homeId}
         {...(refusal === null ? {} : { refusal })}
       />
     </span>
@@ -439,6 +444,13 @@ export function RegionView({
   if (href === null) return <DefaultContextView />
 
   const host = titleActions ?? null
+  /* D-17: the header has one state slot. While the context's runtime
+     frame stands in the header the shell lends — provisioning,
+     reconnecting, a build that failed — the view's own failure defers to
+     it: no second slot beside the frame's, no cue in the rail; the frame
+     is the word that explains the view's absence. The failure is kept,
+     not forgotten: it returns with its verbs the moment the frame clears. */
+  const framed = host !== null && context.frame !== null
   const ownRecovery = recovery.href === href ? recovery : IDLE_RECOVERY
   /* The verbs, each named for the operation it really runs. Only the one
      that can help is offered: a fetch is retried; an immutable bundle that
@@ -481,7 +493,7 @@ export function RegionView({
         : [retryRender, useDefault]
 
   if (failure !== null && failure.href === href) {
-    if (settled === href) return <DefaultContextView />
+    if (settled === href || framed) return <DefaultContextView />
     return (
       <ViewFailure
         contextId={context.id}
@@ -491,6 +503,7 @@ export function RegionView({
         actions={actionsFor(failure.kind)}
         refusal={ownRecovery.refusal}
         host={host}
+        homeId={titleId}
       />
     )
   }
@@ -559,7 +572,7 @@ export function RegionView({
       {/* The crash's slot, beside the boundary: it stands through a Retry
           that crashes again, so the press under the person's hand is the
           same element and only the sentence changes. */}
-      {showingDefault ? (
+      {showingDefault || (crash?.href === loaded.href && framed) ? (
         <DefaultContextView />
       ) : crash === null || crash.href !== loaded.href ? null : (
         <ViewFailure
@@ -570,6 +583,7 @@ export function RegionView({
           actions={actionsFor("crash")}
           refusal={null}
           host={host}
+          homeId={titleId}
         />
       )}
       {showingDefault ? null : (

@@ -109,4 +109,35 @@ describe("the context page's frame in the header state slot", () => {
     mount({})
     expect(slot()).toBeNull()
   })
+
+  /* UX-09-3: the reload the person pressed lands — the frame clears and
+     the slot with it, the press under their hand included. The focus is
+     handed to the page's title, never dropped to the body. */
+  test("a frame that clears under the person's hand hands the focus to the page's title", () => {
+    const failed = {
+      frame: { kind: "reload-failing", detail: "team.view.tsx:88:23 — Cannot find name 'PrFact'." },
+      pendingVersion: { fingerprint: "fp2" },
+    } as const
+    const view = mount(failed, () => {})
+    const reload = view.getByRole("button", { name: "Reload" })
+    reload.focus()
+    expect(document.activeElement).toBe(reload)
+
+    view.rerender(
+      <ContextPage
+        context={context({})}
+        pin={pin}
+        client={createFakeTendClient({ status: "connecting" })}
+        verbs={verbs}
+        onRefuse={() => {}}
+        onRetry={() => {}}
+        renderBody={() => <p>the body</p>}
+      />,
+    )
+
+    expect(slot()).toBeNull()
+    const title = document.querySelector("[data-page-header] [data-page-title]") as HTMLElement
+    expect(title.textContent).toBe("Pull requests")
+    expect(document.activeElement).toBe(title)
+  })
 })

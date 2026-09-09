@@ -853,6 +853,68 @@ describe("recovering a failed view", () => {
     await waitFor(() => expect(view.getByText("second version")).toBeDefined())
   })
 
+  /* UX-09-3: a recovery clears the slot and the press the person held
+     with it; the focus is handed to the region's heading — the home the
+     slot names — never dropped to the body. */
+  test("a Retry that lands hands the focus to the region's heading with the view", async () => {
+    let attempt = 0
+    const world = recordingClient(() => {
+      attempt += 1
+      return attempt === 1
+        ? Promise.reject(new Error("The bundle is not ready yet."))
+        : Promise.resolve(globalsReactSource(`export default () => runtime.createElement("p", null, "back again")`))
+    })
+    const context = aContext("focus-home", "fp1")
+    const view = render(
+      <TendViewProvider runtime={{ context, titleId: "region-title-0" }}>
+        <h2 id="region-title-0">focus-home</h2>
+        <RegionView context={context} client={world.client} revision={1} titleId="region-title-0" />
+      </TendViewProvider>,
+    )
+    await waitFor(() => expect(failureOf(view.container)?.kind).toBe("fetch"))
+
+    const retry = view.getByRole("button", { name: "Retry" })
+    retry.focus()
+    fireEvent.click(retry)
+
+    await waitFor(() => expect(view.getByText("back again")).toBeDefined())
+    expect(view.container.querySelector("[data-view-failure]")).toBeNull()
+    expect(document.activeElement).toBe(document.getElementById("region-title-0"))
+  })
+
+  /* D-17: the header has one state slot. While the context's runtime
+     frame stands in it — the daemon provisioning, reconnecting, a build
+     that failed — the view's own failure defers: no second slot, no cue;
+     the frame is the word that explains the view's absence. It returns
+     with its verbs the moment the frame clears. */
+  test("a view failure defers to the runtime frame in the header it shares, and returns when the frame clears", async () => {
+    const host = document.createElement("span")
+    document.body.appendChild(host)
+    const world = recordingClient(() => Promise.reject(new Error("The Tend daemon could not be reached.")))
+    const framed = aContext("framed-failure", "fp1", {
+      frame: { kind: "reconnecting", detail: "dev-brian answered nothing for 20s" },
+    })
+    const region = (context: TendBoardContext, revision: number) => (
+      <TendViewProvider runtime={{ context, titleId: "region-title-0" }}>
+        <RegionView context={context} client={world.client} revision={revision} titleActions={host} />
+      </TendViewProvider>
+    )
+    const view = render(region(framed, 1))
+    await waitFor(() => expect(world.fetched).toHaveLength(1))
+    /* The fetch refused, but the frame holds the slot: nothing of the
+       view's own stands in the header, and the rail hears nothing. */
+    await waitFor(() => expect(view.getByText("No sessions")).toBeDefined())
+    expect(failureOf(host)).toBeNull()
+    expect(readViewFailures().has("framed-failure")).toBe(false)
+
+    view.rerender(region(aContext("framed-failure", "fp1"), 2))
+
+    await waitFor(() => expect(failureOf(host)?.kind).toBe("fetch"))
+    expect(failureOf(host)?.verbs).toEqual(["Retry", "Use default view"])
+    expect(readViewFailures().get("framed-failure")?.kind).toBe("fetch")
+    host.remove()
+  })
+
   test.each(["fetch", "crash"] as const)("Use default view survives a successful same-href %s retry and releases a new href", async (kind) => {
     let attempts = 0
     const world = recordingClient((href) => {
