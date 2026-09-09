@@ -4,7 +4,8 @@ Audit date: 2026-09-09 (the file name keeps the 2026-09-06 identity that
 `tooling/verification/runtime-resources.md` links). This is the EFF-04/EFF-05
 closure inventory: one row per owner group of the
 [comparison inventory](2026-09-05-effect-supervisor-comparison.md#owner-inventory-and-closure-scope),
-each verified against the source at `origin/main` plus PR #76
+each audited against the historical source at PR #76 commit
+`5b5bf69228ba0f88a6e98a49923a8c469717cd02`
 (`docs/daemon-runtime-ownership.md`, `tooling/check-runtime-ownership.ts`,
 `runtime/foreign-work.ts`). Per-file **done/pending** status lives in the
 [owner checklist](../../docs/daemon-runtime-ownership.md#owner-checklist) and is
@@ -106,7 +107,7 @@ fixture root, `/usr/sbin/lsof`, Homebrew Bun 1.3.5) and to a frozen source
 identity; it must be re-run against the final reviewed source before EFF-05.6
 closes.
 
-Gates that pass on Linux (this audit, Bun 1.3.11, `origin/main` + PR #76):
+Results observed on Linux in the original audit (Bun 1.3.11, PR #76 source):
 
 - `bun test apps/daemon/src/runtime` — 34 pass, 0 fail, 105 assertions, 4 files.
 - `bun test apps/daemon/src/state` — 103 pass, 0 fail, 399 assertions, 7 files.
@@ -121,7 +122,8 @@ Run on Linux but not passing:
 - `bun test apps/daemon/src/conversations` — 47 pass, 1 fail, 1 error, 7
   files: `conversation-host.test.ts` fails at load (see the conversations
   row); alone it reports 0 pass, 1 fail, 1 error.
-- `bun run check-types` and `bun run check-deps` — see the closing commit.
+Type and dependency checks were separately reported clean by the closing
+commit; they are not runtime-suite results.
 
 Gates that remain open, and which ticket criterion holds each:
 
@@ -132,3 +134,23 @@ Gates that remain open, and which ticket criterion holds each:
 | Real SSH devbox | Pool, provisioner and lock lease against OpenSSH on the devbox instead of the fixture runner; Brian's standing instruction not to connect during preparation still applies | EFF-04.4, EFF-05.4 |
 | Pending checklist rows | The rows `docs/daemon-runtime-ownership.md` marks pending and the five allowances in `tooling/check-runtime-ownership.ts`, each replaced by `foreign-work.ts` or a scope-owned queue | EFF-05.1 |
 | Linux-specific | `conversation-host.test.ts` fails at load here (`agents/source.ts` reached unexpanded through the test's import graph while a direct import of `conversation-host.ts` loads), so the host's lifecycle proofs, and the kill-reconciliation failure an independent Linux run reported, are unverified on Linux; and the macOS-only source-tree enumeration behind `tend.contexts.load` | Delivery lane, not a runtime gate |
+
+## Integration update — 2026-09-09
+
+The rows above preserve the original audit and its source identity. They are
+not an inventory of newly rerun tests on the integration commit. Since that
+snapshot, #69 added the verified Linux x64 source-enumeration implementation;
+`tend.contexts.load` is no longer blanket-refused on Linux x64. TypeScript
+completion retains its separate Darwin arm64 process-retirement gate. #71
+moved source polling into an owned fiber; its timer adapter remains an explicit
+foreign boundary. #84 made the resource harness portable and passed one
+untimed publication, streams and SSH-stand-in cycle in isolated Linux Docker.
+That is not a matched comparison or real SSH proof.
+
+The integration review preserves the open gates above. Focused checks do not
+establish full Linux closure: for example, a source-identical contexts.load
+restart recovery test still exceeds its five-second deadline on both main
+`9b8440f3a1ab886ef0d0a488d2915a321796d1c4` and the #78/#84 candidate in local
+Linux amd64 emulation. Actual device, real SSH and matched resource evidence
+remain separate work. The restart test deadline and its daemon implementation
+were unchanged.

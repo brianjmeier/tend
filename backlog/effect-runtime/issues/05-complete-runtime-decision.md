@@ -75,9 +75,8 @@ boundary; no package outside `apps/daemon` imports Effect, so public
 authoring remains plain `async`/`await`. Criterion 1 holds the checklist's
 pending rows and the five `check-runtime` allowances; criterion 4 (EFF-05.4)
 holds native/device and real-devbox acceptance; criterion 6 holds the Mac
-matched comparison re-run on the final source (Linux runtime/state/transport
-suites, ownership gate, types and boundaries pass as recorded in the
-inventory); criterion 7 waits on TEL-01/02.
+matched comparison re-run on the final source (dated scoped Linux results
+and their failures and limitations are recorded in the inventory); criterion 7 waits on TEL-01/02.
 
 ## Sweep implementation guidance
 

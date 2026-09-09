@@ -19,14 +19,13 @@ reconciliation are complete in the comparison evidence. The runtime report also
 records the single cleanup pass and clean independent slice review. The owner
 implementations are integrated. The
 [finish inventory](../../backlog/research/2026-09-06-runtime-finish-inventory.md)
-(2026-09-09) accounts for every owner row and names the gates: on Linux the
-runtime, state and transport suites, the `check-runtime` ownership gate, types
-and dependency boundaries pass (one pre-existing transport header case fails
-under Bun 1.3.11). EFF-04.4 and EFF-05.4 remain open for the gates that only
-other hosts can supply — the Mac matched resource comparison re-run on the
-final source identity, native/device acceptance including server-closed sealed
-pipes, and the SSH pool and provisioner against a real devbox. Slice receipts
-alone do not close those.
+(2026-09-09) accounts for every owner row and records scoped Linux evidence,
+including the reported transport failure and conversation-host load failure
+on its original Bun 1.3.11 source. These are dated results, not a full-suite
+pass on current main. EFF-04.4 and EFF-05.4 remain open: source-matched
+behavior/resource checks, the Mac matched comparison, native/device
+acceptance including server-closed sealed pipes, and the SSH pool and
+provisioner against a real devbox. Slice receipts alone do not close those.
 
 ## Integrated owner inventory
 

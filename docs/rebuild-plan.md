@@ -1442,9 +1442,10 @@ complete aggregate finishes.
   is implemented by one daemon-owned runtime with scoped feature lifetimes and
   joined foreign-resource cleanup. Every owner is accounted for in the
   [finish inventory](../backlog/research/2026-09-06-runtime-finish-inventory.md);
-  the Linux suites, ownership gate, types and boundaries pass. EFF-04.4 and
-  EFF-05.4 still hold the Mac matched resource comparison, native/device
-  acceptance and the real SSH devbox gates; neither the supervisor comparison
+  dated scoped Linux results and their limitations are recorded there rather
+  than a full-suite pass. EFF-04.4 and EFF-05.4 still require source-matched
+  behavior/resource evidence, the Mac matched comparison, native/device
+  acceptance and real SSH devbox gates; neither the supervisor comparison
   nor individual owner receipts close them.
 - **Context identity is declared, not located.** Moving or renaming a
   directory changes nothing; changing the declared id removes one context
