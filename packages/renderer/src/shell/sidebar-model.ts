@@ -15,6 +15,7 @@ import type {
   TendBoardSession,
   TendContextAction,
 } from "../../../protocol/src/client"
+import type { ViewFailureReport } from "../contexts/view-failures"
 import { goalOfName } from "../sessions/names"
 import { ageOf, childrenIndexOf } from "../sessions/subagents"
 import { deskTab, sessionTab } from "./tab-id"
@@ -54,6 +55,9 @@ export type SidebarSectionModel = {
   readonly add: boolean
   readonly pending: boolean
   readonly frame: TendBoardContext["frame"]
+  /** The navigation cue (UX-09, TDA-01): the context's view failed in the
+   *  renderer — the dot beside the count, the sentence as its tooltip. */
+  readonly cue?: { readonly state: "broken"; readonly word: string; readonly sentence: string }
   readonly open: boolean
   readonly expanded: boolean
 }
@@ -150,6 +154,7 @@ export const sidebarSections = ({
   detachedSessionIds = new Set(),
   budget = SIDEBAR_ROW_BUDGET,
   now,
+  viewFailures,
 }: {
   readonly contexts: readonly TendBoardContext[]
   readonly machinePins: ReadonlyMap<string, TendBoardMachinePin>
@@ -161,6 +166,9 @@ export const sidebarSections = ({
   readonly budget?: number
   /** The clock, for the rows' ages. */
   readonly now?: number
+  /** The renderer's failed views, by context: a cue only while the context
+   *  still names the bundle that failed. */
+  readonly viewFailures?: ReadonlyMap<string, ViewFailureReport>
 }): readonly SidebarSectionModel[] =>
   contexts.map((context) => {
     const navigation = context.presentation?.navigation
@@ -240,8 +248,17 @@ export const sidebarSections = ({
       add: primaryActionOf(context) !== undefined,
       pending: context.pendingVersion !== null,
       frame: context.frame,
+      ...cueOf(context, viewFailures?.get(context.id)),
       /* An empty section draws folded (page 1): there is nothing under it. */
       open: !folded.has(context.id) && rows.length > 0,
       expanded: isExpanded,
     }
   })
+
+const cueOf = (
+  context: Pick<TendBoardContext, "view">,
+  failure: ViewFailureReport | undefined,
+): Pick<SidebarSectionModel, "cue"> =>
+  failure === undefined || context.view?.href !== failure.href
+    ? {}
+    : { cue: { state: "broken", word: failure.word, sentence: failure.sentence } }

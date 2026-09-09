@@ -315,3 +315,39 @@ test("authored navigation keeps a child visible when its parent is filtered out"
   const [section] = sidebarSections({ contexts: [{ ...c, presentation: { navigation: { label: "Custom", rows: [{ id: "c", title: "Child", target: { session: "c" } }] } } }], machinePins: new Map(), folded: new Set(), expanded: new Set() })
   expect(section?.rows.map(row => row.name)).toEqual(["Child"])
 })
+
+/* UX-09 (TDA-01): a context whose view failed wears the cue beside its
+   count — the state dot in red, the word for a reader, the sentence as the
+   tooltip — and only while the context still names the bundle that failed. */
+describe("the navigation cue", () => {
+  const failed = { href: "/v1/views/workers/fp1", kind: "crash" as const, word: "view crashed", sentence: "stacks is not iterable" }
+  const workers = context("workers", "Workers", [], { view: { href: "/v1/views/workers/fp1", fingerprint: "fp1" } })
+
+  test("a failed view is the section's cue: red, worded, with the sentence", () => {
+    const [section] = sidebarSections({
+      contexts: [workers],
+      machinePins: new Map(),
+      folded: new Set(),
+      expanded: new Set(),
+      viewFailures: new Map([["workers", failed]]),
+    })
+    expect(section!.cue).toEqual({ state: "broken", word: "view crashed", sentence: "stacks is not iterable" })
+  })
+
+  test("a failure of a bundle the context no longer names is no cue", () => {
+    const replaced = context("workers", "Workers", [], { view: { href: "/v1/views/workers/fp2", fingerprint: "fp2" } })
+    const [section] = sidebarSections({
+      contexts: [replaced],
+      machinePins: new Map(),
+      folded: new Set(),
+      expanded: new Set(),
+      viewFailures: new Map([["workers", failed]]),
+    })
+    expect(section!.cue).toBeUndefined()
+  })
+
+  test("no failure, no cue", () => {
+    const [section] = sidebarSections({ contexts: [workers], machinePins: new Map(), folded: new Set(), expanded: new Set() })
+    expect(section!.cue).toBeUndefined()
+  })
+})

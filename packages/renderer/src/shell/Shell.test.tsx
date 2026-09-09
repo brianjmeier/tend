@@ -16,6 +16,7 @@ import { TendApp } from "../app/App"
 import { readBoardPreferences, reloadBoardPreferences } from "../boards/board-preferences"
 import { ClockContext, makeMinuteClock, MINUTE_MS } from "./clock"
 import { manualTimers } from "./manual-timers.test-support"
+import { resetViewFailures } from "../contexts/view-failures"
 import { DOCS_HREF } from "./palette-index"
 import {
   createFakeTendClient,
@@ -28,6 +29,7 @@ afterEach(cleanup)
 afterEach(() => {
   window.localStorage.clear()
   reloadBoardPreferences()
+  resetViewFailures()
 })
 
 const session = (id: string, displayName: string, alive = true): TendBoardSession => ({
@@ -811,5 +813,48 @@ describe("the resting stage", () => {
     expect(planner.textContent).toContain("0 sessions")
     fireEvent.click(planner)
     await waitFor(() => expect(readBoardPreferences().workspace?.active).toBe("planner"))
+  })
+})
+
+/* UX-09 (TDA-01, the quiet tier): a context whose view failed wears the
+   cue in the rail — the red dot beside its count, the reason as its
+   tooltip — while the failure stands in the page header's state slot; the
+   cue goes with the recovery. */
+describe("the rail's cue for a failed view", () => {
+  test("a crashed view turns the section's dot red with the reason; Retry that draws clears it", async () => {
+    const crashing = globalThis as { __tendShellViewCrashes?: boolean }
+    crashing.__tendShellViewCrashes = true
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const state = world()
+    const workers = { ...state.snapshot!.contexts[0]!, view: { href: "/v1/views/workers/fp1", fingerprint: "fp1" } }
+    const client = createFakeTendClient(
+      { ...state, snapshot: { ...state.snapshot!, contexts: [workers, ...state.snapshot!.contexts.slice(1)] } },
+      {
+        fetchViewBundle: async () =>
+          [
+            `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+            `export default () => {`,
+            `  if (globalThis.__tendShellViewCrashes) throw new Error("stacks is not iterable")`,
+            `  return runtime.createElement("p", null, "Workers drawn")`,
+            `}`,
+          ].join("\n"),
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    const cueOf = () => view.container.querySelector("[data-sidebar-section='workers'] [data-section-cue]") as HTMLElement | null
+    await waitFor(() => expect(cueOf()).not.toBeNull())
+    expect(cueOf()!.getAttribute("data-section-cue")).toBe("broken")
+    expect(cueOf()!.title).toBe("stacks is not iterable")
+    expect(cueOf()!.textContent).toBe("view crashed")
+    /* The rail says nothing aloud: the failure speaks once, in the header. */
+    expect(within(view.getByRole("complementary", { name: "Sidebar" })).queryByRole("alert")).toBeNull()
+    expect(view.container.querySelector("[data-view-failure='crash']")).not.toBeNull()
+
+    crashing.__tendShellViewCrashes = false
+    fireEvent.click(view.getByRole("button", { name: "Retry" }))
+    await waitFor(() => expect(view.getByText("Workers drawn")).toBeDefined())
+    expect(cueOf()).toBeNull()
+    expect(view.container.querySelector("[data-view-failure]")).toBeNull()
   })
 })

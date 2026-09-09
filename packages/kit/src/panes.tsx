@@ -8,7 +8,7 @@
  * the same component, a width rule (h7).
  */
 
-import { useCallback, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react"
+import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 
 import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
@@ -277,8 +277,10 @@ export type HeaderStateAction = {
    *  Reload a context, Use default view. */
   readonly label: string
   readonly onPress: () => void
-  /** The operation is running: the press is busy and cannot be pressed
-   *  again until it answers. */
+  /** The operation is running: the press says so and refuses a second
+   *  press until it answers — but stays focusable, never disabled, so the
+   *  answer lands under the person's hand (a disabled press drops focus
+   *  to the body in a real browser). */
   readonly busy?: boolean
   readonly disabled?: boolean
   /** The reason, when disabled; otherwise a tooltip. */
@@ -316,6 +318,10 @@ const inkOf = (state: DotState): string =>
 const DETAIL =
   "absolute right-0 top-full z-[3] mt-[6px] flex w-max max-w-[min(420px,calc(100vw-32px))] flex-col gap-1 whitespace-normal break-words rounded-card border border-line bg-surface px-3 py-2 text-left font-mono text-fact text-muted shadow-pop"
 
+/** The phone's gutter: the card's left edge, whatever the slot's place in
+ *  the bar — hung from the slot's right end it would run off the screen. */
+const PHONE_GUTTER_PX = 16
+
 export function HeaderState({
   state,
   word,
@@ -337,6 +343,18 @@ export function HeaderState({
   const close = useCallback(() => setOpen(false), [])
   useDismiss(open, inside, close)
   const shown = open || refusal !== undefined
+  /* On the phone the card is pinned to the screen's gutter: measured off
+     the slot when it opens, so its left edge stands at the gutter and its
+     width is capped to the screen, wherever the slot stands in the bar. */
+  const [pinnedLeft, setPinnedLeft] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    if (!phone || !shown) {
+      setPinnedLeft(null)
+      return
+    }
+    const rect = root.current?.getBoundingClientRect()
+    setPinnedLeft(PHONE_GUTTER_PX - (rect?.left ?? 0))
+  }, [phone, shown])
   const mark = busy ? (
     <span aria-hidden="true" className="inline-flex flex-none" data-busy="">
       <Loader size="xs" quiet />
@@ -376,15 +394,19 @@ export function HeaderState({
           kind="quiet"
           size={phone ? "touch" : "sm"}
           busy={action.busy ?? false}
-          disabled={action.busy === true || action.disabled === true}
+          disabled={action.disabled === true}
           title={action.title}
-          onClick={action.onPress}
+          onClick={action.busy === true ? undefined : action.onPress}
         >
           {action.label}
         </Press>
       ))}
       {sentence === undefined && refusal === undefined ? null : (
-        <span className={shown ? DETAIL : "contents"} data-header-state-popover={shown ? "" : undefined}>
+        <span
+          className={shown ? DETAIL : "contents"}
+          data-header-state-popover={shown ? "" : undefined}
+          style={pinnedLeft === null ? undefined : { left: pinnedLeft, right: "auto", maxWidth: `calc(100vw - ${2 * PHONE_GUTTER_PX}px)` }}
+        >
           {sentence === undefined ? null : (
             <span id={sentenceId} data-header-state-detail={open ? "open" : "folded"} className={open ? undefined : "sr-only"}>
               {sentence}

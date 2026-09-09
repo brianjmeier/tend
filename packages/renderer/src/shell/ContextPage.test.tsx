@@ -1,0 +1,112 @@
+/**
+ * The context page's header state slot (UX-09, TDA-01; D-17): the frame is
+ * the context's runtime state, so it stands in the header — the word and
+ * the machine, the daemon's sentence behind the word — with the verb that
+ * really runs: Reload while a version waits, Retry otherwise, nothing while
+ * the frame is in motion. Never a banner row, never a red heading (h8).
+ */
+
+import "../../test-support/test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, fireEvent, render } from "@testing-library/react"
+
+import { createFakeTendClient, type TendBoardContext, type TendBoardMachinePin } from "../../../protocol/src/client"
+import { ContextPage } from "./ContextPage"
+
+afterEach(cleanup)
+
+const pin: TendBoardMachinePin = { contextId: "prs", pinned: "brian@dev-brian", declared: "brian@dev-brian" }
+
+const context = (extra: Partial<TendBoardContext>): TendBoardContext => ({
+  id: "prs",
+  title: "Pull requests",
+  updatedRevision: 0,
+  draw: null,
+  view: null,
+  pendingVersion: null,
+  sessions: [],
+  frame: null,
+  ...extra,
+})
+
+const verbs = { release: () => {}, reload: () => {}, archiveResting: () => {}, openPage: () => {}, closeTab: () => {} }
+
+const mount = (extra: Partial<TendBoardContext>, onRetry?: () => void) =>
+  render(
+    <ContextPage
+      context={context(extra)}
+      pin={pin}
+      client={createFakeTendClient({ status: "connecting" })}
+      verbs={verbs}
+      onRefuse={() => {}}
+      {...(onRetry === undefined ? {} : { onRetry })}
+      renderBody={() => <p>the body</p>}
+    />,
+  )
+
+const slot = () => document.querySelector("[data-page-header] [data-header-state]") as HTMLElement | null
+const wordOf = () => slot()?.querySelector("button[aria-controls]") as HTMLButtonElement
+const sentenceOf = () => slot()?.querySelector("[data-header-state-detail]")?.textContent ?? null
+
+describe("the context page's frame in the header state slot", () => {
+  test("a failed build with a version waiting: the word and the machine, the detail behind it, and Reload runs the retry", () => {
+    let retries = 0
+    const view = mount(
+      {
+        frame: { kind: "reload-failing", detail: "team.view.tsx:88:23 — Cannot find name 'PrFact'." },
+        pendingVersion: { fingerprint: "fp2" },
+      },
+      () => {
+        retries += 1
+      },
+    )
+
+    expect(slot()!.getAttribute("data-header-state")).toBe("broken")
+    expect(slot()!.getAttribute("role")).toBe("alert")
+    expect(wordOf().textContent).toBe("Build failed · dev-brian")
+    expect(wordOf().title).toBe("team.view.tsx:88:23 — Cannot find name 'PrFact'.")
+    expect(sentenceOf()).toBe("team.view.tsx:88:23 — Cannot find name 'PrFact'.")
+    expect(view.queryByRole("button", { name: "Retry" })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Reload" }))
+    expect(retries).toBe(1)
+    /* No banner row under the header: the slot in the header is the one
+       alert on the page, the whole treatment (h8). */
+    expect(view.getAllByRole("alert")).toEqual([slot()!])
+    expect(view.getByText("the body")).toBeDefined()
+  })
+
+  test("a failed build with nothing waiting offers Retry", () => {
+    let retries = 0
+    const view = mount({ frame: { kind: "reload-failing", detail: "The build did not finish." } }, () => {
+      retries += 1
+    })
+
+    expect(view.queryByRole("button", { name: "Reload" })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Retry" }))
+    expect(retries).toBe(1)
+  })
+
+  test("a frame with no retry lent offers no verb", () => {
+    const view = mount({ frame: { kind: "context-unavailable", detail: "dev-brian is unreachable." } })
+
+    expect(wordOf().textContent).toBe("Unreachable · dev-brian")
+    expect(view.queryByRole("button", { name: /Retry|Reload/ })).toBeNull()
+  })
+
+  test("a frame in motion is a status with the leaf in the wind and no verb", () => {
+    const view = mount({ frame: { kind: "reconnecting", detail: "dev-brian answered nothing for 20s" } }, () => {})
+
+    expect(slot()!.getAttribute("role")).toBe("status")
+    expect(slot()!.getAttribute("data-header-state")).toBe("needs")
+    expect(slot()!.querySelector("[data-busy] [data-loader]")).not.toBeNull()
+    expect(wordOf().textContent).toBe("Reconnecting · dev-brian")
+    expect(sentenceOf()).toBe("dev-brian answered nothing for 20s")
+    expect(view.queryByRole("button", { name: /Retry|Reload/ })).toBeNull()
+  })
+
+  test("no frame, no slot", () => {
+    mount({})
+    expect(slot()).toBeNull()
+  })
+})

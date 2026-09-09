@@ -40,6 +40,7 @@ import {
   subscribeBoardPreferences,
 } from "../boards/board-preferences"
 import { startBoard } from "../boards/board-commands"
+import { useViewFailures } from "../contexts/view-failures"
 import type {
   TendBoardContext,
   TendBoardMachinePin,
@@ -1394,6 +1395,9 @@ export function Shell({
   }
 
   /* ————— the sidebar ————— */
+  /* UX-09 (TDA-01): a view that failed in the renderer is the section's
+     cue — the dot beside its count — never a word shouting from the rail. */
+  const viewFailures = useViewFailures()
   const sections = sidebarSections({
     contexts,
     machinePins,
@@ -1403,6 +1407,7 @@ export function Shell({
     /* The rows' ages move on an idle board (ledger 210 #11): one tick a
        minute for the whole shell, not a timer per row. */
     now,
+    viewFailures,
     ...(phone ? { budget: PHONE_SIDEBAR_ROW_BUDGET } : {}),
   })
   const machines = new Set([...machinePins.values()].map((pin) => pin.pinned)).size

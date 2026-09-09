@@ -38,6 +38,7 @@ import { useNow } from "../shell/clock"
 import { HeaderState, TendViewProvider, type DeskProps, type HeaderStateAction, type RegionProps, type RegionStage, type SessionAffordances } from "../../../kit/src/index"
 import { useScreen } from "../../../kit/src/screen"
 import { publishContextViewRuntime } from "./tend-view-runtime"
+import { useReportViewFailure, VIEW_FAILURE_WORD, type ViewFailureKind } from "./view-failures"
 
 type ViewComponent = ComponentType<RegionProps>
 type DeskComponent = ComponentType<DeskProps>
@@ -66,17 +67,7 @@ const speakable = (error: unknown): string =>
     ? error.message
     : "The failure did not say why."
 
-/** The three failures, named apart: the bundle did not fetch or import
- *  (`fetch`), it imported but is not a component (`module`), it rendered
- *  and crashed (`crash`). */
-export type ViewFailureKind = "fetch" | "module" | "crash"
-
-/** The word each failure prints in the header's state slot. */
-export const VIEW_FAILURE_WORD: Readonly<Record<ViewFailureKind, string>> = {
-  fetch: "view not loaded",
-  module: "view invalid",
-  crash: "view crashed",
-}
+export { VIEW_FAILURE_WORD, type ViewFailureKind } from "./view-failures"
 
 /* A bundle that imported but is not a view: an authoring mistake in an
    immutable bundle, which no refetch can turn into a component. */
@@ -183,12 +174,16 @@ export const regionPropsOf = (
    line of its own where no shell stands behind the region — above the
    region as it would stand with no view at all. */
 function ViewFailure({
+  contextId,
+  href,
   kind,
   message,
   actions,
   refusal,
   host,
 }: {
+  readonly contextId: string
+  readonly href: string
   readonly kind: ViewFailureKind
   readonly message: string
   readonly actions: readonly HeaderStateAction[]
@@ -196,6 +191,9 @@ function ViewFailure({
   readonly host: HTMLElement | null
 }) {
   const phone = useScreen().kind === "phone"
+  /* The rail's cue (TDA-01): reported while this slot stands, forgotten
+     with it — a recovery, a settled default, a replaced bundle. */
+  useReportViewFailure(contextId, { href, kind, word: VIEW_FAILURE_WORD[kind], sentence: message })
   const slot = (
     <span data-view-failure={kind} className="contents">
       <HeaderState
@@ -221,15 +219,22 @@ function ViewFailure({
 }
 
 /* A crash inside the view's own render must not unmount the board. A new
-   href mounts a new boundary; newer snapshot data clears a remembered crash
-   for the same href so a transient bad draw cannot strand the region, and
-   the person's Retry clears it by hand. */
+   href mounts a new boundary; newer snapshot data retries a remembered
+   crash for the same href so a transient bad draw cannot strand the
+   region, and the person's Retry retries it by hand. The boundary only
+   walls the crash off and reports it: the failure slot stands BESIDE it in
+   RegionView, never under it — React unmounts a boundary's whole subtree
+   when it captures, so a slot rendered inside it would be a fresh element
+   after every re-crash, and the press under the person's hand would go. */
 class ViewErrorBoundary extends Component<
   {
     readonly children: ReactNode
     readonly revision: number
     readonly attempt: number
-    readonly fallback: (message: string) => ReactNode
+    /** The view threw drawing: the sentence, for the slot. */
+    readonly onCrash: (message: string) => void
+    /** A retried draw committed without throwing. */
+    readonly onDrew: () => void
   },
   { readonly message: string | null }
 > {
@@ -239,18 +244,25 @@ class ViewErrorBoundary extends Component<
     return { message: speakable(error) }
   }
 
-  override componentDidUpdate(previous: Readonly<{ revision: number; attempt: number }>) {
-    if (
-      this.state.message !== null &&
-      (this.props.revision > previous.revision || this.props.attempt > previous.attempt)
-    ) {
+  override componentDidCatch(error: unknown) {
+    this.props.onCrash(speakable(error))
+  }
+
+  override componentDidUpdate(
+    previous: Readonly<{ revision: number; attempt: number }>,
+    previousState: Readonly<{ message: string | null }>,
+  ) {
+    if (this.state.message === null) {
+      if (previousState.message !== null) this.props.onDrew()
+      return
+    }
+    if (this.props.revision > previous.revision || this.props.attempt > previous.attempt) {
       this.setState({ message: null })
     }
   }
 
   override render() {
-    if (this.state.message !== null) return this.props.fallback(this.state.message)
-    return this.props.children
+    return this.state.message === null ? this.props.children : null
   }
 }
 
@@ -337,6 +349,7 @@ export function RegionView({
      recovery are forgotten together. */
   const [recovery, setRecovery] = useState<Recovery>(IDLE_RECOVERY)
   const [crashAttempt, setCrashAttempt] = useState(0)
+  const [crash, setCrash] = useState<{ readonly href: string; readonly message: string } | null>(null)
   const [settled, setSettled] = useState<string | null>(null)
   const lastCompatible = useRef<{
     readonly href: string
@@ -471,6 +484,8 @@ export function RegionView({
     if (settled === href) return <DefaultContextView />
     return (
       <ViewFailure
+        contextId={context.id}
+        href={href}
         kind={failure.kind}
         message={failure.message}
         actions={actionsFor(failure.kind)}
@@ -538,17 +553,28 @@ export function RegionView({
         now,
       }}
     >
+      {/* The crash's slot, beside the boundary: it stands through a Retry
+          that crashes again, so the press under the person's hand is the
+          same element and only the sentence changes. */}
+      {crash === null || crash.href !== loaded.href ? null : settled === loaded.href ? (
+        <DefaultContextView />
+      ) : (
+        <ViewFailure
+          contextId={context.id}
+          href={loaded.href}
+          kind="crash"
+          message={crash.message}
+          actions={actionsFor("crash")}
+          refusal={null}
+          host={host}
+        />
+      )}
       <ViewErrorBoundary
         key={loaded.href}
         revision={compatible.revision}
         attempt={crashAttempt}
-        fallback={(message) =>
-          settled === loaded.href ? (
-            <DefaultContextView />
-          ) : (
-            <ViewFailure kind="crash" message={message} actions={actionsFor("crash")} refusal={null} host={host} />
-          )
-        }
+        onCrash={(message) => setCrash({ href: loaded.href, message })}
+        onDrew={() => setCrash((current) => (current?.href === loaded.href ? null : current))}
       >
         <View {...props} />
       </ViewErrorBoundary>

@@ -82,9 +82,50 @@ describe("the header state slot", () => {
     )
     const retry = view.getByRole("button", { name: "Retry" }) as HTMLButtonElement
     expect(retry.getAttribute("aria-busy")).toBe("true")
-    expect(retry.disabled).toBe(true)
     fireEvent.click(retry)
     expect(pressed).toEqual(["retry", "default"])
+    /* Busy is not disabled: a disabled press drops the person's focus to
+       the body in a real browser, and the answer must land under their
+       hand. The press stays focusable while it refuses the second press. */
+    expect(retry.disabled).toBe(false)
+    retry.focus()
+    expect(document.activeElement).toBe(retry)
+  })
+
+  test("a verb the caller disables says so, with the reason as its tooltip", () => {
+    const view = render(
+      <HeaderState
+        state="broken"
+        word="view invalid"
+        actions={[{ label: "Reload", onPress: () => {}, disabled: true, title: "No version is waiting to load." }]}
+      />,
+    )
+    const reload = view.getByRole("button", { name: "Reload" }) as HTMLButtonElement
+    expect(reload.disabled).toBe(true)
+    expect(reload.title).toBe("No version is waiting to load.")
+  })
+
+  test("on the phone the opened sentence pins to the screen's gutter instead of hanging off the slot's edge", () => {
+    const view = render(<HeaderState phone state="broken" word="view crashed" sentence="Cannot read properties of undefined (reading 'length')" />)
+    /* The slot stands 45px in from the left of a 390px screen; a card
+       hung from its right end would run off the left edge. */
+    slot().getBoundingClientRect = () =>
+      ({ left: 45, right: 329, top: 10, bottom: 34, width: 284, height: 24, x: 45, y: 10, toJSON: () => ({}) }) as DOMRect
+
+    fireEvent.click(view.getByRole("button", { name: "view crashed" }))
+
+    const card = document.querySelector("[data-header-state-popover]") as HTMLElement
+    expect(card.style.left).toBe("-29px")
+    expect(card.style.right).toBe("auto")
+    expect(card.style.maxWidth).toBe("calc(100vw - 32px)")
+  })
+
+  test("on the desk the opened sentence hangs from the slot's right end", () => {
+    const view = render(<HeaderState state="broken" word="view crashed" sentence="stacks is not iterable" />)
+    fireEvent.click(view.getByRole("button", { name: "view crashed" }))
+    const card = document.querySelector("[data-header-state-popover]") as HTMLElement
+    expect(card.style.left).toBe("")
+    expect(card.className).toContain("right-0")
   })
 
   test("a state in motion is a status in the word's amber, its leaf in the wind, with no verb", () => {

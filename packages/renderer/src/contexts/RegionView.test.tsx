@@ -19,9 +19,11 @@ import { buildContextViewModule } from "../../../../apps/daemon/src/contexts/con
 import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/client"
 import { installExternalLinkPort } from "../platform/external-links"
 import { RegionView } from "./RegionView"
+import { readViewFailures, resetViewFailures } from "./view-failures"
 import { TendViewProvider } from "../../../kit/src/index"
 
 afterEach(cleanup)
+afterEach(resetViewFailures)
 
 const aSession = (id: string, displayName: string): TendBoardSession => ({
   id,
@@ -670,24 +672,39 @@ describe("recovering a failed view", () => {
 
   test("a Retry that fails again keeps the slot, the new sentence, and the press under the person's hand", async () => {
     let attempt = 0
+    let refuseSecond!: () => void
     const world = recordingClient(() => {
       attempt += 1
-      return Promise.reject(new Error(`attempt ${attempt} refused`))
+      return attempt === 1
+        ? Promise.reject(new Error("attempt 1 refused"))
+        : new Promise<string>((_, reject) => {
+            refuseSecond = () => reject(new Error("attempt 2 refused"))
+          })
     })
     const view = renderRegion(aContext("retry-refused", "fp1"), world.client)
     await waitFor(() =>
       expect(failureOf(view.container)?.sentence).toBe("attempt 1 refused"),
     )
 
-    const retry = view.getByRole("button", { name: "Retry" })
+    const retry = view.getByRole("button", { name: "Retry" }) as HTMLButtonElement
     retry.focus()
     fireEvent.click(retry)
 
+    /* Pending: the press says busy, refuses a second press, and is never
+       disabled — a disabled press drops focus to the body in a browser. */
+    await waitFor(() => expect(retry.getAttribute("aria-busy")).toBe("true"))
+    expect(retry.disabled).toBe(false)
+    expect(document.activeElement).toBe(retry)
+    fireEvent.click(retry)
+    expect(world.fetched).toHaveLength(2)
+
+    refuseSecond()
     await waitFor(() =>
       expect(failureOf(view.container)?.sentence).toBe("attempt 2 refused"),
     )
-    expect(document.activeElement).toBe(view.getByRole("button", { name: "Retry" }))
-    expect((view.getByRole("button", { name: "Retry" }) as HTMLButtonElement).disabled).toBe(false)
+    expect(view.getByRole("button", { name: "Retry" })).toBe(retry)
+    expect(document.activeElement).toBe(retry)
+    expect(retry.getAttribute("aria-busy")).toBeNull()
   })
 
   test("Retry re-renders a crashed view once its data can draw", async () => {
@@ -718,6 +735,62 @@ describe("recovering a failed view", () => {
     expect(world.fetched).toEqual(["/v1/views/retry-crash/fp1"])
   })
 
+  test("a crashed view's Retry that crashes again keeps the same slot, its new sentence, and the press under the person's hand", async () => {
+    const crashing = globalThis as { __tendViewCrashCount?: number }
+    crashing.__tendViewCrashCount = 0
+    const world = recordingClient(() =>
+      Promise.resolve(
+        globalsReactSource(
+          `export default () => {
+             globalThis.__tendViewCrashCount += 1
+             throw new Error("crash " + globalThis.__tendViewCrashCount)
+           }`,
+        ),
+      ),
+    )
+    const view = renderRegion(aContext("recrash", "fp1"), world.client)
+    await waitFor(() =>
+      expect(failureOf(view.container)?.sentence).toMatch(/^crash \d$/),
+    )
+    const before = failureOf(view.container)!.sentence!
+
+    const retry = view.getByRole("button", { name: "Retry" })
+    retry.focus()
+    fireEvent.click(retry)
+
+    /* The retry drew behind the standing slot and crashed again: the slot
+       never left, so the press the person holds is the same element, the
+       sentence is the new crash's, and the region beneath still stands. */
+    await waitFor(() => expect(failureOf(view.container)?.sentence).not.toBe(before))
+    expect(failureOf(view.container)).toEqual({
+      kind: "crash",
+      word: "view crashed",
+      sentence: `crash ${crashing.__tendViewCrashCount}`,
+      verbs: ["Retry", "Use default view"],
+    })
+    expect(view.getByRole("button", { name: "Retry" })).toBe(retry)
+    expect(document.activeElement).toBe(retry)
+    expect(view.getByText("No sessions")).toBeDefined()
+  })
+
+  test("a standing failure is reported for the rail's cue and forgotten with its recovery", async () => {
+    const world = recordingClient(() =>
+      Promise.resolve(globalsReactSource(`export default () => { throw new Error("stacks is not iterable") }`)),
+    )
+    const view = renderRegion(aContext("report-crash", "fp1"), world.client)
+    await waitFor(() => expect(failureOf(view.container)?.kind).toBe("crash"))
+
+    expect(readViewFailures().get("report-crash")).toEqual({
+      href: "/v1/views/report-crash/fp1",
+      kind: "crash",
+      word: "view crashed",
+      sentence: "stacks is not iterable",
+    })
+
+    fireEvent.click(view.getByRole("button", { name: "Use default view" }))
+    expect(readViewFailures().has("report-crash")).toBe(false)
+  })
+
   test("Reload is the verb for a module that is not a component; it runs the shell's reload once and shows its refusal", async () => {
     const world = recordingClient(() => Promise.resolve("export default 42"))
     let finishReload!: (outcome: "ok" | Error) => void
@@ -743,7 +816,7 @@ describe("recovering a failed view", () => {
     fireEvent.click(reload)
     expect(reloaded).toEqual([["reload-module"]])
     await waitFor(() => expect(reload.getAttribute("aria-busy")).toBe("true"))
-    expect(reload.disabled).toBe(true)
+    expect(reload.disabled).toBe(false)
 
     finishReload(new Error("The context has no pending version to load."))
     await waitFor(() =>

@@ -234,6 +234,7 @@ export function Sidebar({
             open={section.open}
             add={section.add}
             pending={section.pending}
+            {...(section.cue === undefined ? {} : { cue: section.cue })}
             menuOpen={openMenu === section.contextId}
             phone={phone}
             onToggle={() => h.onToggleSection(section.contextId)}

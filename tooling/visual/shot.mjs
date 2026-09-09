@@ -29,6 +29,8 @@ if (!Number.isFinite(width) || !Number.isFinite(height)) {
   process.exit(2)
 }
 
+/* TEND_CHROMIUM: a Chromium of the machine's own, where Playwright's
+   bundled build is not installed (a container). */
 const executablePath = process.env.TEND_CHROMIUM
 const browser = await chromium.launch(executablePath === undefined || executablePath === "" ? {} : { executablePath })
 try {
