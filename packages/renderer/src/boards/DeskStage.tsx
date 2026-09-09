@@ -25,6 +25,7 @@ import type { TendBoardContext, TendBoardMachinePin, TendClientPort, TendModelRe
 import { useContextView, type DeskProps, type RegionStage } from "../../../kit/src/index"
 import { Wait } from "../../../kit/src/loader"
 import { loadView, regionPropsOf, type ViewModule } from "../contexts/RegionView"
+import { fileLinkHostOf } from "../platform/machine-file-links"
 import { SessionSurface } from "../sessions/SessionSurface"
 
 export const DESK_LOADING_WORDS = "Opening the desk…"
@@ -88,7 +89,8 @@ const conversationFor = (
     const session = owner?.sessions.find((candidate) => candidate.id === sessionId)
     if (owner === undefined || session === undefined) return null
     const all = contexts()
-    const sshHost = machinePins()?.get(owner.id)?.declared ?? undefined
+    /* The pin's HOLDER routes a file link, not its declaration (298/299). */
+    const sshHost = fileLinkHostOf(machinePins()?.get(owner.id))
     return (
       <SessionSurface
         key={session.id}

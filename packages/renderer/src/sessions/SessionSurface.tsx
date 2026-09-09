@@ -26,7 +26,7 @@ import {
 import { speakWithBoards, type BoardsMemory } from "../boards/board-delta"
 import type { PendingRequest } from "../chat/chat-protocol"
 import type { ChatController, ChatEntry } from "../chat/chat-session"
-import { ChatLinkMachineProvider, type ChatLinkMachine } from "../chat/chat-markdown"
+import { ChatLinkMachineProvider, ChatLinkNoticeProvider, type ChatLinkMachine } from "../chat/chat-markdown"
 import { AnnotationContext, type AnnotationPort } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, withPromptBlock } from "../chat/prompt-blocks"
 import type { PiCommandInfo } from "../chat/chat-protocol"
@@ -867,6 +867,9 @@ function Connected({
 
   return (
     <ChatLinkMachineProvider value={linkMachine}>
+    {/* A refused open — no editor on that machine, no shell to ask (the
+        phone) — prints where every other refusal on this surface does. */}
+    <ChatLinkNoticeProvider value={toast}>
     <div
       className={cx("flex min-h-0 min-w-0 flex-1 flex-col", className)}
       data-session-surface={sessionId}
@@ -1080,6 +1083,7 @@ function Connected({
         <Toast key={entry.id}>{entry.text}</Toast>
       ))}
     </div>
+    </ChatLinkNoticeProvider>
     </ChatLinkMachineProvider>
   )
 }

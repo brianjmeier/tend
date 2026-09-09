@@ -607,6 +607,30 @@ describe("links from the conversation's machine", () => {
     expect(opened).toEqual([{ machine: "brian@10.0.0.7", sshHost: "dev-brian", path: "/home/brian/tend/src/worker.ts", line: 42 }])
   })
 
+  /* Ledger 297/299: the shell's refusal was a console line. The surface
+     toasts it, the way every other refusal on the surface prints (h8). */
+  test("a refused open prints on the surface instead of the console", async () => {
+    const errors = console.error
+    console.error = () => {}
+    installMachineFileLinkPort({
+      open: () => Promise.reject(new Error("Tend could not open this file link.")),
+    })
+    const { view } = mount(
+      {
+        status: "idle",
+        messages: [{ role: "assistant", content: [{ type: "text", text: "[worker](/home/brian/tend/src/worker.ts:42)" }] }],
+      },
+      { machine: "dev-brian", sshHost: "dev-brian" },
+    )
+
+    await waitFor(() => expect(view.getByRole("link", { name: "worker" })).toBeDefined())
+    fireEvent.click(view.getByRole("link", { name: "worker" }))
+    await waitFor(() =>
+      expect(view.getByRole("status").textContent).toContain("Tend could not open this file link."),
+    )
+    console.error = errors
+  })
+
   test("a bare web link leaves the file port alone", async () => {
     const opened: unknown[] = []
     installMachineFileLinkPort({

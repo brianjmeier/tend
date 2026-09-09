@@ -75,6 +75,7 @@ import type {
 } from "../../../protocol/src/client"
 import type { DirectorySuggestionsPort } from "../platform/directory-suggestions"
 import { openExternalHref } from "../platform/external-links"
+import { fileLinkHostOf } from "../platform/machine-file-links"
 import type { MainWindowVisibilityPort } from "../platform/main-window-visibility"
 import {
   detachedWindowPort,
@@ -656,11 +657,12 @@ export function TendApp({
   const machinePins = new Map(
     (snapshot?.machinePins ?? []).map((pin) => [pin.contextId, pin]),
   )
-  /* The context's authored SSH alias, kept apart from the session's canonical
-     machine id: a file link in its chat opens through that route. */
+  /* The machine a context's file links open on, kept apart from the
+     session's canonical machine id: the holder it is pinned to, never the
+     machine its definition declares (ledger 298/299). */
   const sshHostOf = (contextId: string): { readonly sshHost?: string } => {
-    const declared = machinePins.get(contextId)?.declared
-    return declared == null ? {} : { sshHost: declared }
+    const host = fileLinkHostOf(machinePins.get(contextId))
+    return host === undefined ? {} : { sshHost: host }
   }
   const reloadingContextIds = new Set(
     reloadBatch?.targets.map((target) => target.contextId) ?? [],

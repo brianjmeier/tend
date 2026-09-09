@@ -2,8 +2,13 @@
 
 import type { ReactNode } from "react"
 
+import { Icon } from "../../../kit/src/icons"
 import { openExternalHref } from "../platform/external-links"
-import { openMachineFileLink } from "../platform/machine-file-links"
+import {
+  openMachineFileLink,
+  type MachineFileLinkNotice,
+} from "../platform/machine-file-links"
+import { shortMachine } from "../sessions/names"
 import {
   resolveChatLink,
   type ChatLinkMachine,
@@ -12,10 +17,17 @@ import {
 const INLINE_PATTERN =
   /(`[^`\n]*`)|(\*\*[^*\n]+\*\*)|(\*[^*\n]+\*)|(\[[^\]\n]+\]\((?:<[^>\n]+>|[^)\s]+)\))/
 
+/* Ledger 297: a file link is not a web link. It keeps the accent and its
+   underline on hover — the same anchor the drawings know — and wears the
+   mono fact voice behind a file glyph, so the path reads as a path and the
+   press reads as "this opens an editor", without a new drawing. */
+const FILE_LINK_VOICE = "font-mono text-fact"
+
 export const renderMarkdownInline = (
   text: string,
   keyPrefix: string,
   machine?: ChatLinkMachine,
+  notice?: MachineFileLinkNotice,
 ): ReactNode[] => {
   const nodes: ReactNode[] = []
   let last = 0
@@ -37,13 +49,13 @@ export const renderMarkdownInline = (
     } else if (token.startsWith("**")) {
       nodes.push(
         <strong key={key}>
-          {renderMarkdownInline(token.slice(2, -2), key, machine)}
+          {renderMarkdownInline(token.slice(2, -2), key, machine, notice)}
         </strong>,
       )
     } else if (token.startsWith("*")) {
       nodes.push(
         <em key={key}>
-          {renderMarkdownInline(token.slice(1, -1), key, machine)}
+          {renderMarkdownInline(token.slice(1, -1), key, machine, notice)}
         </em>,
       )
     } else {
@@ -51,20 +63,31 @@ export const renderMarkdownInline = (
       const label = token.slice(1, split)
       const authoredHref = token.slice(split + 2, -1)
       const link = resolveChatLink(authoredHref, machine)
+      const file = link.file
       nodes.push(
         <a
           key={key}
           href={link.href}
           target="_blank"
           rel="noreferrer noopener"
-          className="text-accent-text hover:underline"
+          {...(file === null ? {} : { "data-file-link": "" })}
+          className={
+            file === null
+              ? "text-accent-text hover:underline"
+              : `text-accent-text hover:underline ${FILE_LINK_VOICE}`
+          }
           onClick={(event) => {
-            if (link.file !== null) {
+            if (file !== null) {
               /* A file link is the shell's to open, never the browser's: a
                  renderer without a native port (the phone, the harness)
-                 leaves the click inert instead of navigating to the path. */
+                 leaves the click inert instead of navigating to the path —
+                 and says where the file does open (ledger 299). */
               event.preventDefault()
-              openMachineFileLink(link.file)
+              if (!openMachineFileLink(file, notice)) {
+                notice?.(
+                  `Opens on ${shortMachine(file.sshHost ?? file.machine)} from the desktop`,
+                )
+              }
               return
             }
             /* The anchor's resolved href, not the authored text: the shell
@@ -74,6 +97,14 @@ export const renderMarkdownInline = (
             }
           }}
         >
+          {file === null ? null : (
+            <span
+              aria-hidden="true"
+              className="mr-[3px] inline-block translate-y-[1px] align-baseline"
+            >
+              <Icon name="file" size={11} />
+            </span>
+          )}
           {label}
         </a>,
       )

@@ -16,10 +16,12 @@ import { cleanup, fireEvent, render, waitFor, within, type RenderResult } from "
 
 import { TendApp } from "../app/App"
 import { readBoardPreferences, reloadBoardPreferences } from "../boards/board-preferences"
-import { createFakeTendClient, type TendAttachmentPort, type TendBoardContext, type TendBoardSession, type TendClientState } from "../../../protocol/src/client"
+import { createFakeTendClient, type TendAttachmentPort, type TendBoardContext, type TendBoardSession, type TendChatPort, type TendClientState } from "../../../protocol/src/client"
+import { installMachineFileLinkPort } from "../platform/machine-file-links"
 
 afterEach(cleanup)
 afterEach(() => {
+  installMachineFileLinkPort()
   window.localStorage.clear()
   reloadBoardPreferences()
   setScreenWidth(1440)
@@ -63,6 +65,36 @@ const leftAs = (workspace: unknown) => {
   reloadBoardPreferences()
 }
 
+/** A conversation that says one thing, so a link in the words is on screen. */
+const wordsChat = (text: string): TendChatPort => ({
+  subscribe: (_sessionId, handlers) => {
+    queueMicrotask(() => {
+      handlers.onLine({ kind: "hello", epoch: 1 })
+      handlers.onLine({
+        kind: "snapshot",
+        state: {
+          epoch: 1,
+          revision: 1,
+          status: "idle",
+          draft: "",
+          model: { name: "Kimi K3" },
+          thinkingLevel: "high",
+          messages: [{ role: "assistant", content: [{ type: "text", text }] }],
+        },
+      })
+    })
+    return () => {}
+  },
+  transcript: async () => ({}),
+  draft: async () => {},
+  prompt: async () => {},
+  fork: async () => ({ cancelled: false, text: "" }),
+  abort: async () => {},
+  respond: async () => {},
+  configure: async () => {},
+  agentInfo: async () => ({ commands: { commands: [] }, models: { models: [] }, thinkingLevels: { levels: ["low", "high"] } }),
+})
+
 const mount = () => render(<TendApp client={createFakeTendClient(world())} />)
 const home = (view: RenderResult) => view.container.querySelector("[data-phone-home]")
 const header = (view: RenderResult) => view.container.querySelector("[data-page-header]") as HTMLElement
@@ -101,6 +133,39 @@ describe("the phone (390px)", () => {
     fireEvent.click(view.getByRole("button", { name: "Jump to…" }))
     expect(view.container.querySelector("[data-home-page]")).not.toBeNull()
     expect(view.getByRole("combobox", { name: "Jump to" })).toBeDefined()
+  })
+
+  /* Ledger 297/299: the phone installs no machine-file port, so a file link
+     in the words has nothing to open it. The press is not silence — it names
+     the machine the file lives on, and that machine is the pin's HOLDER,
+     not what the context's definition still declares. */
+  test("a file link on the phone says where it opens, naming the pin's holder rather than its declaration", async () => {
+    setScreenWidth(390)
+    installMachineFileLinkPort()
+    const base = world()
+    const client = createFakeTendClient(
+      {
+        ...base,
+        snapshot: {
+          ...base.snapshot!,
+          contexts: [context("workers", "Workers", [{ ...session("w1", "Extract Sprint"), machine: "brian@10.0.0.7" }])],
+          /* Mid-migration: dev-brian holds it, the definition still says local. */
+          machinePins: [{ contextId: "workers", pinned: "dev-brian", declared: "local" }],
+        },
+      },
+      { chat: wordsChat("[worker](/home/brian/tend/src/worker.ts:42)") },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(rowOf(view, "Extract Sprint"))
+    const link = await view.findByRole("link", { name: "worker" })
+    /* The file glyph and the mono fact voice, not the web link's plain text. */
+    expect(link.hasAttribute("data-file-link")).toBe(true)
+    expect(link.className).toContain("font-mono")
+    expect(fireEvent.click(link)).toBe(false)
+    await waitFor(() =>
+      expect(view.getByText("Opens on dev-brian from the desktop")).toBeDefined(),
+    )
   })
 
   test("the phone's Home with no context says so, and its one press lands on Settings › Contexts, which says adding is not available yet (TDA-04)", () => {

@@ -94,10 +94,32 @@ fn remote_file_url(
     )
 }
 
-/** Select an editor that understands VS Code Remote SSH deep links. The SSH
- * alias remains the route, so ProxyJump, IdentityFile, and other local SSH
+/** A local file with a position is an editor's to open, never the OS
+ * opener's: `open`/`xdg-open` take a path alone, so a link that named
+ * `:42:7` landed at the top of the file (ledger 299). VS Code and its kin
+ * take `<scheme>://file<path>:line[:column]`. */
+fn local_file_url(scheme: &str, path: &str, line: u32, column: Option<u32>) -> String {
+    let encoded_path = path
+        .split('/')
+        .map(encode_url_component)
+        .collect::<Vec<_>>()
+        .join("/");
+    let position = column.map_or_else(|| format!(":{line}"), |column| format!(":{line}:{column}"));
+    format!(
+        "{scheme}://file{}{position}",
+        if encoded_path.starts_with('/') {
+            encoded_path
+        } else {
+            format!("/{encoded_path}")
+        },
+    )
+}
+
+/** Select an editor that understands VS Code deep links — `://file` here,
+ * `://vscode-remote/ssh-remote+` across an SSH alias, where the alias
+ * remains the route so ProxyJump, IdentityFile, and other local SSH
  * configuration still apply. */
-fn remote_editor() -> Option<(&'static str, Option<&'static str>)> {
+fn installed_editor() -> Option<(&'static str, Option<&'static str>)> {
     if cfg!(target_os = "macos") {
         for (scheme, application, path) in [
             ("cursor", "Cursor", "/Applications/Cursor.app"),
@@ -135,6 +157,24 @@ fn remote_editor() -> Option<(&'static str, Option<&'static str>)> {
     None
 }
 
+/** The OS opener, optionally told which application takes the argument. */
+fn open_with(argument: String, application: Option<&str>) -> Result<(), MachineFileLinkIssue> {
+    let mut command = std::process::Command::new(if cfg!(target_os = "macos") {
+        "/usr/bin/open"
+    } else {
+        "xdg-open"
+    });
+    if let Some(application) = application {
+        command.args(["-a", application]);
+    }
+    command.arg(argument);
+    spawn_reaped(command)
+}
+
+/* Spawning succeeds before the opener runs, so a `xdg-open` that fails at
+   once still answers Ok — the renderer can only toast what this command
+   REFUSES (ledger 299(2), still open: awaiting the opener's first exit is
+   the fix, and it is the feature owner's call, not this slice's). */
 fn spawn_reaped(mut command: std::process::Command) -> Result<(), MachineFileLinkIssue> {
     let mut child = command
         .spawn()
@@ -157,13 +197,16 @@ pub(crate) fn native_open_machine_file(
         return Err(MachineFileLinkIssue::refused());
     }
     if target.machine == "local" {
-        let mut command = std::process::Command::new(if cfg!(target_os = "macos") {
-            "/usr/bin/open"
-        } else {
-            "xdg-open"
-        });
-        command.arg(target.path);
-        return spawn_reaped(command);
+        /* The position the words carried is the point of the link: an
+        installed editor opens at it. No line, or no editor: the OS
+        opener, exactly as before. */
+        if let (Some(line), Some((scheme, application))) = (target.line, installed_editor()) {
+            return open_with(
+                local_file_url(scheme, &target.path, line, target.column),
+                application,
+            );
+        }
+        return open_with(target.path, None);
     }
 
     let host = target
@@ -171,23 +214,14 @@ pub(crate) fn native_open_machine_file(
         .as_deref()
         .filter(|host| valid_ssh_host(host))
         .ok_or_else(MachineFileLinkIssue::refused)?;
-    let (scheme, application) = remote_editor().ok_or_else(MachineFileLinkIssue::unavailable)?;
+    let (scheme, application) = installed_editor().ok_or_else(MachineFileLinkIssue::unavailable)?;
     let url = remote_file_url(scheme, host, &target.path, target.line, target.column);
-    let mut command = std::process::Command::new(if cfg!(target_os = "macos") {
-        "/usr/bin/open"
-    } else {
-        "xdg-open"
-    });
-    if let Some(application) = application {
-        command.args(["-a", application]);
-    }
-    command.arg(url);
-    spawn_reaped(command)
+    open_with(url, application)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{remote_file_url, valid_file_link_path, valid_ssh_host};
+    use super::{local_file_url, remote_file_url, valid_file_link_path, valid_ssh_host};
 
     #[test]
     fn a_remote_machine_file_becomes_an_encoded_editor_link() {
@@ -200,6 +234,19 @@ mod tests {
                 Some(7),
             ),
             "cursor://vscode-remote/ssh-remote+dev-brian/home/brian/My%20repo/src/worker.ts:42:7",
+        );
+    }
+
+    /* Ledger 299: `open <path>` dropped the position the words carried. */
+    #[test]
+    fn a_local_machine_file_keeps_the_position_the_words_carried() {
+        assert_eq!(
+            local_file_url("cursor", "/Users/brian/My repo/src/worker.ts", 42, Some(7)),
+            "cursor://file/Users/brian/My%20repo/src/worker.ts:42:7",
+        );
+        assert_eq!(
+            local_file_url("vscode", "/home/brian/notes.md", 12, None),
+            "vscode://file/home/brian/notes.md:12",
         );
     }
 

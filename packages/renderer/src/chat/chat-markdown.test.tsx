@@ -91,10 +91,107 @@ describe("markdown links", () => {
     ])
   })
 
+  /* Ledger 299: a local link's position reaches the port too — the shell
+     opens the editor at the line rather than the top of the file. */
+  test("a local file link carries its line and column to the port", () => {
+    const opened: unknown[] = []
+    installMachineFileLinkPort({
+      open: async (target) => {
+        opened.push(target)
+      },
+    })
+    const view = render(
+      <Markdown
+        text="[worker](/home/brian/tend/src/worker.ts:42:7)"
+        machine={{ id: "local", sshHost: "local" }}
+      />,
+    )
+
+    expect(fireEvent.click(view.getByRole("link", { name: "worker" }))).toBe(false)
+    expect(opened).toEqual([
+      {
+        machine: "local",
+        sshHost: "local",
+        path: "/home/brian/tend/src/worker.ts",
+        line: 42,
+        column: 7,
+      },
+    ])
+  })
+
   test("a file link without a native port is inert, never a browser navigation", () => {
     installMachineFileLinkPort()
     const view = render(<Markdown text="[notes](/home/brian/notes.md:12)" machine={{ id: "local" }} />)
     expect(fireEvent.click(view.getByRole("link", { name: "notes" }))).toBe(false)
+  })
+
+  /* Ledger 297: a file link is the shell's, not the browser's — a glyph and
+     the mono fact voice say so, and the web link's accent underline stays. */
+  test("a file link wears a file glyph and the mono fact voice; a web link stays plain text", () => {
+    const view = render(
+      <Markdown
+        text="[worker](/home/brian/tend/src/worker.ts:42) [docs](https://tend.dev/docs)"
+        machine={{ id: "dev-brian" }}
+      />,
+    )
+
+    const file = view.getByRole("link", { name: "worker" })
+    expect(file.hasAttribute("data-file-link")).toBe(true)
+    expect(file.querySelector("svg")).not.toBeNull()
+    expect(file.className).toContain("font-mono")
+    expect(file.className).toContain("text-fact")
+    expect(file.className).toContain("text-accent-text")
+    expect(file.className).toContain("hover:underline")
+
+    const web = view.getByRole("link", { name: "docs" })
+    expect(web.hasAttribute("data-file-link")).toBe(false)
+    expect(web.querySelector("svg")).toBeNull()
+    expect(web.className).not.toContain("font-mono")
+    expect(web.className).toContain("text-accent-text")
+  })
+
+  /* Ledger 299: the phone installs no machine-file port; the press is not
+     silence — it names the machine the file lives on. */
+  test("without a port the press says where the file opens", () => {
+    const said: string[] = []
+    installMachineFileLinkPort()
+    const view = render(
+      <Markdown
+        text="[worker](/home/brian/tend/src/worker.ts:42)"
+        machine={{ id: "brian@10.0.0.7", sshHost: "dev-brian" }}
+        notice={(words) => said.push(words)}
+      />,
+    )
+
+    expect(fireEvent.click(view.getByRole("link", { name: "worker" }))).toBe(false)
+    expect(said).toEqual(["Opens on dev-brian from the desktop"])
+  })
+
+  test("a port that refuses says so; one that opens says nothing", async () => {
+    const said: string[] = []
+    const errors = console.error
+    console.error = () => {}
+    installMachineFileLinkPort({
+      open: () => Promise.reject(new Error("Tend could not open this file link.")),
+    })
+    const view = render(
+      <Markdown
+        text="[worker](/home/brian/tend/src/worker.ts:42)"
+        machine={{ id: "dev-brian" }}
+        notice={(words) => said.push(words)}
+      />,
+    )
+
+    fireEvent.click(view.getByRole("link", { name: "worker" }))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    console.error = errors
+    expect(said).toEqual(["Tend could not open this file link."])
+
+    said.length = 0
+    installMachineFileLinkPort({ open: async () => {} })
+    fireEvent.click(view.getByRole("link", { name: "worker" }))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(said).toEqual([])
   })
 
   test("does not open an app route or an unsafe scheme as a machine file", () => {

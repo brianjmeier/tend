@@ -15,6 +15,7 @@ import { createContext, useContext, type ReactNode } from "react"
 import { cx } from "../../../kit/src/cx"
 import { parseMarkdownBlocks, type TableAlignment } from "./chat-markdown-blocks"
 import { renderMarkdownInline } from "./chat-markdown-inline"
+import type { MachineFileLinkNotice } from "../platform/machine-file-links"
 import type { ChatLinkMachine } from "./chat-markdown-links"
 
 export type { ChatLinkMachine } from "./chat-markdown-links"
@@ -25,6 +26,12 @@ export type { ChatLinkMachine } from "./chat-markdown-links"
 const ChatLinkMachineContext = createContext<ChatLinkMachine | undefined>(undefined)
 export const ChatLinkMachineProvider = ChatLinkMachineContext.Provider
 
+/** Where a link's refusal prints: the surface's toast (h8). The session
+ *  surface provides it beside the machine; a bare render has none and the
+ *  press stays silent, as it always did. */
+const ChatLinkNoticeContext = createContext<MachineFileLinkNotice | undefined>(undefined)
+export const ChatLinkNoticeProvider = ChatLinkNoticeContext.Provider
+
 /* The cells' alignment as utilities (an aligned column is the writer's). */
 const tableCellClass = (alignment: TableAlignment): string | undefined =>
   alignment === "center" ? "text-center" : alignment === "right" ? "text-right" : undefined
@@ -34,9 +41,19 @@ const tableCellClass = (alignment: TableAlignment): string | undefined =>
    blocks spaced by margins so they collapse the way the drawing's do. */
 const CELL = "border-b border-r border-line px-[10px] py-[7px] text-left align-top last:border-r-0"
 
-export const Markdown = ({ text, machine: own }: { text: string; machine?: ChatLinkMachine }): ReactNode => {
+export const Markdown = ({
+  text,
+  machine: own,
+  notice: ownNotice,
+}: {
+  text: string
+  machine?: ChatLinkMachine
+  notice?: MachineFileLinkNotice
+}): ReactNode => {
   const inherited = useContext(ChatLinkMachineContext)
+  const inheritedNotice = useContext(ChatLinkNoticeContext)
   const machine = own ?? inherited
+  const notice = ownNotice ?? inheritedNotice
   const blocks = parseMarkdownBlocks(text)
   return (
     <div className="text-prose leading-[1.55] text-ink [overflow-wrap:anywhere]">
@@ -60,7 +77,7 @@ export const Markdown = ({ text, machine: own }: { text: string; machine?: ChatL
           case "heading":
             return (
               <h4 key={key} className="mb-1 mt-3 text-row-title font-semibold leading-[1.4] text-ink">
-                {renderMarkdownInline(block.text, key, machine)}
+                {renderMarkdownInline(block.text, key, machine, notice)}
               </h4>
             )
           case "list": {
@@ -69,7 +86,7 @@ export const Markdown = ({ text, machine: own }: { text: string; machine?: ChatL
               <Tag key={key} className={cx("my-2 pl-[22px]", block.ordered ? "list-decimal" : "list-disc")}>
                 {block.items.map((item, i) => (
                   <li key={`${key}-${i}`} className="mt-[3px] first:mt-0">
-                    {renderMarkdownInline(item, `${key}-${i}`, machine)}
+                    {renderMarkdownInline(item, `${key}-${i}`, machine, notice)}
                   </li>
                 ))}
               </Tag>
@@ -78,7 +95,7 @@ export const Markdown = ({ text, machine: own }: { text: string; machine?: ChatL
           case "quote":
             return (
               <blockquote key={key} className="my-2 border-l-2 border-line pl-[10px] text-muted">
-                {renderMarkdownInline(block.lines.join(" "), key, machine)}
+                {renderMarkdownInline(block.lines.join(" "), key, machine, notice)}
               </blockquote>
             )
           case "table":
@@ -93,7 +110,7 @@ export const Markdown = ({ text, machine: own }: { text: string; machine?: ChatL
                           key={`${key}-head-${cellIndex}`}
                           scope="col"
                         >
-                          {renderMarkdownInline(cell, `${key}-head-${cellIndex}`, machine)}
+                          {renderMarkdownInline(cell, `${key}-head-${cellIndex}`, machine, notice)}
                         </th>
                       ))}
                     </tr>
@@ -106,7 +123,7 @@ export const Markdown = ({ text, machine: own }: { text: string; machine?: ChatL
                             className={cx(CELL, tableCellClass(block.alignments[cellIndex] ?? null))}
                             key={`${key}-row-${rowIndex}-${cellIndex}`}
                           >
-                            {renderMarkdownInline(cell, `${key}-row-${rowIndex}-${cellIndex}`, machine)}
+                            {renderMarkdownInline(cell, `${key}-row-${rowIndex}-${cellIndex}`, machine, notice)}
                           </td>
                         ))}
                       </tr>
@@ -118,7 +135,7 @@ export const Markdown = ({ text, machine: own }: { text: string; machine?: ChatL
           case "paragraph":
             return (
               <p key={key} className="my-2">
-                {renderMarkdownInline(block.lines.join(" "), key, machine)}
+                {renderMarkdownInline(block.lines.join(" "), key, machine, notice)}
               </p>
             )
           default:

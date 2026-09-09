@@ -21,12 +21,46 @@ export const installMachineFileLinkPort = (
   installed = port
 }
 
+/** Where a refusal prints: the surface's own toast (h8). */
+export type MachineFileLinkNotice = (words: string) => void
+
+/** A refusal's own words: the shell's command answers `{code, message}`,
+ *  a browser port throws an Error; neither, and the path is the fact. */
+const refusalWords = (failure: unknown, path: string): string => {
+  if (failure instanceof Error && failure.message !== "") return failure.message
+  if (typeof failure === "object" && failure !== null && "message" in failure) {
+    const message = (failure as { readonly message?: unknown }).message
+    if (typeof message === "string" && message !== "") return message
+  }
+  return `Tend could not open ${path}`
+}
+
 /** Hands a parsed file target to the native shell. A browser-only renderer
- *  has no local OS/editor to hand it to; the caller keeps the click inert. */
-export const openMachineFileLink = (target: MachineFileLinkTarget): boolean => {
+ *  has no local OS/editor to hand it to; `false` says so, and the caller
+ *  keeps the click inert. A refusal reaches `notice` rather than only the
+ *  console, so the shell's "no editor found" is on screen (ledger 297). */
+export const openMachineFileLink = (
+  target: MachineFileLinkTarget,
+  notice?: MachineFileLinkNotice,
+): boolean => {
   if (installed === undefined) return false
   installed.open(target).catch((failure: unknown) => {
     console.error(`[tend] the shell did not open "${target.path}":`, failure)
+    notice?.(refusalWords(failure, target.path))
   })
   return true
+}
+
+/** Which machine a context's file links open on: the machine that HOLDS the
+ *  context, not the one its definition declares. Mid-migration the holder
+ *  has already moved while the declaration still names the old machine, and
+ *  a context two machines claim declares nothing at all — routing by the
+ *  declaration opened the wrong machine, or refused (ledger 298/299). */
+export const fileLinkHostOf = (
+  pin:
+    | { readonly pinned?: string | null; readonly declared?: string | null }
+    | undefined,
+): string | undefined => {
+  const host = pin?.pinned ?? pin?.declared
+  return host === null || host === undefined || host === "" ? undefined : host
 }

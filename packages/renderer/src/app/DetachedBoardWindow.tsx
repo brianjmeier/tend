@@ -21,6 +21,7 @@ import { BoardCanvas } from "../boards/LazyBoardCanvas"
 import { DESKTOP_HAND } from "../boards/BoardHands"
 import type { TendBoardSession, TendClientPort } from "../../../protocol/src/client"
 import { openExternalHref } from "../platform/external-links"
+import { fileLinkHostOf } from "../platform/machine-file-links"
 import { Banner, cx, Icon, IconButton, Press, StateDot } from "../../../kit/src/index"
 import { Opening } from "../shell/Opening"
 import { detachedWindowPort, type BoardRef } from "../boards/own-window"
@@ -91,7 +92,8 @@ export function DetachedBoardWindow({
   const resolveSession = (id: string): TendBoardSession | undefined => sessionsById.get(id)
   const session = held === undefined ? undefined : resolveSession(held.sessionId)
   const home = contexts.find((context) => context.sessions.some((candidate) => candidate.id === held?.sessionId))
-  const sshHost = state.snapshot?.machinePins?.find((pin) => pin.contextId === home?.id)?.declared ?? undefined
+  /* The pin's HOLDER routes a file link, not its declaration (298/299). */
+  const sshHost = fileLinkHostOf(state.snapshot?.machinePins?.find((pin) => pin.contextId === home?.id))
   const name = session === undefined ? (held?.sessionId ?? "") : goalOfName(session.displayName) || session.id
   /* The held board, or — archived — another of the session's; none left
      and the window goes with it. */
