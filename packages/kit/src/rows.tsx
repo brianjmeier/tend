@@ -145,11 +145,10 @@ export type RowProps = {
 }
 
 /** Where a row's ⋯ was pressed — the point a menu hangs at: the desktop's
- *  click on the ⋯, the phone's long press on the row. */
-export type MorePress = {
-  readonly clientX: number
-  readonly clientY: number
-}
+ *  click on the ⋯, or the phone's long press on the row, handed as the same
+ *  mouse-event shape so a view written for the click (`event.clientX`,
+ *  `event.clientY`) keeps compiling and working unchanged. */
+export type MorePress = MouseEvent<HTMLButtonElement>
 
 /** A worker row: dot · name · word · hand line · chips · age · hover verbs. */
 export function Row({
@@ -179,7 +178,9 @@ export function Row({
      hidden span is no grid item, so anything after it would slide into its
      track. */
   const phone = useScreen().kind === "phone"
-  const press = useLongPress(phone && editing === undefined && onMore !== undefined ? onMore : undefined)
+  /* The phone's long press is a pointer event on the row — a mouse event
+     at runtime, handed to the view as the ⋯ click's shape. */
+  const press = useLongPress(phone && editing === undefined && onMore !== undefined ? (event) => onMore(event as unknown as MorePress) : undefined)
   return (
     <>
       <div
