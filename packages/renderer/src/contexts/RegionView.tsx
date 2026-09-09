@@ -531,6 +531,9 @@ export function RegionView({
       : stage,
   )
   const View = loaded.module.Region
+  /* Settling is a choice about the href, independent of whether a later
+     retry succeeds. Keep it while a replacement bundle is still loading. */
+  const showingDefault = settled === href || settled === loaded.href
   return (
     <TendViewProvider
       runtime={{
@@ -556,9 +559,9 @@ export function RegionView({
       {/* The crash's slot, beside the boundary: it stands through a Retry
           that crashes again, so the press under the person's hand is the
           same element and only the sentence changes. */}
-      {crash === null || crash.href !== loaded.href ? null : settled === loaded.href ? (
+      {showingDefault ? (
         <DefaultContextView />
-      ) : (
+      ) : crash === null || crash.href !== loaded.href ? null : (
         <ViewFailure
           contextId={context.id}
           href={loaded.href}
@@ -569,15 +572,17 @@ export function RegionView({
           host={host}
         />
       )}
-      <ViewErrorBoundary
-        key={loaded.href}
-        revision={compatible.revision}
-        attempt={crashAttempt}
-        onCrash={(message) => setCrash({ href: loaded.href, message })}
-        onDrew={() => setCrash((current) => (current?.href === loaded.href ? null : current))}
-      >
-        <View {...props} />
-      </ViewErrorBoundary>
+      {showingDefault ? null : (
+        <ViewErrorBoundary
+          key={loaded.href}
+          revision={compatible.revision}
+          attempt={crashAttempt}
+          onCrash={(message) => setCrash({ href: loaded.href, message })}
+          onDrew={() => setCrash((current) => (current?.href === loaded.href ? null : current))}
+        >
+          <View {...props} />
+        </ViewErrorBoundary>
+      )}
     </TendViewProvider>
   )
 }

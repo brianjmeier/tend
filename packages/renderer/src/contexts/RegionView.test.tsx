@@ -9,7 +9,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -18,7 +18,7 @@ import { StrictMode } from "react"
 import { buildContextViewModule } from "../../../../apps/daemon/src/contexts/context-view"
 import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/client"
 import { installExternalLinkPort } from "../platform/external-links"
-import { RegionView } from "./RegionView"
+import { loadView, RegionView } from "./RegionView"
 import { readViewFailures, resetViewFailures } from "./view-failures"
 import { TendViewProvider } from "../../../kit/src/index"
 
@@ -851,6 +851,49 @@ describe("recovering a failed view", () => {
       </TendViewProvider>,
     )
     await waitFor(() => expect(view.getByText("second version")).toBeDefined())
+  })
+
+  test.each(["fetch", "crash"] as const)("Use default view survives a successful same-href %s retry and releases a new href", async (kind) => {
+    let attempts = 0
+    const world = recordingClient((href) => {
+      attempts += 1
+      if (kind === "fetch" && attempts === 1) return Promise.reject(new Error("Not ready"))
+      return Promise.resolve(globalsReactSource(`export default (props) => {
+        if (props.draw?.ready !== true) throw new Error("Not ready")
+        return runtime.createElement("p", null, ${JSON.stringify(href.endsWith("/fp1") ? "same custom view" : "new custom view")})
+      }`))
+    })
+    const first = aContext(`settled-${kind}-retry`, "fp1", { sessions: [aSession("s", "Original session")] })
+    const view = renderRegion(first, world.client)
+    await waitFor(() => expect(failureOf(view.container)?.kind).toBe(kind))
+    fireEvent.click(view.getByRole("button", { name: "Use default view" }))
+
+    const updated = { ...first, draw: { ready: true }, sessions: [aSession("s", "Updated session")] }
+    await act(async () => {
+      view.rerender(
+        <TendViewProvider runtime={{ context: updated, titleId: "region-title-0" }}>
+          <RegionView context={updated} client={world.client} revision={2} />
+        </TendViewProvider>,
+      )
+      // Wait for the actual cached import, so absence of the custom view
+      // cannot pass merely because the retry has not finished yet.
+      await loadView(first.view!.href, world.client.fetchViewBundle)
+    })
+    expect(world.fetched).toHaveLength(kind === "fetch" ? 2 : 1)
+    expect(view.queryByText("same custom view")?.textContent ?? null).toBeNull()
+    expect(view.getAllByText("Updated session")).toHaveLength(1)
+    expect(failureOf(view.container)).toBeNull()
+    expect(readViewFailures().has(first.id)).toBe(false)
+
+    const next = aContext(first.id, "fp2", { draw: { ready: true } })
+    view.rerender(
+      <TendViewProvider runtime={{ context: next, titleId: "region-title-0" }}>
+        <RegionView context={next} client={world.client} revision={3} />
+      </TendViewProvider>,
+    )
+    expect(view.getByText("Updated session")).toBeDefined()
+    await waitFor(() => expect(view.getByText("new custom view")).toBeDefined())
+    expect(failureOf(view.container)).toBeNull()
   })
 
   test("the failure stands in the header slot the shell lends, above a region that keeps working", async () => {
