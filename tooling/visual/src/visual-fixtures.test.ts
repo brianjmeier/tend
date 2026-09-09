@@ -205,9 +205,90 @@ describe("the states themselves", () => {
       { revision: 0, count: 0 },
     ])
   })
+
+  test("desk-pairing stages the pairing example's view, three sessions and the agent's cue", () => {
+    const state = getVisualState("desk-pairing")
+    const contexts = state.snapshot?.contexts ?? []
+    const pairing = contexts.find((entry) => entry.id === "pairing")
+
+    /* The Stage 2 world stands beside it, and it is pinned like the rest. */
+    expect(contexts.map((entry) => entry.id)).toEqual(["workers", "prs", "planner", "shells", "toolwrights", "pairing"])
+    expect(state.snapshot?.machinePins?.find((pin) => pin.contextId === "pairing")).toEqual({ contextId: "pairing", pinned: "local", declared: "local" })
+    expect(pairing?.title).toBe("Pairing")
+    expect(pairing?.view?.href).toBe("/fixture-views/pairing.js")
+    expect(pairing?.sessions.map((session) => [session.id, session.alive, session.machine])).toEqual([
+      ["p-focus", true, "local"],
+      ["p-prefetch", false, "local"],
+      ["p-idle", true, "local"],
+    ])
+
+    const draw = pairing?.draw as {
+      roots: unknown
+      lsp: unknown
+      reveal: Record<string, { path: string; note?: string; by: string; revision?: string; range?: { start: { line: number }; end: { line: number } } }>
+    }
+    expect(draw.roots).toEqual([{ name: "project", label: "monorepo" }])
+    expect(draw.lsp).toEqual({ kind: "on" })
+    const cue = draw.reveal["p-focus"]
+    expect(cue?.path).toBe("apps/dashboard/lib/notification-center/focus.ts")
+    expect([cue?.range?.start.line, cue?.range?.end.line]).toEqual([127, 130])
+    expect(cue?.note).toBe("this is the race")
+    expect(cue?.by).toBe("agent")
+    expect(cue?.revision).toMatch(/^[a-f0-9]{64}$/)
+  })
 })
 
 describe("the client options", () => {
+  test("the desk-pairing states answer the pairing actions from the drawn tree", async () => {
+    const focus = { sessionId: "p-focus", machine: "local", root: "project", path: "apps/dashboard/lib/notification-center/focus.ts" }
+    for (const name of ["desk-pairing", "desk-pairing-dark"]) {
+      const options = getVisualClientOptions(name)
+      expect(options?.chat).toBeDefined()
+      expect(options?.fetchViewBundle).toBeDefined()
+      const dispatch = options!.dispatchAction!
+
+      /* The root as the X1 Files drawing lists it, then the folder of the race. */
+      const root = (await dispatch("pairing", "filesList", { sessionId: "p-focus", root: "project", path: "" })) as {
+        root: string; path: string; entries: { name: string; kind: string }[]; truncated: boolean; limit: number
+      }
+      expect(root.entries.map((entry) => [entry.name, entry.kind])).toEqual([
+        ["apps", "directory"],
+        ["test", "directory"],
+        ["pred-eng", "directory"],
+        ["src", "directory"],
+      ])
+      expect([root.root, root.path, root.truncated, root.limit]).toEqual(["project", "", false, 200])
+      const center = (await dispatch("pairing", "filesList", { sessionId: "p-focus", root: "project", path: "apps/dashboard/lib/notification-center" })) as { entries: { name: string }[] }
+      expect(center.entries.map((entry) => entry.name)).toEqual(["focus.ts", "gc-case-focus-surface.ts", "notification-deep-link-prefetch.ts"])
+
+      /* focus.ts holds the drawing's lines where the drawing has them. */
+      const read = (await dispatch("pairing", "filesRead", focus)) as { revision: string; text: string }
+      expect(read.revision).toMatch(/^[a-f0-9]{64}$/)
+      const lines = read.text.split("\n")
+      expect(lines[117]).toBe("export function isThreadScopedNotificationFocusReady(")
+      expect(lines[129]).toBe("  if (surface.isFetching(scope)) return false")
+      expect(lines[147]).toBe("}")
+
+      /* A save at the saved revision bumps it and keeps the text; a stale one conflicts. */
+      const saved = (await dispatch("pairing", "filesSave", { ...focus, expectedRevision: read.revision, text: `${read.text}// edited\n` })) as { kind: string; revision: string }
+      expect(saved.kind).toBe("saved")
+      expect(saved.revision).not.toBe(read.revision)
+      const again = (await dispatch("pairing", "filesRead", focus)) as { revision: string; text: string }
+      expect(again.revision).toBe(saved.revision)
+      expect(again.text.endsWith("// edited\n")).toBe(true)
+      const stale = (await dispatch("pairing", "filesSave", { ...focus, expectedRevision: read.revision, text: "" })) as { kind: string; saved: { revision: string } }
+      expect([stale.kind, stale.saved.revision]).toEqual(["conflict", saved.revision])
+
+      expect(await dispatch("pairing", "filesComplete", { ...focus, editorId: "e1", version: 4, text: "", line: 1, column: 0 })).toEqual({ version: 4, items: [] })
+
+      /* Anything else is refused in a sentence. */
+      await expect(dispatch("pairing", "filesReveal", {})).rejects.toThrow('not "filesReveal"')
+      await expect(dispatch("workers", "filesList", {})).rejects.toThrow("the pairing context's actions only")
+      await expect(dispatch("pairing", "filesRead", { ...focus, path: "apps/nowhere.ts" })).rejects.toThrow("There is no file at apps/nowhere.ts")
+    }
+  })
+
+
   test("the archived states answer the drawer's read with entries", async () => {
     for (const name of ["archived", "archived-dark"]) {
       const options = getVisualClientOptions(name)

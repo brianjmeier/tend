@@ -29,3 +29,6 @@ native/tend-shell/gen/schemas/
 
 apps/relay/.wrangler/
 packages/kit/motion/leaf-loader.rawr
+
+# Workflow agent worktrees (tooling-owned, throwaway)
+.claude/worktrees/
