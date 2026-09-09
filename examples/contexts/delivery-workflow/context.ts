@@ -211,6 +211,24 @@ export const deliveryContext = (options: DeliveryOptions, files: DeliveryFiles =
           })
         },
       },
+      move: {
+        description: "Continue this same worker in an already-active destination named by id, or in the destination this context created.",
+        input: { id: { type: "string" as const, optional: true, description: "An active destination context id; absent uses this context's creation receipt, when it has one." } },
+        async run(tend, input: { id?: string }, ctx) {
+          if (ctx.caller.kind !== "agent") throw new Error("This action moves the authenticated worker; invoke it from that worker.")
+          const permit = await control.admit()
+          /* Every copy offers move: a named destination needs no creation policy or authored
+             record, because the move verb judges it against the daemon's live hosting facts and
+             refuses before changing location or custody. Only the id-less form needs a receipt. */
+          const contextId = input.id ?? (options.creation ? (await store.read()).ready?.contextId : undefined)
+          if (!contextId) throw new Error(options.creation
+            ? "Create and activate the destination before moving, or name an active destination context id."
+            : "This context creates no destination; name an active destination context id.")
+          const id = ctx.caller.sessionId
+          await control.dispatch(permit, () => tend.sessions.move(id, contextId))
+          return { id, contextId }
+        },
+      },
       ...(options.creation ? {
         create: {
           description: "Write the configured destination and wait for its accepted activation.",
@@ -244,21 +262,6 @@ export const deliveryContext = (options: DeliveryOptions, files: DeliveryFiles =
               await control.ensure(permit)
               return receipt
             })
-          },
-        },
-        move: {
-          description: "Continue this same worker in an already-active destination named by id, or in the destination this context created.",
-          input: { id: { type: "string" as const, optional: true, description: "An active destination context id; absent uses this context's creation receipt." } },
-          async run(tend: Tend, input: { id?: string }, ctx: ActionProps) {
-            if (ctx.caller.kind !== "agent") throw new Error("This action moves the authenticated worker; invoke it from that worker.")
-            const permit = await control.admit()
-            /* A named destination needs no authored record: the move verb judges it against
-               the daemon's live hosting facts and refuses before changing location or custody. */
-            const contextId = input.id ?? (await store.read()).ready?.contextId
-            if (!contextId) throw new Error("Create and activate the destination before moving, or name an active destination context id.")
-            const id = ctx.caller.sessionId
-            await control.dispatch(permit, () => tend.sessions.move(id, contextId))
-            return { id, contextId }
           },
         },
         retain: {

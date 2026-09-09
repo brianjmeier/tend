@@ -395,3 +395,18 @@ for (const refusal of ['The context "later" is not running.', 'a conversation mo
     expect(attempts).toBe(1)
   } finally { await rm(fixture.root,{recursive:true,force:true}) }
 })
+
+test("a copy without a creation policy still offers move: by id it continues the worker, without an id it refuses honestly", async () => {
+  const fixture = await setup(false)
+  const moves: Array<[string, string]> = []
+  const tend = { sessions:{ move:async(id:string,contextId:string)=>{ moves.push([id,contextId]) } } } as unknown as Tend
+  try {
+    expect(Object.keys(fixture.context.actions!)).not.toContain("create")
+    expect(await fixture.run("move",tend,{id:"review"},worker)).toEqual({id:"worker",contextId:"review"})
+    expect(moves).toEqual([["worker","review"]])
+    await expect(fixture.run("move",tend,{},worker)).rejects.toThrow("name an active destination context id")
+    await expect(fixture.run("move",tend,{id:"review"})).rejects.toThrow("invoke it from that worker")
+    expect(moves).toHaveLength(1)
+    expect(await fixture.run("inspect",tend)).toMatchObject({activationReceipt:null,children:[],source:null})
+  } finally { await rm(fixture.root,{recursive:true,force:true}) }
+})

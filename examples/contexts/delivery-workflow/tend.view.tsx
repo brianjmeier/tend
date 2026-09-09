@@ -881,7 +881,7 @@ function FactList({ model, title, now, onOpen }: { readonly model: DeliveryModel
     <ul aria-label="Delivery facts" data-delivery-list="" className="m-0 flex list-none flex-col gap-1 p-0 text-meta text-muted phone:px-4">
       <li data-fact="context">
         <span className="font-medium text-ink">{title}</span> <Code>{model.contextId}</Code> · {model.workers.length} {model.workers.length === 1 ? "session" : "sessions"} on this board
-        {model.originating ? " · originating context: create, move, retain and remove are declared here" : ""}
+        {model.originating ? " · originating context: create, retain and remove are declared here" : ""}
       </li>
       {model.workers.map((session) => {
         const state = lifeOf(session)
@@ -1045,7 +1045,7 @@ export const DECLARED_ACTIONS: readonly DeclaredAction[] = [
   { name: "pause", who: "user only", what: "closes this context's admission at a fresh generation and requests abort for its known conversations; answered per target, never as settlement", declaredOnly: true, press: { run: "pause", label: "Pause admission", kind: "danger" } },
   { name: "resume", who: "user only", what: "reopens admission at a fresh generation; prompts, revives and restarts nothing", declaredOnly: true, press: { run: "resume", label: "Resume admission", kind: "quiet" } },
   { name: "create", who: "originating context; user or agent", what: "writes the destination source and waits for its accepted activation", originating: true, press: { run: "create", label: "Create destination", kind: "quiet" } },
-  { name: "move", who: "the authenticated worker only", what: "moves that same worker after a recorded receipt; no user press", originating: true },
+  { name: "move", who: "the authenticated worker only", what: "moves that same worker into an already-active destination named by id, or into this context's created destination; no user press" },
   { name: "retain", who: "user only, originating context", what: "keeps the source; returns the inspection", originating: true, press: { run: "retain", label: "Keep destination", kind: "quiet" } },
   { name: "remove", who: "user only, originating context", what: "removes unchanged owned source; sessions are not deleted", originating: true, press: { run: "remove", label: "Remove destination source", kind: "danger" } },
 ]

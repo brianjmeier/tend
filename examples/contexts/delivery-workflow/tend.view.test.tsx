@@ -288,8 +288,9 @@ describe("the region with nothing drawn", () => {
     expect(view.getByText("No inspection drawn yet")).toBeDefined()
     expect(view.queryByRole("group", { name: "Context map" })).toBeNull()
     const actions = view.getByRole("region", { name: "Declared actions" })
-    for (const name of ["inspect", "spawn", "report"]) expect(actions.querySelector(`[data-action="${name}"]`)).not.toBeNull()
-    for (const name of ["create", "move", "retain", "remove"]) expect(actions.querySelector(`[data-action="${name}"]`)).toBeNull()
+    for (const name of ["inspect", "spawn", "report", "move"]) expect(actions.querySelector(`[data-action="${name}"]`)).not.toBeNull()
+    for (const name of ["create", "retain", "remove"]) expect(actions.querySelector(`[data-action="${name}"]`)).toBeNull()
+    expect((actions.querySelector('[data-action="move"]') as HTMLElement).textContent).toContain("no user press")
     expect(view.getByText(NOT_IMPLEMENTED)).toBeDefined()
     expect(view.queryByRole("button", { name: /pause|resume|redirect|\bmove\b/i })).toBeNull()
   })
@@ -629,7 +630,7 @@ describe("the list is the map in sentences", () => {
 })
 
 describe("declared actions", () => {
-  test("the originating context offers Create, Keep and Remove; move is declared but never a press; nothing unimplemented is offered", () => {
+  test("the originating context offers Create, Keep and Remove; move is declared in every copy but never a press; nothing unimplemented is offered", () => {
     const view = render(<Harness props={propsOf({ draw: originatingDraw() })} />)
     const actions = view.getByRole("region", { name: "Declared actions" })
     for (const name of ["inspect", "spawn", "report", "create", "move", "retain", "remove"]) expect(actions.querySelector(`[data-action="${name}"]`)).not.toBeNull()

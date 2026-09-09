@@ -16,7 +16,9 @@ remote publication or pretend a remote worker owns local paths.
 The originating context supplies `creation` with a fixed `templateDirectory`,
 `sourceDirectory`, `contextsRoot`, `destinationName` and expected `contextId`.
 The destination and a Planner-like context omit `creation`; their workers never
-receive the originating context's create/move tools. The destination's optional
+receive the originating context's create tool or its user-only retain/remove
+actions. Every copy declares `move`, because continuing into an already-active
+context needs no creation policy. The destination's optional
 `childModel` configures its spawned children. Agent programs and terminals remain
 normal declared `MachineDeclaration` values, supplied by the author.
 
@@ -55,15 +57,22 @@ retry uses the original operation even if its template and staging source have
 vanished. `activationReceipt` is historical evidence, not a claim that the
 context remains active today. The move primitive still checks actual routing.
 
-Creation is not required for the ordinary case. `move({id})` names a destination
-that already exists and is active; without `id`, move uses this copy's creation
-receipt as before. A named destination is not recorded in `delivery.json`: the
-move verb judges it against the daemon's live hosting facts and refuses an absent,
-not-yet-activated or incompatible destination before changing location or custody,
-so a refused move is simply retried once the destination has been activated.
-Either way the same authenticated session moves with its conversation file,
-program and original cleanup owner. A worker that has moved no longer holds this
-context's tools; its next tools are the destination's.
+Creation is not required for the ordinary case, and neither is a `creation`
+block: `move` is declared in every copy. `move({id})` names a destination that
+already exists and is active; without `id`, move uses this copy's creation
+receipt as before, and a copy without `creation` refuses the id-less form by
+saying it creates no destination. A named destination is not recorded in
+`delivery.json`: the move verb judges it against the daemon's live hosting facts
+and refuses an absent, not-yet-activated or incompatible destination before
+changing location or custody, so a refused move is simply retried once the
+destination has been activated. Either way the same authenticated session moves
+with its conversation file, program and original cleanup owner. A worker that has
+moved no longer holds this context's tools; its next tools are the destination's.
+
+Porting this into an existing copy touches `context.ts` only: declare `move`
+among the ordinary actions rather than inside the `creation` spread, give its
+input the optional `id`, and fall back to `state.ready` only when `creation` is
+configured. `state.ts` is unchanged; a named destination writes nothing.
 
 A child claim is written before spawn. Its unique authored display name permits
 a fresh action invocation to reconcile a committed session after resource setup

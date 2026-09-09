@@ -138,18 +138,25 @@ test("interruption after readiness recovers the saved receipt and continues with
   expect(liveSessions(world)).toHaveLength(2)
 },45_000)
 
-test("a worker moves into an already-active destination installed from source, without contexts.load, keeping identity and custody",async()=>{
+test("a worker moves into an already-active destination installed from source, without contexts.load or a creation policy, keeping identity and custody",async()=>{
   const world=await openWorld()
-  await install(world,join(world.contextsRoot,"delivery"),"delivery",true)
+  // The ordinary case: this copy declares no `creation` block at all, so it has no create tool and no receipt to fall back on.
+  await install(world,join(world.contextsRoot,"delivery"),"delivery")
   await world.host.tick()
   const worker=await expectOk(world,"actions.delivery.spawn",{key:"existing",brief:"Continue into the standing review context"})
   const before=sessionById(world,worker.id)
   // The destination's ordinary source exists but has not been activated by a hosting pass yet.
   await install(world,join(world.contextsRoot,"review"),"review")
-  const [absent,inactive]=await drive(world,worker.id,"refusals",[
+  const [tools0,unnamed,absent,inactive]=await drive(world,worker.id,"refusals",[
+    {name:"tools"},
+    {name:"actions.delivery.move",input:{}},
     {name:"actions.delivery.move",input:{id:"nowhere"}},
     {name:"actions.delivery.move",input:{id:"review"}},
   ])
+  expect(JSON.stringify(tools0.body)).toContain("actions.delivery.move")
+  expect(JSON.stringify(tools0.body)).not.toContain("actions.delivery.create")
+  expect(unnamed.status).not.toBe(200)
+  expect(JSON.stringify(unnamed.body)).toContain("name an active destination context id")
   expect(absent.status).not.toBe(200)
   expect(inactive.status).not.toBe(200)
   expect(JSON.stringify(inactive.body)).toContain("not running")
@@ -164,6 +171,7 @@ test("a worker moves into an already-active destination installed from source, w
   expect(moved.body).toEqual({id:worker.id,contextId:"review"})
   expect(JSON.stringify(tools.body)).not.toContain("actions.delivery.move")
   expect(JSON.stringify(tools.body)).toContain("actions.review.spawn")
+  expect(JSON.stringify(tools.body)).toContain("actions.review.move")
   const after=sessionById(world,worker.id)
   expect(after).toMatchObject({contextId:"review",token:before.token,lifecycleOwner:{contextId:"delivery"}})
   expect(after.run).toMatchObject({kind:"conversation",program:"delivery-peer",sessionFile:(before.run as any).sessionFile})
