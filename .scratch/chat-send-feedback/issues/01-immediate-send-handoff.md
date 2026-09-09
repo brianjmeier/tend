@@ -14,6 +14,7 @@ sends.
 
 Implemented after Brian approved the code map and cleanup on 2026-09-09.
 Ready for review. See [verification and screenshots](../verification.md).
+Pull request: [#94](https://github.com/brianjmeier/tend/pull/94).
 
 Source inspection found that `packages/renderer/src/sessions/SessionSurface.tsx`
 clears the draft before awaiting the ordinary prompt, and

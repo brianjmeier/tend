@@ -69,7 +69,12 @@ The actual `SessionSurface`, controller, transcript and kit composer are mounted
 - `bun run check-deps`: passed.
 - `bun run build`: passed on the final main-based branch.
 - `bun run build:mobile`: passed on the final main-based branch.
-- Full `bun test`: in progress; final result will be recorded before handoff.
+- Full `bun test`: 4,420 passed, 99 skipped, one failed across 357 files
+  (936.88 seconds). The failure reproduced in the desk attachment test: its fake
+  chat never supplied an initial snapshot, so the new connection guard refused
+  submission. The fixture now establishes a ready conversation; its attachment
+  assertion is unchanged. All 93 `App.test.tsx` tests passed on rerun. The full
+  suite was not repeated after this test-fixture-only correction.
 
 Dependencies were reused from the existing checkout; none were installed. The
 worktree has local dependency links and its own build-cache directories. Earlier

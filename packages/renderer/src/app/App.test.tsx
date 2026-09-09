@@ -740,7 +740,15 @@ describe("a context's desk", () => {
   }
   const spoken: string[] = []
   const chat: TendChatPort = {
-    subscribe: () => () => {},
+    subscribe: (_sessionId, handlers) => {
+      let active = true
+      queueMicrotask(() => {
+        if (!active) return
+        handlers.onLine({ kind: "hello", epoch: 1 })
+        handlers.onLine({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "idle", draft: "", messages: [] } })
+      })
+      return () => { active = false }
+    },
     transcript: async () => ({}),
     draft: async () => {},
     prompt: async (_sessionId, input) => {
