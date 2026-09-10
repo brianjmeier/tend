@@ -1,4 +1,5 @@
 import type { DaemonScope } from "../runtime/daemon-runtime"
+import { withDeadline } from "../runtime/deadline"
 import type { TendAttachmentEvent } from "../../../../packages/protocol/src/client"
 import { ATTACHMENT_INPUT_BOUND, ATTACHMENT_OUTPUT_BOUND } from "../../../../packages/protocol/src/attachment-wire"
 
@@ -161,13 +162,11 @@ export const createTerminalAttachments = (options: {
       const abort = () => { retire(lease) }
       signal.addEventListener("abort", abort, { once: true })
       lease.unlisten = () => signal.removeEventListener("abort", abort)
-      let timeout: ReturnType<typeof setTimeout> | undefined
       try {
-        const command = commandOf(await Promise.race([
-          options.command(sessionId),
-          cancelled.promise,
-          new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(failure()), DEADLINE_MS) }),
-        ]).finally(() => clearTimeout(timeout)))
+        const command = commandOf(await withDeadline(
+          Promise.race([options.command(sessionId), cancelled.promise]),
+          { ms: DEADLINE_MS, expired: () => { throw failure() } },
+        ))
         if (lease.ended || !scope.accepting || signal.aborted) throw failure()
         const stream = new ReadableStream<Uint8Array>({
           start(controller) { lease.stream = controller },

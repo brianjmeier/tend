@@ -18,7 +18,7 @@ import {
 } from "node:fs/promises"
 import { extname, join } from "node:path"
 
-import { realTimers, type Timers } from "../contexts/loop-host"
+import { realTimers, type Timers } from "../runtime/timers"
 import type { MachineFileUploadInput, UploadedFile } from "../../../../packages/tend/src/index"
 
 export const MAX_MACHINE_FILE_BYTES = 10 * 1024 * 1024

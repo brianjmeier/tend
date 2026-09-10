@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { Cause, Effect, Exit, Fiber } from "effect"
 
 import { createDaemonRuntime, type DaemonRuntime } from "./daemon-runtime"
-import { ForeignWorkUnjoinedError, foreignCallback, foreignPromise, type Timers } from "./foreign-work"
+import { ForeignWorkUnjoinedError, foreignCallback, foreignPromise } from "./foreign-work"
+import type { Timers } from "./timers"
 
 let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })

@@ -2,6 +2,7 @@ import { STREAM_OBJECT_ACCEPT, STREAM_INPUT_MAX_BYTES, isStreamObjectContentType
 /** Strict client for one local Unix socket, whether native or SSH-forwarded. */
 
 import type { DaemonScope } from "../runtime/daemon-runtime"
+import { withDeadline } from "../runtime/deadline"
 import { isMachineUnavailable, MachineUnavailable } from "../machines/machine-failures"
 import { decodeBoards } from "../../../../packages/boards/src/board-geometry"
 import { decodeBoardViewers } from "../../../../packages/boards/src/board-hands"
@@ -829,36 +830,22 @@ export const createDaemonChannelClient = (options: {
             refuse()
           }
 
-          /* One read, raced against the silence bound. Expiry rejects with
-             the same protocol refusal any other fault would raise — the
-             timer callback must reject, not throw: a throw inside a timer
-             is uncaught at the process level while the race stays pending. */
+          /* One read, under the silence bound. Expiry refuses with the same
+             protocol refusal any other fault would raise. */
           const readChunk = async () => {
-            let timer: ReturnType<typeof setTimeout> | undefined
-            const silent = new Promise<never>((_, reject) => {
-              timer = setTimeout(
-                () => {
-                  reportTransportFailure(transportGeneration)
-                  reject(
-                    new ProtocolRefusal(
-                      "the board stream went silent past its idle bound",
-                    ),
-                  )
-                },
-                idleReadTimeoutMs,
-              )
+            pendingRead = reader.read().catch((error: unknown) => {
+              if (!handlers.signal?.aborted) {
+                reportTransportFailure(transportGeneration)
+              }
+              throw error
             })
-            try {
-              pendingRead = reader.read().catch((error: unknown) => {
-                if (!handlers.signal?.aborted) {
-                  reportTransportFailure(transportGeneration)
-                }
-                throw error
-              })
-              return await Promise.race([pendingRead, silent])
-            } finally {
-              if (timer !== undefined) clearTimeout(timer)
-            }
+            return await withDeadline(pendingRead, {
+              ms: idleReadTimeoutMs,
+              expired: () => {
+                reportTransportFailure(transportGeneration)
+                throw new ProtocolRefusal("the board stream went silent past its idle bound")
+              },
+            })
           }
 
           let codecFailure: StreamObjectError | undefined

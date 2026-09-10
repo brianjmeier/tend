@@ -21,6 +21,7 @@
 
 import { Effect } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
+import { realTimers, type Timers } from "../runtime/timers"
 import { createHash, randomBytes, webcrypto } from "node:crypto"
 
 import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -150,25 +151,16 @@ export type SessionLedger = {
   stop(): Promise<void>
 }
 
-export type SessionTimers = {
-  readonly setTimeout: (callback: () => void, ms: number) => unknown
-  readonly clearTimeout: (handle: unknown) => void
-}
-
-const systemTimers: SessionTimers = {
-  setTimeout: (callback, ms) => setTimeout(callback, ms),
-  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-}
 
 export const createSessionLedger = (options: {
   scope: DaemonScope
   now?: () => number
   random?: RandomBytes
-  timers?: SessionTimers
+  timers?: Timers
 }): SessionLedger => {
   const now = options.now ?? Date.now
   const random = options.random ?? defaultRandom
-  const timers = options.timers ?? systemTimers
+  const timers = options.timers ?? realTimers
   const nonces = new Map<string, number>()
   const sessions = new Map<string, { deviceId: string; expiresAt: number }>()
   const heartbeats = new Map<string, number>()

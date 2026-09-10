@@ -12,7 +12,7 @@ import {
   withBoardViewers,
   type BoardViewerKind,
 } from "../../../../packages/boards/src/board-hands"
-import type { Timers } from "../contexts/loop-host"
+import type { Timers } from "../runtime/timers"
 import {
   projectSnapshot,
   type ContextRecord,

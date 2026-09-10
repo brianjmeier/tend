@@ -18,7 +18,7 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 import { Effect, Queue } from "effect"
 
 import { createFrameAnswerer, type FrameOut } from "../transport/answer-frames"
-import { type HomeLinkTimers, systemHomeLinkTimers } from "./home-link-timers"
+import { realTimers, type Timers } from "../runtime/timers"
 import { encodePlainChunk, encodePlainControl, homeSeal, readSealed, type Seal, type SealKey } from "./seal"
 
 /** The pipe's first frame did not open — not a hello, or another home's. */
@@ -52,7 +52,7 @@ export const openSealedDoor = (options: {
   /** What this door says about where the phone came from — the relay's
    *  host as `x-forwarded-host` for the away door, nothing at home. */
   headers?: Record<string, string>
-  timers?: HomeLinkTimers
+  timers?: Timers
   now?: () => number
   report?: (message: string) => void
 }): SealedDoor => {
@@ -63,7 +63,7 @@ export const openSealedDoor = (options: {
   const answerer = createFrameAnswerer({
     scope,
     answer: options.answer,
-    timers: options.timers ?? systemHomeLinkTimers,
+    timers: options.timers ?? realTimers,
     now: options.now ?? Date.now,
     report,
   })

@@ -1,5 +1,6 @@
 import type { Launch, RetirableTerminalSpawn, Terminal } from "../../../../packages/tend/src/index"
-import type { Timers } from "../contexts/loop-host"
+import type { Timers } from "../runtime/timers"
+import { withDeadline } from "../runtime/deadline"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { mapConcurrent } from "../runtime/map-concurrent"
 
@@ -41,17 +42,8 @@ export const createTerminalRuntime = (options: {
   ): Promise<Result> => {
     const pending = Promise.resolve().then(call)
     const timeout = new Error(ADAPTER_CALL_TIMEOUT_MESSAGE)
-    let timeoutHandle: unknown
     try {
-      return await Promise.race([
-        pending,
-        new Promise<never>((_resolve, reject) => {
-          timeoutHandle = timers.setTimeout(
-            () => reject(timeout),
-            ADAPTER_CALL_TIMEOUT_MS,
-          )
-        }),
-      ])
+      return await withDeadline(pending, { ms: ADAPTER_CALL_TIMEOUT_MS, timers, expired: () => { throw timeout } })
     } catch (error) {
       if (error === timeout) {
         void pending
@@ -72,8 +64,6 @@ export const createTerminalRuntime = (options: {
           })
       }
       throw error
-    } finally {
-      if (timeoutHandle !== undefined) timers.clearTimeout(timeoutHandle)
     }
   }
 

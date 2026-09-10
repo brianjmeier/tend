@@ -22,7 +22,7 @@ import type {
   StateDocument,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
-import { realTimers, type Timers } from "../contexts/loop-host"
+import { realTimers, type Timers } from "../runtime/timers"
 import type {
   MessageAuthor,
   SessionAwaitAnswer,

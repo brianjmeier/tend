@@ -1,6 +1,7 @@
 import { Effect, Exit } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
-import { foreignCallback, type Timers } from "../runtime/foreign-work"
+import { foreignCallback } from "../runtime/foreign-work"
+import type { Timers } from "../runtime/timers"
 import type { ManagedWork } from "../../../../packages/tend/src/index"
 
 export const MANAGED_WORK_TEARDOWN_TIMEOUT_MS = 5_000

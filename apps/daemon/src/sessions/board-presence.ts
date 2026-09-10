@@ -36,7 +36,7 @@ import {
 } from "../../../../packages/boards/src/board-hands"
 import { hostname as machineHostname } from "node:os"
 
-import { realTimers, type Timers } from "../contexts/loop-host"
+import { realTimers, type Timers } from "../runtime/timers"
 import type { Caller } from "../transport/caller"
 import { findLive, resolveBoardOwner } from "./session-boards"
 import type { RunRecord, StateDocument } from "../state/state-document"

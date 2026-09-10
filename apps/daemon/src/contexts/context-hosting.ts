@@ -72,9 +72,8 @@ import {
   startLoopHost,
   type LoopHost,
   type LoopHostOptions,
-  type Timers,
-  realTimers,
 } from "./loop-host"
+import { realTimers, type Timers } from "../runtime/timers"
 import {
   expandToJsonSchema,
   validateActionInput,

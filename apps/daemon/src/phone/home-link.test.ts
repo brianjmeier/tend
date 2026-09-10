@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 
 import { decodeChunk, type RelayControl } from "../../../../packages/protocol/src/frames"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import type { Timers } from "../runtime/timers"
 import { startRelay, type Relay } from "../../../relay/relay"
 import {
   createHomeLink,
@@ -13,7 +14,6 @@ import {
   HOME_LINK_SEND_CEILING_BYTES,
   HOME_LINK_SEND_STALL_MS,
   type HomeLink,
-  type HomeLinkTimers,
   type LinkSocket,
 } from "./home-link"
 
@@ -31,7 +31,7 @@ const identity = { id: HOME, secret: "0".repeat(64) }
 const manualTimers = () => {
   let time = 0
   const pending: Array<{ callback: () => void; ms: number; due: number }> = []
-  const timers: HomeLinkTimers = {
+  const timers: Timers = {
     setTimeout: (callback, ms) => {
       const entry = { callback, ms, due: time + ms }
       pending.push(entry)

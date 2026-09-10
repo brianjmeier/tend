@@ -49,7 +49,9 @@ import type {
   StateDocument,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
-import { clampDetail, realTimers, type Timers } from "../contexts/loop-host"
+import { clampDetail } from "../contexts/loop-host"
+import { realTimers, type Timers } from "../runtime/timers"
+import { withDeadline } from "../runtime/deadline"
 import {
   sameJsonPaint, toJsonPaint,
   type MutationLease,
@@ -1086,20 +1088,7 @@ export const createSessionHost = (options: {
     const pending = Promise.resolve().then(run)
     pending.catch(() => undefined)
     const timeout = new Error(LIFECYCLE_HOOK_TIMEOUT_MESSAGE)
-    let timeoutHandle: unknown
-    try {
-      await Promise.race([
-        pending,
-        new Promise<never>((_resolve, reject) => {
-          timeoutHandle = timers.setTimeout(
-            () => reject(timeout),
-            SESSION_LIFECYCLE_HOOK_TIMEOUT_MS,
-          )
-        }),
-      ])
-    } finally {
-      if (timeoutHandle !== undefined) timers.clearTimeout(timeoutHandle)
-    }
+    await withDeadline(pending, { ms: SESSION_LIFECYCLE_HOOK_TIMEOUT_MS, timers, expired: () => { throw timeout } })
   }
 
   /** §6: the owner's hook runs on its CURRENT activation, outside the writer

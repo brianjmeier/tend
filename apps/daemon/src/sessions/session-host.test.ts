@@ -15,7 +15,7 @@ import {
 } from "./session-host"
 import type { ContextRecord } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
-import type { Timers } from "../contexts/loop-host"
+import type { Timers } from "../runtime/timers"
 import { makeTendHandle } from "./tend-handle"
 import { fakeTerminalSpawn, gatedTerminalSpawn } from "../test-support/test-terminal"
 import type { Launch, RetirableTerminalSpawn, Terminal } from "../../../../packages/tend/src/index"
