@@ -63,7 +63,7 @@ import { moreFactsOf, printFactsOf } from "./print-line"
 import { LevelSlider, ModelMenu, modelKey } from "./model-menu"
 import { loadStash, saveStash, stashRestore, stashToggle } from "./stash"
 import { childrenOf, placeChildren, type SubagentFacts } from "./subagents"
-import { Ask, ContentContext, DividerRow, Entry, isAsker, LiveTailRows, QueuedRow, SkeletonRows, TailLoader, type ContentPort } from "./Transcript"
+import { Ask, ContentContext, DividerRow, Entry, InlineRemainder, isAsker, LiveTailRows, QueuedRow, SkeletonRows, TailLoader, type ContentPort } from "./Transcript"
 import { useAgentPalette, useChatController, useChatModel, type ModelChoice } from "./use-chat"
 
 /** The transcript's page: how many entries 'show earlier' reveals. */
@@ -1033,7 +1033,13 @@ function Connected({
             ...shown.flatMap((entry) => [
               <div key={entry.key} data-entry-key={entry.key} data-turn={entry.kind === "assistant" ? "agent" : undefined}>
                 <Entry entry={entry} onCheckDelivery={checkDelivery} checkingDelivery={model.checkingDelivery} {...(asksUnder.has(entry.key) ? { hostsAsk: true } : {})} {...(busy || !alive ? {} : { onFork: (entryId: string) => void forkAt(entryId) })} />
-                {model.contentRefs?.[entry.key] ? <button className="my-2 text-meta underline" type="button" onClick={() => setDetail(model.contentRefs![entry.key]!)}>Show the rest of this entry</button> : null}
+                {/* A turn the page carried head-first says so in Tend's own
+                    words, under the row and never inside it. */}
+                {"omitted" in entry && entry.omitted != null && model.contentRefs?.[entry.key]
+                  ? <InlineRemainder omitted={entry.omitted} content={model.contentRefs[entry.key]!} />
+                  : model.contentRefs?.[entry.key]
+                    ? <button className="my-2 text-meta underline" type="button" onClick={() => setDetail(model.contentRefs![entry.key]!)}>Show the rest of this entry</button>
+                    : null}
                 {model.history?.gaps.filter(gap => gap.afterKey === entry.key).map(gap => <DividerRow key={gap.cursor} onToggle={() => { if (!model.history?.loading) void loadHistory("newer", gap.cursor) }}>Load messages in this gap</DividerRow>)}
               </div>,
               ...(asksUnder.get(entry.key) ?? []).map(askNode),

@@ -22,6 +22,21 @@ export const createConversationPagesFixture = () => {
     data: "Synthetic output 😀\n".repeat(50_000),
     finalMarker: "END OF SYNTHETIC CONTENT",
   }))
+  /* A board-attached prompt, as the pager carries one: the author's own head
+     first, its remainder counted, its full payload behind a content read
+     (Brian's 2026-09-10 report). */
+  /* Several boards ride one prompt on a fresh renderer, and each adds a
+     clause to the trace's single-line summary. */
+  const boardNames = ["planning", "release checklist", "harness rework", "relay topology", "desk sketches", "ticket triage"]
+  const boardWords = boardNames.map((name, index) =>
+    `board ${name} @${index + 1}\n${"shape rect 0,0 100×100 long board context for a single very long summary line\n".repeat(3)}`).join("")
+  /* A pasted path with nothing to break on, and a board summary beside it:
+     the two shapes that pushed the bubble out of the pane. */
+  const pasted = `/Users/brian/Library/Application Support/dev.michiadas.tend/${"conversation-transcript-segment-".repeat(12)}0001.jsonl`
+  const spoken = `I think we should list the tickets that I have in progress and go from there. ${pasted} We should probably focus on the harness updated to the latest version of OpenCode since the code has been sitting there for a long time and that kind of stuff.\n\n[tend board]\n${boardWords}`
+  const spokenBytes = new TextEncoder().encode(JSON.stringify({ role: "user", content: [{ type: "text", text: spoken }] }))
+  const spokenHead = spoken.slice(0, 3800)
+
   let generation = 1
   let revision = 1
   let total = 260
@@ -39,11 +54,16 @@ export const createConversationPagesFixture = () => {
         key: `synthetic-${generation}-${order}`, entryId: `source-${order}`,
         order, version: "synthetic-v1",
         ...(order === 259 ? { content: { id: contentId(), byteLength: detailBytes.length } } : {}),
+        ...(order === 257 ? { content: { id: `synthetic-prompt-${generation}`, byteLength: spokenBytes.length } } : {}),
       }
     })
     const messages = entries.map(entry => entry.order === 259 ? {
       role: "unknown", deferred: true,
       content: "Synthetic deferred output. Open full content to inspect its exact JSON.",
+    } : entry.order === 257 ? {
+      role: "user", deferred: true,
+      omitted: { bytes: spokenBytes.length - new TextEncoder().encode(spokenHead).length, lines: spoken.split("\n").length - spokenHead.split("\n").length },
+      content: [{ type: "text", text: spokenHead }],
     } : entry.order % 2 === 0 ? {
       role: "user", content: `Synthetic request ${entry.order / 2 + 1}: explain the next bounded step.`,
     } : {
@@ -69,6 +89,11 @@ export const createConversationPagesFixture = () => {
   const append = () => { total += 2; revision++; publish() }
   const read = async (query: ConversationRead = {}) => {
     if (query.read === "content") {
+      if (query.contentId === `synthetic-prompt-${generation}`) {
+        const offset = query.offset ?? 0
+        const end = Math.min(spokenBytes.length, offset + 65536)
+        return { kind: "content", contentId: query.contentId, offset, nextOffset: end < spokenBytes.length ? end : null, byteLength: spokenBytes.length, data: encodeBase64(spokenBytes.subarray(offset, end)) }
+      }
       if (query.contentId !== contentId()) throw Object.assign(new Error("Synthetic timeline changed"), { code: "stale-content" })
       const offset = query.offset ?? 0
       const end = Math.min(detailBytes.length, offset + 65536)

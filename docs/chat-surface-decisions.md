@@ -501,6 +501,31 @@ budget honestly and the reader not at all; a head plus a count answers both.
 The same reasoning applies to the interruption notice, which latched for a
 whole turn and left long turns printing nothing but that sentence.
 
+## D15 — a send is confirmed by a bounded identity, and a turn cannot grow its column (2026-09-10)
+
+**Decision:** confirmation reads the first 512 characters of a payload
+(`identityOf` in `chat/outgoing-messages.ts`), not the whole of it. Whole-payload
+equality and the attachment-manifest rules are tried first and unchanged; the
+identity rule only accepts an observed text long enough to be a head. The
+session keys its own confirmation bookkeeping by the same identity, so the event
+side and the snapshot side name one message even when one carries the full text
+and the other its head. Occurrence accounting stays per identity: two identical
+sends are two rows, each releasing its own custody. This is display
+reconciliation, never transport idempotency.
+
+**And:** every flex link between a turn's words and the transcript column
+carries `min-w-0`, and the bubble carries `max-w-full` with
+`[overflow-wrap:anywhere]`.
+
+**Why:** both are the same lesson from Brian's 2026-09-10 report. A projection
+that shortens the words the transcript shows cannot be allowed to break the
+identity a pending send is matched by — the original stood stranded below the
+answer because it could not be released. And a flex item's `min-width: auto`
+means a truncating child's whole string is its parent's minimum: a long board
+summary made the bubble 2103px wide inside an 800px column, painting out to the
+left under the board. Bounding it where the intrinsic width is born is better
+than clipping the pane, which would also clip menus and overlays.
+
 ## Backlog
 
 The v2 items above are tickets under [`backlog/chat-surface/`](../backlog/chat-surface/spec.md) (CH-01…CH-06), opened 2026-09-09.

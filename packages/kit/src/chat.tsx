@@ -67,7 +67,10 @@ export function Trace({
         aria-expanded={foldable ? open === true : undefined}
         tabIndex={foldable ? 0 : undefined}
         className={cx(
-          "flex h-6 items-center gap-2 rounded-chip text-meta text-muted",
+          /* min-w-0: a truncating child's own text is its min-content
+             width, and a flex item refuses to shrink below that — the row
+             would push its whole column wider than the pane. */
+          "flex h-6 min-w-0 items-center gap-2 rounded-chip text-meta text-muted",
           foldable && "cursor-pointer",
           FOCUS_RING,
         )}
@@ -83,7 +86,7 @@ export function Trace({
         </span>
         <Icon name={TRACE_ICON[kind]} size={12} />
         <span className="font-medium">{label}</span>
-        <span className="truncate font-mono text-fact text-faint">{arg}</span>
+        <span className="min-w-0 truncate font-mono text-fact text-faint">{arg}</span>
         {word === undefined ? null : (
           <span className={cx("flex-none font-mono text-fact", tone === "error" ? "text-red" : "text-faint")}>
             {word}
@@ -127,7 +130,7 @@ export function UserTurn({
 }) {
   return (
     <div
-      className="group mb-[10px] mt-[6px] flex items-start justify-end gap-1"
+      className="group mb-[10px] mt-[6px] flex min-w-0 items-start justify-end gap-1"
       data-queued={queued}
     >
       {onFork === undefined ? null : (
@@ -140,12 +143,12 @@ export function UserTurn({
           onClick={onFork}
         />
       )}
-      <div className="flex max-w-[88%] flex-col items-end">
+      <div className="flex min-w-0 max-w-[88%] flex-col items-end">
         <div
           className={cx(
             /* The turn's own ground (TDA-31): paper-deep in light; in dark a
                lifted grey, since paper-deep sinks under the paper there. */
-            "rounded-pane bg-turn px-3 py-2 text-prose leading-[1.5] text-ink phone:text-touch",
+            "max-w-full rounded-pane bg-turn px-3 py-2 text-prose leading-[1.5] text-ink [overflow-wrap:anywhere] phone:text-touch",
             (delivery === "sending" || (delivery === undefined && pending)) && "opacity-60",
           )}
         >

@@ -58,6 +58,9 @@ describe("bounded conversation pages", () => {
     expect(Buffer.byteLength(JSON.stringify(shaped))).toBeLessThanOrEqual(8 * 1024)
     expect(pager.progress({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: body } }))
       .toMatchObject({ type: "tend_progress_interrupted" })
+    // A small delta beside a redundant accumulated message keeps the delta.
+    const beside = pager.progress({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "hi" }, message: { role: "assistant", content: [{ type: "text", text: body }] } }) as { assistantMessageEvent: { delta: string } }
+    expect(beside.assistantMessageEvent.delta).toBe("hi")
     const small = { type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "hi" } }
     expect(pager.progress(small)).toBe(small)
   })

@@ -150,17 +150,19 @@ const countOf = (omitted: { bytes: number; lines: number }): string =>
   omitted.lines > 0 ? `+${omitted.lines.toLocaleString()} line${omitted.lines === 1 ? "" : "s"}`
     : `+${Math.max(1, Math.round(omitted.bytes / 1024)).toLocaleString()} KB`
 
-/** The tail of an output the page did not carry: pulled in place, under the
- *  head that is already on screen. */
-function Remainder({ tool }: { readonly tool: ToolCallView }) {
+/** The tail of an entry the page did not carry: pulled in place, under the
+ *  head that is already on screen. Tend's own words, never the author's. */
+export function InlineRemainder({ omitted, content }: {
+  readonly omitted: { bytes: number; lines: number } | null | undefined
+  readonly content: ConversationContentRef | null | undefined
+}) {
   const port = useContext(ContentContext)
   const [rest, setRest] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
-  const omitted = waitingOf(tool)
-  if (omitted === null) return null
+  if (omitted == null || (omitted.bytes === 0 && omitted.lines === 0)) return null
   if (rest !== null) return <Output>{rest}</Output>
-  const reachable = tool.content != null && port !== null
+  const reachable = content != null && port !== null
   return (
     <p className="my-1 font-mono text-fact text-faint">
       {reachable ? (
@@ -170,7 +172,7 @@ function Remainder({ tool }: { readonly tool: ToolCallView }) {
           disabled={loading}
           onClick={() => {
             setLoading(true); setFailed(null)
-            void port.read(tool.content!).then(
+            void port.read(content!).then(
               (text) => { setRest(text); setLoading(false) },
               (error: unknown) => { setFailed(error instanceof Error ? error.message : "The rest of this output could not be read"); setLoading(false) },
             )
@@ -222,7 +224,7 @@ function ToolTrace({ tool, quiet }: { readonly tool: ToolCallView; readonly quie
            not the end of anything. */
         <Output>{waitingOf(tool) === null ? tailOf(output, running ? 16 : 60) : output}</Output>
       ) : null}
-      <Remainder tool={tool} />
+      <InlineRemainder omitted={waitingOf(tool)} content={tool.content} />
     </Trace>
   )
 }

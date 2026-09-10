@@ -160,40 +160,45 @@ const previewOf = (value: unknown, budget = CONVERSATION_MESSAGE_PREVIEW_HEAD_BY
     : typeof record.summary === "string" ? "summary"
     : null
   let shaped: Record<string, unknown>
-  let omittedBytes = 0
   let omittedLines = 0
   if (body !== null) {
     const cut = head(String(record[body]), budget)
     shaped = { ...rest, [body]: cut.text }
-    omittedBytes = cut.omittedBytes
     omittedLines = cut.omittedLines
   } else if (Array.isArray(record.content)) {
     const cut = shapeBlocks(record.content, budget)
     shaped = { ...rest, content: cut.blocks }
-    omittedBytes = cut.omittedBytes
     omittedLines = cut.omittedLines
   } else {
+    /* Content with no words in it (images, an alien shape) leaves the row
+       empty rather than putting Tend's sentence in the author's mouth: only
+       a non-authored entry is narrated. */
     const cut = head(textOf(record.content), budget)
-    shaped = { ...rest, content: [{ type: "text", text: cut.text === "" ? DEFERRED_TEXT : cut.text }] }
-    omittedBytes = cut.omittedBytes
+    const empty = record.role === "user" || record.role === "assistant" ? "" : DEFERRED_TEXT
+    shaped = { ...rest, content: [{ type: "text", text: cut.text === "" ? empty : cut.text }] }
     omittedLines = cut.omittedLines
   }
-  if (_details !== undefined) omittedBytes += Buffer.byteLength(json(_details))
-  let answer = deferred(shaped, omittedBytes, omittedLines)
+  /* What the page left behind, counted as one true fact: everything the
+     original weighed that the shaped entry does not carry. */
+  const weigh = (candidate: unknown): number =>
+    Math.max(0, Buffer.byteLength(json(record)) - Buffer.byteLength(json(candidate)))
+  let answer = deferred(shaped, weigh(shaped), omittedLines)
   if (Buffer.byteLength(json(answer)) <= CONVERSATION_MESSAGE_PREVIEW_BYTES) return answer
   if (Array.isArray(answer.content)) {
-    answer = deferred({ ...shaped, content: trimArguments(answer.content) }, omittedBytes, omittedLines)
+    const trimmed = { ...shaped, content: trimArguments(answer.content) }
+    answer = deferred(trimmed, weigh(trimmed), omittedLines)
     if (Buffer.byteLength(json(answer)) <= CONVERSATION_MESSAGE_PREVIEW_BYTES) return answer
   }
   /* Nothing shapeable fits: identity only, and the notice says where the
      entry went. */
-  return deferred({
+  const bare = {
     ...(typeof record.role === "string" ? { role: record.role } : { role: "unknown" }),
     ...(typeof record.toolCallId === "string" ? { toolCallId: record.toolCallId } : {}),
     ...(typeof record.toolName === "string" ? { toolName: record.toolName } : {}),
     ...(record.isError === true ? { isError: true } : {}),
-    content: [{ type: "text", text: DEFERRED_TEXT }],
-  }, omittedBytes, omittedLines)
+    content: [{ type: "text", text: record.role === "user" || record.role === "assistant" ? "" : DEFERRED_TEXT }],
+  }
+  return deferred(bare, weigh(bare), omittedLines)
 }
 
 export const createConversationPager = (
@@ -410,10 +415,16 @@ export const createConversationPager = (
     progress: (event: unknown): unknown => {
       if (Buffer.byteLength(json(event)) <= CONVERSATION_MESSAGE_PREVIEW_BYTES) return event
       const record = object(event)
-      const message = record?.type === "message_end" ? object(record.message) : undefined
+      const message = record === undefined ? undefined : object(record.message)
       if (message !== undefined) {
+        /* The delta itself is the live paint; an accumulated message riding
+           beside it is redundant and shapes away first. */
         const shaped = { ...record, message: previewOf(message) }
         if (Buffer.byteLength(json(shaped)) <= CONVERSATION_MESSAGE_PREVIEW_BYTES) return shaped
+        if (record?.assistantMessageEvent !== undefined) {
+          const bare = { ...record, message: previewOf(message, 0) }
+          if (Buffer.byteLength(json(bare)) <= CONVERSATION_MESSAGE_PREVIEW_BYTES) return bare
+        }
       }
       return {
         type: "tend_progress_interrupted",

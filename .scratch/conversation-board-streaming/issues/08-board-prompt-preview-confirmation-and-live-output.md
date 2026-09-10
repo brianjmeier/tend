@@ -1,6 +1,6 @@
 # Fix board-attached prompts: overflow, stranded messages, false authorship, and interrupted live output
 
-Status: ready-for-agent
+Status: in-review
 Type: task
 
 ## Report and expected behavior
@@ -194,3 +194,92 @@ No install, publication, push, or external mutation is part of this ticket.
 together in memory; bug 1 has an initial CSS patch awaiting browser verification.
 No fixes to pagination, confirmation, or progress handling have been implemented
 in the reporting task.
+
+2026-09-10 — All four bugs fixed. What changed, and how each was proved.
+
+**Bug 3 (Tend's words in Brian's mouth) and the shape of a preview.** The
+pager no longer replaces an oversized entry; it shapes it. Identity fields
+survive whole, text survives head-first up to the new
+`CONVERSATION_MESSAGE_PREVIEW_HEAD_BYTES` (4 KiB) cut at a whole line, the
+structured `details` and image blocks step aside, and what was left behind is
+counted once as `omitted: { bytes, lines }` — measured as the weight the
+original carried that the shaped entry does not. A user or assistant entry
+with no words at all now carries an EMPTY text rather than a sentence Tend
+wrote: the count, rendered under the row by `InlineRemainder`, is the only
+narration, and it is Tend-owned UI outside the bubble. Only a non-authored
+role (a tool result, an unknown entry) still reads the deferred sentence.
+
+**Bug 2 (the stranded original).** Confirmation matched whole payloads, so a
+head-first projection could never release custody. `outgoing-messages.ts` now
+exposes `identityOf` — the first `CONFIRMATION_IDENTITY_CHARS` (512) of the
+payload — and matches a candidate when the observed text is at least that long
+and shares that identity; whole-payload equality and the attachment-manifest
+rules are unchanged and still tried first. `chat-session.ts` keys its
+confirmation bookkeeping (`countTexts`, the folded-user claim, `confirmedAhead`,
+`countUser`) by the same identity, so the event side and the snapshot side name
+the same message even when one carries the full text and the other its head.
+Occurrence accounting is per identity, so two intentional identical sends stay
+two rows, each releasing its own custody; the rendered row key still passes
+from the optimistic copy to the authoritative one. This is display
+reconciliation, not transport idempotency.
+
+**Bug 4 (live output disabled for the run).** An oversized progress event is
+now shaped rather than dropped whenever it carries a message, so a long user
+prompt or tool result costs the paint nothing. A small delta riding beside a
+redundant accumulated message keeps the delta (the message shapes to nothing
+first). Only an event with nothing shapeable — a single oversized delta — still
+interrupts. And an interruption is no longer the rest of the turn: the paint
+stays dark until a message starts whole, and resumes from its first delta, so
+partial text is never appended across a gap. The renderer's 512 KiB paint
+budget, the dropped-progress path under backpressure and revision-gap repair
+are all unchanged; what changed is that a routine resync with nothing in flight
+is no longer reported as an interruption at all.
+
+**Bug 1 (the bubble under the board).** Root cause: a flex item's
+`min-width: auto`. The trace row's `truncate` arg makes the whole nowrap string
+the row's min-content width, and every flex link above it — the row, the turn's
+column, the turn itself — refused to shrink below that, so the bubble grew and,
+under `justify-end`, painted out to the left. Fixed at the source in
+`packages/kit/src/chat.tsx`: `min-w-0` on the trace row and its truncating
+span, on the turn row and its column, plus `max-w-full` and
+`[overflow-wrap:anywhere]` on the bubble. No pane clipping was added, so menus
+and overlays are untouched, and code/table containers keep their own
+`overflow-x`.
+
+Verification.
+
+- The ticket's deterministic reproduction is now a test:
+  `conversation-pages-renderer.test.ts` — "a board-attached prompt lands once,
+  in its own words, without stopping the live paint" builds the real pager and
+  the real controller, submits the board-attached prompt, projects the
+  `message_end` through `pager.progress`, and asserts one user row above the
+  answer, in Brian's words, with no interruption, an omitted count, and the
+  full payload byte-exact through the entry's content read. It FAILS against
+  the old progress projection (asserted by reverting that one line) and passes
+  with it. A sibling test covers two identical oversized sends.
+- `conversation-pages.test.ts` covers the tool-result shape (role, toolCallId,
+  head, dropped details, counts, ≤8 KiB, exact remainder), the shaped progress
+  event, the unshapeable delta that still interrupts, the small delta beside a
+  redundant message, and the untouched small event.
+- `chat-pages.test.ts` covers the fold under the call, the remainder read as
+  text, and resumption at the next whole message. `Transcript.test.tsx` covers
+  the row's notice, the in-place expansion and a failed remainder.
+  `kit.test.tsx` guards the five layout bounds. `conversation-pages-fixture`
+  gained the board-attached prompt and a test for it.
+- Bug 1 was measured in Chromium (the pre-installed browser, Playwright) on
+  `visual.html?state=conversation-pages` at 1440, 1040 and 390 px: before the
+  fix the bubble stood 759 px (1440/1040) and 1201 px (390) left of the 800/358
+  px transcript column, 13 elements escaping; after, zero elements escape at
+  all three widths and the scroller reports no horizontal overflow. The same
+  run clicked "+1 KB — show the rest" and confirmed the remainder loads into
+  the row (a scrollable `pre`, no dialog). Prose wraps rather than being
+  clipped; the trace arg still ellipsises.
+- `bun run check-types:core`, `check-deps`, `check-runtime` pass.
+
+Limits, honestly. The production interruption trigger is still not established
+from logs — the fix addresses every path source inspection found, and the
+shaped-progress path is the one the reproduction exercises. The browser
+measurement uses the synthetic fixture, not a real session with real boards
+beside the chat; the resize, board-hidden and phone-drawer cases were not
+measured, only the three widths above. Nothing under `~/.config/tend/` was
+read or written.

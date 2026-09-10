@@ -1,6 +1,13 @@
 import type { TendUploadedFile } from "../../../protocol/src/client"
 import type { ChatEntry, QueuedMessage } from "./chat-session"
 
+/** A page may carry a long turn head-first, so the words the transcript
+ *  shows are a prefix of the words that were sent. Confirmation reads a
+ *  bounded identity that survives that projection — the same field of the
+ *  same message on both sides — instead of whole-payload equality. */
+export const CONFIRMATION_IDENTITY_CHARS = 512
+export const identityOf = (text: string): string => text.slice(0, CONFIRMATION_IDENTITY_CHARS)
+
 export type Delivery = "sending" | "accepted" | "uncertain"
 export type OutgoingMessage = {
   readonly key: string
@@ -31,6 +38,9 @@ export class OutgoingMessages {
   private matches(message: OutgoingMessage, text: string): boolean {
     if (message.epoch !== this.epoch) return false
     if (message.text === text) return true
+    /* A head long enough to be one: never a short message that merely opens
+       the same way. Occurrence accounting is unchanged — one row, one claim. */
+    if (text.length >= CONFIRMATION_IDENTITY_CHARS && identityOf(message.text) === identityOf(text)) return true
     // The daemon appends its attachment manifest after the submitted payload.
     // Match the complete original payload, never just the displayed words.
     if (message.attachments.length === 0) return false

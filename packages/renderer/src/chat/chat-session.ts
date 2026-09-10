@@ -29,7 +29,7 @@ import { CONVERSATION_PAINT_BYTES, CONVERSATION_PAINT_MAX_PART_INDEX, CONVERSATI
 import { createConversationHistory, type HistoryNavigation, type HistoryRow } from "./conversation-history"
 import { compactionStatus } from "../../../protocol/src/compaction-status"
 import { createChatDraft } from "./chat-draft"
-import { OutgoingMessages, type Delivery, type OutgoingMessage } from "./outgoing-messages"
+import { identityOf, OutgoingMessages, type Delivery, type OutgoingMessage } from "./outgoing-messages"
 import type {
   AssistantBlock,
   ConversationSnapshot,
@@ -69,6 +69,9 @@ export type ChatEntry =
       entryId: string | null
       delivery?: Delivery
       deliveryError?: string
+      /** Set when the page carried this turn head-first: Tend's own count of
+       *  what waits behind it, never part of the author's words. */
+      omitted?: { bytes: number; lines: number } | null
     }
   | {
       kind: "assistant"
@@ -82,7 +85,7 @@ export type ChatEntry =
     }
   | { kind: "bash"; key: string; command: string; output: string; exitCode: number | null }
   | { kind: "compaction"; key: string; summary: string }
-  | { kind: "receipt"; key: string; label: string; body: string }
+  | { kind: "receipt"; key: string; label: string; body: string; omitted?: { bytes: number; lines: number } | null }
 
 export type LiveTail = {
   textParts: string[]
@@ -169,13 +172,19 @@ const imageCountOf = (content: unknown): number =>
 let keyCounter = 0
 const nextKey = (prefix: string): string => `${prefix}-${(keyCounter += 1)}`
 
+const omittedOf = (message: PiMessage): { bytes: number; lines: number } | null => {
+  const held = message.omitted
+  if (message.deferred !== true) return null
+  return { bytes: typeof held?.bytes === "number" ? held.bytes : 0, lines: typeof held?.lines === "number" ? held.lines : 0 }
+}
+
 const entryFromMessage = (
   message: PiMessage,
   key: string,
   entryId: string | null = null,
 ): ChatEntry | null => {
   if (message.deferred && message.role !== "user" && message.role !== "assistant") {
-    return { kind: "receipt", key, label: `Deferred ${message.role ?? "entry"}`, body: textOf(message.content) }
+    return { kind: "receipt", key, label: `Deferred ${message.role ?? "entry"}`, body: textOf(message.content), omitted: omittedOf(message) }
   }
   switch (message.role) {
     case "user":
@@ -186,6 +195,7 @@ const entryFromMessage = (
         imageCount: imageCountOf(message.content),
         local: false,
         entryId,
+        omitted: omittedOf(message),
       }
     case "assistant": {
       const blocks = Array.isArray(message.content)
@@ -245,12 +255,6 @@ const entryFromMessage = (
   }
 }
 
-const omittedOf = (message: PiMessage): { bytes: number; lines: number } | null => {
-  const held = message.omitted
-  if (message.deferred !== true) return null
-  return { bytes: typeof held?.bytes === "number" ? held.bytes : 0, lines: typeof held?.lines === "number" ? held.lines : 0 }
-}
-
 const reduceMessages = (
   messages: PiMessage[],
   messageEntryIds: Array<string | null>,
@@ -278,7 +282,7 @@ const reduceMessages = (
         // reducing again folds it once if the complete owner later arrives.
         entries.push({ kind: "receipt", key: keyAt(index),
           label: message.deferred ? "Deferred tool result" : "Tool result",
-          body: textOf(message.content) || JSON.stringify(message) })
+          body: textOf(message.content) || JSON.stringify(message), omitted: omittedOf(message) })
       }
       return
     }
@@ -512,7 +516,7 @@ export const createChatController = (
   })
 
   const countUser = (entries: readonly ChatEntry[], text: string): number =>
-    entries.filter((entry) => entry.kind === "user" && entry.text === text).length
+    entries.filter((entry) => entry.kind === "user" && identityOf(entry.text) === identityOf(text)).length
 
   const queueTexts = (items: unknown[]): string[] =>
     items.map((item) => {
@@ -636,11 +640,13 @@ export const createChatController = (
       /* Only newly confirmed messages release outgoing custody, regardless
          of agent status. A draft save or a repeated historical message is
          not evidence that a pending prompt disappeared or was delivered. */
+      /* Counted by the bounded identity, not by the whole payload: a page
+         that carried a long turn head-first still names the same message. */
       const countTexts = (entries: ChatEntry[]): Map<string, number> => {
         const counts = new Map<string, number>()
         for (const entry of entries) {
           if (entry.kind !== "user") continue
-          counts.set(entry.text, (counts.get(entry.text) ?? 0) + 1)
+          counts.set(identityOf(entry.text), (counts.get(identityOf(entry.text)) ?? 0) + 1)
         }
         return counts
       }
@@ -655,10 +661,11 @@ export const createChatController = (
       const seen = new Map<string, number>()
       for (const entry of confirmed) {
         if (entry.kind !== "user") continue
-        const occurrence = (seen.get(entry.text) ?? 0) + 1
-        seen.set(entry.text, occurrence)
-        if (occurrence <= (before.get(entry.text) ?? 0)) continue
-        const foldedAt = foldedUsers.findIndex(fold => fold.text === entry.text)
+        const identity = identityOf(entry.text)
+        const occurrence = (seen.get(identity) ?? 0) + 1
+        seen.set(identity, occurrence)
+        if (occurrence <= (before.get(identity) ?? 0)) continue
+        const foldedAt = foldedUsers.findIndex(fold => identityOf(fold.text) === identity)
         const key = foldedAt === -1
           ? outgoing.confirm(entry.text)?.key
           : foldedUsers.splice(foldedAt, 1)[0]!.key
@@ -982,10 +989,11 @@ export const createChatController = (
           /* Consume snapshot-ahead evidence first: a delayed event for an
              earlier message must not claim a newer identical submission. */
           const text = textOf(message.content)
-          const ahead = confirmedAhead.get(text) ?? 0
+          const identity = identityOf(text)
+          const ahead = confirmedAhead.get(identity) ?? 0
           if (ahead > 0) {
-            if (ahead === 1) confirmedAhead.delete(text)
-            else confirmedAhead.set(text, ahead - 1)
+            if (ahead === 1) confirmedAhead.delete(identity)
+            else confirmedAhead.set(identity, ahead - 1)
             break
           }
           confirmedKey = outgoing.confirm(text)?.key

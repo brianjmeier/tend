@@ -38,6 +38,7 @@ import {
   StateDot,
   StateWord,
   Trace,
+  UserTurn,
   isHollow,
   type DotState,
   ICON_NAMES,
@@ -330,6 +331,27 @@ describe("the conversation", () => {
       </Trace>,
     )
     expect(view.getByText("output")).not.toBeNull()
+  })
+
+  /* Measured in Chromium on the conversation-pages fixture (2026-09-10): with
+     a long single-line summary and none of these bounds, the turn's bubble
+     stood 759px left of the 800px transcript column (1201px at phone width).
+     JSDOM cannot measure that, so the classes themselves are the guard. */
+  test("a turn and a trace cannot grow their column: every flex link can shrink", () => {
+    const view = render(
+      <UserTurn>
+        <Trace kind="board" label="board" arg={"board planning @1 · 3 changes".repeat(8)} />
+      </UserTurn>,
+    )
+    const bubble = view.container.querySelector("div.rounded-pane")!
+    expect(bubble.className).toContain("max-w-full")
+    expect(bubble.className).toContain("[overflow-wrap:anywhere]")
+    for (const element of [bubble.parentElement!, bubble.parentElement!.parentElement!]) {
+      expect(element.className).toContain("min-w-0")
+    }
+    const row = view.container.querySelector('[data-trace="board"] > div')!
+    expect(row.className).toContain("min-w-0")
+    expect(row.querySelector("span.truncate")!.className).toContain("min-w-0")
   })
 })
 

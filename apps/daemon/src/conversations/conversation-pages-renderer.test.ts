@@ -52,3 +52,96 @@ test("results outside their owner's page remain readable and reconcile once when
     expect(after.some(entry => entry.key === orphan!.key)).toBe(false)
   } finally { w.close() }
 })
+
+/* ————— a board-attached prompt, from send to settlement —————
+ *
+ * Brian's report of 2026-09-10: a long prompt with several boards attached
+ * left three rows behind — Tend's own "Content deferred" sentence standing
+ * where his words belong, his words stranded below the answer, and the
+ * transcript saying live output was interrupted while the agent still ran.
+ * The pager and the controller reproduce it together. */
+const spoken = `I think we should list the tickets that I have in progress and go from there.\n\n[tend board]\nboard planning @1\n${"shape rect 0,0 100×100 long board context\n".repeat(250)}`
+
+const live = () => {
+  const pager = createConversationPager()
+  const state = { ...initialConversationState(1), revision: 1, messages: [] as unknown[], messageEntryIds: [] as Array<string | null> }
+  let emit!: (line: Parameters<Parameters<TendChatPort["subscribe"]>[1]["onLine"]>[0]) => void
+  const sent: string[] = []
+  const port: TendChatPort = {
+    subscribe: (_id, handlers) => {
+      emit = handlers.onLine
+      handlers.onLine({ kind: "hello", epoch: 1 })
+      handlers.onLine({ kind: "snapshot", state: pager.snapshot("s", state) })
+      return () => {}
+    },
+    transcript: async (_id, query) => {
+      const answer = pager.read("s", state, query)
+      return "kind" in answer ? answer : { ...answer, held: true, items: answer.messages }
+    },
+    prompt: async (_id, message) => { sent.push(String(message)) },
+    draft: async () => {}, fork: async () => ({ cancelled: true, text: "" }),
+    abort: async () => {}, respond: async () => {}, configure: async () => {}, agentInfo: async () => ({}),
+  }
+  const controller = createChatController(port, "s", { schedule: run => run() })
+  const publish = (messages: unknown[], revision: number, status: string) => {
+    state.messages = messages
+    state.messageEntryIds = messages.map((_, index) => `id-${index}`)
+    state.revision = revision
+    state.status = status as typeof state.status
+    emit({ kind: "snapshot", state: pager.snapshot("s", state) })
+  }
+  return { controller, pager, sent, publish, progress: (revision: number, event: unknown) => emit({ kind: "progress", revision, event: pager.progress(event) }), close: () => { controller.stop(); pager.close() } }
+}
+
+test("a board-attached prompt lands once, in its own words, without stopping the live paint", async () => {
+  const w = live()
+  try {
+    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: spoken, attachments: [] })
+    expect(w.sent).toHaveLength(1)
+    const user = { role: "user", content: [{ type: "text", text: spoken }] }
+    const assistant = { role: "assistant", content: [{ type: "text", text: "Pulling your tickets." }] }
+    w.progress(2, { type: "message_end", message: user })
+    w.publish([user, assistant], 3, "running")
+
+    const running = w.controller.getModel()
+    // Bug 4: the prompt's own size never costs the answer its live paint.
+    expect(running.interrupted).toBe(false)
+    const users = running.entries.filter(entry => entry.kind === "user")
+    // Bug 2: one row, not the confirmed copy plus the stranded original.
+    expect(users).toHaveLength(1)
+    // Bug 3: the row says what Brian wrote, and Tend's notice is not in it.
+    expect(users[0]!.kind === "user" && users[0]!.text.startsWith("I think we should list the tickets")).toBe(true)
+    expect(JSON.stringify(running.entries)).not.toContain("Content deferred")
+    // …and in his own order, above the answer.
+    expect(running.entries.findIndex(entry => entry.kind === "user"))
+      .toBeLessThan(running.entries.findIndex(entry => entry.kind === "assistant"))
+    // The remainder is still reachable, and it is Tend that says so.
+    const omitted = users[0]!.kind === "user" ? users[0]!.omitted : null
+    expect(omitted!.bytes).toBeGreaterThan(0)
+    const reference = w.controller.getModel().contentRefs![users[0]!.key]!
+    expect(await w.controller.readContentText(reference)).toBe(spoken)
+
+    w.publish([user, assistant], 4, "idle")
+    const settled = w.controller.getModel()
+    expect(settled.entries.filter(entry => entry.kind === "user")).toHaveLength(1)
+    expect(settled.interrupted).toBe(false)
+    expect(settled.queued).toHaveLength(0)
+  } finally { w.close() }
+})
+
+test("two identical oversized sends stay two rows, and each releases its own custody", async () => {
+  const w = live()
+  try {
+    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: spoken, attachments: [] })
+    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: spoken, attachments: [] })
+    const user = { role: "user", content: [{ type: "text", text: spoken }] }
+    expect(w.sent).toHaveLength(2)
+    expect(w.controller.getModel().entries.filter(entry => entry.kind === "user")).toHaveLength(2)
+    w.publish([user], 2, "running")
+    expect(w.controller.getModel().entries.filter(entry => entry.kind === "user")).toHaveLength(2)
+    w.publish([user, user], 3, "running")
+    const entries = w.controller.getModel().entries.filter(entry => entry.kind === "user")
+    expect(entries).toHaveLength(2)
+    expect(entries.every(entry => entry.kind === "user" && entry.local === false)).toBe(true)
+  } finally { w.close() }
+})
