@@ -15,7 +15,9 @@
  * - Rule A — a scope's `close()`, `retire()` or `stop()` is never silenced: not
  *   a bare `void x.close()`, not `.catch(() => undefined)`. A drain joined
  *   inside a `catch` clause or `finally` block is owned by shape: the primary
- *   error keeps precedence and the parent scope retains the drain failure.
+ *   error keeps precedence and the parent scope retains the drain failure. A
+ *   drain inside `Promise.all([...])` (or `allSettled`/`race`/`any`) is judged
+ *   by what happens to the combinator's promise.
  * - Rule B — a statement-level `void call()` is owned: a `.catch(handler)` or a
  *   two-armed `.then` reports its rejection. Owned by shape, not by file: a
  *   pre-observed promise (`void deferred.promise.catch(() => undefined)`,
@@ -72,6 +74,10 @@ const DRAIN_METHODS = new Set(["close", "retire", "stop"])
 
 /** Existence probes whose rejection is the answer (rule B shape). */
 const PROBE_CALLS = new Set(["lstat", "stat", "access"])
+
+/** `Promise.all([x.close(), …])` and its siblings: a drain inside the array
+ * is owned or silenced by what happens to the combinator's promise. */
+const PROMISE_COMBINATORS = new Set(["all", "allSettled", "race", "any"])
 
 const BOOTSTRAP = "apps/daemon/src/bootstrap/daemon-sidecar.ts"
 const PROCESS_HANDLERS = ["unhandledRejection", "uncaughtException"] as const
@@ -439,6 +445,27 @@ const isDrainCall = (node: ts.Expression): boolean => {
   return name !== undefined && DRAIN_METHODS.has(name) && value.arguments.length === 0
 }
 
+const isCombinatorCall = (node: ts.Node): node is ts.CallExpression =>
+  ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
+  && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === "Promise"
+  && PROMISE_COMBINATORS.has(node.expression.name.text)
+
+/** The `Promise.all(...)` call whose array literal holds `node`, if any. */
+const combinatorHolding = (node: ts.Node): ts.CallExpression | undefined => {
+  const array = node.parent
+  if (array === undefined || !ts.isArrayLiteralExpression(array)) return undefined
+  const call = array.parent
+  return call !== undefined && isCombinatorCall(call) && call.arguments[0] === array ? call : undefined
+}
+
+/** `Promise.all([x.close()])`: the combinator's array holds a drain. */
+const combinatorDrains = (node: ts.Expression): boolean => {
+  const call = unwrap(node)
+  if (!isCombinatorCall(call)) return false
+  const array = call.arguments[0]
+  return array !== undefined && ts.isArrayLiteralExpression(array) && array.elements.some(isDrainCall)
+}
+
 /** `.then(() => x.close())`: the callback is itself a drain. */
 const thenDrains = (link: Link): boolean => {
   const callback = link.call.arguments[0]
@@ -476,6 +503,8 @@ const voidStatementOf = (node: ts.Node): ts.VoidExpression | undefined => {
     if (ts.isParenthesizedExpression(parent) || ts.isAwaitExpression(parent) || ts.isNonNullExpression(parent)
       || ts.isAsExpression(parent) || ts.isTypeAssertionExpression(parent)) { current = parent; continue }
     if (ts.isPropertyAccessExpression(parent) && parent.expression === current && chainLink(parent.parent as ts.Expression) !== undefined) { current = parent.parent; continue }
+    const combinator = combinatorHolding(current)
+    if (combinator !== undefined) { current = combinator; continue }
     return undefined
   }
 }
@@ -509,6 +538,8 @@ const errorModelSites = (source: SourceText): { sites: Site[]; bootstrap?: { mis
           const parent = current.parent
           if (ts.isParenthesizedExpression(parent) || ts.isAwaitExpression(parent) || ts.isNonNullExpression(parent)) { current = parent; continue }
           if (ts.isPropertyAccessExpression(parent) && parent.expression === current && chainLink(parent.parent as ts.Expression) !== undefined) { current = parent.parent; continue }
+          const combinator = combinatorHolding(current)
+          if (combinator !== undefined) { current = combinator; continue }
           return current
         }
       })()
@@ -523,9 +554,10 @@ const errorModelSites = (source: SourceText): { sites: Site[]; bootstrap?: { mis
     // Rule A through a `.then(() => x.close())` callback, and rule B.
     if (ts.isVoidExpression(node) && ts.isExpressionStatement(node.parent)) {
       const { head, links } = peelChain(node.expression)
-      const drained = isDrainCall(head) || links.some(thenDrains)
+      // A drain at the head, or inside a combinator's array, was reported above per call.
+      const drained = isDrainCall(head) || combinatorDrains(head) || links.some(thenDrains)
       if (drained) {
-        if (!isDrainCall(head) && !isHandled(links) && !underPrimaryError(node)) sites.push({ pattern: "silent drain", line: line(node) })
+        if (!isDrainCall(head) && !combinatorDrains(head) && !isHandled(links) && !underPrimaryError(node)) sites.push({ pattern: "silent drain", line: line(node) })
       } else if (ts.isCallExpression(head) || links.length > 0) {
         const preObserved = !ts.isCallExpression(head) && links.length > 0 && isSilenced(links)
         const probe = ts.isCallExpression(head) && PROBE_CALLS.has(calleeName(head) ?? "") && isSilenced(links)

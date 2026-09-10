@@ -147,6 +147,20 @@ describe("error model rules (CS-02)", () => {
       ])
     })
 
+    test("a drain inside a promise combinator is judged by the combinator's chain", () => {
+      const fixture = scoped([
+        "export const a = async () => { await Promise.all([scope.close(), owner.stop()]).catch(() => undefined) }",
+        "export const b = () => { void Promise.allSettled([owner.retire()]) }",
+        "export const c = () => { void Promise.all([scope.close()]).catch(error => report('close', error)) }",
+        "export const d = async () => { const results = await Promise.allSettled([scope.close()]); return results }",
+      ].join("\n"))
+      expect(checkErrorModel([fixture], [])).toEqual([
+        `apps/daemon/src/sessions/site.ts:${firstLine}: a scope close/retire/stop is silenced (rule A); report its failure to the owner's reporter`,
+        `apps/daemon/src/sessions/site.ts:${firstLine}: a scope close/retire/stop is silenced (rule A); report its failure to the owner's reporter`,
+        `apps/daemon/src/sessions/site.ts:${firstLine + 1}: a scope close/retire/stop is silenced (rule A); report its failure to the owner's reporter`,
+      ])
+    })
+
     test("a drain that reports, or one joined inside catch/finally under a primary error, is owned", () => {
       const fixture = scoped([
         "export const a = () => { void scope.close().catch(error => report('[tend] close failed', error)) }",

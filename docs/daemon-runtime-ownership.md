@@ -147,7 +147,9 @@ failure when it happens, not at the end. Four rules, each mechanical:
   the owner's own (`options.report`, defaulting to the daemon's stderr) — CS-06
   gives it one home in `runtime/report.ts`. Owned by shape: a drain joined
   inside a `catch` clause or a `finally` block, where the primary error keeps
-  precedence and the parent scope retains the drain's failure.
+  precedence and the parent scope retains the drain's failure. A drain inside
+  `Promise.all([...])` (or `allSettled`/`race`/`any`) is judged by what
+  happens to the combinator's promise.
 - **Rule B — a statement-level `void call()` is owned.** A `.catch(handler)`
   or a two-armed `.then` delivers the rejection; a call whose failure is
   recorded somewhere the gate cannot follow carries an allowance saying where.
