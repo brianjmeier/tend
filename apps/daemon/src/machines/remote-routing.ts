@@ -561,6 +561,9 @@ export const createRemoteProcedureRouter = (options: {
     "sessions.draw",
     "sessions.archive",
     "sessions.rename",
+    /* The remembered desk lives in the session's own record, so it follows
+       the session like every other session-addressed call (DK-08). */
+    "sessions.desk",
     /* Mail lives in the recipient's document, so send and the mailbox read
        follow the session like every other session-addressed call. */
     "sessions.send",

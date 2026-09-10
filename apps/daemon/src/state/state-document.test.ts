@@ -7,6 +7,7 @@ import {
   emptyStateDocument,
   frameOf,
   projectSnapshot,
+  SESSION_DESK_MAX_BYTES,
   type StateDocument,
   projectContext,
 } from "./state-document"
@@ -877,6 +878,39 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
   })
 })
 
+
+/* The desk a session was left on (DK-08). The decoder's whole relationship
+   with it is a type and a length: reading a field of it here would be Tend
+   core interpreting the shape of an authored surface, which is the seam
+   D-01 exists to protect. */
+test("a session's remembered desk restores as the bytes it was, and a desk bigger than a desk refuses", () => {
+  const document = populatedDocument()
+  const withDesk = (desk: unknown): unknown =>
+    JSON.parse(
+      JSON.stringify({
+        ...document,
+        contexts: [
+          {
+            ...document.contexts[0]!,
+            sessions: [{ ...document.contexts[0]!.sessions[0]!, desk }],
+          },
+        ],
+      }),
+    )
+  /* Not JSON, not a shape the daemon knows: it comes back byte for byte,
+     and rides the wire the same way. */
+  const bytes = 'not json { "opened": \u27e8desk\u27e9'
+  const restored = decodeStateDocument(withDesk(bytes))
+  expect(restored.contexts[0]?.sessions[0]?.desk).toBe(bytes)
+  expect(projectSnapshot(restored).contexts[0]?.sessions[0]?.desk).toBe(bytes)
+
+  /* A document written before desks existed restores unchanged. */
+  expect(decodeStateDocument(JSON.parse(JSON.stringify(document))).contexts[0]?.sessions[0]).not.toHaveProperty("desk")
+
+  expect(() => decodeStateDocument(withDesk({ opened: ["chat"] }))).toThrow(/desk must be a string/)
+  expect(() => decodeStateDocument(withDesk("x".repeat(SESSION_DESK_MAX_BYTES + 1)))).toThrow(/at most 4096/)
+  expect(() => decodeStateDocument(withDesk("x".repeat(SESSION_DESK_MAX_BYTES)))).not.toThrow()
+})
 
 test("explicit inbox projections restore privately and old documents need no projection field", () => {
   const old = populatedDocument()

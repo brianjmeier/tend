@@ -212,7 +212,23 @@ export type SessionRecord = {
    *  id, in the same context — the tether every view shows (h1). Absent =
    *  a top-level session. */
   parentId?: string
+  /** How this session's desk was left, as the desk itself wrote it down
+   *  (DK-08). **Opaque to the daemon by construction**: a string, never a
+   *  decoded object, carried and returned unchanged. Nothing here — or in
+   *  the wire, or in the renderer — reads a field of it; the whole of
+   *  core's knowledge is *bytes belonging to this session*, and only the
+   *  desk that wrote them knows the shape. Absent = never arranged, so the
+   *  desk opens on its own default and every document written before the
+   *  key restores unchanged. */
+  desk?: string
 }
+
+/** The cap on a session's remembered desk. A desk's arrangement is a
+ *  handful of region keys, shares and one path — kilobytes, not megabytes —
+ *  and the blob rides every board snapshot, so the size is bounded here
+ *  rather than trusted. Refusing is honest: a desk that cannot be written
+ *  down says so instead of quietly growing the wire. */
+export const SESSION_DESK_MAX_BYTES = 4096
 
 /** Narrow by design: the address of the code owning a session's external
  *  resources, and nothing else. */
@@ -371,6 +387,8 @@ export type WireSession = {
   createdAt?: string
   lastActiveAt?: string
   parentId?: string
+  /** The session's remembered desk — opaque bytes, carried, never read. */
+  desk?: string
 }
 
 export type WireContext = {
@@ -457,6 +475,9 @@ export const projectContext = (context: ContextRecord): WireContext => ({
       ? {}
       : { lastActiveAt: session.lastActiveAt }),
     ...(session.parentId === undefined ? {} : { parentId: session.parentId }),
+    /* The desk the person left, straight through: the projection copies the
+       string and reads nothing inside it (DK-08). */
+    ...(session.desk === undefined ? {} : { desk: session.desk }),
     /* The sessionFile never rides the wire — like the launch and the token,
        it is a path on the owning machine, a revive fact and not a board fact. */
     ...(session.run?.kind === "conversation"
@@ -867,7 +888,15 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
       "launch",
       "card",
     ],
-    ["mail", "lifecycleOwner", "run", "createdAt", "lastActiveAt", "parentId"],
+    [
+      "mail",
+      "lifecycleOwner",
+      "run",
+      "createdAt",
+      "lastActiveAt",
+      "parentId",
+      "desk",
+    ],
     where,
   )
   return {
@@ -906,7 +935,25 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
     ...(Object.hasOwn(record, "parentId")
       ? { parentId: expectString(record.parentId, `${where}.parentId`) }
       : {}),
+    /* A string and a length — the only two things the daemon ever asks of
+       a remembered desk. Its contents are the desk's business. */
+    ...(Object.hasOwn(record, "desk")
+      ? { desk: expectDesk(record.desk, `${where}.desk`) }
+      : {}),
   }
+}
+
+/** The one check a remembered desk gets: it is a string, and it is not
+ *  bigger than a desk. Never parsed — refusing on shape would be reading
+ *  it, which is exactly what this field must not do. */
+export const expectDesk = (value: unknown, where: string): string => {
+  const desk = expectString(value, where)
+  if (desk.length > SESSION_DESK_MAX_BYTES) {
+    refuse(
+      `${where} is ${desk.length} characters; a remembered desk keeps at most ${SESSION_DESK_MAX_BYTES}`,
+    )
+  }
+  return desk
 }
 
 const expectStamp = (value: unknown, where: string): string => {

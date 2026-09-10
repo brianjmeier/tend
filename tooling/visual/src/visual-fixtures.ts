@@ -1364,6 +1364,22 @@ const brianWorkersContext: TendBoardContext = {
   ...fixtureView("brian-workers"),
 }
 const s2WorkersDeskContexts: readonly TendBoardContext[] = [brianWorkersContext, ...s2Contexts.slice(1)]
+/* The same world with the Extract Worker's desk already written down
+   (DK-08): the daemon's opaque bytes on the session record, exactly as
+   `sessions.desk` would have left them. The harness holds the string and
+   knows nothing about it — reading a field of it here would be the fixture
+   doing what core must not. A renderer opened cold on this state stands the
+   desk back up: a file region beside the conversation with the board on the
+   rail, and the file it held open. */
+const REMEMBERED_EXTRACT_DESK =
+  '{"v":1,"opened":["files","board","chat"],"sizes":{"files":6,"board":4,"chat":3},"tucked":["board"],"file":"apps/dashboard/lib/notification-center/focus.ts"}'
+const rememberedWorkersContext: TendBoardContext = {
+  ...brianWorkersContext,
+  sessions: brianWorkersContext.sessions.map((session) =>
+    session.id === "w-extract" ? { ...session, desk: REMEMBERED_EXTRACT_DESK } : session,
+  ),
+}
+const s2RememberedDeskContexts: readonly TendBoardContext[] = [rememberedWorkersContext, ...s2Contexts.slice(1)]
 const s2WorkersDeskPins: readonly TendBoardMachinePin[] = s2Pins.map((pin) => (pin.contextId === "workers" ? { ...pin, pinned: "local", declared: "local" } : pin))
 /* HR-02 (D-06): the three states a request row takes apart from unread —
    read but still open (it stays in Needs you and says 'read'); settled by
@@ -1672,6 +1688,10 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
      (`layout=x1workers`), its page under `s2contexts` and the rest. */
   "desk-workers": ready(s2WorkersDeskContexts, "light", s2WorkersDeskPins, s2Inbox),
   "desk-workers-dark": ready(s2WorkersDeskContexts, "dark", s2WorkersDeskPins, s2Inbox),
+  /* The same Worker, reopened from a fresh renderer: nothing but the
+     daemon's bytes stands this desk up (DK-08). */
+  "desk-workers-remembered": ready(s2RememberedDeskContexts, "light", s2WorkersDeskPins, s2Inbox),
+  "desk-workers-remembered-dark": ready(s2RememberedDeskContexts, "dark", s2WorkersDeskPins, s2Inbox),
 }
 
 export const visualStateNames: readonly string[] = Object.keys(visualStates)
@@ -1711,6 +1731,10 @@ const unstagedVerbs = {
   move: refuseSpeakably,
   archive: refuseSpeakably,
   rename: refuseSpeakably,
+  /* The fixture board has no daemon behind it, so the desk it draws is the
+     one it opens on: settling an arrangement resolves and remembers
+     nothing (DK-08). */
+  desk: () => Promise.resolve(),
   restore: refuseSpeakably,
   delete: refuseSpeakably,
   deleteArchived: refuseSpeakably,
@@ -1837,6 +1861,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "view-crashed-daemon-lost-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("crash") },
   "desk-workers": workersDeskClientOptions,
   "desk-workers-dark": workersDeskClientOptions,
+  "desk-workers-remembered": workersDeskClientOptions,
+  "desk-workers-remembered-dark": workersDeskClientOptions,
 }
 
 /* The harness's client, wired once it exists, for the fixtures that

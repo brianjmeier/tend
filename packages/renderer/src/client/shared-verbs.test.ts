@@ -53,6 +53,25 @@ describe("the closed-board archive port", () => {
   })
 })
 
+/* The desk a session was left on (DK-08): the shell's job is to carry the
+   desk's bytes to the daemon and read none of them. */
+describe("the desk a session was left on", () => {
+  test("goes to the daemon exactly as the desk wrote it, and null forgets it", async () => {
+    const calls: Array<{ name: string; body: object }> = []
+    const ports = wireVerbs(async (name, body) => {
+      calls.push({ name, body })
+      return {}
+    })
+    const bytes = 'not json { "opened": \u27e8desk\u27e9'
+    await ports.sessions.desk("sess-a1", bytes)
+    await ports.sessions.desk("sess-a1", null)
+    expect(calls).toEqual([
+      { name: "sessions.desk", body: { id: "sess-a1", desk: bytes } },
+      { name: "sessions.desk", body: { id: "sess-a1", desk: null } },
+    ])
+  })
+})
+
 describe("the machine file upload", () => {
   test("uploads bytes to the named machine and decodes its opaque handle", async () => {
     const calls: Array<{ name: string; body: object }> = []

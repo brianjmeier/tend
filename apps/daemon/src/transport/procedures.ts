@@ -590,6 +590,23 @@ export const buildProcedures = (options: {
       }
       return options.inbox.readAll()
     },
+    /* The desk a session was left on (DK-08). The user's verb and only the
+       user's — an agent does not arrange a person's desk, which is why it
+       is not in the SDK's catalogue at all. The value is carried, never
+       parsed: a string of bounded length, or null to forget it. The daemon
+       asks nothing else of it, because the shape belongs to the desk. */
+    "sessions.desk": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "sessions.desk", ["id", "desk"])
+      if (!Object.hasOwn(body, "desk")) {
+        speakably("sessions.desk takes a desk: null forgets it.")
+      }
+      await user.desk(
+        expectString(body.id, "id"),
+        body.desk === null ? null : expectString(body.desk, "desk"),
+      )
+      return {}
+    },
     /* The composer's model recents (ledger 59, Brian: the daemon's, not
        local storage): a person's verb, kept on the reading daemon. */
     "composer.recent": async (input, execution) => {

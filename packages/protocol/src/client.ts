@@ -133,6 +133,12 @@ export interface TendBoardSession {
   readonly lastActiveAt?: string
   /** The session that delegated this one (same context): the tether. */
   readonly parentId?: string
+  /** How this session's desk was left, exactly as the desk wrote it down
+   *  (DK-08). **Opaque**: the shell carries these bytes from the daemon to
+   *  the desk and back, and nothing in core — not this package, not the
+   *  decoders, not the renderer — reads a field of them. Absent = never
+   *  arranged, so a desk opens on its own default. */
+  readonly desk?: string
 }
 
 /** One titled action a context declares (ledger 177): its route name, the
@@ -465,6 +471,10 @@ export interface TendSessionVerbsPort {
   readonly delete: (id: string) => Promise<void>
   readonly deleteArchived: () => Promise<TendDeleteArchivedResult>
   readonly rename: (id: string, displayName: string) => Promise<void>
+  /** Remember how this session's desk was left (DK-08): the desk's own
+   *  bytes, stored beside the session and handed back on the next snapshot.
+   *  `null` forgets it. Nothing on this side of the wire looks inside. */
+  readonly desk: (id: string, desk: string | null) => Promise<void>
   /** The mail verb (§5): the user speaking into a session's mailbox. The
    *  author is stamped by the daemon from this call's credential — the app
    *  never says who it is. */
@@ -745,6 +755,7 @@ const sessionVerbsUnavailable: TendSessionVerbsPort = {
   delete: noDaemon,
   deleteArchived: noDaemon,
   rename: noDaemon,
+  desk: noDaemon,
   send: noDaemon,
   /* Reads, not writes: a daemonless board has an empty archive and empty
      mailboxes, the same way it has an empty snapshot — each drawer renders

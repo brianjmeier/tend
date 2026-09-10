@@ -13,6 +13,7 @@ import {
   type HostingPort,
   type StartingAgentIdentity,
 } from "./session-host"
+import { projectSnapshot, SESSION_DESK_MAX_BYTES } from "../state/state-document"
 import type { ContextRecord } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import type { Timers } from "../runtime/timers"
@@ -1397,6 +1398,58 @@ describe("archive, restore, rename — amendment 01", () => {
     ).rejects.toThrow(/workers/)
     await host.verbsFor("workers").rename(id, "New name")
     expect(sessionsOf(writer, "workers")[0].displayName).toBe("New name")
+    await runtime.dispose(); await writer.close()
+  })
+
+  /* The desk a session was left on (DK-08). The daemon's whole relationship
+     with this value is *carry it*: written whole, read never, and asked only
+     a type and a length. */
+  test("the desk a session was left on is written whole, handed back whole, and forgotten by null", async () => {
+    const { writer, host } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Arranged",
+      launch: { executable: "sh" },
+    })
+    expect(sessionsOf(writer, "workers")[0].desk).toBeUndefined()
+
+    /* Not JSON, not a shape the daemon knows, not a shape it could name:
+       whatever the desk wrote comes back byte for byte. */
+    const bytes = 'not json { "opened": \u27e8desk\u27e9 \u2400'
+    await host.userVerbs().desk(id, bytes)
+    expect(sessionsOf(writer, "workers")[0].desk).toBe(bytes)
+    expect(projectSnapshot(writer.current()).contexts[0].sessions[0].desk).toBe(bytes)
+
+    await host.userVerbs().desk(id, null)
+    expect(sessionsOf(writer, "workers")[0].desk).toBeUndefined()
+    expect(Object.hasOwn(sessionsOf(writer, "workers")[0], "desk")).toBe(false)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a desk bigger than a desk is refused, and a session the board does not hold cannot be given one", async () => {
+    const { writer, host } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Arranged",
+      launch: { executable: "sh" },
+    })
+    await expect(
+      host.userVerbs().desk(id, "x".repeat(SESSION_DESK_MAX_BYTES + 1)),
+    ).rejects.toThrow(/at most/i)
+    expect(sessionsOf(writer, "workers")[0].desk).toBeUndefined()
+    await expect(host.userVerbs().desk("no-such-session", "{}")).rejects.toThrow()
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("the desk rides the session's own record, so it is shelved with it and comes back with a restore", async () => {
+    const { writer, host } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Arranged",
+      launch: { executable: "sh" },
+    })
+    await host.userVerbs().desk(id, '{"v":1}')
+    await host.verbsFor("workers").archive(id)
+    expect(writer.current().archived[0].session.desk).toBe('{"v":1}')
+    await host.userVerbs().restore(id)
+    expect(sessionsOf(writer, "workers")[0].desk).toBe('{"v":1}')
     await runtime.dispose(); await writer.close()
   })
 

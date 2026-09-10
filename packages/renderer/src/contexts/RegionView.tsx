@@ -160,6 +160,9 @@ export const regionPropsOf = (
     ...(session.createdAt === undefined ? {} : { createdAt: session.createdAt }),
     ...(session.lastActiveAt === undefined ? {} : { lastActiveAt: session.lastActiveAt }),
     ...(session.parentId === undefined ? {} : { parentId: session.parentId }),
+    /* The remembered desk, straight across (DK-08): bytes the shell carries
+       and never looks inside. */
+    ...(session.desk === undefined ? {} : { desk: session.desk }),
   })),
   frame:
     context.frame === null

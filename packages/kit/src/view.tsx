@@ -81,6 +81,13 @@ export type RegionProps<Region = unknown, Card = unknown> = {
     createdAt?: string
     lastActiveAt?: string
     parentId?: string
+    /** How this session's desk was left, as the desk itself wrote it down
+     *  (DK-08). **Opaque**: the shell carries these bytes from the daemon
+     *  and hands them over with the session's other facts, and nothing in
+     *  core reads a field of them — the shape of a desk is the desk's, not
+     *  Tend's (D-01). A desk reads it here and writes back through
+     *  `DeskProps.rememberDesk`. Absent = never arranged. */
+    desk?: string
   }>
   frame: { kind: string; detail: string } | null
   dispatch: (action: string, input: object) => Promise<object>
@@ -209,6 +216,19 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
      *  where the eye already is. Applied once per nonce, like a reveal. */
     readonly place?: { readonly card: CarriedCard; readonly nonce: number }
   }>
+  /** Remember how this desk was left, for the key on the stage (DK-08).
+   *  The desk hands back a **settled** value — the row commits on release,
+   *  never mid-drag — and the shell writes it to the daemon beside the
+   *  session, where it outlives the tab, the window and the machine's next
+   *  boot. `null` forgets it.
+   *
+   *  The bytes are the desk's own and core reads none of them: what a desk
+   *  holds, at what sizes, with which file open is the desk's shape, not
+   *  Tend's (D-01). The desk reads what it left on the staged session's
+   *  `desk` and writes back through here. Absent where nothing can store
+   *  it — a harness, a board with no daemon — and then a desk simply opens
+   *  on its default each time. */
+  rememberDesk?: (desk: string | null) => void
 }
 
 /* ————— the selection ————— */

@@ -297,6 +297,11 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       },
       deleteArchived: async () =>
         decodeDeleteArchivedResult(await call("sessions.deleteArchived", {})),
+      /* The desk's own bytes, straight to the daemon (DK-08): the shell
+         stores what the desk settled on and never reads it. */
+      desk: async (id, desk) => {
+        await call("sessions.desk", { id, desk })
+      },
       rename: async (id, displayName) => {
         await call("sessions.rename", { id, displayName })
       },

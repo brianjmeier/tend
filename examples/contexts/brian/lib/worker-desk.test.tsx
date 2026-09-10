@@ -23,6 +23,15 @@ import { acceptCompletion, currentCompletions, startCompletion } from "@codemirr
 import { EditorView } from "@codemirror/view"
 
 import { memoryDraftStore, type DeskProps, type DraftStore, type RegionLayout, type RegionStage } from "tend/kit"
+import {
+  FIRST_DESK,
+  openInArrangement,
+  restoreArrangement,
+  settleFile,
+  settleLayout,
+  writeArrangement,
+  type DeskArrangement,
+} from "./desk-arrangement"
 
 import { NO_FILES, WorkerDesk, decodeCompleteAnswer, decodeListAnswer, decodeSaveAnswer, fileBlockOf } from "./worker-desk"
 import { EMPTY_DESK_DRAW, TEND_FILE_HEADER, type FilesListEntry, type DeskCard, type DeskDraw, type DeskFiles } from "./desk-types"
@@ -256,31 +265,70 @@ const deskFacts = (region: DeskDraw | null, sessions: readonly { readonly id: st
 
 type Mounted = DeskProps<DeskDraw, DeskCard>
 
+/** The desk most of this suite is about: a file region beside the
+ *  conversation, at the shares DK-01 designed. Under [DK-08] a Worker
+ *  nobody has opened anything in is a conversation ALONE, so a test that
+ *  wants the file region says the Worker was left on one — which is what
+ *  every one of these tests means. `desk: null` is the first-open Worker. */
+const FILE_AND_CHAT: DeskArrangement = {
+  opened: ["files", "chat"],
+  layout: { sizes: { files: 6, chat: 3 }, tucked: [] },
+}
+
+/** A session as the shell hands it over once its desk has been arranged. */
+const left = <S extends Mounted["sessions"][number]>(session: S, arrangement: DeskArrangement): S => ({
+  ...session,
+  desk: writeArrangement(arrangement),
+})
+
+const tuckedIn = (arrangement: DeskArrangement, key: string): DeskArrangement =>
+  settleLayout(arrangement, {
+    sizes: arrangement.layout.sizes,
+    tucked: [...arrangement.layout.tucked, key],
+  })
+
 function mountDesk({
   daemon,
   region = draw(),
   staged = pi.id,
   sessions = [pi, shell],
+  desk = FILE_AND_CHAT,
   opened = [],
   drafts,
-  layout,
-  onLayout,
+  arrangement,
+  onArrangement,
+  rememberDesk,
   boards,
 }: {
   readonly daemon: ReturnType<typeof fakeDaemon>
   readonly region?: DeskDraw
   readonly staged?: string
   readonly sessions?: Mounted["sessions"]
+  /** The desk this Worker was left on, as the daemon remembers it (DK-08);
+   *  `null` for a Worker nobody has opened anything in. */
+  readonly desk?: DeskArrangement | null
   readonly opened?: Array<{ readonly key: string; readonly how: string | undefined }>
   readonly drafts?: DraftStore
-  readonly layout?: RegionLayout
-  readonly onLayout?: (next: RegionLayout) => void
+  readonly arrangement?: DeskArrangement
+  readonly onArrangement?: (next: DeskArrangement) => void
+  /** What the shell would write to the daemon (DK-08). */
+  readonly rememberDesk?: (desk: string | null) => void
   /** `null` = the shell lent this desk no whiteboard (DK-02). */
   readonly boards?: null
 }) {
+  /* The memory is a fact of the session, exactly as the shell hands it
+     over: the desk reads what it left off the staged session (DK-08). The
+     harness gives it to whichever session is on the stage, so a test that
+     stages another Worker gets a desk rather than the first-open one. */
+  const remembering = (on: string): Mounted["sessions"] =>
+    desk === null
+      ? sessions
+      : sessions.map((session) =>
+          session.id === on ? { ...session, desk: writeArrangement(desk) } : session,
+        )
   const props: Mounted = {
     draw: region,
-    sessions,
+    sessions: remembering(staged),
     frame: null,
     dispatch: daemon.dispatch,
     stage: stageOf(opened, staged),
@@ -290,13 +338,20 @@ function mountDesk({
   }
   const extra = {
     ...(drafts === undefined ? {} : { drafts }),
-    ...(layout === undefined ? {} : { layout }),
-    ...(onLayout === undefined ? {} : { onLayout }),
+    ...(arrangement === undefined ? {} : { arrangement }),
+    ...(onArrangement === undefined ? {} : { onArrangement }),
+    ...(rememberDesk === undefined ? {} : { rememberDesk }),
   }
-  type Over = Partial<Mounted> & { readonly layout?: RegionLayout }
+  type Over = Partial<Mounted> & { readonly arrangement?: DeskArrangement }
   const mount = (over: Over) => {
-    const merged = { ...props, ...over }
-    const arranged = over.layout === undefined ? extra : { ...extra, layout: over.layout }
+    const merged = {
+      ...props,
+      ...(over.staged === undefined || over.sessions !== undefined
+        ? {}
+        : { sessions: remembering(over.staged) }),
+      ...over,
+    }
+    const arranged = over.arrangement === undefined ? extra : { ...extra, arrangement: over.arrangement }
     return <WorkerDesk {...merged} {...deskFacts(merged.draw, merged.sessions)} {...arranged} />
   }
   const view = render(mount({}))
@@ -353,8 +408,8 @@ describe("the desk", () => {
 
   test("the regions stand in a row with dividers, at the shares the desk opens on, and a double-click evens them out", () => {
     const daemon = fakeDaemon()
-    const settled: RegionLayout[] = []
-    const { view } = mountDesk({ daemon, onLayout: (next) => settled.push(next) })
+    const settled: DeskArrangement[] = []
+    const { view } = mountDesk({ daemon, onArrangement: (next) => settled.push(next) })
     /* Peers with a hairline between them, and no preset switcher. */
     expect(view.queryByRole("radiogroup", { name: "Layout" })).toBeNull()
     expect(view.container.querySelectorAll("[data-region-divider]")).toHaveLength(1)
@@ -368,19 +423,22 @@ describe("the desk", () => {
 
     fireEvent.doubleClick(view.container.querySelector("[data-region-divider='files']") as HTMLElement)
     expect([share("Files"), share("Board"), share("Conversation")]).toEqual(["1", "1", "1"])
-    expect(settled.at(-1)).toEqual({ sizes: { files: 1, board: 1, chat: 1 }, tucked: [] })
+    expect(settled.at(-1)?.layout).toEqual({ sizes: { files: 1, board: 1, chat: 1 }, tucked: [] })
   })
 
   test("a tucked region is a named stub on the rail — held, not unmounted, so the file it had is still open when it comes back", async () => {
     const daemon = fakeDaemon()
-    const settled: RegionLayout[] = []
-    const even = { sizes: { files: 6, board: 4, chat: 3 }, tucked: [] }
-    const { view, rerender } = mountDesk({ daemon, layout: even, onLayout: (next) => settled.push(next) })
+    const settled: DeskArrangement[] = []
+    const even: DeskArrangement = {
+      opened: ["files", "board", "chat"],
+      layout: { sizes: { files: 6, board: 4, chat: 3 }, tucked: [] },
+    }
+    const { view, rerender } = mountDesk({ daemon, arrangement: even, onArrangement: (next) => settled.push(next) })
     await openFocus(view)
     expect(daemon.of("filesRead")).toHaveLength(1)
 
     /* On the rail — what a released drag and a stub press both produce. */
-    rerender({ layout: { ...even, tucked: ["files"] } })
+    rerender({ arrangement: tuckedIn(even, "files") })
     const stub = view.container.querySelector("[data-region-stub='files']") as HTMLElement
     expect(stub.getAttribute("aria-label")).toBe("Bring Files back")
     expect(within(stub).getByText("⌘P")).toBeDefined()
@@ -389,19 +447,22 @@ describe("the desk", () => {
 
     /* Pressing the stub asks the owner for it back, at the share it left. */
     fireEvent.click(stub)
-    expect(settled.at(-1)).toEqual({ sizes: { files: 6, board: 4, chat: 3 }, tucked: [] })
+    expect(settled.at(-1)?.layout).toEqual({ sizes: { files: 6, board: 4, chat: 3 }, tucked: [] })
 
     /* Back in the row, the file it held was never re-read: it never left. */
-    rerender({ layout: even })
+    rerender({ arrangement: even })
     expect(view.getByRole("region", { name: "Files" })).toBeDefined()
     expect(daemon.of("filesRead")).toHaveLength(1)
   })
 
   test("the conversation is a peer: it tucks whole, composer and all, and ⌘J asks for it back", () => {
     const daemon = fakeDaemon()
-    const settled: RegionLayout[] = []
-    const even = { sizes: { files: 6, board: 4, chat: 3 }, tucked: [] }
-    const { view } = mountDesk({ daemon, layout: { ...even, tucked: ["chat"] }, onLayout: (next) => settled.push(next) })
+    const settled: DeskArrangement[] = []
+    const even: DeskArrangement = {
+      opened: ["files", "board", "chat"],
+      layout: { sizes: { files: 6, board: 4, chat: 3 }, tucked: [] },
+    }
+    const { view } = mountDesk({ daemon, arrangement: tuckedIn(even, "chat"), onArrangement: (next) => settled.push(next) })
     expect(view.queryByRole("region", { name: "Conversation" })).toBeNull()
     expect(view.container.querySelector("[data-region-stub='chat']")).not.toBeNull()
     /* The composer went with it — the cost the peer model accepts — and the
@@ -411,7 +472,7 @@ describe("the desk", () => {
     /* ⌘J is the desk's binding, not the window's: it answers where the
        focus is, so two desks in split tiles do not both restore. */
     fireEvent.keyDown(view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "j", metaKey: true })
-    expect(settled.at(-1)?.tucked).toEqual([])
+    expect(settled.at(-1)?.layout.tucked).toEqual([])
   })
 
   test("a desk with no board is complete, not degraded: the board's door says the shell lent none, and nothing conjures one", () => {
@@ -1723,7 +1784,7 @@ describe("the desk over an owner's per-session facts", () => {
     const view = render(
       <WorkerDesk
         draw={null}
-        sessions={[pi, shell]}
+        sessions={[left(pi, FILE_AND_CHAT), shell]}
         frame={null}
         dispatch={daemon.dispatch}
         stage={stageOf([], pi.id)}
@@ -1750,7 +1811,7 @@ describe("the desk over an owner's per-session facts", () => {
     const view = render(
       <WorkerDesk
         draw={null}
-        sessions={[pi, shell]}
+        sessions={[left(pi, FILE_AND_CHAT), shell]}
         frame={null}
         dispatch={daemon.dispatch}
         stage={stageOf([], pi.id)}
@@ -1776,6 +1837,195 @@ describe("the desk over an owner's per-session facts", () => {
     /* The path bar wears the kit editor's own word for it; the entry's reason
        is the owner's to print (the shell's status strip carries the draw's). */
     expect(within(pathBar(view)!).getByText("LSP off")).toBeDefined()
+  })
+})
+
+/* ————— the desk remembers what you opened (DK-08) ————— */
+
+describe("a Worker nobody has opened anything in", () => {
+  test("opens as one region — the conversation, filling the desk — with no file region, no board, no rail and nothing asked of the daemon", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon, desk: null })
+    expect(view.getByRole("region", { name: "Conversation" })).toBeDefined()
+    expect(view.queryByRole("region", { name: "Files" })).toBeNull()
+    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
+    /* No rail stubs either: nothing is tucked, because nothing is here. */
+    expect(view.container.querySelectorAll("[data-region-stub]")).toHaveLength(0)
+    /* One region, so no divider to drag and the conversation takes the row. */
+    expect(view.container.querySelector("[data-region-divider]")).toBeNull()
+    /* And nothing was fetched for the regions that are not here: no listing
+       of a tree nobody opened, no board on a desk that has none. */
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(daemon.calls).toEqual([])
+    expect(view.container.querySelector("[data-boards]")).toBeNull()
+    /* The board's door is a door, not a region: plain, and pressable. */
+    expect(view.container.querySelector("[data-desk-board-door]")!.getAttribute("data-desk-board-door")).toBe("absent")
+  })
+
+  test("opening a region puts it on the desk and in what is remembered — one blob, holding both lists", async () => {
+    const daemon = fakeDaemon()
+    const remembered: Array<string | null> = []
+    const { view } = mountDesk({ daemon, desk: null, rememberDesk: (next) => remembered.push(next) })
+    fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
+    expect(view.getByRole("region", { name: "Board" })).toBeDefined()
+    expect(remembered).toHaveLength(1)
+    expect(JSON.parse(remembered.at(-1)!)).toEqual({ v: 1, opened: ["chat", "board"], sizes: { chat: 3, board: 4 }, tucked: [] })
+
+    /* ⌘P's door opens the file region and the file in one press, and both
+       land in the same value: the region and the path it holds. Until then
+       nothing has listed a tree — a conversation-only desk has none. */
+    expect(daemon.of("filesList")).toHaveLength(0)
+    fireEvent.keyDown(view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "p", metaKey: true })
+    const door = view.container.querySelector("[data-desk-file-door]") as HTMLElement
+    const field = within(door).getByRole("combobox") as HTMLInputElement
+    fireEvent.input(field, { target: { value: "apps/dashboard/" } })
+    await waitFor(() => expect(within(door).getByText("Monorepo · apps/dashboard")).toBeDefined())
+    fireEvent.keyDown(field, { key: "Enter" })
+    await waitFor(() => expect(view.getByRole("region", { name: "Files" })).toBeDefined())
+    await waitFor(() =>
+      expect(JSON.parse(remembered.at(-1)!)).toEqual({
+        v: 1,
+        opened: ["chat", "board", "files"],
+        sizes: { chat: 3, board: 4, files: 6 },
+        tucked: [],
+        file: "apps/dashboard/focus.tsx",
+      }),
+    )
+  })
+
+  test("a desk nobody rearranges writes nothing: the memory is what you changed, not what you looked at", async () => {
+    const daemon = fakeDaemon()
+    const remembered: Array<string | null> = []
+    mountDesk({ daemon, desk: FILE_AND_CHAT, rememberDesk: (next) => remembered.push(next) })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(remembered).toEqual([])
+  })
+})
+
+describe("coming back to a Worker you arranged", () => {
+  test("the regions, their order, their shares, what is on the rail and the file all come back", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({
+      daemon,
+      desk: {
+        /* Left with the conversation FIRST — an order the desk's own fixed
+           peer order would not produce, so the row proves it reads the
+           memory rather than its own list. */
+        opened: ["chat", "files", "board"],
+        layout: { sizes: { chat: 2, files: 7, board: 4 }, tucked: ["board"] },
+        file: "apps/dashboard/focus.tsx",
+      },
+    })
+    const row = view.container.querySelector("[data-region-row]") as HTMLElement
+    expect([...row.querySelectorAll("[data-region]")].map((region) => region.getAttribute("data-region"))).toEqual(["chat", "files"])
+    const share = (name: string) => (view.getByRole("region", { name }) as HTMLElement).style.flexGrow
+    expect([share("Conversation"), share("Files")]).toEqual(["2", "7"])
+    /* The board is on the rail, held, exactly as it was left. */
+    expect(view.container.querySelector("[data-region-stub='board']")).not.toBeNull()
+    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
+    /* And the file the file region held is open, read once, without anyone
+       walking the tree to it. */
+    await waitFor(() => expect(daemon.of("filesRead")).toHaveLength(1))
+    expect(daemon.of("filesRead")[0]!.input.path).toBe("apps/dashboard/focus.tsx")
+    await waitFor(() => expect(view.getByRole("button", { name: "focus.tsx" }).getAttribute("aria-current")).toBe("true"))
+    /* Nothing was dropped, so the desk says nothing about it. */
+    expect(view.container.querySelector("[data-desk-dropped]")).toBeNull()
+  })
+
+  test("the memory is per Worker: staging another one opens ITS desk, not this one's", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({
+      daemon,
+      sessions: [left(pi, FILE_AND_CHAT), shell],
+      desk: null,
+      staged: shell.id,
+    })
+    /* `shell` was never arranged, so it is a conversation — even though the
+       Worker beside it on the same board remembers a file region. */
+    expect(view.queryByRole("region", { name: "Files" })).toBeNull()
+    expect(view.getByRole("region", { name: "Conversation" })).toBeDefined()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(daemon.calls).toEqual([])
+  })
+})
+
+describe("a remembered desk that cannot be stood up again", () => {
+  test("no whiteboard lent: the board is dropped, the desk opens on the rest, and it says what it dropped", () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({
+      daemon,
+      boards: null,
+      desk: {
+        opened: ["files", "board", "chat"],
+        layout: { sizes: { files: 6, board: 4, chat: 3 }, tucked: [] },
+      },
+    })
+    expect(view.getByRole("region", { name: "Files" })).toBeDefined()
+    expect(view.getByRole("region", { name: "Conversation" })).toBeDefined()
+    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
+    const note = view.container.querySelector("[data-desk-dropped]") as HTMLElement
+    expect(note.textContent).toContain("The board could not be opened — the shell lent this desk no whiteboard.")
+    /* A note about one arrival, not a condition: it can be put away. */
+    fireEvent.click(within(note).getByRole("button", { name: "Dismiss" }))
+    expect(view.container.querySelector("[data-desk-dropped]")).toBeNull()
+  })
+
+  test("the workspace is gone: the file region opens and says so, the file is dropped by name, and nothing is listed", async () => {
+    const daemon = fakeDaemon()
+    const view = render(
+      <WorkerDesk
+        draw={null}
+        sessions={[left(pi, { ...FILE_AND_CHAT, file: "apps/dashboard/focus.tsx" }), shell]}
+        frame={null}
+        dispatch={daemon.dispatch}
+        stage={stageOf([], pi.id)}
+        staged={pi.id}
+        Conversation={FakeConversation}
+        Boards={FakeBoards}
+        files={{}}
+        reveal={{}}
+      />,
+    )
+    /* The region comes back — it is a region that explains itself — and the
+       desk says the one thing that could not: the file under it. */
+    expect(within(view.getByRole("region", { name: "Files" })).getByText(NO_FILES)).toBeDefined()
+    expect(view.container.querySelector("[data-desk-dropped]")!.textContent).toContain(
+      `The file you left open could not be reopened — ${NO_FILES}`,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(daemon.calls).toEqual([])
+  })
+
+  test("the file is gone or the machine unreachable: the desk opens on it anyway and the read's failure is what says so", async () => {
+    const { daemon, state } = transientDaemon()
+    const { view } = mountDesk({ daemon, desk: { ...FILE_AND_CHAT, file: "README.md" } })
+    /* Not a blank desk and not a crash: every region stands, and the file
+       region carries the machine's own words about the file it could not
+       read. The file stays remembered, so coming back is a retry — which is
+       what a person whose machine was asleep wants. */
+    expect(view.getByRole("region", { name: "Files" })).toBeDefined()
+    expect(view.getByRole("region", { name: "Conversation" })).toBeDefined()
+    await waitFor(() => expect(editorStatus(view)).toBe("Could not open the file: Temporary unavailable"))
+    expect(state.reads).toBe(1)
+
+    /* The machine answers now: the same file, one press, and it opens. */
+    state.available = true
+    fireEvent.click(view.getByRole("button", { name: "README.md" }))
+    await waitFor(() => expect(editorOf(view.container).state.doc.toString()).toBe("# readme\n"))
+  })
+
+  test("bytes that are not a desk at all open the first desk and say so", () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({
+      daemon,
+      desk: null,
+      sessions: [{ ...pi, desk: "⟨not a desk⟩" }, shell],
+    })
+    expect(view.getByRole("region", { name: "Conversation" })).toBeDefined()
+    expect(view.queryByRole("region", { name: "Files" })).toBeNull()
+    expect(view.container.querySelector("[data-desk-dropped]")!.textContent).toContain(
+      "The desk you left could not be read, so this one opened fresh.",
+    )
   })
 })
 

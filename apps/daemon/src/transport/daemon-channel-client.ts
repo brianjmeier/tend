@@ -11,6 +11,7 @@ import { decodeBoards } from "../../../../packages/boards/src/board-geometry"
 import { decodeBoardViewers } from "../../../../packages/boards/src/board-hands"
 import {
   decodeContextActions,
+  SESSION_DESK_MAX_BYTES,
   type WireContext,
   type WireSession,
   type WireSnapshot,
@@ -172,7 +173,7 @@ const decodeSession = (value: unknown): WireSession => {
   if (!isRecord(value)) refuse()
   /* `conversation` (absent = terminal) and the clocks / parent are the
      optional session keys. */
-  const optional = ["conversation", "createdAt", "lastActiveAt", "parentId"].filter((key) =>
+  const optional = ["conversation", "createdAt", "lastActiveAt", "parentId", "desk"].filter((key) =>
     Object.hasOwn(value, key),
   )
   const record = exact(value, [...SESSION_KEYS, ...optional])
@@ -195,7 +196,16 @@ const decodeSession = (value: unknown): WireSession => {
     ...(Object.hasOwn(record, "createdAt") ? { createdAt: expectStamp(record.createdAt) } : {}),
     ...(Object.hasOwn(record, "lastActiveAt") ? { lastActiveAt: expectStamp(record.lastActiveAt) } : {}),
     ...(Object.hasOwn(record, "parentId") ? { parentId: expectString(record.parentId) } : {}),
+    /* A remote daemon's remembered desk crosses as it is: a string of a
+       bounded length, never parsed (DK-08). */
+    ...(Object.hasOwn(record, "desk") ? { desk: expectRemoteDesk(record.desk) } : {}),
   }
+}
+
+const expectRemoteDesk = (value: unknown): string => {
+  const desk = expectString(value)
+  if (desk.length > SESSION_DESK_MAX_BYTES) refuse()
+  return desk
 }
 
 const expectStamp = (value: unknown): string => {

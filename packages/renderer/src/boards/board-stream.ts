@@ -198,7 +198,7 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
   expectKeys(
     record,
     ["id", "displayName", "alive", "machine", "terminal", "mail", "card"],
-    ["conversation", "createdAt", "lastActiveAt", "parentId"],
+    ["conversation", "createdAt", "lastActiveAt", "parentId", "desk"],
     where,
   )
   if (!isRecord(record.card)) refuse(`${where}.card must be an object`)
@@ -229,6 +229,10 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
     ...(Object.hasOwn(record, "createdAt") ? { createdAt: expectStamp(record.createdAt, `${where}.createdAt`) } : {}),
     ...(Object.hasOwn(record, "lastActiveAt") ? { lastActiveAt: expectStamp(record.lastActiveAt, `${where}.lastActiveAt`) } : {}),
     ...(Object.hasOwn(record, "parentId") ? { parentId: expectString(record.parentId, `${where}.parentId`) } : {}),
+    /* The remembered desk (DK-08): checked for being a string, and for
+       nothing else. Reading a field of it here is the one thing this
+       decoder must not do — the shape belongs to the desk that wrote it. */
+    ...(Object.hasOwn(record, "desk") ? { desk: expectString(record.desk, `${where}.desk`) } : {}),
   }
 }
 

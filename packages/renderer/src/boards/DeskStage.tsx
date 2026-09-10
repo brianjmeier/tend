@@ -210,6 +210,20 @@ export function DeskStage({
     [client],
   )
 
+  /* The desk's memory (DK-08): the shell hands the settled bytes to the
+     daemon and reads none of them. The desk reads what it left off the
+     staged session's own `desk` — it rides the snapshot with the session's
+     other facts — so there is nothing to hand *down* here, only up. A
+     failed write is not worth a sentence on the stage: the desk in front of
+     the person is already arranged the way they asked, and the next settle
+     writes again. */
+  const rememberDesk = useMemo(
+    () => (desk: string | null) => {
+      void client.sessions.desk(staged, desk).catch(() => {})
+    },
+    [client, staged],
+  )
+
   const label = `${context.title} · ${staged} on stage`
   const body = (() => {
     if (href === null) {
@@ -243,7 +257,13 @@ export function DeskStage({
     )
     return (
       <DeskErrorBoundary key={`${href}:${staged}`}>
-        <Desk {...props} staged={staged} Conversation={Conversation} Boards={Boards} />
+        <Desk
+          {...props}
+          staged={staged}
+          Conversation={Conversation}
+          Boards={Boards}
+          rememberDesk={rememberDesk}
+        />
       </DeskErrorBoundary>
     )
   })()

@@ -32,6 +32,7 @@ import { mapConcurrent } from "../runtime/map-concurrent"
  */
 
 import { narrateCondition } from "../contexts/condition-narration"
+import { SESSION_DESK_MAX_BYTES } from "../state/state-document"
 import type { ContextDefaults, ContextRecord } from "../state/state-document"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
@@ -178,6 +179,10 @@ export type UserSessionVerbs = {
   delete(id: string): Promise<void>
   deleteArchived(): Promise<{ deleted: number; skipped: number }>
   rename(id: string, displayName: string): Promise<void>
+  /** How this session's desk was left (DK-08). The daemon keeps the string
+   *  beside the session and hands it back on the next snapshot; it never
+   *  looks inside. `null` forgets. */
+  desk(id: string, desk: string | null): Promise<void>
   /** The user's card draw lands in the context slot (§5). */
   draw(id: string, card: unknown): Promise<void>
   /** The Session-history drawer's read: the archived records. */
@@ -2131,6 +2136,69 @@ export const createSessionHost = (options: {
     })
   }
 
+  /**
+   * The desk this session was left on (DK-08). Written whole, read never:
+   * the only questions asked of the value are *is it a string* and *is it
+   * small enough*, because the shape belongs to the desk that wrote it and
+   * a daemon that validated its fields would be interpreting an authored
+   * surface — the seam D-01 exists to protect. `null` forgets the desk.
+   *
+   * It is the user's verb alone. No agent writes a person's arrangement,
+   * which is why it never reaches the SDK's tool catalogue.
+   */
+  const rememberDesk = async (
+    id: string,
+    desk: string | null,
+    withinContextId?: string,
+    lease?: MutationLease,
+  ) => {
+    if (typeof id !== "string" || id === "") {
+      speakably("sessions.desk needs a session id.")
+    }
+    if (desk !== null && typeof desk !== "string") {
+      speakably("sessions.desk takes a string, or null to forget the desk.")
+    }
+    if (desk !== null && desk.length > SESSION_DESK_MAX_BYTES) {
+      speakably(
+        `That desk is ${desk.length} characters; a remembered desk keeps at most ${SESSION_DESK_MAX_BYTES}.`,
+      )
+    }
+    const found = requireSession(id)
+    requireOwnership(
+      id,
+      found.contextId,
+      withinContextId,
+      "a context remembers only its own sessions' desks",
+    )
+    await writer.write((document: StateDocument) => {
+      lease?.assertLive()
+      const current = requireSessionAtCommit(
+        document,
+        id,
+        `The session "${id}" left the board mid-write.`,
+      )
+      requireOwnership(
+        id,
+        current.contextId,
+        withinContextId,
+        "a context remembers only its own sessions' desks",
+      )
+      const put = (session: SessionRecord): SessionRecord => {
+        const { desk: _forgotten, ...rest } = session
+        return desk === null ? rest : { ...rest, desk }
+      }
+      return {
+        ...document,
+        contexts: document.contexts.map((candidate) => ({
+          ...candidate,
+          sessions: candidate.sessions.map((session) =>
+            session.id === id ? put(session) : session,
+          ),
+        })),
+      }
+    })
+  }
+
   /** The user's defaults on a context, written whole into its record —
    *  strictly shaped, and refused for a context the board does not hold. */
   const configureContext = async (
@@ -2421,6 +2489,7 @@ export const createSessionHost = (options: {
       delete: (id) => deleteSession(id),
       deleteArchived: () => deleteArchivedSessions(),
       rename: (id, displayName) => renameSession(id, displayName),
+      desk: (id, desk) => rememberDesk(id, desk),
       draw: (id, card) => drawCard(id, card, "context"),
       prompt: (input) => conversationPrompt(input),
       draft: (input) => conversationDraft(input),

@@ -186,6 +186,49 @@ describe("createBoardStreamConsumer", () => {
     ).toBe(false)
   })
 
+  /* The desk a session was left on (DK-08). The decoder asks one thing of
+     it — is it a string — and never what is inside: the shape belongs to
+     the desk that wrote it, not to Tend core (D-01). */
+  test("a session's remembered desk rides the snapshot as bytes, unread; a desk that is not a string refuses the frame, named", () => {
+    const withDesk = (desk: unknown) => ({
+      revision: 1,
+      contexts: [
+        wireContext({
+          sessions: [
+            {
+              id: "sess-a1",
+              displayName: "PR #15",
+              alive: true,
+              machine: "local",
+              terminal: "zellij",
+              mail: { revision: 0, count: 0 },
+              card: { context: null, agent: null },
+              desk,
+            },
+          ],
+        }),
+      ],
+    })
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    opening(consumer)
+    const bytes = 'not json { "opened": \u27e8desk\u27e9'
+    consumer.receive(snapshotLine(withDesk(bytes), 2))
+    expect(world.failures).toEqual([])
+    expect(world.snapshots[0].contexts[0].sessions[0].desk).toBe(bytes)
+
+    /* Absent is the ordinary case — a Worker nobody has arranged. */
+    consumer.receive(snapshotLine({ revision: 2, contexts: [wireContext()] }, 3))
+    expect(world.failures).toEqual([])
+    expect(Object.hasOwn(world.snapshots[1].contexts[0].sessions[0], "desk")).toBe(false)
+
+    const refusing = collect()
+    const other = createBoardStreamConsumer(refusing.handlers)
+    opening(other)
+    other.receive(snapshotLine(withDesk({ opened: ["chat"] }), 2))
+    expect(refusing.failures.join(" ")).toContain("desk must be a string")
+  })
+
   test("a conversation's boards ride the glance whole; a stray key inside a shape refuses the frame, named", () => {
     const receive = (conversation: unknown) => {
       const world = collect()

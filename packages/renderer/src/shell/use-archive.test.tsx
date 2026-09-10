@@ -30,6 +30,7 @@ const sessions = (
   restore: async () => {},
   delete: async () => {},
   deleteArchived: async () => ({ deleted: 0, skipped: 0 }),
+  desk: async () => {},
   rename: async () => {},
   send: async () => {},
   messages: async (_id, afterRevision) => ({ messages: [], nextRevision: afterRevision }),

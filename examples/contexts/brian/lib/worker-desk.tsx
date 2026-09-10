@@ -99,6 +99,16 @@ import {
   type DeskRoot,
 } from "./desk-types"
 
+import {
+  openInArrangement,
+  restoreArrangement,
+  settleFile,
+  settleLayout,
+  writeArrangement,
+  type DeskArrangement,
+  type DeskCapacity,
+} from "./desk-arrangement"
+
 /** The desk is region-agnostic: whatever the owner draws, its sessions and
  *  dispatch are the kit's own shapes. */
 type Props = DeskProps<unknown, unknown>
@@ -116,13 +126,20 @@ export type WorkerDeskProps = Props & {
   /** Where unsaved buffers are kept — web storage by default. A harness
    *  may hand its own (one that refuses, to prove the refused switch). */
   readonly drafts?: DraftStore
-  /** How this Worker's desk is arranged, when the owner keeps it. The desk
-   *  holds its own otherwise — but its own dies with the tab, and the state
-   *  lives under `key={session.id}`, so [DK-08]'s per-Worker memory has to
-   *  come from above rather than from here. `onLayout` is settled: the row
-   *  commits on release, never mid-drag. */
-  readonly layout?: RegionLayout
-  readonly onLayout?: (layout: RegionLayout) => void
+  /** How this Worker's desk stands — which regions, at what shares, which
+   *  are tucked, and the file the file region holds — when the owner keeps
+   *  it. **One value, not two** (DK-08): `opened` and the row's
+   *  `{ sizes, tucked }` were separate lists that could be written down
+   *  separately and so could disagree.
+   *
+   *  The desk holds its own otherwise. Its own dies with the tab, though —
+   *  the state lives under `key={session.id}` — which is why the memory
+   *  comes from `session.desk` and goes back through `rememberDesk`, and
+   *  why this pair exists at all: a harness drives the desk through it.
+   *  `onArrangement` is settled: the row commits on release, never
+   *  mid-drag. */
+  readonly arrangement?: DeskArrangement
+  readonly onArrangement?: (arrangement: DeskArrangement) => void
 }
 
 /** The cue as a row prints it: `reveal · focus.ts · lines 127–130`. */
@@ -330,6 +347,8 @@ const openedFromCue = (path: string): FilesStatus => said(`Opened ${baseName(pat
 export const NO_FILES = "No workspace to pair on: this Worker has none yet, or works in a checkout Tend never provisioned."
 
 export function WorkerDesk(props: WorkerDeskProps) {
+  /* The key is `session:<id>` (DK-09); a tab saved before that spelling
+     held the bare id, and still opens the same Worker. */
   const session = props.sessions.find((candidate) => candidate.id === props.staged)
   if (session === undefined) {
     return (
@@ -347,8 +366,9 @@ function SessionDesk({
   files: allFiles,
   reveal: allReveals,
   crumb,
-  layout: givenLayout,
-  onLayout,
+  arrangement: givenArrangement,
+  onArrangement,
+  rememberDesk,
   frame,
   dispatch,
   stage,
@@ -387,24 +407,38 @@ function SessionDesk({
   const wire = useRef(0)
   const transport = useMemo(() => transportFor(session.id, editorId, lsp, dispatchRef, wire), [session.id, editorId, lsp])
 
-  /* The row a desk opens on, when nobody has arranged it: not equal thirds.
-     Files carries a tree beside a code column, so it takes the largest
-     share; the board takes enough for a diagram and most of the shell's
-     500px tools bar; the conversation reads at the rest. (The preset table
-     this replaces called it Even, at 6 · 4 · 3.) */
-  const [heldLayout, setHeldLayout] = useState<RegionLayout>({ sizes: { files: 6, board: 4, chat: 3 }, tucked: [] })
-  /* Which regions this desk holds (DK-02). A region is *opened*, never
-     implied: a desk with a file and a conversation and no board is
-     complete. The board is only here once its door was pressed — and where
-     the shell lends no `Boards`, its door says so instead of drawing a dead
-     one. What is open outlives the tab only when the owner remembers it
-     (DK-08); today it starts as the two the desk has always opened with.
-     **The board is not implied** — it arrives when its door is pressed,
-     which is the whole of DK-02's "opened, not implied" and the state the
-     header glyph calls absent. (DK-08 makes even the file region wait, and
-     remembers what was opened.) */
-  const [opened, setOpened] = useState<readonly string[]>(["files", "chat"])
+  /* What this Worker's desk was left on (DK-08). The daemon keeps the bytes
+     beside the session; the shell hands them over with the session's other
+     facts and reads none of them; `desk-arrangement.ts` is the only code
+     that knows their shape.
 
+     Read ONCE, at mount. A desk that re-read the memory on every snapshot
+     would fight the person's own hands with the value they had a moment
+     ago — and the snapshot's echo of a write is exactly that value.
+
+     Nothing here fails whole: a region this desk cannot hold — no
+     workspace, no whiteboard lent, a key this build has never heard of —
+     is dropped with the sentence it was dropped for, and the desk opens on
+     what is left. */
+  const capacity: DeskCapacity = {
+    chat: true,
+    /* The file region comes back even on a Worker with no workspace: it is
+       a region that explains itself (DK-02's `NO_FILES`), and a person
+       whose clone was deleted is better served by the region saying so
+       where the files were than by the region silently going. What cannot
+       come back is the FILE under it, and that is said below. */
+    files: true,
+    board: Boards === undefined ? "the shell lent this desk no whiteboard." : true,
+  }
+  const [restored] = useState(() => restoreArrangement(session.desk, capacity))
+  const [restorationNotes, setRestorationNotes] = useState<readonly string[]>(() =>
+    restored.arrangement.file !== undefined && root === null
+      ? [...restored.dropped, `The file you left open could not be reopened — ${NO_FILES}`]
+      : restored.dropped,
+  )
+  const [heldArrangement, setHeldArrangement] = useState<DeskArrangement>(restored.arrangement)
+  const desk = givenArrangement ?? heldArrangement
+  const opened = desk.opened
   /** The iPad's limit, applied to a layout on its way in or out (DK-06).
    *  It is a *reading* of the arrangement, not an edit of it: the desk keeps
    *  the layout it was given, so turning the iPad back — or carrying the
@@ -419,9 +453,9 @@ function SessionDesk({
    *  already name Web and Terminal, and a rule spelled only as `files` ↔
    *  `board` would let the third one through in silence. */
   const capped = useCallback(
-    (before: RegionLayout, next: RegionLayout): RegionLayout => {
+    (before: RegionLayout, next: RegionLayout, keys: readonly string[] = opened): RegionLayout => {
       if (!tablet) return next
-      const standing = (layout: RegionLayout): readonly string[] => opened.filter((key) => !layout.tucked.includes(key))
+      const standing = (layout: RegionLayout): readonly string[] => keys.filter((key) => !layout.tucked.includes(key))
       const stood = standing(before)
       let held = next
       const up = standing(held)
@@ -444,16 +478,25 @@ function SessionDesk({
     [tablet, opened],
   )
 
-  const rawRegions = givenLayout ?? heldLayout
-  /* One capped reading per arrangement, not one per draw: the desk redraws
-     on every conversation revision, and `openRegion` compares by identity. */
+  const rawRegions = desk.layout
   const regions = useMemo(() => capped(rawRegions, rawRegions), [capped, rawRegions])
-  const setRegions = useCallback(
-    (next: RegionLayout) => {
-      if (givenLayout === undefined) setHeldLayout(next)
-      onLayout?.(next)
+  /* The last bytes the daemon has. The restored file arrives at the editor
+     and comes back through `onOpened`; without this the desk would write
+     its own memory back at the daemon on every mount. */
+  const written = useRef<string | undefined>(session.desk)
+  const settle = useCallback(
+    (next: DeskArrangement) => {
+      if (givenArrangement === undefined) setHeldArrangement(next)
+      onArrangement?.(next)
+      /* Every one of these is settled — the row commits on release, a door
+         on a press, a file on the open the editor answered — so it goes
+         straight to the daemon with nothing to debounce. */
+      const bytes = writeArrangement(next)
+      if (bytes === written.current) return
+      written.current = bytes
+      rememberDesk?.(bytes)
     },
-    [givenLayout, onLayout],
+    [givenArrangement, onArrangement, rememberDesk],
   )
   const [treeOpen, setTreeOpen] = useState(() => readScreen().kind !== "phone")
 
@@ -461,7 +504,15 @@ function SessionDesk({
      the editor answered for. A refused switch (a dirty buffer the store
      would not keep) leaves the previous file open — the tree, the
      attachment and the status follow `shown`, never the request. */
-  const [requested, setRequested] = useState<FileEditorResource | null>(null)
+  const [requested, setRequested] = useState<FileEditorResource | null>(() =>
+    restored.arrangement.file === undefined || root === null
+      ? null
+      : /* The file the file region held, reopened under the root this Worker
+           stands on NOW — the remembered path is a path, never a machine or
+           a checkout that may have moved. Whether it still reads is the
+           machine's answer, and the editor is what says so. */
+        { machine: session.machine, root, path: restored.arrangement.file },
+  )
   const [shown, setShown] = useState<FileEditorResource | null>(null)
   /* The shown file when the editor could not read it: asking for it again
      is a retry (the daemon may answer now), not the echo of an open file.
@@ -557,6 +608,13 @@ function SessionDesk({
       setFound(null)
     }
     setShown(resource)
+    /* What is remembered is the file the region HOLDS, not the one it was
+       asked for: a refused switch (a dirty buffer the store would not keep)
+       returns above without ever reaching here, so the desk never writes
+       down a file it did not open. A file it opened but could not READ is
+       still the file it holds — reopening asks the machine again, which is
+       what a person coming back to an unreachable Worker wants. */
+    settle(settleFile(desk, resource.path))
     setFailed(outcome.kind === "failed" ? resource : null)
     if (outcome.kind === "failed") setReveal(undefined)
     else if (cueOpening.current === resource.path) setFilesStatus(openedFromCue(resource.path))
@@ -565,6 +623,12 @@ function SessionDesk({
 
   const revealCue = (which: DeskReveal) => {
     const target = { machine: session.machine, root: which.root, path: which.path }
+    /* The reveal is a door too (DK-08): on a Worker opened as a
+       conversation alone there is no file region for the file to land in,
+       and a Reveal that quietly loads a file nobody can see is not a
+       reveal. It opens the region the same way ⌘P's door does — and, being
+       the same `openRegion`, it is remembered the same way. */
+    openRegion("files")
     openFile(target)
     const range = which.range
     if (range === undefined) {
@@ -616,12 +680,13 @@ function SessionDesk({
      tucks it rather than watched by an effect afterwards. */
   const [tuckedAt, setTuckedAt] = useState<number | null>(null)
   const revision = session.conversation?.revision ?? 0
-  const arrange = (given: RegionLayout) => {
-    const next = capped(regions, given)
+  const arrangeOn = (base: DeskArrangement, given: RegionLayout) => {
+    const next = capped(regions, given, base.opened)
     const goes = next.tucked.includes("chat")
-    setTuckedAt(goes ? (regions.tucked.includes("chat") ? tuckedAt : revision) : null)
-    setRegions(next)
+    setTuckedAt(goes ? (base.layout.tucked.includes("chat") ? tuckedAt : revision) : null)
+    settle(settleLayout(base, next))
   }
+  const arrange = (next: RegionLayout) => arrangeOn(desk, next)
   const chatActivity = regions.tucked.includes("chat") && tuckedAt !== null && revision > tuckedAt
 
   /* ⌘J: the conversation comes back focused in its composer, from any
@@ -644,22 +709,19 @@ function SessionDesk({
   useDismiss(doors, insideDoors, closeDoors)
   const [browsing, setBrowsing] = useState(false)
   /* One listing of this Worker's tree, read by the file region's tree and
-     by ⌘P's door alike. */
-  const listings = useListings(session.id, root, dispatchRef)
+     by ⌘P's door alike — and asked for only once one of them is looking.
+     A Worker opened as a conversation alone lists nothing (DK-08): a desk
+     with no file region on it has no tree to draw. */
+  const listings = useListings(session.id, root, dispatchRef, opened.includes("files") || browsing)
   const openRegion = (key: string) => {
     setDoors(false)
-    const keys = opened.includes(key) ? opened : [...opened, key]
-    setOpened(keys)
-    /* Opening what is on the rail brings it back rather than doing nothing. */
-    let next = regions.tucked.includes(key) ? restoreRegion(regions, key, keys) : regions
-    /* On an iPad the file and the board are alternates: what was asked for
-       keeps the screen, and the other goes to the rail one tap away rather
-       than squeezing a third region in (DK-06). `capped` cannot see this on
-       its own — the layout has not changed, only what is opened — so the
-       one press that grows `opened` says which one just arrived. */
+    /* One settled arrangement carries both the opened region and its
+       layout. On the iPad the requested region replaces its alternate. */
+    const opening = openInArrangement(desk, key)
+    let next = restoreRegion(opening.layout, key, opening.opened)
     const other = tablet ? ALTERNATE[key] : undefined
-    if (other !== undefined && keys.includes(other) && !next.tucked.includes(other)) next = tuckRegion(next, other)
-    if (next !== regions) arrange(next)
+    if (other !== undefined && opening.opened.includes(other) && !next.tucked.includes(other)) next = tuckRegion(next, other)
+    arrangeOn(opening, next)
   }
   /* A door is a toggle where the region is already standing: pressing the
      lit glyph puts the board on the rail, the way the shell's own board
@@ -682,6 +744,15 @@ function SessionDesk({
         : regions.tucked.includes("board")
           ? { state: "tucked" as const, label: "Bring the board back · B" }
           : { state: "open" as const, label: "Tuck the board · B" }
+
+  /* An agent's stroke does NOT press this door (DK-08). The desk has no
+     board mounted while the region is closed, so watching for a first
+     stroke would mean mounting one to find out — the conjuring DK-02
+     forbids — and a region arriving under your hands while you read a file
+     is the desk moving itself. Lighting the glyph instead needs a fact the
+     authored props do not carry (whether the session's boards hold any
+     shapes); widening that contract is not this ticket's, and DK-08 says
+     so rather than reaching past the seam for it. */
 
   /* The doors, in one menu. Two of them are real; the other two name the
      region they would open and why it is not there yet, rather than opening
@@ -1060,7 +1131,10 @@ function SessionDesk({
   /* Only what was opened stands in the row — and the board is not built at
      all while it is closed, so a desk with no board asks the shell for no
      whiteboard. */
-  const deskRegions = everyRegion.filter((region) => opened.includes(region.key))
+  /* Portrait reads the content above the conversation without rewriting
+     the remembered order used when the desk returns to a wide screen. */
+  const visibleOrder = portrait ? [...opened.filter((key) => key !== "chat"), ...opened.filter((key) => key === "chat")] : opened
+  const deskRegions = visibleOrder.flatMap((key) => everyRegion.filter((region) => region.key === key))
 
   return (
     <div
@@ -1081,7 +1155,9 @@ function SessionDesk({
            already is. A shell-wide keymap is still owed. */
         if (command && key === "j") {
           event.preventDefault()
-          arrange(restoreRegion(regions, "chat", deskRegions.map((region) => region.key)))
+          /* Opening, not just untucking: a desk whose conversation is not
+             on it at all is still one press from having it back. */
+          openRegion("chat")
           /* The composer is the shell's: the desk reaches for the field it
              renders rather than owning focus. After the row has placed it. */
           window.setTimeout(() => deskRef.current?.querySelector<HTMLTextAreaElement>("[data-desk-chat] textarea")?.focus(), 0)
@@ -1162,6 +1238,28 @@ function SessionDesk({
           {frame.kind} · {frame.detail}
         </Banner>
       )}
+      {/* The desk you left, minus what this one could not stand up (DK-08).
+          It opens on what it can and says the rest here — above the row, so
+          a desk that lost its file region still has somewhere to say so.
+          Dismissible: it is a note about one arrival, not a condition. */}
+      {restorationNotes.length === 0 ? null : (
+        <div role="status" data-desk-dropped={restorationNotes.length} className="flex min-h-8 flex-none items-center gap-2 border-b border-line bg-paper px-3 pr-1 text-meta text-amber phone:min-h-11 phone:flex-wrap phone:py-1">
+          <span className="min-w-0 flex-1 truncate phone:whitespace-normal" title={restorationNotes.join(" ")}>
+            The desk you left did not all come back. {restorationNotes.join(" ")}
+          </span>
+          <IconButton name="x" label="Dismiss" size={13} box={smallBox} onClick={() => setRestorationNotes([])} />
+        </div>
+      )}
+      {/* A closed or tucked file region has no visible path bar. Keep the
+          cue's explicit door reachable there; once the file stands, its
+          editor and path bar carry the cue without a second banner. */}
+      {cueShown !== undefined && (!opened.includes("files") || regions.tucked.includes("files")) ? (
+        <div role="group" aria-label="Agent reveal cue" data-desk-cue={cueShown.at} className="flex min-h-8 flex-none items-center gap-2 border-b border-line bg-accent-wash pl-3 pr-1 text-meta text-ink touch:min-h-11">
+          <span className="min-w-0 flex-1 truncate">{cueShown.by === "agent" ? "The agent" : "The context"} points at {baseName(cueShown.path)}</span>
+          <Press size={pressSize} kind="accent" icon="arrow_ur" onClick={() => revealCue(cueShown)}>Reveal</Press>
+          <IconButton name="x" label="Dismiss cue" size={13} box={smallBox} onClick={foldCue} />
+        </div>
+      ) : null}
       {browsing && files !== undefined && root !== null ? (
         <FileDoor
           machine={session.machine}
@@ -1209,7 +1307,15 @@ type Listing =
  * must not disagree about what is in it or ask for it twice. A folder is
  * asked for the first time something looks at it; `refresh` starts over.
  */
-function useListings(sessionId: string, root: string | null, dispatchRef: { readonly current: Dispatch }) {
+function useListings(
+  sessionId: string,
+  root: string | null,
+  dispatchRef: { readonly current: Dispatch },
+  /** Whether anything on this desk is looking at the tree. False on a
+   *  Worker whose desk is a conversation alone, and then the root itself
+   *  is never asked for (DK-08). */
+  wanted: boolean,
+) {
   const [listings, setListings] = useState<ReadonlyMap<string, Listing>>(() => new Map())
   /* One generation per root: a listing answered for the root before lands
      nowhere. */
@@ -1240,12 +1346,13 @@ function useListings(sessionId: string, root: string | null, dispatchRef: { read
   )
 
   /* A new root is a new tree: what was listed for the one before is not
-     this one's, and the root itself is asked for again. */
+     this one's, and the root itself is asked for again — the first time
+     something on the desk looks at it, and not before. */
   useEffect(() => {
     generation.current += 1
     setListings(new Map())
-    list("")
-  }, [list])
+    if (wanted) list("")
+  }, [list, wanted])
 
   const refresh = useCallback(
     (open: readonly string[]) => {
