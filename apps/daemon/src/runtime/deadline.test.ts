@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { DeadlineExceeded, withDeadline } from "./deadline"
+import { armDeadline, DeadlineExceeded, withDeadline } from "./deadline"
 import type { Timers } from "./timers"
 
 type Scheduled = { callback: () => void; delayMs: number; cleared: boolean }
@@ -63,5 +63,25 @@ describe("withDeadline", () => {
     await expect(waited).resolves.toBe(-1)
     late.reject(new Error("late"))
     await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+})
+
+describe("armDeadline", () => {
+  test("speaks once when nothing released it, and a release disarms synchronously", () => {
+    const { scheduled, timers } = fakeTimers()
+    let spoke = 0
+    const armed = armDeadline({ ms: 15, timers }, () => { spoke += 1 })
+    expect(armed.armed).toBe(true)
+    expect(scheduled[0]!.delayMs).toBe(15)
+    armed.release()
+    expect(armed.armed).toBe(false)
+    expect(scheduled[0]!.cleared).toBe(true)
+    armed.release()
+    const late = armDeadline({ ms: 5, timers }, () => { spoke += 1 })
+    scheduled[1]!.callback()
+    expect(spoke).toBe(1)
+    expect(late.armed).toBe(false)
+    late.release()
+    expect(scheduled[1]!.cleared).toBe(false)
   })
 })

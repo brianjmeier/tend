@@ -8,6 +8,7 @@ import { afterEach, expect, test } from "bun:test"
 import { createMemoryMachineFenceRegistry } from "../../../relay/machine-fence"
 import { sha256Hex } from "../../../../packages/protocol/src/frames"
 import { startRelay, type Relay } from "../../../relay/relay"
+import { RELAY_LINK_HELLO_DEADLINE_MS, RELAY_LINK_LADDER_MS } from "../phone/relay-link"
 import {
   createMachineLink,
   type LinkSocket,
@@ -149,12 +150,103 @@ test("a machine redials when an open relay socket stops acknowledging liveness",
   clock.fire()
   expect(JSON.parse(String(relays[0]!.sent.at(-1)))).toMatchObject({ t: "ping" })
 
+  /* One late pong is a missed heartbeat, not a dead line: the link says
+     so, probes again at once, and hangs up only at the fourth miss. */
+  for (let missed = 1; missed < 4; missed += 1) {
+    clock.fire()
+    expect(link.status().state).toBe("connected")
+    expect(link.status().connection).toEqual({ kind: "heartbeat-missed", missed, of: 4 })
+    expect(relays[0]!.sent.filter((frame) => String(frame).includes('"ping"'))).toHaveLength(missed + 1)
+  }
   clock.fire()
   expect(link.status().state).toBe("failed")
+  expect(link.status().connection).toEqual({ kind: "reconnect-failed", attempt: 1, reason: "deadline" })
   expect(relays[0]!.socket.readyState).toBe(1)
 
   clock.fire()
   expect(dialed).toBe(2)
+  expect(link.status().connection).toEqual({ kind: "reconnecting", attempt: 2, reason: "deadline" })
+  void link.stop()
+})
+
+test("a relay that never greets is refused under the hello deadline and redialled", () => {
+  const clock = manualTimers()
+  const relays = [relaySocket(), relaySocket()]
+  let dialed = 0
+  const link = createMachineLink({
+    scope: fixtureScope(),
+    identity: { installationId: INSTALLATION, machineRouteId: MACHINE_ROUTE, generation: 7, secret: SECRET },
+    answer: async () => new Response(null, { status: 404 }),
+    dial: () => relays[dialed++]!.socket,
+    timers: clock.timers,
+  })
+  link.connect()
+  relays[0]!.emit("open")
+  expect(link.status().connection).toEqual({ kind: "reconnecting", attempt: 1 })
+  expect(clock.waits()).toEqual([RELAY_LINK_HELLO_DEADLINE_MS])
+  clock.fire()
+  expect(link.status().state).toBe("failed")
+  expect(link.status().detail).toBe("the relay did not greet in time")
+  expect(link.status().connection).toEqual({ kind: "reconnect-failed", attempt: 1, reason: "deadline" })
+  expect(clock.waits()).toEqual([RELAY_LINK_LADDER_MS[0]])
+  clock.fire()
+  expect(dialed).toBe(2)
+  void link.stop()
+})
+
+test("a refusal is terminal: the link reads exhausted and does not redial until asked again", () => {
+  const clock = manualTimers()
+  const relays = [relaySocket(), relaySocket()]
+  let dialed = 0
+  const link = createMachineLink({
+    scope: fixtureScope(),
+    identity: { installationId: INSTALLATION, machineRouteId: MACHINE_ROUTE, generation: 7, secret: SECRET },
+    answer: async () => new Response(null, { status: 404 }),
+    dial: () => relays[dialed++]!.socket,
+    timers: clock.timers,
+  })
+  link.connect()
+  relays[0]!.emit("open")
+  relays[0]!.emit("message", { data: JSON.stringify({ t: "refused", reason: "machine ownership rotated" }) })
+  relays[0]!.socket.close(4403, "rotated")
+  expect(link.status().state).toBe("failed")
+  expect(link.status().detail).toBe("machine ownership rotated")
+  expect(link.status().connection).toEqual({ kind: "exhausted", attempts: 1 })
+  expect(clock.waits()).toEqual([])
+  link.rearm()
+  expect(dialed).toBe(1)
+  link.connect()
+  expect(dialed).toBe(2)
+  void link.stop()
+})
+
+test("a re-arm cuts the redial pause, and probes a connected link at once", () => {
+  const clock = manualTimers()
+  const relays = [relaySocket(), relaySocket()]
+  let dialed = 0
+  const link = createMachineLink({
+    scope: fixtureScope(),
+    identity: { installationId: INSTALLATION, machineRouteId: MACHINE_ROUTE, generation: 7, secret: SECRET },
+    answer: async () => new Response(null, { status: 404 }),
+    dial: () => relays[dialed++]!.socket,
+    timers: clock.timers,
+  })
+  link.connect()
+  relays[0]!.emit("open")
+  relays[0]!.socket.close(1006, "")
+  expect(link.status().state).toBe("failed")
+  expect(clock.waits()).toEqual([RELAY_LINK_LADDER_MS[0]])
+  link.rearm()
+  expect(dialed).toBe(2)
+  expect(link.status().connection).toEqual({ kind: "reconnecting", attempt: 1, reason: "transport" })
+  relays[1]!.emit("open")
+  relays[1]!.emit("message", {
+    data: JSON.stringify({ t: "hello", origin: `https://relay.test/i/${INSTALLATION}/m/${MACHINE_ROUTE}`, base: `/i/${INSTALLATION}/m/${MACHINE_ROUTE}` }),
+  })
+  expect(link.status().connection).toEqual({ kind: "connected" })
+  const pingsBefore = relays[1]!.sent.filter((frame) => String(frame).includes('"ping"')).length
+  link.rearm()
+  expect(relays[1]!.sent.filter((frame) => String(frame).includes('"ping"')).length).toBe(pingsBefore + 1)
   void link.stop()
 })
 

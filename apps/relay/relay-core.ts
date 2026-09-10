@@ -25,6 +25,8 @@ import {
 } from "./machine-fence"
 import { MACHINE_UPLOAD_REQUEST_BODY_BOUND, requestBodyBound } from "../../packages/protocol/src/request-limits"
 import { readBoundedBody } from "../../packages/protocol/src/bounded-body"
+import { withDeadline } from "../../packages/protocol/src/deadline"
+import { realTimers, type Timers } from "../../packages/protocol/src/timers"
 import { createRateWindow, type AsyncRateWindow } from "./rate-window"
 
 import {
@@ -58,6 +60,16 @@ export const RELAY_ANSWER_BUFFER_BOUND = 4 * 1024 * 1024
 export const RELAY_PING_INTERVAL_MS = 30_000
 export const RELAY_PONG_GRACE_MS = 60_000
 export const RELAY_AUTH_GRACE_MS = 5_000
+/** How long a phone's request waits for the home's response head before
+ *  the relay answers 504 itself and tells the home to stop. A home that is
+ *  connected but wedged used to hold the phone forever; a parked wait
+ *  (`sessions.await`) names its own longer bound below. */
+export const RELAY_HEAD_DEADLINE_MS = 30_000
+/** A parked call is answered only when its wait ends: two hours at most on
+ *  the daemon (`MAIL_MAX_TIMEOUT_MS`), plus a minute for the hop. */
+export const RELAY_PARKED_HEAD_DEADLINE_MS = 2 * 60 * 60_000 + 60_000
+export const relayHeadDeadlineMs = (method: string, path: string): number =>
+  method === "POST" && path === "/v1/rpc/sessions.await" ? RELAY_PARKED_HEAD_DEADLINE_MS : RELAY_HEAD_DEADLINE_MS
 /** Text control frames are small JSON envelopes, never streamed payloads. */
 export const RELAY_CONTROL_FRAME_BOUND = 64 * 1024
 /** Pairing attempts one phone address may make per minute. */
@@ -182,6 +194,8 @@ export type RelayCoreOptions = {
    *  the Bun process uses the default in-memory window. */
   machineEnrollmentRateLimit?: AsyncRateWindow
   now?: () => number
+  /** The clock the head deadline runs on; the runtime's own by default. */
+  timers?: Timers
   report?: (message: string) => void
   /** Told once a socket's first frame named a home — the Durable Object
    *  remembers it on the socket so a nap forgets nothing. */
@@ -309,6 +323,7 @@ const offlineDocument = (method: string): Response => {
 
 export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
   const now = options.now ?? Date.now
+  const timers = options.timers ?? realTimers
   const report = options.report ?? ((message) => console.error(message))
   const allowedHomes = new Set(options.allowedHomes ?? [])
   const homeFences = options.homeFences
@@ -854,7 +869,22 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     request.signal.addEventListener("abort", () => {
       void stream.cancel().catch(() => {})
     })
-    const answered = await head
+    /* The home has a deadline for its head: past it the phone hears 504 and
+       the home is told to stop, so a wedged home never parks a phone. */
+    let timedOut = false
+    const answered = await withDeadline<{ status: number; headers: Record<string, string> }>(head, {
+      ms: relayHeadDeadlineMs(request.method, route.path),
+      timers,
+      expired: () => {
+        if (pending.headArrived || pending.done) return head
+        timedOut = true
+        hangUp()
+        return { status: 504, headers: {} }
+      },
+    })
+    if (timedOut) {
+      return jsonError(504, "home-timeout", "Tend at home did not answer in time.")
+    }
     if (answered.status === 502 && !pending.headArrived) {
       return jsonError(502, "home-away", "Tend at home went away mid-answer.")
     }

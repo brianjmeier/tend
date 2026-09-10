@@ -54,3 +54,30 @@ export const withDeadline = async <A>(
     timers.clearTimeout(handle)
   }
 }
+
+export type ArmedDeadline = {
+  /** Disarm; a deadline that already spoke is a no-op to release. */
+  release(): void
+  readonly armed: boolean
+}
+
+/** The same deadline for an event-driven owner — a socket waiting for its
+ *  greeting, a ping waiting for its pong — where there is no promise to
+ *  race and the release must be synchronous (the event that satisfies it
+ *  arrives on the same tick a test's clock reads). `expired` speaks once,
+ *  if nothing released the deadline first. */
+export const armDeadline = (
+  options: { readonly ms: number; readonly timers?: Timers },
+  expired: () => void,
+): ArmedDeadline => {
+  const timers = options.timers ?? realTimers
+  let handle: unknown = timers.setTimeout(() => { handle = undefined; expired() }, options.ms)
+  return {
+    release: () => {
+      if (handle === undefined) return
+      timers.clearTimeout(handle)
+      handle = undefined
+    },
+    get armed() { return handle !== undefined },
+  }
+}
