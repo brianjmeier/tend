@@ -1,12 +1,19 @@
 import { Data } from "effect"
 
+import type { ConnectionFailureReason } from "../../../../packages/protocol/src/connection-state"
 import { machineUnreachableMessage } from "../runtime/product-copy"
 
 /** The machine could not be reached. Tagged so classification never
  *  depends on sentence identity; `message` stays the exact speakable
- *  sentence that crosses the wire and the narration. */
+ *  sentence that crosses the wire and the narration. `reason` says which
+ *  kind of failure stands behind it — the connection state the desk shows
+ *  names it — and `cause` keeps the local error (an unreadable artifact, a
+ *  refused plan) that the sentence alone used to swallow; the gateway's
+ *  `deployDaemon` logs the chain, cause by cause, on every failed deploy. */
 export class MachineUnavailable extends Data.TaggedError("MachineUnavailable")<{
   readonly machineId: string
+  readonly reason?: ConnectionFailureReason
+  readonly cause?: unknown
 }> {
   get message(): string {
     return machineUnreachableMessage(this.machineId)
@@ -15,12 +22,13 @@ export class MachineUnavailable extends Data.TaggedError("MachineUnavailable")<{
 
 /** The machine answered, but its Tend daemon did not become ready within
  *  the readiness bound. Still `MachineUnavailable` for every classifier —
- *  the supervisor keeps converging — but the message carries what the
+ *  the supervisor keeps converging — and its reason is the typed
+ *  `daemon-not-running` the desk shows — but the message carries what the
  *  person needs: the bound that passed and the remote daemon log's tail. */
 export class RemoteDaemonNotReady extends MachineUnavailable {
   readonly detail: string
   constructor(props: { readonly machineId: string; readonly detail: string }) {
-    super({ machineId: props.machineId })
+    super({ machineId: props.machineId, reason: "daemon-not-running" })
     this.detail = props.detail
   }
   override get message(): string {

@@ -39,6 +39,13 @@ export const writeOwnerFile = async (
   contents: string,
   mode: number,
   syncDirectory: typeof syncOwnerDirectory = syncOwnerDirectory,
+  /** Runs once the replacement is durable in its temp and just before it
+   *  takes the target's name — the one instant a caller may keep the
+   *  standing file (a kept generation, copied under its own inode) knowing
+   *  the write that follows will land. A throw here leaves the target
+   *  untouched and the temp removed: nothing was replaced, so nothing is
+   *  uncertain. */
+  beforeReplace?: () => Promise<void>,
 ): Promise<void> => {
   const temporaryPath = `${path}.${randomUUID()}.tmp`
   let file: Awaited<ReturnType<typeof open>> | undefined
@@ -56,6 +63,7 @@ export const writeOwnerFile = async (
     await file.sync()
     await file.close()
     file = undefined
+    await beforeReplace?.()
     await rename(temporaryPath, path)
     try {
       await syncDirectory(dirname(path))

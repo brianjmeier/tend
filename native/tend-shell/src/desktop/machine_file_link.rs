@@ -1,6 +1,7 @@
+use crate::desktop::issue::Issue;
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 const MAXIMUM_FILE_LINK_PATH_BYTES: usize = 4096;
 const MAXIMUM_SSH_HOST_BYTES: usize = 255;
@@ -15,27 +16,14 @@ pub(crate) struct NativeMachineFileTarget {
     column: Option<u32>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct MachineFileLinkIssue {
-    code: &'static str,
-    message: &'static str,
+pub(crate) type MachineFileLinkIssue = Issue;
+
+const fn machine_file_link_refused() -> MachineFileLinkIssue {
+    Issue::new("machine-file-link-refused", "Tend refused this file link.")
 }
 
-impl MachineFileLinkIssue {
-    fn refused() -> Self {
-        Self {
-            code: "machine-file-link-refused",
-            message: "Tend refused this file link.",
-        }
-    }
-
-    fn unavailable() -> Self {
-        Self {
-            code: "machine-file-link-unavailable",
-            message: "Tend could not open this file link.",
-        }
-    }
+const fn machine_file_link_unavailable() -> MachineFileLinkIssue {
+    Issue::new("machine-file-link-unavailable", "Tend could not open this file link.")
 }
 
 fn valid_file_link_path(path: &str) -> bool {
@@ -226,7 +214,7 @@ fn machine_file_command(
         || target.column == Some(0)
         || (target.column.is_some() && target.line.is_none())
     {
-        return Err(MachineFileLinkIssue::refused());
+        return Err(machine_file_link_refused());
     }
     if target.machine == "local" {
         /* The position the words carried is the point of the link, and only
@@ -256,8 +244,8 @@ fn machine_file_command(
         .ssh_host
         .as_deref()
         .filter(|host| valid_ssh_host(host))
-        .ok_or_else(MachineFileLinkIssue::refused)?;
-    let editor = editor.ok_or_else(MachineFileLinkIssue::unavailable)?;
+        .ok_or_else(machine_file_link_refused)?;
+    let editor = editor.ok_or_else(machine_file_link_unavailable)?;
     let url = remote_file_url(
         editor.scheme(),
         host,
@@ -281,11 +269,11 @@ fn machine_file_command(
 fn spawn_reaped(argv: &[String]) -> Result<(), MachineFileLinkIssue> {
     let (program, arguments) = argv
         .split_first()
-        .ok_or_else(MachineFileLinkIssue::unavailable)?;
+        .ok_or_else(machine_file_link_unavailable)?;
     let mut child = std::process::Command::new(program)
         .args(arguments)
         .spawn()
-        .map_err(|_| MachineFileLinkIssue::unavailable())?;
+        .map_err(|_| machine_file_link_unavailable())?;
     std::thread::spawn(move || {
         #[allow(clippy::let_underscore_must_use, reason = "reaping only; the opener's exit status is nobody's business")]
         let _ = child.wait();
@@ -456,7 +444,7 @@ mod tests {
                 ),
                 Some(CODE_EXECUTABLE),
             ),
-            Err(super::MachineFileLinkIssue::refused()),
+            Err(super::machine_file_link_refused()),
         );
         assert_eq!(
             machine_file_command(
@@ -469,7 +457,7 @@ mod tests {
                 ),
                 None,
             ),
-            Err(super::MachineFileLinkIssue::unavailable()),
+            Err(super::machine_file_link_unavailable()),
         );
     }
 
@@ -483,7 +471,7 @@ mod tests {
         ] {
             assert_eq!(
                 machine_file_command(&refused, Some(CODE_EXECUTABLE)),
-                Err(super::MachineFileLinkIssue::refused()),
+                Err(super::machine_file_link_refused()),
                 "accepted {refused:?}",
             );
         }

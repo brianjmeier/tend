@@ -1,3 +1,5 @@
+import { cappedExponentialDelay } from "../../../../packages/protocol/src/backoff"
+
 /** One step of a delay policy: state in, next state and delay out. */
 export type DelayStep<State> = (
   state: State,
@@ -61,10 +63,7 @@ export const cappedExponential = (
   capMs: number,
 ): DelayPolicy<number> => ({
   initialState: 0,
-  step: (exponent) => {
-    const delay = Math.min(baseMs * factor ** exponent, capMs)
-    return [exponent + 1, delay]
-  },
+  step: (exponent) => [exponent + 1, cappedExponentialDelay(exponent, baseMs, factor, capMs)],
 })
 
 /** A machine's convergence pause: 100ms doubling, held at 15s — long

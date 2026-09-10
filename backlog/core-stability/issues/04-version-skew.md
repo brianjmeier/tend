@@ -247,3 +247,54 @@ Findings and what was done:
 - **Recorded — `now` and `sleep` are injected separately.** A test that
   stubs `sleep` without `now` spins the readiness loop for 120 s of wall
   clock; the provisioner test files inject both through `fakeClock`.
+
+2026-09-10 — Integration outcome. `main` (CS-02, CS-01, CS-06, CS-03) and the
+CS-05 branch as reviewed (the envelope, quarantine, generations by copy, the
+migration ladder, and its three review fixes: the 0 → 1 rung consumes this
+ticket's `writerBuild` stamp, the refusal covers newer-by-build as well as
+newer-by-schema through the shared `build-version.ts`, and the daemon lock is
+claimed before the writer opens) were merged into this branch. Seven files
+conflicted; the recorded resolution from the integration branch (b65fabd8)
+was the guide, re-derived against the CS-05 tip.
+
+- **The state-document stamp is the CS-05 envelope, not `writerBuild`.** The
+  optional top-level `writerBuild` field, its strict decode and its
+  per-write stamp are gone: the persisted file already carries the writing
+  build as the envelope's `buildId` beside `schemaVersion`, so the same fact
+  is not recorded twice. The older-build refusal lives in the ladder
+  (`state-document-version.ts`): after the schema check, `relateBuilds`
+  judging the file's build newer raises the same `StateDocumentNewerError`
+  as a newer schema version — both builds named, the file left in place,
+  never quarantined, no older generation consulted — and the 0 → 1 rung
+  reads a `writerBuild` stamp as that file's build and drops it from the
+  document, so a file this branch wrote before the merge opens under a
+  newer build and refuses an older one. A build id that is not a version
+  orders nothing (CS-05's rule; b65fabd8's separate
+  `StateDocumentNewerBuildError` and its quarantine of an unorderable id
+  were not carried). `state-writer.test.ts` keeps this ticket's four stamp
+  tests re-pointed at the envelope and the store's refusal sentence; the
+  malformed-stamp case is the rung's own test. `state-writer.ts`,
+  `state-document-store.ts` and their tests are the CS-05 tip's.
+- **The channel client's hello acceptance sits on CS-03's envelope reader.**
+  `envelope.hello(line)` decodes the identity; a build other than this one is
+  then accepted when `relateBuilds` says `same` or `remote-newer` and
+  refused otherwise as CS-03's `BuildSkewRefusal` (reason `skew`, logged
+  once per streak).
+- **Skew narrates after the typed connection state.** `snapshot-merge.ts`
+  keeps CS-03's `connection` and this ticket's `skew` side by side: the
+  `reconnecting` frame's detail is `describeConnectionState(...)` followed
+  by `describeBuildSkew(...)` when a skew stands. The exact frame sentence
+  in `remote-contexts.test.ts` became a shape assertion (the attempt CS-03
+  counts climbs while the fake redials), and that test stops its
+  coordinator in a `finally`. `context-hosting.test.ts`'s "unchanged ssh
+  context recovers" case matches the head of the typed state's sentence.
+- **Readiness failures carry CS-03's reason.** `RemoteDaemonNotReady` is
+  constructed with `reason: "daemon-not-running"`, so `awaitStarted`'s
+  passed bound is both the log-attached failure of this ticket and the typed
+  state the desk shows.
+- `daemon-sidecar.ts` and `remote-contexts.ts` keep both the `heartbeat`
+  policy (CS-03) and the `stateDirectory` for the downgrade choice; the
+  bootstrap order is CS-05's (state directory, lock, then the writer).
+- `docs/architecture.md` carries both sections: the ladder paragraph is
+  CS-05's, the §2 build-order paragraphs and the readiness paragraph are
+  this ticket's, naming the typed state they ride on.

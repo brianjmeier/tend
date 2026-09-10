@@ -12,8 +12,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
-use tend_native::connection::line::{LineError, LineKeeper, SealedLine};
+use tend_native::connection::line::{LineDeadlines, LineError, LineKeeper, SealedLine};
 use tend_native::connection::proxy;
+use tend_native::connection::state::{ConnectionState, FailureReason, HeartbeatPolicy};
 
 struct Home {
     child: Child,
@@ -350,4 +351,132 @@ async fn the_native_proxy_carries_uploads_and_bounds_ordinary_bodies() {
     let (status, _, _) = http(&address, &format!("POST /v1/echo HTTP/1.1\r\nHost: {address}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n10001\r\n{chunk}\r\n0\r\n\r\n"));
     assert_eq!(status, 413);
     door.close();
+}
+
+/// Every wait on the home is bounded (CS-03): a head that never comes is
+/// answered 504 under the request's deadline, the home is told to stop, and
+/// the line carries on for the next request.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_head_that_never_comes_is_answered_504_and_the_line_carries_on() {
+    let home = Home::start();
+    let deadlines = LineDeadlines { head: Duration::from_millis(300), ..LineDeadlines::DEFAULT };
+    let keeper = Arc::new(LineKeeper::with_policy(vec![home.pipe_url()], home.fingerprint.clone(), HeartbeatPolicy::DEFAULT, deadlines));
+    let door = proxy::open(keeper.clone()).await.unwrap();
+    let address = door.address.to_string();
+
+    let started = std::time::Instant::now();
+    let (status, _, body) = http(&address, &format!("GET /v1/never HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+    assert_eq!(status, 504, "{body}");
+    assert!(body.contains("did not answer in time"), "{body}");
+    assert!(started.elapsed() < Duration::from_secs(5), "the deadline, not the socket, answered");
+    assert!(keeper.alive().await, "a slow answer is not a dead line");
+    assert_eq!(keeper.state(), ConnectionState::Connected);
+
+    let (status, _, _) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+    assert_eq!(status, 200);
+    door.close();
+    keeper.close().await;
+}
+
+/// An answer whose body goes silent past the idle bound ends, and the home
+/// is told to stop sending it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_body_silent_past_the_idle_bound_ends_and_the_home_is_told_to_stop() {
+    let home = Home::start();
+    let deadlines = LineDeadlines { body_idle: Duration::from_millis(300), ..LineDeadlines::DEFAULT };
+    let keeper = Arc::new(LineKeeper::with_policy(vec![home.pipe_url()], home.fingerprint.clone(), HeartbeatPolicy::DEFAULT, deadlines));
+    let door = proxy::open(keeper.clone()).await.unwrap();
+    let address = door.address.to_string();
+
+    let mut stream = TcpStream::connect(&address).unwrap();
+    stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    stream
+        .write_all(format!("GET /v1/forever HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n").as_bytes())
+        .unwrap();
+    let started = std::time::Instant::now();
+    let mut raw = Vec::new();
+    /* The socket ends — cleanly or with the error hyper makes of the timeout —
+       once the body has been silent past the bound. */
+    let _ = stream.read_to_end(&mut raw);
+    let text = String::from_utf8_lossy(&raw);
+    assert!(text.contains("first"), "{text}");
+    assert!(started.elapsed() < Duration::from_secs(5), "the idle bound ended the body");
+
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        let (_, _, body) = http(&address, &format!("GET /v1/aborted HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+        let counted: serde_json::Value = serde_json::from_str(&body).unwrap();
+        if counted["aborted"] == 1 {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "the home was never told to stop: {body}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(keeper.alive().await);
+    door.close();
+    keeper.close().await;
+}
+
+/// The writer pings; a home that stops answering — paused, the way a phone
+/// roaming from Wi-Fi to LTE leaves a socket that accepts writes and never
+/// answers — is found dead at the policy's misses, never one, and the next
+/// request redials once the home is back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_home_that_stops_answering_pings_is_found_dead_at_the_policys_misses() {
+    let mut home = Home::start();
+    let policy = HeartbeatPolicy { interval: Duration::from_millis(100), misses_before_dead: 3 };
+    let keeper = Arc::new(LineKeeper::with_policy(vec![home.pipe_url()], home.fingerprint.clone(), policy, LineDeadlines::DEFAULT));
+    let door = proxy::open(keeper.clone()).await.unwrap();
+    let address = door.address.to_string();
+    let (status, _, _) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+    assert_eq!(status, 200);
+    /* A home that answers its pings keeps the line well past the dead count. */
+    tokio::time::sleep(policy.dead_after() * 3).await;
+    assert!(keeper.alive().await, "a pinged home that answers is alive");
+    assert_eq!(keeper.state(), ConnectionState::Connected);
+
+    /* Now the home stops answering everything, the socket still open. */
+    let pid = home.child.id() as i32;
+    assert_eq!(unsafe { libc::kill(pid, libc::SIGSTOP) }, 0);
+    let dead_by = std::time::Instant::now() + policy.dead_after() * 6;
+    while keeper.alive().await {
+        assert!(std::time::Instant::now() < dead_by, "the line was never declared dead");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    match keeper.state() {
+        ConnectionState::ReconnectFailed { reason: FailureReason::Deadline, .. } => {}
+        other => panic!("a paused home reads as a deadline failure, got {other:?}"),
+    }
+    assert_eq!(unsafe { libc::kill(pid, libc::SIGCONT) }, 0);
+    /* Back on the line: the next request dials again behind the same door. */
+    let recovered = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let (status, _, _) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"));
+        if status == 200 {
+            break;
+        }
+        assert!(std::time::Instant::now() < recovered, "the home never came back on the line");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(keeper.state(), ConnectionState::Connected);
+    door.close();
+    keeper.close().await;
+    let _ = home.child.kill();
+}
+
+/// Two requests that find the line dead share one dial: the keeper dials
+/// outside its lock and both get the same line.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn requests_that_find_the_line_dead_share_one_dial() {
+    let home = Home::start();
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone()));
+    let first = keeper.line().await.unwrap();
+    first.close();
+    assert!(!keeper.alive().await);
+    let (a, b) = tokio::join!(keeper.line(), keeper.line());
+    let (a, b) = (a.unwrap(), b.unwrap());
+    assert!(Arc::ptr_eq(&a, &b), "both waiters got the one dial's line");
+    assert!(!Arc::ptr_eq(&a, &first));
+    assert_eq!(keeper.state(), ConnectionState::Connected);
+    keeper.close().await;
 }

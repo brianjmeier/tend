@@ -770,6 +770,16 @@ describe("createTauriTendClient", () => {
     expect(settingsOf(world.client.getState())).toEqual(settings)
   })
 
+  test("a heartbeat set by hand in the shell's file is tolerated and dropped from the form", async () => {
+    const world = await started({
+      settingsUpdate: () => ({ ...settings, heartbeat: { intervalMs: 10_000, missesBeforeDead: 5 } }),
+    })
+
+    await world.client.updateSettings(settings)
+
+    expect(settingsOf(world.client.getState())).toEqual(settings)
+  })
+
   test("refreshing settings reads them from the shell and publishes them", async () => {
     const world = createHarness()
 

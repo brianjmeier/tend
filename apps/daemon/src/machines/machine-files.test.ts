@@ -6,7 +6,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { createMachineFileStore } from "./machine-files"
-import type { Timers } from "../contexts/loop-host"
+import type { Timers } from "../runtime/timers"
 
 let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })

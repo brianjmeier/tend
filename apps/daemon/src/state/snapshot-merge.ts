@@ -14,13 +14,15 @@ import {
 } from "./state-document"
 import { cloneInbox, mergeInbox, sameInbox } from "../sessions/inbox"
 import { sameComposer } from "../sessions/composer-recents"
-import {
-  duplicateContextMessage,
-  machineUnreachableMessage,
-} from "../runtime/product-copy"
+import { duplicateContextMessage } from "../runtime/product-copy"
 import { FRAME_KINDS } from "../../../../packages/protocol/src/wire-vocabulary"
 import { describeBuildSkew, type BuildSkew } from "../../../../packages/protocol/src/build-version"
 import type { FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
+import {
+  describeConnectionState,
+  isDisconnectedState,
+  type ConnectionState,
+} from "../../../../packages/protocol/src/connection-state"
 
 export type SnapshotSource = {
   current(): WireSnapshot
@@ -43,10 +45,17 @@ export type RemoteSnapshotMachine = {
     kind: "duplicate-id" | "reload-failing",
     detail: string | null,
   ): void
-  setState(state: "provisioning" | "ready" | "reconnecting"): void
+  /** The machine's standing: provisioning (the daemon is being put there),
+   *  or its typed connection state. `ready` is `connected`; the bare word
+   *  `reconnecting` starts a first attempt on a connected machine and
+   *  leaves an already disconnected one where it stands, so an owner
+   *  that only knows "it dropped" never resets a counted attempt. */
+  setState(state: "provisioning" | "ready" | "reconnecting" | ConnectionState): void
+  connectionState(): ConnectionState
   /** The machine runs a newer Tend than this one and was joined as it
-   *  stands (CS-04). While it reconnects, the frame names both versions
-   *  and the choice; null once a deployment finds no skew. */
+   *  stands (CS-04). While it reconnects, the frame's sentence — the typed
+   *  connection state's — goes on to name both versions and the choice;
+   *  null once a deployment finds no skew. */
   setSkew(skew: BuildSkew | null): void
   referencedViewFingerprints(contextId: string): readonly string[]
   beginStream(daemonInstanceId: string, streamId: string): RemoteSnapshotStream
@@ -85,6 +94,9 @@ type MachineState = {
    *  friendlier name arrives, so no machine wears two names for long. */
   label: string
   state: "provisioning" | "ready" | "reconnecting"
+  /** The typed state behind `state`; `reconnecting` narrates it. */
+  connection: ConnectionState
+  /** The adopted newer build, narrated after the state while reconnecting. */
   skew: BuildSkew | null
   readonly declarations: Map<string, string>
   readonly pending: Map<string, string>
@@ -168,6 +180,9 @@ const sameContexts = (
     )
   })
 
+const sameConnection = (left: ConnectionState, right: ConnectionState): boolean =>
+  JSON.stringify(left) === JSON.stringify(right)
+
 const standingFrame = (
   existing: FrameCondition | null,
   machine: FrameCondition | null,
@@ -222,8 +237,8 @@ export const createSnapshotMerger = (options: {
         kind: "reconnecting",
         detail:
           machine.skew === null
-            ? machineUnreachableMessage(machine.id)
-            : `${machineUnreachableMessage(machine.id)} ${describeBuildSkew({
+            ? describeConnectionState(machine.connection, `The machine "${machine.id}"`)
+            : `${describeConnectionState(machine.connection, `The machine "${machine.id}"`)} ${describeBuildSkew({
                 machineLabel: machine.label,
                 ...machine.skew,
               })}`,
@@ -557,6 +572,7 @@ export const createSnapshotMerger = (options: {
           id: machineId,
           label,
           state: "provisioning",
+          connection: { kind: "reconnecting", attempt: 1 },
           skew: null,
           declarations: new Map(),
           pending: new Map(),
@@ -621,10 +637,31 @@ export const createSnapshotMerger = (options: {
           publishIfChanged()
         },
         setState: (nextState) => {
-          if (state.state === nextState) return
-          state.state = nextState
+          let connection = state.connection
+          let standing: MachineState["state"]
+          if (nextState === "provisioning") {
+            standing = "provisioning"
+          } else if (nextState === "ready") {
+            standing = "ready"
+            connection = { kind: "connected" }
+          } else if (nextState === "reconnecting") {
+            standing = "reconnecting"
+            if (!isDisconnectedState(connection)) connection = { kind: "reconnecting", attempt: 1 }
+          } else {
+            connection = nextState
+            /* A typed `connected` on a machine still being provisioned
+               keeps the provisioning frame: the daemon is reached, but it
+               is the first published snapshot that ends the provisioning. */
+            standing = isDisconnectedState(nextState)
+              ? "reconnecting"
+              : state.state === "provisioning" ? "provisioning" : "ready"
+          }
+          if (state.state === standing && sameConnection(state.connection, connection)) return
+          state.state = standing
+          state.connection = connection
           publishIfChanged()
         },
+        connectionState: () => state.connection,
         setSkew: (skew) => {
           if (
             state.skew?.remoteBuildId === skew?.remoteBuildId &&
@@ -691,6 +728,7 @@ export const createSnapshotMerger = (options: {
               state.latestRevision = snapshot.revision
               state.snapshot = snapshot
               state.state = "ready"
+              state.connection = { kind: "connected" }
               publishIfChanged(baselines)
             },
           }

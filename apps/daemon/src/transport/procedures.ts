@@ -51,10 +51,8 @@ import {
   type TendVerbName,
   type UploadedFile,
 } from "../../../../packages/tend/src/index"
-
-const speakably: (message: string) => never = (message) => {
-  throw new Error(message)
-}
+import { speakably } from "../../../../packages/protocol/src/errors"
+import { REARM_REASONS, type RearmReason } from "../../../../packages/protocol/src/connection-state"
 
 const localAgentToken = (
   caller: Extract<ProcedureCaller, { readonly kind: "agent" }>,
@@ -225,6 +223,9 @@ export const buildProcedures = (options: {
   ): Promise<ContextReloadReceipt>
   releaseMachinePin(contextId: string): Promise<void>
   remoteHosting?: RemoteHostingController
+  /** Every redial this daemon keeps — machines and the home link — started
+   *  over on the shell's word (a wake from sleep, a network-path change). */
+  connections?: { rearm(reason: RearmReason): void }
   /** The reading daemon's phone gateway; absent on hosting daemons. */
   gateway?: PhoneGateway
   /** The inbox feed's host (h6); every daemon carries one. */
@@ -490,6 +491,18 @@ export const buildProcedures = (options: {
       logPath: options.diagnostics.logPath ?? null,
       traces: options.diagnostics.traces(),
     }
+  }
+  /* The shell's word that the world moved: a wake from sleep, a network
+     path that changed. Every redial starts over from its first rung. */
+  procedures["connections.rearm"] = async (input, execution) => {
+    requireDesktop(execution, "Connections")
+    const body = expectOnly(input, "connections.rearm", ["reason"])
+    const reason = body.reason === undefined ? "manual" : body.reason
+    if (!(REARM_REASONS as readonly unknown[]).includes(reason)) {
+      speakably("connections.rearm takes reason: wake, network-path or manual.")
+    }
+    options.connections?.rearm(reason as RearmReason)
+    return { reason }
   }
   procedures.tools = async (input, execution) => {
     const body = expectRecord(input, "tools")

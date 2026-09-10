@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, spyOn, test } from "bun:test"
 import { mkdtemp, rmdir, unlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -34,7 +34,7 @@ const envelope = (sequence: number, body: Record<string, unknown>) => ({
 
 const forwardedConversation = (
   fetch: NonNullable<Parameters<typeof createDaemonChannelClient>[0]["fetch"]>,
-  options: Pick<Parameters<typeof createDaemonChannelClient>[0], "transportFailure" | "requestTimeoutMs"> = {},
+  options: Pick<Parameters<typeof createDaemonChannelClient>[0], "transportFailure" | "requestTimeoutMs" | "idleReadTimeoutMs"> = {},
 ) => {
   const runtime = createDaemonRuntime()
   const owner = runtime.scope("services")
@@ -1256,4 +1256,89 @@ test("remote EOF during a board transfer closes transiently and never publishes 
   const client = createDaemonChannelClient({ socketPath: "/tmp/board.sock", machineId: "remote", fetch: async () => new Response(body, { headers: { "content-type": "application/x-ndjson" } }) })
   await client.readSnapshots({ onOpen() {}, onSnapshot: v => { seen.push(v) }, onClosed() { closed++ } })
   expect(closed).toBe(1); expect(seen).toEqual([])
+})
+
+/* CS-03: every wait on a peer is bounded, and a refusal is named. */
+
+test("the board stream's header fetch is bounded: a silent socket says deadline and retires the transport", async () => {
+  const reports: number[] = []
+  let signal: AbortSignal | undefined
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/remote.sock",
+    machineId: "brian@dev.internal",
+    requestTimeoutMs: 20,
+    transportFailure: { snapshot: () => 3, report: value => { reports.push(value) } },
+    fetch: async (_url, init) => new Promise<Response>((_resolve, reject) => {
+      signal = init.signal ?? undefined
+      signal?.addEventListener("abort", () => reject(signal?.reason), { once: true })
+    }),
+  })
+  let closed = 0
+  const failure = await client.readSnapshots({
+    onOpen: () => {}, onSnapshot: () => {}, onClosed: () => { closed += 1 },
+  }).catch((error: unknown) => error)
+  expect(failure).toBeInstanceOf(MachineUnavailable)
+  expect((failure as MachineUnavailable).reason).toBe("deadline")
+  expect(signal?.aborted).toBe(true)
+  expect(reports).toEqual([3])
+  expect(closed).toBe(1)
+})
+
+test("the forwarded conversation stream's silence is bounded: the idle bound ends it and retires the transport", async () => {
+  const body = new ReadableStream<Uint8Array>({ start() {} })
+  const reports: number[] = []
+  const { runtime, owner, client } = forwardedConversation(async () => new Response(body, {
+    headers: { "content-type": "application/x-ndjson" },
+  }), { transportFailure: { snapshot: () => 7, report: value => { reports.push(value) } }, idleReadTimeoutMs: 20 })
+  const stream = await client.openConversationStream("remote", owner)
+  const reader = stream.getReader()
+  try {
+    expect(await reader.read()).toEqual({ value: undefined, done: true })
+    expect(reports).toEqual([7])
+    expect(body.locked).toBe(false)
+    expect(owner.activeChildren).toBe(0)
+  } finally {
+    reader.releaseLock()
+    await runtime.dispose()
+  }
+})
+
+test("a protocol refusal says refused and is logged once per streak; a hello of another build says skew", async () => {
+  const { reporter } = await import("../runtime/report")
+  const seen: string[] = []
+  const spy = spyOn(reporter, "report").mockImplementation((message) => { seen.push(message) })
+  try {
+    let answer: () => Response = () => ndjson([envelope(0, { type: "hello", buildId: TEND_BUILD_ID }), envelope(1, { type: "status", status: "ready" }), { nonsense: true }])
+    const client = createDaemonChannelClient({
+      socketPath: "/tmp/remote.sock",
+      machineId: "brian@dev.internal",
+      fetch: async () => answer(),
+    })
+    const read = () => client.readSnapshots({ onOpen: () => {}, onSnapshot: () => {}, onClosed: () => {} }).catch((error: unknown) => error)
+    const refused = await read()
+    expect(refused).toBeInstanceOf(MachineUnavailable)
+    expect((refused as MachineUnavailable).reason).toBe("refused")
+    expect((refused as MachineUnavailable).cause).toBeInstanceOf(Error)
+    await read()
+    expect(seen.filter((line) => line.includes("refused"))).toHaveLength(1)
+
+    answer = () => ndjson([envelope(0, { type: "hello", buildId: "0.0.0-other" }), envelope(1, { type: "status", status: "ready" })])
+    const skewed = await read()
+    expect(skewed).toBeInstanceOf(MachineUnavailable)
+    expect((skewed as MachineUnavailable).reason).toBe("skew")
+    expect(seen.filter((line) => line.includes("another build"))).toHaveLength(1)
+    await read()
+    expect(seen.filter((line) => line.includes("another build"))).toHaveLength(1)
+  } finally {
+    spy.mockRestore()
+  }
+})
+
+test("a machine failure carries its reason and cause behind the unchanged speakable sentence", () => {
+  const cause = new Error("the artifact descriptor is unreadable")
+  const failure = new MachineUnavailable({ machineId: "brian@dev.internal", reason: "local", cause })
+  expect(failure.message).toBe('The machine "brian@dev.internal" is unreachable.')
+  expect(failure.reason).toBe("local")
+  expect(failure.cause).toBe(cause)
+  expect(new MachineUnavailable({ machineId: "brian@dev.internal" }).cause).toBeUndefined()
 })

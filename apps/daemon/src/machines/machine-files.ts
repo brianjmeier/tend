@@ -1,4 +1,5 @@
-import { Effect, Queue } from "effect"
+import { createSerialWorker } from "../runtime/serial-worker"
+import { createPeriodicSweep } from "../runtime/liveness"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 /**
  * Machine-owned file snapshots. Upload is deliberately independent of any
@@ -18,8 +19,10 @@ import {
 } from "node:fs/promises"
 import { extname, join } from "node:path"
 
-import { realTimers, type Timers } from "../contexts/loop-host"
+import { realTimers, type Timers } from "../runtime/timers"
 import type { MachineFileUploadInput, UploadedFile } from "../../../../packages/tend/src/index"
+import { report as defaultReport } from "../runtime/report"
+import { speakably } from "../../../../packages/protocol/src/errors"
 
 export const MAX_MACHINE_FILE_BYTES = 10 * 1024 * 1024
 export const MACHINE_FILE_TEMPORARY_LEASE_MS = 24 * 60 * 60 * 1000
@@ -32,10 +35,6 @@ const METADATA_SUFFIX = ".meta.json"
 const FILE_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\.[a-z0-9]{1,10})?$/
 const hasLineControl = (value: string): boolean => /[\0\r\n]/.test(value)
-
-const speakably = (message: string): never => {
-  throw new Error(message)
-}
 
 const validateMetadata = (file: {
   name: string
@@ -287,47 +286,26 @@ export const createMachineFileStore = (options: {
     return sizes.reduce((total, size) => total + size, 0)
   }
 
-  let sweepTimer: unknown
   let started = false
   let stopped = false
-  type Mutation = { execute(): Promise<void> } | "stop"
-  const mutations = Effect.runSync(Queue.unbounded<Mutation>())
-  const scope = options.scope.child(() => {
-    stopped = true
-    if (sweepTimer !== undefined) timers.clearTimeout(sweepTimer)
-    sweepTimer = undefined
-    Queue.unsafeOffer(mutations, "stop")
+  const mutations = createSerialWorker({
+    parent: options.scope,
+    closedMessage: "The machine file store is closed.",
+    closeAdmission: () => {
+      stopped = true
+      sweeper.stop()
+    },
   })
-  scope.runFork(Effect.gen(function*() {
-    for (;;) {
-      const mutation = yield* Queue.take(mutations)
-      if (mutation === "stop") return
-      yield* Effect.promise(() => mutation.execute())
-    }
-  }).pipe(Effect.uninterruptible, Effect.ensuring(Queue.shutdown(mutations))))
-  const mutate = <Value>(operation: () => Promise<Value>): Promise<Value> => {
-    if (stopped) return Promise.reject(new Error("The machine file store is closed."))
-    const reply = Promise.withResolvers<Value>()
-    void reply.promise.catch(() => undefined)
-    Queue.unsafeOffer(mutations, { execute: async () => {
-      try { reply.resolve(await operation()) }
-      catch (error) { reply.reject(error) }
-    } })
-    return reply.promise
-  }
+  const scope = mutations.scope
+  const mutate = <Value>(operation: () => Promise<Value>): Promise<Value> => mutations.serialize(operation)
 
-  const armSweep = (): void => {
-    if (!started || stopped || sweepTimer !== undefined) return
-    sweepTimer = timers.setTimeout(() => {
-      sweepTimer = undefined
-      if (stopped) return
-      void mutate(collectExpired)
-        .catch((error: unknown) => {
-          console.error("[tend] the machine attachment sweep failed:", error)
-        })
-        .finally(armSweep)
-    }, sweepMs)
-  }
+  const sweeper = createPeriodicSweep({
+    timers,
+    everyMs: sweepMs,
+    sweep: () => mutate(collectExpired),
+    report: (error) => { defaultReport("[tend] the machine attachment sweep failed:", error) },
+  })
+  const armSweep = (): void => { if (started) sweeper.arm() }
 
   return {
     machineId: options.machineId,

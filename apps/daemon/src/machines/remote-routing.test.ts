@@ -26,6 +26,7 @@ import { createInstallationView } from "../bootstrap/installation-view"
 import type { SnapshotSource } from "../state/snapshot-merge"
 import { openStateWriter } from "../state/state-writer"
 import { MachineUnavailable } from "./machine-failures"
+import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
 
 const localSource: SnapshotSource = {
   current: () => ({
@@ -2214,4 +2215,18 @@ test("the archive lists what it can reach and names the machine it cannot (h8)",
     sessions: [{ contextId: "local", id: "archived-local", displayName: "Kept" }],
     unreachable: [{ machineId, detail: `The machine "${machineId}" is unreachable.` }],
   })
+})
+
+test("machines.upload forwards under a deadline sized to its body", async () => {
+  const { routed, remoteCalls } = world()
+  const sizeBytes = 6 * 1024 * 1024
+  await routed.procedures["machines.upload"]!({
+    machine: "brian@dev.internal",
+    name: "big.bin",
+    mimeType: "application/octet-stream",
+    sizeBytes,
+    data: "cG5n",
+  })
+  expect(remoteCalls.find(({ name }) => name === "machines.upload")?.deadlineMs).toBe(uploadDeadlineMs(sizeBytes))
+  expect(uploadDeadlineMs(sizeBytes)).toBe(60_000 + 6 * 2_000)
 })

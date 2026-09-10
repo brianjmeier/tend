@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -103,8 +103,30 @@ test("an isolated daemon serves healthy work and actionable context failures, th
   } finally { await daemon.stop() }
 }, 20_000)
 
+/* An undecodable state document is no longer a boot failure (CS-05): it is
+   set aside by name, the daemon boots from the newest decodable document —
+   here, none — and the board serves empty. The file itself is kept whole. */
+test("an unsafe state-document.json is set aside and the daemon still serves health and an empty board", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-context-global-failure-"))
+  await mkdir(join(root, "contexts"), { mode: 0o700 })
+  await mkdir(join(root, "state"), { mode: 0o700 })
+  await writeFile(join(root, "state", "state-document.json"), "{invalid", { mode: 0o600 })
+  const daemon = launch(root)
+  try {
+    let health: Response | undefined
+    for (let attempt = 0; attempt < 100 && !health?.ok; attempt++) {
+      health = await daemon.request("/v1/health").catch(() => undefined)
+      if (!health?.ok) await Bun.sleep(50)
+    }
+    expect(health?.ok).toBe(true)
+    expect((await snapshot(daemon.request)).contexts).toEqual([])
+    const rejected = (await readdir(join(root, "state"))).filter((name) => name.startsWith("state-document.json.rejected-"))
+    expect(rejected).toHaveLength(1)
+    expect(await readFile(join(root, "state", rejected[0]!), "utf8")).toBe("{invalid")
+  } finally { await daemon.stop() }
+}, 20_000)
+
 for (const [file, content] of [
-  ["state-document.json", "{invalid"],
   ["source-publication-authority.json", "{}"],
 ] as const) {
   test(`unsafe ${file} still refuses startup before health or board is served`, async () => {

@@ -16,7 +16,6 @@ import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
 import { createTraceCapture } from "../runtime/trace-capture"
 import { createInboxHost } from "../sessions/inbox"
 import { noteRecentModel } from "../sessions/composer-recents"
-import { backfillSessionClocks } from "../sessions/session-clocks"
 import { dirname, join } from "node:path"
 import { realpath } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
@@ -77,9 +76,10 @@ import {
   createSshMachineGateway,
 } from "../machines/remote-contexts"
 import { createRemoteProcedureRouter } from "../machines/remote-routing"
-import { openStateWriter } from "../state/state-writer"
+import { openStateWriter, prepareStateDirectory } from "../state/state-writer"
 import { relayUrlForStateDirectory } from "../phone/relay-url"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { decodeHeartbeatPolicy } from "../../../../packages/protocol/src/connection-state"
 
 /* The process-level owner of every defect nobody caught, installed before
    anything can throw. Until bootstrap builds the shutdown it can only log and
@@ -189,6 +189,22 @@ const linuxArtifactDescriptorPath = (() => {
   return value
 })()
 
+/** The heartbeat every connection keeps: 5 s and dead at 4 misses unless
+ *  the shell's settings say otherwise (`--heartbeat-interval-ms`,
+ *  `--heartbeat-misses`); a value outside its bounds refuses to boot. */
+const heartbeat = (() => {
+  const integer = (flag: string): number | undefined => {
+    const value = argumentValue(flag)
+    if (value === undefined) return undefined
+    if (!/^[0-9]{1,7}$/.test(value)) throw new Error(`The Tend daemon received an invalid ${flag}.`)
+    return Number(value)
+  }
+  return decodeHeartbeatPolicy(
+    { intervalMs: integer("--heartbeat-interval-ms"), missesBeforeDead: integer("--heartbeat-misses") },
+    (why) => { throw new Error(`The Tend daemon received a heartbeat it cannot keep: ${why}.`) },
+  )
+})()
+
 const lockPath = `${socketPath}.lock`
 const stateDirectory = (() => {
   const value = argumentValue("--state-directory")
@@ -259,15 +275,15 @@ const boot = bootDaemonWithRollback({
         ? undefined
         : await captureRemoteArtifactGeneration(artifactManifestPath)
     runtime.checkpoint()
-    const writer = await openStateWriter({
-      scope: runtime.scope("writer"),
-      stateDirectory,
-      /* A publication handoff defect is a daemon defect, not the write's:
-         the same fatal path as any uncaught throw, drained and exit 1. */
-      onPublicationFailure: (error) => fatal(error, "state publication defect"),
-    })
-    runtime.checkpoint()
 
+    /* Ownership first. Opening the state document has side effects — a
+       migration, a boot from a kept generation, a quarantine, and the
+       commit that records whichever happened — and every one of them
+       belongs to the daemon that owns this state directory. A second
+       instance racing a live one must be refused before it can touch the
+       file, not after it has rewritten it (CS-05 review). The directory
+       itself comes first: a direct launch's lock lives inside it. */
+    await prepareStateDirectory(stateDirectory)
     await claimDaemonLock({
       path: lockPath,
       document: {
@@ -277,6 +293,15 @@ const boot = bootDaemonWithRollback({
       },
     })
     await lockEndpoint.capture()
+    runtime.checkpoint()
+
+    const writer = await openStateWriter({
+      scope: runtime.scope("writer"),
+      stateDirectory,
+      /* A publication handoff defect is a daemon defect, not the write's:
+         the same fatal path as any uncaught throw, drained and exit 1. */
+      onPublicationFailure: (error) => fatal(error, "state publication defect"),
+    })
     runtime.checkpoint()
 
     const programAdapters = await materializeProgramAdapters({
@@ -353,6 +378,7 @@ const boot = bootDaemonWithRollback({
               linuxDaemonBundlePath,
               linuxArtifactDescriptorPath,
               stateDirectory,
+              heartbeat,
             }),
             merger: mergedSnapshots,
             stateDirectory,
@@ -459,9 +485,6 @@ const boot = bootDaemonWithRollback({
       writer,
       snapshots: snapshotProjections.desktop,
     })
-    /* The session clocks (ledger 18 a): records from before the clocks are
-       stamped with their first sighting, once. */
-    await writer.writeIfChanged((document) => backfillSessionClocks(document, Date.now()))
     const composer = {
       note: (model: { provider: string; modelId: string }) =>
         writer.writeIfChanged((document) => noteRecentModel(document, model)).then(() => undefined),
@@ -487,6 +510,12 @@ const boot = bootDaemonWithRollback({
       releaseMachinePin: (contextId) => hosting.releaseMachinePin(contextId),
       remoteHosting,
       ...(gateway === undefined || phoneHome === "off" ? {} : { gateway }),
+      connections: {
+        rearm: (reason) => {
+          remoteContexts?.rearm(reason)
+          gateway?.rearm(reason)
+        },
+      },
     })
     const localActionResolver = makeActionProcedureResolver(
       hosting.invokeAction,

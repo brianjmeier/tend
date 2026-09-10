@@ -1,3 +1,4 @@
+use crate::desktop::{http_head, issue::Issue};
 use std::{
     io::{Read, Write},
     path::Path,
@@ -332,27 +333,14 @@ pub struct DaemonResponse {
     pub body: Vec<u8>,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BridgeIssue {
-    pub code: &'static str,
-    pub message: &'static str,
+pub type BridgeIssue = Issue;
+
+pub(crate) const fn bridge_invalid_request() -> BridgeIssue {
+    Issue::new("bridge-invalid-request", INVALID_REQUEST_MESSAGE)
 }
 
-impl BridgeIssue {
-    pub(crate) fn invalid_request() -> Self {
-        Self {
-            code: "bridge-invalid-request",
-            message: INVALID_REQUEST_MESSAGE,
-        }
-    }
-
-    pub(crate) fn unavailable() -> Self {
-        Self {
-            code: "bridge-unavailable",
-            message: BRIDGE_UNAVAILABLE_MESSAGE,
-        }
-    }
+pub(crate) const fn bridge_unavailable() -> BridgeIssue {
+    Issue::new("bridge-unavailable", BRIDGE_UNAVAILABLE_MESSAGE)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -365,8 +353,8 @@ pub(crate) enum RoundTripFailure {
 impl RoundTripFailure {
     fn issue(self) -> BridgeIssue {
         match self {
-            Self::InvalidRequest => BridgeIssue::invalid_request(),
-            Self::Refused | Self::Unavailable => BridgeIssue::unavailable(),
+            Self::InvalidRequest => bridge_invalid_request(),
+            Self::Refused | Self::Unavailable => bridge_unavailable(),
         }
     }
 }
@@ -443,7 +431,7 @@ fn validate_request(request: &DaemonRequest) -> Result<(), BridgeIssue> {
     if is_valid {
         Ok(())
     } else {
-        Err(BridgeIssue::invalid_request())
+        Err(bridge_invalid_request())
     }
 }
 
@@ -482,13 +470,6 @@ fn encode_request_with_counters(
     Ok(encoded)
 }
 
-fn header_end(response: &[u8]) -> Option<usize> {
-    response
-        .windows(4)
-        .position(|window| window == b"\r\n\r\n")
-        .map(|index| index + 4)
-}
-
 struct ResponseHead {
     status: u16,
     content_type: Option<String>,
@@ -496,65 +477,43 @@ struct ResponseHead {
     frame_length: usize,
 }
 
+/// The unary bridge's policy over the shared head: a bounded head, a
+/// Content-Length always (no chunking on this door), within the response cap.
 fn parse_response_head(response: &[u8]) -> Result<Option<ResponseHead>, BridgeIssue> {
-    let Some(body_start) = header_end(response) else {
+    let Some(body_start) = http_head::header_end(response) else {
         return if response.len() <= MAX_RESPONSE_HEADER_BYTES {
             Ok(None)
         } else {
-            Err(BridgeIssue::unavailable())
+            Err(bridge_unavailable())
         };
     };
     if body_start > MAX_RESPONSE_HEADER_BYTES {
-        return Err(BridgeIssue::unavailable());
+        return Err(bridge_unavailable());
     }
-    let headers =
-        std::str::from_utf8(&response[..body_start]).map_err(|_| BridgeIssue::unavailable())?;
-    let mut lines = headers.split("\r\n");
-    let status = lines
-        .next()
-        .and_then(|line| line.split_whitespace().nth(1))
-        .and_then(|value| value.parse::<u16>().ok())
-        .filter(|status| (100..=599).contains(status))
-        .ok_or_else(BridgeIssue::unavailable)?;
-    let mut content_type = None;
-    let mut content_length = None;
-    for line in lines {
-        let Some((name, value)) = line.split_once(':') else {
-            continue;
-        };
-        if name.eq_ignore_ascii_case("content-type") {
-            content_type = Some(value.trim().to_owned());
-        } else if name.eq_ignore_ascii_case("content-length") {
-            let length = value
-                .trim()
-                .parse::<usize>()
-                .map_err(|_| BridgeIssue::unavailable())?;
-            if content_length.replace(length).is_some() {
-                return Err(BridgeIssue::unavailable());
-            }
-        } else if name.eq_ignore_ascii_case("transfer-encoding") {
-            return Err(BridgeIssue::unavailable());
-        }
+    let head = http_head::parse_response_head(response).map_err(|_| bridge_unavailable())?;
+    if head.transfer_encoding.is_some() {
+        return Err(bridge_unavailable());
     }
-    let content_length = content_length.ok_or_else(BridgeIssue::unavailable)?;
+    let content_length = head.content_length.ok_or_else(bridge_unavailable)?;
+    let content_length = usize::try_from(content_length).map_err(|_| bridge_unavailable())?;
     if content_length > MAX_RESPONSE_BYTES {
-        return Err(BridgeIssue::unavailable());
+        return Err(bridge_unavailable());
     }
     let frame_length = body_start
         .checked_add(content_length)
-        .ok_or_else(BridgeIssue::unavailable)?;
+        .ok_or_else(bridge_unavailable)?;
     Ok(Some(ResponseHead {
-        status,
-        content_type,
+        status: head.status,
+        content_type: head.content_type,
         body_start,
         frame_length,
     }))
 }
 
 fn parse_response(response: &[u8]) -> Result<DaemonResponse, BridgeIssue> {
-    let head = parse_response_head(response)?.ok_or_else(BridgeIssue::unavailable)?;
+    let head = parse_response_head(response)?.ok_or_else(bridge_unavailable)?;
     if response.len() != head.frame_length {
-        return Err(BridgeIssue::unavailable());
+        return Err(bridge_unavailable());
     }
     Ok(DaemonResponse {
         status: head.status,
@@ -574,7 +533,7 @@ fn read_response(reader: &mut impl Read) -> Result<DaemonResponse, BridgeIssue> 
                     return parse_response(&response);
                 }
                 if response.len() > head.frame_length {
-                    return Err(BridgeIssue::unavailable());
+                    return Err(bridge_unavailable());
                 }
                 head.frame_length - response.len()
             }
@@ -583,9 +542,9 @@ fn read_response(reader: &mut impl Read) -> Result<DaemonResponse, BridgeIssue> 
         .min(buffer.len());
         let read = reader
             .read(&mut buffer[..maximum_read])
-            .map_err(|_| BridgeIssue::unavailable())?;
+            .map_err(|_| bridge_unavailable())?;
         if read == 0 {
-            return Err(BridgeIssue::unavailable());
+            return Err(bridge_unavailable());
         }
         response.extend_from_slice(&buffer[..read]);
     }
@@ -654,6 +613,7 @@ fn round_trip_owned(socket_path: &Path, request: &DaemonRequest, timeout: Durati
 #[cfg(test)]
 mod tests {
     use super::{
+        bridge_unavailable,
         BridgeIssue, DaemonMethod, DaemonRequest, DaemonResponse, MAX_MACHINE_UPLOAD_REQUEST_BYTES,
         MAX_REQUEST_BYTES, MAX_RPC_PATH_BYTES, RoundTripFailure, encode_request, is_view_path,
         parse_response, round_trip_classified, validate_request,
@@ -1052,7 +1012,7 @@ mod tests {
         let body = br#"{"url":"https://example.test/pr/15","invocationId":"inv-1"}"#.as_slice();
         let request = operational(DaemonMethod::Post, path, Some(body));
         let encoded = encode_request(&request).expect("encode request");
-        let header_end = super::header_end(&encoded).expect("complete HTTP headers");
+        let header_end = crate::desktop::http_head::header_end(&encoded).expect("complete HTTP headers");
         let headers = std::str::from_utf8(&encoded[..header_end]).expect("UTF-8 headers");
 
         assert!(headers.starts_with(&format!("POST {path} HTTP/1.1\r\n")));
@@ -1095,7 +1055,7 @@ mod tests {
         for (name, raw) in cases {
             assert_eq!(
                 parse_response(raw),
-                Err(BridgeIssue::unavailable()),
+                Err(bridge_unavailable()),
                 "expected {name} to be rejected",
             );
         }

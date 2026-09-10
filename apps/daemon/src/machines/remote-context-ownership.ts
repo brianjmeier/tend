@@ -1,6 +1,6 @@
 /** Serialized durable declarations and exact generation receipts for remote contexts. */
-import { Effect, Queue } from "effect"
-import type { DaemonRuntime, DaemonScope } from "../runtime/daemon-runtime"
+import { createSerialWorker } from "../runtime/serial-worker"
+import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { SnapshotMerger, RemoteSnapshotMachine } from "../state/snapshot-merge"
 import {
   openRemoteOwnershipLedger,
@@ -17,7 +17,6 @@ import type {
 } from "./remote-context-types"
 
 export const createRemoteContextOwnership = (options: {
-  runtime: DaemonRuntime
   scope: DaemonScope
   gateway: Pick<RemoteMachineGateway, "resolve">
   merger: Pick<SnapshotMerger, "machine">
@@ -33,17 +32,8 @@ export const createRemoteContextOwnership = (options: {
   // cannot inherit the previous generation's successful remote tombstone.
   const remotelyRetired = new WeakSet<RemoteDeclaration | RemoteContextOwnership>()
   let ownershipLedger: RemoteOwnershipLedger | undefined
-  type Request = { execute(): Promise<void> } | "stop"
-  const requests = options.runtime.runSync(Queue.unbounded<Request>())
-  const scope = options.scope.child()
+  const requests = createSerialWorker({ parent: options.scope, closedMessage: "Remote context ownership is closed." })
   let closing: Promise<void> | undefined
-  scope.runFork(Effect.gen(function*() {
-    for (;;) {
-      const request = yield* Queue.take(requests)
-      if (request === "stop") return
-      yield* Effect.promise(() => request.execute())
-    }
-  }).pipe(Effect.uninterruptible, Effect.ensuring(Queue.shutdown(requests))))
   const ownershipOf = (
     declaration: RemoteDeclaration,
     confirmed = declaration.confirmed,
@@ -71,25 +61,16 @@ export const createRemoteContextOwnership = (options: {
     return undefined
   }
 
-  const serializeOwnership = <T>(operation: () => Promise<T>): Promise<T> => {
-    if (closing !== undefined) return Promise.reject(new Error("Remote context ownership is closed."))
-    const reply = Promise.withResolvers<T>()
-    void reply.promise.catch(() => undefined)
-    Queue.unsafeOffer(requests, { execute: async () => {
-      try { reply.resolve(await operation()) }
-      catch (error) { reply.reject(error) }
-    } })
-    return reply.promise
-  }
+  const serializeOwnership = <T>(operation: () => Promise<T>): Promise<T> =>
+    closing !== undefined
+      ? Promise.reject(new Error("Remote context ownership is closed."))
+      : requests.serialize(operation)
 
   const close = (): Promise<void> => {
     if (closing !== undefined) return closing
-    const completion = Promise.withResolvers<void>()
-    closing = completion.promise
-    // Producers have drained before this sentinel. The protected worker joins
-    // accepted writes even when its parent was already interrupted by shutdown.
-    Queue.unsafeOffer(requests, "stop")
-    void scope.close().then(completion.resolve, completion.reject)
+    // Producers have drained before the worker's stop. The protected worker
+    // joins accepted writes even when its parent was already interrupted.
+    closing = requests.close()
     return closing
   }
 

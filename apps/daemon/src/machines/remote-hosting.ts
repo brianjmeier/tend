@@ -18,7 +18,7 @@ import {
 import { constants } from "node:fs"
 import { join } from "node:path"
 
-import { Effect, Queue } from "effect"
+import { createSerialWorker } from "../runtime/serial-worker"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 
 import { decodePublicationProvision, type PublicationProvision } from "./remote-source-publication-protocol"
@@ -385,20 +385,25 @@ export const startRemoteHostingController = (options: {
     persistManifest(directory, manifest, options.syncManifestDirectory)
   const uid = options.uid ?? process.getuid?.() ?? 0
   const stagingRoot = join(options.stateDirectory, "hosted-staging")
-  type Request = { execute(): Promise<void> } | "stop"
-  const requests = options.runtime.runSync(Queue.unbounded<Request>())
-  const scope = options.runtime.scope("services").child(beginShutdown)
+  // Registered before recovery or any filesystem call: the worker is the
+  // protected producer every hosting request and the recovery itself ride.
+  const requests = createSerialWorker({
+    parent: options.runtime.scope("services"),
+    closedMessage: "The hosted context transfer was refused.",
+    closeAdmission: beginShutdown,
+  })
+  const scope = requests.scope
   const serialized = <Result>(operation: () => Promise<Result>): Promise<Result> => {
     if (!scope.accepting) return Promise.reject(refused())
     ready()
     const reply = Promise.withResolvers<Result>()
     void reply.promise.catch(() => undefined)
-    Queue.unsafeOffer(requests, { execute: async () => {
+    requests.enqueue(async () => {
       try {
         await recovery
         reply.resolve(await operation())
       } catch (error) { reply.reject(error) }
-    } })
+    })
     return reply.promise
   }
 
@@ -746,26 +751,19 @@ export const startRemoteHostingController = (options: {
     const completion = Promise.withResolvers<void>()
     recovery = completion.promise
     void recovery.catch(() => undefined)
-    Queue.unsafeOffer(requests, { execute: async () => {
+    requests.enqueue(async () => {
       try { await recover(); completion.resolve() }
       catch (error) { completion.reject(error) }
-    } })
+    })
     return recovery
   }
 
-  // Register the protected producer before recovery or any filesystem call.
-  scope.runFork(Effect.gen(function*() {
-    for (;;) {
-      const request = yield* Queue.take(requests)
-      if (request === "stop") return
-      yield* Effect.promise(() => request.execute())
-    }
-  }).pipe(Effect.uninterruptible, Effect.ensuring(Queue.shutdown(requests))))
   scope.own(() => recovery!)
 
+  /** The recovery is admitted as the worker's last step: a shutdown that
+   *  arrives before any request still reconciles the staging root. */
   function beginShutdown(): void {
     ready()
-    Queue.unsafeOffer(requests, "stop")
   }
 
   const sync = (

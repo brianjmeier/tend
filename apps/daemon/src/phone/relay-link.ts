@@ -11,6 +11,7 @@ import { decodeChunk, encodeChunk, parseControl, type RelayControl } from "../..
 import { createFrameAnswerer, ANSWER_SEND_CEILING_BYTES, ANSWER_SEND_STALL_MS } from "../transport/answer-frames"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { SealKey } from "./seal"
+import { realTimers, type Timers } from "../runtime/timers"
 import { openSealedDoor, SEAL_REFUSED_CODE, type SealedDoor } from "./sealed-door"
 
 /** The app's relay: the Cloudflare Worker (relay/worker.ts), free to run
@@ -20,13 +21,29 @@ export const DEFAULT_RELAY_URL = "wss://tend-relay.tend-relay.workers.dev/hosts"
 export const RELAY_LINK_LADDER_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000] as const
 export const RELAY_LINK_SEND_CEILING_BYTES = ANSWER_SEND_CEILING_BYTES
 export const RELAY_LINK_SEND_STALL_MS = ANSWER_SEND_STALL_MS
+/** The link probes its relay every thirty seconds — a hibernating
+ *  Durable Object bills each wake, and the relay's own silence bound is a
+ *  minute — and gives a pong ten seconds. A late pong is a missed
+ *  heartbeat: the next probe goes at once, and only the policy's count of
+ *  misses (four by default, never one) hangs the line up. */
 export const RELAY_LINK_HEARTBEAT_INTERVAL_MS = 30_000
 export const RELAY_LINK_HEARTBEAT_TIMEOUT_MS = 10_000
+/** The relay greets a dialled home at once; a socket that opens and never
+ *  says hello is a dead hop, not a slow one. */
+export const RELAY_LINK_HELLO_DEADLINE_MS = 15_000
 
 import {
   type HomeLinkState,
   type HomeLinkStatus,
 } from "../../../../packages/protocol/src/phone-gateway-wire"
+import {
+  HEARTBEAT_MISSES_BEFORE_DEAD,
+  RECONNECT_GRACE_MS,
+  type ConnectionFailureReason,
+  type ConnectionState,
+} from "../../../../packages/protocol/src/connection-state"
+import { armDeadline, type ArmedDeadline } from "../runtime/deadline"
+import { reporterOf } from "../runtime/report"
 
 /** What the link needs of a socket — the browser-shaped WebSocket Bun ships. */
 export type LinkSocket = {
@@ -42,17 +59,17 @@ export type LinkSocket = {
   addEventListener(type: "message", listener: (event: { data: unknown }) => void): void
 }
 
-export type RelayLinkTimers = {
-  setTimeout(callback: () => void, ms: number): unknown
-  clearTimeout(handle: unknown): void
-}
-
 export type RelayLink = {
   status(): HomeLinkStatus
-  /** Dial, and keep dialing until told otherwise. */
+  /** Dial, and keep dialing until told otherwise. A terminal refusal is
+   *  forgotten: this is the person's hand. */
   connect(): void
   /** Hang up and stay off. */
   disconnect(): void
+  /** The world moved (a wake, a network path): a pending redial goes now
+   *  from the first rung, a connected link is probed at once. A terminal
+   *  refusal is not a thing a wake fixes and stays. */
+  rearm(): void
   /** Sealed pipes open through this link right now. */
   readonly pipes: number
   stop(): Promise<void>
@@ -71,7 +88,7 @@ const createRelayLink = (options: {
   /** The arm's door, in process: the relayed request as the arm would see it. */
   answer: (request: Request) => Promise<Response>
   dial?: (url: string) => LinkSocket
-  timers?: RelayLinkTimers
+  timers?: Timers
   now?: () => number
   report?: (message: string) => void
   /** This endpoint's seal key; without one, a phone's pipe is closed
@@ -83,14 +100,14 @@ const createRelayLink = (options: {
   onDisconnected?: () => void
   endpointKind: "home" | "machine"
   disconnectReason: string
+  /** How many late pongs the link tolerates before hanging up. */
+  missesBeforeDead?: number
 }): RelayLink => {
+  const missesBeforeDead = options.missesBeforeDead ?? HEARTBEAT_MISSES_BEFORE_DEAD
   const relayUrl = options.relayUrl ?? DEFAULT_RELAY_URL
   const now = options.now ?? Date.now
-  const report = options.report ?? ((message) => console.error(message))
-  const timers: RelayLinkTimers = options.timers ?? {
-    setTimeout: (callback, ms) => setTimeout(callback, ms),
-    clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-  }
+  const report = reporterOf(options.report)
+  const timers: Timers = options.timers ?? realTimers
   const dial =
     options.dial ??
     ((url: string) => {
@@ -107,8 +124,14 @@ const createRelayLink = (options: {
   let failures = 0
   let redial: unknown
   let heartbeat: unknown
-  let heartbeatDeadline: unknown
+  let heartbeatDeadline: ArmedDeadline | undefined
   let heartbeatNonce = 0
+  let missed = 0
+  /* The typed state (CS-03): why the last attempt failed, when the link
+     lost the relay, and whether the relay refused this endpoint for good. */
+  let lastReason: ConnectionFailureReason | undefined
+  let disconnectedSince: number | undefined
+  let terminal: string | undefined
   type Generation = {
     owner: DaemonScope
     answerer: ReturnType<typeof createFrameAnswerer>
@@ -129,13 +152,13 @@ const createRelayLink = (options: {
 
   const clearHeartbeat = () => {
     if (heartbeat !== undefined) timers.clearTimeout(heartbeat)
-    if (heartbeatDeadline !== undefined) timers.clearTimeout(heartbeatDeadline)
+    heartbeatDeadline?.release()
     heartbeat = undefined
     heartbeatDeadline = undefined
   }
 
   const scheduleRedial = () => {
-    if (!wanted) return
+    if (!wanted || terminal !== undefined) return
     clearRedial()
     const wait = RELAY_LINK_LADDER_MS[Math.min(failures, RELAY_LINK_LADDER_MS.length) - 1] ?? RELAY_LINK_LADDER_MS[0]
     redial = timers.setTimeout(() => {
@@ -162,10 +185,11 @@ const createRelayLink = (options: {
     }
   }
 
-  const lose = (live: LinkSocket, failureDetail: string, close: boolean) => {
+  const lose = (live: LinkSocket, failureDetail: string, close: boolean, reason: ConnectionFailureReason = "transport") => {
     if (socket !== live) return
     socket = undefined
     clearHeartbeat()
+    missed = 0
     if (close) generation?.requestClose(4408, "relay liveness timed out")
     retire()
     origin = undefined
@@ -178,8 +202,32 @@ const createRelayLink = (options: {
     failures += 1
     state = "failed"
     detail = failureDetail
+    disconnectedSince ??= now()
+    lastReason = terminal === undefined ? reason : "refused"
     scheduleRedial()
+  }
 
+  /** Probe the relay now: a ping, and the pong's deadline. */
+  const probe = (live: LinkSocket) => {
+    if (socket !== live || state !== "connected") return
+    heartbeatNonce = heartbeatNonce === Number.MAX_SAFE_INTEGER ? 0 : heartbeatNonce + 1
+    const nonce = heartbeatNonce
+    if (!send(live, { t: "ping", nonce })) {
+      lose(live, "the relay stopped accepting liveness probes", true)
+      return
+    }
+    heartbeatDeadline?.release()
+    heartbeatDeadline = armDeadline({ ms: RELAY_LINK_HEARTBEAT_TIMEOUT_MS, timers }, () => {
+      heartbeatDeadline = undefined
+      if (socket !== live || state !== "connected" || heartbeatNonce !== nonce) return
+      missed += 1
+      if (missed >= missesBeforeDead) {
+        lose(live, "the relay stopped acknowledging liveness", true, "deadline")
+        return
+      }
+      /* Tolerated: say so, and ask again at once rather than in thirty seconds. */
+      probe(live)
+    })
   }
 
   const scheduleHeartbeat = (live: LinkSocket) => {
@@ -187,19 +235,25 @@ const createRelayLink = (options: {
     if (heartbeat !== undefined) timers.clearTimeout(heartbeat)
     heartbeat = timers.setTimeout(() => {
       heartbeat = undefined
-      if (socket !== live || state !== "connected") return
-      heartbeatNonce = heartbeatNonce === Number.MAX_SAFE_INTEGER ? 0 : heartbeatNonce + 1
-      const nonce = heartbeatNonce
-      if (!send(live, { t: "ping", nonce })) {
-        lose(live, "the relay stopped accepting liveness probes", true)
-        return
-      }
-      heartbeatDeadline = timers.setTimeout(() => {
-        heartbeatDeadline = undefined
-        if (socket !== live || state !== "connected" || heartbeatNonce !== nonce) return
-        lose(live, "the relay stopped acknowledging liveness", true)
-      }, RELAY_LINK_HEARTBEAT_TIMEOUT_MS)
+      probe(live)
     }, RELAY_LINK_HEARTBEAT_INTERVAL_MS)
+  }
+
+  /** The typed state the status carries; `undefined` while off. */
+  const connection = (): ConnectionState | undefined => {
+    switch (state) {
+      case "off":
+        return undefined
+      case "connected":
+        return missed === 0 ? { kind: "connected" } : { kind: "heartbeat-missed", missed, of: missesBeforeDead }
+      case "connecting":
+        return { kind: "reconnecting", attempt: failures + 1, ...(lastReason === undefined ? {} : { reason: lastReason }) }
+      case "failed":
+        if (terminal !== undefined || (disconnectedSince !== undefined && now() - disconnectedSince >= RECONNECT_GRACE_MS)) {
+          return { kind: "exhausted", attempts: Math.max(1, failures) }
+        }
+        return { kind: "reconnect-failed", attempt: Math.max(1, failures), reason: lastReason ?? "transport" }
+    }
   }
 
   /** A phone opened a pipe on this endpoint: a sealed door answers it
@@ -275,9 +329,23 @@ const createRelayLink = (options: {
       answerer: createFrameAnswerer({ scope: owner, answer: options.answer, timers, now, report }),
     }
     generation = current
+    /* The greeting has a deadline: a socket that opens into a hop that
+       never answers used to read "connecting" forever. */
+    /* Why this side is closing the socket, for the close event that follows:
+       a close may land before the closer's own `lose` runs. */
+    let closingFor: ConnectionFailureReason | undefined
+    const greeting = armDeadline({ ms: RELAY_LINK_HELLO_DEADLINE_MS, timers }, () => {
+      if (socket !== live || state !== "connecting") return
+      /* Close under the liveness code first: losing the socket retires its
+         generation, whose own close would otherwise say "retiring". */
+      closingFor = "deadline"
+      requestClose(4408, "the relay did not greet in time")
+      lose(live, "the relay did not greet in time", false, "deadline")
+    })
     owner.own(async () => {
       try { await closed.promise }
       finally {
+        greeting.release()
         live.removeEventListener?.("open", onOpen)
         live.removeEventListener?.("message", onMessage)
         live.removeEventListener?.("error", onError)
@@ -297,11 +365,15 @@ const createRelayLink = (options: {
         if (control === undefined) return
         switch (control.t) {
           case "hello":
+            greeting.release()
             origin = control.origin
             state = "connected"
             since = now()
             failures = 0
+            missed = 0
             detail = undefined
+            lastReason = undefined
+            disconnectedSince = undefined
             options.afterHello?.((next) => send(live, next))
             scheduleHeartbeat(live)
             return
@@ -311,8 +383,9 @@ const createRelayLink = (options: {
               !Number.isSafeInteger(control.nonce) ||
               control.nonce !== heartbeatNonce
             ) return
-            timers.clearTimeout(heartbeatDeadline)
+            heartbeatDeadline.release()
             heartbeatDeadline = undefined
+            missed = 0
             scheduleHeartbeat(live)
             return
           case "req":
@@ -334,7 +407,12 @@ const createRelayLink = (options: {
             return
           }
           case "refused":
+            /* Terminal: the relay will say the same thing on every dial
+               until the credential or the generation changes. The close
+               that follows lands in `failed` with no redial; `connect()`
+               — a person's hand, a new relay, a rotation — starts over. */
             detail = control.reason
+            terminal = control.reason
             report(
               `[tend ${options.endpointKind}] the relay refused this ${options.endpointKind}: ${control.reason}`,
             )
@@ -361,10 +439,12 @@ const createRelayLink = (options: {
     const onClose = (event: { code: number; reason: string }) => {
       closingSocket = true
       closed.resolve()
+      greeting.release()
       lose(
         live,
         detail ?? (event.reason.length > 0 ? event.reason : `the relay closed (${event.code})`),
         false,
+        closingFor ?? "transport",
       )
     }
     live.addEventListener("open", onOpen)
@@ -380,6 +460,10 @@ const createRelayLink = (options: {
     socket = undefined
     origin = undefined
     since = undefined
+    missed = 0
+    terminal = undefined
+    lastReason = undefined
+    disconnectedSince = undefined
     state = "off"
     options.onDisconnected?.()
     generation?.requestClose(code, reason)
@@ -392,18 +476,37 @@ const createRelayLink = (options: {
     },
     status: () => ({
       state,
+      ...(state === "off" ? {} : { connection: connection() }),
       ...(since === undefined || state !== "connected" ? {} : { since: new Date(since).toISOString() }),
       url: state === "connected" ? (origin ?? null) : null,
       relay: relayUrl,
       ...(detail === undefined || state === "connected" ? {} : { detail }),
     }),
     connect: () => {
-      if (stopped || !scope.accepting || wanted) return
+      if (stopped || !scope.accepting) return
+      if (wanted && terminal === undefined) return
       wanted = true
       failures = 0
+      terminal = undefined
+      lastReason = undefined
+      disconnectedSince = undefined
       open()
     },
     disconnect: () => disconnect(1000, options.disconnectReason),
+    rearm: () => {
+      if (stopped || !scope.accepting || !wanted || terminal !== undefined) return
+      if (socket === undefined) {
+        failures = 0
+        clearRedial()
+        open()
+        return
+      }
+      if (state === "connected") {
+        if (heartbeat !== undefined) timers.clearTimeout(heartbeat)
+        heartbeat = undefined
+        probe(socket)
+      }
+    },
     stop: () => scope.close(),
   }
 }
@@ -424,7 +527,7 @@ export const createLegacyHomeRelayLink = (options: {
   identity: LegacyHomeLinkIdentity
   answer: (request: Request) => Promise<Response>
   dial?: (url: string) => LinkSocket
-  timers?: RelayLinkTimers
+  timers?: Timers
   now?: () => number
   report?: (message: string) => void
   sealKey?: SealKey
@@ -497,7 +600,7 @@ export const createMachineLink = (options: {
   identity: MachineLinkIdentity
   answer: (request: Request) => Promise<Response>
   dial?: (url: string) => LinkSocket
-  timers?: RelayLinkTimers
+  timers?: Timers
   now?: () => number
   report?: (message: string) => void
 }): MachineLink =>

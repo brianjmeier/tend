@@ -1,0 +1,33 @@
+{
+  "why": [
+    "The connection state is one union in two languages: `connection-state.ts`",
+    "for the daemon, the desk and the phone page; `connection/state.rs` for the",
+    "native shell's sealed line. Both must serialize each state to the same",
+    "JSON and speak the same sentence about it, or the phone would narrate a",
+    "state the desk cannot decode. Every case here is run by both sides:",
+    "the JSON must decode to the state, encode back to the same JSON, and",
+    "describe as the sentence recorded, with the subject given."
+  ],
+  "cases": [
+    { "name": "connected", "json": { "kind": "connected" }, "subject": "The machine \"brian@dev\"", "sentence": "The machine \"brian@dev\" is connected." },
+    { "name": "one heartbeat missed", "json": { "kind": "heartbeat-missed", "missed": 1, "of": 4 }, "subject": "Tend at home", "sentence": "Tend at home missed 1 of 4 heartbeats." },
+    { "name": "first reconnect keeps the bare sentence", "json": { "kind": "reconnecting", "attempt": 1 }, "subject": "The machine \"brian@dev\"", "sentence": "The machine \"brian@dev\" is unreachable." },
+    { "name": "a later reconnect counts", "json": { "kind": "reconnecting", "attempt": 3 }, "subject": "The machine \"brian@dev\"", "sentence": "The machine \"brian@dev\" is unreachable. Reconnecting, attempt 3." },
+    { "name": "a first reconnect with a reason", "json": { "kind": "reconnecting", "attempt": 1, "reason": "deadline" }, "subject": "Tend at home", "sentence": "Tend at home is unreachable. Reconnecting (the connection went silent past its deadline)." },
+    { "name": "a later reconnect with a reason", "json": { "kind": "reconnecting", "attempt": 2, "reason": "transport" }, "subject": "The relay", "sentence": "The relay is unreachable. Reconnecting, attempt 2 (the connection dropped)." },
+    { "name": "reconnect failed on skew", "json": { "kind": "reconnect-failed", "attempt": 2, "reason": "skew" }, "subject": "The machine \"brian@dev\"", "sentence": "The machine \"brian@dev\" is unreachable. Reconnect attempt 2 failed: the daemon is another Tend build." },
+    { "name": "reconnect failed on a refusal", "json": { "kind": "reconnect-failed", "attempt": 5, "reason": "refused" }, "subject": "The relay", "sentence": "The relay is unreachable. Reconnect attempt 5 failed: the daemon refused the connection." },
+    { "name": "reconnect failed locally", "json": { "kind": "reconnect-failed", "attempt": 1, "reason": "local" }, "subject": "The machine \"brian@dev\"", "sentence": "The machine \"brian@dev\" is unreachable. Reconnect attempt 1 failed: this side failed before reaching it." },
+    { "name": "reconnect failed because the daemon never came up", "json": { "kind": "reconnect-failed", "attempt": 2, "reason": "daemon-not-running" }, "subject": "The machine \"brian@dev\"", "sentence": "The machine \"brian@dev\" is unreachable. Reconnect attempt 2 failed: no Tend daemon is running there." },
+    { "name": "exhausted", "json": { "kind": "exhausted", "attempts": 40 }, "subject": "The machine \"brian@dev\"", "sentence": "The machine \"brian@dev\" is still unreachable after 40 reconnect attempts; Tend keeps trying." },
+    { "name": "daemon not running", "json": { "kind": "daemon-not-running" }, "subject": "The machine \"brian@dev\"", "sentence": "The machine \"brian@dev\" answers, but no Tend daemon is running there." }
+  ],
+  "refused": [
+    { "name": "an unknown kind", "json": { "kind": "sleeping" } },
+    { "name": "a stray key", "json": { "kind": "connected", "attempt": 1 } },
+    { "name": "a zero attempt", "json": { "kind": "reconnecting", "attempt": 0 } },
+    { "name": "misses at the dead count", "json": { "kind": "heartbeat-missed", "missed": 4, "of": 4 } },
+    { "name": "a failure without a reason", "json": { "kind": "reconnect-failed", "attempt": 1 } },
+    { "name": "an unknown reason", "json": { "kind": "reconnect-failed", "attempt": 1, "reason": "weather" } }
+  ]
+}

@@ -1,0 +1,8 @@
+/**
+ * The daemon's one injected clock seam — `packages/protocol/src/timers.ts`,
+ * re-exported under the daemon's own path so every owner keeps importing it
+ * from `runtime/`. A second `setTimeout`/`clearTimeout` pair anywhere else
+ * is a copy, not a seam.
+ */
+
+export { realTimers, type Timers } from "../../../../packages/protocol/src/timers"

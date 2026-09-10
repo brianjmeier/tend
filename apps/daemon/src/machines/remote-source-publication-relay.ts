@@ -17,6 +17,7 @@ import { readStableRegularFile } from "../state/stable-regular-file"
 import { writeOwnerFile } from "../state/owner-file"
 import { decodePublicationGrant, decodePublicationProvision, decodePublicationRequest, decodePublicationSettlement, publicationDigest, publicationHash, publicationLimits, validatePublicationCapture,
   type PublicationProvision, type PublicationRequest } from "./remote-source-publication-protocol"
+import { reporterOf } from "../runtime/report"
 
 const authorityOwners = new Set<string>()
 const authorityBytes = 1024 * 1024, authorityGrants = 256
@@ -48,7 +49,7 @@ export const createSourcePublicationRelay = (options: {
 }) => {
   const abort = new AbortController(), scope = options.runtime.scope("services").child(() => abort.abort())
   const interval = options.pollIntervalMs ?? 1000
-  const report = options.report ?? ((message, error) => console.error(message, error))
+  const report = reporterOf(options.report)
   if (!Number.isSafeInteger(interval) || interval < 0) throw new Error("The publication relay interval is invalid.")
   let active: Promise<void> | undefined, started = false, failure: unknown
   scope.own(async () => { await active?.catch(() => {}) })
