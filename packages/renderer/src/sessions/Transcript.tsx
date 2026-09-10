@@ -21,16 +21,6 @@ import { askOf, nextCardOf, type AskFacts } from "./option-cards"
 
 /* ————— traces: one folded row per step of the agent's process ————— */
 
-const traceKindOf = (toolName: string): TraceKind => {
-  const name = toolName.toLowerCase()
-  if (name === "tend") return "mcp"
-  if (["read", "ls", "glob", "grep", "rg", "find", "list"].some((word) => name.includes(word))) return "read"
-  if (["edit", "write", "apply", "patch"].some((word) => name.includes(word))) return "edit"
-  if (name.includes("bash") || name.includes("shell") || name.includes("exec")) return "bash"
-  if (name.includes("fetch") || name.includes("web") || name.includes("browser")) return "web"
-  return "mcp"
-}
-
 const FILE_KEYS = ["path", "file", "filePath"] as const
 const ARG_KEYS = [...FILE_KEYS, "command", "pattern", "query", "url"] as const
 
@@ -43,10 +33,33 @@ const argAt = (tool: ToolCallView, keys: readonly string[]): string => {
   return ""
 }
 
+const fileOf = (tool: ToolCallView): string => argAt(tool, FILE_KEYS)
+
+/** pi loads a skill by reading its `SKILL.md` (pi docs/skills.md): the
+ *  directory holding that file is the skill, and its name is the skill's. */
+const skillNameOf = (tool: ToolCallView): string | null => {
+  const parts = fileOf(tool).split("/")
+  if (parts.length < 2 || parts[parts.length - 1] !== "SKILL.md") return null
+  return parts[parts.length - 2] || null
+}
+
+const traceKindOf = (tool: ToolCallView): TraceKind => {
+  const name = tool.toolName.toLowerCase()
+  if (name === "tend") return "mcp"
+  if (["read", "ls", "glob", "grep", "rg", "find", "list"].some((word) => name.includes(word))) {
+    return name.includes("read") && skillNameOf(tool) !== null ? "skill" : "read"
+  }
+  if (["edit", "write", "apply", "patch"].some((word) => name.includes(word))) return "edit"
+  if (name.includes("bash") || name.includes("shell") || name.includes("exec")) return "bash"
+  if (name.includes("fetch") || name.includes("web") || name.includes("browser")) return "web"
+  return "mcp"
+}
+
 /** The one-line DATA summary of a call (never a sentence): the tend tool's
- *  command, else the first path-like argument. */
-const argOf = (tool: ToolCallView): string => {
+ *  command, a skill's name, else the first path-like argument. */
+const argOf = (tool: ToolCallView, kind: TraceKind): string => {
   const args = tool.args
+  if (kind === "skill") return skillNameOf(tool) ?? ""
   if (tool.toolName === "tend" && typeof args.command === "string") {
     const input = args.input
     const first = typeof input === "object" && input !== null ? Object.values(input).find((value): value is string => typeof value === "string") : undefined
@@ -60,8 +73,6 @@ const argOf = (tool: ToolCallView): string => {
     .slice(0, 2)
     .join(" · ")
 }
-
-const fileOf = (tool: ToolCallView): string => argAt(tool, FILE_KEYS)
 
 const diffTextOf = (tool: ToolCallView): string | null => {
   const diff = tool.details?.diff
@@ -132,7 +143,7 @@ const labelOf = (tool: ToolCallView, kind: TraceKind): string => {
 }
 
 function ToolTrace({ tool, quiet }: { readonly tool: ToolCallView; readonly quiet?: boolean }) {
-  const kind = traceKindOf(tool.toolName)
+  const kind = traceKindOf(tool)
   /* tri-state: null = the row decides (running / failed open), a choice wins */
   const [choice, setChoice] = useState<boolean | null>(null)
   const running = !tool.done
@@ -148,7 +159,7 @@ function ToolTrace({ tool, quiet }: { readonly tool: ToolCallView; readonly quie
     <Trace
       kind={kind}
       label={labelOf(tool, kind)}
-      arg={quiet ? "" : argOf(tool)}
+      arg={quiet ? "" : argOf(tool, kind)}
       word={word}
       {...(tool.isError ? { tone: "error" as const } : {})}
       open={open}

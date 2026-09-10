@@ -23,12 +23,13 @@ import {
   type DotState,
 } from "./primitives"
 
-export type TraceKind = "think" | "bash" | "read" | "mcp" | "edit" | "web" | "board"
+export type TraceKind = "think" | "bash" | "read" | "skill" | "mcp" | "edit" | "web" | "board"
 
 const TRACE_ICON: Readonly<Record<TraceKind, IconName>> = {
   think: "brain",
   bash: "terminal",
   read: "file",
+  skill: "package",
   mcp: "wrench",
   edit: "pencil",
   web: "external",

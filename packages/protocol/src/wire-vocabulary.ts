@@ -85,6 +85,7 @@ export const ICON_NAMES = Object.freeze([
   "terminal",
   "file",
   "wrench",
+  "package",
   "pointer",
   "hand",
   "sparkles",

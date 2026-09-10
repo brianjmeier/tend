@@ -11,7 +11,7 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**86 open tickets: 84 remaining in this delivery, 2 excluded future candidates** (recounted 2026-09-09: 90 ticket files, EFF-01–03 and LD-06 done). EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**86 open tickets: 84 remaining in this delivery, 2 excluded future candidates** (recounted 2026-09-10: 91 ticket files, EFF-01–03, LD-06 and CH-07 done). EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
@@ -88,6 +88,7 @@ as code, from the 2026-09-10 SDK audit.
 | [CH-04 — Extension surfaces in the transcript: widgets, highlighting, bash](chat-surface/issues/04-extension-surfaces.md) | task | needs-triage |
 | [CH-05 — Floating chat windows](chat-surface/issues/05-floating-windows.md) | task | needs-triage |
 | [CH-06 — Remove a queued prompt](chat-surface/issues/06-queue-removal.md) | task | needs-info |
+| [CH-07 — Print a skill load as its own trace, not a file read](chat-surface/issues/07-skill-trace.md) | task | done |
 
 ## Releases
 

@@ -21,3 +21,4 @@ polish that the M0 sign-off never saw and nothing depends on.
 | [CH-04 — Extension surfaces in the transcript: widgets, highlighting, bash](issues/04-extension-surfaces.md) | task | needs-triage |
 | [CH-05 — Floating chat windows](issues/05-floating-windows.md) | task | needs-triage |
 | [CH-06 — Remove a queued prompt](issues/06-queue-removal.md) | task | needs-info |
+| [CH-07 — Print a skill load as its own trace, not a file read](issues/07-skill-trace.md) | task | done |
