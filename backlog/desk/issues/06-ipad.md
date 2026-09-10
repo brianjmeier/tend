@@ -230,6 +230,25 @@ Not taken, deliberately, and each is a real point:
   better. It is also a mechanical rewrite of every class string in the file, and Tailwind's scanner
   needs each one to stay a literal — worth doing on its own, not inside this.
 
+### A second review round (#119)
+
+**The verbs were offered for a selection the editor no longer owned.** The system's edit menu is
+ONE menu, shared by every editable on the page, and `offering` read only the retained CodeMirror
+range. CodeMirror keeps that range after the caret leaves — which is right for the bubble, whose
+whole job is to hang at the lines it names — so selecting text in the conversation composer left
+the file's verbs standing, and the native half would have put them on *that* selection's menu. The
+Swift side cannot tell: it applies whatever it holds to the webview's next edit menu.
+
+Scoping belongs on this side, then. The editor reports the focus change CodeMirror already tracks,
+and the verbs are offered only while the caret is in it. The bubble is untouched — it still hangs
+at the lines whether or not the caret has wandered, because a bubble is *of* the editor rather than
+of the page.
+
+The regression focuses the editor, selects, moves the caret to another field, and asserts the host
+holds nothing while `hasFocus` is false — then that the verbs come back. It fails without the
+scoping. It also caught that three of the edit-menu tests were selecting in an editor nobody had
+focused, which is not a selection a hand can make; they focus it now.
+
 ### Evidence
 
 At `visual.html?state=desk-workers&layout=x1workers`, with the harness's new `ui=board` (it

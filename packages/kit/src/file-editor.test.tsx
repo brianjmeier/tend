@@ -1107,6 +1107,7 @@ describe("the system edit menu", () => {
         onShare: (share) => shares.push(share),
         carry: { label: "Add these lines to the board", onDrag: () => {}, pick: (share) => carried.push(share) },
       })
+      editor.focus()
       select(editor, 6, 21)
       await waitFor(() => expect(menu.items()).toHaveLength(3))
       /* Never both: two menus over one selection is the whole failure the
@@ -1143,6 +1144,7 @@ describe("the system edit menu", () => {
     const menu = fakeMenu()
     try {
       const { editor } = await mount({ transport: fakeTransport().transport, onShare: (share) => shares.push(share) })
+      editor.focus()
       select(editor, 6, 21)
       await waitFor(() => expect(menu.items()).toHaveLength(2))
       /* Settled, the way a hand's second selection is before it can reach
@@ -1157,9 +1159,46 @@ describe("the system edit menu", () => {
     }
   })
 
+  /* Review (#119): the system's edit menu is ONE menu, shared by every
+     editable on the page. CodeMirror keeps its range after the caret leaves
+     — right for the bubble, which hangs at the lines it names — so the verbs
+     were still offered while the hand was selecting in the composer, and the
+     native side would have put them on that selection's menu. */
+  test("the verbs are withdrawn when the caret leaves the editor, and offered again when it comes back", async () => {
+    const menu = fakeMenu()
+    try {
+      const { view, editor } = await mount({ transport: fakeTransport().transport, onShare: () => {} })
+      const elsewhere = document.createElement("input")
+      document.body.append(elsewhere)
+
+      editor.focus()
+      select(editor, 6, 21)
+      await waitFor(() => expect(menu.items()).toHaveLength(2))
+
+      /* Another field takes the caret. The editor still HAS the range —
+         the bubble would still hang at those lines — but the selection the
+         system menu is about is no longer ours. */
+      await act(async () => {
+        editor.contentDOM.dispatchEvent(new window.Event("blur"))
+        elsewhere.focus()
+      })
+      await waitFor(() => expect(menu.items()).toHaveLength(0))
+      expect(editor.hasFocus).toBe(false)
+
+      await act(async () => editor.focus())
+      await waitFor(() => expect(menu.items()).toHaveLength(2))
+      elsewhere.remove()
+      /* And the bubble is not what changed: the range is the same one. */
+      expect(view.container.querySelector("[data-file-editor-bubble]")).toBeNull()
+    } finally {
+      menu.uninstall()
+    }
+  })
+
   test("with the host taken away the desktop's bubble is what stands again", async () => {
     const menu = fakeMenu()
     const { view, editor } = await mount({ transport: fakeTransport().transport, onShare: () => {} })
+    editor.focus()
     select(editor, 6, 21)
     await waitFor(() => expect(menu.items()).toHaveLength(2))
     expect(view.container.querySelector("[data-file-editor-bubble]")).toBeNull()

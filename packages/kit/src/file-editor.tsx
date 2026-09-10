@@ -630,6 +630,11 @@ export function FileEditor({
      the second (DK-03). */
   const [anchor, setAnchor] = useState<BubbleAnchor | null>(null)
   const [dragging, setDragging] = useState(false)
+  /* Whether the editor holds the caret. CodeMirror keeps its range after
+     focus goes elsewhere — which is right for the bubble, whose anchor is
+     the lines it hangs at, and wrong for the SYSTEM menu, which is one menu
+     shared by every editable on the page (review, #119). */
+  const [owns, setOwns] = useState(false)
   const [overflow, setOverflow] = useState(false)
   /* The bubble's `⋯` closes on a press outside it and on Esc, like every
      other menu in the kit; a press inside the menu is the menu's own. */
@@ -649,7 +654,7 @@ export function FileEditor({
      when it is pressed, so it can never act on a stale selection; only the
      menu's presence and its wording live in this key, and they are all that
      has to make it re-offer. */
-  const offering = share === null || onShare === undefined || dragging ? null : (carry?.label ?? "")
+  const offering = share === null || onShare === undefined || dragging || !owns ? null : (carry?.label ?? "")
   useEffect(() => {
     if (editMenu === null || offering === null) return
     const put = () => {
@@ -753,6 +758,7 @@ export function FileEditor({
             onCueMarked={onCueMarked}
             onAnchor={setAnchor}
             onDragging={setDragging}
+            onOwns={setOwns}
             find={find}
             onFound={onFound}
             touch={touch}
@@ -865,6 +871,7 @@ function CodeMirrorHost({
   onCueMarked,
   onAnchor,
   onDragging,
+  onOwns,
   find,
   onFound,
   touch,
@@ -883,6 +890,9 @@ function CodeMirrorHost({
   /** Where a finished selection ended, in the editor box's own coordinates. */
   readonly onAnchor: (anchor: BubbleAnchor | null) => void
   readonly onDragging: (dragging: boolean) => void
+  /** Whether the caret is in THIS editor — what says a selection is ours to
+   *  put verbs on the system's one edit menu for (DK-06). */
+  readonly onOwns: (owns: boolean) => void
   readonly find: FileEditorFind | undefined
   readonly onFound: ((outcome: { readonly nonce: number; readonly matches: number; readonly index: number }) => void) | undefined
   /** A finger reads this editor: the lens line and its verbs are 44px
@@ -902,7 +912,7 @@ function CodeMirrorHost({
      still gets one. Read here rather than off the DOM: `:active` is not a
      selector every host answers. */
   const pressing = useRef(false)
-  const hostFacts = () => ({ controller, onRange, onRevealed, onFound, onAnchor, onDragging, onCueDismissed, onCueMarked, saved: state.base?.text ?? state.buffer.text })
+  const hostFacts = () => ({ controller, onRange, onRevealed, onFound, onAnchor, onDragging, onOwns, onCueDismissed, onCueMarked, saved: state.base?.text ?? state.buffer.text })
   const latest = useRef(hostFacts())
   latest.current = hostFacts()
   /* The cue's own extensions, made once for this view so the lens line can
@@ -990,6 +1000,9 @@ function CodeMirrorHost({
         },
       }),
       EditorView.updateListener.of((update) => {
+        /* The caret arriving or leaving: CodeMirror already tracks it, so
+           nothing here polls the document for who is focused. */
+        if (update.focusChanged) latest.current.onOwns(update.view.hasFocus)
         if (update.docChanged) latest.current.controller.edit(textOf(update.state))
         if (update.docChanged || update.selectionSet) latest.current.onRange(rangeOf(update.state))
         /* A selection made without the pointer — the keyboard, the lens
