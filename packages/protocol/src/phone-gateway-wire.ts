@@ -8,6 +8,7 @@
  * gateway's door answers with when it says no.
  */
 
+import { decoderWith } from "./decode"
 import { isRecord,
   isIsoStamp,
 } from "./wire-vocabulary"
@@ -115,33 +116,13 @@ const refuse: (why: string) => never = (why) => {
   throw new Error(`The gateway status is not the wire's: ${why}.`)
 }
 
-
-const expectText = (value: unknown, where: string): string => {
-  if (typeof value !== "string") refuse(`${where} must be a string`)
-  return value
-}
-
-const expectNullableText = (value: unknown, where: string): string | null => {
-  if (value === null) return null
-  return expectText(value, where)
-}
-
-const expectFlag = (value: unknown, where: string): boolean => {
-  if (typeof value !== "boolean") refuse(`${where} must be true or false`)
-  return value
-}
-
-/** One of a closed set of words, as the wire spells them. */
-const expectKind = <Kind extends string>(value: unknown, kinds: readonly Kind[], where: string): Kind => {
-  if (!(kinds as readonly unknown[]).includes(value)) refuse(`${where} is unknown`)
-  return value as Kind
-}
-
-const expectKeys = (value: Record<string, unknown>, known: readonly string[], where: string) => {
-  for (const key of Object.keys(value)) {
-    if (!known.includes(key)) refuse(`${where} carries an unknown key "${key}"`)
-  }
-}
+const decode = decoderWith(refuse)
+const expectText = decode.expectString
+const expectNullableText = decode.expectNullableString
+const expectFlag = decode.expectBoolean
+const expectKind = decode.expectOneOf
+const expectKeys = (value: Record<string, unknown>, known: readonly string[], where: string) =>
+  decode.expectKeys(value, [], known, where)
 
 const decodeAddress = (value: unknown, where: string): GatewayAddress => {
   if (!isRecord(value)) refuse(`${where} must be an object`)

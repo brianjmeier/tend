@@ -7,11 +7,13 @@
 
 import { Cause, Effect, ExecutionStrategy, Exit, Fiber, Runtime, Scope } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
+import { stopByLadder, TERM_THEN_KILL } from "../runtime/disposable-subprocess"
 import { lstat, mkdir, unlink } from "node:fs/promises"
 import { createConnection } from "node:net"
 
 import { sshHostResolutionMessage } from "../runtime/product-copy"
 import { MachineUnavailable } from "./machine-failures"
+import { cappedExponentialDelay } from "../../../../packages/protocol/src/backoff"
 
 export type SshCommandResult = {
   readonly exitCode: number
@@ -73,13 +75,6 @@ export const createSshProcessRetirer = (
           exitObservationFailure = error
         },
       )
-      const waitForExit = async (milliseconds: number): Promise<boolean> => {
-        await Promise.resolve()
-        if (!didExit) await Promise.race([joined, sleep(milliseconds)])
-        if (!didExit) return false
-        await joined
-        return true
-      }
       await Promise.resolve()
       if (didExit) {
         await joined
@@ -91,15 +86,7 @@ export const createSshProcessRetirer = (
         /* EOF is the graceful path. A broken release callback must not leave
            the owned process alive; TERM/KILL below remain authoritative. */
       }
-      await Promise.resolve()
-      if (didExit) {
-        await joined
-        return
-      }
-      process.kill("SIGTERM")
-      if (await waitForExit(1_500)) return
-      process.kill("SIGKILL")
-      if (await waitForExit(500)) return
+      if (await stopByLadder((signal) => process.kill(signal), process.exited, { ladder: TERM_THEN_KILL, sleep })) { await joined; return }
       if (exitObservationFailed) {
         throw new AggregateError(
           [exitObservationFailure],
@@ -842,7 +829,7 @@ export const createSshConnectionPool = (options: {
            the master comes up or the pool closes. A foreground caller may
            also enter through the same `start` promise. */
         for (let attempt = 0; !closed; attempt += 1) {
-          await pause(Math.min(100 * 2 ** Math.min(attempt, 30), MASTER_REDIAL_CAP_MS))
+          await pause(cappedExponentialDelay(attempt, 100, 2, MASTER_REDIAL_CAP_MS))
           if (closed || ready) return
           try {
             start ??= begin().catch((error) => {
@@ -988,7 +975,7 @@ export const createSshConnectionPool = (options: {
             options.onState?.(id, "ready")
             return
           }
-          const delay = Math.min(25 * 2 ** attempt, 1_000)
+          const delay = cappedExponentialDelay(attempt, 25, 2, 1_000)
           if (waitedMilliseconds + delay >= MASTER_READINESS_WAIT_BUDGET_MS) {
             break
           }

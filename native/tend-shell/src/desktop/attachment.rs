@@ -11,6 +11,7 @@
 //! the bytes, and refuses an argv that names no program. If a function in
 //! here ever names a terminal again, the law is broken.
 
+use crate::desktop::issue::Issue;
 use std::{
     collections::HashMap,
     io::{Read, Write},
@@ -29,20 +30,10 @@ const MAX_INPUT_BYTES: usize = 64 * 1024;
 const MAX_TERMINAL_DIMENSION: u16 = 1_000;
 const OUTPUT_CHUNK_BYTES: usize = 8 * 1024;
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AttachmentIssue {
-    pub code: &'static str,
-    pub message: &'static str,
-}
+pub type AttachmentIssue = Issue;
 
-impl AttachmentIssue {
-    pub(crate) fn unavailable() -> Self {
-        Self {
-            code: "attachment-unavailable",
-            message: ATTACHMENT_UNAVAILABLE_MESSAGE,
-        }
-    }
+pub(crate) const fn attachment_unavailable() -> AttachmentIssue {
+    Issue::new("attachment-unavailable", ATTACHMENT_UNAVAILABLE_MESSAGE)
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -262,7 +253,7 @@ impl AttachmentManager {
         validate_argv(&argv)?;
         validate_size(rows, cols)?;
         if self.inner.shutting_down.load(Ordering::Acquire) {
-            return Err(AttachmentIssue::unavailable());
+            return Err(attachment_unavailable());
         }
         let key = attachment_key(attachment_id);
         let request = AttachmentSpawnRequest {
@@ -276,17 +267,17 @@ impl AttachmentManager {
             .inner
             .clients
             .lock()
-            .map_err(|_| AttachmentIssue::unavailable())?;
+            .map_err(|_| attachment_unavailable())?;
         if self.inner.shutting_down.load(Ordering::Acquire) {
-            return Err(AttachmentIssue::unavailable());
+            return Err(attachment_unavailable());
         }
         if clients.active.contains_key(&key) || clients.reserving.contains_key(&key) {
-            return Err(AttachmentIssue::unavailable());
+            return Err(attachment_unavailable());
         }
         let reservation = clients
             .next_reservation
             .checked_add(1)
-            .ok_or_else(AttachmentIssue::unavailable)?;
+            .ok_or_else(attachment_unavailable)?;
         clients.next_reservation = reservation;
         clients.reserving.insert(key.clone(), reservation);
         drop(clients);
@@ -296,7 +287,7 @@ impl AttachmentManager {
             Ok(spawned) => spawned,
             Err(()) => {
                 self.clear_reservation(&key, reservation);
-                return Err(AttachmentIssue::unavailable());
+                return Err(attachment_unavailable());
             }
         };
         let active = Arc::new(ActiveAttachment {
@@ -307,7 +298,7 @@ impl AttachmentManager {
             .inner
             .clients
             .lock()
-            .map_err(|_| AttachmentIssue::unavailable())
+            .map_err(|_| attachment_unavailable())
             .map(|mut clients| {
                 let reserved = clients.remove_reservation(&key, reservation);
                 if reserved && !self.inner.shutting_down.load(Ordering::Acquire) {
@@ -319,7 +310,7 @@ impl AttachmentManager {
             })?;
         if !accepted {
             active.terminate();
-            return Err(AttachmentIssue::unavailable());
+            return Err(attachment_unavailable());
         }
 
         let reader_key = key.clone();
@@ -333,7 +324,7 @@ impl AttachmentManager {
             });
         if spawn_result.is_err() {
             remove_current(&Arc::downgrade(&self.inner), &key, &active);
-            return Err(AttachmentIssue::unavailable());
+            return Err(attachment_unavailable());
         }
         Ok(())
     }
@@ -341,15 +332,15 @@ impl AttachmentManager {
     pub fn write(&self, attachment_id: &str, bytes: &[u8]) -> Result<(), AttachmentIssue> {
         validate_attachment_id(attachment_id)?;
         if bytes.is_empty() || bytes.len() > MAX_INPUT_BYTES {
-            return Err(AttachmentIssue::unavailable());
+            return Err(attachment_unavailable());
         }
         let active = self.active(attachment_id)?;
         active
             .process
             .lock()
-            .map_err(|_| AttachmentIssue::unavailable())?
+            .map_err(|_| attachment_unavailable())?
             .write(bytes)
-            .map_err(|_| AttachmentIssue::unavailable())
+            .map_err(|_| attachment_unavailable())
     }
 
     pub fn resize(&self, attachment_id: &str, rows: u16, cols: u16) -> Result<(), AttachmentIssue> {
@@ -359,9 +350,9 @@ impl AttachmentManager {
         active
             .process
             .lock()
-            .map_err(|_| AttachmentIssue::unavailable())?
+            .map_err(|_| attachment_unavailable())?
             .resize(rows, cols)
-            .map_err(|_| AttachmentIssue::unavailable())
+            .map_err(|_| attachment_unavailable())
     }
 
     pub fn detach(&self, attachment_id: &str) -> Result<(), AttachmentIssue> {
@@ -372,7 +363,7 @@ impl AttachmentManager {
                 .inner
                 .clients
                 .lock()
-                .map_err(|_| AttachmentIssue::unavailable())?;
+                .map_err(|_| attachment_unavailable())?;
             clients.reserving.remove(&key);
             clients.active.remove(&key)
         };
@@ -404,11 +395,11 @@ impl AttachmentManager {
         self.inner
             .clients
             .lock()
-            .map_err(|_| AttachmentIssue::unavailable())?
+            .map_err(|_| attachment_unavailable())?
             .active
             .get(&attachment_key(attachment_id))
             .cloned()
-            .ok_or_else(AttachmentIssue::unavailable)
+            .ok_or_else(attachment_unavailable)
     }
 
     fn clear_reservation(&self, key: &AttachmentKey, reservation: u64) {
@@ -431,7 +422,7 @@ fn validate_attachment_id(attachment_id: &str) -> Result<(), AttachmentIssue> {
     if is_safe_attachment_id(attachment_id) {
         Ok(())
     } else {
-        Err(AttachmentIssue::unavailable())
+        Err(attachment_unavailable())
     }
 }
 
@@ -439,13 +430,13 @@ fn validate_argv(argv: &[String]) -> Result<(), AttachmentIssue> {
     if argv.first().is_some_and(|program| !program.is_empty()) {
         Ok(())
     } else {
-        Err(AttachmentIssue::unavailable())
+        Err(attachment_unavailable())
     }
 }
 
 fn validate_size(rows: u16, cols: u16) -> Result<(), AttachmentIssue> {
     if rows == 0 || cols == 0 || rows > MAX_TERMINAL_DIMENSION || cols > MAX_TERMINAL_DIMENSION {
-        Err(AttachmentIssue::unavailable())
+        Err(attachment_unavailable())
     } else {
         Ok(())
     }
@@ -484,7 +475,7 @@ fn stream_output(
             Err(_) => {
                 #[allow(clippy::let_underscore_must_use, reason = "the channel's receiver has gone; the attachment is already being torn down")]
                 let _ = send(NativeAttachmentEvent::Failed {
-                    issue: AttachmentIssue::unavailable(),
+                    issue: attachment_unavailable(),
                 });
                 return;
             }
@@ -531,6 +522,7 @@ mod tests {
     use serde_json::json;
 
     use super::{
+        attachment_unavailable,
         ATTACHMENT_UNAVAILABLE_MESSAGE, AttachmentBackend, AttachmentIssue, AttachmentManager,
         AttachmentProcess, AttachmentSpawnRequest, NativeAttachmentEvent, OUTPUT_CHUNK_BYTES,
         SpawnedAttachment,
@@ -1012,7 +1004,7 @@ mod tests {
         release_second_tx.send(()).expect("release second spawn");
         let second_result = second.join().expect("second attach thread ends");
 
-        assert_eq!(first_result, Err(AttachmentIssue::unavailable()));
+        assert_eq!(first_result, Err(attachment_unavailable()));
         assert_eq!(second_result, Ok(()));
         manager
             .write("attachment-1", b"fresh\r")
@@ -1080,7 +1072,7 @@ mod tests {
         release_second_tx.send(()).expect("release second spawn");
         let second_result = second.join().expect("second attach thread ends");
 
-        assert_eq!(first_result, Err(AttachmentIssue::unavailable()));
+        assert_eq!(first_result, Err(attachment_unavailable()));
         assert_eq!(second_result, Ok(()));
         manager
             .write("attachment-1", b"fresh\r")
@@ -1137,7 +1129,7 @@ mod tests {
                     cols,
                     |_| Ok(())
                 ),
-                Err(safe_issue.clone())
+                Err(safe_issue)
             );
         }
         assert_eq!(
@@ -1149,7 +1141,7 @@ mod tests {
                 80,
                 |_| Ok(())
             ),
-            Err(safe_issue.clone())
+            Err(safe_issue)
         );
         assert!(spawned.lock().expect("spawn record lock").is_empty());
 
@@ -1165,11 +1157,11 @@ mod tests {
             .expect("attach succeeds");
         assert_eq!(
             attached.write("attachment-1", &vec![b'x'; 64 * 1024 + 1]),
-            Err(safe_issue.clone())
+            Err(safe_issue)
         );
         assert_eq!(
             attached.resize("attachment-1", 0, 80),
-            Err(safe_issue.clone())
+            Err(safe_issue)
         );
         assert_eq!(attached.detach("-option"), Err(safe_issue));
         assert!(actions.lock().expect("process actions lock").is_empty());
@@ -1207,7 +1199,7 @@ mod tests {
             manager.attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(
                 ()
             )),
-            Err(safe_issue.clone())
+            Err(safe_issue)
         );
         manager
             .attach("attachment-2", any_argv(), HashMap::new(), 40, 120, |_| {
@@ -1240,7 +1232,7 @@ mod tests {
             manager.attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(
                 ()
             )),
-            Err(AttachmentIssue::unavailable())
+            Err(attachment_unavailable())
         );
         manager
             .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| {
@@ -1349,7 +1341,7 @@ mod tests {
         ] {
             assert_eq!(
                 manager.attach("attachment-1", argv, HashMap::new(), 24, 80, |_| Ok(())),
-                Err(AttachmentIssue::unavailable())
+                Err(attachment_unavailable())
             );
         }
         assert!(spawned.lock().expect("spawn record lock").is_empty());
@@ -1375,7 +1367,7 @@ mod tests {
         );
         assert_eq!(
             serde_json::to_value(NativeAttachmentEvent::Failed {
-                issue: AttachmentIssue::unavailable(),
+                issue: attachment_unavailable(),
             })
             .expect("serialize failure"),
             json!({

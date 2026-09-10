@@ -1,5 +1,7 @@
-import { Effect, Queue } from "effect"
+import { Effect } from "effect"
+import { createSerialWorker } from "../runtime/serial-worker"
 import { DaemonStartupInterrupted, type DaemonScope } from "../runtime/daemon-runtime"
+import { withDeadline } from "../runtime/deadline"
 /**
  * The phone gateway: the reading daemon's network arm, end to end.
  *
@@ -48,7 +50,8 @@ import {
   sessionCookieLine,
   sessionCookieOf,
 } from "./device-sessions"
-import { createHomeLink, type HomeLink, type HomeLinkTimers, type LinkSocket } from "./home-link"
+import { createHomeLink, type HomeLink, type LinkSocket } from "./home-link"
+import type { Timers } from "../runtime/timers"
 import { writeOwnerFile } from "../state/owner-file"
 import type { PhoneAppFiles } from "./phone-app"
 import type { PhoneHomePlacement } from "./phone-home-placement"
@@ -77,6 +80,7 @@ import {
 import { isRecord, PAIRING_CODE_ALPHABET, normalizePairingCode,
   isIsoStamp,
 } from "../../../../packages/protocol/src/wire-vocabulary"
+import { reporterOf } from "../runtime/report"
 
 export const DEFAULT_GATEWAY_PORT = 7420
 export const GATEWAY_DOCUMENT_NAME = "gateway.json"
@@ -533,7 +537,6 @@ const bunListen: ArmListen = ({ hostname, port, fetch, pipe }) => {
   return {
     port: server.port ?? port,
     stop: async () => {
-      let timeout: ReturnType<typeof setTimeout> | undefined
       try {
         /* The goodbye first, so a phone hears why rather than a bare hangup;
            each close callback fires as the frame goes out, and one turn of
@@ -546,18 +549,14 @@ const bunListen: ArmListen = ({ hostname, port, fetch, pipe }) => {
           await Bun.sleep(0)
         }
         const stopped = server.stop(true)
-        await Promise.race([
+        await withDeadline(Promise.race([
           stopped,
           new Promise<void>((resolve) => {
             retired = resolve
             settleIfRetired()
           }),
-          new Promise<never>((_, reject) => {
-            timeout = setTimeout(() => reject(new Error("The phone listener did not retire within its close bound.")), 1_000)
-          }),
-        ])
+        ]), { ms: 1_000, expired: () => { throw new Error("The phone listener did not retire within its close bound.") } })
       } finally {
-        clearTimeout(timeout)
         retired = undefined
       }
     },
@@ -606,7 +605,7 @@ export const createPhoneGateway = async (options: {
   /** The phone app served at `/`; absent answers a sentence. */
   phoneApp?: PhoneAppFiles
   /** The Tend relay the home link dials; absent, the gateway has no away link. */
-  relay?: { url: string; dial?: (url: string) => LinkSocket; timers?: HomeLinkTimers }
+  relay?: { url: string; dial?: (url: string) => LinkSocket; timers?: Timers }
   listen?: ArmListen
   now?: () => number
   random?: RandomSource
@@ -618,7 +617,7 @@ export const createPhoneGateway = async (options: {
   const initialized = Promise.withResolvers<void>()
   let shutdown = async () => {}
   let closePublishers = () => {}
-  const report = options.report ?? ((message, error) => console.error(message, error))
+  const report = reporterOf(options.report)
   const scope = options.scope.child(() => {
     acceptingTransitions = false
     acceptingAnswers = false
@@ -631,15 +630,7 @@ export const createPhoneGateway = async (options: {
   const sealedDoors = scope.child()
   const transitions = scope.child()
   const durableScope = scope.child()
-  const requests = Effect.runSync(Queue.unbounded<(() => Promise<void>) | "stop">())
-  const transitionWorker = transitions.child(() => { Queue.unsafeOffer(requests, "stop") })
-  transitionWorker.runFork(Effect.gen(function*() {
-    for (;;) {
-      const request = yield* Queue.take(requests)
-      if (request === "stop") return
-      yield* Effect.promise(request)
-    }
-  }).pipe(Effect.uninterruptible, Effect.ensuring(Queue.shutdown(requests))))
+  const transitionWorker = createSerialWorker({ parent: transitions, closedMessage: "The phone gateway has stopped." })
   closePublishers = () => {
     void transitionWorker.close().catch((error: unknown) => report("[tend] the phone gateway's transition worker did not close cleanly:", error))
     void answers.close().catch((error: unknown) => report("[tend] the phone gateway's answers did not close cleanly:", error))
@@ -743,11 +734,7 @@ export const createPhoneGateway = async (options: {
      the document saying off under a live listener. */
   const serialized = <T>(work: () => Promise<T>): Promise<T> => {
     if (!acceptingTransitions) return Promise.reject(new Error("The phone gateway has stopped."))
-    const result = Promise.withResolvers<T>()
-    Queue.unsafeOffer(requests, async () => {
-      try { result.resolve(await work()) } catch (error) { result.reject(error) }
-    })
-    return result.promise
+    return transitionWorker.serialize(work)
   }
 
   const preferredOf = (known: readonly GatewayAddress[]): GatewayAddress | undefined =>

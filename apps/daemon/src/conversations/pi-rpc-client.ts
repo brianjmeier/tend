@@ -20,6 +20,8 @@
 import { Effect } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { ForeignWorkUnjoinedError } from "../runtime/foreign-work"
+import { withDeadline } from "../runtime/deadline"
+import { reporterOf } from "../runtime/report"
 
 /* One JSON event per line. A resumed session replays its whole transcript,
    and one tool result in it can run past a megabyte — that is a big line,
@@ -182,7 +184,7 @@ export const spawnPiRpc = async (
     report?: (message: string, error: unknown) => void
   },
 ): Promise<PiRpcClient> => {
-  const report = options.report ?? ((message, error) => console.error(message, error))
+  const report = reporterOf(options.report)
   const drainBoundMs = options.drainBoundMs ?? DRAIN_BOUND_MS
   const acquired = Promise.withResolvers<PiRpcProcess | undefined>()
   const death = Promise.withResolvers<PiRpcExit>()
@@ -234,19 +236,12 @@ export const spawnPiRpc = async (
        child that ignores its kill cannot hold every request's owner; the exit
        observer below keeps custody of the exit itself. */
     if (!(await acquired.promise)) return
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const bound = new Promise<"bound">(resolve => {
-      timer = setTimeout(() => resolve("bound"), drainBoundMs)
-      timer.unref?.()
-    })
-    try {
-      const outcome = await Promise.race([
-        death.promise.then(() => ({ kind: "exited" as const }), (error: unknown) => ({ kind: "failed" as const, error })),
-        bound,
-      ])
-      if (outcome === "bound") report("[tend] pi did not exit within the drain bound; draining its requests without it:", new ForeignWorkUnjoinedError(drainBoundMs))
-      else if (outcome.kind === "failed") throw outcome.error
-    } finally { clearTimeout(timer) }
+    const outcome = await withDeadline<{ kind: "exited" } | { kind: "failed"; error: unknown } | "bound">(
+      death.promise.then(() => ({ kind: "exited" as const }), (error: unknown) => ({ kind: "failed" as const, error })),
+      { ms: drainBoundMs, expired: () => "bound" },
+    )
+    if (outcome === "bound") report("[tend] pi did not exit within the drain bound; draining its requests without it:", new ForeignWorkUnjoinedError(drainBoundMs))
+    else if (outcome.kind === "failed") throw outcome.error
   })
   const writes = scope.child()
   scope.own(async () => {

@@ -18,6 +18,7 @@
 
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import type { StateDocument } from "../state/state-document"
+import { report as defaultReport } from "../runtime/report"
 
 export const BOOT_REVIVE_CONCURRENCY = 2
 export const BOOT_REVIVE_GAP_MS = 400
@@ -41,7 +42,7 @@ export const reviveRestedByDaemon = async ({
   concurrency = BOOT_REVIVE_CONCURRENCY,
   gapMs = BOOT_REVIVE_GAP_MS,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  report = (line) => console.error(line),
+  report = defaultReport,
 }: {
   readonly document: StateDocument
   /** A person's Revive — session-host `revive(id)`. */

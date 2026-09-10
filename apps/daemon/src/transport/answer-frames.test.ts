@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createFrameAnswerer, type FrameOut } from "./answer-frames"
-import { systemHomeLinkTimers } from "../phone/home-link-timers"
+import { realTimers } from "../runtime/timers"
 import type { RelayControl } from "../../../../packages/protocol/src/frames"
 
 const req = { t: "req", id: 1, method: "GET", path: "/v1/board/stream", headers: {} } as const
@@ -10,7 +10,7 @@ afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.
 const fixtureScope = () => { const runtime = createDaemonRuntime(); runtimes.push(runtime); return runtime.scope("services") }
 const answererFor = (answer: (request: Request) => Promise<Response>) => createFrameAnswerer({
   scope: fixtureScope(),
-  answer, timers: systemHomeLinkTimers, now: Date.now, report: () => {},
+  answer, timers: realTimers, now: Date.now, report: () => {},
 })
 
 test("a reused request ID retires its old stream and owns the replacement through shutdown", async () => {
@@ -130,7 +130,7 @@ test("framed retirement joins sibling cancellation after an independent cleanup 
   let secondCancelled = false
   const bodies = [new ReadableStream<Uint8Array>({ cancel() { throw failure } }), new ReadableStream<Uint8Array>({ cancel() { secondCancelled = true; return release.promise } })]
   let next = 0
-  const answerer = createFrameAnswerer({ scope: runtime.scope("services"), answer: async () => new Response(bodies[next++]!), timers: systemHomeLinkTimers, now: Date.now, report() {} })
+  const answerer = createFrameAnswerer({ scope: runtime.scope("services"), answer: async () => new Response(bodies[next++]!), timers: realTimers, now: Date.now, report() {} })
   const out: FrameOut = { control() { if (++headed === 2) heads.resolve(); return true }, chunk: () => true }
   const flights = [answerer.serve(req, out), answerer.serve({ ...req, id: 2 }, out)]
   await heads.promise

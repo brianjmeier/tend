@@ -74,6 +74,8 @@ import {
   observePersistentActiveCustody,
   type PersistentActiveCustody,
 } from "./persistent-active-custody"
+import { report } from "../runtime/report"
+import { throwFailures } from "../../../../packages/protocol/src/errors"
 
 export type RemoteDaemonChannel = {
   readonly machineId: string
@@ -995,18 +997,6 @@ const REMOTE_INSTALL_TIMEOUT_MS = 300_000 // gunzip + double hash + writes
 
 const isTransientUnavailable = (machineId: string, error: unknown): boolean =>
   isMachineUnavailable(error, machineId)
-
-const throwFailures = (
-  failures: readonly unknown[],
-  fallbackMessage: string,
-): never => {
-  if (failures.length === 1) throw failures[0]
-  const first = failures[0]
-  throw new AggregateError(
-    failures,
-    first instanceof Error ? first.message : fallbackMessage,
-  )
-}
 
 const unsupported = (machineId: string): Error =>
   new Error(unsupportedMachineMessage(machineId))
@@ -2552,7 +2542,7 @@ export const createRemoteDaemonProvisioner = (options: {
             cleanPrevious: activePair.cleanPrevious,
           })
           if (activation.maintenanceFailure !== undefined) {
-            console.error(
+            report(
               `[tend] remote active-generation cleanup failed on "${options.connection.id}":`,
               activation.maintenanceFailure,
             )
@@ -2631,7 +2621,7 @@ export const createRemoteDaemonProvisioner = (options: {
         /* The failure stays retained for the next deploy's report, but the
            real cause is named here, now — not attributed later to a deploy
            that actually succeeded. */
-        console.error(
+        report(
           `[tend] remote artifact maintenance failed on "${options.connection.id}" ` +
             `(the next deploy will report it):`,
           error instanceof Error ? error.message : error,

@@ -6,6 +6,7 @@ import {
   type ProvisionLockIdentity,
   wrapProvisionLockCommands,
 } from "./provision-lock-command"
+import { throwFailures } from "../../../../packages/protocol/src/errors"
 
 export type ProvisionLockCustody = Readonly<{
   exited: Promise<unknown>
@@ -31,18 +32,6 @@ type AcquiredLock = Readonly<{
   target: ProvisionLockTarget
   custody: ProvisionLockCustody
 }>
-
-const throwFailures = (
-  failures: readonly unknown[],
-  fallbackMessage: string,
-): never => {
-  if (failures.length === 1) throw failures[0]
-  const first = failures[0]
-  throw new AggregateError(
-    failures,
-    first instanceof Error ? first.message : fallbackMessage,
-  )
-}
 
 export const withProvisionLockLease = async <T>(input: {
   readonly targets: ProvisionLockTargets

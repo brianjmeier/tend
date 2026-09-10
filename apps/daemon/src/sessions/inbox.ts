@@ -1,4 +1,5 @@
-import { Effect, Queue } from "effect"
+import { createSerialWorker } from "../runtime/serial-worker"
+import { admitOperation } from "../runtime/owned-operation"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 /**
  * The Inbox (Stage 2, h6): one feed of everything that needs you or came
@@ -46,6 +47,8 @@ import { emptyRecord } from "../state/state-records"
 import type { ContextInboxItem } from "../../../../packages/tend/src/index"
 import type { StateWriter } from "../state/state-writer"
 import type { SnapshotSource } from "../state/snapshot-merge"
+import { report } from "../runtime/report"
+import { speakably } from "../../../../packages/protocol/src/errors"
 
 export type InboxTarget =
   | { kind: "session"; id: string }
@@ -137,7 +140,6 @@ const firstLineOf = (body: string): string => {
   const line = body.split(/\r?\n/, 1)[0]?.trim() ?? ""
   return line.length > WHAT_CLIP ? `${line.slice(0, WHAT_CLIP - 1)}…` : line
 }
-
 
 /* ——— the sources ——— */
 
@@ -825,10 +827,6 @@ export type InboxHost = {
   stop(): Promise<void>
 }
 
-const speakably: (message: string) => never = (message) => {
-  throw new Error(message)
-}
-
 /**
  * Keeps the record honest behind every commit (first sightings, prunes) and
  * answers the three verbs off the snapshot this daemon shows — the merged
@@ -842,30 +840,19 @@ export const createInboxHost = (options: {
 }): InboxHost => {
   const now = options.now ?? Date.now
   let stopped = false
-  const reconciliations = Effect.runSync(Queue.unbounded<Promise<void> | "stop">())
-  const scope = options.scope.child(() => {
-    stopped = true
-    unsubscribe()
-    Queue.unsafeOffer(reconciliations, "stop")
+  const reconciliations = createSerialWorker({
+    parent: options.scope,
+    closedMessage: "The publication owner is closed.",
+    closeAdmission: () => {
+      stopped = true
+      unsubscribe()
+    },
   })
-  scope.runFork(Effect.gen(function*() {
-    for (;;) {
-      const reconciliation = yield* Queue.take(reconciliations)
-      if (reconciliation === "stop") return
-      yield* Effect.promise(() => reconciliation)
-    }
-  }).pipe(Effect.uninterruptible, Effect.ensuring(Queue.shutdown(reconciliations))))
-  const admit = <T>(operation: () => Promise<T>): Promise<T> => {
-    if (stopped) return Promise.reject(new Error("The publication owner is closed."))
-    let work: DaemonScope
-    try { work = scope.child() } catch (error) { return Promise.reject(error) }
-    const settled = Promise.withResolvers<void>()
-    work.own(() => settled.promise)
-    return (async () => {
-      try { return await operation() }
-      finally { settled.resolve(); await work.close() }
-    })()
-  }
+  const scope = reconciliations.scope
+  const admit = <T>(operation: () => Promise<T>): Promise<T> =>
+    stopped
+      ? Promise.reject(new Error("The publication owner is closed."))
+      : admitOperation(scope, operation, "The publication owner is closed.")
 
   const reconcile = (): void => {
     if (stopped) return
@@ -874,9 +861,9 @@ export const createInboxHost = (options: {
     const reconciliation = options.writer
       .writeIfChanged((document) => reconcileInbox(document, now()))
       .then(() => {}, (error: unknown) => {
-        console.error("[tend] the inbox could not record its sightings:", error)
+        report("[tend] the inbox could not record its sightings:", error)
       })
-    Queue.unsafeOffer(reconciliations, reconciliation)
+    reconciliations.enqueue(() => reconciliation)
   }
   const unsubscribe = options.writer.subscribe(() => reconcile())
   reconcile()

@@ -12,7 +12,7 @@
 
 import { decodeBase64, type RelayControl } from "../../../../packages/protocol/src/frames"
 
-import type { HomeLinkTimers } from "../phone/home-link-timers"
+import type { Timers } from "../runtime/timers"
 import { Effect } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { requestBodyBound } from "../../../../packages/protocol/src/request-limits"
@@ -43,7 +43,7 @@ export type FrameAnswerer = {
 export const createFrameAnswerer = (options: {
   scope: DaemonScope
   answer: (request: Request) => Promise<Response>
-  timers: HomeLinkTimers
+  timers: Timers
   now: () => number
   report: (message: string) => void
   sendCeilingBytes?: number

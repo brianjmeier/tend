@@ -34,6 +34,7 @@ import {
   type ConversationStatus,
   type FrameKind,
 } from "../../../../packages/protocol/src/wire-vocabulary"
+import { decoderWith } from "../../../../packages/protocol/src/decode"
 import type { MessageAuthor, SessionMessage } from "../../../../packages/tend/src/index"
 import type { ContextInboxItem } from "../../../../packages/tend/src/index"
 import { emptyRecord } from "./state-records"
@@ -539,48 +540,7 @@ const refuse: (detail: string) => never = (detail) => {
   throw new Error(`The state document is invalid: ${detail}.`)
 }
 
-const expectKeys = (
-  value: Record<string, unknown>,
-  required: readonly string[],
-  optional: readonly string[],
-  where: string,
-): void => {
-  for (const key of Object.keys(value)) {
-    if (!required.includes(key) && !optional.includes(key)) {
-      refuse(`${where} carries an unknown key "${key}"`)
-    }
-  }
-  for (const key of required) {
-    if (!Object.hasOwn(value, key)) refuse(`${where} is missing "${key}"`)
-  }
-}
-
-const expectExactKeys = (
-  value: Record<string, unknown>,
-  keys: readonly string[],
-  where: string,
-): void => expectKeys(value, keys, [], where)
-
-const expectString = (value: unknown, where: string): string => {
-  if (typeof value !== "string") refuse(`${where} must be a string`)
-  return value
-}
-
-const expectBoolean = (value: unknown, where: string): boolean => {
-  if (typeof value !== "boolean") refuse(`${where} must be a boolean`)
-  return value
-}
-
-const expectRevision = (value: unknown, where: string): number => {
-  if (
-    typeof value !== "number" ||
-    !Number.isSafeInteger(value) ||
-    value < 0
-  ) {
-    refuse(`${where} must be a non-negative integer`)
-  }
-  return value
-}
+const { expectKeys, expectExactKeys, expectString, expectBoolean, expectNonNegativeInteger: expectRevision } = decoderWith(refuse)
 
 const decodeLaunch = (value: unknown, where: string): LaunchRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)

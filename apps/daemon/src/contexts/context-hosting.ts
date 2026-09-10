@@ -72,9 +72,8 @@ import {
   startLoopHost,
   type LoopHost,
   type LoopHostOptions,
-  type Timers,
-  realTimers,
 } from "./loop-host"
+import { realTimers, type Timers } from "../runtime/timers"
 import {
   expandToJsonSchema,
   validateActionInput,
@@ -112,6 +111,7 @@ import type {
   PreparedAdapterRegistry,
 } from "../sessions/session-host"
 import { TEND_BUILD_ID, isVersionFingerprint, type FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
+import { report } from "../runtime/report"
 
 /** The kinds this reconciler owns on a context's condition list. */
 const RECONCILER_KINDS: readonly FrameKind[] = [
@@ -490,20 +490,20 @@ export const startContextHosting = (options: {
   const reportReconciliationFailure =
     options.reportReconciliationFailure ??
     ((error: unknown) =>
-      console.error("[tend] context reconciliation failed:", error))
+      report("[tend] context reconciliation failed:", error))
   const reportRetirementFailure = (error: unknown): void => {
     try {
       (options.reportRetirementFailure ?? ((failure: unknown) =>
-        console.error("[tend] an activation did not retire cleanly:", failure)))(error)
+        report("[tend] an activation did not retire cleanly:", failure)))(error)
     } catch (reportingFailure) {
-      console.error("[tend] an activation retirement failure could not be reported:", reportingFailure)
+      report("[tend] an activation retirement failure could not be reported:", reportingFailure)
     }
   }
   const reportReconciliationFailureSafely = (error: unknown): void => {
     try {
       reportReconciliationFailure(error)
     } catch (reportingFailure) {
-      console.error(
+      report(
         "[tend] context reconciliation failure could not be reported:",
         reportingFailure,
       )
@@ -924,7 +924,7 @@ export const startContextHosting = (options: {
     try {
       config = await loadContextBundle({ bundlePath: pin.contextPath })
     } catch (error) {
-      console.error(
+      report(
         `[tend] pin restore for ${state.name} failed:`,
         error instanceof Error ? error.message : error,
       )

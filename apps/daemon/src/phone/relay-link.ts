@@ -11,6 +11,7 @@ import { decodeChunk, encodeChunk, parseControl, type RelayControl } from "../..
 import { createFrameAnswerer, ANSWER_SEND_CEILING_BYTES, ANSWER_SEND_STALL_MS } from "../transport/answer-frames"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { SealKey } from "./seal"
+import { realTimers, type Timers } from "../runtime/timers"
 import { openSealedDoor, SEAL_REFUSED_CODE, type SealedDoor } from "./sealed-door"
 
 /** The app's relay: the Cloudflare Worker (relay/worker.ts), free to run
@@ -27,6 +28,7 @@ import {
   type HomeLinkState,
   type HomeLinkStatus,
 } from "../../../../packages/protocol/src/phone-gateway-wire"
+import { reporterOf } from "../runtime/report"
 
 /** What the link needs of a socket — the browser-shaped WebSocket Bun ships. */
 export type LinkSocket = {
@@ -40,11 +42,6 @@ export type LinkSocket = {
   addEventListener(type: "close", listener: (event: { code: number; reason: string }) => void): void
   addEventListener(type: "error", listener: () => void): void
   addEventListener(type: "message", listener: (event: { data: unknown }) => void): void
-}
-
-export type RelayLinkTimers = {
-  setTimeout(callback: () => void, ms: number): unknown
-  clearTimeout(handle: unknown): void
 }
 
 export type RelayLink = {
@@ -71,7 +68,7 @@ const createRelayLink = (options: {
   /** The arm's door, in process: the relayed request as the arm would see it. */
   answer: (request: Request) => Promise<Response>
   dial?: (url: string) => LinkSocket
-  timers?: RelayLinkTimers
+  timers?: Timers
   now?: () => number
   report?: (message: string) => void
   /** This endpoint's seal key; without one, a phone's pipe is closed
@@ -86,11 +83,8 @@ const createRelayLink = (options: {
 }): RelayLink => {
   const relayUrl = options.relayUrl ?? DEFAULT_RELAY_URL
   const now = options.now ?? Date.now
-  const report = options.report ?? ((message) => console.error(message))
-  const timers: RelayLinkTimers = options.timers ?? {
-    setTimeout: (callback, ms) => setTimeout(callback, ms),
-    clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-  }
+  const report = reporterOf(options.report)
+  const timers: Timers = options.timers ?? realTimers
   const dial =
     options.dial ??
     ((url: string) => {
@@ -424,7 +418,7 @@ export const createLegacyHomeRelayLink = (options: {
   identity: LegacyHomeLinkIdentity
   answer: (request: Request) => Promise<Response>
   dial?: (url: string) => LinkSocket
-  timers?: RelayLinkTimers
+  timers?: Timers
   now?: () => number
   report?: (message: string) => void
   sealKey?: SealKey
@@ -497,7 +491,7 @@ export const createMachineLink = (options: {
   identity: MachineLinkIdentity
   answer: (request: Request) => Promise<Response>
   dial?: (url: string) => LinkSocket
-  timers?: RelayLinkTimers
+  timers?: Timers
   now?: () => number
   report?: (message: string) => void
 }): MachineLink =>

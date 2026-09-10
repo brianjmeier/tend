@@ -56,6 +56,7 @@ export type {
   RemoteMachineGateway,
   RemoteMachineHandle,
 } from "./remote-context-types"
+import { report as defaultReport } from "../runtime/report"
 
 type ShutdownOutcome =
   | { readonly ok: true }
@@ -291,7 +292,7 @@ export const createSshMachineGateway = (options: {
             }
           }
           describe(error, 0)
-          console.error(
+          defaultReport(
             `[tend] deploying the daemon to "${connection.id}" failed:\n${lines.join("\n")}`,
           )
           throw error
@@ -307,7 +308,7 @@ export const createSshMachineGateway = (options: {
                   report: (generation: number) => {
                     void connection.transportRecovery
                       ?.invalidate(generation)
-                      .catch((error: unknown) => console.error(
+                      .catch((error: unknown) => defaultReport(
                         `[tend] the transport of "${connection.id}" could not be invalidated after a failure:`, error))
                   },
                 },
@@ -524,7 +525,7 @@ export const createRemoteContextCoordinator = (options: {
   }
 
   const ownership = createRemoteContextOwnership({
-    runtime: options.runtime, scope,
+    scope,
     gateway: options.gateway,
     merger: options.merger,
     stateDirectory: options.stateDirectory,
@@ -804,7 +805,7 @@ export const createRemoteContextCoordinator = (options: {
     // changed context source is waiting for an explicit reload. Connectivity
     // runs in the background; it does not activate authored code or gate ready.
     const reportConnect = (machineId: string) => (error: unknown) =>
-      console.error(`[tend] the machine "${machineId}" could not be reached at boot:`, error instanceof Error ? error.message : error)
+      defaultReport(`[tend] the machine "${machineId}" could not be reached at boot:`, error instanceof Error ? error.message : error)
     for (const declaration of ownership.values()) {
       void supervisorFor(declaration.machine).supervisor.connect().catch(reportConnect(declaration.machine.id))
     }

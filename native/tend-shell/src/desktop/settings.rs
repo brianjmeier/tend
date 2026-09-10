@@ -1,6 +1,6 @@
+use crate::desktop::{atomic_file::replace_private_file, issue::Issue};
 use std::{
-    fs::{self, OpenOptions},
-    io::Write,
+    fs,
     path::{Component, Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -62,27 +62,14 @@ impl TendSettings {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SettingsIssue {
-    pub code: &'static str,
-    pub message: &'static str,
+pub type SettingsIssue = Issue;
+
+pub(crate) const fn settings_unavailable() -> SettingsIssue {
+    Issue::new("settings-unavailable", SETTINGS_UNAVAILABLE_MESSAGE)
 }
 
-impl SettingsIssue {
-    pub(crate) fn unavailable() -> Self {
-        Self {
-            code: "settings-unavailable",
-            message: SETTINGS_UNAVAILABLE_MESSAGE,
-        }
-    }
-
-    fn invalid() -> Self {
-        Self {
-            code: "settings-invalid",
-            message: INVALID_SETTINGS_MESSAGE,
-        }
-    }
+const fn settings_invalid() -> SettingsIssue {
+    Issue::new("settings-invalid", INVALID_SETTINGS_MESSAGE)
 }
 
 fn is_unambiguous_absolute_path(value: &str) -> bool {
@@ -123,20 +110,20 @@ impl SettingsStore {
     pub fn load_or_create(&self) -> Result<TendSettings, SettingsIssue> {
         match fs::metadata(&self.path) {
             Ok(metadata) if metadata.len() <= MAX_SETTINGS_BYTES && metadata.is_file() => {
-                let bytes = fs::read(&self.path).map_err(|_| SettingsIssue::unavailable())?;
+                let bytes = fs::read(&self.path).map_err(|_| settings_unavailable())?;
                 let settings: TendSettings =
-                    serde_json::from_slice(&bytes).map_err(|_| SettingsIssue::invalid())?;
-                validate_settings(&settings).map_err(|_| SettingsIssue::invalid())?;
+                    serde_json::from_slice(&bytes).map_err(|_| settings_invalid())?;
+                validate_settings(&settings).map_err(|_| settings_invalid())?;
                 self.ensure_default_contexts_directory(&settings)?;
                 Ok(settings)
             }
-            Ok(_) => Err(SettingsIssue::invalid()),
+            Ok(_) => Err(settings_invalid()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 self.save(&self.defaults)?;
                 self.ensure_default_contexts_directory(&self.defaults)?;
                 Ok(self.defaults.clone())
             }
-            Err(_) => Err(SettingsIssue::unavailable()),
+            Err(_) => Err(settings_unavailable()),
         }
     }
 
@@ -146,7 +133,7 @@ impl SettingsStore {
     ) -> Result<(), SettingsIssue> {
         if settings.contexts_directory == self.defaults.contexts_directory {
             fs::create_dir_all(&settings.contexts_directory)
-                .map_err(|_| SettingsIssue::unavailable())?;
+                .map_err(|_| settings_unavailable())?;
         }
         Ok(())
     }
@@ -155,47 +142,15 @@ impl SettingsStore {
         let _save_guard = self
             .save_lock
             .lock()
-            .map_err(|_| SettingsIssue::unavailable())?;
-        validate_settings(settings).map_err(|_| SettingsIssue::invalid())?;
-        let parent = self.path.parent().ok_or_else(SettingsIssue::unavailable)?;
-        fs::create_dir_all(parent).map_err(|_| SettingsIssue::unavailable())?;
+            .map_err(|_| settings_unavailable())?;
+        validate_settings(settings).map_err(|_| settings_invalid())?;
+        let parent = self.path.parent().ok_or_else(settings_unavailable)?;
+        fs::create_dir_all(parent).map_err(|_| settings_unavailable())?;
 
-        let temporary_path = self
-            .path
-            .with_extension(format!("tmp-{}", std::process::id()));
-        let result = (|| {
-            #[cfg(unix)]
-            use std::os::unix::fs::OpenOptionsExt;
-
-            let mut options = OpenOptions::new();
-            options.write(true).create_new(true);
-            #[cfg(unix)]
-            options.mode(0o600);
-            let mut temporary = match options.open(&temporary_path) {
-                Ok(file) => file,
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                    fs::remove_file(&temporary_path).map_err(|_| SettingsIssue::unavailable())?;
-                    options
-                        .open(&temporary_path)
-                        .map_err(|_| SettingsIssue::unavailable())?
-                }
-                Err(_) => return Err(SettingsIssue::unavailable()),
-            };
-            let mut document =
-                serde_json::to_vec_pretty(settings).map_err(|_| SettingsIssue::unavailable())?;
-            document.push(b'\n');
-            temporary
-                .write_all(&document)
-                .and_then(|()| temporary.sync_all())
-                .map_err(|_| SettingsIssue::unavailable())?;
-            fs::rename(&temporary_path, &self.path).map_err(|_| SettingsIssue::unavailable())?;
-            Ok(())
-        })();
-        if result.is_err() {
-            #[allow(clippy::let_underscore_must_use, reason = "the write already failed and its error is returned; the temporary file is best-effort cleanup")]
-            let _ = fs::remove_file(&temporary_path);
-        }
-        result
+        let mut document =
+            serde_json::to_vec_pretty(settings).map_err(|_| settings_unavailable())?;
+        document.push(b'\n');
+        replace_private_file(&self.path, &document).map_err(|_| settings_unavailable())
     }
 }
 
@@ -434,7 +389,7 @@ mod tests {
         let _ = fs::remove_dir_all(&directory);
         fs::create_dir_all(&directory).expect("create settings fixture");
         let settings_path = directory.join("settings.json");
-        let temporary_path = settings_path.with_extension(format!("tmp-{}", std::process::id()));
+        let temporary_path = crate::desktop::atomic_file::temporary_beside(&settings_path);
         fs::write(&temporary_path, b"partial write").expect("write stale temporary file");
         let defaults = TendSettings::defaults(&directory.join("home"));
         let store = SettingsStore::new(settings_path, defaults.clone());

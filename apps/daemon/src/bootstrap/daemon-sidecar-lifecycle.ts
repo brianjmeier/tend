@@ -1,4 +1,5 @@
 import { lstat, unlink } from "node:fs/promises"
+import { withDeadline } from "../runtime/deadline"
 import { DaemonStartupInterrupted, type DaemonRuntime } from "../runtime/daemon-runtime"
 
 type StopOutcome =
@@ -121,23 +122,15 @@ export const createDaemonShutdown = (options: {
     if (shutdown !== undefined) return shutdown
     const running = (async () => {
       const grace = options.ownerGraceMs ?? OWNER_DRAIN_GRACE_MS
-      let graceTimer: ReturnType<typeof setTimeout> | undefined
-      const owners = await Promise.race([
-        observe(options.stopOwners),
-        new Promise<StopOutcome>((resolve) => {
-          graceTimer = setTimeout(
-            () =>
-              resolve({
-                status: "rejected",
-                reason: new Error(
-                  `Shutdown abandoned the owner drain after ${grace}ms; admitted work never settled.`,
-                ),
-              }),
-            grace,
-          )
-          graceTimer.unref?.()
+      const owners = await withDeadline<StopOutcome>(observe(options.stopOwners), {
+        ms: grace,
+        expired: () => ({
+          status: "rejected",
+          reason: new Error(
+            `Shutdown abandoned the owner drain after ${grace}ms; admitted work never settled.`,
+          ),
         }),
-      ]).finally(() => clearTimeout(graceTimer))
+      })
       const cleanup = await Promise.all([
         observe(options.removeLock),
         observe(options.removeSocket),
