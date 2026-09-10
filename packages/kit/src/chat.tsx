@@ -81,11 +81,13 @@ export function Trace({
           onToggle()
         }}
       >
-        <span className="text-faint">
+        {/* Only the arg gives ground: the mark, the icon and the verb keep
+            their own width, or a squeezed row breaks the word itself. */}
+        <span className="shrink-0 text-faint">
           <Icon name={open ? "chevron_d" : "chevron_r"} size={11} />
         </span>
-        <Icon name={TRACE_ICON[kind]} size={12} />
-        <span className="font-medium">{label}</span>
+        <span className="shrink-0"><Icon name={TRACE_ICON[kind]} size={12} /></span>
+        <span className="shrink-0 whitespace-nowrap font-medium">{label}</span>
         <span className="min-w-0 truncate font-mono text-fact text-faint">{arg}</span>
         {word === undefined ? null : (
           <span className={cx("flex-none font-mono text-fact", tone === "error" ? "text-red" : "text-faint")}>

@@ -352,6 +352,10 @@ describe("the conversation", () => {
     const row = view.container.querySelector('[data-trace="board"] > div')!
     expect(row.className).toContain("min-w-0")
     expect(row.querySelector("span.truncate")!.className).toContain("min-w-0")
+    /* Only the arg gives ground. A squeezed row broke the verb itself —
+       'board' rendered as 'oa' over 'rd' (Brian, 2026-09-10). */
+    expect(row.querySelector("span.font-medium")!.className).toContain("shrink-0")
+    expect(row.querySelector("span.font-medium")!.className).toContain("whitespace-nowrap")
   })
 })
 

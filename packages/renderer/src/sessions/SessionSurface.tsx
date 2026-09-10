@@ -1036,7 +1036,9 @@ function Connected({
                 {/* A turn the page carried head-first says so in Tend's own
                     words, under the row and never inside it. */}
                 {"omitted" in entry && entry.omitted != null && model.contentRefs?.[entry.key]
-                  ? <InlineRemainder omitted={entry.omitted} content={model.contentRefs[entry.key]!} />
+                  ? <div className={entry.kind === "user" ? "flex justify-end" : undefined}>
+                      <InlineRemainder omitted={entry.omitted} content={model.contentRefs[entry.key]!} />
+                    </div>
                   : model.contentRefs?.[entry.key]
                     ? <button className="my-2 text-meta underline" type="button" onClick={() => setDetail(model.contentRefs![entry.key]!)}>Show the rest of this entry</button>
                     : null}
