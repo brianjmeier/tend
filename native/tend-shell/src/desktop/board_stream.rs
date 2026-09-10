@@ -1,3 +1,4 @@
+use crate::desktop::{http_head, uds::{bridge_invalid_request, bridge_unavailable}};
 use std::{
     io::{Cursor, Read, Write},
     path::Path,
@@ -110,8 +111,8 @@ fn response_head<R: Read>(
     let mut received = Vec::with_capacity(4096);
     let mut scratch = [0_u8; 4096];
     let body_start = loop {
-        if let Some(index) = received.windows(4).position(|window| window == b"\r\n\r\n") {
-            break index + 4;
+        if let Some(index) = http_head::header_end(&received) {
+            break index;
         }
         if received.len() >= MAX_HEADER_BYTES {
             return Err(StreamFailure::Bridge);
@@ -127,45 +128,21 @@ fn response_head<R: Read>(
         }
     };
 
-    let headers =
-        std::str::from_utf8(&received[..body_start]).map_err(|_| StreamFailure::Bridge)?;
-    let mut lines = headers.split("\r\n");
-    let mut status = lines
-        .next()
-        .ok_or(StreamFailure::Bridge)?
-        .split_whitespace();
-    if status.next() != Some("HTTP/1.1") || status.next() != Some("200") {
+    /* The stream pump's policy over the shared head: 200 with the NDJSON
+       media type, framed by a length, by chunks, or by the socket's end. */
+    let head = http_head::parse_response_head(&received).map_err(|_| StreamFailure::Bridge)?;
+    if head.status != 200 {
         return Err(StreamFailure::Bridge);
     }
-
-    let mut content_type: Option<&str> = None;
-    let mut transfer_encoding: Option<&str> = None;
-    let mut content_length: Option<u64> = None;
-    for line in lines.filter(|line| !line.is_empty()) {
-        let (name, value) = line.split_once(':').ok_or(StreamFailure::Bridge)?;
-        let value = value.trim();
-        if name.eq_ignore_ascii_case("content-type") {
-            if content_type.replace(value).is_some() {
-                return Err(StreamFailure::Bridge);
-            }
-        } else if name.eq_ignore_ascii_case("transfer-encoding") {
-            if transfer_encoding.replace(value).is_some() {
-                return Err(StreamFailure::Bridge);
-            }
-        } else if name.eq_ignore_ascii_case("content-length") {
-            if content_length.is_some() {
-                return Err(StreamFailure::Bridge);
-            }
-            content_length = Some(value.parse().map_err(|_| StreamFailure::Bridge)?);
-        }
-    }
-    let media_type = content_type
+    let media_type = head
+        .content_type
+        .as_deref()
         .and_then(|value| value.split(';').next())
         .map(str::trim);
     if media_type != Some("application/x-ndjson") {
         return Err(StreamFailure::Bridge);
     }
-    let framing = match (transfer_encoding, content_length) {
+    let framing = match (head.transfer_encoding.as_deref(), head.content_length) {
         (Some(encoding), None) if encoding.eq_ignore_ascii_case("chunked") => BodyFraming::Chunked,
         (None, Some(length)) => BodyFraming::ContentLength(length),
         (None, None) => BodyFraming::UntilEof,
@@ -296,16 +273,16 @@ fn stream_ndjson(
                 Err(_) if crate::desktop::daemon::daemon_lock_is_live(socket_path) => {
                     thread::sleep(STARTUP_CONNECT_RETRY);
                 }
-                Err(_) => return Err(BridgeIssue::unavailable()),
+                Err(_) => return Err(bridge_unavailable()),
             }
         };
         stream
             .set_write_timeout(Some(Duration::from_secs(5)))
             .and_then(|()| stream.set_read_timeout(Some(Duration::from_millis(500))))
-            .map_err(|_| BridgeIssue::unavailable())?;
+            .map_err(|_| bridge_unavailable())?;
         stream
             .write_all(&ndjson_request(request_path))
-            .map_err(|_| BridgeIssue::unavailable())?;
+            .map_err(|_| bridge_unavailable())?;
         let started = std::time::Instant::now();
         let mut received_bytes = 0_u64;
         let outcome = forward_response(
@@ -331,13 +308,13 @@ fn stream_ndjson(
         }
         match outcome {
             Ok(()) | Err(StreamFailure::Cancelled) => Ok(()),
-            Err(StreamFailure::Bridge) => Err(BridgeIssue::unavailable()),
+            Err(StreamFailure::Bridge) => Err(bridge_unavailable()),
         }
     }
     #[cfg(not(unix))]
     {
         let _ = (socket_path, request_path, channel, shutdown);
-        Err(BridgeIssue::unavailable())
+        Err(bridge_unavailable())
     }
 }
 
@@ -359,7 +336,7 @@ pub fn stream_conversation(
     shutdown: Arc<AtomicBool>,
 ) -> Result<(), BridgeIssue> {
     if !is_conversation_session_id(session_id) {
-        return Err(BridgeIssue::invalid_request());
+        return Err(bridge_invalid_request());
     }
     stream_ndjson(
         socket_path,

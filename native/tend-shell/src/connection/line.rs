@@ -419,16 +419,18 @@ impl LineKeeper {
     }
 }
 
+/// A control's kind and flight id, when it names one: the head both
+/// `hear` below and `frames.ts`'s `parseControl` read the same way.
+pub(crate) fn control_head(text: &str) -> Option<(Value, String, u32)> {
+    let control: Value = serde_json::from_str(text).ok()?;
+    let kind = control.get("t")?.as_str()?.to_owned();
+    let id = u32::try_from(control.get("id")?.as_u64()?).ok()?;
+    Some((control, kind, id))
+}
+
 fn hear(shared: &Arc<Shared>, out: &mpsc::Sender<Vec<u8>>, text: &str) {
-    let control: Value = match serde_json::from_str(text) {
-        Ok(value) => value,
-        Err(_) => return,
-    };
-    let id = match control.get("id").and_then(Value::as_u64) {
-        Some(id) => id as u32,
-        None => return,
-    };
-    let kind = control.get("t").and_then(Value::as_str).unwrap_or("");
+    let Some((control, kind, id)) = control_head(text) else { return };
+    let kind = kind.as_str();
     let mut pending = locked(&shared.pending);
     match kind {
         "res" => {
@@ -558,6 +560,30 @@ mod tests {
                 assert_eq!(reason, "the seal failed: counter exhausted");
             }
             other => panic!("unexpected answer: {:?}", other.map(|_| ())),
+        }
+    }
+
+    /// The control heads both ends read, from the table `seal-framing.test.ts` reads too.
+    #[test]
+    fn control_heads_match_the_cross_language_vectors() {
+        let cases: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../packages/protocol/src/seal-framing-cases.json"))
+                .expect("packages/protocol/src/seal-framing-cases.json is not the shape both sides read");
+        let rows = cases["controls"].as_array().expect("controls rows");
+        assert!(rows.len() > 3);
+        for row in rows {
+            let text = row["text"].as_str().expect("text");
+            let head = super::control_head(text);
+            let expected_id = row["id"].as_u64().map(|id| id as u32);
+            let expected_kind = row["t"].as_str();
+            match (head, expected_id) {
+                (None, None) => {}
+                (Some((_, kind, id)), Some(expected)) => {
+                    assert_eq!(id, expected, "{}", row["name"]);
+                    assert_eq!(Some(kind.as_str()), expected_kind, "{}", row["name"]);
+                }
+                (head, expected) => panic!("{}: {head:?} vs id {expected:?}", row["name"]),
+            }
         }
     }
 }

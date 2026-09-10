@@ -1,3 +1,5 @@
+use crate::desktop::daemon_identity::{HealthResponse, has_valid_health_identity, health_build_id};
+use crate::desktop::issue::Issue;
 use std::{
     fs::File,
     path::Path,
@@ -98,27 +100,14 @@ fn ensure_action(
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DaemonIssue {
-    pub code: &'static str,
-    pub message: &'static str,
+pub type DaemonIssue = Issue;
+
+const fn daemon_unavailable() -> DaemonIssue {
+    Issue::new("daemon-unavailable", DAEMON_UNAVAILABLE_MESSAGE)
 }
 
-impl DaemonIssue {
-    fn unavailable() -> Self {
-        Self {
-            code: "daemon-unavailable",
-            message: DAEMON_UNAVAILABLE_MESSAGE,
-        }
-    }
-
-    fn crashed() -> Self {
-        Self {
-            code: "daemon-crashed",
-            message: DAEMON_CRASHED_MESSAGE,
-        }
-    }
+const fn daemon_crashed() -> DaemonIssue {
+    Issue::new("daemon-crashed", DAEMON_CRASHED_MESSAGE)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -165,14 +154,14 @@ impl DaemonBootstrap {
     fn unavailable() -> Self {
         Self {
             status: DaemonStatus::Unavailable,
-            issue: Some(DaemonIssue::unavailable()),
+            issue: Some(daemon_unavailable()),
         }
     }
 
     fn crashed() -> Self {
         Self {
             status: DaemonStatus::Unavailable,
-            issue: Some(DaemonIssue::crashed()),
+            issue: Some(daemon_crashed()),
         }
     }
 }
@@ -200,201 +189,6 @@ struct EnsureState {
 #[derive(Debug, Default)]
 pub struct DaemonCoordinator {
     state: Mutex<EnsureState>,
-}
-
-/// A missing legacy identity field is allowed, but a field that is present has
-/// to be a JSON string. Serde's ordinary `Option<String>` also maps `null` to
-/// `None`, erasing the wire distinction TypeScript correctly rejects.
-#[derive(Debug, Default)]
-struct StrictOptionalString(Option<String>);
-
-impl<'de> Deserialize<'de> for StrictOptionalString {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        String::deserialize(deserializer).map(|value| Self(Some(value)))
-    }
-}
-
-impl StrictOptionalString {
-    fn as_deref(&self) -> Option<&str> {
-        self.0.as_deref()
-    }
-}
-
-/* `deny_unknown_fields` makes these two structs a schema in the strongest
-sense: a field the daemon gains and Rust does not know about is not ignored,
-it fails the whole decode — `probe_tend_health` answers `Ambiguous`, the
-ensure loop refuses to join, and Tend reports its own healthy daemon as
-unavailable. No fixture in this file can catch that, because every fixture
-here is hand-written to match. `wire-contracts.test.ts` compares these field
-lists against the keys a real running daemon answers with. */
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct AvailableHealth {
-    protocol_version: u8,
-    daemon_instance_id: String,
-    /// Absent on a daemon built before the fingerprint existed. That is skew,
-    /// and skew is the renderer's to name — so it must decode and join here, or
-    /// the renderer never receives a `hello` to name it from.
-    #[serde(default)]
-    build_id: StrictOptionalString,
-    #[serde(default)]
-    artifact_generation: StrictOptionalString,
-    status: AvailableHealthStatus,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum AvailableHealthStatus {
-    Starting,
-    Ready,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct UnavailableHealth {
-    protocol_version: u8,
-    daemon_instance_id: String,
-    #[serde(default)]
-    build_id: StrictOptionalString,
-    #[serde(default)]
-    artifact_generation: StrictOptionalString,
-    status: UnavailableHealthStatus,
-    issue: HealthIssue,
-}
-
-#[derive(Debug, Deserialize)]
-enum UnavailableHealthStatus {
-    #[serde(rename = "unavailable")]
-    Unavailable,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct HealthIssue {
-    code: HealthIssueCode,
-    message: String,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "kebab-case")]
-enum HealthIssueCode {
-    ContextsUnavailable,
-    DaemonUnavailable,
-    RegistryUnavailable,
-}
-
-/// The one place Rust spells the daemon's status sentences.
-///
-/// These bytes are a copy. `packages/protocol/src/wire-vocabulary.ts` owns
-/// `DAEMON_STATUS_ISSUE_WIRE_MESSAGES`, and the shell accepts a running-but-
-/// degraded daemon as a valid identity only when the sentence it sends matches
-/// the pairing below exactly. Reword either side alone and the shell stops
-/// being able to tell a live-but-degraded daemon from a stale socket — silently,
-/// because no Rust build reads the TypeScript and no TypeScript build reads
-/// this. `the_daemon_status_sentences_match_the_shared_wire_vocabulary` reads
-/// the TypeScript table and compares it to this array, so the copy cannot drift
-/// without a gate naming the other side.
-const HEALTH_ISSUE_WIRE_MESSAGES: [(HealthIssueCode, &str); 3] = [
-    (
-        HealthIssueCode::ContextsUnavailable,
-        "The contexts directory is unavailable.",
-    ),
-    (
-        HealthIssueCode::DaemonUnavailable,
-        "The Tend daemon is unavailable.",
-    ),
-    (
-        HealthIssueCode::RegistryUnavailable,
-        "The session registry is unavailable.",
-    ),
-];
-
-#[derive(Debug, Deserialize)]
-#[serde(untagged)]
-enum HealthResponse {
-    Available(AvailableHealth),
-    Unavailable(UnavailableHealth),
-}
-
-/* Shape, not equality. Equality is a separate question with a separate answer —
-`build_verdict` below — and the two must not collapse into one: a value that
-fails *this* check is a daemon talking nonsense, which is never joinable,
-while a well-formed value that simply is not ours is a Tend of another build,
-which is joinable and replaceable. The probe still reports every well-shaped
-daemon as `Connected`, skew and all, because refusing to connect would leave
-the renderer unable to read a `hello` and name what is wrong. */
-fn is_build_identity(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= 64
-        && value
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || "._+-".contains(character))
-        && value
-            .chars()
-            .next()
-            .is_some_and(|first| first.is_ascii_alphanumeric())
-}
-
-fn is_artifact_generation(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .chars()
-            .all(|character| character.is_ascii_hexdigit() && !character.is_ascii_uppercase())
-}
-
-fn has_valid_health_identity(response: &HealthResponse) -> bool {
-    let (protocol_version, daemon_instance_id, build_id, artifact_generation, issue_is_valid) =
-        match response {
-            HealthResponse::Available(health) => {
-                /* `status` is read by serde, not by us, and that is the whole point:
-                with `deny_unknown_fields` an unrecognised status fails the decode,
-                which is how a non-Tend socket answering plausible JSON becomes
-                `Ambiguous` instead of `Connected`. Deleting the field to quiet
-                this line would silently widen what counts as a valid daemon, and
-                no test would catch it because every fixture supplies a valid
-                status. It looks like dead weight; it is a shape guard. */
-                let _ = &health.status;
-                (
-                    health.protocol_version,
-                    health.daemon_instance_id.as_str(),
-                    health.build_id.as_deref(),
-                    health.artifact_generation.as_deref(),
-                    true,
-                )
-            }
-            HealthResponse::Unavailable(health) => {
-                let _ = &health.status;
-                let issue_is_valid = HEALTH_ISSUE_WIRE_MESSAGES.iter().any(|(code, message)| {
-                    *code == health.issue.code && *message == health.issue.message
-                });
-                (
-                    health.protocol_version,
-                    health.daemon_instance_id.as_str(),
-                    health.build_id.as_deref(),
-                    health.artifact_generation.as_deref(),
-                    issue_is_valid,
-                )
-            }
-        };
-    protocol_version == 1
-        && issue_is_valid
-        // Absent is allowed — an old daemon that names no build is still a Tend
-        // daemon, and the renderer is what says so. Present-but-malformed is
-        // not: that is a daemon talking nonsense.
-        && build_id.is_none_or(is_build_identity)
-        && artifact_generation.is_none_or(is_artifact_generation)
-        && !daemon_instance_id.is_empty()
-        && daemon_instance_id.trim() == daemon_instance_id
-}
-
-fn health_build_id(response: &HealthResponse) -> Option<&str> {
-    match response {
-        HealthResponse::Available(health) => health.build_id.as_deref(),
-        HealthResponse::Unavailable(health) => health.build_id.as_deref(),
-    }
 }
 
 /// Whether this daemon was built from the same Tend as the shell asking.
@@ -634,25 +428,56 @@ fn retire_daemon(socket_path: &Path) -> bool {
     let Some(pid) = daemon_lock_pid(socket_path) else {
         return false;
     };
-    for (signal, grace) in [
-        (libc::SIGTERM, RETIREMENT_TERM_GRACE),
-        (libc::SIGKILL, RETIREMENT_KILL_GRACE),
-    ] {
-        match signal_process(pid, signal) {
+    match climb_retirement(
+        pid,
+        &[(libc::SIGTERM, Some(RETIREMENT_TERM_GRACE)), (libc::SIGKILL, Some(RETIREMENT_KILL_GRACE))],
+        |grace| wait_for_retirement(socket_path, grace),
+    ) {
+        Climb::Exited => true,
+        /* Already gone, so there is nothing left to escalate to — but the
+        socket still decides. A lock naming a dead pid beside a socket
+        something else is answering is not a retirement, it is a stranger,
+        and spawning over it is the exact accident this function exists to
+        prevent. */
+        Climb::AlreadyGone => !daemon_still_answers(socket_path),
+        Climb::Survived | Climb::Refused => false,
+    }
+}
+
+/// How one climb up the TERM→KILL ladder ended.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Climb {
+    /// The exit was observed inside a rung's grace.
+    Exited,
+    /// Every rung was signalled and the last grace (if any) passed.
+    Survived,
+    /// The first signal found no such process.
+    AlreadyGone,
+    /// A signal was refused for another reason (EPERM, say).
+    Refused,
+}
+
+/// The one retire ladder: signal each rung in turn, wait its grace through
+/// `exited` when it has one, and stop at the first exit, refusal or absence.
+/// A rung with no grace is sent and not waited on — the caller reaps.
+fn climb_retirement(
+    pid: i32,
+    rungs: &[(i32, Option<Duration>)],
+    mut exited: impl FnMut(Duration) -> bool,
+) -> Climb {
+    for (index, (signal, grace)) in rungs.iter().enumerate() {
+        match signal_process(pid, *signal) {
             Ok(()) => {}
-            /* Already gone, so there is nothing left to escalate to — but the
-            socket still decides. A lock naming a dead pid beside a socket
-            something else is answering is not a retirement, it is a stranger,
-            and spawning over it is the exact accident this function exists to
-            prevent. */
-            Err(code) if code == libc::ESRCH => return !daemon_still_answers(socket_path),
-            Err(_) => return false,
+            Err(code) if code == libc::ESRCH && index == 0 => return Climb::AlreadyGone,
+            Err(_) => return Climb::Refused,
         }
-        if wait_for_retirement(socket_path, grace) {
-            return true;
+        if let Some(grace) = grace
+            && exited(*grace)
+        {
+            return Climb::Exited;
         }
     }
-    false
+    Climb::Survived
 }
 
 /// Retire the daemon this shell leaves behind when the app itself exits.
@@ -674,12 +499,12 @@ fn retire_daemon_on_shutdown(child: Option<&mut Child>, socket_path: &Path) {
         if pid <= 0 {
             return;
         }
-        match signal_process(pid, libc::SIGTERM) {
-            Ok(()) if wait_for_child_exit(child, SHUTDOWN_TERM_GRACE) => return,
-            Ok(()) => {}
-            Err(_) => return,
-        }
-        if signal_process(pid, libc::SIGKILL).is_ok() {
+        if climb_retirement(
+            pid,
+            &[(libc::SIGTERM, Some(SHUTDOWN_TERM_GRACE)), (libc::SIGKILL, None)],
+            |grace| wait_for_child_exit(child, grace),
+        ) == Climb::Survived
+        {
             #[allow(clippy::let_underscore_must_use, reason = "reaping after SIGKILL; the exit status is not the question")]
             let _ = child.wait();
         }
@@ -695,13 +520,14 @@ fn retire_daemon_on_shutdown(child: Option<&mut Child>, socket_path: &Path) {
     let Some(pid) = daemon_lock_pid(socket_path) else {
         return;
     };
-    match signal_process(pid, libc::SIGTERM) {
-        Ok(()) if wait_for_retirement(socket_path, SHUTDOWN_TERM_GRACE) => return,
-        Ok(()) => {}
-        Err(_) => return,
-    }
-    #[allow(clippy::let_underscore_must_use, reason = "a process already gone is the goal; retirement is proven by the lock afterwards, not by this signal")]
-    let _ = signal_process(pid, libc::SIGKILL);
+    /* A process already gone is the goal; retirement is proven by the lock
+    afterwards, not by the climb's answer. */
+    #[allow(clippy::let_underscore_must_use, reason = "the climb's outcome is not the question here; the lock is checked by the next daemon")]
+    let _ = climb_retirement(
+        pid,
+        &[(libc::SIGTERM, Some(SHUTDOWN_TERM_GRACE)), (libc::SIGKILL, None)],
+        |grace| wait_for_retirement(socket_path, grace),
+    );
 }
 
 fn retire_daemon_for_owner(owner: DaemonOwner, child: Option<&mut Child>, socket_path: &Path) {
@@ -916,7 +742,7 @@ mod tests {
     };
 
     use super::{
-        BuildVerdict, DAEMON_PATH, EnsureAction, HEALTH_ISSUE_WIRE_MESSAGES, SocketProbe,
+        BuildVerdict, DAEMON_PATH, EnsureAction, SocketProbe,
         daemon_arguments, daemon_command, ensure_action, probe_tend_health,
     };
     use crate::desktop::{settings::TendSettings, wire_vocabulary};
@@ -928,7 +754,7 @@ mod tests {
     #[test]
     fn the_daemon_status_sentences_match_the_shared_wire_vocabulary() {
         let shared = wire_vocabulary::daemon_status_issue_wire_messages();
-        let ours: Vec<(String, String)> = HEALTH_ISSUE_WIRE_MESSAGES
+        let ours: Vec<(String, String)> = crate::desktop::daemon_identity::HEALTH_ISSUE_WIRE_MESSAGES
             .iter()
             .map(|(code, message)| {
                 let encoded = serde_json::to_string(code).expect("serialize health issue code");
@@ -1327,7 +1153,7 @@ mod tests {
     fn rust_returns_the_shared_tables_verdict_for_every_case() {
         for (value, accepted) in wire_vocabulary::build_identity_cases() {
             assert_eq!(
-                super::is_build_identity(&value),
+                crate::desktop::daemon_identity::is_build_identity(&value),
                 accepted,
                 "packages/protocol/src/build-identity-cases.json and native/tend-shell/src/desktop/daemon.rs disagree \
                  about {value:?}. The TypeScript side of this rule lives in \
@@ -1338,7 +1164,7 @@ mod tests {
         }
         for (value, accepted) in wire_vocabulary::artifact_generation_cases() {
             assert_eq!(
-                super::is_artifact_generation(&value),
+                crate::desktop::daemon_identity::is_artifact_generation(&value),
                 accepted,
                 "packages/protocol/src/build-identity-cases.json and the TypeScript/Rust artifact-generation decoders disagree about {value:?}"
             );
