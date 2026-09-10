@@ -203,3 +203,91 @@ Verification (worktree root; `CARGO_TARGET_DIR` the shared cache):
 Left undone: the native wake/path notifications on macOS (above); a
 launcher UI for `line_state` (renderer polish, out of scope — the command
 is there); replay (decided against, above).
+
+2026-09-10 — Adversarial review on the same branch (one fix commit,
+`fix(shell,relay,daemon): the wake is read off the wall clock…`, then the
+ticket). Findings, each with the decision taken:
+
+- **Blocker, fixed — the wake detector never saw a sleep.** `rearm.rs`
+  compared `Instant`s across its five-second tick, but `Instant` is
+  `CLOCK_UPTIME_RAW` on macOS and `CLOCK_MONOTONIC` on Linux, neither of
+  which counts while the machine sleeps: a lid closed for an hour read as an
+  ordinary tick and `connections.rearm(wake)` never went on the two
+  platforms the daily driver runs on. The detector now reads the time the
+  monotonic clock did not see (the wall clock's elapsed minus the monotonic
+  one's) and keeps the late-tick reading for a counter that runs through
+  sleep (Windows); an NTP step backwards is nothing. Unit tests for both.
+- **Major, fixed — a line that never ponged could not die.** The pinger's
+  `pong_seen` guard meant a roam inside the first five seconds, or a hop
+  that swallows protocol pings, left the sealed line alive forever with
+  every request timing out at thirty seconds and no redial — the audit's
+  own complaint, bounded but not cured. Unanswered pings beside a request
+  that timed out on the line are now a dead line too (`timed_out`, set by
+  a head or body timeout, cleared whenever the peer speaks: a pong, a head,
+  a chunk). A hop that swallows pings but answers requests is still left
+  alone, which was the guard's point.
+- **Major, fixed — a phone's large upload was cut off at thirty seconds.**
+  The home forwards `machines.upload` to its machine under
+  `uploadDeadlineMs` (sixty seconds plus two per MiB: ninety-two for the
+  16 MiB bound), but the relay's and the sealed line's head deadline for it
+  was the flat thirty, so an upload that used to succeed now answered 504
+  mid-forward. Both give an upload the hop's thirty plus that body-sized
+  budget (`relayHeadDeadlineMs(method, path, bodyBytes)`,
+  `LineDeadlines::head_for(method, path, body_bytes)`), tested on both
+  sides.
+- Minor, fixed — a relay socket that never greeted was closed as `1001 the
+  carrier is retiring` rather than `4408`, because losing the socket
+  retired its generation (whose close admission closes the socket) before
+  the explicit close ran; the closer's reason now rides into the close
+  handler, and the machine-link test pins the code.
+- Minor, fixed — a re-arm while a machine's stream was healthy left a
+  marker in the supervisor's queue that skipped the first pause after a
+  drop hours later; only a pause already under way is cut (an attempt in
+  flight pauses on the reset ladder's first rung anyway). Test added; it
+  fails without the guard.
+- Minor, fixed — `describeMachineFailure` was exported and tested but never
+  called: the gateway's `deployDaemon` already logs every deploy failure's
+  cause chain (`MachineUnavailable.cause` is `Error.cause`), which is where
+  the artifact, validation and plan causes are read. Removed.
+- Recorded, not changed — a machine never reads `heartbeat-missed`: its
+  heartbeat is the SSH master's `ServerAlive` probing, which the daemon
+  cannot count, so a tolerated miss is silence on the desk and the fourth
+  is the master's exit narrated as a dropped stream. The criterion's
+  `heartbeat-missed{n}` is real for the phone line and the home link only;
+  a daemon-level ping over the channel would be a new protocol and is not
+  in this ticket. `docs/architecture.md` §10 says so now.
+- Checked and left — the conversation stream's idle bound (5 min) sits
+  above the server's 60 s keepalive; the board header fetch composes the
+  handlers' signal with its own through `AbortSignal.any`; the relay link's
+  `connect()` after a terminal refusal while the socket is still open is a
+  no-op on `open()` and the close that follows redials; the LineKeeper's
+  shared dial installs nothing over a newer generation and closes a line
+  opened after retirement; `connections.rearm` is on the shell's UDS
+  allowlist by the RPC namespace and refuses phones and agents.
+
+Review verification (worktree root; `CARGO_TARGET_DIR` the shared cache):
+
+- `bun test apps/daemon packages/protocol apps/relay tooling packages/tend`
+  on the implementer's tree before the fix: 2838 pass, 44 skip, 71 fail
+  across 192 files (827 s), every failure in the environment set above
+  (machine-ssh 27, desktop-preview 19, packaged-daemon.behavior 15,
+  remote-hosting 3, and one each in walking-skeleton, context-hosting,
+  context-discovery, remote-daemon-process-identity, machine-provisioner
+  "login environment", conversation-host, agents/source).
+  On the fixed tree: 2839 pass, 44 skip, 72 fail across 192 files (821 s),
+  the same set plus walking-skeleton's "lost authenticated self-archive
+  response replays exactly", which is a timing flake and not the branch's:
+  run alone six times it fails three of six in this worktree and three of
+  six on the clean base checkout, in the same pattern.
+- `bun run check-deps` — boundaries pass (591 modules); runtime ownership
+  pass (147 daemon modules, 3 standalone runtimes, 1 pending owner; rules
+  A–D, 49 carried sites in 30 allowances). `bun run check-types:core` — pass.
+- `cargo check --lib --tests` — pass; `cargo test` — lib 156 pass (two new:
+  the timeout-evidence dead rule, the wall-clock wake), interop 14 pass
+  (the paused-home test now passes under the tightened rule), release_version
+  2 pass, 0 fail; `cargo clippy --lib --tests` — 16 warnings, none in
+  `line.rs` or `rearm.rs` (the pre-existing `mobile.rs`, `uds.rs`,
+  `desktop/mod.rs`, `launch_agent.rs`, `preferences.rs`, `daemon_identity.rs`
+  set).
+- `bun test apps/desktop/src/tauri-client.test.ts apps/mobile/test` — 143 pass.
+
