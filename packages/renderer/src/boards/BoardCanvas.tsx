@@ -79,6 +79,7 @@ import {
   renderedArrowRoute,
   type BoardAnchor,
   type BoardColor,
+  type BoardFileSource,
   type BoardPoint,
   type BoardRecord,
   type BoardShape,
@@ -857,18 +858,40 @@ const FILE_GLYPH_W = 14
 export const fileCardName = (shape: Extract<BoardShape, { kind: "file" }>): string =>
   shape.source.path.slice(shape.source.path.lastIndexOf("/") + 1)
 
-/** Whether another file card on this board carries the same name from a
- *  different path — the one case where a name does not identify a card. */
-export const fileCardNeedsPath = (
+/** A file is its whole source, not its path: the same relative path under
+ *  two checkouts — two roots, or two machines — is two different files, and
+ *  a card that named only the path would leave a person unable to tell
+ *  which one it meant. */
+const sameFile = (a: BoardFileSource, b: BoardFileSource): boolean =>
+  a.machine === b.machine && a.root === b.root && a.path === b.path
+
+/** What a file card says under its name, or `undefined` when the name alone
+ *  identifies it on this board.
+ *
+ *  The line is the SHORTEST one that tells the colliding cards apart: the
+ *  path where the paths differ, `root/path` where two checkouts share a
+ *  path, and `machine · root/path` where even the roots are named alike on
+ *  two machines. A card that needs none of this keeps just its name — the
+ *  whole point of it being simpler than an evidence card. */
+export const fileCardWhere = (
   shape: Extract<BoardShape, { kind: "file" }>,
   byId: ReadonlyMap<string, BoardShape>,
-): boolean => {
+): string | undefined => {
   const name = fileCardName(shape)
+  const clashing: BoardFileSource[] = []
   for (const other of byId.values()) {
     if (other.kind !== "file" || other.id === shape.id) continue
-    if (fileCardName(other) === name && other.source.path !== shape.source.path) return true
+    if (fileCardName(other) === name && !sameFile(other.source, shape.source)) clashing.push(other.source)
   }
-  return false
+  if (clashing.length === 0) return undefined
+  const path = (source: BoardFileSource) => source.path
+  const rooted = (source: BoardFileSource) => `${source.root}/${source.path}`
+  const whole = (source: BoardFileSource) => `${source.machine} · ${source.root}/${source.path}`
+  for (const say of [path, rooted, whole]) {
+    const mine = say(shape.source)
+    if (clashing.every((other) => say(other) !== mine)) return mine
+  }
+  return whole(shape.source)
 }
 
 /** A tab: rounded at the top two corners, square at the foot. */
@@ -880,11 +903,13 @@ const tabPath = (x: number, y: number, w: number, h: number, r: number): string 
 const FileCard = ({
   shape,
   fill,
-  withPath,
+  where,
 }: {
   readonly shape: Extract<BoardShape, { kind: "file" }>
   readonly fill: string
-  readonly withPath: boolean
+  /** What tells this card from another of the same name; absent when the
+   *  name alone does. */
+  readonly where: string | undefined
 }) => {
   const room = shape.w - CARD_PAD_X * 2 - FILE_GLYPH_W
   const name = tailTo(fileCardName(shape), FILE_NAME_PX, room)
@@ -893,7 +918,7 @@ const FileCard = ({
   /* The name sits on the card's middle line when it stands alone, and above
      the path when it does not. */
   const middle = shape.y + shape.h / 2
-  const nameY = withPath ? Math.min(middle - CARD_LINE(FILE_PATH_PX) / 2, shape.y + CARD_PAD_Y + CARD_LINE(FILE_NAME_PX) / 2) : middle
+  const nameY = where === undefined ? middle : Math.min(middle - CARD_LINE(FILE_PATH_PX) / 2, shape.y + CARD_PAD_Y + CARD_LINE(FILE_NAME_PX) / 2)
   return (
     <g data-file-card={shape.id}>
       <path className="fill-surface" d={tabPath(shape.x, shape.y, shape.w, shape.h, 8)} />
@@ -914,7 +939,7 @@ const FileCard = ({
       >
         {name}
       </text>
-      {withPath ? (
+      {where === undefined ? null : (
         <text
           data-file-card-path=""
           x={text}
@@ -923,9 +948,9 @@ const FileCard = ({
           className="fill-muted font-sans stroke-none pointer-events-none"
           style={{ fontSize: FILE_PATH_PX }}
         >
-          {tailTo(shape.source.path, FILE_PATH_PX, room)}
+          {tailTo(where, FILE_PATH_PX, room)}
         </text>
-      ) : null}
+      )}
     </g>
   )
 }
@@ -1112,7 +1137,7 @@ const Shape = ({
     case "file":
       return (
         <g {...common}>
-          <FileCard shape={shape} fill={fill} withPath={fileCardNeedsPath(shape, byId)} />
+          <FileCard shape={shape} fill={fill} where={fileCardWhere(shape, byId)} />
           {selected && presence ? <SelectionRing box={{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }} pad={pad} presence /> : null}
         </g>
       )

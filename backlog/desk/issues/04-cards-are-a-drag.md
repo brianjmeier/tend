@@ -126,3 +126,16 @@ click opens what the card names "in the desk's file region", and a detached boar
 desk. Rather than making cards inert there, the click brings the Worker's desk forward in the main
 window and opens the file in it. It moves focus across windows, which is the honest cost: the card
 names a file, and the only place Tend can show a file is a desk.
+
+2026-09-10 — **Review on [#115](https://github.com/brianjmeier/tend/pull/115): a file is its whole
+source, not its path.** The first cut decided ambiguity by comparing basenames and then skipped a
+card whose *path* matched — so two worktrees of the same checkout (`local/checkout-a/src/index.ts`
+and `local/checkout-b/src/index.ts`) both printed `index.ts` alone, with nothing on either card
+saying which was which. Both are ordinary sources under the new decoder, and the reviewer is right
+that it is a normal thing to draw.
+
+Two cards name the same file only when machine, root and path all agree. When they do not, the card
+says the **shortest line that tells the colliding cards apart**: the path where the paths differ,
+`root/path` where two checkouts share a path, and `machine · root/path` where even the roots are
+named alike on two machines. A card that needs none of it still keeps just its name, which is the
+whole point of it being simpler than an evidence card.

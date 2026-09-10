@@ -1109,6 +1109,32 @@ describe("the Board", () => {
       expect(svg.textContent).not.toContain("devbox")
     })
 
+    test("two checkouts of the same relative path are told apart: a card says the shortest thing that identifies it", () => {
+      const it = world()
+      /* The same file name, the same relative path, two roots — an ordinary
+         pair of worktrees, and both valid sources. */
+      const a = { ...card, id: "a", source: { machine: "local", root: "checkout-a", path: "src/index.ts" } }
+      const b = { ...card, id: "b", x: 300, source: { machine: "local", root: "checkout-b", path: "src/index.ts" } }
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: drawn([a, b]) })} />)
+      const under = (id: string) => view.container.querySelector(`[data-shape="${id}"] [data-file-card-path]`)?.textContent ?? null
+      expect(under("a")).toBe("checkout-a/src/index.ts")
+      expect(under("b")).toBe("checkout-b/src/index.ts")
+      expect(under("a")).not.toBe(under("b"))
+
+      /* Named alike on two machines: the machine is what is left to say.
+         A card wide enough to print it, since a narrow one keeps the tail. */
+      const wide = (shape: typeof card) => ({ ...shape, w: 340 })
+      const far = { ...card, id: "c", x: 600, source: { machine: "devbox", root: "checkout-a", path: "src/index.ts" } }
+      const three = render(<BoardCanvas client={it.client} session={session({ other: drawn([wide(a), wide(b), wide(far)]) })} />)
+      const said = (id: string) => three.container.querySelector(`[data-shape="${id}"] [data-file-card-path]`)?.textContent ?? null
+      expect(said("a")).toBe("local · checkout-a/src/index.ts")
+      expect(said("c")).toBe("devbox · checkout-a/src/index.ts")
+
+      /* And the SAME file twice is not a collision: one file, one name. */
+      const twice = render(<BoardCanvas client={it.client} session={session({ third: drawn([a, { ...a, id: "a2", x: 300 }]) })} />)
+      expect(twice.container.querySelector('[data-shape="a2"] [data-file-card-path]')).toBeNull()
+    })
+
     test("the path joins the name only when another card on the board shares it", () => {
       const it = world()
       const twin = { ...card, id: "fc2", x: 300, source: { ...card.source, path: "apps/settings/focus.ts" } }
