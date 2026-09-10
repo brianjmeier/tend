@@ -28,6 +28,9 @@
 import { lstat, mkdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
 
+import { relateBuilds } from "../../../../packages/protocol/src/build-version"
+import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { daemonLog } from "../runtime/daemon-log"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { createDurableDocument } from "./durable-document"
 import { writeOwnerFile } from "./owner-file"
@@ -121,8 +124,12 @@ export const openStateWriter = async (options: {
   /** Test seam for a fatal in-process publication handoff defect. Production
    *  rethrows it on the next microtask after publishing the accepted state. */
   onPublicationFailure?: (error: unknown) => void
+  /** The build stamped on every committed document; this build unless a
+   *  test says otherwise. */
+  buildId?: string
 }): Promise<StateWriter> => {
   const documentPath = join(options.stateDirectory, STATE_DOCUMENT_FILENAME)
+  const buildId = options.buildId ?? TEND_BUILD_ID
 
   await prepareStateDirectory(options.stateDirectory)
 
@@ -145,6 +152,22 @@ export const openStateWriter = async (options: {
       )
     },
   )
+
+  /* An older build must not rewrite what a newer one wrote (CS-04): the
+     newer build may have recorded facts this one cannot represent, and a
+     write here would drop them silently. Refuse before the first write and
+     say which two builds disagree; CS-05 owns the backup and quarantine. */
+  if (
+    restored.writerBuild !== undefined &&
+    relateBuilds(buildId, restored.writerBuild) === "remote-newer"
+  ) {
+    const message =
+      `The state document at ${documentPath} was last written by Tend ${restored.writerBuild}; ` +
+      `this Tend is ${buildId} and refuses to write it. Run Tend ${restored.writerBuild} or newer, ` +
+      `or restore the state backed up with ${buildId}.`
+    daemonLog.error(message)
+    throw new Error(message)
+  }
 
   const listeners = new Set<(document: StateDocument) => void>()
   let closed = false
@@ -191,6 +214,7 @@ export const openStateWriter = async (options: {
       const nextRevision = current.revision + 1
       return deepFreeze({
         ...updated,
+        writerBuild: buildId,
         revision: nextRevision,
         contexts: stampUpdatedContexts(
           current.contexts,

@@ -110,6 +110,99 @@ describe("openStateWriter", () => {
   })
 })
 
+describe("the writer's build stamp (CS-04)", () => {
+  test("a committed document records the build that wrote it", async () => {
+    const directory = await temporaryStateDirectory()
+    const writer = await openStateWriter({
+      scope: runtime.scope("writer"),
+      stateDirectory: directory,
+      buildId: "0.0.1-alpha.16",
+    })
+    expect(writer.current().writerBuild).toBeUndefined()
+    const applied = await writer.write((document) =>
+      withContexts(document, [bareContext("c")]),
+    )
+    expect(applied.writerBuild).toBe("0.0.1-alpha.16")
+    const onDisk = JSON.parse(
+      await readFile(join(directory, STATE_DOCUMENT_FILENAME), "utf8"),
+    )
+    expect(onDisk.writerBuild).toBe("0.0.1-alpha.16")
+    await writer.close()
+  })
+
+  test("a newer build takes over a document an older one wrote", async () => {
+    const directory = await temporaryStateDirectory()
+    const older = await openStateWriter({
+      scope: runtime.scope("writer"),
+      stateDirectory: directory,
+      buildId: "0.0.1-alpha.15",
+    })
+    await older.write((document) => withContexts(document, [bareContext("c")]))
+    await older.close()
+
+    const newer = await openStateWriter({
+      scope: runtime.scope("writer"),
+      stateDirectory: directory,
+      buildId: "0.0.1-alpha.16",
+    })
+    expect(newer.current().writerBuild).toBe("0.0.1-alpha.15")
+    const applied = await newer.write((document) => document)
+    expect(applied.writerBuild).toBe("0.0.1-alpha.16")
+    await newer.close()
+  })
+
+  test("an older build refuses to write a document a newer one wrote, naming both", async () => {
+    const directory = await temporaryStateDirectory()
+    const newer = await openStateWriter({
+      scope: runtime.scope("writer"),
+      stateDirectory: directory,
+      buildId: "0.0.1-alpha.16",
+    })
+    await newer.write((document) => withContexts(document, [bareContext("c")]))
+    await newer.close()
+    const before = await readFile(join(directory, STATE_DOCUMENT_FILENAME), "utf8")
+
+    await expect(
+      openStateWriter({
+        scope: runtime.scope("writer"),
+        stateDirectory: directory,
+        buildId: "0.0.1-alpha.15",
+      }),
+    ).rejects.toThrow(
+      `The state document at ${join(directory, STATE_DOCUMENT_FILENAME)} was last written by Tend 0.0.1-alpha.16; this Tend is 0.0.1-alpha.15 and refuses to write it. Run Tend 0.0.1-alpha.16 or newer, or restore the state backed up with 0.0.1-alpha.15.`,
+    )
+    expect(await readFile(join(directory, STATE_DOCUMENT_FILENAME), "utf8")).toBe(before)
+  })
+
+  test("a document with no stamp opens under any build and is stamped by its next write", async () => {
+    const directory = await temporaryStateDirectory()
+    await writeFile(
+      join(directory, STATE_DOCUMENT_FILENAME),
+      JSON.stringify({ ...emptyStateDocument(), revision: 3 }),
+    )
+    const writer = await openStateWriter({
+      scope: runtime.scope("writer"),
+      stateDirectory: directory,
+      buildId: "0.0.1-alpha.2",
+    })
+    expect(writer.current().writerBuild).toBeUndefined()
+    const applied = await writer.write((document) => document)
+    expect(applied).toMatchObject({ revision: 4, writerBuild: "0.0.1-alpha.2" })
+    await writer.close()
+  })
+
+  test("a malformed stamp refuses loudly rather than booting unstamped", async () => {
+    const directory = await temporaryStateDirectory()
+    await writeFile(
+      join(directory, STATE_DOCUMENT_FILENAME),
+      JSON.stringify({ ...emptyStateDocument(), writerBuild: "not a build" }),
+    )
+    await expect(
+      openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory }),
+    ).rejects.toThrow(/writerBuild/)
+  })
+})
+
 describe("write", () => {
   test("a write applies, bumps the revision by one, and answers the applied document", async () => {
     const directory = await temporaryStateDirectory()

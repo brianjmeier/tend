@@ -26,6 +26,7 @@ import {
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
   CONVERSATION_SUMMARY_REQUIRED_KEYS,
   FRAME_KINDS,
+  isBuildIdentity,
   isConversationStatus,
   isFrameKind,
   isIconName,
@@ -302,6 +303,11 @@ export type StateDocument = {
   /** The one user's composer state (ledger 59): the models chosen last,
    *  newest first, at most five — read by every renderer's model menu. */
   composer?: ComposerRecord
+  /** The build that last committed this document (CS-04). The writer stamps
+   *  it on every write and refuses to open under an older build than the
+   *  one named here, so a downgraded daemon never rewrites newer state.
+   *  Absent on a document written before the stamp existed. */
+  writerBuild?: string
 }
 
 export type ComposerRecord = {
@@ -1177,9 +1183,15 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
   expectKeys(
     record,
     ["revision", "contexts", "archived", "invocations", "retainedInvocations"],
-    ["inbox", "composer"],
+    ["inbox", "composer", "writerBuild"],
     "the state document",
   )
+  if (
+    Object.hasOwn(record, "writerBuild") &&
+    !isBuildIdentity(record.writerBuild)
+  ) {
+    refuse("writerBuild must be a build identity")
+  }
   if (
     typeof record.revision !== "number" ||
     !Number.isInteger(record.revision) ||
@@ -1248,6 +1260,9 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
       : {}),
     ...(Object.hasOwn(record, "composer")
       ? { composer: decodeComposer(record.composer, "composer") }
+      : {}),
+    ...(Object.hasOwn(record, "writerBuild")
+      ? { writerBuild: record.writerBuild as string }
       : {}),
   }
 }

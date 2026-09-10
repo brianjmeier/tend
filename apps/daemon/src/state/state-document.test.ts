@@ -215,6 +215,14 @@ describe("decodeStateDocument", () => {
     )
   })
 
+  test("the writer's build stamp round-trips and a malformed one is refused", () => {
+    const stamped: StateDocument = { ...emptyStateDocument(), writerBuild: "0.0.1-alpha.16" }
+    expect(decodeStateDocument(JSON.parse(JSON.stringify(stamped)))).toEqual(stamped)
+    expect(() =>
+      decodeStateDocument({ ...emptyStateDocument(), writerBuild: 16 }),
+    ).toThrow(/writerBuild/)
+  })
+
   test("an unknown key at the root is refused, named", () => {
     expect(() =>
       decodeStateDocument({ ...emptyStateDocument(), surprise: 1 }),
