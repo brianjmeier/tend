@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { lstat, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises"
+import { lstat, mkdtemp, readFile, readdir, rename, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -57,3 +57,39 @@ for (const stage of ["open", "sync"] as const) {
     })
   }
 }
+
+test("beforeReplace runs once the replacement is durable and before the target changes, so the standing file can be moved aside by name", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-owner-file-keep-"))
+  const path = join(directory, "document")
+  await writeFile(path, "old")
+  const seen: string[] = []
+  await writeOwnerFile(path, "next", 0o600, undefined, async () => {
+    /* The standing file is untouched and the replacement is already on
+       disk beside it, in its private temp. */
+    expect(await readFile(path, "utf8")).toBe("old")
+    const temps = (await readdir(directory)).filter((name) => name.endsWith(".tmp"))
+    expect(temps).toHaveLength(1)
+    expect(await readFile(join(directory, temps[0]!), "utf8")).toBe("next")
+    await rename(path, `${path}.1`)
+    seen.push("kept")
+  })
+  expect(seen).toEqual(["kept"])
+  expect(await readFile(path, "utf8")).toBe("next")
+  expect(await readFile(`${path}.1`, "utf8")).toBe("old")
+  expect((await readdir(directory)).sort()).toEqual(["document", "document.1"])
+  /* Two names, two inodes: never a link. */
+  expect((await lstat(path)).ino).not.toBe((await lstat(`${path}.1`)).ino)
+  expect((await lstat(path)).nlink).toBe(1)
+})
+
+test("a beforeReplace that throws leaves the target as it was and removes the temp: nothing replaced, nothing uncertain", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-owner-file-keep-failure-"))
+  const path = join(directory, "document")
+  await writeFile(path, "old")
+  const failure = new Error("could not keep")
+  const outcome = await writeOwnerFile(path, "next", 0o600, undefined, async () => { throw failure })
+    .then(() => undefined, (error: unknown) => error)
+  expect(outcome).toBe(failure)
+  expect(await readFile(path, "utf8")).toBe("old")
+  expect(await readdir(directory)).toEqual(["document"])
+})

@@ -345,6 +345,13 @@ type RemoteUserServiceUnitVariant =
   | "current"
   | RemoteUserServicePredecessor
 
+/* `KillMode=process` is deliberate (CS-04): systemd signals the daemon
+   alone and the daemon's drain stops the children it owns (pi) within
+   `TimeoutStopSec`; the next boot rests and revives their records
+   (`conversations/conversation-host.ts` `bootReconcile`, `bootstrap/boot-revive.ts`).
+   `mixed` would SIGKILL whatever is left in the cgroup after the daemon
+   exits — the terminal server holding the user's sessions among them — and
+   §12 says sessions survive a daemon's retirement. */
 const renderRemoteUserServiceUnit = (
   input: Readonly<{
     daemon: RemoteDaemonPlan

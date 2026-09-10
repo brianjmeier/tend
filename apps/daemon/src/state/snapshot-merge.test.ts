@@ -254,6 +254,49 @@ test("reconnect keeps the last machine snapshot, wears the approved failure, and
   expect(merger.current().revision).toBe(acceptedRevision)
 })
 
+test("a machine joined on a newer build names both versions while it reconnects", () => {
+  const local = mutableSource({ revision: 0, contexts: [] })
+  const merger = createSnapshotMerger({ local: local.source })
+  const machine = merger.machine("brian@dev.internal", "dev-brian")
+  machine.registerContext("workers", "Workers")
+  machine.setSkew({ remoteBuildId: "0.0.1-alpha.17", localBuildId: "0.0.1-alpha.16" })
+
+  machine.setState("ready")
+  const stream = machine.beginStream("daemon-1", "stream-1")
+  stream.publish({
+    revision: 3,
+    contexts: [context("workers", "Workers", "brian@dev.internal")],
+  })
+  /* A healthy newer daemon serves the board; nothing to frame. */
+  expect(merger.current().contexts[0]?.frame).toBeNull()
+
+  machine.setState("reconnecting")
+  expect(merger.current().contexts[0]?.frame).toEqual({
+    kind: "reconnecting",
+    detail:
+      'The machine "brian@dev.internal" is unreachable. dev-brian runs Tend 0.0.1-alpha.17; this Tend is 0.0.1-alpha.16 and did not downgrade it. Upgrade this Tend, or choose the downgrade explicitly.',
+  })
+
+  /* When the reading daemon offers a place for the choice, the frame says
+     where, so the person can choose from the board's sentence alone. */
+  machine.setSkew({
+    remoteBuildId: "0.0.1-alpha.17",
+    localBuildId: "0.0.1-alpha.16",
+    choicePath: "/state/machines/brian@dev.internal/downgrade",
+  })
+  expect(merger.current().contexts[0]?.frame).toEqual({
+    kind: "reconnecting",
+    detail:
+      'The machine "brian@dev.internal" is unreachable. dev-brian runs Tend 0.0.1-alpha.17; this Tend is 0.0.1-alpha.16 and did not downgrade it. Upgrade this Tend, or write 0.0.1-alpha.17 to /state/machines/brian@dev.internal/downgrade to choose the downgrade.',
+  })
+
+  machine.setSkew(null)
+  expect(merger.current().contexts[0]?.frame).toEqual({
+    kind: "reconnecting",
+    detail: 'The machine "brian@dev.internal" is unreachable.',
+  })
+})
+
 test("a remote pending fingerprint is overlaid until activation catches up", () => {
   const local = mutableSource({ revision: 0, contexts: [] })
   const merger = createSnapshotMerger({ local: local.source })

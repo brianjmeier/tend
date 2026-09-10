@@ -82,8 +82,63 @@ adapter can vary; they are not themselves a measure of depth.
   `projectSnapshot` derives, never a body or an owner.
   `frameOf` derives the standing frame from active
   conditions in the pinned `FRAME_KINDS` order. `decodeStateDocument` is a
-  hostile exact-key decoder — an invalid file refuses boot loudly rather
-  than starting empty.
+  hostile exact-key decoder for the *current* shape only: it never
+  backfills a fact an older build did not write.
+- `apps/daemon/src/state/state-document-version.ts` — the file's version and
+  the migration ladder (CS-05). The persisted file wears two envelope keys
+  the in-memory document never carries: `schemaVersion`
+  (`STATE_DOCUMENT_SCHEMA_VERSION`, currently **1**) and `buildId`, the
+  `TEND_BUILD_ID` of the build that wrote it. `restoreStateDocument` reads a
+  parsed file by walking `STATE_DOCUMENT_MIGRATIONS` — one rung per version,
+  applied to the raw JSON from the file's version up to the current one —
+  and only then the strict decoder. Version 0 is the unversioned document
+  every earlier build wrote; its rung supplies the three facts that used to
+  be backfilled ad hoc: `updatedRevision` 0 for a context written before
+  recency, first-sighting `createdAt`/`lastActiveAt` for a session written
+  before the clocks (ledger 18 a), and its kind's default `needsYou` for a
+  kept inbox copy written before attention was stored (CFG-04), and the
+  `writerBuild` stamp the last unversioned build (CS-04, #101) put on the
+  document itself is read as the file's `buildId` and dropped from the
+  document. A new optional field needs no rung; a field the decoder must be
+  able to require gets one, and the ladder is the only place a "written
+  before X" rule may live. A file a newer build wrote — a `schemaVersion`
+  newer than this build's, or the same schema under a build that orders
+  after this one in `packages/protocol/src/build-version.ts`'s SemVer,
+  prerelease-aware order (CS-04's rule; a build id that is not a version
+  orders nothing) — is refused with both versions and both builds named
+  (`StateDocumentNewerError`) and is never treated as corrupt: it stays
+  where it is, no older generation is consulted, and the daemon exits 1 —
+  booting from older state would fork what the newer build recorded, and
+  an older build rewriting it would drop what it cannot represent.
+- `apps/daemon/src/state/state-document-store.ts` — the document on disk:
+  kept generations and quarantine. Beside `state-document.json` the writer
+  keeps the last **three** accepted documents
+  (`STATE_DOCUMENT_KEPT_GENERATIONS`) as `state-document.json.1` (newest)
+  to `.3`: each commit writes and syncs the replacement in its private
+  temp, then shifts the generations by rename and copies the standing file
+  to `.1` (its own synced temp, renamed into the slot), then renames the
+  replacement over the current name. The current name is never absent —
+  the remote user service's `ExecStartPre` requires `state-document.json`
+  itself before the daemon can run any recovery, so a crash between keeping
+  and replacing must leave the name standing — and every file has exactly
+  one link: a generation is a copy under its own inode, never a hard link,
+  because that same preflight and the state migration refuse a document
+  with more than one link. Only a standing regular file is kept: an absent
+  one shifts nothing (the generations already are the previous accepted
+  documents), and a directory or symlink at the name
+  is not copied into a slot but left for the replacement's rename to refuse,
+  so a blocked destination still fails the commit loudly; a shift that
+  fails is logged and the commit proceeds. Opening reads the current file and then each
+  generation newest-first: a file that is not JSON or does not decode is
+  renamed aside as `<name>.rejected-<ISO stamp>` and the reason and both
+  names are written to the daemon log; the first document that decodes is
+  the one the daemon boots from, and none at all means empty. A migration,
+  a boot from a kept generation or a quarantine is committed at once under
+  this build's version (one revision), so the next boot reads the current
+  file as itself and a first sighting is stamped exactly once. Every
+  refusal, quarantine and migration is a `daemonLog` line a person can
+  read; a permission or I/O failure on the current file is still a boot
+  failure, not a quarantine.
 - `apps/daemon/src/state/state-writer.ts` — the deep module at the durable-mutation seam.
   Modules that own asynchronous effects (terminal calls, remote calls,
   teardown) perform those effects outside the writer; every accepted document
@@ -172,7 +227,7 @@ reader-owned ledger.
 
 | File | Truth it holds |
 |---|---|
-| `state-document.json` | that daemon's own hosted canvas: contexts, sessions (launch + token + terminal id + mailbox + lifecycle owner), draws, materialized authored inbox rows, conditions, archive, invocation store |
+| `state-document.json` (+ `.1`…`.3`, `.rejected-<stamp>`) | that daemon's own hosted canvas: contexts, sessions (launch + token + terminal id + mailbox + lifecycle owner), draws, materialized authored inbox rows, conditions, archive, invocation store — under a `schemaVersion`/`buildId` envelope; the three previous accepted documents beside it, and any file the daemon refused set aside by name |
 | `remote-context-ownership-v1.json` | the reading daemon's durable SSH declarations, including pending/unconfirmed ownership and confirmed activations (§6) |
 | `hosted-staging/` + promoted trees | context source this hosting daemon was handed |
 | `program-adapters-v1/` | the materialized pi shim + extension (§5) |
@@ -233,11 +288,45 @@ it. Remote daemons capture it from their active manifest once at startup and
 reuse it on health and `hello`. Generation is private deployment identity, not
 a second product version or a public SDK concept (§6).
 
-The installed app selects an exact daemon identity and packaged artifact,
-regardless of SemVer ordering. This permits a lower public version without
-weakening ownership checks, artifact verification or cutover rollback. Mobile
-package build counters advance separately from public SemVer. See the
-[alpha versioning decision](adr/2026-09-04-alpha-versioning.md).
+Builds compare by order (CS-04, 2026-09-10):
+[`packages/protocol/src/build-version.ts`](../packages/protocol/src/build-version.ts)
+is the one rule the daemon's provisioner, channel client, state writer and
+snapshot merger share — SemVer 2.0 precedence, prerelease-aware
+(`0.0.1-alpha.15` < `0.0.1-alpha.16` < `0.0.1`), build metadata ignored,
+nonsense `incomparable`. (The desktop shell still selects its local daemon by
+exact build, §12: it installs the daemon it retires.) A remote daemon on an
+older or incomparable build is upgraded; one on a newer build is joined as it
+stands and never silently downgraded. The downgrade is an explicit choice: the
+person writes the remote's exact build to
+`<state directory>/machines/<machine id>/downgrade`
+(`apps/daemon/src/machines/remote-downgrade-choice.ts`); the skew sentence in
+the daemon log names both versions and that path, and while such a machine
+reconnects its `reconnecting` frame says the same, after the typed
+connection state's own sentence (CS-03). The choice is spent by the
+one attempt it authorizes — the provisioner removes the file the moment it
+decides to downgrade, before any remote mutation — so a standing file never
+re-arms the downgrade at the next reconnect. Same build, different
+generation is still a rebuild the provisioner converges. This amends the
+[alpha versioning decision](adr/2026-09-04-alpha-versioning.md): its
+lower-alpha replacement proof now runs under the explicit choice, where its
+rollback guarantee still holds. Mobile package build counters advance
+separately from public SemVer.
+
+The state document file records the build that last committed it — the
+`buildId` of the CS-05 envelope beside `schemaVersion` — and the ladder in
+`state-document-version.ts` refuses a file a newer build wrote by that order
+before the first write, saying which two builds disagree (the same
+`StateDocumentNewerError` as a newer schema version: left in place, never
+quarantined, no older generation consulted; the `writerBuild` stamp the
+last unversioned build put on the document is read as that `buildId` by the
+0 → 1 rung). The two rules meet at an
+explicit downgrade: the older daemon it installs refuses the state the newer
+one wrote, so it never becomes ready — the readiness failure carries the
+refusal in the remote log tail, and a persistent candidate rolls back to the
+newer generation. A chosen downgrade is therefore honest but inert on a
+machine the newer build has already written, until a person restores state
+written by the older build (a kept generation the older build wrote, or a
+fresh document).
 
 Canvas streams are intentionally quiet between committed revisions. The
 private Unix-domain HTTP server therefore disables its server-wide idle
@@ -258,8 +347,11 @@ infrastructure failure is a transport-ambiguous 500, never a refusal.
 new verb that misses a procedure arm fails to compile), and
 `makeActionProcedureResolver` resolves the live `actions.*` namespace at
 call time. `apps/daemon/src/transport/daemon-channel-client.ts` is the strict client the reading
-daemon uses to speak to another daemon's socket; it requires the local
-`buildId` and validates the optional generation's strict shape on `hello`.
+daemon uses to speak to another daemon's socket; it accepts a same-or-newer
+`buildId` on `hello` by the order of `build-version.ts` (an older one is
+upgraded by the provisioner before a stream is ever opened, so an older or
+unorderable hello fails closed, CS-04) and validates the optional
+generation's strict shape.
 No wait it makes on the peer is unbounded: unary calls and view reads have
 the five-second deadline, the board stream's header fetch the same, the
 board stream's reads and the forwarded conversation stream's reads a
@@ -567,8 +659,10 @@ capabilities from a narrow viewport. Mobile bootstrap assets live in
 
 **Discovery, activation, managed work.** Boot: signal/rollback custody is
 installed → a remote host captures its active artifact generation (local skips
-this) → writer restores the document → the daemon exclusively publishes its
-PID lock → program adapters materialize → session host → hosting `tick()`
+this) → the private state directory exists → the daemon exclusively
+publishes its PID lock → writer restores the document (a migration, a boot
+from a kept generation or a quarantine is a write, and only the lock's owner
+may make it) → program adapters materialize → session host → hosting `tick()`
 → session reconcile → *then* the wire opens (`daemon-boot.ts` — the first
 snapshot a client reads is reconciled, never raw). On the reading daemon that
 hosting step is explicitly two-phase: restore durable remote declarations and
@@ -897,8 +991,10 @@ daemon is adopted only when its strict health identity has both the desired
 `TEND_BUILD_ID` and the descriptor-derived generation. An exact match reads the
 small descriptor once and performs no archive/bundle read, upload, or daemon
 retirement. A missing generation, a different generation even under the same
-product build, or a build mismatch requires convergence; malformed or
-unexpected health remains ambiguous and is never permission to signal.
+product build, or an older build requires convergence; a healthy daemon on a
+newer build is joined without any mutation of its tree and its channel carries
+the skew (see §2, build order); malformed or unexpected health remains
+ambiguous and is never permission to signal.
 
 Convergence validates the carried bytes, reuses or installs the two independent
 content-addressed cache entries, expands the runtime remotely with a declared
@@ -908,6 +1004,18 @@ six crash-visible boundaries: prepare hard links, write the temporary manifest,
 publish it, move the old active directory to previous, promote the new one, and
 clean the previous one. The daemon starts with the promoted runtime, bundle,
 and manifest path; readiness must again report the exact build and generation.
+Readiness is a deadline, not a try count: a started generation has 120 s and
+an adoption 60 s (`REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS`,
+`REMOTE_READINESS_TIMEOUT_MS`), judged on an injectable clock; a bound that
+passes fails as `RemoteDaemonNotReady` — still `MachineUnavailable` to the
+supervisor, with the typed reason `daemon-not-running` (CS-03) — with the
+bound and the remote daemon log's last 40 lines in its message and in the
+daemon log. The one-time D037 maintenance cutover
+(`remote-maintenance-cutover.ts`) restores availability when any step after
+the legacy stop fails — a fresh provisioner deployment, which brings back the
+legacy daemon while the authority probe still says legacy and starts the
+persistent service once the migration has published — and reports the
+primary cause joined by a failed restore.
 A wrong identity after start invokes the exact failed-start cleanup.
 
 Post-health artifact GC remains inside that transaction lock. It validates the

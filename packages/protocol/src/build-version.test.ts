@@ -1,0 +1,89 @@
+import { describe, expect, test } from "bun:test"
+
+import {
+  compareBuildVersions,
+  describeBuildSkew,
+  parseBuildVersion,
+  relateBuilds,
+} from "./build-version"
+
+describe("build-version", () => {
+  test("imports only the vocabulary", async () => {
+    const source = await Bun.file(
+      new URL("./build-version.ts", import.meta.url),
+    ).text()
+    const imports = [...source.matchAll(/^\s*import\b[^\n]*from\s+"([^"]+)"/gm)]
+      .map((match) => match[1])
+    expect(imports).toEqual(["./wire-vocabulary"])
+    expect(source).not.toMatch(/\bfetch\s*\(|\bBun\.|\bprocess\.|\bsetTimeout\b/)
+  })
+
+  test.each([
+    ["0.0.1-alpha.15", "0.0.1-alpha.16", -1],
+    ["0.0.1-alpha.16", "0.0.1-alpha.15", 1],
+    ["0.0.1-alpha.16", "0.0.1-alpha.16", 0],
+    ["0.0.1-alpha.9", "0.0.1-alpha.10", -1],
+    ["0.0.1-alpha.16", "0.0.1", -1],
+    ["0.0.1", "0.0.1-alpha.16", 1],
+    ["0.0.1-alpha.16", "1.0.0", -1],
+    ["0.0.1-alpha", "0.0.1-alpha.1", -1],
+    ["0.0.1-alpha.1", "0.0.1-beta.1", -1],
+    ["0.0.1-1", "0.0.1-alpha", -1],
+    ["0.0.1-alpha.beta", "0.0.1-alpha.1", 1],
+    ["0.1.96", "0.0.1-alpha.1", 1],
+    ["0.1.8", "0.1.13", -1],
+    ["1.2.3+build.7", "1.2.3+build.9", 0],
+    ["1.2.3-rc.1+build.7", "1.2.3-rc.1", 0],
+    ["2.0.0", "10.0.0", -1],
+  ] as const)("compare %s to %s is %d", (left, right, expected) => {
+    expect(compareBuildVersions(left, right)).toBe(expected)
+    expect(compareBuildVersions(right, left)).toBe((expected === 0 ? 0 : -expected) as -1 | 0 | 1)
+  })
+
+  test.each([
+    "",
+    "alpha",
+    "1.2",
+    "1.2.3.4",
+    "01.2.3",
+    "1.2.3-",
+    "1.2.3-alpha..1",
+    "1.2.3-alpha.01",
+    "v1.2.3",
+    "1.2.3-α",
+  ])("%j is not a build version", (value) => {
+    expect(parseBuildVersion(value)).toBeUndefined()
+    expect(compareBuildVersions(value, "1.2.3")).toBeUndefined()
+    expect(relateBuilds("1.2.3", value)).toBe("incomparable")
+  })
+
+  test("relateBuilds names the remote's side of the order", () => {
+    expect(relateBuilds("0.0.1-alpha.16", "0.0.1-alpha.16")).toBe("same")
+    expect(relateBuilds("0.0.1-alpha.15", "0.0.1-alpha.16")).toBe("remote-newer")
+    expect(relateBuilds("0.0.1-alpha.16", "0.0.1-alpha.15")).toBe("remote-older")
+    expect(relateBuilds("0.0.1-alpha.1", "0.1.96")).toBe("remote-newer")
+    expect(relateBuilds("0.0.1-alpha.16", "0.0.1-alpha.16+rebuilt")).toBe("same")
+  })
+
+  test("the skew sentence names both versions, the machine and the choice", () => {
+    expect(
+      describeBuildSkew({
+        machineLabel: "dev-brian",
+        remoteBuildId: "0.0.1-alpha.17",
+        localBuildId: "0.0.1-alpha.16",
+      }),
+    ).toBe(
+      "dev-brian runs Tend 0.0.1-alpha.17; this Tend is 0.0.1-alpha.16 and did not downgrade it. Upgrade this Tend, or choose the downgrade explicitly.",
+    )
+    expect(
+      describeBuildSkew({
+        machineLabel: "dev-brian",
+        remoteBuildId: "0.0.1-alpha.17",
+        localBuildId: "0.0.1-alpha.16",
+        choicePath: "/home/brian/.config/tend/state/machines/brian@dev.internal/downgrade",
+      }),
+    ).toBe(
+      "dev-brian runs Tend 0.0.1-alpha.17; this Tend is 0.0.1-alpha.16 and did not downgrade it. Upgrade this Tend, or write 0.0.1-alpha.17 to /home/brian/.config/tend/state/machines/brian@dev.internal/downgrade to choose the downgrade.",
+    )
+  })
+})

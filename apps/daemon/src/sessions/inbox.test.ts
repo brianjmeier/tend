@@ -30,6 +30,7 @@ import {
   type StateDocument,
 } from "../state/state-document"
 import { openStateWriter, STATE_DOCUMENT_FILENAME } from "../state/state-writer"
+import { restoreStateDocument } from "../state/state-document-version"
 import { createStateSnapshotSource } from "../state/daemon-snapshot-projections"
 
 let runtime: DaemonRuntime
@@ -563,7 +564,7 @@ test("inbox records earlier-phase admitted publications after root shutdown begi
   expect(host.list().items.map(item => ({ id: item.id, at: item.at, read: item.read }))).toEqual([
     { id: "needs:a:2", at: new Date(NOW).toISOString(), read: false },
   ])
-  const saved = decodeStateDocument(JSON.parse(await readFile(join(directory, STATE_DOCUMENT_FILENAME), "utf8")))
+  const saved = restoreStateDocument(JSON.parse(await readFile(join(directory, STATE_DOCUMENT_FILENAME), "utf8")), { now: NOW, buildId: "test" }).document
   expect(saved.inbox?.seen["needs:a:2"]).toBe(new Date(NOW).toISOString())
   await expect(host.readAll()).rejects.toThrow("closed")
 })
@@ -711,7 +712,7 @@ describe("resolution (D-06: read is not resolved)", () => {
         },
       },
     }))
-    const restored = decodeStateDocument(legacy)
+    const restored = restoreStateDocument(legacy, { now: NOW, buildId: "test" }).document
     expect(reconcileInbox(restored, NOW)).toBeUndefined()
     const inbox = projectInbox(restored)
     /* Same stamp, so newest-first falls back to the id order. The kept pr
@@ -731,8 +732,10 @@ describe("resolution (D-06: read is not resolved)", () => {
    id, and `pr` rows listed under Needs you by kind alone. */
 describe("the attention migration (CFG-04)", () => {
   const FIXTURE = join(import.meta.dir, "..", "state", "fixtures", "inbox-before-attention.json")
-  const legacy = async (): Promise<StateDocument> => decodeStateDocument(JSON.parse(await readFile(FIXTURE, "utf8")))
   const READ_AT = Date.parse("2026-09-03T11:00:00Z")
+  /* The fixture is unversioned; the ladder lifts it before the strict decoder. */
+  const legacy = async (): Promise<StateDocument> =>
+    restoreStateDocument(JSON.parse(await readFile(FIXTURE, "utf8")), { now: READ_AT, buildId: "test" }).document
   const DAY = 24 * HOUR
   /* [id, read] as the pre-migration daemon listed this document. */
   const BEFORE: readonly (readonly [string, boolean])[] = [
@@ -829,7 +832,7 @@ describe("the attention migration (CFG-04)", () => {
       await host.read("ctx:prs:3100")
       expect(writer.current().inbox?.kept["ctx:prs:3100"]?.needsYou).toBe(true)
       /* What the writer saved restores as the migrated document. */
-      const saved = decodeStateDocument(JSON.parse(await readFile(join(directory, STATE_DOCUMENT_FILENAME), "utf8")))
+      const saved = restoreStateDocument(JSON.parse(await readFile(join(directory, STATE_DOCUMENT_FILENAME), "utf8")), { now: READ_AT, buildId: "test" }).document
       expect(saved.inbox).toEqual(writer.current().inbox)
     } finally {
       await host.stop()

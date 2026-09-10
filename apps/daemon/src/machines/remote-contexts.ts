@@ -18,8 +18,10 @@ import {
   type ContextTransferSnapshot,
 } from "../contexts/context-discovery"
 import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
+import { downgradeChoiceFor } from "./remote-downgrade-choice"
 import {
   createRemoteDaemonProvisioner,
+  type BuildSkew,
   type RemoteDaemonProvisioner,
 } from "./machine-provisioner"
 import {
@@ -165,6 +167,10 @@ export const createSshMachineGateway = (options: {
     state: "ready" | "reconnecting",
   ) => void
   readonly heartbeat?: HeartbeatPolicy
+  /** The reading daemon's state directory: where a person writes a
+   *  machine's downgrade choice (CS-04). Without it no downgrade can be
+   *  chosen and the skew sentence says so. */
+  readonly stateDirectory?: string
 }): RemoteMachineGateway => {
   const readArtifactDescriptor = createPackagedLinuxArtifactDescriptorReader(
     options.linuxArtifactDescriptorPath,
@@ -266,15 +272,22 @@ export const createSshMachineGateway = (options: {
       readRuntimeArchive,
       readDaemonBundle,
       ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
+      label: host,
+      ...(options.stateDirectory === undefined
+        ? {}
+        : { downgradeChoice: downgradeChoiceFor(options.stateDirectory, connection.id) }),
     })
     let client: DaemonChannelClient | undefined
+    let skew: BuildSkew | undefined
     const machine: RemoteMachineHandle = {
       id: connection.id,
       label: host,
+      skew: () => skew,
       deployDaemon: async () => {
         let channel: Awaited<ReturnType<typeof provisioner.deploy>>
         try {
           channel = await provisioner.deploy()
+          skew = channel.skew
         } catch (error) {
           /* The frame prints one sentence; the reason lives here, on
              stderr, for whoever runs the daemon by hand — the app's own
@@ -617,7 +630,16 @@ export const createRemoteContextCoordinator = (options: {
     const snapshots = options.merger.machine(machine.id, machine.label)
     const supervisor = createRemoteMachineSupervisor({
       runtime: options.runtime,
-      machine,
+      machine: {
+        id: machine.id,
+        deployDaemon: async () => {
+          const client = await machine.deployDaemon()
+          /* The skew a deployment adopted is the machine's visible fact
+             from here on (CS-04): the frame names it while reconnecting. */
+          snapshots.setSkew(machine.skew?.() ?? null)
+          return client
+        },
+      },
       snapshots,
       prepareSnapshot: async (client, snapshot, signal) => {
         for (const context of snapshot.contexts) {
@@ -665,6 +687,7 @@ export const createRemoteContextCoordinator = (options: {
         resolved = machine
         return machine.deployDaemon()
       },
+      skew: () => resolved?.skew?.(),
       wrapAttach: command => {
         if (resolved === undefined) throw new MachineUnavailable({ machineId: entry.machineId })
         return resolved.wrapAttach(command)

@@ -1,0 +1,38 @@
+{
+  "revision": 42,
+  "contexts": [
+    {
+      "id": "workers",
+      "title": "Workers",
+      "updatedRevision": 41,
+      "draw": { "phase": "idle" },
+      "view": null,
+      "pendingVersion": null,
+      "conditions": [],
+      "sessions": [
+        {
+          "id": "sess-1",
+          "displayName": "Worker one",
+          "alive": true,
+          "machine": "local",
+          "terminal": "pi",
+          "terminalSessionId": "pi-1",
+          "token": "private-one",
+          "launch": { "executable": "pi" },
+          "card": { "context": null, "agent": null },
+          "createdAt": "2026-09-09T10:00:00.000Z",
+          "lastActiveAt": "2026-09-09T11:00:00.000Z"
+        }
+      ]
+    }
+  ],
+  "archived": [],
+  "invocations": {},
+  "retainedInvocations": [],
+  "inbox": {
+    "seen": {},
+    "read": {},
+    "kept": {}
+  },
+  "writerBuild": "0.0.1-alpha.16"
+}

@@ -1,4 +1,5 @@
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
+import type { BuildSkew } from "../../../../packages/protocol/src/build-version"
 import type { RemoteSnapshotMachine } from "../state/snapshot-merge"
 import type { AttachCommand } from "../../../../packages/tend/src/index"
 
@@ -8,6 +9,8 @@ export type RemoteMachineHandle = {
   /** Explicit control-plane convergence; not a data-plane reconnect hook. */
   deployDaemon(): Promise<DaemonChannelClient>
   wrapAttach(command: AttachCommand): AttachCommand
+  /** The skew the last deployment adopted (CS-04), when there was one. */
+  readonly skew?: () => BuildSkew | undefined
 }
 
 export type RemoteMachineGateway = {

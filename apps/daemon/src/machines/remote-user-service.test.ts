@@ -116,6 +116,22 @@ describe("remote systemd-user service plan", () => {
     expect(plan.service.unitText).toContain("\nRestart=always\n")
   })
 
+  test("systemd signals only the daemon; the daemon's drain owns its children", () => {
+    /* CS-04: `KillMode=mixed` would SIGKILL every process left in the
+       unit's cgroup after the daemon exits — the terminal server holding
+       the user's sessions among them, which §12 says survive retirement.
+       Children the daemon owns (pi) are stopped by its own drain within
+       the stop timeout; the next boot rests and revives their records. */
+    const plan = createRemoteUserServicePlan({
+      remoteUid: "1000",
+      remoteHome: "/home/brian",
+      machineId: "brian@dev.internal",
+    })
+
+    expect(plan.service.unitText).toContain("\nKillMode=process\n")
+    expect(plan.service.unitText).toContain("\nTimeoutStopSec=15s\n")
+  })
+
   test("one persistent daemon identity renders one exact restartable user unit", () => {
     const plan = createRemoteUserServicePlan({
       remoteUid: "1000",
