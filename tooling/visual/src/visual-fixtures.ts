@@ -928,19 +928,18 @@ const evidenceCardContexts: readonly TendBoardContext[] = s2Contexts.map((entry)
                     ...proof.shapes.map((shape) => (shape.id === "t1" && shape.kind === "text" ? { ...shape, y: 680 } : shape)),
                     {
                       id: "e1",
-                      kind: "evidence",
+                      kind: "file",
                       x: 68,
                       y: 556,
                       w: 250,
                       h: 72,
-                      source: { machine: "dev-brian", root: "dashboard", path: "lib/notification-center/focus.ts", revision: "4f2c9e1" },
+                      source: { machine: "dev-brian", root: "dashboard", path: "lib/notification-center/focus.ts" },
                       range: { from: 127, to: 130 },
-                      retained: "blob:sha256-9f86d081884c7d65",
-                      revision: 1,
+                      revision: "4f2c9e1884c7d65b9f86d0812a3e5c7d4b6a8f90e1c2d3a4b5c6d7e8f9012345",
                     },
                     { id: "a6", kind: "arrow", from: "b1", to: "e1", color: "muted", text: "the gate" },
-                    /* DK-04: the agent's direction of pointing — a whole
-                       file, drawn as the tab a file explorer would. */
+                    /* DK-04: the same card without a range — the agent's
+                       direction of pointing, a whole file. */
                     {
                       id: "f1",
                       kind: "file",

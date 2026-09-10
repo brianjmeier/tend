@@ -5,12 +5,12 @@ import { expectKeys, type Refuse } from "../../protocol/src/decode"
  * decoder every reader of it shares.
  *
  * A board is shapes at positions — rect, ellipse, text, arrow, freehand
- * path, evidence card — and nothing else. Tend renders the geometry and
+ * path, file card — and nothing else. Tend renders the geometry and
  * never reads what it means: a rectangle is a rectangle, whatever the text
  * inside it says. The one crossing into the rest of Tend is `link`: a shape
  * may name a session, and a renderer may paint that session's live facts
  * inside the geometry the author drew. Nothing here acts on a link; it is a
- * reference by id. An evidence card is the same kind of crossing: it names
+ * reference by id. A file card is the same kind of crossing: it names
  * where a file range came from and the bytes the daemon retains for it, by
  * reference — the board stores the provenance and reads none of it, and
  * the bytes never ride on a board.
@@ -53,29 +53,16 @@ export type BoardTextSize = (typeof BOARD_TEXT_SIZES)[number]
 export const BOARD_ARROW_ROUTES = Object.freeze(["auto", "hand"] as const)
 export type BoardArrowRoute = (typeof BOARD_ARROW_ROUTES)[number]
 
-/** Where an evidence card's bytes came from: a machine, a root on it, a
- *  path under that root, and the revision of the file the bytes were taken
- *  at. Four names the board keeps and never interprets — the resource
- *  owner that retained the bytes is the one that resolves them. */
-export type BoardEvidenceSource = {
-  machine: string
-  root: string
-  path: string
-  revision: string
-}
-
-/** The lines a card pins: 1-based, inclusive, `from` never after `to`. */
-export type BoardEvidenceRange = { from: number; to: number }
-
-/** Where a file card points. Deliberately NOT `BoardEvidenceSource`: that
- *  one carries the file revision its bytes were taken at, and a file card
- *  takes no bytes — it names a file, which is whatever it is when someone
- *  opens it (DK-04). */
+/** Where a file card points: a machine, a root on it, and a path under that
+ *  root. Three names the board keeps and never interprets. */
 export type BoardFileSource = {
   machine: string
   root: string
   path: string
 }
+
+/** The lines a card points at: 1-based, inclusive, `from` never after `to`. */
+export type BoardFileRange = { from: number; to: number }
 
 type ShapeBase = { id: string; link?: BoardLink; color?: BoardColor }
 
@@ -126,47 +113,34 @@ export type BoardShape =
       width?: number
     })
   | (ShapeBase & {
-      /** A file range pinned as evidence (WB-04): a box, placed and
-       *  connected like any other, whose words are bytes the daemon retains
-       *  under `retained` — never carried here, so a board snapshot stays a
-       *  drawing. A card never stands for a session: `link` is refused. */
-      kind: "evidence"
-      x: number
-      y: number
-      w: number
-      h: number
-      source: BoardEvidenceSource
-      range: BoardEvidenceRange
-      /** The retained bytes, by reference — a key for the resource owner
-       *  that keeps them while a board still claims them. */
-      retained: string
-      /** The card's own revision: an explicit refresh writes a new one; a
-       *  move never does. An undo may put an earlier one back. */
-      revision: number
-    })
-  | (ShapeBase & {
-      /** A file named as a card (DK-04) — the agent's direction of pointing,
-       *  where an evidence card is the human's: "this file" against "these
-       *  lines". A box carrying a name and a path and nothing else, drawn
-       *  like the tab of a file explorer.
+      /** A file named as a card (DK-04). ONE element, not two: a card points
+       *  at a file, and with a `range` it points at some lines of it. An
+       *  agent that means "this file" and one that means "these lines" reach
+       *  for the same shape and add a field, rather than choosing between
+       *  two spellings of one idea.
        *
-       *  A kind of its own rather than an evidence card with its fields left
-       *  out: it has no range, no excerpt, no bytes to retain and no moment
-       *  to stamp, and making those optional would turn one clear sentence
-       *  in the draw verb's description into a conditional. */
+       *  A card carries no bytes — that is what keeps a board snapshot a
+       *  drawing — and it never stands for a session, so `link` is refused. */
       kind: "file"
       x: number
       y: number
       w: number
       h: number
       source: BoardFileSource
+      /** The lines it points at; absent means the whole file. */
+      range?: BoardFileRange
+      /** The sha256 of the file's bytes when those lines were read. A FACT
+       *  TO COMPARE, never an address to fetch: it says whether the lines
+       *  still read as they did, and there is nowhere to look it up. Only
+       *  meaningful beside a range, so it is refused without one. */
+      revision?: string
     })
 
 export type BoardShapeKind = BoardShape["kind"]
 
-/** How long any one name on an evidence card may be — a machine, a root, a
+/** How long any one name on a file card may be — a machine, a root, a
  *  path, a revision, a reference. A name, never the bytes. */
-export const BOARD_MAX_EVIDENCE_CHARS = 512
+export const BOARD_MAX_CARD_CHARS = 512
 
 /** A freehand path's stroke when it names none, and the widest a pen
  *  can press — the renderer's unit, the same on every screen. */
@@ -332,7 +306,6 @@ export const BOARD_SHAPE_KINDS = Object.freeze([
   "arrow",
   "line",
   "path",
-  "evidence",
   "file",
 ] as const)
 
@@ -467,25 +440,10 @@ const expectName = (value: unknown, where: string, refuse: Refuse): string => {
   if (typeof value !== "string" || value.length === 0) {
     refuse(`${where} must be a non-empty string`)
   }
-  if (value.length > BOARD_MAX_EVIDENCE_CHARS) {
-    refuse(`${where} must be at most ${BOARD_MAX_EVIDENCE_CHARS} characters`)
+  if (value.length > BOARD_MAX_CARD_CHARS) {
+    refuse(`${where} must be at most ${BOARD_MAX_CARD_CHARS} characters`)
   }
   return value
-}
-
-const decodeEvidenceSource = (
-  value: unknown,
-  where: string,
-  refuse: Refuse,
-): BoardEvidenceSource => {
-  if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectKeys(value, ["machine", "root", "path", "revision"], [], where, refuse)
-  return {
-    machine: expectName(value.machine, `${where}.machine`, refuse),
-    root: expectName(value.root, `${where}.root`, refuse),
-    path: expectName(value.path, `${where}.path`, refuse),
-    revision: expectName(value.revision, `${where}.revision`, refuse),
-  }
 }
 
 const decodeFileSource = (
@@ -502,11 +460,11 @@ const decodeFileSource = (
   }
 }
 
-const decodeEvidenceRange = (
+const decodeFileRange = (
   value: unknown,
   where: string,
   refuse: Refuse,
-): BoardEvidenceRange => {
+): BoardFileRange => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   expectKeys(value, ["from", "to"], [], where, refuse)
   const line = (candidate: unknown, at: string): number => {
@@ -658,44 +616,22 @@ export const decodeBoardShape = (
         ...(width === undefined ? {} : { width }),
       }
     }
-    case "evidence": {
-      /* No `text` and no `link`: the card's words are the retained bytes,
-         reached by reference, and a card is nobody's session box. */
-      expectKeys(
-        value,
-        ["id", "kind", "x", "y", "w", "h", "source", "range", "retained", "revision"],
-        ["color"],
-        where,
-        refuse,
-      )
-      const revision = value.revision
-      if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0) {
-        refuse(`${where}.revision must be a non-negative integer`)
-      }
-      return {
-        ...base(),
-        kind: "evidence",
-        x: expectFinite(value.x, `${where}.x`, refuse),
-        y: expectFinite(value.y, `${where}.y`, refuse),
-        w: expectFinite(value.w, `${where}.w`, refuse),
-        h: expectFinite(value.h, `${where}.h`, refuse),
-        source: decodeEvidenceSource(value.source, `${where}.source`, refuse),
-        range: decodeEvidenceRange(value.range, `${where}.range`, refuse),
-        retained: expectName(value.retained, `${where}.retained`, refuse),
-        revision,
-      }
-    }
     case "file": {
-      /* No range, no retained bytes, no revision: a file card names a file
-         and takes nothing from it, so the keys an evidence card requires are
-         refused here rather than quietly ignored. */
+      /* No `text` and no `link`: a card carries no bytes and is nobody's
+         session box. `revision` is refused without a `range` — it says
+         whether the LINES still read as they did, so it means nothing
+         beside a card that names a whole file. */
       expectKeys(
         value,
         ["id", "kind", "x", "y", "w", "h", "source"],
-        ["color"],
+        ["range", "revision", "color"],
         where,
         refuse,
       )
+      const ranged = Object.hasOwn(value, "range")
+      if (!ranged && Object.hasOwn(value, "revision")) {
+        refuse(`${where}.revision needs a range: it says whether those lines still read as they did`)
+      }
       return {
         ...base(),
         kind: "file",
@@ -704,6 +640,10 @@ export const decodeBoardShape = (
         w: expectFinite(value.w, `${where}.w`, refuse),
         h: expectFinite(value.h, `${where}.h`, refuse),
         source: decodeFileSource(value.source, `${where}.source`, refuse),
+        ...(ranged ? { range: decodeFileRange(value.range, `${where}.range`, refuse) } : {}),
+        ...(Object.hasOwn(value, "revision")
+          ? { revision: expectName(value.revision, `${where}.revision`, refuse) }
+          : {}),
       }
     }
   }
@@ -796,8 +736,6 @@ export const cloneBoardShape = (shape: BoardShape): BoardShape => {
       return { ...shape, ...link }
     case "text":
       return { ...shape, ...link }
-    case "file":
-      return { ...shape, ...link, source: { ...shape.source } }
     case "arrow":
       return {
         ...shape,
@@ -815,12 +753,12 @@ export const cloneBoardShape = (shape: BoardShape): BoardShape => {
       }
     case "path":
       return { ...shape, ...link, points: shape.points.map(clonePoint) }
-    case "evidence":
+    case "file":
       return {
         ...shape,
         ...link,
         source: { ...shape.source },
-        range: { from: shape.range.from, to: shape.range.to },
+        ...(shape.range === undefined ? {} : { range: { from: shape.range.from, to: shape.range.to } }),
       }
   }
 }

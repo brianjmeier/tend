@@ -38,15 +38,13 @@ test("evidence cards with different files and ranges render different images, an
     shapes: [
       {
         id: "ev",
-        kind: "evidence" as const,
+        kind: "file" as const,
         x: 0,
         y: 0,
         w: 320,
         h: 120,
         source: { machine: "devbox", root: "tend", path, revision: "a1b2c3" },
         range: { from, to },
-        retained: "blob:sha256-9f86d081",
-        revision: 1,
       },
     ],
   })

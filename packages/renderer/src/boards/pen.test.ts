@@ -37,18 +37,17 @@ const shapes: BoardShape[] = [
   { id: "p", kind: "path", points: [{ x: 0, y: 300 }, { x: 40, y: 300 }] },
 ]
 
-/** A pinned file range (WB-04): a box to the finger and the hand. */
+/** A card pointing at some lines (DK-04): a box to the finger and the hand. */
 const evidence: BoardShape = {
   id: "ev",
-  kind: "evidence",
+  kind: "file",
   x: 200,
   y: 0,
   w: 300,
   h: 120,
-  source: { machine: "devbox", root: "tend", path: "src/focus.ts", revision: "a1b2c3" },
+  source: { machine: "devbox", root: "tend", path: "src/focus.ts" },
   range: { from: 127, to: 130 },
-  retained: "blob:sha256-9f86d081",
-  revision: 2,
+  revision: "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
 }
 
 const world = (selection: string[] = []): PenWorld => ({

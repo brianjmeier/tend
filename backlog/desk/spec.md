@@ -49,10 +49,14 @@ needs nothing else. Read it before picking up any ticket here.
   [SS-04](../session-sheets/issues/04-human-code-contributions.md)) own the file sheet and human
   code contributions. SS-01 is scoped read-only and three of its acceptance criteria now diverge
   from this design — see the design record, §11. DK-03 cannot ship on a read-only sheet.
-- **Whiteboard** ([WB-04](../whiteboard/issues/04-file-evidence-cards.md)) owns the evidence card.
-  DK-04 gives it its human gesture — a drag — deletes the button that stood in for it, and adds a
-  second, simpler card that names a whole file. WB-04's own wording still says "pin"; it is the
-  card's spec, not its name, and should be re-worded when it is next picked up.
+- **Whiteboard** ([WB-04](../whiteboard/issues/04-file-evidence-cards.md)) owns the card. DK-04 gives
+  it its human gesture — a drag — deletes the button that stood in for it, and makes it **one
+  element**: a card names a file, and with a `range` it points at some lines of it. The separate
+  `evidence` kind is gone, and `retained` with it — nothing ever kept the bytes it named, and a
+  `revision` here is a hash to compare rather than an address to fetch, so a frozen excerpt could
+  only come from a store that does not exist. **WB-04 still owns that store**, and until it exists no
+  card can show code. WB-04's own wording says "pin"; it is the card's spec, not its name, and should
+  be re-worded when it is next picked up.
 
 - **SDK generality** ([SDK-01](../sdk-generality/issues/01-await-and-spawn-key.md),
   [SDK-05](../sdk-generality/issues/05-names-are-text.md)) owns the *other* Worker key — the

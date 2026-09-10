@@ -92,8 +92,12 @@ drag mid-gesture.
 word, make the gesture the name, and add the file card as the agent's direction of pointing. The
 board-only contradiction is resolved (a). Title and criteria rewritten above.
 
-2026-09-10 — **Decided: the file card is a shape kind of its own, `file`, not an `evidence` card
-with its fields left out.** The ticket asked for whichever keeps the agent-facing description
+2026-09-10 — ~~**Decided: the file card is a shape kind of its own, `file`, not an `evidence` card
+with its fields left out.**~~ **SUPERSEDED — see "One element, not two" below.** Kept for the
+reasoning, which is still the argument against conditional fields; Brian overruled the conclusion.
+
+2026-09-10 — **Decided (superseded): the file card is a shape kind of its own, `file`, not an
+`evidence` card with its fields left out.** The ticket asked for whichever keeps the agent-facing description
 honest, and that settles it.
 
 `evidence` is declared as "a file range pinned as evidence … whose words are bytes the daemon
@@ -160,3 +164,43 @@ bytes — see the note above. The question of what it *should* do is put to him 
 recommendation: a short frozen preview once retention exists, and the card's press for the whole
 range in the file region, rather than a scrollable code viewport inside a shape on a canvas that
 already pans and zooms.
+
+2026-09-10 — **One element, not two.** Brian, reading the PR:
+
+> The file element that the board patch tool is going to gain here is just one element, right? It
+> could either include or not include a range to point to a section of the file but it's not that we
+> have two elements: one with the range and one without it. Just double-checking on that because
+> that's how it should be. One element.
+
+It was two, and he is right that it should be one. My argument for splitting them — that optional
+fields travelling together turn one clear sentence in the draw verb into a conditional — was a real
+cost, but the smaller one. Making an agent choose between two spellings of one idea is worse, and it
+is exactly the kind of choice that gets made wrong.
+
+**`evidence` is deleted and `file` is the one element**, carrying an optional `range`. Nothing in the
+product held an `evidence` shape — no persisted board, no daemon code, only fixtures — so nothing
+had to be migrated. One sentence for agents now:
+
+> `file {id, kind, x, y, w, h, source: {machine, root, path}, range?: {from, to}, revision?}` names a
+> file as a card — with a `range` it points at those lines, without one at the whole file.
+
+**`retained` is deleted with it.** Asked what it meant, the honest answer was: a handle to bytes the
+daemon would keep so a card could show a frozen excerpt — designed, never built, and nothing reads
+it. The follow-up mattered more: a `revision` here is `sha256` of the file's bytes
+(`file-authoring/file-reference.ts:10`), used once to refuse a stale save. It is **a fact to compare,
+not an address to fetch** — so "re-read the file at that revision" is impossible, and frozen bytes
+could only ever come from a store nobody has built. Brian's call: drop it. The card keeps `revision`
+beside a range as the fact it is, and a preview will show the lines as they are *now*, saying so when
+the hash no longer matches. That also removes the hard part nobody had designed — when a blob becomes
+collectable, given boards can be dropped into history and restored.
+
+**What the merge made unnecessary.** The disambiguation fix from the review became dead code: two
+cards clash only when their names match and their sources do not, so at least one of the machine, the
+root and the directory differs — and the merged card prints all three under its name as a matter of
+course. The "shortest line that distinguishes" logic is gone. A card too short for that line now
+carries its whole identity in a `<title>`, which covers the case the body line cannot.
+
+**The card's two sizes say which it is.** A card naming a whole file is dropped at 40px — room for
+the head and no more, which is what keeps it the simpler card Brian asked for. One pointing at lines
+is dropped at 72px and has room for the source line. Both are resizable, and the card says as much as
+it has room for.

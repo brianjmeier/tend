@@ -794,18 +794,16 @@ describe("board.read", () => {
    shape — placed, connected, moved, selected, removed, put back — and its
    bytes never ride on the board: the card names them by reference, the
    daemon stores the name and reads none of the provenance. */
-describe("evidence cards", () => {
+describe("file cards", () => {
   const card = (id: string, x = 0) => ({
     id,
-    kind: "evidence" as const,
+    kind: "file" as const,
     x,
     y: 0,
     w: 320,
     h: 120,
-    source: { machine: "devbox", root: "tend", path: "apps/daemon/src/state/state-writer.ts", revision: "a1b2c3" },
+    source: { machine: "devbox", root: "tend", path: "apps/daemon/src/state/state-writer.ts" },
     range: { from: 12, to: 40 },
-    retained: "blob:sha256-9f86d081",
-    revision: 0,
   })
 
   test("a card is placed, connected, moved, selected, removed and put back like any shape", async () => {
@@ -831,14 +829,12 @@ describe("evidence cards", () => {
     /* Undo, as the hand's history spells it: the prior shape back whole. */
     await patch([{ op: "replace", shape: card("ev", 400) }])
     expect(held()?.shapes[1]).toEqual(card("ev", 400))
-    /* An explicit refresh is a replace carrying new provenance and a new
-       card revision; its undo puts the earlier revision back. */
+    /* A refresh is a replace carrying the lines and the revision they now
+       read at; its undo puts the earlier pair back. */
     const refreshed = {
       ...card("ev", 400),
-      source: { ...card("ev").source, revision: "d4e5f6" },
       range: { from: 14, to: 42 },
-      retained: "blob:sha256-2c26b46b",
-      revision: 1,
+      revision: "d".repeat(64),
     }
     await patch([{ op: "replace", shape: refreshed }])
     expect(held()?.shapes[1]).toEqual(refreshed)
@@ -862,10 +858,12 @@ describe("evidence cards", () => {
       /ops\[0\] \(add\)\.shape\.range\.to must be at least ops\[0\] \(add\)\.shape\.range\.from\./,
     )
     await expect(
-      attempt([{ op: "add", shape: { ...card("ev"), source: { machine: "devbox", root: "tend", path: "a.ts" } } }]),
-    ).rejects.toThrow(/shape\.source is missing "revision"\./)
-    await expect(attempt([{ op: "add", shape: { ...card("ev"), retained: "" } }])).rejects.toThrow(
-      /shape\.retained must be a non-empty string\./,
+      attempt([{ op: "add", shape: { ...card("ev"), source: { machine: "devbox", root: "tend" } } }]),
+    ).rejects.toThrow(/shape\.source is missing "path"\./)
+    /* A card carries no bytes at all: the field that once named them is
+       refused, not ignored (DK-04). */
+    await expect(attempt([{ op: "add", shape: { ...card("ev"), retained: "blob:sha256-9f86" } }])).rejects.toThrow(
+      /shape carries an unknown key "retained"\./,
     )
     await expect(attempt([{ op: "add", shape: { ...card("ev"), text: "const x = 1" } }])).rejects.toThrow(
       /shape carries an unknown key "text"\./,
@@ -878,11 +876,13 @@ describe("evidence cards", () => {
     await expect(attempt([{ op: "set", id: "ev", fields: { excerpt: "const x = 1" } }])).rejects.toThrow(
       /unknown key "excerpt"/,
     )
-    await expect(attempt([{ op: "set", id: "ev", fields: { revision: -1 } }])).rejects.toThrow(
-      /revision must be a non-negative integer/,
+    /* The revision is the file's own hash, and it needs the lines it
+       speaks for: a card naming a whole file has nothing for it to say. */
+    await expect(attempt([{ op: "set", id: "ev", fields: { retained: "blob:sha256-9f86" } }])).rejects.toThrow(
+      /unknown key "retained"/,
     )
     await expect(attempt([{ op: "link", id: "ev", session: "sess-worker" }])).rejects.toThrow(
-      /only a box — rect, ellipse or diamond — stands for a session; "ev" is a evidence\./,
+      /only a box — rect, ellipse or diamond — stands for a session; "ev" is a file\./,
     )
     expect(boardsOf("sess-plan")?.plan?.shapes).toEqual([card("ev")])
     await writer.close()
@@ -923,23 +923,23 @@ describe("evidence cards", () => {
     const answer = await boards.read({ board: "plan" }, own)
     const page = "boards" in answer ? answer.boards.plan : undefined
     expect(page !== undefined && "shapes" in page ? page.shapes[1] : undefined).toEqual(card("ev", 400))
-    /* The card on the wire is provenance and a reference: no key of it is
-       a byte of the file — on the read, and on the snapshot every viewer
-       streams. */
+    /* The card on the wire is where it points and nothing more: no key of
+       it is a byte of the file — on the read, and on the snapshot every
+       viewer streams. */
     const wire = JSON.stringify(page !== undefined && "shapes" in page ? page.shapes[1] : undefined)
-    expect(wire).toContain("blob:sha256-9f86d081")
-    for (const key of ["bytes", "excerpt", "content", "text"]) expect(wire).not.toContain(`"${key}"`)
+    expect(wire).toContain("state-writer.ts")
+    for (const key of ["bytes", "excerpt", "content", "text", "retained"]) expect(wire).not.toContain(`"${key}"`)
     const projected = projectSnapshot(writer.current()).contexts[0]!.sessions[0]!.conversation?.boards?.plan
     const snapshot = JSON.stringify(projected?.shapes[1])
-    expect(snapshot).toContain("blob:sha256-9f86d081")
-    for (const key of ["bytes", "excerpt", "content", "text"]) expect(snapshot).not.toContain(`"${key}"`)
+    expect(snapshot).toContain("state-writer.ts")
+    for (const key of ["bytes", "excerpt", "content", "text", "retained"]) expect(snapshot).not.toContain(`"${key}"`)
     /* The image the daemon serves is a PNG rendered from the drawing; the
        drawing of the page it read names the provenance and never the
        reference (the boards package proves the SVG's text itself). */
     const image = await boards.read({ board: "plan", as: "image" }, own)
     expect("data" in image && image.mimeType === "image/png").toBe(true)
     const drawn = boardToSvg(page as Parameters<typeof boardToSvg>[0]).svg
-    expect(drawn).toContain(">state-writer.ts:12–40</text>")
+    expect(drawn).toContain(">state-writer.ts  lines 12–40</text>")
     expect(drawn).toContain(">devbox · tend/apps/daemon/src/state</text>")
     expect(drawn).not.toContain("blob:sha256")
     /* The document on disk decodes with the card in it. */

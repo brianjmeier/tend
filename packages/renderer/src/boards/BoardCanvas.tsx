@@ -249,7 +249,7 @@ const GLANCE_GAP = 5
 /* ————— geometry ————— */
 
 type Box = { x: number; y: number; w: number; h: number }
-type Place = { center: BoardPoint; box?: Box; kind?: "rect" | "ellipse" | "diamond" | "evidence" }
+type Place = { center: BoardPoint; box?: Box; kind?: "rect" | "ellipse" | "diamond" | "card" }
 
 const centroid = (points: readonly BoardPoint[]): BoardPoint => {
   if (points.length === 0) return { x: 0, y: 0 }
@@ -270,12 +270,11 @@ const placeOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>): Plac
     case "ellipse":
     case "diamond":
     /* A card is a rect to a line: it stops at the card's side. */
-    case "evidence":
     case "file":
       return {
         center: { x: shape.x + shape.w / 2, y: shape.y + shape.h / 2 },
         box: { x: shape.x, y: shape.y, w: shape.w, h: shape.h },
-        kind: shape.kind === "file" ? "evidence" : shape.kind,
+        kind: "card",
       }
     case "text":
       return { center: { x: shape.x, y: shape.y } }
@@ -385,7 +384,6 @@ export const boundsOf = (shapes: readonly BoardShape[]): Box | undefined => {
       case "rect":
       case "ellipse":
       case "diamond":
-      case "evidence":
       case "file":
         take(shape.x, shape.y)
         take(shape.x + shape.w, shape.y + shape.h)
@@ -541,9 +539,8 @@ const textAnchorOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>):
       return { at: routeMidpoint(route) }
     }
     case "path":
-    /* A card's words are not the author's: an evidence card's are the
-       retained bytes and a file card's is the file's own name. */
-    case "evidence":
+    /* A card's words are not the author's: they are the file's own name
+       and the lines it points at. */
     case "file":
       return undefined
   }
@@ -779,212 +776,116 @@ const LinkedCard = ({
   )
 }
 
-/** The face of an evidence card (WB-04, X4 file card): a rounded box on
- *  the surface wearing where its bytes came from — `path:from–to` as the
- *  title in the mono fact voice, a rule, and `machine · root` beneath in
- *  the quiet voice. Never the retained reference, never the bytes: the
- *  daemon keeps those and the drawing only names them. Sizes from the
- *  design tokens (fact 11, meta 11.5). */
-const EVIDENCE_TITLE_PX = 11
-const EVIDENCE_SOURCE_PX = 11.5
-const EVIDENCE_HEAD_H = 26
+/** The face of a file card (DK-04): a rounded box on the surface wearing
+ *  where it points — the file's own NAME at the head, the lines beside it
+ *  when the card has some, and the machine and directories beneath in the
+ *  quiet voice.
+ *
+ *  ONE card for both directions of pointing. An agent that means "this
+ *  file" and one that means "these lines" draw the same shape; the range is
+ *  a field, not a second kind. It carries no bytes — that is what keeps a
+ *  board snapshot a drawing — and it is a card, not a file explorer's tab:
+ *  rounded on all four corners, standing on its own.
+ *
+ *  Sizes from the design tokens (fact 11, meta 11.5). */
+const FILE_CARD_NAME_PX = 11
+const FILE_CARD_SOURCE_PX = 11.5
+const FILE_CARD_HEAD_H = 26
 
-/** What an evidence card is, in one line, for a label and a tooltip. */
-export const evidenceTitle = (shape: Extract<BoardShape, { kind: "evidence" }>): string =>
-  `${shape.source.path}:${shape.range.from}–${shape.range.to}`
+/** What a card is, in one line, for a label and a tooltip. */
+export const fileCardTitle = (shape: Extract<BoardShape, { kind: "file" }>): string =>
+  shape.range === undefined ? shape.source.path : `${shape.source.path}:${shape.range.from}–${shape.range.to}`
 
-/** The card's head: the file's own name, and the lines beside it. The
- *  directories are not the head — a path trimmed from the front used to eat
- *  the very thing a reader looks for first, so `…ification-center/focus.ts`
- *  led and the file's name arrived last. They stand in the quiet line
- *  beneath instead. */
-const evidenceName = (shape: Extract<BoardShape, { kind: "evidence" }>): string =>
+export const fileCardName = (shape: Extract<BoardShape, { kind: "file" }>): string =>
   shape.source.path.slice(shape.source.path.lastIndexOf("/") + 1)
 
-const evidenceLines = (shape: Extract<BoardShape, { kind: "evidence" }>): string =>
-  shape.range.from === shape.range.to ? `line ${shape.range.from}` : `lines ${shape.range.from}–${shape.range.to}`
+/** The lines the card points at, or `null` for a card that names the whole
+ *  file. Never trimmed: they are half of what a ranged card says. */
+const fileCardLines = (shape: Extract<BoardShape, { kind: "file" }>): string | null =>
+  shape.range === undefined
+    ? null
+    : shape.range.from === shape.range.to
+      ? `line ${shape.range.from}`
+      : `lines ${shape.range.from}–${shape.range.to}`
 
-/** Where it came from: the machine, the root, and the directories above the
- *  file — trimmed from the front, because the folder nearest the file is
- *  the one that says most. */
-const evidenceWhere = (shape: Extract<BoardShape, { kind: "evidence" }>): string => {
+/** Where a card came from, for the quiet line under its name: the machine,
+ *  the root, and the directories above the file.
+ *
+ *  This is also what tells two cards of the same name apart, and it always
+ *  can: two cards clash only when their basenames match and their sources
+ *  do not, so at least one of the machine, the root and the directory
+ *  differs — and all three are here. (An earlier cut compared paths to find
+ *  clashes and then said the path again to resolve them; the merged card
+ *  says where it came from as a matter of course, which settles it.) */
+export const fileCardWhere = (shape: Extract<BoardShape, { kind: "file" }>): string => {
   const slash = shape.source.path.lastIndexOf("/")
   const directory = slash === -1 ? "" : shape.source.path.slice(0, slash)
   return `${shape.source.machine} · ${directory === "" ? shape.source.root : `${shape.source.root}/${directory}`}`
 }
 
-/** A title too long for its card keeps its tail: the file's name and the
- *  lines are what the reader needs; the directories above them go first. */
+/** A title too long for its card keeps its tail: the file's name is what
+ *  the reader needs; the directories above it go first. */
 const tailTo = (text: string, px: number, room: number): string => {
   const budget = Math.max(1, Math.floor(room / (px * 0.6)))
   return text.length <= budget ? text : `…${text.slice(text.length - budget + 1)}`
 }
 
-const EvidenceCard = ({ shape, fill }: { readonly shape: Extract<BoardShape, { kind: "evidence" }>; readonly fill: string }) => {
+const FileCard = ({ shape, fill }: { readonly shape: Extract<BoardShape, { kind: "file" }>; readonly fill: string }) => {
   const room = shape.w - CARD_PAD_X * 2
-  const lines = evidenceLines(shape)
-  /* The lines are never trimmed: they are half of what the card says. The
-     name gives way first, and only after the room the lines need. */
-  const name = tailTo(evidenceName(shape), EVIDENCE_TITLE_PX, Math.max(0, room - (lines.length + 2) * EVIDENCE_TITLE_PX * 0.6))
-  const source = cutTo(evidenceWhere(shape), EVIDENCE_SOURCE_PX * 0.9, room)
+  const lines = fileCardLines(shape)
+  /* The lines are never trimmed; the name gives way first, and only after
+     the room the lines need. */
+  const name = tailTo(fileCardName(shape), FILE_CARD_NAME_PX, Math.max(0, room - (lines === null ? 0 : (lines.length + 2) * FILE_CARD_NAME_PX * 0.6)))
+  const source = cutTo(fileCardWhere(shape), FILE_CARD_SOURCE_PX * 0.9, room)
   const left = shape.x + CARD_PAD_X
-  /* The head row holds the title; the body beneath holds the source line
-     when the card is tall enough for one — a card always keeps its title. */
-  const head = Math.min(EVIDENCE_HEAD_H, shape.h)
+  /* The head row holds the name and the lines; the body beneath holds the
+     source line when the card is tall enough for one. */
+  const head = Math.min(FILE_CARD_HEAD_H, shape.h)
   const body = shape.h - head
   return (
-    <g data-evidence={shape.id}>
+    <g data-file-card={shape.id}>
+      {/* The whole identity, for a card too small to print it: two cards of
+          one name always differ somewhere in here. */}
+      <title>{`${shape.source.machine} · ${shape.source.root}/${fileCardTitle(shape)}`}</title>
       <rect className="fill-surface" x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={8} />
       <text
-        data-evidence-title=""
+        data-file-card-name=""
         x={left}
         y={shape.y + head / 2}
         dominantBaseline="middle"
         className={`${fill} font-mono stroke-none pointer-events-none`}
-        style={{ fontSize: EVIDENCE_TITLE_PX }}
+        style={{ fontSize: FILE_CARD_NAME_PX }}
       >
         {name}
       </text>
-      {/* The lines, at the head's other end: what the card is OF, given the
-          same weight as what it is FROM. */}
-      <text
-        data-evidence-lines=""
-        x={shape.x + shape.w - CARD_PAD_X}
-        y={shape.y + head / 2}
-        textAnchor="end"
-        dominantBaseline="middle"
-        className="fill-muted font-sans stroke-none pointer-events-none"
-        style={{ fontSize: EVIDENCE_TITLE_PX }}
-      >
-        {lines}
-      </text>
-      {body >= CARD_LINE(EVIDENCE_SOURCE_PX) ? (
+      {lines === null ? null : (
+        <text
+          data-file-card-lines=""
+          x={shape.x + shape.w - CARD_PAD_X}
+          y={shape.y + head / 2}
+          textAnchor="end"
+          dominantBaseline="middle"
+          className="fill-muted font-sans stroke-none pointer-events-none"
+          style={{ fontSize: FILE_CARD_NAME_PX }}
+        >
+          {lines}
+        </text>
+      )}
+      {body >= CARD_LINE(FILE_CARD_SOURCE_PX) ? (
         <>
           <line x1={shape.x} y1={shape.y + head} x2={shape.x + shape.w} y2={shape.y + head} className="stroke-line stroke-1" />
           <text
-            data-evidence-source=""
+            data-file-card-where=""
             x={left}
-            y={shape.y + head + Math.min(body / 2, CARD_PAD_Y + CARD_LINE(EVIDENCE_SOURCE_PX) / 2)}
+            y={shape.y + head + Math.min(body / 2, CARD_PAD_Y + CARD_LINE(FILE_CARD_SOURCE_PX) / 2)}
             dominantBaseline="middle"
             className="fill-muted font-sans stroke-none pointer-events-none"
-            style={{ fontSize: EVIDENCE_SOURCE_PX }}
+            style={{ fontSize: FILE_CARD_SOURCE_PX }}
           >
             {source}
           </text>
         </>
       ) : null}
-    </g>
-  )
-}
-
-/** The face of a file card (DK-04): the agent's direction of pointing —
- *  "this file", where an evidence card is "these lines". A card standing on
- *  its own — rounded on all four corners, a leaf and the file's own name.
- *
- *  It was drawn as a file explorer's tab at first, square at the foot, and
- *  Brian rejected the silhouette: a thing on a whiteboard is a card, not a
- *  tab torn out of another window. No range, no excerpt, no revision — a
- *  file card names a file, and the file is whatever it is when someone
- *  opens it.
- *
- *  The path joins the name only when the name alone does not identify the
- *  card, which on a drawing means another file card shares its basename.
- *  A lone `index.ts` is unambiguous *on this board*, and the card's whole
- *  point is that it is simpler than the evidence card. */
-const FILE_NAME_PX = 12
-const FILE_PATH_PX = 10.5
-const FILE_GLYPH_W = 14
-
-export const fileCardName = (shape: Extract<BoardShape, { kind: "file" }>): string =>
-  shape.source.path.slice(shape.source.path.lastIndexOf("/") + 1)
-
-/** A file is its whole source, not its path: the same relative path under
- *  two checkouts — two roots, or two machines — is two different files, and
- *  a card that named only the path would leave a person unable to tell
- *  which one it meant. */
-const sameFile = (a: BoardFileSource, b: BoardFileSource): boolean =>
-  a.machine === b.machine && a.root === b.root && a.path === b.path
-
-/** What a file card says under its name, or `undefined` when the name alone
- *  identifies it on this board.
- *
- *  The line is the SHORTEST one that tells the colliding cards apart: the
- *  path where the paths differ, `root/path` where two checkouts share a
- *  path, and `machine · root/path` where even the roots are named alike on
- *  two machines. A card that needs none of this keeps just its name — the
- *  whole point of it being simpler than an evidence card. */
-export const fileCardWhere = (
-  shape: Extract<BoardShape, { kind: "file" }>,
-  byId: ReadonlyMap<string, BoardShape>,
-): string | undefined => {
-  const name = fileCardName(shape)
-  const clashing: BoardFileSource[] = []
-  for (const other of byId.values()) {
-    if (other.kind !== "file" || other.id === shape.id) continue
-    if (fileCardName(other) === name && !sameFile(other.source, shape.source)) clashing.push(other.source)
-  }
-  if (clashing.length === 0) return undefined
-  const path = (source: BoardFileSource) => source.path
-  const rooted = (source: BoardFileSource) => `${source.root}/${source.path}`
-  const whole = (source: BoardFileSource) => `${source.machine} · ${source.root}/${source.path}`
-  for (const say of [path, rooted, whole]) {
-    const mine = say(shape.source)
-    if (clashing.every((other) => say(other) !== mine)) return mine
-  }
-  return whole(shape.source)
-}
-
-const FileCard = ({
-  shape,
-  fill,
-  where,
-}: {
-  readonly shape: Extract<BoardShape, { kind: "file" }>
-  readonly fill: string
-  /** What tells this card from another of the same name; absent when the
-   *  name alone does. */
-  readonly where: string | undefined
-}) => {
-  const room = shape.w - CARD_PAD_X * 2 - FILE_GLYPH_W
-  const name = tailTo(fileCardName(shape), FILE_NAME_PX, room)
-  const left = shape.x + CARD_PAD_X
-  const text = left + FILE_GLYPH_W
-  /* The name sits on the card's middle line when it stands alone, and above
-     the path when it does not. */
-  const middle = shape.y + shape.h / 2
-  const nameY = where === undefined ? middle : Math.min(middle - CARD_LINE(FILE_PATH_PX) / 2, shape.y + CARD_PAD_Y + CARD_LINE(FILE_NAME_PX) / 2)
-  return (
-    <g data-file-card={shape.id}>
-      <rect className="fill-surface" x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={8} />
-      {/* A leaf, drawn rather than borrowed: the canvas is SVG the icon set
-          does not reach into. */}
-      <path
-        d={`M ${left} ${nameY - 5} L ${left + 6} ${nameY - 5} L ${left + 9} ${nameY - 2} L ${left + 9} ${nameY + 5} L ${left} ${nameY + 5} Z`}
-        className={`${fill} fill-none stroke-1`}
-        style={{ vectorEffect: "non-scaling-stroke" }}
-      />
-      <text
-        data-file-card-name=""
-        x={text}
-        y={nameY}
-        dominantBaseline="middle"
-        className={`${fill} font-mono stroke-none pointer-events-none`}
-        style={{ fontSize: FILE_NAME_PX }}
-      >
-        {name}
-      </text>
-      {where === undefined ? null : (
-        <text
-          data-file-card-path=""
-          x={text}
-          y={nameY + CARD_LINE(FILE_PATH_PX)}
-          dominantBaseline="middle"
-          className="fill-muted font-sans stroke-none pointer-events-none"
-          style={{ fontSize: FILE_PATH_PX }}
-        >
-          {tailTo(where, FILE_PATH_PX, room)}
-        </text>
-      )}
     </g>
   )
 }
@@ -1056,7 +957,7 @@ const Shape = ({
     ...(preview ? { strokeDasharray: "4 3" } : {}),
   }
   const pad = 4 / scale
-  const ring = selected && shape.kind !== "rect" && shape.kind !== "ellipse" && shape.kind !== "diamond" && shape.kind !== "evidence" && shape.kind !== "file"
+  const ring = selected && shape.kind !== "rect" && shape.kind !== "ellipse" && shape.kind !== "diamond" && shape.kind !== "file"
   const extent = ring ? boundsOf([shape]) : undefined
   switch (shape.kind) {
     case "rect":
@@ -1159,19 +1060,12 @@ const Shape = ({
         </g>
       )
     }
-    case "evidence":
+    case "file":
       /* A card wears the accent stroke when selected like a box does, and
          the agent's dashed ring when the hand is its (h4 presence). */
       return (
         <g {...common}>
-          <EvidenceCard shape={shape} fill={fill} />
-          {selected && presence ? <SelectionRing box={{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }} pad={pad} presence /> : null}
-        </g>
-      )
-    case "file":
-      return (
-        <g {...common}>
-          <FileCard shape={shape} fill={fill} where={fileCardWhere(shape, byId)} />
+          <FileCard shape={shape} fill={fill} />
           {selected && presence ? <SelectionRing box={{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }} pad={pad} presence /> : null}
         </g>
       )
@@ -1820,7 +1714,7 @@ export function BoardCanvas({
   const openEditorOn = (shape: BoardShape) => {
     /* A path has no words; an evidence card's are the retained bytes, and a
        file card's are the file's own name — neither is text to type over. */
-    if (shape.kind === "path" || shape.kind === "evidence" || shape.kind === "file") return
+    if (shape.kind === "path" || shape.kind === "file") return
     setEditor({ kind: "shape", id: shape.id, value: shape.text ?? "" })
   }
   const commitEditor = () => {
@@ -1830,7 +1724,7 @@ export function BoardCanvas({
     switch (standing.kind) {
       case "shape": {
         const shape = byId.get(standing.id)
-        if (shape === undefined || shape.kind === "path" || shape.kind === "evidence" || shape.kind === "file" || (shape.text ?? "") === standing.value) return
+        if (shape === undefined || shape.kind === "path" || shape.kind === "file" || (shape.text ?? "") === standing.value) return
         patch([{ op: "set", id: standing.id, fields: { text: standing.value } }])
         return
       }

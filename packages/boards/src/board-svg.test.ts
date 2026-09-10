@@ -52,11 +52,11 @@ describe("boardToSvg", () => {
     expect(image.svg).toContain(`viewBox="-24 -24 ${image.width} ${image.height}"`)
   })
 
-  /* DK-04: a file card draws as a box carrying the file's name, and its
-     path beneath when there is room — no range, no revision, and no blank
-     excerpt: there is nothing it stands for but the file. */
-  test("a file card draws with the file's name, its path when the card is tall enough, and an arrow lands on its edge", () => {
-    const shapes = (h: number) => [
+  /* DK-04: one card draws for both directions of pointing — the file's own
+     name, the lines beside it when it points at some, and where it came
+     from beneath. Never bytes: the image has no way to reach any. */
+  test("a card draws with the file's name, the lines when it has them, and where it came from — and an arrow lands on its edge", () => {
+    const shapes = (extra: Record<string, unknown>, h = 120) => [
       { id: "a", kind: "rect" as const, x: 0, y: 0, w: 100, h: 40, text: "intake" },
       {
         id: "fc",
@@ -66,52 +66,27 @@ describe("boardToSvg", () => {
         w: 300,
         h,
         source: { machine: "devbox", root: "tend", path: "src/<a>.ts" },
+        ...extra,
       },
       { id: "a-fc", kind: "arrow" as const, from: "a", to: "fc" },
     ]
-    const image = boardToSvg(board(shapes(120)))
-    expect(image.svg).toContain("<rect x=\"200\" y=\"0\" width=\"300\" height=\"120\"")
-    expect(image.svg).toContain(">&lt;a&gt;.ts</text>")
-    expect(image.svg).toContain(">src/&lt;a&gt;.ts</text>")
-    /* Nothing an evidence card carries: no range, no retained reference. */
-    expect(image.svg).not.toContain("–")
-    expect(image.svg).not.toContain("blob:sha256")
-    expect(image.svg).toMatch(/<polyline data-arrowhead="a-fc"/)
+    /* A whole file. */
+    const named = boardToSvg(board(shapes({})))
+    expect(named.svg).toContain("<rect x=\"200\" y=\"0\" width=\"300\" height=\"120\"")
+    expect(named.svg).toContain(">&lt;a&gt;.ts</text>")
+    expect(named.svg).toContain(">devbox · tend/src</text>")
+    expect(named.svg).toMatch(/<polyline data-arrowhead="a-fc"/)
 
-    /* Too short for two lines: the name alone. */
-    const short = boardToSvg(board(shapes(20)))
-    expect(short.svg).toContain(">&lt;a&gt;.ts</text>")
-    expect(short.svg).not.toContain(">src/&lt;a&gt;.ts</text>")
-  })
+    /* The same card, pointing at lines. */
+    const ranged = boardToSvg(board(shapes({ range: { from: 12, to: 40 }, revision: "a".repeat(64) })))
+    expect(ranged.svg).toContain(">&lt;a&gt;.ts  lines 12–40</text>")
+    /* The revision is a fact to compare, never a thing to print. */
+    expect(ranged.svg).not.toContain("aaaa")
 
-  /* WB-04: an evidence card draws as a box wearing where it came from —
-     never the bytes, which the image has no way to reach. */
-  test("an evidence card draws as a box with its path and range, and an arrow lands on its edge", () => {
-    const image = boardToSvg(
-      board([
-        { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "intake" },
-        {
-          id: "ev",
-          kind: "evidence",
-          x: 200,
-          y: 0,
-          w: 300,
-          h: 120,
-          source: { machine: "devbox", root: "tend", path: "src/<a>.ts", revision: "a1b2c3" },
-          range: { from: 12, to: 40 },
-          retained: "blob:sha256-9f86d081",
-          revision: 2,
-        },
-        { id: "a-ev", kind: "arrow", from: "a", to: "ev" },
-      ]),
-    )
-    expect(image.svg).toContain("<rect x=\"200\" y=\"0\" width=\"300\" height=\"120\"")
-    expect(image.svg).toContain(">&lt;a&gt;.ts:12–40</text>")
-    expect(image.svg).toContain(">devbox · tend/src</text>")
-    expect(image.svg).not.toContain("blob:sha256")
-    expect(image.svg).toMatch(/<line x1="100" y1="26.7" x2="200" y2="40"/)
-    expect(image.svg).toMatch(/<polyline data-arrowhead="a-ev"/)
-    expect(image.width).toBe(548)
+    /* Too short for two lines: the head alone. */
+    const short = boardToSvg(board(shapes({ range: { from: 12, to: 40 } }, 20)))
+    expect(short.svg).toContain(">&lt;a&gt;.ts  lines 12–40</text>")
+    expect(short.svg).not.toContain(">devbox · tend/src</text>")
   })
 
   test("a selection is drawn in the accent, a link is printed beneath its shape, text is escaped", () => {
@@ -198,20 +173,18 @@ describe("boardToSvg", () => {
     const prefix = "apps/daemon/src/conversations/resources/persistent/source-capture/".repeat(2)
     const card = (id: string, path: string, from: number, to: number, h = 120) => ({
       id,
-      kind: "evidence" as const,
+      kind: "file" as const,
       x: 0,
       y: 0,
       w: 320,
       h,
-      source: { machine: "devbox", root: "tend", path, revision: "a1b2c3" },
+      source: { machine: "devbox", root: "tend", path },
       range: { from, to },
-      retained: "blob:sha256-9f86d081",
-      revision: 1,
     })
     const first = boardToSvg(board([card("e1", `${prefix}first-file.ts`, 12, 20)]))
     const second = boardToSvg(board([card("e2", `${prefix}second-file.ts`, 88, 99)]))
-    expect(first.svg).toContain("first-file.ts:12–20</text>")
-    expect(second.svg).toContain("second-file.ts:88–99</text>")
+    expect(first.svg).toContain("first-file.ts  lines 12–20</text>")
+    expect(second.svg).toContain("second-file.ts  lines 88–99</text>")
     expect(first.svg).not.toBe(second.svg)
     /* Every printed line fits the card's width; the directory line is cut from its head. */
     const texts = [...first.svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((match) => match[1]!)
@@ -223,10 +196,10 @@ describe("boardToSvg", () => {
     /* A card too short for two lines keeps the file and the range; one too
        narrow for the file keeps its tail and the range. */
     const short = boardToSvg(board([card("e3", `${prefix}first-file.ts`, 12, 20, 24)]))
-    expect([...short.svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((match) => match[1]!)).toEqual(["first-file.ts:12–20"])
+    expect([...short.svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((match) => match[1]!)).toEqual(["first-file.ts  lines 12–20"])
     const narrow = boardToSvg(board([{ ...card("e4", "a-very-long-file-name-indeed.ts", 1, 2), w: 90 }]))
     const [narrowHead] = [...narrow.svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((match) => match[1]!)
     expect(narrowHead!.startsWith("…")).toBe(true)
-    expect(narrowHead!.endsWith(".ts:1–2")).toBe(true)
+    expect(narrowHead!.endsWith("lines 1–2")).toBe(true)
   })
 })

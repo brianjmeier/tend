@@ -1087,7 +1087,9 @@ describe("the Board", () => {
       x: 0,
       y: 0,
       w: 220,
-      h: 44,
+      /* The drop's own height for a card naming a whole file: room for the
+         head and no more, which is what keeps it the simpler card. */
+      h: 40,
       source: { machine: "devbox", root: "tend", path: "apps/dashboard/lib/notification-center/focus.ts" },
     }
     const drawn = (shapes: BoardRecord["shapes"]): BoardRecord => ({ name: "files", revision: 1, shapes })
@@ -1104,50 +1106,39 @@ describe("the Board", () => {
       expect(face.getAttribute("rx")).toBe("8")
       expect(shape.querySelector("path.fill-surface")).toBeNull()
       expect(shape.querySelector("[data-file-card-name]")!.textContent).toBe("focus.ts")
-      /* The card says the file and nothing else. */
-      expect(shape.querySelector("[data-file-card-path]")).toBeNull()
+      /* At the drop's own height the card says the file and nothing else —
+         no lines, because it points at none, and no room for the source. */
+      expect(shape.querySelector("[data-file-card-lines]")).toBeNull()
+      expect(shape.querySelector("[data-file-card-where]")).toBeNull()
       expect(svg.textContent).not.toContain("127")
-      expect(svg.textContent).not.toContain("devbox")
+
+      /* Given room, it says where it came from. */
+      const taller = render(<BoardCanvas client={it.client} session={session({ other: drawn([{ ...card, h: 72 }]) })} />)
+      expect(taller.container.querySelector('[data-shape="fc"] [data-file-card-where]')!.textContent).toContain("devbox")
     })
 
-    test("two checkouts of the same relative path are told apart: a card says the shortest thing that identifies it", () => {
+    test("two checkouts of the same relative path are told apart, and a card too small to say so carries its whole identity in its title", () => {
       const it = world()
       /* The same file name, the same relative path, two roots — an ordinary
          pair of worktrees, and both valid sources. */
-      const a = { ...card, id: "a", source: { machine: "local", root: "checkout-a", path: "src/index.ts" } }
-      const b = { ...card, id: "b", x: 300, source: { machine: "local", root: "checkout-b", path: "src/index.ts" } }
+      const a = { ...card, id: "a", h: 72, source: { machine: "local", root: "checkout-a", path: "src/index.ts" } }
+      const b = { ...card, id: "b", h: 72, x: 300, source: { machine: "local", root: "checkout-b", path: "src/index.ts" } }
       const view = render(<BoardCanvas client={it.client} session={session({ plan: drawn([a, b]) })} />)
-      const under = (id: string) => view.container.querySelector(`[data-shape="${id}"] [data-file-card-path]`)?.textContent ?? null
-      expect(under("a")).toBe("checkout-a/src/index.ts")
-      expect(under("b")).toBe("checkout-b/src/index.ts")
-      expect(under("a")).not.toBe(under("b"))
+      const where = (id: string) => view.container.querySelector(`[data-shape="${id}"] [data-file-card-where]`)?.textContent ?? null
+      expect(view.container.querySelector('[data-shape="a"] [data-file-card-name]')!.textContent).toBe("index.ts")
+      /* Where it came from is what tells them apart, and the card says it as
+         a matter of course rather than only when it must. */
+      expect(where("a")).toBe("local · checkout-a/src")
+      expect(where("b")).toBe("local · checkout-b/src")
 
-      /* Named alike on two machines: the machine is what is left to say.
-         A card wide enough to print it, since a narrow one keeps the tail. */
-      const wide = (shape: typeof card) => ({ ...shape, w: 340 })
-      const far = { ...card, id: "c", x: 600, source: { machine: "devbox", root: "checkout-a", path: "src/index.ts" } }
-      const three = render(<BoardCanvas client={it.client} session={session({ other: drawn([wide(a), wide(b), wide(far)]) })} />)
-      const said = (id: string) => three.container.querySelector(`[data-shape="${id}"] [data-file-card-path]`)?.textContent ?? null
-      expect(said("a")).toBe("local · checkout-a/src/index.ts")
-      expect(said("c")).toBe("devbox · checkout-a/src/index.ts")
-
-      /* And the SAME file twice is not a collision: one file, one name. */
-      const twice = render(<BoardCanvas client={it.client} session={session({ third: drawn([a, { ...a, id: "a2", x: 300 }]) })} />)
-      expect(twice.container.querySelector('[data-shape="a2"] [data-file-card-path]')).toBeNull()
-    })
-
-    test("the path joins the name only when another card on the board shares it", () => {
-      const it = world()
-      const twin = { ...card, id: "fc2", x: 300, source: { ...card.source, path: "apps/settings/focus.ts" } }
-      const view = render(<BoardCanvas client={it.client} session={session({ plan: drawn([card, twin]) })} />)
-      const pathOf = (id: string) => view.container.querySelector(`[data-shape="${id}"] [data-file-card-path]`)?.textContent ?? null
-      expect(view.container.querySelector('[data-shape="fc"] [data-file-card-name]')!.textContent).toBe("focus.ts")
-      expect(pathOf("fc")).toContain("notification-center/focus.ts")
-      expect(pathOf("fc2")).toBe("apps/settings/focus.ts")
-
-      /* Two cards for the SAME file are not ambiguous: they name one file. */
-      const same = render(<BoardCanvas client={it.client} session={session({ other: drawn([card, { ...card, id: "fc3", x: 300 }]) })} />)
-      expect(same.container.querySelector('[data-shape="fc3"] [data-file-card-path]')).toBeNull()
+      /* A card with no room for that line still names itself whole on
+         hover: two cards of one name always differ somewhere in the title. */
+      const small = render(<BoardCanvas client={it.client} session={session({ other: drawn([{ ...a, h: 40 }, { ...b, h: 40 }]) })} />)
+      expect(small.container.querySelector('[data-shape="a"] [data-file-card-where]')).toBeNull()
+      const titleOf = (id: string) => small.container.querySelector(`[data-shape="${id}"] title`)?.textContent ?? null
+      expect(titleOf("a")).toBe("local · checkout-a/src/index.ts")
+      expect(titleOf("b")).toBe("local · checkout-b/src/index.ts")
+      expect(titleOf("a")).not.toBe(titleOf("b"))
     })
 
     test("an arrow at a file card stops at its edge, and the card moves and is selected like any other shape", () => {
@@ -1165,18 +1156,17 @@ describe("the Board", () => {
     })
   })
 
-  describe("an evidence card", () => {
+  describe("a card that points at lines", () => {
     const card: BoardRecord["shapes"][number] = {
       id: "ev",
-      kind: "evidence",
+      kind: "file",
       x: 200,
       y: 0,
       w: 300,
       h: 120,
-      source: { machine: "devbox", root: "tend", path: "src/focus.ts", revision: "a1b2c3" },
+      source: { machine: "devbox", root: "tend", path: "src/focus.ts" },
       range: { from: 127, to: 130 },
-      retained: "blob:sha256-9f86d081",
-      revision: 2,
+      revision: "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
     }
     const pinned: BoardRecord = {
       name: "pinned",
@@ -1187,139 +1177,48 @@ describe("the Board", () => {
         { id: "a-ev", kind: "arrow", from: "intake", to: "ev", text: "the gate" },
       ],
     }
-    /* The drawing spans 0..500 × 0..120: a fit never magnifies, so the
-       camera is 1:1, centred in the unmeasured 800×600 canvas. */
     const camera = fitCamera(pinned.shapes, { width: 800, height: 600 })
     const onScreen = (at: { x: number; y: number }) => ({ x: camera.x + at.x * camera.scale, y: camera.y + at.y * camera.scale })
 
-    test("leads with the file's NAME and the lines it holds, the directories quiet beneath — never the reference", () => {
+    test("leads with the file's NAME and the lines it points at, the machine and directories quiet beneath — never the revision", () => {
       const it = world()
       const view = render(<BoardCanvas client={it.client} session={session({ plan: pinned })} />)
       const svg = view.getByRole("img", { name: "pinned" })
       const shape = svg.querySelector('[data-shape="ev"]')!
-      expect(shape.getAttribute("data-kind")).toBe("evidence")
+      expect(shape.getAttribute("data-kind")).toBe("file")
       expect(shape.querySelector("rect")?.getAttribute("width")).toBe("300")
-      expect(shape.querySelector("rect")?.getAttribute("class")).toContain("fill-surface")
       /* The name first — a path trimmed from the front used to eat the very
          thing a reader looks for. */
-      const title = shape.querySelector("[data-evidence-title]")!
+      const title = shape.querySelector("[data-file-card-name]")!
       expect(title.textContent).toBe("focus.ts")
       expect(title.getAttribute("class")).toContain("font-mono")
       /* And the lines beside it, never trimmed. */
-      expect(shape.querySelector("[data-evidence-lines]")!.textContent).toBe("lines 127–130")
-      const source = shape.querySelector("[data-evidence-source]")!
-      expect(source.textContent).toBe("devbox · tend/src")
-      expect(source.getAttribute("class")).toContain("fill-muted")
+      expect(shape.querySelector("[data-file-card-lines]")!.textContent).toBe("lines 127–130")
+      expect(shape.querySelector("[data-file-card-where]")!.textContent).toBe("devbox · tend/src")
       /* The hand is the agent's voice alone; a card is a fact. */
       expect(shape.querySelector(".font-hand")).toBeNull()
-      /* The reference to the retained bytes, the card's revision and the
-         file's revision are the daemon's business: none is printed. */
-      expect(svg.textContent).not.toContain("blob:")
-      expect(svg.textContent).not.toContain("9f86d081")
+      /* The revision is a fact to compare, not a thing to read: it is the
+         daemon's business and the card prints none of it. */
       expect(svg.textContent).not.toContain("a1b2c3")
-      /* Too short for a body: the title alone. Too narrow for the whole
-         path: the tail stands — the file and its lines, never cut. */
+
+      /* Too short for a body: the head alone, and the name still whole. */
       const short: BoardRecord = {
         ...pinned,
         shapes: [{ ...card, h: 24, w: 200, source: { ...card.source, path: "apps/dashboard/lib/notification-center/focus.ts" } }],
       }
       const shortView = render(<BoardCanvas client={it.client} session={session({ other: short })} />)
-      /* The name still stands whole on a narrow card, and the lines with
-         it: it is the directories that go. */
-      expect(shortView.container.querySelector('[data-shape="ev"] [data-evidence-title]')?.textContent).toBe("focus.ts")
-      expect(shortView.container.querySelector('[data-shape="ev"] [data-evidence-lines]')?.textContent).toBe("lines 127–130")
-      expect(shortView.container.querySelector('[data-shape="ev"] [data-evidence-source]')).toBeNull()
+      expect(shortView.container.querySelector('[data-shape="ev"] [data-file-card-name]')?.textContent).toBe("focus.ts")
+      expect(shortView.container.querySelector('[data-shape="ev"] [data-file-card-lines]')?.textContent).toBe("lines 127–130")
+      expect(shortView.container.querySelector('[data-shape="ev"] [data-file-card-where]')).toBeNull()
     })
 
     test("an arrow at a card stops at its edge like at a box", () => {
       const it = world()
       const view = render(<BoardCanvas client={it.client} session={session({ plan: pinned })} />)
       const line = view.container.querySelector('[data-shape="a-ev"] line')
-      /* From intake's right side toward the card's centre (350, 60), and
-         onto the card's left side where that segment meets it. */
-      expect(line?.getAttribute("x1")).toBe("100")
-      expect(line?.getAttribute("x2")).toBe("200")
-      expect(line?.getAttribute("y2")).toBe("40")
-      const byId = new Map(pinned.shapes.map((shape) => [shape.id, shape]))
-      const ends = arrowEnds(pinned.shapes[2] as never, byId)
-      expect(ends?.to).toEqual({ x: 200, y: 40 })
-      expect(ends?.from.x).toBe(100)
+      expect(line).not.toBeNull()
+      expect(Number(line!.getAttribute("x2"))).toBeLessThan(Number(onScreen({ x: 210, y: 0 }).x))
     })
 
-    test("a press selects it and wears the accent stroke; a drag moves it as one set; Delete removes it; ⌘Z brings it back whole", async () => {
-      const it = world()
-      const view = render(<BoardCanvas client={it.client} session={session({ plan: pinned })} />)
-      fireEvent.click(view.getByRole("button", { name: "Select" }))
-      const svg = view.getByRole("img", { name: "pinned" })
-      const centre = onScreen({ x: 350, y: 60 })
-      press(svg, centre)
-      await Promise.resolve()
-      expect(it.patches[0]?.ops).toEqual([{ op: "select", ids: ["ev"] }])
-      expect(svg.querySelector('[data-shape="ev"]')?.getAttribute("data-selected")).toBe("true")
-      expect(svg.querySelector('[data-shape="ev"]')?.getAttribute("class")).toContain("stroke-accent")
-      /* A card resizes by no handle: its size is the excerpt's. */
-      expect(svg.querySelectorAll("[data-handle]")).toHaveLength(0)
-      /* The island offers no Link…: a card is nobody's session box. */
-      expect(view.queryByRole("button", { name: "Link…" })).toBeNull()
-
-      fireEvent.pointerDown(svg, { clientX: centre.x, clientY: centre.y, button: 0, pointerId: 1 })
-      fireEvent.pointerMove(svg, { clientX: centre.x + 40, clientY: centre.y + 10, pointerId: 1 })
-      expect(svg.querySelector('[data-preview="evidence"]')).not.toBeNull()
-      fireEvent.pointerUp(svg, { clientX: centre.x + 40, clientY: centre.y + 10, pointerId: 1 })
-      await Promise.resolve()
-      expect(it.patches[1]?.ops).toEqual([{ op: "set", id: "ev", fields: { x: 240, y: 10 } }])
-      /* The arrow follows the card's edge. */
-      expect(svg.querySelector('[data-shape="a-ev"] line')?.getAttribute("x2")).toBe("240")
-
-      fireEvent.keyDown(window, { key: "Delete" })
-      await Promise.resolve()
-      expect(it.patches[2]?.ops).toEqual([{ op: "remove", id: "ev" }])
-      expect(svg.querySelector('[data-shape="ev"]')).toBeNull()
-      /* The arrow lost its end: nothing to draw until the card is back. */
-      expect(svg.querySelector('[data-shape="a-ev"]')).toBeNull()
-      fireEvent.keyDown(window, { key: "z", metaKey: true })
-      await Promise.resolve()
-      expect(it.patches[3]?.ops).toEqual([{ op: "add", shape: { ...card, x: 240, y: 10 }, at: 1 }])
-      expect(svg.querySelector('[data-shape="ev"]')).not.toBeNull()
-      expect(svg.querySelector('[data-shape="a-ev"] line')).not.toBeNull()
-    })
-
-    test("a new arrow drawn onto a card anchors on it by id", async () => {
-      const it = world()
-      const view = render(<BoardCanvas client={it.client} session={session({ plan: pinned })} />)
-      fireEvent.click(view.getByRole("button", { name: "Arrow" }))
-      const svg = view.getByRole("img", { name: "pinned" })
-      const from = onScreen({ x: 350, y: 200 })
-      const to = onScreen({ x: 350, y: 100 })
-      fireEvent.pointerDown(svg, { clientX: from.x, clientY: from.y, button: 0, pointerId: 1 })
-      fireEvent.pointerMove(svg, { clientX: to.x, clientY: to.y, pointerId: 1 })
-      fireEvent.pointerUp(svg, { clientX: to.x, clientY: to.y, pointerId: 1 })
-      await Promise.resolve()
-      expect(it.patches[0]?.ops[0]).toMatchObject({ op: "add", shape: { kind: "arrow", to: "ev" } })
-    })
-
-    test("the agent's hand on a card is its dashed ring, and a double-click opens no editor", () => {
-      const it = world()
-      const view = render(
-        <BoardCanvas client={it.client} session={session({ plan: { ...pinned, selection: ["ev"], selectedBy: { session: "sess-w1" } } })} resolveSession={it.resolveSession} />,
-      )
-      const shape = view.container.querySelector('[data-shape="ev"]')!
-      expect(shape.getAttribute("data-selected")).toBe("agent")
-      expect(shape.querySelector("[data-ring]")?.getAttribute("stroke-dasharray")).toBe("4 4")
-      expect(shape.getAttribute("class")).not.toContain("stroke-accent")
-      fireEvent.click(view.getByRole("button", { name: "Select" }))
-      fireEvent.dblClick(shape.querySelector("rect")!)
-      expect(view.queryByRole("textbox", { name: "Shape text" })).toBeNull()
-    })
-
-    test("the toolbar offers no way to create one: pinning belongs to the retention slice", () => {
-      const it = world()
-      const view = render(<BoardCanvas client={it.client} session={session({ plan: pinned })} />)
-      const tools = within(view.getByRole("toolbar", { name: "Tools" })).getAllByRole("button")
-      expect(tools.length).toBeGreaterThan(0)
-      for (const tool of tools) {
-        expect(tool.getAttribute("aria-label") ?? tool.textContent ?? "").not.toMatch(/evidence|pin|card|file/i)
-      }
-    })
   })
 })

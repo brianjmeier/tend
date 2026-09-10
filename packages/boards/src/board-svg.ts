@@ -64,7 +64,6 @@ const centerOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>, dept
     case "rect":
     case "ellipse":
     case "diamond":
-    case "evidence":
     case "file": {
       const box = boxOf(shape)
       return { x: box.x + box.w / 2, y: box.y + box.h / 2 }
@@ -91,7 +90,7 @@ const centerOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>, dept
 const edgeToward = (shape: BoardShape | undefined, center: Point, target: Point): Point => {
   if (
     shape === undefined ||
-    !(shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond" || shape.kind === "evidence" || shape.kind === "file")
+    !(shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond" || shape.kind === "file")
   ) {
     return center
   }
@@ -104,7 +103,6 @@ const edgeToward = (shape: BoardShape | undefined, center: Point, target: Point)
   let t: number
   switch (shape.kind) {
     case "rect":
-    case "evidence":
     case "file":
       t = Math.min(hw / Math.abs(dx || Number.EPSILON), hh / Math.abs(dy || Number.EPSILON))
       break
@@ -149,18 +147,24 @@ const fitFromHead = (text: string, columns: number): string =>
   text.length <= columns ? text : `…${text.slice(Math.max(0, text.length - Math.max(1, columns - 1)))}`
 
 /**
- * What an evidence card prints, fitted to its box: line one is the file
- * and the range (`focus.ts:118–148`), line two — when the card is tall
- * enough — the machine, root and directory. A card too narrow for even the
- * file keeps the range and the file's tail; a card too short for two lines
- * keeps the first.
+ * What a file card prints, fitted to its box: line one is the file's own
+ * name, with the lines beside it when the card points at some; line two —
+ * when the card is tall enough — the machine, root and directories. The
+ * name is what a reader looks for first, so it leads and the directories
+ * give way.
  */
-const evidenceCardLines = (shape: Extract<BoardShape, { kind: "evidence" }>, box: Box): readonly string[] => {
+const fileCardLines = (shape: Extract<BoardShape, { kind: "file" }>, box: Box): readonly string[] => {
   const columns = Math.max(1, Math.floor((box.w - TEXT_LINE) / TEXT_CHAR))
   const slash = shape.source.path.lastIndexOf("/")
   const file = slash === -1 ? shape.source.path : shape.source.path.slice(slash + 1)
   const directory = slash === -1 ? "" : shape.source.path.slice(0, slash)
-  const head = fitFromHead(`${file}:${shape.range.from}–${shape.range.to}`, columns)
+  const lines =
+    shape.range === undefined
+      ? ""
+      : shape.range.from === shape.range.to
+        ? `  line ${shape.range.from}`
+        : `  lines ${shape.range.from}–${shape.range.to}`
+  const head = fitFromHead(`${file}${lines}`, columns)
   if (box.h < TEXT_LINE * 2.5) return [head]
   const where = [shape.source.machine, directory === "" ? shape.source.root : `${shape.source.root}/${directory}`].join(" · ")
   return [head, fitFromHead(where, columns)]
@@ -258,47 +262,15 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         )
         break
       }
-      case "evidence": {
-        /* A card wears where it came from on its face — the file and its
-           lines first, the machine, root and directory beneath — and
-           nothing else: the bytes are the daemon's, by reference, and the
-           image has no way to reach them. Every line is fitted to the
-           card's width from the head, so the filename and the range are the
-           part that always shows, whatever the path's length; nothing
-           extends past the card. */
-        const box = boxOf(shape)
-        take(box.x, box.y)
-        take(box.x + box.w, box.y + box.h)
-        const lines = evidenceCardLines(shape, box)
-        bodies.push(
-          `<rect x="${round(box.x)}" y="${round(box.y)}" width="${round(box.w)}" height="${round(box.h)}" rx="2" ${stroke(shape)}/>`,
-          ...lines.map((line, index) =>
-            textBlock(box.x + TEXT_LINE / 2, box.y + TEXT_LINE * (1 + index), [line], "start", { fill: index === 0 ? inkOf(shape) : "#555" }),
-          ),
-        )
-        /* The head's rule: below it stands the excerpt's place, which the
-           image leaves blank — the bytes are not its to print. */
-        if (lines.length > 1 && box.h >= TEXT_LINE * (lines.length + 1.5)) {
-          const rule = round(box.y + TEXT_LINE * (lines.length + 0.5))
-          bodies.push(`<line x1="${round(box.x)}" y1="${rule}" x2="${round(box.x + box.w)}" y2="${rule}" stroke="#ccc" stroke-width="1"/>`)
-        }
-        break
-      }
       case "file": {
-        /* A file card in an exported drawing is what it is on the canvas: a
-           tab carrying the file's own name, and its path beneath when the
-           card is tall enough to say more. No range, no rule, no blank
-           excerpt below — there is nothing it stands for but the file. */
+        /* A card wears where it points on its face — the file's name, the
+           lines when it has them, the machine and directories beneath — and
+           nothing else: it carries no bytes, and the image has no way to
+           reach any. */
         const box = boxOf(shape)
         take(box.x, box.y)
         take(box.x + box.w, box.y + box.h)
-        const columns = Math.max(1, Math.floor((box.w - TEXT_LINE) / TEXT_CHAR))
-        const slash = shape.source.path.lastIndexOf("/")
-        const name = slash === -1 ? shape.source.path : shape.source.path.slice(slash + 1)
-        const lines =
-          box.h < TEXT_LINE * 2.5
-            ? [fitFromHead(name, columns)]
-            : [fitFromHead(name, columns), fitFromHead(shape.source.path, columns)]
+        const lines = fileCardLines(shape, box)
         bodies.push(
           `<rect x="${round(box.x)}" y="${round(box.y)}" width="${round(box.w)}" height="${round(box.h)}" rx="2" ${stroke(shape)}/>`,
           ...lines.map((line, index) =>

@@ -179,15 +179,13 @@ describe("routeArrow", () => {
   test("an evidence card anchors an arrow and stands in the way like a box", () => {
     const card: BoardShape = {
       id: "ev",
-      kind: "evidence",
+      kind: "file",
       x: 200,
       y: -20,
       w: 100,
       h: 100,
-      source: { machine: "devbox", root: "tend", path: "src/a.ts", revision: "a1b2c3" },
+      source: { machine: "devbox", root: "tend", path: "src/a.ts" },
       range: { from: 1, to: 9 },
-      retained: "blob:1",
-      revision: 0,
     }
     const around = auto("a", "b")
     const route = routeArrow(around, [a, b, card, around])!

@@ -10,7 +10,7 @@ const MAX_AUTO_TEXT_WIDTH = 1280
 /** The actual wrapped text footprint, also used by routing. */
 export const boardShapeBounds = (shape: BoardShape): BoardBounds | undefined => {
   /* Boxes and cards are their bounding box (WB-04-1a, DK-04). */
-  if (shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond" || shape.kind === "evidence" || shape.kind === "file") {
+  if (shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond" || shape.kind === "file") {
     return { x0: Math.min(shape.x, shape.x + shape.w), y0: Math.min(shape.y, shape.y + shape.h), x1: Math.max(shape.x, shape.x + shape.w), y1: Math.max(shape.y, shape.y + shape.h) }
   }
   if (shape.kind !== "text" || shape.text.trim() === "") return undefined

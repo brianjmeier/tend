@@ -76,3 +76,21 @@ Product choices explicitly marked pending remain unresolved; technical proposals
 are engineering starting points. Existing tests do not verify unbuilt features.
 
 2026-09-09 — Backlog check: WB-04-1a (`7e55788d`) and WB-04-1b (`84faee28`, `375580b1`, `82bea6d9`) landed; the evidence card shape and canvas drawing exist.
+
+2026-09-10 — **DK-04 changed the shape this ticket is about, and left this ticket the hard half.**
+
+The `evidence` kind is gone. A card is now **one element** — `file {source, range?, revision?}` —
+because Brian asked for one element that optionally points at lines rather than two kinds for one
+idea. Everything this ticket says about a card being placed, connected, reopened and surviving a
+reload still holds; it is the same card with a simpler schema.
+
+**`retained` is deleted.** It named bytes the daemon would keep so a card could show a frozen
+excerpt, and nothing ever kept them. Asked directly what it meant, the answer that mattered was
+that a `revision` here is `sha256` of the file's bytes — a fact to compare, never an address to
+fetch — so bytes can only come from a store that has to be built.
+
+**What is left for this ticket**, if the excerpt is still wanted: the store itself, and the part
+nobody has designed — when a retained blob becomes collectable, given a board can be dropped into
+history and restored. Brian's chosen direction meanwhile is a preview of the lines **as they are
+now**, with the card saying so when its `revision` no longer matches, which needs no retention at
+all.
