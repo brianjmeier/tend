@@ -72,9 +72,8 @@ import {
   startLoopHost,
   type LoopHost,
   type LoopHostOptions,
-  type Timers,
-  realTimers,
 } from "./loop-host"
+import { realTimers, type Timers } from "../runtime/timers"
 import {
   expandToJsonSchema,
   validateActionInput,
@@ -112,6 +111,7 @@ import type {
   PreparedAdapterRegistry,
 } from "../sessions/session-host"
 import { TEND_BUILD_ID, isVersionFingerprint, type FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
+import { report } from "../runtime/report"
 
 /** The kinds this reconciler owns on a context's condition list. */
 const RECONCILER_KINDS: readonly FrameKind[] = [
@@ -454,6 +454,9 @@ export const startContextHosting = (options: {
   }
   /** Internal observation seam for a post-wire reconcile defect. */
   reportReconciliationFailure?: (error: unknown) => void
+  /** Where a retiring activation's cleanup failure is spoken the moment it
+   *  happens; the parent scope still retains it for the drain. */
+  reportRetirementFailure?: (error: unknown) => void
 }): ContextHost => {
   const { contextsRoot, stateDirectory, writer } = options
   const hostingScope = options.runtime.scope("hosting")
@@ -487,12 +490,20 @@ export const startContextHosting = (options: {
   const reportReconciliationFailure =
     options.reportReconciliationFailure ??
     ((error: unknown) =>
-      console.error("[tend] context reconciliation failed:", error))
+      report("[tend] context reconciliation failed:", error))
+  const reportRetirementFailure = (error: unknown): void => {
+    try {
+      (options.reportRetirementFailure ?? ((failure: unknown) =>
+        report("[tend] an activation did not retire cleanly:", failure)))(error)
+    } catch (reportingFailure) {
+      report("[tend] an activation retirement failure could not be reported:", reportingFailure)
+    }
+  }
   const reportReconciliationFailureSafely = (error: unknown): void => {
     try {
       reportReconciliationFailure(error)
     } catch (reportingFailure) {
-      console.error(
+      report(
         "[tend] context reconciliation failure could not be reported:",
         reportingFailure,
       )
@@ -640,7 +651,7 @@ export const startContextHosting = (options: {
         /* Revoke before swapping the pointer: a straggler from the old loop
            cannot paint over the new pair. Registry methods are concrete Map
            updates in SessionHost; all user input was validated above. */
-        void current?.retire()
+        void current?.retire().catch(reportRetirementFailure)
         next.install()
         state.activation = next
         state.restored = undefined
@@ -656,7 +667,7 @@ export const startContextHosting = (options: {
           : undefined,
       startNext: () => {
         if (stopped) {
-          void next.retire()
+          void next.retire().catch(reportRetirementFailure)
           return
         }
         next.start()
@@ -664,7 +675,7 @@ export const startContextHosting = (options: {
       drainPrevious: () => {
         /* A hung old run cannot block reload; revocation is the write fence. */
         if (current !== undefined) {
-          void current.retire()
+          void current.retire().catch(reportRetirementFailure)
         }
       },
     }
@@ -913,7 +924,7 @@ export const startContextHosting = (options: {
     try {
       config = await loadContextBundle({ bundlePath: pin.contextPath })
     } catch (error) {
-      console.error(
+      report(
         `[tend] pin restore for ${state.name} failed:`,
         error instanceof Error ? error.message : error,
       )
@@ -1570,12 +1581,12 @@ export const startContextHosting = (options: {
              arrival, adapter and loop lookup in this synchronous handoff. */
           registry?.commit()
           for (const state of retiring) {
-            void state.activation?.retire()
+            void state.activation?.retire().catch(reportRetirementFailure)
             retirements.delete(state)
           }
           for (const { state, activation } of remoteRetiring) {
             if (state.activation !== activation) continue
-            void activation.retire()
+            void activation.retire().catch(reportRetirementFailure)
             state.activation = undefined
           }
           for (const activation of prepared) activation.commit()
@@ -1591,11 +1602,11 @@ export const startContextHosting = (options: {
       for (const state of retiring) {
         const activation = state.activation
         if (activation !== undefined) {
-          void activation.retire()
+          void activation.retire().catch(reportRetirementFailure)
         }
       }
       for (const { activation } of remoteRetiring) {
-        void activation.retire()
+        void activation.retire().catch(reportRetirementFailure)
       }
       return { document: published, receipt }
     } catch (error) {

@@ -68,9 +68,11 @@ import {
   isRecord,
   TEND_BUILD_ID,
   type ArtifactGeneration,
+  WIRE_PROTOCOL_VERSION,
 } from "../../../../packages/protocol/src/wire-vocabulary"
+import { createStreamEnvelopeWriter } from "../../../../packages/protocol/src/stream-envelope"
+import { reporterOf } from "../runtime/report"
 
-const WIRE_PROTOCOL_VERSION = 1
 
 /**
  * The replay window (§6's stored answers). The plan sets no bound, but an
@@ -327,8 +329,11 @@ export const startDaemonServer = async (options: {
    *  and outcome there under the carrier's trace id. Absent, nothing is
    *  recorded and nothing else changes. */
   traces?: TraceCapture
+  /** Where a cleanup failure no caller waits on is spoken; the daemon's stderr. */
+  report?: (message: string, error: unknown) => void
 }): Promise<DaemonServer> => {
   const { socketPath, writer, procedures } = options
+  const report = reporterOf(options.report)
   let acceptingRpc = true
   let server: Bun.Server<undefined> | undefined
   let serverStopping: Promise<void> | undefined
@@ -553,7 +558,7 @@ export const startDaemonServer = async (options: {
           if (awaitingSource && (out.desiredSize ?? 0) > 0) out.enqueue(keepalive())
           arm()
         } catch (error) {
-          void finish("error", error)
+          void finish("error", error).catch((cleanup: unknown) => report("[tend] a stream could not be finished after a keepalive failure:", cleanup))
         }
       }, ms)
     }
@@ -588,9 +593,11 @@ export const startDaemonServer = async (options: {
     })
     void reader.closed.then(
       () => { sourceClosed = true; clear() },
-      (error: unknown) => { void finish("source-error", error) },
+      (error: unknown) => {
+        void finish("source-error", error).catch((cleanup: unknown) => report("[tend] a stream could not be finished after its source failed:", cleanup))
+      },
     )
-    if (lifetime.retired) void stop().catch(() => undefined)
+    if (lifetime.retired) void stop().catch((error: unknown) => report("[tend] a retired stream did not stop cleanly:", error))
     return output
   }
 
@@ -600,11 +607,11 @@ export const startDaemonServer = async (options: {
     let failure: { error: unknown } | undefined
     const lifetime: StreamLifetime = {
       retired: false,
-      complete: () => { void owner.close().catch(() => undefined) },
+      complete: () => { void owner.close().catch((error: unknown) => report("[tend] a stream's owner did not close cleanly:", error)) },
     }
     const owner = streams.child(() => {
       lifetime.retired = true
-      void lifetime.stop?.().catch(() => undefined)
+      void lifetime.stop?.().catch((error: unknown) => report("[tend] a stream did not stop cleanly on retirement:", error))
     })
     owner.own(async () => {
       await acquired.promise
@@ -618,19 +625,11 @@ export const startDaemonServer = async (options: {
   }
 
   const boardStream = (source: SnapshotSource, lifetime: StreamLifetime) => {
-    const streamId = crypto.randomUUID()
-    let sequence = 0
-    const envelope = (event: Record<string, unknown>) => ({
-      protocolVersion: WIRE_PROTOCOL_VERSION,
-      daemonInstanceId,
-      streamId,
-      sequence: sequence++,
-      ...event,
-    })
+    const envelope = createStreamEnvelopeWriter({ daemonInstanceId, streamId: crypto.randomUUID(), buildId: TEND_BUILD_ID, ...deploymentIdentity })
     const text = new TextEncoder()
     const greeting = [
-      text.encode(JSON.stringify(envelope({ type: "hello", buildId: TEND_BUILD_ID, ...deploymentIdentity })) + "\n"),
-      text.encode(JSON.stringify(envelope({ type: "status", status: "ready" })) + "\n"),
+      text.encode(JSON.stringify(envelope.hello()) + "\n"),
+      text.encode(JSON.stringify(envelope.status("ready")) + "\n"),
     ]
     let stopSubscription = () => {}
     let subscribed = true
@@ -644,7 +643,7 @@ export const startDaemonServer = async (options: {
       maxObjectBytes: STREAM_BOARD_MAX_BYTES,
       // Stamp sequence only when a revision actually starts encoding. Pending
       // revisions may be coalesced before any work or wire identity is spent.
-      mapObject: snapshot => envelope({ type: "snapshot", snapshot }),
+      mapObject: snapshot => envelope.wrap({ type: "snapshot", snapshot }),
       onCancel: () => unsubscribe(),
     })
     latest.publish(source.current())
@@ -677,12 +676,9 @@ export const startDaemonServer = async (options: {
       .contexts.flatMap((context) => context.sessions)
       .find((session) => session.id === sessionId)
     if (record?.run?.kind !== "conversation") return undefined
-    const streamId = crypto.randomUUID()
-    let sequence = 0
-    const encode = (event: Record<string, unknown>) => ({
-      protocolVersion: WIRE_PROTOCOL_VERSION, daemonInstanceId, streamId,
-      sequence: sequence++, ...(event.type === "hello" ? { buildId: TEND_BUILD_ID } : {}), ...event,
-    })
+    const envelope = createStreamEnvelopeWriter({ daemonInstanceId, streamId: crypto.randomUUID(), buildId: TEND_BUILD_ID })
+    const encode = (event: Record<string, unknown>) =>
+      envelope.wrap(event.type === "hello" ? { buildId: TEND_BUILD_ID, ...event } : event)
     return keptAlive(
       lifetime,
       encodeConversationEvents(createConversationStreamSource({
@@ -1246,7 +1242,7 @@ export const startDaemonServer = async (options: {
         }
       }
     }).pipe(Effect.uninterruptible))
-    void finished.promise.then(() => owner.close()).catch(() => undefined)
+    void finished.promise.then(() => owner.close()).catch((error: unknown) => report("[tend] an RPC handler's owner did not close cleanly:", error))
     if (request.signal.aborted) cancel()
     return reply.promise
   }

@@ -59,3 +59,14 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
 [features]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
+
+# The error model is mechanical (CS-02, docs/daemon-runtime-ownership.md):
+# a Result is handled or its dismissal is a per-site `#[allow]` with a reason.
+[lints.rust]
+unused_must_use = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "warn"
+let_underscore_must_use = "deny"
+let_underscore_future = "deny"

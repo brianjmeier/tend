@@ -18,8 +18,9 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 import { Effect, Queue } from "effect"
 
 import { createFrameAnswerer, type FrameOut } from "../transport/answer-frames"
-import { type HomeLinkTimers, systemHomeLinkTimers } from "./home-link-timers"
+import { realTimers, type Timers } from "../runtime/timers"
 import { encodePlainChunk, encodePlainControl, homeSeal, readSealed, type Seal, type SealKey } from "./seal"
+import { reporterOf } from "../runtime/report"
 
 /** The pipe's first frame did not open — not a hello, or another home's. */
 export const SEAL_REFUSED_CODE = 4403
@@ -52,18 +53,18 @@ export const openSealedDoor = (options: {
   /** What this door says about where the phone came from — the relay's
    *  host as `x-forwarded-host` for the away door, nothing at home. */
   headers?: Record<string, string>
-  timers?: HomeLinkTimers
+  timers?: Timers
   now?: () => number
   report?: (message: string) => void
 }): SealedDoor => {
   const subtle = options.subtle ?? crypto.subtle
-  const report = options.report ?? ((message) => console.error(message))
+  const report = reporterOf(options.report)
   let gone = false
   const scope = options.scope.child(() => { gone = true })
   const answerer = createFrameAnswerer({
     scope,
     answer: options.answer,
-    timers: options.timers ?? systemHomeLinkTimers,
+    timers: options.timers ?? realTimers,
     now: options.now ?? Date.now,
     report,
   })
@@ -71,10 +72,11 @@ export const openSealedDoor = (options: {
   let receiving!: Queue.Queue<Uint8Array>
   let sending!: Queue.Queue<Uint8Array>
 
+  const describe = (error: unknown) => error instanceof Error ? error.message : String(error)
   const finish = (code: number, reason: string) => {
     if (gone || !scope.accepting) return
     gone = true
-    void scope.close()
+    void scope.close().catch((error: unknown) => report(`[tend] the sealed door did not close cleanly: ${describe(error)}`))
     try {
       options.close(code, reason)
     } catch {
@@ -151,11 +153,15 @@ export const openSealedDoor = (options: {
           headers[lower] = value
         }
         Object.assign(headers, options.headers ?? {})
-        void answerer.serve({ ...control, headers }, out)
+        void answerer.serve({ ...control, headers }, out).catch((error: unknown) =>
+          report(`[tend] the sealed door could not answer request ${String(control.id)}: ${describe(error)}`))
         return
       }
       case "abort":
-        if (typeof control.id === "number") void answerer.abort(control.id).catch(() => undefined)
+        if (typeof control.id === "number") {
+          void answerer.abort(control.id).catch((error: unknown) =>
+            report(`[tend] the sealed door could not abort request ${String(control.id)}: ${describe(error)}`))
+        }
         return
       default:
         /* A phone has nothing else to say; the rest is the home's vocabulary. */

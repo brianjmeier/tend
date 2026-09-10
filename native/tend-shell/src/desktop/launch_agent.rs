@@ -1,7 +1,7 @@
+use crate::desktop::atomic_file::replace_private_file;
 use std::{
     ffi::OsString,
-    fs::{self, OpenOptions},
-    io::Write,
+    fs,
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
@@ -18,8 +18,9 @@ fn xml_escape(value: &str) -> String {
         .replace('\'', "&apos;")
 }
 
-fn document(label: &str, program: &Path, arguments: &[String]) -> String {
+fn document(label: &str, program: &Path, arguments: &[String], log_path: &Path) -> String {
     let label = xml_escape(label);
+    let log_path = xml_escape(&log_path.to_string_lossy());
     let values = std::iter::once(program.to_string_lossy().into_owned())
         .chain(arguments.iter().cloned())
         .map(|value| format!("    <string>{}</string>", xml_escape(&value)))
@@ -47,6 +48,10 @@ fn document(label: &str, program: &Path, arguments: &[String]) -> String {
   <true/>
   <key>ProcessType</key>
   <string>Background</string>
+  <key>StandardOutPath</key>
+  <string>{log_path}</string>
+  <key>StandardErrorPath</key>
+  <string>{log_path}</string>
 </dict>
 </plist>
 "#
@@ -86,8 +91,9 @@ impl LaunchAgent {
         &self,
         program: &Path,
         arguments: &[String],
+        log_path: &Path,
     ) -> Result<LaunchAgentActivation, ()> {
-        self.install_and_activate_with(program, arguments, |launchctl_arguments| {
+        self.install_and_activate_with(program, arguments, log_path, |launchctl_arguments| {
             Command::new("/bin/launchctl")
                 .args(launchctl_arguments)
                 .stdin(Stdio::null())
@@ -102,6 +108,7 @@ impl LaunchAgent {
         &self,
         program: &Path,
         arguments: &[String],
+        log_path: &Path,
         mut run_launchctl: F,
     ) -> Result<LaunchAgentActivation, ()>
     where
@@ -111,7 +118,7 @@ impl LaunchAgent {
         let domain = OsString::from(format!("gui/{uid}"));
         let service = OsString::from(format!("gui/{uid}/{}", self.label));
         let print = [OsString::from("print"), service.clone()];
-        let desired = document(&self.label, program, arguments);
+        let desired = document(&self.label, program, arguments, log_path);
         if self.install_document(&desired).is_err() {
             return run_launchctl(&print)
                 .then_some(LaunchAgentActivation::ActiveStale)
@@ -144,7 +151,9 @@ impl LaunchAgent {
         if !bootstrapped {
             return Ok(LaunchAgentActivation::ActiveStale);
         }
-        let _ = Self::replace_private_document(&self.applied_path, &desired);
+        if Self::replace_private_document(&self.applied_path, &desired).is_err() {
+            eprintln!("[tend shell] the applied launch agent document could not be recorded; the next launch reapplies it");
+        }
         Ok(LaunchAgentActivation::Active)
     }
 
@@ -156,35 +165,14 @@ impl LaunchAgent {
         if fs::read_to_string(path).is_ok_and(|current| current == desired) {
             return Ok(false);
         }
-        let parent = path.parent().ok_or(())?;
-        fs::create_dir_all(parent).map_err(|_| ())?;
-        let mut temporary = path.as_os_str().to_owned();
-        temporary.push(format!(".tmp-{}", std::process::id()));
-        let temporary = PathBuf::from(temporary);
-        let result = (|| {
-            #[cfg(unix)]
-            use std::os::unix::fs::OpenOptionsExt;
-
-            let mut options = OpenOptions::new();
-            options.write(true).create(true).truncate(true);
-            #[cfg(unix)]
-            options.mode(0o600);
-            let mut file = options.open(&temporary).map_err(|_| ())?;
-            file.write_all(desired.as_bytes())
-                .and_then(|()| file.sync_all())
-                .map_err(|_| ())?;
-            fs::rename(&temporary, path).map_err(|_| ())?;
-            Ok(true)
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(temporary);
-        }
-        result
+        replace_private_file(path, desired.as_bytes()).map_err(|_| ())?;
+        Ok(true)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::let_underscore_must_use, reason = "fixture cleanup, reaping and channel sends in tests are best effort")]
     use std::{
         ffi::OsString,
         path::Path,
@@ -290,9 +278,14 @@ mod tests {
             super::LABEL,
             Path::new("/Applications/Tend & Tools/tend-daemon"),
             &["--repository-path".into(), "/Users/test/<repo>".into()],
+            Path::new("/Users/test/Library/Application Support/dev.michiadas.tend/daemon.log"),
         );
 
         assert!(plist.contains("<key>RunAtLoad</key>"));
+        assert!(plist.contains(
+            "<key>StandardErrorPath</key>\n  <string>/Users/test/Library/Application Support/dev.michiadas.tend/daemon.log</string>"
+        ));
+        assert!(plist.contains("<key>StandardOutPath</key>"));
         assert!(plist.contains("<key>KeepAlive</key>"));
         assert!(plist.contains("/Applications/Tend &amp; Tools/tend-daemon"));
         assert!(plist.contains("/Users/test/&lt;repo&gt;"));
@@ -313,6 +306,7 @@ mod tests {
         let outcome = agent.install_and_activate_with(
             Path::new("/Applications/Tend.app/Contents/MacOS/tend-daemon"),
             &["--socket-path".into(), "/private/tend.sock".into()],
+            Path::new("/private/daemon.log"),
             |arguments| launchd.run(arguments),
         );
 
@@ -341,6 +335,7 @@ mod tests {
         let outcome = agent.install_and_activate_with(
             Path::new("/Applications/Tend.app/Contents/MacOS/tend-daemon"),
             &[],
+            Path::new("/private/daemon.log"),
             |arguments| launchd.run(arguments),
         );
 
@@ -364,6 +359,7 @@ mod tests {
         let outcome = agent.install_and_activate_with(
             Path::new("/Applications/Tend.app/Contents/MacOS/tend-daemon"),
             &[],
+            Path::new("/private/daemon.log"),
             |arguments| launchd.run(arguments),
         );
 
@@ -386,12 +382,12 @@ mod tests {
         let arguments = ["--socket-path".into(), "/private/tend.sock".into()];
 
         agent
-            .install_and_activate_with(program, &arguments, |command| launchd.run(command))
+            .install_and_activate_with(program, &arguments, Path::new("/private/daemon.log"), |command| launchd.run(command))
             .expect("initial activation");
         let generation = launchd.process_generation;
 
         agent
-            .install_and_activate_with(program, &arguments, |command| launchd.run(command))
+            .install_and_activate_with(program, &arguments, Path::new("/private/daemon.log"), |command| launchd.run(command))
             .expect("unchanged activation");
 
         assert!(launchd.loaded);
@@ -415,6 +411,7 @@ mod tests {
             agent.install_and_activate_with(
                 program,
                 &["--contexts-directory".into(), "/contexts/old".into()],
+                Path::new("/private/daemon.log"),
                 |command| launchd.run(command),
             ),
             Ok(super::LaunchAgentActivation::Active),
@@ -425,6 +422,7 @@ mod tests {
             agent.install_and_activate_with(
                 program,
                 &["--contexts-directory".into(), "/contexts/new".into()],
+                Path::new("/private/daemon.log"),
                 |command| launchd.run(command),
             ),
             Ok(super::LaunchAgentActivation::ActiveStale),
@@ -436,6 +434,7 @@ mod tests {
             agent.install_and_activate_with(
                 program,
                 &["--contexts-directory".into(), "/contexts/new".into()],
+                Path::new("/private/daemon.log"),
                 |command| launchd.run(command),
             ),
             Ok(super::LaunchAgentActivation::Active),
@@ -469,7 +468,7 @@ mod tests {
         };
 
         agent
-            .install_and_activate(Path::new("/bin/sleep"), &["30".into()])
+            .install_and_activate(Path::new("/bin/sleep"), &["30".into()], &home.join("daemon.log"))
             .expect("load disposable launch agent");
         let first_pid = wait_for_different_pid(&service, None);
 

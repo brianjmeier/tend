@@ -1,11 +1,15 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, render, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 
+import { installExternalLinkPort } from "../platform/external-links"
 import { Entry, LEAF_PHRASES, TailLoader } from "./Transcript"
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  installExternalLinkPort()
+})
 
 describe("the leaf's calm working words", () => {
   test("compaction prints its actual progress instead of a rotating working phrase", () => {
@@ -64,5 +68,35 @@ describe("an aborted turn (ledger 191, h8)", () => {
     )
     expect(view.getByText("rate limited")).toBeDefined()
     expect(view.queryByText("aborted")).toBeNull()
+  })
+})
+
+/* A person pastes an address as often as a model writes one, and the user
+   turn is deliberately not Markdown — its words stay verbatim. The address
+   inside them is still an address. */
+describe("addresses in a person's own words", () => {
+  test("links a pasted address without turning the turn into Markdown", () => {
+    const opened: string[] = []
+    installExternalLinkPort({ open: async (href) => void opened.push(href) })
+    const view = render(
+      <Entry
+        entry={{
+          kind: "user",
+          key: "u1",
+          text: "look at https://linear.app/get-theo-ai/issue/THE-5077 — **not bold**",
+          imageCount: 0,
+          local: false,
+          entryId: null,
+        }}
+      />,
+    )
+
+    const link = view.getByRole("link", {
+      name: "https://linear.app/get-theo-ai/issue/THE-5077",
+    })
+    expect(fireEvent.click(link)).toBe(false)
+    expect(opened).toEqual(["https://linear.app/get-theo-ai/issue/THE-5077"])
+    expect(view.container.querySelector("strong")).toBeNull()
+    expect(view.container.textContent).toContain("**not bold**")
   })
 })

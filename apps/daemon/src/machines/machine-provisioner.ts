@@ -2,6 +2,7 @@
 
 import { Effect } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
+import { daemonLog, daemonLogPathFor, type DaemonLog } from "../runtime/daemon-log"
 
 import type {
   SshConnection,
@@ -10,10 +11,13 @@ import type {
 } from "./machine-ssh"
 import { createSshProcessRetirer, remoteUserCommand } from "./machine-ssh"
 import { unsupportedMachineMessage } from "../runtime/product-copy"
+import type { ConnectionFailureReason } from "../../../../packages/protocol/src/connection-state"
+import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
 import {
   isMachineUnavailable,
   isStoppedCancellation,
   MachineUnavailable,
+  RemoteDaemonNotReady,
   StoppedCancellation,
 } from "./machine-failures"
 import { startPollBackoff } from "../runtime/backoff-schedules"
@@ -43,6 +47,12 @@ import {
   isBuildIdentity,
   type ArtifactGeneration,
 } from "../../../../packages/protocol/src/wire-vocabulary"
+import {
+  describeBuildSkew,
+  relateBuilds,
+  type BuildSkew,
+} from "../../../../packages/protocol/src/build-version"
+export type { BuildSkew } from "../../../../packages/protocol/src/build-version"
 import {
   createRemoteDaemonPlan,
   type RemoteDaemonPlan,
@@ -74,11 +84,39 @@ import {
   observePersistentActiveCustody,
   type PersistentActiveCustody,
 } from "./persistent-active-custody"
+import { report } from "../runtime/report"
+import { throwFailures } from "../../../../packages/protocol/src/errors"
 
 export type RemoteDaemonChannel = {
   readonly machineId: string
   readonly socketPath: string
+  /** Present exactly when the remote runs a newer Tend than this one and
+   *  no downgrade was chosen: the daemon was joined as it stands. */
+  readonly skew?: BuildSkew
 }
+
+/** The person's explicit downgrade choice for one machine: the remote
+ *  build they agree to replace with this one. Read at every deployment,
+ *  so writing the file and reconnecting is the whole ritual — and spent by
+ *  the one attempt it authorizes, so a standing choice never re-arms the
+ *  downgrade at the next reconnect. */
+export type DowngradeChoice = Readonly<{
+  /** Where the choice is written — named in the skew sentence. */
+  path: string
+  /** The chosen remote build, or undefined when nothing was chosen. */
+  read(): Promise<string | undefined>
+  /** Spend the choice: called once the downgrade is decided, before any
+   *  remote mutation, whether or not the attempt then succeeds. */
+  consume(): Promise<void>
+}>
+
+/** How long a remote daemon has to answer health with the exact identity
+ *  after it was started or adopted. The first run of a generation expands
+ *  a runtime and reads a whole state document, so it gets the longer bound
+ *  (CS-04: at least 60 s, log-attached). */
+export const REMOTE_READINESS_TIMEOUT_MS = 60_000
+export const REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS = 120_000
+const REMOTE_LOG_TAIL_LINES = 40
 
 export type RemoteDaemonProvisioner = {
   /** Converge the exact remote deployment and install its local tunnel. */
@@ -979,34 +1017,24 @@ rm -f -- "$socket" "$daemon_lock"
 sync -f "$root"
 `
 
-const unavailable = (machineId: string): Error =>
-  new MachineUnavailable({ machineId })
+/** The speakable refusal, with the reason and the local cause behind it
+ *  where there is one: a validation, an artifact read or a plan that failed
+ *  on this side used to collapse into the bare unreachable sentence. */
+const unavailable = (machineId: string, reason?: ConnectionFailureReason, cause?: unknown): Error =>
+  new MachineUnavailable({
+    machineId,
+    ...(reason === undefined ? {} : { reason }),
+    ...(cause === undefined ? {} : { cause }),
+  })
 
-/* Heavy remote work needs more than the control-command budget: an upload
-   may crawl over a slow link, and a hash or gunzip reads the artifact from
-   the remote's disk. The floors assume pessimistic throughput, not the
-   happy path — an aborted mid-upload deploy would otherwise retry into the
-   same deadline forever. */
-const UPLOAD_TIMEOUT_MS_PER_MIB = 2_000 // ≥ 512 KiB/s sustained
-const uploadTimeoutMs = (bytes: number): number =>
-  60_000 + Math.ceil((bytes / (1024 * 1024)) * UPLOAD_TIMEOUT_MS_PER_MIB)
+/* Heavy remote work needs more than the control-command budget; the
+   body-sized deadline is `uploadDeadlineMs` in the shared request limits. */
+const uploadTimeoutMs = uploadDeadlineMs
 const REMOTE_HASH_TIMEOUT_MS = 120_000 // sha256 over ≤256 MiB, loaded disk
 const REMOTE_INSTALL_TIMEOUT_MS = 300_000 // gunzip + double hash + writes
 
 const isTransientUnavailable = (machineId: string, error: unknown): boolean =>
   isMachineUnavailable(error, machineId)
-
-const throwFailures = (
-  failures: readonly unknown[],
-  fallbackMessage: string,
-): never => {
-  if (failures.length === 1) throw failures[0]
-  const first = failures[0]
-  throw new AggregateError(
-    failures,
-    first instanceof Error ? first.message : fallbackMessage,
-  )
-}
 
 const unsupported = (machineId: string): Error =>
   new Error(unsupportedMachineMessage(machineId))
@@ -1052,8 +1080,21 @@ export const createRemoteDaemonProvisioner = (options: {
   readonly readRuntimeArchive: () => Promise<Uint8Array<ArrayBuffer>>
   readonly readDaemonBundle: () => Promise<Uint8Array<ArrayBuffer>>
   readonly sleep?: (milliseconds: number) => Promise<void>
+  /** The clock the readiness bounds are judged on; tests advance it. */
+  readonly now?: () => number
+  /** The machine's human spelling for the skew sentence; the connection's
+   *  host by default. */
+  readonly label?: string
+  readonly downgradeChoice?: DowngradeChoice
+  /** Where skew, downgrade and readiness failures are narrated. */
+  readonly log?: Pick<DaemonLog, "info" | "warn" | "error">
 }): RemoteDaemonProvisioner => {
   const sleep = options.sleep ?? Bun.sleep
+  const now = options.now ?? Date.now
+  const log = options.log ?? daemonLog
+  const label = options.label ?? options.connection.host
+  /* Set while a deployment adopts a newer remote; reported on its channel. */
+  let adoptedSkew: BuildSkew | undefined
   let deploying: Promise<RemoteDaemonChannel> | undefined
   type Attempt = {
     outcome?: { readonly error: unknown } | { readonly channel: RemoteDaemonChannel }
@@ -1095,7 +1136,7 @@ export const createRemoteDaemonProvisioner = (options: {
     !isBuildIdentity(options.buildId) ||
     !/^[0-9][A-Za-z0-9._+-]{0,31}$/.test(options.bunVersion)
   ) {
-    throw unavailable(options.connection.id)
+    throw unavailable(options.connection.id, "local", new Error("The carried build id or Bun version is not a valid identity."))
   }
 
   const custodyRunRemote: SshConnection["runRemote"] = (argv, runOptions) =>
@@ -1123,8 +1164,8 @@ export const createRemoteDaemonProvisioner = (options: {
           descriptor.daemonBundle.sha256,
         ),
       }))
-      .catch(() => {
-        throw unavailable(options.connection.id)
+      .catch((error: unknown) => {
+        throw unavailable(options.connection.id, "local", error)
       }))
 
   const forwardDaemon = async (
@@ -1137,7 +1178,99 @@ export const createRemoteDaemonProvisioner = (options: {
     return {
       machineId: options.connection.id,
       socketPath: options.localSocketPath,
+      ...(adoptedSkew === undefined ? {} : { skew: adoptedSkew }),
     }
+  }
+
+  /**
+   * Builds compare by order (CS-04). An older or incomparable remote is
+   * replaced by this build; a newer one is adopted as it stands — and named,
+   * so the person sees the skew — unless they chose the downgrade by naming
+   * exactly that remote build. Same build, different generation stays a
+   * rebuild the caller converges, as before.
+   */
+  const judgeRemoteBuild = async (
+    remoteBuildId: string,
+  ): Promise<"newer" | "converge"> => {
+    if (relateBuilds(options.buildId, remoteBuildId) !== "remote-newer") {
+      return "converge"
+    }
+    const choice = options.downgradeChoice
+    let chosen: string | undefined
+    if (choice !== undefined) {
+      try {
+        chosen = await choice.read()
+      } catch (error) {
+        log.warn(
+          `The downgrade choice at ${choice.path} could not be read; ${label} keeps Tend ${remoteBuildId}.`,
+          error,
+        )
+      }
+    }
+    if (choice !== undefined && chosen === remoteBuildId) {
+      /* The choice is spent by this attempt, not by its success: a file
+         that stood would downgrade the machine again at every reconnect,
+         and retry a failed downgrade for a readiness bound each time. A
+         choice that cannot be spent is no choice, for the same reason. */
+      let spent = false
+      try {
+        await choice.consume()
+        spent = true
+      } catch (error) {
+        log.warn(
+          `The downgrade choice at ${choice.path} could not be consumed; ${label} keeps Tend ${remoteBuildId}.`,
+          error,
+        )
+      }
+      if (spent) {
+        log.warn(
+          `Downgrading ${label} from Tend ${remoteBuildId} to ${options.buildId}, as chosen in ${choice.path}.`,
+        )
+        return "converge"
+      }
+    }
+    adoptedSkew = {
+      remoteBuildId,
+      localBuildId: options.buildId,
+      ...(choice === undefined ? {} : { choicePath: choice.path }),
+    }
+    log.warn(describeBuildSkew({ machineLabel: label, ...adoptedSkew }))
+    return "newer"
+  }
+
+  /** The remote daemon log's tail, for a readiness failure's message. */
+  const remoteLogTail = async (stateDirectory: string): Promise<string> => {
+    try {
+      const answer = await runRemote([
+        "sh",
+        "-c",
+        'tail -n "$2" -- "$1" 2>/dev/null || true',
+        "tend-log-tail",
+        daemonLogPathFor(stateDirectory),
+        String(REMOTE_LOG_TAIL_LINES),
+      ])
+      const tail = answer.exitCode === 0 ? answer.stdout.trimEnd() : ""
+      return tail.length === 0 ? "(the remote daemon log is empty or absent)" : tail
+    } catch (error) {
+      if (isStoppedCancellation(error)) throw error
+      return "(the remote daemon log could not be read)"
+    }
+  }
+
+  const readinessFailure = async (
+    what: string,
+    timeoutMs: number,
+    stateDirectory: string,
+  ): Promise<never> => {
+    const tail = await remoteLogTail(stateDirectory)
+    const detail =
+      `${what} did not become ready within ${Math.round(timeoutMs / 1000)} s. ` +
+      `Remote daemon log tail:\n${tail}`
+    log.error(
+      `The remote Tend daemon on "${options.connection.id}" did not become ready within ${Math.round(timeoutMs / 1000)} s.`,
+      tail,
+    )
+    throw new RemoteDaemonNotReady({ machineId: options.connection.id, detail })
   }
 
   const requireSuccess = async (
@@ -1187,15 +1320,20 @@ export const createRemoteDaemonProvisioner = (options: {
     remoteUid: string,
     lockToken: string,
     beforeRecoveryMutation: () => Promise<void>,
-  ): Promise<"missing" | "matching" | "mismatch"> => {
+  ): Promise<"missing" | "matching" | "mismatch" | "newer"> => {
     const answer = await runRemote(remoteDaemonHealthCommand(plan.socket.path))
     if (answer.exitCode === 0) {
       const identity = decodeRemoteDaemonHealthIdentity(answer)
-      if (identity === undefined) throw unavailable(options.connection.id)
+      if (identity === undefined) throw unavailable(options.connection.id, "refused", new Error("The remote daemon's health answer is malformed."))
       const desired = await readDesiredArtifact()
-      return identity.buildId === options.buildId &&
+      if (
+        identity.buildId === options.buildId &&
         identity.artifactGeneration === desired.generation
-        ? "matching"
+      ) {
+        return "matching"
+      }
+      return (await judgeRemoteBuild(identity.buildId)) === "newer"
+        ? "newer"
         : "mismatch"
     }
     const socket = await runRemote(["test", "-S", plan.socket.path])
@@ -1221,9 +1359,17 @@ export const createRemoteDaemonProvisioner = (options: {
     throw unavailable(options.connection.id)
   }
 
-  const awaitStarted = async (socketPath: string): Promise<void> => {
+  /* Readiness is a deadline, not a try count (CS-04): a first run expands
+     a runtime and restores a state document, and 30 polls held at 500 ms
+     gave it ~14 s. The bound is judged on `now`, so a slow machine is not
+     also punished by the poll cadence. */
+  const awaitStarted = async (
+    socketPath: string,
+    stateDirectory: string,
+  ): Promise<void> => {
     const backoff = startPollBackoff()
-    for (let attempt = 0; attempt < 30; attempt += 1) {
+    const deadline = now() + REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS
+    for (;;) {
       const answer = await runRemote(remoteDaemonHealthCommand(socketPath))
       if (answer.exitCode === 0) {
         const identity = decodeRemoteDaemonHealthIdentity(answer)
@@ -1234,11 +1380,17 @@ export const createRemoteDaemonProvisioner = (options: {
         ) {
           return
         }
-        throw unavailable(options.connection.id)
+        throw unavailable(options.connection.id, "refused", new Error("The started daemon answers as another build or artifact generation."))
       }
+      if (now() >= deadline) break
       await sleep(backoff.next())
     }
-    throw unavailable(options.connection.id)
+    /* The host answered every probe; its daemon never came up. */
+    return readinessFailure(
+      "The started daemon",
+      REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS,
+      stateDirectory,
+    )
   }
 
   const awaitPersistentAdoption = async (
@@ -1247,10 +1399,12 @@ export const createRemoteDaemonProvisioner = (options: {
       activeIdentity: PersistentRemoteDaemonObservation["activeIdentity"]
       health: PersistentRemoteDaemonObservation["health"]
     }>,
+    timeoutMs: number = REMOTE_READINESS_TIMEOUT_MS,
   ): Promise<void> => {
     const backoff = startPollBackoff()
+    const deadline = now() + timeoutMs
     let lastFailure: unknown
-    for (let attempt = 0; attempt < 30; attempt += 1) {
+    for (;;) {
       try {
         await provePersistentRemoteDaemonAdoption(
           {
@@ -1268,10 +1422,15 @@ export const createRemoteDaemonProvisioner = (options: {
         if (isStoppedCancellation(error)) throw error
         lastFailure = error
       }
+      if (now() >= deadline) break
       await sleep(backoff.next())
     }
     if (isStoppedCancellation(lastFailure)) throw lastFailure
-    throw unavailable(options.connection.id)
+    return readinessFailure(
+      "The persistent service",
+      timeoutMs,
+      service.daemon.stateDirectory,
+    )
   }
 
   const restorePersistentGeneration = async <T>(input: Readonly<{
@@ -1699,6 +1858,7 @@ export const createRemoteDaemonProvisioner = (options: {
   }
 
   const convergeDeployment = async (): Promise<RemoteDaemonChannel> => {
+    adoptedSkew = undefined
     let artifactProof:
       | Promise<{
           readonly runtimeArchive: Uint8Array<ArrayBuffer>
@@ -1730,7 +1890,7 @@ export const createRemoteDaemonProvisioner = (options: {
             daemonBundle.byteLength !== descriptor.daemonBundle.bytes ||
             digest(daemonBundle) !== descriptor.daemonBundle.sha256
           ) {
-            throw unavailable(options.connection.id)
+            throw unavailable(options.connection.id, "local", new Error("The carried Linux artifacts do not match their descriptor."))
           }
           return {
             runtimeArchive,
@@ -1742,8 +1902,12 @@ export const createRemoteDaemonProvisioner = (options: {
             bundleDigest: descriptor.daemonBundle.sha256,
             bundleBytes: descriptor.daemonBundle.bytes,
           }
-        } catch {
-          throw unavailable(options.connection.id)
+        } catch (error) {
+          /* A local read that failed keeps its cause; an already-tagged
+             refusal passes through with its own. */
+          throw isMachineUnavailable(error, options.connection.id)
+            ? error
+            : unavailable(options.connection.id, "local", error)
         }
       })()
       return artifactProof
@@ -1990,7 +2154,7 @@ export const createRemoteDaemonProvisioner = (options: {
       const activeState = await recoverTransactionState(daemonPlan, remoteUid)
       /* Another reader may have completed the exact build while this one
          waited. Every shared-state decision begins again under the lock. */
-      let initial: "missing" | "matching" | "mismatch"
+      let initial: "missing" | "matching" | "mismatch" | "newer"
       const activePairDamaged = activeState !== "valid"
       let persistentPredecessor:
         | PersistentRemoteDaemonObservation
@@ -2198,12 +2362,18 @@ export const createRemoteDaemonProvisioner = (options: {
             )
           }
         }
+        const exactGeneration = sameActiveGenerationIdentity(
+          observed.activeIdentity,
+          desiredIdentity,
+        )
         if (
-          sameActiveGenerationIdentity(
-            observed.activeIdentity,
-            desiredIdentity,
-          )
+          !exactGeneration &&
+          (await judgeRemoteBuild(observed.health.buildId)) === "newer"
         ) {
+          /* A healthy newer service is joined untouched: no custody clean,
+             no predecessor, no unit mutation. */
+          initial = "newer"
+        } else if (exactGeneration) {
           if (custody.previous !== undefined) {
             await requireSuccess([
               "sh",
@@ -2244,6 +2414,9 @@ export const createRemoteDaemonProvisioner = (options: {
           },
         )
       }
+      /* A newer remote is adopted as it stands: nothing below may mutate a
+         tree this build does not know. The channel reports the skew. */
+      if (initial === "newer") return
       if (activePairDamaged && initial !== "missing") {
         /* Persistent authority is never repaired through direct PID
            retirement: systemd is its sole process owner. */
@@ -2528,7 +2701,11 @@ export const createRemoteDaemonProvisioner = (options: {
               await requireSuccess(persistentService.lifecycle.start)
             },
             proveCandidate: () =>
-              awaitPersistentAdoption(persistentService, desiredAdoption),
+              awaitPersistentAdoption(
+                persistentService,
+                desiredAdoption,
+                REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS,
+              ),
             rollbackCandidate: async () => {
               await restorePersistentGeneration({
                 service: persistentService,
@@ -2552,7 +2729,7 @@ export const createRemoteDaemonProvisioner = (options: {
             cleanPrevious: activePair.cleanPrevious,
           })
           if (activation.maintenanceFailure !== undefined) {
-            console.error(
+            report(
               `[tend] remote active-generation cleanup failed on "${options.connection.id}":`,
               activation.maintenanceFailure,
             )
@@ -2588,7 +2765,7 @@ export const createRemoteDaemonProvisioner = (options: {
             throw unavailable(options.connection.id)
           }
           try {
-            await awaitStarted(socketPath)
+            await awaitStarted(socketPath, daemonPlan.stateDirectory)
           } catch (healthFailure) {
             const failures: unknown[] = [healthFailure]
             try {
@@ -2631,7 +2808,7 @@ export const createRemoteDaemonProvisioner = (options: {
         /* The failure stays retained for the next deploy's report, but the
            real cause is named here, now — not attributed later to a deploy
            that actually succeeded. */
-        console.error(
+        report(
           `[tend] remote artifact maintenance failed on "${options.connection.id}" ` +
             `(the next deploy will report it):`,
           error instanceof Error ? error.message : error,

@@ -1,4 +1,5 @@
 import { lstat, unlink } from "node:fs/promises"
+import { withDeadline } from "../runtime/deadline"
 import { DaemonStartupInterrupted, type DaemonRuntime } from "../runtime/daemon-runtime"
 
 type StopOutcome =
@@ -102,6 +103,12 @@ const OWNER_DRAIN_GRACE_MS = 5_000
  * code. An owner still busy when the grace runs out is abandoned — reported,
  * counted as an unclean shutdown, and left behind while the endpoints are
  * removed and the process exits anyway. */
+export type DaemonShutdown = (
+  /** Present when a fatal error, not a signal, is what ends the daemon: the
+   *  drain runs the same way, and the exit status is 1 whatever it finds. */
+  fatal?: { readonly reason: unknown; readonly origin: string },
+) => Promise<void>
+
 export const createDaemonShutdown = (options: {
   readonly stopOwners: () => Promise<void>
   readonly removeLock: () => Promise<void>
@@ -109,38 +116,82 @@ export const createDaemonShutdown = (options: {
   readonly report: (error: unknown) => void
   readonly exit: (code: number) => void
   readonly ownerGraceMs?: number
-}): (() => Promise<void>) => {
+}): DaemonShutdown => {
   let shutdown: Promise<void> | undefined
-  return () => {
+  return (fatal) => {
     if (shutdown !== undefined) return shutdown
     const running = (async () => {
       const grace = options.ownerGraceMs ?? OWNER_DRAIN_GRACE_MS
-      let graceTimer: ReturnType<typeof setTimeout> | undefined
-      const owners = await Promise.race([
-        observe(options.stopOwners),
-        new Promise<StopOutcome>((resolve) => {
-          graceTimer = setTimeout(
-            () =>
-              resolve({
-                status: "rejected",
-                reason: new Error(
-                  `Shutdown abandoned the owner drain after ${grace}ms; admitted work never settled.`,
-                ),
-              }),
-            grace,
-          )
-          graceTimer.unref?.()
+      const owners = await withDeadline<StopOutcome>(observe(options.stopOwners), {
+        ms: grace,
+        expired: () => ({
+          status: "rejected",
+          reason: new Error(
+            `Shutdown abandoned the owner drain after ${grace}ms; admitted work never settled.`,
+          ),
         }),
-      ]).finally(() => clearTimeout(graceTimer))
+      })
       const cleanup = await Promise.all([
         observe(options.removeLock),
         observe(options.removeSocket),
       ])
       const failure = firstFailure([owners, ...cleanup])
       if (failure !== undefined) options.report(failure.reason)
-      options.exit(failure === undefined ? 0 : 1)
+      options.exit(failure === undefined && fatal === undefined ? 0 : 1)
     })()
     shutdown = running
     return running
   }
+}
+
+export type FatalReporter = (reason: unknown, origin: string) => void
+
+/** The one process-level owner of "something nobody caught".
+ *
+ * An unhandled rejection and an uncaught exception are the same event: a
+ * defect the daemon cannot reason about, in a process that admits code it
+ * does not control. Bun's default for either is to exit 1 on the spot, which
+ * skips the drain — the socket and lock stay behind and the writer never
+ * settles. This routes both through the memoized shutdown instead, so a fatal
+ * error ends the daemon exactly as a signal does, except that the exit status
+ * says it was fatal. The returned reporter is the same path for a defect a
+ * module detects itself (the state writer's publication handoff).
+ *
+ * A second fatal while the drain is already running is logged and otherwise
+ * ignored: the first one owns the exit. */
+export const installFatalHandlers = (options: {
+  readonly process: Pick<NodeJS.Process, "on">
+  readonly log: (message: string, detail?: unknown) => void
+  /** Absent until bootstrap has built the shutdown: a fatal before that can
+   *  only log and leave. */
+  readonly shutdown: () => DaemonShutdown | undefined
+  readonly exit: (code: number) => void
+}): FatalReporter => {
+  let draining = false
+  const fatal: FatalReporter = (reason, origin) => {
+    if (draining) {
+      options.log(`Another ${origin} arrived while the daemon was already draining; the first one owns the exit.`, reason)
+      return
+    }
+    draining = true
+    const shutdown = options.shutdown()
+    if (shutdown === undefined) {
+      options.log(`Fatal ${origin} before the daemon could drain; exiting 1.`, reason)
+      options.exit(1)
+      return
+    }
+    options.log(`Fatal ${origin}; draining the daemon and exiting 1.`, reason)
+    /* The drain reports its own owner failures; a rejection here means it
+       could not run at all, which is still this owner's to log (rule B). */
+    void shutdown({ reason, origin }).catch((failure: unknown) => {
+      options.log("Shutdown after a fatal error did not run.", failure)
+    })
+  }
+  options.process.on("uncaughtException", (error: unknown, origin: string) => {
+    fatal(error, origin === "unhandledRejection" ? "unhandled rejection" : "uncaught exception")
+  })
+  options.process.on("unhandledRejection", (reason: unknown) => {
+    fatal(reason, "unhandled rejection")
+  })
+  return fatal
 }

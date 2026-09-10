@@ -1,11 +1,45 @@
+/* `#[tauri::command]` on an async command with reference inputs (tauri-macros
+   2.6.3, `command/wrapper.rs`) emits `let _: &dyn AsyncCommandMustReturnResult
+   = &_check;` inside a module-level `const _`, spanned to the command's return
+   type; no attribute on the command or on `generate_handler!` reaches it, so
+   the allow is this file's alone: every submodule declared below re-denies
+   the lint, and every real `let _ =` in this file still carries its own
+   reason or handles its result. */
+#![allow(clippy::let_underscore_must_use, reason = "tauri::command's async return-type check expands to a module-level non-binding let")]
+
+#[deny(clippy::let_underscore_must_use)]
+mod atomic_file;
+#[deny(clippy::let_underscore_must_use)]
 mod attachment;
+#[deny(clippy::let_underscore_must_use)]
 mod board_stream;
+#[deny(clippy::let_underscore_must_use)]
 mod daemon;
+#[deny(clippy::let_underscore_must_use)]
+mod daemon_identity;
+#[deny(clippy::let_underscore_must_use)]
+mod daemon_log;
+#[deny(clippy::let_underscore_must_use)]
+mod daemon_restart;
+#[deny(clippy::let_underscore_must_use)]
+mod http_head;
+#[deny(clippy::let_underscore_must_use)]
+mod issue;
+#[deny(clippy::let_underscore_must_use)]
 mod launch_agent;
+#[deny(clippy::let_underscore_must_use)]
 mod machine_file_link;
+#[deny(clippy::let_underscore_must_use)]
 mod preferences;
+#[deny(clippy::let_underscore_must_use)]
+mod rearm;
+#[deny(clippy::let_underscore_must_use)]
 mod request_cancellation;
+#[deny(clippy::let_underscore_must_use)]
 mod settings;
+#[deny(clippy::let_underscore_must_use)]
+mod stream_slots;
+#[deny(clippy::let_underscore_must_use)]
 mod uds;
 /* Mostly a test-time concern: the wire-contract ratchets read the renderer's
 and the daemon's TypeScript sources, and the shipped shell has no business
@@ -13,8 +47,10 @@ carrying a copy of either. One value is the exception and it is why this
 module is no longer `#[cfg(test)]` — `tend_build_id` is read at run time, by
 the ensure loop, to decide whether the daemon answering was built from this
 Tend. Everything else in there stays gated. */
+#[deny(clippy::let_underscore_must_use)]
 mod wire_vocabulary;
 
+use crate::desktop::{attachment::attachment_unavailable, issue::Issue, settings::settings_unavailable, stream_slots::StreamSlots, uds::{bridge_invalid_request, bridge_unavailable}};
 use std::{
     collections::HashMap,
     fs::{self, OpenOptions},
@@ -51,7 +87,9 @@ const WINDOW_STATE_FLAGS: StateFlags = StateFlags::SIZE
 /// the window moves and only ever writes on request; closing the main window
 /// hides it rather than closing it, so both the hide and the exit ask.
 fn remember_window_frame<R: Runtime>(app: &tauri::AppHandle<R>) {
-    let _ = app.save_window_state(WINDOW_STATE_FLAGS);
+    if let Err(error) = app.save_window_state(WINDOW_STATE_FLAGS) {
+        eprintln!("[tend shell] the window frame could not be remembered: {error}");
+    }
 }
 const MAIN_WINDOW_VISIBILITY_EVENT: &str = "tend://main-window-visibility";
 
@@ -98,7 +136,9 @@ fn main_window_visibility_event(visible: bool) -> (&'static str, MainWindowVisib
 
 fn emit_main_window_visibility<R: Runtime>(app: &tauri::AppHandle<R>, visible: bool) {
     let (event, payload) = main_window_visibility_event(visible);
-    let _ = app.emit(event, payload);
+    if let Err(error) = app.emit(event, payload) {
+        eprintln!("[tend shell] the main window's visibility could not be announced: {error}");
+    }
 }
 
 fn hide_main_window_with_visibility(
@@ -108,140 +148,6 @@ fn hide_main_window_with_visibility(
     emit_visibility(false);
     if !hide() {
         emit_visibility(true);
-    }
-}
-
-struct BoardStreamSlot {
-    stream_id: String,
-    cancellation: Arc<AtomicBool>,
-}
-
-type BoardStreamSlots = HashMap<String, BoardStreamSlot>;
-
-/// One board reader per window. The attempt ID fences delayed renderer stops;
-/// pointer identity fences an old blocking worker's final retirement.
-fn replace_board_stream_cancellation(
-    slots: &Mutex<BoardStreamSlots>,
-    label: &str,
-    stream_id: &str,
-) -> Result<Arc<AtomicBool>, BridgeIssue> {
-    let cancellation = Arc::new(AtomicBool::new(false));
-    let mut slots = slots.lock().map_err(|_| BridgeIssue::unavailable())?;
-    let next = BoardStreamSlot { stream_id: stream_id.to_owned(), cancellation: cancellation.clone() };
-    if let Some(previous) = slots.insert(label.to_owned(), next) {
-        previous.cancellation.store(true, Ordering::Release);
-    }
-    Ok(cancellation)
-}
-
-fn cancel_board_stream_attempt(slots: &Mutex<BoardStreamSlots>, label: &str, stream_id: &str) {
-    if let Ok(mut slots) = slots.lock()
-        && slots.get(label).is_some_and(|slot| slot.stream_id == stream_id)
-        && let Some(slot) = slots.remove(label)
-    {
-        slot.cancellation.store(true, Ordering::Release);
-    }
-}
-
-fn finish_board_stream_cancellation(slots: &Mutex<BoardStreamSlots>, label: &str, cancellation: &Arc<AtomicBool>) {
-    if let Ok(mut slots) = slots.lock()
-        && slots.get(label).is_some_and(|slot| Arc::ptr_eq(&slot.cancellation, cancellation))
-    {
-        slots.remove(label);
-    }
-}
-
-/// Window closure cancels whichever attempt it currently owns.
-fn cancel_stream_slot(slots: &Mutex<BoardStreamSlots>, label: &str) {
-    if let Ok(mut slots) = slots.lock()
-        && let Some(slot) = slots.remove(label)
-    {
-        slot.cancellation.store(true, Ordering::Release);
-    }
-}
-
-type ConversationStreamSlots = HashMap<String, HashMap<String, Arc<AtomicBool>>>;
-
-/// Conversation readers are addressed below the window: every visible pane
-/// (and every briefly retained background tab) owns one logical channel.
-fn begin_conversation_stream_cancellation(
-    slots: &Mutex<ConversationStreamSlots>,
-    label: &str,
-    stream_id: &str,
-) -> Result<Arc<AtomicBool>, BridgeIssue> {
-    let cancellation = Arc::new(AtomicBool::new(false));
-    let mut slots = slots.lock().map_err(|_| BridgeIssue::unavailable())?;
-    let window = slots.entry(label.to_owned()).or_default();
-    if let Some(previous) = window.insert(stream_id.to_owned(), cancellation.clone()) {
-        previous.store(true, Ordering::Release);
-    }
-    Ok(cancellation)
-}
-
-/// The stream command runs asynchronously after its registration command has
-/// acknowledged. It may only adopt the slot that handshake already installed;
-/// a stop which arrived in between removes it and therefore prevents startup.
-fn registered_conversation_stream_cancellation(
-    slots: &Mutex<ConversationStreamSlots>,
-    label: &str,
-    stream_id: &str,
-) -> Result<Arc<AtomicBool>, BridgeIssue> {
-    slots
-        .lock()
-        .map_err(|_| BridgeIssue::unavailable())?
-        .get(label)
-        .and_then(|window| window.get(stream_id))
-        .cloned()
-        .ok_or_else(BridgeIssue::unavailable)
-}
-
-/// Forget a reader that ended on its own, without erasing a newer generation
-/// which reused the same id while the old blocking task was unwinding.
-fn finish_conversation_stream_cancellation(
-    slots: &Mutex<ConversationStreamSlots>,
-    label: &str,
-    stream_id: &str,
-    cancellation: &Arc<AtomicBool>,
-) {
-    if let Ok(mut slots) = slots.lock()
-        && let Some(window) = slots.get_mut(label)
-    {
-        if window
-            .get(stream_id)
-            .is_some_and(|current| Arc::ptr_eq(current, cancellation))
-        {
-            window.remove(stream_id);
-        }
-        if window.is_empty() {
-            slots.remove(label);
-        }
-    }
-}
-
-fn cancel_conversation_stream_slot(
-    slots: &Mutex<ConversationStreamSlots>,
-    label: &str,
-    stream_id: &str,
-) {
-    if let Ok(mut slots) = slots.lock()
-        && let Some(window) = slots.get_mut(label)
-    {
-        if let Some(cancellation) = window.remove(stream_id) {
-            cancellation.store(true, Ordering::Release);
-        }
-        if window.is_empty() {
-            slots.remove(label);
-        }
-    }
-}
-
-fn cancel_window_conversation_streams(slots: &Mutex<ConversationStreamSlots>, label: &str) {
-    if let Ok(mut slots) = slots.lock()
-        && let Some(window) = slots.remove(label)
-    {
-        for (_, cancellation) in window {
-            cancellation.store(true, Ordering::Release);
-        }
     }
 }
 
@@ -296,8 +202,8 @@ struct NativeState {
     daemon_lifecycle: LifecycleGate,
     launch_agent: LaunchAgent,
     attachments: AttachmentManager,
-    board_stream_cancellation: Mutex<BoardStreamSlots>,
-    conversation_stream_cancellation: Mutex<ConversationStreamSlots>,
+    board_stream_cancellation: StreamSlots<String>,
+    conversation_stream_cancellation: StreamSlots<(String, String)>,
     request_cancellation: request_cancellation::RequestSlots,
 }
 
@@ -322,38 +228,35 @@ impl NativeState {
             daemon_lifecycle: LifecycleGate::default(),
             launch_agent: LaunchAgent::new(&home_directory),
             attachments: AttachmentManager::new(),
-            board_stream_cancellation: Mutex::new(HashMap::new()),
-            conversation_stream_cancellation: Mutex::new(HashMap::new()),
+            board_stream_cancellation: StreamSlots::default(),
+            conversation_stream_cancellation: StreamSlots::default(),
             request_cancellation: request_cancellation::RequestSlots::default(),
         })
     }
 
-    fn begin_board_stream(&self, label: &str, stream_id: &str) -> Result<Arc<AtomicBool>, BridgeIssue> {
-        replace_board_stream_cancellation(&self.board_stream_cancellation, label, stream_id)
+    /// One board reader per window; a new attempt replaces (and cancels)
+    /// the previous one.
+    fn begin_board_stream(&self, label: &str, stream_id: &str) -> Arc<AtomicBool> {
+        self.board_stream_cancellation.begin(label.to_owned(), stream_id)
     }
 
-    fn begin_conversation_stream(
-        &self,
-        label: &str,
-        stream_id: &str,
-    ) -> Result<Arc<AtomicBool>, BridgeIssue> {
-        begin_conversation_stream_cancellation(
-            &self.conversation_stream_cancellation,
-            label,
-            stream_id,
-        )
+    /// Conversation readers are addressed below the window: every visible
+    /// pane (and every briefly retained background tab) owns one channel.
+    fn begin_conversation_stream(&self, label: &str, stream_id: &str) -> Arc<AtomicBool> {
+        self.conversation_stream_cancellation
+            .begin((label.to_owned(), stream_id.to_owned()), stream_id)
     }
 
+    /// The stream command runs after its registration command acknowledged;
+    /// it may only adopt the slot that handshake installed.
     fn registered_conversation_stream(
         &self,
         label: &str,
         stream_id: &str,
     ) -> Result<Arc<AtomicBool>, BridgeIssue> {
-        registered_conversation_stream_cancellation(
-            &self.conversation_stream_cancellation,
-            label,
-            stream_id,
-        )
+        self.conversation_stream_cancellation
+            .registered(&(label.to_owned(), stream_id.to_owned()), stream_id)
+            .ok_or_else(bridge_unavailable)
     }
 
     fn finish_conversation_stream(
@@ -362,39 +265,27 @@ impl NativeState {
         stream_id: &str,
         cancellation: &Arc<AtomicBool>,
     ) {
-        finish_conversation_stream_cancellation(
-            &self.conversation_stream_cancellation,
-            label,
-            stream_id,
-            cancellation,
-        );
+        self.conversation_stream_cancellation
+            .finish(&(label.to_owned(), stream_id.to_owned()), cancellation);
     }
 
     fn cancel_conversation_stream(&self, label: &str, stream_id: &str) {
-        cancel_conversation_stream_slot(&self.conversation_stream_cancellation, label, stream_id);
+        self.conversation_stream_cancellation
+            .cancel(&(label.to_owned(), stream_id.to_owned()));
     }
 
     /// A window went away: whatever it was reading stops with it.
     fn cancel_window_streams(&self, label: &str) {
         self.request_cancellation.cancel_window(Some(label));
-        cancel_stream_slot(&self.board_stream_cancellation, label);
-        cancel_window_conversation_streams(&self.conversation_stream_cancellation, label);
+        self.board_stream_cancellation.cancel(&label.to_owned());
+        self.conversation_stream_cancellation
+            .cancel_where(|(window, _)| window == label);
     }
 
     fn cancel_streams(&self) {
         self.request_cancellation.cancel_window(None);
-        if let Ok(mut slots) = self.board_stream_cancellation.lock() {
-            for (_, slot) in slots.drain() {
-                slot.cancellation.store(true, Ordering::Release);
-            }
-        }
-        if let Ok(mut slots) = self.conversation_stream_cancellation.lock() {
-            for (_, window) in slots.drain() {
-                for (_, cancellation) in window {
-                    cancellation.store(true, Ordering::Release);
-                }
-            }
-        }
+        self.board_stream_cancellation.cancel_all();
+        self.conversation_stream_cancellation.cancel_all();
     }
 
     fn refresh_launch_agent(&self, settings: &TendSettings) -> DaemonSelection {
@@ -411,9 +302,17 @@ impl NativeState {
             // gone; unlike a direct shell spawn, it has no live supervisor.
             None,
         );
-        match daemon::sidecar_path()
-            .and_then(|program| self.launch_agent.install_and_activate(&program, &arguments))
-        {
+        // launchd appends to StandardErrorPath. The shell never rotates this
+        // file by rename here: a KeepAlive daemon is usually alive across app
+        // restarts and holds the descriptor, and a rename would leave it
+        // writing into the retired generation with its own in-place rotation
+        // disarmed. A full log is shifted by the daemon itself — its first
+        // line at boot, or any line past the size — copy-then-truncate.
+        let log_path = daemon_log::daemon_log_path(daemon::state_directory_of(&self.socket_path));
+        match daemon::sidecar_path().and_then(|program| {
+            self.launch_agent
+                .install_and_activate(&program, &arguments, &log_path)
+        }) {
             Ok(LaunchAgentActivation::Active) => DaemonSelection {
                 owner: DaemonOwner::LaunchAgent,
                 definition_current: true,
@@ -437,11 +336,20 @@ struct NativeBootstrap {
     login_autostart_enabled: bool,
 }
 
+/// `retry` is a person's press on Retry: a daemon the shell had given up on
+/// (two exits inside a minute) may be started again. The renderer's own
+/// automatic recovery passes nothing and gets the policy's answer.
 #[tauri::command]
-fn native_bootstrap(state: State<'_, NativeState>) -> Result<NativeBootstrap, SettingsIssue> {
+fn native_bootstrap(
+    retry: Option<bool>,
+    state: State<'_, NativeState>,
+) -> Result<NativeBootstrap, SettingsIssue> {
     state
         .daemon_lifecycle
         .transaction(|| {
+            if retry == Some(true) {
+                state.daemon.forgive();
+            }
             let settings = state.settings.load_or_create()?;
             let daemon_selection = state.refresh_launch_agent(&settings);
             let login_autostart_enabled = daemon_selection.owner == DaemonOwner::LaunchAgent;
@@ -461,7 +369,7 @@ fn native_bootstrap(state: State<'_, NativeState>) -> Result<NativeBootstrap, Se
                 login_autostart_enabled,
             })
         })
-        .map_err(|()| SettingsIssue::unavailable())?
+        .map_err(|()| settings_unavailable())?
 }
 
 #[tauri::command]
@@ -477,6 +385,12 @@ fn native_settings_update(
     state
         .daemon_lifecycle
         .transaction(|| {
+            /* The form carries appearance and the contexts directory; a
+               heartbeat set by hand in the file survives its save. */
+            let settings = match state.settings.load_or_create() {
+                Ok(stored) => settings.keeping_heartbeat_of(&stored),
+                Err(_) => settings,
+            };
             state.settings.save(&settings)?;
             let daemon_selection = state.refresh_launch_agent(&settings);
             let daemon = state.daemon.ensure(
@@ -488,11 +402,11 @@ fn native_settings_update(
                 &state.linux_artifact_descriptor_path,
             );
             if !daemon_selection.definition_current || daemon.status == DaemonStatus::Unavailable {
-                return Err(SettingsIssue::unavailable());
+                return Err(settings_unavailable());
             }
             Ok(settings)
         })
-        .map_err(|()| SettingsIssue::unavailable())?
+        .map_err(|()| settings_unavailable())?
 }
 
 /* ————— the board as it was left —————
@@ -523,27 +437,14 @@ const EXTERNAL_LINK_REFUSED_MESSAGE: &str = "Tend opens only http and https link
 const EXTERNAL_LINK_UNAVAILABLE_MESSAGE: &str = "Tend could not hand this link to your browser.";
 const MAXIMUM_EXTERNAL_URL_BYTES: usize = 2048;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ExternalLinkIssue {
-    code: &'static str,
-    message: &'static str,
+pub type ExternalLinkIssue = Issue;
+
+const fn external_link_refused() -> ExternalLinkIssue {
+    Issue::new("external-link-refused", EXTERNAL_LINK_REFUSED_MESSAGE)
 }
 
-impl ExternalLinkIssue {
-    fn refused() -> Self {
-        Self {
-            code: "external-link-refused",
-            message: EXTERNAL_LINK_REFUSED_MESSAGE,
-        }
-    }
-
-    fn unavailable() -> Self {
-        Self {
-            code: "external-link-unavailable",
-            message: EXTERNAL_LINK_UNAVAILABLE_MESSAGE,
-        }
-    }
+const fn external_link_unavailable() -> ExternalLinkIssue {
+    Issue::new("external-link-unavailable", EXTERNAL_LINK_UNAVAILABLE_MESSAGE)
 }
 
 /// Whether this is an address Tend will open: short enough to be a link
@@ -575,7 +476,7 @@ fn is_openable_web_url(url: &str) -> bool {
 #[tauri::command]
 fn native_open_external(url: String) -> Result<(), ExternalLinkIssue> {
     if !is_openable_web_url(&url) {
-        return Err(ExternalLinkIssue::refused());
+        return Err(external_link_refused());
     }
     let opener = if cfg!(target_os = "macos") {
         "/usr/bin/open"
@@ -585,11 +486,12 @@ fn native_open_external(url: String) -> Result<(), ExternalLinkIssue> {
     let mut child = std::process::Command::new(opener)
         .arg(&url)
         .spawn()
-        .map_err(|_| ExternalLinkIssue::unavailable())?;
+        .map_err(|_| external_link_unavailable())?;
     /* The opener exits as soon as it has handed the address to the browser,
     and nothing here waits on it — so a thread reaps it, and a person
     clicking links all day leaves no zombies behind. */
     std::thread::spawn(move || {
+        #[allow(clippy::let_underscore_must_use, reason = "reaping only; the opener's exit status is nobody's business")]
         let _ = child.wait();
     });
     Ok(())
@@ -654,8 +556,8 @@ fn native_directory_suggestions(prefix: String) -> Vec<String> {
 
 #[tauri::command]
 fn native_daemon_request_register(window: tauri::Window, request_id: String, state: State<'_, NativeState>) -> Result<(), BridgeIssue> {
-    if !valid_stream_id(&request_id) { return Err(BridgeIssue::invalid_request()); }
-    state.request_cancellation.register(window.label(), &request_id).map_err(|_| BridgeIssue::invalid_request())
+    if !valid_stream_id(&request_id) { return Err(bridge_invalid_request()); }
+    state.request_cancellation.register(window.label(), &request_id).map_err(|_| bridge_invalid_request())
 }
 
 #[tauri::command]
@@ -671,14 +573,14 @@ async fn native_daemon_request(
     state: State<'_, NativeState>,
 ) -> Result<DaemonResponse, BridgeIssue> {
     let socket_path = state.socket_path.clone();
-    let owner = request_id.as_ref().map(|id| state.request_cancellation.get(window.label(), id)).transpose().map_err(|_| BridgeIssue::invalid_request())?;
+    let owner = request_id.as_ref().map(|id| state.request_cancellation.get(window.label(), id)).transpose().map_err(|_| bridge_invalid_request())?;
     let worker_owner = owner.clone();
     let outcome = tauri::async_runtime::spawn_blocking(move || match worker_owner {
         Some(owner) => uds::round_trip_cancellable(&socket_path, &request, &owner),
         None => uds::round_trip(&socket_path, &request),
     }).await;
     if let (Some(id), Some(owner)) = (request_id.as_ref(), owner.as_ref()) { state.request_cancellation.finish(window.label(), id, owner); }
-    outcome.map_err(|_| BridgeIssue::unavailable())?
+    outcome.map_err(|_| bridge_unavailable())?
 }
 
 #[tauri::command]
@@ -689,17 +591,17 @@ async fn native_board_stream(
     state: State<'_, NativeState>,
 ) -> Result<(), BridgeIssue> {
     if !valid_stream_id(&stream_id) {
-        return Err(BridgeIssue::invalid_request());
+        return Err(bridge_invalid_request());
     }
     let socket_path = state.socket_path.clone();
     let label = window.label().to_owned();
-    let cancellation = state.begin_board_stream(&label, &stream_id)?;
+    let cancellation = state.begin_board_stream(&label, &stream_id);
     let worker_cancellation = Arc::clone(&cancellation);
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         board_stream::stream_board(&socket_path, channel, worker_cancellation)
     }).await;
-    finish_board_stream_cancellation(&state.board_stream_cancellation, &label, &cancellation);
-    outcome.map_err(|_| BridgeIssue::unavailable())?
+    state.board_stream_cancellation.finish(&label, &cancellation);
+    outcome.map_err(|_| bridge_unavailable())?
 }
 
 #[tauri::command]
@@ -709,9 +611,9 @@ fn native_board_stream_stop(
     state: State<'_, NativeState>,
 ) -> Result<(), BridgeIssue> {
     if !valid_stream_id(&stream_id) {
-        return Err(BridgeIssue::invalid_request());
+        return Err(bridge_invalid_request());
     }
-    cancel_board_stream_attempt(&state.board_stream_cancellation, window.label(), &stream_id);
+    state.board_stream_cancellation.cancel_attempt(&window.label().to_owned(), &stream_id);
     Ok(())
 }
 
@@ -737,9 +639,9 @@ fn native_conversation_stream_register(
     state: State<'_, NativeState>,
 ) -> Result<(), BridgeIssue> {
     if !valid_stream_id(&stream_id) {
-        return Err(BridgeIssue::invalid_request());
+        return Err(bridge_invalid_request());
     }
-    state.begin_conversation_stream(window.label(), &stream_id)?;
+    state.begin_conversation_stream(window.label(), &stream_id);
     Ok(())
 }
 
@@ -752,7 +654,7 @@ async fn native_conversation_stream(
     state: State<'_, NativeState>,
 ) -> Result<(), BridgeIssue> {
     if !valid_stream_id(&stream_id) {
-        return Err(BridgeIssue::invalid_request());
+        return Err(bridge_invalid_request());
     }
     let socket_path = state.socket_path.clone();
     let window_label = window.label().to_owned();
@@ -763,7 +665,7 @@ async fn native_conversation_stream(
     })
     .await;
     state.finish_conversation_stream(&window_label, &stream_id, &cancellation);
-    outcome.map_err(|_| BridgeIssue::unavailable())?
+    outcome.map_err(|_| bridge_unavailable())?
 }
 
 /// Close exactly the conversation stream whose panel folded. Other panes in
@@ -775,7 +677,7 @@ async fn native_conversation_stream_stop(
     state: State<'_, NativeState>,
 ) -> Result<(), BridgeIssue> {
     if !valid_stream_id(&stream_id) {
-        return Err(BridgeIssue::invalid_request());
+        return Err(bridge_invalid_request());
     }
     state.cancel_conversation_stream(window.label(), &stream_id);
     Ok(())
@@ -808,6 +710,7 @@ async fn native_open_detached_window(
         return Err("Only detached windows open this way.".into());
     }
     if let Some(existing) = app.get_webview_window(&label) {
+        #[allow(clippy::let_underscore_must_use, reason = "focus is best effort; the window exists either way")]
         let _ = existing.set_focus();
         return Ok(());
     }
@@ -881,13 +784,15 @@ fn detached_window_destroyed<R: Runtime>(app: &tauri::AppHandle<R>, label: &str)
     if let Some(state) = app.try_state::<NativeState>() {
         state.cancel_window_streams(label);
     }
-    let _ = app.emit_to(
+    if let Err(error) = app.emit_to(
         "main",
         DETACHED_CLOSED_EVENT,
         DetachedClosed {
             label: label.to_owned(),
         },
-    );
+    ) {
+        eprintln!("[tend shell] the closing of detached window {label:?} could not be announced: {error}");
+    }
 }
 
 #[tauri::command]
@@ -912,7 +817,7 @@ async fn native_attachment_attach(
         )
     })
     .await
-    .map_err(|_| AttachmentIssue::unavailable())?
+    .map_err(|_| attachment_unavailable())?
 }
 
 #[tauri::command]
@@ -924,7 +829,7 @@ async fn native_attachment_write(
     let attachments = state.attachments.clone();
     tauri::async_runtime::spawn_blocking(move || attachments.write(&attachment_id, &bytes))
         .await
-        .map_err(|_| AttachmentIssue::unavailable())?
+        .map_err(|_| attachment_unavailable())?
 }
 
 #[tauri::command]
@@ -937,7 +842,7 @@ async fn native_attachment_resize(
     let attachments = state.attachments.clone();
     tauri::async_runtime::spawn_blocking(move || attachments.resize(&attachment_id, rows, cols))
         .await
-        .map_err(|_| AttachmentIssue::unavailable())?
+        .map_err(|_| attachment_unavailable())?
 }
 
 #[tauri::command]
@@ -948,7 +853,7 @@ async fn native_attachment_detach(
     let attachments = state.attachments.clone();
     tauri::async_runtime::spawn_blocking(move || attachments.detach(&attachment_id))
         .await
-        .map_err(|_| AttachmentIssue::unavailable())?
+        .map_err(|_| attachment_unavailable())?
 }
 
 fn begin_shutdown<R: Runtime>(app: &tauri::AppHandle<R>) {
@@ -965,9 +870,13 @@ fn begin_exit_shutdown<R: Runtime>(app: &tauri::AppHandle<R>) {
     remember_window_frame(app);
     begin_shutdown(app);
     if let Some(state) = app.try_state::<NativeState>() {
-        let _ = state
+        if state
             .daemon_lifecycle
-            .exit(|| state.daemon.shutdown(&state.socket_path));
+            .exit(|| state.daemon.shutdown(&state.socket_path))
+            .is_err()
+        {
+            eprintln!("[tend shell] the daemon was not retired at exit: the lifecycle transaction lock is poisoned");
+        }
     }
 }
 
@@ -978,6 +887,7 @@ fn show_main_window<R: Runtime>(app: &tauri::AppHandle<R>) {
         if shown && unminimized {
             emit_main_window_visibility(app, true);
         }
+        #[allow(clippy::let_underscore_must_use, reason = "focus is best effort; the window is shown either way")]
         let _ = window.set_focus();
     }
 }
@@ -1045,6 +955,7 @@ pub fn run() {
             },
         ))
     };
+    #[allow(clippy::expect_used, reason = "the shell has no caller to report to before it runs; failing to build is the report")]
     let app = builder
         /* The frame comes back before the window is shown: the plugin
         restores it as the window is created, clamped to a monitor that
@@ -1058,6 +969,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             crate::connection::open_line,
             crate::connection::line_alive,
+            crate::connection::line_state,
             crate::connection::close_line,
             native_bootstrap,
             native_settings_get,
@@ -1086,6 +998,9 @@ pub fn run() {
         .setup(|app| {
             let native_state = NativeState::from_app(app)
                 .map_err(|()| std::io::Error::other("Tend native state is unavailable."))?;
+            /* The shell tells the daemon when the world moved — a wake, a
+               network path — so every redial starts over (CS-03). */
+            rearm::spawn_rearm_watch(native_state.socket_path.clone());
             app.manage(native_state);
             show_main_window(app.handle());
             Ok(())
@@ -1139,6 +1054,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::let_underscore_must_use, reason = "fixture cleanup, reaping and channel sends in tests are best effort")]
     use std::{
         fs,
         os::unix::fs::{PermissionsExt, symlink},
@@ -1150,16 +1066,11 @@ mod tests {
 
     use super::{
         LifecycleGate, MAIN_WINDOW_VISIBILITY_EVENT, NativeBootstrap, TendSettings,
-        begin_conversation_stream_cancellation, cancel_conversation_stream_slot,
-        cancel_stream_slot, cancel_window_conversation_streams, cancel_board_stream_attempt,
-        finish_board_stream_cancellation,
-        finish_conversation_stream_cancellation, hide_main_window_with_visibility,
+        hide_main_window_with_visibility,
         is_openable_web_url, main_window_visibility_event, prepare_private_data_directory,
-        registered_conversation_stream_cancellation, replace_board_stream_cancellation,
         valid_stream_id,
     };
     use crate::desktop::daemon::{DaemonBootstrap, DaemonStatus};
-    use std::collections::HashMap;
 
     #[test]
     fn local_daemon_lifecycle_transactions_do_not_overlap() {
@@ -1320,6 +1231,7 @@ mod tests {
             settings: TendSettings {
                 appearance: Default::default(),
                 contexts_directory: "/contexts".into(),
+                heartbeat: None,
                 repository_path: None,
                 context_order: Default::default(),
                 board_enabled: None,
@@ -1400,106 +1312,6 @@ mod tests {
         let _ = fs::remove_dir(&target);
         let _ = fs::remove_dir(&root);
         assert_eq!(target_mode, 0o755);
-    }
-
-    #[test]
-    fn a_delayed_board_stop_and_completion_cannot_cancel_a_successor() {
-        let slots = Mutex::new(HashMap::new());
-        let old = replace_board_stream_cancellation(&slots, "main", "attempt-1").unwrap();
-        let current = replace_board_stream_cancellation(&slots, "main", "attempt-2").unwrap();
-        cancel_board_stream_attempt(&slots, "main", "attempt-1");
-        finish_board_stream_cancellation(&slots, "main", &old);
-        assert!(old.load(Ordering::Acquire));
-        assert!(!current.load(Ordering::Acquire));
-        assert_eq!(slots.lock().unwrap().len(), 1);
-        cancel_board_stream_attempt(&slots, "main", "attempt-2");
-        assert!(current.load(Ordering::Acquire));
-        assert!(slots.lock().unwrap().is_empty());
-    }
-
-    #[test]
-    fn starting_a_board_stream_cancels_the_reader_it_replaces() {
-        let stream = Mutex::new(HashMap::new());
-        let first = replace_board_stream_cancellation(&stream, "main", "first").expect("start");
-
-        let second = replace_board_stream_cancellation(&stream, "main", "second").expect("replace");
-
-        assert!(first.load(Ordering::Acquire));
-        assert!(!second.load(Ordering::Acquire));
-    }
-
-    #[test]
-    fn a_detached_window_reads_beside_the_main_window_not_instead_of_it() {
-        let stream = Mutex::new(HashMap::new());
-        let main = replace_board_stream_cancellation(&stream, "main", "main-1").expect("main");
-
-        let detached =
-            replace_board_stream_cancellation(&stream, "detached-context-prs", "detached-1").expect("detached");
-        assert!(!main.load(Ordering::Acquire));
-        assert!(!detached.load(Ordering::Acquire));
-
-        cancel_stream_slot(&stream, "detached-context-prs");
-        assert!(detached.load(Ordering::Acquire));
-        assert!(!main.load(Ordering::Acquire));
-    }
-
-    #[test]
-    fn conversation_streams_in_one_window_own_independent_slots() {
-        let streams = Mutex::new(HashMap::new());
-        let left =
-            begin_conversation_stream_cancellation(&streams, "main", "left").expect("left stream");
-        let right = begin_conversation_stream_cancellation(&streams, "main", "right")
-            .expect("right stream");
-
-        cancel_conversation_stream_slot(&streams, "main", "left");
-
-        assert!(left.load(Ordering::Acquire));
-        assert!(!right.load(Ordering::Acquire));
-    }
-
-    #[test]
-    fn an_old_conversation_generation_cannot_erase_its_replacement() {
-        let streams = Mutex::new(HashMap::new());
-        let first = begin_conversation_stream_cancellation(&streams, "main", "chat")
-            .expect("first generation");
-        let second = begin_conversation_stream_cancellation(&streams, "main", "chat")
-            .expect("second generation");
-
-        finish_conversation_stream_cancellation(&streams, "main", "chat", &first);
-        cancel_conversation_stream_slot(&streams, "main", "chat");
-
-        assert!(first.load(Ordering::Acquire));
-        assert!(second.load(Ordering::Acquire));
-    }
-
-    #[test]
-    fn a_stop_after_registration_prevents_a_late_stream_start() {
-        let streams = Mutex::new(HashMap::new());
-        let registered = begin_conversation_stream_cancellation(&streams, "main", "chat")
-            .expect("register stream");
-
-        cancel_conversation_stream_slot(&streams, "main", "chat");
-
-        assert!(registered.load(Ordering::Acquire));
-        assert!(registered_conversation_stream_cancellation(&streams, "main", "chat").is_err());
-    }
-
-    #[test]
-    fn closing_a_window_cancels_all_its_conversations_only() {
-        let streams = Mutex::new(HashMap::new());
-        let left =
-            begin_conversation_stream_cancellation(&streams, "main", "left").expect("left stream");
-        let right = begin_conversation_stream_cancellation(&streams, "main", "right")
-            .expect("right stream");
-        let detached =
-            begin_conversation_stream_cancellation(&streams, "detached-context-prs", "detached")
-                .expect("detached stream");
-
-        cancel_window_conversation_streams(&streams, "main");
-
-        assert!(left.load(Ordering::Acquire));
-        assert!(right.load(Ordering::Acquire));
-        assert!(!detached.load(Ordering::Acquire));
     }
 
     #[test]

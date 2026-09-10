@@ -21,6 +21,8 @@
 
 import { Effect } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
+import { realTimers, type Timers } from "../runtime/timers"
+import { createLivenessLedger } from "../runtime/liveness"
 import { createHash, randomBytes, webcrypto } from "node:crypto"
 
 import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -150,62 +152,29 @@ export type SessionLedger = {
   stop(): Promise<void>
 }
 
-export type SessionTimers = {
-  readonly setTimeout: (callback: () => void, ms: number) => unknown
-  readonly clearTimeout: (handle: unknown) => void
-}
-
-const systemTimers: SessionTimers = {
-  setTimeout: (callback, ms) => setTimeout(callback, ms),
-  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-}
 
 export const createSessionLedger = (options: {
   scope: DaemonScope
   now?: () => number
   random?: RandomBytes
-  timers?: SessionTimers
+  timers?: Timers
 }): SessionLedger => {
   const now = options.now ?? Date.now
   const random = options.random ?? defaultRandom
-  const timers = options.timers ?? systemTimers
+  const timers = options.timers ?? realTimers
   const nonces = new Map<string, number>()
   const sessions = new Map<string, { deviceId: string; expiresAt: number }>()
-  const heartbeats = new Map<string, number>()
-  let heartbeatReaper: unknown
+  /* Heard-from sessions, reaped at the earliest expiry by the ledger's own
+     timer; the ledger arms and re-arms itself on every change. */
+  const heartbeats = createLivenessLedger<string>({ ttlMs: DEVICE_CONNECTION_TTL_MS, now, timers })
   let stopped = false
   const attempts = new Map<string, { epoch: number; pending: number }>()
   const scope = options.scope.child(() => {
     stopped = true
-    timers.clearTimeout(heartbeatReaper)
-    heartbeatReaper = undefined
     sessions.clear()
     nonces.clear()
     heartbeats.clear()
   })
-
-  const armHeartbeatReaper = (): void => {
-    if (stopped) return
-    timers.clearTimeout(heartbeatReaper)
-    heartbeatReaper = undefined
-    let next: number | undefined
-    for (const heardAt of heartbeats.values()) {
-      const expiresAt = heardAt + DEVICE_CONNECTION_TTL_MS
-      if (next === undefined || expiresAt < next) next = expiresAt
-    }
-    if (next === undefined) return
-    heartbeatReaper = timers.setTimeout(() => {
-      heartbeatReaper = undefined
-      if (stopped) return
-      const at = now()
-      for (const [sessionId, heardAt] of heartbeats) {
-        if (heardAt + DEVICE_CONNECTION_TTL_MS <= at || !sessions.has(sessionId)) {
-          heartbeats.delete(sessionId)
-        }
-      }
-      armHeartbeatReaper()
-    }, Math.max(1, next - now()))
-  }
 
   const sweep = (): void => {
     const at = now()
@@ -213,12 +182,10 @@ export const createSessionLedger = (options: {
     for (const [id, session] of sessions) {
       if (session.expiresAt <= at) {
         sessions.delete(id)
-        heartbeats.delete(id)
+        heartbeats.forget(id)
       }
     }
-    for (const [id, heardAt] of heartbeats) {
-      if (heardAt + DEVICE_CONNECTION_TTL_MS <= at) heartbeats.delete(id)
-    }
+    heartbeats.expire(at)
   }
 
   return {
@@ -281,8 +248,7 @@ export const createSessionLedger = (options: {
       if (session === undefined) return undefined
       if (session.expiresAt <= now()) {
         sessions.delete(sessionId)
-        heartbeats.delete(sessionId)
-        armHeartbeatReaper()
+        heartbeats.forget(sessionId)
         return undefined
       }
       return session.deviceId
@@ -293,26 +259,22 @@ export const createSessionLedger = (options: {
       for (const [id, session] of sessions) {
         if (session.deviceId === deviceId) {
           sessions.delete(id)
-          heartbeats.delete(id)
+          heartbeats.forget(id)
         }
       }
-      armHeartbeatReaper()
     },
     end: (sessionId) => {
       sessions.delete(sessionId)
-      heartbeats.delete(sessionId)
-      armHeartbeatReaper()
+      heartbeats.forget(sessionId)
     },
     heartbeat: (sessionId) => {
       const session = sessions.get(sessionId)
       if (session === undefined || session.expiresAt <= now()) {
         sessions.delete(sessionId)
-        heartbeats.delete(sessionId)
-        armHeartbeatReaper()
+        heartbeats.forget(sessionId)
         return false
       }
-      heartbeats.set(sessionId, now())
-      armHeartbeatReaper()
+      heartbeats.heard(sessionId, undefined)
       return true
     },
     connected: (deviceId) => {

@@ -16,16 +16,7 @@
  */
 
 import { Cause, Effect, Exit } from "effect"
-
-export type Timers = {
-  setTimeout(callback: () => void, delayMs: number): unknown
-  clearTimeout(handle: unknown): void
-}
-
-export const realTimers: Timers = {
-  setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
-  clearTimeout: (handle) => clearTimeout(handle as Parameters<typeof clearTimeout>[0]),
-}
+import { realTimers, type Timers } from "./timers"
 
 /** How an interrupted fiber joins the work it cancelled. `"settled"` retains
  * custody until the real thing settles — an owner chooses it only where an

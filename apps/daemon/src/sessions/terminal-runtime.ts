@@ -1,7 +1,10 @@
 import type { Launch, RetirableTerminalSpawn, Terminal } from "../../../../packages/tend/src/index"
-import type { Timers } from "../contexts/loop-host"
+import type { Timers } from "../runtime/timers"
+import { withDeadline } from "../runtime/deadline"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { mapConcurrent } from "../runtime/map-concurrent"
+import { report } from "../runtime/report"
+import { messageOf } from "../../../../packages/protocol/src/errors"
 
 export interface TerminalSpawn {
   readonly result: Promise<string>
@@ -15,7 +18,6 @@ const ADAPTER_CALL_TIMEOUT_MS = 5_000
 const ORPHAN_CLEANUP_CAPACITY = 64
 const ORPHAN_CLEANUP_MAX_ATTEMPTS = 4
 const ADAPTER_CALL_TIMEOUT_MESSAGE = "The terminal adapter did not answer within 5 seconds."
-const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error)
 
 /** Owns terminal deadlines, unaccepted spawns and bounded orphan reconciliation.
  * Session policy sees an adoption/retirement handle, never its internal phases. */
@@ -41,39 +43,28 @@ export const createTerminalRuntime = (options: {
   ): Promise<Result> => {
     const pending = Promise.resolve().then(call)
     const timeout = new Error(ADAPTER_CALL_TIMEOUT_MESSAGE)
-    let timeoutHandle: unknown
     try {
-      return await Promise.race([
-        pending,
-        new Promise<never>((_resolve, reject) => {
-          timeoutHandle = timers.setTimeout(
-            () => reject(timeout),
-            ADAPTER_CALL_TIMEOUT_MS,
-          )
-        }),
-      ])
+      return await withDeadline(pending, { ms: ADAPTER_CALL_TIMEOUT_MS, timers, expired: () => { throw timeout } })
     } catch (error) {
       if (error === timeout) {
         void pending
           .then(
             (result) => options.compensateLate?.(result),
             (lateError) => {
-              console.error(
+              report(
                 "[tend] a retired adapter call failed:",
                 messageOf(lateError),
               )
             },
           )
           .catch((cleanupError) => {
-            console.error(
+            report(
               "[tend] a retired adapter call could not be reconciled:",
               messageOf(cleanupError),
             )
           })
       }
       throw error
-    } finally {
-      if (timeoutHandle !== undefined) timers.clearTimeout(timeoutHandle)
     }
   }
 
@@ -189,10 +180,8 @@ export const createTerminalRuntime = (options: {
           }
         }
         result = { ok: false, error }
-        console.error(
-          "[tend] a retired adapter call could not be reconciled:",
-          obligation.terminal.id,
-          obligation.terminalSessionId,
+        report(
+          `[tend] a retired adapter call could not be reconciled (${obligation.terminal.id} ${obligation.terminalSessionId}):`,
           messageOf(error),
         )
       }
@@ -248,7 +237,8 @@ export const createTerminalRuntime = (options: {
     owned.phase = "accepted"
     owned.releaseCleanupCapacity()
     owned.commitDecision?.resolve()
-    void owned.scope.close()
+    void owned.scope.close().catch((error: unknown) =>
+      report(`[tend] an accepted terminal spawn's owner did not close cleanly (${owned.terminal.id}):`, messageOf(error)))
   }
 
   const finishTerminalSpawnRetirement = (owned: OwnedTerminalSpawn): void => {
@@ -310,9 +300,8 @@ export const createTerminalRuntime = (options: {
     } catch (error) {
       owned.lastFailure = error
       owned.phase = "retirement-failed"
-      console.error(
-        "[tend] a retired adapter call could not be reconciled:",
-        owned.terminal.id,
+      report(
+        `[tend] a retired adapter call could not be reconciled (${owned.terminal.id}):`,
         messageOf(error),
       )
       /* A failed retirement is itself the initial cleanup attempt. When
@@ -436,17 +425,14 @@ export const createTerminalRuntime = (options: {
         (obligation) => attemptOrphanCleanup(obligation, "shutdown"),
       )
       for (const obligation of cleanupObligations()) {
-        console.error(
-          "[tend] a retired adapter call could not be reconciled:",
-          obligation.terminal.id,
-          obligation.terminalSessionId,
+        report(
+          `[tend] a retired adapter call could not be reconciled (${obligation.terminal.id} ${obligation.terminalSessionId}):`,
           messageOf(obligation.lastFailure),
         )
       }
       for (const owned of unidentifiedRetirements) {
-        console.error(
-          "[tend] a retired adapter call could not be reconciled:",
-          owned.terminal.id,
+        report(
+          `[tend] a retired adapter call could not be reconciled (${owned.terminal.id}):`,
           messageOf(owned.lastFailure),
         )
       }

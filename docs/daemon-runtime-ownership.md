@@ -13,6 +13,12 @@ real thing it started, joins that cancellation under a stated bound, and reports
 a cleanup failure instead of claiming a clean stop. `bun run check-runtime`
 refuses the alternatives mechanically.
 
+**The error-reporting rule, in one line:** a failure always reaches an owner —
+never a `.catch(() => undefined)`, never a bare `void call()`, never a process
+that exits without its drain. Every scope close, every fire-and-forget call and
+every foreign boundary either delivers its rejection to a reporter or hands the
+promise to a scope that will; the same gate refuses the alternatives.
+
 ## Taking a scope
 
 `apps/daemon/src/runtime/daemon-runtime.ts` is the only module that creates or
@@ -127,6 +133,45 @@ Three things hold at every boundary:
 `useBoundedSubprocess` (kill and reap in one bracket) or
 `startOwnedSubprocess`, both in `runtime/disposable-subprocess.ts`.
 
+## Reporting a failure
+
+The runtime rule says who owns a lifetime; this rule says where its failures
+go. A `DaemonScope` already retains a failed child's drain for its parent, so
+nothing is lost at dispose — but a daemon that runs for days must speak the
+failure when it happens, not at the end. Four rules, each mechanical:
+
+- **Rule A — a scope's drain is never silenced.** `scope.close()`,
+  `activation.retire()` and an owner's `stop()` return the drain; write
+  `void owner.close().catch(error => report("…", error))`, never a bare
+  `void owner.close()` and never `.catch(() => undefined)`. The reporter is
+  the owner's own (`options.report`), defaulting to `report` from
+  `runtime/report.ts`, an error line through the daemon log. Owned by shape: a drain joined
+  inside a `catch` clause or a `finally` block, where the primary error keeps
+  precedence and the parent scope retains the drain's failure. A drain inside
+  `Promise.all([...])` (or `allSettled`/`race`/`any`) is judged by what
+  happens to the combinator's promise.
+- **Rule B — a statement-level `void call()` is owned.** A `.catch(handler)`
+  or a two-armed `.then` delivers the rejection; a call whose failure is
+  recorded somewhere the gate cannot follow carries an allowance saying where.
+  Owned by shape, not by file: pre-observing a promise that another path
+  awaits (`void settled.promise.catch(() => undefined)`,
+  `void running.catch(() => {})`) and an existence probe whose rejection is
+  the answer (`void lstat(path).catch(() => undefined)`).
+- **Rule C — `Effect.promise` and `Effect.async` are pending, never new.**
+  Outside `runtime/`, a hand-written foreign boundary is what
+  `foreign-work.ts` replaces; each remaining one is counted against its
+  owner's pending row below and ratchets with that row. Owned by shape:
+  holding a pre-observed deferred inside a fiber,
+  `Effect.promise(() => settled.promise)`.
+- **Rule D — bootstrap installs both process handlers.**
+  `process.on("unhandledRejection")` and `process.on("uncaughtException")`
+  report the failure through the daemon log and run the same memoized
+  shutdown a signal runs, exiting 1; a lost rejection never skips the drain.
+  `bootstrap/daemon-sidecar.ts` installs them through `installFatalHandlers`
+  (`daemon-sidecar-lifecycle.ts`), handing it `process`; the gate follows
+  exactly that one hop into the sibling module and requires both handlers
+  there, so neither a direct install nor the delegate can lose one.
+
 ## The gate
 
 `bun run check-runtime` (`tooling/check-runtime-ownership.ts`, also run by
@@ -138,7 +183,10 @@ Three things hold at every boundary:
   `Runtime.make`, `Runtime.defaultRuntime`, `ManagedRuntime.make`,
   `Layer.toRuntime*`, `createDaemonRuntime` — through any alias or module path;
 - anything that detaches background work outside a scope — `Effect.runFork`,
-  `Runtime.runFork`, `Effect.forkDaemon`.
+  `Runtime.runFork`, `Effect.forkDaemon`;
+- the error-model rules A–D above: a silenced drain, an unowned `void` call,
+  a hand-written `Effect.promise`/`Effect.async`, a bootstrap missing a process
+  handler.
 
 The allowances in that file are the whole list of exceptions: bootstrap's one
 runtime, the two standalone maintenance runtimes
@@ -148,6 +196,30 @@ inside daemon restart policy), and the pending owners below. Every allowance
 names the exact patterns it permits and its inventory justification; an
 allowance whose pattern no longer occurs fails the gate, so the list only
 shrinks.
+
+The error-model rules ratchet by count. An `ErrorModelAllowance` row names one
+file, one pattern (`silent drain`, `unowned void`, `Effect.promise`,
+`Effect.async`), the exact number of sites it still carries and the checklist
+row or decision that justifies them. A site beyond the count fails with every
+line listed; a site removed leaves the count stale and fails until it is
+ratcheted down; a file with no site left fails until the row is removed. To
+own a site, replace it and lower the count in the same change; to add a row,
+name the pending checklist row it belongs to — a rule-C row sits beside the
+EFF-04/05 pending row of the same file, so the two gates ratchet together.
+Shapes are allowlisted in the gate's code, never per file.
+
+The Rust shell carries the same rule through Cargo (`native/tend-shell/Cargo.toml`
+`[lints]`): `clippy::unwrap_used`, `let_underscore_must_use`,
+`let_underscore_future` and `unused_must_use` are denied and `expect_used`
+warns; tests are exempt through `clippy.toml`. A dismissed `Result` is a
+per-site `#[allow]` whose `reason` says why nobody is listening; a poisoned
+`Mutex` is recovered (`PoisonError::into_inner`), never read as an absence.
+The one wider allowance is the file-level `let_underscore_must_use` allow in
+`connection/mod.rs` and `desktop/mod.rs`, where `#[tauri::command]` expands an
+async command's return-type check into a non-binding `let` no attribute on
+the command reaches; a lint allowed on a module is inherited by every module
+it declares, so both files re-deny the lint on each `mod` they declare and
+the allowance covers those two files alone.
 
 ## Owner checklist
 
@@ -161,13 +233,25 @@ foreign boundary it has goes through `foreign-work.ts`, a runtime bracket, or
 needs none. **pending** names what a later pass still replaces. Pure
 domain/codec files stay ordinary TypeScript and are done by definition.
 
+Both gates read this table. `bun run check-runtime` carries a runtime
+allowance for the five owners that still allocate on the default runtime, and
+an error-model allowance (rules A–C above, counted per file) for every pending
+row that still hand-writes an `Effect.promise`/`Effect.async` adapter or a
+fire-and-forget call whose owner the gate cannot follow. Finishing a pending
+row therefore means removing its rows from both lists; the gate fails while
+either is stale.
+
 | File (`apps/daemon/src/`) | Status | Notes |
 | --- | --- | --- |
 | `runtime/daemon-runtime` | done | The one runtime; phases, scopes, admission and drains. |
 | `runtime/foreign-work` | done | The foreign Promise/callback adapter (this pass). |
+| `runtime/daemon-log` | done | The synchronous diagnostic sink; owns one append descriptor and no runtime work. |
 | `runtime/disposable-subprocess` | done | Kill-and-reap bracket; owned post-boot subprocess. |
-| `runtime/map-concurrent`, `runtime/backoff-schedules` | done | Bounded admission and pure delay policies; the unused `scheduleFrom` face was removed on 2026-09-06 (`41bec66`). |
-| `bootstrap/daemon-sidecar` | done | Creates and disposes the runtime; allowlisted as the runtime's owner. Its worker spawn goes through `startOwnedSubprocess`. |
+| `runtime/map-concurrent`, `runtime/backoff-schedules` | done | Bounded admission and pure delay policies over `packages/protocol/src/backoff.ts`; the unused `scheduleFrom` face was removed on 2026-09-06 (`41bec66`). |
+| `runtime/timers`, `runtime/deadline` | done | The one injected clock and the one deadline on a foreign wait (CS-06). |
+| `runtime/serial-worker` | done | The serialized step loop on a scope-owned fiber; allocates its queue here, the one place a module may, so its owners carry no default-runtime allowance (CS-06). |
+| `runtime/liveness`, `runtime/owned-operation`, `runtime/report` | done | The heard-when ledger and sweep chain, the admitted operation, and the reporter on the daemon log (CS-06). |
+| `bootstrap/daemon-sidecar` | done | Creates and disposes the runtime; allowlisted as the runtime's owner. Its worker spawn goes through `startOwnedSubprocess`. Installs the one process-level fatal handler (`installFatalHandlers`), which drains through the same memoized shutdown a signal uses. |
 | `bootstrap/daemon-sidecar-lifecycle` | pending | Takes the runtime; signal admission and the bounded unclean-exit timer are raw `setTimeout`/`process` boundaries — adopt `foreignCallback`. |
 | `bootstrap/daemon-supervisor`, `bootstrap/boot-revive` | pending | Scoped; parent watcher and revive timers are raw boundaries — adopt `foreignCallback`. |
 | `bootstrap/daemon-boot`, `bootstrap/daemon-lock` | done | Pure recovery barrier and synchronous lock/PID checks; nothing to own. |
@@ -179,13 +263,13 @@ domain/codec files stay ordinary TypeScript and are done by definition.
 | `contexts/context-hosting` | pending | Scoped; the source poll timer and reload hand-off are raw boundaries — adopt `foreignCallback`. |
 | `contexts/context-pin` | done | Pure receipt. |
 | `machines/remote-machine-supervisor` | pending | Scoped, joined finalization; its `Effect.async` connection/stream adapters move to `foreignPromise`/`foreignCallback`. |
-| `machines/remote-contexts`, `machines/remote-context-ownership`, `machines/remote-hosting` | pending | Scoped; own `Effect.promise`/`Effect.async` request adapters remain (EFF-04 remote pass); `remote-contexts` keeps a `stopped` boolean beside `scope.accepting` — retire it. |
+| `machines/remote-contexts`, `machines/remote-context-ownership`, `machines/remote-hosting` | pending | Scoped; `remote-context-ownership` and `remote-hosting` serialize through `runtime/serial-worker.ts`; `remote-contexts`' own `Effect.promise` request adapters remain (EFF-04 remote pass) and it keeps a `stopped` boolean beside `scope.accepting` — retire it. |
 | `machines/remote-ownership`, `machines/remote-routing` | done | Pure custody and routing decisions. |
 | `machines/machine-ssh` | pending | Captures the fiber runtime to derive executors for the SSH pool (allowlisted); replace with a `DaemonScope` and route process/tunnel boundaries through the adapter (EFF-04 provisioner/SSH pass). |
 | `machines/machine-provisioner` | pending | Scoped; a lifetime `AbortController` and `Effect.promise` deployment steps stand beside the scope — adopt `foreignPromise` with the signal as the cancel. |
 | `machines/provision-lock-lease` | done | Caller-owned acquire/operate/reverse-release bracket; its `AbortController` is the lease's cancellation, not a timer, and the provisioner's scoped deployment fiber already joins it. |
 | `machines/provision-lock-holder`, `provision-lock-runner`, `provision-transition-runner`, `provision-activation`, `machine-endpoint-ledger` | done | Pure phase ordering, rollback precedence and ledger records. |
-| `machines/machine-files` | pending | Scoped; synchronous `Effect.runSync` queue allocation (allowlisted) and transfer-lease timers — take the queue from the scope's fiber and adopt `foreignCallback`. |
+| `machines/machine-files` | pending | Scoped; mutations serialize through `runtime/serial-worker.ts` and the lease sweep is a `runtime/liveness.ts` chain; the transfer-lease timers are raw — adopt `foreignCallback`. |
 | `machines/remote-state-migration`, `machines/remote-user-service` | done | Pure migration and unit-file records. |
 | `machines/remote-maintenance-bootstrap-ssh`, `machines/remote-user-service-upgrade` | done | Standalone maintenance runtimes, allowlisted with their inventory justification. |
 | `sessions/terminal-runtime` | pending | Scoped custody before/after commit; spawn/revive and orphan-retirement timers are raw boundaries — adopt the adapter (EFF-04 terminal pass). |
@@ -195,13 +279,14 @@ domain/codec files stay ordinary TypeScript and are done by definition.
 | `conversations/conversation-stream`, `conversations/conversation-state` | done | Pure turn ownership and coalescing. |
 | `sessions/session-mail`, `sessions/board-presence` | pending | Scoped; mail waiters, heartbeats and reapers use raw `Timers` — adopt `foreignCallback`; `board-presence` keeps a `stopped` boolean beside `scope.accepting` — retire it. |
 | `sessions/terminal-attachments` | pending | Scoped; device lease/PTY child and slow-reader timers are raw boundaries — adopt the adapter. |
-| `sessions/inbox` | pending | Scoped; synchronous `Effect.runSync` queue allocation (allowlisted) — take the queue from the scope's fiber; a `stopped` boolean stands beside `scope.accepting` — retire it. |
+| `sessions/inbox` | pending | Scoped; reconciliations serialize through `runtime/serial-worker.ts` and reads are `admitOperation`s; a `stopped` boolean stands beside `scope.accepting` — retire it. |
 | `transport/daemon-server`, `transport/daemon-channel-client`, `transport/answer-frames` | pending | Scoped; request budgets, accepted response readers and RPC cancellation use raw `AbortController`/timers and own `Effect.promise` — adopt `foreignPromise` with the signal as the cancel (EFF-04 wait/attachment pass); a stream owner in `daemon-server` keeps a `stopped` boolean beside its scope — retire it. |
 | `transport/attachment-routes` | done | Pure route framing. |
-| `phone/phone-gateway`, `phone/sealed-door`, `phone/device-sessions`, `phone/relay-link` | pending | Scoped; synchronous `Effect.runSync` queue allocation in the gateway (allowlisted), WebSocket/lease/dial timers and own `Effect.async` adapters remain (EFF-05 phone pass). |
-| `phone/seal-client`, `phone/home-link-timers` | done | `seal-client` is the phone's side of the seal (test and tooling importers only) and stays outside the daemon runtime; `home-link-timers` is the pure timer contract the doors take. |
+| `phone/phone-gateway`, `phone/sealed-door`, `phone/device-sessions`, `phone/relay-link` | pending | Scoped; the gateway's transitions serialize through `runtime/serial-worker.ts` and device heartbeats are a `runtime/liveness.ts` ledger; WebSocket/lease/dial timers and own `Effect.async` adapters remain (EFF-05 phone pass). |
+| `phone/seal-client` | done | The phone's side of the seal (test and tooling importers only); stays outside the daemon runtime and takes its clock from `runtime/timers.ts` (the former `home-link-timers` contract, CS-06). |
 | `phone/phone-app` | done | Pure asset table. |
-| `state/durable-document` | pending | Scoped; synchronous `Effect.runSync` queue allocation (allowlisted) — take the queue from the writer's fiber (EFF-05 writer pass). |
+| `state/durable-document` | pending | Scoped; commits serialize through `runtime/serial-worker.ts`; the save inside the step is still a bare foreign boundary (EFF-05 writer pass). |
 | `state/state-writer` | done | Writer-phase scope; serialized durable writes with post-commit publication. |
 | `state/owner-file`, `state/snapshot-merge`, `state/daemon-snapshot-projections` | done | Pure file records and synchronous projection. |
+| `state/state-document-version`, `state/state-document-store` | done | The pure version ladder and the plain file walk (kept generations, quarantine) the writer calls from its own commit; no lifetime of their own. |
 | `agents/pi-extension` | done | Runs in the external Pi host; explicitly outside this runtime. |

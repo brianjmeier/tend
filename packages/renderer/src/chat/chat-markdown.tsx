@@ -5,8 +5,9 @@
  *
  * Deliberately small (the plan's "vendor, don't adopt" decision): paragraphs,
  * headings, unordered/ordered lists, blockquotes, fenced code, inline
- * code/bold/italic/links, and pipe tables. No HTML passthrough — model output
- * is untrusted. Block parsing and the inline link policy live beside this
+ * code/bold/italic/links, and pipe tables. An address written as plain prose
+ * is a link too, under the same policy an authored link answers to. No HTML
+ * passthrough — model output is untrusted. Block parsing and the inline link policy live beside this
  * thin renderer; the component stays the transcript's only entry point.
  */
 
@@ -14,7 +15,7 @@ import { createContext, useContext, type ReactNode } from "react"
 
 import { cx } from "../../../kit/src/cx"
 import { parseMarkdownBlocks, type TableAlignment } from "./chat-markdown-blocks"
-import { renderMarkdownInline } from "./chat-markdown-inline"
+import { renderMarkdownInline, renderProseAutolinks } from "./chat-markdown-inline"
 import type { MachineFileLinkNotice } from "../platform/machine-file-links"
 import type { ChatLinkMachine } from "./chat-markdown-links"
 
@@ -31,6 +32,15 @@ export const ChatLinkMachineProvider = ChatLinkMachineContext.Provider
  *  press stays silent, as it always did. */
 const ChatLinkNoticeContext = createContext<MachineFileLinkNotice | undefined>(undefined)
 export const ChatLinkNoticeProvider = ChatLinkNoticeContext.Provider
+
+/** A person's own words are not Markdown — they print exactly as typed — but
+ *  an address in them is still an address. This finds only addresses, and
+ *  answers to the same machine and notice the transcript's Markdown does. */
+export const ProseLinks = ({ text }: { text: string }): ReactNode => {
+  const machine = useContext(ChatLinkMachineContext)
+  const notice = useContext(ChatLinkNoticeContext)
+  return <>{renderProseAutolinks(text, "prose", machine, notice)}</>
+}
 
 /* The cells' alignment as utilities (an aligned column is the writer's). */
 const tableCellClass = (alignment: TableAlignment): string | undefined =>

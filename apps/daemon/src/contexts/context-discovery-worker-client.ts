@@ -114,7 +114,9 @@ const workerJob = (
           cmd: workerCommand(requestPath, responsePath),
           stdin: "ignore",
           stdout: "ignore",
-          stderr: "ignore",
+          /* Straight into the daemon log: a context file that prints while
+             it is evaluated, or a worker that dies, leaves its words. */
+          stderr: "inherit",
         }),
       ),
       timeoutMs,

@@ -8,6 +8,8 @@
  * gateway's door answers with when it says no.
  */
 
+import { decoderWith } from "./decode"
+import { decodeConnectionState, type ConnectionState } from "./connection-state"
 import { isRecord,
   isIsoStamp,
 } from "./wire-vocabulary"
@@ -48,6 +50,9 @@ export const HOME_LINK_STATES: readonly HomeLinkState[] = ["off", "connecting", 
  *  from anywhere while connected, and how the line stands. */
 export type HomeLinkStatus = {
   readonly state: HomeLinkState
+  /** The typed connection state behind `state` — the same union the desk
+   *  reads for a machine (`connection-state.ts`); absent while `off`. */
+  readonly connection?: ConnectionState
   /** When the relay last greeted this home. */
   readonly since?: string
   /** Where a phone reaches this home while connected (`https://…/h/<id>`). */
@@ -115,33 +120,13 @@ const refuse: (why: string) => never = (why) => {
   throw new Error(`The gateway status is not the wire's: ${why}.`)
 }
 
-
-const expectText = (value: unknown, where: string): string => {
-  if (typeof value !== "string") refuse(`${where} must be a string`)
-  return value
-}
-
-const expectNullableText = (value: unknown, where: string): string | null => {
-  if (value === null) return null
-  return expectText(value, where)
-}
-
-const expectFlag = (value: unknown, where: string): boolean => {
-  if (typeof value !== "boolean") refuse(`${where} must be true or false`)
-  return value
-}
-
-/** One of a closed set of words, as the wire spells them. */
-const expectKind = <Kind extends string>(value: unknown, kinds: readonly Kind[], where: string): Kind => {
-  if (!(kinds as readonly unknown[]).includes(value)) refuse(`${where} is unknown`)
-  return value as Kind
-}
-
-const expectKeys = (value: Record<string, unknown>, known: readonly string[], where: string) => {
-  for (const key of Object.keys(value)) {
-    if (!known.includes(key)) refuse(`${where} carries an unknown key "${key}"`)
-  }
-}
+const decode = decoderWith(refuse)
+const expectText = decode.expectString
+const expectNullableText = decode.expectNullableString
+const expectFlag = decode.expectBoolean
+const expectKind = decode.expectOneOf
+const expectKeys = (value: Record<string, unknown>, known: readonly string[], where: string) =>
+  decode.expectKeys(value, [], known, where)
 
 const decodeAddress = (value: unknown, where: string): GatewayAddress => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
@@ -193,10 +178,11 @@ const decodePhoneView = (value: unknown, where: string): PairedPhoneView => {
 
 export const decodeHomeLinkStatus = (value: unknown, where = "away"): HomeLinkStatus => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectKeys(value, ["state", "since", "url", "relay", "detail"], where)
+  expectKeys(value, ["state", "connection", "since", "url", "relay", "detail"], where)
   if (!(HOME_LINK_STATES as readonly unknown[]).includes(value.state)) refuse(`${where}.state is unknown`)
   return {
     state: value.state as HomeLinkState,
+    ...(value.connection === undefined ? {} : { connection: decodeConnectionState(value.connection, refuse) }),
     ...(value.since === undefined ? {} : { since: expectText(value.since, `${where}.since`) }),
     url: expectNullableText(value.url, `${where}.url`),
     relay: expectText(value.relay, `${where}.relay`),

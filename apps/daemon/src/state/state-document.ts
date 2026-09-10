@@ -34,6 +34,7 @@ import {
   type ConversationStatus,
   type FrameKind,
 } from "../../../../packages/protocol/src/wire-vocabulary"
+import { decoderWith } from "../../../../packages/protocol/src/decode"
 import type { MessageAuthor, SessionMessage } from "../../../../packages/tend/src/index"
 import type { ContextInboxItem } from "../../../../packages/tend/src/index"
 import { emptyRecord } from "./state-records"
@@ -200,9 +201,9 @@ export type SessionRecord = {
   /** What this session runs. Absent = terminal (pre-conversation documents
    *  restore unchanged). */
   run?: RunRecord
-  /** When the session was spawned (ISO). Stamped at spawn; a record written
-   *  before the clock existed is backfilled with its first sighting at the
-   *  next boot (ledger 18 a), so absent is only ever a moment old. */
+  /** When the session was spawned (ISO). Stamped at spawn; a persisted
+   *  record written before the clock existed was stamped with its first
+   *  sighting once, on the migration ladder (ledger 18 a, version 0 → 1). */
   createdAt?: string
   /** The last coarse move of its conversation — a turn started or settled,
    *  a revive, a spawn. Absent = never moved since the clock existed. */
@@ -294,10 +295,9 @@ export type StateDocument = {
   /** The one user's inbox state (h6): first sightings, read marks, kept
    *  bodies. Absent = nothing seen or read, so every document written
    *  before the inbox existed restores unchanged. A kept body written
-   *  before a row's attention was stored (CFG-04) migrates at the decoder
-   *  — same id and read mark, with needs-only attention by default. A legacy
-   *  pr copy without stored needsYou changes from inferred true to false;
-   *  explicit stored attention is preserved. */
+   *  before a row's attention was stored (CFG-04) gains it on the
+   *  migration ladder (`state-document-version.ts`, 0 → 1) — same id and
+   *  read mark, with needs-only attention by default — never here. */
   inbox?: InboxRecord
   /** The one user's composer state (ledger 59): the models chosen last,
    *  newest first, at most five — read by every renderer's model menu. */
@@ -539,48 +539,7 @@ const refuse: (detail: string) => never = (detail) => {
   throw new Error(`The state document is invalid: ${detail}.`)
 }
 
-const expectKeys = (
-  value: Record<string, unknown>,
-  required: readonly string[],
-  optional: readonly string[],
-  where: string,
-): void => {
-  for (const key of Object.keys(value)) {
-    if (!required.includes(key) && !optional.includes(key)) {
-      refuse(`${where} carries an unknown key "${key}"`)
-    }
-  }
-  for (const key of required) {
-    if (!Object.hasOwn(value, key)) refuse(`${where} is missing "${key}"`)
-  }
-}
-
-const expectExactKeys = (
-  value: Record<string, unknown>,
-  keys: readonly string[],
-  where: string,
-): void => expectKeys(value, keys, [], where)
-
-const expectString = (value: unknown, where: string): string => {
-  if (typeof value !== "string") refuse(`${where} must be a string`)
-  return value
-}
-
-const expectBoolean = (value: unknown, where: string): boolean => {
-  if (typeof value !== "boolean") refuse(`${where} must be a boolean`)
-  return value
-}
-
-const expectRevision = (value: unknown, where: string): number => {
-  if (
-    typeof value !== "number" ||
-    !Number.isSafeInteger(value) ||
-    value < 0
-  ) {
-    refuse(`${where} must be a non-negative integer`)
-  }
-  return value
-}
+const { expectKeys, expectExactKeys, expectString, expectBoolean, expectNonNegativeInteger: expectRevision } = decoderWith(refuse)
 
 const decodeLaunch = (value: unknown, where: string): LaunchRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
@@ -891,9 +850,10 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
 const decodeSession = (value: unknown, where: string): SessionRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
-  /* `mail`, `lifecycleOwner`, and `run` are optional exactly like
-     `updatedRevision` above: a document written before any of them existed
-     must restore, not refuse. */
+  /* `mail`, `lifecycleOwner`, and `run` are optional in the record itself:
+     a terminal session has no run, a fresh one no mail. The clocks are
+     optional in the type too, but a persisted record without them is a
+     version-0 file, and the ladder stamps it before it reaches here. */
   expectKeys(
     record,
     [
@@ -1103,9 +1063,7 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
   return {
     id: expectString(record.id, `${where}.id`),
     title: expectString(record.title, `${where}.title`),
-    updatedRevision: Object.hasOwn(record, "updatedRevision")
-      ? expectRevision(record.updatedRevision, `${where}.updatedRevision`)
-      : 0,
+    updatedRevision: expectRevision(record.updatedRevision, `${where}.updatedRevision`),
     ...(Object.hasOwn(record, "defaults")
       ? { defaults: decodeContextDefaults(record.defaults, `${where}.defaults`) }
       : {}),

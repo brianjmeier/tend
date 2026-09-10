@@ -22,7 +22,7 @@ import type {
   StateDocument,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
-import { realTimers, type Timers } from "../contexts/loop-host"
+import { realTimers, type Timers } from "../runtime/timers"
 import type {
   MessageAuthor,
   SessionAwaitAnswer,
@@ -31,6 +31,8 @@ import type {
   SessionMessagesAnswer,
 } from "../../../../packages/tend/src/index"
 import { decodeTendToolInput } from "../../../../packages/tend/src/index"
+import { report } from "../runtime/report"
+import { speakably } from "../../../../packages/protocol/src/errors"
 
 /** A body is at most 16 KiB; a mailbox retains at most 1,000 messages and
  *  1 MiB. Over any of the three, `send` refuses speakably (§5). */
@@ -50,10 +52,6 @@ export const MAIL_OWN_INBOX_MESSAGE =
   "A session credential reads only its own inbox."
 export const MAIL_NO_INBOX_MESSAGE =
   "A mail wait belongs to a session's own inbox; only a session credential holds one."
-
-const speakably: (message: string) => never = (message) => {
-  throw new Error(message)
-}
 
 const encoder = new TextEncoder()
 
@@ -404,7 +402,7 @@ export const createSessionMail = (options: {
       settle: (answer) => {
         if (outcome !== undefined) return
         outcome = answer
-        void waiting.close()
+        void waiting.close().catch((error: unknown) => report("[tend] a mail waiter did not close cleanly:", error))
       },
     }
     const onAbort = () => waiter.settle({ kind: "error", error: new Error(MAIL_CANCELLED_MESSAGE) })
@@ -439,6 +437,6 @@ export const createSessionMail = (options: {
     messages,
     await: awaitChange,
     parkedWaiters: () => waiters.size,
-    drain: () => { void scope.close() },
+    drain: () => { void scope.close().catch((error: unknown) => report("[tend] the mail waiters did not drain cleanly:", error)) },
   }
 }

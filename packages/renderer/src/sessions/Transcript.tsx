@@ -11,7 +11,7 @@ import { memo, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import { splitBoardDelta } from "../boards/board-delta"
-import { Markdown } from "../chat/chat-markdown"
+import { Markdown, ProseLinks } from "../chat/chat-markdown"
 import type { PendingRequest } from "../chat/chat-protocol"
 import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/chat-session"
 import { AnnotatableDiff, numberDiffLines, type NumberedDiffLine } from "../chat/DiffAnnotation"
@@ -197,7 +197,11 @@ function UserWords({ text, imageCount, attachmentNames = [] }: { readonly text: 
   const { words, blocks } = splitPromptBlocks(text)
   return (
     <>
-      {words === "" ? null : <span className="whitespace-pre-wrap">{words}</span>}
+      {words === "" ? null : (
+        <span className="whitespace-pre-wrap">
+          <ProseLinks text={words} />
+        </span>
+      )}
       {imageCount > 0 ? (
         <span className="ml-2 font-mono text-fact text-faint">
           {imageCount} image{imageCount > 1 ? "s" : ""}

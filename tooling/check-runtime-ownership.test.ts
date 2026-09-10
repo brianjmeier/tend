@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test"
 
 import {
+  checkErrorModel,
   checkRuntimeOwnership,
   collectDaemonSources,
+  errorModelAllowances,
   pendingOwners,
   standaloneRuntimes,
+  type ErrorModelAllowance,
   type RuntimeOwnershipAllowance,
 } from "./check-runtime-ownership"
 
@@ -113,5 +116,221 @@ describe("check-runtime-ownership", () => {
     expect(sources.length).toBeGreaterThan(50)
     expect(sources.some((entry) => entry.path.includes(".test."))).toBe(false)
     expect(checkRuntimeOwnership(sources)).toEqual([])
+  })
+})
+
+describe("error model rules (CS-02)", () => {
+  const scoped = (body: string, path = "apps/daemon/src/sessions/site.ts") => source(path, [
+    'import { Effect } from "effect"',
+    'import type { DaemonScope } from "../runtime/daemon-runtime"',
+    "declare const scope: DaemonScope",
+    "declare const owner: { close(): Promise<void>; retire(): Promise<void>; stop(): Promise<void> }",
+    "declare const report: (message: string, error: unknown) => void",
+    "declare const work: () => Promise<void>",
+    body,
+  ].join("\n"))
+  const firstLine = 7
+
+  describe("rule A: a scope close, retire or stop is never silenced", () => {
+    test("refuses a bare void drain and a no-op catch on a drain, naming the line", () => {
+      const fixture = scoped([
+        "export const a = () => { void scope.close() }",
+        "export const b = () => { void owner.retire().catch(() => undefined) }",
+        "export const c = async () => { await owner.stop().catch(() => {}) }",
+        "export const d = () => { void work().then(() => scope.close()).catch(() => undefined) }",
+      ].join("\n"))
+      expect(checkErrorModel([fixture], [])).toEqual([
+        `apps/daemon/src/sessions/site.ts:${firstLine}: a scope close/retire/stop is silenced (rule A); report its failure to the owner's reporter`,
+        `apps/daemon/src/sessions/site.ts:${firstLine + 1}: a scope close/retire/stop is silenced (rule A); report its failure to the owner's reporter`,
+        `apps/daemon/src/sessions/site.ts:${firstLine + 2}: a scope close/retire/stop is silenced (rule A); report its failure to the owner's reporter`,
+        `apps/daemon/src/sessions/site.ts:${firstLine + 3}: a scope close/retire/stop is silenced (rule A); report its failure to the owner's reporter`,
+      ])
+    })
+
+    test("a drain inside a promise combinator is judged by the combinator's chain", () => {
+      const fixture = scoped([
+        "export const a = async () => { await Promise.all([scope.close(), owner.stop()]).catch(() => undefined) }",
+        "export const b = () => { void Promise.allSettled([owner.retire()]) }",
+        "export const c = () => { void Promise.all([scope.close()]).catch(error => report('close', error)) }",
+        "export const d = async () => { const results = await Promise.allSettled([scope.close()]); return results }",
+      ].join("\n"))
+      expect(checkErrorModel([fixture], [])).toEqual([
+        `apps/daemon/src/sessions/site.ts:${firstLine}: a scope close/retire/stop is silenced (rule A); report its failure to the owner's reporter`,
+        `apps/daemon/src/sessions/site.ts:${firstLine}: a scope close/retire/stop is silenced (rule A); report its failure to the owner's reporter`,
+        `apps/daemon/src/sessions/site.ts:${firstLine + 1}: a scope close/retire/stop is silenced (rule A); report its failure to the owner's reporter`,
+      ])
+    })
+
+    test("a drain that reports, or one joined inside catch/finally under a primary error, is owned", () => {
+      const fixture = scoped([
+        "export const a = () => { void scope.close().catch(error => report('[tend] close failed', error)) }",
+        "export const b = () => { void owner.retire().then(() => undefined, error => report('retire', error)) }",
+        "export const c = async () => { try { await work() } finally { await owner.close().catch(() => undefined) } }",
+        "export const d = async () => { try { await work() } catch (error) { void scope.close(); throw error } }",
+        "export const e = () => scope.close()",
+        "export const f = async () => { await owner.stop() }",
+      ].join("\n"))
+      expect(checkErrorModel([fixture], [])).toEqual([])
+    })
+  })
+
+  describe("rule B: a bare void call is owned", () => {
+    test("refuses a bare void call, a no-op catch on a call, and a one-armed then", () => {
+      const fixture = scoped([
+        "export const a = () => { void work() }",
+        "export const b = () => { void work().catch(() => undefined) }",
+        "export const c = () => { void work().then(() => undefined) }",
+      ].join("\n"))
+      expect(checkErrorModel([fixture], [])).toEqual([
+        `apps/daemon/src/sessions/site.ts:${firstLine}: a bare void call has no owner for its rejection (rule B); report it or hand it to a scope`,
+        `apps/daemon/src/sessions/site.ts:${firstLine + 1}: a bare void call has no owner for its rejection (rule B); report it or hand it to a scope`,
+        `apps/daemon/src/sessions/site.ts:${firstLine + 2}: a bare void call has no owner for its rejection (rule B); report it or hand it to a scope`,
+      ])
+    })
+
+    test("pre-observed deferreds, existence probes and reported calls are owned by shape", () => {
+      const fixture = scoped([
+        'import { lstat } from "node:fs/promises"',
+        "const settled = Promise.withResolvers<void>()",
+        "void settled.promise.catch(() => undefined)",
+        "const running = work()",
+        "void running.catch(() => {})",
+        "void lstat('/tmp/x').catch(() => undefined)",
+        "void work().catch(error => report('work', error))",
+        "void work().then(() => undefined, error => report('work', error))",
+        "void 0",
+      ].join("\n"))
+      expect(checkErrorModel([fixture], [])).toEqual([])
+    })
+  })
+
+  describe("rule C: Effect.promise and Effect.async outside runtime/ ratchet through allowances", () => {
+    test("refuses a hand-written foreign boundary and resolves aliased imports", () => {
+      const fixture = source("apps/daemon/src/machines/site.ts", [
+        'import { Effect as E } from "effect"',
+        'import * as Fx from "effect/Effect"',
+        "export const a = E.promise(() => Promise.resolve(1))",
+        "export const b = Fx.async<void>(() => {})",
+      ].join("\n"))
+      expect(checkErrorModel([fixture], [])).toEqual([
+        "apps/daemon/src/machines/site.ts:3: Effect.promise is a hand-written foreign boundary (rule C); use runtime/foreign-work.ts or ratchet an allowance",
+        "apps/daemon/src/machines/site.ts:4: Effect.async is a hand-written foreign boundary (rule C); use runtime/foreign-work.ts or ratchet an allowance",
+      ])
+    })
+
+    test("holding a pre-observed deferred inside a fiber is owned by shape", () => {
+      const fixture = source("apps/daemon/src/machines/site.ts", [
+        'import { Effect } from "effect"',
+        "const finished = Promise.withResolvers<void>()",
+        "export const hold = Effect.promise(() => finished.promise).pipe(Effect.uninterruptible)",
+      ].join("\n"))
+      expect(checkErrorModel([fixture], [])).toEqual([])
+    })
+
+    test("the runtime owner directory is outside the rules", () => {
+      const fixture = source("apps/daemon/src/runtime/own.ts", [
+        'import { Effect } from "effect"',
+        "export const a = Effect.promise(() => Promise.resolve(1))",
+        "export const b = () => { void a }",
+      ].join("\n"))
+      expect(checkErrorModel([fixture], [])).toEqual([])
+    })
+  })
+
+  describe("rule D: bootstrap installs both process handlers", () => {
+    const bootstrap = (body: string) => source("apps/daemon/src/bootstrap/daemon-sidecar.ts", body)
+    test("refuses a bootstrap missing either handler", () => {
+      expect(checkErrorModel([bootstrap('process.once("SIGTERM", () => {})')], [])).toEqual([
+        "apps/daemon/src/bootstrap/daemon-sidecar.ts: bootstrap does not install a process.on(\"unhandledRejection\") handler (rule D); a lost rejection must log and exit through the memoized shutdown",
+        "apps/daemon/src/bootstrap/daemon-sidecar.ts: bootstrap does not install a process.on(\"uncaughtException\") handler (rule D); a lost rejection must log and exit through the memoized shutdown",
+      ])
+      expect(checkErrorModel([bootstrap('process.on("unhandledRejection", () => {})')], [])).toEqual([
+        "apps/daemon/src/bootstrap/daemon-sidecar.ts: bootstrap does not install a process.on(\"uncaughtException\") handler (rule D); a lost rejection must log and exit through the memoized shutdown",
+      ])
+    })
+    test("accepts both handlers, through on or once", () => {
+      expect(checkErrorModel([bootstrap([
+        "const fatal = (error: unknown) => { console.error(error) }",
+        'process.on("unhandledRejection", fatal)',
+        'process.once("uncaughtException", fatal)',
+      ].join("\n"))], [])).toEqual([])
+    })
+    const lifecycle = (body: string) => source("apps/daemon/src/bootstrap/daemon-sidecar-lifecycle.ts", body)
+    const installer = [
+      "export const installFatalHandlers = (options: { readonly process: Pick<NodeJS.Process, \"on\"> }) => {",
+      '  options.process.on("uncaughtException", (error: unknown) => { console.error(error) })',
+      '  options.process.on("unhandledRejection", (reason: unknown) => { console.error(reason) })',
+      "}",
+    ]
+    test("follows one call that hands process to an imported installer", () => {
+      const entry = bootstrap([
+        'import { installFatalHandlers } from "./daemon-sidecar-lifecycle"',
+        "const fatal = installFatalHandlers({ process, exit: (code: number) => process.exit(code) })",
+      ].join("\n"))
+      expect(checkErrorModel([entry, lifecycle(installer.join("\n"))], [])).toEqual([])
+    })
+    test("refuses a delegate that installs only one handler, or is never handed process", () => {
+      const entry = bootstrap([
+        'import { installFatalHandlers } from "./daemon-sidecar-lifecycle"',
+        "installFatalHandlers({ process })",
+      ].join("\n"))
+      expect(checkErrorModel([entry, lifecycle([installer[0], installer[1], installer[3]].join("\n"))], [])).toEqual([
+        "apps/daemon/src/bootstrap/daemon-sidecar.ts: bootstrap does not install a process.on(\"unhandledRejection\") handler (rule D); a lost rejection must log and exit through the memoized shutdown",
+      ])
+      const detached = bootstrap([
+        'import { installFatalHandlers } from "./daemon-sidecar-lifecycle"',
+        "installFatalHandlers({ exit: (code: number) => process.exit(code) })",
+      ].join("\n"))
+      expect(checkErrorModel([detached, lifecycle(installer.join("\n"))], [])).toEqual([
+        "apps/daemon/src/bootstrap/daemon-sidecar.ts: bootstrap does not install a process.on(\"unhandledRejection\") handler (rule D); a lost rejection must log and exit through the memoized shutdown",
+        "apps/daemon/src/bootstrap/daemon-sidecar.ts: bootstrap does not install a process.on(\"uncaughtException\") handler (rule D); a lost rejection must log and exit through the memoized shutdown",
+      ])
+    })
+  })
+
+  describe("allowances ratchet by exact count", () => {
+    const fixture = scoped([
+      "export const a = () => { void work() }",
+      "export const b = () => { void work() }",
+    ].join("\n"))
+    const allowance: ErrorModelAllowance = {
+      file: "apps/daemon/src/sessions/site.ts", pattern: "unowned void", count: 2, reason: "pending owner row (fixture)",
+    }
+    test("an exact count permits the sites", () => {
+      expect(checkErrorModel([fixture], [allowance])).toEqual([])
+    })
+    test("a new site beyond the count is refused with every line", () => {
+      const widened = source(fixture.path, `${fixture.text}\nexport const c = () => { void work() }`)
+      expect(checkErrorModel([widened], [allowance])).toEqual([
+        "apps/daemon/src/sessions/site.ts: 3 unowned void sites exceed the allowance of 2 (lines 7, 8, 9); own the new site or ratchet the count in tooling/check-runtime-ownership.ts",
+      ])
+    })
+    test("a removed site makes the allowance stale so the count only shrinks", () => {
+      const narrowed = scoped("export const a = () => { void work() }")
+      expect(checkErrorModel([narrowed], [allowance])).toEqual([
+        "apps/daemon/src/sessions/site.ts: stale allowance for unowned void: 1 site remains against a count of 2; ratchet it down in tooling/check-runtime-ownership.ts",
+      ])
+      expect(checkErrorModel([scoped("export const a = 1")], [allowance])).toEqual([
+        "apps/daemon/src/sessions/site.ts: stale allowance for unowned void: no site remains; remove it from tooling/check-runtime-ownership.ts",
+      ])
+    })
+    test("an allowance must name a checked file", () => {
+      expect(checkErrorModel([], [allowance])).toEqual([
+        "apps/daemon/src/sessions/site.ts: allowance names a daemon source that was not checked; remove or correct it",
+      ])
+    })
+  })
+
+  test("every recorded error-model allowance carries a count and a justification", () => {
+    for (const allowance of errorModelAllowances) {
+      expect(allowance.reason.length).toBeGreaterThan(20)
+      expect(allowance.count).toBeGreaterThan(0)
+      expect(["silent drain", "unowned void", "Effect.promise", "Effect.async"]).toContain(allowance.pattern)
+    }
+  })
+
+  test("the daemon tree passes the error model rules", async () => {
+    const sources = await collectDaemonSources()
+    expect(checkErrorModel(sources)).toEqual([])
   })
 })

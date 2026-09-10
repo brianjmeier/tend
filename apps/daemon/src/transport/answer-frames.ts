@@ -12,7 +12,7 @@
 
 import { decodeBase64, type RelayControl } from "../../../../packages/protocol/src/frames"
 
-import type { HomeLinkTimers } from "../phone/home-link-timers"
+import type { Timers } from "../runtime/timers"
 import { Effect } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { requestBodyBound } from "../../../../packages/protocol/src/request-limits"
@@ -43,7 +43,7 @@ export type FrameAnswerer = {
 export const createFrameAnswerer = (options: {
   scope: DaemonScope
   answer: (request: Request) => Promise<Response>
-  timers: HomeLinkTimers
+  timers: Timers
   now: () => number
   report: (message: string) => void
   sendCeilingBytes?: number
@@ -62,7 +62,8 @@ export const createFrameAnswerer = (options: {
     if (closed || !scope.accepting) return Promise.resolve()
     // Retire the previous owner before an ID is reused; its late answer must
     // not outlive the replacement's cancellation or the connection's shutdown.
-    void flights.get(control.id)?.close().catch(() => undefined)
+    void flights.get(control.id)?.close().catch((error: unknown) =>
+      options.report(`[tend] a replaced answer for request ${String(control.id)} did not close cleanly: ${error instanceof Error ? error.message : String(error)}`))
     const abort = new AbortController()
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
     let completed = false

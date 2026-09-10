@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import {
+  liveParentPid,
   supervisingPidFromArgument,
+  supervisorHasExited,
   watchSupervisingProcess,
 } from "./daemon-supervisor"
 
@@ -89,3 +94,69 @@ test("runtime disposal retires the parent watcher before its parent exits", asyn
   await Bun.sleep(20)
   expect(exits).toBe(0)
 })
+
+test("EPERM and a changed parent mean the supervisor is gone; other probe failures keep watching", () => {
+  const base = { directChild: true, supervisingPid: 4242, parentPid: 4242 }
+  expect(supervisorHasExited({ ...base, probeError: undefined })).toBe(false)
+  expect(supervisorHasExited({ ...base, probeError: Object.assign(new Error("gone"), { code: "ESRCH" }) })).toBe(true)
+  /* The shell is this user's: a number we may no longer signal was reused by
+     someone else's process after the shell exited. */
+  expect(supervisorHasExited({ ...base, probeError: Object.assign(new Error("not ours"), { code: "EPERM" }) })).toBe(true)
+  expect(supervisorHasExited({ ...base, probeError: Object.assign(new Error("odd"), { code: "EINVAL" }) })).toBe(false)
+  /* PID reuse by a same-user process answers signal 0 as if nothing happened;
+     the reparenting the kernel did when the shell died gives it away. */
+  expect(supervisorHasExited({ ...base, parentPid: 1, probeError: undefined })).toBe(true)
+  /* A daemon that was never the shell's direct child cannot read reparenting. */
+  expect(supervisorHasExited({ directChild: false, supervisingPid: 4242, parentPid: 1, probeError: undefined })).toBe(false)
+})
+
+test("the watch drains on EPERM and on a reused pid whose parent link is broken", async () => {
+  const drains: string[] = []
+  await new Promise<void>((resolve) => {
+    watchSupervisingProcess({ runtime, supervisingPid: 4242, intervalMs: 1,
+      probe: () => { throw Object.assign(new Error("not ours"), { code: "EPERM" }) },
+      parentPid: () => 4242,
+      onSupervisorExit: () => { drains.push("eperm"); resolve() },
+    })
+  })
+  let parent = 4242
+  await new Promise<void>((resolve) => {
+    watchSupervisingProcess({ runtime, supervisingPid: 4242, intervalMs: 1,
+      probe: () => {},
+      parentPid: () => parent,
+      onSupervisorExit: () => { drains.push("reparented"); resolve() },
+    })
+    parent = 1
+  })
+  expect(drains).toEqual(["eperm", "reparented"])
+})
+
+test("the parent pid is the kernel's, not a startup cache: a daemon whose parent died sees it change", async () => {
+  /* Bun's `process.ppid` is read once at startup; a watcher built on it
+     would never see the reparenting that gives a reused pid away. */
+  const root = await mkdtemp(join(tmpdir(), "tend-supervisor-ppid-"))
+  try {
+    const script = join(root, "probe.ts")
+    await writeFile(
+      script,
+      `import { liveParentPid } from ${JSON.stringify(join(import.meta.dir, "daemon-supervisor.ts"))}
+const first = liveParentPid()
+const startup = process.ppid
+await Bun.sleep(500)
+console.log(JSON.stringify({ first, startup, later: liveParentPid(), cached: process.ppid }))
+`,
+    )
+    /* The parent is a shell that exits a moment after starting the probe. */
+    const child = Bun.spawn(
+      ["sh", "-c", `${JSON.stringify(process.execPath)} ${JSON.stringify(script)} & sleep 0.15; exit 0`],
+      { stdin: "ignore", stdout: "pipe", stderr: "inherit" },
+    )
+    const text = await new Response(child.stdout).text()
+    const seen = JSON.parse(text) as { first: number; startup: number; later: number; cached: number }
+    expect(seen.first).toBe(seen.startup)
+    expect(seen.later).not.toBe(seen.first)
+    expect(seen.later).toBeGreaterThan(0)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+}, 10_000)

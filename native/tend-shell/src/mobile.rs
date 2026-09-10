@@ -19,15 +19,15 @@ const OPENED_URL_EVENT: &str = "tend-opened-url";
 struct OpenedUrl(std::sync::Mutex<Option<String>>);
 
 impl OpenedUrl {
+    /* A poisoned lock is a panic elsewhere, not an absent URL: the slot only
+       holds one string, so a handoff must still be read past it. */
     #[cfg(any(target_os = "ios", test))]
     fn replace(&self, url: String) {
-        if let Ok(mut opened) = self.0.lock() {
-            *opened = Some(url);
-        }
+        *self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(url);
     }
 
     fn take(&self) -> Option<String> {
-        self.0.lock().ok()?.take()
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take()
     }
 }
 
@@ -159,6 +159,7 @@ fn scanner_url(android: bool) -> tauri::Url {
     } else {
         "tauri://localhost/index.html?scan=1"
     };
+    #[allow(clippy::expect_used, reason = "both scanner addresses are literals checked by the tests below")]
     address.parse().expect("the bundled scanner URL is valid")
 }
 
@@ -232,6 +233,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             crate::connection::open_line,
             crate::connection::line_alive,
+            crate::connection::line_state,
             crate::connection::close_line,
             take_opened_url
         ])
@@ -248,6 +250,7 @@ pub fn run() {
         );
     #[cfg(any(target_os = "android", target_os = "ios"))]
     let builder = builder.plugin(tauri_plugin_barcode_scanner::init());
+    #[allow(clippy::expect_used, reason = "the shell has no caller to report to before it runs; failing to build is the report")]
     let app = builder
         .build(tauri::generate_context!())
         .expect("the Tend mobile shell could not start");
@@ -294,6 +297,27 @@ mod tests {
             "pairing must not change the desktop application command policy"
         );
         tauri::ipc::RuntimeAuthority::new(manifests, resolved)
+    }
+
+    #[test]
+    fn a_poisoned_opened_url_slot_still_hands_the_url_over() {
+        let opened = OpenedUrl::default();
+        opened.replace("tend://route/one".to_string());
+        let poisoned = std::thread::scope(|scope| {
+            scope
+                .spawn(|| {
+                    let _guard = opened.0.lock().unwrap();
+                    panic!("a panic while the slot is held");
+                })
+                .join()
+                .is_err()
+        });
+        assert!(poisoned);
+        assert!(opened.0.lock().is_err(), "the slot is poisoned");
+        assert_eq!(opened.take().as_deref(), Some("tend://route/one"));
+        assert_eq!(opened.take(), None);
+        opened.replace("tend://route/two".to_string());
+        assert_eq!(opened.take().as_deref(), Some("tend://route/two"));
     }
 
     #[test]

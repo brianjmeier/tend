@@ -1,6 +1,7 @@
 import { Effect } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { encodeStreamObject, encodeStreamObjectFailure, platformGzip, STREAM_BLOCK_BYTES, STREAM_BOARD_MAX_BYTES, StreamObjectError, type EncodeStreamObjectOptions, type StreamCodec } from "../../../../packages/protocol/src/stream-objects"
+import { report } from "../runtime/report"
 
 /** One daemon-owned codec pool, shared by streams. No cache retains previous revisions. */
 export const createObjectEncodingRuntime = (options: { scope: DaemonScope; gzip?: StreamCodec }) => {
@@ -66,7 +67,9 @@ export const createLatestObjectStream = (options: EncodeStreamObjectOptions & { 
     cancellation = (async () => { try { await active?.return(undefined) } finally { active = undefined; await options.onCancel?.() } })()
     return cancellation
   }
-  const externalAbort = () => { void cancel().catch(() => {}) }
+  const externalAbort = () => {
+    void cancel().catch((error: unknown) => report("[tend] an object stream could not be cancelled after its signal aborted:", error))
+  }
   options.signal?.addEventListener("abort", externalAbort, { once: true })
   if (options.signal?.aborted) externalAbort()
   const stream = new ReadableStream<Uint8Array>({

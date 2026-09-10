@@ -82,8 +82,63 @@ adapter can vary; they are not themselves a measure of depth.
   `projectSnapshot` derives, never a body or an owner.
   `frameOf` derives the standing frame from active
   conditions in the pinned `FRAME_KINDS` order. `decodeStateDocument` is a
-  hostile exact-key decoder — an invalid file refuses boot loudly rather
-  than starting empty.
+  hostile exact-key decoder for the *current* shape only: it never
+  backfills a fact an older build did not write.
+- `apps/daemon/src/state/state-document-version.ts` — the file's version and
+  the migration ladder (CS-05). The persisted file wears two envelope keys
+  the in-memory document never carries: `schemaVersion`
+  (`STATE_DOCUMENT_SCHEMA_VERSION`, currently **1**) and `buildId`, the
+  `TEND_BUILD_ID` of the build that wrote it. `restoreStateDocument` reads a
+  parsed file by walking `STATE_DOCUMENT_MIGRATIONS` — one rung per version,
+  applied to the raw JSON from the file's version up to the current one —
+  and only then the strict decoder. Version 0 is the unversioned document
+  every earlier build wrote; its rung supplies the three facts that used to
+  be backfilled ad hoc: `updatedRevision` 0 for a context written before
+  recency, first-sighting `createdAt`/`lastActiveAt` for a session written
+  before the clocks (ledger 18 a), and its kind's default `needsYou` for a
+  kept inbox copy written before attention was stored (CFG-04), and the
+  `writerBuild` stamp the last unversioned build (CS-04, #101) put on the
+  document itself is read as the file's `buildId` and dropped from the
+  document. A new optional field needs no rung; a field the decoder must be
+  able to require gets one, and the ladder is the only place a "written
+  before X" rule may live. A file a newer build wrote — a `schemaVersion`
+  newer than this build's, or the same schema under a build that orders
+  after this one in `packages/protocol/src/build-version.ts`'s SemVer,
+  prerelease-aware order (CS-04's rule; a build id that is not a version
+  orders nothing) — is refused with both versions and both builds named
+  (`StateDocumentNewerError`) and is never treated as corrupt: it stays
+  where it is, no older generation is consulted, and the daemon exits 1 —
+  booting from older state would fork what the newer build recorded, and
+  an older build rewriting it would drop what it cannot represent.
+- `apps/daemon/src/state/state-document-store.ts` — the document on disk:
+  kept generations and quarantine. Beside `state-document.json` the writer
+  keeps the last **three** accepted documents
+  (`STATE_DOCUMENT_KEPT_GENERATIONS`) as `state-document.json.1` (newest)
+  to `.3`: each commit writes and syncs the replacement in its private
+  temp, then shifts the generations by rename and copies the standing file
+  to `.1` (its own synced temp, renamed into the slot), then renames the
+  replacement over the current name. The current name is never absent —
+  the remote user service's `ExecStartPre` requires `state-document.json`
+  itself before the daemon can run any recovery, so a crash between keeping
+  and replacing must leave the name standing — and every file has exactly
+  one link: a generation is a copy under its own inode, never a hard link,
+  because that same preflight and the state migration refuse a document
+  with more than one link. Only a standing regular file is kept: an absent
+  one shifts nothing (the generations already are the previous accepted
+  documents), and a directory or symlink at the name
+  is not copied into a slot but left for the replacement's rename to refuse,
+  so a blocked destination still fails the commit loudly; a shift that
+  fails is logged and the commit proceeds. Opening reads the current file and then each
+  generation newest-first: a file that is not JSON or does not decode is
+  renamed aside as `<name>.rejected-<ISO stamp>` and the reason and both
+  names are written to the daemon log; the first document that decodes is
+  the one the daemon boots from, and none at all means empty. A migration,
+  a boot from a kept generation or a quarantine is committed at once under
+  this build's version (one revision), so the next boot reads the current
+  file as itself and a first sighting is stamped exactly once. Every
+  refusal, quarantine and migration is a `daemonLog` line a person can
+  read; a permission or I/O failure on the current file is still a boot
+  failure, not a quarantine.
 - `apps/daemon/src/state/state-writer.ts` — the deep module at the durable-mutation seam.
   Modules that own asynchronous effects (terminal calls, remote calls,
   teardown) perform those effects outside the writer; every accepted document
@@ -114,7 +169,52 @@ adapter can vary; they are not themselves a measure of depth.
   context's first observation is a neutral revision-0 baseline, not invented
   activity. Also the home of cross-machine ambiguity
   (`contextIsAmbiguous`, `sessionIsAmbiguous`) and the `reconnecting` /
-  `provisioning` machine states.
+  `provisioning` machine states. Behind `reconnecting` stands the typed
+  connection state (`packages/protocol/src/connection-state.ts`): the frame's
+  `detail` is that state's sentence — a first drop still reads
+  `The machine "…" is unreachable.`, later attempts say
+  `Reconnecting, attempt 3` or `Reconnect attempt 2 failed: the daemon is
+  another Tend build.` — and a tolerated heartbeat miss (the phone line's;
+  a machine's misses live in its SSH master) shows no frame.
+
+**Diagnostics.** `apps/daemon/src/runtime/daemon-log.ts` is the daemon's one
+sink: `daemonLog.info/warn/error(message, detail)` writes a timestamped,
+levelled line with the detail's stack and cause chain to `<state>/daemon.log`,
+synchronously and without ever throwing, and echoes it to stderr whenever
+stderr is somewhere else (a terminal, a test's pipe). The shell already points
+the child's stdout and stderr at the same file, so a `console.error` and a
+worker's stderr land there without a code path of their own. Rotation is
+copy-then-truncate at 4 MiB with three generations kept: every holder of an
+`O_APPEND` descriptor — the shell's hand-off, the sink, an inherited worker
+stderr — follows the truncate back to offset zero, where a rename would leave
+them writing into the retired file. The shell rotates by rename only before a
+spawn, when nothing holds the file. `tend diagnose` prints the tail and, with
+`--export`, bundles it with the trace ring read through `diagnostics.read`
+([cli.md](cli.md)). The bootstrap chooses these numbers; a Rust test pins the
+shell's copy to the protocol module.
+
+**The shared homes (CS-06).** Each stability idiom is written once and
+imported; a second copy anywhere is a defect, not a convenience.
+
+| Idiom | Home |
+|---|---|
+| The injected clock (`Timers`, `realTimers`) | `packages/protocol/src/timers.ts`, re-exported as `apps/daemon/src/runtime/timers.ts` |
+| A deadline on a foreign wait (`withDeadline`, the expiry answering, refusing, or returning the aborted work itself) and on an event (`armDeadline`, released synchronously) | `packages/protocol/src/deadline.ts`, re-exported as `apps/daemon/src/runtime/deadline.ts` so the relay races the same wrapper; plain-JS twin `apps/mobile/bootstrap/deadline.js`, pinned by `tooling/verification/deadline-twin.test.ts` |
+| The named connection states (`ConnectionState`: connected, heartbeat-missed, reconnecting, reconnect-failed, exhausted, daemon-not-running), their sentences, the heartbeat policy (5 s, dead at 4 misses, bounded when configured) and the reconnect grace | `packages/protocol/src/connection-state.ts`, mirrored by `native/tend-shell/src/connection/state.rs`; both pinned to `connection-state-cases.json` |
+| Heard-when ledger with TTL, earliest-expiry reaper, periodic sweep chain | `apps/daemon/src/runtime/liveness.ts` |
+| The serialized step loop on a scope-owned fiber (`createSerialWorker`) | `apps/daemon/src/runtime/serial-worker.ts` |
+| One admitted operation under a scope (`admitOperation`) | `apps/daemon/src/runtime/owned-operation.ts` |
+| Where a failure with no caller goes (`report`, `reporterOf`, `reportFailure`), on the daemon log | `apps/daemon/src/runtime/report.ts` |
+| The TERM→KILL ladder (`stopByLadder`) beside the kill-and-reap bracket | `apps/daemon/src/runtime/disposable-subprocess.ts` |
+| Delay arithmetic (`cappedExponentialDelay`, `REOPEN_LADDER_MS`, `ladderDelay`) under the daemon's schedules, the SSH redial and the renderer's reconnects | `packages/protocol/src/backoff.ts` (schedules in `runtime/backoff-schedules.ts`) |
+| The hostile decoder's primitives, refusal as a parameter (`decoderWith`) | `packages/protocol/src/decode.ts` |
+| Who a daemon says it is on health and `hello` (`decodeDaemonIdentity`, `decodeReadyHealthIdentity`) | `packages/protocol/src/daemon-identity.ts`, mirrored by `native/tend-shell/src/desktop/daemon_identity.rs` |
+| The NDJSON stream envelope, writer and reader | `packages/protocol/src/stream-envelope.ts` |
+| `speakably`, `messageOf`, `throwFailures` | `packages/protocol/src/errors.ts` (the `tend` SDK keeps its own: the authoring surface imports nothing) |
+| The wire's shape version (`WIRE_PROTOCOL_VERSION`) | `packages/protocol/src/wire-vocabulary.ts` |
+| The fault harness (CS-07): the mock transports behind the channel client's `fetch` and the native line's door, the real-socket variant over a forwarded Unix socket or a loopback OpenSSH master, and the named cases | `tooling/verification/fault-harness/` and `native/tend-shell/tests/fault_harness.rs`, documented in `tooling/verification/fault-harness.md`; the smoke variant runs in `.github/workflows/fault-harness.yml` |
+| Rust: the `{code, message}` issue, the HTTP response head, the private atomic replacement, the window-owned stream slots | `native/tend-shell/src/desktop/{issue,http_head,atomic_file,stream_slots}.rs` |
+| Plain-frame and control vocabulary of the sealed line, in both languages | `packages/protocol/src/seal-framing-cases.json`, read by `apps/daemon/src/phone/seal-framing.test.ts` and the tests in `connection/{seal,line}.rs` |
 
 **Per-daemon sources of truth.** Each daemon owns state beneath
 `dirname(socketPath)`: the reading daemon normally uses the app's local-data
@@ -127,12 +227,13 @@ reader-owned ledger.
 
 | File | Truth it holds |
 |---|---|
-| `state-document.json` | that daemon's own hosted canvas: contexts, sessions (launch + token + terminal id + mailbox + lifecycle owner), draws, materialized authored inbox rows, conditions, archive, invocation store |
+| `state-document.json` (+ `.1`…`.3`, `.rejected-<stamp>`) | that daemon's own hosted canvas: contexts, sessions (launch + token + terminal id + mailbox + lifecycle owner), draws, materialized authored inbox rows, conditions, archive, invocation store — under a `schemaVersion`/`buildId` envelope; the three previous accepted documents beside it, and any file the daemon refused set aside by name |
 | `remote-context-ownership-v1.json` | the reading daemon's durable SSH declarations, including pending/unconfirmed ownership and confirmed activations (§6) |
 | `hosted-staging/` + promoted trees | context source this hosting daemon was handed |
 | `program-adapters-v1/` | the materialized pi shim + extension (§5) |
 | `files/` | private machine-local attachment snapshots, leases, and durable session claims |
 | `tend.sock` / `tend.sock.lock` | the wire and the pid lock the next daemon retires this one through |
+| `daemon.log` (+ `.1`…`.3`) | the daemon's diagnostics: every `daemonLog` line, every bare `console.error`, the discovery worker's stderr and the shell's own restart notes, rotated at 4 MiB into three kept generations (`packages/protocol/src/daemon-log.ts`) |
 
 Settings are the shell's truth (`settings.rs`, `settings.json` in the app
 config dir), never the daemon's. `contextOrder` is `recent` by default and is
@@ -187,11 +288,45 @@ it. Remote daemons capture it from their active manifest once at startup and
 reuse it on health and `hello`. Generation is private deployment identity, not
 a second product version or a public SDK concept (§6).
 
-The installed app selects an exact daemon identity and packaged artifact,
-regardless of SemVer ordering. This permits a lower public version without
-weakening ownership checks, artifact verification or cutover rollback. Mobile
-package build counters advance separately from public SemVer. See the
-[alpha versioning decision](adr/2026-09-04-alpha-versioning.md).
+Builds compare by order (CS-04, 2026-09-10):
+[`packages/protocol/src/build-version.ts`](../packages/protocol/src/build-version.ts)
+is the one rule the daemon's provisioner, channel client, state writer and
+snapshot merger share — SemVer 2.0 precedence, prerelease-aware
+(`0.0.1-alpha.15` < `0.0.1-alpha.16` < `0.0.1`), build metadata ignored,
+nonsense `incomparable`. (The desktop shell still selects its local daemon by
+exact build, §12: it installs the daemon it retires.) A remote daemon on an
+older or incomparable build is upgraded; one on a newer build is joined as it
+stands and never silently downgraded. The downgrade is an explicit choice: the
+person writes the remote's exact build to
+`<state directory>/machines/<machine id>/downgrade`
+(`apps/daemon/src/machines/remote-downgrade-choice.ts`); the skew sentence in
+the daemon log names both versions and that path, and while such a machine
+reconnects its `reconnecting` frame says the same, after the typed
+connection state's own sentence (CS-03). The choice is spent by the
+one attempt it authorizes — the provisioner removes the file the moment it
+decides to downgrade, before any remote mutation — so a standing file never
+re-arms the downgrade at the next reconnect. Same build, different
+generation is still a rebuild the provisioner converges. This amends the
+[alpha versioning decision](adr/2026-09-04-alpha-versioning.md): its
+lower-alpha replacement proof now runs under the explicit choice, where its
+rollback guarantee still holds. Mobile package build counters advance
+separately from public SemVer.
+
+The state document file records the build that last committed it — the
+`buildId` of the CS-05 envelope beside `schemaVersion` — and the ladder in
+`state-document-version.ts` refuses a file a newer build wrote by that order
+before the first write, saying which two builds disagree (the same
+`StateDocumentNewerError` as a newer schema version: left in place, never
+quarantined, no older generation consulted; the `writerBuild` stamp the
+last unversioned build put on the document is read as that `buildId` by the
+0 → 1 rung). The two rules meet at an
+explicit downgrade: the older daemon it installs refuses the state the newer
+one wrote, so it never becomes ready — the readiness failure carries the
+refusal in the remote log tail, and a persistent candidate rolls back to the
+newer generation. A chosen downgrade is therefore honest but inert on a
+machine the newer build has already written, until a person restores state
+written by the older build (a kept generation the older build wrote, or a
+fresh document).
 
 Canvas streams are intentionally quiet between committed revisions. The
 private Unix-domain HTTP server therefore disables its server-wide idle
@@ -212,8 +347,21 @@ infrastructure failure is a transport-ambiguous 500, never a refusal.
 new verb that misses a procedure arm fails to compile), and
 `makeActionProcedureResolver` resolves the live `actions.*` namespace at
 call time. `apps/daemon/src/transport/daemon-channel-client.ts` is the strict client the reading
-daemon uses to speak to another daemon's socket; it requires the local
-`buildId` and validates the optional generation's strict shape on `hello`.
+daemon uses to speak to another daemon's socket; it accepts a same-or-newer
+`buildId` on `hello` by the order of `build-version.ts` (an older one is
+upgraded by the provisioner before a stream is ever opened, so an older or
+unorderable hello fails closed, CS-04) and validates the optional
+generation's strict shape.
+No wait it makes on the peer is unbounded: unary calls and view reads have
+the five-second deadline, the board stream's header fetch the same, the
+board stream's reads and the forwarded conversation stream's reads a
+five-minute idle bound (the hosting daemon says "still here" every minute),
+and `machines.upload` forwards under `uploadDeadlineMs` (sixty seconds plus
+two per MiB, `request-limits.ts`). Every refusal it raises is a
+`MachineUnavailable` carrying the unchanged speakable sentence plus a
+`reason` — `transport`, `deadline`, `refused`, `skew`, `local`,
+`daemon-not-running` — and a `cause`; a protocol refusal and a hello of
+another build are logged once per streak, not never.
 
 The accepted [explicit diagnostic context decision](adr/2026-09-07-explicit-diagnostic-context.md)
 reserves a closed transport-only parent carrier. Its implementation is pending:
@@ -350,8 +498,8 @@ by the generic inbox. Equal draws with changed projected rows still commit.
   Hosting does not depend on the HTTP server to describe its view store.
 - `apps/daemon/src/contexts/loop-host.ts` — one-shot timer chains (a loop never overlaps
   itself), failure backoff (2×, 4×… capped at max(5 min, `every`)),
-  `loop-failing` narration. Also home of the injected-clock seam
-  (`Timers`) the rest of the daemon reuses.
+  `loop-failing` narration, on the injected clock from
+  `runtime/timers.ts`.
 - `apps/daemon/src/contexts/condition-narration.ts` — the one way any module speaks on a frame:
   replace exactly your own kind, write nothing when unchanged. Per-kind
   ownership holds by construction.
@@ -467,7 +615,21 @@ The desktop modules retain narrow responsibilities:
   `Child` while available, recognizes a live owner-private PID lock after an
   app restart, joins matching health, and replaces a proven mismatch through
   the lock (SIGTERM, wait, SIGKILL). Destructive replacement requires valid
-  adjacent Tend health. Terminal sessions survive daemon retirement.
+  adjacent Tend health. Terminal sessions survive daemon retirement. The
+  child is spawned with stdout and stderr on `<state>/daemon.log`; a
+  confirmed daemon whose socket later refuses is an exit nobody asked for and
+  consults `daemon_restart.rs`.
+- `src/desktop/daemon_log.rs` — opens the log for append (mode 0600), shifts
+  a full one through its generations by rename before a spawn, and writes the
+  shell's own `shell: …` notes in the daemon's line format.
+- `src/desktop/daemon_restart.rs` — the respawn rule: an unexpected exit is
+  answered with a respawn after a bounded delay (0 s, 1 s, 2 s by recent
+  count) and reported as `restarted`, which the desktop client shows as
+  "daemon restarted" while the board reconnects; a second exit inside one
+  minute stays down with the `daemon-crashed` reason (it names the log) until
+  a person's Retry (`native_bootstrap { retry: true }`) or a quiet minute. A
+  LaunchAgent-owned daemon is launchd's to respawn (`KeepAlive`); its plist
+  names the same log.
 - `src/desktop/board_stream.rs` — the native stream pump and startup wait.
   It waits cancellably for a live lock owner to publish its socket, keeping
   bounded local restore/discovery **Opening Tend…** without an arbitrary timeout
@@ -475,6 +637,13 @@ The desktop modules retain narrow responsibilities:
   pump reconnects the canvas after real transport exit.
 - `src/desktop/attachment.rs` — the take-over PTY. It runs the argv answered by
   `sessions.attach` and names no terminal implementation.
+- `src/desktop/issue.rs`, `http_head.rs`, `atomic_file.rs`, `stream_slots.rs`,
+  `daemon_identity.rs` — the shell's one issue shape, one response-head
+  parser (policy stays with `uds.rs` and `board_stream.rs`), one private
+  atomic replacement (settings, board preferences, the LaunchAgent plist),
+  one generic window-owned stream-slot map, and the health identity reader
+  that mirrors `packages/protocol/src/daemon-identity.ts`. `daemon.rs` climbs
+  one `climb_retirement` ladder for upgrade and shutdown retirement alike.
 - `src/desktop/wire_vocabulary.rs` — includes
   `packages/protocol/src/wire-vocabulary.ts`; the shell's build identity is
   parsed from the same line the daemon exports. Tests pin the version ring
@@ -490,8 +659,10 @@ capabilities from a narrow viewport. Mobile bootstrap assets live in
 
 **Discovery, activation, managed work.** Boot: signal/rollback custody is
 installed → a remote host captures its active artifact generation (local skips
-this) → writer restores the document → the daemon exclusively publishes its
-PID lock → program adapters materialize → session host → hosting `tick()`
+this) → the private state directory exists → the daemon exclusively
+publishes its PID lock → writer restores the document (a migration, a boot
+from a kept generation or a quarantine is a write, and only the lock's owner
+may make it) → program adapters materialize → session host → hosting `tick()`
 → session reconcile → *then* the wire opens (`daemon-boot.ts` — the first
 snapshot a client reads is reconciled, never raw). On the reading daemon that
 hosting step is explicitly two-phase: restore durable remote declarations and
@@ -820,8 +991,10 @@ daemon is adopted only when its strict health identity has both the desired
 `TEND_BUILD_ID` and the descriptor-derived generation. An exact match reads the
 small descriptor once and performs no archive/bundle read, upload, or daemon
 retirement. A missing generation, a different generation even under the same
-product build, or a build mismatch requires convergence; malformed or
-unexpected health remains ambiguous and is never permission to signal.
+product build, or an older build requires convergence; a healthy daemon on a
+newer build is joined without any mutation of its tree and its channel carries
+the skew (see §2, build order); malformed or unexpected health remains
+ambiguous and is never permission to signal.
 
 Convergence validates the carried bytes, reuses or installs the two independent
 content-addressed cache entries, expands the runtime remotely with a declared
@@ -831,6 +1004,18 @@ six crash-visible boundaries: prepare hard links, write the temporary manifest,
 publish it, move the old active directory to previous, promote the new one, and
 clean the previous one. The daemon starts with the promoted runtime, bundle,
 and manifest path; readiness must again report the exact build and generation.
+Readiness is a deadline, not a try count: a started generation has 120 s and
+an adoption 60 s (`REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS`,
+`REMOTE_READINESS_TIMEOUT_MS`), judged on an injectable clock; a bound that
+passes fails as `RemoteDaemonNotReady` — still `MachineUnavailable` to the
+supervisor, with the typed reason `daemon-not-running` (CS-03) — with the
+bound and the remote daemon log's last 40 lines in its message and in the
+daemon log. The one-time D037 maintenance cutover
+(`remote-maintenance-cutover.ts`) restores availability when any step after
+the legacy stop fails — a fresh provisioner deployment, which brings back the
+legacy daemon while the authority probe still says legacy and starts the
+persistent service once the migration has published — and reports the
+primary cause joined by a failed restore.
 A wrong identity after start invokes the exact failed-start cleanup.
 
 Post-health artifact GC remains inside that transaction lock. It validates the
@@ -866,11 +1051,30 @@ is adopted, normal stream EOF and transient retry reuse it directly and perform
 zero provisioning commands.
 
 The supervisor alone owns the adopted client, stream generations, pre-open
-failure count, `reconnecting` narration, fatal parking, and the
+failure count, the typed connection state it narrates, fatal parking, and the
 100 ms-doubling retry schedule held at 15 s (`CONVERGENCE_BACKOFF_CAP_MS`) —
 long enough for an IAP tunnel or a VPN rebuilding underneath to get one clean
 wait. A successful deployment or stream `onOpen` resets failure and backoff
-history. Three consecutive attempts that end before `onOpen` schedule one
+history. The states are `connection-state.ts`'s: a dropped stream is
+`reconnecting{attempt: 1, reason: transport}`; every attempt that fails
+counts as `reconnect-failed{attempt, reason}` and the next one as
+`reconnecting{attempt}`; past the five-minute grace (`RECONNECT_GRACE_MS`)
+the same failure reads as `exhausted{attempts}` while the redial keeps its
+cap — the redial never stops; a deployment whose daemon never came up reads
+`daemon-not-running`. `rearm()` cuts the pause between attempts and starts
+the ladder and the count over: the coordinator re-arms every machine when the
+shell calls `connections.rearm` (reason `wake`, `network-path` or `manual`),
+which the native shell does on a wake from sleep — read off the clocks: the
+wall clock keeps counting through sleep while `Instant` (`CLOCK_UPTIME_RAW`
+on macOS, `CLOCK_MONOTONIC` on Linux) does not, so a tick the wall clock
+outran by more than thirty seconds is a wake, as is a tick the monotonic
+clock itself saw as that late — and on a network-path change read off the
+kernel's route address, on every desktop platform
+(`native/tend-shell/src/desktop/rearm.rs`). A machine's own heartbeat is the
+SSH master's `ServerAlive` probing, which the daemon cannot count, so a
+machine never reads `heartbeat-missed`: a tolerated miss there is silence on
+the desk, and the fourth miss is the master's exit, narrated as a dropped
+stream. Three consecutive attempts that end before `onOpen` schedule one
 explicit deployment on the next action; ordinary EOF after an open remains a
 direct stream recovery. A deployment failure other than the plain
 machine-unreachable answer is preserved for the caller that asked and then
@@ -881,8 +1085,11 @@ remote holder's state is unknown until a person looks.
 
 The SSH transport beneath the supervisor keeps its own liveness rather than
 borrowing it from `~/.ssh/config`: every `ssh` Tend spawns carries
-`ServerAliveInterval=5`, `ServerAliveCountMax=3` and `ConnectTimeout=10`
-(`SSH_LIVENESS_OPTIONS`), and a lost control master is redialled on an
+`ServerAliveInterval=5`, `ServerAliveCountMax=4` and `ConnectTimeout=10`
+(`sshLivenessOptions` over the shared heartbeat policy — a probe every five
+seconds, dead at the fourth miss, never one; `settings.json`'s `heartbeat`
+rides the daemon's argv as `--heartbeat-interval-ms` / `--heartbeat-misses`,
+bounded to 1–60 s and 2–20 misses), and a lost control master is redialled on an
 unbounded 100 ms-doubling ladder held at 30 s (`MASTER_REDIAL_CAP_MS`). The
 forwarded clients also report timeouts and broken readers against the exact
 master generation they used. That generation is retired completely before a
@@ -905,7 +1112,13 @@ stale-stream rejection, and the visible machine state. Before publishing a
 snapshot, the coordinator warms every referenced immutable view bundle and
 prunes only after publication. Initial contact therefore remains
 `provisioning` until its first snapshot; recovery remains `reconnecting` until
-the recovered snapshot publishes. During one reader lifetime a broken stream
+the recovered snapshot publishes. A reconnect restarts the stream whole: a
+new `hello`, a new `status`, and one complete snapshot that replaces the
+last-good one — there is no catch-up from where the old stream stopped and no
+replay of what it missed, on the board stream by design and on the
+conversation stream today (the reader re-anchors on the stream's own epoch and
+revision). Per-stream sequence numbers with replay are a decision recorded on
+CS-03, not a mechanism. During one reader lifetime a broken stream
 keeps the last-good cards, draws, and sessions. After a reader restart while the
 host is still unreachable, the ledger restores declarations and frames, but no
 old remote snapshot bytes exist to restore until reconnection.
@@ -1038,7 +1251,16 @@ all ordinary owners' admission and drains them, closes the writer last, then
 removes the PID-lock and socket paths only if the device/inode captured at
 publication still stands. A partial boot follows the same rollback path, so a
 successor renamed onto either pathname is never mistaken for the failed
-daemon's file. The common runtime drains its phases in order: `services`,
+daemon's file. A fatal error takes the same road: one process-level handler
+(`installFatalHandlers`, installed before the arguments are parsed) owns both
+`unhandledRejection` and `uncaughtException`, logs the defect through the
+daemon log and routes it through the memoized shutdown with exit status 1 —
+the state writer's publication-handoff defect and a startup failure report
+through the same reporter. A second fatal during the drain is logged and
+otherwise ignored. The supervisor watch treats `EPERM` and a broken parent
+link (read live through `getppid(2)`; Bun caches `process.ppid`) as "the
+shell is gone" beside `ESRCH`, so a reused pid cannot keep an
+orphaned daemon alive (`daemon-sidecar.test.ts`, `daemon-supervisor.test.ts`). The common runtime drains its phases in order: `services`,
 `hosting`, `sessions`, `merger`, then `writer`, preserving durable publication
 until its dependent owners have finished
 ([daemon runtime ownership](daemon-runtime-ownership.md)).
@@ -1326,12 +1548,43 @@ carries on. The page then fetches as it would on the LAN and knows nothing
 about relays. The launcher remembers `{lines, fingerprint}` and opens the
 door on its own next launch.
 
-**Liveness, both ends.** The carrier (`relay-link.ts`, which also carries
-machine endpoints) pings its relay 30 s after the greeting and after every
-answered pong, hangs up when a pong is ten seconds late (`4408`), then
-redials on `RELAY_LINK_LADDER_MS` (1 s doubling to 30 s) for as long as the
-gateway is on; the relay pings homes on the same cadence and drops one silent
-for a minute. The arm's own `/pipe` and both relay doors honour
+**Liveness, both ends, and the named states.** The carrier (`relay-link.ts`,
+which also carries machine endpoints) pings its relay 30 s after the greeting
+and after every answered pong — a hibernating Durable Object bills each wake,
+so the cadence stays at thirty seconds — and gives a pong ten seconds. A late
+pong is `heartbeat-missed{n}`: the next probe goes at once, and only the
+policy's fourth miss (`HEARTBEAT_MISSES_BEFORE_DEAD`, never one) hangs the
+line up (`4408`); then it redials on `RELAY_LINK_LADDER_MS` (1 s doubling to
+30 s) for as long as the gateway is on. A socket that opens and never says
+hello is refused after `RELAY_LINK_HELLO_DEADLINE_MS` (15 s), and a `refused`
+control is terminal — `exhausted`, no redial — until `connect()` is called
+again (a new relay, a rotation, the person's hand). `HomeLinkStatus` carries
+the typed `connection` beside `state`, so Settings › Phone can say
+`reconnecting, attempt 3` rather than `failed`; `rearm()` dials a pending
+redial now and probes a connected link at once. The relay pings homes on the
+same cadence and drops one silent for a minute, and it bounds the home's
+answer too: a response head not back within `RELAY_HEAD_DEADLINE_MS` (30 s;
+two hours and a minute for the parked `sessions.await`; for `machines.upload`
+the thirty plus `uploadDeadlineMs` of the body, since the home forwards the
+upload to its machine under that budget) is answered `504 home-timeout` and
+the home is told to stop, so a wedged home never parks a phone.
+
+On the phone's side the sealed line (`line.rs`) bounds every wait the same
+way: a request's head under the same thirty-second deadline (the door answers
+`504`, the home is told to stop, the line carries on; an upload's head gets the
+same body-sized budget the relay gives it), a body silent past five minutes
+ended with an abort, and the writer task pings every five seconds so a socket
+that accepts writes and never answers — a Wi-Fi→LTE roam — is found dead at
+the fourth unanswered ping rather than parking every fetch. The pinger's dead
+rule needs the peer to have answered a ping once, or a request on the line to
+have timed out since the peer last spoke: a hop that never answers pings is
+not torn down for that alone while its requests are answered, and a roam that
+happens before the first pong still ends in a redial. `LineKeeper`
+dials outside its lock through one shared dial, so requests that find the line
+dead await the same attempt, and answers `state()` — the same union, which the
+`line_state` command hands the launcher. A reconnect on any of these lines
+restarts the stream whole (a new hello and a complete snapshot); nothing is
+replayed. The arm's own `/pipe` and both relay doors honour
 buffered bytes: the answer loop pauses at a 4 MiB ceiling, and the sealed
 door counts the bytes it has accepted but not yet sealed, so the ceiling
 holds against the seal chain and no socket runs into a runtime's

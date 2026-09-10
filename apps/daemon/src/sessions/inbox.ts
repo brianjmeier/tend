@@ -1,4 +1,5 @@
-import { Effect, Queue } from "effect"
+import { createSerialWorker } from "../runtime/serial-worker"
+import { admitOperation } from "../runtime/owned-operation"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 /**
  * The Inbox (Stage 2, h6): one feed of everything that needs you or came
@@ -28,7 +29,7 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
  * else `needs` as the shipped default — a `pr` row that says nothing is
  * news. A read copy keeps the attention it bore, so a source that left
  * never has to be read off a workflow's word; a copy kept before the fact
- * was written migrates at the decoder.
+ * was written gains it on the state document's migration ladder.
  */
 
 import { expectKeys, type Refuse } from "../../../../packages/boards/src/board-geometry"
@@ -46,6 +47,8 @@ import { emptyRecord } from "../state/state-records"
 import type { ContextInboxItem } from "../../../../packages/tend/src/index"
 import type { StateWriter } from "../state/state-writer"
 import type { SnapshotSource } from "../state/snapshot-merge"
+import { report } from "../runtime/report"
+import { speakably } from "../../../../packages/protocol/src/errors"
 
 export type InboxTarget =
   | { kind: "session"; id: string }
@@ -116,7 +119,7 @@ export const emptyInboxRecord = (): InboxRecord => ({
  *  else the shipped default — `needs` asks for the person; every other
  *  kind, `pr` included, is news until the row says otherwise. The core
  *  never reads a workflow's meaning off a kind. */
-const declaredAttentionOf = (row: { kind: InboxKind; unresolved?: boolean }): boolean =>
+export const declaredAttentionOf = (row: { kind: InboxKind; unresolved?: boolean }): boolean =>
   row.unresolved ?? row.kind === "needs"
 
 /** `worker:9f1c… · Fix PR #3129` → `Fix PR #3129`: a display name still
@@ -137,7 +140,6 @@ const firstLineOf = (body: string): string => {
   const line = body.split(/\r?\n/, 1)[0]?.trim() ?? ""
   return line.length > WHAT_CLIP ? `${line.slice(0, WHAT_CLIP - 1)}…` : line
 }
-
 
 /* ——— the sources ——— */
 
@@ -695,25 +697,23 @@ const decodeTarget = (value: unknown, where: string, refuse: Refuse): InboxTarge
   refuse(`${where}.kind must be "session", "desk", or "page"`)
 }
 
-/** A kept body, or a wire item less its derived facts. `needsYou` is
- *  tolerated absent: a copy the document kept before attention was written
- *  (CFG-04) migrates to the current needs-only default. Legacy `pr` copies
- *  therefore change from inferred attention to false; IDs, read marks and
- *  retention are preserved. Explicit stored attention is unchanged. The wire never omits it
- *  (`decodeWireInboxItem` requires the key before it gets here). */
+/** A kept body, or a wire item less its derived facts. `needsYou` is the
+ *  attention the copy bore (CFG-04) and is required: a copy the document
+ *  kept before attention was written gains it on the state document's
+ *  migration ladder (version 0 → 1), not here. */
 const decodeKept = (value: unknown, where: string, refuse: Refuse): KeptInboxItem => {
   const record = expectExact(
     value,
-    INBOX_ITEM_KEYS.filter((key) => key !== "read" && key !== "needsYou"),
+    INBOX_ITEM_KEYS.filter((key) => key !== "read"),
     where,
     refuse,
-    [...INBOX_ITEM_OPTIONAL_KEYS, "needsYou"],
+    INBOX_ITEM_OPTIONAL_KEYS,
   )
   const kind = expectString(record.kind, `${where}.kind`, refuse)
   if (!isInboxKind(kind)) refuse(`${where}.kind "${kind}" is not an inbox kind`)
   const at = expectString(record.at, `${where}.at`, refuse)
   if (!isIsoStamp(at)) refuse(`${where}.at must be a date`)
-  const needsYou = Object.hasOwn(record, "needsYou") ? record.needsYou : declaredAttentionOf({ kind })
+  const needsYou = record.needsYou
   if (typeof needsYou !== "boolean") refuse(`${where}.needsYou must be a boolean`)
   return {
     id: expectString(record.id, `${where}.id`, refuse),
@@ -750,8 +750,6 @@ export const decodeWireInboxItem = (
   if (unresolved !== undefined && typeof unresolved !== "boolean") {
     refuse(`${where}.unresolved must be a boolean`)
   }
-  /* `needsYou` is a required wire key (`INBOX_ITEM_KEYS`), so the kept
-     decoder sees it present and refuses anything but a boolean. */
   const kept = decodeKept(rest, where, refuse)
   return { ...kept, read, unresolved: unresolved ?? kept.needsYou }
 }
@@ -825,10 +823,6 @@ export type InboxHost = {
   stop(): Promise<void>
 }
 
-const speakably: (message: string) => never = (message) => {
-  throw new Error(message)
-}
-
 /**
  * Keeps the record honest behind every commit (first sightings, prunes) and
  * answers the three verbs off the snapshot this daemon shows — the merged
@@ -842,30 +836,19 @@ export const createInboxHost = (options: {
 }): InboxHost => {
   const now = options.now ?? Date.now
   let stopped = false
-  const reconciliations = Effect.runSync(Queue.unbounded<Promise<void> | "stop">())
-  const scope = options.scope.child(() => {
-    stopped = true
-    unsubscribe()
-    Queue.unsafeOffer(reconciliations, "stop")
+  const reconciliations = createSerialWorker({
+    parent: options.scope,
+    closedMessage: "The publication owner is closed.",
+    closeAdmission: () => {
+      stopped = true
+      unsubscribe()
+    },
   })
-  scope.runFork(Effect.gen(function*() {
-    for (;;) {
-      const reconciliation = yield* Queue.take(reconciliations)
-      if (reconciliation === "stop") return
-      yield* Effect.promise(() => reconciliation)
-    }
-  }).pipe(Effect.uninterruptible, Effect.ensuring(Queue.shutdown(reconciliations))))
-  const admit = <T>(operation: () => Promise<T>): Promise<T> => {
-    if (stopped) return Promise.reject(new Error("The publication owner is closed."))
-    let work: DaemonScope
-    try { work = scope.child() } catch (error) { return Promise.reject(error) }
-    const settled = Promise.withResolvers<void>()
-    work.own(() => settled.promise)
-    return (async () => {
-      try { return await operation() }
-      finally { settled.resolve(); await work.close() }
-    })()
-  }
+  const scope = reconciliations.scope
+  const admit = <T>(operation: () => Promise<T>): Promise<T> =>
+    stopped
+      ? Promise.reject(new Error("The publication owner is closed."))
+      : admitOperation(scope, operation, "The publication owner is closed.")
 
   const reconcile = (): void => {
     if (stopped) return
@@ -874,9 +857,9 @@ export const createInboxHost = (options: {
     const reconciliation = options.writer
       .writeIfChanged((document) => reconcileInbox(document, now()))
       .then(() => {}, (error: unknown) => {
-        console.error("[tend] the inbox could not record its sightings:", error)
+        report("[tend] the inbox could not record its sightings:", error)
       })
-    Queue.unsafeOffer(reconciliations, reconciliation)
+    reconciliations.enqueue(() => reconciliation)
   }
   const unsubscribe = options.writer.subscribe(() => reconcile())
   reconcile()

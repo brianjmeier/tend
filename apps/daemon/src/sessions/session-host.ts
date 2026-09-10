@@ -49,7 +49,9 @@ import type {
   StateDocument,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
-import { clampDetail, realTimers, type Timers } from "../contexts/loop-host"
+import { clampDetail } from "../contexts/loop-host"
+import { realTimers, type Timers } from "../runtime/timers"
+import { withDeadline } from "../runtime/deadline"
 import {
   sameJsonPaint, toJsonPaint,
   type MutationLease,
@@ -85,6 +87,8 @@ import {
 import { createConversationPager } from "../conversations/conversation-pages"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import type { ConversationTranscriptFacts } from "../conversations/conversation-host"
+import { report } from "../runtime/report"
+import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
 
 const LOCAL_MACHINE_ID = "local"
 
@@ -105,9 +109,6 @@ const LIFECYCLE_HOOK_TIMEOUT_MESSAGE =
 
 /* The explicit annotation lets a `speakably(...)` branch end control flow
    for the checker — the guards after it narrow on their own. */
-const speakably: (message: string) => never = (message) => {
-  throw new Error(message)
-}
 
 /** The union the tool-schema subset cannot spell: exactly one of `keys`
  *  present, or the refusal. Answers which one. */
@@ -120,11 +121,6 @@ const exactlyOneOf = <Key extends string>(
   if (present.length !== 1) speakably(refusal)
   return present[0]!
 }
-
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error)
-
-
 
 /** The context-side SDK uses the same advertised contract as the wire. */
 /** What a spawn asks for, discriminated: a terminal launch, or a
@@ -978,7 +974,7 @@ export const createSessionHost = (options: {
         /* The frame belongs to the living activation, but the adapter's own
            complaint must still land somewhere before the lease error buries
            it — the console is that somewhere. */
-        console.error("[tend] a retired adapter call failed:", messageOf(error))
+        report("[tend] a retired adapter call failed:", messageOf(error))
         throw leaseError
       }
       await narrateAdapter(
@@ -994,7 +990,7 @@ export const createSessionHost = (options: {
       return result
     } catch (error) {
       await options.compensate?.(result).catch((cleanupError) => {
-        console.error(
+        report(
           "[tend] a retired adapter call could not be reconciled:",
           cleanupError,
         )
@@ -1016,7 +1012,8 @@ export const createSessionHost = (options: {
       /* The caller still receives the adapter result failure at its own
          bound. Retirement continues under a separate bound, and the host
          keeps owning the operation until that retirement is conclusive. */
-      void owned.retire()
+      void owned.retire().catch((retirement: unknown) =>
+        report("[tend] a terminal spawn could not be retired after its result failed:", messageOf(retirement)))
       throw error
     }
   }
@@ -1085,20 +1082,7 @@ export const createSessionHost = (options: {
     const pending = Promise.resolve().then(run)
     pending.catch(() => undefined)
     const timeout = new Error(LIFECYCLE_HOOK_TIMEOUT_MESSAGE)
-    let timeoutHandle: unknown
-    try {
-      await Promise.race([
-        pending,
-        new Promise<never>((_resolve, reject) => {
-          timeoutHandle = timers.setTimeout(
-            () => reject(timeout),
-            SESSION_LIFECYCLE_HOOK_TIMEOUT_MS,
-          )
-        }),
-      ])
-    } finally {
-      if (timeoutHandle !== undefined) timers.clearTimeout(timeoutHandle)
-    }
+    await withDeadline(pending, { ms: SESSION_LIFECYCLE_HOOK_TIMEOUT_MS, timers, expired: () => { throw timeout } })
   }
 
   /** §6: the owner's hook runs on its CURRENT activation, outside the writer
@@ -1455,7 +1439,7 @@ export const createSessionHost = (options: {
          behind. A gone adapter means the terminal side is beyond reach —
          the record still leaves, loudly noted, like archive's stance. */
       if (adapter === undefined) {
-        console.error(
+        report(
           `[tend] the "${found.session.terminal}" adapter behind "${id}" is gone; removing the record — its terminal session, if any, is beyond reach.`,
         )
       } else if (terminalSessionId !== null) {
@@ -1707,7 +1691,8 @@ export const createSessionHost = (options: {
       id,
       displayName: found.session.displayName,
       alive: found.session.alive,
-    })
+    }).catch((error: unknown) =>
+      report(`[tend] the arrival of "${id}" in "${targetContextId}" could not run:`, messageOf(error)))
   }
 
   const attachCommandFor = (
@@ -2006,7 +1991,7 @@ export const createSessionHost = (options: {
     } catch (error: unknown) {
       /* Twice is all there is: report it without disguising the committed
          state change as a refusal. */
-      console.error(
+      report(
         `[tend] resource cleanup for deleted archive "${session.id}" failed twice:`,
         error,
       )
@@ -2371,7 +2356,7 @@ export const createSessionHost = (options: {
       yield* waitForPoll
       if (!scope.accepting) return
       yield* Effect.catchAll(ownedPoll, error => Effect.sync(() => {
-        console.error("[tend] alive poll failed:", error)
+        report("[tend] alive poll failed:", error)
       }))
     }
   })

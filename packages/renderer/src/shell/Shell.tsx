@@ -1607,11 +1607,18 @@ export function Shell({
      build skew is the same banner without it (retrying cannot change the
      binary on the far end). The word, never the daemon's sentence (h1;
      the sentence is the banner's tooltip). */
-  const banner = !lost ? null : (
+  /* A daemon the shell started again after it stopped on its own: the word
+     while the board reconnects, gone with the next ready. */
+  const restarted = state.status === "connecting" && state.recovery === "daemon-restarted"
+  const banner = lost ? (
     <Banner tone="lost" title={state.issue.message} {...(skew ? {} : { onRetry: () => void client.retry().catch(refuse) })}>
       {skew ? "build skew" : "daemon lost"}
     </Banner>
-  )
+  ) : restarted ? (
+    <Banner tone="warn" busy title="Tend’s local service stopped unexpectedly and was started again; its log is daemon.log in the state directory.">
+      daemon restarted
+    </Banner>
+  ) : null
   /* An inert stage takes no press; the capture handlers hold where a DOM
      without `inert` would not. */
   const swallow = lost

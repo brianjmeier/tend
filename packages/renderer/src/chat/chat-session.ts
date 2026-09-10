@@ -37,6 +37,7 @@ import type {
   PendingRequest,
   PiMessage,
 } from "./chat-protocol"
+import { ladderDelay } from "../../../protocol/src/backoff"
 
 /* ————— the render model ————— */
 
@@ -1111,9 +1112,7 @@ export const createChatController = (
   let awaitingStreamBaseline = false
   const reconnectDelay = (): number =>
     options?.reconnectDelayMs ??
-    CHAT_RECONNECT_DELAYS_MS[
-      Math.min(consecutiveFailures - 1, CHAT_RECONNECT_DELAYS_MS.length - 1)
-    ]
+    ladderDelay(CHAT_RECONNECT_DELAYS_MS, consecutiveFailures - 1)
   const handlers = {
     onLine: (line: import("../../../protocol/src/client").TendChatStreamLine) => {
       if (stopped || protocolFailed) return

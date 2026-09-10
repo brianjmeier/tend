@@ -18,6 +18,9 @@ import {
   type HomeSession,
   type RelayCore,
   type RelayCoreOptions,
+  RELAY_HEAD_DEADLINE_MS,
+  RELAY_PARKED_HEAD_DEADLINE_MS,
+  relayHeadDeadlineMs,
 } from "./relay-core"
 import { startRelay, type Relay } from "./relay"
 import {
@@ -225,6 +228,44 @@ describe("relay core refusals", () => {
     })
     expect(world.sent).toContainEqual({ t: "abort", id: 1 })
     world.core.stop()
+  })
+
+  test("a home that never answers the head is told 504 under the relay's deadline", async () => {
+    const scheduled: Array<{ callback: () => void; delayMs: number }> = []
+    const timers = {
+      setTimeout: (callback: () => void, delayMs: number) => { const entry = { callback, delayMs }; scheduled.push(entry); return entry },
+      clearTimeout: (handle: unknown) => { const at = scheduled.indexOf(handle as (typeof scheduled)[number]); if (at !== -1) scheduled.splice(at, 1) },
+    }
+    const world = await relayCoreWorld({ timers })
+    const carrying = carriedRequest(world.core, "phone-slow")
+    await Promise.resolve()
+    expect(scheduled.map(({ delayMs }) => delayMs)).toEqual([RELAY_HEAD_DEADLINE_MS])
+    scheduled[0]!.callback()
+    const response = await Promise.race([
+      carrying,
+      Bun.sleep(100).then(() => { throw new Error("the carried request stayed pending") }),
+    ])
+    expect(response.status).toBe(504)
+    expect(await response.json()).toEqual({
+      error: { code: "home-timeout", message: "Tend at home did not answer in time." },
+    })
+    expect(world.sent).toContainEqual({ t: "abort", id: 1 })
+    expect(world.session.home?.pending.size).toBe(0)
+    /* A late head from the home finds nothing waiting and drops no one. */
+    await world.session.control(JSON.stringify({ t: "res", id: 1, status: 200, headers: {} }))
+    expect(world.closed).toEqual([])
+    world.core.stop()
+  })
+
+  test("the head deadline is thirty seconds, the parked call's own, or sized to an upload's body", () => {
+    expect(relayHeadDeadlineMs("GET", "/v1/board/stream")).toBe(RELAY_HEAD_DEADLINE_MS)
+    expect(relayHeadDeadlineMs("POST", "/v1/rpc/contexts.load", 512)).toBe(RELAY_HEAD_DEADLINE_MS)
+    expect(relayHeadDeadlineMs("POST", "/v1/rpc/sessions.await", 64)).toBe(RELAY_PARKED_HEAD_DEADLINE_MS)
+    /* The home forwards an upload to its machine under `uploadDeadlineMs`
+       (60 s + 2 s/MiB); the relay waits that plus the hop's thirty. */
+    expect(relayHeadDeadlineMs("POST", "/v1/rpc/machines.upload", 16 * 1024 * 1024)).toBe(RELAY_HEAD_DEADLINE_MS + 60_000 + 32_000)
+    expect(relayHeadDeadlineMs("POST", "/v1/rpc/machines.upload")).toBe(RELAY_HEAD_DEADLINE_MS + 60_000)
+    expect(relayHeadDeadlineMs("GET", "/v1/rpc/machines.upload", 16 * 1024 * 1024)).toBe(RELAY_HEAD_DEADLINE_MS)
   })
 
   test("a malformed response head drops its home and settles the phone", async () => {

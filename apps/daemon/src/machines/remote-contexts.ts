@@ -18,8 +18,10 @@ import {
   type ContextTransferSnapshot,
 } from "../contexts/context-discovery"
 import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
+import { downgradeChoiceFor } from "./remote-downgrade-choice"
 import {
   createRemoteDaemonProvisioner,
+  type BuildSkew,
   type RemoteDaemonProvisioner,
 } from "./machine-provisioner"
 import {
@@ -56,6 +58,8 @@ export type {
   RemoteMachineGateway,
   RemoteMachineHandle,
 } from "./remote-context-types"
+import { report as defaultReport } from "../runtime/report"
+import type { HeartbeatPolicy, RearmReason } from "../../../../packages/protocol/src/connection-state"
 
 type ShutdownOutcome =
   | { readonly ok: true }
@@ -162,6 +166,11 @@ export const createSshMachineGateway = (options: {
     machineId: string,
     state: "ready" | "reconnecting",
   ) => void
+  readonly heartbeat?: HeartbeatPolicy
+  /** The reading daemon's state directory: where a person writes a
+   *  machine's downgrade choice (CS-04). Without it no downgrade can be
+   *  chosen and the skew sentence says so. */
+  readonly stateDirectory?: string
 }): RemoteMachineGateway => {
   const readArtifactDescriptor = createPackagedLinuxArtifactDescriptorReader(
     options.linuxArtifactDescriptorPath,
@@ -210,6 +219,7 @@ export const createSshMachineGateway = (options: {
       ? {}
       : { runtimeDirectory: options.runtimeDirectory }),
     ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
+    ...(options.heartbeat === undefined ? {} : { heartbeat: options.heartbeat }),
     onState: options.onState,
   })
 
@@ -262,15 +272,22 @@ export const createSshMachineGateway = (options: {
       readRuntimeArchive,
       readDaemonBundle,
       ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
+      label: host,
+      ...(options.stateDirectory === undefined
+        ? {}
+        : { downgradeChoice: downgradeChoiceFor(options.stateDirectory, connection.id) }),
     })
     let client: DaemonChannelClient | undefined
+    let skew: BuildSkew | undefined
     const machine: RemoteMachineHandle = {
       id: connection.id,
       label: host,
+      skew: () => skew,
       deployDaemon: async () => {
         let channel: Awaited<ReturnType<typeof provisioner.deploy>>
         try {
           channel = await provisioner.deploy()
+          skew = channel.skew
         } catch (error) {
           /* The frame prints one sentence; the reason lives here, on
              stderr, for whoever runs the daemon by hand — the app's own
@@ -291,7 +308,7 @@ export const createSshMachineGateway = (options: {
             }
           }
           describe(error, 0)
-          console.error(
+          defaultReport(
             `[tend] deploying the daemon to "${connection.id}" failed:\n${lines.join("\n")}`,
           )
           throw error
@@ -307,7 +324,8 @@ export const createSshMachineGateway = (options: {
                   report: (generation: number) => {
                     void connection.transportRecovery
                       ?.invalidate(generation)
-                      .catch(() => undefined)
+                      .catch((error: unknown) => defaultReport(
+                        `[tend] the transport of "${connection.id}" could not be invalidated after a failure:`, error))
                   },
                 },
               }),
@@ -367,6 +385,9 @@ export type RemoteContextCoordinator = {
    *  anyway. Refuses while the pinned machine still reports live sessions. */
   releaseContext(contextId: string): Promise<void>
   setReloadFailure(contextId: string, detail: string | null): void
+  /** Start every machine's redial over from its first rung — a wake from
+   *  sleep or a network-path change, told by the shell. */
+  rearm(reason: RearmReason): void
   setCollision(
     contextId: string,
     detail: string | null,
@@ -523,7 +544,7 @@ export const createRemoteContextCoordinator = (options: {
   }
 
   const ownership = createRemoteContextOwnership({
-    runtime: options.runtime, scope,
+    scope,
     gateway: options.gateway,
     merger: options.merger,
     stateDirectory: options.stateDirectory,
@@ -609,7 +630,16 @@ export const createRemoteContextCoordinator = (options: {
     const snapshots = options.merger.machine(machine.id, machine.label)
     const supervisor = createRemoteMachineSupervisor({
       runtime: options.runtime,
-      machine,
+      machine: {
+        id: machine.id,
+        deployDaemon: async () => {
+          const client = await machine.deployDaemon()
+          /* The skew a deployment adopted is the machine's visible fact
+             from here on (CS-04): the frame names it while reconnecting. */
+          snapshots.setSkew(machine.skew?.() ?? null)
+          return client
+        },
+      },
       snapshots,
       prepareSnapshot: async (client, snapshot, signal) => {
         for (const context of snapshot.contexts) {
@@ -657,6 +687,7 @@ export const createRemoteContextCoordinator = (options: {
         resolved = machine
         return machine.deployDaemon()
       },
+      skew: () => resolved?.skew?.(),
       wrapAttach: command => {
         if (resolved === undefined) throw new MachineUnavailable({ machineId: entry.machineId })
         return resolved.wrapAttach(command)
@@ -802,13 +833,15 @@ export const createRemoteContextCoordinator = (options: {
     // Restored ownership must reconcile the carried daemon build even when
     // changed context source is waiting for an explicit reload. Connectivity
     // runs in the background; it does not activate authored code or gate ready.
+    const reportConnect = (machineId: string) => (error: unknown) =>
+      defaultReport(`[tend] the machine "${machineId}" could not be reached at boot:`, error instanceof Error ? error.message : error)
     for (const declaration of ownership.values()) {
-      void supervisorFor(declaration.machine).supervisor.connect().catch(() => undefined)
+      void supervisorFor(declaration.machine).supervisor.connect().catch(reportConnect(declaration.machine.id))
     }
     for (const entry of ownership.suspendedValues()) {
       // Restoration owns the machine immediately, but connectivity never gates
       // local readiness or grants the suspended context an active declaration.
-      void supervisorForSuspended(entry).supervisor.connect().catch(() => undefined)
+      void supervisorForSuspended(entry).supervisor.connect().catch(reportConnect(entry.machineId))
     }
   }).then(readyCompletion.resolve, readyCompletion.reject)
 
@@ -1294,6 +1327,11 @@ export const createRemoteContextCoordinator = (options: {
     },
     clientForMachine: (machineId) =>
       machines.get(machineId)?.supervisor.currentClient(),
+    rearm: (reason) => {
+      if (stopped) return
+      defaultReport(`[tend] connections re-armed (${reason}): ${machines.size} machine(s) start their redial over.`)
+      for (const { supervisor } of machines.values()) supervisor.rearm()
+    },
     machineForContext: (contextId) => ownership.get(contextId)?.machine.id,
     terminalForContext: (contextId) => {
       return ownership.get(contextId)?.terminalId

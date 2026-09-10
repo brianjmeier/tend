@@ -23,8 +23,10 @@ import {
   type MachineFenceAuthority,
   type MachineFenceRegistry,
 } from "./machine-fence"
-import { MACHINE_UPLOAD_REQUEST_BODY_BOUND, requestBodyBound } from "../../packages/protocol/src/request-limits"
+import { MACHINE_UPLOAD_REQUEST_BODY_BOUND, requestBodyBound, uploadDeadlineMs } from "../../packages/protocol/src/request-limits"
 import { readBoundedBody } from "../../packages/protocol/src/bounded-body"
+import { withDeadline } from "../../packages/protocol/src/deadline"
+import { realTimers, type Timers } from "../../packages/protocol/src/timers"
 import { createRateWindow, type AsyncRateWindow } from "./rate-window"
 
 import {
@@ -57,7 +59,29 @@ export const RELAY_REQUEST_BODY_BOUND = MACHINE_UPLOAD_REQUEST_BODY_BOUND
 export const RELAY_ANSWER_BUFFER_BOUND = 4 * 1024 * 1024
 export const RELAY_PING_INTERVAL_MS = 30_000
 export const RELAY_PONG_GRACE_MS = 60_000
+/** How long a socket on the hosts door may stay unauthenticated before
+ *  the relay closes it `4401 auth first` — armed by the core itself, so
+ *  the Bun relay and the Worker's Durable Object expire one alike. */
 export const RELAY_AUTH_GRACE_MS = 5_000
+/** How long a phone's request waits for the home's response head before
+ *  the relay answers 504 itself and tells the home to stop. A home that is
+ *  connected but wedged used to hold the phone forever; a parked wait
+ *  (`sessions.await`) names its own longer bound below. */
+export const RELAY_HEAD_DEADLINE_MS = 30_000
+/** A parked call is answered only when its wait ends: two hours at most on
+ *  the daemon (`MAIL_MAX_TIMEOUT_MS`), plus a minute for the hop. */
+export const RELAY_PARKED_HEAD_DEADLINE_MS = 2 * 60 * 60_000 + 60_000
+/** The head deadline a carried request gets: the parked call its own, an
+ *  upload one sized to its body — the home forwards it to the machine under
+ *  `uploadDeadlineMs` (sixty seconds plus two per MiB), so the relay waits
+ *  that plus the ordinary head deadline for the hop rather than cutting a
+ *  large upload off at thirty seconds — and everything else thirty seconds. */
+export const relayHeadDeadlineMs = (method: string, path: string, bodyBytes = 0): number => {
+  if (method !== "POST") return RELAY_HEAD_DEADLINE_MS
+  if (path === "/v1/rpc/sessions.await") return RELAY_PARKED_HEAD_DEADLINE_MS
+  if (path === "/v1/rpc/machines.upload") return RELAY_HEAD_DEADLINE_MS + uploadDeadlineMs(bodyBytes)
+  return RELAY_HEAD_DEADLINE_MS
+}
 /** Text control frames are small JSON envelopes, never streamed payloads. */
 export const RELAY_CONTROL_FRAME_BOUND = 64 * 1024
 /** Pairing attempts one phone address may make per minute. */
@@ -152,9 +176,6 @@ export type HomeSession = {
   /** The route endpoint behind this socket once its first frame authenticated it. */
   readonly home: Home | undefined
   readonly authenticated: boolean
-  /** Atomically make an unauthenticated session terminal before its runtime
-   *  closes the underlying socket. */
-  expireAuthentication(): void
   control(text: string): Promise<void>
   chunk(frame: Uint8Array): void
   heard(): void
@@ -182,6 +203,11 @@ export type RelayCoreOptions = {
    *  the Bun process uses the default in-memory window. */
   machineEnrollmentRateLimit?: AsyncRateWindow
   now?: () => number
+  /** The clock the head deadline and the authentication grace run on; the
+   *  runtime's own by default. */
+  timers?: Timers
+  /** Internal/runtime override; production keeps RELAY_AUTH_GRACE_MS. */
+  authGraceMs?: number
   report?: (message: string) => void
   /** Told once a socket's first frame named a home — the Durable Object
    *  remembers it on the socket so a nap forgets nothing. */
@@ -309,6 +335,11 @@ const offlineDocument = (method: string): Response => {
 
 export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
   const now = options.now ?? Date.now
+  const timers = options.timers ?? realTimers
+  const authGraceMs =
+    options.authGraceMs !== undefined && Number.isFinite(options.authGraceMs) && options.authGraceMs >= 0
+      ? options.authGraceMs
+      : RELAY_AUTH_GRACE_MS
   const report = options.report ?? ((message) => console.error(message))
   const allowedHomes = new Set(options.allowedHomes ?? [])
   const homeFences = options.homeFences
@@ -854,7 +885,22 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     request.signal.addEventListener("abort", () => {
       void stream.cancel().catch(() => {})
     })
-    const answered = await head
+    /* The home has a deadline for its head: past it the phone hears 504 and
+       the home is told to stop, so a wedged home never parks a phone. */
+    let timedOut = false
+    const answered = await withDeadline<{ status: number; headers: Record<string, string> }>(head, {
+      ms: relayHeadDeadlineMs(request.method, route.path, body?.byteLength ?? 0),
+      timers,
+      expired: () => {
+        if (pending.headArrived || pending.done) return head
+        timedOut = true
+        hangUp()
+        return { status: 504, headers: {} }
+      },
+    })
+    if (timedOut) {
+      return jsonError(504, "home-timeout", "Tend at home did not answer in time.")
+    }
     if (answered.status === 502 && !pending.headArrived) {
       return jsonError(502, "home-away", "Tend at home went away mid-answer.")
     }
@@ -927,6 +973,25 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     let ended = false
     /* Frames are heard in order even though a digest is asynchronous. */
     let queue: Promise<void> = Promise.resolve()
+    const expireAuthentication = () => {
+      if (ended || home !== undefined) return
+      ended = true
+      try {
+        socket.close(4401, "auth first")
+      } catch {
+        /* already gone */
+      }
+    }
+    /* A socket that never authenticates is closed at the grace, whichever
+       runtime opened it; an adopted socket already did. */
+    let authGrace: unknown = adopted === undefined
+      ? timers.setTimeout(() => { authGrace = undefined; expireAuthentication() }, authGraceMs)
+      : undefined
+    const clearAuthGrace = () => {
+      if (authGrace === undefined) return
+      timers.clearTimeout(authGrace)
+      authGrace = undefined
+    }
 
     const terminate = (control: RelayControl, code: number, reason: string) => {
       if (ended) return
@@ -1070,6 +1135,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         dropHome(standing, "the home reconnected")
         standing.socket.close(4000, "replaced")
       }
+      clearAuthGrace()
       home = register(
         socket,
         { kind: "home", hostId: authenticatedFence.homeId },
@@ -1189,6 +1255,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         dropHome(standing, "the machine reconnected")
         standing.socket.close(4000, "replaced")
       }
+      clearAuthGrace()
       home = register(
         socket,
         {
@@ -1488,15 +1555,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       get authenticated() {
         return !ended && home !== undefined
       },
-      expireAuthentication: () => {
-        if (ended || home !== undefined) return
-        ended = true
-        try {
-          socket.close(4401, "auth first")
-        } catch {
-          /* already gone */
-        }
-      },
       control: (text) => {
         queue = queue.then(async () => {
           if (ended) return
@@ -1581,6 +1639,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       },
       closed: () => {
         ended = true
+        clearAuthGrace()
         if (home !== undefined) dropHome(home, "the home disconnected")
       },
     }

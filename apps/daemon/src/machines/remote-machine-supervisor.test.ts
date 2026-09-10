@@ -949,3 +949,117 @@ test("a deterministic stream refusal parks automatic work until an explicit retr
   expect(deployments).toBe(2)
   await supervisor.stop()
 })
+
+/* CS-03: the supervisor narrates the typed state, exhausts past the grace
+   window, and starts its ladder over on a re-arm. */
+test("failed opens count the attempt, name the reason, exhaust past the grace window and start over on rearm", async () => {
+  const waits = controlledWait()
+  let clock = 0
+  let streamAttempts = 0
+  let mode: "refuse" | "hold" = "refuse"
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+    rpc: inertRpc,
+    view: async () => "",
+    readSnapshots: async (handlers) => {
+      streamAttempts += 1
+      if (mode === "refuse") throw new MachineUnavailable({ machineId, reason: "skew" })
+      handlers.onOpen({ daemonInstanceId: "daemon", streamId: `stream-${streamAttempts}` })
+      await handlers.onSnapshot(snapshot(streamAttempts))
+      await new Promise<void>((resolve) => handlers.signal?.addEventListener("abort", () => resolve(), { once: true }))
+    },
+  }
+  const merger = createSnapshotMerger({ local: empty })
+  const snapshots = merger.machine(machineId, "dev-brian")
+  snapshots.registerContext("workers", "Workers")
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon: async () => client },
+    snapshots,
+    prepareSnapshot: async () => {},
+    wait: waits.wait,
+    now: () => clock,
+    graceMs: 1_000,
+  })
+  await supervisor.connect()
+  await waitFor(() => waits.waits.length === 1)
+  expect(snapshots.connectionState()).toEqual({ kind: "reconnect-failed", attempt: 1, reason: "skew" })
+  expect(merger.current().contexts[0]?.frame?.detail).toBe(
+    'The machine "brian@dev.internal" is unreachable. Reconnect attempt 1 failed: the daemon is another Tend build.',
+  )
+  waits.waits[0]!.release()
+  await waitFor(() => waits.waits.length === 2)
+  expect(snapshots.connectionState()).toEqual({ kind: "reconnect-failed", attempt: 2, reason: "skew" })
+  /* Past the grace window the failure reads as exhaustion; the ladder keeps climbing. */
+  clock = 5_000
+  waits.waits[1]!.release()
+  await waitFor(() => waits.waits.length === 3)
+  expect(snapshots.connectionState()).toEqual({ kind: "exhausted", attempts: 3 })
+  expect(waits.waits.map(({ milliseconds }) => milliseconds)).toEqual([100, 200, 400])
+  /* A wake from sleep re-arms: the pause is cut, the ladder and the count start over. */
+  mode = "hold"
+  supervisor.rearm()
+  await waitFor(() => streamAttempts === 4)
+  expect(snapshots.connectionState()).toEqual({ kind: "connected" })
+  expect(merger.current().contexts[0]?.frame).toBeNull()
+  await supervisor.stop()
+})
+
+test("a re-arm while the stream is up leaves no marker: the next drop still pauses before its first attempt", async () => {
+  const waits = controlledWait()
+  let streamAttempts = 0
+  let endStream: (() => void) | undefined
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+    rpc: inertRpc,
+    view: async () => "",
+    readSnapshots: async (handlers) => {
+      streamAttempts += 1
+      handlers.onOpen({ daemonInstanceId: "daemon", streamId: `stream-${streamAttempts}` })
+      await handlers.onSnapshot(snapshot(streamAttempts))
+      await new Promise<void>((resolve) => {
+        endStream = resolve
+        handlers.signal?.addEventListener("abort", () => resolve(), { once: true })
+      })
+    },
+  }
+  const merger = createSnapshotMerger({ local: empty })
+  const snapshots = merger.machine(machineId, "dev-brian")
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon: async () => client },
+    snapshots,
+    prepareSnapshot: async () => {},
+    wait: waits.wait,
+  })
+  await supervisor.connect()
+  await waitFor(() => endStream !== undefined)
+  expect(snapshots.connectionState()).toEqual({ kind: "connected" })
+  /* The lid opens while the machine is fine: nothing to cut. */
+  supervisor.rearm()
+  await Bun.sleep(0)
+  expect(streamAttempts).toBe(1)
+  /* Hours later the stream drops: the ladder's first rung is waited out,
+     not skipped on the strength of that old wake. */
+  endStream!()
+  await waitFor(() => waits.waits.length === 1)
+  expect(streamAttempts).toBe(1)
+  expect(snapshots.connectionState()).toEqual({ kind: "reconnecting", attempt: 1, reason: "transport" })
+  /* A wake during the pause is what cuts it. */
+  supervisor.rearm()
+  await waitFor(() => streamAttempts === 2)
+  expect(waits.waits[0]!.signal.aborted).toBe(true)
+  await supervisor.stop()
+})
+
+test("a deployment that finds no daemon says daemon-not-running", async () => {
+  const waits = controlledWait()
+  const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon: async () => { throw new MachineUnavailable({ machineId, reason: "daemon-not-running" }) } },
+    snapshots,
+    prepareSnapshot: async () => {},
+    wait: waits.wait,
+  })
+  await supervisor.connect()
+  expect(snapshots.connectionState()).toEqual({ kind: "daemon-not-running" })
+  await supervisor.stop()
+})

@@ -11,7 +11,10 @@ export class SubprocessExceededBudget extends Data.TaggedError(
   readonly message = `The subprocess exceeded its ${this.timeoutMs} ms budget.`
 }
 
-type QuietSubprocess = Bun.Subprocess<"ignore", "ignore", "ignore">
+/** A child that never speaks to the daemon over a pipe: nothing to drain,
+ *  nothing to park on. Its stderr may still be inherited — the daemon's
+ *  stderr is the daemon log, and a worker's complaint belongs there. */
+type QuietSubprocess = Bun.Subprocess<"ignore", "ignore", "ignore" | "inherit">
 
 /** Spawn a Bun subprocess and use it under a deadline. The child is killed
  *  and reaped on every exit path — success, failure, or interruption —
@@ -55,4 +58,49 @@ export const startOwnedSubprocess = (runtime: DaemonRuntime, spawn: () => QuietS
   const child = spawn()
   runtime.own(async () => { child.kill(); await child.exited })
   return child
+}
+
+/** One rung of a stop ladder: the signal, then how long to wait for exit. */
+export type StopRung = {
+  readonly signal: "SIGTERM" | "SIGKILL"
+  /** `Infinity` waits for the exit without a bound — the last rung of a
+   *  ladder whose caller must observe the exit either way. */
+  readonly graceMs: number
+}
+
+/** The SSH and attachment children's ladder: a polite TERM, then KILL. */
+export const TERM_THEN_KILL: readonly StopRung[] = [
+  { signal: "SIGTERM", graceMs: 1_500 },
+  { signal: "SIGKILL", graceMs: 500 },
+]
+
+/** Climb the ladder until `exited` settles: signal, wait the rung's grace,
+ *  escalate. Answers whether the process exited within the ladder; a
+ *  `false` is the caller's bounded failure to speak, never a claim of a
+ *  clean stop. Only a fulfilled `exited` is the exit: a rejected observation
+ *  proves nothing about the process, so the ladder climbs on and the caller
+ *  reports the observation failure beside the answer. This is the daemon's
+ *  one TERM→KILL idiom; `sleep` is the injected clock. */
+export const stopByLadder = async (
+  kill: (signal: "SIGTERM" | "SIGKILL") => void,
+  exited: Promise<unknown>,
+  options: {
+    readonly ladder?: readonly StopRung[]
+    readonly sleep?: (milliseconds: number) => Promise<void>
+  } = {},
+): Promise<boolean> => {
+  const ladder = options.ladder ?? TERM_THEN_KILL
+  const sleep = options.sleep ?? ((milliseconds: number) => Bun.sleep(milliseconds))
+  let settled = false
+  const observed = exited.then(() => { settled = true }, () => undefined)
+  await Promise.resolve()
+  if (settled) { await observed; return true }
+  for (const rung of ladder) {
+    kill(rung.signal)
+    if (rung.graceMs === Infinity) { await observed; return true }
+    await Promise.resolve()
+    if (!settled) await Promise.race([observed, sleep(rung.graceMs)])
+    if (settled) { await observed; return true }
+  }
+  return false
 }

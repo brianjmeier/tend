@@ -3620,12 +3620,14 @@ describe("the walking skeleton", () => {
       await host.tick()
 
       expect(coordinator.clientForContext("workers")).toBeUndefined()
+      /* The typed state (CS-03) narrates the failed admission after the
+         sentence: `Reconnect attempt 1 failed: the connection dropped.` */
       expect(merger.current().contexts).toEqual([
         expect.objectContaining({
           id: "workers",
           frame: {
             kind: "reconnecting",
-            detail: `The machine "${machineId}" is unreachable.`,
+            detail: expect.stringMatching(new RegExp(`^The machine "${machineId}" is unreachable\\.`)),
           },
         }),
       ])

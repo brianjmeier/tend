@@ -65,11 +65,13 @@ export interface NativeBootstrapResult {
   readonly settings: TendSettings
   readonly loginAutostartEnabled: boolean
   readonly daemon:
-    | { readonly status: "joined" | "spawned" }
+    | { readonly status: "joined" | "spawned" | "restarted" }
     | {
         readonly status: "unavailable"
         readonly issue: {
-          readonly code: "daemon-unavailable"
+          /** `daemon-crashed`: the shell gave up respawning; its sentence
+           *  names the log and is shown as written. */
+          readonly code: "daemon-unavailable" | "daemon-crashed"
           readonly message: string
         }
       }
@@ -405,6 +407,11 @@ const decodeNativeSettings = (value: unknown): TendSettings => {
   if (isRecord(value) && Object.hasOwn(value, "contextOrder")) {
     keys.push("contextOrder")
   }
+  /* The connection heartbeat a person set by hand (CS-03): the shell keeps
+     it and the daemon reads it; the form does not carry it. */
+  if (isRecord(value) && Object.hasOwn(value, "heartbeat")) {
+    keys.push("heartbeat")
+  }
   if (
     !isRecord(value) ||
     !hasExactKeys(value, keys) ||
@@ -427,7 +434,7 @@ const decodeNativeDaemon = (
   if (!isRecord(value) || !isNonEmptyString(value.status)) {
     throw new Error("invalid native daemon")
   }
-  if (value.status === "joined" || value.status === "spawned") {
+  if (value.status === "joined" || value.status === "spawned" || value.status === "restarted") {
     if (!hasExactKeys(value, ["status"])) {
       throw new Error("invalid native daemon")
     }
@@ -438,10 +445,16 @@ const decodeNativeDaemon = (
     !hasExactKeys(value, ["status", "issue"]) ||
     !isRecord(value.issue) ||
     !hasExactKeys(value.issue, ["code", "message"]) ||
-    value.issue.code !== "daemon-unavailable" ||
-    !isNonEmptyString(value.issue.message)
+    (value.issue.code !== "daemon-unavailable" && value.issue.code !== "daemon-crashed") ||
+    !isNonEmptyString(value.issue.message) ||
+    value.issue.message.length > 512
   ) {
     throw new Error("invalid native daemon")
+  }
+  if (value.issue.code === "daemon-crashed") {
+    /* The shell's sentence is the diagnosis: it says the daemon stopped
+       twice and where its log is. Nothing generic could say more. */
+    return { status: "unavailable", issue: { code: "daemon-crashed", message: value.issue.message } }
   }
   return {
     status: "unavailable",
@@ -610,7 +623,7 @@ export const createTauriTendClient = (
     recovery?.resolve()
   }
 
-  let bootstrap: (silentRecovery?: AutomaticRecovery) => Promise<boolean>
+  let bootstrap: (silentRecovery?: AutomaticRecovery, manual?: boolean) => Promise<boolean>
 
   const scheduleAutomaticRecovery = (settings: TendSettings): Promise<void> => {
     if (connectionRecoveryAttempts >= MAX_CONNECTION_RECOVERY_ATTEMPTS) {
@@ -761,13 +774,15 @@ export const createTauriTendClient = (
       )
   }
 
-  bootstrap = async (silentRecovery) => {
+  bootstrap = async (silentRecovery, manual = false) => {
     const bootstrapAttempt = ++streamAttempt
     cancelBoardConsumer()
     const isCurrentBootstrap = () => bootstrapAttempt === streamAttempt
     let payload: unknown
     try {
-      payload = await invoke("native_bootstrap")
+      /* A person's Retry forgives a daemon the shell gave up on; the
+         automatic recovery gets the shell's own verdict. */
+      payload = await invoke("native_bootstrap", manual ? { retry: true } : undefined)
     } catch {
       if (!isCurrentBootstrap()) return false
       if (silentRecovery !== undefined) return false
@@ -799,21 +814,30 @@ export const createTauriTendClient = (
       return false
     }
     if (result.daemon.status === "unavailable") {
-      if (silentRecovery !== undefined) return false
-      publish(unavailableState(result.daemon.issue, result.settings))
+      /* The shell giving up on a crashing daemon is news even mid-recovery:
+         the automatic retries would otherwise end on the generic "lost". */
+      if (silentRecovery !== undefined && result.daemon.issue.code !== "daemon-crashed") return false
+      if (result.daemon.issue.code === "daemon-crashed") finishAutomaticRecovery()
+      publish(
+        unavailableState(
+          { code: "daemon-unavailable", message: result.daemon.issue.message },
+          result.settings,
+        ),
+      )
       return false
     }
-    if (silentRecovery === undefined) {
+    if (silentRecovery === undefined || result.daemon.status === "restarted") {
       publish({
         status: "connecting",
         settings: result.settings,
         ...(lastSnapshot === undefined ? {} : { snapshot: lastSnapshot }),
+        ...(result.daemon.status === "restarted" ? { recovery: "daemon-restarted" } : {}),
       })
     }
     startBoardStream(
       result.settings,
       1,
-      result.daemon.status === "spawned"
+      result.daemon.status === "spawned" || result.daemon.status === "restarted"
         ? now() + DAEMON_STARTUP_GRACE_MS
         : undefined,
     )
@@ -829,7 +853,7 @@ export const createTauriTendClient = (
     if (automaticRecovery !== undefined) {
       return automaticRecovery.promise
     }
-    retryAttempt ??= bootstrap()
+    retryAttempt ??= bootstrap(undefined, true)
       .then(() => undefined)
       .finally(() => {
         retryAttempt = undefined

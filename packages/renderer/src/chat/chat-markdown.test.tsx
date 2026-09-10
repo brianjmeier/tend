@@ -347,3 +347,288 @@ describe("markdown pipe tables", () => {
     expect(view.getByRole("table")).toBeTruthy()
   })
 })
+
+/* Ledger: prose is where a model actually writes an address. Everything the
+   URL parser will take — and the shell will open — is a link without anyone
+   authoring Markdown for it. */
+describe("markdown autolinks", () => {
+  const anchors = (view: { container: HTMLElement }): readonly HTMLAnchorElement[] =>
+    Array.from(view.container.querySelectorAll("a"))
+
+  test("links a bare address in assistant prose and routes the press to the shell", () => {
+    const opened: string[] = []
+    installExternalLinkPort({ open: async (href) => void opened.push(href) })
+    const url =
+      "https://linear.app/get-theo-ai/issue/THE-5077/gc-intake-one-image-heavy-binder-pdf-trips-the-per-run-visual-evidence"
+    const view = render(<Markdown text={`The ticket is ${url} and it is open.`} />)
+
+    const link = view.getByRole("link", { name: url })
+    expect(link.getAttribute("href")).toBe(url)
+    expect(anchors(view)).toHaveLength(1)
+    expect(fireEvent.click(link)).toBe(false)
+    expect(opened).toEqual([url])
+    expect(view.container.textContent).toBe(`The ticket is ${url} and it is open.`)
+  })
+
+  test("normalises a mixed-case scheme before the shell sees it", () => {
+    const opened: string[] = []
+    installExternalLinkPort({ open: async (href) => void opened.push(href) })
+    const view = render(<Markdown text="Try HTTPS://Tend.dev/Docs now" />)
+
+    expect(fireEvent.click(view.getByRole("link", { name: "HTTPS://Tend.dev/Docs" }))).toBe(false)
+    expect(opened).toEqual(["https://tend.dev/Docs"])
+  })
+
+  test("keeps queries, fragments, encoding, ports, localhost and IP hosts intact", () => {
+    const cases = [
+      "https://example.com/search?q=a%20b&n=2#frag",
+      "http://localhost:5173/board?id=7",
+      "http://127.0.0.1:8080/health",
+      "http://[::1]:8080/health",
+    ]
+    const view = render(<Markdown text={cases.join(" ")} />)
+
+    expect(anchors(view).map((a) => a.textContent)).toEqual(cases)
+    expect(anchors(view).map((a) => a.getAttribute("href"))).toEqual([
+      "https://example.com/search?q=a%20b&n=2#frag",
+      "http://localhost:5173/board?id=7",
+      "http://127.0.0.1:8080/health",
+      "http://[::1]:8080/health",
+    ])
+  })
+
+  test("links an internationalized domain", () => {
+    const view = render(<Markdown text="See https://例え.テスト/道 for the spec" />)
+    const link = view.getByRole("link", { name: "https://例え.テスト/道" })
+    expect(link.getAttribute("href")).toContain("xn--")
+  })
+
+  test("separates sentence punctuation and enclosing brackets from the destination", () => {
+    const view = render(
+      <Markdown
+        text={[
+          "Read https://example.com/a.",
+          "then (https://example.com/b),",
+          "then [https://example.com/c]",
+          "and https://en.wikipedia.org/wiki/Foo_(bar).",
+        ].join(" ")}
+      />,
+    )
+
+    expect(anchors(view).map((a) => a.getAttribute("href"))).toEqual([
+      "https://example.com/a",
+      "https://example.com/b",
+      "https://example.com/c",
+      "https://en.wikipedia.org/wiki/Foo_(bar)",
+    ])
+    expect(view.container.textContent).toContain("https://example.com/a.")
+    expect(view.container.textContent).toContain("(https://example.com/b),")
+  })
+
+  test("an angle-delimited address keeps punctuation the prose would have taken", () => {
+    const view = render(<Markdown text="Fetch <https://example.com/a.> now" />)
+
+    const link = view.getByRole("link", { name: "https://example.com/a." })
+    expect(link.getAttribute("href")).toBe("https://example.com/a.")
+    expect(view.container.textContent).toBe("Fetch https://example.com/a. now")
+  })
+
+  test("links scheme-less web addresses under the default https scheme", () => {
+    const view = render(<Markdown text="Try www.example.com or example.com/path today" />)
+
+    expect(anchors(view).map((a) => a.textContent)).toEqual(["www.example.com", "example.com/path"])
+    expect(anchors(view).map((a) => a.getAttribute("href"))).toEqual([
+      "https://www.example.com/",
+      "https://example.com/path",
+    ])
+  })
+
+  test("leaves filenames, versions and email addresses alone", () => {
+    const view = render(
+      <Markdown text="Edit worker.ts, run deploy.sh at 1.2.3 and write brian@example.com" />,
+    )
+    expect(anchors(view)).toHaveLength(0)
+  })
+
+  /* A press must go where the words say. If the last label is not a suffix
+     we browse, the whole address is prose — never a shorter, nearer host. */
+  test("a host under an unlisted suffix stays literal, never a shorter host", () => {
+    const view = render(<Markdown text="Open example.com.ar/status now" />)
+
+    expect(anchors(view)).toHaveLength(0)
+    expect(view.container.textContent).toContain("example.com.ar/status")
+  })
+
+  test("a sentence's final dot still ends a scheme-less address", () => {
+    const view = render(<Markdown text="Visit example.com. Then leave." />)
+
+    expect(view.getByRole("link", { name: "example.com" }).getAttribute("href")).toBe(
+      "https://example.com/",
+    )
+    expect(view.container.textContent).toBe("Visit example.com. Then leave.")
+  })
+
+  test("a scheme-less host keeps its port under the default scheme", () => {
+    const view = render(<Markdown text="Open example.com:8443/status now" />)
+
+    expect(
+      view.getByRole("link", { name: "example.com:8443/status" }).getAttribute("href"),
+    ).toBe("https://example.com:8443/status")
+  })
+
+  test("an address must start a word, not sit inside one", () => {
+    const view = render(<Markdown text="xhttps://bad and https://example.com/good" />)
+
+    expect(anchors(view).map((a) => a.getAttribute("href"))).toEqual([
+      "https://example.com/good",
+    ])
+    expect(view.container.textContent).toContain("xhttps://bad")
+  })
+
+  test("never autolinks an executable or data scheme", () => {
+    const view = render(
+      <Markdown
+        text={[
+          "javascript:alert(1)",
+          "<javascript:alert(1)>",
+          "data:text/html,hello",
+          "vbscript://x.test",
+        ].join(" ")}
+      />,
+    )
+
+    expect(anchors(view)).toHaveLength(0)
+    expect(view.container.textContent).toContain("javascript:alert(1)")
+  })
+
+  test("an explicit Markdown link keeps one anchor, never a nested one", () => {
+    const view = render(
+      <Markdown text="[THE-5077](https://linear.app/get-theo-ai/issue/THE-5077) is the ticket" />,
+    )
+
+    expect(anchors(view)).toHaveLength(1)
+    expect(anchors(view)[0]?.textContent).toBe("THE-5077")
+    expect(anchors(view)[0]?.querySelector("a")).toBeNull()
+    expect(anchors(view)[0]?.getAttribute("href")).toBe(
+      "https://linear.app/get-theo-ai/issue/THE-5077",
+    )
+  })
+
+  test("inline and fenced code stay literal", () => {
+    const view = render(
+      <Markdown
+        text={["Use `https://example.com/a` here", "", "```", "https://example.com/b", "```"].join("\n")}
+      />,
+    )
+
+    expect(anchors(view)).toHaveLength(0)
+    expect(view.container.querySelector("code")?.textContent).toBe("https://example.com/a")
+  })
+
+  test("links inside bold, italic, headings, lists, quotes and tables", () => {
+    const view = render(
+      <Markdown
+        text={[
+          "# https://example.com/heading",
+          "",
+          "**https://example.com/bold** and *https://example.com/italic*",
+          "",
+          "- https://example.com/item",
+          "",
+          "> https://example.com/quote",
+          "",
+          "| Where |",
+          "| --- |",
+          "| https://example.com/cell |",
+        ].join("\n")}
+      />,
+    )
+
+    expect(anchors(view).map((a) => a.getAttribute("href"))).toEqual([
+      "https://example.com/heading",
+      "https://example.com/bold",
+      "https://example.com/italic",
+      "https://example.com/item",
+      "https://example.com/quote",
+      "https://example.com/cell",
+    ])
+    expect(view.container.querySelector("strong a")).not.toBeNull()
+    expect(view.container.querySelector("em a")).not.toBeNull()
+  })
+
+  test("an underscored path is one link, never emphasis", () => {
+    const view = render(<Markdown text="https://example.com/a_b_c and *stress* after" />)
+
+    expect(view.getByRole("link", { name: "https://example.com/a_b_c" }).getAttribute("href")).toBe(
+      "https://example.com/a_b_c",
+    )
+    expect(view.container.querySelector("em")?.textContent).toBe("stress")
+  })
+
+  test("routes a bare file URL to the machine that authored it", () => {
+    const opened: unknown[] = []
+    installMachineFileLinkPort({ open: async (target) => void opened.push(target) })
+    const view = render(
+      <Markdown
+        text="Wrote file:///home/brian/tend/src/worker.ts#L42 just now"
+        machine={{ id: "brian@10.0.0.7", sshHost: "dev-brian" }}
+      />,
+    )
+
+    const link = view.getByRole("link", { name: "file:///home/brian/tend/src/worker.ts#L42" })
+    expect(link.hasAttribute("data-file-link")).toBe(true)
+    expect(fireEvent.click(link)).toBe(false)
+    expect(opened).toEqual([
+      {
+        machine: "brian@10.0.0.7",
+        sshHost: "dev-brian",
+        path: "/home/brian/tend/src/worker.ts",
+        line: 42,
+      },
+    ])
+  })
+
+  test("a bare file URL without a machine stays plain prose", () => {
+    const view = render(<Markdown text="Wrote file:///home/brian/notes.md today" />)
+    expect(anchors(view)).toHaveLength(0)
+  })
+
+  test("mailto is authored, not autolinked; the authored link still stands", () => {
+    const view = render(<Markdown text="mailto:brian@example.com and [mail](mailto:brian@example.com)" />)
+
+    expect(anchors(view)).toHaveLength(1)
+    expect(anchors(view)[0]?.getAttribute("href")).toBe("mailto:brian@example.com")
+  })
+
+  test("without a shell the browser keeps the navigation", () => {
+    installExternalLinkPort()
+    const view = render(<Markdown text="See https://example.com/a for more" />)
+    expect(fireEvent.click(view.getByRole("link", { name: "https://example.com/a" }))).toBe(true)
+  })
+
+  test("a partly streamed address links as far as it has arrived, and grows with it", () => {
+    const view = render(<Markdown text="Ticket https://linear.app/get-th" />)
+    expect(view.getByRole("link", { name: "https://linear.app/get-th" }).getAttribute("href")).toBe(
+      "https://linear.app/get-th",
+    )
+
+    view.rerender(<Markdown text="Ticket https://linear.app/get-theo-ai/issue/THE-5077 opened" />)
+    expect(
+      view.getByRole("link", { name: "https://linear.app/get-theo-ai/issue/THE-5077" }).getAttribute("href"),
+    ).toBe("https://linear.app/get-theo-ai/issue/THE-5077")
+    expect(anchors(view)).toHaveLength(1)
+  })
+
+  test("a scheme with nothing behind it is not yet a link", () => {
+    const view = render(<Markdown text="Ticket https:// and https:" />)
+    expect(anchors(view)).toHaveLength(0)
+  })
+
+  test("long prose without addresses scans in linear time", () => {
+    const text = `${"a-b.c_d/e?f=g ".repeat(4000)}https://example.com/end`
+    const started = Date.now()
+    const view = render(<Markdown text={text} />)
+    expect(Date.now() - started).toBeLessThan(2000)
+    expect(view.getAllByRole("link")).toHaveLength(1)
+  })
+})

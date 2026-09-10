@@ -19,6 +19,9 @@
 
 import { Effect } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
+import { ForeignWorkUnjoinedError } from "../runtime/foreign-work"
+import { withDeadline } from "../runtime/deadline"
+import { reporterOf } from "../runtime/report"
 
 /* One JSON event per line. A resumed session replays its whole transcript,
    and one tool result in it can run past a megabyte — that is a big line,
@@ -33,6 +36,10 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
  * race through its exit — the timeout only bounds a truly hung child. */
 const PROBE_TIMEOUT_MS = 120_000
 const KILL_ESCALATION_MS = 2_000
+/** How long a closing client waits for pi's exit before draining its requests
+ *  without it: the kill escalation plus the time a killed process takes to
+ *  report. Custody of the exit itself stays with the exit observer. */
+const DRAIN_BOUND_MS = KILL_ESCALATION_MS + 3_000
 const REPLAY_CAP = 1_000
 
 /** The read-only commands the probe requires — every read the daemon's
@@ -171,8 +178,14 @@ export const spawnPiRpc = async (
     probeTimeoutMs?: number
     /** The foreign process boundary; production always starts one Bun child. */
     spawn?: (input: PiRpcSpawn) => PiRpcProcess
+    /** The close's wait for pi's exit before its requests drain without it. */
+    drainBoundMs?: number
+    /** Where a cleanup failure no caller waits on is spoken; the daemon's stderr. */
+    report?: (message: string, error: unknown) => void
   },
 ): Promise<PiRpcClient> => {
+  const report = reporterOf(options.report)
+  const drainBoundMs = options.drainBoundMs ?? DRAIN_BOUND_MS
   const acquired = Promise.withResolvers<PiRpcProcess | undefined>()
   const death = Promise.withResolvers<PiRpcExit>()
   const closed = Promise.withResolvers<void>()
@@ -219,7 +232,16 @@ export const spawnPiRpc = async (
     beginShutdown()
     queueMicrotask(() => { void scope.close().then(closed.resolve, closed.reject) })
   }, async () => {
-    if (await acquired.promise) await death.promise
+    /* The requests drain once pi has exited — or once the bound passes, so a
+       child that ignores its kill cannot hold every request's owner; the exit
+       observer below keeps custody of the exit itself. */
+    if (!(await acquired.promise)) return
+    const outcome = await withDeadline<{ kind: "exited" } | { kind: "failed"; error: unknown } | "bound">(
+      death.promise.then(() => ({ kind: "exited" as const }), (error: unknown) => ({ kind: "failed" as const, error })),
+      { ms: drainBoundMs, expired: () => "bound" },
+    )
+    if (outcome === "bound") report("[tend] pi did not exit within the drain bound; draining its requests without it:", new ForeignWorkUnjoinedError(drainBoundMs))
+    else if (outcome.kind === "failed") throw outcome.error
   })
   const writes = scope.child()
   scope.own(async () => {
@@ -358,8 +380,9 @@ export const spawnPiRpc = async (
       beginShutdown()
     }
     await Promise.all([stdout, stderr])
-    // Do not join our own scope from one of its fibers.
-    void scope.close().catch(() => {})
+    // Do not join our own scope from one of its fibers; the memoized close
+    // reports to `closed`, which the conversation host awaits.
+    void scope.close().then(closed.resolve, closed.reject)
   }).pipe(Effect.uninterruptible))
 
   const write = (payload: Record<string, unknown>): void => {
@@ -386,7 +409,7 @@ export const spawnPiRpc = async (
     const resolve = (response: PiResponse) => {
       if (!waiters.delete(id)) return
       answer.resolve(response)
-      void requestScope.close().catch(() => {})
+      void requestScope.close().catch((error: unknown) => report(`[tend] the owner of pi request "${id}" did not close cleanly:`, error))
     }
     waiters.set(id, { command: command.type, resolve })
     const timeoutMs = requestOptions?.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS

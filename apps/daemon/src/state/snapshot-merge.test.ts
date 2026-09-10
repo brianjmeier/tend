@@ -254,6 +254,49 @@ test("reconnect keeps the last machine snapshot, wears the approved failure, and
   expect(merger.current().revision).toBe(acceptedRevision)
 })
 
+test("a machine joined on a newer build names both versions while it reconnects", () => {
+  const local = mutableSource({ revision: 0, contexts: [] })
+  const merger = createSnapshotMerger({ local: local.source })
+  const machine = merger.machine("brian@dev.internal", "dev-brian")
+  machine.registerContext("workers", "Workers")
+  machine.setSkew({ remoteBuildId: "0.0.1-alpha.17", localBuildId: "0.0.1-alpha.16" })
+
+  machine.setState("ready")
+  const stream = machine.beginStream("daemon-1", "stream-1")
+  stream.publish({
+    revision: 3,
+    contexts: [context("workers", "Workers", "brian@dev.internal")],
+  })
+  /* A healthy newer daemon serves the board; nothing to frame. */
+  expect(merger.current().contexts[0]?.frame).toBeNull()
+
+  machine.setState("reconnecting")
+  expect(merger.current().contexts[0]?.frame).toEqual({
+    kind: "reconnecting",
+    detail:
+      'The machine "brian@dev.internal" is unreachable. dev-brian runs Tend 0.0.1-alpha.17; this Tend is 0.0.1-alpha.16 and did not downgrade it. Upgrade this Tend, or choose the downgrade explicitly.',
+  })
+
+  /* When the reading daemon offers a place for the choice, the frame says
+     where, so the person can choose from the board's sentence alone. */
+  machine.setSkew({
+    remoteBuildId: "0.0.1-alpha.17",
+    localBuildId: "0.0.1-alpha.16",
+    choicePath: "/state/machines/brian@dev.internal/downgrade",
+  })
+  expect(merger.current().contexts[0]?.frame).toEqual({
+    kind: "reconnecting",
+    detail:
+      'The machine "brian@dev.internal" is unreachable. dev-brian runs Tend 0.0.1-alpha.17; this Tend is 0.0.1-alpha.16 and did not downgrade it. Upgrade this Tend, or write 0.0.1-alpha.17 to /state/machines/brian@dev.internal/downgrade to choose the downgrade.',
+  })
+
+  machine.setSkew(null)
+  expect(merger.current().contexts[0]?.frame).toEqual({
+    kind: "reconnecting",
+    detail: 'The machine "brian@dev.internal" is unreachable.',
+  })
+})
+
 test("a remote pending fingerprint is overlaid until activation catches up", () => {
   const local = mutableSource({ revision: 0, contexts: [] })
   const merger = createSnapshotMerger({ local: local.source })
@@ -876,4 +919,43 @@ test("ordinary removed remote custody conflicts with a distinct remote declarati
   expect(merger.contextIsAmbiguous("workers")).toBe(false)
   expect(merger.machineForContext("workers")).toBe("brian@next.internal")
   expect(merger.machineForSession("workers-session")).toBe("brian@old.internal")
+})
+
+/* CS-03: the frame carries the typed connection state as its detail. */
+test("a typed connection state names the attempt, the failure and exhaustion in the reconnecting frame", () => {
+  const local = mutableSource({ revision: 0, contexts: [] })
+  const merger = createSnapshotMerger({ local: local.source })
+  const machine = merger.machine("brian@dev.internal", "dev-brian")
+  machine.registerContext("workers", "Workers")
+  machine.beginStream("daemon", "stream").publish({
+    revision: 1,
+    contexts: [context("workers", "Workers", "brian@dev.internal")],
+  })
+  const frame = () => merger.current().contexts[0]?.frame
+
+  machine.setState({ kind: "connected" })
+  expect(frame()).toBeNull()
+  /* A tolerated miss is not a disconnection: the desk shows no frame. */
+  machine.setState({ kind: "heartbeat-missed", missed: 1, of: 4 })
+  expect(frame()).toBeNull()
+  expect(machine.connectionState()).toEqual({ kind: "heartbeat-missed", missed: 1, of: 4 })
+  machine.setState({ kind: "reconnecting", attempt: 1 })
+  expect(frame()).toEqual({ kind: "reconnecting", detail: 'The machine "brian@dev.internal" is unreachable.' })
+  machine.setState({ kind: "reconnect-failed", attempt: 2, reason: "skew" })
+  expect(frame()).toEqual({
+    kind: "reconnecting",
+    detail: 'The machine "brian@dev.internal" is unreachable. Reconnect attempt 2 failed: the daemon is another Tend build.',
+  })
+  machine.setState({ kind: "exhausted", attempts: 9 })
+  expect(frame()?.detail).toBe('The machine "brian@dev.internal" is still unreachable after 9 reconnect attempts; Tend keeps trying.')
+  machine.setState({ kind: "daemon-not-running" })
+  expect(frame()?.detail).toBe('The machine "brian@dev.internal" answers, but no Tend daemon is running there.')
+  /* The legacy word keeps a disconnected machine where it stands and
+     starts a first attempt on a connected one. */
+  machine.setState("reconnecting")
+  expect(machine.connectionState()).toEqual({ kind: "daemon-not-running" })
+  machine.setState("ready")
+  expect(frame()).toBeNull()
+  machine.setState("reconnecting")
+  expect(machine.connectionState()).toEqual({ kind: "reconnecting", attempt: 1 })
 })

@@ -774,7 +774,13 @@ const transferredDigest = digestEncodedContextTransferFiles(transferredFiles)
 
 const fakeWorld = (
   activeFingerprints: Array<string | null>,
-  options?: { collectFiles?: () => Promise<ContextTransferFile[]> },
+  options?: {
+    collectFiles?: () => Promise<ContextTransferFile[]>
+    /** The skew the fake machine's deployment adopted (CS-04). */
+    skew?: RemoteMachineHandle["skew"]
+    /** A stream that ends at once, so the supervisor narrates reconnecting. */
+    streamEndsImmediately?: boolean
+  },
 ) => {
   const calls: Array<{ name: string; input: Record<string, unknown> }> = []
   const client: DaemonChannelClient = {
@@ -803,7 +809,11 @@ const fakeWorld = (
       throw new Error(`unexpected ${name}`)
     },
     view: async () => "export default 'remote view'",
-    readSnapshots: async ({ signal }) => {
+    readSnapshots: async ({ signal, onClosed }) => {
+      if (options?.streamEndsImmediately === true) {
+        onClosed()
+        return
+      }
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
       )
@@ -814,6 +824,7 @@ const fakeWorld = (
     label: "dev-brian",
     deployDaemon: async () => client,
     wrapAttach: (command) => ({ argv: ["ssh", "--", ...command.argv] }),
+    ...(options?.skew === undefined ? {} : { skew: options.skew }),
   }
   const gateway: RemoteMachineGateway = {
     resolve: async () => machine,
@@ -866,6 +877,38 @@ test("first remote discovery syncs complete bytes and explicitly activates on th
     "brian@dev.internal",
   )
   await world.coordinator.stop()
+})
+
+test("a skew the deployment adopted is the machine's visible fact while it reconnects", async () => {
+  const world = fakeWorld([null], {
+    skew: () => ({ remoteBuildId: "0.0.1-alpha.17", localBuildId: "0.0.1-alpha.16" }),
+    streamEndsImmediately: true,
+  })
+  await world.coordinator.syncContext({
+    directoryName: "workers-home",
+    directory: "/contexts/workers-home",
+    contextId: "workers",
+    title: "Workers",
+    host: "dev-brian",
+    terminalId: "fake",
+    fingerprint: "fp-1",
+  })
+  try {
+    await awaitRetained(
+      () => world.merger.current().contexts[0]?.frame?.kind === "reconnecting",
+    )
+    /* The typed connection state's sentence comes first (CS-03) — the
+       attempt it names climbs while the fake redials — and the skew's
+       follows it. */
+    const frame = world.merger.current().contexts[0]?.frame
+    expect(frame?.kind).toBe("reconnecting")
+    expect(frame?.detail).toMatch(/^The machine "brian@dev.internal" is unreachable\./)
+    expect(frame?.detail).toEndWith(
+      " dev-brian runs Tend 0.0.1-alpha.17; this Tend is 0.0.1-alpha.16 and did not downgrade it. Upgrade this Tend, or choose the downgrade explicitly.",
+    )
+  } finally {
+    await world.coordinator.stop()
+  }
 })
 
 test("suspending a remote declaration is local-only and leaves no active claim", async () => {
@@ -3512,12 +3555,13 @@ test("remote stream recovery keeps the last-good board and narrates provisioning
   await waitFor(() => sleeps.length > 0)
   expect(sleeps.map(({ milliseconds }) => milliseconds)).toEqual([100])
   const reconnecting = merger.current()
+  /* The frame names the state (CS-03): a dropped stream, first attempt. */
   expect(reconnecting.contexts[0]).toEqual({
     ...firstSnapshot.contexts[0],
     updatedRevision: reconnecting.revision,
     frame: {
       kind: "reconnecting",
-      detail: `The machine "${machineId}" is unreachable.`,
+      detail: `The machine "${machineId}" is unreachable. Reconnecting (the connection dropped).`,
     },
   })
   expect(coordinator.views.get("workers", "view-1")).toBe("source view-1")
@@ -3545,12 +3589,16 @@ test("remote stream recovery keeps the last-good board and narrates provisioning
     200,
     100,
   ])
+  /* Every step of the reconnect is narrated (CS-03): the drop, the failed
+     attempt, the next attempt, then the recovered stream's first snapshot. */
   expect(narration).toEqual([
     "provisioning:Uploading the Tend daemon to dev-brian…",
     "ready",
-    `reconnecting:The machine "${machineId}" is unreachable.`,
+    `reconnecting:The machine "${machineId}" is unreachable. Reconnecting (the connection dropped).`,
+    `reconnecting:The machine "${machineId}" is unreachable. Reconnect attempt 1 failed: the connection dropped.`,
+    `reconnecting:The machine "${machineId}" is unreachable. Reconnecting, attempt 2 (the connection dropped).`,
     "ready",
-    `reconnecting:The machine "${machineId}" is unreachable.`,
+    `reconnecting:The machine "${machineId}" is unreachable. Reconnecting (the connection dropped).`,
   ])
 
   const stopping = coordinator.stop()
@@ -3805,7 +3853,7 @@ test("an initially unreachable declaration stays durable and heals in the backgr
       sessions: [],
       frame: {
         kind: "reconnecting",
-        detail: `The machine "${machineId}" is unreachable.`,
+        detail: `The machine "${machineId}" is unreachable. Reconnect attempt 1 failed: the connection dropped.`,
       },
     },
   ])

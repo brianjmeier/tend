@@ -9,6 +9,7 @@ import {
   sealFingerprintOf,
 } from "./pair-url.js";
 import { lookupPairingHome, probeTendPage, REOPEN_LADDER_MS, reopenDelay } from "./reconnect.js";
+import { withDeadline } from "./deadline.js";
 
 /* Where this launcher's relay lives — the deployment's one edit. The
    phone never sees it: codes and QR frames are the whole vocabulary. */
@@ -102,17 +103,11 @@ let opening = false;
 const prepareConnection = async (address) => {
   if (!canScan) return;
   say(mainStatus, "Preparing connection…");
-  let timer;
-  try {
-    await Promise.race([
-      invoke("plugin:pairing|allow_connection", { address }),
-      new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error("The app did not answer in time.")), 8000);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
+  await withDeadline(invoke("plugin:pairing|allow_connection", { address }), {
+    ms: 8000,
+    timers: { setTimeout, clearTimeout },
+    expired: () => { throw new Error("The app did not answer in time."); },
+  });
 };
 
 const depart = (address) => {

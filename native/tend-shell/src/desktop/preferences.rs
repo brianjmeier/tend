@@ -11,41 +11,27 @@
 //! is parked beside itself under a dated name — once, since the next read
 //! finds nothing — rather than refused forever or read as a document.
 
+use crate::desktop::{atomic_file::replace_private_file, issue::Issue};
 use std::{
-    fs::{self, OpenOptions},
-    io::Write,
+    fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, PoisonError},
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use serde::Serialize;
 
 const MAX_DOCUMENT_BYTES: u64 = 4 * 1024 * 1024;
 const PREFERENCES_UNAVAILABLE_MESSAGE: &str = "Tend could not keep the board document.";
 const PREFERENCES_INVALID_MESSAGE: &str = "The board document is not a JSON object.";
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PreferencesIssue {
-    pub code: &'static str,
-    pub message: &'static str,
+pub type PreferencesIssue = Issue;
+
+const fn preferences_unavailable() -> PreferencesIssue {
+    Issue::new("preferences-unavailable", PREFERENCES_UNAVAILABLE_MESSAGE)
 }
 
-impl PreferencesIssue {
-    fn unavailable() -> Self {
-        Self {
-            code: "preferences-unavailable",
-            message: PREFERENCES_UNAVAILABLE_MESSAGE,
-        }
-    }
-
-    fn invalid() -> Self {
-        Self {
-            code: "preferences-invalid",
-            message: PREFERENCES_INVALID_MESSAGE,
-        }
-    }
+const fn preferences_invalid() -> PreferencesIssue {
+    Issue::new("preferences-invalid", PREFERENCES_INVALID_MESSAGE)
 }
 
 /// Whether the text is a document the shell will keep: a JSON object within
@@ -80,7 +66,9 @@ impl PreferencesStore {
     /// that is not a document (parked as `board.json.broken-<seconds>`), or
     /// a file that cannot be read at all.
     pub fn read(&self) -> Option<String> {
-        let _guard = self.lock.lock().ok()?;
+        /* A poisoned lock is a panic elsewhere, not a missing document: the
+           guard only serializes the file, so reading past it is right. */
+        let _guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
         let metadata = fs::metadata(&self.path).ok()?;
         if !metadata.is_file() || metadata.len() > MAX_DOCUMENT_BYTES {
             self.park();
@@ -112,7 +100,9 @@ impl PreferencesStore {
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "board.json".to_string())
         ));
-        let _ = fs::rename(&self.path, parked);
+        if let Err(error) = fs::rename(&self.path, &parked) {
+            eprintln!("[tend shell] the broken preferences document could not be parked at {}: {error}", parked.display());
+        }
     }
 
     /// Keeps the document: written whole to a temporary file beside the
@@ -120,53 +110,24 @@ impl PreferencesStore {
     /// new one and never a half of either.
     pub fn write(&self, document: &str) -> Result<(), PreferencesIssue> {
         if !is_document(document) {
-            return Err(PreferencesIssue::invalid());
+            return Err(preferences_invalid());
         }
-        let _guard = self
-            .lock
-            .lock()
-            .map_err(|_| PreferencesIssue::unavailable())?;
-        let parent = self
-            .path
-            .parent()
-            .ok_or_else(PreferencesIssue::unavailable)?;
-        fs::create_dir_all(parent).map_err(|_| PreferencesIssue::unavailable())?;
-        let temporary_path = self
-            .path
-            .with_extension(format!("tmp-{}", std::process::id()));
-        let result = (|| {
-            #[cfg(unix)]
-            use std::os::unix::fs::OpenOptionsExt;
-
-            let mut options = OpenOptions::new();
-            options.write(true).create(true).truncate(true);
-            #[cfg(unix)]
-            options.mode(0o600);
-            let mut temporary = options
-                .open(&temporary_path)
-                .map_err(|_| PreferencesIssue::unavailable())?;
-            temporary
-                .write_all(document.as_bytes())
-                .and_then(|()| temporary.write_all(b"\n"))
-                .and_then(|()| temporary.sync_all())
-                .map_err(|_| PreferencesIssue::unavailable())?;
-            fs::rename(&temporary_path, &self.path).map_err(|_| PreferencesIssue::unavailable())
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(&temporary_path);
-        }
-        result
+        let _guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut bytes = document.as_bytes().to_vec();
+        bytes.push(b'\n');
+        replace_private_file(&self.path, &bytes).map_err(|_| preferences_unavailable())
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::let_underscore_must_use, reason = "fixture cleanup, reaping and channel sends in tests are best effort")]
     use std::{
         fs,
         time::{SystemTime, UNIX_EPOCH},
     };
 
-    use super::{PreferencesIssue, PreferencesStore};
+    use super::{PreferencesStore, preferences_invalid};
 
     fn scratch(label: &str) -> std::path::PathBuf {
         let unique = SystemTime::now()
@@ -176,6 +137,27 @@ mod tests {
         let directory = std::env::temp_dir().join(format!("tend-preferences-{label}-{unique}"));
         fs::create_dir_all(&directory).expect("scratch directory");
         directory
+    }
+
+    #[test]
+    fn a_poisoned_lock_still_reads_and_writes_the_document() {
+        let store = PreferencesStore::new(scratch("poisoned").join("board.json"));
+        store.write(r#"{"collapsed":[]}"#).expect("the document is kept");
+        let poisoned = std::thread::scope(|scope| {
+            scope
+                .spawn(|| {
+                    let _guard = store.lock.lock().unwrap();
+                    panic!("a panic while the preferences lock is held");
+                })
+                .join()
+                .is_err()
+        });
+        assert!(poisoned);
+        assert!(store.lock.lock().is_err(), "the lock is poisoned");
+        assert_eq!(store.read().as_deref(), Some(r#"{"collapsed":[]}"#));
+        store.write(r#"{"collapsed":["a"]}"#).expect("a poisoned lock does not refuse a write");
+        assert_eq!(store.read().as_deref(), Some(r#"{"collapsed":["a"]}"#));
+        let _ = fs::remove_dir_all(store.path().parent().expect("parent"));
     }
 
     #[test]
@@ -219,8 +201,8 @@ mod tests {
     #[test]
     fn only_a_json_object_is_kept() {
         let store = PreferencesStore::new(scratch("object").join("board.json"));
-        assert_eq!(store.write("[1,2]"), Err(PreferencesIssue::invalid()));
-        assert_eq!(store.write("not json"), Err(PreferencesIssue::invalid()));
+        assert_eq!(store.write("[1,2]"), Err(preferences_invalid()));
+        assert_eq!(store.write("not json"), Err(preferences_invalid()));
         assert_eq!(store.read(), None);
         let _ = fs::remove_dir_all(store.path().parent().expect("parent"));
     }
