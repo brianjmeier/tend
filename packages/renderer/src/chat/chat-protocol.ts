@@ -25,8 +25,11 @@ export type PiMessage = {
    *  how much is waiting instead of standing in for the whole entry. */
   omitted?: { bytes?: number; lines?: number }
   /** The daemon's bounded witness for the entry's WHOLE text, so a pending
-   *  send is still matched exactly when only its head is on the page. */
+   *  send is still matched exactly when only its head is on the page — and,
+   *  when Tend appended an attachment manifest to a prompt, for the words
+   *  the hand actually submitted. */
   fingerprint?: string
+  submittedFingerprint?: string
   content?: unknown
   /* assistant */
   stopReason?: string

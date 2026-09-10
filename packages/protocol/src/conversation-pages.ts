@@ -16,6 +16,19 @@ export const CONVERSATION_PAINT_BYTES = 512 * 1024
 export const CONVERSATION_PAINT_MAX_PART_INDEX = 4096
 export const CONVERSATION_PAINT_MAX_TOOLS = 128
 
+/** What the daemon appends to a prompt that carried files (written by
+ *  `conversation-host`, read back here so one definition serves both the
+ *  enrichment and the identity that must survive it). */
+export const ATTACHMENT_MANIFEST_HEADER = "[tend attachments]"
+
+/** The words the author actually submitted, before Tend's own manifest was
+ *  appended to them — "" when the manifest is the whole message. */
+export const submittedWords = (text: string): string | undefined => {
+  if (text.startsWith(`${ATTACHMENT_MANIFEST_HEADER}\n`)) return ""
+  const at = text.indexOf(`\n\n${ATTACHMENT_MANIFEST_HEADER}\n`)
+  return at < 0 ? undefined : text.slice(0, at)
+}
+
 /** A bounded witness for a WHOLE payload, so a page that carries only an
  *  entry's head still names the same message. Two independent 32-bit rolls
  *  and the exact length: not a security hash — an equality witness that

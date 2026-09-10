@@ -1,5 +1,5 @@
 import type { TendUploadedFile } from "../../../protocol/src/client"
-import { textFingerprint } from "../../../protocol/src/conversation-pages"
+import { ATTACHMENT_MANIFEST_HEADER, textFingerprint } from "../../../protocol/src/conversation-pages"
 import type { ChatEntry, QueuedMessage } from "./chat-session"
 
 /** A page may carry a long turn head-first, so the words the transcript
@@ -8,6 +8,11 @@ import type { ChatEntry, QueuedMessage } from "./chat-session"
  *  the head — never the head itself, which two different messages can
  *  share. */
 export const witnessOf = (text: string): string => textFingerprint(text)
+
+/** What the daemon says about a payload it carried head-first: the witness
+ *  for the whole message, and for the words submitted before Tend's own
+ *  attachment manifest was appended to them. */
+export type Witness = { whole?: string; submitted?: string }
 
 export type Delivery = "sending" | "accepted" | "uncertain"
 export type OutgoingMessage = {
@@ -36,25 +41,34 @@ export class OutgoingMessages {
     return message
   }
 
-  private matches(message: OutgoingMessage, text: string, witness?: string): boolean {
+  /** The words this side submitted, as the daemon will have received them:
+   *  an image-only send reaches pi under Tend's own sentence. */
+  private promptOf(message: OutgoingMessage): string {
+    return message.text === "" && message.attachments.some(file => file.mimeType.startsWith("image/"))
+      ? "Please inspect the attached files." : message.text
+  }
+
+  private matches(message: OutgoingMessage, text: string, witness?: Witness): boolean {
     if (message.epoch !== this.epoch) return false
+    const prompt = this.promptOf(message)
+    /* A witness is authoritative and stands alone. The words on the page are
+       a head, and one message's head can BE another's whole text — so once
+       the daemon has named the payload, nothing about the display may
+       override it. `submitted` is the same words before Tend appended its
+       attachment manifest, which this side cannot reconstruct. */
+    if (witness !== undefined) {
+      return (witness.whole !== undefined && witnessOf(message.text) === witness.whole)
+        || (witness.submitted !== undefined && witnessOf(prompt) === witness.submitted)
+    }
     if (message.text === text) return true
-    /* The head on the page is not evidence; the witness for the whole
-       payload is. Occurrence accounting is unchanged — one row, one claim. */
-    if (witness !== undefined && witnessOf(message.text) === witness) return true
     // The daemon appends its attachment manifest after the submitted payload.
     // Match the complete original payload, never just the displayed words.
     if (message.attachments.length === 0) return false
-    const prompt = message.text === "" && message.attachments.some(file => file.mimeType.startsWith("image/"))
-      ? "Please inspect the attached files." : message.text
-    const manifest = `${prompt === "" ? "" : `${prompt}\n\n`}[tend attachments]\n`
-    /* The daemon's witness covers the manifest too, which this side cannot
-       reconstruct — so an attachment send is still claimed by its own
-       prompt, which anchors the match far more tightly than a bare head. */
+    const manifest = `${prompt === "" ? "" : `${prompt}\n\n`}${ATTACHMENT_MANIFEST_HEADER}\n`
     return text === prompt || text.startsWith(manifest)
   }
 
-  confirm(text: string, witness?: string): OutgoingMessage | undefined {
+  confirm(text: string, witness?: Witness): OutgoingMessage | undefined {
     const message = [...this.pending.values()].find(candidate => this.matches(candidate, text, witness))
     const queuedAt = this.remoteQueue.findIndex(row => message === undefined ? row.text === text : row.key === message.key)
     if (queuedAt !== -1) this.remoteQueue.splice(queuedAt, 1)

@@ -129,6 +129,27 @@ test("a board-attached prompt lands once, in its own words, without stopping the
   } finally { w.close() }
 })
 
+test("a long prompt that carried a file is released by the hand that sent it", async () => {
+  const w = live()
+  try {
+    const words = "Have a look at this and tell me what you see. ".repeat(200)
+    await w.controller.submit({
+      draftVersion: w.controller.getModel().draftVersion,
+      message: words,
+      attachments: [{ type: "file", machine: "local", id: "f1", name: "shot.png", mimeType: "image/png", sizeBytes: 12 }],
+    })
+    /* What the daemon actually sends pi: the words, then Tend's own manifest
+       (conversation-host.ts). The page carries only the head of that. */
+    const enriched = `${words}\n\n[tend attachments]\n[Attached file "shot.png" (image/png, 12 bytes) is saved at: /tmp/shot.png]`
+    w.publish([{ role: "user", content: [{ type: "text", text: enriched }] }], 2, "running")
+    const rows = w.controller.getModel().entries.filter(entry => entry.kind === "user")
+    expect(rows).toHaveLength(1)
+    // Confirmed, not stranded: no local copy of the prompt is left in hand.
+    expect(rows[0]!.kind === "user" && rows[0]!.local).toBe(false)
+    expect(w.controller.getModel().queued).toHaveLength(0)
+  } finally { w.close() }
+})
+
 test("two long prompts that open alike are two messages, and each releases only itself", async () => {
   const w = live()
   try {

@@ -29,7 +29,7 @@ import { CONVERSATION_PAINT_BYTES, CONVERSATION_PAINT_MAX_PART_INDEX, CONVERSATI
 import { createConversationHistory, type HistoryNavigation, type HistoryRow } from "./conversation-history"
 import { compactionStatus } from "../../../protocol/src/compaction-status"
 import { createChatDraft } from "./chat-draft"
-import { OutgoingMessages, type Delivery, type OutgoingMessage } from "./outgoing-messages"
+import { OutgoingMessages, type Delivery, type OutgoingMessage, type Witness } from "./outgoing-messages"
 import type {
   AssistantBlock,
   ConversationSnapshot,
@@ -74,6 +74,7 @@ export type ChatEntry =
        *  daemon's witness for the whole payload it was cut from. */
       omitted?: { bytes: number; lines: number } | null
       fingerprint?: string
+      submittedFingerprint?: string
     }
   | {
       kind: "assistant"
@@ -199,6 +200,7 @@ const entryFromMessage = (
         entryId,
         omitted: omittedOf(message),
         ...(typeof message.fingerprint === "string" ? { fingerprint: message.fingerprint } : {}),
+        ...(typeof message.submittedFingerprint === "string" ? { submittedFingerprint: message.submittedFingerprint } : {}),
       }
     case "assistant": {
       const blocks = Array.isArray(message.content)
@@ -519,6 +521,14 @@ export const createChatController = (
     publish()
   })
 
+  /** What the daemon said about a payload it carried head-first, if anything:
+   *  absent means the words on the page ARE the words that were sent. */
+  const witnessIn = (held: { fingerprint?: string; submittedFingerprint?: string }): Witness | undefined =>
+    held.fingerprint === undefined && held.submittedFingerprint === undefined ? undefined : {
+      ...(held.fingerprint === undefined ? {} : { whole: held.fingerprint }),
+      ...(held.submittedFingerprint === undefined ? {} : { submitted: held.submittedFingerprint }),
+    }
+
   /** What names a user's turn across projections: the daemon's witness for
    *  the whole payload when the page carried only its head, and otherwise
    *  the words themselves. Never a prefix — two turns can share one. */
@@ -676,7 +686,7 @@ export const createChatController = (
         if (occurrence <= (before.get(identity) ?? 0)) continue
         const foldedAt = foldedUsers.findIndex(fold => nameOf(fold) === identity)
         const key = foldedAt === -1
-          ? outgoing.confirm(entry.text, entry.fingerprint)?.key
+          ? outgoing.confirm(entry.text, witnessIn(entry))?.key
           : foldedUsers.splice(foldedAt, 1)[0]!.key
         if (key !== undefined) entry.key = key
       }
@@ -1005,7 +1015,7 @@ export const createChatController = (
             else confirmedAhead.set(identity, ahead - 1)
             break
           }
-          confirmedKey = outgoing.confirm(text, message.fingerprint)?.key
+          confirmedKey = outgoing.confirm(text, witnessIn(message))?.key
         }
         if (message.role === "assistant") {
           live = null

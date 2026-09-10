@@ -42,7 +42,7 @@ import type {
 } from "../../../../packages/tend/src/index"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../../../packages/protocol/src/wire-vocabulary"
 import { lstat, mkdir, readFile, stat, unlink } from "node:fs/promises"
-import { ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
+import { ATTACHMENT_MANIFEST_HEADER, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import { createReadStream } from "node:fs"
 import { createInterface } from "node:readline"
 import { dirname, join, resolve } from "node:path"
@@ -1450,7 +1450,7 @@ export const createConversationHost = (options: {
     const message =
       attachmentLines.length === 0
         ? promptWords
-        : [promptWords, `[tend attachments]\n${attachmentLines.join("\n")}`]
+        : [promptWords, `${ATTACHMENT_MANIFEST_HEADER}\n${attachmentLines.join("\n")}`]
             .filter((part) => part !== "")
             .join("\n\n")
     // Pi decides against its current turn atomically; a stale streaming view

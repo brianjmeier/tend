@@ -330,3 +330,37 @@ named failures are the two `mobile-conversation-performance` cases, which fail
 identically in a clean `origin/main` worktree under the same grouping (a
 module-init cycle reached only in that combination) and pass when the file runs
 alone.
+
+2026-09-10 (review round 2) — Brian re-reviewed 9a58b76a against the real pager
+output and found two confirmation cases still failing. Both are real, and both
+are fixed.
+
+**[P1] Equality was tried before the witness.** A head can BE another pending
+message's whole text: project `"x".repeat(9000)` and its 4096-character head is
+exactly a pending `"x".repeat(4096)`, so equality claimed the wrong send before
+the witness was ever consulted. A witness is now authoritative and stands
+alone — when one is present, `matches` decides by it and by nothing else;
+equality and the manifest rules are the path for an entry the page carried
+whole, which is exactly when no witness is sent.
+
+**[P1] An enriched prompt could never be claimed.** The daemon appends
+`[tend attachments]` to a prompt that carried files, so its witness covers
+words this side cannot reconstruct, and the head is far too short to reach the
+manifest header. A shaped entry now also carries `submittedFingerprint`: the
+witness for the words before Tend's own manifest, split on the same header the
+enrichment writes. `ATTACHMENT_MANIFEST_HEADER` and `submittedWords` live in
+`protocol/conversation-pages.ts` so `conversation-host` writes and the pager
+reads one definition, and the renderer matches either witness — whole, or
+submitted against the prompt it would have sent (Tend's own sentence included,
+for an image-only send).
+
+Covered as Brian asked: `outgoing-messages.test.ts` gains the head-is-another's-
+whole-text case, the enriched-prompt case and the image-only case; and
+`conversation-pages-renderer.test.ts` gains a real pager/controller test that
+submits a long prompt with a file, publishes the enriched authoritative message
+through the pager, and asserts one confirmed row with no local copy left in
+hand. All three fail against the round-1 behaviour (checked by restoring it).
+
+`bun run check-types` (all three), `check-deps`, `check-runtime` pass. The area
+suite is 1353 pass / 1 skip / 3 fail, the same two environment-bound
+`mobile-conversation-performance` cases as before.

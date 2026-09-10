@@ -7,6 +7,7 @@ import {
   CONVERSATION_MESSAGE_PREVIEW_HEAD_BYTES,
   CONVERSATION_OLDER_TURNS,
   CONVERSATION_PAGE_BYTES,
+  submittedWords,
   textFingerprint,
   ConversationReadFailure,
   type ConversationContentAnswer,
@@ -157,6 +158,10 @@ const deferred = (
   ...shaped,
   deferred: true,
   ...(whole === "" ? {} : { fingerprint: textFingerprint(whole) }),
+  /* A prompt that carried files reaches pi with Tend's manifest appended to
+     it. The words the hand actually submitted are witnessed on their own, or
+     no send with an attachment could ever be claimed by the one who sent it. */
+  ...(submittedWords(whole) === undefined ? {} : { submittedFingerprint: textFingerprint(submittedWords(whole)!) }),
   ...(omittedBytes > 0 ? { omitted: { bytes: omittedBytes, lines: omittedLines } } : {}),
 })
 
