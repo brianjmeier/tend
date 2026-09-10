@@ -503,13 +503,14 @@ whole turn and left long turns printing nothing but that sentence.
 
 ## D15 — a send is confirmed by a bounded identity, and a turn cannot grow its column (2026-09-10)
 
-**Decision:** confirmation reads the first 512 characters of a payload
-(`identityOf` in `chat/outgoing-messages.ts`), not the whole of it. Whole-payload
-equality and the attachment-manifest rules are tried first and unchanged; the
-identity rule only accepts an observed text long enough to be a head. The
-session keys its own confirmation bookkeeping by the same identity, so the event
-side and the snapshot side name one message even when one carries the full text
-and the other its head. Occurrence accounting stays per identity: two identical
+**Decision:** a shaped entry carries the daemon's bounded WITNESS for the whole
+text it was cut from (`textFingerprint` in `protocol/conversation-pages.ts`,
+computed identically on both sides), and confirmation matches on that. The head
+on the page is never evidence: two different messages can open the same way, and
+a prefix rule released the wrong one (Brian's review of PR #118). Whole-payload
+equality and the attachment-manifest rules are tried first and unchanged. The
+session names each user turn by its witness when the page carried a head, and by
+its own words otherwise. Occurrence accounting stays per name: two identical
 sends are two rows, each releasing its own custody. This is display
 reconciliation, never transport idempotency.
 

@@ -134,7 +134,10 @@ function Output({ children }: { readonly children: string }) {
 /** What the row needs to finish reading an entry whose page carried only
  *  its head: the read verb, already bound to this conversation. */
 export type ContentPort = {
-  readonly read: (content: ConversationContentRef, signal?: AbortSignal) => Promise<string>
+  readonly read: (content: ConversationContentRef, signal?: AbortSignal) => Promise<{ text: string; complete: boolean; byteLength: number }>
+  /** Where a reader goes when the entry is past what a row can hold: the
+   *  bounded viewer, which pages the original exactly. */
+  readonly open: (content: ConversationContentRef) => void
 }
 
 export const ContentContext = createContext<ContentPort | null>(null)
@@ -159,9 +162,20 @@ export function InlineRemainder({ omitted, content }: {
   const port = useContext(ContentContext)
   const [rest, setRest] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [oversized, setOversized] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   if (omitted == null || (omitted.bytes === 0 && omitted.lines === 0)) return null
   if (rest !== null) return <Output>{rest}</Output>
+  if (oversized && content != null && port !== null) {
+    return (
+      <p className="my-1 font-mono text-fact text-faint">
+        {`${Math.round(content.byteLength / (1024 * 1024))} MB is too much for this row — `}
+        <button type="button" className={cx("cursor-pointer border-0 bg-transparent p-0 font-mono text-fact text-faint underline", FOCUS_RING)} onClick={() => port.open(content)}>
+          open the full content
+        </button>
+      </p>
+    )
+  }
   const reachable = content != null && port !== null
   return (
     <p className="my-1 font-mono text-fact text-faint">
@@ -173,7 +187,13 @@ export function InlineRemainder({ omitted, content }: {
           onClick={() => {
             setLoading(true); setFailed(null)
             void port.read(content!).then(
-              (text) => { setRest(text); setLoading(false) },
+              (answer) => {
+                setLoading(false)
+                /* Past the row's budget: the viewer pages it exactly, and
+                   the reader is told so rather than handed a piece. */
+                if (!answer.complete) { setOversized(true); return }
+                setRest(answer.text)
+              },
               (error: unknown) => { setFailed(error instanceof Error ? error.message : "The rest of this output could not be read"); setLoading(false) },
             )
           }}

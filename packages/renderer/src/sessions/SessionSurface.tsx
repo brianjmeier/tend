@@ -358,7 +358,10 @@ function Connected({
   }, [model.epoch])
   /* A note on a diff line is mail to this session (DiffAnnotation). */
   const annotationPort = useMemo<AnnotationPort>(() => ({ send: (body) => client.sessions.send(sessionId, body) }), [client, sessionId])
-  const contentPort = useMemo<ContentPort>(() => ({ read: (content, signal) => controller.readContentText(content, signal) }), [controller])
+  const contentPort = useMemo<ContentPort>(() => ({
+    read: (content, signal) => controller.readContentText(content, signal),
+    open: (content) => setDetail(content),
+  }), [controller])
   /* The machine the words' file links belong to: the session's own id, and
      the alias it is reached by (ProxyJump and friends still apply). */
   const linkMachine = useMemo<ChatLinkMachine>(() => ({ id: session.machine, ...(sshHost === undefined ? {} : { sshHost }) }), [session.machine, sshHost])

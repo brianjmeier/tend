@@ -16,6 +16,21 @@ export const CONVERSATION_PAINT_BYTES = 512 * 1024
 export const CONVERSATION_PAINT_MAX_PART_INDEX = 4096
 export const CONVERSATION_PAINT_MAX_TOOLS = 128
 
+/** A bounded witness for a WHOLE payload, so a page that carries only an
+ *  entry's head still names the same message. Two independent 32-bit rolls
+ *  and the exact length: not a security hash — an equality witness that
+ *  survives projection, computed identically on both sides of the wire. */
+export const textFingerprint = (text: string): string => {
+  let fnv = 0x811c9dc5
+  let djb = 5381
+  for (let index = 0; index < text.length; index++) {
+    const code = text.charCodeAt(index)
+    fnv = Math.imul(fnv ^ code, 0x01000193) >>> 0
+    djb = (Math.imul(djb, 33) ^ code) >>> 0
+  }
+  return `${text.length.toString(36)}.${fnv.toString(36)}.${djb.toString(36)}`
+}
+
 export type ConversationTimeline = {
   sessionId: string
   incarnation: string

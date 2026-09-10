@@ -283,3 +283,50 @@ measurement uses the synthetic fixture, not a real session with real boards
 beside the chat; the resize, board-hidden and phone-drawer cases were not
 measured, only the three widths above. Nothing under `~/.config/tend/` was
 read or written.
+
+2026-09-10 (review round 1) — Brian reviewed 64c2ba50 against this ticket in an
+isolated checkout and found four issues. All four are fixed.
+
+**[P1] A 512-character prefix is not an identity.** Correct, and the
+reproduction is exact: two prompts sharing that opening claimed each other's
+custody even when the observed text was complete. The prefix rule is gone. A
+shaped entry now carries the daemon's `fingerprint` — `textFingerprint` in
+`protocol/conversation-pages.ts`, a bounded witness (exact length plus two
+independent 32-bit rolls) over the WHOLE text the entry was cut from, computed
+by the same function on both sides. `matches` accepts a witness or exact
+equality, never a head; the session names each user turn by
+`fingerprint ?? text`, so occurrence accounting is unchanged and two identical
+sends still release one custody each. `outgoing-messages.test.ts` is Brian's
+reproduction as three cases, and they fail against the prefix rule (checked by
+restoring it).
+
+**[P1] Image payloads spent the preview budget.** Also correct. `shapeBlocks`
+returned every non-text block unchanged, so a short prompt with a 12 KB image
+fell through both shaping attempts to the bare fallback, producing an empty
+user preview that could match nothing. An image block now keeps its `type` (so
+the bubble still counts it) and its `mimeType`, and drops its bytes; any other
+unknown block has its own long strings trimmed, so one stranger cannot spend
+the entry's budget. The new pager test asserts the words survive whole, the
+data is gone, the entry is under 8 KiB, and the witness names the words.
+
+**[P2] The full-content read broke at its limit and returned a piece as the
+whole.** Correct: `break` with `nextOffset` non-null handed incomplete JSON
+through the catch as a successful string, and the row then replaced its button
+with it. `readContentText` now refuses whole rather than truncating — an entry
+past `CONVERSATION_RENDERER_DETAIL_BYTES` returns `{ complete: false }` before
+any segment is read (byte length from the reference, not string length), and
+the row routes the reader to the bounded viewer, which pages the original
+exactly. Covered on both sides: the controller asks for no segments, and the
+row shows no partial text and opens the viewer.
+
+**[P2] `check-types:ui` failed.** True, and my miss: I ran `check-types:core`
+only. The two `ToolCallView` fixtures carry the new fields, and the full
+`bun run check-types` (core, ui, examples) passes.
+
+Verification for this round: `bun run check-types` (all three projects),
+`check-deps`, `check-runtime`. `bun test packages/renderer packages/kit
+apps/daemon/src/conversations tooling/visual` — 1349 pass, 1 skip, 3 fail; the
+named failures are the two `mobile-conversation-performance` cases, which fail
+identically in a clean `origin/main` worktree under the same grouping (a
+module-init cycle reached only in that combination) and pass when the file runs
+alone.

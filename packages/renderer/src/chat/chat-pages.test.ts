@@ -82,7 +82,17 @@ test("a deferred tool result folds under its call and its remainder reads in pla
   expect(tool?.omitted).toEqual({ bytes: 4096, lines: 120 })
   expect(tool?.content?.id).toBe("k1")
   // And what the page left behind is reachable as text, not as raw JSON.
-  expect(await w.controller.readContentText(tool!.content!)).toBe("line 0\nline 1\nline 2")
+  expect(await w.controller.readContentText(tool!.content!)).toMatchObject({ text: "line 0\nline 1\nline 2", complete: true })
+  w.controller.stop()
+})
+
+test("an entry past the renderer's budget is refused whole, never returned in part", async () => {
+  const huge = 9 * 1024 * 1024
+  let reads = 0
+  const w = harness(async (_id, query) => { if (query?.read === "content") reads++; throw Error("no segment should be asked for") })
+  const answer = await w.controller.readContentText({ id: "ref", byteLength: huge })
+  expect(answer).toEqual({ text: "", complete: false, byteLength: huge })
+  expect(reads).toBe(0)
   w.controller.stop()
 })
 

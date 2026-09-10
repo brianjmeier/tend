@@ -117,6 +117,8 @@ const assistant = (key: string, calls: readonly { command: string; result?: stri
     details: null,
     isError: false,
     done: true,
+    omitted: null,
+    content: null,
   })),
   stopReason: null,
   errorMessage: null,

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { textFingerprint } from "../../../../packages/protocol/src/conversation-pages"
 import { createConversationPager } from "./conversation-pages"
 import { initialConversationState } from "./conversation-state"
 
@@ -46,6 +47,25 @@ describe("bounded conversation pages", () => {
     const answer = pager.read("s", source, { read: "content", contentId: id, offset: 0 })
     if (!("kind" in answer)) throw Error()
     expect(Buffer.from(answer.data, "base64").toString()).toContain("line 0")
+  })
+  test("an image's bytes step aside so the words beside it still read", () => {
+    const pager = createConversationPager(); const source = state(1)
+    const words = "Inspect this screenshot."
+    source.messages = [{ role: "user", content: [
+      { type: "text", text: words },
+      { type: "image", mimeType: "image/png", data: "A".repeat(12000) },
+    ] }] as never
+    const page = pager.snapshot("s", source)
+    const shown = page.messages[0] as { role: string; deferred: boolean; fingerprint: string; content: Array<{ type: string; text?: string; data?: string }> }
+    expect(shown.role).toBe("user")
+    // The author's words survive whole; the payload does not.
+    expect(shown.content[0]!.text).toBe(words)
+    expect(shown.content[1]!.type).toBe("image")
+    expect(shown.content[1]!.data).toBeUndefined()
+    expect(Buffer.byteLength(JSON.stringify(shown))).toBeLessThanOrEqual(8 * 1024)
+    // And the witness names the whole payload's words, so a pending send
+    // is still claimed by exactly this message.
+    expect(shown.fingerprint).toBe(textFingerprint(words))
   })
   test("an oversized progress event is shaped, and only an unshapeable one interrupts", () => {
     const pager = createConversationPager()

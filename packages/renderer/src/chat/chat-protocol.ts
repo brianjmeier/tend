@@ -24,6 +24,9 @@ export type PiMessage = {
   /** On a deferred entry: what its preview left behind, so the row can say
    *  how much is waiting instead of standing in for the whole entry. */
   omitted?: { bytes?: number; lines?: number }
+  /** The daemon's bounded witness for the entry's WHOLE text, so a pending
+   *  send is still matched exactly when only its head is on the page. */
+  fingerprint?: string
   content?: unknown
   /* assistant */
   stopReason?: string

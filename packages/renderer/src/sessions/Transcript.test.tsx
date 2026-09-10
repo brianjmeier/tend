@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 
 import type { ChatEntry } from "../chat/chat-session"
 import { installExternalLinkPort } from "../platform/external-links"
-import { ContentContext, Entry, LEAF_PHRASES, TailLoader } from "./Transcript"
+import { ContentContext, Entry, LEAF_PHRASES, TailLoader, type ContentPort } from "./Transcript"
 
 afterEach(() => {
   cleanup()
@@ -111,7 +111,7 @@ describe("a skill load is its own trace, not a file read", () => {
     key: "a",
     textParts: [],
     thinkingParts: [],
-    tools: [{ toolCallId: "t", toolName: "read", args: { path }, partial: null, resultText: "", details: null, isError: false, done: true }],
+    tools: [{ toolCallId: "t", toolName: "read", args: { path }, partial: null, resultText: "", details: null, isError: false, done: true, omitted: null, content: null }],
     stopReason: "stop",
     errorMessage: null,
     model: null,
@@ -140,13 +140,14 @@ describe("a tool result the page carried head-first", () => {
     resultText: "line 0\nline 1", details: null, isError: false, done: true,
     omitted: { bytes: 9000, lines: 240 }, content: { id: "k1", byteLength: 9000 },
   }
-  const row = (read: (content: { id: string }) => Promise<string>) => render(
-    <ContentContext.Provider value={{ read }}>
+  const opened: string[] = []
+  const row = (read: ContentPort["read"]) => render(
+    <ContentContext.Provider value={{ read, open: (content) => void opened.push(content.id) }}>
       <Entry entry={{ kind: "assistant", key: "a1", textParts: [], thinkingParts: [], tools: [tool], stopReason: null, errorMessage: null, model: null }} />
     </ContentContext.Provider>,
   )
   test("says what is waiting and pulls it in under the head, in place", async () => {
-    const view = row(async () => "line 0\nline 1\nline 2\nline 3")
+    const view = row(async () => ({ text: "line 0\nline 1\nline 2\nline 3", complete: true, byteLength: 9000 }))
     fireEvent.click(view.getByRole("button", { name: /bash/ }))
     expect(view.getByText("line 0\nline 1", { normalizer: text => text })).toBeDefined()
     fireEvent.click(view.getByRole("button", { name: "+240 lines — show the rest" }))
@@ -154,6 +155,17 @@ describe("a tool result the page carried head-first", () => {
     // The row stayed the row: no dialog stood between the hand and the text.
     expect(view.queryByRole("dialog")).toBeNull()
   })
+  test("a remainder past the row's budget routes to the viewer instead of a piece of itself", async () => {
+    const view = row(async () => ({ text: "", complete: false, byteLength: 9 * 1024 * 1024 }))
+    fireEvent.click(view.getByRole("button", { name: /bash/ }))
+    fireEvent.click(view.getByRole("button", { name: "+240 lines — show the rest" }))
+    const open = await view.findByRole("button", { name: "open the full content" })
+    // Never half a document standing in for the whole one.
+    expect(view.queryByText(/line 2/)).toBeNull()
+    fireEvent.click(open)
+    expect(opened).toEqual(["k1"])
+  })
+
   test("a remainder that cannot be read says so and leaves the head standing", async () => {
     const view = row(async () => { throw new Error("The referenced content changed") })
     fireEvent.click(view.getByRole("button", { name: /bash/ }))

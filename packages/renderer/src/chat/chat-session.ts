@@ -29,7 +29,7 @@ import { CONVERSATION_PAINT_BYTES, CONVERSATION_PAINT_MAX_PART_INDEX, CONVERSATI
 import { createConversationHistory, type HistoryNavigation, type HistoryRow } from "./conversation-history"
 import { compactionStatus } from "../../../protocol/src/compaction-status"
 import { createChatDraft } from "./chat-draft"
-import { identityOf, OutgoingMessages, type Delivery, type OutgoingMessage } from "./outgoing-messages"
+import { OutgoingMessages, type Delivery, type OutgoingMessage } from "./outgoing-messages"
 import type {
   AssistantBlock,
   ConversationSnapshot,
@@ -70,8 +70,10 @@ export type ChatEntry =
       delivery?: Delivery
       deliveryError?: string
       /** Set when the page carried this turn head-first: Tend's own count of
-       *  what waits behind it, never part of the author's words. */
+       *  what waits behind it, never part of the author's words, and the
+       *  daemon's witness for the whole payload it was cut from. */
       omitted?: { bytes: number; lines: number } | null
+      fingerprint?: string
     }
   | {
       kind: "assistant"
@@ -196,6 +198,7 @@ const entryFromMessage = (
         local: false,
         entryId,
         omitted: omittedOf(message),
+        ...(typeof message.fingerprint === "string" ? { fingerprint: message.fingerprint } : {}),
       }
     case "assistant": {
       const blocks = Array.isArray(message.content)
@@ -360,8 +363,9 @@ export type ChatController = {
   loadHistory: (direction: "older" | "newer", cursor?: string) => Promise<void>
   pinHistory: (keys: readonly string[]) => void
   readContent: (reference: ConversationContentRef, offset?: number, signal?: AbortSignal) => Promise<{ text: string; offset: number; nextOffset: number | null; byteLength: number }>
-  /** The whole entry behind a preview, as one text. */
-  readContentText: (reference: ConversationContentRef, signal?: AbortSignal) => Promise<string>
+  /** The whole entry behind a preview, as one text — or an explicit refusal
+   *  when it is past the renderer's budget, never a piece of one. */
+  readContentText: (reference: ConversationContentRef, signal?: AbortSignal) => Promise<{ text: string; complete: boolean; byteLength: number }>
   subscribe: (listener: () => void) => () => void
   /** Hold composer words durably. Writes debounce and coalesce; clearing is immediate. */
   draft: (draft: string) => void
@@ -515,8 +519,13 @@ export const createChatController = (
     publish()
   })
 
-  const countUser = (entries: readonly ChatEntry[], text: string): number =>
-    entries.filter((entry) => entry.kind === "user" && identityOf(entry.text) === identityOf(text)).length
+  /** What names a user's turn across projections: the daemon's witness for
+   *  the whole payload when the page carried only its head, and otherwise
+   *  the words themselves. Never a prefix — two turns can share one. */
+  const nameOf = (entry: ChatEntry): string =>
+    entry.kind === "user" ? entry.fingerprint ?? entry.text : entry.key
+  const countUser = (entries: readonly ChatEntry[], name: string): number =>
+    entries.filter((entry) => entry.kind === "user" && nameOf(entry) === name).length
 
   const queueTexts = (items: unknown[]): string[] =>
     items.map((item) => {
@@ -640,13 +649,13 @@ export const createChatController = (
       /* Only newly confirmed messages release outgoing custody, regardless
          of agent status. A draft save or a repeated historical message is
          not evidence that a pending prompt disappeared or was delivered. */
-      /* Counted by the bounded identity, not by the whole payload: a page
-         that carried a long turn head-first still names the same message. */
+      /* Counted by what names the turn, so a page that carried it head-first
+         still points at the same message. */
       const countTexts = (entries: ChatEntry[]): Map<string, number> => {
         const counts = new Map<string, number>()
         for (const entry of entries) {
           if (entry.kind !== "user") continue
-          counts.set(identityOf(entry.text), (counts.get(identityOf(entry.text)) ?? 0) + 1)
+          counts.set(nameOf(entry), (counts.get(nameOf(entry)) ?? 0) + 1)
         }
         return counts
       }
@@ -661,13 +670,13 @@ export const createChatController = (
       const seen = new Map<string, number>()
       for (const entry of confirmed) {
         if (entry.kind !== "user") continue
-        const identity = identityOf(entry.text)
+        const identity = nameOf(entry)
         const occurrence = (seen.get(identity) ?? 0) + 1
         seen.set(identity, occurrence)
         if (occurrence <= (before.get(identity) ?? 0)) continue
-        const foldedAt = foldedUsers.findIndex(fold => identityOf(fold.text) === identity)
+        const foldedAt = foldedUsers.findIndex(fold => nameOf(fold) === identity)
         const key = foldedAt === -1
-          ? outgoing.confirm(entry.text)?.key
+          ? outgoing.confirm(entry.text, entry.fingerprint)?.key
           : foldedUsers.splice(foldedAt, 1)[0]!.key
         if (key !== undefined) entry.key = key
       }
@@ -989,14 +998,14 @@ export const createChatController = (
           /* Consume snapshot-ahead evidence first: a delayed event for an
              earlier message must not claim a newer identical submission. */
           const text = textOf(message.content)
-          const identity = identityOf(text)
+          const identity = message.fingerprint ?? text
           const ahead = confirmedAhead.get(identity) ?? 0
           if (ahead > 0) {
             if (ahead === 1) confirmedAhead.delete(identity)
             else confirmedAhead.set(identity, ahead - 1)
             break
           }
-          confirmedKey = outgoing.confirm(text)?.key
+          confirmedKey = outgoing.confirm(text, message.fingerprint)?.key
         }
         if (message.role === "assistant") {
           live = null
@@ -1303,15 +1312,22 @@ export const createChatController = (
     },
     readContent,
     /** The whole entry behind a preview, as the row reads it: its segments
-     *  joined once, and the pi text inside them if the JSON parses. */
+     *  joined once, and the pi text inside them if the JSON parses.
+     *
+     *  Never a piece of one. An entry past the renderer's own budget is
+     *  REFUSED here, whole, and the row routes the reader to the bounded
+     *  viewer — half a JSON document returned as a string would read like
+     *  the answer while silently dropping its tail. */
     readContentText: async (reference, signal) => {
+      if (reference.byteLength > CONVERSATION_RENDERER_DETAIL_BYTES) {
+        return { text: "", complete: false, byteLength: reference.byteLength }
+      }
       let raw = ""
       let offset: number | null = 0
       while (offset !== null) {
         const page = await readContent(reference, offset, signal)
         raw += page.text
         offset = page.nextOffset
-        if (raw.length > CONVERSATION_RENDERER_DETAIL_BYTES) break
       }
       try {
         const parsed = JSON.parse(raw) as unknown
@@ -1319,8 +1335,8 @@ export const createChatController = (
         const body = typeof record?.output === "string" ? record.output
           : typeof record?.summary === "string" ? record.summary
           : textOf(record?.content)
-        return body === "" ? raw : body
-      } catch { return raw }
+        return { text: body === "" ? raw : body, complete: true, byteLength: reference.byteLength }
+      } catch { return { text: raw, complete: true, byteLength: reference.byteLength } }
     },
     subscribe: (listener) => {
       listeners.add(listener)

@@ -119,13 +119,36 @@ test("a board-attached prompt lands once, in its own words, without stopping the
     const omitted = users[0]!.kind === "user" ? users[0]!.omitted : null
     expect(omitted!.bytes).toBeGreaterThan(0)
     const reference = w.controller.getModel().contentRefs![users[0]!.key]!
-    expect(await w.controller.readContentText(reference)).toBe(spoken)
+    expect(await w.controller.readContentText(reference)).toMatchObject({ text: spoken, complete: true })
 
     w.publish([user, assistant], 4, "idle")
     const settled = w.controller.getModel()
     expect(settled.entries.filter(entry => entry.kind === "user")).toHaveLength(1)
     expect(settled.interrupted).toBe(false)
     expect(settled.queued).toHaveLength(0)
+  } finally { w.close() }
+})
+
+test("two long prompts that open alike are two messages, and each releases only itself", async () => {
+  const w = live()
+  try {
+    const shared = "I think we should list the tickets that I have in progress. ".repeat(40)
+    const first = `${shared}FIRST`
+    const second = `${shared}SECOND`
+    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: first, attachments: [] })
+    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: second, attachments: [] })
+    /* The page carries only the head both share; the witness beside it is
+       what tells them apart. */
+    const message = (text: string) => ({ role: "user", content: [{ type: "text", text }] })
+    w.publish([message(second)], 2, "running")
+    const rows = w.controller.getModel().entries.filter(entry => entry.kind === "user")
+    expect(rows).toHaveLength(2)
+    // The confirmed row is the second; the first is still in hand, unreleased.
+    const held = rows.filter(entry => entry.kind === "user" && entry.local === true)
+    expect(held).toHaveLength(1)
+    expect(held[0]!.kind === "user" && held[0]!.text.endsWith("FIRST")).toBe(true)
+    w.publish([message(second), message(first)], 3, "running")
+    expect(w.controller.getModel().entries.filter(entry => entry.kind === "user" && entry.local === true)).toHaveLength(0)
   } finally { w.close() }
 })
 

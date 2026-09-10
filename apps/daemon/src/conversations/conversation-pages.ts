@@ -7,6 +7,7 @@ import {
   CONVERSATION_MESSAGE_PREVIEW_HEAD_BYTES,
   CONVERSATION_OLDER_TURNS,
   CONVERSATION_PAGE_BYTES,
+  textFingerprint,
   ConversationReadFailure,
   type ConversationContentAnswer,
   type ConversationContentRef,
@@ -116,7 +117,15 @@ const shapeBlocks = (blocks: unknown[], budget: number): { blocks: unknown[]; om
   const shaped = blocks.map(block => {
     const b = object(block)
     const field = b?.type === "text" ? "text" : b?.type === "thinking" ? "thinking" : null
-    if (b === undefined || field === null) return block
+    /* An image is bytes, not words: the block stays (the row still counts
+       it) and its payload does not, so the text preview keeps its budget. */
+    if (b?.type === "image") return { type: "image", deferred: true, ...(typeof b.mimeType === "string" ? { mimeType: b.mimeType } : {}) }
+    /* An unknown block is not trusted to be small: its own long strings
+       are trimmed, so one stranger cannot spend the whole entry's budget. */
+    if (b === undefined) return block
+    if (field === null) return b.type === "toolCall" ? block : Object.fromEntries(
+      Object.entries(b).map(([key, held]) =>
+        [key, typeof held === "string" && held.length > 512 ? `${held.slice(0, 512)}…` : held]))
     const cut = head(typeof b[field] === "string" ? b[field] as string : "", left)
     left = Math.max(0, left - Buffer.byteLength(cut.text))
     omittedBytes += cut.omittedBytes
@@ -141,17 +150,22 @@ const trimArguments = (blocks: unknown[]): unknown[] => blocks.map(block => {
 
 const deferred = (
   shaped: Record<string, unknown>, omittedBytes: number, omittedLines: number,
+  /** The whole text this entry was shaped from: its bounded witness travels
+   *  with the head so a pending send can still be matched exactly. */
+  whole: string,
 ): Record<string, unknown> => ({
   ...shaped,
   deferred: true,
+  ...(whole === "" ? {} : { fingerprint: textFingerprint(whole) }),
   ...(omittedBytes > 0 ? { omitted: { bytes: omittedBytes, lines: omittedLines } } : {}),
 })
 
 const previewOf = (value: unknown, budget = CONVERSATION_MESSAGE_PREVIEW_HEAD_BYTES): unknown => {
   const record = object(value)
   if (record === undefined) {
-    const cut = head(json(value), budget)
-    return deferred({ role: "unknown", content: [{ type: "text", text: cut.text }] }, cut.omittedBytes, cut.omittedLines)
+    const whole = json(value)
+    const cut = head(whole, budget)
+    return deferred({ role: "unknown", content: [{ type: "text", text: cut.text }] }, cut.omittedBytes, cut.omittedLines, whole)
   }
   /* Structured details (pi's display diff) and image blocks are the part
      that waits: the head text is what the row reads by. */
@@ -161,8 +175,11 @@ const previewOf = (value: unknown, budget = CONVERSATION_MESSAGE_PREVIEW_HEAD_BY
     : null
   let shaped: Record<string, unknown>
   let omittedLines = 0
+  /* The words this entry was shaped from, whole: what a pending send is
+     matched against once only its head is on the page. */
+  const whole = body !== null ? String(record[body]) : textOf(record.content)
   if (body !== null) {
-    const cut = head(String(record[body]), budget)
+    const cut = head(whole, budget)
     shaped = { ...rest, [body]: cut.text }
     omittedLines = cut.omittedLines
   } else if (Array.isArray(record.content)) {
@@ -173,7 +190,7 @@ const previewOf = (value: unknown, budget = CONVERSATION_MESSAGE_PREVIEW_HEAD_BY
     /* Content with no words in it (images, an alien shape) leaves the row
        empty rather than putting Tend's sentence in the author's mouth: only
        a non-authored entry is narrated. */
-    const cut = head(textOf(record.content), budget)
+    const cut = head(whole, budget)
     const empty = record.role === "user" || record.role === "assistant" ? "" : DEFERRED_TEXT
     shaped = { ...rest, content: [{ type: "text", text: cut.text === "" ? empty : cut.text }] }
     omittedLines = cut.omittedLines
@@ -182,11 +199,11 @@ const previewOf = (value: unknown, budget = CONVERSATION_MESSAGE_PREVIEW_HEAD_BY
      original weighed that the shaped entry does not carry. */
   const weigh = (candidate: unknown): number =>
     Math.max(0, Buffer.byteLength(json(record)) - Buffer.byteLength(json(candidate)))
-  let answer = deferred(shaped, weigh(shaped), omittedLines)
+  let answer = deferred(shaped, weigh(shaped), omittedLines, whole)
   if (Buffer.byteLength(json(answer)) <= CONVERSATION_MESSAGE_PREVIEW_BYTES) return answer
   if (Array.isArray(answer.content)) {
     const trimmed = { ...shaped, content: trimArguments(answer.content) }
-    answer = deferred(trimmed, weigh(trimmed), omittedLines)
+    answer = deferred(trimmed, weigh(trimmed), omittedLines, whole)
     if (Buffer.byteLength(json(answer)) <= CONVERSATION_MESSAGE_PREVIEW_BYTES) return answer
   }
   /* Nothing shapeable fits: identity only, and the notice says where the
@@ -198,7 +215,7 @@ const previewOf = (value: unknown, budget = CONVERSATION_MESSAGE_PREVIEW_HEAD_BY
     ...(record.isError === true ? { isError: true } : {}),
     content: [{ type: "text", text: record.role === "user" || record.role === "assistant" ? "" : DEFERRED_TEXT }],
   }
-  return deferred(bare, weigh(bare), omittedLines)
+  return deferred(bare, weigh(bare), omittedLines, whole)
 }
 
 export const createConversationPager = (
