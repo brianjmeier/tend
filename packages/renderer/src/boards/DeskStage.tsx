@@ -213,13 +213,35 @@ export function DeskStage({
   /* The desk's memory (DK-08): the shell hands the settled bytes to the
      daemon and reads none of them. The desk reads what it left off the
      staged session's own `desk` — it rides the snapshot with the session's
-     other facts — so there is nothing to hand *down* here, only up. A
-     failed write is not worth a sentence on the stage: the desk in front of
-     the person is already arranged the way they asked, and the next settle
-     writes again. */
+     other facts — so there is nothing to hand *down* here, only up. */
+  /* One write at a time per session, in the order the desk settled them.
+     Each settle writes the WHOLE blob, so two in flight can commit out of
+     order and the older arrangement would win — a person who opened the
+     file region and then opened a file in it would come back to the desk
+     they had before the file. While a write is in flight the next value
+     only replaces the one waiting, so the last settle is the one that
+     lands and the ones it superseded are never sent. */
+  const deskWrites = useRef(new Map<string, { flying: boolean; waiting?: string | null }>())
   const rememberDesk = useMemo(
     () => (desk: string | null) => {
-      void client.sessions.desk(staged, desk).catch(() => {})
+      const writes = deskWrites.current
+      const held = writes.get(staged) ?? { flying: false }
+      writes.set(staged, held)
+      held.waiting = desk
+      if (held.flying) return
+      held.flying = true
+      void (async () => {
+        while (held.waiting !== undefined) {
+          const next = held.waiting
+          held.waiting = undefined
+          /* A failed write is not worth a sentence on the stage: the desk in
+             front of the person is already arranged the way they asked, and
+             the next settle writes again. */
+          await client.sessions.desk(staged, next).catch(() => {})
+        }
+        held.flying = false
+        writes.delete(staged)
+      })()
     },
     [client, staged],
   )

@@ -723,6 +723,15 @@ describe("a context's desk", () => {
     `  runtime.createElement(props.Conversation, { sessionId: "sess-c1",`,
     `    attach: () => "[tend selection]\\n#7 finding 2 · major" }))`,
   ].join("\n")
+  /* A desk that writes its arrangement on demand, so a test can settle it
+     twice and control when each write commits (DK-08). */
+  const rememberingSource = [
+    `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+    `export default (props) => runtime.createElement("div", { "data-reviews-view": "" })`,
+    `export const Desk = (props) => runtime.createElement("div", { "data-remembering-desk": props.staged },`,
+    `  runtime.createElement("button", { type: "button", onClick: () => props.rememberDesk("older") }, "Settle older"),`,
+    `  runtime.createElement("button", { type: "button", onClick: () => props.rememberDesk("newer") }, "Settle newer"))`,
+  ].join("\n")
   const plannerSource = [
     `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
     `export default (props) => runtime.createElement("div",`,
@@ -788,6 +797,50 @@ describe("a context's desk", () => {
           href.includes("/reviews/") ? reviewsSource : plannerSource,
       },
     )
+
+  test("two settles in flight cannot land out of order: the desk written last is the desk that is kept", async () => {
+    gatheredTreeLeftAs(["d:reviews/#7"])
+    const written: Array<string | null> = []
+    const held: Array<() => void> = []
+    const view = renderBoard(
+      createFakeTendClient(
+        ready([
+          {
+            ...aContext("reviews", "Reviews", [conversation]),
+            /* Its own fingerprint: the view module is cached by href, and
+               this fixture must not be handed to the tests below. */
+            view: { href: "/v1/views/reviews/deskremember", fingerprint: "deskremember" },
+          },
+        ]),
+        {
+          chat,
+          fetchViewBundle: async () => rememberingSource,
+          sessions: sessionVerbs({
+            desk: async (_id: string, desk: string | null) => {
+              written.push(desk)
+              /* The first write is held open; the second must wait for it
+                 rather than racing it to the daemon. */
+              await new Promise<void>((release) => held.push(release))
+            },
+          }),
+        },
+      ),
+    )
+    await waitFor(() => expect(view.container.querySelector("[data-remembering-desk]")).not.toBeNull())
+
+    fireEvent.click(view.getByRole("button", { name: "Settle older" }))
+    await waitFor(() => expect(written).toEqual(["older"]))
+    fireEvent.click(view.getByRole("button", { name: "Settle newer" }))
+    /* Nothing more was sent while the first was in flight. */
+    expect(written).toEqual(["older"])
+
+    held[0]!()
+    await waitFor(() => expect(written).toEqual(["older", "newer"]))
+    held[1]!()
+    /* The last write to reach the daemon is the newer arrangement, not the
+       older one arriving late over the top of it. */
+    await waitFor(() => expect(written.at(-1)).toBe("newer"))
+  })
 
   test("a region's key takes the stage as its module's Desk, the conversation lent in", async () => {
     const view = renderBoard(deskClient())
