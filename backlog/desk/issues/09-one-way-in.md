@@ -158,11 +158,24 @@ draws it over a view's desk and never over the session.
   through `open(sessionKey(id))`. Harmless today, because the shell always lends `openSession`, and
   the harness path in `delivery-workflow` is the only caller of the other shape.
 - **A view bundle that fails to load still wins over a session key**: `DeskStage` prints "This
-  context's desk failed — …" rather than the session. That note is a fact about the context, not the
-  dead end this ticket deleted, so it stands; but a Worker is reachable when its context's view is
-  broken everywhere else, and it might be here too.
+  context's desk failed — …" rather than the session. ~~That note is a fact about the context, not
+  the dead end this ticket deleted, so it stands~~ — **fixed after review, see below.**
 
 2026-09-10 — Opened from Brian's answer to DK-05's finding. DK-05 had renamed the verb
 `openSessionTab` to mark it an exception; that rename was reverted in the same round, because under
 this plan the verb is not an exception and its name should not say "tab" — the mechanism it names is
 the one being deleted.
+
+2026-09-10 — **Review on [#113](https://github.com/brianjmeier/tend/pull/113): the failed-bundle
+case was this ticket's after all.** I had recorded it above as a fact about the context that could
+stand. The reviewer's argument is better and I took it: the session tab used to open *independently
+of the view*, and this branch is what routed ordinary opens through `DeskStage` — so a broken
+authored view taking a healthy session's conversation, terminal and verbs with it is a regression
+introduced here, not a pre-existing gap left alone.
+
+A key naming a session now gets the session on the failure branch too, exactly as on the
+no-`Desk`-export branch; only a key naming nothing else still gets the note. The regression renders
+with `fetchViewBundle` rejecting and proves the session's own surface stands.
+
+The other two findings above are unchanged and still belong to DK-05 and to whoever next reconciles
+`RegionView`'s `stage.open` with the desk key.
