@@ -122,3 +122,64 @@ Verification (all inside the worktree):
   `packages/renderer/src/shell/Shell.test.tsx`, `packages/renderer/src/client`,
   `packages/renderer/src/app`, `apps/cli` — pass.
 
+
+2026-09-10 — Adversarial review on the same branch. Two findings fixed, both
+with the reasoning recorded here:
+
+- **Bun caches `process.ppid`.** Verified on Bun 1.3.11: after the parent
+  exits, `/proc/self/stat` says the daemon's parent is 1 while `process.ppid`
+  still answers the dead parent's number. The "broken parent link" answer in
+  `bootstrap/daemon-supervisor.ts` therefore never fired outside its unit
+  test, and the PID-reuse criterion rested on `EPERM` alone. The watcher now
+  reads `getppid(2)` through `bun:ffi` against the libc the daemon already
+  opens for its source filesystem (`liveParentPid`), falling back to the
+  cached value only when that library cannot be opened. The test spawns the
+  probe under a shell that exits and asserts the answer changes.
+- **The LaunchAgent path renamed the live log out from under a running
+  daemon.** `refresh_launch_agent` runs on every `native_bootstrap`, and a
+  `KeepAlive` daemon is usually alive across app restarts holding the file;
+  a rename would have left it writing into `daemon.log.1` with its own
+  in-place rotation disarmed (its identity check refuses to rotate a file
+  that is no longer at the path), and `tend diagnose` reading a fresh, empty
+  file. The shell now renames only before a spawn it performs itself, when
+  nothing holds the descriptor; a full launchd log is shifted by the daemon's
+  first line at boot (copy-then-truncate), which is why no shell rotation is
+  needed there.
+
+Left as is, for a human to weigh: the stay-down reason reaches the board as
+the "daemon lost" banner's tooltip and its Retry, which is how every
+`unavailable` sentence is shown today (the word on the banner, the sentence
+in its title); the `retry` argument to `native_bootstrap` is the only new
+Tauri surface; `ensure` sleeps its bounded restart delay (at most 2 s) while
+holding the coordinator lock, as the existing retirement waits already do.
+
+A third, smaller fix: under load the corrupt-boot test received a fatal line
+reading `Error` plus frames and no sentence — Bun handed the sink a stack
+whose first line was the bare name — so `formatDaemonLogLine` now writes
+`Name: message` itself whenever the stack does not carry the message.
+
+Review verification (all inside the worktree, gates run by the reviewer):
+
+- Full `bun test apps/daemon packages/protocol apps/relay tooling packages/tend`
+  after the fixes: 2717 pass, 44 skip, 70 fail. Every one of the 70 also
+  fails on the clean `/home/user/tend` checkout when the same twelve files are
+  run there (71 there; the set here is a subset — `walking-skeleton` passed
+  this time). They are environment: `machine-ssh` (27: the fake master is
+  "unreachable" in this sandbox), `tooling/verification/desktop-preview` (19)
+  and `packaged-daemon.behavior` (15: reviewed Bun 1.4.2 runtime and a darwin
+  binary on Linux), `remote-hosting` (3), `remote-daemon-process-identity`,
+  `machine-provisioner` (the login shell prints `nvm`), `conversation-host`,
+  `context-hosting` and `context-discovery` (`chmod 000` is no barrier to
+  root), `agents/source` (ENOEXEC). Three more failed only under full load and
+  passed alone in the worktree: `install-context-types` (a `beforeAll` hook
+  past 5 s), the ssh "replacement master reinstalls a fresh forward" inode
+  check, and the conversation host's "compaction is visible" race.
+- Every suite this ticket touches, run directly: `bootstrap/` (24 + 7),
+  `runtime/daemon-log` (9), `transport/procedures`, `contexts/
+  context-discovery-worker`, `apps/cli`, `apps/desktop/src/tauri-client`,
+  `packages/renderer/src/shell/Shell`, `packages/renderer/src/client` — 0 fail.
+- `bun run check-deps` — pass (578 modules; runtime ownership 142 modules).
+  `bun run check-types:core` — pass.
+- `cargo check --lib --tests`, `cargo test` (135 lib, 10 interop, 2 doc),
+  `cargo clippy --lib --tests` with the shared `CARGO_TARGET_DIR` — pass; the
+  ten clippy warnings all sit on lines that predate this branch (`934a96cf`).
