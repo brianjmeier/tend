@@ -1,5 +1,5 @@
 /** Idempotent edits on Tauri's generated mobile projects. Shell owns tool invocation. */
-import { readFileSync, writeFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 const drift = (anchor: string): never => {
@@ -65,11 +65,43 @@ export function patchApple(text: string, team?: string) {
   const externals = "      - path: Externals\n"
   const patched = externals + "        buildPhase: none\n"
   if (!text.includes(patched)) text = insertOnce(text, externals, patched)
+  /* Tend's own Swift, compiled into the app target: the system edit menu
+     the desk's selection verbs join on iPad (DK-06). The directory is the
+     repo's, four levels up from native/tend-shell/gen/apple. */
+  const ours = "      - path: ../../ios\n"
+  if (!text.includes(ours)) text = insertOnce(text, patched, patched + ours)
   if (team && !text.includes("DEVELOPMENT_TEAM")) {
     const settings = `settings:\n  base:\n    DEVELOPMENT_TEAM: ${team}\n`
     text = text.includes("options:") ? text.replace("options:", () => settings + "options:") : text + "\n" + settings
   }
   return text
+}
+
+/**
+ * The one call that starts the edit menu's observer, prepended to the
+ * generated `main.swift` (DK-06). It goes at the TOP: top-level code in
+ * `main.swift` runs in order and `UIApplicationMain` below it never
+ * returns, so anything appended would never run. `start()` only registers a
+ * notification observer, so running before the app does is exactly right.
+ */
+export function patchAppleMain(text: string) {
+  const call = "TendEditMenuBootstrap.start()\n"
+  if (text.includes(call)) return text
+  const lines = text.split("\n")
+  /* After the imports and the header comment — the first line that is
+     neither, which is where the template's own top-level code begins. */
+  const at = lines.findIndex((line) => {
+    const word = line.trim()
+    return word.length > 0 && !word.startsWith("import ") && !word.startsWith("//")
+  })
+  if (at < 0) drift("top-level code in main.swift")
+  return [
+    ...lines.slice(0, at),
+    "// Tend: our selection verbs join the system edit menu (DK-06).",
+    call.trimEnd(),
+    "",
+    ...lines.slice(at),
+  ].join("\n")
 }
 
 if (import.meta.main) {
@@ -87,6 +119,16 @@ if (import.meta.main) {
     const patched = patchApple(readFileSync(project, "utf8"), process.env.APPLE_DEVELOPMENT_TEAM)
     writeFileSync(project, patched)
     writeFileSync(join(directory, "tauri"), '#!/usr/bin/env node\nimport "../../../../node_modules/@tauri-apps/cli/tauri.js"\n')
+    /* The generated entry point, wherever the template put it: one call
+       starts the edit menu's observer. A template that no longer has a
+       `main.swift` fails here rather than shipping an iPad with no verbs. */
+    const sources = join(directory, "Sources")
+    const main = readdirSync(sources, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => join(sources, entry.name, "main.swift"))
+      .find((candidate) => existsSync(candidate))
+    const entry: string = main ?? drift("a Sources/*/main.swift to start the edit menu from")
+    writeFileSync(entry, patchAppleMain(readFileSync(entry, "utf8")))
   } else throw new Error("Expected android or apple")
   console.log(`gen-patch: ${platform} ok (${directory})`)
 }

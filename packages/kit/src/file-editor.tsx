@@ -25,6 +25,7 @@ import { Decoration, drawSelection, EditorView, gutterLineClass, GutterMarker, h
 import { tags } from "@lezer/highlight"
 
 import { cx } from "./cx"
+import { useEditMenu, type EditMenuItem } from "./edit-menu"
 import {
   createFileEditorController,
   describeState,
@@ -78,15 +79,54 @@ const editorTheme = EditorView.theme({
   /* The verbs follow the words rather than sitting at the far end: a block
      widget is as wide as the LONGEST LINE of the file, so anything pushed
      right lands off the edge of a narrow editor — the one dismissal among
-     them. (A lens line still wider than a narrow editor is DK-06's: the
-     touch sizes and the wrap belong with the rest of that round.) */
-  ".cm-tend-lens": { width: "fit-content", display: "flex", alignItems: "center", gap: "6px", padding: "1px 12px", color: "var(--color-accent-text)", fontFamily: "var(--font-sans)", fontSize: "11.5px", backgroundColor: "var(--color-accent-wash)" },
+     them.
+     The other half of the same fault is DK-06's, and is here: a lens line
+     WIDER than the editor used to run off it, because a block widget is
+     laid out against the document's width and knows nothing of the box.
+     It wraps now, inside a cap `lensWidth` writes from the scroller's own
+     width — so the row is as wide as what a reader can see, never as wide
+     as the longest line. Pinning it to the visible edge (`sticky`) was
+     tried in DK-10 and backed out: a row wider than the editor could then
+     never be scrolled to. Wrapping means it never is. */
+  ".cm-tend-lens": { maxWidth: "var(--tend-lens-max, none)", width: "fit-content", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px", padding: "1px 12px", color: "var(--color-accent-text)", fontFamily: "var(--font-sans)", fontSize: "11.5px", backgroundColor: "var(--color-accent-wash)" },
   ".cm-tend-lens button": { border: "0", background: "transparent", color: "inherit", cursor: "pointer", font: "inherit", padding: "0 2px", whiteSpace: "nowrap" },
   ".cm-tend-lens button:first-of-type": { marginLeft: "6px" },
+  /* Under a finger the row and every verb in it are 44px tall — the phone's
+     rule and the iPad's alike (DK-06). The class is the host's, off the
+     kit's one screen read. */
+  "&.cm-tend-touch .cm-tend-lens": { minHeight: "44px", fontSize: "13px", padding: "2px 12px", gap: "10px" },
+  "&.cm-tend-touch .cm-tend-lens button": { minHeight: "44px", minWidth: "44px", padding: "0 8px" },
   ".cm-tend-lens .cm-tend-note": { fontFamily: "var(--font-hand, inherit)" },
   /* A line the buffer changed since it was read: the gutter says which,
      so an edit is visible without diffing by eye. */
   ".cm-tend-changed": { color: "var(--color-accent-text)" },
+})
+
+/** How wide the reader's box actually is, written where the lens line can
+ *  read it. A block widget is laid out against the DOCUMENT's width — the
+ *  longest line — so nothing inside it can tell; the scroller can, minus
+ *  the gutters it is offset by. Read and written in CodeMirror's own
+ *  measure phase, never in the update itself. */
+const measureLens = (view: EditorView): void => {
+  view.requestMeasure({
+    /* Keyed, so the several dispatches a frame can carry (a doc change and
+       the cue's own) queue ONE measure rather than one each. */
+    key: measureLens,
+    read: (measured) => measured.scrollDOM.clientWidth - (measured.dom.querySelector<HTMLElement>(".cm-gutters")?.offsetWidth ?? 0),
+    write: (room, measured) => {
+      /* The width only moves when the box does, and this listener hears
+         every keystroke: writing the same value back would re-style the
+         editor's root for nothing. */
+      const room_ = `${room}px`
+      if (room > 0 && measured.dom.style.getPropertyValue("--tend-lens-max") !== room_) {
+        measured.dom.style.setProperty("--tend-lens-max", room_)
+      }
+    },
+  })
+}
+
+const lensWidth = EditorView.updateListener.of((update) => {
+  if (update.geometryChanged) measureLens(update.view)
 })
 
 const highlight = HighlightStyle.define([
@@ -572,8 +612,14 @@ export function FileEditor({
   }, [refusal, unstored])
 
   const words = describeState(state)
-  const phone = useScreen().kind === "phone"
-  const pressSize = phone ? "touch" : "sm"
+  /* A finger, not a phone: the iPad presses the same 44px boxes (DK-06). */
+  const touch = useScreen().touch
+  const pressSize = touch ? "touch" : "sm"
+  /* On iPad the selection's verbs are items in the SYSTEM edit menu, which
+     the shell installs a host for (edit-menu.ts). Where one stands the
+     bubble is not drawn at all: two menus over one selection is the whole
+     failure the decision avoids. */
+  const editMenu = useEditMenu()
   const shown = state.resource ?? resource
   const name = baseName(shown.path)
   const statusId = useId()
@@ -590,6 +636,42 @@ export function FileEditor({
   const insideOverflow = useCallback((target: EventTarget | null) => target instanceof Element && target.closest("[data-file-editor-bubble-more]") !== null, [])
   const closeOverflow = useCallback(() => setOverflow(false), [])
   useDismiss(overflow, insideOverflow, closeOverflow)
+
+  /* What the system edit menu carries while this selection stands: the same
+     verbs the bubble draws, in the same words, with the same one deferred —
+     only the container differs (DK-06). The share, the carry and the host's
+     callbacks are read through a ref, because each is rebuilt on every draw
+     and offering the identical items again would cross the bridge for
+     nothing; what the menu is offered FOR is the identity below. */
+  const menuFacts = useRef({ share, carry, onShare })
+  menuFacts.current = { share, carry, onShare }
+  /* What the menu is offered FOR — not what it will do. A verb reads the ref
+     when it is pressed, so it can never act on a stale selection; only the
+     menu's presence and its wording live in this key, and they are all that
+     has to make it re-offer. */
+  const offering = share === null || onShare === undefined || dragging ? null : (carry?.label ?? "")
+  useEffect(() => {
+    if (editMenu === null || offering === null) return
+    const put = () => {
+      const { share: held, onShare: send } = menuFacts.current
+      if (held !== null && send !== undefined) send(held)
+    }
+    const carried = () => {
+      const { share: held, carry: pick } = menuFacts.current
+      if (held !== null && pick !== undefined) pick.pick(held)
+    }
+    editMenu.offer([
+      { id: "share", title: "Put these lines in the conversation", run: put },
+      ...(offering === "" ? [] : [{ id: "carry", title: offering, run: carried }]),
+      /* Present and refused, exactly as the bubble has it: there is no link
+         scheme to copy yet, and a verb that has been thought about and
+         deferred reads better than one that is simply missing. */
+      { id: "link", title: "Copy link", disabled: true, run: () => {} },
+    ] satisfies readonly EditMenuItem[])
+    /* Only what stands is taken away: a drag that crosses a dozen lines
+       must not post a dozen withdrawals across the bridge. */
+    return () => editMenu.withdraw()
+  }, [editMenu, offering])
   /* The requests applied so far, kept here rather than in the host: the
      host remounts per file, and a request must not replay on the next one. */
   const applied = useRef<{ reveal: number; find: number; cue: string | null }>({ reveal: -1, find: -1, cue: null })
@@ -673,9 +755,10 @@ export function FileEditor({
             onDragging={setDragging}
             find={find}
             onFound={onFound}
+            touch={touch}
             applied={applied}
           />
-          {share === null || dragging || onShare === undefined ? null : (
+          {share === null || dragging || onShare === undefined || editMenu !== null ? null : (
             /* The bubble hangs from where the pointer let go and covers none
                of the selected text: above the selection when it ended low in
                the box, below it when it ended high. One verb — the range
@@ -718,7 +801,7 @@ export function FileEditor({
                 {rangeWords(share.range)}
               </Press>
               <span className="relative" data-menu-trigger={overflow ? "" : undefined}>
-                <IconButton name="dots" label="More for this selection" size={13} box={phone ? 44 : 24} active={overflow} onClick={() => setOverflow((held) => !held)} />
+                <IconButton name="dots" label="More for this selection" size={13} box={touch ? 44 : 24} active={overflow} onClick={() => setOverflow((held) => !held)} />
                 {overflow ? (
                   <span className="absolute right-0 top-8 z-[4]" data-file-editor-bubble-more="">
                     <Menu
@@ -784,6 +867,7 @@ function CodeMirrorHost({
   onDragging,
   find,
   onFound,
+  touch,
   applied: requests,
 }: {
   readonly controller: FileEditorController
@@ -801,6 +885,10 @@ function CodeMirrorHost({
   readonly onDragging: (dragging: boolean) => void
   readonly find: FileEditorFind | undefined
   readonly onFound: ((outcome: { readonly nonce: number; readonly matches: number; readonly index: number }) => void) | undefined
+  /** A finger reads this editor: the lens line and its verbs are 44px
+   *  (DK-06). A class rather than a prop through the theme, because the
+   *  theme is one module-level object shared by every editor. */
+  readonly touch: boolean
   readonly applied: { current: { reveal: number; find: number; cue: string | null } }
 }) {
   const host = useRef<HTMLDivElement | null>(null)
@@ -869,6 +957,7 @@ function CodeMirrorHost({
         ...defaultKeymap,
       ]),
       editorTheme,
+      lensWidth,
       ...cueOwn.extensions,
       /* A changed line wears a mark in the gutter: what this buffer has
          moved since it was read, without diffing by eye. */
@@ -918,6 +1007,7 @@ function CodeMirrorHost({
     if (parent === null) return
     const editor = new EditorView({ parent, state: makeState("", false) })
     view.current = editor
+    measureLens(editor)
     applied.current = -1
     return () => {
       editor.destroy()
@@ -926,6 +1016,10 @@ function CodeMirrorHost({
     // The view lives for the host's life; the resource changes remount the host.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    view.current?.dom.classList.toggle("cm-tend-touch", touch)
+  }, [touch])
 
   useLayoutEffect(() => {
     const editor = view.current

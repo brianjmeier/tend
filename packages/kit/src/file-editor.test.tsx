@@ -15,7 +15,7 @@ import "../../renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { StrictMode } from "react"
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { acceptCompletion, currentCompletions, startCompletion } from "@codemirror/autocomplete"
 import { EditorView } from "@codemirror/view"
 
@@ -25,6 +25,8 @@ import { join } from "node:path"
 
 import { buildContextViewModule } from "../../../apps/daemon/src/contexts/context-view"
 import { publishContextViewRuntime } from "../../renderer/src/contexts/tend-view-runtime"
+import { setScreenWidth } from "../../renderer/test-support/test-dom"
+import { installEditMenu, type EditMenuItem } from "./edit-menu"
 import { FileEditor, type FileEditorStatus } from "./file-editor"
 import { draftKey, memoryDraftStore, type CompletionReply, type CompletionRequest, type DraftStore, type FileEditorResource, type FileEditorShare, type FileEditorTransport, type SaveOutcome, type SavedFile } from "./file-editor-model"
 import * as tendKit from "./index"
@@ -98,10 +100,10 @@ function refusingStore(): DraftStore {
 }
 
 /** Mount the editor and wait until the file is open; hand back the view. */
-async function mount(props: { readonly transport: FileEditorTransport; readonly store?: DraftStore; readonly resource?: FileEditorResource; readonly onShare?: (share: FileEditorShare) => void; readonly companion?: React.ReactNode }) {
+async function mount(props: { readonly transport: FileEditorTransport; readonly store?: DraftStore; readonly resource?: FileEditorResource; readonly onShare?: (share: FileEditorShare) => void; readonly companion?: React.ReactNode; readonly carry?: { label: string; onDrag: (share: FileEditorShare, transfer: DataTransfer) => void; pick: (share: FileEditorShare) => void } }) {
   const store = props.store ?? memoryDraftStore()
   const resource = props.resource ?? focus
-  const view = render(<FileEditor owner="s:w-extract" resource={resource} transport={props.transport} store={store} onShare={props.onShare} companion={props.companion} />)
+  const view = render(<FileEditor owner="s:w-extract" resource={resource} transport={props.transport} store={store} onShare={props.onShare} companion={props.companion} carry={props.carry} />)
   await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
   return { view, store, editor: editorOf(view.container) }
 }
@@ -1070,5 +1072,122 @@ describe("a host that draws the header itself", () => {
     fake.saves[0]!.answer.resolve({ kind: "saved", revision: "0123456789" })
     await waitFor(() => expect(statuses.at(-1)?.saved.word).toBe("Saved"))
     expect(statuses.at(-1)?.dirty).toBe(false)
+  })
+})
+
+/* ————— the iPad (DK-06) ————— */
+
+describe("the system edit menu", () => {
+  /** A host standing in for the iOS shell's: it keeps what it was last
+   *  offered, exactly as the native one does. */
+  const fakeMenu = () => {
+    const offered: Array<readonly EditMenuItem[]> = []
+    let held: readonly EditMenuItem[] = []
+    const remove = installEditMenu({
+      offer: (items) => {
+        held = items
+        offered.push(items)
+      },
+      withdraw: () => {
+        held = []
+        offered.push([])
+      },
+    })
+    /* Installing and removing a host is a React update like any other. */
+    return { offered, uninstall: () => act(remove), items: () => held }
+  }
+
+  test("where the system's menu carries our verbs, we draw no bubble — and the verbs are the bubble's, in the same words", async () => {
+    const shares: FileEditorShare[] = []
+    const carried: FileEditorShare[] = []
+    const menu = fakeMenu()
+    try {
+      const { view, editor } = await mount({
+        transport: fakeTransport().transport,
+        onShare: (share) => shares.push(share),
+        carry: { label: "Add these lines to the board", onDrag: () => {}, pick: (share) => carried.push(share) },
+      })
+      select(editor, 6, 21)
+      await waitFor(() => expect(menu.items()).toHaveLength(3))
+      /* Never both: two menus over one selection is the whole failure the
+         decision avoids. */
+      expect(view.container.querySelector("[data-file-editor-bubble]")).toBeNull()
+      expect(menu.items().map((item) => [item.id, item.title, item.disabled === true])).toEqual([
+        ["share", "Put these lines in the conversation", false],
+        ["carry", "Add these lines to the board", false],
+        /* Present and refused, as the bubble has it. */
+        ["link", "Copy link", true],
+      ])
+
+      /* The item does what the bubble's press does, down to the provenance. */
+      menu.items()[0]!.run()
+      expect(shares).toEqual([
+        { owner: "s:w-extract", resource: focus, range: { start: { line: 1, column: 6 }, end: { line: 2, column: 5 } }, text: "scope = 1\n// 😀", provenance: { kind: "saved", revision: "abcdef1234" } },
+      ])
+      menu.items()[1]!.run()
+      expect(carried).toEqual(shares)
+
+      /* The selection goes, and the verbs go with it. */
+      select(editor, 6, 6)
+      await waitFor(() => expect(menu.items()).toHaveLength(0))
+    } finally {
+      menu.uninstall()
+    }
+  })
+
+  /* The verbs read the selection when they are PRESSED, not when they were
+     offered: two selections on the same lines differ in their columns, and
+     an item that closed over the first would hand over the wrong text. */
+  test("a second selection on the same lines is the one the verb acts on", async () => {
+    const shares: FileEditorShare[] = []
+    const menu = fakeMenu()
+    try {
+      const { editor } = await mount({ transport: fakeTransport().transport, onShare: (share) => shares.push(share) })
+      select(editor, 6, 21)
+      await waitFor(() => expect(menu.items()).toHaveLength(2))
+      /* Settled, the way a hand's second selection is before it can reach
+         the menu: the verbs are the same objects, and read the new range. */
+      await act(async () => select(editor, 0, 15))
+      menu.items()[0]!.run()
+      expect(shares).toHaveLength(1)
+      expect(shares[0]!.text).toBe("const scope = 1")
+      expect(shares[0]!.range).toEqual({ start: { line: 1, column: 0 }, end: { line: 1, column: 15 } })
+    } finally {
+      menu.uninstall()
+    }
+  })
+
+  test("with the host taken away the desktop's bubble is what stands again", async () => {
+    const menu = fakeMenu()
+    const { view, editor } = await mount({ transport: fakeTransport().transport, onShare: () => {} })
+    select(editor, 6, 21)
+    await waitFor(() => expect(menu.items()).toHaveLength(2))
+    expect(view.container.querySelector("[data-file-editor-bubble]")).toBeNull()
+    menu.uninstall()
+    await waitFor(() => expect(view.container.querySelector("[data-file-editor-bubble]")).not.toBeNull())
+  })
+})
+
+describe("the lens line under a finger", () => {
+  afterEach(() => setScreenWidth(1440))
+
+  test("an iPad's editor wears the touch mark, and the mark is what makes the lens line and its verbs 44px", async () => {
+    setScreenWidth(1024, 768)
+    const { view } = await mount({ transport: fakeTransport().transport })
+    const editor = view.container.querySelector(".cm-editor") as HTMLElement
+    expect(editor.classList.contains("cm-tend-touch")).toBe(true)
+    /* The rule itself, in the sheet CodeMirror injected: a class nothing
+       reads would prove nothing. */
+    const sheets = [...document.querySelectorAll("style")].map((style) => style.textContent ?? "").join("\n")
+    const rule = sheets.split("}").find((block) => block.includes("cm-tend-touch") && block.includes("cm-tend-lens") && !block.includes("button"))
+    expect(rule).toContain("min-height: 44px")
+    const verbs = sheets.split("}").find((block) => block.includes("cm-tend-touch") && block.includes("cm-tend-lens button"))
+    expect(verbs).toContain("min-height: 44px")
+    expect(verbs).toContain("min-width: 44px")
+  })
+
+  test("a desk's editor does not: 44px targets are the finger's, not everyone's", async () => {
+    const { view } = await mount({ transport: fakeTransport().transport })
+    expect((view.container.querySelector(".cm-editor") as HTMLElement).classList.contains("cm-tend-touch")).toBe(false)
   })
 })

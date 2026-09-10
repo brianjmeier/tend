@@ -5,7 +5,9 @@
  * render the same component tree; what differs is a WIDTH rule read here.
  * `kind`: phone under 700px (one screen at a time, stack navigation, the
  * sheet full screen), tablet 700–1099 (the sidebar as a slide-over, one
- * pane), desktop from 1100 (the sidebar beside N panes). `compact`: under
+ * pane), desktop from 1100 (the sidebar beside N panes). `portrait`: the
+ * frame's turn, which is what separates the two iPads — both are `tablet`
+ * by width (834 and 1024), and DK-06 gives each its own desk. `compact`: under
  * 1280 the sidebar folds to the rail while a session pane is open (T1: the
  * tablet landscape at 1180) — a desktop window that narrow does the same.
  *
@@ -24,13 +26,22 @@ export const COMPACT_MAX_WIDTH_PX = 1279
 const PHONE_QUERY = `(max-width: ${PHONE_MAX_WIDTH_PX}px)`
 const TABLET_QUERY = `(max-width: ${TABLET_MAX_WIDTH_PX}px)`
 const COMPACT_QUERY = `(max-width: ${COMPACT_MAX_WIDTH_PX}px)`
+const PORTRAIT_QUERY = "(orientation: portrait)"
 
 export type ScreenKind = "desktop" | "phone" | "tablet"
 
 export interface Screen {
   readonly kind: ScreenKind
+  /** A finger reads this screen — a phone's or an iPad's. The JS twin of the
+   *  stylesheet's `touch:` variant (design-system.css), spelled here once so
+   *  a component never re-derives it from `kind`. */
+  readonly touch: boolean
   /** Under 1280: the sidebar folds while a session pane is open. */
   readonly compact: boolean
+  /** Taller than it is wide. The two iPads are both `tablet` by width —
+   *  834 portrait and 1024 landscape — so the turn is what separates them,
+   *  and DK-06 gives each its own desk: a row at 1024, a column at 834. */
+  readonly portrait: boolean
 }
 
 /** The board companion (the whiteboard on a tablet or a phone): which
@@ -80,19 +91,25 @@ const subscribeTo =
   }
 
 const subscribeScreen = (listener: () => void): (() => void) => {
-  const stops = [PHONE_QUERY, TABLET_QUERY, COMPACT_QUERY].map((query) => subscribeTo(query)(listener))
+  const stops = [PHONE_QUERY, TABLET_QUERY, COMPACT_QUERY, PORTRAIT_QUERY].map((query) => subscribeTo(query)(listener))
   return () => {
     for (const stop of stops) stop()
   }
 }
 
-/* One object per answer, made once: `useSyncExternalStore` compares the
-   snapshot by identity and would loop on a fresh object every read. A
-   phone or a tablet is always compact; only a desktop window narrows. */
-const PHONE: Screen = { kind: "phone", compact: true }
-const TABLET: Screen = { kind: "tablet", compact: true }
-const DESKTOP: Screen = { kind: "desktop", compact: false }
-const DESKTOP_COMPACT: Screen = { kind: "desktop", compact: true }
+/* ONE object per answer, kept until the answer changes: `readScreen` IS the
+   `useSyncExternalStore` snapshot, called on every render of every consumer
+   (a hundred-row list among them), and a fresh object each read would loop.
+   There is only ever one live answer, so the last one is the whole cache —
+   no key to build, no table to grow with the next field. A phone or a
+   tablet is always compact; only a desktop window narrows. */
+const DESKTOP: Screen = Object.freeze({ kind: "desktop", touch: false, compact: false, portrait: false })
+let last: Screen = DESKTOP
+const screenOf = (kind: ScreenKind, compact: boolean, portrait: boolean): Screen => {
+  if (last.kind === kind && last.compact === compact && last.portrait === portrait) return last
+  last = Object.freeze({ kind, touch: kind !== "desktop", compact, portrait })
+  return last
+}
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)"
 
@@ -107,9 +124,12 @@ export const subscribeReducedMotion = subscribeTo(REDUCED_MOTION_QUERY)
 
 export const readScreen = (): Screen => {
   const matches = (query: string): boolean => mediaQuery(query)?.matches === true
-  if (matches(PHONE_QUERY)) return PHONE
-  if (matches(TABLET_QUERY)) return TABLET
-  return matches(COMPACT_QUERY) ? DESKTOP_COMPACT : DESKTOP
+  /* The turn is only ever asked of a tablet — it is what separates the two
+     iPads. A phone is portrait by habit and a desktop window's turn says
+     nothing, so neither reads it, and neither re-renders when it changes. */
+  if (matches(PHONE_QUERY)) return screenOf("phone", true, false)
+  if (matches(TABLET_QUERY)) return screenOf("tablet", true, matches(PORTRAIT_QUERY))
+  return screenOf("desktop", matches(COMPACT_QUERY), false)
 }
 
 export const useScreen = (): Screen =>

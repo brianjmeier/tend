@@ -17,6 +17,7 @@ import {
   createStorageDeviceStore,
 } from "../../../../packages/renderer/src/shell/device-credential"
 import { createPageTendClient } from "../../../../packages/renderer/src/client/page-client"
+import { installNativeEditMenu } from "./native-edit-menu"
 import { nativePairingScanner } from "./native-pairing"
 import { installPairingScanner } from "../../../../packages/renderer/src/platform/pairing-scanner"
 import { installPhonePageViewport } from "../../../../packages/renderer/src/client/phone-page-viewport"
@@ -51,6 +52,10 @@ document.documentElement.dataset.shell = "mobile"
 installScreenMark()
 
 installPairingScanner(nativePairingScanner())
+/* On iPad the desk's selection verbs are items in the system edit menu, not
+   a bubble of ours (DK-06). Nothing happens where there is no native menu
+   to join — a browser and the desktop keep the bubble. */
+installNativeEditMenu()
 applyRememberedAppearance()
 
 const rootElement = document.querySelector("#root")

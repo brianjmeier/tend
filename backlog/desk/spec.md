@@ -35,6 +35,11 @@ board, and opening a worker *is* pairing with it.
   opens a session anywhere in the product (DK-09).
 - There is **one desk**, and it is the Worker's. No pairing context, no second copy (DK-07).
 - Code and files reach the board **by being dragged onto it**; the word "pin" is gone (DK-04).
+- The desk is the same desk on an **iPad**, read off the same screen rule: two regions across at
+  1024 and one over the conversation at 834, where the file and the board are **alternates** —
+  standing one puts the other on the rail, never a third region squeezed in (DK-06).
+- On iPad the selection's verbs are **items in the system edit menu**, not a bubble of ours. Two
+  menus over one selection is the failure that avoids (DK-06).
 
 ## Design reference
 
@@ -84,9 +89,14 @@ DK-10 is the odd one out: it is not a design change at all but a compiler bug in
 array literal — which is where the desk writes its regions. Until it lands, the file region's
 side-by-side layout is dead code and the desk's evidence shows the tree stacked above the editor.
 
-DK-01…DK-07 need no daemon or protocol change: they are view and kit work. **DK-08 does** — the desk's
-arrangement has to be written down somewhere that outlives a tab, and its open questions name the
-candidates. The authored context
+DK-01…DK-05 and DK-07 need no daemon or protocol change: they are view and kit work. **DK-08 does** —
+the desk's arrangement has to be written down somewhere that outlives a tab, and its open questions
+name the candidates. **DK-06 turned out to need two more** (amended 2026-09-10, on landing it): the
+served view catalogue, because the desk cannot read the screen without it
+(`packages/protocol/src/context-view-surface.ts` — `useScreen` was a gap the desk's own docstring
+named); and the iOS shell, because the system edit menu is native
+(`native/tend-shell/ios/`, threaded into the generated Xcode project by
+`tooling/build/mobile-project.ts`). The authored context
 (`examples/contexts/brian/contexts/workers/`, `lib/worker-desk.tsx` — `brian-setup/tend/` in the
 live setup) owns most of it. DK-04's file card is the one place a shape kind may need to reach the
 protocol; it says so in its own open questions.

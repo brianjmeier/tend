@@ -306,11 +306,14 @@ if (layoutParam === "x1workers") {
     } else if (attempt < 60) window.setTimeout(() => pressOne(selector, then, attempt + 1), 60)
   }
   /* `ui=cue` stops at the mark, so the wash, the lens line and the ruler's
-     tick are the frame; without it the bubble's verb is pressed too. */
+     tick are the frame; `ui=board` goes on to press the board's door, which
+     on an iPad is what puts the file on the rail (DK-06); without either the
+     bubble's verb is pressed too. */
   window.setTimeout(
     () =>
       pressOne('[data-worker-desk] button[aria-label^="Reveal the agent\'s lines"]', () => {
-        if (ui !== "cue") pressOne("[data-file-editor-bubble] button", () => {})
+        if (ui === "board") pressOne("[data-desk-board-door] button", () => {})
+        else if (ui !== "cue") pressOne("[data-file-editor-bubble] button", () => {})
       }),
     300,
   )

@@ -265,5 +265,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "useRuntime",
     "useSelection",
     "useSessionAffordances",
+    "readScreen",
+    "useScreen",
   ]),
 })

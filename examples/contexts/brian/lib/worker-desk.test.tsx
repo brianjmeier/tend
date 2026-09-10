@@ -1692,7 +1692,9 @@ describe("at 390px", () => {
     /* Stacked, and no dividers to drag at 390px (DK-01's `stacked`). */
     expect(view.container.querySelector("[data-region-row]")!.getAttribute("data-region-row")).toBe("stacked")
     expect(view.container.querySelector("[data-region-divider]")).toBeNull()
-    expect(view.container.querySelector("[data-desk-path-bar]")!.className).toContain("phone:h-11")
+    /* `touch:` is the phone's rule AND the iPad's — one variant for one
+       finger (design-system.css; DK-06). */
+    expect(view.container.querySelector("[data-desk-path-bar]")!.className).toContain("touch:h-11")
     /* Stacked, the editor column carries the floor and Files takes its
        content-based minimum, so CodeMirror never stands at height 0 under
        the tree, status and Share rows; beside, the row shares the height. */
@@ -1705,11 +1707,11 @@ describe("at 390px", () => {
     expect(view.queryByRole("group", { name: "Files in Monorepo" })).toBeNull()
     fireEvent.click(view.getByRole("button", { name: "Show the file tree" }))
     expect(view.getByRole("group", { name: "Files in Monorepo" }).parentElement!.parentElement!.className).toContain("@max-[1000px]/desk:max-h-[30dvh]")
-    expect((await view.findByRole("button", { name: "apps" })).className).toContain("phone:min-h-11")
+    expect((await view.findByRole("button", { name: "apps" })).className).toContain("touch:min-h-11")
     expect((view.getByRole("button", { name: "Back to the board" }) as HTMLElement).style.width).toBe("44px")
     /* With a file open the find field wears the touch rule too. */
     await openFocus(view)
-    expect(openFind(view).className).toContain("phone:h-9")
+    expect(openFind(view).className).toContain("touch:h-9")
   })
 })
 
@@ -1801,5 +1803,96 @@ describe("decoding the answers", () => {
       },
     })
     expect(block.split("\n")).toEqual([TEND_FILE_HEADER, "session: sess-a1 · machine: dev-brian · root: monorepo · path: notes.md", "lines 2–4 · unsaved v4 over 0123456 · draft in memory only", "reference only — nothing has been written to this file", "````md", "```ts", "x", "```", "````"])
+  })
+})
+
+/* ————— the iPad (DK-06) ————— */
+
+const rowKind = (view: ReturnType<typeof render>) => view.container.querySelector("[data-region-row]")!.getAttribute("data-region-row")
+const standing = (view: ReturnType<typeof render>) => [...view.container.querySelectorAll("[data-region]")].map((element) => element.getAttribute("data-region"))
+const onRail = (view: ReturnType<typeof render>) => [...view.container.querySelectorAll("[data-region-stub]")].map((element) => element.getAttribute("data-region-stub"))
+
+describe("at 1024×768 (the iPad's landscape)", () => {
+  test("two regions and an edge rail: the board and the file are alternates, and the one asked for keeps the screen", async () => {
+    setScreenWidth(1024, 768)
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    expect(rowKind(view)).toBe("row")
+    expect(standing(view)).toEqual(["files", "chat"])
+
+    /* The board arrives, and the file goes to the rail one tap away —
+       never a third region squeezed in (Brian's decision, DK-06). */
+    fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
+    await waitFor(() => expect(standing(view)).toEqual(["board", "chat"]))
+    expect(onRail(view)).toEqual(["files"])
+
+    /* And back: the file returns, the board takes the rail. Board and file
+       never share the screen at 1024. */
+    fireEvent.click(view.container.querySelector("[data-region-stub='files']") as HTMLElement)
+    await waitFor(() => expect(standing(view)).toEqual(["files", "chat"]))
+    expect(onRail(view)).toEqual(["board"])
+  })
+
+  test("the rail, the dividers and the desk's own boxes are all a finger's size", async () => {
+    setScreenWidth(1024, 768)
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
+    await waitFor(() => expect(view.container.querySelector("[data-region-rail]")).not.toBeNull())
+    /* 44px rail, a 12px divider with a 44px hit zone (the design record §8). */
+    expect((view.container.querySelector("[data-region-rail]") as HTMLElement).className).toContain("w-11")
+    const divider = view.container.querySelector("[data-region-divider]") as HTMLElement
+    expect(divider.className).toContain("w-3")
+    expect(divider.className).toContain("after:-left-4")
+    /* The header's `⋯` and `+` are 44px, as the phone's are. */
+    expect((view.getByRole("button", { name: "Open a region" }) as HTMLElement).style.width).toBe("44px")
+  })
+
+  test("a desk that ARRIVES with three regions is read down to two, and is not edited: turning back stands all three", async () => {
+    /* Opening a region on an iPad is the hand's act and is written — the
+       file goes to the rail because the board was asked for. Arriving at
+       1024 already holding three is not: the desk keeps the arrangement it
+       was given and only READS two of them, so the same remembered desk is
+       whole again in a window (DK-08 will carry exactly this). */
+    setScreenWidth(1440)
+    const daemon = fakeDaemon()
+    const layouts: RegionLayout[] = []
+    const { view, rerender } = mountDesk({ daemon, onLayout: (next) => layouts.push(next) })
+    fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
+    await waitFor(() => expect(standing(view)).toEqual(["files", "board", "chat"]))
+    const written = layouts.length
+
+    setScreenWidth(1024, 768)
+    rerender({})
+    await waitFor(() => expect(standing(view)).toEqual(["files", "chat"]))
+    expect(onRail(view)).toEqual(["board"])
+    expect(layouts).toHaveLength(written)
+
+    setScreenWidth(1440)
+    rerender({})
+    await waitFor(() => expect(standing(view)).toEqual(["files", "board", "chat"]))
+    expect(layouts).toHaveLength(written)
+  })
+})
+
+describe("at 834×1194 (the iPad's portrait)", () => {
+  test("one region above the conversation, sized by a horizontal divider, with the rest on a rail at the foot", async () => {
+    setScreenWidth(834, 1194)
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    expect(rowKind(view)).toBe("column")
+    expect(standing(view)).toEqual(["files", "chat"])
+    const divider = view.container.querySelector("[data-region-divider]") as HTMLElement
+    expect(divider.getAttribute("aria-orientation")).toBe("horizontal")
+    expect(divider.className).toContain("cursor-row-resize")
+    expect(divider.className).toContain("h-3")
+
+    fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
+    await waitFor(() => expect(standing(view)).toEqual(["board", "chat"]))
+    const rail = view.container.querySelector("[data-region-rail]") as HTMLElement
+    /* At the foot, 44px tall — not the row's edge rail turned sideways. */
+    expect(rail.className).toContain("border-t")
+    expect(rail.className).toContain("h-11")
+    expect(onRail(view)).toEqual(["files"])
   })
 })

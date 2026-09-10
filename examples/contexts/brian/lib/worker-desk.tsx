@@ -25,10 +25,13 @@
  * above it and accompanying the human's messages as a `[tend file]`
  * block). The regions are sized by the hairlines between them and tuck to
  * the rail past their floors (DK-01); the row stacks itself when it is
- * narrower than those floors together. Geometry is the stylesheet's
- * (`@container`, `phone:`); JavaScript reads the phone rule only where a
- * kit component takes its size as a prop and for the tree's fold at
- * mount.
+ * narrower than those floors together. Geometry is mostly the stylesheet's
+ * (`@container`, and `touch:` for anything a finger presses); JavaScript
+ * reads the kit's one screen answer (`useScreen`) for the three things a
+ * class cannot say (DK-06): which WAY the regions stand — across on a desk
+ * and a landscape iPad, down in portrait, stacked on the phone — how many
+ * of them may stand at once on an iPad, and the size a kit component takes
+ * as a prop.
  *
  * What it refuses to do on its own: an agent's cue is a row with a Reveal
  * press — pressing it opens the file and selects the lines; the cue alone
@@ -38,7 +41,7 @@
  * until the human removes it or the editor actually opens another file.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import {
   Banner,
@@ -58,10 +61,12 @@ import {
   StateWord,
   cx,
   memoryDraftStore,
+  readScreen,
   refusalOf,
   restoreRegion,
   tuckRegion,
   useDismiss,
+  useScreen,
   webStorageDraftStore,
   type DeskProps,
   type DeskRegion,
@@ -136,21 +141,17 @@ const sameResource = (a: FileEditorResource, b: FileEditorResource): boolean => 
 /** The LSP word's tooltip: the draw's reason when off, one sentence when on. */
 export const lspTitle = (lsp: DeskLsp): string => (lsp.kind === "on" ? "Completion is served by the context's language server" : lsp.reason)
 
-/** The phone's width rule (screen.ts: under 700px), read here because the
- *  served `tend/kit` catalogue does not carry `useScreen` (a reported gap).
- *  Used only where a kit piece takes its size as a prop (Press,
- *  IconButton) and for the tree's fold at mount; the desk's own boxes wear
- *  the stylesheet's `phone:` variants instead. */
-const PHONE_QUERY = "(max-width: 699px)"
-const canMatch = (): boolean => typeof window !== "undefined" && typeof window.matchMedia === "function"
-const subscribePhone = (listener: () => void): (() => void) => {
-  if (!canMatch()) return () => {}
-  const list = window.matchMedia(PHONE_QUERY)
-  list.addEventListener("change", listener)
-  return () => list.removeEventListener("change", listener)
-}
-const readPhone = (): boolean => canMatch() && window.matchMedia(PHONE_QUERY).matches
-export const usePhone = (): boolean => useSyncExternalStore(subscribePhone, readPhone, () => false)
+/** The two regions an iPad can hold honestly are never the file AND the
+ *  board (DK-06, decided by Brian): a diagram discussion there is board+chat
+ *  or file+chat. They are alternates — standing one puts the other on the
+ *  rail, one tap away — and this is the whole of that rule. Three narrower
+ *  regions is the failure DK-01 exists to kill; portrait, where only one
+ *  region stands over the conversation, is the same rule read down the
+ *  column. */
+const ALTERNATE: Readonly<Record<string, string>> = { files: "board", board: "files" }
+/** And the arithmetic behind that decision, spelled on its own so a region
+ *  the doors do not open yet cannot make a third one appear in silence. */
+const TABLET_PEERS = 2
 
 /* ————— what the actions answer, checked before it is believed ————— */
 
@@ -316,6 +317,10 @@ export function fileBlockOf(sessionId: string, attachment: DeskAttachment): stri
  *  below these they are stubs pretending to be regions. Their sum is 920,
  *  so a 1440 window keeps about 280px of ordinary sizing room. */
 const REGION_MIN = { files: 380, board: 280, chat: 260 } as const
+/** The same floors down the column (the portrait iPad, DK-06): heights, and
+ *  smaller than the widths — a file region reads at 260px tall where it
+ *  needs 380 across to hold a tree beside a code column. */
+const REGION_MIN_BLOCK = { files: 260, board: 240, chat: 220 } as const
 
 type FilesStatus = { readonly text: string; readonly amber: boolean }
 const said = (text: string, amber = false): FilesStatus => ({ text, amber })
@@ -359,7 +364,19 @@ function SessionDesk({
   const root = files?.root ?? null
   const rootLabel = files?.label ?? ""
 
-  const phone = usePhone()
+  /* One read of the screen, the kit's own (screen.ts). `touch` is a phone
+     OR an iPad: what it changes is the size of anything a finger presses.
+     `portrait` and `landscape` are the two iPads — both `tablet` by width
+     (834 and 1024), separated by the turn — and they get different desks
+     (DK-06): a column at 834, a two-region row at 1024. */
+  const screen = useScreen()
+  const phone = screen.kind === "phone"
+  const touch = screen.touch
+  /* The iPad, either way up: two regions is the honest limit at 1024 across
+     and one region over the conversation is what 834 down holds, so both
+     turns take the same rule below. */
+  const tablet = screen.kind === "tablet"
+  const portrait = tablet && screen.portrait
   const dispatchRef = useRef(dispatch)
   dispatchRef.current = dispatch
   const [editorId] = useState(() => `pair:${session.id}:${randomId()}`)
@@ -376,7 +393,61 @@ function SessionDesk({
      500px tools bar; the conversation reads at the rest. (The preset table
      this replaces called it Even, at 6 · 4 · 3.) */
   const [heldLayout, setHeldLayout] = useState<RegionLayout>({ sizes: { files: 6, board: 4, chat: 3 }, tucked: [] })
-  const regions = givenLayout ?? heldLayout
+  /* Which regions this desk holds (DK-02). A region is *opened*, never
+     implied: a desk with a file and a conversation and no board is
+     complete. The board is only here once its door was pressed — and where
+     the shell lends no `Boards`, its door says so instead of drawing a dead
+     one. What is open outlives the tab only when the owner remembers it
+     (DK-08); today it starts as the two the desk has always opened with.
+     **The board is not implied** — it arrives when its door is pressed,
+     which is the whole of DK-02's "opened, not implied" and the state the
+     header glyph calls absent. (DK-08 makes even the file region wait, and
+     remembers what was opened.) */
+  const [opened, setOpened] = useState<readonly string[]>(["files", "chat"])
+
+  /** The iPad's limit, applied to a layout on its way in or out (DK-06).
+   *  It is a *reading* of the arrangement, not an edit of it: the desk keeps
+   *  the layout it was given, so turning the iPad back — or carrying the
+   *  same remembered desk to a window — stands every region again without
+   *  having lost one. What just arrived keeps the screen; what has to go
+   *  goes to the rail, one tap away.
+   *
+   *  Two rules, in order. The **alternates** rule is Brian's decision: the
+   *  file and the board never share an iPad's screen. The **two peers**
+   *  rule is the same decision's arithmetic, and it is written separately
+   *  so it still holds for a region that does not exist yet — the doors
+   *  already name Web and Terminal, and a rule spelled only as `files` ↔
+   *  `board` would let the third one through in silence. */
+  const capped = useCallback(
+    (before: RegionLayout, next: RegionLayout): RegionLayout => {
+      if (!tablet) return next
+      const standing = (layout: RegionLayout): readonly string[] => opened.filter((key) => !layout.tucked.includes(key))
+      const stood = standing(before)
+      let held = next
+      const up = standing(held)
+      if (up.includes("files") && up.includes("board")) {
+        /* Both stood before this (a turn, or a desk arriving from a window):
+           the file is the desk's centre and the board goes, as the artboard
+           draws it. Otherwise the one already standing is the one that
+           yields to the one just asked for. */
+        held = tuckRegion(held, stood.includes("files") && !stood.includes("board") ? "files" : "board")
+      }
+      /* Whatever is left over two: the ones that were already there go
+         first, oldest in `opened` order, so what the hand just asked for is
+         the one that stays. */
+      for (const key of standing(held).filter((one) => stood.includes(one))) {
+        if (standing(held).length <= TABLET_PEERS) break
+        held = tuckRegion(held, key)
+      }
+      return held
+    },
+    [tablet, opened],
+  )
+
+  const rawRegions = givenLayout ?? heldLayout
+  /* One capped reading per arrangement, not one per draw: the desk redraws
+     on every conversation revision, and `openRegion` compares by identity. */
+  const regions = useMemo(() => capped(rawRegions, rawRegions), [capped, rawRegions])
   const setRegions = useCallback(
     (next: RegionLayout) => {
       if (givenLayout === undefined) setHeldLayout(next)
@@ -384,7 +455,7 @@ function SessionDesk({
     },
     [givenLayout, onLayout],
   )
-  const [treeOpen, setTreeOpen] = useState(() => !readPhone())
+  const [treeOpen, setTreeOpen] = useState(() => readScreen().kind !== "phone")
 
   /* Two truths about the file: the one asked of the editor, and the one
      the editor answered for. A refused switch (a dirty buffer the store
@@ -519,10 +590,11 @@ function SessionDesk({
     findGlyph.current?.querySelector("button")?.focus()
   }
 
-  const pressSize = phone ? "touch" : "sm"
-  /* The header's boxes are 28px, the row-level ones 24; both the phone's 44. */
-  const boxSize = phone ? 44 : 28
-  const smallBox = phone ? 44 : 24
+  const pressSize = touch ? "touch" : "sm"
+  /* The header's boxes are 28px, the row-level ones 24; both 44 under a
+     finger — the iPad's as much as the phone's (DK-06). */
+  const boxSize = touch ? 44 : 28
+  const smallBox = touch ? 44 : 24
   const frameBusy = frame !== null && (frame.kind === "provisioning" || frame.kind === "reconnecting")
 
   /* The desk's own truth about the open file: the kit editor keeps its
@@ -544,7 +616,8 @@ function SessionDesk({
      tucks it rather than watched by an effect afterwards. */
   const [tuckedAt, setTuckedAt] = useState<number | null>(null)
   const revision = session.conversation?.revision ?? 0
-  const arrange = (next: RegionLayout) => {
+  const arrange = (given: RegionLayout) => {
+    const next = capped(regions, given)
     const goes = next.tucked.includes("chat")
     setTuckedAt(goes ? (regions.tucked.includes("chat") ? tuckedAt : revision) : null)
     setRegions(next)
@@ -562,18 +635,6 @@ function SessionDesk({
      holding no focus at all is the shell keymap's case, not a reason for a
      background tile to grab the caret. */
 
-  /* Which regions this desk holds (DK-02). A region is *opened*, never
-     implied: a desk with a file and a conversation and no board is
-     complete. The board is only here once its door was pressed — and where
-     the shell lends no `Boards`, its door says so instead of drawing a dead
-     one. What is open outlives the tab only when the owner remembers it
-     (DK-08); today it starts as the three the desk has always had. */
-  /* A desk opens with a file region and a conversation. **The board is not
-     implied** — it arrives when its door is pressed, which is the whole of
-     DK-02's "opened, not implied" and the state the header glyph calls
-     absent. (DK-08 makes even the file region wait, and remembers what was
-     opened.) */
-  const [opened, setOpened] = useState<readonly string[]>(["files", "chat"])
   const [doors, setDoors] = useState(false)
   /* Escape and a press outside close the doors, like every other menu in the
      kit — the `Menu` traps Tab and moves focus into itself, so without this a
@@ -587,9 +648,18 @@ function SessionDesk({
   const listings = useListings(session.id, root, dispatchRef)
   const openRegion = (key: string) => {
     setDoors(false)
-    setOpened((held) => (held.includes(key) ? held : [...held, key]))
+    const keys = opened.includes(key) ? opened : [...opened, key]
+    setOpened(keys)
     /* Opening what is on the rail brings it back rather than doing nothing. */
-    if (regions.tucked.includes(key)) arrange(restoreRegion(regions, key, [...opened, key]))
+    let next = regions.tucked.includes(key) ? restoreRegion(regions, key, keys) : regions
+    /* On an iPad the file and the board are alternates: what was asked for
+       keeps the screen, and the other goes to the rail one tap away rather
+       than squeezing a third region in (DK-06). `capped` cannot see this on
+       its own — the layout has not changed, only what is opened — so the
+       one press that grows `opened` says which one just arrived. */
+    const other = tablet ? ALTERNATE[key] : undefined
+    if (other !== undefined && keys.includes(other) && !next.tucked.includes(other)) next = tuckRegion(next, other)
+    if (next !== regions) arrange(next)
   }
   /* A door is a toggle where the region is already standing: pressing the
      lit glyph puts the board on the rail, the way the shell's own board
@@ -682,6 +752,7 @@ function SessionDesk({
       icon: "file",
       keyLabel: "⌘P",
       min: REGION_MIN.files,
+      minBlock: REGION_MIN_BLOCK.files,
       node: (
         <div data-desk-files="" className="@container/files flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
         {files === undefined ? (
@@ -694,7 +765,7 @@ function SessionDesk({
           <>
         {/* The drawing's path bar (36px): the file, where it stands, the
             word for what has happened to it, then the quiet glyphs. */}
-        <div className="flex h-9 flex-none items-center gap-1 border-b border-line bg-paper pl-3 pr-1 phone:h-11" data-desk-path-bar="">
+        <div className="flex h-9 flex-none items-center gap-1 border-b border-line bg-paper pl-3 pr-1 touch:h-11" data-desk-path-bar="">
           <Icon name="file" size={13} className="flex-none text-faint" />
           {/* The name is the half that must survive: the path ellipsises at
               its START (the drawing's own rule — an RTL box around an
@@ -794,7 +865,7 @@ function SessionDesk({
           )}
         </div>
         {findOpen ? (
-          <div className="flex h-8 flex-none items-center gap-1 border-b border-line bg-paper pl-3 pr-1 phone:h-11" data-desk-find="">
+          <div className="flex h-8 flex-none items-center gap-1 border-b border-line bg-paper pl-3 pr-1 touch:h-11" data-desk-find="">
             <Icon name="search" size={12} className="flex-none text-faint" />
             <input
               type="search"
@@ -802,7 +873,7 @@ function SessionDesk({
               placeholder="Find"
               autoFocus
               value={query}
-              className={cx("h-6 min-w-0 flex-1 border-0 bg-transparent text-ui text-ink outline-none placeholder:text-faint phone:h-9 phone:text-touch", FOCUS_RING)}
+              className={cx("h-6 min-w-0 flex-1 border-0 bg-transparent text-ui text-ink outline-none placeholder:text-faint touch:h-9 touch:text-touch", FOCUS_RING)}
               /* onInput and the capture phase, as the kit's own fields do:
                  both fire where React's delegated handlers do not (the
                  ui test-dom). */
@@ -845,7 +916,7 @@ function SessionDesk({
                 onOpen={(path) => {
                   if (root !== null) openFile({ machine: session.machine, root, path })
                 }}
-                phone={phone}
+                touch={touch}
               />
             </div>
           ) : null}
@@ -915,6 +986,7 @@ function SessionDesk({
       icon: "shapes",
       keyLabel: "B",
       min: REGION_MIN.board,
+      minBlock: REGION_MIN_BLOCK.board,
       node: (
         <div data-desk-board="" className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/* The region is only in the row when the shell lent a whiteboard
@@ -951,6 +1023,7 @@ function SessionDesk({
       icon: "leaf",
       keyLabel: "⌘J",
       min: REGION_MIN.chat,
+      minBlock: REGION_MIN_BLOCK.chat,
       /* A tucked conversation says it has moved since it went to the rail:
          the wire carries no per-conversation unread count (the kit's own
          `unread` dot is scoped to inbox rows), so the desk derives one
@@ -1061,7 +1134,7 @@ function SessionDesk({
             label={boardDoor.label}
             title={boardDoor.label}
             active={boardDoor.state === "open"}
-            size={phone ? 18 : 14}
+            size={touch ? 18 : 14}
             box={boxSize}
             disabled={Boards === undefined}
             onClick={() => toggleRegion("board")}
@@ -1075,14 +1148,14 @@ function SessionDesk({
         {/* Every other region opens through one door: the menu says what a
             desk can hold, and what it cannot hold yet, in one place. */}
         <span className="relative flex-none" data-menu-trigger={doors ? "" : undefined}>
-          <IconButton name="plus" label="Open a region" title="Open a region" active={doors} size={phone ? 18 : 14} box={boxSize} onClick={() => setDoors((held) => !held)} />
+          <IconButton name="plus" label="Open a region" title="Open a region" active={doors} size={touch ? 18 : 14} box={boxSize} onClick={() => setDoors((held) => !held)} />
           {doors ? (
             <span className="absolute right-0 top-8 z-[4]" data-desk-doors="">
               <Menu label="Open a region" items={regionDoors} />
             </span>
           ) : null}
         </span>
-        <IconButton name="x" label="Back to the board" size={phone ? 18 : 14} box={boxSize} onClick={stage.close} />
+        <IconButton name="x" label="Back to the board" size={touch ? 18 : 14} box={boxSize} onClick={stage.close} />
       </PageHeader>
       {frame === null ? null : (
         <Banner tone={frameBusy ? "warn" : "lost"} busy={frameBusy} title={frame.detail}>
@@ -1106,8 +1179,14 @@ function SessionDesk({
           }}
         />
       ) : null}
+      {/* One row, standing whichever way the screen does: across on a desk
+          and on a landscape iPad, DOWN in portrait — where 834px is one code
+          line wide and a side-by-side squeeze buys nothing (DK-06) — and the
+          phone's scrolling stack under that. */}
       <RegionRow
         label="Desk regions"
+        axis={portrait ? "column" : "row"}
+        touch={touch}
         stacked={phone}
         regions={deskRegions}
         layout={regions}
@@ -1196,8 +1275,8 @@ function useListings(sessionId: string, root: string | null, dispatchRef: { read
  *  reading surface — the file region is that. */
 const PEEK_LINES = 40
 
-/** A row of the tree: 28px, the phone's 44px — the stylesheet's rule. */
-const ROW = "h-7 phone:h-auto phone:min-h-11 phone:py-2"
+/** A row of the tree: 28px, 44 under a finger — the stylesheet's rule. */
+const ROW = "h-7 touch:h-auto touch:min-h-11 touch:py-2"
 
 function FileTree({
   root,
@@ -1205,7 +1284,7 @@ function FileTree({
   current,
   onOpen,
   listings,
-  phone,
+  touch,
 }: {
   /** The Worker's own root name, or null while it has no workspace here. */
   readonly root: string | null
@@ -1215,7 +1294,8 @@ function FileTree({
   readonly current: string | null
   readonly onOpen: (path: string) => void
   readonly listings: ReturnType<typeof useListings>
-  readonly phone: boolean
+  /** A finger presses these rows: a phone's or an iPad's (DK-06). */
+  readonly touch: boolean
 }) {
   const { listings: folders, list, refresh } = listings
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
@@ -1263,7 +1343,7 @@ function FileTree({
     if (opening && !folders.has(path)) list(path)
   }
 
-  const rowClass = cx("flex w-full cursor-pointer items-center gap-[6px] rounded-press border-0 bg-transparent text-left text-ui text-ink hover:bg-hover phone:text-touch", ROW, FOCUS_RING)
+  const rowClass = cx("flex w-full cursor-pointer items-center gap-[6px] rounded-press border-0 bg-transparent text-left text-ui text-ink hover:bg-hover touch:text-touch", ROW, FOCUS_RING)
   const noteClass = cx("flex items-center gap-[6px] text-meta", ROW)
 
   const renderListing = (path: string, depth: number): ReactNode => {
@@ -1280,7 +1360,7 @@ function FileTree({
       return (
         <div className="flex flex-wrap items-center gap-2 py-1 text-meta text-red" role="alert" style={indent}>
           <span className="min-w-0 flex-1">{listing.message}</span>
-          <Press size={phone ? "touch" : "sm"} kind="ghost" onClick={() => list(path)}>
+          <Press size={touch ? "touch" : "sm"} kind="ghost" onClick={() => list(path)}>
             Retry
           </Press>
         </div>
@@ -1353,13 +1433,13 @@ function FileTree({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-desk-tree="">
-      <div className="flex h-6 flex-none items-center gap-2 px-2 phone:h-11">
+      <div className="flex h-6 flex-none items-center gap-2 px-2 touch:h-11">
         {/* The reference's tree head: the Worker's root as an eyebrow. */}
         <span className="min-w-0 truncate text-eyebrow uppercase text-muted" data-desk-root="">
           {rootLabel}
         </span>
         <span className="flex-1" />
-        <IconButton name="refresh" label="List the folders again" size={13} box={phone ? 44 : 22} disabled={root === null} onClick={() => refresh([...expanded])} />
+        <IconButton name="refresh" label="List the folders again" size={13} box={touch ? 44 : 22} disabled={root === null} onClick={() => refresh([...expanded])} />
       </div>
       {root === null ? null : (
         <div className="flex flex-none items-center gap-[6px] px-2 pb-1">
@@ -1369,7 +1449,7 @@ function FileTree({
             aria-label="Filter files"
             placeholder="Filter"
             value={filter}
-            className="h-5 min-w-0 flex-1 border-0 bg-transparent text-meta text-ink outline-none placeholder:text-faint phone:h-9 phone:text-touch"
+            className="h-5 min-w-0 flex-1 border-0 bg-transparent text-meta text-ink outline-none placeholder:text-faint touch:h-9 touch:text-touch"
             onInput={(event) => setFilter((event.target as HTMLInputElement).value)}
             onKeyDownCapture={(event) => {
               if (event.key === "Escape" && filter !== "") {

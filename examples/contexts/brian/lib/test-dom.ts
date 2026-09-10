@@ -6,7 +6,7 @@
  * stand their own happy-dom up rather than reach out of the setup.
  *
  * A 1440 desktop unless a test says otherwise: `setScreenWidth(390)` is the
- * phone, `setScreenWidth(820)` the tablet — a fresh function per call so the
+ * phone, `setScreenWidth(820)` the tablet — and a height with it (`setScreenWidth(834, 1194)`) turns it portrait — a fresh function per call so the
  * kit's screen hook re-reads its lists.
  */
 
@@ -28,23 +28,29 @@ if (Reflect.get(testWindow.document, "adoptedStyleSheets") === undefined) {
   Reflect.set(testWindow.document, "adoptedStyleSheets", [])
 }
 
-export const setScreenWidth = (width: number): void => {
+const list = (query: string, matches: boolean): MediaQueryList =>
+  ({
+    matches,
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  }) as unknown as MediaQueryList
+
+export const setScreenWidth = (width: number, height = 900): void => {
   const matchMedia = (query: string): MediaQueryList => {
     const max = /\(max-width:\s*(\d+)px\)/.exec(query)
     const min = /\(min-width:\s*(\d+)px\)/.exec(query)
+    /* The frame's turn: the two iPads are one width rule apart and one
+       orientation apart, so a test that asks for 834×1194 gets a portrait
+       answer here (DK-06). */
+    if (query.includes("orientation")) return list(query, query.includes("portrait") ? height > width : height <= width)
     /* Width queries answer for the screen; anything else (reduced motion,
        a coarse pointer) stays off. */
-    const matches = (max !== null || min !== null) && (max === null || width <= Number(max[1])) && (min === null || width >= Number(min[1]))
-    return {
-      matches,
-      media: query,
-      onchange: null,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      addListener: () => {},
-      removeListener: () => {},
-      dispatchEvent: () => false,
-    } as unknown as MediaQueryList
+    return list(query, (max !== null || min !== null) && (max === null || width <= Number(max[1])) && (min === null || width >= Number(min[1])))
   }
   Reflect.set(testWindow, "matchMedia", matchMedia)
 }

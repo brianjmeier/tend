@@ -139,6 +139,12 @@ never be scrolled to. **A lens line wider than a narrow editor is [DK-06](./06-i
 touch sizes and the wrap belong with the rest of that round, and it is no worse today than it was
 before this ticket.
 
+*(2026-09-10, from DK-06: both are done. The row wraps inside a cap the scroller writes as
+`--tend-lens-max`, which is the answer to the same finding as this one — a block widget is laid out
+against the document's width, so only the scroller knows how wide the reader's box is. Sticky
+stayed backed out; wrapping means the row is never wider than what can be seen, so there is nothing
+to scroll to.)*
+
 Nothing else broke. `bun run test:ui` is 1319 pass / 2 fail, both the known
 `tend-view-runtime.test.ts` 5s timeouts that also fail on `main`.
 

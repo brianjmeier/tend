@@ -181,6 +181,110 @@ describe("the row", () => {
   })
 })
 
+/* DK-06: the iPad's portrait desk is the same peers standing one above
+   another — 834px is one code line wide, so a side-by-side squeeze buys
+   nothing. It is the row turned on its side, not the phone's `stacked`,
+   which scrolls and cannot be sized. */
+describe("the column", () => {
+  const tall = [region("file", "File"), region("chat", "Conversation")].map((one) => ({ ...one, minBlock: 200 }))
+
+  /* happy-dom lays nothing out, so a drag is given the heights it would
+     have measured. */
+  const heights = (view: { container: HTMLElement }, each: number) => {
+    let top = 0
+    for (const section of view.container.querySelectorAll<HTMLElement>("[data-region]")) {
+      const box = { top, bottom: top + each, height: each, left: 0, right: 800, width: 800, x: 0, y: top }
+      section.getBoundingClientRect = () => ({ ...box, toJSON: () => box }) as DOMRect
+      top += each
+    }
+  }
+
+  test("the peers stand one above another, their dividers turned on their side", () => {
+    const view = render(<RegionRow axis="column" regions={tall} />)
+    const row = view.container.querySelector("[data-region-row]") as HTMLElement
+    expect(row.getAttribute("data-region-row")).toBe("column")
+    expect(row.className).toContain("flex-col")
+    const divider = row.querySelector("[data-region-divider]") as HTMLElement
+    expect(divider.getAttribute("aria-orientation")).toBe("horizontal")
+    expect(divider.className).toContain("cursor-row-resize")
+  })
+
+  test("the rail is at the foot, and its stubs read upright", () => {
+    const view = render(<RegionRow axis="column" regions={[...tall, region("board", "Board")]} layout={{ sizes: {}, tucked: ["board"] }} onLayout={() => {}} />)
+    const rail = view.container.querySelector("[data-region-rail]") as HTMLElement
+    expect(rail.className).toContain("border-t")
+    expect(rail.className).toContain("flex-row")
+    const stub = view.container.querySelector("[data-region-stub='board']") as HTMLElement
+    expect(stub.innerHTML).not.toContain("writing-mode:vertical-rl")
+    /* Still the same element, still mounted on the rail. */
+    expect(view.container.querySelector("[data-region-held='board'] [data-inside='board']")).not.toBeNull()
+  })
+
+  test("the divider moves with the finger DOWN the column, and past a floor the region below yields and lands on the rail", () => {
+    const seen: RegionLayout[] = []
+    const view = render(<RegionRow axis="column" regions={tall} layout={EMPTY_REGION_LAYOUT} onLayout={(next) => seen.push(next)} />)
+    heights(view, 400)
+    const divider = view.container.querySelector("[data-region-divider='file']") as HTMLElement
+    fireEvent.pointerDown(divider, { button: 0, pointerId: 4, clientX: 400, clientY: 400 })
+    /* Down 300: the conversation gives 200 and stops at its floor; the
+       other 100 has nowhere to come from, so it says so. */
+    fireEvent.pointerMove(window, { pointerId: 4, clientX: 400, clientY: 700 })
+    expect(view.container.querySelector("[data-region-yielding='chat']")).not.toBeNull()
+    fireEvent.pointerUp(window, { pointerId: 4, clientX: 400, clientY: 700 })
+    expect(seen.at(-1)?.tucked).toEqual(["chat"])
+  })
+
+  test("a horizontal drag moves nothing down the column: the axis is the one the row runs", () => {
+    const seen: RegionLayout[] = []
+    const view = render(<RegionRow axis="column" regions={tall} layout={EMPTY_REGION_LAYOUT} onLayout={(next) => seen.push(next)} />)
+    heights(view, 400)
+    const divider = view.container.querySelector("[data-region-divider='file']") as HTMLElement
+    fireEvent.pointerDown(divider, { button: 0, pointerId: 5, clientX: 400, clientY: 400 })
+    fireEvent.pointerMove(window, { pointerId: 5, clientX: 900, clientY: 400 })
+    fireEvent.pointerUp(window, { pointerId: 5, clientX: 900, clientY: 400 })
+    expect(seen.at(-1)?.tucked).toEqual([])
+    expect(seen.at(-1)?.sizes).toEqual({ file: 1, chat: 1 })
+  })
+
+  test("touch draws the divider 12px with a 44px hit zone, and the rail 44px — either way the row runs", () => {
+    const column = render(<RegionRow axis="column" touch regions={[...tall, region("board", "Board")]} layout={{ sizes: {}, tucked: ["board"] }} onLayout={() => {}} />)
+    const down = column.container.querySelector("[data-region-divider]") as HTMLElement
+    expect(down.className).toContain("h-3")
+    expect(down.className).toContain("after:-top-4")
+    expect((column.container.querySelector("[data-region-rail]") as HTMLElement).className).toContain("h-11")
+
+    const across = render(<RegionRow touch regions={[...tall, region("board", "Board")]} layout={{ sizes: {}, tucked: ["board"] }} onLayout={() => {}} />)
+    const along = across.container.querySelector("[data-region-divider]") as HTMLElement
+    expect(along.className).toContain("w-3")
+    expect(along.className).toContain("after:-left-4")
+    expect((across.container.querySelector("[data-region-rail]") as HTMLElement).className).toContain("w-11")
+  })
+})
+
+/* DK-06 found this on the iPad, where tucking is routine: the tucked
+   section wore the `hidden` ATTRIBUTE, whose whole effect is a UA
+   `display:none` rule — and a `flex` utility outranks it. The region stood
+   at zero width: in the tab order, in the a11y tree, and painting anything
+   absolutely positioned that escaped its box (a selection bubble, over the
+   rail beside the board). */
+test("a tucked region is really hidden — not a zero-width one still in the tab order", () => {
+  const view = render(
+    <RegionRow
+      regions={[{ ...region("chat", "Conversation"), node: <button type="button">Send</button> }, region("file", "File")]}
+      layout={{ sizes: {}, tucked: ["chat"] }}
+      onLayout={() => {}}
+    />,
+  )
+  const held = view.container.querySelector("[data-region-held='chat']") as HTMLElement
+  expect(held.hasAttribute("hidden")).toBe(true)
+  expect(held.className).toContain("hidden")
+  expect(held.className).not.toContain("flex ")
+  /* Still mounted, so nothing it holds restarts — the whole point of one
+     list. It simply is not on screen. */
+  expect(within(held).getByRole("button", { name: "Send", hidden: true })).toBeDefined()
+  expect(view.queryByRole("button", { name: "Send" })).toBeNull()
+})
+
 /* Review (#108): three findings, all about the moment a row becomes a stack
    or a gesture ends. The stack used to be its own early return, and the
    drag used to hand the elements back by deleting a property. */
