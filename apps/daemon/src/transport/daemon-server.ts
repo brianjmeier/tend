@@ -327,8 +327,11 @@ export const startDaemonServer = async (options: {
    *  and outcome there under the carrier's trace id. Absent, nothing is
    *  recorded and nothing else changes. */
   traces?: TraceCapture
+  /** Where a cleanup failure no caller waits on is spoken; the daemon's stderr. */
+  report?: (message: string, error: unknown) => void
 }): Promise<DaemonServer> => {
   const { socketPath, writer, procedures } = options
+  const report = options.report ?? ((message, error) => console.error(message, error))
   let acceptingRpc = true
   let server: Bun.Server<undefined> | undefined
   let serverStopping: Promise<void> | undefined
@@ -553,7 +556,7 @@ export const startDaemonServer = async (options: {
           if (awaitingSource && (out.desiredSize ?? 0) > 0) out.enqueue(keepalive())
           arm()
         } catch (error) {
-          void finish("error", error)
+          void finish("error", error).catch((cleanup: unknown) => report("[tend] a stream could not be finished after a keepalive failure:", cleanup))
         }
       }, ms)
     }
@@ -588,9 +591,11 @@ export const startDaemonServer = async (options: {
     })
     void reader.closed.then(
       () => { sourceClosed = true; clear() },
-      (error: unknown) => { void finish("source-error", error) },
+      (error: unknown) => {
+        void finish("source-error", error).catch((cleanup: unknown) => report("[tend] a stream could not be finished after its source failed:", cleanup))
+      },
     )
-    if (lifetime.retired) void stop().catch(() => undefined)
+    if (lifetime.retired) void stop().catch((error: unknown) => report("[tend] a retired stream did not stop cleanly:", error))
     return output
   }
 
@@ -600,11 +605,11 @@ export const startDaemonServer = async (options: {
     let failure: { error: unknown } | undefined
     const lifetime: StreamLifetime = {
       retired: false,
-      complete: () => { void owner.close().catch(() => undefined) },
+      complete: () => { void owner.close().catch((error: unknown) => report("[tend] a stream's owner did not close cleanly:", error)) },
     }
     const owner = streams.child(() => {
       lifetime.retired = true
-      void lifetime.stop?.().catch(() => undefined)
+      void lifetime.stop?.().catch((error: unknown) => report("[tend] a stream did not stop cleanly on retirement:", error))
     })
     owner.own(async () => {
       await acquired.promise
@@ -1246,7 +1251,7 @@ export const startDaemonServer = async (options: {
         }
       }
     }).pipe(Effect.uninterruptible))
-    void finished.promise.then(() => owner.close()).catch(() => undefined)
+    void finished.promise.then(() => owner.close()).catch((error: unknown) => report("[tend] an RPC handler's owner did not close cleanly:", error))
     if (request.signal.aborted) cancel()
     return reply.promise
   }

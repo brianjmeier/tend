@@ -88,6 +88,35 @@ export const bootDaemonWithRollback = async <Value>(options: {
   }
 }
 
+export type FatalErrorKind = "unhandledRejection" | "uncaughtException"
+
+/** The process-level owner of a failure nothing caught — an unhandled
+ * rejection or an uncaught exception (rule D, docs/daemon-runtime-ownership.md).
+ * Bun would otherwise exit 1 at once, skipping the signal owner's drain: socket
+ * and lock left behind, the writer not drained. The handler reports the failure
+ * and runs the same memoized shutdown a signal runs; the exit code becomes 1
+ * however cleanly the drain finishes. CS-01 supersedes the report with the
+ * persisted daemon log. */
+export const createFatalErrorHandler = (options: {
+  readonly report: (kind: FatalErrorKind, error: unknown) => void
+  readonly shutdown: () => Promise<void>
+}) => {
+  let seen = false
+  return {
+    /** True once a fatal error has been handled; the exit code is then 1. */
+    get seen() { return seen },
+    /** The process outcome: the drain's own code, or 1 after a fatal error. */
+    exitCode: (code: number): number => (seen ? 1 : code),
+    handle: (kind: FatalErrorKind) => (error: unknown): void => {
+      seen = true
+      try { options.report(kind, error) } catch { /* Reporting never replaces the drain. */ }
+      let drain: Promise<void>
+      try { drain = options.shutdown() } catch (failure) { drain = Promise.reject(failure) }
+      void drain.catch((failure: unknown) => { console.error("[tend] shutdown after a fatal error did not run:", failure) })
+    },
+  }
+}
+
 /** How long the owner drain may hold the process after a signal. Long enough
  * for every well-behaved owner to settle its work; short enough that admitted
  * context code blocking forever cannot turn SIGTERM into a hang. */

@@ -40,6 +40,7 @@ import { loadMachineEndpointCredential } from "../machines/machine-endpoint-cred
 import {
   bootDaemonWithRollback,
   createDaemonShutdown,
+  createFatalErrorHandler,
   createPublishedEndpointOwner,
   isDaemonStartupInterrupted,
 } from "./daemon-sidecar-lifecycle"
@@ -190,19 +191,27 @@ const lockEndpoint = createPublishedEndpointOwner(lockPath)
 const socketEndpoint = createPublishedEndpointOwner(socketPath)
 
 const runtime = createDaemonRuntime()
+/* A failure nothing caught drains like a signal and exits 1 (rule D). */
+const fatal = createFatalErrorHandler({
+  report: (kind, error) => console.error(`[tend] fatal ${kind === "unhandledRejection" ? "unhandled rejection" : "uncaught exception"}; draining daemon:`, error),
+  shutdown: () => shutdown(),
+})
 const shutdown = createDaemonShutdown({
   stopOwners: runtime.dispose,
   removeLock: lockEndpoint.removeIfOwned,
   removeSocket: socketEndpoint.removeIfOwned,
   report: (error) =>
     console.error("[tend] shutdown did not finish cleanly:", error),
-  exit: (code) => process.exit(code),
+  exit: (code) => process.exit(fatal.exitCode(code)),
 })
+process.on("unhandledRejection", fatal.handle("unhandledRejection"))
+process.on("uncaughtException", fatal.handle("uncaughtException"))
+const reportShutdownFailure = (error: unknown) => console.error("[tend] shutdown did not run:", error)
 process.once("SIGTERM", () => {
-  void shutdown()
+  void shutdown().catch(reportShutdownFailure)
 })
 process.once("SIGINT", () => {
-  void shutdown()
+  void shutdown().catch(reportShutdownFailure)
 })
 watchSupervisingProcess({
   runtime,
@@ -210,7 +219,7 @@ watchSupervisingProcess({
   intervalMs: 2_000,
   onSupervisorExit: () => {
     console.error("[tend] The supervising Tend shell exited; draining daemon.")
-    void shutdown()
+    void shutdown().catch(reportShutdownFailure)
   },
 })
 
@@ -534,7 +543,7 @@ const boot = bootDaemonWithRollback({
     void startBootRevive(runtime, {
       document: writer.current(),
       revive: (id) => sessions.userVerbs().revive(id),
-    })
+    }).catch((error: unknown) => console.error("[tend] the boot revive sweep failed:", error))
 
     return {
       writer,
@@ -575,14 +584,16 @@ try {
           [process.execPath, "run", installer, configDirectory],
           { stdin: "ignore", stdout: "ignore", stderr: "ignore" },
         ))
-        void child.exited.then((code) =>
-          console.error(
-            `[tend] ${
-              code === 0
-                ? installedContextTypesSentence(configDirectory)
-                : `Context types were not installed (installer exited ${code}).`
-            }`,
-          ),
+        void child.exited.then(
+          (code) =>
+            console.error(
+              `[tend] ${
+                code === 0
+                  ? installedContextTypesSentence(configDirectory)
+                  : `Context types were not installed (installer exited ${code}).`
+              }`,
+            ),
+          (error: unknown) => console.error("[tend] the context types installer could not be observed:", error),
         )
       } catch (error) {
         console.error(

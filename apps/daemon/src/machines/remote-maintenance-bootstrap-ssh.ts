@@ -291,7 +291,10 @@ export const bootstrapRemoteOverSsh = async (options: {
   const pool = createSshConnectionPool({
     scope,
     runner: createBunSshProcessRunner(),
-    beforeStop: async () => { await provisioner?.stop().catch(() => undefined) },
+    beforeStop: async () => {
+      await provisioner?.stop().catch((error: unknown) =>
+        report(`The remote provisioner did not stop cleanly: ${error instanceof Error ? error.message : String(error)}`))
+    },
   })
   scope.own(() => pool.stop())
   const sleep = options.sleep ?? Bun.sleep
