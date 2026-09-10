@@ -20,6 +20,16 @@ import {
   type StateDocument,
 } from "./state-document"
 import { openStateWriter, STATE_DOCUMENT_FILENAME } from "./state-writer"
+import {
+  STATE_DOCUMENT_KEPT_GENERATIONS,
+  stateDocumentGenerationPath,
+  type StateDocumentLog,
+} from "./state-document-store"
+import {
+  encodeStateDocumentFile,
+  restoreStateDocument,
+  STATE_DOCUMENT_SCHEMA_VERSION,
+} from "./state-document-version"
 
 let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })
@@ -90,23 +100,238 @@ describe("openStateWriter", () => {
     expect(await readdir(target)).toEqual([])
   })
 
-  test("a corrupt state document refuses to open, speakably", async () => {
+  test("an unreadable state document (not a permission problem) is set aside and the daemon starts empty, saying so", async () => {
     const directory = await temporaryStateDirectory()
-    await writeFile(join(directory, STATE_DOCUMENT_FILENAME), "not json {")
-    await expect(openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })).rejects.toThrow(
-      /state document/,
-    )
+    const path = join(directory, STATE_DOCUMENT_FILENAME)
+    await writeFile(path, "not json {")
+    const log = recordingLog()
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log, now: () => NOW })
+    try {
+      expect(writer.current()).toEqual({ ...emptyStateDocument(), revision: 1 })
+      const rejected = `${path}.rejected-${STAMP}`
+      expect(await readFile(rejected, "utf8")).toBe("not json {")
+      expect(log.lines).toContainEqual({
+        level: "error",
+        message: `The state document at ${path} was refused and set aside as ${rejected}.`,
+        detail: `The state document at ${path} is not valid JSON.`,
+      })
+      expect(log.lines.map((line) => line.level)).toEqual(["error", "warn"])
+      expect(log.lines[1]?.message).toContain("starting empty")
+      /* The empty document is committed under this build's version at once,
+         so the next boot reads the current file as itself. */
+      expect(JSON.parse(await readFile(path, "utf8"))).toMatchObject({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, revision: 1 })
+    } finally {
+      await writer.close()
+    }
   })
 
-  test("a well-formed file of the wrong shape refuses to open", async () => {
+  test("a well-formed file of the wrong shape is set aside with the decoder's reason", async () => {
     const directory = await temporaryStateDirectory()
-    await writeFile(
-      join(directory, STATE_DOCUMENT_FILENAME),
-      JSON.stringify({ revision: 0, contexts: [], invocations: {}, extra: 1 }),
+    const path = join(directory, STATE_DOCUMENT_FILENAME)
+    await writeFile(path, JSON.stringify({ revision: 0, contexts: [], invocations: {}, extra: 1 }))
+    const log = recordingLog()
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log, now: () => NOW })
+    try {
+      expect(log.lines[0]).toMatchObject({ level: "error", detail: expect.stringContaining('unknown key "extra"') })
+      expect(await readdir(directory)).toContain(`${STATE_DOCUMENT_FILENAME}.rejected-${STAMP}`)
+    } finally {
+      await writer.close()
+    }
+  })
+
+  test("a truncated file is set aside like any other undecodable one", async () => {
+    const directory = await temporaryStateDirectory()
+    const path = join(directory, STATE_DOCUMENT_FILENAME)
+    const whole = encodeStateDocumentFile(withContexts(emptyStateDocument(), [bareContext("c")]), "0.0.1")
+    await writeFile(path, whole.slice(0, Math.floor(whole.length / 2)))
+    const log = recordingLog()
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log, now: () => NOW })
+    try {
+      expect(writer.current().contexts).toEqual([])
+      expect(log.lines[0]).toMatchObject({ level: "error", detail: `The state document at ${path} is not valid JSON.` })
+    } finally {
+      await writer.close()
+    }
+  })
+
+  test("a document a newer build wrote refuses to open, names both versions and both builds, and is left in place", async () => {
+    const directory = await temporaryStateDirectory()
+    const path = join(directory, STATE_DOCUMENT_FILENAME)
+    const newer = JSON.stringify({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION + 1, buildId: "0.0.9", ...emptyStateDocument() })
+    await writeFile(path, newer)
+    /* An older kept generation is never the answer: it would fork the state. */
+    await writeFile(stateDocumentGenerationPath(directory, 1), encodeStateDocumentFile(emptyStateDocument(), "0.0.1"))
+    const log = recordingLog()
+    await expect(
+      openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log, buildId: "0.0.5" }),
+    ).rejects.toThrow(
+      `schema version ${STATE_DOCUMENT_SCHEMA_VERSION + 1}, written by build 0.0.9; this build (0.0.5) understands schema version ${STATE_DOCUMENT_SCHEMA_VERSION} at most`,
     )
-    await expect(openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })).rejects.toThrow(
-      /extra/,
+    expect(await readFile(path, "utf8")).toBe(newer)
+    expect((await readdir(directory)).filter((name) => name.includes("rejected"))).toEqual([])
+    expect(log.lines).toHaveLength(1)
+    expect(log.lines[0]).toMatchObject({ level: "error", message: `The state document at ${path} was refused; it stays in place.` })
+  })
+
+  test("a permission problem is still a boot failure, not a quarantine", async () => {
+    const directory = await temporaryStateDirectory()
+    const path = join(directory, STATE_DOCUMENT_FILENAME)
+    await writeFile(path, encodeStateDocumentFile(emptyStateDocument(), "0.0.1"))
+    await chmod(path, 0o000)
+    if (process.getuid?.() === 0) return /* root reads anything; nothing to prove here */
+    await expect(openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log: recordingLog() })).rejects.toThrow(
+      /could not be read/,
     )
+    expect(await readdir(directory)).toEqual([STATE_DOCUMENT_FILENAME])
+  })
+})
+
+const NOW = Date.parse("2026-09-10T12:00:00Z")
+const STAMP = "2026-09-10T12-00-00.000Z"
+
+type LogLine = { level: "info" | "warn" | "error"; message: string; detail?: string }
+const recordingLog = (): StateDocumentLog & { lines: LogLine[] } => {
+  const lines: LogLine[] = []
+  const describe = (detail: unknown): string | undefined =>
+    detail === undefined ? undefined : detail instanceof Error ? detail.message : String(detail)
+  const at = (level: LogLine["level"]) => (message: string, detail?: unknown) => {
+    lines.push({ level, message, ...(detail === undefined ? {} : { detail: describe(detail)! }) })
+  }
+  return { lines, info: at("info"), warn: at("warn"), error: at("error") }
+}
+
+const readGeneration = async (directory: string, generation: number) =>
+  restoreStateDocument(JSON.parse(await readFile(stateDocumentGenerationPath(directory, generation), "utf8")), { now: NOW, buildId: "test" })
+
+describe("the kept generations", () => {
+  test("every commit records this build and keeps the last three accepted documents beside the current one", async () => {
+    const directory = await temporaryStateDirectory()
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, buildId: "0.0.7" })
+    try {
+      for (let step = 1; step <= 5; step += 1) {
+        await writer.write((document) => withContexts(document, [bareContext(`c${step}`)]))
+      }
+      expect(STATE_DOCUMENT_KEPT_GENERATIONS).toBe(3)
+      const current = await readGeneration(directory, 0)
+      expect(current.writtenBy).toBe("0.0.7")
+      expect(current.schemaVersion).toBe(STATE_DOCUMENT_SCHEMA_VERSION)
+      expect(current.document).toEqual(writer.current())
+      for (let generation = 1; generation <= 3; generation += 1) {
+        const kept = await readGeneration(directory, generation)
+        expect(kept.document.revision).toBe(5 - generation)
+        expect(kept.document.contexts[0]?.id).toBe(`c${5 - generation}`)
+      }
+      expect((await readdir(directory)).filter((name) => name.startsWith(STATE_DOCUMENT_FILENAME)).sort()).toEqual([
+        STATE_DOCUMENT_FILENAME,
+        `${STATE_DOCUMENT_FILENAME}.1`,
+        `${STATE_DOCUMENT_FILENAME}.2`,
+        `${STATE_DOCUMENT_FILENAME}.3`,
+      ])
+      expect((await lstat(stateDocumentGenerationPath(directory, 1))).mode & 0o777).toBe(0o600)
+    } finally {
+      await writer.close()
+    }
+  })
+
+  test("a bad current document boots from the newest decodable generation, sets the bad ones aside and says which", async () => {
+    const directory = await temporaryStateDirectory()
+    const first = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    for (let step = 1; step <= 3; step += 1) {
+      await first.write((document) => withContexts(document, [bareContext(`c${step}`)]))
+    }
+    await first.close()
+    const current = stateDocumentGenerationPath(directory, 0)
+    const newest = stateDocumentGenerationPath(directory, 1)
+    await writeFile(current, "{ truncated")
+    await writeFile(newest, JSON.stringify({ ...JSON.parse(await readFile(newest, "utf8")), surprise: true }))
+
+    const log = recordingLog()
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log, now: () => NOW })
+    try {
+      /* Revision 1 (`c1`) was the newest that decoded; the recovery is a
+         commit of its own, so the current file exists again. */
+      expect(writer.current().contexts[0]?.id).toBe("c1")
+      expect(writer.current().revision).toBe(2)
+      expect((await readGeneration(directory, 0)).document).toEqual(writer.current())
+      const rejected = [`${current}.rejected-${STAMP}`, `${newest}.rejected-${STAMP}`]
+      expect(await readFile(rejected[0]!, "utf8")).toBe("{ truncated")
+      expect(log.lines.map((line) => [line.level, line.message])).toEqual([
+        ["error", `The state document at ${current} was refused and set aside as ${rejected[0]}.`],
+        ["error", `The state document at ${newest} was refused and set aside as ${rejected[1]}.`],
+        ["warn", `Booting from the kept state document ${stateDocumentGenerationPath(directory, 2)} (revision 1); set aside: ${rejected.join(", ")}.`],
+      ])
+      expect(log.lines[1]?.detail).toContain('unknown key "surprise"')
+    } finally {
+      await writer.close()
+    }
+  })
+
+  test("a missing current file with kept generations boots from the newest of them", async () => {
+    const directory = await temporaryStateDirectory()
+    await writeFile(stateDocumentGenerationPath(directory, 2), encodeStateDocumentFile({ ...withContexts(emptyStateDocument(), [bareContext("older")]), revision: 4 }, "0.0.1"))
+    const log = recordingLog()
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log })
+    try {
+      expect(writer.current().contexts[0]?.id).toBe("older")
+      expect(log.lines).toEqual([{ level: "warn", message: `Booting from the kept state document ${stateDocumentGenerationPath(directory, 2)} (revision 4); set aside: nothing.` }])
+    } finally {
+      await writer.close()
+    }
+  })
+})
+
+describe("migration at open", () => {
+  /** The document as every build before versioning wrote it: no envelope,
+   *  no session clocks, no context recency, no kept attention. */
+  const oldest = () => `${JSON.stringify({
+    revision: 9,
+    contexts: [{
+      id: "workers", title: "Workers", draw: null, view: null, pendingVersion: null, conditions: [],
+      sessions: [bareSession()],
+    }],
+    archived: [],
+    invocations: {},
+    retainedInvocations: [],
+    inbox: {
+      seen: {},
+      read: { "needs:x:1": "2026-09-01T00:00:00.000Z" },
+      kept: { "needs:x:1": { id: "needs:x:1", kind: "needs", title: "t", what: "w", source: "S", contextId: "workers", at: "2026-09-01T00:00:00.000Z", target: { kind: "page", contextId: "workers" } } },
+    },
+  }, null, 2)}\n`
+
+  test("the oldest supported document climbs the ladder once: stamped at open, committed under this version, restored as itself next time", async () => {
+    const directory = await temporaryStateDirectory()
+    const path = join(directory, STATE_DOCUMENT_FILENAME)
+    await writeFile(path, oldest())
+    const log = recordingLog()
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log, now: () => NOW, buildId: "0.0.5" })
+    try {
+      const session = writer.current().contexts[0]!.sessions[0]!
+      expect(session).toMatchObject({ createdAt: new Date(NOW).toISOString(), lastActiveAt: new Date(NOW).toISOString() })
+      expect(writer.current().contexts[0]!.updatedRevision).toBe(0)
+      expect(writer.current().inbox?.kept["needs:x:1"]?.needsYou).toBe(true)
+      expect(writer.current().revision).toBe(10)
+      expect(log.lines).toEqual([{
+        level: "info",
+        message: `Migrated the state document at ${path} from schema version 0 to ${STATE_DOCUMENT_SCHEMA_VERSION}: 0 → 1: context recency stamps, session clocks, kept inbox attention.`,
+      }])
+      const saved = JSON.parse(await readFile(path, "utf8"))
+      expect(saved).toMatchObject({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.5", revision: 10 })
+      /* The unversioned original is the first kept generation. */
+      expect(await readFile(stateDocumentGenerationPath(directory, 1), "utf8")).toBe(oldest())
+    } finally {
+      await writer.close()
+    }
+
+    const later = recordingLog()
+    const reopened = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log: later, now: () => NOW + 60_000 })
+    try {
+      expect(reopened.current().contexts[0]!.sessions[0]!.createdAt).toBe(new Date(NOW).toISOString())
+      expect(reopened.current().revision).toBe(10)
+      expect(later.lines).toEqual([])
+    } finally {
+      await reopened.close()
+    }
   })
 })
 

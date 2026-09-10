@@ -15,13 +15,18 @@ import {
 } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 
+import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { writeOwnerFile } from "../state/owner-file"
 import {
-  decodeStateDocument,
   emptyStateDocument,
   type SessionRecord,
   type StateDocument,
 } from "../state/state-document"
+import {
+  encodeStateDocumentFile,
+  restoreStateDocument,
+  StateDocumentNewerError,
+} from "../state/state-document-version"
 import {
   isPersistentRemoteStateDirectory,
   isRemoteStateMigrationToken,
@@ -116,6 +121,10 @@ export const rewriteRemoteStateDocumentV1 = (input: {
   /** Bounded `/tmp/tend-*` smoke/test layout; production omits it. */
   readonly boundedLegacyRootOverride?: string
   readonly document: unknown
+  /** The clock an unversioned legacy document's session clocks are stamped
+   *  with on the ladder; the build named on the document written back. */
+  readonly now?: number
+  readonly buildId?: string
 }): StateDocument => {
   if (
     !isRemoteStateMigrationUid(input.remoteUid) ||
@@ -127,8 +136,14 @@ export const rewriteRemoteStateDocumentV1 = (input: {
 
   const document: StateDocument = (() => {
     try {
-      return decodeStateDocument(input.document)
-    } catch {
+      return restoreStateDocument(input.document, {
+        now: input.now ?? Date.now(),
+        buildId: input.buildId ?? TEND_BUILD_ID,
+      }).document
+    } catch (error) {
+      /* A newer build's document names its versions; it is not a refusal
+         the migration should hide behind its generic one. */
+      if (error instanceof StateDocumentNewerError) throw error
       return refused()
     }
   })()
@@ -538,13 +553,14 @@ const validatePublishedAuthority = async (input: {
   const documentPath = join(input.directory, STATE_DOCUMENT)
   let document: StateDocument
   try {
-    document = decodeStateDocument(
+    document = restoreStateDocument(
       JSON.parse(
         (await readPrivateFile(documentPath, input.numericUid)).toString(
           "utf8",
         ),
       ),
-    )
+      { now: Date.now(), buildId: TEND_BUILD_ID },
+    ).document
   } catch {
     return refused()
   }
@@ -1146,7 +1162,7 @@ const migrateRemoteStateV1Transaction = async (
     const targetDocumentPath = join(stage, STATE_DOCUMENT)
     await writeOwnerFile(
       targetDocumentPath,
-      `${JSON.stringify(rewrittenDocument, null, 2)}\n`,
+      encodeStateDocumentFile(rewrittenDocument, TEND_BUILD_ID),
       0o600,
     )
     entries.push({

@@ -16,7 +16,6 @@ import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
 import { createTraceCapture } from "../runtime/trace-capture"
 import { createInboxHost } from "../sessions/inbox"
 import { noteRecentModel } from "../sessions/composer-recents"
-import { backfillSessionClocks } from "../sessions/session-clocks"
 import { dirname, join } from "node:path"
 import { realpath } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
@@ -458,9 +457,6 @@ const boot = bootDaemonWithRollback({
       writer,
       snapshots: snapshotProjections.desktop,
     })
-    /* The session clocks (ledger 18 a): records from before the clocks are
-       stamped with their first sighting, once. */
-    await writer.writeIfChanged((document) => backfillSessionClocks(document, Date.now()))
     const composer = {
       note: (model: { provider: string; modelId: string }) =>
         writer.writeIfChanged((document) => noteRecentModel(document, model)).then(() => undefined),

@@ -1,0 +1,184 @@
+/**
+ * The state document on disk (CS-05): kept generations, quarantine, and
+ * the walk that finds the newest decodable document at boot.
+ *
+ * Beside `state-document.json` the writer keeps the last
+ * `STATE_DOCUMENT_KEPT_GENERATIONS` accepted documents as `.1` (newest)
+ * through `.3`. Each commit shifts them by rename and hard-links the
+ * standing document to `.1` before the atomic replacement, so the current
+ * name exists at every instant and no generation is ever a copy. A shift
+ * that fails is logged and the commit proceeds: the generations are a
+ * safety net, never a reason to refuse an accepted write.
+ *
+ * Opening reads the current document, then each generation newest-first.
+ * A file that cannot be parsed or decoded is renamed aside as
+ * `<name>.rejected-<stamp>` and the reason and both names go to the daemon
+ * log; the first document that decodes is the one the daemon boots from,
+ * and none at all means empty. A document a newer build wrote is the one
+ * exception: it is refused with both versions named, left exactly where it
+ * is, and nothing older is consulted — booting from an older generation
+ * would silently fork what the newer build recorded.
+ */
+
+import { link, readFile, rename } from "node:fs/promises"
+import { join } from "node:path"
+
+import type { DaemonLog } from "../runtime/daemon-log"
+import { writeOwnerFile } from "./owner-file"
+import type { StateDocument } from "./state-document"
+import {
+  encodeStateDocumentFile,
+  restoreStateDocument,
+  StateDocumentNewerError,
+  type RestoredStateDocument,
+} from "./state-document-version"
+
+export const STATE_DOCUMENT_FILENAME = "state-document.json"
+
+/** How many accepted documents stay beside the current one. Three, like
+ *  the daemon log: enough to step back past a bad write and its retry,
+ *  small enough that a hot draw loop never notices the shift. */
+export const STATE_DOCUMENT_KEPT_GENERATIONS = 3
+
+export type StateDocumentLog = Pick<DaemonLog, "info" | "warn" | "error">
+
+/** `state-document.json` for 0, `state-document.json.<n>` for a kept one. */
+export const stateDocumentGenerationPath = (stateDirectory: string, generation: number): string =>
+  generation === 0
+    ? join(stateDirectory, STATE_DOCUMENT_FILENAME)
+    : join(stateDirectory, `${STATE_DOCUMENT_FILENAME}.${generation}`)
+
+const isMissing = (error: unknown): boolean =>
+  typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT"
+
+const ignoringMissing = async (work: Promise<void>): Promise<void> => {
+  try {
+    await work
+  } catch (error) {
+    if (!isMissing(error)) throw error
+  }
+}
+
+/** Shift the kept generations by one and keep the standing document as
+ *  `.1`, then replace the current file atomically. */
+export const saveStateDocumentFile = async (options: {
+  stateDirectory: string
+  document: StateDocument
+  buildId: string
+  log: StateDocumentLog
+}): Promise<void> => {
+  const current = stateDocumentGenerationPath(options.stateDirectory, 0)
+  try {
+    for (let generation = STATE_DOCUMENT_KEPT_GENERATIONS; generation > 1; generation -= 1) {
+      await ignoringMissing(rename(
+        stateDocumentGenerationPath(options.stateDirectory, generation - 1),
+        stateDocumentGenerationPath(options.stateDirectory, generation),
+      ))
+    }
+    await ignoringMissing(link(current, stateDocumentGenerationPath(options.stateDirectory, 1)))
+  } catch (error) {
+    options.log.warn(
+      `The previous state document could not be kept beside ${current}; committing without it.`,
+      error,
+    )
+  }
+  await writeOwnerFile(current, encodeStateDocumentFile(options.document, options.buildId), 0o600)
+}
+
+export type OpenedStateDocument = {
+  document: StateDocument
+  /** The generation the document came from: 0 for the current file. */
+  generation: number
+  /** The rungs the ladder applied to it, oldest first. */
+  migrations: RestoredStateDocument["migrations"]
+  /** The files set aside on the way, in the order they were refused. */
+  quarantined: readonly string[]
+  /** True when no file at all was found — the daemon starts empty. */
+  fresh: boolean
+}
+
+const rejectedNameFor = (path: string, now: number): string =>
+  `${path}.rejected-${new Date(now).toISOString().replaceAll(":", "-")}`
+
+/** The newest decodable document, with everything undecodable set aside. */
+export const openStateDocumentFile = async (options: {
+  stateDirectory: string
+  buildId: string
+  now: () => number
+  log: StateDocumentLog
+  emptyDocument: () => StateDocument
+}): Promise<OpenedStateDocument> => {
+  const quarantined: string[] = []
+  let sawAFile = false
+  for (let generation = 0; generation <= STATE_DOCUMENT_KEPT_GENERATIONS; generation += 1) {
+    const path = stateDocumentGenerationPath(options.stateDirectory, generation)
+    let contents: string
+    try {
+      contents = await readFile(path, "utf8")
+    } catch (error) {
+      if (isMissing(error)) continue
+      throw new Error(
+        `The state document at ${path} could not be read: ${(error as Error)?.message}`,
+        { cause: error },
+      )
+    }
+    sawAFile = true
+    let restored: RestoredStateDocument
+    try {
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(contents)
+      } catch (error) {
+        throw new Error(`The state document at ${path} is not valid JSON.`, { cause: error })
+      }
+      restored = restoreStateDocument(parsed, { now: options.now(), buildId: options.buildId })
+    } catch (error) {
+      if (error instanceof StateDocumentNewerError) {
+        options.log.error(`The state document at ${path} was refused; it stays in place.`, error)
+        throw new Error(`The state document at ${path} was refused: ${error.message}`, { cause: error })
+      }
+      const rejected = rejectedNameFor(path, options.now())
+      await rename(path, rejected)
+      quarantined.push(rejected)
+      options.log.error(
+        `The state document at ${path} was refused and set aside as ${rejected}.`,
+        error,
+      )
+      continue
+    }
+    if (restored.migrations.length > 0) {
+      options.log.info(
+        `Migrated the state document at ${path} from schema version ${restored.schemaVersion} ` +
+          `to ${restored.schemaVersion + restored.migrations.length}` +
+          (restored.writtenBy === undefined ? "" : ` (written by build ${restored.writtenBy})`) +
+          `: ${restored.migrations.map((step) => `${step.from} → ${step.from + 1}: ${step.summary}`).join("; ")}.`,
+      )
+    }
+    if (generation > 0) {
+      options.log.warn(
+        `Booting from the kept state document ${path} (revision ${restored.document.revision}); ` +
+          `set aside: ${quarantined.length === 0 ? "nothing" : quarantined.join(", ")}.`,
+      )
+    }
+    return {
+      document: restored.document,
+      generation,
+      migrations: restored.migrations,
+      quarantined,
+      fresh: false,
+    }
+  }
+  if (sawAFile) {
+    options.log.warn(
+      `No decodable state document remains in ${options.stateDirectory}; starting empty. ` +
+        `Set aside: ${quarantined.join(", ")}.`,
+    )
+  }
+  return {
+    document: options.emptyDocument(),
+    generation: 0,
+    migrations: [],
+    quarantined,
+    fresh: !sawAFile,
+  }
+}

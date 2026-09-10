@@ -4,6 +4,7 @@ import {
   lstat,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   rename,
   rm,
@@ -1255,11 +1256,45 @@ export default defineContext({
   }
 }, 20_000)
 
-test("a corrupt state document refuses boot with a readable line in the log", async () => {
+test("a corrupt state document is set aside and the daemon boots empty, with the refusal and both file names in the log", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-daemon-corrupt-boot-"))
   await mkdir(join(root, "state"), { mode: 0o700 })
   await mkdir(join(root, "contexts"))
-  await writeFile(join(root, "state", STATE_DOCUMENT_FILENAME), "{ this is not json", { mode: 0o600 })
+  const statePath = join(root, "state", STATE_DOCUMENT_FILENAME)
+  await writeFile(statePath, "{ this is not json", { mode: 0o600 })
+  const daemon = spawnLoggedDaemon(root)
+  try {
+    let log = ""
+    for (let attempt = 0; attempt < 300; attempt += 1) {
+      log = await readFile(daemon.logPath, "utf8")
+      if (log.includes("Tend daemon ready.")) break
+      const exitCode = await Promise.race([daemon.child.exited, Bun.sleep(50).then(() => undefined)])
+      if (exitCode !== undefined) throw new Error(`The daemon exited ${exitCode}: ${log}`)
+    }
+    expect(log).toContain(`Tend daemon ${TEND_BUILD_ID} starting`)
+    expect(log).toContain("Tend daemon ready.")
+    const rejected = (await readdir(join(root, "state"))).filter((name) => name.startsWith(`${STATE_DOCUMENT_FILENAME}.rejected-`))
+    expect(rejected).toHaveLength(1)
+    expect(await readFile(join(root, "state", rejected[0]!), "utf8")).toBe("{ this is not json")
+    expect(log).toContain(`error The state document at ${statePath} was refused and set aside as ${join(root, "state", rejected[0]!)}.`)
+    expect(log).toContain(`The state document at ${statePath} is not valid JSON.`)
+    expect(log).toContain("starting empty")
+    /* The empty document was committed at once, versioned by this build. */
+    expect(JSON.parse(await readFile(statePath, "utf8"))).toMatchObject({ buildId: TEND_BUILD_ID, contexts: [] })
+  } finally {
+    daemon.child.kill("SIGTERM")
+    await daemon.child.exited.catch(() => undefined)
+    await rm(root, { recursive: true, force: true })
+  }
+}, 20_000)
+
+test("a state document a newer build wrote refuses boot, naming both versions, and is left in place", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-newer-boot-"))
+  await mkdir(join(root, "state"), { mode: 0o700 })
+  await mkdir(join(root, "contexts"))
+  const statePath = join(root, "state", STATE_DOCUMENT_FILENAME)
+  const newer = JSON.stringify({ schemaVersion: 9_999, buildId: "9.9.9", revision: 0, contexts: [], archived: [], invocations: {}, retainedInvocations: [] })
+  await writeFile(statePath, newer, { mode: 0o600 })
   const daemon = spawnLoggedDaemon(root)
   try {
     let timeout: ReturnType<typeof setTimeout> | undefined
@@ -1271,9 +1306,10 @@ test("a corrupt state document refuses boot with a readable line in the log", as
     ]).finally(() => clearTimeout(timeout))
     const log = await readFile(daemon.logPath, "utf8")
     expect({ outcome, log }).toMatchObject({ outcome: { kind: "exited", code: 1 } })
-    expect(log).toContain(`Tend daemon ${TEND_BUILD_ID} starting`)
     expect(log).toContain("Fatal startup failure; draining the daemon and exiting 1.")
-    expect(log).toContain(`is not valid JSON`)
+    expect(log).toContain(`schema version 9999, written by build 9.9.9; this build (${TEND_BUILD_ID}) understands schema version`)
+    expect(await readFile(statePath, "utf8")).toBe(newer)
+    expect((await readdir(join(root, "state"))).filter((name) => name.includes("rejected"))).toEqual([])
     expect(await Bun.file(daemon.socketPath).exists()).toBe(false)
     expect(await Bun.file(daemon.lockPath).exists()).toBe(false)
   } finally {
