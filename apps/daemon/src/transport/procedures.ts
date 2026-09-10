@@ -51,10 +51,7 @@ import {
   type TendVerbName,
   type UploadedFile,
 } from "../../../../packages/tend/src/index"
-
-const speakably: (message: string) => never = (message) => {
-  throw new Error(message)
-}
+import { speakably } from "../../../../packages/protocol/src/errors"
 
 const localAgentToken = (
   caller: Extract<ProcedureCaller, { readonly kind: "agent" }>,

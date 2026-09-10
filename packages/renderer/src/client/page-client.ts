@@ -39,6 +39,7 @@ import type {
 import { wireVerbs } from "./shared-verbs"
 import { wirePath } from "../shell/wire-path"
 import { createPageAttachments } from "./page-attachments"
+import { REOPEN_LADDER_MS } from "../../../protocol/src/backoff"
 
 /** The daemon's own view route — the only address the credential rides to. */
 const VIEW_ROUTE = new RegExp(CONTEXT_VIEW_ROUTE_PATTERN)
@@ -82,7 +83,7 @@ export const SESSION_RENEW_AHEAD_MS = 10 * 60_000
  *  per ending, in order, before the ending is reported. Long enough to ride
  *  through a Mac reinstall (the daemon is down for a few seconds), short
  *  enough that a phone with a dead Mac still hears about it. */
-export const REOPEN_LADDER_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 16_000]
+export { REOPEN_LADDER_MS }
 
 /** How long a quietly re-opened stream must stay up before the ladder
  *  starts over from its first rung. */

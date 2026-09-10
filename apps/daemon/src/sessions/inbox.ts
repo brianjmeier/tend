@@ -48,6 +48,7 @@ import type { ContextInboxItem } from "../../../../packages/tend/src/index"
 import type { StateWriter } from "../state/state-writer"
 import type { SnapshotSource } from "../state/snapshot-merge"
 import { report } from "../runtime/report"
+import { speakably } from "../../../../packages/protocol/src/errors"
 
 export type InboxTarget =
   | { kind: "session"; id: string }
@@ -139,7 +140,6 @@ const firstLineOf = (body: string): string => {
   const line = body.split(/\r?\n/, 1)[0]?.trim() ?? ""
   return line.length > WHAT_CLIP ? `${line.slice(0, WHAT_CLIP - 1)}…` : line
 }
-
 
 /* ——— the sources ——— */
 
@@ -825,10 +825,6 @@ export type InboxHost = {
   /** `inbox.readAll`: every unread item; answers how many it marked. */
   readAll(): Promise<{ read: number }>
   stop(): Promise<void>
-}
-
-const speakably: (message: string) => never = (message) => {
-  throw new Error(message)
 }
 
 /**

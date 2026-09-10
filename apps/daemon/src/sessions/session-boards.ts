@@ -57,10 +57,7 @@ import {
 } from "../../../../packages/tend/src/index"
 import { layoutBoardText } from "../../../../packages/boards/src/board-layout"
 import { boardToImage } from "../boards/board-image"
-
-const speakably: (message: string) => never = (message) => {
-  throw new Error(message)
-}
+import { speakably } from "../../../../packages/protocol/src/errors"
 
 const encoder = new TextEncoder()
 

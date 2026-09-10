@@ -4,6 +4,7 @@ import { withDeadline } from "../runtime/deadline"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { mapConcurrent } from "../runtime/map-concurrent"
 import { report } from "../runtime/report"
+import { messageOf } from "../../../../packages/protocol/src/errors"
 
 export interface TerminalSpawn {
   readonly result: Promise<string>
@@ -17,7 +18,6 @@ const ADAPTER_CALL_TIMEOUT_MS = 5_000
 const ORPHAN_CLEANUP_CAPACITY = 64
 const ORPHAN_CLEANUP_MAX_ATTEMPTS = 4
 const ADAPTER_CALL_TIMEOUT_MESSAGE = "The terminal adapter did not answer within 5 seconds."
-const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error)
 
 /** Owns terminal deadlines, unaccepted spawns and bounded orphan reconciliation.
  * Session policy sees an adoption/retirement handle, never its internal phases. */

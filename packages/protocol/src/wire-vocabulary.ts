@@ -169,6 +169,11 @@ export const isFrameKind = (value: unknown): value is FrameKind =>
 // Which Tend a daemon is, as opposed to which protocol it speaks.
 // ---------------------------------------------------------------------------
 
+/** The wire envelope's shape version, on every stream line and health
+ *  answer. It moves only when the shape breaks; `TEND_BUILD_ID` below says
+ *  which Tend is speaking. */
+export const WIRE_PROTOCOL_VERSION = 1
+
 /**
  * The build this copy of Tend was made from. The daemon puts it on `hello` and
  * on `/v1/health`; the renderer accepts a board only from a daemon that

@@ -75,6 +75,7 @@ import {
   type PersistentActiveCustody,
 } from "./persistent-active-custody"
 import { report } from "../runtime/report"
+import { throwFailures } from "../../../../packages/protocol/src/errors"
 
 export type RemoteDaemonChannel = {
   readonly machineId: string
@@ -996,18 +997,6 @@ const REMOTE_INSTALL_TIMEOUT_MS = 300_000 // gunzip + double hash + writes
 
 const isTransientUnavailable = (machineId: string, error: unknown): boolean =>
   isMachineUnavailable(error, machineId)
-
-const throwFailures = (
-  failures: readonly unknown[],
-  fallbackMessage: string,
-): never => {
-  if (failures.length === 1) throw failures[0]
-  const first = failures[0]
-  throw new AggregateError(
-    failures,
-    first instanceof Error ? first.message : fallbackMessage,
-  )
-}
 
 const unsupported = (machineId: string): Error =>
   new Error(unsupportedMachineMessage(machineId))

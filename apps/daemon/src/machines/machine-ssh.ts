@@ -13,6 +13,7 @@ import { createConnection } from "node:net"
 
 import { sshHostResolutionMessage } from "../runtime/product-copy"
 import { MachineUnavailable } from "./machine-failures"
+import { cappedExponentialDelay } from "../../../../packages/protocol/src/backoff"
 
 export type SshCommandResult = {
   readonly exitCode: number
@@ -828,7 +829,7 @@ export const createSshConnectionPool = (options: {
            the master comes up or the pool closes. A foreground caller may
            also enter through the same `start` promise. */
         for (let attempt = 0; !closed; attempt += 1) {
-          await pause(Math.min(100 * 2 ** Math.min(attempt, 30), MASTER_REDIAL_CAP_MS))
+          await pause(cappedExponentialDelay(attempt, 100, 2, MASTER_REDIAL_CAP_MS))
           if (closed || ready) return
           try {
             start ??= begin().catch((error) => {
@@ -974,7 +975,7 @@ export const createSshConnectionPool = (options: {
             options.onState?.(id, "ready")
             return
           }
-          const delay = Math.min(25 * 2 ** attempt, 1_000)
+          const delay = cappedExponentialDelay(attempt, 25, 2, 1_000)
           if (waitedMilliseconds + delay >= MASTER_READINESS_WAIT_BUDGET_MS) {
             break
           }

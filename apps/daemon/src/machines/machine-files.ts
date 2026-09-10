@@ -22,6 +22,7 @@ import { extname, join } from "node:path"
 import { realTimers, type Timers } from "../runtime/timers"
 import type { MachineFileUploadInput, UploadedFile } from "../../../../packages/tend/src/index"
 import { report as defaultReport } from "../runtime/report"
+import { speakably } from "../../../../packages/protocol/src/errors"
 
 export const MAX_MACHINE_FILE_BYTES = 10 * 1024 * 1024
 export const MACHINE_FILE_TEMPORARY_LEASE_MS = 24 * 60 * 60 * 1000
@@ -34,10 +35,6 @@ const METADATA_SUFFIX = ".meta.json"
 const FILE_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\.[a-z0-9]{1,10})?$/
 const hasLineControl = (value: string): boolean => /[\0\r\n]/.test(value)
-
-const speakably = (message: string): never => {
-  throw new Error(message)
-}
 
 const validateMetadata = (file: {
   name: string

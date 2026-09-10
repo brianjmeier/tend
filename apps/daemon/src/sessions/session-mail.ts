@@ -32,6 +32,7 @@ import type {
 } from "../../../../packages/tend/src/index"
 import { decodeTendToolInput } from "../../../../packages/tend/src/index"
 import { report } from "../runtime/report"
+import { speakably } from "../../../../packages/protocol/src/errors"
 
 /** A body is at most 16 KiB; a mailbox retains at most 1,000 messages and
  *  1 MiB. Over any of the three, `send` refuses speakably (§5). */
@@ -51,10 +52,6 @@ export const MAIL_OWN_INBOX_MESSAGE =
   "A session credential reads only its own inbox."
 export const MAIL_NO_INBOX_MESSAGE =
   "A mail wait belongs to a session's own inbox; only a session credential holds one."
-
-const speakably: (message: string) => never = (message) => {
-  throw new Error(message)
-}
 
 const encoder = new TextEncoder()
 

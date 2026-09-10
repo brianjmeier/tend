@@ -83,6 +83,7 @@ import {
 } from "./pi-rpc-client"
 import { CONVERSATION_COMPACTION_TIMEOUT_MS } from "./timeouts"
 import { report as defaultReport } from "../runtime/report"
+import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
 
 const LOCAL_MACHINE_ID = "local"
 const MAX_ATTACHMENTS_PER_PROMPT = 8
@@ -90,13 +91,6 @@ const MAX_IMAGES_PER_PROMPT = 4
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 
 export { CONVERSATION_COMPACTION_TIMEOUT_MS } from "./timeouts"
-
-const speakably: (message: string) => never = (message) => {
-  throw new Error(message)
-}
-
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error)
 
 /** pi's refusal, surfaced speakably — every command answer passes here. */
 const requireAnswer = (answer: {

@@ -45,6 +45,7 @@ import type { RunRecord, StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { report as defaultReport } from "../runtime/report"
+import { speakably } from "../../../../packages/protocol/src/errors"
 
 export const BOARD_PRESENCE_TTL_MS = 30_000
 export const BOARD_PRESENCE_SWEEP_MS = 5_000
@@ -107,10 +108,6 @@ export type BoardPresence = {
    *  board is gone. Runs on the sweep timer; callable for a test. */
   sweep(): Promise<void>
   stop(): Promise<void>
-}
-
-const speakably: (message: string) => never = (message) => {
-  throw new Error(message)
 }
 
 const decodeInput = (value: unknown, name: string): BoardPresenceInput => {

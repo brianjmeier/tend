@@ -88,6 +88,7 @@ import { createConversationPager } from "../conversations/conversation-pages"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import type { ConversationTranscriptFacts } from "../conversations/conversation-host"
 import { report } from "../runtime/report"
+import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
 
 const LOCAL_MACHINE_ID = "local"
 
@@ -108,9 +109,6 @@ const LIFECYCLE_HOOK_TIMEOUT_MESSAGE =
 
 /* The explicit annotation lets a `speakably(...)` branch end control flow
    for the checker — the guards after it narrow on their own. */
-const speakably: (message: string) => never = (message) => {
-  throw new Error(message)
-}
 
 /** The union the tool-schema subset cannot spell: exactly one of `keys`
  *  present, or the refusal. Answers which one. */
@@ -123,11 +121,6 @@ const exactlyOneOf = <Key extends string>(
   if (present.length !== 1) speakably(refusal)
   return present[0]!
 }
-
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error)
-
-
 
 /** The context-side SDK uses the same advertised contract as the wire. */
 /** What a spawn asks for, discriminated: a terminal launch, or a

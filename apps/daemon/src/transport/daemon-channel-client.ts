@@ -25,6 +25,8 @@ import {
   TEND_BUILD_ID,
   isIsoStamp,
 } from "../../../../packages/protocol/src/wire-vocabulary"
+import { decoderWith } from "../../../../packages/protocol/src/decode"
+import { createStreamEnvelopeReader, STREAM_ENVELOPE_KEYS } from "../../../../packages/protocol/src/stream-envelope"
 import { createStreamObjectConsumer, decodeStreamObjectText, STREAM_BOARD_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
 import { decodeConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import {
@@ -88,25 +90,12 @@ const refuse: (message?: string) => never = (message = "refused") => {
   throw new ProtocolRefusal(message)
 }
 
-const expectString = (value: unknown): string => {
-  if (typeof value !== "string") refuse()
-  return value
-}
-
-const expectBoolean = (value: unknown): boolean => {
-  if (typeof value !== "boolean") refuse()
-  return value
-}
-
-const expectRevision = (value: unknown): number => {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) refuse()
-  return value as number
-}
-
-const exact = (value: unknown, keys: readonly string[]): Record<string, unknown> => {
-  if (!isRecord(value) || !hasExactKeys(value, keys)) refuse()
-  return value
-}
+const decode = decoderWith(refuse)
+const expectString = (value: unknown): string => decode.expectString(value, "value")
+const expectBoolean = (value: unknown): boolean => decode.expectBoolean(value, "value")
+const expectRevision = (value: unknown): number => decode.expectNonNegativeInteger(value, "revision")
+const exact = (value: unknown, keys: readonly string[]): Record<string, unknown> =>
+  decode.expectExactRecord(value, keys, "value")
 
 const decodeConversation = (
   value: unknown,
@@ -718,111 +707,32 @@ export const createDaemonChannelClient = (options: {
         if (handlers.signal?.aborted) cancel()
         let primaryFailure: { readonly error: unknown } | undefined
         try {
-          let sequence = 0
-          let daemonInstanceId: string | undefined
-          let streamId: string | undefined
+          const envelope = createStreamEnvelopeReader(refuse)
           let ready = false
           let latestRevision = -1
 
           const receive = async (value: unknown): Promise<void> => {
-            if (!isRecord(value) || value.protocolVersion !== 1) refuse()
-            const lineDaemon = expectString(value.daemonInstanceId)
-            const lineStream = expectString(value.streamId)
-            if (daemonInstanceId === undefined) {
-              daemonInstanceId = lineDaemon
-              streamId = lineStream
-            } else if (
-              lineDaemon !== daemonInstanceId ||
-              lineStream !== streamId
-            ) {
-              refuse()
-            }
-            if (value.sequence !== sequence) refuse()
-            sequence += 1
-            if (value.type === "keepalive") {
+            const line = envelope.next(value)
+            if (line.type === "keepalive") {
               /* A quiet stream saying it is still there. */
-              if (
-                !hasExactKeys(value, [
-                  "protocolVersion",
-                  "daemonInstanceId",
-                  "streamId",
-                  "sequence",
-                  "type",
-                ])
-              ) {
-                refuse()
-              }
+              if (!hasExactKeys(line.record, STREAM_ENVELOPE_KEYS)) refuse()
               return
             }
-            if (value.type === "hello") {
-              const helloKeys =
-                value.artifactGeneration === undefined
-                  ? [
-                      "protocolVersion",
-                      "daemonInstanceId",
-                      "streamId",
-                      "sequence",
-                      "type",
-                      "buildId",
-                    ]
-                  : [
-                      "protocolVersion",
-                      "daemonInstanceId",
-                      "streamId",
-                      "sequence",
-                      "type",
-                      "buildId",
-                      "artifactGeneration",
-                    ]
-              if (
-                sequence !== 1 ||
-                !hasExactKeys(value, helloKeys) ||
-                !isBuildIdentity(value.buildId) ||
-                value.buildId !== TEND_BUILD_ID ||
-                (value.artifactGeneration !== undefined &&
-                  decodeArtifactGeneration(value.artifactGeneration) === undefined)
-              ) {
-                refuse()
-              }
+            if (line.type === "hello") {
+              envelope.hello(line, TEND_BUILD_ID)
               return
             }
-            if (value.type === "status") {
-              if (
-                sequence !== 2 ||
-                !hasExactKeys(value, [
-                  "protocolVersion",
-                  "daemonInstanceId",
-                  "streamId",
-                  "sequence",
-                  "type",
-                  "status",
-                ]) ||
-                value.status !== "ready" ||
-                daemonInstanceId === undefined ||
-                streamId === undefined
-              ) {
-                refuse()
-              }
+            if (line.type === "status") {
+              const identity = envelope.identity
+              if (envelope.status(line) !== "ready" || identity === undefined) refuse()
               ready = true
               opened = true
-              handlers.onOpen({ daemonInstanceId, streamId })
+              handlers.onOpen(identity)
               return
             }
-            if (value.type === "snapshot") {
-              if (
-                !ready ||
-                !hasExactKeys(value, [
-                  "protocolVersion",
-                  "daemonInstanceId",
-                  "streamId",
-                  "sequence",
-                  "type",
-                  "snapshot",
-                ])
-              ) {
-                refuse()
-              }
-              const snapshot = decodeSnapshot(value.snapshot)
+            if (line.type === "snapshot") {
+              if (!ready || !hasExactKeys(line.record, [...STREAM_ENVELOPE_KEYS, "snapshot"])) refuse()
+              const snapshot = decodeSnapshot(line.record.snapshot)
               if (snapshot.revision <= latestRevision) return
               latestRevision = snapshot.revision
               await handlers.onSnapshot(snapshot)
