@@ -1,4 +1,7 @@
-import { describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
 import {
   defaultSocketPath,
@@ -368,5 +371,61 @@ describe("patience (ledger 189)", () => {
     expect(err.join("")).toContain("still running")
     expect(err.join("")).toContain("inv-slow")
     expect(err.join("")).not.toContain("no daemon")
+  })
+})
+
+describe("diagnose", () => {
+  const roots: string[] = []
+  afterEach(() => Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true }))))
+  const stateDirectory = async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-cli-diagnose-"))
+    roots.push(root)
+    return root
+  }
+  const TRACES = { records: [{ v: 1, kind: "rpc" }, { v: 1, kind: "rpc" }], bytes: 40, capacity: 2048, byteLimit: 1, dropped: {} }
+  /** The world's fetch, reached through a socket that lives in a temp dir. */
+  const withSocket = (it: ReturnType<typeof world>, socketPath: string, reachable = true): CliIo => ({
+    ...it.io,
+    env: { TEND_SOCKET: socketPath },
+    fetch: (input, init) => {
+      if (!reachable) return Promise.reject(new Error("ECONNREFUSED"))
+      return it.io.fetch!(input, { ...init, unix: "/tmp/test-tend.sock" })
+    },
+  })
+
+  test("prints the log's tail from disk and exports it with the daemon's trace capture", async () => {
+    const root = await stateDirectory()
+    await writeFile(join(root, "daemon.log"), "one\ntwo\nthree\nfour\n")
+    const it = world({ "diagnostics.read": { buildId: TEND_BUILD_ID, pid: 7, logPath: join(root, "daemon.log"), traces: TRACES } })
+    const exportPath = join(root, "bundle.json")
+
+    const status = await runTendCli(["diagnose", "--lines", "2", "--export", exportPath], withSocket(it, join(root, "tend.sock")))
+
+    expect(status).toBe(EXIT_OK)
+    expect(it.stdout()).toBe("three\nfour\n")
+    expect(it.stderr()).toBe(`tend: wrote ${exportPath} (2 trace records)\n`)
+    expect(it.rpcCalls().map((call) => call.path)).toEqual(["/v1/rpc/diagnostics.read"])
+    const bundle = JSON.parse(await readFile(exportPath, "utf8")) as Record<string, unknown>
+    expect(bundle).toMatchObject({ logPath: join(root, "daemon.log"), logTail: ["three", "four"], daemon: { traces: TRACES } })
+  })
+
+  test("a dead daemon still yields the log, and says the traces were not exported", async () => {
+    const root = await stateDirectory()
+    await writeFile(join(root, "daemon.log"), "error the writer failed\n")
+    const it = world()
+
+    const status = await runTendCli(["diagnose"], withSocket(it, join(root, "tend.sock"), false))
+
+    expect(status).toBe(EXIT_OK)
+    expect(it.stdout()).toBe("error the writer failed\n")
+    expect(it.stderr()).toBe(`tend: no daemon at ${join(root, "tend.sock")}; the trace capture was not exported.\n`)
+  })
+
+  test("no log and no daemon is exit 2 with both reasons; a bad --lines is usage", async () => {
+    const root = await stateDirectory()
+    const it = world()
+    expect(await runTendCli(["diagnose"], withSocket(it, join(root, "tend.sock"), false))).toBe(EXIT_UNREACHABLE)
+    expect(it.stderr()).toBe(`tend: no daemon.log at ${join(root, "daemon.log")}; no daemon at ${join(root, "tend.sock")}.\n`)
+    expect(await runTendCli(["diagnose", "--lines", "0"], withSocket(world(), join(root, "tend.sock")))).toBe(EXIT_USAGE)
   })
 })

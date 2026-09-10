@@ -462,8 +462,12 @@ const boot = bootDaemonWithRollback({
         writer.writeIfChanged((document) => noteRecentModel(document, model)).then(() => undefined),
     }
 
+    /* The bounded trace ring (TEL-01): the wire records a carried request's
+       stages here; `tend diagnose` exports it through `diagnostics.read`. */
+    const traces = createTraceCapture({ scope: runtime.scope("services") })
     const localProcedures = buildProcedures({
       sessions,
+      diagnostics: { logPath: daemonLog.path, traces: () => traces.read() },
       loadContext: input => {
         if (!contextLoads) return Promise.reject(new Error("Remote context loading is not supported yet."))
         return contextLoads.load({ kind: "user" }, input)
@@ -493,9 +497,6 @@ const boot = bootDaemonWithRollback({
           })
         : undefined
 
-    /* The bounded trace ring (TEL-01): the wire records a carried request's
-       stages here; nothing reads or exports it yet (TEL-03). */
-    const traces = createTraceCapture({ scope: runtime.scope("services") })
     const server = await startDaemonServer({
       conversationPager,
       scope: runtime.scope("services"),

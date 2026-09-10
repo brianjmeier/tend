@@ -165,9 +165,10 @@ domain/codec files stay ordinary TypeScript and are done by definition.
 | --- | --- | --- |
 | `runtime/daemon-runtime` | done | The one runtime; phases, scopes, admission and drains. |
 | `runtime/foreign-work` | done | The foreign Promise/callback adapter (this pass). |
+| `runtime/daemon-log` | done | The synchronous diagnostic sink; owns one append descriptor and no runtime work. |
 | `runtime/disposable-subprocess` | done | Kill-and-reap bracket; owned post-boot subprocess. |
 | `runtime/map-concurrent`, `runtime/backoff-schedules` | done | Bounded admission and pure delay policies; the unused `scheduleFrom` face was removed on 2026-09-06 (`41bec66`). |
-| `bootstrap/daemon-sidecar` | done | Creates and disposes the runtime; allowlisted as the runtime's owner. Its worker spawn goes through `startOwnedSubprocess`. |
+| `bootstrap/daemon-sidecar` | done | Creates and disposes the runtime; allowlisted as the runtime's owner. Its worker spawn goes through `startOwnedSubprocess`. Installs the one process-level fatal handler (`installFatalHandlers`), which drains through the same memoized shutdown a signal uses. |
 | `bootstrap/daemon-sidecar-lifecycle` | pending | Takes the runtime; signal admission and the bounded unclean-exit timer are raw `setTimeout`/`process` boundaries — adopt `foreignCallback`. |
 | `bootstrap/daemon-supervisor`, `bootstrap/boot-revive` | pending | Scoped; parent watcher and revive timers are raw boundaries — adopt `foreignCallback`. |
 | `bootstrap/daemon-boot`, `bootstrap/daemon-lock` | done | Pure recovery barrier and synchronous lock/PID checks; nothing to own. |

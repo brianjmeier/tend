@@ -11,7 +11,10 @@ export class SubprocessExceededBudget extends Data.TaggedError(
   readonly message = `The subprocess exceeded its ${this.timeoutMs} ms budget.`
 }
 
-type QuietSubprocess = Bun.Subprocess<"ignore", "ignore", "ignore">
+/** A child that never speaks to the daemon over a pipe: nothing to drain,
+ *  nothing to park on. Its stderr may still be inherited — the daemon's
+ *  stderr is the daemon log, and a worker's complaint belongs there. */
+type QuietSubprocess = Bun.Subprocess<"ignore", "ignore", "ignore" | "inherit">
 
 /** Spawn a Bun subprocess and use it under a deadline. The child is killed
  *  and reaped on every exit path — success, failure, or interruption —

@@ -76,6 +76,37 @@ test("repeated fingerprints keep the caller's resident memory bounded", async ()
   }
 })
 
+test("a worker says its refusal on stderr as well as in the response", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-discovery-worker-stderr-"))
+  try {
+    const directory = join(root, "broken")
+    await mkdir(directory)
+    await writeFile(join(directory, "tend.context.ts"), "export default defineContext({ this is not a module")
+    const requestPath = join(root, "request.json")
+    const responsePath = join(root, "response.json")
+    await writeFile(requestPath, JSON.stringify({ kind: "build", entryPath: join(directory, "tend.context.ts") }))
+    const child = Bun.spawn({
+      cmd: [
+        process.execPath,
+        join(import.meta.dir, "../bootstrap/sidecar-entry.ts"),
+        "--tend-context-discovery-worker",
+        requestPath,
+        responsePath,
+      ],
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "pipe",
+    })
+    const [exitCode, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()])
+    expect(exitCode).toBe(0)
+    const response = JSON.parse(await Bun.file(responsePath).text()) as { ok: boolean; message?: string }
+    expect(response.ok).toBe(false)
+    expect(stderr).toContain(`[tend] context discovery worker: ${response.message}`)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("a worker over its time budget is killed and speaks, not parked on", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-discovery-worker-budget-"))
   try {

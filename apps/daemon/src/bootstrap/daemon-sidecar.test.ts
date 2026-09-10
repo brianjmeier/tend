@@ -1221,6 +1221,11 @@ export default defineContext({
 })
 `,
   )
+  /* A second context that cannot build: the discovery worker's own stderr
+     has to reach the same log. */
+  const brokenDirectory = join(root, "contexts", "broken")
+  await mkdir(brokenDirectory, { recursive: true })
+  await writeFile(join(brokenDirectory, "tend.context.ts"), "export default defineContext({ this is not a module")
   const daemon = spawnLoggedDaemon(root)
   try {
     let timeout: ReturnType<typeof setTimeout> | undefined
@@ -1232,6 +1237,7 @@ export default defineContext({
     ]).finally(() => clearTimeout(timeout))
     const log = await readFile(daemon.logPath, "utf8")
     expect({ outcome, log }).toMatchObject({ outcome: { kind: "exited", code: 1 } })
+    expect(log).toContain("[tend] context discovery worker: ")
     expect(log).toContain("Fatal unhandled rejection; draining the daemon and exiting 1.")
     expect(log).toContain("injected fatal rejection")
     expect(log).toContain("Tend daemon exiting 1.")
