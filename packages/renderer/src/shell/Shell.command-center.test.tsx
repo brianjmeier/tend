@@ -1,0 +1,42 @@
+import "../../test-support/test-dom"
+import { afterEach, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { TendApp } from "../app/App"
+import { reloadBoardPreferences } from "../boards/board-preferences"
+import { createFakeTendClient, type TendClientState } from "../../../protocol/src/client"
+
+afterEach(() => { cleanup(); window.localStorage.clear(); reloadBoardPreferences() })
+
+test("a view opens an arbitrary mode, old disposal cannot close a newer opening, and Cmd K stays global", async () => {
+  const context = { id: "documents", title: "Documents", updatedRevision: 1, draw: null, sessions: [], frame: null, pendingVersion: null, view: { href: "/v1/views/documents/command-center", fingerprint: "command-center" } }
+  const state: TendClientState = { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp/contexts" }, snapshot: { revision: 1, contexts: [context], machinePins: [] } }
+  const client = createFakeTendClient(state, { fetchViewBundle: async () => `
+    const React = globalThis[Symbol.for("tend.view.react")];
+    export default function View({stage}) {
+      const first = React.useRef(() => {});
+      const latest = React.useRef(() => {});
+      React.useEffect(() => () => latest.current(), []);
+      const mode = title => ({title, search: query => [{label: "Documents", rows: [{id:"result", title:query || "Ready", onSelect: () => undefined}]}]});
+      return React.createElement("div", null,
+        React.createElement("button", {onClick: () => { first.current = stage.openCommandCenter(mode("Document tools")); latest.current = first.current; }}, "Open tools"),
+        React.createElement("button", {onClick: () => { latest.current = stage.openCommandCenter(mode("Other tools")); first.current(); }}, "Replace tools"));
+    }
+  ` })
+  window.localStorage.setItem("tend.board", JSON.stringify({ workspace: { active: "documents", tree: { kind: "tile", tabs: ["documents"], active: "documents" } } }))
+  reloadBoardPreferences()
+  const view = render(<TendApp client={client} />)
+  const open = await view.findByRole("button", { name: "Open tools" })
+  fireEvent.click(open)
+  expect(view.getByRole("combobox", { name: "Document tools" })).toBeDefined()
+  fireEvent.click(view.getByRole("button", { name: "Replace tools" }))
+  const scoped = view.getByRole("combobox", { name: "Other tools" })
+  fireEvent.input(scoped, { target: { value: "custom query" } })
+  expect(view.getByRole("option", { name: "custom query" })).toBeDefined()
+  fireEvent.keyDown(scoped, { key: "Escape" })
+  fireEvent.keyDown(window, { key: "k", metaKey: true })
+  expect(view.getByRole("combobox", { name: "Jump to" })).toBeDefined()
+  fireEvent.keyDown(view.getByRole("combobox", { name: "Jump to" }), { key: "Escape" })
+  fireEvent.click(open)
+  await act(async () => client.publish({ ...state, snapshot: { revision: 2, contexts: [], machinePins: [] } }))
+  await waitFor(() => expect(view.queryByRole("combobox", { name: "Document tools" })).toBeNull())
+})

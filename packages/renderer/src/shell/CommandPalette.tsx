@@ -1,14 +1,18 @@
 /**
  * ⌘K (h2; gen_s2.py palette): the input, sections only when they match,
  * ↑↓ move, ↵ runs / opens here, ⌘↵ opens beside, Esc closes. The rows come
- * from `palette-index.ts`; what a row does is the shell's.
+ * from its caller; matching and actions stay outside this renderer.
  */
 
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react"
 
-import { Kbd, Palette } from "../../../kit/src/index"
+import { Kbd, Palette, type PaletteRowProps, type ContextSearchPreview } from "../../../kit/src/index"
 import { useScreen } from "../../../kit/src/screen"
-import type { PaletteEntry, PaletteSectionModel } from "./palette-index"
+
+type PaletteItem = Pick<PaletteRowProps, "icon" | "label" | "sub" | "kbd" | "state" | "disabled" | "checked"> & {
+  readonly id: string
+  readonly preview?: ContextSearchPreview
+}
 
 type ShortcutEvent = Pick<globalThis.KeyboardEvent, "altKey" | "ctrlKey" | "key" | "metaKey" | "shiftKey">
 
@@ -20,23 +24,27 @@ const shortcutHint = (event: ShortcutEvent): string | null => {
   return `⌘${event.shiftKey ? "⇧" : ""}${key}`
 }
 
-export function CommandPalette({
+export function CommandPalette<Entry extends PaletteItem>({
+  title,
+  placeholder,
   query,
   sections,
   onQuery,
   onRun,
   onClose,
 }: {
+  readonly title?: string
+  readonly placeholder?: string
   readonly query: string
-  readonly sections: readonly PaletteSectionModel[]
+  readonly sections: readonly { readonly label: string; readonly rows: readonly Entry[] }[]
   readonly onQuery: (query: string) => void
-  readonly onRun: (entry: PaletteEntry, beside: boolean) => void
+  readonly onRun: (entry: Entry, beside: boolean) => void
   readonly onClose: () => void
 }) {
   const [cursor, setCursor] = useState(0)
   const activationFrame = useRef<number | null>(null)
   const phone = useScreen().kind === "phone"
-  const flat = sections.flatMap((section) => section.rows)
+  const flat = useMemo(() => sections.flatMap((section) => section.rows), [sections])
   const flatRef = useRef(flat)
   flatRef.current = flat
   const selected = flat.length === 0 ? -1 : Math.min(cursor, flat.length - 1)
@@ -64,7 +72,7 @@ export function CommandPalette({
     if (event.key === "Enter") {
       event.preventDefault()
       const entry = flat[selected]
-      if (entry !== undefined) onRun(entry, event.metaKey || event.ctrlKey)
+      if (entry !== undefined && entry.disabled !== true) onRun(entry, event.metaKey || event.ctrlKey)
       return
     }
   }
@@ -124,25 +132,46 @@ export function CommandPalette({
         ...(entry.kbd === undefined ? {} : { kbd: entry.kbd }),
         ...(entry.state === undefined ? {} : { state: entry.state }),
         ...(entry.disabled === true ? { disabled: true } : {}),
+        checked: entry.checked,
         selected: index === selected,
         onSelect: () => onRun(entry, false),
         onHover: () => setCursor(index),
       }
     }),
   }))
+  const changeQuery = (next: string) => {
+    setCursor(0)
+    onQuery(next)
+  }
+  const active = flat[selected]
+  const preview = active?.preview === undefined ? undefined : (
+    <section aria-label="Result preview" className="max-h-[25vh] flex-none overflow-y-auto border-t border-line bg-paper px-4 py-3">
+      <div className="text-row-title font-semibold text-ink">{active.label}</div>
+      {active.sub === undefined ? null : <div className="mt-1 text-note text-muted">{active.sub}</div>}
+      {active.preview.summary === undefined ? null : <p className="my-2 text-note text-muted">{active.preview.summary}</p>}
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-note">
+        {active.preview.fields.map((field, index) => (
+          <div key={index} className="contents">
+            <dt className="text-faint">{field.label}</dt>
+            <dd className="m-0 break-words text-muted">{field.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
   /* The phone (page 3 M6): the search fills the screen, Cancel in the bar. */
   if (phone) {
     return (
       <div className="absolute inset-0 z-[var(--z-dialog)]" data-palette="">
         <Palette
           size="phone"
+          title={title}
+          placeholder={placeholder}
           query={query}
-          onQuery={(next) => {
-            setCursor(0)
-            onQuery(next)
-          }}
+          onQuery={changeQuery}
           onKeyDown={onKeyDown}
           sections={rendered}
+          preview={preview}
           onCancel={onClose}
         />
       </div>
@@ -160,13 +189,13 @@ export function CommandPalette({
         <Palette
           size="shell"
           width={620}
+          title={title}
+          placeholder={placeholder}
           query={query}
-          onQuery={(next) => {
-            setCursor(0)
-            onQuery(next)
-          }}
+          onQuery={changeQuery}
           onKeyDown={onKeyDown}
           sections={rendered}
+          preview={preview}
           foot={
             <>
               <span className="inline-flex items-center gap-1">
@@ -175,11 +204,11 @@ export function CommandPalette({
               <span className="inline-flex items-center gap-1">
                 <Kbd>↵</Kbd> run
               </span>
-              <span className="inline-flex items-center gap-1">
+              {title === undefined ? <span className="inline-flex items-center gap-1">
                 <Kbd>⌘↵</Kbd> open beside
-              </span>
+              </span> : null}
               <span className="flex-1" />
-              <span>sessions · PRs · plans · verbs</span>
+              <span>{title ?? "Search across contexts"}</span>
             </>
           }
         />

@@ -6,6 +6,8 @@
 
 import { STATE_WORD, type IconName, type LifeState } from "../../../kit/src/index"
 import type { TendBoardContext } from "../../../protocol/src/client"
+import type { ContextSearchPreview } from "../../../protocol/src/presentation"
+import { searchScorer } from "./search-match"
 import { goalOfName } from "../sessions/names"
 import { ageOf } from "../sessions/subagents"
 import type { SplitEdge } from "../boards/workspace-layout"
@@ -49,6 +51,7 @@ export type PaletteEntry = {
   readonly state?: LifeState
   /** Words the row also answers to (page 1: 'split' lists Move to pane). */
   readonly keywords?: readonly string[]
+  readonly preview?: ContextSearchPreview
   /** A verb with nothing to do right now stays printed, dimmed, its sub the
    *  reason (ledger 249) — never a row that comes and goes. */
   readonly disabled?: boolean
@@ -104,18 +107,12 @@ export const sessionCount = (count: number): string => `${count} ${count === 1 ?
 
 export { addVerbOf }
 
-const matches = (query: string, ...texts: readonly (string | undefined)[]): boolean =>
-  query.length === 0 ||
-  texts.some((text) => text !== undefined && text.toLowerCase().includes(query))
-
-const rowMatches = (query: string, row: PaletteEntry): boolean =>
-  matches(query, row.label, row.sub, ...(row.keywords ?? []))
-
 export const paletteSections = (
   rawQuery: string,
   world: PaletteWorld,
 ): readonly PaletteSectionModel[] => {
-  const query = rawQuery.trim().toLowerCase()
+  const query = rawQuery.trim()
+  const score = searchScorer(query)
   /* Navigation is authored explicitly; the draw remains opaque. */
   const worlds = world.contexts.map((context) => ({ context, navigation: context.presentation?.navigation }))
   const actions: PaletteEntry[] = [
@@ -139,7 +136,7 @@ export const paletteSections = (
        primary one is the + (an intake); a titled action whose schema needs
        nothing runs bare; one that needs a form opens the page. A context
        that declares no actions contributes no invented verbs. */
-    ...worlds.flatMap(({ context, navigation }) => {
+    ...world.contexts.flatMap((context) => {
       if (context.actions === undefined) return []
       const primary = primaryActionOf(context)
       return context.actions.map((action) =>
@@ -167,7 +164,7 @@ export const paletteSections = (
     { id: "docs", icon: "external", label: "Documentation", sub: "in the browser", keywords: ["help", "docs"], run: { kind: "docs" } },
   ]
   const sessions: PaletteEntry[] = worlds.flatMap(({ context, navigation }) =>
-    navigation === undefined
+    navigation === undefined && context.presentation?.search === undefined
       ? context.sessions.map((session) => {
           /* The goal, never the join key (ledger 84, 248); M6's sub is
              'Workers · needs you · 41m' (ledger 254). */
@@ -184,14 +181,18 @@ export const paletteSections = (
         })
       : [],
   )
-  const authored = worlds.flatMap(({ context, navigation }) => navigation === undefined ? [] : [{
-    label: navigation.label,
-    rows: navigation.rows.map((row): PaletteEntry => ({
-      id: `item-${context.id}-${row.id}`, icon: contextIcon(context), label: row.title, sub: context.title,
-      ...(row.state === undefined ? {} : { state: row.state }),
-      run: { kind: "open", tab: "session" in row.target ? sessionTab(row.target.session) : deskTab(context.id, row.target.desk) },
-    })),
-  }])
+  const authored = worlds.flatMap(({ context, navigation }) =>
+    (context.presentation?.search ?? (navigation === undefined ? [] : [navigation])).map((section) => ({
+      label: section.label,
+      rows: section.rows.map((row): PaletteEntry => ({
+        id: `item-${context.id}-${row.id}`, icon: contextIcon(context), label: row.title,
+        sub: "subtitle" in row && typeof row.subtitle === "string" ? row.subtitle : context.title,
+        ...("keywords" in row ? { keywords: row.keywords } : {}),
+        ...("preview" in row ? { preview: row.preview } : {}),
+        ...(row.state === undefined ? {} : { state: row.state }),
+        run: { kind: "open", tab: "session" in row.target ? sessionTab(row.target.session) : deskTab(context.id, row.target.desk) },
+      })),
+    })))
   const pages: PaletteEntry[] = world.contexts.map((context) => ({
     id: `page-${context.id}`,
     icon: contextIcon(context),
@@ -201,7 +202,10 @@ export const paletteSections = (
   }))
   const section = (label: string, rows: readonly PaletteEntry[]): PaletteSectionModel => ({
     label,
-    rows: rows.filter((row) => rowMatches(query, row)).slice(0, ROWS_PER_SECTION),
+    rows: query.length === 0 ? rows.slice(0, ROWS_PER_SECTION) : rows.map((row) => ({ row, score: score(row.label, row.sub, row.keywords) }))
+      .filter((entry): entry is { row: PaletteEntry; score: number } => entry.score !== null)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, ROWS_PER_SECTION).map(({ row }) => row),
   })
   return [
     section("Actions", actions),

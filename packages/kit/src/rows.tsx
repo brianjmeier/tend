@@ -346,6 +346,7 @@ export function PrRow({
   title,
   age,
   facts,
+  byline,
   chip,
   working,
   hovered: hoveredProp,
@@ -360,6 +361,8 @@ export function PrRow({
   readonly title: string
   readonly age: string
   readonly facts: readonly PrFact[]
+  /** Authored identity or other leading metadata; the row does not interpret it. */
+  readonly byline?: ReactNode
   /** The fold chip ('1 stacked' · 'N inside'): after the title, never in
    *  the truncating facts line, never under the hover verb (ledger 144 a). */
   readonly chip?: ReactNode
@@ -395,7 +398,9 @@ export function PrRow({
           <span className="truncate text-row-title font-medium text-ink phone:text-[14.5px]">{title}</span>
           {chip === undefined ? null : <span className="flex-none">{chip}</span>}
         </div>
-        <div className="truncate text-meta phone:text-[12px]">
+        <div className="flex items-center gap-2 text-meta phone:text-[12px]">
+          {byline}
+          <span className="truncate">
           {facts.map((fact, index) => (
             <span key={index}>
               {index > 0 ? <span className="text-faint"> · </span> : null}
@@ -404,6 +409,7 @@ export function PrRow({
               </span>
             </span>
           ))}
+          </span>
         </div>
       </div>
       <span

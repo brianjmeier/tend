@@ -10,7 +10,7 @@
  * every press is the shell's.
  */
 
-import { useState, type MouseEvent, type PointerEvent } from "react"
+import { useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 
 import {
   Chip,
@@ -201,8 +201,7 @@ export function Sidebar({
       </aside>
     )
   }
-  /* One row, parent or child: only the fold and the indent differ, and a
-     child never carries children of its own. */
+  /* Every depth uses the same row affordances and independent fold state. */
   const rowOf = (row: SidebarRowModel, child?: boolean) => (
     <SidebarRow
       key={row.tab}
@@ -222,6 +221,12 @@ export function Sidebar({
       onPointerDown={(event) => h.onRowPointerDown(row, event)}
       onLongPress={(event) => h.onRowLongPress(row, event)}
     />
+  )
+  const branchOf = (row: SidebarRowModel, depth = 0): ReactNode => (
+    <div key={row.tab} data-sidebar-depth={depth} className={depth > 1 ? "ml-3" : undefined}>
+      {rowOf(row, depth > 0)}
+      {folded.has(row.tab) ? null : row.children?.map(child => branchOf(child, depth + 1))}
+    </div>
   )
   const rows = (
     <div className={cx("min-h-0 flex-1 overflow-y-auto", phone && "pb-[env(safe-area-inset-bottom)]")}>
@@ -248,14 +253,7 @@ export function Sidebar({
             <FrameRow frame={section.frame} phone={phone} onRetry={() => h.onRetryFrame(section.contextId)} />
           )}
           {section.open
-            ? section.rows.map((row) => (
-                <div key={row.tab}>
-                  {rowOf(row)}
-                  {folded.has(row.tab)
-                    ? null
-                    : row.children?.map((child) => rowOf(child, true))}
-                </div>
-              ))
+            ? section.rows.map(row => branchOf(row))
             : null}
           {section.open && (section.hidden > 0 || section.expanded) ? (
             <button

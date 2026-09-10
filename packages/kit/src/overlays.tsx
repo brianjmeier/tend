@@ -464,6 +464,7 @@ export type PaletteRowProps = {
   readonly kbd?: string
   readonly state?: DotState
   readonly selected?: boolean
+  readonly checked?: boolean
   /** Dimmed, and a press does nothing (ledger 249). */
   readonly disabled?: boolean
   /** The shell's ⌘K rows are 36px with a 15px icon (page 1); the page-2
@@ -474,13 +475,15 @@ export type PaletteRowProps = {
   readonly onHover?: () => void
 }
 
-export function PaletteRow({ id, icon, label, sub, kbd, state, selected, disabled, size = "sheet", onSelect, onHover }: PaletteRowProps) {
+export function PaletteRow({ id, icon, label, sub, kbd, state, selected, checked, disabled, size = "sheet", onSelect, onHover }: PaletteRowProps) {
   if (size === "phone") {
     return (
       <div
         role="option"
         id={id}
         aria-selected={selected === true}
+      aria-checked={checked}
+      aria-label={checked === undefined ? undefined : [label, sub].filter(Boolean).join(" ")}
         aria-disabled={disabled || undefined}
         className={cx("flex h-[52px] cursor-pointer items-center gap-3 px-4", selected ? "bg-selected" : "bg-transparent", disabled && "cursor-default opacity-40")}
         onClick={disabled ? undefined : onSelect}
@@ -493,6 +496,7 @@ export function PaletteRow({ id, icon, label, sub, kbd, state, selected, disable
           {sub === undefined ? null : <span className="block truncate text-meta text-faint">{sub}</span>}
         </span>
         {state === undefined ? null : <StateDot state={state} size={8} />}
+        {checked === true ? <span aria-hidden="true">✓</span> : null}
       </div>
     )
   }
@@ -501,6 +505,8 @@ export function PaletteRow({ id, icon, label, sub, kbd, state, selected, disable
       role="option"
       id={id}
       aria-selected={selected === true}
+      aria-checked={checked}
+      aria-label={checked === undefined ? undefined : [label, sub].filter(Boolean).join(" ")}
       aria-disabled={disabled || undefined}
       className={cx(
         "flex cursor-pointer items-center gap-[10px] rounded-tab px-3",
@@ -518,6 +524,7 @@ export function PaletteRow({ id, icon, label, sub, kbd, state, selected, disable
       {state === undefined ? null : <StateDot state={state} size={6} />}
       {sub === undefined ? null : <span className="truncate text-meta text-faint">{sub}</span>}
       <span className="flex-1" />
+      {checked === true ? <span aria-hidden="true" className="text-accent">✓</span> : null}
       {kbd === undefined ? null : <Kbd>{kbd}</Kbd>}
     </div>
   )
@@ -532,15 +539,20 @@ export type PaletteSection = {
 
 export function Palette({
   query,
+  title,
+  placeholder = "Jump to…",
   onQuery,
   onKeyDown,
   sections,
   foot,
+  preview,
   width = 520,
   size = "sheet",
   onCancel,
   className,
 }: {
+  readonly title?: string
+  readonly placeholder?: string
   readonly query: string
   readonly onQuery?: (query: string) => void
   /** The field's keys, captured: ↑↓ ↵ ⌘↵ Esc are the shell's. */
@@ -548,6 +560,8 @@ export function Palette({
   readonly sections: readonly PaletteSection[]
   /** The key hints line under the rows. */
   readonly foot?: ReactNode
+  /** Optional selected-result content; the kit knows no domain fields. */
+  readonly preview?: ReactNode
   readonly width?: number
   /** shell = the ⌘K geometry on page 1 (48px head, 15px, 36px rows);
    *  phone = the full-screen search with Cancel (page 3 M6). */
@@ -567,14 +581,14 @@ export function Palette({
   const activeId = filled.flatMap((section) => section.rows).find((row) => row.selected)?.id
   if (size === "phone") {
     return (
-      <div ref={root} role="dialog" aria-modal="true" aria-label="Jump to" className={cx("flex h-full flex-col bg-paper", className)} onKeyDown={trap}>
+      <div ref={root} role="dialog" aria-modal="true" aria-label={title ?? "Jump to"} className={cx("flex h-full flex-col bg-paper", className)} onKeyDown={trap}>
         <div className="flex h-[calc(56px+env(safe-area-inset-top))] flex-none items-center gap-2 pl-4 pr-3 pt-[env(safe-area-inset-top)]">
           <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-[10px] border border-line-strong bg-surface px-3 text-[15px] text-ink">
             <span className="text-muted">
               <Icon name="search" size={16} />
             </span>
             <input
-              aria-label="Jump to"
+              aria-label={title ?? "Jump to"}
               role="combobox"
               aria-expanded="true"
               aria-controls={listId}
@@ -583,7 +597,7 @@ export function Palette({
               autoFocus
               className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-[15px] text-ink outline-none placeholder:text-faint"
               value={query}
-              placeholder="Jump to…"
+              placeholder={placeholder}
               onInput={(event) => onQuery?.((event.target as HTMLInputElement).value)}
               onKeyDownCapture={onKeyDown}
             />
@@ -592,6 +606,7 @@ export function Palette({
             Cancel
           </button>
         </div>
+        {title === undefined ? null : <div className="px-4 pb-2 text-note font-semibold text-muted">{title}</div>}
         <div role="listbox" id={listId} className="min-h-0 flex-1 overflow-y-auto">
           {filled.length === 0 ? (
             <div className="px-4 py-3 text-[15px] text-muted">No matches</div>
@@ -608,6 +623,7 @@ export function Palette({
             ))
           )}
         </div>
+        {preview}
       </div>
     )
   }
@@ -615,14 +631,16 @@ export function Palette({
     <div
       ref={root}
       role="dialog"
-      aria-label="Jump to"
-      className={cx("overflow-hidden rounded-palette bg-surface shadow-pop", className)}
+      aria-modal={shell || undefined}
+      aria-label={title ?? "Jump to"}
+      className={cx("flex max-h-[calc(100dvh-140px)] flex-col overflow-hidden rounded-palette bg-surface shadow-pop", className)}
       style={{ width }}
       onKeyDown={trap}
     >
+      {title === undefined ? null : <div className="border-b border-line px-4 py-2 text-note font-semibold text-muted">{title}</div>}
       <div
         className={cx(
-          "flex items-center gap-[10px] border-b border-line text-ink",
+          "flex flex-none items-center gap-[10px] border-b border-line text-ink",
           shell ? "h-12 px-4 text-[15px]" : "h-11 px-[14px] text-[14px]",
         )}
       >
@@ -630,7 +648,7 @@ export function Palette({
           <Icon name="search" size={shell ? 16 : 15} />
         </span>
         <input
-          aria-label="Jump to"
+          aria-label={title ?? "Jump to"}
           role="combobox"
           aria-expanded="true"
           aria-controls={listId}
@@ -642,13 +660,13 @@ export function Palette({
             shell ? "text-[15px]" : "text-[14px]",
           )}
           value={query}
-          placeholder="Jump to…"
+          placeholder={placeholder}
           /* onInput fires where React's delegated onChange does not (the ui test-dom). */
           onInput={(event) => onQuery?.((event.target as HTMLInputElement).value)}
           onKeyDownCapture={onKeyDown}
         />
       </div>
-      <div role="listbox" id={listId} className="max-h-[60vh] overflow-y-auto p-[6px]">
+      <div role="listbox" id={listId} className="min-h-0 max-h-[60vh] flex-1 overflow-y-auto p-[6px]">
         {filled.length === 0 ? (
           <div className="px-3 py-2 text-row-title text-muted">No matches</div>
         ) : (
@@ -666,8 +684,9 @@ export function Palette({
           ))
         )}
       </div>
+      {preview}
       {foot === undefined ? null : (
-        <div className="flex h-[34px] items-center gap-[14px] border-t border-line px-[14px] text-meta text-faint">
+        <div className="flex h-[34px] flex-none items-center gap-[14px] border-t border-line px-[14px] text-meta text-faint">
           {foot}
         </div>
       )}

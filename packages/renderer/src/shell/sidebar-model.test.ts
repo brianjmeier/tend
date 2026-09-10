@@ -351,3 +351,18 @@ describe("the navigation cue", () => {
     expect(section!.cue).toBeUndefined()
   })
 })
+
+for (const targetKind of ["session", "desk"] as const) {
+  test(`${targetKind} destinations preserve declared session lineage at every level`, () => {
+    const sessions = [session("p", "Parent"), session("c", "Child", { parentId: "p" }), session("g", "Grandchild", { parentId: "c" })]
+    const rows = sessions.map(s => ({ id: `nav-${s.id}`, title: s.displayName, sessionId: s.id,
+      target: targetKind === "desk" ? { desk: `files-${s.id}` } : { session: s.id } }))
+    const [section] = sidebarSections({ contexts: [{ ...context("custom", "Custom", sessions), presentation: {
+      navigation: { label: "Custom", rows },
+    } }], machinePins: new Map(), folded: new Set(), expanded: new Set(), budget: 1 })
+    expect(section?.count).toBe(1)
+    expect(section?.hidden).toBe(0)
+    expect(section?.rows[0]?.children?.[0]?.children?.[0]?.name).toBe("Grandchild")
+    expect(section?.rows[0]?.children?.[0]?.tab).toBe(targetKind === "desk" ? "d:custom/files-c" : "s:c")
+  })
+}

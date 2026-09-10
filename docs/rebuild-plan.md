@@ -170,6 +170,21 @@ The architecture cleanup implements the existing contract with explicit owners:
   renderer may apply exact `{contextId,key}` requests only after active presented
   keys match, using normal reload admission and bounded stream/presentation
   observation. Core never interprets a key or filters the context registry.
+- `present(ctx).search` optionally publishes a separate renderer-local search
+  catalog: named sections of rows with titles, subtitles, aliases, generic
+  preview fields, and the same opaque desk/session targets as navigation.
+  It does not expand the sidebar. Core matches all query terms across the
+  declared fields and ranks title matches first; it never reads draws or
+  interprets people, PRs, filters, or workflow vocabulary. Absent search retains
+  navigation/session fallback; an explicit empty catalog opts out. Filtered
+  destinations are ordinary authored desks, not daemon actions or SDK verbs. A
+  view may open the shared command center through renderer-local
+  `stage.openCommandCenter(mode)`: the author supplies a title, a pure search
+  callback, result rows, checked marks, and selection callbacks. A selection
+  may return a replacement mode or finish. The returned disposer is scoped to
+  that opening. Core owns presentation and keyboard/focus behavior; authored
+  code owns matching, selections, and domain actions. This adds no wire field
+  or SDK verb and does not change the global search catalogs.
 - Explicit session `parentId` is generic lineage. It never implies a worker role;
   the wire relationship takes precedence over authored related-session grouping.
 - M6 uses one Rust shell. Desktop supervision stays platform-scoped; the sealed

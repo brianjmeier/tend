@@ -34,7 +34,7 @@ export type SidebarRowModel = {
   readonly age?: string
   /** The clocks, for the row's tooltip. */
   readonly title?: string
-  /** The session behind a session row; absent on a desk row. */
+  /** The represented session, including authored desks that declare one. */
   readonly sessionId?: string
   /** shapes while the session has a board; external while it is detached. */
   readonly glyph?: "shapes" | "external"
@@ -201,7 +201,7 @@ export const sidebarSections = ({
       tab: "session" in row.target ? sessionTab(row.target.session) : deskTab(context.id, row.target.desk),
       name: row.title,
       state: row.state ?? "settled",
-      ...("session" in row.target ? { sessionId: row.target.session } : {}),
+      ...("session" in row.target ? { sessionId: row.target.session } : row.sessionId === undefined ? {} : { sessionId: row.sessionId }),
     }))
     const authoredIds = new Set(authoredRows.flatMap(row => row.sessionId === undefined ? [] : [row.sessionId]))
     const authoredParent = (row: SidebarRowModel): string | undefined => {

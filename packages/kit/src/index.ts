@@ -121,6 +121,9 @@ export {
   useRuntime,
   useSelection,
   useSessionAffordances,
+  type CommandCenterMode,
+  type CommandCenterSection,
+  type CommandCenterItem,
   type ControlState,
   type Controls,
   type DeskProps,
@@ -154,4 +157,4 @@ export {
   type S2ColourName,
 } from "./tokens"
 
-export type { ContextPresenter, ContextPresentation, ContextNavigationRow, ContextMenuAction, RelatedSession } from "../../protocol/src/presentation"
+export type { ContextPresenter, ContextPresentation, ContextNavigationRow, ContextSearchRow, ContextSearchSection, ContextSearchPreview, ContextMenuAction, RelatedSession } from "../../protocol/src/presentation"

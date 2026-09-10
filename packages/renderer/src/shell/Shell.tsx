@@ -75,7 +75,7 @@ import { Opening } from "./Opening"
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { linkChipOf } from "../sheet/link-open"
 import type { SheetFacts } from "../boards/Stage"
-import type { IntakePrefill, IntakeRequest, RegionStage, SessionOpening } from "../../../kit/src/index"
+import type { CommandCenterMode, IntakePrefill, IntakeRequest, RegionStage, SessionOpening } from "../../../kit/src/index"
 import {
   activateTab,
   adjustDivider,
@@ -105,6 +105,7 @@ import { HomePage } from "./HomePage"
 import { InboxPage } from "./InboxPage"
 import { inboxAvailable } from "./inbox-model"
 import { CommandPalette } from "./CommandPalette"
+import { ContextCommandCenter } from "./ContextCommandCenter"
 import { ContextPage, restingSessionsOf } from "./ContextPage"
 import { splitWord, washRectOf, type DropTarget } from "./drag-target"
 import { escapesOwnedSurface, ownsLetters, shellCommandOf, type ShellCommand } from "./keys"
@@ -475,7 +476,8 @@ export function Shell({
     readonly verb: string
     readonly run: () => void
   } | null>(null)
-  const [palette, setPalette] = useState<{ readonly query: string; readonly here?: readonly number[] } | null>(
+  const commandCenterOpening = useRef(0)
+  const [palette, setPalette] = useState<{ readonly query: string; readonly here?: readonly number[]; readonly mode?: CommandCenterMode; readonly opening?: number } | null>(
     initial?.palette === undefined ? null : { query: initial.palette },
   )
   const [sectionMenu, setSectionMenu] = useState<{
@@ -863,6 +865,11 @@ export function Shell({
     return {
       key: tabRef !== null && tabRef.kind === "desk" ? tabRef.key : null,
       open: (key, how) => openTab(deskTab(contextId, key), how),
+      openCommandCenter: (mode) => {
+        const opening = ++commandCenterOpening.current
+        setPalette({ query: "", mode, opening })
+        return () => setPalette((held) => held?.opening === opening ? null : held)
+      },
       close: () => {
         if (staged !== null) closeTab(staged)
       },
@@ -1106,13 +1113,14 @@ export function Shell({
         }
       }
       case "desk": {
-        /* Desk titles and state come from the author’s navigation. */
-        const row = contextsById.get(tabRef.contextId)?.presentation?.navigation?.rows.find(
+        /* Search-only destinations are not required to occupy the sidebar. */
+        const presentation = contextsById.get(tabRef.contextId)?.presentation
+        const row = [...(presentation?.navigation?.rows ?? []), ...(presentation?.search?.flatMap((section) => section.rows) ?? [])].find(
           (row) => "desk" in row.target && row.target.desk === tabRef.key,
         )
         const state = row?.state
         return {
-          label: row?.title ?? tabRef.key,
+          label: row?.title ?? (presentation?.search === undefined ? undefined : contextsById.get(tabRef.contextId)?.title) ?? tabRef.key,
           kind: "desk",
           ...(state === undefined ? {} : { state }),
         }
@@ -1877,7 +1885,9 @@ export function Shell({
           {floatingMenu}
         </div>
       ) : null}
-      {palette === null ? null : (
+      {palette === null ? null : palette.mode !== undefined ? (
+        <ContextCommandCenter key={palette.opening} initial={palette.mode} onClose={() => setPalette(null)} onError={refuse} />
+      ) : (
         <CommandPalette
           query={palette.query}
           sections={paletteSections(palette.query, paletteWorld)}

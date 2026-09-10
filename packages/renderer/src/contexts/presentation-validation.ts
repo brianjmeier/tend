@@ -6,6 +6,19 @@ const optionalString = (value: unknown): boolean => value === undefined || typeo
 const state = (value: unknown): boolean => typeof value === "string" &&
   ["working", "settled", "queued", "needs", "returned", "resting", "gone", "broken", "lost"].includes(value)
 
+const navigationRow = (row: unknown): row is Record<string, unknown> => record(row) && typeof row.id === "string" &&
+  typeof row.title === "string" && optionalString(row.sessionId) && (row.state === undefined || state(row.state)) && record(row.target) &&
+  ((typeof row.target.session === "string" && row.target.desk === undefined) ||
+    (typeof row.target.desk === "string" && row.target.session === undefined))
+
+const searchRow = (row: unknown): boolean => {
+  if (!navigationRow(row) || !optionalString(row.subtitle)) return false
+  if (row.keywords !== undefined && (!Array.isArray(row.keywords) || !row.keywords.every((word: unknown) => typeof word === "string"))) return false
+  if (row.preview === undefined) return true
+  return record(row.preview) && optionalString(row.preview.summary) && Array.isArray(row.preview.fields) &&
+    row.preview.fields.every((field: unknown) => record(field) && typeof field.label === "string" && typeof field.value === "string")
+}
+
 /** The explicit presentation surface is validated once before any shared UI consumes it. */
 export const validPresentation = (value: unknown): value is ContextPresentation => {
   if (!record(value) || !optionalString(value.subtitle)) return false
@@ -15,10 +28,16 @@ export const validPresentation = (value: unknown): value is ContextPresentation 
   if (value.navigation !== undefined) {
     const navigation = value.navigation
     if (!record(navigation) || typeof navigation.label !== "string" || !Array.isArray(navigation.rows)) return false
-    if (!navigation.rows.every((row: unknown) => record(row) && typeof row.id === "string" &&
-      typeof row.title === "string" && (row.state === undefined || state(row.state)) && record(row.target) &&
-      ((typeof row.target.session === "string" && row.target.desk === undefined) ||
-        (typeof row.target.desk === "string" && row.target.session === undefined)))) return false
+    if (!navigation.rows.every(navigationRow)) return false
+  }
+  if (value.search !== undefined) {
+    const ids = new Set<string>()
+    if (!Array.isArray(value.search) || !value.search.every((section: unknown) =>
+      record(section) && typeof section.label === "string" && Array.isArray(section.rows) && section.rows.every((row: unknown) => {
+        if (!searchRow(row) || !record(row) || typeof row.id !== "string" || ids.has(row.id)) return false
+        ids.add(row.id)
+        return true
+      }))) return false
   }
   if (value.relatedSessions !== undefined) {
     if (!Array.isArray(value.relatedSessions) || !value.relatedSessions.every((row: unknown) => record(row) &&

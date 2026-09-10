@@ -9,6 +9,27 @@ import type { PaletteEntry, PaletteSectionModel } from "./palette-index"
 
 afterEach(cleanup)
 
+test("arrow navigation updates authored previews and Enter opens the selected destination", () => {
+  const ran: string[] = []
+  const view = render(<PaletteHarness ran={ran} shown={[{ label: "Results", rows: [
+    { ...entry("first", "First"), preview: { fields: [{ label: "Owner", value: "Alan" }] } },
+    { ...entry("second", "Second"), preview: { fields: [{ label: "Owner", value: "Brian" }] } },
+  ] }]} />)
+  expect(view.getByRole("region", { name: "Result preview" }).textContent).toContain("Alan")
+  const input = view.getByRole("combobox", { name: "Jump to" })
+  fireEvent.keyDown(input, { key: "ArrowDown" })
+  expect(view.getByRole("region", { name: "Result preview" }).textContent).toContain("Brian")
+  fireEvent.keyDown(input, { key: "Enter" })
+  expect(ran).toEqual(["second"])
+})
+
+test("Enter never activates a disabled command", () => {
+  const ran: string[] = []
+  const view = render(<PaletteHarness ran={ran} shown={[{ label: "Actions", rows: [{ ...entry("disabled", "Disabled"), disabled: true }] }]} />)
+  fireEvent.keyDown(view.getByRole("combobox", { name: "Jump to" }), { key: "Enter" })
+  expect(ran).toEqual([])
+})
+
 const entry = (id: string, label: string, kbd?: string): PaletteEntry => ({
   id,
   icon: "split",

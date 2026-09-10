@@ -27,6 +27,7 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 
+import type { ContextSearchPreview } from "../../protocol/src/presentation"
 import type { BoardAddress, TendBoardContext, TendBoardSession, TendMailboxPage } from "../../protocol/src/client"
 import {
   EMPTY_SELECTION,
@@ -93,7 +94,36 @@ export type IntakePrefill = {
 }
 export type IntakeRequest = { readonly id: number; readonly prefill?: IntakePrefill }
 
+/** A renderer-local command-center mode supplied by a view. Search is pure
+ * and synchronous. Returning another mode keeps the center open; returning
+ * nothing completes the selection and closes it. */
+export type CommandCenterMode = {
+  readonly title: string
+  readonly placeholder?: string
+  readonly query?: string
+  readonly search: (query: string) => readonly CommandCenterSection[]
+}
+
+export type CommandCenterSection = {
+  readonly label: string
+  readonly rows: readonly CommandCenterItem[]
+}
+
+export type CommandCenterItem = {
+  readonly id: string
+  readonly title: string
+  readonly subtitle?: string
+  readonly icon?: IconName
+  readonly checked?: boolean
+  readonly disabled?: boolean
+  readonly preview?: ContextSearchPreview
+  readonly onSelect: () => CommandCenterMode | void
+}
+
 export type RegionStage = {
+  /** Open the shared command center with an authored mode. Dispose when the
+   * supplying view unmounts; disposal only closes this particular opening. */
+  readonly openCommandCenter?: (mode: CommandCenterMode) => () => void
   /** The shell's hands on a session row (h5): open, and the same ⋯ menu the
    *  session header carries, anchored at the row's press. Absent in a
    *  harness or on the phone. */

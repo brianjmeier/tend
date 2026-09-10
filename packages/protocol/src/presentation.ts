@@ -24,7 +24,27 @@ export type ContextNavigationRow = {
   readonly id: string
   readonly title: string
   readonly state?: LifeState
+  /** Session represented by this row, independent of its destination. Desk keys remain opaque. */
+  readonly sessionId?: string
   readonly target: { readonly session: string } | { readonly desk: string }
+}
+
+/** Renderer-local search facts, independent of what is pinned in navigation.
+ * Targets are authored destinations; the shell never interprets their keys. */
+export type ContextSearchRow = ContextNavigationRow & {
+  readonly subtitle?: string
+  readonly keywords?: readonly string[]
+  readonly preview?: ContextSearchPreview
+}
+
+export type ContextSearchPreview = {
+  readonly summary?: string
+  readonly fields: readonly { readonly label: string; readonly value: string }[]
+}
+
+export type ContextSearchSection = {
+  readonly label: string
+  readonly rows: readonly ContextSearchRow[]
 }
 
 export type RelatedSession = {
@@ -55,6 +75,8 @@ export type ContextPresentation = {
   /** Opaque active configuration identity for a context-owned view. */
   readonly configurationKey?: string
   readonly navigation?: { readonly label: string; readonly rows: readonly ContextNavigationRow[] }
+  /** When absent, search falls back to navigation. An empty catalog opts out. */
+  readonly search?: readonly ContextSearchSection[]
   readonly subtitle?: string
   readonly menu?: readonly ContextMenuAction[]
   readonly relatedSessions?: readonly RelatedSession[]

@@ -1661,6 +1661,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   kit: ready([]),
   "kit-dark": ready([], "dark"),
   /* The Stage 2 shell (page 1): `layout=s2main` / `s2contexts`, `ui=…`. */
+  "smart-search": ready([{ ...s2Contexts[1]!, draw: { ...s2Draws.prs, errors: [], status: [] } }]),
+  "smart-search-dark": ready([{ ...s2Contexts[1]!, draw: { ...s2Draws.prs, errors: [], status: [] } }], "dark"),
   shell: ready(s2Contexts, "light", s2Pins, s2Inbox),
   "shell-dark": ready(s2Contexts, "dark", s2Pins, s2Inbox),
   /* Page 1 Subagents: `layout=s2subagents`. */
@@ -1838,6 +1840,8 @@ const workersDeskClientOptions: FakeTendClientOptions = {
 }
 
 const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
+  "smart-search": { fetchViewBundle: fetchFixtureView },
+  "smart-search-dark": { fetchViewBundle: fetchFixtureView },
   shell: { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   archived: { sessions: archivedSessionVerbs },
   "archived-dark": { sessions: archivedSessionVerbs },
