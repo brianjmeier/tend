@@ -115,8 +115,12 @@ adapter can vary; they are not themselves a measure of depth.
   never a copy, never a hard link, because the remote user service's
   `ExecStartPre` and the state migration refuse a document with more than
   one link — and the current name is absent only between two adjacent
-  renames, which opening covers by walking to `.1`; a shift that fails is
-  logged and the commit proceeds. Opening reads the current file and then each
+  renames, which opening covers by walking to `.1`. Only a standing regular
+  file is kept: an absent one shifts nothing (the generations already are
+  the previous accepted documents), and a directory or symlink at the name
+  is not moved into a slot but left for the replacement's rename to refuse,
+  so a blocked destination still fails the commit loudly; a shift that
+  fails is logged and the commit proceeds. Opening reads the current file and then each
   generation newest-first: a file that is not JSON or does not decode is
   renamed aside as `<name>.rejected-<ISO stamp>` and the reason and both
   names are written to the daemon log; the first document that decodes is

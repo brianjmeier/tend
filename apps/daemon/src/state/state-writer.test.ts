@@ -8,6 +8,8 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  rename,
+  rm,
   symlink,
   writeFile,
 } from "node:fs/promises"
@@ -270,6 +272,51 @@ describe("the kept generations", () => {
     }
   })
 
+  test("a commit whose destination is held by something that is not a file fails as it always did and moves nothing aside", async () => {
+    const directory = await temporaryStateDirectory()
+    const log = recordingLog()
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log })
+    try {
+      await writer.write((document) => withContexts(document, [bareContext("c1")]))
+      await writer.write((document) => withContexts(document, [bareContext("c2")]))
+      /* A directory stands where the document goes: nobody in this daemon
+         put it there, so it is not a generation to keep — the replacement
+         must refuse it, not park it under `.1` and carry on. */
+      const current = stateDocumentGenerationPath(directory, 0)
+      await rename(current, `${current}.saved`)
+      await mkdir(current)
+      await expect(writer.write((document) => withContexts(document, [bareContext("c3")]))).rejects.toThrow()
+      expect(writer.current().contexts[0]?.id).toBe("c2")
+      expect((await lstat(current)).isDirectory()).toBe(true)
+      expect((await readGeneration(directory, 1)).document.contexts[0]?.id).toBe("c1")
+      expect((await readdir(directory)).sort()).toEqual([STATE_DOCUMENT_FILENAME, `${STATE_DOCUMENT_FILENAME}.1`, `${STATE_DOCUMENT_FILENAME}.saved`])
+      expect(log.lines.map((line) => line.level)).toEqual(["warn"])
+      expect(log.lines[0]?.message).toContain("is not a regular file")
+    } finally {
+      await writer.close()
+    }
+  })
+
+  test("a commit after the current name went missing keeps the generations it found instead of shifting a hole into them", async () => {
+    const directory = await temporaryStateDirectory()
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    try {
+      for (let step = 1; step <= 3; step += 1) {
+        await writer.write((document) => withContexts(document, [bareContext(`c${step}`)]))
+      }
+      /* The instant between two renames, frozen: the current name is gone
+         and `.1` already is the previous accepted document. */
+      await rm(stateDocumentGenerationPath(directory, 0))
+      await writer.write((document) => withContexts(document, [bareContext("c4")]))
+      expect((await readGeneration(directory, 0)).document.contexts[0]?.id).toBe("c4")
+      expect((await readGeneration(directory, 1)).document.contexts[0]?.id).toBe("c2")
+      expect((await readGeneration(directory, 2)).document.contexts[0]?.id).toBe("c1")
+      expect((await readdir(directory)).sort()).toEqual([STATE_DOCUMENT_FILENAME, `${STATE_DOCUMENT_FILENAME}.1`, `${STATE_DOCUMENT_FILENAME}.2`])
+    } finally {
+      await writer.close()
+    }
+  })
+
   test("a bad current document boots from the newest decodable generation, sets the bad ones aside and says which", async () => {
     const directory = await temporaryStateDirectory()
     const first = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
@@ -311,6 +358,11 @@ describe("the kept generations", () => {
     try {
       expect(writer.current().contexts[0]?.id).toBe("older")
       expect(log.lines).toEqual([{ level: "warn", message: `Booting from the kept state document ${stateDocumentGenerationPath(directory, 2)} (revision 4); set aside: nothing.` }])
+      /* The recovery commit stands the current file back up and leaves the
+         generation it came from where it was: nothing was shifted past a
+         name that held no document. */
+      expect((await readGeneration(directory, 0)).document.revision).toBe(5)
+      expect((await readdir(directory)).sort()).toEqual([STATE_DOCUMENT_FILENAME, `${STATE_DOCUMENT_FILENAME}.2`])
     } finally {
       await writer.close()
     }

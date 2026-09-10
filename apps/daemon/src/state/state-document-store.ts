@@ -10,9 +10,12 @@
  * name (never a copy, never a hard link: the remote user service and the
  * state migration refuse a document with more than one link), and the
  * current name is absent only between two adjacent renames, which opening
- * covers by walking to `.1`. A shift that fails is logged and the commit
- * proceeds: the generations are a safety net, never a reason to refuse an
- * accepted write.
+ * covers by walking to `.1`. Only a standing regular file is kept: an
+ * absent one shifts nothing (the generations already are the previous
+ * accepted documents), and anything that is not a file is left where it
+ * is for the replacement to refuse. A shift that fails is logged and the
+ * commit proceeds: the generations are a safety net, never a reason to
+ * refuse an accepted write.
  *
  * Opening reads the current document, then each generation newest-first.
  * A file that cannot be parsed or decoded is renamed aside as
@@ -24,7 +27,7 @@
  * would silently fork what the newer build recorded.
  */
 
-import { readFile, rename } from "node:fs/promises"
+import { lstat, readFile, rename } from "node:fs/promises"
 import { join } from "node:path"
 
 import type { DaemonLog } from "../runtime/daemon-log"
@@ -64,7 +67,15 @@ const ignoringMissing = async (work: Promise<void>): Promise<void> => {
 }
 
 /** Write the replacement durably, then shift the kept generations by one
- *  and keep the standing document as `.1`, then take the current name. */
+ *  and keep the standing document as `.1`, then take the current name.
+ *
+ *  Only a standing regular file is a document to keep. Nothing at the name
+ *  — the instant between two renames, which opening recovers from `.1` —
+ *  means the kept ones already are the previous accepted documents, so
+ *  nothing shifts and no hole is pushed through them. Anything else there
+ *  (a directory, a symlink) was not written by this daemon and is not
+ *  moved into a generation slot: it is left for the replacement's rename
+ *  to refuse, loudly, as it always has. */
 export const saveStateDocumentFile = async (options: {
   stateDirectory: string
   document: StateDocument
@@ -74,6 +85,19 @@ export const saveStateDocumentFile = async (options: {
   const current = stateDocumentGenerationPath(options.stateDirectory, 0)
   const keepGenerations = async (): Promise<void> => {
     try {
+      let standing: Awaited<ReturnType<typeof lstat>>
+      try {
+        standing = await lstat(current)
+      } catch (error) {
+        if (isMissing(error)) return
+        throw error
+      }
+      if (!standing.isFile()) {
+        options.log.warn(
+          `${current} is not a regular file; committing without keeping it as a generation.`,
+        )
+        return
+      }
       for (let generation = STATE_DOCUMENT_KEPT_GENERATIONS; generation > 0; generation -= 1) {
         await ignoringMissing(rename(
           stateDocumentGenerationPath(options.stateDirectory, generation - 1),
