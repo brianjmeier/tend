@@ -269,6 +269,14 @@ pub fn daemon_arguments(
             .to_string_lossy()
             .into_owned(),
     ];
+    if let Some(heartbeat) = settings.heartbeat {
+        if let Some(interval) = heartbeat.interval_ms {
+            arguments.extend(["--heartbeat-interval-ms".into(), interval.to_string()]);
+        }
+        if let Some(misses) = heartbeat.misses_before_dead {
+            arguments.extend(["--heartbeat-misses".into(), misses.to_string()]);
+        }
+    }
     if let Some(pid) = supervising_pid {
         arguments.extend(["--supervising-pid".into(), pid.to_string()]);
     }
@@ -878,6 +886,7 @@ mod tests {
         let settings = TendSettings {
             appearance: Default::default(),
             contexts_directory: directory.join("contexts").to_string_lossy().into_owned(),
+            heartbeat: None,
             repository_path: None,
             context_order: Default::default(),
             board_enabled: None,
@@ -912,6 +921,7 @@ mod tests {
         let settings = TendSettings {
             appearance: Default::default(),
             contexts_directory: directory.join("contexts").to_string_lossy().into_owned(),
+            heartbeat: None,
             repository_path: None,
             context_order: Default::default(),
             board_enabled: None,
@@ -950,6 +960,7 @@ mod tests {
         let settings = TendSettings {
             appearance: Default::default(),
             contexts_directory: directory.join("contexts").to_string_lossy().into_owned(),
+            heartbeat: None,
             repository_path: None,
             context_order: Default::default(),
             board_enabled: None,
@@ -1556,6 +1567,7 @@ mod tests {
         let settings = TendSettings {
             appearance: Default::default(),
             contexts_directory: "/contexts".into(),
+            heartbeat: None,
             repository_path: None,
             context_order: Default::default(),
             board_enabled: None,
@@ -1587,6 +1599,30 @@ mod tests {
         );
     }
 
+    /// The heartbeat a person set rides the argv; absent, the daemon keeps
+    /// its defaults and the argv says nothing (CS-03).
+    #[test]
+    fn a_configured_heartbeat_rides_the_daemons_argv() {
+        let settings = TendSettings {
+            appearance: Default::default(),
+            contexts_directory: "/contexts".into(),
+            heartbeat: Some(crate::desktop::settings::HeartbeatSettings { interval_ms: Some(10_000), misses_before_dead: Some(6) }),
+            repository_path: None,
+            context_order: Default::default(),
+            board_enabled: None,
+        };
+        let arguments = daemon_arguments(
+            Path::new("/runtime/tend.sock"),
+            &settings,
+            Path::new("/runtime/bun.gz"),
+            Path::new("/runtime/daemon.mjs"),
+            Path::new("/runtime/artifact.json"),
+            None,
+        );
+        let at = arguments.iter().position(|argument| argument == "--heartbeat-interval-ms").expect("the interval flag");
+        assert_eq!(&arguments[at..at + 4], ["--heartbeat-interval-ms", "10000", "--heartbeat-misses", "6"]);
+    }
+
     /// A login agent outlives the shell that writes its plist, so a supervisor
     /// pid there would be a dead process number that shuts the daemon down at
     /// launch. The direct-spawn ratchet above owns the opposite contract.
@@ -1595,6 +1631,7 @@ mod tests {
         let settings = TendSettings {
             appearance: Default::default(),
             contexts_directory: "/contexts".into(),
+            heartbeat: None,
             repository_path: None,
             context_order: Default::default(),
             board_enabled: None,

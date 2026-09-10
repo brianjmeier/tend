@@ -10,12 +10,16 @@
 //! a phone opens a new one (the launcher does, on its ladder).
 
 use std::collections::HashMap;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 use base64::Engine;
 use bytes::Bytes;
+use futures_util::future::{FutureExt, Shared};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use tokio::sync::mpsc::error::TrySendError;
@@ -23,6 +27,49 @@ use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::tungstenite::{protocol::CloseFrame, Message};
 
 use crate::connection::seal::{decode_plain, encode_control, PhoneHello, Plain, SealBroken};
+use crate::connection::state::{ConnectionState, FailureReason, HeartbeatPolicy};
+
+/// How long one request waits for the home's response head before the
+/// line answers for it — `RELAY_HEAD_DEADLINE_MS` on the relay, so a phone
+/// on the direct LAN line and one behind the relay hear the same 504.
+pub const REQUEST_HEAD_DEADLINE: Duration = Duration::from_secs(30);
+/// A parked call (`sessions.await`) is answered only when its wait ends:
+/// two hours at most on the daemon, plus a minute for the hop.
+pub const PARKED_HEAD_DEADLINE: Duration = Duration::from_secs(2 * 60 * 60 + 60);
+/// Silence on an answer's body before it is dropped and the home told to
+/// stop: the daemon's streams say "still here" every minute, so five quiet
+/// minutes is a dead tunnel, not a quiet one (the daemon's own idle bound).
+pub const BODY_IDLE_DEADLINE: Duration = Duration::from_secs(5 * 60);
+
+/// Every wait a line keeps on the home, as one record a test can shorten.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LineDeadlines {
+    pub head: Duration,
+    pub parked_head: Duration,
+    pub body_idle: Duration,
+}
+
+impl LineDeadlines {
+    pub const DEFAULT: LineDeadlines =
+        LineDeadlines { head: REQUEST_HEAD_DEADLINE, parked_head: PARKED_HEAD_DEADLINE, body_idle: BODY_IDLE_DEADLINE };
+
+    /// The head deadline a request gets, by the route it asks for.
+    pub fn head_for(&self, method: &str, path: &str) -> Duration {
+        let route = path.split('?').next().unwrap_or(path);
+        if method == "POST" && route == "/v1/rpc/sessions.await" { self.parked_head } else { self.head }
+    }
+}
+
+impl Default for LineDeadlines {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+/// The head deadline a request gets under the default deadlines.
+pub fn head_deadline_for(method: &str, path: &str) -> Duration {
+    LineDeadlines::DEFAULT.head_for(method, path)
+}
 
 /// Take a lock, poisoned or not. A panic while one frame was being handled
 /// must not turn every later request on the line into a panic of its own:
@@ -32,7 +79,7 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum LineError {
     /// The socket would not open, or the handshake failed.
     Dial(String),
@@ -41,6 +88,10 @@ pub enum LineError {
     Closed { code: u16, reason: String },
     /// The home aborted this one answer.
     Aborted,
+    /// The home did not answer in time: its head under the request's
+    /// deadline, or its body's next chunk under the idle bound. The line
+    /// itself carries on; the pinger decides whether it is dead.
+    Timeout { what: &'static str },
 }
 
 impl std::fmt::Display for LineError {
@@ -50,6 +101,23 @@ impl std::fmt::Display for LineError {
             LineError::Seal(broken) => write!(f, "{broken}"),
             LineError::Closed { code, reason } => write!(f, "The sealed line closed ({code} {reason})."),
             LineError::Aborted => write!(f, "The home aborted the answer."),
+            LineError::Timeout { what } => write!(f, "Tend at home did not answer in time ({what})."),
+        }
+    }
+}
+
+impl LineError {
+    /// Which kind of failure this is, for the connection state.
+    pub fn reason(&self) -> FailureReason {
+        match self {
+            LineError::Dial(why) if why.contains("in time") => FailureReason::Deadline,
+            LineError::Dial(_) | LineError::Aborted => FailureReason::Transport,
+            LineError::Seal(_) => FailureReason::Refused,
+            LineError::Closed { code: 4400 | 4403, .. } => FailureReason::Refused,
+            LineError::Closed { code: 4502, .. } => FailureReason::DaemonNotRunning,
+            LineError::Closed { code: 4408, .. } => FailureReason::Deadline,
+            LineError::Closed { .. } => FailureReason::Transport,
+            LineError::Timeout { .. } => FailureReason::Deadline,
         }
     }
 }
@@ -69,14 +137,35 @@ pub struct LineResponse {
 pub struct LineBody {
     id: u32,
     chunks: mpsc::Receiver<Result<Bytes, LineError>>,
-    shared: Arc<Shared>,
+    shared: Arc<LineShared>,
     out: mpsc::Sender<Vec<u8>>,
+    /// Re-armed on every chunk; elapsed, the answer is dropped as timed out.
+    idle: Pin<Box<tokio::time::Sleep>>,
+    ended: bool,
 }
 
 impl LineBody {
     /// The next chunk, the way a stream polls: `None` once the answer is over.
+    /// A body silent past `BODY_IDLE_DEADLINE` ends with a timeout and the
+    /// home is told to stop, so a dead tunnel never parks a reader.
     pub fn poll_chunk(&mut self, cx: &mut Context<'_>) -> Poll<Option<Result<Bytes, LineError>>> {
-        self.chunks.poll_recv(cx)
+        if self.ended {
+            return Poll::Ready(None);
+        }
+        match self.chunks.poll_recv(cx) {
+            Poll::Ready(next) => {
+                self.idle.as_mut().reset(tokio::time::Instant::now() + self.shared.deadlines.body_idle);
+                Poll::Ready(next)
+            }
+            Poll::Pending => match self.idle.as_mut().poll(cx) {
+                Poll::Ready(()) => {
+                    self.ended = true;
+                    stop_answer(&self.shared, &self.out, self.id);
+                    Poll::Ready(Some(Err(LineError::Timeout { what: "the answer's body went silent" })))
+                }
+                Poll::Pending => Poll::Pending,
+            },
+        }
     }
 }
 
@@ -88,7 +177,7 @@ impl Drop for LineBody {
 
 /// Forget one answer and tell the home to stop sending it. A no-op once the
 /// flight is gone — the answer ended, or the whole line did.
-fn stop_answer(shared: &Shared, out: &mpsc::Sender<Vec<u8>>, id: u32) {
+fn stop_answer(shared: &LineShared, out: &mpsc::Sender<Vec<u8>>, id: u32) {
     if locked(&shared.pending).remove(&id).is_none() {
         return;
     }
@@ -107,14 +196,49 @@ struct Pending {
     body: Option<mpsc::Sender<Result<Bytes, LineError>>>,
 }
 
-struct Shared {
+struct LineShared {
     pending: Mutex<HashMap<u32, Pending>>,
     dead: AtomicBool,
     end: Mutex<Option<(u16, String)>>,
     started: std::time::Instant,
+    /// Pings sent since the last pong; the writer counts up, the reader
+    /// resets on a pong, and the writer ends the line at the policy's count.
+    unanswered_pings: AtomicU32,
+    /// Whether this peer has ever answered a ping. A carrier that never
+    /// does is not declared dead for it — the per-request deadlines still
+    /// bound every wait — rather than a line torn down every twenty seconds.
+    pong_seen: AtomicBool,
+    policy: HeartbeatPolicy,
+    deadlines: LineDeadlines,
 }
 
-impl Shared {
+impl LineShared {
+    fn new(policy: HeartbeatPolicy, deadlines: LineDeadlines) -> LineShared {
+        LineShared {
+            pending: Mutex::new(HashMap::new()),
+            dead: AtomicBool::new(false),
+            end: Mutex::new(None),
+            started: std::time::Instant::now(),
+            unanswered_pings: AtomicU32::new(0),
+            pong_seen: AtomicBool::new(false),
+            policy,
+            deadlines,
+        }
+    }
+
+    /// Whether the pinger should declare the line dead on this tick, before
+    /// it counts the ping it is about to send.
+    fn heartbeat_dead(&self) -> bool {
+        self.pong_seen.load(Ordering::SeqCst)
+            && self.unanswered_pings.load(Ordering::SeqCst) >= self.policy.misses_before_dead
+    }
+
+    /// Misses so far, when the line is under a tolerated silence.
+    fn heartbeat_missed(&self) -> Option<(u32, u32)> {
+        let unanswered = self.unanswered_pings.load(Ordering::SeqCst);
+        (self.pong_seen.load(Ordering::SeqCst) && unanswered > 0).then_some((unanswered.min(self.policy.misses_before_dead), self.policy.misses_before_dead))
+    }
+
     fn fail_all(&self, error: impl Fn() -> LineError) {
         let flights: Vec<Pending> = locked(&self.pending).drain().map(|(_, p)| p).collect();
         for flight in flights {
@@ -165,7 +289,7 @@ fn end_of(frame: Option<CloseFrame>) -> (u16, String) {
 }
 
 pub struct SealedLine {
-    shared: Arc<Shared>,
+    shared: Arc<LineShared>,
     out: mpsc::Sender<Vec<u8>>,
     next_id: AtomicU32,
     reader: tokio::task::JoinHandle<()>,
@@ -175,8 +299,21 @@ pub struct SealedLine {
 pub const HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 impl SealedLine {
-    /// Dial `url`, say hello to the home behind `fingerprint`, hold the line.
+    /// Dial `url`, say hello to the home behind `fingerprint`, hold the line
+    /// under the default heartbeat policy.
     pub async fn connect(url: &str, fingerprint: &str) -> Result<SealedLine, LineError> {
+        SealedLine::connect_with(url, fingerprint, HeartbeatPolicy::DEFAULT, LineDeadlines::DEFAULT).await
+    }
+
+    /// `connect`, pinging on `policy`'s cadence and declaring the line dead
+    /// at its count of unanswered pings — several, never one — with every
+    /// per-request wait bounded by `deadlines`.
+    pub async fn connect_with(
+        url: &str,
+        fingerprint: &str,
+        policy: HeartbeatPolicy,
+        deadlines: LineDeadlines,
+    ) -> Result<SealedLine, LineError> {
         let hello = PhoneHello::new(fingerprint).map_err(LineError::Seal)?;
         let (socket, _) = tokio::time::timeout(HANDSHAKE_TIMEOUT, tokio_tungstenite::connect_async(url))
             .await
@@ -204,31 +341,51 @@ impl SealedLine {
         };
         let (mut sealer, mut opener) = hello.finish(&welcome).map_err(LineError::Seal)?;
 
-        let shared = Arc::new(Shared {
-            pending: Mutex::new(HashMap::new()),
-            dead: AtomicBool::new(false),
-            end: Mutex::new(None),
-            started: std::time::Instant::now(),
-        });
+        let shared = Arc::new(LineShared::new(policy, deadlines));
         let (out, mut outgoing) = mpsc::channel::<Vec<u8>>(64);
 
         let writer = {
             let shared = shared.clone();
             tokio::spawn(async move {
-                while let Some(plain) = outgoing.recv().await {
-                    let sealed = match sealer.seal(&plain) {
-                        Ok(sealed) => sealed,
-                        Err(broken) => {
-                            /* The seal itself failed — a counter exhausted, a
-                               frame too large — so the line ends here, with
-                               the reason recorded before the socket closes
-                               and the reader sees only a close frame. */
-                            shared.ended(4400, format!("the seal failed: {}", broken.0));
-                            break;
+                /* The writer is also the pinger: every `policy.interval` a
+                   WebSocket ping leaves on the same sink, so a roamed
+                   socket that accepts writes and never answers is found
+                   within the policy's misses — the wait no request had. */
+                let mut ticker = tokio::time::interval(policy.interval);
+                ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                ticker.tick().await;
+                loop {
+                    tokio::select! {
+                        next = outgoing.recv() => {
+                            let Some(plain) = next else { break };
+                            let sealed = match sealer.seal(&plain) {
+                                Ok(sealed) => sealed,
+                                Err(broken) => {
+                                    /* The seal itself failed — a counter exhausted, a
+                                       frame too large — so the line ends here, with
+                                       the reason recorded before the socket closes
+                                       and the reader sees only a close frame. */
+                                    shared.ended(4400, format!("the seal failed: {}", broken.0));
+                                    break;
+                                }
+                            };
+                            if sink.send(Message::Binary(Bytes::from(sealed))).await.is_err() {
+                                break;
+                            }
                         }
-                    };
-                    if sink.send(Message::Binary(Bytes::from(sealed))).await.is_err() {
-                        break;
+                        _ = ticker.tick() => {
+                            if shared.heartbeat_dead() {
+                                shared.ended(4408, format!(
+                                    "the home stopped answering pings ({} missed)",
+                                    shared.policy.misses_before_dead
+                                ));
+                                break;
+                            }
+                            shared.unanswered_pings.fetch_add(1, Ordering::SeqCst);
+                            if sink.send(Message::Ping(Bytes::new())).await.is_err() {
+                                break;
+                            }
+                        }
                     }
                 }
                 #[allow(clippy::let_underscore_must_use, reason = "the socket is already going; a close frame it will not take changes nothing")]
@@ -279,6 +436,10 @@ impl SealedLine {
                             end = end_of(frame);
                             break;
                         }
+                        Ok(Message::Pong(_)) => {
+                            shared.pong_seen.store(true, Ordering::SeqCst);
+                            shared.unanswered_pings.store(0, Ordering::SeqCst);
+                        }
                         Ok(_) => continue,
                         Err(error) => {
                             end = (1006, error.to_string());
@@ -298,6 +459,11 @@ impl SealedLine {
         self.shared.dead.load(Ordering::SeqCst)
     }
 
+    /// `(missed, of)` while pings go unanswered under the policy's tolerance.
+    pub fn heartbeat_missed(&self) -> Option<(u32, u32)> {
+        self.shared.heartbeat_missed()
+    }
+
     fn closed_error(&self) -> LineError {
         match locked(&self.shared.end).clone() {
             Some((code, reason)) => LineError::Closed { code, reason },
@@ -306,6 +472,9 @@ impl SealedLine {
     }
 
     /// One request through the seal, answered as a head and a body stream.
+    /// The head has a deadline (`head_deadline_for`): past it the request
+    /// is over — the home is told to stop — and the caller hears a timeout
+    /// it can answer 504 with, while the line itself carries on.
     pub async fn request(
         &self,
         method: &str,
@@ -331,9 +500,13 @@ impl SealedLine {
             locked(&self.shared.pending).remove(&id);
             return Err(self.closed_error());
         }
-        match head_rx.await {
-            Ok(answer) => answer,
-            Err(_) => Err(self.closed_error()),
+        match tokio::time::timeout(self.shared.deadlines.head_for(method, path), head_rx).await {
+            Ok(Ok(answer)) => answer,
+            Ok(Err(_)) => Err(self.closed_error()),
+            Err(_elapsed) => {
+                stop_answer(&self.shared, &self.out, id);
+                Err(LineError::Timeout { what: "the answer's head" })
+            }
         }
     }
 
@@ -363,57 +536,156 @@ const BODY_BUFFER: usize = 512;
 /// the line itself, redialed whenever a request finds it dead. This is the
 /// autossh in the shell — the door in front never changes, the line behind
 /// it comes back on the next request, and the page's own retry ladder
-/// paces the attempts.
+/// paces the attempts. The dial runs outside the keeper's lock and is shared:
+/// every request that finds the line dead awaits the one dial in flight
+/// rather than queueing behind it or starting its own.
 pub struct LineKeeper {
     lines: Vec<String>,
     fingerprint: String,
-    current: tokio::sync::Mutex<KeeperState>,
+    policy: HeartbeatPolicy,
+    deadlines: LineDeadlines,
+    state: Mutex<KeeperState>,
 }
+
+type Dial = Shared<Pin<Box<dyn Future<Output = Result<Arc<SealedLine>, LineError>> + Send>>>;
 
 #[derive(Default)]
 struct KeeperState {
     line: Option<Arc<SealedLine>>,
     closed: bool,
+    /// The dial in flight, numbered so a late result installs nothing over
+    /// a newer dial's line.
+    dialing: Option<(u64, Dial)>,
+    dials: u64,
+    /// Dials since the line was last up.
+    attempts: u32,
+    /// Why the last dial failed, until one succeeds.
+    failed: Option<LineError>,
 }
 
 impl LineKeeper {
     pub fn new(lines: Vec<String>, fingerprint: String) -> Self {
-        Self { lines, fingerprint, current: tokio::sync::Mutex::new(KeeperState::default()) }
+        Self::with_policy(lines, fingerprint, HeartbeatPolicy::DEFAULT, LineDeadlines::DEFAULT)
+    }
+
+    pub fn with_policy(lines: Vec<String>, fingerprint: String, policy: HeartbeatPolicy, deadlines: LineDeadlines) -> Self {
+        Self { lines, fingerprint, policy, deadlines, state: Mutex::new(KeeperState::default()) }
+    }
+
+    fn retired() -> LineError {
+        LineError::Closed { code: 1000, reason: "the connection was retired".into() }
     }
 
     /// The live line, dialing the doors nearest first when there is none.
     pub async fn line(&self) -> Result<Arc<SealedLine>, LineError> {
-        let mut slot = self.current.lock().await;
-        if slot.closed {
-            return Err(LineError::Closed { code: 1000, reason: "the connection was retired".into() });
-        }
-        if let Some(line) = slot.line.as_ref() {
-            if !line.is_dead() {
-                return Ok(line.clone());
+        let (generation, dial) = {
+            let mut state = locked(&self.state);
+            if state.closed {
+                return Err(Self::retired());
             }
-        }
-        let mut last = LineError::Dial("no line to try".into());
-        for url in &self.lines {
-            match SealedLine::connect(url, &self.fingerprint).await {
-                Ok(opened) => {
-                    let line = Arc::new(opened);
-                    slot.line = Some(line.clone());
-                    return Ok(line);
+            if let Some(line) = state.line.as_ref() {
+                if !line.is_dead() {
+                    return Ok(line.clone());
                 }
-                Err(error) => last = error,
+            }
+            match state.dialing.as_ref() {
+                Some((generation, dial)) => (*generation, dial.clone()),
+                None => {
+                    state.dials += 1;
+                    state.attempts += 1;
+                    let generation = state.dials;
+                    let lines = self.lines.clone();
+                    let fingerprint = self.fingerprint.clone();
+                    let policy = self.policy;
+                    let deadlines = self.deadlines;
+                    let attempt: Pin<Box<dyn Future<Output = Result<Arc<SealedLine>, LineError>> + Send>> =
+                        Box::pin(async move {
+                            let mut last = LineError::Dial("no line to try".into());
+                            for url in &lines {
+                                match SealedLine::connect_with(url, &fingerprint, policy, deadlines).await {
+                                    Ok(opened) => return Ok(Arc::new(opened)),
+                                    Err(error) => last = error,
+                                }
+                            }
+                            Err(last)
+                        });
+                    let dial: Dial = attempt.shared();
+                    state.dialing = Some((generation, dial.clone()));
+                    (generation, dial)
+                }
+            }
+        };
+        let outcome = dial.await;
+        let mut state = locked(&self.state);
+        let current = state.dialing.as_ref().is_some_and(|(pending, _)| *pending == generation);
+        if current {
+            state.dialing = None;
+        }
+        if state.closed {
+            /* Retired while dialing: a line opened late is closed, not kept. */
+            if let Ok(line) = &outcome {
+                line.close();
+            }
+            return Err(Self::retired());
+        }
+        match outcome {
+            Ok(line) => {
+                if current {
+                    state.line = Some(line.clone());
+                    state.attempts = 0;
+                    state.failed = None;
+                }
+                Ok(line)
+            }
+            Err(error) => {
+                if current {
+                    state.failed = Some(error.clone());
+                }
+                Err(error)
             }
         }
-        Err(last)
     }
 
     pub async fn alive(&self) -> bool {
-        self.current.lock().await.line.as_ref().is_some_and(|line| !line.is_dead())
+        locked(&self.state).line.as_ref().is_some_and(|line| !line.is_dead())
+    }
+
+    /// The typed state the launcher shows: `connection-state.ts`'s union.
+    pub fn state(&self) -> ConnectionState {
+        let state = locked(&self.state);
+        if state.closed {
+            return ConnectionState::Exhausted { attempts: state.attempts.max(1) };
+        }
+        if let Some(line) = state.line.as_ref() {
+            if !line.is_dead() {
+                return match line.heartbeat_missed() {
+                    Some((missed, of)) => ConnectionState::HeartbeatMissed { missed, of },
+                    None => ConnectionState::Connected,
+                };
+            }
+        }
+        let attempt = state.attempts.max(1);
+        if state.dialing.is_some() {
+            return ConnectionState::Reconnecting { attempt, reason: state.failed.as_ref().map(LineError::reason) };
+        }
+        match state.failed.as_ref() {
+            Some(error) => ConnectionState::ReconnectFailed { attempt, reason: error.reason() },
+            /* The line dropped and nobody has asked for it since: the next
+               request redials, and the drop's own reason names the failure. */
+            None => match state.line.as_ref() {
+                Some(line) => ConnectionState::ReconnectFailed { attempt, reason: line.closed_error().reason() },
+                None => ConnectionState::Reconnecting { attempt: 1, reason: None },
+            },
+        }
     }
 
     pub async fn close(&self) {
-        let mut slot = self.current.lock().await;
-        slot.closed = true;
-        if let Some(line) = slot.line.take() {
+        let line = {
+            let mut state = locked(&self.state);
+            state.closed = true;
+            state.line.take()
+        };
+        if let Some(line) = line {
             line.close();
         }
     }
@@ -428,7 +700,7 @@ pub(crate) fn control_head(text: &str) -> Option<(Value, String, u32)> {
     Some((control, kind, id))
 }
 
-fn hear(shared: &Arc<Shared>, out: &mpsc::Sender<Vec<u8>>, text: &str) {
+fn hear(shared: &Arc<LineShared>, out: &mpsc::Sender<Vec<u8>>, text: &str) {
     let Some((control, kind, id)) = control_head(text) else { return };
     let kind = kind.as_str();
     let mut pending = locked(&shared.pending);
@@ -448,7 +720,14 @@ fn hear(shared: &Arc<Shared>, out: &mpsc::Sender<Vec<u8>>, text: &str) {
                 .unwrap_or_default();
             let (body_tx, chunks) = mpsc::channel(BODY_BUFFER);
             flight.body = Some(body_tx);
-            let body = LineBody { id, chunks, shared: shared.clone(), out: out.clone() };
+            let body = LineBody {
+                id,
+                chunks,
+                shared: shared.clone(),
+                out: out.clone(),
+                idle: Box::pin(tokio::time::sleep(shared.deadlines.body_idle)),
+                ended: false,
+            };
             /* The lock goes before the head does: a head nobody is waiting for
                drops the body, and that drop wants this same lock. */
             drop(pending);
@@ -484,13 +763,49 @@ fn hear(shared: &Arc<Shared>, out: &mpsc::Sender<Vec<u8>>, text: &str) {
 mod tests {
     use super::*;
 
-    fn shared() -> Arc<Shared> {
-        Arc::new(Shared {
-            pending: Mutex::new(HashMap::new()),
-            dead: AtomicBool::new(false),
-            end: Mutex::new(None),
-            started: std::time::Instant::now(),
-        })
+    fn shared() -> Arc<LineShared> {
+        Arc::new(LineShared::new(HeartbeatPolicy::DEFAULT, LineDeadlines::DEFAULT))
+    }
+
+    #[test]
+    fn every_wait_on_the_home_has_a_deadline_and_the_parked_call_names_its_own() {
+        assert_eq!(head_deadline_for("GET", "/v1/board/stream"), Duration::from_secs(30));
+        assert_eq!(head_deadline_for("POST", "/v1/rpc/machines.upload"), Duration::from_secs(30));
+        assert_eq!(head_deadline_for("POST", "/v1/rpc/sessions.await?x=1"), Duration::from_secs(2 * 60 * 60 + 60));
+        assert_eq!(LineDeadlines::DEFAULT.body_idle, Duration::from_secs(300));
+    }
+
+    #[test]
+    fn a_line_error_names_the_failure_reason_the_state_shows() {
+        assert_eq!(LineError::Timeout { what: "the answer's head" }.reason(), FailureReason::Deadline);
+        assert_eq!(LineError::Dial("the door did not answer in time".into()).reason(), FailureReason::Deadline);
+        assert_eq!(LineError::Dial("connection refused".into()).reason(), FailureReason::Transport);
+        assert_eq!(LineError::Closed { code: 4502, reason: "home-away".into() }.reason(), FailureReason::DaemonNotRunning);
+        assert_eq!(LineError::Closed { code: 4403, reason: "another home".into() }.reason(), FailureReason::Refused);
+        assert_eq!(LineError::Seal(SealBroken("bad frame".into())).reason(), FailureReason::Refused);
+        assert_eq!(LineError::Closed { code: 1006, reason: String::new() }.reason(), FailureReason::Transport);
+    }
+
+    #[test]
+    fn a_keeper_reads_reconnecting_before_its_first_dial_and_exhausted_once_retired() {
+        let keeper = LineKeeper::new(vec!["ws://127.0.0.1:1/pipe".into()], "abcdefghijklmnopqrstuvwxyz234567".into());
+        assert_eq!(keeper.state(), ConnectionState::Reconnecting { attempt: 1, reason: None });
+        locked(&keeper.state).closed = true;
+        assert_eq!(keeper.state(), ConnectionState::Exhausted { attempts: 1 });
+    }
+
+    #[test]
+    fn missed_pings_count_only_once_the_peer_has_ever_answered_one() {
+        let shared = LineShared::new(HeartbeatPolicy { interval: Duration::from_secs(5), misses_before_dead: 4 }, LineDeadlines::DEFAULT);
+        shared.unanswered_pings.store(4, Ordering::SeqCst);
+        assert!(!shared.heartbeat_dead(), "a carrier that never pongs is not declared dead for it");
+        assert_eq!(shared.heartbeat_missed(), None);
+        shared.pong_seen.store(true, Ordering::SeqCst);
+        shared.unanswered_pings.store(2, Ordering::SeqCst);
+        assert_eq!(shared.heartbeat_missed(), Some((2, 4)));
+        assert!(!shared.heartbeat_dead());
+        shared.unanswered_pings.store(4, Ordering::SeqCst);
+        assert!(shared.heartbeat_dead());
     }
 
     /// Poison a mutex the way a panic mid-update would.

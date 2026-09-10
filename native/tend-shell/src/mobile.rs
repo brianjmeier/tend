@@ -233,6 +233,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             crate::connection::open_line,
             crate::connection::line_alive,
+            crate::connection::line_state,
             crate::connection::close_line,
             take_opened_url
         ])
