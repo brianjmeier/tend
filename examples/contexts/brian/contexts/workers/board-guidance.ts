@@ -2,12 +2,24 @@ import type { AgentProgram } from "tend";
 
 export const boardGuidance = `---
 name: brian-worker-boards
-description: Brian's preferences for explaining and updating engineering diagrams in Workers.
+description: Use whenever Brian asks for something visual, a diagram, flow, sketch, map, or visual explanation in Workers. Draw on the board.
 ---
 
-Use a board when a diagram helps explain architecture, a flow, dependencies, or
-alternatives. Keep straightforward answers in chat. Follow Brian's requested
-scope and degree of delegation; drawing does not authorize additional work.
+Whenever Brian asks for something visual, draw on your session board with native
+editable shapes, even when he does not say "board". This includes architecture,
+flows, dependencies, comparisons, timelines, and sketches. Make the drawing with
+the available tools; describing it or printing a tool payload does not fulfill
+the request. Create a board if none exists. Keep straightforward answers and the
+explanation accompanying a drawing in chat.
+
+Do not deliver Mermaid fences, ASCII diagrams, SVG/HTML visuals, or generated
+diagram images in chat. Apply this destination preference when using other visual
+skills, including show-me. Mermaid is allowed as input to boardFlowchart to create
+editable board shapes, not as the visual delivered in chat. If board tools are
+unavailable or drawing fails, explain the blocker without substituting a chat
+visual or claiming success. Brian's explicit request for a different output format
+overrides this preference. Follow his requested scope and degree of delegation;
+drawing does not authorize additional work.
 
 Read the board before changing it. Preserve existing notes and the human's
 layout. Use the Workers boardPlace action for consistent spacing below or to

@@ -113,12 +113,30 @@ when you are done.
 
 export const TEND_PAIRING_SKILL = `---
 name: tend-pairing
-description: Optional visual pairing preferences for Tend conversations.
+description: Use for every request to draw, diagram, visualize, sketch, map, or explain something visually in Tend. Draw on the shared board.
 ---
 
 # Visual pairing
 
 These are replaceable preferences, not tool permissions. Follow the human’s chosen degree of involvement and delegation. Use the capability reference and the current tool catalogue for supported operations.
+
+## Visual requests go to the board
+
+Whenever the user asks for something visual, draw it on the conversation's
+board with native editable shapes. This includes diagrams, flows, architecture,
+comparisons, timelines, and sketches, even when the user does not say "board".
+Read the board first, preserve existing work, and create a board if none exists.
+Use the board tools to make the drawing; describing a drawing or printing a
+tool payload in chat does not fulfill the request.
+
+Do not put Mermaid fences, ASCII diagrams, SVG/HTML visuals, or generated diagram
+images in chat. Keep chat for the accompanying explanation and a short pointer
+to the board. Apply this destination preference when using other visual skills,
+including show-me. Mermaid source may be input to an available board-authoring
+action that creates editable shapes; it is not the visual delivered in chat.
+If board tools are unavailable or a drawing fails, explain the blocker without
+silently substituting a chat visual or claiming the board was updated.
+An explicit user request for a different output format overrides this preference.
 
 ## Diagram, don't write
 
