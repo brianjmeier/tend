@@ -107,10 +107,12 @@ const migrateV0ToV1: StateDocumentMigration = {
       }
       return { ...raw.inbox, kept }
     })()
+    /* A key the file did not carry stays absent, so the decoder names it
+       as missing rather than as the wrong shape. */
     return {
       ...raw,
-      contexts,
-      archived,
+      ...(raw.contexts === undefined ? {} : { contexts }),
+      ...(raw.archived === undefined ? {} : { archived }),
       ...(raw.inbox === undefined ? {} : { inbox }),
     }
   },

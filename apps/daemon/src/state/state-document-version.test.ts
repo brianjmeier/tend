@@ -123,6 +123,8 @@ describe("version 0 → 1: the oldest supported document", () => {
   })
 
   test("a rung meets a shape it does not know without hiding it from the decoder", () => {
+    const { archived: _absent, ...withoutArchive } = unversioned(documentOf([]))
+    expect(() => restore(withoutArchive)).toThrow(/is missing "archived"/)
     expect(() => restore({ ...unversioned(documentOf([])), contexts: "nope" })).toThrow(/contexts must be an array/)
     expect(() => restore({ ...unversioned(documentOf([])), contexts: [7] })).toThrow(/contexts\[0\] must be an object/)
     expect(() => restore({ ...unversioned(documentOf([])), inbox: { seen: {}, read: {}, kept: { x: 1 } } })).toThrow(/kept\["x"\] must be an object/)
