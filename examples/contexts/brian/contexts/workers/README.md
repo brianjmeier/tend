@@ -113,11 +113,13 @@ development shell with `--workflow-profile tend`. The default repository is
 
 A Worker's desk (`lib/worker-desk.tsx`, and `docs/pairing-on-workers.md` for how
 it got there) stands over that Worker's own workspace, and since DK-07 it is the
-only desk in the tree — there is no pairing context and no second copy. **Pair**
-on a row (or *Open beside* on its desk key) puts the Worker's Files, Board and
-Chat beside the page; the row's own press keeps opening the session. (DK-05
-collapses those into one destination.) The sidebar and ⌘K rows land on the
-Worker's desk, titled with the Worker's name (the shell titles a desk tab
+only desk in the tree — there is no pairing context and no second copy. Since
+DK-05 the row has **one destination in three placements**: pressing it opens
+this Worker's desk in the focused pane, ▣ opens it beside, ⌘-click opens it as
+a new tab, and the row's ⋯ splits and renames that same desk tab. There is no
+**Pair** verb — opening a Worker is pairing with it — and the row no longer
+opens a bare session tab, so pressing a row and pressing its sidebar entry now
+land in the same place. The sidebar and ⌘K rows land on the Worker's desk, titled with the Worker's name (the shell titles a desk tab
 from that row, so it never prints the session id). The root is the roster's — an isolated
 Worker's managed clone, or the shared checkout it joined, named
 `worker:<slot>` — so nothing is configured twice. A Worker still provisioning
@@ -140,8 +142,8 @@ The prepared Pi skill tells a Worker about `filesReveal` and the `[tend file]`
 block Brian's shared lines arrive in.
 
 Tests: `bun test examples/contexts/brian/contexts/workers` (the five actions
-through the testing kit; the page's Pair verb and cue chip; the `Desk`
-export) and `bun test examples/contexts/brian/lib` (the backend over an
+through the testing kit; the row's one destination and its cue chip; the
+`Desk` export) and `bun test examples/contexts/brian/lib` (the backend over an
 owner's `rootFor`; the desk's behaviour carried from the shipped example).
 The harness state `visual.html?state=desk-workers&layout=x1workers` renders
 this desk from fixtures once `bun run tooling/visual/fixture-views.ts` has

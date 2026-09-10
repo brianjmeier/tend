@@ -120,7 +120,7 @@ export default function SoloPrsView({ draw, dispatch, stage }: SoloProps) {
 						next.delete(pr);
 						return next;
 					});
-					stage.openSession?.(launched.sessionId, "replace");
+					stage.openSessionTab?.(launched.sessionId, "replace");
 				}
 			})
 			.catch((error: unknown) => {
@@ -166,7 +166,7 @@ export default function SoloPrsView({ draw, dispatch, stage }: SoloProps) {
 					const active = pending || lane?.state === "pending" || lane?.state === "running";
 					const openLane = lane?.sessionId === null || lane?.sessionId === undefined
 						? undefined
-						: () => stage.openSession?.(lane.sessionId!, "replace");
+						: () => stage.openSessionTab?.(lane.sessionId!, "replace");
 					const rowOpen =
 						lane === undefined
 							? (pending ? undefined : () => runWork(pr.number))
@@ -195,7 +195,7 @@ export default function SoloPrsView({ draw, dispatch, stage }: SoloProps) {
 								}
 								verbs={
 									active || lane?.sessionId === null || lane?.sessionId === undefined ? undefined :
-										<Press kind="quiet" size="sm" onClick={() => stage.openSession?.(lane.sessionId!, "replace")}>Open</Press>
+										<Press kind="quiet" size="sm" onClick={() => stage.openSessionTab?.(lane.sessionId!, "replace")}>Open</Press>
 								}
 							/>
 							{pending ? <div aria-busy="true" className="flex items-center gap-2 px-3 py-1 text-note text-muted"><Loader size="sm" label="Preparing" /> Preparing</div> : null}
@@ -209,7 +209,7 @@ export default function SoloPrsView({ draw, dispatch, stage }: SoloProps) {
 									word={laneWord(child)}
 									age=""
 									child
-									{...(child.sessionId === null ? {} : { onOpen: () => stage.openSession?.(child.sessionId!, "replace") })}
+									{...(child.sessionId === null ? {} : { onOpen: () => stage.openSessionTab?.(child.sessionId!, "replace") })}
 								/>
 							))}
 						</div>
@@ -226,7 +226,7 @@ export default function SoloPrsView({ draw, dispatch, stage }: SoloProps) {
 							word={laneWord(lane)}
 							age=""
 							{...(lane.outcome === undefined ? {} : { hand: lane.outcome.summary })}
-							{...(lane.sessionId === null ? {} : { onOpen: () => stage.openSession?.(lane.sessionId!, "replace") })}
+							{...(lane.sessionId === null ? {} : { onOpen: () => stage.openSessionTab?.(lane.sessionId!, "replace") })}
 							verbs={lane.state !== "failed" ? undefined : <Press kind="danger" size="sm" onClick={() => dismiss(lane.slot)}>Dismiss</Press>}
 						/>
 					))}

@@ -124,11 +124,24 @@ export type RegionStage = {
   /** Open the shared command center with an authored mode. Dispose when the
    * supplying view unmounts; disposal only closes this particular opening. */
   readonly openCommandCenter?: (mode: CommandCenterMode) => () => void
-  /** The shell's hands on a session row (h5): open, and the same ⋯ menu the
-   *  session header carries, anchored at the row's press. Absent in a
-   *  harness or on the phone. */
+  /** Take me to this session's place. It still opens a session tab
+   *  (`s:<sessionId>`) today; [DK-09] changes the destination to that
+   *  session's desk everywhere, so this becomes the one way in and session
+   *  tabs stop being made. A view whose desk key IS its session id — the
+   *  Workers page — already uses `open` below instead, so its row has one
+   *  destination now (DK-05). Absent in a harness or on the phone. */
   readonly openSession?: (sessionId: string, how: SessionOpening) => void
-  readonly sessionMenu?: (sessionId: string, at: { readonly x: number; readonly y: number }) => void
+  /** The ⋯ menu the session header carries, anchored at the row's press —
+   *  shell furniture a view cannot build. `opens` says where that menu's
+   *  own placements (Split right / down, Rename, Open board) should land:
+   *  `"desk"` for a row that opens a desk keyed by this session id, so the
+   *  menu never reaches a different tab than the row it hangs from (DK-05);
+   *  `"session"` — the default — for every other row. */
+  readonly sessionMenu?: (
+    sessionId: string,
+    at: { readonly x: number; readonly y: number },
+    opens?: "desk" | "session",
+  ) => void
   /** The session whose ⋯ menu stands open right now — its row keeps the
    *  hover state (ledger 270); null when none. */
   readonly menuFor?: string | null

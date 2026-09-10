@@ -17,8 +17,9 @@ piece is authored context code under the §9 deal.
 
 ## What a Worker's desk is
 
-Open a Worker (row click, *Open beside*, or a new **Pair** verb) and the desk
-shows, for that one session:
+Open a Worker (row click, ▣ beside, or ⌘-click for a new tab — one destination
+in three placements since DK-05; the **Pair** verb this document proposed is
+deleted) and the desk shows, for that one session:
 
 - **Files** — the tree of the Worker's own workspace (its isolated clone, or
   the shared checkout it joined), the kit `FileEditor` over it with saves at
@@ -69,7 +70,7 @@ All under `examples/contexts/brian/`, copy-owned, no Tend core change:
 | `lib/pairing-desk.tsx` (new) | The desk half of the redesigned `examples/contexts/pairing/tend.view.tsx` (header · files path bar · tree · editor · cue row · chat-side Ask/Edit card), parameterised by the draw's per-session `files` entry. Region rows stay each context's own. |
 | `contexts/workers/context.ts` | Five actions: `filesList`, `filesRead`, `filesSave`, `filesComplete` (`access: "user"`) and `filesReveal` (`access: "context"` — an agent may cue only its own session). `rootFor` answers from the roster: the slot's `workspace` path; `null` for foreign or pending Workers. |
 | `contexts/workers/controller.ts` · `view-model.ts` | The projection gains `files: Record<sessionId, { root, label, lsp }>` and `reveal: Record<sessionId, DeskReveal>` (from the backend), so the desk and the row chip read plain draw facts. |
-| `contexts/workers/tend.view.tsx` | `export function Desk` (composes `lib/pairing-desk.tsx` with `Conversation` / `Boards`); the row gains a **Pair** hover verb and a `reveal · file · lines` chip when its Worker has cued; row click keeps opening the session as today. |
+| `contexts/workers/tend.view.tsx` | `export function Desk` (composes `lib/worker-desk.tsx` with `Conversation` / `Boards`); the row gains a `reveal · file · lines` chip when its Worker has cued. *(Amended 2026-09-10, DK-05: the **Pair** verb this row proposed is deleted, and row click opens the desk rather than the session — one destination in three placements.)* |
 | `contexts/workers/board-guidance.ts` | The prepared Pi skill tells a Worker about `filesReveal` (point, never open) and the `[tend file]` block it will receive. |
 | `contexts/pairing/*` | Stays as the local, profile-independent preview; its `backend.ts` becomes a thin wrapper over `lib/desk-backend.ts` with the static roots, and its view takes the redesigned desk from `lib/pairing-desk.tsx`. |
 | `lib/profile-workers.ts` or the Work profile | Where the TypeScript server lives per machine: `typescript: { executable, args, tsserverPath }` resolved against the workspace (`<workspace>/node_modules/typescript/lib/tsserver.js` when present, else off with the reason). |
@@ -101,7 +102,7 @@ tool, the PR lanes. A Worker with no workspace yet simply has no Files.
   to `lib/desk-types.ts` (`contexts/pairing/types.ts` re-exports them):
   `lib` may not import `../` — the examples type-check walks each context's
   `lib` link as its own path.
-- **`lib/pairing-desk.tsx`** — Built as proposed (`PairingDesk`, the
+- **`lib/worker-desk.tsx`** (proposed as `lib/pairing-desk.tsx`) — Built as proposed (`WorkerDesk`, the
   shipped desk under `chrome="host"`), parameterised by `files[sessionId]`
   and `reveal[sessionId]`, plus two optional props the table did not name:
   `roots` (several to switch between, for the preview) and `crumb` (the line

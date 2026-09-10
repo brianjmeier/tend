@@ -122,6 +122,7 @@ const readSlot = (slot: unknown): { readonly title?: string; readonly chips: rea
 }
 
 const rowOf = (session: TendBoardSession, now: number, stage: RegionStage | undefined): RowProps => {
+  const openSessionTab = stage?.openSessionTab
   const state = sessionState(session)
   const agent = readSlot(session.card.agent)
   const context = readSlot(session.card.context)
@@ -130,7 +131,9 @@ const rowOf = (session: TendBoardSession, now: number, stage: RegionStage | unde
   const hand = session.conversation?.statusLine ?? agent.title
   const chips = [...agent.chips, ...context.chips, ...(session.conversation?.model === undefined ? [] : [session.conversation.model])]
   return {
-    ...(stage?.openSession === undefined ? {} : { onOpen: () => stage.openSession!(session.id, "replace"), onOpenBeside: () => stage.openSession!(session.id, "beside") }),
+    /* The default interior has no desk to open — the context ships no view,
+       so it exports no Desk — and opens the session tab instead (DK-05). */
+    ...(openSessionTab === undefined ? {} : { onOpen: () => openSessionTab(session.id, "replace"), onOpenBeside: () => openSessionTab(session.id, "beside") }),
     ...(stage?.sessionMenu === undefined ? {} : { onMore: (event) => stage.sessionMenu!(session.id, { x: event.clientX, y: event.clientY }) }),
     menuOpen: stage?.menuFor === session.id,
     name: session.displayName.length > 0 ? session.displayName : session.id,

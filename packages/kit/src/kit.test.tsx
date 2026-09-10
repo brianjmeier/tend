@@ -511,14 +511,31 @@ describe("rows at the drawn pane width (slice 4 fixes)", () => {
     const view = render(<Row name="Extract" state="working" word="working" age="2h" hand="ranking by project now" />)
     const row = view.getByText("Extract").closest(".group")
     /* Aligned columns (Brian, notes 3): the branch has a floor but takes a
-       larger share of spare room; the verbs stay fixed. */
+       larger share of spare room; the age is fixed, and the verb track has a
+       floor of its own — the three glyphs — that a row's own verb widens
+       rather than spilling over the age (DK-05). */
     expect(row?.className).toContain("minmax(60px,1fr)")
     expect(row?.className).toContain("minmax(120px,1fr)")
-    expect(row?.className).toContain("minmax(150px,2fr)_40px_74px]")
+    expect(row?.className).toContain("minmax(150px,2fr)_40px_minmax(74px,auto)]")
   })
-})
 
-describe("the icon vocabulary (ledger 177)", () => {
+  test("a row's own verb rides the reserved verb cell, after the age and never in place of it (DK-05)", () => {
+    const view = render(
+      <Row name="Dragged in" state="resting" word="resting" age="2h" chips={["tend", "main"]} hovered verbs={<Press kind="ghost" size="sm">Clear</Press>} />,
+    )
+    const row = within(view.container).getByText("Dragged in").closest(".group") as HTMLElement
+    const cells = [...row.children] as HTMLElement[]
+    const age = cells.findIndex((cell) => cell.textContent === "2h")
+    const verbs = cells.findIndex((cell) => cell.querySelector("button") !== null && (cell.textContent ?? "").includes("Clear"))
+    /* Two cells, in this order: the age is its own grid item and the verb
+       is inside the trailing one, so the reserved track holds both the
+       row's verb and the shell's glyphs and never borrows the age's. */
+    expect(age).toBeGreaterThanOrEqual(0)
+    expect(verbs).toBe(age + 1)
+    expect(within(cells[verbs]!).getByRole("button", { name: "Clear" })).toBeDefined()
+    expect(within(cells[verbs]!).getByRole("button", { name: "Open beside" })).toBeDefined()
+  })
+
   test("the kit's glyphs and the wire's names are the same list, both ways", () => {
     expect([...ICON_NAMES].map(String).sort()).toEqual(Object.keys(ICONS).sort())
   })

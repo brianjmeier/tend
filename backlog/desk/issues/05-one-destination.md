@@ -29,14 +29,53 @@ opens it in a new tab. `Pair` is gone and `stage.openSession` with it.
 
 ## Acceptance criteria
 
-- [ ] The row press opens the Worker's desk in the focused pane; ▣ beside; ⌘-click as a new tab — all via `stage.open(id, how)`.
-- [ ] The `Pair` verb is removed from `contexts/workers/tend.view.tsx`.
-- [ ] `stage.openSession` is removed from `RegionStage` (`packages/kit/src/view.tsx`) and every call site moved to `open` — **verifying at each one that a desk tab is the right destination**. This is not a rename: `Shell.tsx:865,871` and `tab-id.ts:33,36` show `open` producing `d:<contextId>/<key>` and `openSession` producing `s:<sessionId>`, distinct `TabRef` variants, so the swap changes what opens and what a persisted pane tree decodes to.
-- [ ] `packages/renderer/src/shell/DefaultContextView.tsx:133` is handled deliberately — by its own docstring that view is "the interior a context gets when it ships no view of its own", so it has no `Desk` export and `stage.open(id)` there would open a desk tab nothing can render.
-- [ ] `DetachedBoardWindow.tsx:204,216` are left alone: they call an identically named but unrelated `detachedWindowPort().openSession`. A grep-driven change will hit them.
-- [ ] The verb column is reserved on every row so hovering shifts no chips and hides no age.
-- [ ] Rows without a session (a delegation whose spawn was lost) keep their `Clear` verb unchanged.
-- [ ] Rendered evidence of a row at rest and hovered, showing the age present in both.
+- [x] The row press opens the Worker's desk in the focused pane; ▣ beside; ⌘-click as a new tab — all via `stage.open(id, how)`.
+- [x] The `Pair` verb is removed from `contexts/workers/tend.view.tsx`.
+- [x] ~~`stage.openSession` is removed from `RegionStage`~~ — **amended 2026-09-10, see the finding below.** It is renamed `openSessionTab` and documented as the exception, and the Workers row stops using it. This is not a rename of what opens: `Shell.tsx` and `tab-id.ts:33,36` show `open` producing `d:<contextId>/<key>` and the session opener producing `s:<sessionId>`, distinct `TabRef` variants — the Worker row now makes desk tabs where it made session tabs, which is the whole point, and a persisted tree still decodes both.
+- [x] `packages/renderer/src/shell/DefaultContextView.tsx` is handled deliberately — it ships no view, so it exports no `Desk`, so it keeps the session tab through `openSessionTab`.
+- [x] `DetachedBoardWindow.tsx:204,216` are left alone: they call an identically named but unrelated `detachedWindowPort().openSession`. Verified untouched.
+- [x] The verb column is reserved on every row so hovering shifts no chips and hides no age — the kit row's last track is `minmax(74px,auto)`, so a row's own verb widens the track instead of spilling over the age (`packages/kit/src/rows.tsx`, with a test).
+- [x] Rows without a session (a delegation whose spawn was lost) keep their `Clear` verb unchanged.
+- [x] Rendered evidence of a row at rest and hovered, showing the age present in both.
+
+## Finding, 2026-09-10: the verb cannot be deleted, only demoted
+
+Removing `openSession` from `RegionStage` outright breaks views that are not wrong to use it. Checking
+every call site, as this ticket asked, turns up three kinds:
+
+1. **A desk key that IS the session id** — the Workers page. `open` serves it. This is the ticket.
+2. **A session that is not a desk key** — `contexts/prs`' lane workers (its desk key is a PR number,
+   so `open(sessionId)` would stage a desk for a PR that does not exist) and `contexts/shells`' rows
+   (that view exports no `Desk` at all). Both legitimately want `s:<sessionId>`.
+3. **The shell's own pieces** — the default interior's rows, and the subagent `⋯` menu inside a
+   conversation, whose child may belong to another context entirely.
+
+So the verb stays and is renamed **`openSessionTab`**, with a docstring that says it is the
+exception and names who may use it. What DK-05 actually wanted — one row, one destination — is
+delivered by the Workers row using `open` for all three placements. Deleting the verb outright needs
+either a desk for those contexts or a session-desk convention (`d:<context>/session:<id>` rendering
+the conversation when the view exports no Desk); that is its own ticket, not this one.
+
+## What this fixes for a person, and what it does not
+
+**Brian, 2026-09-10:** "Clicking a worker to go inside it from the sidebar or from the big list has
+a different behavior. One shows the file explorer correctly and the other one doesn't show it
+initially." That is this ticket, exactly: the sidebar's rows target `{ desk: sessionId }`
+(`profile-visibility.ts:60`, so they open `d:workers/<id>` — the desk, with its file region) while the
+list row opened `s:<id>`, the bare session view. Both now open the same desk tab, and so does the
+row's `⋯`.
+
+**Known limit, not fixed here.** The row's reserved verb track only widens while the flexible tracks
+have slack: the desktop grid's hard floors sum to about 660px, so in a pane narrower than that the
+whole row overflows — age included — as it did before this change. That is the row's column set being
+chosen from *window* width (`useScreen()`) rather than pane width, which predates DK-05 and belongs to
+whoever gives the row a container query.
+
+## Evidence
+
+A Worker row at rest and hovered, `visual.html?state=desk-workers&layout=single` at 1440×900:
+[at rest](../evidence/dk-05-row-rest.png) · [hovered](../evidence/dk-05-row-hovered.png). The age
+(`2h`) prints in both, the chips do not move, and the hover verbs are ✎ ▣ ⋯ — no `Pair`.
 
 ## Open questions / prerequisites
 

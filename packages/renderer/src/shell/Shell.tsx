@@ -873,11 +873,12 @@ export function Shell({
       close: () => {
         if (staged !== null) closeTab(staged)
       },
-      /* A row's hands (h5): open here / beside / as a tab, and the session
-         header's ⋯ menu anchored where the row's ⋯ was pressed. */
-      openSession: (sessionId, how) => openTab(sessionTab(sessionId), how),
+      /* The session tab, for the rows whose session is not a desk key: a
+         PR's lane worker, a shell, the default interior (DK-05). The Workers
+         page opens its desk through `open` above instead. */
+      openSessionTab: (sessionId, how) => openTab(sessionTab(sessionId), how),
       menuFor: rowMenu?.row.sessionId ?? null,
-      sessionMenu: (sessionId, at) => {
+      sessionMenu: (sessionId, at, opens = "session") => {
         const session = sessionsById.get(sessionId)?.session
         if (session === undefined) return
         const opening = rowMenu?.row.sessionId !== sessionId
@@ -885,7 +886,10 @@ export function Shell({
         if (!opening) return
         setRowMenu({
           row: {
-            tab: sessionTab(sessionId),
+            /* The tab the row itself opens (DK-05): a Worker row opens its
+               desk, so its ⋯ must split and rename that desk, not a session
+               tab the row no longer reaches. */
+            tab: opens === "desk" ? deskTab(contextId, sessionId) : sessionTab(sessionId),
             name: session.displayName,
             state: sessionState(session),
             sessionId,

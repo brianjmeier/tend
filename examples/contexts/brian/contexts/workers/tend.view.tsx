@@ -17,6 +17,7 @@ import {
 	type RegionProps,
 	Row,
 	type RowProps,
+	type SessionOpening,
 	StateDot,
 	type DeskProps,
 	useContextView,
@@ -239,6 +240,8 @@ export default function WorkersView({
 	/* The row grammar, recursively: a child row is the same row, indented. */
 	const rowProps = (row: WorkerRow, child: boolean): RowProps => {
 		const id = row.sessionId;
+		/* The Worker's one destination, in whichever placement is asked for. */
+		const openDesk = id === null ? undefined : (how: SessionOpening) => stage.open(id, how);
 		return {
 			name: row.name,
 			state: row.life,
@@ -268,25 +271,24 @@ export default function WorkersView({
 						},
 					}
 				: {}),
-			...(id === null ? {} : { onOpen: () => stage.openSession?.(id, "replace") }),
-			/* The row's verbs: Clear for a delegation whose spawn was lost;
-			   Pair — this Worker's files, board and chat beside the page — for
-			   a session. The row's own press keeps opening the session. */
+			/* One destination, three placements (DK-05): `openDesk` above is
+			   the whole of it — the row here, ▣ beside, ⌘-click as a tab, and
+			   the ⋯ menu's own splits, which is why it is told `"desk"`. */
+			...(openDesk === undefined ? {} : { onOpen: () => openDesk("replace") }),
+			/* Clear is the one row verb left: a delegation whose spawn was lost
+			   has no session to open, so its row says what it can do instead. */
 			...(id === null
 				? { hovered: true, verbs: <Press kind="ghost" size="sm" disabled={clearing} onClick={() => void clearSlots([row.slot])}>Clear</Press> }
-				: { verbs: <Press kind="ghost" size="sm" icon="file" title="Files, board and chat for this Worker, beside" onClick={() => stage.open(id, "beside")}>Pair</Press> }),
-			onRename: id === null ? undefined : () => {
-				if (id !== null) setRenaming({ id, value: row.name });
-			},
-			onOpenBeside: id === null ? undefined : () => {
-				if (id !== null) stage.openSession?.(id, "beside");
-			},
+				: {}),
+			onRename: id === null ? undefined : () => setRenaming({ id, value: row.name }),
+			onOpenBeside: openDesk === undefined ? undefined : () => openDesk("beside"),
 			onMore: id === null ? undefined : (event: MouseEvent<HTMLButtonElement>) => {
-				if (id !== null) stage.sessionMenu?.(id, { x: event.clientX, y: event.clientY });
+				stage.sessionMenu?.(id, { x: event.clientX, y: event.clientY }, "desk");
 			},
 		};
 	};
-	/* ⌘-click opens as a new tab (h2); the kit row's click carries no event. */
+	/* ⌘-click opens the desk as a new tab (h2); the kit row's click carries
+	   no event. */
 	const withMetaClick = (row: WorkerRow, node: ReactNode): ReactNode => (
 		<div
 			key={row.slot}
@@ -294,7 +296,7 @@ export default function WorkersView({
 				if (!event.metaKey || row.sessionId === null) return;
 				event.stopPropagation();
 				event.preventDefault();
-				stage.openSession?.(row.sessionId, "tab");
+				stage.open(row.sessionId, "tab");
 			}}
 		>
 			{node}

@@ -193,7 +193,7 @@ function LaneRow({ child, stage }: { readonly child: LaneChild; readonly stage: 
 				   mark the hand reads, never an escaped class — a `\\:` in a JS string
 				   reaches Tailwind doubled and compiles to a dead selector (ledger 273). */
 				data-menu-open={id !== null && stage.menuFor === id ? "" : undefined}
-				onClick={id === null ? undefined : () => stage.openSession?.(id, "replace")}
+				onClick={id === null ? undefined : () => stage.openSessionTab?.(id, "replace")}
 			>
 				<StateDot state={child.state} />
 				<span className="text-row-title text-ink">{child.name}</span>
@@ -201,7 +201,7 @@ function LaneRow({ child, stage }: { readonly child: LaneChild; readonly stage: 
 				<span className="flex-1" />
 				{id === null ? null : (
 					<span className="hidden gap-px group-hover:flex group-data-[menu-open]:flex" onClick={(event) => event.stopPropagation()}>
-						<IconButton name="split" label="Open beside" size={13} box={24} onClick={() => stage.openSession?.(id, "beside")} />
+						<IconButton name="split" label="Open beside" size={13} box={24} onClick={() => stage.openSessionTab?.(id, "beside")} />
 						<IconButton
 							name="dots"
 							label="More"

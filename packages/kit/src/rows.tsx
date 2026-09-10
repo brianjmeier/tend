@@ -191,11 +191,15 @@ export function Row({
           phone
             ? "grid-cols-[14px_minmax(0,1fr)_auto_14px]"
             : /* ALIGNED columns (Brian, notes 3): dot · name · word · hand ·
-                 chips · age · verbs never move between rows. The branch track
-                 keeps a 150px floor and absorbs more of the spare width; a long
-                 branch still truncates inside it with the full value as title.
-                 The name and the hand share the rest (ledger 136 a). */
-              "grid-cols-[14px_minmax(120px,1fr)_110px_minmax(60px,1fr)_minmax(150px,2fr)_40px_74px]",
+                 chips · age · verbs stand in the same tracks on every row. The
+                 branch track keeps a 150px floor and absorbs more of the spare
+                 width; a long branch still truncates inside it with the full
+                 value as title. The name and the hand share the rest (ledger
+                 136 a). The trailing track is RESERVED, not borrowed (DK-05):
+                 the shell's three glyphs are 24px each, and a row carrying a
+                 verb of its own (Clear) widens that track out of the flexible
+                 ones rather than spilling over the age beside it. */
+              "grid-cols-[14px_minmax(120px,1fr)_110px_minmax(60px,1fr)_minmax(150px,2fr)_40px_minmax(74px,auto)]",
           /* Touch (h7): 44px rows, the long press stands in for the hover
              verbs and the ⋯. */
           "phone:h-11 phone:select-none phone:gap-2 phone:rounded-none phone:pr-3",

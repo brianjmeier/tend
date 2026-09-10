@@ -29,6 +29,7 @@ which also reports whether the board is open, tucked or absent.
 ## Acceptance criteria
 
 - [ ] A desk renders correctly with a file and a conversation and no board, and reads as complete rather than degraded.
+- [ ] **The empty case is the default (Brian, 2026-09-10):** a Worker nobody has opened anything in is a conversation and nothing else. [DK-08](08-the-desk-remembers.md) owns that default and the memory behind it; this ticket owes it a desk that renders honestly with one region.
 - [ ] `DeskProps.Boards` is optional, so the type stops implying a board is mandatory.
 - [ ] `+` opens a region menu: File… `⌘P`, Board `B`, Web… `⌘L`, Terminal `⌘T`; when a board is already in the desk its row says so instead of offering a second.
 - [ ] The board's shapes glyph stays a first-class header affordance and carries state: lit while open, a dot when tucked, plain when absent (pressing it then creates one).

@@ -545,7 +545,7 @@ export default function DeliveryView({ draw, sessions, dispatch, stage }: Region
   const listedPauses = settledPauses.filter((request) => !(request === newestPause && request.state.kind === "refused"))
 
   const openWorker = (id: string, how: SessionOpening) => {
-    if (stage.openSession !== undefined) stage.openSession(id, how)
+    if (stage.openSessionTab !== undefined) stage.openSessionTab(id, how)
     else stage.open(sessionKey(id), how)
   }
   const commitRename = () => {
@@ -624,7 +624,7 @@ export default function DeliveryView({ draw, sessions, dispatch, stage }: Region
     menu === null
       ? []
       : [
-          ...(stage.openSession === undefined
+          ...(stage.openSessionTab === undefined
             ? []
             : [
                 { label: "Open", onSelect: () => { openWorker(menu.id, "replace"); closeMenu() } },
@@ -1124,8 +1124,8 @@ export function Desk({ staged, sessions, draw, stage, Conversation }: DeskProps<
         {session === undefined ? null : <StateWord state={lifeOf(session)}>{STATE_WORD[lifeOf(session)]}</StateWord>}
         {session === undefined ? null : <span className="font-mono text-fact text-faint">{ageOf(session.lastActiveAt ?? session.createdAt, now)}</span>}
         <span className="flex-1" />
-        {session !== undefined && stage.openSession !== undefined ? (
-          <Press size="sm" kind="ghost" icon="split" onClick={() => stage.openSession?.(session.id, "tab")}>
+        {session !== undefined && stage.openSessionTab !== undefined ? (
+          <Press size="sm" kind="ghost" icon="split" onClick={() => stage.openSessionTab?.(session.id, "tab")}>
             Open as tab
           </Press>
         ) : null}

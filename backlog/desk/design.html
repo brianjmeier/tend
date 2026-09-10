@@ -395,7 +395,9 @@ regions.</p>
         "even out", on a divider double-click.</td></tr>
 <tr><td><strong>Pair</strong> verb</td><td><code>contexts/workers/tend.view.tsx:302</code></td>
     <td>Opening a worker is pairing with it.</td></tr>
-<tr><td><code>stage.openSession</code></td><td><code>packages/kit/src/view.tsx:100</code></td>
+<tr><td><code>stage.openSession</code> <em>(amended 2026-09-10: demoted, not deleted — see DK-05's
+    finding; it is <code>openSessionTab</code> now, and the Workers row no longer calls it)</em></td>
+    <td><code>packages/kit/src/view.tsx:100</code></td>
     <td>Having both is what produced two verbs meaning "beside". <strong>But it is not a rename.</strong>
         <code>open</code> makes a desk tab and <code>openSession</code> a session tab —
         <code>Shell.tsx:865,871</code> and <code>tab-id.ts:33,36</code>: <code>d:&lt;contextId&gt;/&lt;key&gt;</code>
@@ -465,20 +467,21 @@ regions.</p>
 <tr><td>Agent cue as lens + ruler</td><td>the kit FileEditor (a CodeMirror view zone)</td><td>medium</td></tr>
 <tr><td>Pin as a drag</td><td>the <code>Desk</code> export + board drop target (WB-04 shape exists)</td><td>medium</td></tr>
 <tr><td>Row: one destination</td><td><code>contexts/workers/tend.view.tsx</code></td><td>small</td></tr>
-<tr><td>Delete <code>stage.openSession</code></td><td><code>packages/kit/src/view.tsx</code> + call sites</td><td>small</td></tr>
+<tr><td>Demote <code>stage.openSession</code> to <code>openSessionTab</code></td><td><code>packages/kit/src/view.tsx</code> + call sites</td><td>small</td></tr>
 <tr><td>Retire the layout presets</td><td><code>examples/contexts/brian/lib/worker-desk.tsx:284-286</code> — the
     <code>Layout</code> union and its <code>GROW</code> table</td><td>small</td></tr>
 <tr><td>A selection colour token</td><td><code>docs/redesign/design/tokens.ts</code> + the kit</td><td>small — currently unowned by any ticket</td></tr>
-<tr><td>New key bindings <code>⌘P</code> / <code>⌘L</code> / <code>⌘T</code></td><td>the shell's keymap</td>
-    <td>small — no collision (none of the three appears in <code>packages/renderer/src</code> or
+<tr><td>New key bindings <code>⌘P</code> / <code>⌘L</code> / <code>⌘T</code>, and DK-01's compose key
+    (proposed <code>⌘J</code>)</td><td>the shell's keymap</td>
+    <td>small — no collision (none of the four appears in <code>packages/renderer/src</code> or
     <code>packages/kit/src</code> today) but also no existing infrastructure</td></tr>
 <tr><td>iPad, both orientations</td><td>the same <code>Desk</code>, responsive</td><td><strong>unknown</strong> until §12b is decided</td></tr>
 </table>
 
 <div class="card warn">
 <p style="margin:0"><span class="tag warn">Where the code is</span> <strong>Most of these edits are not in this
-repo.</strong> The authored desk — the <code>Desk</code> export, the layout presets, the Pair verb, the pairing
-backend and <code>fileBlockOf</code> — lives in Brian's setup checkout at
+repo.</strong> The authored desk — the <code>Desk</code> export, the layout presets, the desk backend and
+<code>fileBlockOf</code> — lives in Brian's setup checkout at
 <code>~/dev/ai-sharing/brian-setup/tend/</code> (<code>contexts/workers/</code> and <code>lib/worker-desk.tsx</code>),
 symlinked into <code>~/.config/tend/contexts/</code>. Only the kit and shell pieces
 (<code>packages/kit/src/view.tsx</code>, <code>file-editor.tsx</code>, <code>shell/PaneTree.tsx</code>) are in the

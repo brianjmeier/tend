@@ -32,7 +32,7 @@ function Page({ children, sessions = [] }: { readonly children: ReactNode; reado
   )
 }
 
-const stage = { key: null, open: () => {}, close: () => {}, openSession: () => {} }
+const stage = { key: null, open: () => {}, close: () => {}, openSessionTab: () => {} }
 
 const aDraft = (id: string, over: Partial<DraftRow> = {}): DraftRow => ({
   id,

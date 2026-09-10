@@ -1,9 +1,9 @@
 /**
  * The Workers page and desk after pairing landed (docs/pairing-on-workers.md),
- * in happy-dom over a draw built by hand: a row keeps opening its session on
- * press and gains a Pair verb that puts the Worker's desk beside the page; a
+ * in happy-dom over a draw built by hand: a row has one destination — its
+ * Worker's desk, here on press, beside on ▣, a new tab on ⌘-click; a
  * Worker whose agent cued wears the cue as a chip, never a jump; the `Desk`
- * export is the shared pairing desk over that Worker's own root — its name
+ * export is the Worker desk over that Worker's own root — its name
  * over `Worker · machine · repo · branch`, its clone's tree, every call
  * naming its root — and a Worker without a workspace has no Files. The
  * presentation titles each Worker's desk with the Worker's own name, so a
@@ -78,7 +78,7 @@ const stageOf = (
   key,
   open: (which, how) => opened.push({ key: which, how }),
   close: () => opened.push({ key: "(closed)", how: undefined }),
-  openSession: (id, how) => sessions.push({ id, how }),
+  openSessionTab: (id, how) => sessions.push({ id, how }),
 })
 
 /** The kit hooks the page reads (`useContextView`, `useSessionAffordances`)
@@ -109,7 +109,7 @@ const daemon = () => {
 /* ————— the page ————— */
 
 describe("the Workers page", () => {
-  test("a row keeps opening its session on press; its Pair verb puts the Worker's desk beside the page; the cued Worker wears the cue as a chip and the other does not", () => {
+  test("a row has one destination, the Worker's desk, in three placements; no verb says 'pair'; the cued Worker wears the cue as a chip and the other does not", () => {
     const opened: Array<{ key: string; how: string | undefined }> = []
     const sessions: Array<{ id: string; how: string }> = []
     const d = daemon()
@@ -124,15 +124,23 @@ describe("the Workers page", () => {
     expect(within(fixRow).getByText("tend")).toBeDefined()
     const bareRow = view.getByText("Dragged in from elsewhere").closest("[role=button]") as HTMLElement
     expect(within(bareRow).queryByText(/^reveal · /)).toBeNull()
-    /* Pair is a hover verb on every session row: beside, on the stage, under this region's key. */
-    const pair = within(fixRow).getByRole("button", { name: "Pair" })
-    fireEvent.click(pair)
-    expect(opened).toEqual([{ key: fix.id, how: "beside" }])
-    expect(sessions).toEqual([])
-    /* The row itself still opens the session, as today. */
+    /* Opening a Worker IS pairing with it, so no row verb says so. */
+    expect(within(fixRow).queryByRole("button", { name: "Pair" })).toBeNull()
+
+    /* The row's own press opens this Worker's desk in the focused pane. */
     fireEvent.click(fixRow)
-    expect(sessions).toEqual([{ id: fix.id, how: "replace" }])
-    expect(opened).toHaveLength(1)
+    expect(opened).toEqual([{ key: fix.id, how: "replace" }])
+
+    /* ▣ puts the same desk beside it, and ⌘-click opens it as a new tab. */
+    fireEvent.click(within(fixRow).getByRole("button", { name: "Open beside" }))
+    fireEvent.click(fixRow, { metaKey: true })
+    expect(opened).toEqual([
+      { key: fix.id, how: "replace" },
+      { key: fix.id, how: "beside" },
+      { key: fix.id, how: "tab" },
+    ])
+    /* Never a session tab: the desk key IS the session id here. */
+    expect(sessions).toEqual([])
     /* Nothing was asked of the daemon for the page. */
     expect(d.calls).toEqual([])
   })

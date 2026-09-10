@@ -31,7 +31,7 @@ const aWorker = (id: string, displayName: string, card: WorkerCard) => ({
   card: { context: card, agent: null },
 })
 
-const stage = { key: null, open: () => {}, close: () => {}, openSession: () => {} }
+const stage = { key: null, open: () => {}, close: () => {}, openSessionTab: () => {} }
 const viewOf = (sessions: ReturnType<typeof aWorker>[], presentation?: TendBoardContext["presentation"], now?: number) => (
   <TendViewProvider
     runtime={{

@@ -24,7 +24,10 @@ board, and opening a worker *is* pairing with it.
 - A desk is **peer regions** — conversation, file, board, web, terminal. None is privileged by layout.
 - You **size them by dragging dividers**; past a region's minimum it **tucks** to an edge rail
   rather than vanishing, keeping its name, key and live state.
-- Regions are **opened, not implied**. A file can open with no board; nothing is conjured.
+- Regions are **opened, not implied**. A file can open with no board; nothing is conjured. A Worker
+  you have opened nothing in is **a conversation and nothing else** (DK-08).
+- What a desk holds is **remembered per Worker by the daemon**, so a closed tab reopens where you left
+  it (DK-08).
 - The file region is an **editor** — click and type, LSP running — not a viewer with an Edit button.
 - The human's affordance is the **selection**: select text, a bubble appears at the selection.
 - The agent's cue is a **mark in the file**, not chrome.
@@ -52,7 +55,9 @@ needs nothing else. Read it before picking up any ticket here.
 
 ## Scope note
 
-None of this needs a daemon or protocol change. It is view and kit work, and the authored context
+DK-01…DK-07 need no daemon or protocol change: they are view and kit work. **DK-08 does** — the desk's
+arrangement has to be written down somewhere that outlives a tab, and its open questions name the
+candidates. The authored context
 (`examples/contexts/brian/contexts/workers/`, `lib/worker-desk.tsx` — `brian-setup/tend/` in the
 live setup) owns most of it. DK-04's file card is the one place a shape kind may need to reach the
 protocol; it says so in its own open questions.
