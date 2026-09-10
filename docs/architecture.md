@@ -109,10 +109,14 @@ adapter can vary; they are not themselves a measure of depth.
   kept generations and quarantine. Beside `state-document.json` the writer
   keeps the last **three** accepted documents
   (`STATE_DOCUMENT_KEPT_GENERATIONS`) as `state-document.json.1` (newest)
-  to `.3`: each commit shifts them by rename and hard-links the standing
-  file to `.1` before the atomic replacement, so the current name exists at
-  every instant and no generation is a copy; a shift that fails is logged
-  and the commit proceeds. Opening reads the current file and then each
+  to `.3`: each commit writes and syncs the replacement in its private
+  temp, then shifts the generations by rename and renames the standing file
+  to `.1`, then renames the temp into place. Every file ever has one name —
+  never a copy, never a hard link, because the remote user service's
+  `ExecStartPre` and the state migration refuse a document with more than
+  one link — and the current name is absent only between two adjacent
+  renames, which opening covers by walking to `.1`; a shift that fails is
+  logged and the commit proceeds. Opening reads the current file and then each
   generation newest-first: a file that is not JSON or does not decode is
   renamed aside as `<name>.rejected-<ISO stamp>` and the reason and both
   names are written to the daemon log; the first document that decodes is

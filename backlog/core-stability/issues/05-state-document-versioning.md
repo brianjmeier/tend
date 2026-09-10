@@ -62,10 +62,12 @@ Decisions:
   and a kept row's `needsYou`; the clocks stay optional in the type because
   the runtime type allows their absence, but no code backfills them any more.
 - N = 3 kept generations (`state-document.json.1`…`.3`), matching the daemon
-  log's three. Each commit shifts them by rename and hard-links the standing
-  file to `.1` before the atomic replacement, so the current name exists at
-  every instant and the write path (temp + fsync + rename + dirsync) is
-  unchanged. A failed shift is logged and the commit proceeds.
+  log's three. Each commit writes and syncs the replacement in its temp,
+  then shifts the generations by rename and renames the standing file to
+  `.1`, then renames the temp into place (`writeOwnerFile`'s
+  `beforeReplace` hook is that one instant). Every file has exactly one
+  name: never a copy, never a hard link. A failed shift is logged and the
+  commit proceeds.
 - Quarantine: an undecodable file (bad JSON, truncated, unknown key, any
   decoder refusal) is renamed to `<name>.rejected-<ISO stamp>`; the walk
   continues newest-first through the generations and boots from the first
@@ -124,3 +126,59 @@ now asserts the quarantine (health served, empty board, the bad file kept
 whole under its rejected name). The `source-publication-authority.json`
 case is unchanged. Nothing left undone.
 
+
+2026-09-10 — Adversarial review on the same branch.
+
+Findings and what changed:
+
+- **Major, fixed.** The first cut kept `.1` as a *hard link* to the standing
+  file before the atomic replacement. That leaves `state-document.json`
+  with two links for the whole temp-write-and-fsync window of every commit,
+  and permanently whenever the write after the link does not land (ENOSPC,
+  a kill between link and rename). The remote user service's systemd
+  `ExecStartPre` (`VALIDATE_MIGRATION_AUTHORITY`, `file_links = 1`) and the
+  state migration's `validateOwnedFile`/`readPrivateFile` (`nlink !== 1`)
+  refuse exactly that, so one unlucky commit could stop a remote daemon
+  from ever starting again under systemd. The generation is now kept by
+  rename inside a new `beforeReplace` hook of `writeOwnerFile`, run after
+  the replacement is durable in its temp and before it takes the name: the
+  shift happens only for a write that will land, every file ever has one
+  name and one inode, and the current name is absent only between two
+  adjacent renames — a window the opener already covers by walking to
+  `.1`. Tests: `owner-file.test.ts` (the hook's instant; a throwing hook
+  leaves the target and removes the temp), `state-writer.test.ts` (`nlink`
+  1 and four distinct inodes across current and `.1`–`.3`; a commit that
+  cannot serialize shifts nothing).
+- **Minor, fixed.** A quarantine logged the refusal only *after* the rename
+  to `.rejected-<stamp>`; a rename that failed took the reason with it and
+  surfaced as a bare `ENOTDIR`/`EACCES`. The reason is now spoken first and
+  a failed rename fails the boot naming both the refusal and the rename
+  error (`state-writer.test.ts`: the rejected name held by a directory).
+- **Minor, fixed.** The remote state migration's path through the ladder
+  (`rewriteRemoteStateDocumentV1`, the published file's envelope, the
+  newer-version rethrow) had no test; three were added to
+  `remote-state-migration.test.ts`.
+
+Left as is, for a human to weigh:
+
+- `openStateWriter` still runs before `claimDaemonLock` in
+  `bootstrap/daemon-sidecar.ts` (pre-existing order). Quarantine and the
+  open-time commit are side effects that now happen before the lock, so a
+  second daemon instance racing a running one could, in the microsecond
+  window between the two renames of a commit, read a missing current file,
+  boot from `.1` and commit the previous revision over the running daemon's
+  file (its next commit repairs it). Moving the lock ahead of the writer
+  would close this, but it changes boot rollback order and is outside this
+  ticket.
+- The generations and `.rejected-*` files in a legacy remote root
+  (`/tmp/tend-daemon-<uid>/state`) are neither migrated nor retired by the
+  remote state migration (`LEGACY_STATE_ENTRIES` is exact by design); they
+  are left behind as litter.
+- `.rejected-<stamp>` files are never pruned.
+- The permission-failure test in `state-writer.test.ts` is a no-op when
+  the suite runs as root (as in this sandbox).
+- Two generic decisions the reviewer agrees with but that a human should
+  know: a *generation* at a newer schema than this build, reached only
+  because the current file was quarantined, is a boot failure like a newer
+  current file; and session clocks stay optional in `SessionRecord` while
+  nothing in the daemon creates a record without them any more.

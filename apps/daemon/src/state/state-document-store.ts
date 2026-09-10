@@ -4,11 +4,15 @@
  *
  * Beside `state-document.json` the writer keeps the last
  * `STATE_DOCUMENT_KEPT_GENERATIONS` accepted documents as `.1` (newest)
- * through `.3`. Each commit shifts them by rename and hard-links the
- * standing document to `.1` before the atomic replacement, so the current
- * name exists at every instant and no generation is ever a copy. A shift
- * that fails is logged and the commit proceeds: the generations are a
- * safety net, never a reason to refuse an accepted write.
+ * through `.3`. Each commit writes and syncs the replacement in its temp,
+ * then shifts the generations by rename and renames the standing document
+ * to `.1`, then renames the temp into place — every file is ever only one
+ * name (never a copy, never a hard link: the remote user service and the
+ * state migration refuse a document with more than one link), and the
+ * current name is absent only between two adjacent renames, which opening
+ * covers by walking to `.1`. A shift that fails is logged and the commit
+ * proceeds: the generations are a safety net, never a reason to refuse an
+ * accepted write.
  *
  * Opening reads the current document, then each generation newest-first.
  * A file that cannot be parsed or decoded is renamed aside as
@@ -20,7 +24,7 @@
  * would silently fork what the newer build recorded.
  */
 
-import { link, readFile, rename } from "node:fs/promises"
+import { readFile, rename } from "node:fs/promises"
 import { join } from "node:path"
 
 import type { DaemonLog } from "../runtime/daemon-log"
@@ -59,8 +63,8 @@ const ignoringMissing = async (work: Promise<void>): Promise<void> => {
   }
 }
 
-/** Shift the kept generations by one and keep the standing document as
- *  `.1`, then replace the current file atomically. */
+/** Write the replacement durably, then shift the kept generations by one
+ *  and keep the standing document as `.1`, then take the current name. */
 export const saveStateDocumentFile = async (options: {
   stateDirectory: string
   document: StateDocument
@@ -68,21 +72,28 @@ export const saveStateDocumentFile = async (options: {
   log: StateDocumentLog
 }): Promise<void> => {
   const current = stateDocumentGenerationPath(options.stateDirectory, 0)
-  try {
-    for (let generation = STATE_DOCUMENT_KEPT_GENERATIONS; generation > 1; generation -= 1) {
-      await ignoringMissing(rename(
-        stateDocumentGenerationPath(options.stateDirectory, generation - 1),
-        stateDocumentGenerationPath(options.stateDirectory, generation),
-      ))
+  const keepGenerations = async (): Promise<void> => {
+    try {
+      for (let generation = STATE_DOCUMENT_KEPT_GENERATIONS; generation > 0; generation -= 1) {
+        await ignoringMissing(rename(
+          stateDocumentGenerationPath(options.stateDirectory, generation - 1),
+          stateDocumentGenerationPath(options.stateDirectory, generation),
+        ))
+      }
+    } catch (error) {
+      options.log.warn(
+        `The previous state document could not be kept beside ${current}; committing without it.`,
+        error,
+      )
     }
-    await ignoringMissing(link(current, stateDocumentGenerationPath(options.stateDirectory, 1)))
-  } catch (error) {
-    options.log.warn(
-      `The previous state document could not be kept beside ${current}; committing without it.`,
-      error,
-    )
   }
-  await writeOwnerFile(current, encodeStateDocumentFile(options.document, options.buildId), 0o600)
+  await writeOwnerFile(
+    current,
+    encodeStateDocumentFile(options.document, options.buildId),
+    0o600,
+    undefined,
+    keepGenerations,
+  )
 }
 
 export type OpenedStateDocument = {
@@ -138,12 +149,22 @@ export const openStateDocumentFile = async (options: {
         throw new Error(`The state document at ${path} was refused: ${error.message}`, { cause: error })
       }
       const rejected = rejectedNameFor(path, options.now())
-      await rename(path, rejected)
-      quarantined.push(rejected)
+      /* The reason is spoken before the file moves: a rename that fails
+         must not take the refusal with it. */
       options.log.error(
         `The state document at ${path} was refused and set aside as ${rejected}.`,
         error,
       )
+      try {
+        await rename(path, rejected)
+      } catch (renameError) {
+        throw new Error(
+          `The state document at ${path} was refused (${(error as Error)?.message}) ` +
+            `and could not be set aside as ${rejected}: ${(renameError as Error)?.message}`,
+          { cause: renameError },
+        )
+      }
+      quarantined.push(rejected)
       continue
     }
     if (restored.migrations.length > 0) {

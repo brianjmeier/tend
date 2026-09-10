@@ -173,6 +173,21 @@ describe("openStateWriter", () => {
     expect(log.lines[0]).toMatchObject({ level: "error", message: `The state document at ${path} was refused; it stays in place.` })
   })
 
+  test("a refused document that cannot be set aside still speaks its refusal and fails the boot naming both reasons", async () => {
+    const directory = await temporaryStateDirectory()
+    const path = join(directory, STATE_DOCUMENT_FILENAME)
+    await writeFile(path, "not json {")
+    /* The rejected name is taken by a directory, so the rename cannot land. */
+    const rejected = `${path}.rejected-${STAMP}`
+    await mkdir(rejected)
+    const log = recordingLog()
+    await expect(openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log, now: () => NOW })).rejects.toThrow(
+      new RegExp(`was refused \\(The state document at .* is not valid JSON\\.\\) and could not be set aside as .*rejected-${STAMP}`),
+    )
+    expect(log.lines[0]).toMatchObject({ level: "error", detail: `The state document at ${path} is not valid JSON.` })
+    expect(await readFile(path, "utf8")).toBe("not json {")
+  })
+
   test("a permission problem is still a boot failure, not a quarantine", async () => {
     const directory = await temporaryStateDirectory()
     const path = join(directory, STATE_DOCUMENT_FILENAME)
@@ -228,6 +243,28 @@ describe("the kept generations", () => {
         `${STATE_DOCUMENT_FILENAME}.3`,
       ])
       expect((await lstat(stateDocumentGenerationPath(directory, 1))).mode & 0o777).toBe(0o600)
+      /* Every file has exactly one name: never a copy, never a hard link.
+         The remote user service and the state migration refuse a document
+         with more than one link, so a commit may not leave one behind. */
+      const standings = await Promise.all([0, 1, 2, 3].map((generation) => lstat(stateDocumentGenerationPath(directory, generation))))
+      expect(standings.map((standing) => standing.nlink)).toEqual([1, 1, 1, 1])
+      expect(new Set(standings.map((standing) => standing.ino)).size).toBe(4)
+    } finally {
+      await writer.close()
+    }
+  })
+
+  test("the standing document is kept only once its replacement is durable: a commit that cannot write shifts nothing", async () => {
+    const directory = await temporaryStateDirectory()
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    try {
+      await writer.write((document) => withContexts(document, [bareContext("c1")]))
+      await writer.write((document) => withContexts(document, [bareContext("c2")]))
+      /* A document the file cannot hold: a BigInt refuses to serialize. */
+      await expect(writer.write((document) => ({ ...document, contexts: [{ ...bareContext("c3"), draw: { big: 1n } as unknown as null }] }))).rejects.toThrow()
+      expect((await readGeneration(directory, 0)).document.contexts[0]?.id).toBe("c2")
+      expect((await readGeneration(directory, 1)).document.contexts[0]?.id).toBe("c1")
+      expect((await readdir(directory)).sort()).toEqual([STATE_DOCUMENT_FILENAME, `${STATE_DOCUMENT_FILENAME}.1`])
     } finally {
       await writer.close()
     }
