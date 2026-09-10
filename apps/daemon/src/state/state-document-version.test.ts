@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test"
+import { readFile } from "node:fs/promises"
+import { join } from "node:path"
 
 import {
   emptyStateDocument,
@@ -52,11 +54,11 @@ describe("the ladder", () => {
 
   test("a current file passes straight to the decoder: no rung runs and the builds are read back", () => {
     const document = documentOf([session("s", { createdAt: "2026-09-01T00:00:00.000Z", lastActiveAt: "2026-09-01T00:00:00.000Z" })])
-    const restored = restore(JSON.parse(encodeStateDocumentFile(document, "0.0.2")))
+    const restored = restore(JSON.parse(encodeStateDocumentFile(document, "0.0.1-alpha.15")))
     expect(restored.document).toEqual(document)
     expect(restored.migrations).toEqual([])
     expect(restored.schemaVersion).toBe(STATE_DOCUMENT_SCHEMA_VERSION)
-    expect(restored.writtenBy).toBe("0.0.2")
+    expect(restored.writtenBy).toBe("0.0.1-alpha.15")
   })
 
   test("the file carries the envelope first and the document after it", () => {
@@ -159,13 +161,96 @@ describe("a document a newer build wrote", () => {
     expect(refusal.message).toContain("not corrupt")
   })
 
-  test("is judged on the version alone, never on the build string's order", () => {
-    /* CS-04 orders builds; here an older-looking build at a newer schema is
-       still newer, and a newer-looking build at the current schema is fine. */
+  test("is refused by build order at the current schema too: a newer build's document is never rewritten by an older one", () => {
+    /* The schema is compared first; then the build, in SemVer order with
+       prereleases (CS-04's rule, shared through packages/protocol). */
     expect(() => restore({ ...unversioned(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION + 1, buildId: "0.0.0" }))
       .toThrow(StateDocumentNewerError)
-    expect(restore({ ...unversioned(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "99.0.0" }).document)
+    let caught: unknown
+    try {
+      restore({ ...unversioned(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.1-alpha.17" })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(StateDocumentNewerError)
+    const refusal = caught as StateDocumentNewerError
+    expect(refusal.fileVersion).toBe(STATE_DOCUMENT_SCHEMA_VERSION)
+    expect(refusal.writtenBy).toBe("0.0.1-alpha.17")
+    expect(refusal.thisBuild).toBe(BUILD)
+    expect(refusal.message).toContain("last written by build 0.0.1-alpha.17")
+    expect(refusal.message).toContain(`this build (${BUILD}) is older`)
+    expect(refusal.message).toContain("not corrupt")
+    /* A release outranks its prereleases; an older prerelease and the same build are fine. */
+    expect(() => restore({ ...unversioned(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.1" }))
+      .toThrow(StateDocumentNewerError)
+    expect(restore({ ...unversioned(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.1-alpha.15" }).document)
       .toEqual(emptyStateDocument())
+    expect(restore({ ...unversioned(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: BUILD }).document)
+      .toEqual(emptyStateDocument())
+  })
+
+  test("a build id that is not a version orders nothing, so the document is read", () => {
+    expect(restore({ ...unversioned(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "dev" }).writtenBy).toBe("dev")
+    expect(restoreStateDocument({ ...unversioned(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.2" }, { now: NOW, buildId: "test" }).writtenBy).toBe("0.0.2")
+  })
+})
+
+/* PR #101 (CS-04) stamped the build that last wrote the document on the
+   document itself, as `writerBuild`, and refused to open it under an older
+   build. The envelope's `buildId` is that same fact; the 0 → 1 rung moves
+   it there so the strict decoder never meets the stamp. */
+describe("a document from the build that stamped writerBuild (#101)", () => {
+  const legacy = async (): Promise<Record<string, unknown>> =>
+    JSON.parse(await readFile(join(import.meta.dir, "fixtures", "writer-build-before-envelope.json"), "utf8"))
+
+  test("is read by a newer build: the stamp is consumed into the envelope and the document restores whole", async () => {
+    const raw = await legacy()
+    const restored = restoreStateDocument(raw, { now: NOW, buildId: "0.0.1-alpha.17" })
+    expect(restored.schemaVersion).toBe(0)
+    expect(restored.writtenBy).toBe("0.0.1-alpha.16")
+    expect(restored.migrations.map((step) => step.from)).toEqual([0])
+    expect(restored.document).not.toHaveProperty("writerBuild")
+    expect(restored.document.revision).toBe(42)
+    expect(restored.document.contexts[0]!.sessions[0]).toMatchObject({ id: "sess-1", createdAt: "2026-09-09T10:00:00.000Z" })
+    const { writerBuild: _stamp, ...document } = raw
+    expect(restored.document).toEqual(document as unknown as StateDocument)
+  })
+
+  test("the reviewer's reproduction: a document of this shape is never an unknown key", async () => {
+    const legacy = { ...unversioned(emptyStateDocument()), writerBuild: "0.0.1-alpha.16" }
+    expect(() => restoreStateDocument(legacy, { now: 0, buildId: "0.0.1-alpha.17" })).not.toThrow()
+  })
+
+  test("keeps #101's downgrade safety: an older build refuses it, naming both builds, and never as corruption", async () => {
+    const raw = await legacy()
+    let caught: unknown
+    try {
+      restoreStateDocument(raw, { now: NOW, buildId: "0.0.1-alpha.15" })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(StateDocumentNewerError)
+    const refusal = caught as StateDocumentNewerError
+    expect(refusal.fileVersion).toBe(0)
+    expect(refusal.writtenBy).toBe("0.0.1-alpha.16")
+    expect(refusal.thisBuild).toBe("0.0.1-alpha.15")
+    expect(refusal.message).toContain("0.0.1-alpha.16")
+    expect(refusal.message).toContain("0.0.1-alpha.15")
+  })
+
+  test("what the rung lifts is written under the envelope and reads back as current, stamp gone", async () => {
+    const once = restoreStateDocument(await legacy(), { now: NOW, buildId: "0.0.1-alpha.17" }).document
+    const file = JSON.parse(encodeStateDocumentFile(once, "0.0.1-alpha.17"))
+    expect(file).not.toHaveProperty("writerBuild")
+    const again = restoreStateDocument(file, { now: NOW, buildId: "0.0.1-alpha.17" })
+    expect(again.migrations).toEqual([])
+    expect(again.writtenBy).toBe("0.0.1-alpha.17")
+    expect(again.document).toEqual(once)
+  })
+
+  test("a stamp that is not a build identity is refused for what it is", async () => {
+    expect(() => restoreStateDocument({ ...unversioned(emptyStateDocument()), writerBuild: 7 }, { now: NOW, buildId: BUILD }))
+      .toThrow(/writerBuild must be a build identity/)
   })
 })
 

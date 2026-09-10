@@ -96,15 +96,20 @@ adapter can vary; they are not themselves a measure of depth.
   be backfilled ad hoc: `updatedRevision` 0 for a context written before
   recency, first-sighting `createdAt`/`lastActiveAt` for a session written
   before the clocks (ledger 18 a), and its kind's default `needsYou` for a
-  kept inbox copy written before attention was stored (CFG-04). A new
-  optional field needs no rung; a field the decoder must be able to require
-  gets one, and the ladder is the only place a "written before X" rule may
-  live. A file whose `schemaVersion` is newer than this build's is refused
-  with both versions and both builds named (`StateDocumentNewerError`) and
-  is never treated as corrupt: it stays where it is, no older generation is
-  consulted, and the daemon exits 1 — booting from older state would fork
-  what the newer build recorded. Only the integer is compared; CS-04 orders
-  the build ids.
+  kept inbox copy written before attention was stored (CFG-04), and the
+  `writerBuild` stamp the last unversioned build (CS-04, #101) put on the
+  document itself is read as the file's `buildId` and dropped from the
+  document. A new optional field needs no rung; a field the decoder must be
+  able to require gets one, and the ladder is the only place a "written
+  before X" rule may live. A file a newer build wrote — a `schemaVersion`
+  newer than this build's, or the same schema under a build that orders
+  after this one in `packages/protocol/src/build-version.ts`'s SemVer,
+  prerelease-aware order (CS-04's rule; a build id that is not a version
+  orders nothing) — is refused with both versions and both builds named
+  (`StateDocumentNewerError`) and is never treated as corrupt: it stays
+  where it is, no older generation is consulted, and the daemon exits 1 —
+  booting from older state would fork what the newer build recorded, and
+  an older build rewriting it would drop what it cannot represent.
 - `apps/daemon/src/state/state-document-store.ts` — the document on disk:
   kept generations and quarantine. Beside `state-document.json` the writer
   keeps the last **three** accepted documents
