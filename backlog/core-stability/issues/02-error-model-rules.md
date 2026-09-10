@@ -160,3 +160,76 @@ Verification (worktree `/home/user/wt/cs-02`):
   clippy also had 2 `unused_io_amount` errors in `uds.rs` tests, fixed here);
   `cargo test` 131 + 10 + 2 pass, including the new poisoned-lock tests in
   `line.rs`, `preferences.rs` and `mobile.rs`.
+
+2026-09-10 — Adversarial review on the same branch (commits `7e25266` shell,
+`7f21f95` daemon, `ca52e7c` gate, this one docs). Every acceptance box above
+stays ticked: each listed site was re-traced in the diff, the gate run
+against the clean `main` tree flags every one of them (48 violations, none
+of which remain here), and the new behavior tests fail on the code they
+replace. Findings and what was done:
+
+- **Major, fixed — the Cargo lint was off for almost the whole crate.** A lint
+  allowed at a module's top is inherited by every module it declares, so the
+  file-level `#![allow(clippy::let_underscore_must_use)]` in `connection/mod.rs`
+  and `desktop/mod.rs` switched the denied lint off for `line.rs`, `proxy.rs`,
+  `seal.rs` and all of `desktop/`; a bare `let _ = fs::remove_file(..)` added
+  to `line.rs` compiled clean under `cargo clippy --lib --tests`. Both files
+  now re-deny the lint on each `mod` they declare (the probe fails again, and
+  the tauri-macros claim was verified: removing the allow errors on the three
+  async commands' return types), so the allowance covers the two files alone.
+  `docs/daemon-runtime-ownership.md` says so beside the Cargo lints.
+- **Major, fixed — a second `ended` skipped `fail_all`.** Keeping the first
+  reason by returning early meant a request admitted between the writer's
+  seal failure and the reader's close frame inserted into `pending` after the
+  first drain and waited forever for its head. Every end now marks the line
+  dead and fails what it finds; the first reason still stands and is logged
+  once. Test: `a_flight_admitted_between_two_ends_is_failed_with_the_first_reason`.
+- **Minor, fixed — the relay reported the pass its own shutdown aborted.** The
+  `catchAll` now latches the failure but speaks it only while the relay is
+  accepting (a rejection after the relay's own abort is the acknowledgement,
+  as `foreign-work.ts` states). Test: "a pass the relay's own shutdown aborted
+  is not reported as a failure".
+- **Minor, fixed — rule A stopped at an array literal.** `await
+  Promise.all([scope.close(), owner.stop()]).catch(() => undefined)` silenced
+  two drains neither rule saw. The chain walk now climbs through
+  `Promise.all`/`allSettled`/`race`/`any` to the combinator's chain; no site in
+  the tree changes (allowances unchanged at 55 in 35 rows).
+- Verified, no change: `underPrimaryError`'s claim holds — a failed child
+  drain rejects the child's `drained` promise, whose registration finalizer
+  fails the parent's own drain (`daemon-runtime.ts`); the pre-observed shapes
+  in the tree (`recovery`, `reconnect`, `start`, `shutdownDrain`, `ready`,
+  `owned.retirement`, `cleanup`) are each awaited or returned elsewhere; the
+  pi client's bounded `beforeDrain` frees the request owners while the exit
+  observer keeps custody of the exit, and its test fails without the bound.
+- Left as recorded above: `.catch(<identifier>)` is treated as handled (no
+  no-op identifier handler exists in the tree); rules A/B do not look inside
+  `runtime/` (no silenced drain there today); the two reporters without a
+  behavior test stay pinned by the gate alone.
+
+Verification of the review (worktree `/home/user/wt/cs-02`):
+- `bun test tooling/check-runtime-ownership.test.ts` — 23 pass, 0 fail.
+- `bun run check-deps` — boundaries 576 modules; runtime ownership 141
+  modules, 55 carried sites in 35 allowances. `bun run check-types:core` clean.
+- `bun test apps/daemon packages/protocol apps/relay tooling packages/tend`
+  (detached full run, `EXIT=1`) — 2713 pass, 44 skip, 73 fail. 71 are the
+  environmental set above, each re-run on clean `main` at `/home/user/tend`
+  with the same failing names (`source`, `context-discovery`,
+  `machine-provisioner`, `remote-daemon-process-identity`, `remote-hosting` ×3,
+  `install-context-types`, `machine-ssh` ×27, `desktop-preview` ×19,
+  `packaged-daemon.behavior` ×15; `context-hosting` and `conversation-host`
+  cannot be run alone in either tree — a Bun macro import fails outside the
+  full run — but both failing tests `chmod` a path to `0` and this sandbox
+  runs as uid 0). The other two are load flakes with fixed deadlines, not
+  branch failures: `daemon-sidecar` "remote manifest startup failures happen
+  before server publication" (eight daemon spawns in one 5 s budget; under
+  the same load it failed on clean `main` and passed here, 5.4 s each) and
+  `sealed-line` "a link without a seal key closes a phone's pipe unopened"
+  (3 s connect deadline; failed 1 of 3 on the branch under load, 0 of 4 on
+  the branch and 0 of 4 on `main` afterwards). No test was modified or skipped.
+- `native/tend-shell` (shared `CARGO_TARGET_DIR`): `cargo check --lib --tests`
+  clean; `cargo clippy --lib --tests` 0 errors, the same 5 + 13 pre-existing
+  warnings; `cargo test` 132 unit tests pass (including the new late-flight
+  test). `tests/interop.rs` "an_answer_nobody_reads_is_dropped_and_the_line_carries_on"
+  is a parallel-run flake with a 5 s deadline: it failed 1 of 2 branch runs
+  and 1 of 3 runs on clean `main`, and passes alone every time; it never ends
+  the line, so the `ended` change does not reach it.
