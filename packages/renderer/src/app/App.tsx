@@ -20,7 +20,7 @@ import { outstandingContextConfiguration } from "./context-configuration"
  * pointer leaves the card at once.
  */
 
-import { cx } from "../../../kit/src/index"
+import { cx, Toast } from "../../../kit/src/index"
 import { AppWindow, Leaf } from "lucide-react"
 import {
   useCallback,
@@ -514,6 +514,16 @@ export function TendApp({
     ReadonlyMap<string, TendReloadReceipt>
   >(() => new Map())
   const [reloadFailure, setReloadFailure] = useState<string | null>(null)
+  /* h8: a refused verb is a toast with the reason, 4s. A reload the machine
+     could not answer (live-observed 2026-09-10: a devbox channel drop) used
+     to fail into a screen-reader-only line, so the chip stayed "outdated"
+     with nothing said. Each new attempt clears the failure first, so the
+     same sentence twice is spoken twice. */
+  useEffect(() => {
+    if (reloadFailure === null) return
+    const timer = window.setTimeout(() => setReloadFailure(null), 4000)
+    return () => window.clearTimeout(timer)
+  }, [reloadFailure])
   const reloadRequesting = useRef(false)
   const configurationRequesting = useRef(false)
   const reloadCancels = useRef(new Set<() => void>())
@@ -1567,11 +1577,7 @@ export function TendApp({
           {...(shellInitial === undefined ? {} : { initial: shellInitial })}
         />
       </div>
-      {reloadFailure === null ? null : (
-        <span className="sr-only" role="alert">
-          {reloadFailure}
-        </span>
-      )}
+      {reloadFailure === null ? null : <Toast>{reloadFailure}</Toast>}
       {dragVisual === null ? null : (
         <div
           className="pointer-events-none fixed z-[var(--z-drag)] flex min-h-16 max-w-[min(560px,calc(100vw-32px))] -rotate-[0.35deg] select-none items-center rounded-card border border-accent bg-surface px-[18px] py-3 font-mono text-touch text-ink shadow-pop"

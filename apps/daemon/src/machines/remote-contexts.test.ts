@@ -1072,7 +1072,9 @@ test("a suspended generation fences an in-flight explicit activation", async () 
   const client: DaemonChannelClient = {
     openConversationStream: async () => { throw new Error("unused") },
     rpc: async (name, input) => {
-      if (name === "host.sync") return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint: "fp-1" }
+      /* An older generation stands active, so fp-1 is a real update whose
+         only activation is the explicit one under test. */
+      if (name === "host.sync") return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint: "fp-0" }
       if (name !== "host.activate") throw new Error(`unexpected ${name}`)
       activationCalls += 1
       enteredActivation()
@@ -1118,7 +1120,7 @@ test("a suspended then resumed source cannot complete its older activation as hi
         return {
           fingerprint: input.fingerprint,
           transferDigest: input.transferDigest,
-          activeFingerprint: "fp-1",
+          activeFingerprint: "fp-0",
         }
       }
       if (name !== "host.activate") throw new Error(`unexpected ${name}`)
@@ -2654,6 +2656,9 @@ test("a lost activation response is exactly re-confirmed after restart", async (
     ).rejects.toThrow(`The machine "${machineId}" is unreachable.`)
     await initial.coordinator.stop()
 
+    /* The host refusing the recovered proof is a disagreement the sync
+       leaves standing: pending, unconfirmed, for a reload to speak. */
+    refuseConfirmation = true
     const restarted = open()
     await restarted.coordinator.ready()
     await restarted.coordinator.syncContext({
@@ -2669,7 +2674,6 @@ test("a lost activation response is exactly re-confirmed after restart", async (
       ).json()).contexts[0].confirmed,
     ).toBe(false)
 
-    refuseConfirmation = true
     await expect(
       restarted.coordinator.activate("workers", "fp-2"),
     ).rejects.toThrow("The hosted context transfer was refused.")
@@ -2691,9 +2695,105 @@ test("a lost activation response is exactly re-confirmed after restart", async (
       "fp-2",
       "fp-2",
       "fp-2",
+      "fp-2",
     ])
     await restarted.coordinator.stop()
   } finally {
+    await rm(stateDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a lost activation response is recovered by the next sync without a reload", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "tend-remote-recover-"))
+  const machineId = "brian@dev.internal"
+  let activeFingerprint: string | null = null
+  let loseResponse = false
+  const activations: string[] = []
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
+    rpc: async (name, input) => {
+      if (name === "host.sync") {
+        return {
+          fingerprint: input.fingerprint,
+          transferDigest: input.transferDigest,
+          activeFingerprint,
+        }
+      }
+      activations.push(input.fingerprint as string)
+      activeFingerprint = input.fingerprint as string
+      if (loseResponse) {
+        loseResponse = false
+        throw new MachineUnavailable({ machineId })
+      }
+      return {
+        fingerprint: input.fingerprint,
+        transferDigest: input.transferDigest,
+        revision: 4,
+      }
+    },
+    view: async () => "",
+    readSnapshots: async ({ signal }) => {
+      await new Promise<void>((resolve) =>
+        signal?.addEventListener("abort", () => resolve(), { once: true }),
+      )
+    },
+  }
+  const gateway: RemoteMachineGateway = {
+    resolve: async () => ({
+      id: machineId,
+      label: "dev-brian",
+      deployDaemon: async () => client,
+      wrapAttach: (command) => command,
+    }),
+    stop: async () => {},
+  }
+  const merger = createSnapshotMerger({ local: empty })
+  const coordinator = createRemoteContextCoordinator({ runtime,
+    gateway,
+    merger,
+    collectFiles: async () => [...transferredFiles],
+    stateDirectory,
+  })
+  const declaration = {
+    directoryName: "workers",
+    directory: "/contexts/workers",
+    contextId: "workers",
+    title: "Workers",
+    host: "dev-brian",
+    terminalId: "fake",
+  }
+  const confirmed = async () =>
+    (await Bun.file(join(stateDirectory, "remote-context-ownership-v1.json")).json()).contexts[0].confirmed
+
+  try {
+    await coordinator.syncContext({ ...declaration, fingerprint: "fp-1" })
+    await coordinator.syncContext({ ...declaration, fingerprint: "fp-2" })
+    /* The host activates fp-2 and the answer is lost on the way back. */
+    loseResponse = true
+    await expect(coordinator.activate("workers", "fp-2")).rejects.toThrow(
+      `The machine "${machineId}" is unreachable.`,
+    )
+    expect(merger.current().contexts[0]?.pendingVersion).toEqual({ fingerprint: "fp-2" })
+    expect(await confirmed()).toBe(false)
+
+    /* The reconnect's sync finds fp-2 already active: the proof is asked
+       for again and the ledger confirms — no "outdated" chip, no reload. */
+    await coordinator.syncContext({ ...declaration, fingerprint: "fp-2" })
+    expect(merger.current().contexts[0]?.pendingVersion).toBeNull()
+    expect(await confirmed()).toBe(true)
+    expect(activations).toEqual(["fp-1", "fp-2", "fp-2"])
+
+    /* Confirmed and unchanged, the next sync is the ordinary re-activation
+       of a standing generation — nothing pending, no second proof asked. */
+    await coordinator.syncContext({ ...declaration, fingerprint: "fp-2" })
+    expect(merger.current().contexts[0]?.pendingVersion).toBeNull()
+    await expect(coordinator.activate("workers", "fp-2")).rejects.toThrow(
+      'The context "workers" has no update ready to reload.',
+    )
+  } finally {
+    await coordinator.stop()
     await rm(stateDirectory, { recursive: true, force: true })
   }
 })
@@ -3997,8 +4097,12 @@ test("an ambiguous first activation is re-synced instead of cached as complete",
   await expect(coordinator.syncContext(input)).resolves.toBeUndefined()
   await expect(coordinator.syncContext(input)).resolves.toBeUndefined()
 
+  /* The second sync finds fp-1 active and asks for its proof again; the
+     answer is lost again, so nothing is confirmed and the version stays
+     pending rather than cached as complete. */
   expect(syncs).toBe(2)
-  expect(activations).toBe(1)
+  expect(activations).toBe(2)
+  expect(merger.current().contexts[0]?.pendingVersion).toEqual({ fingerprint: "fp-1" })
   expect(coordinator.machineForContext("workers")).toBe(machineId)
   await coordinator.stop()
 })

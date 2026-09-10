@@ -1057,7 +1057,9 @@ test("a retained remote reload replays its exact remote activation after a lost 
   const socketPath = join(root, "reader.sock")
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: join(root, "reader") })
   let activations = 0
-  let activeFingerprint: string | null = "fp-1"
+  /* An older generation stands active on the host, so neither sync below
+     has a receipt to recover: the only activation is the reload's own. */
+  let activeFingerprint: string | null = "fp-0"
   const activationInputs: Record<string, unknown>[] = []
   let retainedActivation: Record<string, unknown> | undefined
   let retainedActivationId: string | undefined

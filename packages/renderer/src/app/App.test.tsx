@@ -1874,10 +1874,10 @@ describe("explicit reload", () => {
 
     reloadAll(view)
 
+    /* The refusal is a toast a person can see (h8), not a screen-reader
+       line: the chip staying "outdated" comes with its reason. */
     await waitFor(() =>
-      expect(view.getByRole("alert").textContent).toBe(
-        "The context could not be reloaded.",
-      ),
+      expect(view.getByText("The context could not be reloaded.").closest("[role='status']")).not.toBeNull(),
     )
     expect(reloadInFlight(view)).toBe(false)
     expect(reloadStanding(view)).toBe(true)

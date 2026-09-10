@@ -1361,7 +1361,10 @@ second directory claiming the durable source name is refused before gateway or
 hosting side effects. A sync report that the requested fingerprint is already
 active is not an acknowledgement: unconfirmed ownership stays pending until an
 idempotent `host.activate` returns the exact decoded fingerprint, transfer
-digest, and receipt revision. A retained public reload threads its stable
+digest, and receipt revision. The sync that hears "already active" for an
+unconfirmed generation sends that proof request itself — a lost activation
+answer is recovered on the next reconnect, not left as an "outdated" chip for
+a person's reload; a refused proof stays pending and the reload speaks it. A retained public reload threads its stable
 invocation id through this remote activation hop, so a lost response after a
 remote commit replays that exact receipt or refusal without activating again.
 Exact activation confirmation is first committed to the durable local ledger;

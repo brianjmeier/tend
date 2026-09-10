@@ -1063,12 +1063,23 @@ export const createRemoteContextCoordinator = (options: {
         activeFingerprint: sync.activeFingerprint,
       }
       let confirmationReceived = false
-      if (sync.activeFingerprint === null) {
-        let activated: {
-          fingerprint: string
-          transferDigest: string
-          revision: number
-        }
+      /* The host already runs this exact generation but its receipt never
+         reached the ledger — a `host.activate` answer lost on a channel
+         drop (live-observed 2026-09-10: "outdated" chips a reload alone
+         could clear). Asking again is idempotent: the host answers its
+         active generation with the same proof, so the receipt is recovered
+         here rather than left to a person's reload. */
+      const recoveringReceipt =
+        sync.activeFingerprint === input.fingerprint &&
+        declaration?.confirmed !== true
+      if (sync.activeFingerprint === null || recoveringReceipt) {
+        let activated:
+          | {
+              fingerprint: string
+              transferDigest: string
+              revision: number
+            }
+          | undefined
         try {
           activated = decodeActivation(
             await client.rpc("host.activate", {
@@ -1083,21 +1094,32 @@ export const createRemoteContextCoordinator = (options: {
           )
         } catch (error) {
           if (stopped) return
-          if (!isUnavailable(machine.id, error)) throw error
-          snapshots.setState("reconnecting")
-          return
+          if (isUnavailable(machine.id, error)) {
+            /* Lost again: still unconfirmed, so still pending — the next
+               reconnect asks once more. */
+            if (recoveringReceipt) snapshots.setPending(input.contextId, input.fingerprint)
+            snapshots.setState("reconnecting")
+            return
+          }
+          /* A refused proof for the generation the host says it runs is a
+             real disagreement, not a lost answer: the version stays pending
+             and the reload speaks the refusal. A fresh activation refused
+             is the caller's to hear. */
+          if (!recoveringReceipt) throw error
         }
         if (stopped) return
         if (ownership.get(input.contextId) !== declaration) return
-        hosted.activeFingerprint = activated.fingerprint
-        confirmationReceived = true
-        snapshots.setPending(input.contextId, null)
+        if (activated === undefined) {
+          snapshots.setPending(input.contextId, input.fingerprint)
+        } else {
+          hosted.activeFingerprint = activated.fingerprint
+          confirmationReceived = true
+          snapshots.setPending(input.contextId, null)
+        }
       } else if (sync.activeFingerprint !== input.fingerprint) {
         snapshots.setPending(input.contextId, input.fingerprint)
-      } else if (declaration?.confirmed === true) {
-        snapshots.setPending(input.contextId, null)
       } else {
-        snapshots.setPending(input.contextId, input.fingerprint)
+        snapshots.setPending(input.contextId, null)
       }
       contexts.set(input.contextId, hosted)
       if (declaration !== undefined && confirmationReceived) {
