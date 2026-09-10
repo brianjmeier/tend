@@ -64,6 +64,7 @@ import {
   readScreen,
   refusalOf,
   restoreRegion,
+  sessionOfKey,
   tuckRegion,
   useDismiss,
   useScreen,
@@ -349,7 +350,8 @@ export const NO_FILES = "No workspace to pair on: this Worker has none yet, or w
 export function WorkerDesk(props: WorkerDeskProps) {
   /* The key is `session:<id>` (DK-09); a tab saved before that spelling
      held the bare id, and still opens the same Worker. */
-  const session = props.sessions.find((candidate) => candidate.id === props.staged)
+  const staged = sessionOfKey(props.staged) ?? props.staged
+  const session = props.sessions.find((candidate) => candidate.id === staged)
   if (session === undefined) {
     return (
       <EmptyState icon="file" verb={<Press kind="quiet" size="sm" onClick={props.stage.close}>Back to the board</Press>}>

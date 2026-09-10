@@ -66,6 +66,8 @@ import {
   StateWord,
   ageOf,
   cx,
+  sessionKey,
+  sessionOfKey,
   useContextView,
   useControls,
   useDismiss,
@@ -248,10 +250,10 @@ export const forestOf = (model: DeliveryModel): readonly SessionTree[] => {
   return forest
 }
 
-/** The desk key a session row opens when the shell lends no session
- *  opener (a harness, the phone). */
-export const sessionKey = (id: string): string => `session:${id}`
-const sessionOfKey = (key: string): string | null => (key.startsWith("session:") ? key.slice("session:".length) : null)
+/** The desk key a session row opens: the kit's own spelling now that every
+ *  way into a session opens its desk (DK-09). Re-exported because this
+ *  view's tests name it. */
+export { sessionKey }
 
 const originWord = (origin: Origin): string =>
   origin.kind === "user" ? "from user" : `from ${origin.session?.displayName ?? origin.id}${origin.session === undefined ? " (not on this board)" : ""}`

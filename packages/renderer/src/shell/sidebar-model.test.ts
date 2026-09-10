@@ -168,7 +168,8 @@ describe("sections", () => {
     expect(section?.count).toBe(4)
     expect(section?.add).toBe(true)
     expect(section?.icon).toBe("users")
-    expect(section?.rows[0]?.tab).toBe("s:w3")
+    /* One way in (DK-09): a row opens the session's own desk. */
+    expect(section?.rows[0]?.tab).toBe("d:workers/session:w3")
   })
 
   test("a detached sheet swaps the glyph for the window's", () => {

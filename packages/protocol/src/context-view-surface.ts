@@ -255,6 +255,9 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "RegionActions",
     "RegionIntake",
     "selectAll",
+    /* The desk key that names a session (DK-09). */
+    "sessionKey",
+    "sessionOfKey",
     "Switch",
     "TendViewProvider",
     "titleOf",

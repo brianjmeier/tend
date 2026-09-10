@@ -277,7 +277,7 @@ describe("the tablet's portrait (820px)", () => {
     expect(sidebar.getAttribute("data-slide-over")).toBe("")
     fireEvent.click(within(sidebar).getByRole("button", { name: /^Extract Sprint/ }))
     expect(view.queryByRole("complementary", { name: "Sidebar" })?.tagName).toBeUndefined()
-    expect(readBoardPreferences().workspace?.active).toBe("s:w1")
+    expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w1")
   })
 })
 
@@ -307,16 +307,16 @@ describe("the pane's trail (G21)", () => {
     expect(stripBack().disabled).toBe(false)
     expect(stripBack().getAttribute("title")).toBe("Extract Sprint · ⌘[")
     fireEvent.click(stripBack())
-    expect(readBoardPreferences().workspace?.active).toBe("s:w1")
+    expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w1")
     expect(stripForward().getAttribute("title")).toBe("Assess Deadline · ⌘]")
     fireEvent.keyDown(window, { key: "]", metaKey: true })
-    expect(readBoardPreferences().workspace?.active).toBe("s:w2")
+    expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w2")
     fireEvent.keyDown(window, { key: "[", metaKey: true })
     fireEvent.keyDown(window, { key: "[", metaKey: true })
     expect(readBoardPreferences().workspace?.active).toBe("workers")
     expect(stripBack().disabled).toBe(true)
     const tree = readBoardPreferences().workspace?.tree
-    expect(tree?.kind === "tile" ? tree.history : null).toEqual({ entries: ["workers", "s:w1", "s:w2"], at: 0 })
+    expect(tree?.kind === "tile" ? tree.history : null).toEqual({ entries: ["workers", "d:workers/session:w1", "d:workers/session:w2"], at: 0 })
   })
 })
 
@@ -421,7 +421,9 @@ describe("the phone's mirrors and budgets (slice 5 review, ledger 243 / 247 / 25
     const view = render(<TendApp client={createFakeTendClient(state, { attachment: lostPort })} />)
     fireEvent.click(rowOf(view, "Shell"))
     await waitFor(() => expect(view.getByRole("alert").textContent).toContain("attach failed"))
-    const tab = view.container.querySelector("[data-tab-id='s:sh1']") as HTMLElement
+    /* One way in (DK-09): the shell's row opens its desk, which is the
+       terminal — and the desk tab wears the attachment's red 'lost'. */
+    const tab = view.container.querySelector("[data-tab-id='d:shells/session:sh1']") as HTMLElement
     expect(tab.querySelector("[data-state]")?.getAttribute("data-state")).toBe("lost")
     expect(within(header(view)).getByText("lost")).toBeDefined()
     expect(view.getByRole("log", { name: "Live session terminal" }).className).toContain("opacity-50")

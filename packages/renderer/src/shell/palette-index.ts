@@ -16,7 +16,7 @@ import {
   ARCHIVE_TAB,
   deskTab,
   pageTab,
-  sessionTab,
+  sessionDeskTab,
   SETTINGS_TAB,
 } from "./tab-id"
 
@@ -176,7 +176,9 @@ export const paletteSections = (
             label: session.displayName.length > 0 ? goalOfName(session.displayName) : session.id,
             sub: [context.title, STATE_WORD[state], age].filter((part) => part !== undefined).join(" · "),
             state,
-            run: { kind: "open" as const, tab: sessionTab(session.id) },
+            /* One way in (DK-09): ⌘K lands on the session's desk, the same
+               tab its row and its sidebar entry open. */
+            run: { kind: "open" as const, tab: sessionDeskTab(context.id, session.id) },
           }
         })
       : [],
@@ -190,7 +192,7 @@ export const paletteSections = (
         ...("keywords" in row ? { keywords: row.keywords } : {}),
         ...("preview" in row ? { preview: row.preview } : {}),
         ...(row.state === undefined ? {} : { state: row.state }),
-        run: { kind: "open", tab: "session" in row.target ? sessionTab(row.target.session) : deskTab(context.id, row.target.desk) },
+        run: { kind: "open", tab: "session" in row.target ? sessionDeskTab(context.id, row.target.session) : deskTab(context.id, row.target.desk) },
       })),
     })))
   const pages: PaletteEntry[] = world.contexts.map((context) => ({

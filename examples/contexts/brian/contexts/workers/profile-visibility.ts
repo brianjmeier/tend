@@ -1,4 +1,4 @@
-import type { ContextPresenter } from "tend/kit";
+import { sessionKey, type ContextPresenter } from "tend/kit";
 import type { WorkersProjection } from "./controller";
 import type { ProfileSelection } from "./lib/profile-display";
 import { presentWorkers } from "./presentation";
@@ -57,7 +57,7 @@ export function presentProfileWorkers(
 			rows: rows.flatMap((row) => {
 				if (row.sessionId === null || seen.has(row.sessionId)) return [];
 				seen.add(row.sessionId);
-				return [{ id: row.sessionId, sessionId: row.sessionId, title: row.name, state: row.life, target: { desk: row.sessionId } }];
+				return [{ id: row.sessionId, sessionId: row.sessionId, title: row.name, state: row.life, target: { desk: sessionKey(row.sessionId) } }];
 			}),
 		},
 	};

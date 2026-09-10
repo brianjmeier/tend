@@ -10,6 +10,8 @@
  * can never collide with one.
  */
 
+import { sessionKey, sessionOfKey } from "../../../kit/src/session-key"
+
 export type TabRef =
   | { readonly kind: "session"; readonly sessionId: string }
   | { readonly kind: "terminal"; readonly sessionId: string }
@@ -36,6 +38,15 @@ export const pageTab = (contextId: string): string => contextId
 export const deskTab = (contextId: string, key: string): string =>
   `d:${contextId}/${key}`
 export const emptyTab = (nonce: string): string => `e:${nonce}`
+/**
+ * Where a session's place is (DK-09): its own context's desk, keyed by the
+ * session. One verb — take me to this session — and one tab for it, whether
+ * it was asked for from a row, the sidebar or ⌘K. `sessionTab` below stays
+ * for the trees that were saved before this and for the detached window's
+ * own port; nothing makes a new one.
+ */
+export const sessionDeskTab = (contextId: string, sessionId: string): string =>
+  deskTab(contextId, sessionKey(sessionId))
 export const settingsTab = (section: string): string => `${SETTINGS_TAB}/${section}`
 
 export const encodeTab = (ref: TabRef): string => {
@@ -88,6 +99,17 @@ export const decodeTab = (id: string): TabRef => {
     default:
       return { kind: "page", contextId: id }
   }
+}
+
+/**
+ * The session a tab stands for, when it stands for one: a session or
+ * terminal tab a saved tree still holds, or a desk keyed by a session —
+ * which is where every way into a session now lands (DK-09).
+ */
+export const sessionOfTab = (id: string): string | null => {
+  const ref = decodeTab(id)
+  if (ref.kind === "session" || ref.kind === "terminal") return ref.sessionId
+  return ref.kind === "desk" ? sessionOfKey(ref.key) : null
 }
 
 /** The context a tab belongs to, when it belongs to one. */

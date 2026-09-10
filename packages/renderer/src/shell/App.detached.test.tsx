@@ -401,7 +401,8 @@ describe("the sheet in a window of its own (h4)", () => {
     await waitFor(() => expect(readBoardPreferences().closedBoardSessionIds.has("ses_1")).toBe(true))
     /* The window asks for a session in the main window's focused pane. */
     await shell.port.openSession("ses_2", "replace")
-    await waitFor(() => expect(tabIds(view.container)).toContain("s:ses_2"))
+    /* Its place, like every other way in (DK-09): the session's own desk. */
+    await waitFor(() => expect(tabIds(view.container)).toContain("d:workers/session:ses_2"))
   })
 
   test("a remembered window whose session is gone is forgotten, not opened", async () => {

@@ -129,19 +129,27 @@ import {
   HOME_TAB,
   INBOX_TAB,
   pageTab,
+  sessionDeskTab,
+  sessionOfTab,
   sessionTab,
   SETTINGS_TAB,
   settingsTab,
   tabIsLive,
 } from "./tab-id"
+import { sessionOfKey } from "../../../kit/src/session-key"
 import { useArchive } from "./use-archive"
 import { useDismiss } from "./use-dismiss"
 import { usePaneDrag } from "./use-pane-drag"
 
-/** Where an inbox item opens (h6): the session, the PR desk, or the
- *  context page with its banner. */
-const inboxTargetTab = (target: TendInboxTarget): string =>
-  target.kind === "session" ? sessionTab(target.id) : target.kind === "desk" ? deskTab(target.contextId, target.key) : pageTab(target.contextId)
+/** Where an inbox item opens (h6): the session's own desk, the PR desk, or
+ *  the context page with its banner. A row about a session belonging to no
+ *  context on the board opens nothing — `inboxAvailable` has already turned
+ *  it away. */
+const inboxTargetTab = (
+  target: TendInboxTarget,
+  placeOf: (sessionId: string) => string | null,
+): string | null =>
+  target.kind === "session" ? placeOf(target.id) : target.kind === "desk" ? deskTab(target.contextId, target.key) : pageTab(target.contextId)
 
 
 /** The app's hand on the shell: a card's take-over opens a tab here. */
@@ -165,8 +173,21 @@ export type ShellProps = {
   readonly onRelease: (contextId: string) => Promise<void>
   /** Today's context view, handed the header's action slot and its stage. */
   readonly renderPage: (contextId: string, host: HTMLElement | null, stage: RegionStage) => ReactNode
-  /** Today's desk for a context's key. */
-  readonly renderDesk: (contextId: string, key: string, stage: RegionStage, active: boolean) => ReactNode
+  /** Today's desk for a context's key.
+   *
+   *  `session` is the shell's own session surface for a key that names one
+   *  (DK-09) — the desk renders it where the context's view has no desk of
+   *  its own, and nothing else may draw a session pane. `header` is the
+   *  phone's bar with ‹ ›, which stands above a view's desk but not above
+   *  that session surface: the session's own header already carries it, and
+   *  the phone draws one bar (page 5 G4). */
+  readonly renderDesk: (
+    contextId: string,
+    key: string,
+    stage: RegionStage,
+    active: boolean,
+    furniture: { readonly header?: ReactNode; readonly session?: () => ReactNode },
+  ) => ReactNode
   /** The session body: the chat, the sheet beside it when `boards`, the
    *  sheet's facts (h4). */
   readonly renderSession: (
@@ -357,6 +378,17 @@ export function Shell({
     contextIds: new Set(contextsById.keys()),
     sessionIds: new Set(sessionsById.keys()),
   }
+  /**
+   * A session's place (DK-09): the desk of the context that holds it, keyed
+   * by the session. Every way in — a row, the sidebar, ⌘K, a subagent card,
+   * an inbox row, a card carried in from a board window — asks this one
+   * question and lands on this one tab. Null for a session no context on
+   * the board holds: there is nowhere to take anybody, so nothing opens.
+   */
+  const sessionPlace = (sessionId: string): string | null => {
+    const found = sessionsById.get(sessionId)
+    return found === undefined ? null : sessionDeskTab(found.context.id, sessionId)
+  }
 
   /* ————— the tree and the focused pane ————— */
   /* A window of its own is handed its tree; ours is the remembered one,
@@ -407,8 +439,8 @@ export function Shell({
       const after = new Set(next === null ? [] : treeTabs(next))
       for (const tabId of before) {
         if (after.has(tabId)) continue
-        const gone = decodeTab(tabId)
-        if (gone.kind === "session" && detachedRef.current.has(gone.sessionId)) bringBackRef.current?.(gone.sessionId)
+        const gone = sessionOfTab(tabId)
+        if (gone !== null && detachedRef.current.has(gone)) bringBackRef.current?.(gone)
       }
       setWorkspaceTree(next)
     },
@@ -660,7 +692,9 @@ export function Shell({
       toast(`${item.target.kind === "session" ? item.title : item.source} is no longer on the board`)
       return
     }
-    openTab(inboxTargetTab(item.target), how)
+    const tab = inboxTargetTab(item.target, sessionPlace)
+    if (tab === null) return
+    openTab(tab, how)
     void client.inbox.read(item.id).catch(refuse)
   }
   useImperativeHandle(ref, () => ({ openTab }), [openTab])
@@ -805,7 +839,15 @@ export function Shell({
     })
   }
   const archiveSession = (session: TendBoardSession) => {
-    void client.sessions.archive(session.id).then(() => closeTab(sessionTab(session.id)), refuse)
+    void client.sessions.archive(session.id).then(() => {
+      /* Whichever tab held it goes: its desk (DK-09), or the session tab a
+         tree saved before this still holds. */
+      const standing = treeRef.current
+      const open = new Set(standing === null ? [] : treeTabs(standing))
+      const place = sessionPlace(session.id)
+      const held = place !== null && open.has(place) ? place : open.has(sessionTab(session.id)) ? sessionTab(session.id) : null
+      if (held !== null) closeTab(held)
+    }, refuse)
   }
   const copyId = (id: string) => {
     void navigator.clipboard?.writeText(id).catch(() => toast("The clipboard refused"))
@@ -838,11 +880,13 @@ export function Shell({
      its sheet opens and the shape is the selection. */
   const jumpToShape = (chip: { readonly owner: string; readonly boardId: string; readonly shape: string }) => {
     const owner = sessionsById.get(chip.owner)?.session
-    if (owner === undefined) return
-    openTab(sessionTab(chip.owner), "beside")
-    /* A sheet out in a window comes back first, so the shape is on screen. */
+    const place = sessionPlace(chip.owner)
+    if (owner === undefined || place === null) return
+    openTab(place, "beside")
+    /* A sheet out in a window comes back first, so the shape is on screen.
+       The owner's place is a desk now, which draws the board itself where
+       its view has one: nothing here toggles a session pane's sheet. */
     if (detachedSessionIds.has(chip.owner)) onBringBack?.(chip.owner)
-    else if (!sheetOpen(owner)) toggleSheet(chip.owner)
     void client.patchBoard({ session: chip.owner, board: chip.boardId, ops: [{ op: "select", ids: [chip.shape] }] }).catch(refuse)
   }
   const contextVerbs = (context: TendBoardContext) => ({
@@ -873,23 +917,29 @@ export function Shell({
       close: () => {
         if (staged !== null) closeTab(staged)
       },
-      /* The session tab, for the rows whose session is not a desk key: a
-         PR's lane worker, a shell, the default interior (DK-05). The Workers
-         page opens its desk through `open` above instead. */
-      openSession: (sessionId, how) => openTab(sessionTab(sessionId), how),
+      /* Take me to this session's place (DK-09): its own context's desk,
+         in whichever placement was asked for. A PR's lane worker, a shell,
+         a subagent card and the default interior's rows all land where the
+         Workers row lands — the desk — and no row chooses any more. */
+      openSession: (sessionId, how) => {
+        const place = sessionPlace(sessionId)
+        if (place !== null) openTab(place, how)
+      },
       menuFor: rowMenu?.row.sessionId ?? null,
-      sessionMenu: (sessionId, at, opens = "session") => {
+      sessionMenu: (sessionId, at) => {
         const session = sessionsById.get(sessionId)?.session
-        if (session === undefined) return
+        const place = sessionPlace(sessionId)
+        if (session === undefined || place === null) return
         const opening = rowMenu?.row.sessionId !== sessionId
         closeMenus()
         if (!opening) return
         setRowMenu({
           row: {
-            /* The tab the row itself opens (DK-05): a Worker row opens its
-               desk, so its ⋯ must split and rename that desk, not a session
-               tab the row no longer reaches. */
-            tab: opens === "desk" ? deskTab(contextId, sessionId) : sessionTab(sessionId),
+            /* The tab the row itself opens (DK-09): every row opens the
+               session's desk, so its ⋯ splits and renames that desk. The
+               `opens` this took under DK-05 is gone with the second
+               destination it chose between. */
+            tab: place,
             name: session.displayName,
             state: sessionState(session),
             sessionId,
@@ -988,9 +1038,11 @@ export function Shell({
   /* ————— the keys ————— */
   /* The focused pane's sheet, open beside its chat: its tool letters win
      over the header's bare R (h4). */
+  /** The session in front of the focused pane, whichever tab holds it. */
+  const focusedSession = (): string | null => (focusedTile === null ? null : sessionOfTab(focusedTile.active))
   const focusedSheetOpen = (() => {
-    const tabRef = focusedTile === null ? null : decodeTab(focusedTile.active)
-    const found = tabRef?.kind === "session" ? sessionsById.get(tabRef.sessionId) : undefined
+    const of = focusedSession()
+    const found = of === null ? undefined : sessionsById.get(of)
     return found !== undefined && sheetOpen(found.session) && !detachedSessionIds.has(found.session.id)
   })()
   const sheetOpenRef = useRef(focusedSheetOpen)
@@ -1017,20 +1069,20 @@ export function Shell({
         stepTab(command.delta)
         return
       case "sheet": {
-        const tabRef = focusedTile === null ? null : decodeTab(focusedTile.active)
-        if (tabRef?.kind === "session") toggleSheet(tabRef.sessionId)
+        const of = focusedSession()
+        if (of !== null) toggleSheet(of)
         return
       }
       case "archive": {
-        const tabRef = focusedTile === null ? null : decodeTab(focusedTile.active)
-        const found = tabRef?.kind === "session" ? sessionsById.get(tabRef.sessionId) : undefined
+        const of = focusedSession()
+        const found = of === null ? undefined : sessionsById.get(of)
         if (found !== undefined) archiveSession(found.session)
         return
       }
       case "rename": {
-        const tabRef = focusedTile === null ? null : decodeTab(focusedTile.active)
-        if (tabRef?.kind === "session") {
-          setRenameRequests((current) => ({ ...current, [tabRef.sessionId]: (current[tabRef.sessionId] ?? 0) + 1 }))
+        const of = focusedSession()
+        if (of !== null) {
+          setRenameRequests((current) => ({ ...current, [of]: (current[of] ?? 0) + 1 }))
         }
         return
       }
@@ -1122,9 +1174,16 @@ export function Shell({
         const row = [...(presentation?.navigation?.rows ?? []), ...(presentation?.search?.flatMap((section) => section.rows) ?? [])].find(
           (row) => "desk" in row.target && row.target.desk === tabRef.key,
         )
-        const state = row?.state
+        /* A desk keyed by a session and named by no row is that session's
+           own desk (DK-09): the tab wears the worker's name and dot rather
+           than the key nobody wrote. */
+        /* `session:<id>` is the key (DK-09); a tree saved before that
+           spelling holds the bare id, and that tab keeps its name too. */
+        const of = sessionOfKey(tabRef.key) ?? tabRef.key
+        const session = sessionsById.get(of)?.session
+        const state = row?.state ?? (session === undefined ? undefined : lostTerminals.has(session.id) ? "lost" : sessionState(session))
         return {
-          label: row?.title ?? (presentation?.search === undefined ? undefined : contextsById.get(tabRef.contextId)?.title) ?? tabRef.key,
+          label: row?.title ?? (session === undefined ? (presentation?.search === undefined ? undefined : contextsById.get(tabRef.contextId)?.title) ?? tabRef.key : session.displayName.length > 0 ? goalOfName(session.displayName) : session.id),
           kind: "desk",
           ...(state === undefined ? {} : { state }),
         }
@@ -1144,13 +1203,100 @@ export function Shell({
 
   /* Sessions open in a pane right now: their board cards wear the ring. */
   const openSessionIds = useMemo(
-    () => new Set(tabs.flatMap((id) => { const tabRef = decodeTab(id); return tabRef.kind === "session" ? [tabRef.sessionId] : [] })),
+    /* A desk keyed by a session is that session, open (DK-09). */
+    () => new Set(tabs.flatMap((id) => sessionOfTab(id) ?? [])),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [tabs.join("\u0000")],
   )
   /* The bar's facts every page tab takes on the phone (h7) and the tablet's
      slide-over (T3: the handle's inset). */
   const barOf = (nav: PaneNav) => ({ phone, nav: phone ? nav : undefined })
+  /**
+   * A session, whole: the header with every verb over the chat, its sheet
+   * and a shell's terminal. It is what a session tab holds, and — where a
+   * context's view has no desk of its own — what that session's desk holds
+   * too (DK-09), so nothing a session tab carried is lost by opening a desk
+   * instead: the deletion is of the second destination, not of the surface.
+   */
+  const sessionBody = (
+    session: TendBoardSession,
+    context: TendBoardContext,
+    path: readonly number[],
+    active: boolean,
+    nav: PaneNav,
+  ): ReactNode => {
+    const detached = detachedSessionIds.has(session.id)
+    const chip = linkChipOf(session.id, contexts)
+    /* A child's parent (G22b): the jump-back chip — the wire's tether,
+       the roster for older sessions. */
+    const parentId = childrenIndexOf(context.presentation, context.sessions).get(session.id)?.parent
+    const parent = parentId === undefined || parentId === session.id ? undefined : sessionsById.get(parentId)?.session
+    return (
+      <SessionPane
+        key={session.id}
+        session={session}
+        context={context}
+        contexts={contexts}
+        detached={detached}
+        lost={lostTerminals.has(session.id)}
+        sheetOpen={sheetOpen(session)}
+        {...(chip === undefined ? {} : { link: { board: chip.board, box: chip.box, title: `${chip.board} › ${chip.words}`, onJump: () => jumpToShape(chip) } })}
+        {...(parent === undefined || sessionPlace(parent.id) === null ? {} : { parent: { name: parent.displayName.length > 0 ? goalOfName(parent.displayName) : parent.id, onJump: () => openTab(sessionPlace(parent.id)!, "replace", path) } })}
+        {...barOf(nav)}
+        renameRequest={renameRequests[session.id] ?? 0}
+        verbs={{
+          rename: (name) => void client.sessions.rename(session.id, name).catch(refuse),
+          split: (edge) => split(edge, path),
+          board: () => toggleSheet(session.id),
+          move: (contextId) => void client.sessions.move(session.id, contextId).catch(refuse),
+          copyId: () => copyId(session.id),
+          archive: () => archiveSession(session),
+          kill: () => killSession(session),
+          revive: () => void client.sessions.revive(session.id).catch(refuse),
+          openInWindow: () => openInWindow(session),
+        }}
+      >
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col [&>.stage]:h-auto! [&>.stage]:min-h-0 [&>.stage]:flex-1 [&>.stage]:gap-0 [&>.stage]:p-0!">
+          {renderSession(session, context, {
+            active,
+            boards: sheetOpen(session) && !detached,
+            onOpenSession: (id, how) => {
+              const place = sessionPlace(id)
+              if (place !== null) openTab(place, how, path)
+            },
+            onDragSession: (id, event, card) => {
+              const place = sessionPlace(id)
+              if (fixed !== undefined || onePane || place === null) return
+              drag.begin(event, { tabId: place, label: card.label, state: card.state })
+            },
+            onTerminalState: (status) =>
+              setLostTerminals((held) => {
+                if ((status === "failed") === held.has(session.id)) return held
+                const next = new Set(held)
+                if (status === "failed") next.add(session.id)
+                else next.delete(session.id)
+                return next
+              }),
+            sheet: {
+              ...(detached
+                ? {
+                    detached: {
+                      ...(monitorOf?.(session.id) === undefined ? {} : { monitor: monitorOf(session.id)! }),
+                      onBringBack: () => onBringBack?.(session.id),
+                    },
+                  }
+                : {}),
+              focused: isPath(focusedPath, path),
+              openSessionIds,
+              ...(context.presentation?.boardIntake === undefined ? {} : { onDelegate: (shape: BoardShape, boardId: string) => delegateFromShape(session, context, shape, boardId, path) }),
+              keys: hardwareKeys,
+            },
+          })}
+        </div>
+      </SessionPane>
+    )
+  }
+
   const renderBody = (tabId: string, path: readonly number[], active: boolean, nav: PaneNav): ReactNode => {
     const tabRef = decodeTab(tabId)
     switch (tabRef.kind) {
@@ -1160,73 +1306,7 @@ export function Shell({
         if (found === undefined) {
           return <Banner tone="lost">This session left the board</Banner>
         }
-        const { session, context } = found
-        const detached = detachedSessionIds.has(session.id)
-        const chip = linkChipOf(session.id, contexts)
-        /* A child's parent (G22b): the jump-back chip — the wire's tether,
-           the roster for older sessions. */
-        const parentId = childrenIndexOf(context.presentation, context.sessions).get(session.id)?.parent
-        const parent = parentId === undefined || parentId === session.id ? undefined : sessionsById.get(parentId)?.session
-        return (
-          <SessionPane
-            key={session.id}
-            session={session}
-            context={context}
-            contexts={contexts}
-            detached={detached}
-            lost={lostTerminals.has(session.id)}
-            sheetOpen={sheetOpen(session)}
-            {...(chip === undefined ? {} : { link: { board: chip.board, box: chip.box, title: `${chip.board} › ${chip.words}`, onJump: () => jumpToShape(chip) } })}
-            {...(parent === undefined ? {} : { parent: { name: parent.displayName.length > 0 ? goalOfName(parent.displayName) : parent.id, onJump: () => openTab(sessionTab(parent.id), "replace", path) } })}
-            {...barOf(nav)}
-            renameRequest={renameRequests[session.id] ?? 0}
-            verbs={{
-              rename: (name) => void client.sessions.rename(session.id, name).catch(refuse),
-              split: (edge) => split(edge, path),
-              board: () => toggleSheet(session.id),
-              move: (contextId) => void client.sessions.move(session.id, contextId).catch(refuse),
-              copyId: () => copyId(session.id),
-              archive: () => archiveSession(session),
-              kill: () => killSession(session),
-              revive: () => void client.sessions.revive(session.id).catch(refuse),
-              openInWindow: () => openInWindow(session),
-            }}
-          >
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col [&>.stage]:h-auto! [&>.stage]:min-h-0 [&>.stage]:flex-1 [&>.stage]:gap-0 [&>.stage]:p-0!">
-              {renderSession(session, context, {
-                active,
-                boards: sheetOpen(session) && !detached,
-                onOpenSession: (id, how) => openTab(sessionTab(id), how, path),
-                onDragSession: (id, event, card) => {
-                  if (fixed !== undefined || onePane) return
-                  drag.begin(event, { tabId: sessionTab(id), label: card.label, state: card.state })
-                },
-                onTerminalState: (status) =>
-                  setLostTerminals((held) => {
-                    if ((status === "failed") === held.has(session.id)) return held
-                    const next = new Set(held)
-                    if (status === "failed") next.add(session.id)
-                    else next.delete(session.id)
-                    return next
-                  }),
-                sheet: {
-                  ...(detached
-                    ? {
-                        detached: {
-                          ...(monitorOf?.(session.id) === undefined ? {} : { monitor: monitorOf(session.id)! }),
-                          onBringBack: () => onBringBack?.(session.id),
-                        },
-                      }
-                    : {}),
-                  focused: isPath(focusedPath, path),
-                  openSessionIds,
-                  ...(context.presentation?.boardIntake === undefined ? {} : { onDelegate: (shape: BoardShape, boardId: string) => delegateFromShape(session, context, shape, boardId, path) }),
-                  keys: hardwareKeys,
-                },
-              })}
-            </div>
-          </SessionPane>
-        )
+        return sessionBody(found.session, found.context, path, active, nav)
       }
       case "page": {
         const context = contextsById.get(tabRef.contextId)
@@ -1244,16 +1324,20 @@ export function Shell({
           />
         )
       }
-      case "desk":
+      case "desk": {
         if (!contextsById.has(tabRef.contextId)) return <Banner tone="lost">This context left the board</Banner>
+        /* A desk key naming a session (DK-09) carries the session itself,
+           for a view with no desk to put it on. The shell renders it — a
+           desk is furniture, and this one is the session view. */
+        const of = sessionOfKey(tabRef.key)
+        const held = of === null ? undefined : sessionsById.get(of)
         /* The desk's header is the view's own (the prs context); the phone's
            bar with ‹ › stands above it (page 5 G4 draws one bar — ledger). */
-        return (
-          <>
-            {phone ? <PageHeader title={tabFacts(tabId).label} sub={contextsById.get(tabRef.contextId)?.title} {...barOf(nav)} /> : null}
-            {renderDesk(tabRef.contextId, tabRef.key, stageFor(tabRef.contextId), active)}
-          </>
-        )
+        return renderDesk(tabRef.contextId, tabRef.key, stageFor(tabRef.contextId), active, {
+          ...(phone ? { header: <PageHeader title={tabFacts(tabId).label} sub={contextsById.get(tabRef.contextId)?.title} {...barOf(nav)} /> } : {}),
+          ...(held === undefined ? {} : { session: () => sessionBody(held.session, held.context, path, active, nav) }),
+        })
+      }
       case "inbox":
         return (
           <InboxPage
@@ -1535,7 +1619,7 @@ export function Shell({
     const found = sessionsById.get(sessionId)
     if (found === undefined) return []
     const { session } = found
-    const tabId = sessionTab(sessionId)
+    const tabId = sessionDeskTab(found.context.id, sessionId)
     const openSplit = (edge: SplitEdge) => {
       const standing = treeRef.current
       const path = focusedPathRef.current
@@ -1589,7 +1673,8 @@ export function Shell({
   }
   const tabMenuItems = (tabId: string): readonly MenuItem[] => {
     const tabRef = decodeTab(tabId)
-    if (tabRef.kind === "session") return sessionRowMenuItems(tabRef.sessionId)
+    const of = sessionOfTab(tabId)
+    if (of !== null) return sessionRowMenuItems(of)
     if (tabRef.kind === "page") {
       const context = contextsById.get(tabRef.contextId)
       if (context === undefined) return []
@@ -1648,8 +1733,10 @@ export function Shell({
     if (rowMenu !== null) {
       const { row, move } = rowMenu
       const sessionId = row.sessionId ?? ""
+      /* Whether a row is a session's is the row's own fact, not its tab's:
+         every session row opens a desk now (DK-09). */
       const items =
-        decodeTab(row.tab).kind !== "session"
+        row.sessionId === undefined
           ? [{ label: "Open", onSelect: closing(() => openTab(row.tab)) }]
           : move
             ? moveMenuItems(sessionId)

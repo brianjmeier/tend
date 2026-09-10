@@ -60,7 +60,7 @@ import {
   type WorkspaceTree,
 } from "../boards/workspace-layout"
 import { Shell, type ShellHandle, type ShellProps } from "../shell/Shell"
-import { pageTab, sessionTab } from "../shell/tab-id"
+import { pageTab, sessionDeskTab } from "../shell/tab-id"
 import {
   columnWidthOf,
   isUnreachable,
@@ -1316,8 +1316,12 @@ export function TendApp({
     active: detached === undefined,
     snapshot,
     allContextIds,
-    /* A board window's linked card opens here, in the focused pane (h4). */
-    openSession: (sessionId, how) => shell.current?.openTab(sessionTab(sessionId), how),
+    /* A board window's linked card opens here, in the focused pane (h4) —
+       on the session's own desk, like every other way in (DK-09). */
+    openSession: (sessionId, how) => {
+      const owner = snapshot?.contexts.find((context) => context.sessions.some((session) => session.id === sessionId))
+      if (owner !== undefined) shell.current?.openTab(sessionDeskTab(owner.id, sessionId), how)
+    },
     tabsOf: () => {
       const tree = readBoardPreferences().workspace?.tree
       return tree === undefined ? null : treeTabs(tree)
@@ -1349,7 +1353,7 @@ export function TendApp({
     takeOver: (session) => {
       if (suppressedSessionOpen.current.delete(session.id)) return
       clearFailure(session.id)
-      shell.current?.openTab(sessionTab(session.id))
+      shell.current?.openTab(sessionDeskTab(context.id, session.id))
     },
     kill: (session) => {
       clearFailure(session.id)
@@ -1494,7 +1498,7 @@ export function TendApp({
           releasing={releasingContextIds}
           onRelease={releaseContext}
           renderPage={renderWorkspaceContext}
-          renderDesk={(contextId, key, stage, active) => {
+          renderDesk={(contextId, key, stage, active, furniture) => {
             const context = contextsInCardOrder.get(contextId)
             return context === undefined ? null : (
               <TendViewProvider runtime={runtimeFor(context)}>
@@ -1507,6 +1511,7 @@ export function TendApp({
                   staged={key}
                   stage={stage}
                   active={active}
+                  {...furniture}
                   {...(snapshot?.composer === undefined ? {} : { recents: snapshot.composer.recents })}
                 />
               </TendViewProvider>

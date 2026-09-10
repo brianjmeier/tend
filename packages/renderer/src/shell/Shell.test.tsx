@@ -123,20 +123,74 @@ describe("the sidebar and the panes", () => {
     const view = render(<TendApp client={createFakeTendClient(world())} />)
 
     fireEvent.click(rowOf(view, "Extract Sprint"))
-    expect(tabIds(view)).toEqual(["s:w1", "workers"])
-    expect(readBoardPreferences().workspace?.active).toBe("s:w1")
+    /* One way in (DK-09): the row opens the session's own desk. */
+    expect(tabIds(view)).toEqual(["d:workers/session:w1", "workers"])
+    expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w1")
     expect(view.getByRole("tab", { name: /Extract Sprint/ }).getAttribute("aria-selected")).toBe("true")
     /* The sidebar's row wears the selection. */
     expect(rowOf(view, "Extract Sprint").getAttribute("aria-current")).toBe("true")
 
     fireEvent.click(rowOf(view, "Assess Deadline"), { metaKey: true })
-    expect(tabIds(view)).toEqual(["s:w1", "workers", "s:w2"])
+    expect(tabIds(view)).toEqual(["d:workers/session:w1", "workers", "d:workers/session:w2"])
 
     /* A plain click on a session replaces the session tab that stood in front. */
     fireEvent.click(rowOf(view, "Extract Sprint"))
-    expect(readBoardPreferences().workspace?.active).toBe("s:w1")
+    expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w1")
     fireEvent.click(rowOf(view, "Old one"))
-    expect(tabIds(view)).toEqual(["s:w3", "workers", "s:w2"])
+    expect(tabIds(view)).toEqual(["d:workers/session:w3", "workers", "d:workers/session:w2"])
+  })
+
+  /* ————— DK-09: one way in ————— */
+
+  test("the page's own row, the sidebar's row and ⌘K all land on one tab — the session's desk", () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    const place = "d:workers/session:w1"
+    const sidebar = view.getByRole("complementary", { name: "Sidebar" })
+    const pageRow = view
+      .getAllByRole("button", { name: /^Extract Sprint/ })
+      .find((node) => !sidebar.contains(node))!
+
+    /* The row inside the context's own page: the default interior, whose
+       rows asked for a session tab until this ticket. */
+    fireEvent.click(pageRow)
+    expect(tabIds(view)).toEqual([place, "workers"])
+
+    /* The sidebar's row for the same session comes to the same tab. */
+    fireEvent.click(rowOf(view, "Extract Sprint"))
+    expect(tabIds(view)).toEqual([place, "workers"])
+
+    /* And ⌘K. Three ways in, one tab — the report Brian's 2026-09-10 asks
+       for, at every entry point. */
+    fireEvent.keyDown(window, { key: "k", metaKey: true })
+    const field = view.getByRole("combobox", { name: "Jump to" })
+    fireEvent.input(field, { target: { value: "extract" } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(tabIds(view)).toEqual([place, "workers"])
+    expect(readBoardPreferences().workspace?.active).toBe(place)
+    /* Nothing made a session tab. */
+    expect(tabIds(view).some((id) => id?.startsWith("s:"))).toBe(false)
+  })
+
+  test("a pane tree saved before DK-09 still holds its session tab, and still renders it", () => {
+    leftAs({ active: "s:w1", tree: { kind: "tile", tabs: ["s:w1", "workers"], active: "s:w1" } })
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    /* The tab decodes, the surface stands, and its header is the session's. */
+    expect(tabIds(view)).toEqual(["s:w1", "workers"])
+    expect(view.getByRole("region", { name: "Extract Sprint on stage" })).toBeDefined()
+    expect(view.getByRole("tab", { name: /Extract Sprint/ }).getAttribute("aria-selected")).toBe("true")
+    /* Its ⋯ still offers the session's verbs — the tab is a session's. */
+    fireEvent.contextMenu(view.getByRole("tab", { name: /Extract Sprint/ }))
+    expect(view.getByRole("menuitem", { name: /Archive/ })).toBeDefined()
+  })
+
+  test("the ⋯ on a session row splits and renames the desk the row itself opens", () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    ;(view.container.querySelector("[data-pane-path]") as HTMLElement).getBoundingClientRect = () => box(244, 0, 1196, 900)
+    fireEvent.contextMenu(rowOf(view, "Extract Sprint"))
+    fireEvent.click(view.getByRole("menuitem", { name: /Split right/ }))
+    expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"])
   })
 
   test("a Pull requests row opens a desk tab; the section has no +", () => {
@@ -171,10 +225,10 @@ describe("the sidebar and the panes", () => {
       fireEvent.pointerUp(window, { pointerId: 3, clientX: 1420, clientY: 450 })
       await waitFor(() => expect(panes(view)).toBe(2))
       expect(readBoardPreferences().workspace?.tree).toMatchObject({ kind: "split", direction: "row" })
-      expect(tabIds(view)).toEqual(["workers", "s:w2"])
+      expect(tabIds(view)).toEqual(["workers", "d:workers/session:w2"])
       /* The click that follows the drop opens nothing. */
       fireEvent.click(row)
-      expect(tabIds(view)).toEqual(["workers", "s:w2"])
+      expect(tabIds(view)).toEqual(["workers", "d:workers/session:w2"])
     } finally {
       restoreDimensions()
     }
@@ -228,7 +282,7 @@ describe("the sidebar and the panes", () => {
     fireEvent.click(within(empty).getByRole("button", { name: /Jump to…/ }))
     fireEvent.input(view.getByRole("combobox", { name: "Jump to" }), { target: { value: "assess" } })
     fireEvent.keyDown(view.getByRole("combobox", { name: "Jump to" }), { key: "Enter" })
-    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "s:w2"]))
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "d:workers/session:w2"]))
     expect(view.queryByRole("tab", { name: /New tab/ })).toBeNull()
   })
 
@@ -342,21 +396,21 @@ describe("the sidebar and the panes", () => {
     const field = view.getByRole("combobox", { name: "Jump to" })
     fireEvent.input(field, { target: { value: "assess" } })
     fireEvent.keyDown(field, { key: "Enter", metaKey: true })
-    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "s:w2", "prs"]))
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "d:workers/session:w2", "prs"]))
     expect(panes(view)).toBe(2)
     expect(view.queryByText("Too narrow to open beside")).toBeNull()
-    expect(readBoardPreferences().workspace?.active).toBe("s:w2")
+    expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w2")
   })
 
   test("'beside' on the tab already in front is the split press: the pane splits, the tab stays (ledger 146)", async () => {
     leftAs({
-      active: "s:w2",
+      active: "d:workers/session:w2",
       tree: {
         kind: "split",
         direction: "row",
         children: [
           { node: { kind: "tile", tabs: ["p:inbox"], active: "p:inbox" }, ratio: 1 },
-          { node: { kind: "tile", tabs: ["s:w2"], active: "s:w2" }, ratio: 1 },
+          { node: { kind: "tile", tabs: ["d:workers/session:w2"], active: "d:workers/session:w2" }, ratio: 1 },
         ],
       },
     })
@@ -382,7 +436,7 @@ describe("the sidebar and the panes", () => {
     }
     fireEvent.click(view.getByRole("button", { name: "Open beside" }))
     await waitFor(() => expect(panes(view)).toBe(3))
-    expect(tabIds(view)).toEqual(["p:inbox", "s:w2", expect.stringMatching(/^e:/)])
+    expect(tabIds(view)).toEqual(["p:inbox", "d:workers/session:w2", expect.stringMatching(/^e:/)])
   })
 
   test("a linked session's header wears the chip 'board › box' that jumps back to the shape (page 4)", async () => {
@@ -404,7 +458,7 @@ describe("the sidebar and the panes", () => {
     expect(chip.textContent).toBe("diagram-proof › rank by project")
     fireEvent.click(chip)
     /* The owner opens beside and the box becomes its selection. */
-    await waitFor(() => expect(tabIds(view)).toEqual(["s:w2", "s:w1"]))
+    await waitFor(() => expect(tabIds(view)).toEqual(["s:w2", "d:workers/session:w1"]))
     expect(patches).toEqual([{ session: "w1", board: "proof", ops: [{ op: "select", ids: ["c1"] }] }])
   })
 
@@ -481,7 +535,7 @@ describe("the sidebar and the panes", () => {
     fireEvent.keyDown(field, { key: "Enter" })
     await waitFor(() => expect(readBoardPreferences().workspace?.home).toEqual(saved))
     fireEvent.click(rowOf(view, "Extract Sprint"))
-    await waitFor(() => expect(tabIds(view)).toContain("s:w1"))
+    await waitFor(() => expect(tabIds(view)).toContain("d:workers/session:w1"))
     homeLayout()
     await waitFor(() => expect(readBoardPreferences().workspace?.tree).toEqual(saved))
     expect(readBoardPreferences().workspace?.home).toEqual(saved)
@@ -663,7 +717,8 @@ describe("the sidebar and the panes", () => {
     fireEvent.click(within(sidebar).getByRole("button", { name: /^Inbox/ }))
     expect(view.getByText("1 unread · 1 need you")).toBeDefined()
     fireEvent.click(view.getByText("asks: two scopes — which one?"))
-    await waitFor(() => expect(tabIds(view)).toContain("s:w2"))
+    /* An inbox row about a session opens that session's desk (DK-09). */
+    await waitFor(() => expect(tabIds(view)).toContain("d:workers/session:w2"))
     await waitFor(() => expect(client.getState().snapshot?.inbox?.unread).toBe(0))
   })
 

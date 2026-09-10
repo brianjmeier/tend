@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test"
+import { readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 
 import {
   ARCHIVE_TAB,
@@ -8,6 +10,8 @@ import {
   encodeTab,
   INBOX_TAB,
   pageTab,
+  sessionDeskTab,
+  sessionOfTab,
   sessionTab,
   SETTINGS_TAB,
   settingsTab,
@@ -15,6 +19,7 @@ import {
   terminalTab,
   type TabRef,
 } from "./tab-id"
+import { sessionKey, sessionOfKey } from "../../../kit/src/session-key"
 
 describe("tab ids", () => {
   test("a Settings section is a tab of its own (G16, ledger 252); the bare page stays 'p:settings'", () => {
@@ -52,6 +57,53 @@ describe("tab ids", () => {
     expect(deskTab("prs", "7")).toBe(encodeTab({ kind: "desk", contextId: "prs", key: "7" }))
     expect(emptyTab("n")).toBe(encodeTab({ kind: "empty", nonce: "n" }))
     expect([INBOX_TAB, ARCHIVE_TAB, SETTINGS_TAB]).toEqual(["p:inbox", "p:archive", "p:settings"])
+  })
+
+  /* DK-09: one way in — a session's place is its own context's desk. */
+  test("a session's place is its context's desk, keyed by the session", () => {
+    expect(sessionDeskTab("workers", "w1")).toBe("d:workers/session:w1")
+    expect(decodeTab(sessionDeskTab("workers", "w1"))).toEqual({ kind: "desk", contextId: "workers", key: "session:w1" })
+    expect(sessionOfKey(sessionKey("w1"))).toBe("w1")
+    /* A key of the view's own is not a session, whatever it spells. */
+    expect(sessionOfKey("3075")).toBeNull()
+    expect(sessionOfKey("sessions:w1")).toBeNull()
+  })
+
+  test("a tab stands for a session as a desk, and as the session tab an older tree holds", () => {
+    expect(sessionOfTab(sessionDeskTab("workers", "w1"))).toBe("w1")
+    /* Criterion: a pane tree saved before DK-09 still decodes and still
+       names its session — nothing migrates it. */
+    expect(sessionOfTab("s:w1")).toBe("w1")
+    expect(sessionOfTab("t:sh1")).toBe("sh1")
+    expect(sessionOfTab("d:prs/3075")).toBeNull()
+    expect(sessionOfTab("workers")).toBeNull()
+  })
+
+  /* The mechanism the ticket deletes, pinned: a session tab is decoded and
+     closed, never made. A new caller here is a second destination coming
+     back, so it fails this test rather than a person's report. */
+  test("nothing makes a session tab any more: `sessionTab` has no caller that opens one", () => {
+    const root = join(import.meta.dir, "../../../..")
+    const sources: string[] = []
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.name === "node_modules" || entry.name.startsWith(".")) continue
+        const path = join(dir, entry.name)
+        if (entry.isDirectory()) walk(path)
+        else if (/\.tsx?$/.test(entry.name)) sources.push(path)
+      }
+    }
+    for (const tree of ["packages", "apps", "examples", "tooling"]) walk(join(root, tree))
+    const naming = sources.filter((path) => /\bsessionTab\(/.test(readFileSync(path, "utf8")))
+    expect(naming.map((path) => path.slice(root.length + 1)).sort()).toEqual([
+      "packages/renderer/src/shell/Shell.tsx",
+      "packages/renderer/src/shell/tab-id.test.ts",
+      "packages/renderer/src/shell/tab-id.ts",
+    ])
+    /* The shell's one mention closes a tab an older tree still holds. */
+    const shell = readFileSync(join(root, "packages/renderer/src/shell/Shell.tsx"), "utf8")
+    expect([...shell.matchAll(/\bsessionTab\(/g)]).toHaveLength(2)
+    expect(shell).toContain("open.has(sessionTab(session.id)) ? sessionTab(session.id) : null")
   })
 
   test("a tab is live while the board holds what it names; fixed pages always are", () => {

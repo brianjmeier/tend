@@ -15,7 +15,7 @@ import "./lib/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
-import { TendViewProvider, type DeskProps, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"
+import { sessionKey, TendViewProvider, type DeskProps, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"
 
 import WorkersView, { Desk, present } from "./tend.view"
 import type { WorkerRegion } from "./context"
@@ -129,17 +129,18 @@ describe("the Workers page", () => {
 
     /* The row's own press opens this Worker's desk in the focused pane. */
     fireEvent.click(fixRow)
-    expect(opened).toEqual([{ key: fix.id, how: "replace" }])
+    expect(opened).toEqual([{ key: sessionKey(fix.id), how: "replace" }])
 
     /* ▣ puts the same desk beside it, and ⌘-click opens it as a new tab. */
     fireEvent.click(within(fixRow).getByRole("button", { name: "Open beside" }))
     fireEvent.click(fixRow, { metaKey: true })
     expect(opened).toEqual([
-      { key: fix.id, how: "replace" },
-      { key: fix.id, how: "beside" },
-      { key: fix.id, how: "tab" },
+      { key: sessionKey(fix.id), how: "replace" },
+      { key: sessionKey(fix.id), how: "beside" },
+      { key: sessionKey(fix.id), how: "tab" },
     ])
-    /* Never a session tab: the desk key IS the session id here. */
+    /* Never a session tab, and the key is the one every entry point spells
+       for a session (DK-09), so ⌘K and the sidebar land on this same tab. */
     expect(sessions).toEqual([])
     /* Nothing was asked of the daemon for the page. */
     expect(d.calls).toEqual([])
@@ -154,8 +155,8 @@ describe("the presentation", () => {
     expect(presented.navigation?.label).toBe("Workers")
     const rows = presented.navigation?.rows ?? []
     expect(rows.map((row) => [row.id, row.title, row.target])).toEqual([
-      [fix.id, "Fix the wheel focus ring", { desk: fix.id }],
-      [bare.id, "Dragged in from elsewhere", { desk: bare.id }],
+      [fix.id, "Fix the wheel focus ring", { desk: sessionKey(fix.id) }],
+      [bare.id, "Dragged in from elsewhere", { desk: sessionKey(bare.id) }],
     ])
     /* No row is titled with a join key, and none targets the bare session:
        the desk composes the conversation, so nothing is lost on the way. */

@@ -17,6 +17,7 @@ import {
 	type RegionProps,
 	Row,
 	type RowProps,
+	sessionKey,
 	type SessionOpening,
 	StateDot,
 	type DeskProps,
@@ -240,8 +241,10 @@ export default function WorkersView({
 	/* The row grammar, recursively: a child row is the same row, indented. */
 	const rowProps = (row: WorkerRow, child: boolean): RowProps => {
 		const id = row.sessionId;
-		/* The Worker's one destination, in whichever placement is asked for. */
-		const openDesk = id === null ? undefined : (how: SessionOpening) => stage.open(id, how);
+		/* The Worker's one destination, in whichever placement is asked for.
+		   The key is the session, spelled the way every entry point spells it
+		   (DK-09), so ⌘K and the sidebar land on this very tab. */
+		const openDesk = id === null ? undefined : (how: SessionOpening) => stage.open(sessionKey(id), how);
 		return {
 			name: row.name,
 			state: row.life,
@@ -273,7 +276,7 @@ export default function WorkersView({
 				: {}),
 			/* One destination, three placements (DK-05): `openDesk` above is
 			   the whole of it — the row here, ▣ beside, ⌘-click as a tab, and
-			   the ⋯ menu's own splits, which is why it is told `"desk"`. */
+			   the ⋯ menu's own splits, which land on the same desk (DK-09). */
 			...(openDesk === undefined ? {} : { onOpen: () => openDesk("replace") }),
 			/* Clear is the one row verb left: a delegation whose spawn was lost
 			   has no session to open, so its row says what it can do instead. */
@@ -283,7 +286,7 @@ export default function WorkersView({
 			onRename: id === null ? undefined : () => setRenaming({ id, value: row.name }),
 			onOpenBeside: openDesk === undefined ? undefined : () => openDesk("beside"),
 			onMore: id === null ? undefined : (event: MouseEvent<HTMLButtonElement>) => {
-				stage.sessionMenu?.(id, { x: event.clientX, y: event.clientY }, "desk");
+				stage.sessionMenu?.(id, { x: event.clientX, y: event.clientY });
 			},
 		};
 	};
@@ -296,7 +299,7 @@ export default function WorkersView({
 				if (!event.metaKey || row.sessionId === null) return;
 				event.stopPropagation();
 				event.preventDefault();
-				stage.open(row.sessionId, "tab");
+				stage.open(sessionKey(row.sessionId), "tab");
 			}}
 		>
 			{node}

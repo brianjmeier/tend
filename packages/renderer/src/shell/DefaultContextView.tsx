@@ -131,8 +131,9 @@ const rowOf = (session: TendBoardSession, now: number, stage: RegionStage | unde
   const hand = session.conversation?.statusLine ?? agent.title
   const chips = [...agent.chips, ...context.chips, ...(session.conversation?.model === undefined ? [] : [session.conversation.model])]
   return {
-    /* The default interior has no desk to open — the context ships no view,
-       so it exports no Desk — and opens the session tab instead (DK-05). */
+    /* One way in (DK-09): the row asks for the session's place and the
+       shell answers with its desk. The context ships no view, so no desk of
+       its own draws it — the shell's own session surface does. */
     ...(openSession === undefined ? {} : { onOpen: () => openSession(session.id, "replace"), onOpenBeside: () => openSession(session.id, "beside") }),
     ...(stage?.sessionMenu === undefined ? {} : { onMore: (event) => stage.sessionMenu!(session.id, { x: event.clientX, y: event.clientY }) }),
     menuOpen: stage?.menuFor === session.id,

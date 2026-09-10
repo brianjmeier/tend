@@ -1016,6 +1016,32 @@ describe("a context's desk", () => {
     await gone()
   })
 
+  /* ————— DK-09: a desk key that names a session ————— */
+
+  test("a view with no Desk of its own answers a key naming a session with the session itself", async () => {
+    gatheredTreeLeftAs(["d:planner/session:sess-p1"])
+    const view = renderBoard(deskClient())
+    /* Not the refusal note: the session, with the header that carries every
+       verb, and its surface under it. */
+    await waitFor(() => expect(view.getByRole("region", { name: /Q3 roadmap/ })).toBeDefined())
+    expect(view.queryByText(/exports no desk/i)).toBeNull()
+    expect(view.getByRole("tab", { name: /Q3 roadmap/ })).toBeDefined()
+    /* The header's own verbs are here, on a desk. */
+    expect(view.getAllByRole("button", { name: "More" }).length).toBeGreaterThan(0)
+  })
+
+  test("the note survives for a key that names nothing: no session, and no desk to put one on", async () => {
+    gatheredTreeLeftAs(["d:planner/#9"])
+    const view = renderBoard(deskClient())
+    await waitFor(() => expect(view.getByText("This context’s view exports no desk.")).toBeDefined())
+  })
+
+  test("a desk key naming a session no context holds says so", async () => {
+    gatheredTreeLeftAs(["d:planner/session:sess-gone"])
+    const view = renderBoard(deskClient())
+    await waitFor(() => expect(view.getByText("This session left the board.")).toBeDefined())
+  })
+
   test("a view without a Desk export is told so and nothing moves", async () => {
     const warnings: unknown[][] = []
     const warn = console.warn

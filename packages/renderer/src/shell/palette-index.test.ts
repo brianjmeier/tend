@@ -88,7 +88,7 @@ describe("⌘K's index", () => {
     expect(labels(paletteSections("notification", world()))).toEqual({ Plans: ["THE-4816 Notification architecture"] })
     expect(paletteSections("workers", world()).map((section) => section.label)).toEqual(["Actions", "Sessions", "Contexts"])
     expect(paletteSections("3075", world())[0]?.rows[0]?.run).toEqual({ kind: "open", tab: "d:prs/3075" })
-    expect(paletteSections("assess", world())[0]?.rows[0]?.run).toEqual({ kind: "open", tab: "s:w2" })
+    expect(paletteSections("assess", world())[0]?.rows[0]?.run).toEqual({ kind: "open", tab: "d:workers/session:w2" })
   })
 
   test("nothing matching is no section at all", () => {

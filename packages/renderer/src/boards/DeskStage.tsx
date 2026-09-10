@@ -24,6 +24,7 @@ import { DESKTOP_HAND } from "./BoardHands"
 import type { TendBoardContext, TendBoardMachinePin, TendClientPort, TendModelRef } from "../../../protocol/src/client"
 import { useContextView, type DeskProps, type RegionStage } from "../../../kit/src/index"
 import { Wait } from "../../../kit/src/loader"
+import { sessionOfKey } from "../../../kit/src/session-key"
 import { loadView, regionPropsOf, type ViewModule } from "../contexts/RegionView"
 import { fileLinkHostOf } from "../platform/machine-file-links"
 import { SessionSurface } from "../sessions/SessionSurface"
@@ -186,6 +187,8 @@ export function DeskStage({
   staged,
   stage,
   active,
+  session,
+  header,
 }: {
   readonly client: TendClientPort
   /** The context whose view holds the desk, as the snapshot holds it. */
@@ -203,6 +206,15 @@ export function DeskStage({
   readonly active: boolean
   /** The composer's model recents off the snapshot (ledger 59). */
   readonly recents?: readonly TendModelRef[]
+  /** The shell's own session surface, for a staged key that names one
+   *  (DK-09): the header with every verb, the chat, its sheet, a shell's
+   *  terminal. The desk draws it where the context's view has no desk of
+   *  its own — a session view and a desk are one surface now, so nothing a
+   *  session tab carried is lost by landing here. */
+  readonly session?: () => ReactNode
+  /** The phone's bar over a view's desk; the session surface above brings
+   *  its own, so it never stands over that one. */
+  readonly header?: ReactNode
 }) {
   const href = context.view?.href ?? null
   const [module, setModule] = useState<{
@@ -244,13 +256,18 @@ export function DeskStage({
     [client],
   )
 
+  /* A key that names a session (DK-09): the session itself is what opens,
+     whether the context's view has a desk for it or not. */
+  const staffed = sessionOfKey(staged)
+  const sessionDesk = () => session?.() ?? <DeskNote>This session left the board.</DeskNote>
+
   /* The desk's memory (DK-08): the shell hands the settled bytes to the
      daemon and reads none of them. The desk reads what it left off the
      staged session's own `desk` — it rides the snapshot with the session's
      other facts — so there is nothing to hand *down* here, only up. */
   const rememberDesk = useMemo(
     () => (desk: string | null) => {
-      const held = deskWriteQueue(client, staged)
+      const held = deskWriteQueue(client, staffed ?? staged)
       held.waiting = desk
       if (held.flying) return
       held.flying = true
@@ -261,20 +278,29 @@ export function DeskStage({
           /* A failed write is not worth a sentence on the stage: the desk in
              front of the person is already arranged the way they asked, and
              the next settle writes again. */
-          await client.sessions.desk(staged, next).catch(() => {})
+          await client.sessions.desk(staffed ?? staged, next).catch(() => {})
         }
         held.flying = false
       })()
     },
-    [client, staged],
+    [client, staged, staffed],
   )
 
   const label = `${context.title} · ${staged} on stage`
   const body = (() => {
     if (href === null) {
+      /* A context with no view still holds workers, and a worker still has
+         a place: its own desk (DK-09). Only a key naming nothing else is
+         refused. */
+      if (staffed !== null) return sessionDesk()
       return <DeskNote>This context has no view, so nothing opens on a desk.</DeskNote>
     }
     if (failure !== null) {
+      /* A view that would not load says nothing about the session: opening
+         a Worker is now this route (DK-09), so a broken authored view must
+         not take a healthy session's conversation, terminal and verbs with
+         it. Only a key naming nothing else gets the note. */
+      if (staffed !== null) return sessionDesk()
       return <DeskNote>This context’s desk failed — {failure}</DeskNote>
     }
     if (module === null || module.href !== href) {
@@ -293,6 +319,10 @@ export function DeskStage({
     }
     const Desk = module.module.Desk
     if (Desk === null) {
+      /* No desk of the view's own is not a refusal: a worker's desk is
+         Tend's to draw (DK-09). The note survives for a key that names
+         nothing — no session, and no desk to put it on. */
+      if (staffed !== null) return sessionDesk()
       return <DeskNote>This context’s view exports no desk.</DeskNote>
     }
     const props = regionPropsOf(
@@ -312,8 +342,12 @@ export function DeskStage({
       </DeskErrorBoundary>
     )
   })()
+  /* The session surface is a pane of its own, header and all; everything
+     else the desk draws stands under the phone's bar. */
+  const own = staffed !== null && (href === null || (module !== null && module.href === href && module.module.Desk === null))
   return (
     <section className="flex h-full min-h-0 min-w-0 flex-auto flex-col overflow-hidden" aria-label={label} data-desk="">
+      {own ? null : header}
       {body}
     </section>
   )

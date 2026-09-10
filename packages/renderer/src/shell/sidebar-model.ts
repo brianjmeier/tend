@@ -18,7 +18,7 @@ import type {
 import type { ViewFailureReport } from "../contexts/view-failures"
 import { goalOfName } from "../sessions/names"
 import { ageOf, childrenIndexOf } from "../sessions/subagents"
-import { deskTab, sessionTab } from "./tab-id"
+import { deskTab, sessionDeskTab } from "./tab-id"
 
 export const SIDEBAR_ROW_BUDGET = 6
 /** h2: 'up to 6 top-level rows on desktop, 4 on phone' (M2, ledger 243). */
@@ -179,7 +179,8 @@ export const sidebarSections = ({
     const known = new Set(context.sessions.map((session) => session.id))
     const clock = now ?? Date.now()
     const rowOf = (session: TendBoardSession): SidebarRowModel => ({
-      tab: sessionTab(session.id),
+      /* One way in (DK-09): the row opens the session's own desk. */
+      tab: sessionDeskTab(context.id, session.id),
       name: session.displayName.length > 0 ? goalOfName(session.displayName) : session.id,
       state: sessionState(session),
       sessionId: session.id,
@@ -198,7 +199,7 @@ export const sidebarSections = ({
       return parent !== undefined && parent !== session.id && known.has(parent)
     }
     const authoredRows: SidebarRowModel[] = (navigation?.rows ?? []).map((row) => ({
-      tab: "session" in row.target ? sessionTab(row.target.session) : deskTab(context.id, row.target.desk),
+      tab: "session" in row.target ? sessionDeskTab(context.id, row.target.session) : deskTab(context.id, row.target.desk),
       name: row.title,
       state: row.state ?? "settled",
       ...("session" in row.target ? { sessionId: row.target.session } : row.sessionId === undefined ? {} : { sessionId: row.sessionId }),

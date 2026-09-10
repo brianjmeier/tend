@@ -1,7 +1,7 @@
 # DK-09 — One way in: opening a session opens its desk, everywhere
 
 ID: DK-09
-Status: ready-for-agent
+Status: ready-for-human
 Type: task
 Priority: unprioritized
 Blocked by: [DK-08](08-the-desk-remembers.md) — the conversation-only desk this leans on
@@ -46,14 +46,14 @@ anyway. Nothing creates `s:` tabs any more; the ones already in saved layouts ke
 
 ## Acceptance criteria
 
-- [ ] `openSession` opens `d:<contextId>/…` for the session's own context, in all three placements, from every caller: the default interior's rows, the subagent `⋯` menu inside a conversation, `contexts/shells`, `contexts/prs`' lanes, the shipped `examples/contexts/workers` and `examples/ui/session-rows`.
-- [ ] A context whose view exports **no** `Desk` renders the conversation alone for such a tab, not a refusal note — the same empty desk DK-08 makes the default. `DeskStage.tsx:235`'s note survives only for a key that names nothing.
-- [ ] A desk key may name a session: adopt `session:<id>` (`examples/contexts/delivery-workflow/tend.view.tsx:253` already ships `sessionKey` / `sessionOfKey` and a `Desk` that renders the conversation for one — reuse that shape rather than inventing another). `contexts/workers` needs no branch: its desk key IS the session id.
-- [ ] `contexts/prs`' `Desk` answers a session key with that session's conversation instead of staging a PR that does not exist.
-- [ ] Persisted pane trees holding `s:<sessionId>` still decode and still render — `tab-id.ts`'s `session` variant stays. Prove it with a saved tree, not by assertion.
-- [ ] Nothing in the product creates a new `s:` tab: `sessionTab(...)` has no remaining caller outside decoding and the detached-window port.
-- [ ] `⌘K`, the sidebar and every row land on the same tab for the same session — the proof Brian's 2026-09-10 report asks for, at every entry point rather than the two DK-05 covered. **The two that still do not:** `packages/renderer/src/shell/palette-index.ts:182` (`run: { kind: "open", tab: sessionTab(session.id) }`) and `packages/renderer/src/shell/sidebar-model.ts:182` (`tab: sessionTab(session.id)`, the fallback rows for a context with no presenter — Workers has one, so its sidebar already targets the desk). Both also label the row with `goalOfName`, which parses Brian's `worker:<slot> · goal` naming; the label is [SDK-05](../../sdk-generality/issues/05-names-are-text.md)'s to delete, the destination is this ticket's.
-- [ ] Rendered evidence: the same session opened from a sidebar row, a list row and `⌘K`, landing on one tab.
+- [x] `openSession` opens `d:<contextId>/…` for the session's own context, in all three placements, from every caller: the default interior's rows, the subagent `⋯` menu inside a conversation, `contexts/shells`, `contexts/prs`' lanes, the shipped `examples/contexts/workers` and `examples/ui/session-rows`. Every one of them asks `stage.openSession`, so one shell implementation answers them all — and four more ways in came with it: an inbox row about a session, a card's take-over, a board window's linked card, and the header chip that jumps to a linked shape.
+- [x] A context whose view exports **no** `Desk` renders the session for such a tab, not a refusal note. `DeskStage.tsx`'s note survives only for a key that names nothing. **Read the difference:** it is not "the conversation alone" but the shell's whole session surface — the header with every verb, the conversation and its sheet, and a shell's terminal. DK-08 is not on this branch, so the empty desk it makes the default does not exist yet to fall back to; drawing less than the session tab drew would have lost the terminal (`contexts/shells` has no conversation at all), the sheet toggle and the header's verbs. See *What building it changed*.
+- [x] A desk key may name a session: `session:<id>`, now the kit's own `sessionKey` / `sessionOfKey` (`packages/kit/src/session-key.ts`), which `delivery-workflow` re-exports instead of spelling twice. **`contexts/workers` did need a branch** — one line — and its rows and presenter now spell the same key. See *What building it changed*.
+- [x] `contexts/prs`' `Desk` answers a session key with that session's conversation instead of staging a PR that does not exist (`examples/contexts/brian/contexts/prs/tend.view.tsx`, tested in the new `tend.view.test.tsx` beside it).
+- [x] Persisted pane trees holding `s:<sessionId>` still decode and still render — `tab-id.ts`'s `session` variant stays. Proved three ways: `tab-id.test.ts` decodes one, `Shell.test.tsx` renders a saved tree holding `s:w1` (its surface, its tab, its ⋯ verbs), and the harness's own `s:w-extract` layouts still draw ([evidence](../evidence/dk-09-saved-session-tab.png)). A desk key saved in the older spelling (`d:workers/<sessionId>`) renders too, and keeps its name ([evidence](../evidence/dk-09-old-desk-key.png)).
+- [x] Nothing in the product creates a new `s:` tab, pinned by a test that walks every source and names the three files allowed to say `sessionTab(` (`tab-id.test.ts`). **One caller remains, and it does not create one:** archiving a session closes the tab that held it, which is a session tab when the tree was saved before this ticket.
+- [x] `⌘K`, the sidebar and every row land on the same tab for the same session — the proof Brian's 2026-09-10 report asks for, at every entry point rather than the two DK-05 covered. **The two that did not:** `palette-index.ts:182` and `sidebar-model.ts:182` — the fallback rows for a context with no presenter — now ask `sessionDeskTab(context.id, session.id)`, and so do the authored rows whose target is `{ session }` (`contexts/prs`' solo lanes are the shipped example). Both rows still label themselves with `goalOfName`: the destination was this ticket's, the label is [SDK-05](../../sdk-generality/issues/05-names-are-text.md)'s and is untouched.
+- [x] Rendered evidence: the same session opened from a sidebar row, a list row and `⌘K`, landing on one tab — see Evidence below.
 
 ## Open questions / prerequisites
 
@@ -87,7 +87,80 @@ Do not let one ticket wait on the other: they meet only at the two file lines na
 [The Worker desk — design record](../design.html) §7, whose "one destination" argument this generalises
 beyond the Worker row, and §9's `stage.openSession` row.
 
+## What building it changed
+
+**The fallback is the session surface, not a bare conversation.** The ticket assumed DK-08's empty
+desk would be under this one. It is not (this branch is DK-07 · DK-05 · DK-01 · DK-02), and the
+inventory its own open question asks for is why that matters. What an `s:` tab carried:
+
+| what a session tab held | where it is on a desk |
+| --- | --- |
+| the 50px header — name, inline rename, crumb, state, `N inside`, sheet toggle, `⋯` (split · rename · board · move · copy id · archive · kill · revive · open in a window), the parent and link chips | on the desk, unchanged: the shell draws the same `SessionPane` |
+| the conversation — transcript, composer, attachments, stash | unchanged |
+| **the terminal attachment** | unchanged — and load-bearing: `contexts/shells`' sessions have no conversation at all, so a "conversation alone" desk would have been an empty chat where a terminal was ([evidence](../evidence/dk-09-shell-desk.png)) |
+| subagent cards and their `⋯` | unchanged, and their own opens are desks now |
+| mail (a note on a diff line) | unchanged — it rides `SessionSurface` |
+| the board sheet beside the chat, and its toggle | unchanged **on this fallback**; a view's own desk (Workers) draws its own board region instead, and the header verb that toggles a session pane's sheet does not reach it — see the Comments below |
+
+So `Shell.renderBody`'s session case became `sessionBody(...)`, and a desk is handed it as furniture
+(`renderDesk(contextId, key, stage, active, { header, session })`). `DeskStage` decides *when* to draw
+it: a staged key that names a session, and a view with no `Desk` of its own — otherwise the view's desk
+stands, exactly as before. Nothing else may draw a session pane, so the two surfaces cannot drift.
+
+**`contexts/workers` did need a branch.** The ticket says its desk key IS the session id, so no change.
+But then core would have to know which contexts spell a session key that way and which spell
+`session:<id>` — and it cannot, so ⌘K and the row would land on two different tabs for one Worker,
+which is the bug this ticket exists to kill. One canonical spelling was the only way to hold the last
+criterion, so: `WorkerDesk` reads `sessionOfKey(staged) ?? staged` (both spellings, one Worker), and the
+Workers rows and presenter emit `sessionKey(id)`. A desk tab saved in the old spelling still opens the
+same Worker and still wears its name.
+
+**`RegionStage.sessionMenu`'s `opens` is deleted.** DK-05 added it so a Workers row's `⋯` would split
+and rename the desk the row opened rather than a session tab. With one destination there is nothing to
+choose, and a parameter that always answers the same way is a lie about the model.
+
+**Six places asked "is the tab in front a session tab?"** — the `R` key's rename, `E`'s archive, the
+`B` sheet key, a tab's own `⋯`, the detached sheet's bring-back, and the ring a board's linked cards wear.
+Each read `decodeTab(...).kind === "session"`; each now asks `sessionOfTab`, which answers for a desk
+keyed by a session as well as for the session tab an older tree holds. The sidebar's row menu asked the
+same question of its tab and now asks the row (`row.sessionId`), which is where the fact lives.
+
+**The phone draws one bar.** The shell drew `PageHeader` above every desk; above a session surface that
+would be a second bar over the session's own. The bar moved into the desk's furniture, so the desk
+draws it over a view's desk and never over the session.
+
+## Evidence
+
+- [dk-09-list-row.png](../evidence/dk-09-list-row.png) — the Worker opened from the context page's own
+  row: `d:workers/session:w-extract`.
+- [dk-09-sidebar-row.png](../evidence/dk-09-sidebar-row.png) — the sidebar's row for the same Worker:
+  the same tab, no second one.
+- [dk-09-palette.png](../evidence/dk-09-palette.png) · [dk-09-one-tab.png](../evidence/dk-09-one-tab.png)
+  — `⌘K` for the same Worker, landing on that same tab. The scripted run printed the tree at each step:
+  `[d:workers/session:w-extract, workers]` after the list row, after the sidebar row, and after `⌘K`.
+- [dk-09-shell-desk.png](../evidence/dk-09-shell-desk.png) — `contexts/shells` exports no `Desk`, and
+  its row opens `d:shells/session:sh-zsh`: the session header over the live terminal, not a refusal.
+- [dk-09-saved-session-tab.png](../evidence/dk-09-saved-session-tab.png) — a pane tree holding
+  `s:w-extract` still decodes and still renders.
+- [dk-09-old-desk-key.png](../evidence/dk-09-old-desk-key.png) — a desk tab saved as
+  `d:workers/w-extract` (DK-05's spelling) still opens the same Worker's desk.
+
 ## Comments
+
+2026-09-10 — Built. Three findings outside this ticket's scope, left for their own:
+
+- **`⋯` → Open board is dead on a desk.** `sessionMenuItems`' board verb opens the tab and toggles the
+  session pane's sheet; a *view's* desk (Workers) draws its own board region and never reads that
+  state, so the verb only opens the tab. This is DK-05's, not this ticket's — DK-05 first made a row
+  open a desk — and [DK-08](08-the-desk-remembers.md) owns where a desk's board region lives.
+- **`RegionView` refuses `stage.open` for a view with no `Desk`** (`RegionView.tsx:529`, a console
+  warning). A view with no desk can therefore reach a session desk only through `openSession`, never
+  through `open(sessionKey(id))`. Harmless today, because the shell always lends `openSession`, and
+  the harness path in `delivery-workflow` is the only caller of the other shape.
+- **A view bundle that fails to load still wins over a session key**: `DeskStage` prints "This
+  context's desk failed — …" rather than the session. That note is a fact about the context, not the
+  dead end this ticket deleted, so it stands; but a Worker is reachable when its context's view is
+  broken everywhere else, and it might be here too.
 
 2026-09-10 — Opened from Brian's answer to DK-05's finding. DK-05 had renamed the verb
 `openSessionTab` to mark it an exception; that rename was reverted in the same round, because under

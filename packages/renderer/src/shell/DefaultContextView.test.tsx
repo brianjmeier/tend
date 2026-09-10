@@ -85,8 +85,8 @@ describe("the default interior's rows", () => {
       session("p", "Parent"),
       session("c", "Child", { parentId: "p" }),
       session("gg", "Great-grandchild", { parentId: "g" }),
-    /* The default interior opens the SESSION tab, never a desk (DK-05):
-       a context with no view of its own exports no Desk to render. */
+    /* The row asks for the session's place; where that lands is the
+       shell's to answer — its desk, since DK-09. */
     ]), START, { key: null, open: () => {}, close: () => {}, openSession: (id) => { opened.push(id) } })
 
     for (const name of ["Parent", "Child", "Grandchild", "Great-grandchild"]) expect(view.getAllByText(name)).toHaveLength(1)
