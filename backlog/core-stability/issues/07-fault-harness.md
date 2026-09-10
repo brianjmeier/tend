@@ -307,3 +307,28 @@ landed, as the document said they would:
 `bun test tooling/verification/fault-harness`: 24 pass, 8 skip (the SSH
 variants self-skip here), 0 fail; each file alone and the
 `--test-name-pattern` variants the document lists agree.
+
+2026-09-10 — CI failure on the merged head (`fault-harness.yml`, native
+job): `interop::the_native_proxy_carries_uploads_and_bounds_ordinary_bodies`
+panicked with "a head and a body, got 0 bytes" twelve seconds in, and the
+door logged `connection closed before message completed`. The Rust sources
+had not changed since the passing run (`git diff bdcfa829 HEAD -- native/`
+is empty); the runner was slower. Mechanism, reproduced deterministically
+here by pinning the test and three busy loops to one CPU: the test's
+`http()` helper set a flat ten-second read timeout on the client socket,
+the upload is fourteen megabytes of base64 sealed frame by frame in an
+unoptimized test build and unsealed by the home, and on the loaded CPU the
+head came after the client had given up — `read_to_end` returned
+`WouldBlock` at 10.19 s with nothing read, the client dropped the socket,
+and the door reported the client's close. The door's own rule for that
+request (thirty plus sixty seconds and two per MiB, 118 s here, CS-03) was
+never near; only the fixture's wait was wrong for the body it sent. Fixed
+in the fixture: `http_within(address, request, wait)` carries the wait, and
+the upload exchange waits `head_deadline_for("POST",
+"/v1/rpc/machines.upload", body.len())` plus five seconds, so the only
+thing that can end the wait early is the door's own answer (a 504 would
+still fail the status assertion); the small exchanges keep ten seconds,
+and the panic now names the wait and the read's end. Under the same
+one-CPU constraint the test went 0/4 before and 10/10 after; the full
+`cargo test --test fault_harness --test interop`, `cargo test` and
+`cargo clippy --lib --tests` pass.
