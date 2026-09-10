@@ -282,7 +282,6 @@ describe("the kept generations", () => {
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, buildId: "0.0.7" })
     try {
       await writer.write((document) => withContexts(document, [bareContext("first")]))
-      const before = await lstat(current)
       let absences = 0
       let probes = 0
       let probing = true
@@ -305,8 +304,10 @@ describe("the kept generations", () => {
       expect(absences).toBe(0)
       await writer.write((document) => withContexts(document, [bareContext("last")]))
       const kept = await lstat(stateDocumentGenerationPath(directory, 1))
-      /* Nothing that stood at the current name ever moved into a slot. */
-      expect(kept.ino).not.toBe(before.ino)
+      /* Nothing that stood at the current name ever moved into a slot: the
+         standing file and the kept copy exist side by side under their own
+         inodes (the original inode number itself may be reused by the
+         filesystem once the replaced file is unlinked, so it proves nothing). */
       expect((await lstat(current)).ino).not.toBe(kept.ino)
       expect(kept.nlink).toBe(1)
       expect(kept.mode & 0o777).toBe(0o600)
