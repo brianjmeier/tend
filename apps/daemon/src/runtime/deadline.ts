@@ -1,50 +1,12 @@
 /**
- * One deadline for a foreign wait: the work, raced against a timer that is
- * always cleared, whichever side speaks first.
- *
- * `expired` decides what the deadline says — return a value to answer with it
- * (a probe that reports "not there"), throw to refuse (an adapter call that
- * outran its budget). The thrown object is the caller's own, so a caller can
- * recognise its deadline by identity. Nothing here cancels the work: a caller
- * that can abort passes the abort through `expired`, and a caller that cannot
- * keeps custody of the late answer itself. `apps/mobile/bootstrap/deadline.js`
- * is this module's plain-JS twin for the phone launcher; the twin test pins
- * them together.
+ * The one deadline on a foreign wait — `packages/protocol/src/deadline.ts`,
+ * re-exported under the daemon's own path. It lives in the protocol package
+ * because the relay races the same wrapper against a home's answer and may
+ * not take the daemon runtime; the daemon's owners keep importing it here.
  */
 
-import { realTimers, type Timers } from "./timers"
-
-export class DeadlineExceeded extends Error {
-  constructor(readonly deadlineMs: number) {
-    super(`The wait exceeded its ${deadlineMs} ms deadline.`)
-    this.name = "DeadlineExceeded"
-  }
-}
-
-export type DeadlineOptions<A> = {
-  readonly ms: number
-  readonly timers?: Timers
-  /** What the deadline answers when it wins. Default: throw `DeadlineExceeded`. */
-  readonly expired?: () => A
-}
-
-export const withDeadline = async <A>(
-  work: Promise<A> | (() => Promise<A>),
-  options: DeadlineOptions<A>,
-): Promise<A> => {
-  const timers = options.timers ?? realTimers
-  const pending = typeof work === "function" ? Promise.resolve().then(work) : work
-  let handle: unknown
-  const deadline = new Promise<A>((resolve, reject) => {
-    handle = timers.setTimeout(() => {
-      if (options.expired === undefined) { reject(new DeadlineExceeded(options.ms)); return }
-      try { resolve(options.expired()) } catch (error) { reject(error) }
-    }, options.ms)
-  })
-  try {
-    return await Promise.race([pending, deadline])
-  } finally {
-    /* Always cleared, fired or not: an owner counting its handles sees every one released. */
-    timers.clearTimeout(handle)
-  }
-}
+export {
+  DeadlineExceeded,
+  withDeadline,
+  type DeadlineOptions,
+} from "../../../../packages/protocol/src/deadline"

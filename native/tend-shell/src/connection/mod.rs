@@ -14,6 +14,8 @@ pub mod line;
 pub mod proxy;
 #[deny(clippy::let_underscore_must_use)]
 pub mod seal;
+#[deny(clippy::let_underscore_must_use)]
+pub mod state;
 
 use std::sync::Arc;
 use tauri::State;
