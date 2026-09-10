@@ -99,6 +99,26 @@ test("a failed poll pass is reported to the daemon and latched, and the next pas
   expect(reports[0]).toEqual(["[tend] a source publication relay pass failed:", failure])
 })
 
+test("a pass the relay's own shutdown aborted is not reported as a failure", async () => {
+  const setup = await world(), mac = await setup.open(setup.mac, "local")
+  const entered = Promise.withResolvers<void>()
+  const reports: [string, unknown][] = []
+  const client: DaemonChannelClient = { rpc: async (_name, _input, options) => {
+      entered.resolve()
+      /* A peer that answers only by acknowledging the abort. */
+      await new Promise<never>((_, reject) => options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason), { once: true }))
+    },
+    view: async () => "", openConversationStream: async () => { throw new Error("unused") }, readSnapshots: async () => {} }
+  const relay = createSourcePublicationRelay({ runtime: mac.runtime, authority: mac.authority,
+    machines: { machineIds: () => [peer], clientForMachine: () => client },
+    loads: { loadPublication: async () => { throw new Error("must not publish") } },
+    pollIntervalMs: 1, report: (message, error) => reports.push([message, error]) })
+  relay.start()
+  await entered.promise
+  await relay.stop()
+  expect(reports).toEqual([])
+})
+
 test("relay shutdown aborts the managed request and joins its entered response before releasing custody", async () => {
   const setup = await world(), mac = await setup.open(setup.mac, "local")
   const entered = Promise.withResolvers<AbortSignal>(), released = Promise.withResolvers<void>()

@@ -111,10 +111,15 @@ export const createSourcePublicationRelay = (options: {
       if (!scope.accepting) throw new ContextLoadPendingError("Publication relay is shutting down.")
       started = true
       /* Each pass is a foreign wait the fiber joins; a failed pass is spoken
-         and latched for `failure()`, never carried silently to the next. */
+         and latched for `failure()`, never carried silently to the next. A
+         pass the relay's own shutdown aborted is the acknowledgement of that
+         abort, not news: it is latched but not spoken. */
       scope.runFork(Effect.repeat(
         foreignPromise(() => pollOnce(), "settled").pipe(
-          Effect.catchAll(error => Effect.sync(() => { failure = error; report("[tend] a source publication relay pass failed:", error) })),
+          Effect.catchAll(error => Effect.sync(() => {
+            failure = error
+            if (scope.accepting) report("[tend] a source publication relay pass failed:", error)
+          })),
         ),
         Schedule.spaced(interval),
       ))
