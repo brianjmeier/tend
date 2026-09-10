@@ -180,3 +180,78 @@ Left undone: nothing the ticket names. The OpenSSH variant has not run
 anywhere yet (no sshd in this sandbox and none on GitHub's runner); its
 suite reports itself skipped by name until a runner with a loopback sshd
 runs it.
+
+2026-09-10 — Review (adversarial pass on the branch above). The diff was
+read end to end against the ticket and the repo law; the gates were rerun
+from scratch. Findings, each fixed on the branch with its test:
+
+- `owned-child-parent.ts` printed the child's pid before installing its
+  SIGTERM handler. The harness signals the moment it reads that line, so
+  a parent descheduled between the write and `process.on` died at the
+  default disposition and the `KillMode=process` TERM case failed with
+  exit 143 — seen once here under load (a cargo build beside the run),
+  then 5/5 clean. The handler now stands before the pid is announced.
+  The TERM-ignoring and polite children had the same shape (a fixed
+  150 ms sleep for Bun to boot and trap the signal); they now print
+  `ready` once the handler stands and the case waits for it.
+- The soak case passed empty when `TEND_FAULT_HARNESS_SOAK_MINUTES` was
+  unset — a green line that proved nothing. It is `test.skipIf` now, so
+  the smoke run reads 24 pass, 8 skip (the OpenSSH variant's seven and
+  the stand-in's soak), never a pass for the wrong reason.
+- The loopback OpenSSH variant waited for its forward with
+  `Bun.file(path).size >= 0`, which is true before the file exists; the
+  wait was a no-op and `-O check` could race the master. It waits on
+  `existsSync` now. (The variant still self-skips here and on GitHub's
+  runner; the fix is for the runner that can run it.)
+- `HomeSession.expireAuthentication` stayed on the relay core's surface
+  after the grace moved inside it, with no caller left in either runtime;
+  removed, and the closure is declared before the timer that names it.
+- Checked, not changed: reverting the board stream's idle-bound hunk fails
+  `a stream that says hello and then falls silent` (it times out waiting
+  for a `deadline` failure), so that fix is proven by its test; the
+  `heartbeat_missed` cap is pinned by the `Some((3, 4))` unit assertion
+  in `line.rs` and the mock door's paused-home case; `failedOpens >= 3`
+  in the supervisor is what the moved-forward case relies on; the
+  Worker's door reaches the grace through `core.homeOpened` unchanged,
+  so the core-level manual-clock case covers it (a Durable-Object-level
+  case with the fake `ctx` the fence tests use would be stronger — left
+  for a human to weigh). The CS-04/CS-05 pins and the reading of
+  "pending requests survive" as "refused within the deadline, never
+  parked" (CS-03's decision against replay) stand as recorded above.
+
+Gates, rerun from a clean state on this worktree:
+
+- `bun test apps/daemon packages/protocol apps/relay tooling packages/tend`
+  (detached, no filter) — 2864 pass, 51 skip, 72 fail across 195 files
+  (830 s), before the review's edits. The 72 are the environment set
+  above (`machine-ssh` 27, `desktop-preview` 19,
+  `packaged-daemon.behavior` 15, `remote-hosting` 3, one each in
+  walking-skeleton, remote-daemon-process-identity, machine-provisioner,
+  conversation-host, context-discovery, agents/source) with one
+  load-dependent swap: `context-hosting`'s "an unreadable context source
+  stays framed…" failed here where the implementer's run had
+  `install-context-types` fail once instead. Neither file is on this
+  branch's diff; the `contexts` directory run alone fails three
+  `context-load` cases that pass alone in this tree and on the clean base
+  checkout, and `context-hosting.test.ts` cannot run as a single file in
+  either tree (Bun's `boardImageAssets` macro fails at load). Recorded as
+  environment, not modified.
+- `bun test tooling/verification/fault-harness` after the edits — 24
+  pass, 8 skip, 0 fail; with `apps/relay/relay.test.ts` and the two
+  Worker suites — 0 fail. `cases.test.ts` 8/8 clean under load.
+- `bun run check-deps` — boundaries pass (594 modules); runtime ownership
+  pass (147 modules, 49 carried sites in 30 allowances). `bun run
+  check-types:core` — pass.
+- `cargo check --lib --tests` — pass; `cargo test` — lib 157, fault_harness
+  6, interop 14, release_version 2, 0 fail; `cargo clippy --lib --tests`
+  — warnings only in `launch_agent.rs`, `desktop/mod.rs`, `uds.rs`,
+  `mobile.rs`, `daemon_identity.rs`, `preferences.rs`, none on this
+  branch's diff.
+
+Left for a human: whether `HomeSeal` should stay a production item in
+`seal.rs` (nothing outside tests constructs one; an integration test
+cannot see a `cfg(test)` item, so the alternative is a feature or a
+`testing` module); whether the unit-restart case should one day run the
+real sidecar with a real session child instead of the daemon-shaped
+parent; the OpenSSH variant has still run nowhere.
+
