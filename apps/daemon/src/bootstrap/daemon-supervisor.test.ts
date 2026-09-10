@@ -137,18 +137,28 @@ test("the parent pid is the kernel's, not a startup cache: a daemon whose parent
   const root = await mkdtemp(join(tmpdir(), "tend-supervisor-ppid-"))
   try {
     const script = join(root, "probe.ts")
+    const firstRead = join(root, "first-read")
+    /* The probe marks its first read on disk and then waits for the parent
+       to change; the shell exits only once that mark exists. Sleeps alone
+       raced Bun's startup on a loaded machine: a parent gone before the
+       first read made both reads the kernel's 1. */
     await writeFile(
       script,
       `import { liveParentPid } from ${JSON.stringify(join(import.meta.dir, "daemon-supervisor.ts"))}
 const first = liveParentPid()
 const startup = process.ppid
-await Bun.sleep(500)
-console.log(JSON.stringify({ first, startup, later: liveParentPid(), cached: process.ppid }))
+await Bun.write(${JSON.stringify(firstRead)}, "")
+let later = liveParentPid()
+for (let waited = 0; later === first && waited < 5000; waited += 10) {
+  await Bun.sleep(10)
+  later = liveParentPid()
+}
+console.log(JSON.stringify({ first, startup, later, cached: process.ppid }))
 `,
     )
-    /* The parent is a shell that exits a moment after starting the probe. */
+    /* The parent is a shell that exits once the probe has read it. */
     const child = Bun.spawn(
-      ["sh", "-c", `${JSON.stringify(process.execPath)} ${JSON.stringify(script)} & sleep 0.15; exit 0`],
+      ["sh", "-c", `${JSON.stringify(process.execPath)} ${JSON.stringify(script)} & while [ ! -e ${JSON.stringify(firstRead)} ]; do sleep 0.01; done; exit 0`],
       { stdin: "ignore", stdout: "pipe", stderr: "inherit" },
     )
     const text = await new Response(child.stdout).text()
