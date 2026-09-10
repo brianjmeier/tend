@@ -860,10 +860,38 @@ test("caller abort preserves an independent cancellation AbortError as cleanup f
   ).rejects.toBeInstanceOf(DaemonStreamCleanupError)
 })
 
+test("a newer remote build is accepted on hello; the wire shape still decides", async () => {
+  const opened: string[] = []
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/remote.sock",
+    machineId: "brian@dev.internal",
+    fetch: async () =>
+      ndjson([
+        envelope(0, { type: "hello", buildId: "9.9.9" }),
+        envelope(1, { type: "status", status: "ready" }),
+        envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [] } }),
+      ]),
+  })
+  const snapshots: number[] = []
+  await client.readSnapshots({
+    onOpen: ({ daemonInstanceId }) => { opened.push(daemonInstanceId) },
+    onSnapshot: (snapshot) => { snapshots.push(snapshot.revision) },
+    onClosed: () => {},
+  })
+  expect(opened).toEqual(["daemon-1"])
+  expect(snapshots).toEqual([1])
+})
+
 test("sequence, build, and snapshot shape violations fail closed without hostile detail", async () => {
   for (const lines of [
     [
-      envelope(0, { type: "hello", buildId: "9.9.9" }),
+      /* An older build is never adopted on the wire: the provisioner
+         upgrades it first (CS-04). */
+      envelope(0, { type: "hello", buildId: "0.0.0-alpha.1" }),
+      envelope(1, { type: "status", status: "ready" }),
+    ],
+    [
+      envelope(0, { type: "hello", buildId: "not-a-version" }),
       envelope(1, { type: "status", status: "ready" }),
     ],
     [

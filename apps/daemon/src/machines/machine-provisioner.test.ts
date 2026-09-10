@@ -45,7 +45,7 @@ import {
 } from "./artifact-generation"
 
 
-import { MachineUnavailable } from "./machine-failures"
+import { MachineUnavailable, RemoteDaemonNotReady } from "./machine-failures"
 const result = (
   exitCode: number,
   stdout = "",
@@ -256,7 +256,32 @@ const options = (
     },
     readRuntimeArchive: async () => (await readArtifacts()).runtimeArchive,
     readDaemonBundle: async () => (await readArtifacts()).daemonBundle,
-    sleep: async () => {},
+    ...fakeClock(),
+    log: silentLog,
+  }
+}
+
+/** A clock the readiness bounds are judged on: every sleep is instant and
+ *  advances it by what was asked, so a bound passes in test time. */
+const fakeClock = () => {
+  let clock = 0
+  return {
+    sleep: async (milliseconds: number) => {
+      clock += milliseconds
+    },
+    now: () => clock,
+  }
+}
+
+const silentLog = { info: () => {}, warn: () => {}, error: () => {} }
+
+const recordingLog = () => {
+  const lines: Array<{ level: "info" | "warn" | "error"; message: string; detail?: unknown }> = []
+  return {
+    lines,
+    info: (message: string, detail?: unknown) => { lines.push({ level: "info", message, detail }) },
+    warn: (message: string, detail?: unknown) => { lines.push({ level: "warn", message, detail }) },
+    error: (message: string, detail?: unknown) => { lines.push({ level: "error", message, detail }) },
   }
 }
 
@@ -405,6 +430,7 @@ const persistentUpgradeFixture = (
   candidateHealth: "ready" | "failed",
   retainedPrevious = false,
   builds = { standing: "0.1.7", selected: "0.1.8" },
+  extra: Partial<Parameters<typeof createRemoteDaemonProvisioner>[0]> = {},
 ) => {
   const oldDaemonBundle = new TextEncoder().encode("older daemon bundle")
   const oldDescriptor = describeLinuxArtifact({
@@ -569,6 +595,7 @@ const persistentUpgradeFixture = (
     readArtifactDescriptor: async () => defaultDescriptor,
     readRuntimeArchive: async () => defaultRuntimeArchive,
     readDaemonBundle: async () => defaultDaemonBundle,
+    ...extra,
   })
   return { fake, lifecycle, provisioner }
 }
@@ -604,11 +631,23 @@ test("persistent authority upgrades an older exact service before forwarding its
 })
 
 test("persistent candidate health failure restores and proves the predecessor without forwarding", async () => {
-  const { fake, lifecycle, provisioner } = persistentUpgradeFixture("failed")
+  const log = recordingLog()
+  const { fake, lifecycle, provisioner } = persistentUpgradeFixture("failed", false, undefined, { log })
 
-  await expect(provisioner.deploy()).rejects.toEqual(
-    new MachineUnavailable({ machineId: "brian@dev.internal" }),
+  const failure = await provisioner.deploy().then(
+    () => { throw new Error("deploy must fail") },
+    (error: unknown) => error,
   )
+  /* Still the machine-unavailable class the supervisor keeps converging on,
+     with the readiness bound and the remote log tail in the message (CS-04). */
+  expect(failure).toBeInstanceOf(RemoteDaemonNotReady)
+  expect(failure).toBeInstanceOf(MachineUnavailable)
+  expect((failure as Error).message).toContain(
+    'The machine "brian@dev.internal" is unreachable. The persistent service did not become ready within 120 s. Remote daemon log tail:',
+  )
+  expect(
+    log.lines.some((line) => line.level === "error" && line.message.includes("did not become ready within 120 s")),
+  ).toBe(true)
   expect(lifecycle).toEqual([
     "stop",
     "publish",
@@ -624,13 +663,72 @@ test("persistent candidate health failure restores and proves the predecessor wi
   expect(fake.forwards).toEqual([])
 })
 
+test("a higher standing version is adopted, not replaced, until the downgrade is chosen", async () => {
+  const log = recordingLog()
+  const { fake, lifecycle, provisioner } = persistentUpgradeFixture(
+    "ready",
+    false,
+    { standing: "0.1.96", selected: "0.0.1-alpha.1" },
+    {
+      log,
+      downgradeChoice: {
+        path: "/home/brian/.config/tend/state/machines/brian@dev.internal/downgrade",
+        read: async () => undefined,
+      },
+    },
+  )
+
+  await expect(provisioner.deploy()).resolves.toEqual({
+    machineId: "brian@dev.internal",
+    socketPath: "/tmp/tend-ssh-501/remote.sock",
+    skew: { remoteBuildId: "0.1.96", localBuildId: "0.0.1-alpha.1" },
+  })
+  expect(lifecycle).toEqual(["forward"])
+  expect(fake.calls.filter((call) => call.stdin instanceof Uint8Array)).toEqual([])
+  expect(log.lines).toEqual([
+    {
+      level: "warn",
+      message:
+        "dev-brian runs Tend 0.1.96; this Tend is 0.0.1-alpha.1 and did not downgrade it. Upgrade this Tend, or write 0.1.96 to /home/brian/.config/tend/state/machines/brian@dev.internal/downgrade to choose the downgrade.",
+      detail: undefined,
+    },
+  ])
+})
+
+test("a downgrade choice naming another build does not downgrade", async () => {
+  const { lifecycle, provisioner } = persistentUpgradeFixture(
+    "ready",
+    false,
+    { standing: "0.1.96", selected: "0.0.1-alpha.1" },
+    {
+      downgradeChoice: {
+        path: "/choice",
+        read: async () => "0.1.95",
+      },
+    },
+  )
+
+  await expect(provisioner.deploy()).resolves.toMatchObject({
+    skew: { remoteBuildId: "0.1.96", localBuildId: "0.0.1-alpha.1" },
+  })
+  expect(lifecycle).toEqual(["forward"])
+})
+
 test.each(["ready", "failed"] as const)(
-  "an intentionally selected alpha replaces a higher version with %s candidate health",
+  "the chosen downgrade replaces a higher version with %s candidate health",
   async (candidateHealth) => {
+    const log = recordingLog()
     const { fake, lifecycle, provisioner } = persistentUpgradeFixture(
       candidateHealth,
       false,
       { standing: "0.1.96", selected: "0.0.1-alpha.1" },
+      {
+        log,
+        downgradeChoice: {
+          path: "/choice",
+          read: async () => "0.1.96",
+        },
+      },
     )
 
     if (candidateHealth === "ready") {
@@ -643,8 +741,8 @@ test.each(["ready", "failed"] as const)(
       ])
       expect(fake.forwards).toHaveLength(1)
     } else {
-      await expect(provisioner.deploy()).rejects.toEqual(
-        new MachineUnavailable({ machineId: "brian@dev.internal" }),
+      await expect(provisioner.deploy()).rejects.toBeInstanceOf(
+        RemoteDaemonNotReady,
       )
       expect(lifecycle).toEqual([
         "stop", "publish", "start", "stop", "restore", "start", "rollback-proof",
@@ -656,6 +754,12 @@ test.each(["ready", "failed"] as const)(
         .filter((call) => call.stdin instanceof Uint8Array)
         .map((call) => call.stdin),
     ).toEqual([defaultRuntimeArchive, defaultDaemonBundle])
+    expect(log.lines[0]).toEqual({
+      level: "warn",
+      message:
+        "Downgrading dev-brian from Tend 0.1.96 to 0.0.1-alpha.1, as chosen in /choice.",
+      detail: undefined,
+    })
   },
 )
 
@@ -2319,6 +2423,142 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
       "--artifact-manifest-path",
       "/tmp/tend-daemon-1000/active/manifest",
     ])
+  })
+
+  test("a newer remote Tend is joined as it stands and the channel names the skew", async () => {
+    const log = recordingLog()
+    const fake = fakeConnection((argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[0] === "curl") {
+        return result(
+          0,
+          health("0.1.9", deriveArtifactGeneration(defaultDescriptor.runtime.sha256, "0".repeat(64))),
+        )
+      }
+      return result(0)
+    })
+    const provisioner = createRemoteDaemonProvisioner({
+      ...options(fake.connection, async () => new Uint8Array([1])),
+      log,
+    })
+
+    await expect(provisioner.deploy()).resolves.toEqual({
+      machineId: "brian@dev.internal",
+      socketPath: "/tmp/tend-ssh-501/remote.sock",
+      skew: { remoteBuildId: "0.1.9", localBuildId: "0.1.8" },
+    })
+    expect(
+      fake.calls.filter((call) =>
+        ["tend-retire", "tend-start", "tend-retire-recovery"].includes(call.argv[3] ?? ""),
+      ),
+    ).toEqual([])
+    expect(fake.calls.filter((call) => call.stdin instanceof Uint8Array)).toEqual([])
+    expect(fake.forwards).toHaveLength(1)
+    expect(log.lines).toEqual([
+      {
+        level: "warn",
+        message:
+          "dev-brian runs Tend 0.1.9; this Tend is 0.1.8 and did not downgrade it. Upgrade this Tend, or choose the downgrade explicitly.",
+        detail: undefined,
+      },
+    ])
+  })
+
+  test("an older prerelease remote is upgraded by order, not by inequality", async () => {
+    const fake = fakeConnection((argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[0] === "curl") {
+        const alreadyRetired = fake.calls.some((call) => call.argv[3] === "tend-retire")
+        return result(0, health(alreadyRetired ? "0.0.1-alpha.16" : "0.0.1-alpha.9"))
+      }
+      return result(0)
+    })
+    const provisioner = createRemoteDaemonProvisioner({
+      ...options(fake.connection, async () => new Uint8Array([1])),
+      buildId: "0.0.1-alpha.16",
+    })
+
+    await expect(provisioner.deploy()).resolves.toEqual({
+      machineId: "brian@dev.internal",
+      socketPath: "/tmp/tend-ssh-501/remote.sock",
+    })
+    expect(fake.calls.some((call) => call.argv[3] === "tend-retire")).toBe(true)
+  })
+
+  test("a chosen downgrade replaces a newer legacy daemon", async () => {
+    const fake = fakeConnection((argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[0] === "curl") {
+        const alreadyRetired = fake.calls.some((call) => call.argv[3] === "tend-retire")
+        return result(0, health(alreadyRetired ? "0.1.8" : "0.1.9"))
+      }
+      return result(0)
+    })
+    const provisioner = createRemoteDaemonProvisioner({
+      ...options(fake.connection, async () => new Uint8Array([1])),
+      downgradeChoice: { path: "/choice", read: async () => "0.1.9" },
+    })
+
+    await expect(provisioner.deploy()).resolves.toEqual({
+      machineId: "brian@dev.internal",
+      socketPath: "/tmp/tend-ssh-501/remote.sock",
+    })
+    expect(fake.calls.some((call) => call.argv[3] === "tend-retire")).toBe(true)
+  })
+
+  test("a started daemon that never answers is given at least 60 s, then fails with the remote log tail", async () => {
+    const log = recordingLog()
+    const clock = fakeClock()
+    const polls: number[] = []
+    const fake = fakeConnection((argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[0] === "curl") {
+        polls.push(clock.now())
+        return result(7)
+      }
+      if (argv[0] === "test") return result(1)
+      if (argv[3] === "tend-log-tail") {
+        return result(0, "2026-09-10T10:00:00.000Z error the state document at /x is not valid JSON\n")
+      }
+      if (argv[3] === "tend-artifact-state") return result(0)
+      return result(0)
+    })
+    const provisioner = createRemoteDaemonProvisioner({
+      ...options(fake.connection, async () => new Uint8Array([1])),
+      ...clock,
+      log,
+    })
+
+    const failure = await provisioner.deploy().then(
+      () => { throw new Error("deploy must fail") },
+      (error: unknown) => error,
+    )
+    expect(failure).toBeInstanceOf(RemoteDaemonNotReady)
+    expect((failure as Error).message).toBe(
+      'The machine "brian@dev.internal" is unreachable. The started daemon did not become ready within 120 s. ' +
+        "Remote daemon log tail:\n2026-09-10T10:00:00.000Z error the state document at /x is not valid JSON",
+    )
+    expect(polls.at(-1)! - polls[0]!).toBeGreaterThanOrEqual(60_000)
+    expect(polls.length).toBeGreaterThan(30)
+    expect(fake.calls.find((call) => call.argv[3] === "tend-log-tail")?.argv.slice(4)).toEqual([
+      "/tmp/tend-daemon-1000/daemon.log",
+      "40",
+    ])
+    expect(log.lines.at(-1)).toEqual({
+      level: "error",
+      message: 'The remote Tend daemon on "brian@dev.internal" did not become ready within 120 s.',
+      detail: "2026-09-10T10:00:00.000Z error the state document at /x is not valid JSON",
+    })
+    /* The failed start is still retired exactly. */
+    expect(fake.calls.some((call) => call.argv[3] === "tend-start-retire")).toBe(true)
   })
 
   test("a same-runtime Tend upgrade transfers only the new daemon bundle", async () => {

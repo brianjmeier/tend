@@ -19,6 +19,7 @@ import {
   machineUnreachableMessage,
 } from "../runtime/product-copy"
 import { FRAME_KINDS } from "../../../../packages/protocol/src/wire-vocabulary"
+import { describeBuildSkew, type BuildSkew } from "../../../../packages/protocol/src/build-version"
 import type { FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
 
 export type SnapshotSource = {
@@ -43,6 +44,10 @@ export type RemoteSnapshotMachine = {
     detail: string | null,
   ): void
   setState(state: "provisioning" | "ready" | "reconnecting"): void
+  /** The machine runs a newer Tend than this one and was joined as it
+   *  stands (CS-04). While it reconnects, the frame names both versions
+   *  and the choice; null once a deployment finds no skew. */
+  setSkew(skew: BuildSkew | null): void
   referencedViewFingerprints(contextId: string): readonly string[]
   beginStream(daemonInstanceId: string, streamId: string): RemoteSnapshotStream
 }
@@ -80,6 +85,7 @@ type MachineState = {
    *  friendlier name arrives, so no machine wears two names for long. */
   label: string
   state: "provisioning" | "ready" | "reconnecting"
+  skew: BuildSkew | null
   readonly declarations: Map<string, string>
   readonly pending: Map<string, string>
   readonly conditions: Map<string, Map<FrameKind, string>>
@@ -214,7 +220,14 @@ export const createSnapshotMerger = (options: {
     if (machine.state === "reconnecting") {
       return {
         kind: "reconnecting",
-        detail: machineUnreachableMessage(machine.id),
+        detail:
+          machine.skew === null
+            ? machineUnreachableMessage(machine.id)
+            : `${machineUnreachableMessage(machine.id)} ${describeBuildSkew({
+                machineLabel: machine.label,
+                remoteBuildId: machine.skew.remoteBuildId,
+                localBuildId: machine.skew.localBuildId,
+              })}`,
       }
     }
     return null
@@ -545,6 +558,7 @@ export const createSnapshotMerger = (options: {
           id: machineId,
           label,
           state: "provisioning",
+          skew: null,
           declarations: new Map(),
           pending: new Map(),
           conditions: new Map(),
@@ -610,6 +624,16 @@ export const createSnapshotMerger = (options: {
         setState: (nextState) => {
           if (state.state === nextState) return
           state.state = nextState
+          publishIfChanged()
+        },
+        setSkew: (skew) => {
+          if (
+            state.skew?.remoteBuildId === skew?.remoteBuildId &&
+            state.skew?.localBuildId === skew?.localBuildId
+          ) {
+            return
+          }
+          state.skew = skew
           publishIfChanged()
         },
         referencedViewFingerprints: (contextId) => {

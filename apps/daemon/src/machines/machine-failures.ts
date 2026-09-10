@@ -13,6 +13,21 @@ export class MachineUnavailable extends Data.TaggedError("MachineUnavailable")<{
   }
 }
 
+/** The machine answered, but its Tend daemon did not become ready within
+ *  the readiness bound. Still `MachineUnavailable` for every classifier —
+ *  the supervisor keeps converging — but the message carries what the
+ *  person needs: the bound that passed and the remote daemon log's tail. */
+export class RemoteDaemonNotReady extends MachineUnavailable {
+  readonly detail: string
+  constructor(props: { readonly machineId: string; readonly detail: string }) {
+    super({ machineId: props.machineId })
+    this.detail = props.detail
+  }
+  override get message(): string {
+    return `${machineUnreachableMessage(this.machineId)} ${this.detail}`
+  }
+}
+
 export const isMachineUnavailable = (
   error: unknown,
   machineId: string,

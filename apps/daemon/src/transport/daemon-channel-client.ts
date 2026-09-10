@@ -3,6 +3,7 @@ import { STREAM_OBJECT_ACCEPT, STREAM_INPUT_MAX_BYTES, isStreamObjectContentType
 
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { isMachineUnavailable, MachineUnavailable } from "../machines/machine-failures"
+import { relateBuilds } from "../../../../packages/protocol/src/build-version"
 import { decodeBoards } from "../../../../packages/boards/src/board-geometry"
 import { decodeBoardViewers } from "../../../../packages/boards/src/board-hands"
 import {
@@ -776,7 +777,14 @@ export const createDaemonChannelClient = (options: {
                 sequence !== 1 ||
                 !hasExactKeys(value, helloKeys) ||
                 !isBuildIdentity(value.buildId) ||
-                value.buildId !== TEND_BUILD_ID ||
+                /* Same or newer by order (CS-04): the provisioner upgrades
+                   an older daemon before a stream is ever opened, so an
+                   older or nonsensical hello here is a daemon this build
+                   must not read. */
+                (value.buildId !== TEND_BUILD_ID &&
+                  !["same", "remote-newer"].includes(
+                    relateBuilds(TEND_BUILD_ID, value.buildId),
+                  )) ||
                 (value.artifactGeneration !== undefined &&
                   decodeArtifactGeneration(value.artifactGeneration) === undefined)
               ) {

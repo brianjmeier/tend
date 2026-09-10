@@ -98,6 +98,12 @@ export const compareBuildVersions = (
   return compareNumbers(a.prerelease.length, b.prerelease.length)
 }
 
+/** A newer remote build that was adopted rather than replaced. */
+export type BuildSkew = Readonly<{
+  remoteBuildId: string
+  localBuildId: string
+}>
+
 export type BuildRelation =
   | "same"
   | "remote-newer"

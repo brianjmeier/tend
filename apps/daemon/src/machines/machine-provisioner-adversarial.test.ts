@@ -194,6 +194,23 @@ const connectionWith = (
   }
 }
 
+/** The readiness bounds are judged on this clock, which every sleep
+ *  advances by what was asked — so a 120 s bound passes in test time. */
+const fakeClock = (
+  sleep: (milliseconds: number) => Promise<void> = async () => {},
+) => {
+  let clock = 0
+  return {
+    sleep: async (milliseconds: number) => {
+      await sleep(milliseconds)
+      clock += milliseconds
+    },
+    now: () => clock,
+  }
+}
+
+const silentLog = { info: () => {}, warn: () => {}, error: () => {} }
+
 const provisionerFor = (
   connection: SshConnection,
   sleep: (milliseconds: number) => Promise<void> = async () => {},
@@ -208,7 +225,8 @@ const provisionerFor = (
     readArtifactDescriptor: async () => artifacts.descriptor,
     readRuntimeArchive: async () => artifacts.runtimeArchive,
     readDaemonBundle: async () => artifacts.daemonBundle,
-    sleep,
+    ...fakeClock(sleep),
+    log: silentLog,
   })
 }
 
@@ -723,7 +741,8 @@ describe("remote provision transaction invariants", () => {
         readArtifactDescriptor: async () => descriptor,
         readRuntimeArchive: async () => runtimeArchive,
         readDaemonBundle: async () => daemonBundle,
-        sleep: async () => {},
+        ...fakeClock(),
+        log: silentLog,
       })
 
       try {
@@ -780,7 +799,8 @@ describe("remote provision transaction invariants", () => {
         artifactRead = true
         return new TextEncoder().encode("daemon")
       },
-      sleep: async () => {},
+      ...fakeClock(),
+      log: silentLog,
     })
 
     await expect(provisioner.deploy()).rejects.toThrow(
@@ -1201,16 +1221,18 @@ ${signalBehavior}
     expect(nearMatch.cleanupCall).toBeDefined()
     expect(nearMatch.signalContents).toBe("")
     expect(nearMatch.observed).toBeInstanceOf(AggregateError)
-    expect((nearMatch.observed as AggregateError).message).toBe(
-      'The machine "brian@dev.internal" is unreachable.',
+    /* The primary cause is the readiness failure: the bound that passed and
+       the remote daemon log's tail ride its message (CS-04). */
+    expect((nearMatch.observed as AggregateError).message).toStartWith(
+      'The machine "brian@dev.internal" is unreachable. The started daemon did not become ready within 120 s. Remote daemon log tail:',
     )
     expect((nearMatch.observed as AggregateError).errors).toHaveLength(2)
 
     const transportFailure = await run("cleanup-transport-failure")
     expect(transportFailure.observed).toBeInstanceOf(AggregateError)
     const aggregate = transportFailure.observed as AggregateError
-    expect(aggregate.message).toBe(
-      'The machine "brian@dev.internal" is unreachable.',
+    expect(aggregate.message).toStartWith(
+      'The machine "brian@dev.internal" is unreachable. The started daemon did not become ready within 120 s.',
     )
     expect(aggregate.errors).toHaveLength(2)
     expect(aggregate.errors[0]).toBeInstanceOf(Error)
@@ -3291,7 +3313,8 @@ done
         bundleRead = true
         return new TextEncoder().encode("daemon")
       },
-      sleep: async () => {},
+      ...fakeClock(),
+      log: silentLog,
     })
 
     await expect(provisioner.deploy()).rejects.toThrow(
