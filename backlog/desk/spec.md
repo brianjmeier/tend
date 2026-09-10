@@ -31,7 +31,8 @@ board, and opening a worker *is* pairing with it.
 - The file region is an **editor** — click and type, LSP running — not a viewer with an Edit button.
 - The human's affordance is the **selection**: select text, a bubble appears at the selection.
 - The agent's cue is a **mark in the file**, not chrome.
-- The Worker row has **one destination**: the desk.
+- The Worker row has **one destination**: the desk (DK-05) — and so, in the end, does every row that
+  opens a session anywhere in the product (DK-09).
 - There is **one desk**, and it is the Worker's. No pairing context, no second copy (DK-07).
 - Code and files reach the board **by being dragged onto it**; the word "pin" is gone (DK-04).
 

@@ -31,7 +31,7 @@ opens it in a new tab. `Pair` is gone and `stage.openSession` with it.
 
 - [x] The row press opens the Worker's desk in the focused pane; ▣ beside; ⌘-click as a new tab — all via `stage.open(id, how)`.
 - [x] The `Pair` verb is removed from `contexts/workers/tend.view.tsx`.
-- [x] ~~`stage.openSession` is removed from `RegionStage`~~ — **amended 2026-09-10, see the finding below.** It is renamed `openSessionTab` and documented as the exception, and the Workers row stops using it. This is not a rename of what opens: `Shell.tsx` and `tab-id.ts:33,36` show `open` producing `d:<contextId>/<key>` and the session opener producing `s:<sessionId>`, distinct `TabRef` variants — the Worker row now makes desk tabs where it made session tabs, which is the whole point, and a persisted tree still decodes both.
+- [x] ~~`stage.openSession` is removed from `RegionStage`~~ — **amended twice on 2026-09-10, see the finding below.** It stays, keeps its name, and the Workers row stops using it; changing what it *does* is [DK-09](09-one-way-in.md). This is not a rename of what opens: `Shell.tsx` and `tab-id.ts:33,36` show `open` producing `d:<contextId>/<key>` and the session opener producing `s:<sessionId>`, distinct `TabRef` variants — the Worker row now makes desk tabs where it made session tabs, which is the whole point, and a persisted tree still decodes both.
 - [x] `packages/renderer/src/shell/DefaultContextView.tsx` is handled deliberately — it ships no view, so it exports no `Desk`, so it keeps the session tab through `openSessionTab`.
 - [x] `DetachedBoardWindow.tsx:204,216` are left alone: they call an identically named but unrelated `detachedWindowPort().openSession`. Verified untouched.
 - [x] The verb column is reserved on every row so hovering shifts no chips and hides no age — the kit row's last track is `minmax(74px,auto)`, so a row's own verb widens the track instead of spilling over the age (`packages/kit/src/rows.tsx`, with a test).
@@ -50,11 +50,16 @@ every call site, as this ticket asked, turns up three kinds:
 3. **The shell's own pieces** — the default interior's rows, and the subagent `⋯` menu inside a
    conversation, whose child may belong to another context entirely.
 
-So the verb stays and is renamed **`openSessionTab`**, with a docstring that says it is the
-exception and names who may use it. What DK-05 actually wanted — one row, one destination — is
-delivered by the Workers row using `open` for all three placements. Deleting the verb outright needs
-either a desk for those contexts or a session-desk convention (`d:<context>/session:<id>` rendering
-the conversation when the view exports no Desk); that is its own ticket, not this one.
+So the verb stays, and DK-05 delivers what it actually wanted — one row, one destination — by having
+the Workers row use `open` for all three placements.
+
+**Brian's answer, the same day:** "I don't think we need to delete the open session. We just need to
+change the behavior and use it everywhere, like the tab or the whole full-screen workers view." That
+is better than demoting it, and it is [DK-09](09-one-way-in.md): one verb, and its destination
+becomes the session's desk for every caller, with a conversation-only desk where the context has no
+desk of its own. An interim rename to `openSessionTab` was made and reverted inside this round — under
+DK-09 the verb is not an exception, and its name should not advertise the mechanism (a session tab)
+that DK-09 deletes.
 
 ## What this fixes for a person, and what it does not
 

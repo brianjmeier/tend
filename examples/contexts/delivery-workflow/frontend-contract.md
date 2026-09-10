@@ -132,7 +132,7 @@ the projection. Missing ids remain unknown; an absent observed context is not a
 completed/removed workflow. Map and List retain the same exact identities and
 relationship facts, including deeper nesting and cycles without hiding workers.
 
-Existing `stage.openSessionTab` reaches actual sessions through the shell. No new
+Existing `stage.openSession` reaches actual sessions through the shell. No new
 context-page navigation or action authority is implied. Current-context dispatch
 must not become remote-context dispatch. The backend now supplies local authored
 Pause/admission/Resume; controls must use those declared actions and preserve their

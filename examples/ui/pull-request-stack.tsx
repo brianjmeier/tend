@@ -145,9 +145,9 @@ export function PullRequestStack({
                     <IconButton name="external" label="GitHub" size={13} box={24} />
                   </ExternalLink>
                 }
-                {...(session === undefined || stage?.openSessionTab === undefined ? {} : { onOpen: () => stage.openSessionTab!(session.id, "replace") })}
+                {...(session === undefined || stage?.openSession === undefined ? {} : { onOpen: () => stage.openSession!(session.id, "replace") })}
                 onVerb={() => {
-                  if (session !== undefined) stage?.openSessionTab?.(session.id, "replace")
+                  if (session !== undefined) stage?.openSession?.(session.id, "replace")
                   else if (control.busy !== true) controls.run(key, act, { number: pullRequest.number })
                 }}
               />

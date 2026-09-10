@@ -232,6 +232,7 @@ artboard.
 | [DK-06 — The desk on iPad, both orientations](desk/issues/06-ipad.md) | task | ready-for-agent |
 | [DK-07 — One desk: the pairing contexts go, the Worker keeps it](desk/issues/07-one-desk.md) | task | ready-for-agent |
 | [DK-08 — A new Worker opens as a conversation, and the desk remembers what you opened](desk/issues/08-the-desk-remembers.md) | task | ready-for-agent |
+| [DK-09 — One way in: opening a session opens its desk, everywhere](desk/issues/09-one-way-in.md) | task | ready-for-agent |
 
 ## Whiteboard
 

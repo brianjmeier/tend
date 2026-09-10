@@ -29,7 +29,7 @@ for (const precomputed of [false, true]) {
           <SessionRows
             sessions={precomputed ? nested.top : sessions}
             {...(precomputed ? { inside: nested.inside } : {})}
-            stage={{ key: null, open: () => {}, close: () => {}, openSessionTab: (id) => { opened.push(id) } }}
+            stage={{ key: null, open: () => {}, close: () => {}, openSession: (id) => { opened.push(id) } }}
           />
         </TendViewProvider>,
       )

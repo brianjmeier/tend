@@ -107,7 +107,7 @@ export function SessionRows({
       age: session.createdAt === undefined ? "" : ageOf(session.createdAt, now),
       ...(session.conversation?.statusLine === undefined ? {} : { hand: session.conversation.statusLine }),
       ...(session.conversation?.model === undefined ? {} : { chips: [session.conversation.model] }),
-      ...(stage?.openSessionTab === undefined ? {} : { onOpen: () => stage.openSessionTab!(session.id, "replace"), onOpenBeside: () => stage.openSessionTab!(session.id, "beside") }),
+      ...(stage?.openSession === undefined ? {} : { onOpen: () => stage.openSession!(session.id, "replace"), onOpenBeside: () => stage.openSession!(session.id, "beside") }),
       ...(stage?.sessionMenu === undefined
         ? {}
         : { onMore: (event) => stage.sessionMenu!(session.id, { x: event.clientX, y: event.clientY }) }),

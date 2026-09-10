@@ -78,7 +78,7 @@ const stageOf = (
   key,
   open: (which, how) => opened.push({ key: which, how }),
   close: () => opened.push({ key: "(closed)", how: undefined }),
-  openSessionTab: (id, how) => sessions.push({ id, how }),
+  openSession: (id, how) => sessions.push({ id, how }),
 })
 
 /** The kit hooks the page reads (`useContextView`, `useSessionAffordances`)

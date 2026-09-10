@@ -78,7 +78,7 @@ export default function ShellsView({ sessions, dispatch, stage }: RegionProps) {
 									if (!event.metaKey) return;
 									event.stopPropagation();
 									event.preventDefault();
-									stage.openSessionTab?.(session.id, "tab");
+									stage.openSession?.(session.id, "tab");
 								}}
 							>
 								<Row
@@ -97,9 +97,9 @@ export default function ShellsView({ sessions, dispatch, stage }: RegionProps) {
 												},
 											}
 										: {})}
-									onOpen={() => stage.openSessionTab?.(session.id, "replace")}
+									onOpen={() => stage.openSession?.(session.id, "replace")}
 									onRename={() => setRenaming({ id: session.id, value: session.displayName })}
-									onOpenBeside={() => stage.openSessionTab?.(session.id, "beside")}
+									onOpenBeside={() => stage.openSession?.(session.id, "beside")}
 									onMore={(event: MouseEvent<HTMLButtonElement>) =>
 										stage.sessionMenu?.(session.id, { x: event.clientX, y: event.clientY })
 									}

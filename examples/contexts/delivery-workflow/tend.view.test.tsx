@@ -329,7 +329,7 @@ describe("the current context's node", () => {
   test("a row opens through the shell's session opener when it is lent — click, Enter, Open beside — and through the desk when it is not", () => {
     const worker = aSession("sess-worker-1111", { displayName: "Extract" })
     const opened: Array<{ readonly id: string; readonly how: string }> = []
-    const shell = aStage({ openSessionTab: (id, how) => opened.push({ id, how }) })
+    const shell = aStage({ openSession: (id, how) => opened.push({ id, how }) })
     const view = render(<Harness props={propsOf({ sessions: [worker], stage: shell })} />)
     const row = view.getByRole("button", { name: /Extract/ })
     fireEvent.click(row)
@@ -591,7 +591,7 @@ describe("the list is the map in sentences", () => {
   test("switching to List keeps every truth — full identities, places, origins, the unreviewed flag, the destination's facts — and opens the same way", () => {
     const board = aBoard()
     const opened: string[] = []
-    const view = render(<Harness props={propsOf({ draw: originatingDraw({ children: board.children }), sessions: board.sessions, stage: aStage({ openSessionTab: (id) => opened.push(id) }) })} />)
+    const view = render(<Harness props={propsOf({ draw: originatingDraw({ children: board.children }), sessions: board.sessions, stage: aStage({ openSession: (id) => opened.push(id) }) })} />)
     const map = view.getByRole("group", { name: "Context map" })
     const mapText = map.textContent ?? ""
 
@@ -1204,7 +1204,7 @@ describe("the desk", () => {
   test("a session here: its facts, its claim with the unreviewed report labelled, and the shell's conversation; Close folds, Open as tab uses the opener", () => {
     const board = aBoard()
     const opened: Array<{ readonly id: string; readonly how: string }> = []
-    const stage = aStage({ key: sessionKey(board.child.id), openSessionTab: (id, how) => opened.push({ id, how }) })
+    const stage = aStage({ key: sessionKey(board.child.id), openSession: (id, how) => opened.push({ id, how }) })
     const props = propsOf({ draw: aDraw({ children: board.children }), sessions: board.sessions, stage })
     const view = render(
       <TendViewProvider runtime={{ context: aContext(props), titleId: "t" }}>

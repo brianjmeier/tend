@@ -101,7 +101,7 @@ const conversationFor = (
         {...(sshHost === undefined ? {} : { sshHost })}
         sessions={new Map(all.flatMap((candidate) => candidate.sessions).map((candidate) => [candidate.id, candidate] as const))}
         {...(attach === undefined ? {} : { attach })}
-        {...(stage.openSessionTab === undefined ? {} : { onOpenSession: stage.openSessionTab })}
+        {...(stage.openSession === undefined ? {} : { onOpenSession: stage.openSession })}
         {...(recents() === undefined ? {} : { recents: recents()! })}
       />
     )

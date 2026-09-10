@@ -876,7 +876,7 @@ export function Shell({
       /* The session tab, for the rows whose session is not a desk key: a
          PR's lane worker, a shell, the default interior (DK-05). The Workers
          page opens its desk through `open` above instead. */
-      openSessionTab: (sessionId, how) => openTab(sessionTab(sessionId), how),
+      openSession: (sessionId, how) => openTab(sessionTab(sessionId), how),
       menuFor: rowMenu?.row.sessionId ?? null,
       sessionMenu: (sessionId, at, opens = "session") => {
         const session = sessionsById.get(sessionId)?.session
