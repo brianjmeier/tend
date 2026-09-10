@@ -184,6 +184,39 @@ test("an enriched prompt claims the send that carried the file, not the plain on
        still in hand must be the plain send, carrying no image. */
     expect(held).toHaveLength(1)
     expect(held[0]!.kind === "user" && held[0]!.imageCount).toBe(0)
+    /* …and the plain send is released by its own occurrence, arriving after
+       the attachment's: nothing is left in hand and neither was double-counted. */
+    w.publish([
+      { role: "user", content: [{ type: "text", text: enriched }, { type: "image", mimeType: "image/png", data: "A".repeat(12000) }] },
+      { role: "user", content: [{ type: "text", text: words }] },
+    ], 3, "running")
+    expect(w.controller.getModel().entries.filter(entry => entry.kind === "user" && entry.local === true)).toHaveLength(0)
+    expect(w.controller.getModel().entries.filter(entry => entry.kind === "user")).toHaveLength(2)
+  } finally { w.close() }
+})
+
+test("a long plain prompt is not released by a file send that carried the same words", async () => {
+  const w = live()
+  try {
+    const words = "x".repeat(9000)
+    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: words, attachments: [] })
+    await w.controller.submit({
+      draftVersion: w.controller.getModel().draftVersion,
+      message: words,
+      attachments: [{ type: "file", machine: "local", id: "f1", name: "notes.txt", mimeType: "text/plain", sizeBytes: 12 }],
+    })
+    const enriched = `${words}\n\n[tend attachments]\n[Attached file "notes.txt" (text/plain, 12 bytes) is saved at: /tmp/notes.txt]`
+    // The file send's own message is observed first; the plain one is still out.
+    w.publish([{ role: "user", content: [{ type: "text", text: enriched }] }], 2, "running")
+    const held = w.controller.getModel().entries.filter(entry => entry.kind === "user" && entry.local === true)
+    expect(held).toHaveLength(1)
+    // The one still in hand is the plain send: it names no attached file.
+    expect(held[0]!.kind === "user" ? held[0]!.attachmentNames ?? [] : ["?"]).toEqual([])
+    w.publish([
+      { role: "user", content: [{ type: "text", text: enriched }] },
+      { role: "user", content: [{ type: "text", text: words }] },
+    ], 3, "running")
+    expect(w.controller.getModel().entries.filter(entry => entry.kind === "user" && entry.local === true)).toHaveLength(0)
   } finally { w.close() }
 })
 

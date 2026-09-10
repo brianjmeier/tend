@@ -398,3 +398,21 @@ The area suite is 1356 pass / 1 skip / 4 fail: the two environment-bound
 `tend-view-runtime.test.ts`'s import-surface case, which times out at the 5s
 per-test limit under batch load (it takes ~6s there and passes in 8.7s when its
 file runs alone). Neither is in code this branch touches.
+
+2026-09-10 (review round 4) — Brian's re-review of 8bfc7305 crossed with the
+round-3 push: the [P1] it reports (the submitted witness accepting a candidate
+with no attachments) is the same finding already fixed in e4aa8a76, and the two
+reproductions it confirms passing are the round-2 ones.
+
+It asked for one case that was genuinely missing: the mixed plain/file pair with
+the ATTACHMENT's message observed first, and with a long plain prompt rather
+than a short one. Added as its own real pager/controller test — a 9000-character
+prompt sent plain and again with a file, the enriched message published first
+(the send left in hand is the plain one, named by carrying no attached file),
+then both published (nothing left in hand, neither double-counted). The
+short-words test gained the same second half. Both fail against the unguarded
+branch.
+
+The area suite is 1358 pass / 1 skip / 3 fail — the two environment-bound
+`mobile-conversation-performance` cases; `tend-view-runtime`'s import-surface
+case passed this run, which fits its 5s-per-test timeout under batch load.
