@@ -1030,6 +1030,30 @@ describe("a context's desk", () => {
     expect(view.getAllByRole("button", { name: "More" }).length).toBeGreaterThan(0)
   })
 
+  test("a view that will not load does not take the session with it: a broken authored view still opens the Worker", async () => {
+    gatheredTreeLeftAs(["d:planner/session:sess-p1"])
+    const view = renderBoard(
+      createFakeTendClient(
+        ready([
+          {
+            ...aContext("planner", "Planner", [aSession("sess-p1", "Q3 roadmap")]),
+            view: { href: "/v1/views/planner/deskfp2", fingerprint: "deskfp2" },
+          },
+        ]),
+        {
+          chat,
+          fetchViewBundle: async () => {
+            throw new Error("the bundle did not build")
+          },
+        },
+      ),
+    )
+    /* Opening a Worker is this route now (DK-09), so the view's fault must
+       not cost the session its conversation, its verbs or its terminal. */
+    await waitFor(() => expect(view.getByRole("region", { name: /Q3 roadmap/ })).toBeDefined())
+    expect(view.queryByText(/desk failed/i)).toBeNull()
+  })
+
   test("the note survives for a key that names nothing: no session, and no desk to put one on", async () => {
     gatheredTreeLeftAs(["d:planner/#9"])
     const view = renderBoard(deskClient())
