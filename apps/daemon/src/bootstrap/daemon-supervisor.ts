@@ -16,6 +16,8 @@
  *   process that inherited the number answers signal 0 as if nothing happened.
  */
 
+import { dlopen } from "bun:ffi"
+
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 
 export const supervisingPidFromArgument = (
@@ -46,6 +48,29 @@ export const supervisorHasExited = (observation: {
   return code === "ESRCH" || code === "EPERM"
 }
 
+/** The parent pid as the kernel answers it now.
+ *
+ * Bun reads `process.ppid` once at startup and keeps that number, so a
+ * watcher built on it would never see the reparenting that gives a reused pid
+ * away. `getppid(2)` is asked through the same libc the daemon already opens
+ * for its source filesystem; when that library cannot be opened the cached
+ * value is all there is, and the signal probe alone keeps watching. */
+export const liveParentPid: () => number = (() => {
+  let read: (() => number) | undefined
+  return () => {
+    if (read === undefined) {
+      try {
+        const library = process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6"
+        const native = dlopen(library, { getppid: { args: [], returns: "i32" } })
+        read = () => native.symbols.getppid()
+      } catch {
+        read = () => process.ppid
+      }
+    }
+    return read()
+  }
+})()
+
 export const watchSupervisingProcess = (options: {
   runtime: DaemonRuntime
   supervisingPid: number | undefined
@@ -65,7 +90,7 @@ export const watchSupervisingProcess = (options: {
     return undefined
   }
   const probe = options.probe ?? ((pid: number) => { process.kill(pid, 0) })
-  const parentPid = options.parentPid ?? (() => process.ppid)
+  const parentPid = options.parentPid ?? liveParentPid
   const directChild = parentPid() === supervisingPid
 
   let stopped = false

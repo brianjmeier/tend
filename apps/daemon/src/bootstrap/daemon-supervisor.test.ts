@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import {
+  liveParentPid,
   supervisingPidFromArgument,
   supervisorHasExited,
   watchSupervisingProcess,
@@ -126,3 +130,33 @@ test("the watch drains on EPERM and on a reused pid whose parent link is broken"
   })
   expect(drains).toEqual(["eperm", "reparented"])
 })
+
+test("the parent pid is the kernel's, not a startup cache: a daemon whose parent died sees it change", async () => {
+  /* Bun's `process.ppid` is read once at startup; a watcher built on it
+     would never see the reparenting that gives a reused pid away. */
+  const root = await mkdtemp(join(tmpdir(), "tend-supervisor-ppid-"))
+  try {
+    const script = join(root, "probe.ts")
+    await writeFile(
+      script,
+      `import { liveParentPid } from ${JSON.stringify(join(import.meta.dir, "daemon-supervisor.ts"))}
+const first = liveParentPid()
+const startup = process.ppid
+await Bun.sleep(500)
+console.log(JSON.stringify({ first, startup, later: liveParentPid(), cached: process.ppid }))
+`,
+    )
+    /* The parent is a shell that exits a moment after starting the probe. */
+    const child = Bun.spawn(
+      ["sh", "-c", `${JSON.stringify(process.execPath)} ${JSON.stringify(script)} & sleep 0.15; exit 0`],
+      { stdin: "ignore", stdout: "pipe", stderr: "inherit" },
+    )
+    const text = await new Response(child.stdout).text()
+    const seen = JSON.parse(text) as { first: number; startup: number; later: number; cached: number }
+    expect(seen.first).toBe(seen.startup)
+    expect(seen.later).not.toBe(seen.first)
+    expect(seen.later).toBeGreaterThan(0)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+}, 10_000)

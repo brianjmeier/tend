@@ -1076,7 +1076,8 @@ daemon log and routes it through the memoized shutdown with exit status 1 —
 the state writer's publication-handoff defect and a startup failure report
 through the same reporter. A second fatal during the drain is logged and
 otherwise ignored. The supervisor watch treats `EPERM` and a broken parent
-link as "the shell is gone" beside `ESRCH`, so a reused pid cannot keep an
+link (read live through `getppid(2)`; Bun caches `process.ppid`) as "the
+shell is gone" beside `ESRCH`, so a reused pid cannot keep an
 orphaned daemon alive (`daemon-sidecar.test.ts`, `daemon-supervisor.test.ts`). The common runtime drains its phases in order: `services`,
 `hosting`, `sessions`, `merger`, then `writer`, preserving durable publication
 until its dependent owners have finished
