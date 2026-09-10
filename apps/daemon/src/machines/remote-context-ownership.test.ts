@@ -6,7 +6,7 @@ const fixture = (replace: () => Promise<void>) => {
   const runtime = createDaemonRuntime()
   const scope = runtime.scope("services")
   const ownership = createRemoteContextOwnership({
-    runtime, scope, stateDirectory: "/unused",
+    scope, stateDirectory: "/unused",
     openOwnershipLedger: async () => ({ entries: [], replace }),
     gateway: { resolve: async () => { throw new Error("unexpected lookup") } },
     merger: { machine: () => { throw new Error("unexpected projection") } },
@@ -57,7 +57,7 @@ test("failed restoration settles readiness and still permits the owned worker to
   const runtime = createDaemonRuntime()
   const primary = new Error("invalid restored ledger")
   const ownership = createRemoteContextOwnership({
-    runtime, scope: runtime.scope("services"), stateDirectory: "/unused",
+    scope: runtime.scope("services"), stateDirectory: "/unused",
     openOwnershipLedger: async () => { throw primary },
     gateway: { resolve: async () => { throw new Error("unexpected lookup") } },
     merger: { machine: () => { throw new Error("unexpected projection") } },

@@ -20,13 +20,13 @@
 
 import { Cause, Effect, Either, Exit } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
-import { foreignCallback, foreignPromise, realTimers, type Timers } from "../runtime/foreign-work"
+import { foreignCallback, foreignPromise } from "../runtime/foreign-work"
+import { realTimers, type Timers } from "../runtime/timers"
 import { narrateCondition } from "./condition-narration"
 import { loopFailureBackoff, schedulerRetryBackoff } from "../runtime/backoff-schedules"
 import type { StateWriter } from "../state/state-writer"
 import type { ContextProps, Tend } from "../../../../packages/tend/src/index"
 
-export { realTimers, type Timers }
 
 /** The one line a recorded detail may fill. Anything composing a message
  *  that must survive `clampDetail` whole budgets against this bound. */

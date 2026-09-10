@@ -90,11 +90,14 @@ fn plain(status: StatusCode, text: &str) -> Response<Body> {
 }
 
 /// A line that is not there, told plainly — the page's retry ladder reads it.
+/// A home that is on the line but did not answer in time is a 504, the
+/// same word the relay uses, so the page tells a stall from an absence.
 fn not_on_the_line(error: LineError) -> Response<Body> {
     match error {
         LineError::Closed { code, reason } => {
             plain(StatusCode::BAD_GATEWAY, &format!("Tend at home is not on the line ({code} {reason})."))
         }
+        timeout @ LineError::Timeout { .. } => plain(StatusCode::GATEWAY_TIMEOUT, &timeout.to_string()),
         other => plain(StatusCode::BAD_GATEWAY, &other.to_string()),
     }
 }

@@ -29,7 +29,8 @@ import { pathToFileURL } from "node:url"
 import * as tendSdk from "../../../../packages/tend/src/index"
 import * as tendTerminals from "../../../../packages/tend/src/terminals"
 import * as tendAgents from "../../../../packages/tend/src/agents"
-import { realTimers, type Timers } from "./loop-host"
+import { realTimers, type Timers } from "../runtime/timers"
+import { withDeadline } from "../runtime/deadline"
 import { invokeContextDiscoveryWorker } from "./context-discovery-worker-client"
 
 const TEND_SDK_SYMBOL_KEY = "tend.sdk"
@@ -157,27 +158,19 @@ export const loadContextBundle = async (options: {
   let module: { default?: unknown }
   const timeout = new Error(CONTEXT_EVALUATION_TIMEOUT_MESSAGE)
   const timers = options.timers ?? realTimers
-  let timeoutHandle: unknown
   evaluationCounter += 1
   try {
-    module = (await Promise.race([
+    module = (await withDeadline(
       import(
         `${pathToFileURL(options.bundlePath).href}?evaluation=${evaluationCounter}`
       ),
-      new Promise<never>((_resolve, reject) => {
-        timeoutHandle = timers.setTimeout(
-          () => reject(timeout),
-          CONTEXT_EVALUATION_TIMEOUT_MS,
-        )
-      }),
-    ])) as { default?: unknown }
+      { ms: CONTEXT_EVALUATION_TIMEOUT_MS, timers, expired: () => { throw timeout } },
+    )) as { default?: unknown }
   } catch (error) {
     if (error === timeout) throw timeout
     throw new Error(
       describeFailure("The context's top level failed", error),
     )
-  } finally {
-    if (timeoutHandle !== undefined) timers.clearTimeout(timeoutHandle)
   }
 
   if (module.default === undefined) {

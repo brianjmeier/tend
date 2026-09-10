@@ -20,16 +20,15 @@ import {
   type LinkSocket,
   type LegacyHomeLinkIdentity,
   type LegacyHomeRelayLink,
-  type RelayLinkTimers,
 } from "./relay-link"
 import type { DaemonScope } from "../runtime/daemon-runtime"
+import type { Timers } from "../runtime/timers"
 import type { SealKey } from "./seal"
 
 export { DEFAULT_RELAY_URL, type LinkSocket }
 export const HOME_LINK_LADDER_MS = RELAY_LINK_LADDER_MS
 export const HOME_LINK_SEND_CEILING_BYTES = RELAY_LINK_SEND_CEILING_BYTES
 export const HOME_LINK_SEND_STALL_MS = RELAY_LINK_SEND_STALL_MS
-export type HomeLinkTimers = RelayLinkTimers
 
 /** Who this Mac is to the relay (phone-gateway.ts mints and keeps it). */
 export type HomeIdentity = LegacyHomeLinkIdentity
@@ -45,7 +44,7 @@ export const createHomeLink = (options: {
   sealKey?: SealKey
   subtle?: SubtleCrypto
   dial?: (url: string) => LinkSocket
-  timers?: HomeLinkTimers
+  timers?: Timers
   now?: () => number
   report?: (message: string) => void
 }): HomeLink => createLegacyHomeRelayLink(options)

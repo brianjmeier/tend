@@ -278,4 +278,41 @@ mod tests {
         assert!(decode_plain(&[]).is_none());
         assert!(decode_plain(&[9, 1]).is_none());
     }
+
+    fn bytes_of(hex: &str) -> Vec<u8> {
+        (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).expect("hex")).collect()
+    }
+
+    fn hex_of(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    /// The plain frames `seal.ts` writes and reads, from the one table.
+    #[test]
+    fn plain_frames_match_the_cross_language_vectors() {
+        let cases: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../packages/protocol/src/seal-framing-cases.json"))
+                .expect("packages/protocol/src/seal-framing-cases.json is not the shape both sides read");
+        let rows = cases["plain"].as_array().expect("plain rows");
+        let kinds: Vec<&str> = rows.iter().map(|row| row["kind"].as_str().expect("kind")).collect();
+        for expected in ["control", "chunk", "invalid"] {
+            assert!(kinds.contains(&expected), "the table carries no {expected} row");
+        }
+        for row in rows {
+            let name = row["name"].as_str().expect("name");
+            let bytes = bytes_of(row["bytes"].as_str().expect("bytes"));
+            match (decode_plain(&bytes), row["kind"].as_str().expect("kind")) {
+                (None, "invalid") => {}
+                (Some(Plain::Control(text)), "control") => {
+                    assert_eq!(text, row["text"].as_str().expect("text"), "{name}");
+                    assert_eq!(encode_control(text), bytes, "{name}");
+                }
+                (Some(Plain::Chunk { id, data }), "chunk") => {
+                    assert_eq!(u64::from(id), row["id"].as_u64().expect("id"), "{name}");
+                    assert_eq!(hex_of(data), row["data"].as_str().expect("data"), "{name}");
+                }
+                (decoded, kind) => panic!("{name}: decoded {} where {kind} was expected", match decoded { None => "nothing", Some(Plain::Control(_)) => "a control", Some(Plain::Chunk { .. }) => "a chunk" }),
+            }
+        }
+    }
 }

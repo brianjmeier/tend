@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type { Terminal } from "../../../../packages/tend/src/index"
-import { realTimers } from "../contexts/loop-host"
+import { realTimers } from "../runtime/timers"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createTerminalRuntime, type TerminalSpawn } from "./terminal-runtime"
 

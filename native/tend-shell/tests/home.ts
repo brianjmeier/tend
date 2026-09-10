@@ -88,6 +88,11 @@ const answer = async (request: Request): Promise<Response> => {
       { headers: { "content-type": "application/octet-stream" } },
     )
   }
+  if (url.pathname === "/v1/never") {
+    /* A head that never comes: the shell's deadline has to answer for it. */
+    request.signal.addEventListener("abort", () => { aborted += 1 })
+    return await new Promise<Response>(() => {})
+  }
   if (url.pathname === "/v1/aborted") return Response.json({ aborted })
   if (url.pathname === "/v1/nothing") return new Response(null, { status: 204 })
   if (url.pathname === "/") return new Response("<html><body>Tend on a phone</body></html>", { headers: { "content-type": "text/html" } })

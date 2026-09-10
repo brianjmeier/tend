@@ -1,7 +1,7 @@
+use crate::desktop::atomic_file::replace_private_file;
 use std::{
     ffi::OsString,
-    fs::{self, OpenOptions},
-    io::Write,
+    fs,
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
@@ -165,31 +165,8 @@ impl LaunchAgent {
         if fs::read_to_string(path).is_ok_and(|current| current == desired) {
             return Ok(false);
         }
-        let parent = path.parent().ok_or(())?;
-        fs::create_dir_all(parent).map_err(|_| ())?;
-        let mut temporary = path.as_os_str().to_owned();
-        temporary.push(format!(".tmp-{}", std::process::id()));
-        let temporary = PathBuf::from(temporary);
-        let result = (|| {
-            #[cfg(unix)]
-            use std::os::unix::fs::OpenOptionsExt;
-
-            let mut options = OpenOptions::new();
-            options.write(true).create(true).truncate(true);
-            #[cfg(unix)]
-            options.mode(0o600);
-            let mut file = options.open(&temporary).map_err(|_| ())?;
-            file.write_all(desired.as_bytes())
-                .and_then(|()| file.sync_all())
-                .map_err(|_| ())?;
-            fs::rename(&temporary, path).map_err(|_| ())?;
-            Ok(true)
-        })();
-        if result.is_err() {
-            #[allow(clippy::let_underscore_must_use, reason = "the write already failed and its error is returned; the temporary file is best-effort cleanup")]
-            let _ = fs::remove_file(temporary);
-        }
-        result
+        replace_private_file(path, desired.as_bytes()).map_err(|_| ())?;
+        Ok(true)
     }
 }
 

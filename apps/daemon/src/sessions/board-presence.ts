@@ -36,12 +36,16 @@ import {
 } from "../../../../packages/boards/src/board-hands"
 import { hostname as machineHostname } from "node:os"
 
-import { realTimers, type Timers } from "../contexts/loop-host"
+import { realTimers, type Timers } from "../runtime/timers"
+import { createLivenessLedger, createPeriodicSweep } from "../runtime/liveness"
+import { admitOperation } from "../runtime/owned-operation"
 import type { Caller } from "../transport/caller"
 import { findLive, resolveBoardOwner } from "./session-boards"
 import type { RunRecord, StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
+import { report as defaultReport } from "../runtime/report"
+import { speakably } from "../../../../packages/protocol/src/errors"
 
 export const BOARD_PRESENCE_TTL_MS = 30_000
 export const BOARD_PRESENCE_SWEEP_MS = 5_000
@@ -106,10 +110,6 @@ export type BoardPresence = {
   stop(): Promise<void>
 }
 
-const speakably: (message: string) => never = (message) => {
-  throw new Error(message)
-}
-
 const decodeInput = (value: unknown, name: string): BoardPresenceInput => {
   if (!isRecord(value)) speakably(`${name} takes an object.`)
   for (const key of Object.keys(value)) {
@@ -159,7 +159,6 @@ type Heard = {
   session: string
   board: string
   viewer: BoardViewerFace
-  heardAt: number
 }
 
 /** Memory is keyed by the hand: a device by its pairing plus the page's
@@ -228,31 +227,20 @@ export const createBoardPresence = (options: {
   const hostname = options.hostname ?? machineHostname()
   const ttlMs = options.ttlMs ?? BOARD_PRESENCE_TTL_MS
   const sweepMs = options.sweepMs ?? BOARD_PRESENCE_SWEEP_MS
-  const heard = new Map<string, Heard>()
-  let sweeper: unknown
-  let stopped = false
+  const heard = createLivenessLedger<string, Heard>({ ttlMs, now })
 
   const scope = options.scope.child(() => {
-    stopped = true
-    if (sweeper !== undefined) timers.clearTimeout(sweeper)
-    sweeper = undefined
+    sweeper.stop()
   }, async () => {
     await operations.close()
     heard.clear()
   })
   const operations = scope.child()
 
-  const admit = <T>(operation: () => Promise<T>): Promise<T> => {
-    if (stopped) return Promise.reject(new Error("The publication owner is closed."))
-    let work: DaemonScope
-    try { work = operations.child() } catch (error) { return Promise.reject(error) }
-    const settled = Promise.withResolvers<void>()
-    work.own(() => settled.promise)
-    return (async () => {
-      try { return await operation() }
-      finally { settled.resolve(); await work.close() }
-    })()
-  }
+  const admit = <T>(operation: () => Promise<T>): Promise<T> =>
+    scope.accepting
+      ? admitOperation(operations, operation, "The publication owner is closed.")
+      : Promise.reject(new Error("The publication owner is closed."))
 
   const requirePerson = (caller: Caller, name: string): void => {
     if (caller.kind === "agent") {
@@ -260,28 +248,20 @@ export const createBoardPresence = (options: {
     }
   }
 
-  const arm = (): void => {
-    if (stopped || sweeper !== undefined) return
-    sweeper = timers.setTimeout(() => {
-      sweeper = undefined
-      if (stopped) return
-      void sweep()
-        .catch((error: unknown) => {
-          console.error("[tend] the board presence sweep failed:", error)
-        })
-        .finally(() => {
-          if (heard.size > 0) arm()
-        })
-    }, sweepMs)
-  }
+  const sweeper = createPeriodicSweep({
+    timers,
+    everyMs: sweepMs,
+    sweep: () => sweep(),
+    report: (error) => { defaultReport("[tend] the board presence sweep failed:", error) },
+    again: () => heard.size > 0,
+  })
+  const arm = (): void => sweeper.arm()
 
   /** Every viewer the document holds that memory does not vouch for, or
    *  whose board is gone, leaves in one write. */
   const sweep = (): Promise<void> => admit(async () => {
     const at = now()
-    for (const [key, entry] of heard) {
-      if (at - entry.heardAt > ttlMs) heard.delete(key)
-    }
+    heard.expire(at)
     await writer.writeIfChanged((document) => {
       let next = document
       let touched = false
@@ -312,7 +292,7 @@ export const createBoardPresence = (options: {
     viewer: { kind: BoardViewerKind; name: string },
   ): boolean => {
     const face = boardViewerKey(viewer)
-    for (const entry of heard.values()) {
+    for (const [, entry] of heard.entries()) {
       if (
         entry.session === session &&
         entry.board === board &&
@@ -327,10 +307,10 @@ export const createBoardPresence = (options: {
   /* Memory of a board that left the document is dropped too, so the sweep
      timer can rest; the document already lacks it, so nothing is written. */
   const forgetBoardsGone = (document: StateDocument): void => {
-    for (const [key, entry] of heard) {
+    for (const [key, entry] of [...heard.entries()]) {
       const run = runOf(document, entry.session)
       if (run === undefined || run.boards?.[entry.board] === undefined) {
-        heard.delete(key)
+        heard.forget(key)
       }
     }
   }
@@ -346,7 +326,7 @@ export const createBoardPresence = (options: {
     const known = heard.get(key)
     const at = now()
     if (known !== undefined) {
-      known.heardAt = at
+      heard.heard(key, known, at)
       return { viewer }
     }
     await writer.write((document) => {
@@ -367,7 +347,7 @@ export const createBoardPresence = (options: {
         { kind: viewer.kind, name: viewer.name, since: new Date(at).toISOString() },
       ])
     })
-    heard.set(key, { session, board, viewer, heardAt: at })
+    heard.heard(key, { session, board, viewer }, at)
     arm()
     return { viewer }
   })
@@ -379,7 +359,7 @@ export const createBoardPresence = (options: {
       kind: hand.kind,
       name: presenceFaceName(caller, hand.name, hostname),
     }
-    heard.delete(heardKey(session, board, caller, hand.id, viewer))
+    heard.forget(heardKey(session, board, caller, hand.id, viewer))
     /* Another hand wearing the same face keeps the document's entry. */
     if (vouched(session, board, viewer)) return
     await writer.writeIfChanged((document) => {
@@ -396,7 +376,7 @@ export const createBoardPresence = (options: {
      fresh memory vouches for nobody, so one sweep at birth lets them all
      go — no timer, because a host with nobody looking keeps none. */
   void sweep().catch((error: unknown) => {
-    console.error("[tend] the board presence sweep at birth failed:", error)
+    defaultReport("[tend] the board presence sweep at birth failed:", error)
   })
 
   return {

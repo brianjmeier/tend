@@ -1,3 +1,5 @@
+import { expectKeys, type Refuse } from "../../protocol/src/decode"
+
 /**
  * Boards: the geometry a conversation's whiteboard holds, and the one
  * decoder every reader of it shares.
@@ -350,24 +352,7 @@ export const BOARD_MAX_OPS_PER_PATCH = 200
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
-export type Refuse = (detail: string) => never
-
-export const expectKeys = (
-  value: Record<string, unknown>,
-  required: readonly string[],
-  optional: readonly string[],
-  where: string,
-  refuse: Refuse,
-): void => {
-  for (const key of Object.keys(value)) {
-    if (!required.includes(key) && !optional.includes(key)) {
-      refuse(`${where} carries an unknown key "${key}"`)
-    }
-  }
-  for (const key of required) {
-    if (!Object.hasOwn(value, key)) refuse(`${where} is missing "${key}"`)
-  }
-}
+export { expectKeys, type Refuse }
 
 const expectFinite = (value: unknown, where: string, refuse: Refuse): number => {
   if (typeof value !== "number" || !Number.isFinite(value)) {

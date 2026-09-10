@@ -407,6 +407,11 @@ const decodeNativeSettings = (value: unknown): TendSettings => {
   if (isRecord(value) && Object.hasOwn(value, "contextOrder")) {
     keys.push("contextOrder")
   }
+  /* The connection heartbeat a person set by hand (CS-03): the shell keeps
+     it and the daemon reads it; the form does not carry it. */
+  if (isRecord(value) && Object.hasOwn(value, "heartbeat")) {
+    keys.push("heartbeat")
+  }
   if (
     !isRecord(value) ||
     !hasExactKeys(value, keys) ||

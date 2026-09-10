@@ -14,6 +14,8 @@ pub mod line;
 pub mod proxy;
 #[deny(clippy::let_underscore_must_use)]
 pub mod seal;
+#[deny(clippy::let_underscore_must_use)]
+pub mod state;
 
 use std::sync::Arc;
 use tauri::State;
@@ -57,6 +59,18 @@ pub(crate) async fn line_alive(held: State<'_, Held>) -> Result<bool, String> {
     match slot.as_ref() {
         Some((keeper, _)) => Ok(keeper.alive().await),
         None => Ok(false),
+    }
+}
+
+/// The kept line's typed state — `connection-state.ts`'s union, the same
+/// one the desk reads for a machine — so the launcher can say
+/// "heartbeat missed" or "reconnecting, attempt 3" rather than "alive: false".
+#[tauri::command]
+pub(crate) async fn line_state(held: State<'_, Held>) -> Result<state::ConnectionState, String> {
+    let slot = held.0.lock().await;
+    match slot.as_ref() {
+        Some((keeper, _)) => Ok(keeper.state()),
+        None => Err("no line is held".to_string()),
     }
 }
 

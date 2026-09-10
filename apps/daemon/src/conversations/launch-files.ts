@@ -3,6 +3,7 @@ import { constants } from "node:fs"
 import { lstat, mkdir, open, readdir, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
+import { report } from "../runtime/report"
 
 const digest = (source: string | Uint8Array) => createHash("sha256").update(source).digest("hex")
 const filename = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/
@@ -85,7 +86,7 @@ export const reconcileLaunchFiles = async (root: string, retained: ReadonlySet<s
     const path = join(root, name)
     const status = await lstat(path)
     if (!status.isDirectory() || status.isSymbolicLink() || status.uid !== process.getuid?.() || (status.mode & 0o077) !== 0) {
-      console.error(`[tend] unsafe program source cleanup candidate retained: ${name}`)
+      report(`[tend] unsafe program source cleanup candidate retained: ${name}`)
       continue
     }
     await removeLaunchFiles(root, match[1]!)

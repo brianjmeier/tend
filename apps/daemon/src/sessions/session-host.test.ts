@@ -15,9 +15,10 @@ import {
 } from "./session-host"
 import type { ContextRecord } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
-import type { Timers } from "../contexts/loop-host"
+import type { Timers } from "../runtime/timers"
 import { makeTendHandle } from "./tend-handle"
 import { fakeTerminalSpawn, gatedTerminalSpawn } from "../test-support/test-terminal"
+import { reporter } from "../runtime/report"
 import type { Launch, RetirableTerminalSpawn, Terminal } from "../../../../packages/tend/src/index"
 
 const ADAPTER_TIMEOUT = "The terminal adapter did not answer within 5 seconds."
@@ -1544,7 +1545,7 @@ describe("archive, restore, rename — amendment 01", () => {
         if (attempts === 1) throw new Error("the transcript is busy")
       },
     } as never)
-    const quiet = spyOn(console, "error").mockImplementation(() => {})
+    const quiet = spyOn(reporter, "report").mockImplementation(() => {})
     await once.host.userVerbs().delete(once.id)
     expect(attempts).toBe(2)
     expect(quiet.mock.calls).toEqual([])
@@ -1559,7 +1560,7 @@ describe("archive, restore, rename — amendment 01", () => {
         throw new Error("the transcript is busy")
       },
     } as never)
-    const errors = spyOn(console, "error").mockImplementation(() => {})
+    const errors = spyOn(reporter, "report").mockImplementation(() => {})
     await twice.host.userVerbs().delete(twice.id)
     expect(tries).toBe(2)
     expect(errors.mock.calls).toHaveLength(1)
@@ -2146,7 +2147,7 @@ describe("the arc-C review pins — CAS width", () => {
           Promise.reject(new Error("zellij 0.39 is too old for this layout")),
         )
       }
-    const complaints = spyOn(console, "error").mockImplementation(() => {})
+    const complaints = spyOn(reporter, "report").mockImplementation(() => {})
     try {
       await expect(
         tend.sessions.spawn({ displayName: "X", launch: { executable: "sh" } }),
@@ -2173,7 +2174,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     }))
     const scheduled = new Map<unknown, () => void>()
     let finishSpawn!: (id: string) => void
-    const errors = spyOn(console, "error").mockImplementation(() => {})
+    const errors = spyOn(reporter, "report").mockImplementation(() => {})
     const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
@@ -2364,7 +2365,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         contexts: [bareContext("workers")],
       }))
       const killed: string[] = []
-      const errors = spyOn(console, "error").mockImplementation(() => {})
+      const errors = spyOn(reporter, "report").mockImplementation(() => {})
       const host = createSessionHost({ scope: runtime.scope("services"),
         writer,
         socketPath: "/tmp/test-tend.sock",
@@ -2419,7 +2420,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         unknown,
         { callback: () => void; delayMs: number }
       >()
-      const errors = spyOn(console, "error").mockImplementation(() => {})
+      const errors = spyOn(reporter, "report").mockImplementation(() => {})
       const releaseCleanup = Promise.withResolvers<void>()
       let spawnCount = 0
       let cleanupStarted!: () => void
@@ -2576,7 +2577,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         secondKills,
       ),
     )
-    const errors = spyOn(console, "error").mockImplementation(() => {})
+    const errors = spyOn(reporter, "report").mockImplementation(() => {})
     try {
       await expect(
         host.verbsFor("first").spawn({
@@ -2617,7 +2618,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     }))
     let kills = 0
     let stopCanResolve = false
-    const errors = spyOn(console, "error").mockImplementation(() => {})
+    const errors = spyOn(reporter, "report").mockImplementation(() => {})
     const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
@@ -2677,7 +2678,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     }))
     let spawnCalls = 0
     let refuseCommit = true
-    const errors = spyOn(console, "error").mockImplementation(() => {})
+    const errors = spyOn(reporter, "report").mockImplementation(() => {})
     const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
@@ -2737,7 +2738,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let kills = 0
     let hang = false
     let release!: () => void
-    const errors = spyOn(console, "error").mockImplementation(() => {})
+    const errors = spyOn(reporter, "report").mockImplementation(() => {})
     const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
@@ -2803,7 +2804,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let spawnCalls = 0
     let lateCleanupAttempts = 0
     let admissionProbe = false
-    const errors = spyOn(console, "error").mockImplementation(() => {})
+    const errors = spyOn(reporter, "report").mockImplementation(() => {})
     const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
@@ -3142,7 +3143,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     let finishRevive!: (id: string) => void
     let spawnCalls = 0
     let lateCleanupAttempts = 0
-    const errors = spyOn(console, "error").mockImplementation(() => {})
+    const errors = spyOn(reporter, "report").mockImplementation(() => {})
     const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
@@ -3239,7 +3240,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     >()
     let spawnCalls = 0
     let retireCalls = 0
-    const errors = spyOn(console, "error").mockImplementation(() => {})
+    const errors = spyOn(reporter, "report").mockImplementation(() => {})
     const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",
@@ -3325,7 +3326,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     const scheduled = new Map<unknown, { callback: () => void; delayMs: number }>()
     let kills = 0
     let hang = false
-    const errors = spyOn(console, "error").mockImplementation(() => {})
+    const errors = spyOn(reporter, "report").mockImplementation(() => {})
     const host = createSessionHost({ scope: runtime.scope("services"),
       writer,
       socketPath: "/tmp/test-tend.sock",

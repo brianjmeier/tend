@@ -2,6 +2,9 @@ import { STREAM_OBJECT_ACCEPT, STREAM_INPUT_MAX_BYTES, isStreamObjectContentType
 /** Strict client for one local Unix socket, whether native or SSH-forwarded. */
 
 import type { DaemonScope } from "../runtime/daemon-runtime"
+import { withDeadline } from "../runtime/deadline"
+import type { ConnectionFailureReason } from "../../../../packages/protocol/src/connection-state"
+import { messageOf } from "../../../../packages/protocol/src/errors"
 import { isMachineUnavailable, MachineUnavailable } from "../machines/machine-failures"
 import { decodeBoards } from "../../../../packages/boards/src/board-geometry"
 import { decodeBoardViewers } from "../../../../packages/boards/src/board-hands"
@@ -24,12 +27,15 @@ import {
   TEND_BUILD_ID,
   isIsoStamp,
 } from "../../../../packages/protocol/src/wire-vocabulary"
+import { decoderWith } from "../../../../packages/protocol/src/decode"
+import { createStreamEnvelopeReader, STREAM_ENVELOPE_KEYS } from "../../../../packages/protocol/src/stream-envelope"
 import { createStreamObjectConsumer, decodeStreamObjectText, STREAM_BOARD_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
 import { decodeConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import {
   encodeForwardedAgent,
   type ForwardedAgent,
 } from "./daemon-forwarded-agent"
+import { report } from "../runtime/report"
 
 type UnixFetch = (
   input: string | URL | Request,
@@ -77,6 +83,8 @@ export type DaemonChannelClient = {
 }
 
 class ProtocolRefusal extends Error {}
+/** A well-formed hello from a daemon of another build: skew, not corruption. */
+class BuildSkewRefusal extends ProtocolRefusal {}
 
 /** Distinguishes an accepted channel that could not be released from the
  * ordinary AbortError used to close a healthy stream during shutdown. */
@@ -86,25 +94,12 @@ const refuse: (message?: string) => never = (message = "refused") => {
   throw new ProtocolRefusal(message)
 }
 
-const expectString = (value: unknown): string => {
-  if (typeof value !== "string") refuse()
-  return value
-}
-
-const expectBoolean = (value: unknown): boolean => {
-  if (typeof value !== "boolean") refuse()
-  return value
-}
-
-const expectRevision = (value: unknown): number => {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) refuse()
-  return value as number
-}
-
-const exact = (value: unknown, keys: readonly string[]): Record<string, unknown> => {
-  if (!isRecord(value) || !hasExactKeys(value, keys)) refuse()
-  return value
-}
+const decode = decoderWith(refuse)
+const expectString = (value: unknown): string => decode.expectString(value, "value")
+const expectBoolean = (value: unknown): boolean => decode.expectBoolean(value, "value")
+const expectRevision = (value: unknown): number => decode.expectNonNegativeInteger(value, "revision")
+const exact = (value: unknown, keys: readonly string[]): Record<string, unknown> =>
+  decode.expectExactRecord(value, keys, "value")
 
 const decodeConversation = (
   value: unknown,
@@ -359,8 +354,24 @@ export const createDaemonChannelClient = (options: {
   const fetchUnix = options.fetch ?? (fetch as UnixFetch)
   const requestTimeoutMs = options.requestTimeoutMs ?? DAEMON_REQUEST_TIMEOUT_MS
   const idleReadTimeoutMs = options.idleReadTimeoutMs ?? IDLE_READ_TIMEOUT_MS
-  const unavailable = (): Error =>
-    new MachineUnavailable({ machineId: options.machineId })
+  /** The stable refusal, carrying why: the connection state the desk shows
+   *  names the reason, and the cause rides for the log. */
+  const unavailable = (reason?: ConnectionFailureReason, cause?: unknown): MachineUnavailable =>
+    new MachineUnavailable({
+      machineId: options.machineId,
+      ...(reason === undefined ? {} : { reason }),
+      ...(cause === undefined ? {} : { cause }),
+    })
+  /** A protocol refusal as the stable refusal: skew when the hello named
+   *  another build, refused otherwise; each streak is logged once. */
+  const refused = (error: ProtocolRefusal, path: string): MachineUnavailable => {
+    const skew = error instanceof BuildSkewRefusal
+    noteRefusal(
+      `[tend] machine ${options.machineId} ${skew ? "answered from another build" : "refused the protocol"} on ${path}: ${error.message}`,
+      error,
+    )
+    return unavailable(skew ? "skew" : "refused", error)
+  }
   const reportTransportFailure = (generation: number | undefined): void => {
     if (generation === undefined) return
     try {
@@ -374,6 +385,21 @@ export const createDaemonChannelClient = (options: {
      first failure of a streak only: a machine that is simply down would
      otherwise spam on every poll. */
   let lastLoggedFault: string | undefined
+  /* Refusals keep their own streak: a refused stream still opened its
+     socket, so the transport streak alone would log every retry. The
+     streak ends when the peer speaks well again — an accepted answer or a
+     delivered snapshot. */
+  let lastLoggedRefusal: string | undefined
+  const noteFault = (line: string, error: unknown): void => {
+    if (line === lastLoggedFault) return
+    lastLoggedFault = line
+    report(line, error)
+  }
+  const noteRefusal = (line: string, error: unknown): void => {
+    if (line === lastLoggedRefusal) return
+    lastLoggedRefusal = line
+    report(line, error)
+  }
   const request = async (
     path: string,
     init: RequestInit = {},
@@ -393,15 +419,9 @@ export const createDaemonChannelClient = (options: {
       ) {
         reportTransportFailure(transportGeneration)
       }
-      const detail = error instanceof Error ? error.message : String(error)
-      if (detail !== lastLoggedFault) {
-        lastLoggedFault = detail
-        console.error(
-          `[tend] machine ${options.machineId} request to ${path} failed:`,
-          error,
-        )
-      }
-      throw unavailable()
+      const deadline = init.signal?.reason === CHANNEL_DEADLINE
+      noteFault(`[tend] machine ${options.machineId} request to ${path} failed: ${messageOf(error)}`, error)
+      throw unavailable(deadline ? "deadline" : "transport", error)
     }
   }
   const bounded = async <T>(
@@ -438,7 +458,7 @@ export const createDaemonChannelClient = (options: {
       if (!signal.aborted || signal.reason === CHANNEL_DEADLINE) {
         reportTransportFailure(transportGeneration)
       }
-      throw unavailable()
+      throw unavailable(signal.reason === CHANNEL_DEADLINE ? "deadline" : "transport", error)
     }
   }
 
@@ -552,7 +572,7 @@ export const createDaemonChannelClient = (options: {
                that the shared SSH transport broke underneath the request. */
             throw unavailable()
           }
-          if (response.status === 200) return answer
+          if (response.status === 200) { lastLoggedRefusal = undefined; return answer }
           if (response.status === 400) {
             try {
               const outer = exact(answer, ["error"])
@@ -569,7 +589,7 @@ export const createDaemonChannelClient = (options: {
               }
               throw new Error(message)
             } catch (error) {
-              if (error instanceof ProtocolRefusal) throw unavailable()
+              if (error instanceof ProtocolRefusal) throw refused(error, `/v1/rpc/${name}`)
               throw error
             }
           }
@@ -640,16 +660,16 @@ export const createDaemonChannelClient = (options: {
         }
       })
       // Only headers have a deadline; the accepted stream keeps this abort signal.
-      const deadline = setTimeout(() => abort.abort(CHANNEL_DEADLINE), requestTimeoutMs)
+      const path = `/v1/sessions/${sessionId}/conversation/stream`
       try {
-        let response: Response
-        try {
-          response = await request(
-            `/v1/sessions/${sessionId}/conversation/stream`,
-            { signal: abort.signal },
-            transportGeneration,
-          )
-        } finally { clearTimeout(deadline) }
+        const answering = request(path, { signal: abort.signal }, transportGeneration)
+        const response = await withDeadline(answering, {
+          ms: requestTimeoutMs,
+          /* The abort makes the fetch itself reject through `request`, which
+             reports the transport and refuses as deadline; that settlement
+             is the answer, adopted rather than left unobserved. */
+          expired: () => { abort.abort(CHANNEL_DEADLINE); return answering },
+        })
         upstream = response.body?.getReader()
         void upstream?.closed.catch(error => { sourceFailure = { error } })
         acquired.resolve()
@@ -662,12 +682,26 @@ export const createDaemonChannelClient = (options: {
           start(controller) { output = controller },
           async pull(controller) {
             let result: Awaited<ReturnType<typeof reader.read>>
+            let silent = false
             try {
-              pendingRead = reader.read()
-              result = await pendingRead
+              /* The hosting daemon says "still here" every minute on a quiet
+                 conversation; silence past the idle bound is a dead tunnel,
+                 not a quiet one. */
+              const reading = reader.read()
+              pendingRead = reading
+              result = await withDeadline(reading, {
+                ms: idleReadTimeoutMs,
+                expired: () => {
+                  silent = true
+                  void reading.catch(() => undefined)
+                  throw unavailable("deadline", new ProtocolRefusal("the conversation stream went silent past its idle bound"))
+                },
+              })
             } catch (error) {
               sourceFailure = { error }
-              ended = true
+              /* A source that failed has ended; a silent one is still open
+                 and is cancelled by the owner's drain. */
+              ended = !silent
               if (!abort.signal.aborted) reportTransportFailure(transportGeneration)
               await owner.close()
               return
@@ -690,9 +724,18 @@ export const createDaemonChannelClient = (options: {
       let opened = false
       const transportGeneration = options.transportFailure?.snapshot()
       try {
-        const response = await request("/v1/board/stream", {
-          signal: handlers.signal,
-        }, transportGeneration)
+        /* The header fetch is bounded like a unary call: a tunnel that
+           accepts the connect and never answers used to park the machine
+           forever, with `failedOpens` never counting the open that failed. */
+        const headers = new AbortController()
+        const headerSignal = handlers.signal === undefined
+          ? headers.signal
+          : AbortSignal.any([handlers.signal, headers.signal])
+        const answering = request("/v1/board/stream", { signal: headerSignal }, transportGeneration)
+        const response = await withDeadline(answering, {
+          ms: requestTimeoutMs,
+          expired: () => { headers.abort(CHANNEL_DEADLINE); return answering },
+        })
         if (
           response.status !== 200 ||
           contentType(response) !== "application/x-ndjson" ||
@@ -716,149 +759,60 @@ export const createDaemonChannelClient = (options: {
         if (handlers.signal?.aborted) cancel()
         let primaryFailure: { readonly error: unknown } | undefined
         try {
-          let sequence = 0
-          let daemonInstanceId: string | undefined
-          let streamId: string | undefined
+          const envelope = createStreamEnvelopeReader(refuse)
           let ready = false
           let latestRevision = -1
 
           const receive = async (value: unknown): Promise<void> => {
-            if (!isRecord(value) || value.protocolVersion !== 1) refuse()
-            const lineDaemon = expectString(value.daemonInstanceId)
-            const lineStream = expectString(value.streamId)
-            if (daemonInstanceId === undefined) {
-              daemonInstanceId = lineDaemon
-              streamId = lineStream
-            } else if (
-              lineDaemon !== daemonInstanceId ||
-              lineStream !== streamId
-            ) {
-              refuse()
-            }
-            if (value.sequence !== sequence) refuse()
-            sequence += 1
-            if (value.type === "keepalive") {
+            const line = envelope.next(value)
+            if (line.type === "keepalive") {
               /* A quiet stream saying it is still there. */
-              if (
-                !hasExactKeys(value, [
-                  "protocolVersion",
-                  "daemonInstanceId",
-                  "streamId",
-                  "sequence",
-                  "type",
-                ])
-              ) {
-                refuse()
+              if (!hasExactKeys(line.record, STREAM_ENVELOPE_KEYS)) refuse()
+              return
+            }
+            if (line.type === "hello") {
+              const identity = envelope.hello(line)
+              if (identity.buildId !== TEND_BUILD_ID) {
+                throw new BuildSkewRefusal(`the hello names build ${identity.buildId}, this is ${TEND_BUILD_ID}`)
               }
               return
             }
-            if (value.type === "hello") {
-              const helloKeys =
-                value.artifactGeneration === undefined
-                  ? [
-                      "protocolVersion",
-                      "daemonInstanceId",
-                      "streamId",
-                      "sequence",
-                      "type",
-                      "buildId",
-                    ]
-                  : [
-                      "protocolVersion",
-                      "daemonInstanceId",
-                      "streamId",
-                      "sequence",
-                      "type",
-                      "buildId",
-                      "artifactGeneration",
-                    ]
-              if (
-                sequence !== 1 ||
-                !hasExactKeys(value, helloKeys) ||
-                !isBuildIdentity(value.buildId) ||
-                value.buildId !== TEND_BUILD_ID ||
-                (value.artifactGeneration !== undefined &&
-                  decodeArtifactGeneration(value.artifactGeneration) === undefined)
-              ) {
-                refuse()
-              }
-              return
-            }
-            if (value.type === "status") {
-              if (
-                sequence !== 2 ||
-                !hasExactKeys(value, [
-                  "protocolVersion",
-                  "daemonInstanceId",
-                  "streamId",
-                  "sequence",
-                  "type",
-                  "status",
-                ]) ||
-                value.status !== "ready" ||
-                daemonInstanceId === undefined ||
-                streamId === undefined
-              ) {
-                refuse()
-              }
+            if (line.type === "status") {
+              const identity = envelope.identity
+              if (envelope.status(line) !== "ready" || identity === undefined) refuse()
               ready = true
               opened = true
-              handlers.onOpen({ daemonInstanceId, streamId })
+              handlers.onOpen(identity)
               return
             }
-            if (value.type === "snapshot") {
-              if (
-                !ready ||
-                !hasExactKeys(value, [
-                  "protocolVersion",
-                  "daemonInstanceId",
-                  "streamId",
-                  "sequence",
-                  "type",
-                  "snapshot",
-                ])
-              ) {
-                refuse()
-              }
-              const snapshot = decodeSnapshot(value.snapshot)
+            if (line.type === "snapshot") {
+              if (!ready || !hasExactKeys(line.record, [...STREAM_ENVELOPE_KEYS, "snapshot"])) refuse()
+              const snapshot = decodeSnapshot(line.record.snapshot)
               if (snapshot.revision <= latestRevision) return
               latestRevision = snapshot.revision
+              lastLoggedRefusal = undefined
               await handlers.onSnapshot(snapshot)
               return
             }
             refuse()
           }
 
-          /* One read, raced against the silence bound. Expiry rejects with
-             the same protocol refusal any other fault would raise — the
-             timer callback must reject, not throw: a throw inside a timer
-             is uncaught at the process level while the race stays pending. */
+          /* One read, under the silence bound. Expiry refuses with the same
+             protocol refusal any other fault would raise. */
           const readChunk = async () => {
-            let timer: ReturnType<typeof setTimeout> | undefined
-            const silent = new Promise<never>((_, reject) => {
-              timer = setTimeout(
-                () => {
-                  reportTransportFailure(transportGeneration)
-                  reject(
-                    new ProtocolRefusal(
-                      "the board stream went silent past its idle bound",
-                    ),
-                  )
-                },
-                idleReadTimeoutMs,
-              )
+            pendingRead = reader.read().catch((error: unknown) => {
+              if (!handlers.signal?.aborted) {
+                reportTransportFailure(transportGeneration)
+              }
+              throw error
             })
-            try {
-              pendingRead = reader.read().catch((error: unknown) => {
-                if (!handlers.signal?.aborted) {
-                  reportTransportFailure(transportGeneration)
-                }
-                throw error
-              })
-              return await Promise.race([pendingRead, silent])
-            } finally {
-              if (timer !== undefined) clearTimeout(timer)
-            }
+            return await withDeadline(pendingRead, {
+              ms: idleReadTimeoutMs,
+              expired: () => {
+                reportTransportFailure(transportGeneration)
+                throw new ProtocolRefusal("the board stream went silent past its idle bound")
+              },
+            })
           }
 
           let codecFailure: StreamObjectError | undefined
@@ -929,12 +883,12 @@ export const createDaemonChannelClient = (options: {
           return
         }
         if (error instanceof DaemonStreamCleanupError) throw error
-        if (error instanceof ProtocolRefusal) throw unavailable()
+        if (error instanceof ProtocolRefusal) throw refused(error, "/v1/board/stream")
         if (error instanceof StreamObjectError) throw new StreamObjectError(error.code, "The remote daemon refused the stream object.")
         /* An already-tagged unavailability passes through untouched;
            anything else collapses into it. */
         if (isMachineUnavailable(error, options.machineId)) throw error
-        throw unavailable()
+        throw unavailable("transport", error)
       } finally {
         if (opened || !handlers.signal?.aborted) handlers.onClosed()
       }
