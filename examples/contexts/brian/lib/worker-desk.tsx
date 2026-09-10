@@ -62,6 +62,7 @@ import {
   refusalOf,
   restoreRegion,
   tuckRegion,
+  useDismiss,
   webStorageDraftStore,
   type DeskProps,
   type DeskRegion,
@@ -550,6 +551,12 @@ function SessionDesk({
      opened.) */
   const [opened, setOpened] = useState<readonly string[]>(["files", "chat"])
   const [doors, setDoors] = useState(false)
+  /* Escape and a press outside close the doors, like every other menu in the
+     kit — the `Menu` traps Tab and moves focus into itself, so without this a
+     keyboard could open it and never get back out (review, #109). */
+  const insideDoors = useCallback((target: EventTarget | null) => target instanceof Element && target.closest("[data-desk-doors]") !== null, [])
+  const closeDoors = useCallback(() => setDoors(false), [])
+  useDismiss(doors, insideDoors, closeDoors)
   const [browsing, setBrowsing] = useState(false)
   /* One listing of this Worker's tree, read by the file region's tree and
      by ⌘P's door alike. */
@@ -930,7 +937,7 @@ function SessionDesk({
         </span>
         {/* Every other region opens through one door: the menu says what a
             desk can hold, and what it cannot hold yet, in one place. */}
-        <span className="relative flex-none">
+        <span className="relative flex-none" data-menu-trigger={doors ? "" : undefined}>
           <IconButton name="plus" label="Open a region" title="Open a region" active={doors} size={phone ? 18 : 14} box={boxSize} onClick={() => setDoors((held) => !held)} />
           {doors ? (
             <span className="absolute right-0 top-8 z-[4]" data-desk-doors="">
@@ -1380,6 +1387,20 @@ function FileDoor({
     setAt(0)
   }
 
+  /** What a row DOES — the one answer a press and a keypress both take
+   *  (review, #109). A link is listed and not followed, so it carries no
+   *  action and is drawn refused; Enter has to refuse it for the same
+   *  reason, rather than opening what the list says it will not. */
+  const runFor = (entry: FilesListEntry): (() => void) | undefined =>
+    entry.kind === "directory" ? () => walkInto(entry.name) : entry.kind === "file" ? () => onOpen(pathOf(entry.name)) : undefined
+
+  /** And the highlighted row's, whatever the palette is showing. A refused
+   *  folder draws one enabled row — *↵ to ask again* — which is an action
+   *  like any other; Enter used to look for it among the entries, find none,
+   *  and do nothing at all. */
+  const activate: (() => void) | undefined =
+    listing?.kind === "failed" ? () => list(folder) : highlighted === undefined ? undefined : runFor(highlighted)
+
   return (
     <div className="absolute inset-0 z-[5] flex items-start justify-center bg-paper-deep/60 pt-[10vh]" data-desk-file-door="" onClick={onClose}>
       <div className="flex gap-3 phone:flex-col" onClick={(event) => event.stopPropagation()}>
@@ -1407,10 +1428,9 @@ function FileDoor({
             } else if (event.key === "ArrowLeft" && folder !== "") {
               event.preventDefault()
               walkUp()
-            } else if (event.key === "Enter" && highlighted !== undefined) {
+            } else if (event.key === "Enter") {
               event.preventDefault()
-              if (highlighted.kind === "directory") walkInto(highlighted.name)
-              else onOpen(pathOf(highlighted.name))
+              activate?.()
             } else if (event.key === "Escape") {
               event.preventDefault()
               onClose()
@@ -1422,7 +1442,7 @@ function FileDoor({
               label: folder === "" ? rootLabel : `${rootLabel} · ${folder}`,
               rows:
                 listing?.kind === "failed"
-                  ? [{ icon: "file", label: listing.message, sub: "↵ to ask again", onSelect: () => list(folder) }]
+                  ? [{ icon: "file", label: listing.message, sub: "↵ to ask again", onSelect: activate }]
                   : listing === undefined || listing.kind === "loading"
                     ? [{ icon: "file", label: "Listing…", disabled: true }]
                     : rows.length === 0
@@ -1438,7 +1458,7 @@ function FileDoor({
                             ...(entry.kind === "directory" ? { kbd: "→" } : entry.kind === "file" ? {} : { sub: entry.kind, disabled: true }),
                             selected: index === here,
                             onHover: () => setAt(index),
-                            onSelect: () => (entry.kind === "directory" ? walkInto(entry.name) : entry.kind === "file" ? onOpen(pathOf(entry.name)) : undefined),
+                            onSelect: runFor(entry),
                           })),
                           /* A folder the daemon cut short says so here too,
                              or ⌘P quietly tells you a file does not exist. */

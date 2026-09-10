@@ -107,3 +107,28 @@ together.
 
 2026-09-10 — The exception clause is gone: DK-04's cards never create a board, so the shapes glyph
 and `B` are the board's only doors. The design record §2 is amended to match.
+
+2026-09-10 — **Review on [#109](https://github.com/brianjmeier/tend/pull/109): two findings, both
+real.**
+
+**The doors menu had no way out.** `Menu` moves focus into its first enabled item and traps Tab, so
+`+` opened a menu a keyboard could not leave — Escape did nothing and there was no outside-press
+either. It now uses the kit's dismissal contract (`useDismiss`), like every other menu here.
+
+**`↵` acted on the filesystem, not on the row the door was drawing.** The two disagreed in both
+directions: a folder the daemon refuses draws an *enabled* row saying *↵ to ask again*, but Enter
+looked for it among the entries, found none, and did nothing; a symlink is drawn *refused* — the
+door lists links and does not follow them — but Enter took the else branch and opened it. There is
+one answer now, `runFor`, and both a press and a keypress take it; the refused-folder retry is that
+same answer for the row the palette is showing.
+
+**And a harness gap the second regression uncovered, which is the more useful finding.** Brian's
+copy of `test-dom.ts` (the §9 "copy it, own it" duplicate) never hands `Element` to the global, and
+`instanceof Element` is how the kit narrows an event's target — in `use-dismiss.ts` among others.
+Under this harness that check *throws inside the listener*, so the behaviour it guards silently
+never happens, and only here. The renderer's copy has carried the line and the reason in a comment
+for exactly this; Brian's now does too. Any examples test that has ever asserted an outside-press
+dismissal was passing or failing for the wrong reason.
+
+Both regressions were run against the unfixed source before being trusted: 2 fail there, 46 pass
+here.

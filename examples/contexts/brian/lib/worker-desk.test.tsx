@@ -478,6 +478,56 @@ describe("the desk", () => {
     await waitFor(() => expect(view.container.querySelector("[data-desk-path]")?.textContent).toBe("apps/dashboard/prefetch.ts"))
   })
 
+  /* Review (#109): the doors menu traps Tab and moves focus into itself, so
+     without a dismissal contract a keyboard could open it and never leave. */
+  test("Escape closes the doors, and so does a press outside them", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    fireEvent.click(view.getByRole("button", { name: "Open a region" }))
+    expect(view.container.querySelector("[data-desk-doors]")).not.toBeNull()
+    /* The menu takes the focus as it opens, so Escape is pressed where the
+       hand actually is — and reaches the document listener by bubbling. */
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" })
+    await waitFor(() => expect(view.container.querySelector("[data-desk-doors]") === null).toBe(true))
+
+    fireEvent.click(view.getByRole("button", { name: "Open a region" }))
+    expect(view.container.querySelector("[data-desk-doors]")).not.toBeNull()
+    fireEvent.pointerDown(view.container.querySelector("[data-desk-path-bar], [data-worker-desk]") as HTMLElement)
+    await waitFor(() => expect(view.container.querySelector("[data-desk-doors]") === null).toBe(true))
+  })
+
+  /* Review (#109): ↵ used to act on the raw filesystem entries rather than
+     the row the palette draws, so the two disagreed in both directions. */
+  test("↵ runs the row the door is showing: it retries a refused folder, and it refuses a link the list refuses", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    fireEvent.keyDown(view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "p", metaKey: true })
+    const door = view.container.querySelector("[data-desk-file-door]") as HTMLElement
+    const field = within(door).getByRole("combobox") as HTMLInputElement
+
+    /* A folder the daemon refuses draws one ENABLED row saying "↵ to ask
+       again". It has to mean it. */
+    fireEvent.input(field, { target: { value: "apps/locked/" } })
+    await waitFor(() => expect(within(door).getByText(/permission denied/)).toBeDefined())
+    const asked = daemon.of("filesList").filter((call) => call.input.path === "apps/locked").length
+    fireEvent.keyDown(field, { key: "Enter" })
+    await waitFor(() =>
+      expect(daemon.of("filesList").filter((call) => call.input.path === "apps/locked").length).toBe(asked + 1),
+    )
+    /* And it does not close the door on a folder it never opened. */
+    expect(view.container.querySelector("[data-desk-file-door]")).not.toBeNull()
+
+    /* A link is listed and not followed — drawn refused, so ↵ refuses it.
+       Back at the root, filtered down to the one link. */
+    fireEvent.input(field, { target: { value: "link" } })
+    await waitFor(() => expect(within(door).queryByText("README.md")).toBeNull())
+    expect(within(door).getByRole("option", { name: /link/ }).getAttribute("aria-disabled")).toBe("true")
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(view.container.querySelector("[data-desk-file-door]")).not.toBeNull()
+    /* Nothing was opened: the editor never asked to read it. */
+    expect(daemon.of("filesRead").some((call) => call.input.path === "link")).toBe(false)
+  })
+
   test("wears one kit header, whatever the width: the phone rule is the header's own prop and a class, never a second tree", () => {
     const daemon = fakeDaemon()
     const { view } = mountDesk({ daemon })

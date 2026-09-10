@@ -55,6 +55,12 @@ Object.assign(globalThis, {
   document: testWindow.document,
   window: testWindow,
   navigator: testWindow.navigator,
+  /* `instanceof Element` is how the kit narrows an event's target (the
+     dismissal contract in use-dismiss.ts, among others). Without it here
+     that check throws inside a listener and the behaviour it guards simply
+     never happens — silently, and only under this harness. The renderer's
+     copy has carried this line for the same reason. */
+  Element: testWindow.Element,
   HTMLElement: testWindow.HTMLElement,
   HTMLInputElement: testWindow.HTMLInputElement,
   Node: testWindow.Node,
