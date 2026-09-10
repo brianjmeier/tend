@@ -152,12 +152,18 @@ const AUTOLINK_SUFFIXES =
   "com|org|net|edu|gov|mil|int|info|biz|io|ai|dev|app|co|me|xyz|cloud|page|tech|design|blog|site|online|store|live|tv|gg|us|uk|ca|de|fr|jp|nl|eu|it|es|au|ch|se|no|fi|br|cn|ru"
 
 /** The shapes prose can carry an address in. Ordered so an angle-delimited
- *  destination wins over the bare scan that would trim its punctuation. */
+ *  destination wins over the bare scan that would trim its punctuation.
+ *
+ *  The host shape must reach the END of the hostname before a suffix counts:
+ *  without that, `example.com.ar/status` would backtrack onto the interior
+ *  `.com` and send the press to a shorter, unrelated host. A suffix we do
+ *  not browse leaves the whole address prose, which is the honest answer.
+ *  A sentence's final dot is not a label, so `example.com.` still links. */
 export const AUTOLINK_PATTERN = [
   `<${AUTOLINK_SCHEME}:[^\\s<>]{1,${AUTOLINK_LIMIT}}>`,
   `${AUTOLINK_SCHEME}://${AUTOLINK_BODY}{1,${AUTOLINK_LIMIT}}`,
   `www\\.[A-Za-z0-9\\-]{1,63}(?:\\.[A-Za-z0-9\\-]{1,63}){1,4}${AUTOLINK_BODY}{0,${AUTOLINK_LIMIT}}`,
-  `(?:[A-Za-z0-9][A-Za-z0-9\\-]{0,62}\\.){1,8}(?:${AUTOLINK_SUFFIXES})(?![A-Za-z0-9\\-])(?:[:/?#]${AUTOLINK_BODY}{0,${AUTOLINK_LIMIT}})?`,
+  `(?:[A-Za-z0-9][A-Za-z0-9\\-]{0,62}\\.){1,8}(?:${AUTOLINK_SUFFIXES})(?![A-Za-z0-9\\-])(?!\\.[A-Za-z0-9\\-])(?:[:/?#]${AUTOLINK_BODY}{0,${AUTOLINK_LIMIT}})?`,
 ].join("|")
 
 /* An address must start a word: `brian@example.com` is a mailbox, not a
@@ -205,6 +211,13 @@ const trimProse = (raw: string): string => {
   return raw.slice(0, end)
 }
 
+/** Whether the destination names its own scheme. The colon alone cannot say:
+ *  `example.com:8443` is a host and a port, and reading it as the protocol
+ *  `example.com:` left a real address as dead text. A scheme is either
+ *  followed by `//`, or is a name with no dots in it. */
+const namesItsScheme = (text: string): boolean =>
+  /^[A-Za-z][A-Za-z0-9+.\-]*:\/\//.test(text) || /^[A-Za-z][A-Za-z0-9+\-]*:/.test(text)
+
 /** An address recognised in prose: the text it occupies there, the words it
  *  shows, and the destination it resolves to under the authored-link policy. */
 export type ChatAutolink = {
@@ -226,9 +239,7 @@ export const resolveAutolink = (
   const consumed = angled ? raw : trimProse(raw)
   const text = angled ? consumed.slice(1, -1) : consumed
   if (text === "") return null
-  const candidate = /^[A-Za-z][A-Za-z0-9+.\-]*:/.test(text)
-    ? text
-    : `${AUTOLINK_DEFAULT_SCHEME}${text}`
+  const candidate = namesItsScheme(text) ? text : `${AUTOLINK_DEFAULT_SCHEME}${text}`
   let parsed: URL
   try {
     parsed = new URL(candidate)

@@ -450,6 +450,32 @@ describe("markdown autolinks", () => {
     expect(anchors(view)).toHaveLength(0)
   })
 
+  /* A press must go where the words say. If the last label is not a suffix
+     we browse, the whole address is prose — never a shorter, nearer host. */
+  test("a host under an unlisted suffix stays literal, never a shorter host", () => {
+    const view = render(<Markdown text="Open example.com.ar/status now" />)
+
+    expect(anchors(view)).toHaveLength(0)
+    expect(view.container.textContent).toContain("example.com.ar/status")
+  })
+
+  test("a sentence's final dot still ends a scheme-less address", () => {
+    const view = render(<Markdown text="Visit example.com. Then leave." />)
+
+    expect(view.getByRole("link", { name: "example.com" }).getAttribute("href")).toBe(
+      "https://example.com/",
+    )
+    expect(view.container.textContent).toBe("Visit example.com. Then leave.")
+  })
+
+  test("a scheme-less host keeps its port under the default scheme", () => {
+    const view = render(<Markdown text="Open example.com:8443/status now" />)
+
+    expect(
+      view.getByRole("link", { name: "example.com:8443/status" }).getAttribute("href"),
+    ).toBe("https://example.com:8443/status")
+  })
+
   test("an address must start a word, not sit inside one", () => {
     const view = render(<Markdown text="xhttps://bad and https://example.com/good" />)
 
