@@ -57,3 +57,7 @@ like text only buttons." Every button in this feature carries a glyph.
 
 2026-09-09 — The board CTA was almost removed in an earlier round. Brian corrected it: the point
 was that our drawings had dropped an affordance the app has, not that it should go.
+
+2026-09-10 — DK-01 adds a fourth new binding (a global compose key, proposed `⌘J`) under the same
+no-collision requirement as `⌘P` / `⌘L` / `⌘T`. Whoever fixes the keymap here should settle all four
+together.
