@@ -1,0 +1,328 @@
+/**
+ * The named cases of the fault harness (CS-07) that are not a socket drop:
+ * the state document a daemon boots from (corrupt, and written by a newer
+ * build), a child that ignores TERM, a unit restart with a live child, the
+ * relay refusing a home and the relay losing one under a phone, and a
+ * socket on the relay's hosts door that never authenticates. Every case
+ * runs the real code path — the writer, the stop ladder, the runtime's
+ * drain, the relay core, the home link, the sealed line — and
+ * `fault-harness.md` says what each proves and what it leaves to CS-04
+ * and CS-05.
+ */
+import { afterEach, expect, test } from "bun:test"
+import { chmod, mkdtemp, readFile, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { createDaemonRuntime } from "../../../apps/daemon/src/runtime/daemon-runtime"
+import { stopByLadder } from "../../../apps/daemon/src/runtime/disposable-subprocess"
+import { openStateWriter, STATE_DOCUMENT_FILENAME } from "../../../apps/daemon/src/state/state-writer"
+import { emptyStateDocument, type SessionRecord } from "../../../apps/daemon/src/state/state-document"
+import { createHomeLink, type HomeLink } from "../../../apps/daemon/src/phone/home-link"
+import { openSealedLine, type SealSocket } from "../../../apps/daemon/src/phone/seal-client"
+import { mintSealKey, sealFingerprint } from "../../../apps/daemon/src/phone/seal"
+import { createRelayCore, RELAY_AUTH_GRACE_MS, RELAY_PIPE_HOME_AWAY, type HomeSocket } from "../../../apps/relay/relay-core"
+import { startRelay, type Relay } from "../../../apps/relay/relay"
+import type { Timers } from "../../../packages/protocol/src/timers"
+import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
+
+const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
+const running: Array<{ stop(): Promise<void> | void }> = []
+afterEach(async () => {
+  for (const item of running.splice(0)) await item.stop()
+  for (const runtime of runtimes.splice(0)) await runtime.dispose()
+})
+const runtimeOf = () => { const runtime = createDaemonRuntime(); runtimes.push(runtime); return runtime }
+
+const until = async (condition: () => boolean, what: string, ms = 5_000): Promise<void> => {
+  const deadline = Date.now() + ms
+  while (!condition() && Date.now() < deadline) await Bun.sleep(10)
+  if (!condition()) throw new Error(`timed out waiting for ${what}`)
+}
+
+/** Whether a process with this pid still exists (signal 0 delivers nothing). */
+const alive = (pid: number): boolean => {
+  try { process.kill(pid, 0); return true } catch { return false }
+}
+
+// ---------------------------------------------------------------------------
+// The state document: corrupt, and written by a newer build (CS-05 pending)
+// ---------------------------------------------------------------------------
+
+const privateStateDirectory = async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-fault-harness-state-"))
+  await chmod(directory, 0o700)
+  return directory
+}
+
+test("a corrupt state document refuses to boot with a sentence that names the file", async () => {
+  const runtime = runtimeOf()
+  const directory = await privateStateDirectory()
+  const path = join(directory, STATE_DOCUMENT_FILENAME)
+  await writeFile(path, "{ this is not json", { mode: 0o600 })
+  await expect(openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })).rejects.toThrow(
+    `The state document at ${path} is not valid JSON.`,
+  )
+  /* A truncated write — power lost mid-rename never happens (the write is
+     temp + fsync + rename), but a hand-edited file can be. */
+  await writeFile(path, '{"revision": 3, "contexts": [', { mode: 0o600 })
+  await expect(openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })).rejects.toThrow("is not valid JSON")
+  /* Nothing was renamed aside or rewritten: CS-05's quarantine is not here yet. */
+  expect(await readFile(path, "utf8")).toBe('{"revision": 3, "contexts": [')
+})
+
+test("a state document written by a newer build refuses to boot and names the key it does not know", async () => {
+  const runtime = runtimeOf()
+  const directory = await privateStateDirectory()
+  const path = join(directory, STATE_DOCUMENT_FILENAME)
+  /* What a build after this one would write, with the schema version CS-05
+     adds: today's decoder is strict-keyed and reads it as corruption. */
+  await writeFile(path, JSON.stringify({ ...emptyStateDocument(), schemaVersion: 2, writtenBy: "0.0.1-alpha.99" }), { mode: 0o600 })
+  const refusal = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory }).catch((error: unknown) => error)
+  expect(refusal).toBeInstanceOf(Error)
+  expect((refusal as Error).message).toMatch(/schemaVersion|writtenBy/)
+  expect((refusal as Error).message).not.toContain("0.0.1-alpha.99")
+  expect(TEND_BUILD_ID).not.toBe("0.0.1-alpha.99")
+})
+
+test("a conversation's draft survives the writer's restart: it is the document's, not the socket's", async () => {
+  const directory = await privateStateDirectory()
+  const session: SessionRecord = {
+    id: "sess-a1",
+    displayName: "PR #15",
+    alive: false,
+    machine: "local",
+    terminal: "zellij",
+    terminalSessionId: null,
+    token: "a".repeat(32),
+    launch: { executable: "pi" },
+    card: { context: null, agent: null },
+    run: {
+      kind: "conversation",
+      program: "pi",
+      sessionFile: join(directory, "sess-a1.jsonl"),
+      summary: { status: "idle", revision: 4, epoch: 1, pendingRequests: 0 },
+      draft: "half a thought, unsent when the daemon went",
+    },
+  }
+  {
+    const runtime = runtimeOf()
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+    await writer.write((document) => ({
+      ...document,
+      contexts: [{ id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [session] }],
+    }))
+    await writer.close()
+    await runtime.dispose()
+    runtimes.pop()
+  }
+  const runtime = runtimeOf()
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+  const restored = writer.current().contexts[0]?.sessions[0]
+  expect(restored?.run).toEqual(session.run)
+  await writer.close()
+})
+
+// ---------------------------------------------------------------------------
+// Children: one that ignores TERM, and a unit restart with a live one
+// ---------------------------------------------------------------------------
+
+const idleChild = (trapTerm: boolean) => Bun.spawn(
+  [process.execPath, "-e", `${trapTerm ? 'process.on("SIGTERM", () => {});' : ""} setInterval(() => {}, 1000)`],
+  { stdin: "ignore", stdout: "ignore", stderr: "ignore" },
+)
+
+test("a child that ignores TERM is killed at the ladder's next rung, and its exit is observed", async () => {
+  const child = idleChild(true)
+  await Bun.sleep(150)
+  const signals: string[] = []
+  const started = Date.now()
+  const stopped = await stopByLadder(
+    (signal) => { signals.push(signal); child.kill(signal) },
+    child.exited,
+    { ladder: [{ signal: "SIGTERM", graceMs: 300 }, { signal: "SIGKILL", graceMs: 2_000 }] },
+  )
+  expect(stopped).toBe(true)
+  expect(signals).toEqual(["SIGTERM", "SIGKILL"])
+  expect(Date.now() - started).toBeGreaterThanOrEqual(280)
+  expect(child.signalCode).toBe("SIGKILL")
+  expect(alive(child.pid)).toBe(false)
+})
+
+test("a polite child leaves on TERM and the ladder never climbs", async () => {
+  const child = idleChild(false)
+  await Bun.sleep(150)
+  const signals: string[] = []
+  expect(await stopByLadder((signal) => { signals.push(signal); child.kill(signal) }, child.exited, {
+    ladder: [{ signal: "SIGTERM", graceMs: 2_000 }, { signal: "SIGKILL", graceMs: 500 }],
+  })).toBe(true)
+  expect(signals).toEqual(["SIGTERM"])
+  expect(child.signalCode).toBe("SIGTERM")
+})
+
+const parentScript = join(import.meta.dir, "owned-child-parent.ts")
+
+const ownedChildParent = async () => {
+  const parent = Bun.spawn([process.execPath, parentScript], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+  const reader = parent.stdout.getReader()
+  let line = ""
+  while (!line.includes("\n")) {
+    const { value, done } = await reader.read()
+    if (done) throw new Error("the parent ended before naming its child")
+    line += new TextDecoder().decode(value)
+  }
+  const childPid = Number(line.trim().split(" ")[1])
+  expect(alive(childPid)).toBe(true)
+  return { parent, childPid }
+}
+
+test("a unit restart that TERMs only the daemon (KillMode=process) still takes its child down: the drain owns it", async () => {
+  const { parent, childPid } = await ownedChildParent()
+  parent.kill("SIGTERM")
+  expect(await parent.exited).toBe(0)
+  await until(() => !alive(childPid), "the owned child to be reaped by the drain")
+})
+
+test("a unit restart that KILLs the daemon orphans its child: nothing adopts it (CS-04's gap, pinned)", async () => {
+  const { parent, childPid } = await ownedChildParent()
+  parent.kill("SIGKILL")
+  await parent.exited
+  await Bun.sleep(200)
+  /* The child is still there, reparented: a new daemon would not know it. */
+  expect(alive(childPid)).toBe(true)
+  process.kill(childPid, "SIGKILL")
+  await until(() => !alive(childPid), "the orphan to be gone")
+})
+
+// ---------------------------------------------------------------------------
+// The relay: refused, and home-away under a phone
+// ---------------------------------------------------------------------------
+
+const HOME_A = "abcdefghijklmnopqrstuvwxyz"
+const HOME_B = "zyxwvutsrqponmlkjihgfedcba"
+const relayOn = (options: Parameters<typeof startRelay>[0] = {}): Relay => {
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, publicUrl: "https://relay.test", ...options })
+  running.push(relay)
+  return relay
+}
+const answerLikeTheArm = async (request: Request): Promise<Response> =>
+  Response.json({ ok: true, path: new URL(request.url).pathname })
+
+test("a home the relay refuses enters a terminal state, says why, and stops dialing", async () => {
+  const relay = relayOn({ allowedHomes: [HOME_A] })
+  let dials = 0
+  const link: HomeLink = createHomeLink({
+    scope: runtimeOf().scope("services"),
+    relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
+    identity: { id: HOME_B, secret: "0".repeat(64) },
+    answer: answerLikeTheArm,
+    dial: (url) => { dials += 1; return new WebSocket(url) as unknown as ReturnType<NonNullable<Parameters<typeof createHomeLink>[0]["dial"]>> },
+  })
+  running.push(link)
+  link.connect()
+  await until(() => link.status().connection?.kind === "exhausted", "the terminal refusal")
+  const status = link.status()
+  expect(status.state).toBe("failed")
+  expect(status.detail).toContain("home not allowed")
+  expect(relay.connectedHomes()).toEqual([])
+  const seen = dials
+  await Bun.sleep(300)
+  expect(dials).toBe(seen)
+  /* The person's hand: connect() forgets the refusal and dials again. */
+  link.connect()
+  await until(() => dials > seen, "a dial by hand")
+})
+
+test("a phone's line to a home that is away is closed home-away, before and during", async () => {
+  const relay = relayOn()
+  const key = await mintSealKey(crypto.subtle)
+  const fingerprint = await sealFingerprint(crypto.subtle, key.publicJwk)
+
+  /* Before: no home on the relay. */
+  const absent = new WebSocket(`ws://127.0.0.1:${relay.port}/h/${HOME_A}/pipe`) as unknown as SealSocket
+  const refused = await openSealedLine({ socket: absent, fingerprint, handshakeTimeoutMs: 3_000 }).catch((error: unknown) => error)
+  expect(refused).toMatchObject({ code: RELAY_PIPE_HOME_AWAY })
+  expect(String((refused as Error).message)).toContain("home-away")
+
+  /* During: the home leaves under an open line. */
+  const link = createHomeLink({
+    scope: runtimeOf().scope("services"),
+    relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
+    identity: { id: HOME_A, secret: "0".repeat(64) },
+    answer: answerLikeTheArm,
+    sealKey: key,
+  })
+  running.push(link)
+  link.connect()
+  await until(() => link.status().state === "connected", "the home to connect")
+  const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/h/${HOME_A}/pipe`) as unknown as SealSocket
+  const line = await openSealedLine({ socket, fingerprint })
+  expect((await line.fetch("/v1/health")).status).toBe(200)
+  link.disconnect()
+  expect(await line.closed).toEqual({ code: RELAY_PIPE_HOME_AWAY, reason: "home-away" })
+  const late = await line.fetch("/v1/health").catch((error: unknown) => error)
+  expect(late).toMatchObject({ code: RELAY_PIPE_HOME_AWAY })
+})
+
+// ---------------------------------------------------------------------------
+// The hosts door: a socket that never authenticates expires, in every runtime
+// ---------------------------------------------------------------------------
+
+const manualTimers = () => {
+  let time = 0
+  const pending: Array<{ callback: () => void; due: number }> = []
+  const timers: Timers = {
+    setTimeout: (callback, ms) => { const entry = { callback, due: time + ms }; pending.push(entry); return entry },
+    clearTimeout: (handle) => { const index = pending.indexOf(handle as (typeof pending)[number]); if (index !== -1) pending.splice(index, 1) },
+  }
+  return {
+    timers,
+    armed: () => pending.length,
+    advance: (ms: number) => {
+      time += ms
+      for (const entry of pending.filter((entry) => entry.due <= time)) { pending.splice(pending.indexOf(entry), 1); entry.callback() }
+    },
+  }
+}
+
+const homeSocket = () => {
+  const closes: Array<{ code?: number; reason?: string }> = []
+  const sent: string[] = []
+  const socket: HomeSocket = {
+    send: (data) => { sent.push(typeof data === "string" ? data : "<bytes>") },
+    close: (code, reason) => { closes.push({ code, reason }) },
+  }
+  return { socket, closes, sent }
+}
+
+test("the relay core expires an unauthenticated socket at the grace, so the Worker's door expires one like the Bun relay's", () => {
+  const clock = manualTimers()
+  const core = createRelayCore({ timers: clock.timers })
+  const silent = homeSocket()
+  const session = core.homeOpened(silent.socket)
+  expect(clock.armed()).toBe(1)
+  clock.advance(RELAY_AUTH_GRACE_MS - 1)
+  expect(silent.closes).toEqual([])
+  clock.advance(1)
+  expect(silent.closes).toEqual([{ code: 4401, reason: "auth first" }])
+  expect(session.authenticated).toBe(false)
+  expect(clock.armed()).toBe(0)
+
+  /* A socket that leaves before the grace disarms it. */
+  const brief = homeSocket()
+  core.homeOpened(brief.socket).closed()
+  expect(clock.armed()).toBe(0)
+  clock.advance(RELAY_AUTH_GRACE_MS)
+  expect(brief.closes).toEqual([])
+  core.stop()
+})
+
+test("the Bun relay's hosts door closes a silent socket 4401 through the core's grace", async () => {
+  const relay = relayOn({ authGraceMs: 50 })
+  const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/hosts`)
+  const closed = new Promise<{ code: number; reason: string }>((resolve) => {
+    socket.addEventListener("close", (event) => resolve({ code: event.code, reason: event.reason }))
+  })
+  await new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()))
+  expect(await closed).toEqual({ code: 4401, reason: "auth first" })
+})
