@@ -176,9 +176,6 @@ export type HomeSession = {
   /** The route endpoint behind this socket once its first frame authenticated it. */
   readonly home: Home | undefined
   readonly authenticated: boolean
-  /** Atomically make an unauthenticated session terminal before its runtime
-   *  closes the underlying socket. */
-  expireAuthentication(): void
   control(text: string): Promise<void>
   chunk(frame: Uint8Array): void
   heard(): void
@@ -976,6 +973,15 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     let ended = false
     /* Frames are heard in order even though a digest is asynchronous. */
     let queue: Promise<void> = Promise.resolve()
+    const expireAuthentication = () => {
+      if (ended || home !== undefined) return
+      ended = true
+      try {
+        socket.close(4401, "auth first")
+      } catch {
+        /* already gone */
+      }
+    }
     /* A socket that never authenticates is closed at the grace, whichever
        runtime opened it; an adopted socket already did. */
     let authGrace: unknown = adopted === undefined
@@ -985,15 +991,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       if (authGrace === undefined) return
       timers.clearTimeout(authGrace)
       authGrace = undefined
-    }
-    const expireAuthentication = () => {
-      if (ended || home !== undefined) return
-      ended = true
-      try {
-        socket.close(4401, "auth first")
-      } catch {
-        /* already gone */
-      }
     }
 
     const terminate = (control: RelayControl, code: number, reason: string) => {
@@ -1558,7 +1555,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       get authenticated() {
         return !ended && home !== undefined
       },
-      expireAuthentication,
       control: (text) => {
         queue = queue.then(async () => {
           if (ended) return

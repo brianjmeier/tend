@@ -15,7 +15,7 @@
  * long (PERF-04's long run).
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { closeSync, openSync } from "node:fs"
+import { closeSync, existsSync, openSync } from "node:fs"
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -185,7 +185,7 @@ const sshTunnel = (root: string, daemonSocket: string): Tunnel => {
   }
   const startMaster = async () => {
     master = Bun.spawn(["ssh", ...common, "-N", "-M", "-S", control, "-o", "ControlPersist=no", ...forward, "127.0.0.1"], { stdout: "ignore", stderr: "inherit" })
-    await until(() => Bun.file(forwardPath).size >= 0 && master?.exitCode === null, "the master's forward", 15_000)
+    await until(() => existsSync(forwardPath) && master?.exitCode === null, "the master's forward", 15_000)
     await run(["-S", control, "-O", "check", "127.0.0.1"])
   }
   const killMaster = async () => {
@@ -326,8 +326,10 @@ const variant = (name: string, tunnelOf: (root: string, daemonSocket: string) =>
       console.log(`[fault harness] ${name}: forward cancelled — frame after ${timing.appeared} ms, clear ${timing.cleared} ms after re-install`)
     }, 90_000)
 
-    test(`soak: the three kills repeated for ${soakMinutes} minutes (TEND_FAULT_HARNESS_SOAK_MINUTES)`, async () => {
-      if (!(soakMinutes > 0)) { console.log(`[fault harness] ${name}: soak skipped — TEND_FAULT_HARNESS_SOAK_MINUTES is not set`); return }
+    /* The long variant is skipped by name, never passed empty, when no
+       duration is set. */
+    if (!(soakMinutes > 0)) console.log(`[fault harness] ${name}: soak skipped — TEND_FAULT_HARNESS_SOAK_MINUTES is not set`)
+    test.skipIf(!(soakMinutes > 0))(`soak: the three kills repeated for ${soakMinutes} minutes (TEND_FAULT_HARNESS_SOAK_MINUTES)`, async () => {
       const end = Date.now() + soakMinutes * 60_000
       let cycles = 0
       const worst = { appeared: 0, cleared: 0 }

@@ -127,14 +127,35 @@ test("a conversation's draft survives the writer's restart: it is the document's
 // Children: one that ignores TERM, and a unit restart with a live one
 // ---------------------------------------------------------------------------
 
-const idleChild = (trapTerm: boolean) => Bun.spawn(
-  [process.execPath, "-e", `${trapTerm ? 'process.on("SIGTERM", () => {});' : ""} setInterval(() => {}, 1000)`],
-  { stdin: "ignore", stdout: "ignore", stderr: "ignore" },
-)
+/** An idle child, up and (when told to) deaf to TERM before it returns:
+ *  it prints `ready` once its handler stands, so no fixed sleep decides
+ *  whether the ladder's first rung met a child that had not yet trapped. */
+const idleChild = async (trapTerm: boolean) => {
+  const child = Bun.spawn(
+    [process.execPath, "-e", `${trapTerm ? 'process.on("SIGTERM", () => {});' : ""} console.log("ready"); setInterval(() => {}, 1000)`],
+    { stdin: "ignore", stdout: "pipe", stderr: "ignore" },
+  )
+  await readLine(child.stdout, "ready")
+  return child
+}
+
+/** The first line a child prints, expected verbatim. */
+const readLine = async (stream: ReadableStream<Uint8Array>, expected: string): Promise<string> => {
+  const reader = stream.getReader()
+  let line = ""
+  while (!line.includes("\n")) {
+    const { value, done } = await reader.read()
+    if (done) throw new Error(`the child ended before printing ${expected}`)
+    line += new TextDecoder().decode(value)
+  }
+  reader.releaseLock()
+  const first = line.slice(0, line.indexOf("\n")).trim()
+  if (!first.startsWith(expected)) throw new Error(`the child printed ${JSON.stringify(first)}, not ${expected}`)
+  return first
+}
 
 test("a child that ignores TERM is killed at the ladder's next rung, and its exit is observed", async () => {
-  const child = idleChild(true)
-  await Bun.sleep(150)
+  const child = await idleChild(true)
   const signals: string[] = []
   const started = Date.now()
   const stopped = await stopByLadder(
@@ -150,8 +171,7 @@ test("a child that ignores TERM is killed at the ladder's next rung, and its exi
 })
 
 test("a polite child leaves on TERM and the ladder never climbs", async () => {
-  const child = idleChild(false)
-  await Bun.sleep(150)
+  const child = await idleChild(false)
   const signals: string[] = []
   expect(await stopByLadder((signal) => { signals.push(signal); child.kill(signal) }, child.exited, {
     ladder: [{ signal: "SIGTERM", graceMs: 2_000 }, { signal: "SIGKILL", graceMs: 500 }],
@@ -164,14 +184,8 @@ const parentScript = join(import.meta.dir, "owned-child-parent.ts")
 
 const ownedChildParent = async () => {
   const parent = Bun.spawn([process.execPath, parentScript], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
-  const reader = parent.stdout.getReader()
-  let line = ""
-  while (!line.includes("\n")) {
-    const { value, done } = await reader.read()
-    if (done) throw new Error("the parent ended before naming its child")
-    line += new TextDecoder().decode(value)
-  }
-  const childPid = Number(line.trim().split(" ")[1])
+  const line = await readLine(parent.stdout, "child ")
+  const childPid = Number(line.split(" ")[1])
   expect(alive(childPid)).toBe(true)
   return { parent, childPid }
 }
