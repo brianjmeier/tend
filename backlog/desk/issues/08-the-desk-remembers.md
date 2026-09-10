@@ -55,7 +55,48 @@ Worker by the daemon, so closing the tab and coming back lands on the desk you l
 - [ ] Nothing about a *session's* own state moves into this: it remembers the desk's arrangement, not the conversation.
 - [ ] Rendered evidence: a first-open Worker (conversation only), the same Worker after a file and a board are opened, and the same Worker reopened from a fresh renderer.
 
+## Resolved — where the arrangement lives
+
+**2026-09-10, Brian: a per-session daemon preference.** The daemon keeps **one opaque blob per
+session**; the shell reads it off the snapshot and hands it to the desk; the desk hands back a
+settled value for the shell to store. Of the three candidates below this is the middle one moved
+one step towards core: not a context's own durable state written by an authored action, and not a
+new SDK verb, but a preference the daemon holds beside the session record the way it already holds
+a conversation's draft.
+
+What it buys: the memory is per Worker, survives a renderer reload, a second window and a desktop
+restart, travels with the session when it moves context, and needs no authored action — so a desk
+on *any* context's view gets it, not only this one's.
+
+**The cost, said plainly.** Tend core now *stores* something desk-shaped. That is a step across the
+seam [D-01](../../decisions.md) exists to protect: core is not supposed to hold the shape of an
+authored surface. The blob is therefore **opaque by construction, not by convention** — a `string`,
+never a JSON object, on `SessionRecord.desk`, `WireSession.desk` and `TendBoardSession.desk`. No
+field of it is read anywhere in the daemon, the protocol, the wire decoders or the renderer: the
+whole of core's knowledge is *bytes belonging to this session*, capped and returned unchanged. The
+only code that knows what is inside is `lib/desk-arrangement.ts`, which is the desk's own.
+
+The second half of the seam holds: core still infers **no workflow meaning** from it. It is a
+person's UI preference, not a PR, a worker slot or a ticket. If the shape is ever needed by
+something other than a desk, that is the moment to reopen this, not now.
+
+**One shape, not two.** `opened` and the row's `{ sizes, tucked }` become **one value**, kept in
+one state cell and written as one blob: `DeskArrangement = { opened, layout: { sizes, tucked },
+file? }`. Two lists that can be written down separately are two lists that can disagree — a size
+for a region that is not open, a tucked key nobody holds — so there is one of them. `pruneLayout`
+(DK-01) is what keeps the inner layout's keys inside `opened` on every settle and every restore.
+
+**The board's own arrival: the board does not open itself.** An agent's stroke lights the board's
+door; it does not press it. Three reasons. The desk cannot *see* a first stroke without mounting a
+board to watch for one, which is precisely the conjuring [DK-02](02-open-a-region.md) forbids. A
+region arriving under your hands while you read a file is the desk moving itself, and Brian's
+default is "only the chat". And the glyph already has the state to say it: the shapes glyph now
+carries a dot when the session holds a drawing this desk has not opened, so the fact is reported
+where the door is, and pressing the door is the human's press that writes the memory.
+
 ## Open questions / prerequisites
+
+**Answered above (2026-09-10).** The two questions below stand as the record of what was asked.
 
 **This is the first DK ticket that needs the daemon.** `backlog/desk/spec.md` says "None of this
 needs a daemon or protocol change" — that was true of DK-01…DK-07 and is not true here. Decide, and
