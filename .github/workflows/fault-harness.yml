@@ -1,0 +1,76 @@
+name: Fault harness
+# The reconnect and restart harness (CS-07): the smoke variant on every
+# pull request, the long variant by hand for PERF-04's soak. What each case
+# proves is in tooling/verification/fault-harness.md.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      soak_minutes:
+        description: "Repeat the real-socket kills for this many minutes (the long variant; 0 runs the smoke only)"
+        required: false
+        default: "0"
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      # The mock transport, the Unix-socket stand-in over a real daemon, and
+      # the named cases. The loopback OpenSSH variant skips itself here with
+      # its reason printed: GitHub's runner has no sshd answering.
+      - run: bun test tooling/verification/fault-harness
+  native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Prepare toolchain
+        run: bash tooling/release/setup.sh linux-x64
+      - run: bun install --frozen-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/tend-shell/.cache/cargo
+          key: fault-harness-cargo-${{ runner.os }}-${{ hashFiles('native/tend-shell/Cargo.lock') }}
+      # The native line against its in-process mock door, and the loopback
+      # Bun home the interop tests already run.
+      - run: cargo test --test fault_harness --test interop
+        working-directory: native/tend-shell
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/native/tend-shell/.cache/cargo
+  soak:
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.soak_minutes != '0'
+    runs-on: ubuntu-22.04
+    timeout-minutes: ${{ fromJSON(github.event.inputs.soak_minutes) + 30 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      # The long variant: the daemon, the master and the forward killed in
+      # turn, over and over, with the worst frame and clear times printed.
+      - run: bun test tooling/verification/fault-harness/real-socket.test.ts
+        env:
+          TEND_FAULT_HARNESS_SOAK_MINUTES: ${{ github.event.inputs.soak_minutes }}
