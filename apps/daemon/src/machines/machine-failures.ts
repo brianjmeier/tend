@@ -1,7 +1,6 @@
 import { Data } from "effect"
 
 import type { ConnectionFailureReason } from "../../../../packages/protocol/src/connection-state"
-import { messageOf } from "../../../../packages/protocol/src/errors"
 import { machineUnreachableMessage } from "../runtime/product-copy"
 
 /** The machine could not be reached. Tagged so classification never
@@ -9,7 +8,8 @@ import { machineUnreachableMessage } from "../runtime/product-copy"
  *  sentence that crosses the wire and the narration. `reason` says which
  *  kind of failure stands behind it — the connection state the desk shows
  *  names it — and `cause` keeps the local error (an unreadable artifact, a
- *  refused plan) that the sentence alone used to swallow. */
+ *  refused plan) that the sentence alone used to swallow; the gateway's
+ *  `deployDaemon` logs the chain, cause by cause, on every failed deploy. */
 export class MachineUnavailable extends Data.TaggedError("MachineUnavailable")<{
   readonly machineId: string
   readonly reason?: ConnectionFailureReason
@@ -25,13 +25,6 @@ export const isMachineUnavailable = (
   machineId: string,
 ): boolean =>
   error instanceof MachineUnavailable && error.machineId === machineId
-
-/** The sentence plus the cause behind it, for a log line or a frame detail:
- *  the speakable sentence alone when there is no cause to name. */
-export const describeMachineFailure = (error: MachineUnavailable): string =>
-  error.cause === undefined
-    ? error.message
-    : `${error.message.replace(/\.$/, "")}: ${messageOf(error.cause)}`
 
 /** A provisioning lifetime was stopped on purpose — retirement, not
  *  failure. Callers translate it into unavailability for the user; the

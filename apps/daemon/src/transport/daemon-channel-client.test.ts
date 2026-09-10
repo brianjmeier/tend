@@ -11,7 +11,7 @@ import {
    version here made these fixtures speak a stale build the moment the ring
    moved, and every stream then read as skew. */
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
-import { describeMachineFailure, MachineUnavailable } from "../machines/machine-failures"
+import { MachineUnavailable } from "../machines/machine-failures"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 
 const encodeNdjson = (lines: readonly unknown[]) =>
@@ -1312,6 +1312,5 @@ test("a machine failure carries its reason and cause behind the unchanged speaka
   expect(failure.message).toBe('The machine "brian@dev.internal" is unreachable.')
   expect(failure.reason).toBe("local")
   expect(failure.cause).toBe(cause)
-  expect(describeMachineFailure(failure)).toBe('The machine "brian@dev.internal" is unreachable: the artifact descriptor is unreadable')
-  expect(describeMachineFailure(new MachineUnavailable({ machineId: "brian@dev.internal" }))).toBe('The machine "brian@dev.internal" is unreachable.')
+  expect(new MachineUnavailable({ machineId: "brian@dev.internal" }).cause).toBeUndefined()
 })

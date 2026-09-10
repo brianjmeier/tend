@@ -23,7 +23,7 @@ import {
   type MachineFenceAuthority,
   type MachineFenceRegistry,
 } from "./machine-fence"
-import { MACHINE_UPLOAD_REQUEST_BODY_BOUND, requestBodyBound } from "../../packages/protocol/src/request-limits"
+import { MACHINE_UPLOAD_REQUEST_BODY_BOUND, requestBodyBound, uploadDeadlineMs } from "../../packages/protocol/src/request-limits"
 import { readBoundedBody } from "../../packages/protocol/src/bounded-body"
 import { withDeadline } from "../../packages/protocol/src/deadline"
 import { realTimers, type Timers } from "../../packages/protocol/src/timers"
@@ -68,8 +68,17 @@ export const RELAY_HEAD_DEADLINE_MS = 30_000
 /** A parked call is answered only when its wait ends: two hours at most on
  *  the daemon (`MAIL_MAX_TIMEOUT_MS`), plus a minute for the hop. */
 export const RELAY_PARKED_HEAD_DEADLINE_MS = 2 * 60 * 60_000 + 60_000
-export const relayHeadDeadlineMs = (method: string, path: string): number =>
-  method === "POST" && path === "/v1/rpc/sessions.await" ? RELAY_PARKED_HEAD_DEADLINE_MS : RELAY_HEAD_DEADLINE_MS
+/** The head deadline a carried request gets: the parked call its own, an
+ *  upload one sized to its body — the home forwards it to the machine under
+ *  `uploadDeadlineMs` (sixty seconds plus two per MiB), so the relay waits
+ *  that plus the ordinary head deadline for the hop rather than cutting a
+ *  large upload off at thirty seconds — and everything else thirty seconds. */
+export const relayHeadDeadlineMs = (method: string, path: string, bodyBytes = 0): number => {
+  if (method !== "POST") return RELAY_HEAD_DEADLINE_MS
+  if (path === "/v1/rpc/sessions.await") return RELAY_PARKED_HEAD_DEADLINE_MS
+  if (path === "/v1/rpc/machines.upload") return RELAY_HEAD_DEADLINE_MS + uploadDeadlineMs(bodyBytes)
+  return RELAY_HEAD_DEADLINE_MS
+}
 /** Text control frames are small JSON envelopes, never streamed payloads. */
 export const RELAY_CONTROL_FRAME_BOUND = 64 * 1024
 /** Pairing attempts one phone address may make per minute. */
@@ -873,7 +882,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
        the home is told to stop, so a wedged home never parks a phone. */
     let timedOut = false
     const answered = await withDeadline<{ status: number; headers: Record<string, string> }>(head, {
-      ms: relayHeadDeadlineMs(request.method, route.path),
+      ms: relayHeadDeadlineMs(request.method, route.path, body?.byteLength ?? 0),
       timers,
       expired: () => {
         if (pending.headArrived || pending.done) return head

@@ -72,6 +72,10 @@ export const createRemoteMachineSupervisor = (options: {
   const requests = options.runtime.runSync(Queue.sliding<Request>(1))
   /* A re-arm cuts the pause between attempts; one pending marker is enough. */
   const rearms = options.runtime.runSync(Queue.sliding<true>(1))
+  /* Whether the loop is sitting out the pause between attempts — the only
+     wait a re-arm has to cut; a marker offered while the stream is up would
+     otherwise skip the first pause after a drop hours later. */
+  let pausing = false
   let requested: Request | undefined
   let deploying = false
   let adoptedClient: DaemonChannelClient | undefined
@@ -315,7 +319,10 @@ export const createRemoteMachineSupervisor = (options: {
         // Successful deployment flows directly into its first stream.
         continue
       } else {
-        const paused = yield* Effect.either(retry)
+        pausing = true
+        const paused = yield* Effect.either(retry).pipe(
+          Effect.ensuring(Effect.sync(() => { pausing = false })),
+        )
         if (Either.isLeft(paused) && !stopped) {
           park(paused.left)
           yield* deliver({ error: paused.left })
@@ -365,7 +372,9 @@ export const createRemoteMachineSupervisor = (options: {
       /* A parked fatal is retried too: the wake is the person's hand. A
          cleanup failure or a deterministic refusal stays parked. */
       if (parked !== undefined && !parked.cleanup && !(parked.error instanceof StreamObjectError)) parked = undefined
-      if (!Queue.unsafeOffer(rearms, true)) {
+      /* An attempt in flight bounds itself and, failing, pauses on the
+         reset ladder's first rung; only a pause already under way is cut. */
+      if (pausing && !Queue.unsafeOffer(rearms, true)) {
         report(`[tend] machine ${options.machine.id} could not be re-armed: the supervisor is closed.`)
       }
     },

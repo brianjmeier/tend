@@ -40,6 +40,12 @@ pub const PARKED_HEAD_DEADLINE: Duration = Duration::from_secs(2 * 60 * 60 + 60)
 /// stop: the daemon's streams say "still here" every minute, so five quiet
 /// minutes is a dead tunnel, not a quiet one (the daemon's own idle bound).
 pub const BODY_IDLE_DEADLINE: Duration = Duration::from_secs(5 * 60);
+/// An upload's head waits for the home to forward the body to its machine,
+/// which the home does under `uploadDeadlineMs` (`request-limits.ts`: sixty
+/// seconds plus two per MiB); the line gives it that, plus the ordinary head
+/// deadline for the hop, so a large upload is not cut off at thirty seconds.
+pub const UPLOAD_DEADLINE_FLOOR: Duration = Duration::from_secs(60);
+pub const UPLOAD_DEADLINE_PER_MIB: Duration = Duration::from_secs(2);
 
 /// Every wait a line keeps on the home, as one record a test can shorten.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -53,11 +59,29 @@ impl LineDeadlines {
     pub const DEFAULT: LineDeadlines =
         LineDeadlines { head: REQUEST_HEAD_DEADLINE, parked_head: PARKED_HEAD_DEADLINE, body_idle: BODY_IDLE_DEADLINE };
 
-    /// The head deadline a request gets, by the route it asks for.
-    pub fn head_for(&self, method: &str, path: &str) -> Duration {
+    /// The head deadline a request gets, by the route it asks for and the
+    /// body it carries: the parked call its own, an upload one sized to its
+    /// body, everything else `head`.
+    pub fn head_for(&self, method: &str, path: &str, body_bytes: usize) -> Duration {
         let route = path.split('?').next().unwrap_or(path);
-        if method == "POST" && route == "/v1/rpc/sessions.await" { self.parked_head } else { self.head }
+        if method != "POST" {
+            return self.head;
+        }
+        match route {
+            "/v1/rpc/sessions.await" => self.parked_head,
+            "/v1/rpc/machines.upload" => self.head + upload_deadline(body_bytes),
+            _ => self.head,
+        }
     }
+}
+
+/// `uploadDeadlineMs` in `request-limits.ts`: the floor plus two seconds per
+/// MiB of the body, rounded up.
+pub fn upload_deadline(body_bytes: usize) -> Duration {
+    let mib = 1024 * 1024;
+    let whole = body_bytes / mib;
+    let partial = usize::from(body_bytes % mib != 0);
+    UPLOAD_DEADLINE_FLOOR + UPLOAD_DEADLINE_PER_MIB * u32::try_from(whole + partial).unwrap_or(u32::MAX)
 }
 
 impl Default for LineDeadlines {
@@ -67,8 +91,8 @@ impl Default for LineDeadlines {
 }
 
 /// The head deadline a request gets under the default deadlines.
-pub fn head_deadline_for(method: &str, path: &str) -> Duration {
-    LineDeadlines::DEFAULT.head_for(method, path)
+pub fn head_deadline_for(method: &str, path: &str, body_bytes: usize) -> Duration {
+    LineDeadlines::DEFAULT.head_for(method, path, body_bytes)
 }
 
 /// Take a lock, poisoned or not. A panic while one frame was being handled
@@ -160,6 +184,7 @@ impl LineBody {
             Poll::Pending => match self.idle.as_mut().poll(cx) {
                 Poll::Ready(()) => {
                     self.ended = true;
+                    self.shared.timed_out.store(true, Ordering::SeqCst);
                     stop_answer(&self.shared, &self.out, self.id);
                     Poll::Ready(Some(Err(LineError::Timeout { what: "the answer's body went silent" })))
                 }
@@ -205,9 +230,17 @@ struct LineShared {
     /// resets on a pong, and the writer ends the line at the policy's count.
     unanswered_pings: AtomicU32,
     /// Whether this peer has ever answered a ping. A carrier that never
-    /// does is not declared dead for it — the per-request deadlines still
-    /// bound every wait — rather than a line torn down every twenty seconds.
+    /// does is not declared dead for that alone — the per-request deadlines
+    /// still bound every wait — rather than a line torn down every twenty
+    /// seconds; but see `timed_out`.
     pong_seen: AtomicBool,
+    /// Whether a request on this line timed out since the peer last spoke
+    /// (a pong, a head, a chunk). Unanswered pings on a peer that never
+    /// ponged are ambiguous; unanswered pings *and* a request nobody
+    /// answered are a dead line, whatever the peer thinks of pings — a
+    /// roam inside the first interval, or a hop that swallows pings, must
+    /// still end in a redial rather than a thirty-second timeout forever.
+    timed_out: AtomicBool,
     policy: HeartbeatPolicy,
     deadlines: LineDeadlines,
 }
@@ -221,6 +254,7 @@ impl LineShared {
             started: std::time::Instant::now(),
             unanswered_pings: AtomicU32::new(0),
             pong_seen: AtomicBool::new(false),
+            timed_out: AtomicBool::new(false),
             policy,
             deadlines,
         }
@@ -229,8 +263,14 @@ impl LineShared {
     /// Whether the pinger should declare the line dead on this tick, before
     /// it counts the ping it is about to send.
     fn heartbeat_dead(&self) -> bool {
-        self.pong_seen.load(Ordering::SeqCst)
+        (self.pong_seen.load(Ordering::SeqCst) || self.timed_out.load(Ordering::SeqCst))
             && self.unanswered_pings.load(Ordering::SeqCst) >= self.policy.misses_before_dead
+    }
+
+    /// The peer spoke — a pong, a head, a chunk: a request timeout before
+    /// this no longer counts against it.
+    fn heard(&self) {
+        self.timed_out.store(false, Ordering::SeqCst);
     }
 
     /// Misses so far, when the line is under a tolerated silence.
@@ -439,6 +479,7 @@ impl SealedLine {
                         Ok(Message::Pong(_)) => {
                             shared.pong_seen.store(true, Ordering::SeqCst);
                             shared.unanswered_pings.store(0, Ordering::SeqCst);
+                            shared.heard();
                         }
                         Ok(_) => continue,
                         Err(error) => {
@@ -500,10 +541,12 @@ impl SealedLine {
             locked(&self.shared.pending).remove(&id);
             return Err(self.closed_error());
         }
-        match tokio::time::timeout(self.shared.deadlines.head_for(method, path), head_rx).await {
+        let deadline = self.shared.deadlines.head_for(method, path, body.map_or(0, <[u8]>::len));
+        match tokio::time::timeout(deadline, head_rx).await {
             Ok(Ok(answer)) => answer,
             Ok(Err(_)) => Err(self.closed_error()),
             Err(_elapsed) => {
+                self.shared.timed_out.store(true, Ordering::SeqCst);
                 stop_answer(&self.shared, &self.out, id);
                 Err(LineError::Timeout { what: "the answer's head" })
             }
@@ -702,6 +745,8 @@ pub(crate) fn control_head(text: &str) -> Option<(Value, String, u32)> {
 
 fn hear(shared: &Arc<LineShared>, out: &mpsc::Sender<Vec<u8>>, text: &str) {
     let Some((control, kind, id)) = control_head(text) else { return };
+    /* A control frame is the peer speaking, whatever it says. */
+    shared.heard();
     let kind = kind.as_str();
     let mut pending = locked(&shared.pending);
     match kind {
@@ -769,9 +814,16 @@ mod tests {
 
     #[test]
     fn every_wait_on_the_home_has_a_deadline_and_the_parked_call_names_its_own() {
-        assert_eq!(head_deadline_for("GET", "/v1/board/stream"), Duration::from_secs(30));
-        assert_eq!(head_deadline_for("POST", "/v1/rpc/machines.upload"), Duration::from_secs(30));
-        assert_eq!(head_deadline_for("POST", "/v1/rpc/sessions.await?x=1"), Duration::from_secs(2 * 60 * 60 + 60));
+        assert_eq!(head_deadline_for("GET", "/v1/board/stream", 0), Duration::from_secs(30));
+        assert_eq!(head_deadline_for("POST", "/v1/rpc/contexts.load", 512), Duration::from_secs(30));
+        assert_eq!(head_deadline_for("POST", "/v1/rpc/sessions.await?x=1", 64), Duration::from_secs(2 * 60 * 60 + 60));
+        /* An upload's head waits for the home's own body-sized forward
+           (`uploadDeadlineMs`: 60 s + 2 s/MiB) plus the hop's thirty. */
+        assert_eq!(upload_deadline(0), Duration::from_secs(60));
+        assert_eq!(upload_deadline(6 * 1024 * 1024), Duration::from_secs(60 + 12));
+        assert_eq!(upload_deadline(6 * 1024 * 1024 + 1), Duration::from_secs(60 + 14));
+        assert_eq!(head_deadline_for("POST", "/v1/rpc/machines.upload", 16 * 1024 * 1024), Duration::from_secs(30 + 60 + 32));
+        assert_eq!(head_deadline_for("GET", "/v1/rpc/machines.upload", 16 * 1024 * 1024), Duration::from_secs(30));
         assert_eq!(LineDeadlines::DEFAULT.body_idle, Duration::from_secs(300));
     }
 
@@ -798,7 +850,7 @@ mod tests {
     fn missed_pings_count_only_once_the_peer_has_ever_answered_one() {
         let shared = LineShared::new(HeartbeatPolicy { interval: Duration::from_secs(5), misses_before_dead: 4 }, LineDeadlines::DEFAULT);
         shared.unanswered_pings.store(4, Ordering::SeqCst);
-        assert!(!shared.heartbeat_dead(), "a carrier that never pongs is not declared dead for it");
+        assert!(!shared.heartbeat_dead(), "a carrier that never pongs is not declared dead for that alone");
         assert_eq!(shared.heartbeat_missed(), None);
         shared.pong_seen.store(true, Ordering::SeqCst);
         shared.unanswered_pings.store(2, Ordering::SeqCst);
@@ -806,6 +858,22 @@ mod tests {
         assert!(!shared.heartbeat_dead());
         shared.unanswered_pings.store(4, Ordering::SeqCst);
         assert!(shared.heartbeat_dead());
+    }
+
+    /// A peer that never ponged and never answered a request either is a
+    /// dead line, not an ambiguous one: the roam that happens inside the
+    /// first interval, or a hop that swallows pings, still ends in a redial.
+    #[test]
+    fn unanswered_pings_beside_a_request_nobody_answered_are_a_dead_line_even_without_a_pong() {
+        let shared = LineShared::new(HeartbeatPolicy { interval: Duration::from_secs(5), misses_before_dead: 4 }, LineDeadlines::DEFAULT);
+        shared.unanswered_pings.store(4, Ordering::SeqCst);
+        shared.timed_out.store(true, Ordering::SeqCst);
+        assert!(shared.heartbeat_dead(), "a timed-out request plus the policy's misses is dead");
+        shared.unanswered_pings.store(3, Ordering::SeqCst);
+        assert!(!shared.heartbeat_dead(), "the misses still count; one timeout alone is a slow home");
+        shared.unanswered_pings.store(4, Ordering::SeqCst);
+        shared.heard();
+        assert!(!shared.heartbeat_dead(), "the peer speaking again clears the timeout's evidence");
     }
 
     /// Poison a mutex the way a panic mid-update would.

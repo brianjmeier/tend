@@ -71,7 +71,10 @@ desk; a remote machine's rides the `reconnecting` frame's detail.
 
 The heartbeat numbers are one policy: a probe every 5 s, dead at 4 misses,
 never one. The sealed line's writer task pings on that cadence and ends the
-line (`4408`) at the fourth unanswered ping; an SSH master carries
+line (`4408`) at the fourth unanswered ping — once the home has answered a
+ping at least once, or once a request on the line has timed out since the
+home last spoke, so a hop that swallows pings but answers requests is left
+alone and a roam inside the first interval still redials; an SSH master carries
 `ServerAliveInterval=5` and `ServerAliveCountMax=4`. The home link keeps its
 thirty-second probe (the relay bills each wake) but tolerates the same count
 of late pongs, and the relay's own silence bound is a minute. The desktop's
@@ -81,7 +84,9 @@ from the settings form.
 
 Every wait on a peer has a deadline: a request's response head is given
 thirty seconds by the relay and by the sealed line (two hours and a minute
-for the parked `sessions.await`), after which the phone hears `504` and the
+for the parked `sessions.await`; for `machines.upload`, thirty plus sixty
+seconds and two per MiB of the body, the budget the home itself forwards the
+upload under), after which the phone hears `504` and the
 home is told to stop; a body silent for five minutes is ended; a socket that
 opens and never greets is refused after fifteen seconds. A `502` still means
 the home is not on the line at all.
@@ -90,5 +95,6 @@ A reconnect restarts a stream from a whole snapshot: the board stream and
 the conversation stream open again with a new `hello` and one complete
 snapshot, and nothing that was missed while the line was down is replayed.
 Redial ladders start over — from the first rung, at once — when the desktop
-shell reports a wake from sleep or a network-path change
+shell reports a wake from sleep (the wall clock outrunning the monotonic one,
+which stops while the machine sleeps) or a network-path change
 (`connections.rearm`).

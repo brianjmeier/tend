@@ -58,6 +58,7 @@ const manualTimers = () => {
 const relaySocket = () => {
   const listeners: Record<string, Array<(event?: unknown) => void>> = {}
   const sent: Array<string | Uint8Array> = []
+  const closedWith: Array<{ code: number; reason: string }> = []
   const socket: LinkSocket = {
     binaryType: "arraybuffer",
     readyState: 1,
@@ -65,6 +66,7 @@ const relaySocket = () => {
       sent.push(data)
     },
     close: (code, reason) => {
+      closedWith.push({ code: code ?? 1000, reason: reason ?? "" })
       for (const listener of listeners.close ?? []) {
         listener({ code: code ?? 1000, reason: reason ?? "" })
       }
@@ -76,6 +78,7 @@ const relaySocket = () => {
   return {
     socket,
     sent,
+    closedWith,
     emit: (type: string, event?: unknown) => {
       for (const listener of listeners[type] ?? []) listener(event)
     },
@@ -187,6 +190,8 @@ test("a relay that never greets is refused under the hello deadline and redialle
   clock.fire()
   expect(link.status().state).toBe("failed")
   expect(link.status().detail).toBe("the relay did not greet in time")
+  /* The relay hears the liveness code, not a generation retiring. */
+  expect(relays[0]!.closedWith).toEqual([{ code: 4408, reason: "the relay did not greet in time" }])
   expect(link.status().connection).toEqual({ kind: "reconnect-failed", attempt: 1, reason: "deadline" })
   expect(clock.waits()).toEqual([RELAY_LINK_LADDER_MS[0]])
   clock.fire()

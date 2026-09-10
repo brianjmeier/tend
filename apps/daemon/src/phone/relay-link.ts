@@ -331,11 +331,16 @@ const createRelayLink = (options: {
     generation = current
     /* The greeting has a deadline: a socket that opens into a hop that
        never answers used to read "connecting" forever. */
+    /* Why this side is closing the socket, for the close event that follows:
+       a close may land before the closer's own `lose` runs. */
+    let closingFor: ConnectionFailureReason | undefined
     const greeting = armDeadline({ ms: RELAY_LINK_HELLO_DEADLINE_MS, timers }, () => {
       if (socket !== live || state !== "connecting") return
-      /* Lose first, so the close that follows finds the reason already named. */
-      lose(live, "the relay did not greet in time", false, "deadline")
+      /* Close under the liveness code first: losing the socket retires its
+         generation, whose own close would otherwise say "retiring". */
+      closingFor = "deadline"
       requestClose(4408, "the relay did not greet in time")
+      lose(live, "the relay did not greet in time", false, "deadline")
     })
     owner.own(async () => {
       try { await closed.promise }
@@ -439,6 +444,7 @@ const createRelayLink = (options: {
         live,
         detail ?? (event.reason.length > 0 ? event.reason : `the relay closed (${event.code})`),
         false,
+        closingFor ?? "transport",
       )
     }
     live.addEventListener("open", onOpen)

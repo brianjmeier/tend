@@ -1004,6 +1004,52 @@ test("failed opens count the attempt, name the reason, exhaust past the grace wi
   await supervisor.stop()
 })
 
+test("a re-arm while the stream is up leaves no marker: the next drop still pauses before its first attempt", async () => {
+  const waits = controlledWait()
+  let streamAttempts = 0
+  let endStream: (() => void) | undefined
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+    rpc: inertRpc,
+    view: async () => "",
+    readSnapshots: async (handlers) => {
+      streamAttempts += 1
+      handlers.onOpen({ daemonInstanceId: "daemon", streamId: `stream-${streamAttempts}` })
+      await handlers.onSnapshot(snapshot(streamAttempts))
+      await new Promise<void>((resolve) => {
+        endStream = resolve
+        handlers.signal?.addEventListener("abort", () => resolve(), { once: true })
+      })
+    },
+  }
+  const merger = createSnapshotMerger({ local: empty })
+  const snapshots = merger.machine(machineId, "dev-brian")
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon: async () => client },
+    snapshots,
+    prepareSnapshot: async () => {},
+    wait: waits.wait,
+  })
+  await supervisor.connect()
+  await waitFor(() => endStream !== undefined)
+  expect(snapshots.connectionState()).toEqual({ kind: "connected" })
+  /* The lid opens while the machine is fine: nothing to cut. */
+  supervisor.rearm()
+  await Bun.sleep(0)
+  expect(streamAttempts).toBe(1)
+  /* Hours later the stream drops: the ladder's first rung is waited out,
+     not skipped on the strength of that old wake. */
+  endStream!()
+  await waitFor(() => waits.waits.length === 1)
+  expect(streamAttempts).toBe(1)
+  expect(snapshots.connectionState()).toEqual({ kind: "reconnecting", attempt: 1, reason: "transport" })
+  /* A wake during the pause is what cuts it. */
+  supervisor.rearm()
+  await waitFor(() => streamAttempts === 2)
+  expect(waits.waits[0]!.signal.aborted).toBe(true)
+  await supervisor.stop()
+})
+
 test("a deployment that finds no daemon says daemon-not-running", async () => {
   const waits = controlledWait()
   const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")

@@ -19,6 +19,8 @@ import {
   type RelayCore,
   type RelayCoreOptions,
   RELAY_HEAD_DEADLINE_MS,
+  RELAY_PARKED_HEAD_DEADLINE_MS,
+  relayHeadDeadlineMs,
 } from "./relay-core"
 import { startRelay, type Relay } from "./relay"
 import {
@@ -253,6 +255,17 @@ describe("relay core refusals", () => {
     await world.session.control(JSON.stringify({ t: "res", id: 1, status: 200, headers: {} }))
     expect(world.closed).toEqual([])
     world.core.stop()
+  })
+
+  test("the head deadline is thirty seconds, the parked call's own, or sized to an upload's body", () => {
+    expect(relayHeadDeadlineMs("GET", "/v1/board/stream")).toBe(RELAY_HEAD_DEADLINE_MS)
+    expect(relayHeadDeadlineMs("POST", "/v1/rpc/contexts.load", 512)).toBe(RELAY_HEAD_DEADLINE_MS)
+    expect(relayHeadDeadlineMs("POST", "/v1/rpc/sessions.await", 64)).toBe(RELAY_PARKED_HEAD_DEADLINE_MS)
+    /* The home forwards an upload to its machine under `uploadDeadlineMs`
+       (60 s + 2 s/MiB); the relay waits that plus the hop's thirty. */
+    expect(relayHeadDeadlineMs("POST", "/v1/rpc/machines.upload", 16 * 1024 * 1024)).toBe(RELAY_HEAD_DEADLINE_MS + 60_000 + 32_000)
+    expect(relayHeadDeadlineMs("POST", "/v1/rpc/machines.upload")).toBe(RELAY_HEAD_DEADLINE_MS + 60_000)
+    expect(relayHeadDeadlineMs("GET", "/v1/rpc/machines.upload", 16 * 1024 * 1024)).toBe(RELAY_HEAD_DEADLINE_MS)
   })
 
   test("a malformed response head drops its home and settles the phone", async () => {

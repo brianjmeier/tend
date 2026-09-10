@@ -119,7 +119,8 @@ adapter can vary; they are not themselves a measure of depth.
   `detail` is that state's sentence — a first drop still reads
   `The machine "…" is unreachable.`, later attempts say
   `Reconnecting, attempt 3` or `Reconnect attempt 2 failed: the daemon is
-  another Tend build.` — and a tolerated heartbeat miss shows no frame.
+  another Tend build.` — and a tolerated heartbeat miss (the phone line's;
+  a machine's misses live in its SSH master) shows no frame.
 
 **Diagnostics.** `apps/daemon/src/runtime/daemon-log.ts` is the daemon's one
 sink: `daemonLog.info/warn/error(message, detail)` writes a timestamped,
@@ -954,9 +955,17 @@ cap — the redial never stops; a deployment whose daemon never came up reads
 `daemon-not-running`. `rearm()` cuts the pause between attempts and starts
 the ladder and the count over: the coordinator re-arms every machine when the
 shell calls `connections.rearm` (reason `wake`, `network-path` or `manual`),
-which the native shell does on a wake from sleep read off the clock and on a
-network-path change read off the kernel's route address, on every desktop
-platform (`native/tend-shell/src/desktop/rearm.rs`). Three consecutive attempts that end before `onOpen` schedule one
+which the native shell does on a wake from sleep — read off the clocks: the
+wall clock keeps counting through sleep while `Instant` (`CLOCK_UPTIME_RAW`
+on macOS, `CLOCK_MONOTONIC` on Linux) does not, so a tick the wall clock
+outran by more than thirty seconds is a wake, as is a tick the monotonic
+clock itself saw as that late — and on a network-path change read off the
+kernel's route address, on every desktop platform
+(`native/tend-shell/src/desktop/rearm.rs`). A machine's own heartbeat is the
+SSH master's `ServerAlive` probing, which the daemon cannot count, so a
+machine never reads `heartbeat-missed`: a tolerated miss there is silence on
+the desk, and the fourth miss is the master's exit, narrated as a dropped
+stream. Three consecutive attempts that end before `onOpen` schedule one
 explicit deployment on the next action; ordinary EOF after an open remains a
 direct stream recovery. A deployment failure other than the plain
 machine-unreachable answer is preserved for the caller that asked and then
@@ -1446,16 +1455,22 @@ the typed `connection` beside `state`, so Settings › Phone can say
 redial now and probes a connected link at once. The relay pings homes on the
 same cadence and drops one silent for a minute, and it bounds the home's
 answer too: a response head not back within `RELAY_HEAD_DEADLINE_MS` (30 s;
-two hours and a minute for the parked `sessions.await`) is answered `504
-home-timeout` and the home is told to stop, so a wedged home never parks a
-phone.
+two hours and a minute for the parked `sessions.await`; for `machines.upload`
+the thirty plus `uploadDeadlineMs` of the body, since the home forwards the
+upload to its machine under that budget) is answered `504 home-timeout` and
+the home is told to stop, so a wedged home never parks a phone.
 
 On the phone's side the sealed line (`line.rs`) bounds every wait the same
 way: a request's head under the same thirty-second deadline (the door answers
-`504`, the home is told to stop, the line carries on), a body silent past five
-minutes ended with an abort, and the writer task pings every five seconds so a
-socket that accepts writes and never answers — a Wi-Fi→LTE roam — is found dead
-at the fourth unanswered ping rather than parking every fetch. `LineKeeper`
+`504`, the home is told to stop, the line carries on; an upload's head gets the
+same body-sized budget the relay gives it), a body silent past five minutes
+ended with an abort, and the writer task pings every five seconds so a socket
+that accepts writes and never answers — a Wi-Fi→LTE roam — is found dead at
+the fourth unanswered ping rather than parking every fetch. The pinger's dead
+rule needs the peer to have answered a ping once, or a request on the line to
+have timed out since the peer last spoke: a hop that never answers pings is
+not torn down for that alone while its requests are answered, and a roam that
+happens before the first pong still ends in a redial. `LineKeeper`
 dials outside its lock through one shared dial, so requests that find the line
 dead await the same attempt, and answers `state()` — the same union, which the
 `line_state` command hands the launcher. A reconnect on any of these lines
