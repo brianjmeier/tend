@@ -241,6 +241,7 @@ function mountDesk({
   drafts,
   layout,
   onLayout,
+  boards,
 }: {
   readonly daemon: ReturnType<typeof fakeDaemon>
   readonly region?: DeskDraw
@@ -250,6 +251,8 @@ function mountDesk({
   readonly drafts?: DraftStore
   readonly layout?: RegionLayout
   readonly onLayout?: (next: RegionLayout) => void
+  /** `null` = the shell lent this desk no whiteboard (DK-02). */
+  readonly boards?: null
 }) {
   const props: Mounted = {
     draw: region,
@@ -259,7 +262,7 @@ function mountDesk({
     stage: stageOf(opened, staged),
     staged,
     Conversation: FakeConversation,
-    Boards: FakeBoards,
+    ...(boards === null ? {} : { Boards: FakeBoards }),
   }
   const extra = {
     ...(drafts === undefined ? {} : { drafts }),
@@ -289,12 +292,15 @@ async function openFocus(view: ReturnType<typeof render>): Promise<EditorView> {
 /* ————— the desk's three surfaces ————— */
 
 describe("the desk", () => {
-  test("stands the files, the board and the chat at once — three labelled regions, no tab — and hands the session to the shell's two slots", async () => {
+  test("stands its regions at once — labelled, never a tab — hands the session to the shell's two slots, and the board arrives by its door", async () => {
     const daemon = fakeDaemon()
     const { view } = mountDesk({ daemon })
     expect(view.getByRole("region", { name: "Files" })).toBeDefined()
-    expect(view.getByRole("region", { name: "Board" })).toBeDefined()
     expect(view.getByRole("region", { name: "Conversation" })).toBeDefined()
+    /* Opened, not implied (DK-02): the board is not here until asked for. */
+    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
+    expect(view.getByRole("region", { name: "Board" })).toBeDefined()
     expect(view.queryByRole("tab")).toBeNull()
     expect(view.container.querySelector("[data-boards]")!.getAttribute("data-boards")).toBe(JSON.stringify({ session: pi.id }))
     expect(view.container.querySelector("[data-conversation]")!.getAttribute("data-conversation")).toBe(pi.id)
@@ -312,12 +318,15 @@ describe("the desk", () => {
     const daemon = fakeDaemon()
     const settled: RegionLayout[] = []
     const { view } = mountDesk({ daemon, onLayout: (next) => settled.push(next) })
-    /* Three peers, two hairlines, no preset switcher. */
+    /* Peers with a hairline between them, and no preset switcher. */
     expect(view.queryByRole("radiogroup", { name: "Layout" })).toBeNull()
-    expect(view.container.querySelectorAll("[data-region-divider]")).toHaveLength(2)
+    expect(view.container.querySelectorAll("[data-region-divider]")).toHaveLength(1)
     const share = (name: string) => (view.getByRole("region", { name }) as HTMLElement).style.flexGrow
-    /* Not equal thirds: the file region carries a tree beside a code column
-       (the shares the deleted preset table called Even). */
+    /* Not equal shares: the file region carries a tree beside a code column
+       (the proportions the deleted preset table called Even). */
+    expect([share("Files"), share("Conversation")]).toEqual(["6", "3"])
+
+    fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
     expect([share("Files"), share("Board"), share("Conversation")]).toEqual(["6", "4", "3"])
 
     fireEvent.doubleClick(view.container.querySelector("[data-region-divider='files']") as HTMLElement)
@@ -366,6 +375,107 @@ describe("the desk", () => {
        focus is, so two desks in split tiles do not both restore. */
     fireEvent.keyDown(view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "j", metaKey: true })
     expect(settled.at(-1)?.tucked).toEqual([])
+  })
+
+  test("a desk with no board is complete, not degraded: the board's door says the shell lent none, and nothing conjures one", () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon, boards: null })
+    /* Two regions, and the desk reads as whole. */
+    expect(view.getByRole("region", { name: "Files" })).toBeDefined()
+    expect(view.getByRole("region", { name: "Conversation" })).toBeDefined()
+    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
+    expect(view.container.querySelector("[data-boards]")).toBeNull()
+
+    const door = view.getByRole("button", { name: "No whiteboard here: the shell lent this desk none" })
+    expect(door.hasAttribute("disabled")).toBe(true)
+    /* `B` conjures nothing either. */
+    fireEvent.keyDown(view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "b" })
+    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
+  })
+
+  test("the board's glyph carries its state — absent, open, on the rail — and pressing it is a door in both directions", () => {
+    const daemon = fakeDaemon()
+    /* The desk holds its own arrangement here — the owner lends none — so
+       the glyph's press is the whole gesture. */
+    const { view } = mountDesk({ daemon })
+    /* Absent: plain, and pressing it creates the region. */
+    const door = () => view.getAllByRole("button").find((button) => (button.getAttribute("aria-label") ?? "").includes("board")) as HTMLElement
+    expect(door().getAttribute("aria-label")).toBe("Open the board · B")
+    fireEvent.click(door())
+    expect(view.getByRole("region", { name: "Board" })).toBeDefined()
+
+    /* Lit: the same press puts it on the rail rather than doing nothing. */
+    expect(door().getAttribute("aria-label")).toBe("Tuck the board · B")
+    fireEvent.click(door())
+    expect(view.container.querySelector("[data-desk-board-tucked]")).not.toBeNull()
+
+    /* On the rail: the glyph wears a dot and offers to bring it back — and
+       does, on the next press. */
+    expect(door().getAttribute("aria-label")).toBe("Bring the board back · B")
+    fireEvent.click(door())
+    expect(view.getByRole("region", { name: "Board" })).toBeDefined()
+    expect(view.container.querySelector("[data-desk-board-tucked]")).toBeNull()
+  })
+
+  test("`+` opens the region menu: the doors that work, and the two that say why they do not yet", () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    fireEvent.click(view.getByRole("button", { name: "Open a region" }))
+    const doors = view.container.querySelector("[data-desk-doors]") as HTMLElement
+    expect([...doors.querySelectorAll("[role=menuitem]")].map((row) => row.textContent)).toEqual([
+      "File…⌘P",
+      "BoardB",
+      "Web…⌘L",
+      "Terminal⌘T",
+    ])
+    /* The board is already here, so its row says so rather than opening a
+       second one; the two regions that do not exist name what owns them. */
+    const rowFor = (label: string) => [...doors.querySelectorAll("[role=menuitem]")].find((row) => (row.textContent ?? "").startsWith(label)) as HTMLElement
+    expect(rowFor("Board").getAttribute("title")).toBe("Open the board · B")
+    expect(rowFor("Web…").getAttribute("title")).toContain("SS-03")
+    expect(rowFor("Terminal").getAttribute("title")).toContain("no terminal surface")
+  })
+
+  test("⌘P browses as well as finds: a path ending in / lists that folder, → walks in, ← walks up, the peek reads the highlighted file, and ↵ opens it", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    fireEvent.keyDown(view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "p", metaKey: true })
+    const door = view.container.querySelector("[data-desk-file-door]") as HTMLElement
+    expect(door).not.toBeNull()
+
+    /* The root is listed first, and the crumb says where we are. */
+    await waitFor(() => expect(within(door).getByText("apps")).toBeDefined())
+    expect(within(door).getByText("Monorepo")).toBeDefined()
+    const field = within(door).getByRole("combobox") as HTMLInputElement
+
+    /* → walks into the highlighted folder, and the crumb follows. */
+    fireEvent.keyDown(field, { key: "ArrowRight" })
+    await waitFor(() => expect(within(door).getByText("Monorepo · apps")).toBeDefined())
+    expect(daemon.of("filesList").at(-1)!.input).toEqual({ sessionId: pi.id, root: "monorepo", path: "apps" })
+
+    /* ← walks back up, and the folder it already listed is not asked for
+       again. */
+    const asked = daemon.of("filesList").length
+    fireEvent.keyDown(field, { key: "ArrowLeft" })
+    await waitFor(() => expect(within(door).getByText("Monorepo")).toBeDefined())
+    expect(daemon.of("filesList")).toHaveLength(asked)
+
+    /* Typing a path that ends in `/` lists that folder outright. */
+    fireEvent.input(field, { target: { value: "apps/dashboard/" } })
+    await waitFor(() => expect(within(door).getByText("Monorepo · apps/dashboard")).toBeDefined())
+
+    /* The peek is what the highlight is: the file's own first lines, read
+       through the same action the editor reads with. */
+    await waitFor(() => expect(view.container.querySelector("[data-desk-door-peek='apps/dashboard/focus.tsx']")).not.toBeNull())
+    expect(within(door).getByText(/const scope = 1/)).toBeDefined()
+    /* Moving the highlight moves the peek with it. */
+    fireEvent.keyDown(field, { key: "ArrowDown" })
+    await waitFor(() => expect(view.container.querySelector("[data-desk-door-peek='apps/dashboard/prefetch.ts']")).not.toBeNull())
+
+    /* ↵ opens it in the file region, and the door goes. */
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(view.container.querySelector("[data-desk-file-door]")).toBeNull()
+    await waitFor(() => expect(view.container.querySelector("[data-desk-path]")?.textContent).toBe("apps/dashboard/prefetch.ts"))
   })
 
   test("wears one kit header, whatever the width: the phone rule is the header's own prop and a class, never a second tree", () => {
@@ -1354,7 +1464,6 @@ describe("at 390px", () => {
     const daemon = fakeDaemon()
     const { view } = mountDesk({ daemon })
     expect(view.getByRole("region", { name: "Files" })).toBeDefined()
-    expect(view.getByRole("region", { name: "Board" })).toBeDefined()
     expect(view.getByRole("region", { name: "Conversation" })).toBeDefined()
     /* Stacked, and no dividers to drag at 390px (DK-01's `stacked`). */
     expect(view.container.querySelector("[data-region-row]")!.getAttribute("data-region-row")).toBe("stacked")
@@ -1402,8 +1511,10 @@ describe("the desk over an owner's per-session facts", () => {
     expect(within(view.getByRole("region", { name: "Files" })).getByText(NO_FILES)).toBeDefined()
     expect(view.container.querySelector("[data-desk-no-files]")).not.toBeNull()
     expect(view.container.querySelector("[data-desk-path-bar]")).toBeNull()
-    expect(view.getByRole("region", { name: "Board" }).querySelector("[data-boards]")!.getAttribute("data-boards")).toBe(JSON.stringify({ session: pi.id }))
     expect(view.getByRole("region", { name: "Conversation" }).querySelector(`[data-conversation="${pi.id}"]`)).not.toBeNull()
+    /* The board is a door away, and opening it is still this session's. */
+    fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
+    expect(view.getByRole("region", { name: "Board" }).querySelector("[data-boards]")!.getAttribute("data-boards")).toBe(JSON.stringify({ session: pi.id }))
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(daemon.calls).toEqual([])
   })

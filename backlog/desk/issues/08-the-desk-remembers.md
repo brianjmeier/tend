@@ -22,6 +22,14 @@ This finishes the sentence DK-02 started. DK-02 says regions are *opened, not im
 open with no board, nothing is conjured. DK-08 says what a desk holds before anyone has opened
 anything (one region: the conversation), and that what you opened outlives the tab.
 
+## What DK-02 already did
+
+The board is no longer in a desk until its door is pressed, and the desk holds an `opened` list of
+regions ([DK-02](02-open-a-region.md)). So half the default is in place: what is left for this ticket
+is the **file region** waiting too — a Worker opens as a conversation alone — and the **memory**,
+which is the whole daemon question below. `opened` and the row's `{ sizes, tucked }` are two lists
+today; whoever builds this should decide whether they become one before persisting both.
+
 ## Problem
 
 Today's desk mounts Files, Board and Chat together, always, for every Worker — the layout preset only

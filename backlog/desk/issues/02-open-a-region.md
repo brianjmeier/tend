@@ -28,15 +28,57 @@ which also reports whether the board is open, tucked or absent.
 
 ## Acceptance criteria
 
-- [ ] A desk renders correctly with a file and a conversation and no board, and reads as complete rather than degraded.
+- [x] A desk renders correctly with a file and a conversation and no board, and reads as complete rather than degraded.
 - [ ] **The empty case is the default (Brian, 2026-09-10):** a Worker nobody has opened anything in is a conversation and nothing else. [DK-08](08-the-desk-remembers.md) owns that default and the memory behind it; this ticket owes it a desk that renders honestly with one region.
-- [ ] `DeskProps.Boards` is optional, so the type stops implying a board is mandatory.
-- [ ] `+` opens a region menu: File… `⌘P`, Board `B`, Web… `⌘L`, Terminal `⌘T`; when a board is already in the desk its row says so instead of offering a second.
-- [ ] The board's shapes glyph stays a first-class header affordance and carries state: lit while open, a dot when tucked, plain when absent (pressing it then creates one).
-- [ ] The agent opening a file into the desk leaves a trace line in the conversation naming the file and range.
-- [ ] `⌘P` browses as well as finds: a path ending in `/` lists that directory, `←`/`→` walk it, a live peek sits beside the list, and it reads the worker's machine. See the design record §4's *Browsing the filesystem* artboard — that drawing is the spec for this criterion.
-- [ ] `⌘P` / `⌘L` / `⌘T` are new bindings. None of the three appears in `packages/renderer/src` or `packages/kit/src` today, so there is no collision — and no existing keymap infrastructure to plug into either.
-- [ ] No path through the UI creates a board the human did not ask for. **No exceptions** — the earlier "except DK-04's explicit pin" clause is deleted (Brian, 2026-09-10): cards are board-only and nothing conjures a board. The board's doors are the header's shapes glyph and `B`.
+- [x] `DeskProps.Boards` is optional, so the type stops implying a board is mandatory. A view lent none says the board's door is unavailable rather than drawing a dead one.
+- [x] `+` opens a region menu: File… `⌘P`, Board `B`, Web… `⌘L`, Terminal `⌘T`; when a board is already in the desk its row says so instead of offering a second. **Two of the four are dimmed with their reason**, because the regions do not exist: the web surface is SS-03's, and no desk slot lends a terminal. Naming what owns them beats a door onto an empty box.
+- [x] The board's shapes glyph stays a first-class header affordance and carries state: lit while open, a dot when tucked, plain when absent (pressing it then creates one), and disabled with its reason where the shell lent no whiteboard.
+- [ ] The agent opening a file into the desk leaves a trace line in the conversation naming the file and range. **Not this ticket's to build:** the desk cannot write into the conversation — the shell owns it — and [DK-03](03-file-surface.md) already owns "a line in the conversation whose range is the reveal target" as part of the cue. Left open here so it is not lost; DK-03 closes it.
+- [x] `⌘P` browses as well as finds: a path ending in `/` lists that directory, `←`/`→` walk it, a live peek sits beside the list, and it reads the worker's machine through the same `filesList` / `filesRead` the editor uses. A folder is listed once and kept, so walking back asks the daemon nothing.
+- [~] `⌘P` and `B` are new bindings, with DK-01's `⌘J`. **`⌘L` and `⌘T` are deliberately NOT bound:** neither region exists, and taking the browser's own address bar and new tab in order to show a dimmed menu row costs more than it says. The `+` menu prints both keys beside what owns them, which is the affordance this criterion was for. Bind them when the regions arrive. **The bindings are the desk's, not the window's** — there was no keymap infrastructure to plug into, and two desks in split tiles must not both answer one press, so they listen where the focus already is. The desk does **not** take focus to make that work: a document holding no focus at all is the shell keymap's case, not a reason for a background tile to grab the caret.
+- [x] No path through the UI creates a board the human did not ask for. **No exceptions** — the earlier "except DK-04's explicit pin" clause is deleted (Brian, 2026-09-10): cards are board-only and nothing conjures a board. The board's doors are the header's shapes glyph and `B`.
+
+## What building it changed
+
+**The board is not in the desk to begin with.** A first pass seeded the desk with all three regions,
+which made this ticket's whole mechanism inert: the board was always open, so the glyph's *absent*
+state was unreachable and "opened, not implied" was a comment over a value decided at mount. A desk
+now opens with a file region and a conversation, and the board arrives when its door is pressed.
+That is a step into [DK-08](08-the-desk-remembers.md)'s territory — DK-08 makes even the file region
+wait, and remembers what was opened — taken here because without it DK-02 does not exist.
+
+**A door is a toggle where the region already stands.** The lit glyph used to call `openRegion` on a
+board that was already open: a button that lights up and does nothing. Pressing it now puts the board
+on the rail, which is also what the shell's own board verb does (`menus.ts`). The glyph and the menu
+row are derived from one value, so the two doors onto one board cannot say different things.
+
+**One listing of the tree, not two.** The door first kept its own cache: the same folder was listed
+twice on open, walking in the door did not unfold the tree, a refused listing had no retry, and a
+folder the daemon cut short read as complete. The desk holds one `useListings` and hands it to both,
+so they ask once and agree.
+
+**The peek reads through the editor's own loader.** It called `filesRead` directly with a
+client-side stale flag, so a held ↓ left every read running. It goes through the transport's `load`
+with an `AbortController` per highlight now.
+
+## Evidence
+
+At 1440×900, `visual.html?state=desk-workers&layout=x1workers`:
+
+- [a desk with no board](../evidence/dk-02-no-board.png) — a file region and a conversation, complete, the shapes glyph plain
+- [the board, opened by its door](../evidence/dk-02-board-opened.png)
+- [the doors](../evidence/dk-02-doors.png) — `+`'s menu, with the two regions that do not exist yet dimmed and saying why
+- [the file door](../evidence/dk-02-file-door.png) — `⌘P` walked three folders deep with `→`, the crumb over the list, and the peek reading the highlighted file
+
+## What is still owed
+
+**A shell-wide keymap.** The desk's bindings are the desk's own, on its root. That is right for
+scoping — one desk, one answer — but it means the desk has to take focus when a document holds
+none, and there is nowhere to see or change the keys. Whoever builds the shell's keymap should take
+these five with it: `⌘P`, `⌘L`, `⌘T`, `B`, `⌘J`.
+
+**Web and terminal.** The menu names them and says who owns them. Neither is this ticket's to build:
+SS-03 owns the browser surface, and a terminal region needs a desk slot the shell does not lend.
 
 ## Open questions / prerequisites
 

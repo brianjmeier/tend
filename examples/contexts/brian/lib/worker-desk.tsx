@@ -49,15 +49,19 @@ import {
   FileEditor,
   Icon,
   IconButton,
+  Menu,
   PageHeader,
+  Palette,
   Press,
   RegionRow,
   Segmented,
+  StateDot,
   StateWord,
   cx,
   memoryDraftStore,
   refusalOf,
   restoreRegion,
+  tuckRegion,
   webStorageDraftStore,
   type DeskProps,
   type DeskRegion,
@@ -66,6 +70,7 @@ import {
   type FileEditorStatus,
   type FileEditorShare,
   type FileEditorTransport,
+  type MenuItem,
   type RegionLayout,
 } from "tend/kit"
 
@@ -526,13 +531,85 @@ function SessionDesk({
      peer model whole (§12a). A tucked region is never unmounted, so the
      draft it holds is still there when it lands. */
   const deskRef = useRef<HTMLDivElement | null>(null)
+  /* The desk's bindings listen where the focus already is — they are the
+     desk's, not the window's, so two desks in split tiles never both answer
+     one press. The desk does NOT take focus to make that work: a document
+     holding no focus at all is the shell keymap's case, not a reason for a
+     background tile to grab the caret. */
+
+  /* Which regions this desk holds (DK-02). A region is *opened*, never
+     implied: a desk with a file and a conversation and no board is
+     complete. The board is only here once its door was pressed — and where
+     the shell lends no `Boards`, its door says so instead of drawing a dead
+     one. What is open outlives the tab only when the owner remembers it
+     (DK-08); today it starts as the three the desk has always had. */
+  /* A desk opens with a file region and a conversation. **The board is not
+     implied** — it arrives when its door is pressed, which is the whole of
+     DK-02's "opened, not implied" and the state the header glyph calls
+     absent. (DK-08 makes even the file region wait, and remembers what was
+     opened.) */
+  const [opened, setOpened] = useState<readonly string[]>(["files", "chat"])
+  const [doors, setDoors] = useState(false)
+  const [browsing, setBrowsing] = useState(false)
+  /* One listing of this Worker's tree, read by the file region's tree and
+     by ⌘P's door alike. */
+  const listings = useListings(session.id, root, dispatchRef)
+  const openRegion = (key: string) => {
+    setDoors(false)
+    setOpened((held) => (held.includes(key) ? held : [...held, key]))
+    /* Opening what is on the rail brings it back rather than doing nothing. */
+    if (regions.tucked.includes(key)) arrange(restoreRegion(regions, key, [...opened, key]))
+  }
+  /* A door is a toggle where the region is already standing: pressing the
+     lit glyph puts the board on the rail, the way the shell's own board
+     verb toggles (`menus.ts`). A door that lights up and then does nothing
+     is not a door. */
+  const toggleRegion = (key: string) => {
+    setDoors(false)
+    if (opened.includes(key) && !regions.tucked.includes(key)) arrange(tuckRegion(regions, key))
+    else openRegion(key)
+  }
+
+  /* What the board's glyph says about the board: lit in the row, a dot on
+     the rail, plain when the desk has none — and absent outright where the
+     shell lent no whiteboard to place. */
+  const boardDoor =
+    Boards === undefined
+      ? { state: "unavailable" as const, label: "No whiteboard here: the shell lent this desk none" }
+      : !opened.includes("board")
+        ? { state: "absent" as const, label: "Open the board · B" }
+        : regions.tucked.includes("board")
+          ? { state: "tucked" as const, label: "Bring the board back · B" }
+          : { state: "open" as const, label: "Tuck the board · B" }
+
+  /* The doors, in one menu. Two of them are real; the other two name the
+     region they would open and why it is not there yet, rather than opening
+     an empty box (SS-03 owns the browser; the terminal is the shell's own
+     surface and no desk slot lends it). */
+  const regionDoors: readonly MenuItem[] = [
+    files === undefined
+      ? { label: "File…", kbd: "⌘P", disabled: true, title: NO_FILES }
+      : { label: "File…", kbd: "⌘P", onSelect: () => { setDoors(false); setBrowsing(true) } },
+    /* The same value the glyph reads, so the two doors onto one board can
+       never say different things. */
+    boardDoor.state === "unavailable"
+      ? { label: "Board", kbd: "B", disabled: true, title: "The shell lent this desk no whiteboard." }
+      : {
+          label: boardDoor.state === "tucked" ? "Board (on the rail)" : "Board",
+          kbd: "B",
+          title: boardDoor.label,
+          onSelect: () => toggleRegion("board"),
+        },
+    { label: "Web…", kbd: "⌘L", disabled: true, title: "No web region yet — SS-03 owns the browser surface." },
+    { label: "Terminal", kbd: "⌘T", disabled: true, title: "No terminal region yet: the desk is lent no terminal surface." },
+  ]
 
   /* The desk's peer regions (DK-01). Each is a node the row places, sizes
      and — past its floor — tucks to the rail; none of them is privileged by
      the layout, and the row keeps every one of them mounted while it is
      tucked, so a draft, a scroll position and a running terminal survive the
      trip to the rail and back. */
-  const deskRegions: readonly DeskRegion[] = [
+  const everyRegion: readonly DeskRegion[] = [
     {
       key: "files",
       name: "Files",
@@ -654,14 +731,13 @@ function SessionDesk({
           {treeOpen ? (
             <div className="flex max-h-[45%] min-h-[120px] flex-none flex-col border-b border-line bg-paper @max-[1000px]/desk:max-h-[30dvh] @min-[480px]/files:max-h-none @min-[480px]/files:min-h-0 @min-[480px]/files:w-[196px] @min-[480px]/files:border-b-0 @min-[480px]/files:border-r @min-[760px]/files:w-[220px]">
               <FileTree
-                sessionId={session.id}
+                listings={listings}
                 root={root}
                 rootLabel={rootLabel}
                 current={shown !== null && shown.root === root ? shown.path : null}
                 onOpen={(path) => {
                   if (root !== null) openFile({ machine: session.machine, root, path })
                 }}
-                dispatchRef={dispatchRef}
                 phone={phone}
               />
             </div>
@@ -718,7 +794,9 @@ function SessionDesk({
       min: REGION_MIN.board,
       node: (
         <div data-desk-board="" className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <Boards address={{ session: session.id }} />
+          {/* The region is only in the row when the shell lent a whiteboard
+              and its door was pressed, so this is never a dead box. */}
+          {Boards === undefined ? null : <Boards address={{ session: session.id }} />}
         </div>
       ),
     },
@@ -762,9 +840,15 @@ function SessionDesk({
     },
   ]
 
+  /* Only what was opened stands in the row — and the board is not built at
+     all while it is closed, so a desk with no board asks the shell for no
+     whiteboard. */
+  const deskRegions = everyRegion.filter((region) => opened.includes(region.key))
+
   return (
     <div
       ref={deskRef}
+      tabIndex={-1}
       data-worker-desk={session.id}
       className="@container/desk flex min-h-0 min-w-0 flex-1 flex-col bg-paper text-ink"
       /* ⌘J brings the conversation back, focused in its composer, from any
@@ -772,12 +856,40 @@ function SessionDesk({
          desks in split tiles must not both answer one press, so it listens
          where the focus already is. A shell-wide keymap is DK-02's. */
       onKeyDown={(event) => {
-        if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "j") return
-        event.preventDefault()
-        arrange(restoreRegion(regions, "chat", deskRegions.map((region) => region.key)))
-        /* The composer is the shell's: the desk reaches for the field it
-           renders rather than owning focus. After the row has placed it. */
-        window.setTimeout(() => deskRef.current?.querySelector<HTMLTextAreaElement>("[data-desk-chat] textarea")?.focus(), 0)
+        const command = event.metaKey || event.ctrlKey
+        const key = event.key.toLowerCase()
+        /* The desk's own bindings (DK-01's ⌘J, DK-02's ⌘P / B / ⌘L / ⌘T).
+           They are the DESK's, not the window's: two desks in split tiles
+           must not both answer one press, so they listen where the focus
+           already is. A shell-wide keymap is still owed. */
+        if (command && key === "j") {
+          event.preventDefault()
+          arrange(restoreRegion(regions, "chat", deskRegions.map((region) => region.key)))
+          /* The composer is the shell's: the desk reaches for the field it
+             renders rather than owning focus. After the row has placed it. */
+          window.setTimeout(() => deskRef.current?.querySelector<HTMLTextAreaElement>("[data-desk-chat] textarea")?.focus(), 0)
+          return
+        }
+        if (command && key === "p") {
+          event.preventDefault()
+          /* A Worker with no workspace has no files to browse; the desk
+             says so where it says everything else about this file region. */
+          if (files === undefined) setFilesStatus(said(NO_FILES, true))
+          else setBrowsing(true)
+          return
+        }
+        /* ⌘L and ⌘T are the web and terminal regions' keys and are NOT
+           bound: neither region exists yet, and taking the browser's own
+           address bar and new tab to show a dimmed menu row costs more than
+           it says. The `+` menu prints both keys beside what owns them. */
+        /* `B` is a bare key: only when nothing is being typed into — the
+           editor's surface is a contenteditable, not an input. */
+        const target = event.target instanceof HTMLElement ? event.target : null
+        const typing = target !== null && (["INPUT", "TEXTAREA"].includes(target.tagName) || target.isContentEditable)
+        if (!command && key === "b" && !typing && Boards !== undefined) {
+          event.preventDefault()
+          openRegion("board")
+        }
       }}
     >
       {/* One header, the kit's own (PageHeader, 50px; the phone's 48px screen
@@ -795,6 +907,37 @@ function SessionDesk({
         <StateWord state={life} className="flex-none">
           <span className="phone:sr-only">{stateWord}</span>
         </StateWord>
+        {/* The board keeps a door of its own — Brian: "I love that the CTA
+            right now is a logo and not an 'Open board' text" — and the glyph
+            carries its state: lit while it stands in the row, a dot while it
+            is on the rail, plain when the desk has no board at all. */}
+        <span className="relative flex-none" data-desk-board-door={boardDoor.state}>
+          <IconButton
+            name="shapes"
+            label={boardDoor.label}
+            title={boardDoor.label}
+            active={boardDoor.state === "open"}
+            size={phone ? 18 : 14}
+            box={boxSize}
+            disabled={Boards === undefined}
+            onClick={() => toggleRegion("board")}
+          />
+          {boardDoor.state === "tucked" ? (
+            <span aria-hidden="true" className="pointer-events-none absolute right-[3px] top-[3px]" data-desk-board-tucked="">
+              <StateDot state="unread" />
+            </span>
+          ) : null}
+        </span>
+        {/* Every other region opens through one door: the menu says what a
+            desk can hold, and what it cannot hold yet, in one place. */}
+        <span className="relative flex-none">
+          <IconButton name="plus" label="Open a region" title="Open a region" active={doors} size={phone ? 18 : 14} box={boxSize} onClick={() => setDoors((held) => !held)} />
+          {doors ? (
+            <span className="absolute right-0 top-8 z-[4]" data-desk-doors="">
+              <Menu label="Open a region" items={regionDoors} />
+            </span>
+          ) : null}
+        </span>
         <IconButton name="x" label="Back to the board" size={phone ? 18 : 14} box={boxSize} onClick={stage.close} />
       </PageHeader>
       {frame === null ? null : (
@@ -818,6 +961,23 @@ function SessionDesk({
           <IconButton name="x" label="Dismiss cue" size={13} box={smallBox} onClick={() => setCueSeen(cueShown.at)} />
         </div>
       )}
+      {browsing && files !== undefined && root !== null ? (
+        <FileDoor
+          machine={session.machine}
+          root={root}
+          rootLabel={rootLabel}
+          listings={listings}
+          peekAt={transport.load}
+          shown={shown}
+          phone={phone}
+          onClose={() => setBrowsing(false)}
+          onOpen={(path) => {
+            setBrowsing(false)
+            openRegion("files")
+            openFile({ machine: session.machine, root, path })
+          }}
+        />
+      ) : null}
       <RegionRow
         label="Desk regions"
         stacked={phone}
@@ -829,40 +989,23 @@ function SessionDesk({
   )
 }
 
-/* ————— the tree: folders listed as they are opened ————— */
+/* ————— one listing of the tree, for everything that reads it ————— */
 
 type Listing =
   | { readonly kind: "loading" }
   | { readonly kind: "loaded"; readonly answer: FilesListAnswer }
   | { readonly kind: "failed"; readonly message: string }
 
-/** A row of the tree: 28px, the phone's 44px — the stylesheet's rule. */
-const ROW = "h-7 phone:h-auto phone:min-h-11 phone:py-2"
-
-function FileTree({
-  sessionId,
-  root,
-  rootLabel,
-  current,
-  onOpen,
-  dispatchRef,
-  phone,
-}: {
-  readonly sessionId: string
-  /** The Worker's own root name, or null while it has no workspace here. */
-  readonly root: string | null
-  /** The word for that root, as the draw labels it. */
-  readonly rootLabel: string
-  /** The open file's path under this root, or null. */
-  readonly current: string | null
-  readonly onOpen: (path: string) => void
-  readonly dispatchRef: { readonly current: Dispatch }
-  readonly phone: boolean
-}) {
+/**
+ * The Worker's folders, listed once each and kept — read by the tree in the
+ * file region AND by ⌘P's door, which are two views of one filesystem and
+ * must not disagree about what is in it or ask for it twice. A folder is
+ * asked for the first time something looks at it; `refresh` starts over.
+ */
+function useListings(sessionId: string, root: string | null, dispatchRef: { readonly current: Dispatch }) {
   const [listings, setListings] = useState<ReadonlyMap<string, Listing>>(() => new Map())
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
-  const [filter, setFilter] = useState("")
-  /* One generation per root: a listing answered for the root before lands nowhere. */
+  /* One generation per root: a listing answered for the root before lands
+     nowhere. */
   const generation = useRef(0)
 
   const list = useCallback(
@@ -889,20 +1032,79 @@ function FileTree({
     [sessionId, root, dispatchRef],
   )
 
+  /* A new root is a new tree: what was listed for the one before is not
+     this one's, and the root itself is asked for again. */
+  useEffect(() => {
+    generation.current += 1
+    setListings(new Map())
+    list("")
+  }, [list])
+
+  const refresh = useCallback(
+    (open: readonly string[]) => {
+      generation.current += 1
+      setListings(new Map())
+      list("")
+      for (const path of open) list(path)
+    },
+    [list],
+  )
+
+  /** Ask for a folder nobody has looked at yet. */
+  const reach = useCallback(
+    (path: string) => {
+      setListings((held) => {
+        if (!held.has(path)) list(path)
+        return held
+      })
+    },
+    [list],
+  )
+
+  return { listings, list, reach, refresh }
+}
+
+/** What the door's peek shows of a file: enough to recognise it, never a
+ *  reading surface — the file region is that. */
+const PEEK_LINES = 40
+
+/** A row of the tree: 28px, the phone's 44px — the stylesheet's rule. */
+const ROW = "h-7 phone:h-auto phone:min-h-11 phone:py-2"
+
+function FileTree({
+  root,
+  rootLabel,
+  current,
+  onOpen,
+  listings,
+  phone,
+}: {
+  /** The Worker's own root name, or null while it has no workspace here. */
+  readonly root: string | null
+  /** The word for that root, as the draw labels it. */
+  readonly rootLabel: string
+  /** The open file's path under this root, or null. */
+  readonly current: string | null
+  readonly onOpen: (path: string) => void
+  readonly listings: ReturnType<typeof useListings>
+  readonly phone: boolean
+}) {
+  const { listings: folders, list, refresh } = listings
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
+  const [filter, setFilter] = useState("")
+
   /* What the fold below has already followed, and what is listed right now:
      both read from a ref, so following a file never depends on — and never
      re-runs with — the listings that answer while it happens. */
-  const listingsRef = useRef(listings)
-  listingsRef.current = listings
+  const listingsRef = useRef(folders)
+  listingsRef.current = folders
   const followed = useRef<string | null>(null)
 
+  /* A new root is a new tree: the folds it had were the tree before's. */
   useEffect(() => {
-    generation.current += 1
     followed.current = null
-    setListings(new Map())
     setExpanded(new Set())
-    list("")
-  }, [list])
+  }, [root])
 
   /* The tree follows the open file: whichever way it was opened — a press
      here, the filter, the cue's Reveal — the folders it lives in unfold, so
@@ -930,21 +1132,14 @@ function FileTree({
       else next.delete(path)
       return next
     })
-    if (opening && !listings.has(path)) list(path)
-  }
-
-  const refresh = () => {
-    generation.current += 1
-    setListings(new Map())
-    list("")
-    for (const path of expanded) list(path)
+    if (opening && !folders.has(path)) list(path)
   }
 
   const rowClass = cx("flex w-full cursor-pointer items-center gap-[6px] rounded-press border-0 bg-transparent text-left text-ui text-ink hover:bg-hover phone:text-touch", ROW, FOCUS_RING)
   const noteClass = cx("flex items-center gap-[6px] text-meta", ROW)
 
   const renderListing = (path: string, depth: number): ReactNode => {
-    const listing = listings.get(path)
+    const listing = folders.get(path)
     const indent = { paddingLeft: 8 + depth * 14 }
     if (listing === undefined || listing.kind === "loading") {
       return (
@@ -1019,7 +1214,7 @@ function FileTree({
   }
 
   const needle = fold(filter.trim())
-  const loaded = [...listings.entries()].filter((entry): entry is [string, Extract<Listing, { kind: "loaded" }>] => entry[1].kind === "loaded")
+  const loaded = [...folders.entries()].filter((entry): entry is [string, Extract<Listing, { kind: "loaded" }>] => entry[1].kind === "loaded")
   const matches =
     needle === ""
       ? null
@@ -1036,7 +1231,7 @@ function FileTree({
           {rootLabel}
         </span>
         <span className="flex-1" />
-        <IconButton name="refresh" label="List the folders again" size={13} box={phone ? 44 : 22} disabled={root === null} onClick={refresh} />
+        <IconButton name="refresh" label="List the folders again" size={13} box={phone ? 44 : 22} disabled={root === null} onClick={() => refresh([...expanded])} />
       </div>
       {root === null ? null : (
         <div className="flex flex-none items-center gap-[6px] px-2 pb-1">
@@ -1073,6 +1268,199 @@ function FileTree({
               </button>
             ))}
           </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/* ————— ⌘P: the file door, which browses as well as finds ————— */
+
+/**
+ * The desk's way into a file (DK-02). It is a path field over the Worker's
+ * own machine, and it does two things at once because a person arriving
+ * knows one of two things — the name of a file, or where they want to look:
+ *
+ * - **Finding.** What is typed filters the folder in view by name.
+ * - **Browsing.** A path ending in `/` lists that folder. `→` on a folder
+ *   walks into it, `←` walks back up, and the crumb over the list says
+ *   where you are. A folder is listed once and kept, so walking back is
+ *   instant and asks the daemon nothing.
+ *
+ * Beside the list, a **peek**: the highlighted file's first lines, read
+ * through the same `filesRead` the editor uses, so choosing is a look
+ * rather than a guess. The peek is what the highlighted row is; moving the
+ * highlight cancels a read that has not landed.
+ */
+function FileDoor({
+  machine,
+  root,
+  rootLabel,
+  listings,
+  peekAt,
+  shown,
+  phone,
+  onOpen,
+  onClose,
+}: {
+  readonly machine: string
+  readonly root: string
+  readonly rootLabel: string
+  /** The desk's one listing of this tree — the same the file region's tree
+     reads, so the two never disagree and no folder is asked for twice. */
+  readonly listings: ReturnType<typeof useListings>
+  /** The editor's own read, for the peek: one loader, one cancellation
+     story, and the signal a moved highlight aborts with. */
+  readonly peekAt: (resource: FileEditorResource, signal: AbortSignal) => Promise<{ readonly text: string }>
+  /** What the editor already shows, if anything: peeking that file would
+     read what is already on screen (and would show the saved text under an
+     unsaved draft), so the door does not. */
+  readonly shown: FileEditorResource | null
+  readonly phone: boolean
+  readonly onOpen: (path: string) => void
+  readonly onClose: () => void
+}) {
+  /* Where the door is looking, and what was typed into it. The folder is
+     the part up to the last `/`; the rest filters what it holds. */
+  const [query, setQuery] = useState("")
+  const [at, setAt] = useState(0)
+  const [peek, setPeek] = useState<{ readonly path: string; readonly text: string } | null>(null)
+  const { listings: folders, list, reach } = listings
+
+  const cut = query.lastIndexOf("/")
+  const folder = cut === -1 ? "" : query.slice(0, cut)
+  const needle = fold(cut === -1 ? query : query.slice(cut + 1))
+
+  /* Each folder is asked for once, the first time anything looks at it —
+     the tree's folds and this door's walk share both the asking and the
+     answer. */
+  useEffect(() => {
+    reach(folder)
+  }, [folder, reach])
+
+  const listing = folders.get(folder)
+  const rows =
+    listing?.kind === "loaded"
+      ? listing.answer.entries.filter((entry) => needle === "" || fold(entry.name).includes(needle))
+      : []
+  const here = Math.min(at, Math.max(0, rows.length - 1))
+  const highlighted = rows[here]
+  const pathOf = (name: string) => (folder === "" ? name : `${folder}/${name}`)
+
+  /* The peek: the highlighted file, read through the editor's own loader
+     and cancelled the moment the highlight moves on — a read that lands
+     late for a row nobody is on any more says nothing, and a held ↓ does
+     not leave a hundred reads running behind it. */
+  const name = highlighted?.kind === "file" ? highlighted.name : null
+  useEffect(() => {
+    if (name === null) {
+      setPeek(null)
+      return
+    }
+    const path = folder === "" ? name : `${folder}/${name}`
+    const stop = new AbortController()
+    void peekAt({ machine, root, path }, stop.signal).then(
+      (answer) => setPeek({ path, text: answer.text.split("\n").slice(0, PEEK_LINES).join("\n") }),
+      () => {
+        /* Cancelled, refused, or gone: the peek says nothing rather than
+           guessing, and the row itself already names the file. */
+        if (!stop.signal.aborted) setPeek(null)
+      },
+    )
+    return () => stop.abort()
+  }, [name, folder, machine, root, peekAt])
+
+  const walkInto = (name: string) => {
+    setQuery(`${pathOf(name)}/`)
+    setAt(0)
+  }
+  const walkUp = () => {
+    const above = folder.lastIndexOf("/")
+    setQuery(above === -1 ? "" : `${folder.slice(0, above)}/`)
+    setAt(0)
+  }
+
+  return (
+    <div className="absolute inset-0 z-[5] flex items-start justify-center bg-paper-deep/60 pt-[10vh]" data-desk-file-door="" onClick={onClose}>
+      <div className="flex gap-3 phone:flex-col" onClick={(event) => event.stopPropagation()}>
+        <Palette
+          query={query}
+          onQuery={(next) => {
+            setQuery(next)
+            setAt(0)
+          }}
+          /* `shell` is the ⌘K geometry — and the only size whose field
+             takes focus as it opens, which is the whole point of a door
+             you reach by pressing a key. */
+          size={phone ? "phone" : "shell"}
+          onCancel={onClose}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown") {
+              event.preventDefault()
+              setAt((held) => Math.min(held + 1, Math.max(0, rows.length - 1)))
+            } else if (event.key === "ArrowUp") {
+              event.preventDefault()
+              setAt((held) => Math.max(held - 1, 0))
+            } else if (event.key === "ArrowRight" && highlighted?.kind === "directory") {
+              event.preventDefault()
+              walkInto(highlighted.name)
+            } else if (event.key === "ArrowLeft" && folder !== "") {
+              event.preventDefault()
+              walkUp()
+            } else if (event.key === "Enter" && highlighted !== undefined) {
+              event.preventDefault()
+              if (highlighted.kind === "directory") walkInto(highlighted.name)
+              else onOpen(pathOf(highlighted.name))
+            } else if (event.key === "Escape") {
+              event.preventDefault()
+              onClose()
+            }
+          }}
+          sections={[
+            {
+              /* Where you are, always: the root's word, then the folder. */
+              label: folder === "" ? rootLabel : `${rootLabel} · ${folder}`,
+              rows:
+                listing?.kind === "failed"
+                  ? [{ icon: "file", label: listing.message, sub: "↵ to ask again", onSelect: () => list(folder) }]
+                  : listing === undefined || listing.kind === "loading"
+                    ? [{ icon: "file", label: "Listing…", disabled: true }]
+                    : rows.length === 0
+                      ? [{ icon: "file", label: needle === "" ? "Empty folder" : `Nothing here matches “${needle}”`, disabled: true }]
+                      : [
+                          ...rows.map((entry, index) => ({
+                            id: `door-${entry.name}`,
+                            icon: entry.kind === "directory" ? ("chevron_r" as const) : ("file" as const),
+                            label: entry.name,
+                            /* A link is listed and not followed, exactly as
+                               the tree lists it: the door and the tree say
+                               the same thing about the same folder. */
+                            ...(entry.kind === "directory" ? { kbd: "→" } : entry.kind === "file" ? {} : { sub: entry.kind, disabled: true }),
+                            selected: index === here,
+                            onHover: () => setAt(index),
+                            onSelect: () => (entry.kind === "directory" ? walkInto(entry.name) : entry.kind === "file" ? onOpen(pathOf(entry.name)) : undefined),
+                          })),
+                          /* A folder the daemon cut short says so here too,
+                             or ⌘P quietly tells you a file does not exist. */
+                          ...(listing.answer.truncated
+                            ? [{ icon: "file" as const, label: `Showing the first ${listing.answer.limit} entries; the folder holds more.`, disabled: true }]
+                            : []),
+                        ],
+            },
+          ]}
+          foot={
+            <span data-desk-door-foot="">
+              A path ending in <span className="font-mono">/</span> lists that folder · → walks in · ← walks up · ↵ opens
+            </span>
+          }
+        />
+        {/* The peek stands beside the list on the desk; the phone has no
+            room beside anything, so it goes under. */}
+        {peek === null ? null : (
+          <div className="max-h-[46vh] w-[420px] overflow-hidden rounded-card border border-line bg-surface phone:w-full" data-desk-door-peek={peek.path}>
+            <div className="truncate border-b border-line bg-paper px-3 py-[6px] font-mono text-fact text-muted">{peek.path}</div>
+            <pre className="m-0 overflow-hidden px-3 py-2 font-mono text-fact leading-[1.5] text-ink">{peek.text}</pre>
+          </div>
         )}
       </div>
     </div>

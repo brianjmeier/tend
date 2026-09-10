@@ -183,8 +183,14 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
   /** The shell's whiteboard for any board on the board: a conversation's
    *  by session, or a context's own by `{ context }` — a PR's drawing that
    *  outlives its lanes. `boardId` opens that board, empty until the first
-   *  stroke when it does not exist yet. Fills its flex parent. */
-  Boards: ComponentType<{
+   *  stroke when it does not exist yet. Fills its flex parent.
+   *
+   *  **Optional (DK-02):** a desk is regions that were *opened*, and a
+   *  board is one of them. A desk with a file and a conversation and no
+   *  board is complete, not degraded — so the type stops saying every desk
+   *  must have a board, and a view that is handed no `Boards` must say the
+   *  board's door is unavailable rather than draw a dead one. */
+  Boards?: ComponentType<{
     readonly address: BoardAddress
     readonly boardId?: string
   }>

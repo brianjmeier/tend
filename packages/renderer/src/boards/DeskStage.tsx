@@ -114,7 +114,7 @@ const conversationFor = (
 export const boardsFor = (
   client: TendClientPort,
   contexts: () => readonly TendBoardContext[],
-): DeskProps["Boards"] =>
+): NonNullable<DeskProps["Boards"]> =>
   function Boards({ address, boardId }) {
     const all = contexts()
     const session =
