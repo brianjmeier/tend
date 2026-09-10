@@ -190,6 +190,21 @@ describe("openStateWriter", () => {
     expect(await readFile(path, "utf8")).toBe("not json {")
   })
 
+  test("an I/O failure reading the document is still a boot failure, not a quarantine", async () => {
+    const directory = await temporaryStateDirectory()
+    const path = join(directory, STATE_DOCUMENT_FILENAME)
+    /* A directory at the name: readable by nobody as a file, root included,
+       so the refusal is the read's own error and nothing is set aside. */
+    await mkdir(path)
+    await writeFile(stateDocumentGenerationPath(directory, 1), encodeStateDocumentFile(emptyStateDocument(), "0.0.1"))
+    const log = recordingLog()
+    await expect(openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log })).rejects.toThrow(
+      new RegExp(`The state document at ${path} could not be read`),
+    )
+    expect((await readdir(directory)).sort()).toEqual([STATE_DOCUMENT_FILENAME, `${STATE_DOCUMENT_FILENAME}.1`])
+    expect(log.lines).toEqual([])
+  })
+
   test("a permission problem is still a boot failure, not a quarantine", async () => {
     const directory = await temporaryStateDirectory()
     const path = join(directory, STATE_DOCUMENT_FILENAME)
