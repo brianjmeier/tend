@@ -2,8 +2,8 @@
  * The SSH master and its forward, stood in by one process on Unix sockets
  * so the real-socket harness runs where there is no sshd: this process is
  * the master (kill it and every forwarded connection dies with it), and
- * the listener it holds at `<forward>` is the forward (SIGUSR1 cancels it
- * — the path goes and every connection through it is dropped; SIGUSR2
+ * the listener it holds at `<forward>` is the forward (a stdin command cancels it
+ * — the path goes and every connection through it is dropped; another command
  * installs it again). Bytes are carried both ways, unread.
  *
  *   bun forward-stand-in.ts <forward socket path> <daemon socket path>
@@ -14,6 +14,7 @@
  * forward that is gone is what the harness wants the desk to notice.
  */
 import { unlink } from "node:fs/promises"
+import { createInterface } from "node:readline"
 
 const [forwardPath, daemonPath] = process.argv.slice(2)
 if (forwardPath === undefined || daemonPath === undefined) {
@@ -104,10 +105,15 @@ const cancel = async (): Promise<void> => {
   live.clear()
 }
 
-process.on("SIGUSR1", () => { void cancel().then(() => console.log("cancelled")) })
-process.on("SIGUSR2", () => { void install().then(() => console.log("installed")) })
 process.on("SIGTERM", () => { void cancel().then(() => process.exit(0)) })
 
 await install()
 console.log("listening")
-setInterval(() => {}, 60_000)
+// Bun 1.4.2 on macOS crashes on SIGUSR1 even with no sockets. Keep test
+// control on stdin; SIGKILL still exercises an actual master-process death.
+for await (const command of createInterface({ input: process.stdin })) {
+  if (command === "cancel") { await cancel(); console.log("cancelled") }
+  else if (command === "install") { await install(); console.log("installed") }
+  else throw new Error(`Unknown forward command: ${command}`)
+}
+await cancel()

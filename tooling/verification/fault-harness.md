@@ -100,7 +100,7 @@ refuses, so the daemon here is the remote kind.)
 
 The stand-in (`forward-stand-in.ts`) is one Bun process holding a Unix
 listener: the process is the master, the listener is the forward
-(`SIGUSR1` cancels, `SIGUSR2` installs). The OpenSSH variant is a
+(stdin `cancel` and `install` commands control the forward; SIGKILL still kills the master). The OpenSSH variant is a
 ControlMaster (`-M -S <control> -N -L <forward>:<daemon>`) with the forward
 cancelled and installed through the control socket, as `machine-ssh.ts`
 does.

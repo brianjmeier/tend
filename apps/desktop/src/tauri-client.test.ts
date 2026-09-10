@@ -1718,7 +1718,7 @@ describe("the shell's respawn verdicts", () => {
     world.streams[3].fail()
     await settle()
     expect(world.streams.length).toBeGreaterThan(4)
-    world.streams.at(-1)!.emit(helloLine("0.0.1-alpha.16", "s-2"))
+    world.streams.at(-1)!.emit(helloLine(TEND_BUILD_ID, "s-2"))
     world.streams.at(-1)!.emit(statusLine("s-2"))
     world.streams.at(-1)!.emit({ ...envelope("s-2", 2), type: "snapshot", snapshot: board(4) })
     const ready = world.client.getState()

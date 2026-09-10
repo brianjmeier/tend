@@ -137,10 +137,10 @@ const lineReader = (stream: ReadableStream<Uint8Array>) => {
 
 const standInTunnel = (root: string, daemonSocket: string): Tunnel => {
   const forwardPath = join(root, "forward.sock")
-  let child: Bun.Subprocess<"ignore", "pipe", "inherit"> | undefined
+  let child: Bun.Subprocess<"pipe", "pipe", "inherit"> | undefined
   let read: ((expected: string) => Promise<void>) | undefined
   const startMaster = async () => {
-    child = Bun.spawn([process.execPath, standIn, forwardPath, daemonSocket], { stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+    child = Bun.spawn([process.execPath, standIn, forwardPath, daemonSocket], { stdin: "pipe", stdout: "pipe", stderr: "inherit" })
     read = lineReader(child.stdout)
     await read("listening")
   }
@@ -156,8 +156,8 @@ const standInTunnel = (root: string, daemonSocket: string): Tunnel => {
     start: startMaster,
     killMaster,
     startMaster,
-    cancelForward: async () => { child?.kill("SIGUSR1"); await read?.("cancelled") },
-    installForward: async () => { child?.kill("SIGUSR2"); await read?.("installed") },
+    cancelForward: async () => { child?.stdin.write("cancel\n"); await read?.("cancelled") },
+    installForward: async () => { child?.stdin.write("install\n"); await read?.("installed") },
     stop: killMaster,
   }
 }
