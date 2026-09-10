@@ -789,8 +789,29 @@ const EVIDENCE_TITLE_PX = 11
 const EVIDENCE_SOURCE_PX = 11.5
 const EVIDENCE_HEAD_H = 26
 
+/** What an evidence card is, in one line, for a label and a tooltip. */
 export const evidenceTitle = (shape: Extract<BoardShape, { kind: "evidence" }>): string =>
   `${shape.source.path}:${shape.range.from}–${shape.range.to}`
+
+/** The card's head: the file's own name, and the lines beside it. The
+ *  directories are not the head — a path trimmed from the front used to eat
+ *  the very thing a reader looks for first, so `…ification-center/focus.ts`
+ *  led and the file's name arrived last. They stand in the quiet line
+ *  beneath instead. */
+const evidenceName = (shape: Extract<BoardShape, { kind: "evidence" }>): string =>
+  shape.source.path.slice(shape.source.path.lastIndexOf("/") + 1)
+
+const evidenceLines = (shape: Extract<BoardShape, { kind: "evidence" }>): string =>
+  shape.range.from === shape.range.to ? `line ${shape.range.from}` : `lines ${shape.range.from}–${shape.range.to}`
+
+/** Where it came from: the machine, the root, and the directories above the
+ *  file — trimmed from the front, because the folder nearest the file is
+ *  the one that says most. */
+const evidenceWhere = (shape: Extract<BoardShape, { kind: "evidence" }>): string => {
+  const slash = shape.source.path.lastIndexOf("/")
+  const directory = slash === -1 ? "" : shape.source.path.slice(0, slash)
+  return `${shape.source.machine} · ${directory === "" ? shape.source.root : `${shape.source.root}/${directory}`}`
+}
 
 /** A title too long for its card keeps its tail: the file's name and the
  *  lines are what the reader needs; the directories above them go first. */
@@ -801,8 +822,11 @@ const tailTo = (text: string, px: number, room: number): string => {
 
 const EvidenceCard = ({ shape, fill }: { readonly shape: Extract<BoardShape, { kind: "evidence" }>; readonly fill: string }) => {
   const room = shape.w - CARD_PAD_X * 2
-  const title = tailTo(evidenceTitle(shape), EVIDENCE_TITLE_PX, room)
-  const source = cutTo(`${shape.source.machine} · ${shape.source.root}`, EVIDENCE_SOURCE_PX * 0.9, room)
+  const lines = evidenceLines(shape)
+  /* The lines are never trimmed: they are half of what the card says. The
+     name gives way first, and only after the room the lines need. */
+  const name = tailTo(evidenceName(shape), EVIDENCE_TITLE_PX, Math.max(0, room - (lines.length + 2) * EVIDENCE_TITLE_PX * 0.6))
+  const source = cutTo(evidenceWhere(shape), EVIDENCE_SOURCE_PX * 0.9, room)
   const left = shape.x + CARD_PAD_X
   /* The head row holds the title; the body beneath holds the source line
      when the card is tall enough for one — a card always keeps its title. */
@@ -819,7 +843,20 @@ const EvidenceCard = ({ shape, fill }: { readonly shape: Extract<BoardShape, { k
         className={`${fill} font-mono stroke-none pointer-events-none`}
         style={{ fontSize: EVIDENCE_TITLE_PX }}
       >
-        {title}
+        {name}
+      </text>
+      {/* The lines, at the head's other end: what the card is OF, given the
+          same weight as what it is FROM. */}
+      <text
+        data-evidence-lines=""
+        x={shape.x + shape.w - CARD_PAD_X}
+        y={shape.y + head / 2}
+        textAnchor="end"
+        dominantBaseline="middle"
+        className="fill-muted font-sans stroke-none pointer-events-none"
+        style={{ fontSize: EVIDENCE_TITLE_PX }}
+      >
+        {lines}
       </text>
       {body >= CARD_LINE(EVIDENCE_SOURCE_PX) ? (
         <>
@@ -841,11 +878,14 @@ const EvidenceCard = ({ shape, fill }: { readonly shape: Extract<BoardShape, { k
 }
 
 /** The face of a file card (DK-04): the agent's direction of pointing —
- *  "this file", where an evidence card is "these lines". Drawn as a file
- *  explorer's TAB, because that is what it is: rounded at the top, square
- *  at the foot, a leaf glyph and the file's own name. No range, no excerpt,
- *  no revision — a file card names a file, and the file is whatever it is
- *  when someone opens it.
+ *  "this file", where an evidence card is "these lines". A card standing on
+ *  its own — rounded on all four corners, a leaf and the file's own name.
+ *
+ *  It was drawn as a file explorer's tab at first, square at the foot, and
+ *  Brian rejected the silhouette: a thing on a whiteboard is a card, not a
+ *  tab torn out of another window. No range, no excerpt, no revision — a
+ *  file card names a file, and the file is whatever it is when someone
+ *  opens it.
  *
  *  The path joins the name only when the name alone does not identify the
  *  card, which on a drawing means another file card shares its basename.
@@ -894,12 +934,6 @@ export const fileCardWhere = (
   return whole(shape.source)
 }
 
-/** A tab: rounded at the top two corners, square at the foot. */
-const tabPath = (x: number, y: number, w: number, h: number, r: number): string => {
-  const radius = Math.max(0, Math.min(r, w / 2, h))
-  return `M ${x} ${y + h} L ${x} ${y + radius} Q ${x} ${y} ${x + radius} ${y} L ${x + w - radius} ${y} Q ${x + w} ${y} ${x + w} ${y + radius} L ${x + w} ${y + h} Z`
-}
-
 const FileCard = ({
   shape,
   fill,
@@ -921,7 +955,7 @@ const FileCard = ({
   const nameY = where === undefined ? middle : Math.min(middle - CARD_LINE(FILE_PATH_PX) / 2, shape.y + CARD_PAD_Y + CARD_LINE(FILE_NAME_PX) / 2)
   return (
     <g data-file-card={shape.id}>
-      <path className="fill-surface" d={tabPath(shape.x, shape.y, shape.w, shape.h, 8)} />
+      <rect className="fill-surface" x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={8} />
       {/* A leaf, drawn rather than borrowed: the canvas is SVG the icon set
           does not reach into. */}
       <path

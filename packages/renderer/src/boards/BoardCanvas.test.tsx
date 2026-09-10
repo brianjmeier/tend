@@ -1092,16 +1092,17 @@ describe("the Board", () => {
     }
     const drawn = (shapes: BoardRecord["shapes"]): BoardRecord => ({ name: "files", revision: 1, shapes })
 
-    test("is drawn as a TAB carrying the file's own name — no range, no revision, no path while the name says which file", () => {
+    test("is drawn as a card standing on its own — four rounded corners, the file's own name, no range and no revision", () => {
       const it = world()
       const view = render(<BoardCanvas client={it.client} session={session({ plan: drawn([card]) })} />)
       const svg = view.getByRole("img", { name: "files" })
       const shape = svg.querySelector('[data-shape="fc"]')!
       expect(shape.getAttribute("data-kind")).toBe("file")
-      /* A tab, not a rect: rounded at the head, square at the foot. */
-      expect(shape.querySelector("rect")).toBeNull()
-      const face = shape.querySelector("path.fill-surface")!
-      expect(face.getAttribute("d")).toContain("Q")
+      /* A card, not a tab: rounded on all four corners (Brian rejected the
+         file-explorer silhouette — a thing on a whiteboard is a card). */
+      const face = shape.querySelector("rect.fill-surface")!
+      expect(face.getAttribute("rx")).toBe("8")
+      expect(shape.querySelector("path.fill-surface")).toBeNull()
       expect(shape.querySelector("[data-file-card-name]")!.textContent).toBe("focus.ts")
       /* The card says the file and nothing else. */
       expect(shape.querySelector("[data-file-card-path]")).toBeNull()
@@ -1191,7 +1192,7 @@ describe("the Board", () => {
     const camera = fitCamera(pinned.shapes, { width: 800, height: 600 })
     const onScreen = (at: { x: number; y: number }) => ({ x: camera.x + at.x * camera.scale, y: camera.y + at.y * camera.scale })
 
-    test("is drawn as a card wearing its path:from–to in the mono fact voice and machine · root beneath — never the reference", () => {
+    test("leads with the file's NAME and the lines it holds, the directories quiet beneath — never the reference", () => {
       const it = world()
       const view = render(<BoardCanvas client={it.client} session={session({ plan: pinned })} />)
       const svg = view.getByRole("img", { name: "pinned" })
@@ -1199,11 +1200,15 @@ describe("the Board", () => {
       expect(shape.getAttribute("data-kind")).toBe("evidence")
       expect(shape.querySelector("rect")?.getAttribute("width")).toBe("300")
       expect(shape.querySelector("rect")?.getAttribute("class")).toContain("fill-surface")
+      /* The name first — a path trimmed from the front used to eat the very
+         thing a reader looks for. */
       const title = shape.querySelector("[data-evidence-title]")!
-      expect(title.textContent).toBe("src/focus.ts:127–130")
+      expect(title.textContent).toBe("focus.ts")
       expect(title.getAttribute("class")).toContain("font-mono")
+      /* And the lines beside it, never trimmed. */
+      expect(shape.querySelector("[data-evidence-lines]")!.textContent).toBe("lines 127–130")
       const source = shape.querySelector("[data-evidence-source]")!
-      expect(source.textContent).toBe("devbox · tend")
+      expect(source.textContent).toBe("devbox · tend/src")
       expect(source.getAttribute("class")).toContain("fill-muted")
       /* The hand is the agent's voice alone; a card is a fact. */
       expect(shape.querySelector(".font-hand")).toBeNull()
@@ -1219,9 +1224,10 @@ describe("the Board", () => {
         shapes: [{ ...card, h: 24, w: 200, source: { ...card.source, path: "apps/dashboard/lib/notification-center/focus.ts" } }],
       }
       const shortView = render(<BoardCanvas client={it.client} session={session({ other: short })} />)
-      const shortTitle = shortView.container.querySelector('[data-shape="ev"] [data-evidence-title]')?.textContent ?? ""
-      expect(shortTitle.startsWith("…")).toBe(true)
-      expect(shortTitle.endsWith("focus.ts:127–130")).toBe(true)
+      /* The name still stands whole on a narrow card, and the lines with
+         it: it is the directories that go. */
+      expect(shortView.container.querySelector('[data-shape="ev"] [data-evidence-title]')?.textContent).toBe("focus.ts")
+      expect(shortView.container.querySelector('[data-shape="ev"] [data-evidence-lines]')?.textContent).toBe("lines 127–130")
       expect(shortView.container.querySelector('[data-shape="ev"] [data-evidence-source]')).toBeNull()
     })
 

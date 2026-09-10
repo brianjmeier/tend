@@ -139,3 +139,24 @@ says the **shortest line that tells the colliding cards apart**: the path where 
 `root/path` where two checkouts share a path, and `machine · root/path` where even the roots are
 named alike on two machines. A card that needs none of it still keeps just its name, which is the
 whole point of it being simpler than an evidence card.
+
+2026-09-10 — **Brian's design feedback on [#115](https://github.com/brianjmeier/tend/pull/115).**
+
+**The file card is not a tab.** He rejected the literal file-explorer silhouette — top corners
+rounded, square at the foot. A thing on a whiteboard is a card standing on its own, so all four
+corners are rounded now. The ticket's own motivation says "it should even look like the tab", and
+that is what was built; the drawing of it was not what he wanted, and the card is the thing, not the
+metaphor.
+
+**The evidence card led with the wrong words.** It printed `path:from–to` trimmed from the front, so
+a narrow card read `…ification-center/focus.ts:127–130` — the directories ate the very thing a
+reader looks for first. The head is now the file's own **name** with the **lines** at the other end,
+never trimmed, and the machine and directories stand in the quiet line beneath. The name gives way
+only after the lines have the room they need.
+
+**Still open: the excerpt.** He asks whether the card shows the selected range, what a large range
+does, and whether it can scroll. It shows no code today and cannot, because nothing retains the
+bytes — see the note above. The question of what it *should* do is put to him on the PR with a
+recommendation: a short frozen preview once retention exists, and the card's press for the whole
+range in the file region, rather than a scrollable code viewport inside a shape on a canvas that
+already pans and zooms.
