@@ -9,8 +9,10 @@
  * (a probe that reports "not there"), throw to refuse (an adapter call that
  * outran its budget). The thrown object is the caller's own, so a caller can
  * recognise its deadline by identity. Nothing here cancels the work: a caller
- * that can abort passes the abort through `expired`, and a caller that cannot
- * keeps custody of the late answer itself. `apps/mobile/bootstrap/deadline.js`
+ * that can abort passes the abort through `expired` — and may return the
+ * work itself from there, so the aborted work's own settlement is the answer
+ * and no late rejection is left unobserved; a caller that cannot abort keeps
+ * custody of the late answer itself. `apps/mobile/bootstrap/deadline.js`
  * is this module's plain-JS twin for the phone launcher; the twin test pins
  * them together. Imports only the clock seam.
  */
@@ -27,8 +29,9 @@ export class DeadlineExceeded extends Error {
 export type DeadlineOptions<A> = {
   readonly ms: number
   readonly timers?: Timers
-  /** What the deadline answers when it wins. Default: throw `DeadlineExceeded`. */
-  readonly expired?: () => A
+  /** What the deadline answers when it wins — a value, a thenable (the
+   *  aborted work itself), or a throw. Default: throw `DeadlineExceeded`. */
+  readonly expired?: () => A | PromiseLike<A>
 }
 
 export const withDeadline = async <A>(
