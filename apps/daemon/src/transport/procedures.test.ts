@@ -908,3 +908,20 @@ test("an authored action's pending context publication remains infrastructure-pe
   const resolve = makeActionProcedureResolver(async () => { throw new ContextLoadPendingError("publication pending") })
   await expect(resolve("actions.author.publish")!({})).rejects.toBeInstanceOf(ProcedureInfrastructureFailure)
 })
+
+describe("connections.rearm", () => {
+  test("starts every redial over for the reason given, to the desktop user alone", async () => {
+    const rearmed: string[] = []
+    const { writer, procedures } = await openWorld({
+      connections: { rearm: (reason) => { rearmed.push(reason) } },
+    })
+    expect(await procedures["connections.rearm"]({ reason: "wake" })).toEqual({ reason: "wake" })
+    expect(await procedures["connections.rearm"]({})).toEqual({ reason: "manual" })
+    expect(rearmed).toEqual(["wake", "manual"])
+    await expect(procedures["connections.rearm"]({ reason: "weather" })).rejects.toThrow(/wake, network-path or manual/)
+    await expect(
+      procedures["connections.rearm"]({}, { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } }),
+    ).rejects.toThrow(/cannot reach that procedure/)
+    await runtime.dispose(); await writer.close()
+  })
+})

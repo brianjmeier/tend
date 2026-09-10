@@ -9,6 +9,7 @@
  */
 
 import { decoderWith } from "./decode"
+import { decodeConnectionState, type ConnectionState } from "./connection-state"
 import { isRecord,
   isIsoStamp,
 } from "./wire-vocabulary"
@@ -49,6 +50,9 @@ export const HOME_LINK_STATES: readonly HomeLinkState[] = ["off", "connecting", 
  *  from anywhere while connected, and how the line stands. */
 export type HomeLinkStatus = {
   readonly state: HomeLinkState
+  /** The typed connection state behind `state` — the same union the desk
+   *  reads for a machine (`connection-state.ts`); absent while `off`. */
+  readonly connection?: ConnectionState
   /** When the relay last greeted this home. */
   readonly since?: string
   /** Where a phone reaches this home while connected (`https://…/h/<id>`). */
@@ -174,10 +178,11 @@ const decodePhoneView = (value: unknown, where: string): PairedPhoneView => {
 
 export const decodeHomeLinkStatus = (value: unknown, where = "away"): HomeLinkStatus => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectKeys(value, ["state", "since", "url", "relay", "detail"], where)
+  expectKeys(value, ["state", "connection", "since", "url", "relay", "detail"], where)
   if (!(HOME_LINK_STATES as readonly unknown[]).includes(value.state)) refuse(`${where}.state is unknown`)
   return {
     state: value.state as HomeLinkState,
+    ...(value.connection === undefined ? {} : { connection: decodeConnectionState(value.connection, refuse) }),
     ...(value.since === undefined ? {} : { since: expectText(value.since, `${where}.since`) }),
     url: expectNullableText(value.url, `${where}.url`),
     relay: expectText(value.relay, `${where}.relay`),

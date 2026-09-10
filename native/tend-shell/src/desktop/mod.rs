@@ -32,6 +32,8 @@ mod machine_file_link;
 #[deny(clippy::let_underscore_must_use)]
 mod preferences;
 #[deny(clippy::let_underscore_must_use)]
+mod rearm;
+#[deny(clippy::let_underscore_must_use)]
 mod request_cancellation;
 #[deny(clippy::let_underscore_must_use)]
 mod settings;
@@ -383,6 +385,12 @@ fn native_settings_update(
     state
         .daemon_lifecycle
         .transaction(|| {
+            /* The form carries appearance and the contexts directory; a
+               heartbeat set by hand in the file survives its save. */
+            let settings = match state.settings.load_or_create() {
+                Ok(stored) => settings.keeping_heartbeat_of(&stored),
+                Err(_) => settings,
+            };
             state.settings.save(&settings)?;
             let daemon_selection = state.refresh_launch_agent(&settings);
             let daemon = state.daemon.ensure(
@@ -961,6 +969,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             crate::connection::open_line,
             crate::connection::line_alive,
+            crate::connection::line_state,
             crate::connection::close_line,
             native_bootstrap,
             native_settings_get,
@@ -989,6 +998,9 @@ pub fn run() {
         .setup(|app| {
             let native_state = NativeState::from_app(app)
                 .map_err(|()| std::io::Error::other("Tend native state is unavailable."))?;
+            /* The shell tells the daemon when the world moved — a wake, a
+               network path — so every redial starts over (CS-03). */
+            rearm::spawn_rearm_watch(native_state.socket_path.clone());
             app.manage(native_state);
             show_main_window(app.handle());
             Ok(())
@@ -1219,6 +1231,7 @@ mod tests {
             settings: TendSettings {
                 appearance: Default::default(),
                 contexts_directory: "/contexts".into(),
+                heartbeat: None,
                 repository_path: None,
                 context_order: Default::default(),
                 board_enabled: None,

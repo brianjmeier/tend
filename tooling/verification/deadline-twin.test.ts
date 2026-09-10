@@ -12,7 +12,8 @@ type Twin = {
 
 const twins: ReadonlyArray<[string, Twin]> = [
   ["runtime/deadline.ts", daemon],
-  ["bootstrap/deadline.js", launcher],
+  /* Plain JS: the inferred signature is looser than the TypeScript one. */
+  ["bootstrap/deadline.js", launcher as unknown as Twin],
 ]
 
 describe.each(twins)("%s", (_name, twin) => {

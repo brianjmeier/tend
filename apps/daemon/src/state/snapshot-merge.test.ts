@@ -877,3 +877,42 @@ test("ordinary removed remote custody conflicts with a distinct remote declarati
   expect(merger.machineForContext("workers")).toBe("brian@next.internal")
   expect(merger.machineForSession("workers-session")).toBe("brian@old.internal")
 })
+
+/* CS-03: the frame carries the typed connection state as its detail. */
+test("a typed connection state names the attempt, the failure and exhaustion in the reconnecting frame", () => {
+  const local = mutableSource({ revision: 0, contexts: [] })
+  const merger = createSnapshotMerger({ local: local.source })
+  const machine = merger.machine("brian@dev.internal", "dev-brian")
+  machine.registerContext("workers", "Workers")
+  machine.beginStream("daemon", "stream").publish({
+    revision: 1,
+    contexts: [context("workers", "Workers", "brian@dev.internal")],
+  })
+  const frame = () => merger.current().contexts[0]?.frame
+
+  machine.setState({ kind: "connected" })
+  expect(frame()).toBeNull()
+  /* A tolerated miss is not a disconnection: the desk shows no frame. */
+  machine.setState({ kind: "heartbeat-missed", missed: 1, of: 4 })
+  expect(frame()).toBeNull()
+  expect(machine.connectionState()).toEqual({ kind: "heartbeat-missed", missed: 1, of: 4 })
+  machine.setState({ kind: "reconnecting", attempt: 1 })
+  expect(frame()).toEqual({ kind: "reconnecting", detail: 'The machine "brian@dev.internal" is unreachable.' })
+  machine.setState({ kind: "reconnect-failed", attempt: 2, reason: "skew" })
+  expect(frame()).toEqual({
+    kind: "reconnecting",
+    detail: 'The machine "brian@dev.internal" is unreachable. Reconnect attempt 2 failed: the daemon is another Tend build.',
+  })
+  machine.setState({ kind: "exhausted", attempts: 9 })
+  expect(frame()?.detail).toBe('The machine "brian@dev.internal" is still unreachable after 9 reconnect attempts; Tend keeps trying.')
+  machine.setState({ kind: "daemon-not-running" })
+  expect(frame()?.detail).toBe('The machine "brian@dev.internal" answers, but no Tend daemon is running there.')
+  /* The legacy word keeps a disconnected machine where it stands and
+     starts a first attempt on a connected one. */
+  machine.setState("reconnecting")
+  expect(machine.connectionState()).toEqual({ kind: "daemon-not-running" })
+  machine.setState("ready")
+  expect(frame()).toBeNull()
+  machine.setState("reconnecting")
+  expect(machine.connectionState()).toEqual({ kind: "reconnecting", attempt: 1 })
+})

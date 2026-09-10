@@ -81,6 +81,7 @@ import { isRecord, PAIRING_CODE_ALPHABET, normalizePairingCode,
   isIsoStamp,
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import { reporterOf } from "../runtime/report"
+import type { RearmReason } from "../../../../packages/protocol/src/connection-state"
 
 export const DEFAULT_GATEWAY_PORT = 7420
 export const GATEWAY_DOCUMENT_NAME = "gateway.json"
@@ -575,6 +576,8 @@ export type PhoneGateway = {
    *  must scan again, so every device leaves with it and a fresh code is
    *  minted while the gateway is on. */
   rekey(): Promise<GatewayStatus>
+  /** The home link's redial started over — a wake, a network path. */
+  rearm(reason: RearmReason): void
   /** Who this home daemon is to the relay — minted once, kept forever. */
   home(): HomeIdentity
   /** The device this bearer names, or undefined — never throws. */
@@ -1439,6 +1442,11 @@ export const createPhoneGateway = async (options: {
       const errors = outcomes.flatMap(outcome => outcome.status === "rejected" ? [outcome.reason] : [])
       if (errors.length > 0) throw new AggregateError(errors, "Phone revocation did not finish cleanly.")
       return status()
+    },
+    rearm: (reason) => {
+      if (link === undefined) return
+      report(`[tend] the home link re-armed (${reason}).`)
+      link.rearm()
     },
     home: () => {
       if (document.home === undefined) {

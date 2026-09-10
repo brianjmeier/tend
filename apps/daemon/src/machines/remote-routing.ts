@@ -19,6 +19,7 @@ import {
   isMachineUnavailable,
   MachineUnavailable,
 } from "./machine-failures"
+import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
 import {
   MAIL_DEFAULT_TIMEOUT_MS,
   MAIL_MAX_TIMEOUT_MS,
@@ -498,11 +499,17 @@ export const createRemoteProcedureRouter = (options: {
               machineId,
               client: options.remote.clientForMachine(machineId),
             }
+      /* An upload crawls over the tunnel at the link's pace: its deadline is
+         sized to the body it carries, never the flat unary one. */
+      const sizeBytes = name === "machines.upload" && isRecord(input) && Number.isSafeInteger(input.sizeBytes)
+        ? (input.sizeBytes as number)
+        : undefined
       return machineForTarget(target).invoke({
         name,
         local,
         input,
         execution,
+        ...(sizeBytes === undefined ? {} : { deadlineMs: uploadDeadlineMs(sizeBytes) }),
       })
     }
 

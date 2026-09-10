@@ -1489,14 +1489,14 @@ describe("one supervised SSH master per machine", () => {
     await connection.spawnRemote(["true"])
     await pool.stop()
 
-    /* The autossh posture, spelled out: a probe every five seconds, three
-       misses is a dead line, a black-hole dial gives up in ten. Whatever
-       ~/.ssh/config says, Tend says this itself. */
+    /* The autossh posture, spelled out: a probe every five seconds, four
+       misses is a dead line (never one), a black-hole dial gives up in
+       ten. Whatever ~/.ssh/config says, Tend says this itself. */
     const liveness = [
       "-o",
       "ServerAliveInterval=5",
       "-o",
-      "ServerAliveCountMax=3",
+      "ServerAliveCountMax=4",
       "-o",
       "ConnectTimeout=10",
     ]
@@ -1530,7 +1530,7 @@ describe("one supervised SSH master per machine", () => {
         .map((line) => line.split(" ", 2) as [string, string]),
     )
     expect(effective.get("serveraliveinterval")).toBe("5")
-    expect(effective.get("serveralivecountmax")).toBe("3")
+    expect(effective.get("serveralivecountmax")).toBe("4")
     expect(effective.get("connecttimeout")).toBe("10")
   })
 

@@ -1,12 +1,19 @@
 import { Data } from "effect"
 
+import type { ConnectionFailureReason } from "../../../../packages/protocol/src/connection-state"
 import { machineUnreachableMessage } from "../runtime/product-copy"
 
 /** The machine could not be reached. Tagged so classification never
  *  depends on sentence identity; `message` stays the exact speakable
- *  sentence that crosses the wire and the narration. */
+ *  sentence that crosses the wire and the narration. `reason` says which
+ *  kind of failure stands behind it — the connection state the desk shows
+ *  names it — and `cause` keeps the local error (an unreadable artifact, a
+ *  refused plan) that the sentence alone used to swallow; the gateway's
+ *  `deployDaemon` logs the chain, cause by cause, on every failed deploy. */
 export class MachineUnavailable extends Data.TaggedError("MachineUnavailable")<{
   readonly machineId: string
+  readonly reason?: ConnectionFailureReason
+  readonly cause?: unknown
 }> {
   get message(): string {
     return machineUnreachableMessage(this.machineId)

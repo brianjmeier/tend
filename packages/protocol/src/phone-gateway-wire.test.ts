@@ -39,6 +39,12 @@ describe("the gateway's wire shapes", () => {
     expect(decodeGatewayStatus(quiet)).toEqual(quiet)
   })
 
+  test("the home link carries its typed connection state", () => {
+    const missed: GatewayStatus = { ...status, away: { ...status.away!, connection: { kind: "heartbeat-missed", missed: 2, of: 4 } } }
+    expect(decodeGatewayStatus(JSON.parse(JSON.stringify(missed)))).toEqual(missed)
+    expect(() => decodeGatewayStatus({ ...status, away: { ...status.away, connection: { kind: "asleep" } } })).toThrow("connection.kind")
+  })
+
   test("a drifted status refuses by name", () => {
     expect(() => decodeGatewayStatus({ ...status, extra: 1 })).toThrow('unknown key "extra"')
     expect(() => decodeGatewayStatus({ ...status, lines: [{ kind: "carrier-pigeon", url: "x" }] })).toThrow("lines[0].kind")

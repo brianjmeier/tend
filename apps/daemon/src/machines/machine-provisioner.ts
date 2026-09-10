@@ -10,6 +10,8 @@ import type {
 } from "./machine-ssh"
 import { createSshProcessRetirer, remoteUserCommand } from "./machine-ssh"
 import { unsupportedMachineMessage } from "../runtime/product-copy"
+import type { ConnectionFailureReason } from "../../../../packages/protocol/src/connection-state"
+import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
 import {
   isMachineUnavailable,
   isStoppedCancellation,
@@ -981,17 +983,19 @@ rm -f -- "$socket" "$daemon_lock"
 sync -f "$root"
 `
 
-const unavailable = (machineId: string): Error =>
-  new MachineUnavailable({ machineId })
+/** The speakable refusal, with the reason and the local cause behind it
+ *  where there is one: a validation, an artifact read or a plan that failed
+ *  on this side used to collapse into the bare unreachable sentence. */
+const unavailable = (machineId: string, reason?: ConnectionFailureReason, cause?: unknown): Error =>
+  new MachineUnavailable({
+    machineId,
+    ...(reason === undefined ? {} : { reason }),
+    ...(cause === undefined ? {} : { cause }),
+  })
 
-/* Heavy remote work needs more than the control-command budget: an upload
-   may crawl over a slow link, and a hash or gunzip reads the artifact from
-   the remote's disk. The floors assume pessimistic throughput, not the
-   happy path — an aborted mid-upload deploy would otherwise retry into the
-   same deadline forever. */
-const UPLOAD_TIMEOUT_MS_PER_MIB = 2_000 // ≥ 512 KiB/s sustained
-const uploadTimeoutMs = (bytes: number): number =>
-  60_000 + Math.ceil((bytes / (1024 * 1024)) * UPLOAD_TIMEOUT_MS_PER_MIB)
+/* Heavy remote work needs more than the control-command budget; the
+   body-sized deadline is `uploadDeadlineMs` in the shared request limits. */
+const uploadTimeoutMs = uploadDeadlineMs
 const REMOTE_HASH_TIMEOUT_MS = 120_000 // sha256 over ≤256 MiB, loaded disk
 const REMOTE_INSTALL_TIMEOUT_MS = 300_000 // gunzip + double hash + writes
 
@@ -1085,7 +1089,7 @@ export const createRemoteDaemonProvisioner = (options: {
     !isBuildIdentity(options.buildId) ||
     !/^[0-9][A-Za-z0-9._+-]{0,31}$/.test(options.bunVersion)
   ) {
-    throw unavailable(options.connection.id)
+    throw unavailable(options.connection.id, "local", new Error("The carried build id or Bun version is not a valid identity."))
   }
 
   const custodyRunRemote: SshConnection["runRemote"] = (argv, runOptions) =>
@@ -1113,8 +1117,8 @@ export const createRemoteDaemonProvisioner = (options: {
           descriptor.daemonBundle.sha256,
         ),
       }))
-      .catch(() => {
-        throw unavailable(options.connection.id)
+      .catch((error: unknown) => {
+        throw unavailable(options.connection.id, "local", error)
       }))
 
   const forwardDaemon = async (
@@ -1181,7 +1185,7 @@ export const createRemoteDaemonProvisioner = (options: {
     const answer = await runRemote(remoteDaemonHealthCommand(plan.socket.path))
     if (answer.exitCode === 0) {
       const identity = decodeRemoteDaemonHealthIdentity(answer)
-      if (identity === undefined) throw unavailable(options.connection.id)
+      if (identity === undefined) throw unavailable(options.connection.id, "refused", new Error("The remote daemon's health answer is malformed."))
       const desired = await readDesiredArtifact()
       return identity.buildId === options.buildId &&
         identity.artifactGeneration === desired.generation
@@ -1224,11 +1228,12 @@ export const createRemoteDaemonProvisioner = (options: {
         ) {
           return
         }
-        throw unavailable(options.connection.id)
+        throw unavailable(options.connection.id, "refused", new Error("The started daemon answers as another build or artifact generation."))
       }
       await sleep(backoff.next())
     }
-    throw unavailable(options.connection.id)
+    /* The host answered every probe; its daemon never came up. */
+    throw unavailable(options.connection.id, "daemon-not-running", new Error("The remote daemon did not answer its socket after it was started."))
   }
 
   const awaitPersistentAdoption = async (
@@ -1720,7 +1725,7 @@ export const createRemoteDaemonProvisioner = (options: {
             daemonBundle.byteLength !== descriptor.daemonBundle.bytes ||
             digest(daemonBundle) !== descriptor.daemonBundle.sha256
           ) {
-            throw unavailable(options.connection.id)
+            throw unavailable(options.connection.id, "local", new Error("The carried Linux artifacts do not match their descriptor."))
           }
           return {
             runtimeArchive,
@@ -1732,8 +1737,12 @@ export const createRemoteDaemonProvisioner = (options: {
             bundleDigest: descriptor.daemonBundle.sha256,
             bundleBytes: descriptor.daemonBundle.bytes,
           }
-        } catch {
-          throw unavailable(options.connection.id)
+        } catch (error) {
+          /* A local read that failed keeps its cause; an already-tagged
+             refusal passes through with its own. */
+          throw isMachineUnavailable(error, options.connection.id)
+            ? error
+            : unavailable(options.connection.id, "local", error)
         }
       })()
       return artifactProof

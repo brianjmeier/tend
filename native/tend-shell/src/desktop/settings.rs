@@ -8,6 +8,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 const INVALID_SETTINGS_MESSAGE: &str = "Tend settings contain an invalid path.";
+const INVALID_HEARTBEAT_MESSAGE: &str = "Tend settings name a heartbeat outside its bounds.";
 const SETTINGS_UNAVAILABLE_MESSAGE: &str = "Tend settings are unavailable.";
 const MAX_SETTINGS_BYTES: u64 = 64 * 1024;
 
@@ -20,12 +21,41 @@ pub enum TendAppearance {
     System,
 }
 
+/// The heartbeat every connection keeps (`connection-state.ts`): a probe
+/// every `interval_ms`, dead at `misses_before_dead` misses. Written by
+/// hand into settings.json; the daemon takes it on its argv, and a value
+/// outside the shared bounds refuses the file. Absent, the defaults stand.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct HeartbeatSettings {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interval_ms: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub misses_before_dead: Option<u32>,
+}
+
+impl HeartbeatSettings {
+    /// The bounds `decodeHeartbeatPolicy` enforces on the daemon.
+    pub const INTERVAL_MS: std::ops::RangeInclusive<u32> = 1_000..=60_000;
+    pub const MISSES: std::ops::RangeInclusive<u32> = 2..=20;
+
+    fn is_valid(&self) -> bool {
+        self.interval_ms.is_none_or(|value| Self::INTERVAL_MS.contains(&value))
+            && self.misses_before_dead.is_none_or(|value| Self::MISSES.contains(&value))
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct TendSettings {
     #[serde(default)]
     pub appearance: TendAppearance,
     pub contexts_directory: String,
+    /// The connection heartbeat, when a person set one (CS-03). The
+    /// renderer's settings form does not carry it; `native_settings_update`
+    /// keeps the stored value when the form's copy has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heartbeat: Option<HeartbeatSettings>,
     /// 0.1.10 and earlier wrote a repository path here; nothing ever consumed
     /// it. The field exists only so an old file still decodes — a save drops
     /// the key, which is the whole migration. (A downgrade past that save
@@ -55,10 +85,19 @@ impl TendSettings {
                 .join(".config/tend/contexts")
                 .to_string_lossy()
                 .into_owned(),
+            heartbeat: None,
             repository_path: None,
             context_order: None,
             board_enabled: None,
         }
+    }
+
+    /// The stored heartbeat survives a save from a form that does not carry it.
+    pub fn keeping_heartbeat_of(mut self, stored: &TendSettings) -> Self {
+        if self.heartbeat.is_none() {
+            self.heartbeat = stored.heartbeat;
+        }
+        self
     }
 }
 
@@ -84,11 +123,13 @@ fn is_unambiguous_absolute_path(value: &str) -> bool {
 }
 
 pub fn validate_settings(settings: &TendSettings) -> Result<(), &'static str> {
-    if is_unambiguous_absolute_path(&settings.contexts_directory) {
-        Ok(())
-    } else {
-        Err(INVALID_SETTINGS_MESSAGE)
+    if !is_unambiguous_absolute_path(&settings.contexts_directory) {
+        return Err(INVALID_SETTINGS_MESSAGE);
     }
+    if !settings.heartbeat.is_none_or(|heartbeat| heartbeat.is_valid()) {
+        return Err(INVALID_HEARTBEAT_MESSAGE);
+    }
+    Ok(())
 }
 
 #[derive(Clone, Debug)]
@@ -159,7 +200,7 @@ mod tests {
     #![allow(clippy::let_underscore_must_use, reason = "fixture cleanup, reaping and channel sends in tests are best effort")]
     use std::{fs, path::PathBuf};
 
-    use super::{SettingsStore, TendAppearance, TendSettings, validate_settings};
+    use super::{HeartbeatSettings, INVALID_HEARTBEAT_MESSAGE, SettingsStore, TendAppearance, TendSettings, validate_settings};
 
     /// 0.1.14 and earlier kept an ordering policy; the Board is deterministic
     /// now. An old file must still decode, and the next save sheds the key.
@@ -214,6 +255,7 @@ mod tests {
         let invalid = TendSettings {
             appearance: Default::default(),
             contexts_directory: "/Users/brian/.config/tend/../other".into(),
+            heartbeat: None,
             repository_path: None,
             context_order: Default::default(),
             board_enabled: None,
@@ -226,6 +268,36 @@ mod tests {
     }
 
     #[test]
+    fn a_heartbeat_is_kept_within_its_bounds_and_survives_a_form_without_it() {
+        let decoded: TendSettings = serde_json::from_value(serde_json::json!({
+            "contextsDirectory": "/contexts", "heartbeat": { "intervalMs": 10000, "missesBeforeDead": 5 },
+        })).expect("a heartbeat decodes");
+        assert_eq!(decoded.heartbeat, Some(HeartbeatSettings { interval_ms: Some(10_000), misses_before_dead: Some(5) }));
+        assert_eq!(validate_settings(&decoded), Ok(()));
+        let encoded = serde_json::to_value(&decoded).unwrap();
+        assert_eq!(encoded["heartbeat"]["missesBeforeDead"], 5);
+        for heartbeat in [
+            serde_json::json!({ "missesBeforeDead": 1 }),
+            serde_json::json!({ "intervalMs": 500 }),
+            serde_json::json!({ "intervalMs": 61000 }),
+        ] {
+            let invalid: TendSettings = serde_json::from_value(serde_json::json!({
+                "contextsDirectory": "/contexts", "heartbeat": heartbeat,
+            })).expect("decodes; validation refuses");
+            assert_eq!(validate_settings(&invalid), Err(INVALID_HEARTBEAT_MESSAGE), "{heartbeat}");
+        }
+        /* The form never carries it: a save from the form keeps the stored one. */
+        let from_form: TendSettings = serde_json::from_value(serde_json::json!({
+            "appearance": "light", "contextsDirectory": "/contexts",
+        })).unwrap();
+        let merged = from_form.keeping_heartbeat_of(&decoded);
+        assert_eq!(merged.heartbeat, decoded.heartbeat);
+        assert_eq!(merged.appearance, TendAppearance::Light);
+        let plain = TendSettings::defaults(std::path::Path::new("/home/x"));
+        assert!(serde_json::to_value(plain).unwrap().get("heartbeat").is_none(), "absent stays absent on the wire");
+    }
+
+    #[test]
     fn settings_reject_untrimmed_and_nul_paths() {
         for invalid_path in [
             " /Users/tester/contexts",
@@ -235,6 +307,7 @@ mod tests {
             let settings = TendSettings {
                 appearance: Default::default(),
                 contexts_directory: invalid_path.into(),
+                heartbeat: None,
                 repository_path: None,
                 context_order: Default::default(),
                 board_enabled: None,
@@ -352,6 +425,7 @@ mod tests {
         let custom = TendSettings {
             appearance: Default::default(),
             contexts_directory: custom_contexts_directory.to_string_lossy().into_owned(),
+            heartbeat: None,
             repository_path: None,
             context_order: Default::default(),
             board_enabled: None,
