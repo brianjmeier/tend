@@ -1077,6 +1077,67 @@ describe("the Board", () => {
   /* WB-04-1b: the card on the canvas. Its store arrived with WB-04-1a; here
      the drawing catches up — drawn, hit, moved, connected, removed, undone
      through the ops every shape already has. */
+  /* DK-04: a file card — the agent's direction of pointing. Simpler than an
+     evidence card on purpose: a tab with a name, and a path only when the
+     name alone would not say which file. */
+  describe("a file card", () => {
+    const card: BoardRecord["shapes"][number] = {
+      id: "fc",
+      kind: "file",
+      x: 0,
+      y: 0,
+      w: 220,
+      h: 44,
+      source: { machine: "devbox", root: "tend", path: "apps/dashboard/lib/notification-center/focus.ts" },
+    }
+    const drawn = (shapes: BoardRecord["shapes"]): BoardRecord => ({ name: "files", revision: 1, shapes })
+
+    test("is drawn as a TAB carrying the file's own name — no range, no revision, no path while the name says which file", () => {
+      const it = world()
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: drawn([card]) })} />)
+      const svg = view.getByRole("img", { name: "files" })
+      const shape = svg.querySelector('[data-shape="fc"]')!
+      expect(shape.getAttribute("data-kind")).toBe("file")
+      /* A tab, not a rect: rounded at the head, square at the foot. */
+      expect(shape.querySelector("rect")).toBeNull()
+      const face = shape.querySelector("path.fill-surface")!
+      expect(face.getAttribute("d")).toContain("Q")
+      expect(shape.querySelector("[data-file-card-name]")!.textContent).toBe("focus.ts")
+      /* The card says the file and nothing else. */
+      expect(shape.querySelector("[data-file-card-path]")).toBeNull()
+      expect(svg.textContent).not.toContain("127")
+      expect(svg.textContent).not.toContain("devbox")
+    })
+
+    test("the path joins the name only when another card on the board shares it", () => {
+      const it = world()
+      const twin = { ...card, id: "fc2", x: 300, source: { ...card.source, path: "apps/settings/focus.ts" } }
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: drawn([card, twin]) })} />)
+      const pathOf = (id: string) => view.container.querySelector(`[data-shape="${id}"] [data-file-card-path]`)?.textContent ?? null
+      expect(view.container.querySelector('[data-shape="fc"] [data-file-card-name]')!.textContent).toBe("focus.ts")
+      expect(pathOf("fc")).toContain("notification-center/focus.ts")
+      expect(pathOf("fc2")).toBe("apps/settings/focus.ts")
+
+      /* Two cards for the SAME file are not ambiguous: they name one file. */
+      const same = render(<BoardCanvas client={it.client} session={session({ other: drawn([card, { ...card, id: "fc3", x: 300 }]) })} />)
+      expect(same.container.querySelector('[data-shape="fc3"] [data-file-card-path]')).toBeNull()
+    })
+
+    test("an arrow at a file card stops at its edge, and the card moves and is selected like any other shape", () => {
+      const it = world()
+      const linked = drawn([
+        { id: "intake", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "intake" },
+        { ...card, x: 300, y: 0 },
+        { id: "a-fc", kind: "arrow", from: "intake", to: "fc" },
+      ])
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: linked })} />)
+      const line = view.container.querySelector('[data-shape="a-fc"] line')
+      expect(line).not.toBeNull()
+      /* It stops before the card's left edge (300), not at its centre. */
+      expect(Number(line!.getAttribute("x2"))).toBeLessThan(310)
+    })
+  })
+
   describe("an evidence card", () => {
     const card: BoardRecord["shapes"][number] = {
       id: "ev",

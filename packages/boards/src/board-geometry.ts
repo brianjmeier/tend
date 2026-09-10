@@ -67,6 +67,16 @@ export type BoardEvidenceSource = {
 /** The lines a card pins: 1-based, inclusive, `from` never after `to`. */
 export type BoardEvidenceRange = { from: number; to: number }
 
+/** Where a file card points. Deliberately NOT `BoardEvidenceSource`: that
+ *  one carries the file revision its bytes were taken at, and a file card
+ *  takes no bytes — it names a file, which is whatever it is when someone
+ *  opens it (DK-04). */
+export type BoardFileSource = {
+  machine: string
+  root: string
+  path: string
+}
+
 type ShapeBase = { id: string; link?: BoardLink; color?: BoardColor }
 
 export type BoardShape =
@@ -133,6 +143,23 @@ export type BoardShape =
       /** The card's own revision: an explicit refresh writes a new one; a
        *  move never does. An undo may put an earlier one back. */
       revision: number
+    })
+  | (ShapeBase & {
+      /** A file named as a card (DK-04) — the agent's direction of pointing,
+       *  where an evidence card is the human's: "this file" against "these
+       *  lines". A box carrying a name and a path and nothing else, drawn
+       *  like the tab of a file explorer.
+       *
+       *  A kind of its own rather than an evidence card with its fields left
+       *  out: it has no range, no excerpt, no bytes to retain and no moment
+       *  to stamp, and making those optional would turn one clear sentence
+       *  in the draw verb's description into a conditional. */
+      kind: "file"
+      x: number
+      y: number
+      w: number
+      h: number
+      source: BoardFileSource
     })
 
 export type BoardShapeKind = BoardShape["kind"]
@@ -306,6 +333,7 @@ export const BOARD_SHAPE_KINDS = Object.freeze([
   "line",
   "path",
   "evidence",
+  "file",
 ] as const)
 
 /** The kinds that are a box: the same four numbers, drawn differently. */
@@ -457,6 +485,20 @@ const decodeEvidenceSource = (
     root: expectName(value.root, `${where}.root`, refuse),
     path: expectName(value.path, `${where}.path`, refuse),
     revision: expectName(value.revision, `${where}.revision`, refuse),
+  }
+}
+
+const decodeFileSource = (
+  value: unknown,
+  where: string,
+  refuse: Refuse,
+): BoardFileSource => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectKeys(value, ["machine", "root", "path"], [], where, refuse)
+  return {
+    machine: expectName(value.machine, `${where}.machine`, refuse),
+    root: expectName(value.root, `${where}.root`, refuse),
+    path: expectName(value.path, `${where}.path`, refuse),
   }
 }
 
@@ -643,6 +685,27 @@ export const decodeBoardShape = (
         revision,
       }
     }
+    case "file": {
+      /* No range, no retained bytes, no revision: a file card names a file
+         and takes nothing from it, so the keys an evidence card requires are
+         refused here rather than quietly ignored. */
+      expectKeys(
+        value,
+        ["id", "kind", "x", "y", "w", "h", "source"],
+        ["color"],
+        where,
+        refuse,
+      )
+      return {
+        ...base(),
+        kind: "file",
+        x: expectFinite(value.x, `${where}.x`, refuse),
+        y: expectFinite(value.y, `${where}.y`, refuse),
+        w: expectFinite(value.w, `${where}.w`, refuse),
+        h: expectFinite(value.h, `${where}.h`, refuse),
+        source: decodeFileSource(value.source, `${where}.source`, refuse),
+      }
+    }
   }
 }
 
@@ -733,6 +796,8 @@ export const cloneBoardShape = (shape: BoardShape): BoardShape => {
       return { ...shape, ...link }
     case "text":
       return { ...shape, ...link }
+    case "file":
+      return { ...shape, ...link, source: { ...shape.source } }
     case "arrow":
       return {
         ...shape,

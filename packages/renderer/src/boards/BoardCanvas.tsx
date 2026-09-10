@@ -268,12 +268,13 @@ const placeOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>): Plac
     case "rect":
     case "ellipse":
     case "diamond":
-    /* An evidence card is a rect to a line: it stops at the card's side. */
+    /* A card is a rect to a line: it stops at the card's side. */
     case "evidence":
+    case "file":
       return {
         center: { x: shape.x + shape.w / 2, y: shape.y + shape.h / 2 },
         box: { x: shape.x, y: shape.y, w: shape.w, h: shape.h },
-        kind: shape.kind,
+        kind: shape.kind === "file" ? "evidence" : shape.kind,
       }
     case "text":
       return { center: { x: shape.x, y: shape.y } }
@@ -384,6 +385,7 @@ export const boundsOf = (shapes: readonly BoardShape[]): Box | undefined => {
       case "ellipse":
       case "diamond":
       case "evidence":
+      case "file":
         take(shape.x, shape.y)
         take(shape.x + shape.w, shape.y + shape.h)
         break
@@ -538,8 +540,10 @@ const textAnchorOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>):
       return { at: routeMidpoint(route) }
     }
     case "path":
-    /* A card's words are the retained bytes: nothing here to edit. */
+    /* A card's words are not the author's: an evidence card's are the
+       retained bytes and a file card's is the file's own name. */
     case "evidence":
+    case "file":
       return undefined
   }
 }
@@ -835,6 +839,97 @@ const EvidenceCard = ({ shape, fill }: { readonly shape: Extract<BoardShape, { k
   )
 }
 
+/** The face of a file card (DK-04): the agent's direction of pointing —
+ *  "this file", where an evidence card is "these lines". Drawn as a file
+ *  explorer's TAB, because that is what it is: rounded at the top, square
+ *  at the foot, a leaf glyph and the file's own name. No range, no excerpt,
+ *  no revision — a file card names a file, and the file is whatever it is
+ *  when someone opens it.
+ *
+ *  The path joins the name only when the name alone does not identify the
+ *  card, which on a drawing means another file card shares its basename.
+ *  A lone `index.ts` is unambiguous *on this board*, and the card's whole
+ *  point is that it is simpler than the evidence card. */
+const FILE_NAME_PX = 12
+const FILE_PATH_PX = 10.5
+const FILE_GLYPH_W = 14
+
+export const fileCardName = (shape: Extract<BoardShape, { kind: "file" }>): string =>
+  shape.source.path.slice(shape.source.path.lastIndexOf("/") + 1)
+
+/** Whether another file card on this board carries the same name from a
+ *  different path — the one case where a name does not identify a card. */
+export const fileCardNeedsPath = (
+  shape: Extract<BoardShape, { kind: "file" }>,
+  byId: ReadonlyMap<string, BoardShape>,
+): boolean => {
+  const name = fileCardName(shape)
+  for (const other of byId.values()) {
+    if (other.kind !== "file" || other.id === shape.id) continue
+    if (fileCardName(other) === name && other.source.path !== shape.source.path) return true
+  }
+  return false
+}
+
+/** A tab: rounded at the top two corners, square at the foot. */
+const tabPath = (x: number, y: number, w: number, h: number, r: number): string => {
+  const radius = Math.max(0, Math.min(r, w / 2, h))
+  return `M ${x} ${y + h} L ${x} ${y + radius} Q ${x} ${y} ${x + radius} ${y} L ${x + w - radius} ${y} Q ${x + w} ${y} ${x + w} ${y + radius} L ${x + w} ${y + h} Z`
+}
+
+const FileCard = ({
+  shape,
+  fill,
+  withPath,
+}: {
+  readonly shape: Extract<BoardShape, { kind: "file" }>
+  readonly fill: string
+  readonly withPath: boolean
+}) => {
+  const room = shape.w - CARD_PAD_X * 2 - FILE_GLYPH_W
+  const name = tailTo(fileCardName(shape), FILE_NAME_PX, room)
+  const left = shape.x + CARD_PAD_X
+  const text = left + FILE_GLYPH_W
+  /* The name sits on the card's middle line when it stands alone, and above
+     the path when it does not. */
+  const middle = shape.y + shape.h / 2
+  const nameY = withPath ? Math.min(middle - CARD_LINE(FILE_PATH_PX) / 2, shape.y + CARD_PAD_Y + CARD_LINE(FILE_NAME_PX) / 2) : middle
+  return (
+    <g data-file-card={shape.id}>
+      <path className="fill-surface" d={tabPath(shape.x, shape.y, shape.w, shape.h, 8)} />
+      {/* A leaf, drawn rather than borrowed: the canvas is SVG the icon set
+          does not reach into. */}
+      <path
+        d={`M ${left} ${nameY - 5} L ${left + 6} ${nameY - 5} L ${left + 9} ${nameY - 2} L ${left + 9} ${nameY + 5} L ${left} ${nameY + 5} Z`}
+        className={`${fill} fill-none stroke-1`}
+        style={{ vectorEffect: "non-scaling-stroke" }}
+      />
+      <text
+        data-file-card-name=""
+        x={text}
+        y={nameY}
+        dominantBaseline="middle"
+        className={`${fill} font-mono stroke-none pointer-events-none`}
+        style={{ fontSize: FILE_NAME_PX }}
+      >
+        {name}
+      </text>
+      {withPath ? (
+        <text
+          data-file-card-path=""
+          x={text}
+          y={nameY + CARD_LINE(FILE_PATH_PX)}
+          dominantBaseline="middle"
+          className="fill-muted font-sans stroke-none pointer-events-none"
+          style={{ fontSize: FILE_PATH_PX }}
+        >
+          {tailTo(shape.source.path, FILE_PATH_PX, room)}
+        </text>
+      ) : null}
+    </g>
+  )
+}
+
 /** The outline a selected shape without an interior wears: its extent,
  *  4 screen px out, rounded — the accent ring; the agent's is dashed
  *  amber (h4 presence). */
@@ -902,7 +997,7 @@ const Shape = ({
     ...(preview ? { strokeDasharray: "4 3" } : {}),
   }
   const pad = 4 / scale
-  const ring = selected && shape.kind !== "rect" && shape.kind !== "ellipse" && shape.kind !== "diamond" && shape.kind !== "evidence"
+  const ring = selected && shape.kind !== "rect" && shape.kind !== "ellipse" && shape.kind !== "diamond" && shape.kind !== "evidence" && shape.kind !== "file"
   const extent = ring ? boundsOf([shape]) : undefined
   switch (shape.kind) {
     case "rect":
@@ -1011,6 +1106,13 @@ const Shape = ({
       return (
         <g {...common}>
           <EvidenceCard shape={shape} fill={fill} />
+          {selected && presence ? <SelectionRing box={{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }} pad={pad} presence /> : null}
+        </g>
+      )
+    case "file":
+      return (
+        <g {...common}>
+          <FileCard shape={shape} fill={fill} withPath={fileCardNeedsPath(shape, byId)} />
           {selected && presence ? <SelectionRing box={{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }} pad={pad} presence /> : null}
         </g>
       )
@@ -1657,8 +1759,9 @@ export function BoardCanvas({
   const waypointArrow = waypointArrowOf(shapes, selection)
 
   const openEditorOn = (shape: BoardShape) => {
-    /* A path has no words; a card's words are the retained bytes. */
-    if (shape.kind === "path" || shape.kind === "evidence") return
+    /* A path has no words; an evidence card's are the retained bytes, and a
+       file card's are the file's own name — neither is text to type over. */
+    if (shape.kind === "path" || shape.kind === "evidence" || shape.kind === "file") return
     setEditor({ kind: "shape", id: shape.id, value: shape.text ?? "" })
   }
   const commitEditor = () => {
@@ -1668,7 +1771,7 @@ export function BoardCanvas({
     switch (standing.kind) {
       case "shape": {
         const shape = byId.get(standing.id)
-        if (shape === undefined || shape.kind === "path" || shape.kind === "evidence" || (shape.text ?? "") === standing.value) return
+        if (shape === undefined || shape.kind === "path" || shape.kind === "evidence" || shape.kind === "file" || (shape.text ?? "") === standing.value) return
         patch([{ op: "set", id: standing.id, fields: { text: standing.value } }])
         return
       }

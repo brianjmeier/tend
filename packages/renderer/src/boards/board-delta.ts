@@ -69,6 +69,10 @@ export const shapeLine = (shape: BoardShape): string => {
       return `${shape.id} line ${anchor(shape.from)} → ${anchor(shape.to)}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}${link}`
     case "evidence":
       return `${shape.id} evidence ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)} ${quote(`${shape.source.path}:${shape.range.from}–${shape.range.to}`)} rev ${shape.revision}${link}`
+    /* A file card says the file and no more: it pins no lines and no
+       revision, so a line naming either would be a line about nothing. */
+    case "file":
+      return `${shape.id} file ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)} ${quote(shape.source.path)}${link}`
     case "path": {
       const xs = shape.points.map((p) => p.x)
       const ys = shape.points.map((p) => p.y)

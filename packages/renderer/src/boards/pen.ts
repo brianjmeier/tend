@@ -172,7 +172,8 @@ export const hitShape = (
         if (insideBox(shape, point)) return shape
         break
       case "evidence":
-        /* A card is a rect to the finger (WB-04). */
+      case "file":
+        /* A card is a rect to the finger (WB-04, DK-04). */
         if (point.x >= shape.x && point.x <= shape.x + shape.w && point.y >= shape.y && point.y <= shape.y + shape.h) return shape
         break
       case "text":
@@ -438,6 +439,7 @@ export const moveOp = (shape: BoardShape, dx: number, dy: number): BoardOp | und
     case "diamond":
     case "text":
     case "evidence":
+    case "file":
       return { op: "set", id: shape.id, fields: { x: shape.x + dx, y: shape.y + dy } }
     case "path":
       return {
@@ -506,6 +508,7 @@ export const duplicateOps = (
       case "diamond":
       case "text":
       case "evidence":
+      case "file":
         made = { ...bare, id: copy, x: bare.x + DUPLICATE_OFFSET.x, y: bare.y + DUPLICATE_OFFSET.y }
         break
       case "path":
@@ -560,6 +563,7 @@ export const extentOf = (world: PenWorld, ids: ReadonlySet<string>): Box | undef
       case "ellipse":
       case "diamond":
       case "evidence":
+      case "file":
         take(shape.x, shape.y)
         take(shape.x + shape.w, shape.y + shape.h)
         break
@@ -609,7 +613,8 @@ export const scaleOps = (world: PenWorld, ids: ReadonlySet<string>, from: Box, t
       case "rect":
       case "ellipse":
       case "diamond":
-      case "evidence": {
+      case "evidence":
+      case "file": {
         const origin = map({ x: shape.x, y: shape.y })
         return [{ op: "set", id: shape.id, fields: { x: origin.x, y: origin.y, w: shape.w * sx, h: shape.h * sy } }]
       }

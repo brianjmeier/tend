@@ -91,3 +91,38 @@ drag mid-gesture.
 2026-09-10 — Brian asked what pinning actually was, and on the answer: keep the feature, delete the
 word, make the gesture the name, and add the file card as the agent's direction of pointing. The
 board-only contradiction is resolved (a). Title and criteria rewritten above.
+
+2026-09-10 — **Decided: the file card is a shape kind of its own, `file`, not an `evidence` card
+with its fields left out.** The ticket asked for whichever keeps the agent-facing description
+honest, and that settles it.
+
+`evidence` is declared as "a file range pinned as evidence … whose words are bytes the daemon
+retains under `retained`" (`packages/boards/src/board-geometry.ts:116-133`), and its decoder
+*requires* `source`, `range`, `retained` and `revision`. A file card has none of the last three: no
+range, no excerpt, no bytes to keep, and no moment to stamp — it names a file, and the file is
+whatever it is when you click it. Making those three optional would turn one clear sentence in
+`TEND_TOOL_DEFINITIONS` into "range and retained are optional, and `retained` is required only when
+`range` is present" — the exact shape of conditional that agents get wrong, on the one verb an
+agent uses to draw.
+
+Two kinds, two honest sentences:
+
+- `evidence {id, kind, x, y, w, h, source: {machine, root, path, revision}, range, retained, revision}`
+  — unchanged; these lines, frozen.
+- `file {id, kind, x, y, w, h, source: {machine, root, path}}` — this file, live.
+
+Their source types differ too: an evidence card's source carries the file `revision` it was taken
+at, and a file card's must not, because it is not a snapshot of anything.
+
+2026-09-10 — **Two more decisions, from Brian.**
+
+**Shipped in two PRs.** First the `file` kind end to end — the type, the decoder, the canvas, the
+`board.patch` description — so an agent can draw one and the protocol change is read on its own.
+Then the human drag gesture on top of it. The board protocol is the one thing in this round that
+every agent reads, so it gets its own review rather than arriving inside a large gesture diff.
+
+**A card clicked on a DETACHED board opens the Worker's desk, then the file.** The criterion says a
+click opens what the card names "in the desk's file region", and a detached board window has no
+desk. Rather than making cards inert there, the click brings the Worker's desk forward in the main
+window and opens the file in it. It moves focus across windows, which is the honest cost: the card
+names a file, and the only place Tend can show a file is a desk.

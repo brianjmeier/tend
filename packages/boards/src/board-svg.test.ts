@@ -52,6 +52,38 @@ describe("boardToSvg", () => {
     expect(image.svg).toContain(`viewBox="-24 -24 ${image.width} ${image.height}"`)
   })
 
+  /* DK-04: a file card draws as a box carrying the file's name, and its
+     path beneath when there is room — no range, no revision, and no blank
+     excerpt: there is nothing it stands for but the file. */
+  test("a file card draws with the file's name, its path when the card is tall enough, and an arrow lands on its edge", () => {
+    const shapes = (h: number) => [
+      { id: "a", kind: "rect" as const, x: 0, y: 0, w: 100, h: 40, text: "intake" },
+      {
+        id: "fc",
+        kind: "file" as const,
+        x: 200,
+        y: 0,
+        w: 300,
+        h,
+        source: { machine: "devbox", root: "tend", path: "src/<a>.ts" },
+      },
+      { id: "a-fc", kind: "arrow" as const, from: "a", to: "fc" },
+    ]
+    const image = boardToSvg(board(shapes(120)))
+    expect(image.svg).toContain("<rect x=\"200\" y=\"0\" width=\"300\" height=\"120\"")
+    expect(image.svg).toContain(">&lt;a&gt;.ts</text>")
+    expect(image.svg).toContain(">src/&lt;a&gt;.ts</text>")
+    /* Nothing an evidence card carries: no range, no retained reference. */
+    expect(image.svg).not.toContain("–")
+    expect(image.svg).not.toContain("blob:sha256")
+    expect(image.svg).toMatch(/<polyline data-arrowhead="a-fc"/)
+
+    /* Too short for two lines: the name alone. */
+    const short = boardToSvg(board(shapes(20)))
+    expect(short.svg).toContain(">&lt;a&gt;.ts</text>")
+    expect(short.svg).not.toContain(">src/&lt;a&gt;.ts</text>")
+  })
+
   /* WB-04: an evidence card draws as a box wearing where it came from —
      never the bytes, which the image has no way to reach. */
   test("an evidence card draws as a box with its path and range, and an arrow lands on its edge", () => {

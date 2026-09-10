@@ -47,6 +47,20 @@ describe("describeBoards", () => {
     ).toBe("curve arrow 0,0 → 240,0 via 2 points")
   })
 
+  test("a file card's line names the file and nothing else — it pins no lines and no revision (DK-04)", () => {
+    expect(
+      shapeLine({
+        id: "fc",
+        kind: "file",
+        x: 40,
+        y: 60,
+        w: 220,
+        h: 44,
+        source: { machine: "devbox", root: "tend", path: "apps/dashboard/focus.ts" },
+      }),
+    ).toBe('fc file 40,60 220×44 "apps/dashboard/focus.ts"')
+  })
+
   test("the header is the daemon's; nothing seen lists the whole board, one line per shape", () => {
     expect(BOARD_DELTA_HEADER).toBe(TEND_BOARD_DELTA_HEADER)
     const delta = describeBoards(

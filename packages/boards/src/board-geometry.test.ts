@@ -193,6 +193,60 @@ describe("decodeBoardShape", () => {
   })
 })
 
+/* DK-04: a file named as a card — the agent's direction of pointing, where
+   an evidence card is the human's. A kind of its own, so that what an
+   evidence card requires cannot be half-supplied here. */
+describe("file cards", () => {
+  const card: BoardShape = {
+    id: "fc",
+    kind: "file",
+    x: 40,
+    y: 60,
+    w: 200,
+    h: 44,
+    source: { machine: "devbox", root: "tend", path: "apps/daemon/src/state/state-writer.ts" },
+  }
+  const raw = () => JSON.parse(JSON.stringify(card)) as Record<string, unknown>
+
+  test("a card decodes and re-encodes exactly, colour included; a copy owns its source", () => {
+    expect(decodeBoardShape(raw(), "s", refuse)).toEqual(card)
+    const coloured = { ...card, color: "accent" as const }
+    expect(decodeBoardShape(JSON.parse(JSON.stringify(coloured)), "s", refuse)).toEqual(coloured)
+    expect(JSON.parse(JSON.stringify(decodeBoardShape(raw(), "s", refuse)))).toEqual(raw())
+    const cloned = cloneBoardShape(card)
+    expect(cloned).toEqual(card)
+    if (cloned.kind !== "file") throw new Error("unreachable")
+    expect(cloned.source).not.toBe(card.source)
+  })
+
+  test("what an evidence card requires is REFUSED here, rather than accepted and ignored: a file card points at a file, not at a moment of one", () => {
+    const withKey = (key: string, value: unknown) => ({ ...raw(), [key]: value })
+    expect(() => decodeBoardShape(withKey("range", { from: 1, to: 2 }), "s", refuse)).toThrow(/range/)
+    expect(() => decodeBoardShape(withKey("retained", "blob:sha256-9f86d081"), "s", refuse)).toThrow(/retained/)
+    expect(() => decodeBoardShape(withKey("revision", 0), "s", refuse)).toThrow(/revision/)
+    /* And its source carries no revision either. */
+    expect(() =>
+      decodeBoardShape({ ...raw(), source: { ...card.source, revision: "a1b2c3" } }, "s", refuse),
+    ).toThrow(/revision/)
+  })
+
+  test("a missing or malformed source is refused by name", () => {
+    const without = (key: string) => {
+      const value = raw()
+      delete value[key]
+      return value
+    }
+    expect(() => decodeBoardShape(without("source"), "s", refuse)).toThrow(/s is missing "source"/)
+    expect(() => decodeBoardShape(without("w"), "s", refuse)).toThrow(/w/)
+    expect(() => decodeBoardShape({ ...raw(), source: { machine: "devbox", root: "tend" } }, "s", refuse)).toThrow(/path/)
+    expect(() => decodeBoardShape({ ...raw(), source: "apps/x.ts" }, "s", refuse)).toThrow(/must be an object/)
+  })
+
+  test("a card is refused a link, as an evidence card is: it stands for a file, never a session", () => {
+    expect(() => decodeBoardShape({ ...raw(), link: { session: "sess-a1" } }, "s", refuse)).toThrow(/link/)
+  })
+})
+
 /* WB-04: a file range pinned onto the board as evidence. The card carries
    where its bytes came from and a reference to the bytes the daemon retains
    — never the bytes. Core stores the provenance and reads none of it. */

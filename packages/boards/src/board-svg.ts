@@ -64,7 +64,8 @@ const centerOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>, dept
     case "rect":
     case "ellipse":
     case "diamond":
-    case "evidence": {
+    case "evidence":
+    case "file": {
       const box = boxOf(shape)
       return { x: box.x + box.w / 2, y: box.y + box.h / 2 }
     }
@@ -90,7 +91,7 @@ const centerOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>, dept
 const edgeToward = (shape: BoardShape | undefined, center: Point, target: Point): Point => {
   if (
     shape === undefined ||
-    !(shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond" || shape.kind === "evidence")
+    !(shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond" || shape.kind === "evidence" || shape.kind === "file")
   ) {
     return center
   }
@@ -104,6 +105,7 @@ const edgeToward = (shape: BoardShape | undefined, center: Point, target: Point)
   switch (shape.kind) {
     case "rect":
     case "evidence":
+    case "file":
       t = Math.min(hw / Math.abs(dx || Number.EPSILON), hh / Math.abs(dy || Number.EPSILON))
       break
     case "ellipse":
@@ -280,6 +282,29 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
           const rule = round(box.y + TEXT_LINE * (lines.length + 0.5))
           bodies.push(`<line x1="${round(box.x)}" y1="${rule}" x2="${round(box.x + box.w)}" y2="${rule}" stroke="#ccc" stroke-width="1"/>`)
         }
+        break
+      }
+      case "file": {
+        /* A file card in an exported drawing is what it is on the canvas: a
+           tab carrying the file's own name, and its path beneath when the
+           card is tall enough to say more. No range, no rule, no blank
+           excerpt below — there is nothing it stands for but the file. */
+        const box = boxOf(shape)
+        take(box.x, box.y)
+        take(box.x + box.w, box.y + box.h)
+        const columns = Math.max(1, Math.floor((box.w - TEXT_LINE) / TEXT_CHAR))
+        const slash = shape.source.path.lastIndexOf("/")
+        const name = slash === -1 ? shape.source.path : shape.source.path.slice(slash + 1)
+        const lines =
+          box.h < TEXT_LINE * 2.5
+            ? [fitFromHead(name, columns)]
+            : [fitFromHead(name, columns), fitFromHead(shape.source.path, columns)]
+        bodies.push(
+          `<rect x="${round(box.x)}" y="${round(box.y)}" width="${round(box.w)}" height="${round(box.h)}" rx="2" ${stroke(shape)}/>`,
+          ...lines.map((line, index) =>
+            textBlock(box.x + TEXT_LINE / 2, box.y + TEXT_LINE * (1 + index), [line], "start", { fill: index === 0 ? inkOf(shape) : "#555" }),
+          ),
+        )
         break
       }
       case "path": {

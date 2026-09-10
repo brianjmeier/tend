@@ -939,6 +939,18 @@ const evidenceCardContexts: readonly TendBoardContext[] = s2Contexts.map((entry)
                       revision: 1,
                     },
                     { id: "a6", kind: "arrow", from: "b1", to: "e1", color: "muted", text: "the gate" },
+                    /* DK-04: the agent's direction of pointing — a whole
+                       file, drawn as the tab a file explorer would. */
+                    {
+                      id: "f1",
+                      kind: "file",
+                      x: 330,
+                      y: 570,
+                      w: 160,
+                      h: 40,
+                      source: { machine: "dev-brian", root: "dashboard", path: "lib/notification-center/prefetch.ts" },
+                    },
+                    { id: "a7", kind: "arrow", from: "e1", to: "f1", color: "muted" },
                   ],
                 },
               },
