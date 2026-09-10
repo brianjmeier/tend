@@ -255,3 +255,23 @@ cannot see a `cfg(test)` item, so the alternative is a feature or a
 real sidecar with a real session child instead of the daemon-shaped
 parent; the OpenSSH variant has still run nowhere.
 
+
+2026-09-10 — Review fix (P2, `fault-harness.yml:56`): the native job failed
+on a clean runner before either test target ran, because tauri-build
+(`build.rs`) refuses the crate until every `externalBin` and `resources`
+entry in `tauri.conf.json` and the `frontendDist` directory exist —
+`binaries/tend-daemon-x86_64-unknown-linux-gnu` was missing. Added
+`tooling/build/prepare-native-placeholders.ts` (`bun run
+prepare:native-placeholders`): it reads the set from the config for the
+host triple, writes the smallest file that satisfies each (an executable
+shell stub, `{}`, an empty resource, an index page) and keeps any path
+that already holds bytes, so a real sidecar build is never replaced;
+tested in a temp directory. The job runs it after `bun install`, and its
+`CARGO_TARGET_DIR` and cache path are now the repository's `.cache/cargo`
+(`.cargo/config.toml`, as the release workflow sets it) rather than a
+second target directory under the crate. The GTK/WebKit packages come from
+the existing `setup.sh linux-x64` step. Verified here with the placeholders
+deleted, the script run, `cargo check --lib --tests` with the build script
+forced to re-run, `cargo test --test fault_harness --test interop` (6 and
+14, 0 fail), `bun test tooling/build` (21 pass), `bun run check-deps` and
+`bun run check-types:core`.

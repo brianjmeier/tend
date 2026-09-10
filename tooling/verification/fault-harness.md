@@ -23,7 +23,11 @@ bun test tooling/verification/fault-harness/cases.test.ts         # the named ca
 
 # The native line against its mock door (the shared CARGO_TARGET_DIR is the
 # repository's convention; GTK/WebKit development libraries are needed to
-# build the crate):
+# build the crate). tauri-build wants every sidecar binary and resource in
+# tauri.conf.json on disk first: on a checkout without `bun run
+# build:sidecar`'s artifacts, stand-ins from the config (a real artifact
+# already there is kept):
+bun run prepare:native-placeholders
 cd native/tend-shell && cargo test --test fault_harness
 
 # The long variant (PERF-04): the three kills repeated for that many minutes,
