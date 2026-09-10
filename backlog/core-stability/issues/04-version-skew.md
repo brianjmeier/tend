@@ -27,18 +27,18 @@ unit restart or are adopted.
 
 ## Acceptance criteria
 
-- [ ] Builds compare by order (SemVer prerelease-aware); a newer remote is
+- [x] Builds compare by order (SemVer prerelease-aware); a newer remote is
   adopted, an older one is upgraded, and a downgrade requires an explicit
   choice surfaced in the machine's state with the two versions named.
-- [ ] The state document records the build that last wrote it; a build older
+- [x] The state document records the build that last wrote it; a build older
   than that refuses to write and says so (pairs with CS-05).
-- [ ] `runRemoteServiceCutover` (or a port of its `restoreAvailability`) is
+- [x] `runRemoteServiceCutover` (or a port of its `restoreAvailability`) is
   the production cutover; a failure after `stopLegacy()` restores the legacy
   unit and the test covers it.
-- [ ] Unit restarts stop orphaning: `KillMode=mixed` with a drained stop, or
+- [x] Unit restarts stop orphaning: `KillMode=mixed` with a drained stop, or
   explicit child adoption on the new daemon's boot; a test proves a session's
   pi child survives an upgrade or is reported gone.
-- [ ] Readiness proofs (`awaitStarted` ~14 s, `awaitPersistentAdoption` 30
+- [x] Readiness proofs (`awaitStarted` ~14 s, `awaitPersistentAdoption` 30
   tries) become log-attached timeouts of at least 60 s on first run, with the
   remote log tail in the failure message.
 
@@ -53,3 +53,110 @@ they are silently lost. Say which in the ticket comments before building.
 2026-09-09 — Opened from the core stability audit. Brian: "Huge bug, great
 find!" External evidence: Zed version-named server binaries; T3 Code
 managed-server flag and #2770 readiness timeout; VS Code #3131.
+
+2026-09-10 — Implemented on `claude/core-stability-workflow-v27316-cs-04`
+(base: main + CS-01 + CS-02).
+
+Decisions on the open questions:
+
+- **Children are not adopted; the drain stops them and the next boot reports
+  them gone and revives them.** A pi child speaks over its parent's stdio,
+  which no successor process can re-attach, so adoption is not a real
+  option; the record already carries the honest answer (`bootReconcile`
+  rests it, `boot-revive.ts` revives it from the session file). Product
+  consequence: across a daemon upgrade an in-flight turn is lost, the
+  conversation is not — it comes back whole. `KillMode` stays `process`,
+  deliberately: `mixed` would SIGKILL whatever is left in the unit's cgroup
+  after the daemon exits, and the terminal server holding the user's
+  sessions is spawned by the daemon into that same cgroup — plan §12 says
+  sessions survive a daemon's retirement. The unit text pins the choice with
+  its reason (`remote-user-service.ts`, `remote-user-service.test.ts`), and
+  `conversation-host.test.ts` proves the old daemon's drain reaps the child,
+  the rebooted daemon reports the session gone (`alive: false`, status
+  `exited`, `restedByDaemon`), and revive brings it back. The audit's
+  "each restart orphans the daemon's children" holds only for an unclean
+  exit that skips the drain; CS-01's fatal handlers drain too.
+- **The explicit downgrade choice is a per-machine file** under the reading
+  daemon's state directory: `machines/<machine id>/downgrade` containing the
+  remote's exact build (`remote-downgrade-choice.ts`). The skew sentence in
+  the daemon log names both versions and that path; while such a machine
+  reconnects, its `reconnecting` frame says the same on the board. A choice
+  naming a different build is no choice. The context file (`ssh({...})`) was
+  considered as the home for the choice and rejected: a machine is shared by
+  several contexts and the thread from declaration to provisioner crosses
+  hosting, remote-hosting and the source journal. No new frame kind was
+  added; the closed list stands.
+- **Build order lives in `packages/protocol/src/build-version.ts`** (SemVer
+  2.0 precedence; `0.0.1-alpha.15 < 0.0.1-alpha.16 < 0.0.1 < 1.0.0`, build
+  metadata ignored, nonsense `incomparable`), shared by the provisioner, the
+  channel client, the state writer and the desktop, with a table test. Same
+  build, different generation stays a rebuild the provisioner converges. A
+  healthy newer service is joined with no mutation of its tree; an unhealthy
+  remote is converged as before (nothing to adopt). The channel client
+  accepts a same-or-newer hello and fails closed on older or nonsensical
+  ones; a newer daemon whose snapshot shape this build cannot decode surfaces
+  through the skew-naming `reconnecting` frame rather than a redeploy.
+- **The 2026-09-04 alpha-versioning ADR is amended** (note at its end;
+  `docs/architecture.md` §2 and the deployment section updated): its
+  "lower alpha replaces a higher version" regression proof now runs under
+  the explicit choice, where its rollback guarantee still holds.
+- **State-document stamp, for CS-05:** the smallest change — an optional
+  top-level `writerBuild` (a build identity) decoded strictly, stamped by
+  the writer on every commit, and checked once at `openStateWriter`: a
+  document whose `writerBuild` is newer than the running build refuses to
+  open (before any write) with `The state document at <path> was last
+  written by Tend X; this Tend is Y and refuses to write it. Run Tend X or
+  newer, or restore the state backed up with Y.` (also written to the
+  daemon log). Documents without the stamp open under any build. CS-05
+  should build schema version, backup and quarantine on this field rather
+  than a second one; the refusal site is the one `relateBuilds` call in
+  `state-writer.ts`.
+- **Readiness:** `awaitStarted` (first run of a generation) waits 120 s and
+  `awaitPersistentAdoption` 60 s for an adoption / 120 s for a just-published
+  candidate, judged on an injectable `now`; a passed bound is
+  `RemoteDaemonNotReady` (a `MachineUnavailable` subclass, so the supervisor
+  keeps converging) whose message and daemon-log line carry the bound and
+  the last 40 lines of the remote daemon log (`<remote state
+  directory>/daemon.log`, CS-01's sink). The maintenance bootstrap's own
+  `proveAdoptionEventually` (30 tries) was left as is: it is the one-off
+  D037 utility, not the product path.
+- **Cutover:** `runRemoteMaintenanceCutover` (the production caller in
+  `remote-maintenance-bootstrap-ssh.ts`) gained the `restoreAvailability`
+  order from `remote-service-cutover.ts`: under legacy authority, a failure
+  after `stopLegacy()` calls the new `restoreLegacy()` port arm (a fresh
+  provisioner deployment, which starts and proves the legacy daemon) and
+  rethrows the primary cause; a failed restore joins it in an
+  `AggregateError`. `remote-service-cutover.ts` itself still has no
+  production caller; porting the order was smaller than re-plumbing the
+  bootstrap onto its lease-shaped operations.
+
+Verification (2026-09-10, this sandbox):
+
+- `bun test packages/protocol/src/build-version.test.ts` — 29 pass.
+- `bun test apps/daemon/src/state/` — 140 pass.
+- `bun test apps/daemon/src/machines/machine-provisioner.test.ts` — 62
+  pass, 1 fail: "a remote daemon runs in the user's existing login
+  environment without changing it" fails identically on the clean base
+  checkout (the sandbox login shell prints `nvm`); environment, not mine.
+- `bun test apps/daemon/src/machines/machine-provisioner-adversarial.test.ts`
+  — 56 pass.
+- `bun test apps/daemon/src/transport/daemon-channel-client.test.ts` — 43
+  pass; `snapshot-merge.test.ts` — 22 pass; `remote-downgrade-choice.test.ts`
+  — 2 pass; `remote-contexts.test.ts` + `remote-machine-supervisor.test.ts`
+  + `remote-maintenance-bootstrap-ssh.test.ts` — 105 pass;
+  `remote-maintenance-cutover.test.ts` — 5 pass; `remote-user-service.test.ts`
+  — 48 pass; `conversation-host.test.ts -t "drains its pi child"` — pass.
+- `bun run check-types:core` — clean. `bun run check-deps` — boundaries
+  checked across 580 modules; runtime ownership across 143 daemon modules,
+  no allowance added.
+- Full run `bun test apps/daemon packages/protocol apps/relay tooling
+  packages/tend` — see the line appended below.
+- Rust untouched.
+
+Left undone, with reasons: nothing from the acceptance list. Not in scope
+and noted for later: the desktop shell still judges join-or-retire on the
+local daemon by exact `buildId` (plan §12; local, not remote, and the shell
+is the one that installs the daemon it retires); the maintenance
+bootstrap's 30-try proof (above); moving the terminal server out of the
+unit's cgroup would be what makes `KillMode=mixed` safe, and is a
+terminal-adapter change, not a core one.
