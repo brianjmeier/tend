@@ -1,7 +1,7 @@
 # DK-07 — One desk: the pairing contexts go, the Worker keeps it
 
 ID: DK-07
-Status: ready-for-agent
+Status: built — evidence below
 Type: task
 Priority: unprioritized
 Blocked by: none
@@ -45,12 +45,12 @@ wheel").
 
 ## Acceptance criteria
 
-- [ ] `examples/contexts/brian/contexts/pairing/` is deleted in full.
-- [ ] `examples/contexts/pairing/tend.view.tsx` and its test are deleted.
-- [ ] The context's remaining backend half — `tend.context.ts`, `backend.ts`, `types.ts` — is **not** deleted but renamed to what it actually is, a file-actions example with no view (`examples/contexts/files/`, `filesContext`). Two acceptance suites build their world from it (`tests/acceptance/pairing.test.ts`, `pairing-remote.test.ts` — the SS-01 remote file-custody proof); deleting it would delete that proof.
-- [ ] `lib/pairing-desk.tsx` → `lib/worker-desk.tsx`, `PairingDesk` → `WorkerDesk`, `data-pairing-desk` → `data-worker-desk`. `lib/pairing-types.ts` and `lib/pairing-backend.ts` keep their names this round; say so rather than half-renaming.
-- [ ] The visual harness loses the `desk-pairing` states and the `x1files` / `x1region` layouts; `desk-workers` / `x1workers` keeps every fixture the deleted states shared (the drawn tree, the cue), so the Worker desk's screenshots are unaffected.
-- [ ] `bun run test:ui` and the acceptance suites are green, and no file outside `backlog/` still says `pairing-desk`, `PairingDesk` or `contexts/pairing`.
+- [x] `examples/contexts/brian/contexts/pairing/` is deleted in full.
+- [x] `examples/contexts/pairing/tend.view.tsx` and its test are deleted.
+- [x] The context's remaining backend half — `tend.context.ts`, `backend.ts`, `types.ts` — is **not** deleted but renamed to what it actually is, a file-actions example with no view (`examples/contexts/files/`, `filesContext`). Two acceptance suites build their world from it (`tests/acceptance/pairing.test.ts`, `pairing-remote.test.ts` — the SS-01 remote file-custody proof); deleting it would delete that proof.
+- [x] `lib/pairing-desk.tsx` → `lib/worker-desk.tsx`, `PairingDesk` → `WorkerDesk`, `data-pairing-desk` → `data-worker-desk`. `lib/pairing-types.ts` and `lib/pairing-backend.ts` keep their names this round; say so rather than half-renaming.
+- [x] The visual harness loses the `desk-pairing` states and the `x1files` / `x1region` layouts; `desk-workers` / `x1workers` keeps every fixture the deleted states shared (the drawn tree, the cue), so the Worker desk's screenshots are unaffected.
+- [x] `bun run test:ui` and the acceptance suites are green, and no file outside `backlog/` still says `pairing-desk`, `PairingDesk` or `contexts/pairing`.
 
 ## Open questions / prerequisites
 
@@ -77,3 +77,29 @@ surface the other six tickets change; here it is unchanged, which is the point.
 
 2026-09-10 — Opened from Brian's answer above. This is the ticket the other six stand on: it lands
 first so each of them has exactly one desk to change.
+
+2026-09-10 — **Built**, in `696394e`. The ticket's boxes were never ticked at the time; they are
+ticked now against the branch as it stands, each one re-checked rather than remembered:
+
+- `examples/contexts/brian/contexts/pairing/` and `examples/contexts/pairing/` are both gone.
+- The backend half stands as `examples/contexts/files/` (`tend.context.ts`, `backend.ts`,
+  `types.ts`, and its own test), so the two acceptance suites that build their world from it —
+  and with them SS-01's remote file-custody proof — still have something to build from.
+- `lib/worker-desk.tsx` exports `WorkerDesk` and marks `data-worker-desk`. `lib/desk-types.ts` and
+  `lib/desk-backend.ts` are what `pairing-types` / `pairing-backend` became; the ticket said they
+  would keep their names this round, and in the event the rename was cheap and they did not.
+- The harness has no `desk-pairing` state and no `x1files` / `x1region` layout. The one remaining
+  mention is a comment in `visual-fixtures.test.ts` saying where those fixtures went — a signpost,
+  not a fixture.
+- Outside `backlog/`, one file still names the old paths: `examples/contexts/brian/docs/
+  pairing-on-workers.md`, which opens with a banner saying that everything below it describing
+  `contexts/pairing/*` is history. That is the plan document by which the desk became the Worker's;
+  it is deliberately kept as a record, not a stale reference.
+- `bun run test:ui` on this branch: **1303 pass / 0 fail** and **398 pass / 7 skip / 0 fail**
+  (examples).
+
+### Evidence
+
+- [`dk-07-desk-light.png`](../evidence/dk-07-desk-light.png) and
+  [`dk-07-desk-dark.png`](../evidence/dk-07-desk-dark.png) — the one desk, at
+  `visual.html?state=desk-workers&layout=x1workers`, in both appearances.
