@@ -80,6 +80,7 @@ import { createRemoteProcedureRouter } from "../machines/remote-routing"
 import { openStateWriter } from "../state/state-writer"
 import { relayUrlForStateDirectory } from "../phone/relay-url"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { decodeHeartbeatPolicy } from "../../../../packages/protocol/src/connection-state"
 
 /* The process-level owner of every defect nobody caught, installed before
    anything can throw. Until bootstrap builds the shutdown it can only log and
@@ -187,6 +188,22 @@ const linuxArtifactDescriptorPath = (() => {
     )
   }
   return value
+})()
+
+/** The heartbeat every connection keeps: 5 s and dead at 4 misses unless
+ *  the shell's settings say otherwise (`--heartbeat-interval-ms`,
+ *  `--heartbeat-misses`); a value outside its bounds refuses to boot. */
+const heartbeat = (() => {
+  const integer = (flag: string): number | undefined => {
+    const value = argumentValue(flag)
+    if (value === undefined) return undefined
+    if (!/^[0-9]{1,7}$/.test(value)) throw new Error(`The Tend daemon received an invalid ${flag}.`)
+    return Number(value)
+  }
+  return decodeHeartbeatPolicy(
+    { intervalMs: integer("--heartbeat-interval-ms"), missesBeforeDead: integer("--heartbeat-misses") },
+    (why) => { throw new Error(`The Tend daemon received a heartbeat it cannot keep: ${why}.`) },
+  )
 })()
 
 const lockPath = `${socketPath}.lock`
@@ -352,6 +369,7 @@ const boot = bootDaemonWithRollback({
               linuxRuntimePath,
               linuxDaemonBundlePath,
               linuxArtifactDescriptorPath,
+              heartbeat,
             }),
             merger: mergedSnapshots,
             stateDirectory,
@@ -486,6 +504,12 @@ const boot = bootDaemonWithRollback({
       releaseMachinePin: (contextId) => hosting.releaseMachinePin(contextId),
       remoteHosting,
       ...(gateway === undefined || phoneHome === "off" ? {} : { gateway }),
+      connections: {
+        rearm: (reason) => {
+          remoteContexts?.rearm(reason)
+          gateway?.rearm(reason)
+        },
+      },
     })
     const localActionResolver = makeActionProcedureResolver(
       hosting.invokeAction,

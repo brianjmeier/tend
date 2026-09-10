@@ -57,6 +57,7 @@ export type {
   RemoteMachineHandle,
 } from "./remote-context-types"
 import { report as defaultReport } from "../runtime/report"
+import type { HeartbeatPolicy, RearmReason } from "../../../../packages/protocol/src/connection-state"
 
 type ShutdownOutcome =
   | { readonly ok: true }
@@ -163,6 +164,7 @@ export const createSshMachineGateway = (options: {
     machineId: string,
     state: "ready" | "reconnecting",
   ) => void
+  readonly heartbeat?: HeartbeatPolicy
 }): RemoteMachineGateway => {
   const readArtifactDescriptor = createPackagedLinuxArtifactDescriptorReader(
     options.linuxArtifactDescriptorPath,
@@ -211,6 +213,7 @@ export const createSshMachineGateway = (options: {
       ? {}
       : { runtimeDirectory: options.runtimeDirectory }),
     ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
+    ...(options.heartbeat === undefined ? {} : { heartbeat: options.heartbeat }),
     onState: options.onState,
   })
 
@@ -369,6 +372,9 @@ export type RemoteContextCoordinator = {
    *  anyway. Refuses while the pinned machine still reports live sessions. */
   releaseContext(contextId: string): Promise<void>
   setReloadFailure(contextId: string, detail: string | null): void
+  /** Start every machine's redial over from its first rung — a wake from
+   *  sleep or a network-path change, told by the shell. */
+  rearm(reason: RearmReason): void
   setCollision(
     contextId: string,
     detail: string | null,
@@ -1298,6 +1304,11 @@ export const createRemoteContextCoordinator = (options: {
     },
     clientForMachine: (machineId) =>
       machines.get(machineId)?.supervisor.currentClient(),
+    rearm: (reason) => {
+      if (stopped) return
+      defaultReport(`[tend] connections re-armed (${reason}): ${machines.size} machine(s) start their redial over.`)
+      for (const { supervisor } of machines.values()) supervisor.rearm()
+    },
     machineForContext: (contextId) => ownership.get(contextId)?.machine.id,
     terminalForContext: (contextId) => {
       return ownership.get(contextId)?.terminalId

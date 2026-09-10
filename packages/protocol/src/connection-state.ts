@@ -27,8 +27,10 @@ export type ConnectionFailureReason =
   | "skew"
   /** This side failed before reaching the peer — an artifact, a plan, a validation. */
   | "local"
+  /** The host answered but its Tend daemon did not come up. */
+  | "daemon-not-running"
 export const CONNECTION_FAILURE_REASONS: readonly ConnectionFailureReason[] =
-  ["transport", "deadline", "refused", "skew", "local"]
+  ["transport", "deadline", "refused", "skew", "local", "daemon-not-running"]
 
 export type ConnectionState =
   | { readonly kind: "connected" }
@@ -153,6 +155,7 @@ const reasonClause = (reason: ConnectionFailureReason): string => {
     case "refused": return "the daemon refused the connection"
     case "skew": return "the daemon is another Tend build"
     case "local": return "this side failed before reaching it"
+    case "daemon-not-running": return "no Tend daemon is running there"
   }
 }
 

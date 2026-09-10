@@ -1228,11 +1228,12 @@ export const createRemoteDaemonProvisioner = (options: {
         ) {
           return
         }
-        throw unavailable(options.connection.id)
+        throw unavailable(options.connection.id, "refused", new Error("The started daemon answers as another build or artifact generation."))
       }
       await sleep(backoff.next())
     }
-    throw unavailable(options.connection.id)
+    /* The host answered every probe; its daemon never came up. */
+    throw unavailable(options.connection.id, "daemon-not-running", new Error("The remote daemon did not answer its socket after it was started."))
   }
 
   const awaitPersistentAdoption = async (

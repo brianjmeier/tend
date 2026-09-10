@@ -17,6 +17,7 @@ pub enum FailureReason {
     Refused,
     Skew,
     Local,
+    DaemonNotRunning,
 }
 
 impl FailureReason {
@@ -27,6 +28,7 @@ impl FailureReason {
             FailureReason::Refused => "the daemon refused the connection",
             FailureReason::Skew => "the daemon is another Tend build",
             FailureReason::Local => "this side failed before reaching it",
+            FailureReason::DaemonNotRunning => "no Tend daemon is running there",
         }
     }
 }

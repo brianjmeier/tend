@@ -3512,12 +3512,13 @@ test("remote stream recovery keeps the last-good board and narrates provisioning
   await waitFor(() => sleeps.length > 0)
   expect(sleeps.map(({ milliseconds }) => milliseconds)).toEqual([100])
   const reconnecting = merger.current()
+  /* The frame names the state (CS-03): a dropped stream, first attempt. */
   expect(reconnecting.contexts[0]).toEqual({
     ...firstSnapshot.contexts[0],
     updatedRevision: reconnecting.revision,
     frame: {
       kind: "reconnecting",
-      detail: `The machine "${machineId}" is unreachable.`,
+      detail: `The machine "${machineId}" is unreachable. Reconnecting (the connection dropped).`,
     },
   })
   expect(coordinator.views.get("workers", "view-1")).toBe("source view-1")
@@ -3545,12 +3546,16 @@ test("remote stream recovery keeps the last-good board and narrates provisioning
     200,
     100,
   ])
+  /* Every step of the reconnect is narrated (CS-03): the drop, the failed
+     attempt, the next attempt, then the recovered stream's first snapshot. */
   expect(narration).toEqual([
     "provisioning:Uploading the Tend daemon to dev-brian…",
     "ready",
-    `reconnecting:The machine "${machineId}" is unreachable.`,
+    `reconnecting:The machine "${machineId}" is unreachable. Reconnecting (the connection dropped).`,
+    `reconnecting:The machine "${machineId}" is unreachable. Reconnect attempt 1 failed: the connection dropped.`,
+    `reconnecting:The machine "${machineId}" is unreachable. Reconnecting, attempt 2 (the connection dropped).`,
     "ready",
-    `reconnecting:The machine "${machineId}" is unreachable.`,
+    `reconnecting:The machine "${machineId}" is unreachable. Reconnecting (the connection dropped).`,
   ])
 
   const stopping = coordinator.stop()
@@ -3805,7 +3810,7 @@ test("an initially unreachable declaration stays durable and heals in the backgr
       sessions: [],
       frame: {
         kind: "reconnecting",
-        detail: `The machine "${machineId}" is unreachable.`,
+        detail: `The machine "${machineId}" is unreachable. Reconnect attempt 1 failed: the connection dropped.`,
       },
     },
   ])

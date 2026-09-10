@@ -18,6 +18,7 @@
     { "name": "reconnect failed on skew", "json": { "kind": "reconnect-failed", "attempt": 2, "reason": "skew" }, "subject": "The machine \"brian@dev\"", "sentence": "The machine \"brian@dev\" is unreachable. Reconnect attempt 2 failed: the daemon is another Tend build." },
     { "name": "reconnect failed on a refusal", "json": { "kind": "reconnect-failed", "attempt": 5, "reason": "refused" }, "subject": "The relay", "sentence": "The relay is unreachable. Reconnect attempt 5 failed: the daemon refused the connection." },
     { "name": "reconnect failed locally", "json": { "kind": "reconnect-failed", "attempt": 1, "reason": "local" }, "subject": "The machine \"brian@dev\"", "sentence": "The machine \"brian@dev\" is unreachable. Reconnect attempt 1 failed: this side failed before reaching it." },
+    { "name": "reconnect failed because the daemon never came up", "json": { "kind": "reconnect-failed", "attempt": 2, "reason": "daemon-not-running" }, "subject": "The machine \"brian@dev\"", "sentence": "The machine \"brian@dev\" is unreachable. Reconnect attempt 2 failed: no Tend daemon is running there." },
     { "name": "exhausted", "json": { "kind": "exhausted", "attempts": 40 }, "subject": "The machine \"brian@dev\"", "sentence": "The machine \"brian@dev\" is still unreachable after 40 reconnect attempts; Tend keeps trying." },
     { "name": "daemon not running", "json": { "kind": "daemon-not-running" }, "subject": "The machine \"brian@dev\"", "sentence": "The machine \"brian@dev\" answers, but no Tend daemon is running there." }
   ],
