@@ -1242,20 +1242,23 @@ describe("the agent's reveal cue", () => {
     const stale = { ...cue, path: "apps/dashboard/focus.tsx", range: { start: { line: 9, column: 0 }, end: { line: 9, column: 4 } } }
     const { view, rerender } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: stale } }) })
     await openFocus(view)
-    /* The file it names IS the one open, and it still wears no mark: line 9
-       is gone, so nothing is washed and no lens guesses at a substitute. */
+    /* The file it names IS the one open, so the editor tries the cue at
+       once — and says it cannot carry it. Nothing is washed and no lens
+       guesses at a substitute. */
     expect(view.container.querySelector("[data-file-editor-lens]")).toBeNull()
     expect(view.container.querySelector(".cm-tend-cue")).toBeNull()
-
-    revealCue(view)
     await waitFor(() => expect(filesStatus(view)).toBe("focus.tsx no longer has line 9 as it stands now — the file changed since the cue."))
     expect(view.container.querySelector("[data-desk-files-status]")!.className).toContain("text-amber")
 
     /* Saying so is the whole outcome: the cue folds with it rather than
-       leaving a glyph that can only repeat itself. A later cue is new. */
+       leaving a glyph that can only repeat itself — and it folds without
+       waiting to be pressed. A later cue is new. */
     expect(view.queryByRole("button", { name: /^Reveal the agent's lines/ })).toBeNull()
-    rerender({ draw: draw({ reveal: { [pi.id]: { ...stale, at: "2026-09-06T10:05:00Z" } } }) })
+
+    /* A later cue is a new cue: the fold was this one's, not the file's. */
+    rerender({ draw: draw({ reveal: { [pi.id]: { ...stale, range: { start: { line: 1, column: 0 }, end: { line: 1, column: 5 } }, at: "2026-09-06T10:05:00Z" } } }) })
     expect(view.getByRole("button", { name: /^Reveal the agent's lines/ })).toBeDefined()
+    await waitFor(() => expect(view.container.querySelector("[data-file-editor-lens]")).not.toBeNull())
   })
 
   test("every ranged Reveal is applied: a ranged cue, then one without lines, then ranged cues again — across a file switch and within one file — each select their lines, report once, and never take the hand's focus", async () => {

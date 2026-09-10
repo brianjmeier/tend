@@ -85,6 +85,10 @@ Object.assign(globalThis, {
   HTMLInputElement: testWindow.HTMLInputElement,
   Node: testWindow.Node,
   FormData: testWindow.FormData,
+  /* CodeMirror measures against `elt instanceof Window` when it reads
+     coordinates; without the constructor here `coordsAtPos` throws
+     `Window is not defined` and every geometry read in an editor test dies. */
+  Window: testWindow.constructor,
 })
 
 /** Override browser geometry for one test and restore the original descriptors. */

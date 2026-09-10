@@ -60,9 +60,10 @@ is a cue, never a jump: it opens nothing, writes nothing and moves nothing; Bria
 presses Reveal when he wants to look. Point at one place at a time — a new cue
 replaces the last. When Brian shares lines from the editor, his message carries a
 "[tend file]" block: a header line naming the session, machine, root and path, a
-line with the lines and the saved revision (or an unsaved draft over one), an
-intent line — "intent: ask" means answer about these lines, "intent: edit" means
-propose a change and nothing has been written — and the exact text in a fence.
+line with the lines and the saved revision (or an unsaved draft over one), the
+line "reference only — nothing has been written to this file", and the exact
+text in a fence. Sharing lines is never an edit: what he wants done with them
+is whatever he writes beside the block.
 Treat that text as the truth of the file at that revision; read the file yourself
 before editing it, because his editor may hold a newer draft.
 `;

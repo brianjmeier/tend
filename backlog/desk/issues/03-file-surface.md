@@ -131,3 +131,43 @@ position on every keystroke — tests read the sentence through the row's first 
 opened from this round: the desk's `@min-[480px]/files:*` classes are written inside an array
 literal, and the context-view style compiler drops every class between a `[` and its `]`. Nothing
 in this ticket causes or fixes it; re-shoot when DK-10 lands.
+
+2026-09-10 — **Review pass (`/simplify`, four agents).** What it changed, beyond tidying:
+
+- **The cue's extensions are built per view**, closed over the host ref the way every other
+  extension in `file-editor.tsx` already is, instead of carrying a `dismiss` closure inside the
+  CodeMirror `StateField` value. That closure pinned a whole render's state — both full file texts —
+  for the life of the cue.
+- **The `×` reports; it does not decide.** The cue is the host's standing state, so dropping the
+  prop is what removes the mark — the same rule reveal and find follow. The editor no longer keeps
+  a second opinion about whether a cue is standing.
+- **`onCueMarked({ nonce, applied })`** is the twin of `onRevealed`, fired from the effect that
+  already computes the offsets. A cue whose lines are gone now says so *even when its file is the
+  one already open* — before, it silently drew nothing and left a glyph standing forever, which is
+  exactly the dead chrome the fold was meant to remove. `onRevealed` reports only the success.
+- **The cue's nonce is the identity it already has.** `DeskReveal.at` is a new cue by definition,
+  so `FileEditorCue.nonce` is a string and the desk's `Map<string, number>` (which never shrank)
+  is gone.
+- **`Window` is handed across in `packages/renderer/test-support/test-dom.ts`.** The try/catch
+  around `coordsAtPos` was a product-code patch for one missing global in the test DOM; the guard
+  it left also swallowed real failures. Deleted, with `anchorFor` now returning a value.
+- **The anchor is read in CodeMirror's own measure phase** (`requestMeasure`) rather than inside
+  the update listener, which forced a reflow on every selection change — and a scroll measures
+  again, so the bubble follows its lines. A head measured outside the box has no place to hang
+  from and says so, rather than computing a `bottom` far off screen.
+- **The gutter walks the document once** (`iterLines`) against a saved copy split once per save,
+  through the editor's own `linesOf` — so the gutter and the offsets now agree about a trailing
+  `\r`. The cue keeps its value when an edit does not move it, so its decorations are not rebuilt
+  per keystroke.
+- **The bubble's `⋯` is the kit's `IconButton name="dots"` and closes on an outside press or Esc**
+  (`useDismiss`) like every other menu in the kit. It was the only one in the app that did not.
+- **Vestiges of the deleted toggle**: the `Segmented` import, and — the one that mattered — the
+  agent guidance in `contexts/workers/board-guidance.ts`, which still told the model the `[tend
+  file]` block carries `intent: ask` / `intent: edit`. It now describes the line the block actually
+  carries. `contexts/workers/tend.view.test.tsx` still asserted the deleted cue row.
+
+Skipped, with reasons: deleting the bubble's `⋯` (an acceptance criterion here, and DK-04 needs it
+for the touch equivalent of the drag); deriving `dragging` from the anchor (the selection raising
+the bubble is the rule this ticket set, and the anchor is allowed to be unknown); routing the
+bubble through `useInView` (a real improvement — one placement rule in the kit rather than a second
+weaker copy — but it reshapes `overlays.tsx`, so it belongs in its own change).

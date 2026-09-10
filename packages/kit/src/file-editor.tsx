@@ -14,14 +14,14 @@
  * under it below that — never a tab that hides one behind the other.
  */
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import { autocompletion, closeCompletion, completionKeymap, insertCompletionText, type Completion, type CompletionContext } from "@codemirror/autocomplete"
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands"
 import { javascript } from "@codemirror/lang-javascript"
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language"
 import { EditorSelection, EditorState, RangeSet, StateEffect, StateField, type Extension } from "@codemirror/state"
-import { Decoration, drawSelection, EditorView, gutterLineClass, GutterMarker, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, WidgetType, type DecorationSet } from "@codemirror/view"
+import { Decoration, drawSelection, EditorView, gutterLineClass, GutterMarker, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, WidgetType } from "@codemirror/view"
 import { tags } from "@lezer/highlight"
 
 import { cx } from "./cx"
@@ -29,9 +29,9 @@ import {
   createFileEditorController,
   describeState,
   draftKey,
+  linesOf,
   sameResource,
   shareOf,
-  shortRevision,
   type DraftStore,
   type FileEditorController,
   type FileEditorResource,
@@ -44,8 +44,9 @@ import {
 } from "./file-editor-model"
 import { Icon } from "./icons"
 import { Menu } from "./overlays"
-import { Chip, Press } from "./primitives"
+import { Chip, IconButton, Press } from "./primitives"
 import { useScreen } from "./screen"
+import { useDismiss } from "./use-dismiss"
 
 /* ————— the look: every colour a token, so dark is the same theme ————— */
 
@@ -76,6 +77,8 @@ const editorTheme = EditorView.theme({
   ".cm-tend-cue": { backgroundColor: "var(--color-accent-wash)" },
   ".cm-tend-lens": { display: "flex", alignItems: "center", gap: "6px", padding: "1px 12px", color: "var(--color-accent-text)", fontFamily: "var(--font-sans)", fontSize: "11.5px", backgroundColor: "var(--color-accent-wash)" },
   ".cm-tend-lens button": { border: "0", background: "transparent", color: "inherit", cursor: "pointer", font: "inherit", padding: "0 2px" },
+  /* The verbs sit at the far end, away from the agent's words. */
+  ".cm-tend-lens button:first-of-type": { marginLeft: "auto" },
   ".cm-tend-lens .cm-tend-note": { fontFamily: "var(--font-hand, inherit)" },
   /* A line the buffer changed since it was read: the gutter says which,
      so an edit is visible without diffing by eye. */
@@ -126,8 +129,12 @@ const rangeOf = (state: EditorState): FileRange => {
 
 const isEmptyRange = (range: FileRange): boolean => range.start.line === range.end.line && range.start.column === range.end.column
 
-const rangeWords = (range: FileRange): string =>
-  range.start.line === range.end.line ? `line ${range.start.line}` : `lines ${range.start.line}–${range.end.line}`
+/** The words a span of lines is printed as, everywhere one is: the lens
+ *  line says it of doc line numbers, the bubble and the readout of a
+ *  `FileRange`, and they must not drift apart. */
+const lineWords = (first: number, last: number): string => (first === last ? `line ${first}` : `lines ${first}–${last}`)
+
+const rangeWords = (range: FileRange): string => lineWords(range.start.line, range.end.line)
 
 /** The editor's quiet position readout: where the caret is, and what a
  *  selection covers. Lines count from 1 and columns from 0 on the wire, so
@@ -209,25 +216,35 @@ export type FileEditorCue = {
   readonly range: FileRange
   readonly note?: string
   readonly by: "agent" | "context"
-  /** A new number is a new cue; the same one is never re-applied. */
-  readonly nonce: number
+  /** A new value is a new cue; the same one is never re-applied. Whatever
+   *  the host already uses to tell one cue from the next — the moment it
+   *  was set, an id — serves, so nothing has to mint a number for this. */
+  readonly nonce: string
 }
 
-type CueMarks = { readonly from: number; readonly to: number; readonly note?: string; readonly by: "agent" | "context"; readonly dismiss: () => void } | null
+type CueMarks = { readonly from: number; readonly to: number; readonly note?: string; readonly by: "agent" | "context" } | null
 
 const setCue = StateEffect.define<CueMarks>()
 
 /** The lens line: a row inside the code, above the cued lines, saying what
  *  the cue is and carrying the ONE place that dismisses it. Pressing it
- *  selects the cued range, so the same bubble serves the cue and the hand. */
+ *  selects the cued range, so the same bubble serves the cue and the hand.
+ *
+ *  It is built per view (`cueExtensions`) so it can reach the host the way
+ *  every other extension here does — through the `latest` ref — rather than
+ *  carrying a callback inside editor state. */
 class LensWidget extends WidgetType {
   constructor(
     private readonly note: string | undefined,
     private readonly by: "agent" | "context",
     private readonly lines: string,
+    private readonly field: StateField<CueMarks>,
+    private readonly dismissed: () => void,
   ) {
     super()
   }
+  /* The field and the callback are the same for every widget this view
+     makes, so the words alone decide whether one can stand for another. */
   eq(other: LensWidget) {
     return other.note === this.note && other.by === this.by && other.lines === this.lines
   }
@@ -244,16 +261,13 @@ class LensWidget extends WidgetType {
       note.textContent = `— ${this.note}`
       row.append(note)
     }
-    const spacer = document.createElement("span")
-    spacer.style.flex = "1"
-    row.append(spacer)
     const select = document.createElement("button")
     select.type = "button"
     select.textContent = "Select these lines"
     select.setAttribute("data-file-editor-lens-select", "")
     select.addEventListener("mousedown", (event) => {
       event.preventDefault()
-      const cue = view.state.field(cueField, false)
+      const cue = view.state.field(this.field, false)
       if (cue === null || cue === undefined) return
       view.dispatch({ selection: EditorSelection.single(cue.from, cue.to), scrollIntoView: true })
       view.focus()
@@ -266,12 +280,7 @@ class LensWidget extends WidgetType {
     dismiss.setAttribute("data-file-editor-lens-dismiss", "")
     dismiss.addEventListener("mousedown", (event) => {
       event.preventDefault()
-      /* The host's own callback, carried in the cue itself: the widget
-         lives outside React's tree, and a DOM event would have to bubble
-         out of a row that dropping the cue has already removed. */
-      const held = view.state.field(cueField, false)
-      view.dispatch({ effects: setCue.of(null) })
-      held?.dismiss()
+      this.dismissed()
     })
     row.append(dismiss)
     return row
@@ -281,33 +290,47 @@ class LensWidget extends WidgetType {
   }
 }
 
-const cueField = StateField.define<CueMarks>({
-  create: () => null,
-  update(cue, transaction) {
-    for (const effect of transaction.effects) if (effect.is(setCue)) return effect.value
-    if (cue === null || !transaction.docChanged) return cue
-    /* The cue follows its own text as the file is edited; a change that
-       swallows it whole takes it with it. */
-    const from = transaction.changes.mapPos(cue.from, 1)
-    const to = transaction.changes.mapPos(cue.to, -1)
-    return to <= from ? null : { ...cue, from, to }
-  },
-})
-
-const cueDecorations = EditorView.decorations.compute([cueField], (state) => {
-  const cue = state.field(cueField)
-  if (cue === null) return Decoration.none
-  const first = state.doc.lineAt(cue.from)
-  const last = state.doc.lineAt(Math.max(cue.from, cue.to - 1))
-  const lines = first.number === last.number ? `line ${first.number}` : `lines ${first.number}–${last.number}`
-  const marks = [
-    Decoration.widget({ widget: new LensWidget(cue.note, cue.by, lines), side: -1, block: true }).range(first.from),
-  ]
-  for (let at = first.number; at <= last.number; at += 1) {
-    marks.push(Decoration.line({ class: "cm-tend-cue" }).range(state.doc.line(at).from))
-  }
-  return Decoration.set(marks, true)
-})
+/** The cue's field and its decorations, made for one view: a wash on the
+ *  cued lines and the lens line above them. `dismissed` is the host's, run
+ *  when the lens line's `×` is pressed — the widget lives outside React's
+ *  tree, so a DOM event would have to bubble out of a row that dropping the
+ *  cue has already removed. */
+const cueExtensions = (dismissed: () => void): { readonly field: StateField<CueMarks>; readonly extensions: readonly Extension[] } => {
+  const field = StateField.define<CueMarks>({
+    create: () => null,
+    update(cue, transaction) {
+      for (const effect of transaction.effects) if (effect.is(setCue)) return effect.value
+      if (cue === null || !transaction.docChanged) return cue
+      /* The cue follows its own text as the file is edited; a change that
+         swallows it whole takes it with it. */
+      const from = transaction.changes.mapPos(cue.from, 1)
+      const to = transaction.changes.mapPos(cue.to, -1)
+      if (to <= from) return null
+      /* An edit elsewhere in the file leaves the cue where it was: keeping
+         the same value keeps the decorations too, rather than rebuilding a
+         widget and a mark per cued line on every keystroke. */
+      return from === cue.from && to === cue.to ? cue : { ...cue, from, to }
+    },
+  })
+  const decorations = EditorView.decorations.compute([field], (state) => {
+    const cue = state.field(field)
+    if (cue === null) return Decoration.none
+    const first = state.doc.lineAt(cue.from)
+    const last = state.doc.lineAt(Math.max(cue.from, cue.to - 1))
+    const marks = [
+      Decoration.widget({
+        widget: new LensWidget(cue.note, cue.by, lineWords(first.number, last.number), field, dismissed),
+        side: -1,
+        block: true,
+      }).range(first.from),
+    ]
+    for (let at = first.number; at <= last.number; at += 1) {
+      marks.push(Decoration.line({ class: "cm-tend-cue" }).range(state.doc.line(at).from))
+    }
+    return Decoration.set(marks, true)
+  })
+  return { field, extensions: [field, decorations] }
+}
 
 /** The gutter says which lines this buffer changed since it was read. */
 const changedMarker = new (class extends GutterMarker {
@@ -316,54 +339,50 @@ const changedMarker = new (class extends GutterMarker {
 
 /** Which line numbers differ from the text the file was opened with. A
  *  line-for-line compare, which is what a gutter mark can honestly say:
- *  it names the lines that are not what was read, not a diff. */
-const changedLines = (doc: EditorState, saved: string): readonly number[] => {
-  const was = saved.split(/\r\n|\n/)
+ *  it names the lines that are not what was read, not a diff.
+ *
+ *  It runs on every doc change, so it walks the document once in order
+ *  (`iterLines`, not a tree descent per line) and is handed the saved copy
+ *  already split — that split only moves on a save. */
+const changedLines = (doc: EditorState, was: readonly string[]): readonly number[] => {
   const lines: number[] = []
-  for (let at = 1; at <= doc.doc.lines; at += 1) {
-    if (doc.doc.line(at).text !== was[at - 1]) lines.push(at)
+  let at = 1
+  for (const text of doc.doc.iterLines()) {
+    if (text !== was[at - 1]) lines.push(at)
+    at += 1
   }
   return lines
 }
 
+type BubbleAnchor = { readonly x: number; readonly y: number; readonly above: boolean }
+
 /** Where a finished selection ended, in the editor box's own coordinates:
  *  the bubble hangs from it and must cover none of the selected text, so it
  *  sits under a selection that ended high in the box and over one that
- *  ended low. */
-const anchorFor = (
-  view: EditorView,
-  report: (anchor: { readonly x: number; readonly y: number; readonly above: boolean } | null) => void,
-  pointerY?: number,
-): void => {
+ *  ended low.
+ *
+ *  `null` is "no place known" — an empty selection, or a view that has not
+ *  painted and so has no geometry to read. A selection is a fact; where it
+ *  is on screen is a measurement, and the bubble is never withheld for want
+ *  of one: the caller hangs it at the box's own corner instead. */
+const anchorFor = (view: EditorView, pointerY?: number): BubbleAnchor | null => {
   const selection = view.state.selection.main
-  if (selection.empty) {
-    report(null)
-    return
-  }
-  /* Geometry, where there is geometry. A selection is a fact; where it is
-     on screen is a measurement, and a host without layout (a test's DOM, a
-     view that has not painted) has none. The bubble is not withheld for
-     want of coordinates — it hangs at the box's own corner instead. */
-  const corner = { x: 8, y: 8, above: false }
-  let head: { readonly left: number; readonly top: number; readonly bottom: number } | null = null
-  let box: DOMRect | null = null
-  try {
-    box = view.dom.getBoundingClientRect()
-    head = view.coordsAtPos(selection.head) ?? view.coordsAtPos(selection.to)
-  } catch {
-    head = null
-  }
-  if (head === null || box === null || box.height === 0) {
-    report(corner)
-    return
-  }
+  if (selection.empty) return null
+  const box = view.dom.getBoundingClientRect()
+  const head = view.coordsAtPos(selection.head) ?? view.coordsAtPos(selection.to)
+  if (head === null || box.height === 0) return null
+  /* The lines can be off the box — scrolled away, or a reveal measured
+     before its own scroll has landed. There is nowhere to hang a bubble
+     then; the caller puts it at the corner and the next scroll measures
+     again. */
+  if (head.bottom < box.top || head.top > box.bottom) return null
   const endedAt = pointerY ?? head.bottom
   const low = endedAt - box.top > box.height / 2
-  report({
+  return {
     x: Math.round(head.left - box.left),
     y: low ? Math.round(box.bottom - head.top + 6) : Math.round(head.bottom - box.top + 6),
     above: low,
-  })
+  }
 }
 
 /* ————— the component ————— */
@@ -380,6 +399,7 @@ export function FileEditor({
   onRevealed,
   cue,
   onCueDismissed,
+  onCueMarked,
   find,
   onFound,
   companion,
@@ -415,6 +435,10 @@ export function FileEditor({
   readonly cue?: FileEditorCue
   /** The lens line's `×` — the ONE place a cue is dismissed. */
   readonly onCueDismissed?: () => void
+  /** Whether the cue could be marked at all, once per nonce, for the file
+   *  it names: `false` says the lines are gone, so nothing was washed and
+   *  nothing was guessed. A host decides what that means for the cue. */
+  readonly onCueMarked?: (outcome: { readonly nonce: string; readonly applied: boolean }) => void
   /** Select the next match, once per nonce; `onFound` reports 'index of
    *  matches' (index 0 when there is none). */
   readonly find?: FileEditorFind
@@ -517,12 +541,17 @@ export function FileEditor({
   /* Where the selection ended, in the editor's own box, and whether a drag
      is still under way — the bubble hangs from the first and hides during
      the second (DK-03). */
-  const [anchor, setAnchor] = useState<{ readonly x: number; readonly y: number; readonly above: boolean } | null>(null)
+  const [anchor, setAnchor] = useState<BubbleAnchor | null>(null)
   const [dragging, setDragging] = useState(false)
   const [overflow, setOverflow] = useState(false)
+  /* The bubble's `⋯` closes on a press outside it and on Esc, like every
+     other menu in the kit; a press inside the menu is the menu's own. */
+  const insideOverflow = useCallback((target: EventTarget | null) => target instanceof Element && target.closest("[data-file-editor-bubble-more]") !== null, [])
+  const closeOverflow = useCallback(() => setOverflow(false), [])
+  useDismiss(overflow, insideOverflow, closeOverflow)
   /* The requests applied so far, kept here rather than in the host: the
      host remounts per file, and a request must not replay on the next one. */
-  const applied = useRef({ reveal: -1, find: -1 })
+  const applied = useRef<{ reveal: number; find: number; cue: string | null }>({ reveal: -1, find: -1, cue: null })
   /* The header's truths, told to a host that draws them (chrome="host").
      Read through a ref so a host handing a fresh function each render
      never re-fires the report; the facts themselves are what changes. */
@@ -598,6 +627,7 @@ export function FileEditor({
             onRevealed={onRevealed}
             cue={cue}
             onCueDismissed={onCueDismissed}
+            onCueMarked={onCueMarked}
             onAnchor={setAnchor}
             onDragging={setDragging}
             find={find}
@@ -633,10 +663,8 @@ export function FileEditor({
               >
                 {rangeWords(share.range)}
               </Press>
-              <span className="relative">
-                <Press size={pressSize} kind="ghost" title="More" onClick={() => setOverflow((held) => !held)}>
-                  ⋯
-                </Press>
+              <span className="relative" data-menu-trigger={overflow ? "" : undefined}>
+                <IconButton name="dots" label="More for this selection" size={13} box={phone ? 44 : 24} active={overflow} onClick={() => setOverflow((held) => !held)} />
                 {overflow ? (
                   <span className="absolute right-0 top-8 z-[4]" data-file-editor-bubble-more="">
                     <Menu
@@ -690,6 +718,7 @@ function CodeMirrorHost({
   onRevealed,
   cue,
   onCueDismissed,
+  onCueMarked,
   onAnchor,
   onDragging,
   find,
@@ -705,12 +734,13 @@ function CodeMirrorHost({
   readonly onRevealed: ((outcome: { readonly nonce: number; readonly applied: boolean }) => void) | undefined
   readonly cue: FileEditorCue | undefined
   readonly onCueDismissed: (() => void) | undefined
+  readonly onCueMarked: ((outcome: { readonly nonce: string; readonly applied: boolean }) => void) | undefined
   /** Where a finished selection ended, in the editor box's own coordinates. */
-  readonly onAnchor: (anchor: { readonly x: number; readonly y: number; readonly above: boolean } | null) => void
+  readonly onAnchor: (anchor: BubbleAnchor | null) => void
   readonly onDragging: (dragging: boolean) => void
   readonly find: FileEditorFind | undefined
   readonly onFound: ((outcome: { readonly nonce: number; readonly matches: number; readonly index: number }) => void) | undefined
-  readonly applied: { current: { reveal: number; find: number } }
+  readonly applied: { current: { reveal: number; find: number; cue: string | null } }
 }) {
   const host = useRef<HTMLDivElement | null>(null)
   const view = useRef<EditorView | null>(null)
@@ -723,8 +753,28 @@ function CodeMirrorHost({
      still gets one. Read here rather than off the DOM: `:active` is not a
      selector every host answers. */
   const pressing = useRef(false)
-  const latest = useRef({ controller, onRange, onRevealed, onFound, onAnchor, onDragging, onCueDismissed, saved: state.buffer.text })
-  latest.current = { controller, onRange, onRevealed, onFound, onAnchor, onDragging, onCueDismissed, saved: state.base?.text ?? state.buffer.text }
+  const hostFacts = () => ({ controller, onRange, onRevealed, onFound, onAnchor, onDragging, onCueDismissed, onCueMarked, saved: state.base?.text ?? state.buffer.text })
+  const latest = useRef(hostFacts())
+  latest.current = hostFacts()
+  /* The saved copy split into lines, remembered between keystrokes: the
+     gutter recomputes on every doc change and the saved text only moves on
+     a save. `linesOf` is the editor's one definition of a line, so the
+     gutter and the offsets agree about a trailing `\r`. */
+  const savedSplit = useRef<{ text: string; lines: readonly string[] } | null>(null)
+  const savedLines = (): readonly string[] => {
+    const saved = latest.current.saved
+    if (savedSplit.current === null || savedSplit.current.text !== saved) savedSplit.current = { text: saved, lines: linesOf(saved) }
+    return savedSplit.current.lines
+  }
+  /* The cue's own extensions, made once for this view so the lens line can
+     reach the host through the ref above. */
+  const cueParts = useRef<ReturnType<typeof cueExtensions> | null>(null)
+  /* The `×` reports; it does not decide. The cue is the host's standing
+     state, so dropping the prop is what removes the mark — the same rule
+     reveal and find follow, rather than the editor keeping a second
+     opinion about whether a cue is standing. */
+  cueParts.current ??= cueExtensions(() => latest.current.onCueDismissed?.())
+  const cueOwn = cueParts.current
 
   const makeState = (text: string, tsx: boolean): EditorState => {
     const complete = async (context: CompletionContext) => {
@@ -768,12 +818,11 @@ function CodeMirrorHost({
         ...defaultKeymap,
       ]),
       editorTheme,
-      cueField,
-      cueDecorations,
+      ...cueOwn.extensions,
       /* A changed line wears a mark in the gutter: what this buffer has
          moved since it was read, without diffing by eye. */
       gutterLineClass.compute(["doc"], (editorState) => {
-        const marks = changedLines(editorState, latest.current.saved).map((line) => changedMarker.range(editorState.doc.line(line).from))
+        const marks = changedLines(editorState, savedLines()).map((line) => changedMarker.range(editorState.doc.line(line).from))
         return RangeSet.of(marks, true)
       }),
       EditorView.contentAttributes.of({ "aria-label": label, "aria-describedby": describedBy }),
@@ -789,7 +838,13 @@ function CodeMirrorHost({
         mouseup: (event, editor) => {
           pressing.current = false
           latest.current.onDragging(false)
-          window.setTimeout(() => anchorFor(editor, latest.current.onAnchor, event.clientY), 0)
+          editor.requestMeasure({ read: (measured) => latest.current.onAnchor(anchorFor(measured, event.clientY)) })
+          return false
+        },
+        /* The bubble hangs at its lines, so it follows them: a scroll — the
+           reader's, or the one a reveal asks for — measures again. */
+        scroll: (_event, editor) => {
+          if (!pressing.current) editor.requestMeasure({ read: (measured) => latest.current.onAnchor(anchorFor(measured)) })
           return false
         },
       }),
@@ -798,7 +853,9 @@ function CodeMirrorHost({
         if (update.docChanged || update.selectionSet) latest.current.onRange(rangeOf(update.state))
         /* A selection made without the pointer — the keyboard, the lens
            line, a reveal — gets a bubble too: it hangs at the head. */
-        if (update.selectionSet && !pressing.current) anchorFor(update.view, latest.current.onAnchor)
+        /* Read in CodeMirror's own measure phase: `coordsAtPos` inside the
+           update listener forces a reflow on every selection change. */
+        if (update.selectionSet && !pressing.current) update.view.requestMeasure({ read: (measured) => latest.current.onAnchor(anchorFor(measured)) })
       }),
     ]
     return EditorState.create({ doc: text, extensions })
@@ -847,34 +904,26 @@ function CodeMirrorHost({
      one open: a wash on its lines, the lens line above them, and — through
      the ruler beside the code — a tick that finds it when it is scrolled
      off. Dismissing is the lens line's `×`, the one place (DK-03). */
-  const cueApplied = useRef(-1)
   useEffect(() => {
     const editor = view.current
     if (editor === null || state.phase !== "ready") return
     if (cue === undefined) {
-      if (cueApplied.current !== -1) {
-        cueApplied.current = -1
+      if (requests.current.cue !== null) {
+        requests.current.cue = null
         editor.dispatch({ effects: setCue.of(null) })
       }
       return
     }
-    if (cueApplied.current === cue.nonce) return
+    if (requests.current.cue === cue.nonce) return
+    requests.current.cue = cue.nonce
     const from = offsetAt(editor.state, cue.range.start)
     const to = offsetAt(editor.state, cue.range.end)
-    if (from === null || to === null || to < from) return
-    cueApplied.current = cue.nonce
-    editor.dispatch({
-      effects: setCue.of({
-        from,
-        to,
-        note: cue.note,
-        by: cue.by,
-        dismiss: () => {
-          cueApplied.current = -1
-          latest.current.onCueDismissed?.()
-        },
-      }),
-    })
+    /* A cue the file cannot carry — the lines are gone — is reported rather
+       than guessed onto whatever stands there now, and the host decides what
+       that means. Reveal and find are told the same way. */
+    const applies = from !== null && to !== null && to >= from
+    if (applies) editor.dispatch({ effects: setCue.of({ from, to, note: cue.note, by: cue.by }) })
+    latest.current.onCueMarked?.({ nonce: cue.nonce, applied: applies })
     // The cue is applied for the file that is open; a new nonce is a new cue.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cue?.nonce, cue === undefined, state.phase, state.buffer.version])
@@ -935,7 +984,7 @@ function CodeMirrorHost({
            where the scrollbar would say the same thing about position. */
         <button
           type="button"
-          data-file-editor-ruler={String(cue?.nonce ?? "")}
+          data-file-editor-ruler=""
           aria-label="Scroll to the agent's lines"
           title="Scroll to the agent's lines"
           className="relative w-[6px] flex-none cursor-pointer border-0 border-l border-line bg-paper p-0"

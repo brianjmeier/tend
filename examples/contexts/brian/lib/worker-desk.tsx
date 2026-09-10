@@ -54,7 +54,6 @@ import {
   Palette,
   Press,
   RegionRow,
-  Segmented,
   StateDot,
   StateWord,
   cx,
@@ -67,6 +66,7 @@ import {
   type DeskProps,
   type DeskRegion,
   type DraftStore,
+  type FileEditorCue,
   type FileEditorResource,
   type FileEditorStatus,
   type FileEditorShare,
@@ -136,7 +136,7 @@ export const lspTitle = (lsp: DeskLsp): string => (lsp.kind === "on" ? "Completi
 
 /** The phone's width rule (screen.ts: under 700px), read here because the
  *  served `tend/kit` catalogue does not carry `useScreen` (a reported gap).
- *  Used only where a kit piece takes its size as a prop (Press, Segmented,
+ *  Used only where a kit piece takes its size as a prop (Press,
  *  IconButton) and for the tree's fold at mount; the desk's own boxes wear
  *  the stylesheet's `phone:` variants instead. */
 const PHONE_QUERY = "(max-width: 699px)"
@@ -315,7 +315,6 @@ export function fileBlockOf(sessionId: string, attachment: DeskAttachment): stri
  *  so a 1440 window keeps about 280px of ordinary sizing room. */
 const REGION_MIN = { files: 380, board: 280, chat: 260 } as const
 
-
 type FilesStatus = { readonly text: string; readonly amber: boolean }
 const said = (text: string, amber = false): FilesStatus => ({ text, amber })
 const openedFromCue = (path: string): FilesStatus => said(`Opened ${baseName(path)} from the cue.`)
@@ -415,34 +414,27 @@ function SessionDesk({
   const revealSerial = useRef(0)
   const [filesStatus, setFilesStatus] = useState<FilesStatus | null>(null)
   const [cueSeen, setCueSeen] = useState<string | null>(null)
-  /* A cue is identified on the wire by when it was set. The editor applies
-     a cue once per nonce, so the desk numbers the cues it has handed over:
-     the same cue is never re-applied, and a new one always is. */
-  const cueNumbers = useRef(new Map<string, number>())
-  const cueSerial = (at: string): number => {
-    const held = cueNumbers.current.get(at)
-    if (held !== undefined) return held
-    const next = cueNumbers.current.size + 1
-    cueNumbers.current.set(at, next)
-    return next
-  }
   const cue = allReveals[session.id]
   const cueShown = cue !== undefined && cue.at !== cueSeen ? cue : undefined
+  /** The standing cue folded: the mark goes, and so does the path bar's
+   *  reveal glyph. Dismissing it does this, and so does a cue the file
+   *  cannot carry. */
+  const foldCue = () => {
+    if (cueShown !== undefined) setCueSeen(cueShown.at)
+  }
   /* The agent's cue as the editor draws it — a wash on the lines, a lens
      line naming it, a tick in the ruler (DK-03) — for the file that is
      open. A cue for another file is not a mark here: the path bar's reveal
-     glyph opens it, and the mark lands when it does. */
-  const cueMark =
+     glyph opens it, and the mark lands when it does. The moment it was set
+     is its identity on the wire, and that is what the editor applies once. */
+  const cueMark: FileEditorCue | undefined =
     cueShown === undefined || cueShown.range === undefined || shown === null || shown.path !== cueShown.path || shown.root !== cueShown.root
       ? undefined
       : {
           range: { start: cueShown.range.start, end: cueShown.range.end },
           ...(cueShown.note === undefined ? {} : { note: cueShown.note }),
           by: cueShown.by,
-          /* One cue at a time, replaced by the next: the moment it was set
-             is its identity, and a string is not a nonce, so the desk keeps
-             its own count of the cues it has handed over. */
-          nonce: cueSerial(cueShown.at),
+          nonce: cueShown.at,
         }
   /** A cue without lines: the open itself is the outcome to report. */
   const cueOpening = useRef<string | null>(null)
@@ -807,23 +799,25 @@ function SessionDesk({
                 retry={retry}
                 {...(reveal === undefined ? {} : { reveal })}
                 {...(cueMark === undefined ? {} : { cue: cueMark })}
-                onCueDismissed={() => {
-                  if (cueShown !== undefined) setCueSeen(cueShown.at)
-                }}
-                onRevealed={({ nonce, applied }) => {
-                  if (reveal === undefined || reveal.nonce !== nonce) return
-                  const lines = rangeWords(reveal.range)
-                  const name = baseName(reveal.resource.path)
-                  if (applied) {
-                    setFilesStatus(said(`Revealed ${lines} of ${name}.`))
-                    return
-                  }
+                onCueDismissed={foldCue}
+                onCueMarked={({ nonce, applied }) => {
+                  if (applied || cueShown === undefined || cueShown.at !== nonce || cueShown.range === undefined) return
                   /* The file no longer has those lines, so there is nothing to
                      point at and nothing to dismiss: saying so IS the cue's
-                     outcome, and the cue folds with it. A refused open is not
-                     this — the reveal is withdrawn there and the cue stands. */
-                  setFilesStatus(said(`${name} no longer has ${lines} as it stands now — the file changed since the cue.`, true))
-                  if (cueShown !== undefined) setCueSeen(cueShown.at)
+                     outcome, and the cue folds with it. It is said here rather
+                     than off the Reveal press, so a cue that cannot land on
+                     the file already open says so too, instead of leaving a
+                     glyph that could only ever repeat this sentence. */
+                  setFilesStatus(said(`${baseName(cueShown.path)} no longer has ${rangeWords(cueShown.range)} as it stands now — the file changed since the cue.`, true))
+                  foldCue()
+                }}
+                onRevealed={({ nonce, applied }) => {
+                  /* Only the success: a reveal is always a standing cue's, so
+                     a refused one is `onCueMarked`'s to say. A refused OPEN is
+                     neither — the reveal is withdrawn there and the cue
+                     stands, so pressing again after a discard works. */
+                  if (!applied || reveal === undefined || reveal.nonce !== nonce) return
+                  setFilesStatus(said(`Revealed ${rangeWords(reveal.range)} of ${baseName(reveal.resource.path)}.`))
                 }}
                 {...(find === undefined ? {} : { find })}
                 onFound={({ nonce, matches, index }) => {

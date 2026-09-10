@@ -813,11 +813,23 @@ describe("reveal and find", () => {
 
   test("the agent's cue is a mark in the file: a wash on its lines, a lens line naming it, a ruler tick, one dismissal — and the human's selection can stand beside it", async () => {
     const fake = fakeTransport()
+    const store = memoryDraftStore()
     const dismissed: number[] = []
-    const cue = { range: { start: { line: 1, column: 0 }, end: { line: 2, column: 5 } }, note: "this is the race", by: "agent" as const, nonce: 1 }
-    const view = render(
-      <FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={memoryDraftStore()} cue={cue} onCueDismissed={() => dismissed.push(1)} onShare={() => {}} />,
+    const marked: Array<{ nonce: string; applied: boolean }> = []
+    const cue = { range: { start: { line: 1, column: 0 }, end: { line: 2, column: 5 } }, note: "this is the race", by: "agent" as const, nonce: "2026-09-06T10:00:00Z" }
+    const at = (standing: typeof cue | undefined) => (
+      <FileEditor
+        owner="s:w-extract"
+        resource={focus}
+        transport={fake.transport}
+        store={store}
+        {...(standing === undefined ? {} : { cue: standing })}
+        onCueDismissed={() => dismissed.push(1)}
+        onCueMarked={(outcome) => marked.push(outcome)}
+        onShare={() => {}}
+      />
     )
+    const view = render(at(cue))
     await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
 
     /* The wash is on the cued lines, and the lens line says whose it is and
@@ -835,10 +847,34 @@ describe("reveal and find", () => {
     fireEvent.mouseDown(view.container.querySelector("[data-file-editor-lens-select]") as HTMLElement)
     expect(selection(editor)).toEqual([0, 21])
 
-    /* Exactly one place dismisses it: the lens line's own ×. */
+    /* The cue landed, and the editor said so once. */
+    await waitFor(() => expect(marked).toEqual([{ nonce: "2026-09-06T10:00:00Z", applied: true }]))
+
+    /* Exactly one place dismisses it: the lens line's own ×. It REPORTS —
+       the cue is the host's standing state, so the mark leaves when the
+       host drops it, the same rule a reveal follows. */
     fireEvent.mouseDown(view.container.querySelector("[data-file-editor-lens-dismiss]") as HTMLElement)
     expect(dismissed).toEqual([1])
+    view.rerender(at(undefined))
     await waitFor(() => expect(view.container.querySelector("[data-file-editor-lens]")).toBeNull())
+    expect(view.container.querySelectorAll(".cm-tend-cue")).toHaveLength(0)
+  })
+
+  test("a cue whose lines the file no longer has is reported, never guessed onto whatever stands there now", async () => {
+    const marked: Array<{ nonce: string; applied: boolean }> = []
+    const view = render(
+      <FileEditor
+        owner="s:w-extract"
+        resource={focus}
+        transport={fakeTransport().transport}
+        store={memoryDraftStore()}
+        cue={{ range: { start: { line: 9, column: 0 }, end: { line: 9, column: 4 } }, by: "agent", nonce: "gone" }}
+        onCueMarked={(outcome) => marked.push(outcome)}
+      />,
+    )
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    await waitFor(() => expect(marked).toEqual([{ nonce: "gone", applied: false }]))
+    expect(view.container.querySelector("[data-file-editor-lens]")).toBeNull()
     expect(view.container.querySelectorAll(".cm-tend-cue")).toHaveLength(0)
   })
 

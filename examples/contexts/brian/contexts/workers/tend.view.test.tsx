@@ -192,11 +192,11 @@ describe("the Workers desk", () => {
     expect(view.getByRole("region", { name: "Conversation" }).querySelector(`[data-conversation="${fix.id}"]`)).not.toBeNull()
     await waitFor(() => expect(d.of("filesList").map((call) => [call.input.sessionId, call.input.root, call.input.path])).toEqual([[fix.id, "worker:s-fix", ""]]))
     expect(await view.findByRole("button", { name: "a.ts" })).toBeDefined()
-    /* The cue is a row with a Reveal press; the cue alone opened nothing. */
-    const cueRow = view.getByRole("group", { name: "Agent reveal cue" })
-    expect(cueRow.textContent).toContain("The agent points at focus.tsx · lines 127–130")
-    expect(cueRow.textContent).toContain("this is the race")
-    expect(within(cueRow).getByRole("button", { name: "Reveal" })).toBeDefined()
+    /* The cue is a mark in the file it names, never a row above the desk
+       (DK-03). Its file is not the one open, so what stands here is the
+       path bar's glyph — and the cue alone opened nothing. */
+    expect(view.queryByRole("group", { name: "Agent reveal cue" })).toBeNull()
+    expect(view.getByRole("button", { name: "Reveal the agent's lines · focus.tsx" })).toBeDefined()
     expect(d.of("filesRead")).toEqual([])
     /* Opening a file reads it with the whole identity: session, machine, the Worker's root, path. */
     fireEvent.click(view.getByRole("button", { name: "a.ts" }))

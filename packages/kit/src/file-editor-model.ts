@@ -39,7 +39,10 @@ export const draftKey = (owner: string, resource: FileEditorResource): string =>
 
 /** The lines of `text` without their terminators; a trailing `\r` belongs
  *  to the terminator, as the daemon-side helpers count it. */
-const linesOf = (text: string): string[] => text.split("\n")
+/** The editor's one definition of a line: split on `\n`, so a trailing
+ *  `\r` belongs to the line it ends. Offsets, the share text and the
+ *  gutter's changed-line compare all read it, and so agree on CRLF. */
+export const linesOf = (text: string): string[] => text.split("\n")
 const lineLength = (line: string, last: boolean): number => (!last && line.endsWith("\r") ? line.length - 1 : line.length)
 
 /** The UTF-16 offset of a position in `text`; throws on a position the
