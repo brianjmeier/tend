@@ -1,4 +1,5 @@
 import { createSerialWorker } from "../runtime/serial-worker"
+import { admitOperation } from "../runtime/owned-operation"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 /**
  * The Inbox (Stage 2, h6): one feed of everything that needs you or came
@@ -851,17 +852,10 @@ export const createInboxHost = (options: {
     },
   })
   const scope = reconciliations.scope
-  const admit = <T>(operation: () => Promise<T>): Promise<T> => {
-    if (stopped) return Promise.reject(new Error("The publication owner is closed."))
-    let work: DaemonScope
-    try { work = scope.child() } catch (error) { return Promise.reject(error) }
-    const settled = Promise.withResolvers<void>()
-    work.own(() => settled.promise)
-    return (async () => {
-      try { return await operation() }
-      finally { settled.resolve(); await work.close() }
-    })()
-  }
+  const admit = <T>(operation: () => Promise<T>): Promise<T> =>
+    stopped
+      ? Promise.reject(new Error("The publication owner is closed."))
+      : admitOperation(scope, operation, "The publication owner is closed.")
 
   const reconcile = (): void => {
     if (stopped) return

@@ -1,4 +1,5 @@
 import { createSerialWorker } from "../runtime/serial-worker"
+import { createPeriodicSweep } from "../runtime/liveness"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 /**
  * Machine-owned file snapshots. Upload is deliberately independent of any
@@ -287,7 +288,6 @@ export const createMachineFileStore = (options: {
     return sizes.reduce((total, size) => total + size, 0)
   }
 
-  let sweepTimer: unknown
   let started = false
   let stopped = false
   const mutations = createSerialWorker({
@@ -295,25 +295,19 @@ export const createMachineFileStore = (options: {
     closedMessage: "The machine file store is closed.",
     closeAdmission: () => {
       stopped = true
-      if (sweepTimer !== undefined) timers.clearTimeout(sweepTimer)
-      sweepTimer = undefined
+      sweeper.stop()
     },
   })
   const scope = mutations.scope
   const mutate = <Value>(operation: () => Promise<Value>): Promise<Value> => mutations.serialize(operation)
 
-  const armSweep = (): void => {
-    if (!started || stopped || sweepTimer !== undefined) return
-    sweepTimer = timers.setTimeout(() => {
-      sweepTimer = undefined
-      if (stopped) return
-      void mutate(collectExpired)
-        .catch((error: unknown) => {
-          console.error("[tend] the machine attachment sweep failed:", error)
-        })
-        .finally(armSweep)
-    }, sweepMs)
-  }
+  const sweeper = createPeriodicSweep({
+    timers,
+    everyMs: sweepMs,
+    sweep: () => mutate(collectExpired),
+    report: (error) => { console.error("[tend] the machine attachment sweep failed:", error) },
+  })
+  const armSweep = (): void => { if (started) sweeper.arm() }
 
   return {
     machineId: options.machineId,
