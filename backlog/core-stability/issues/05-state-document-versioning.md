@@ -182,3 +182,76 @@ Left as is, for a human to weigh:
   because the current file was quarantined, is a boot failure like a newer
   current file; and session clocks stay optional in `SessionRecord` while
   nothing in the daemon creates a record without them any more.
+
+2026-09-10 — Second adversarial review on the same branch.
+
+Findings and what changed:
+
+- **Major, fixed.** The generation shift moved `.1` to `.2` *before*
+  renaming whatever stood at the current name into `.1`, so anything at
+  the document's path was parked in a generation slot — a directory
+  included. `context-hosting.test.ts:1087` blocks a commit exactly that
+  way (a directory at the document path) and expects `host.reload` to
+  reject; on this branch the directory went to `.1`, the replacement
+  landed, and the test failed in the full run under the name "the walking
+  skeleton > a persistence failure commits neither a retained receipt nor
+  its activation" — which the earlier verification counted as the
+  environmental `walking-skeleton` failure. It is not environmental (the
+  file only fails to *load* in isolation here, because of a Bun macro; in
+  the full run it loads and that test ran). In production the same path
+  turns a loud persistence failure into a directory the next shifts trip
+  over (`EISDIR`, a warning per commit) and a recovery walk cannot read.
+  The shift also pushed a hole through the generations when the current
+  name was absent (the instant between the two renames, recovered at open
+  from `.1`), dropping `.3` for nothing. `saveStateDocumentFile` now
+  `lstat`s the standing document first: absent shifts nothing (the kept
+  ones already are the previous accepted documents); anything that is not
+  a regular file is logged and left for the replacement's rename to refuse
+  as it always did; only a regular file is kept as `.1`. Tests in
+  `state-writer.test.ts`: a directory at the name (commit rejects, nothing
+  moved, `.1` untouched, one warning), a missing current name (no hole,
+  `.3` kept), and the open-time recovery leaving its source generation in
+  place. `docs/architecture.md` §2 records the rule.
+- **Minor, fixed.** The permission-failure test is a no-op as root (how
+  this sandbox runs the suite), so nothing proved that a read error is a
+  boot failure rather than a quarantine. Added: a directory at the
+  document's name fails the open with the read's own error, sets nothing
+  aside and consults no generation.
+
+Checked and found sound: the 0 → 1 rung reproduces the deleted
+`backfillSessionClocks` exactly (same `createdAt ?? stamp`,
+`lastActiveAt ?? createdAt ?? stamp`, archive included) and both spawn
+paths (`conversation-host.ts`, `session-host.ts`) stamp `createdAt` at
+spawn, so nothing creates an unclocked record now that the boot write is
+gone; the identity commit at open really commits (`createDurableDocument`
+saves any non-`undefined` revise); `sessions/inbox` is imported by the
+ladder for `declaredAttentionOf` and imports the writer as a type only, so
+no cycle; the remote migration's published-authority walk accepts the
+generations (0600, one link) and its exact-manifest check covers the
+staging directory only; the daemon log is bound before `openStateWriter`
+runs, so every quarantine line lands in `daemon.log`; `check-deps` and
+`check-types:core` green; no Rust touched.
+
+Verification (in the worktree, after the fixes):
+
+- `bun test apps/daemon packages/protocol apps/relay tooling packages/tend`
+  (full, detached): 2763 pass, 71 fail. The 71: `machine-ssh` 27,
+  `desktop-preview` 19, `packaged-daemon.behavior` 15, `remote-hosting` 3,
+  and one each in `remote-daemon-process-identity`, `machine-provisioner`,
+  `conversation-host`, `context-hosting` ("an unreadable context source" —
+  root reads it), `context-discovery` ("an unreadable root" — same),
+  `agents/source`, and `install-context-types` (an unnamed 6 s timeout
+  that passes in isolation on both this tree and `/home/user/tend`, with
+  other agents' suites running beside it). `pi-rpc-client` failed once the
+  same way in the pre-fix run and passes in isolation on both trees. The
+  same run before the fix: 2763 pass, 76 fail — the five extra being the
+  `context-hosting` persistence-failure test, three new generation tests
+  that the fix makes pass, and that `pi-rpc-client` flake.
+- `bun run check-deps` and `bun run check-types:core`: green.
+- No Rust touched; Cargo gates not run.
+
+For a human to weigh, in addition to the earlier list: a newer-schema
+document exits 1 on every boot, and the shell's restart policy (CS-01)
+will keep relaunching a downgraded daemon until the build is put back or
+the file moved — the message names both builds, but nothing stops the
+loop; that is CS-04's pairing to close.
