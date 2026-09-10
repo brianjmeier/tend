@@ -5,6 +5,9 @@ export const CONVERSATION_OLDER_TURNS = 20
 export const CONVERSATION_PAGE_BYTES = 512 * 1024
 export const CONVERSATION_CONTENT_SEGMENT_BYTES = 64 * 1024
 export const CONVERSATION_MESSAGE_PREVIEW_BYTES = 8 * 1024
+/** What a deferred entry still SAYS: its own head, so a long tool result
+ *  reads in place and only its remainder waits behind a content read. */
+export const CONVERSATION_MESSAGE_PREVIEW_HEAD_BYTES = 4 * 1024
 export const CONVERSATION_RENDERER_HISTORY_BYTES = 8 * 1024 * 1024
 export const CONVERSATION_RENDERER_DETAIL_BYTES = 8 * 1024 * 1024
 export const CONVERSATION_MAX_PARALLEL_READS = 4

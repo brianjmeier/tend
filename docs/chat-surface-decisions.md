@@ -472,6 +472,35 @@ restart, remote sessions, and multiple devices all use the same source of truth,
 while replacement snapshots avoid a keystroke log and the debounce avoids a
 whole-document write for every keypress.
 
+## D14 — a bounded page still says what it holds (2026-09-10)
+
+**Decision:** the two bounds the conversation page keeps — the per-entry
+preview budget and the live paint budget — no longer answer with a notice
+where content belongs.
+
+An entry over `CONVERSATION_MESSAGE_PREVIEW_BYTES` is *shaped*, not replaced:
+its identity fields survive whole (so a tool result still folds under the call
+that made it), its text survives head-first up to
+`CONVERSATION_MESSAGE_PREVIEW_HEAD_BYTES`, cut at a whole line, and what it
+left behind is counted in `omitted: { bytes, lines }`. The row reads by that
+head and offers `+N lines — show the rest`, which pulls the remainder in place
+through the entry's own content reference. The bounded JSON viewer stays for
+entries with no row to expand into.
+
+A progress event over the same budget is shaped the same way when it carries a
+message; only an event with nothing shapeable (a single oversized delta) still
+costs the live paint its footing. And an interruption is no longer the rest of
+the turn: the paint stays dark only until a message starts whole, because from
+its first delta the live tail has no hole in it. A resync with nothing in
+flight is not an interruption at all.
+
+**Why:** the bounds exist so a huge entry cannot cost the renderer its memory
+or the stream its footing — not so the hand loses the output. "Content
+deferred" as a whole row, with a dialog of raw JSON behind it, answered the
+budget honestly and the reader not at all; a head plus a count answers both.
+The same reasoning applies to the interruption notice, which latched for a
+whole turn and left long turns printing nothing but that sentence.
+
 ## Backlog
 
 The v2 items above are tickets under [`backlog/chat-surface/`](../backlog/chat-surface/spec.md) (CH-01…CH-06), opened 2026-09-09.

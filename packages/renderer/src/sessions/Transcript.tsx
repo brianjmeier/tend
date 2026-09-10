@@ -7,12 +7,13 @@
  * they happened. Composed from the kit; the rules are the pure files'.
  */
 
-import { memo, useEffect, useRef, useState, type ReactNode } from "react"
+import { createContext, memo, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import { splitBoardDelta } from "../boards/board-delta"
 import { Markdown, ProseLinks } from "../chat/chat-markdown"
 import type { PendingRequest } from "../chat/chat-protocol"
+import type { ConversationContentRef } from "../../../protocol/src/conversation-pages"
 import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/chat-session"
 import { AnnotatableDiff, numberDiffLines, type NumberedDiffLine } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, type PromptBlock } from "../chat/prompt-blocks"
@@ -130,6 +131,59 @@ function Output({ children }: { readonly children: string }) {
   )
 }
 
+/** What the row needs to finish reading an entry whose page carried only
+ *  its head: the read verb, already bound to this conversation. */
+export type ContentPort = {
+  readonly read: (content: ConversationContentRef, signal?: AbortSignal) => Promise<string>
+}
+
+export const ContentContext = createContext<ContentPort | null>(null)
+
+/** What a page left behind, when it left anything: a row built by hand (a
+ *  fixture, an older cache) may carry no such fact at all. */
+const waitingOf = (tool: ToolCallView): { bytes: number; lines: number } | null => {
+  const omitted = tool.omitted
+  return omitted != null && (omitted.bytes > 0 || omitted.lines > 0) ? omitted : null
+}
+
+const countOf = (omitted: { bytes: number; lines: number }): string =>
+  omitted.lines > 0 ? `+${omitted.lines.toLocaleString()} line${omitted.lines === 1 ? "" : "s"}`
+    : `+${Math.max(1, Math.round(omitted.bytes / 1024)).toLocaleString()} KB`
+
+/** The tail of an output the page did not carry: pulled in place, under the
+ *  head that is already on screen. */
+function Remainder({ tool }: { readonly tool: ToolCallView }) {
+  const port = useContext(ContentContext)
+  const [rest, setRest] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
+  const omitted = waitingOf(tool)
+  if (omitted === null) return null
+  if (rest !== null) return <Output>{rest}</Output>
+  const reachable = tool.content != null && port !== null
+  return (
+    <p className="my-1 font-mono text-fact text-faint">
+      {reachable ? (
+        <button
+          type="button"
+          className={cx("cursor-pointer border-0 bg-transparent p-0 font-mono text-fact text-faint underline", FOCUS_RING)}
+          disabled={loading}
+          onClick={() => {
+            setLoading(true); setFailed(null)
+            void port.read(tool.content!).then(
+              (text) => { setRest(text); setLoading(false) },
+              (error: unknown) => { setFailed(error instanceof Error ? error.message : "The rest of this output could not be read"); setLoading(false) },
+            )
+          }}
+        >
+          {loading ? "Reading…" : `${countOf(omitted)} — show the rest`}
+        </button>
+      ) : `${countOf(omitted)} not shown`}
+      {failed === null ? null : <span className="ml-2 text-red">{failed}</span>}
+    </p>
+  )
+}
+
 /** The row's verb: the tend tool by name, an MCP call by its own tool's
  *  name, everything else by its kind. */
 const labelOf = (tool: ToolCallView, kind: TraceKind): string => {
@@ -150,6 +204,7 @@ function ToolTrace({ tool, quiet }: { readonly tool: ToolCallView; readonly quie
   if (tool.isError) word = "failed"
   else if (running) word = "running"
   else if (kind === "edit") word = diffCounts(diff, pairs)
+  else if (waitingOf(tool) !== null) word = countOf(waitingOf(tool)!)
   return (
     <Trace
       kind={kind}
@@ -163,8 +218,11 @@ function ToolTrace({ tool, quiet }: { readonly tool: ToolCallView; readonly quie
       {diff !== null ? <AnnotatableDiff file={fileOf(tool)} lines={numberDiffLines(diff)} /> : null}
       {pairs.length > 0 ? <AnnotatableDiff file={fileOf(tool)} lines={pairLines(pairs)} /> : null}
       {output !== null && output !== "" && (kind !== "edit" || diff === null) ? (
-        <Output>{tailOf(output, running ? 16 : 60)}</Output>
+        /* A head the page truncated stays head-first: its own last lines are
+           not the end of anything. */
+        <Output>{waitingOf(tool) === null ? tailOf(output, running ? 16 : 60) : output}</Output>
       ) : null}
+      <Remainder tool={tool} />
     </Trace>
   )
 }

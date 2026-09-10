@@ -21,6 +21,9 @@ export type AssistantBlock = TextBlock | ThinkingBlock | ToolCallBlock
 export type PiMessage = {
   role: string
   deferred?: boolean
+  /** On a deferred entry: what its preview left behind, so the row can say
+   *  how much is waiting instead of standing in for the whole entry. */
+  omitted?: { bytes?: number; lines?: number }
   content?: unknown
   /* assistant */
   stopReason?: string

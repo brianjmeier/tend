@@ -62,6 +62,43 @@ test("deferred compaction and tool result entries keep visible full-content targ
   expect(w.controller.getModel().entries).toHaveLength(2); expect(Object.keys(w.controller.getModel().contentRefs!)).toEqual(["k0","k1"]); w.controller.stop()
 })
 
+test("a deferred tool result folds under its call and its remainder reads in place", async () => {
+  const whole = JSON.stringify({ role: "toolResult", toolCallId: "c1", content: [{ type: "text", text: "line 0\nline 1\nline 2" }] })
+  const w = harness(async (_id, query) => {
+    if (query?.read !== "content") throw Error()
+    return { kind: "content", contentId: "k1", data: Buffer.from(whole).toString("base64"), offset: 0, nextOffset: null, byteLength: Buffer.byteLength(whole) }
+  })
+  const state = snapshot(0,2,1)
+  w.emit({ ...state, messages: [
+    { role: "assistant", content: [{ type: "toolCall", id: "c1", name: "bash", arguments: { command: "ls" } }] },
+    { role: "toolResult", toolCallId: "c1", deferred: true, omitted: { bytes: 4096, lines: 120 }, content: [{ type: "text", text: "line 0" }] },
+  ], page: { ...state.page, entries: [state.page.entries[0]!, { ...state.page.entries[1]!, content: { id: "k1", byteLength: Buffer.byteLength(whole) } }] } })
+  const entries = w.controller.getModel().entries
+  // One row, not two: the result reads under the call that made it.
+  expect(entries).toHaveLength(1)
+  const tool = entries[0]!.kind === "assistant" ? entries[0]!.tools[0]! : undefined
+  expect(tool?.resultText).toBe("line 0")
+  expect(tool?.done).toBe(true)
+  expect(tool?.omitted).toEqual({ bytes: 4096, lines: 120 })
+  expect(tool?.content?.id).toBe("k1")
+  // And what the page left behind is reachable as text, not as raw JSON.
+  expect(await w.controller.readContentText(tool!.content!)).toBe("line 0\nline 1\nline 2")
+  w.controller.stop()
+})
+
+test("an interrupted paint resumes at the next whole message", () => {
+  const w = harness(async () => ({})); w.emit({ ...snapshot(20,30,1), status: "running" })
+  for (let revision = 2; revision < 100; revision++) w.progress(revision, { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "x".repeat(8192) } })
+  expect(w.controller.getModel().interrupted).toBe(true)
+  // A message that starts whole has no hole in it: the tail paints again.
+  w.progress(100, { type: "message_start", message: { role: "assistant" } })
+  expect(w.controller.getModel().interrupted).toBe(false)
+  w.progress(101, { type: "message_update", assistantMessageEvent: { type: "text_start", contentIndex: 0 } })
+  w.progress(102, { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "after" } })
+  expect(w.controller.getModel().live?.textParts[0]).toBe("after")
+  w.controller.stop()
+})
+
 test("history completion waits for coalesced model publication and stop releases that wait", async () => {
   const frames: Array<() => void> = []
   const older = snapshot(0,20,1,"older")

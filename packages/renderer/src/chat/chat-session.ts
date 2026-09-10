@@ -25,7 +25,7 @@ import type {
   TendChatPort,
 } from "../../../protocol/src/client"
 import type { ConversationStatus } from "../../../protocol/src/wire-vocabulary"
-import { CONVERSATION_PAINT_BYTES, CONVERSATION_PAINT_MAX_PART_INDEX, CONVERSATION_PAINT_MAX_TOOLS, ConversationReadFailure, CONVERSATION_CONTENT_SEGMENT_BYTES, CONVERSATION_MAX_PARALLEL_READS, sameConversationTimeline, type ConversationTimeline, type ConversationRead, type ConversationContentRef, type ConversationContentAnswer } from "../../../protocol/src/conversation-pages"
+import { CONVERSATION_PAINT_BYTES, CONVERSATION_PAINT_MAX_PART_INDEX, CONVERSATION_PAINT_MAX_TOOLS, ConversationReadFailure, CONVERSATION_CONTENT_SEGMENT_BYTES, CONVERSATION_MAX_PARALLEL_READS, CONVERSATION_RENDERER_DETAIL_BYTES, sameConversationTimeline, type ConversationTimeline, type ConversationRead, type ConversationContentRef, type ConversationContentAnswer } from "../../../protocol/src/conversation-pages"
 import { createConversationHistory, type HistoryNavigation, type HistoryRow } from "./conversation-history"
 import { compactionStatus } from "../../../protocol/src/compaction-status"
 import { createChatDraft } from "./chat-draft"
@@ -52,6 +52,10 @@ export type ToolCallView = {
   details: Json | null
   isError: boolean
   done: boolean
+  /** A result too large for its page reads head-first: what it left behind,
+   *  and the reference the row expands it by. */
+  omitted: { bytes: number; lines: number } | null
+  content: ConversationContentRef | null
 }
 
 export type ChatEntry =
@@ -205,6 +209,8 @@ const entryFromMessage = (
             details: null,
             isError: false,
             done: true,
+            omitted: null,
+            content: null,
           })),
         stopReason: message.stopReason ?? null,
         errorMessage: typeof message.errorMessage === "string" ? message.errorMessage : null,
@@ -239,10 +245,17 @@ const entryFromMessage = (
   }
 }
 
+const omittedOf = (message: PiMessage): { bytes: number; lines: number } | null => {
+  const held = message.omitted
+  if (message.deferred !== true) return null
+  return { bytes: typeof held?.bytes === "number" ? held.bytes : 0, lines: typeof held?.lines === "number" ? held.lines : 0 }
+}
+
 const reduceMessages = (
   messages: PiMessage[],
   messageEntryIds: Array<string | null>,
   keyAt: (index: number) => string,
+  refAt: (index: number) => ConversationContentRef | undefined = () => undefined,
 ): ChatEntry[] => {
   const entries: ChatEntry[] = []
   const toolOwners = new Map<string, ToolCallView>()
@@ -250,11 +263,15 @@ const reduceMessages = (
     const message: PiMessage = typeof candidate === "object" && candidate !== null ? candidate : { role: "unknown", content: JSON.stringify(candidate) }
     if (message.role === "toolResult") {
       const owner = message.toolCallId ? toolOwners.get(message.toolCallId) : undefined
-      if (owner !== undefined && message.deferred !== true) {
+      if (owner !== undefined) {
+        /* A deferred result folds under its call like any other: it reads by
+           its own head, and says what is still waiting behind it. */
         owner.resultText = textOf(message.content)
         owner.details = (message.details as Json | undefined) ?? null
         owner.isError = message.isError === true
         owner.done = true
+        owner.omitted = omittedOf(message)
+        owner.content = refAt(index) ?? null
       } else {
         // Paging and assistant previews can omit a tool call while its result
         // is loaded. Keep that independent message readable by its stable key;
@@ -339,6 +356,8 @@ export type ChatController = {
   loadHistory: (direction: "older" | "newer", cursor?: string) => Promise<void>
   pinHistory: (keys: readonly string[]) => void
   readContent: (reference: ConversationContentRef, offset?: number, signal?: AbortSignal) => Promise<{ text: string; offset: number; nextOffset: number | null; byteLength: number }>
+  /** The whole entry behind a preview, as one text. */
+  readContentText: (reference: ConversationContentRef, signal?: AbortSignal) => Promise<string>
   subscribe: (listener: () => void) => () => void
   /** Hold composer words durably. Writes debounce and coalesce; clearing is immediate. */
   draft: (draft: string) => void
@@ -510,6 +529,7 @@ export const createChatController = (
     messages: unknown[],
     messageEntryIds: Array<string | null>,
     keys?: string[],
+    refs?: Array<ConversationContentRef | undefined>,
   ): ChatEntry[] => {
     const nextCache: { sourceKey: string; source: string; entry: ChatEntry }[] = []
     const reduced = reduceMessages(
@@ -519,6 +539,7 @@ export const createChatController = (
       // Keep their source slot so that enrichment does not remount the row.
       (index) => keys?.[index] ?? ((messages[index] as PiMessage)?.role !== "user" && messageEntryIds[index]
         ? `entry-${messageEntryIds[index]}` : `m${index}`),
+      (index) => refs?.[index],
     )
     /* reduceMessages folds toolResults, so entry indices do not line up
        with message indices — cache on the reduced list instead. */
@@ -553,7 +574,12 @@ export const createChatController = (
   }
   const reduceHistory = (): void => {
     historyRows = history.rows()
-    confirmed = reduceConfirmed(historyRows.map(row => row.message), historyRows.map(row => row.metadata.entryId), historyRows.map(row => row.metadata.key))
+    confirmed = reduceConfirmed(
+      historyRows.map(row => row.message),
+      historyRows.map(row => row.metadata.entryId),
+      historyRows.map(row => row.metadata.key),
+      historyRows.map(row => row.metadata.content),
+    )
     updateHistoryModel()
   }
 
@@ -759,6 +785,8 @@ export const createChatController = (
             details: null,
             isError: false,
             done: false,
+            omitted: null,
+            content: null,
           })
         }
         break
@@ -898,9 +926,21 @@ export const createChatController = (
   const applyEvent = (event: Json): void => {
     if (event.type === "tend_progress_interrupted") {
       interruptPaint()
+      reconcile()
       return
     }
-    if (model.interrupted && event.type !== "agent_settled") return
+    /* An interruption is a lost footing, not a lost turn: the paint stays
+       dark only until a message starts whole, because from its first delta
+       the live tail has no hole in it. */
+    if (model.interrupted) {
+      const starting = event.type === "message_start" && (event.message as PiMessage | undefined)?.role === "assistant"
+      if (!starting) {
+        if (event.type !== "agent_settled") return
+      } else {
+        liveBytes = 0
+        model = { ...model, interrupted: false }
+      }
+    }
     const compacting = compactionStatus(event)
     if (compacting !== undefined) {
       model = { ...model, status: compacting }
@@ -1007,6 +1047,8 @@ export const createChatController = (
             details: null,
             isError: false,
             done: false,
+            omitted: null,
+            content: null,
           })
         }
         publish()
@@ -1098,7 +1140,9 @@ export const createChatController = (
         if (typeof record.revision === "number" && record.revision < lastRevision) {
           return
         }
-        applySnapshot({ ...record, messages: record.items, progressInterrupted: record.status === "running" })
+        /* Only a live tail this snapshot supersedes costs the paint its
+           footing; a resync with nothing in flight is not an interruption. */
+        applySnapshot({ ...record, messages: record.items, progressInterrupted: record.status === "running" && live !== null })
       })
       .catch((error: unknown) => {
         reconcilePending = false
@@ -1194,6 +1238,32 @@ export const createChatController = (
   }
   connect()
 
+  const readContent: ChatController["readContent"] = async (reference, offset = 0, signal) => {
+    const fence = readFence
+    const answer = await boundedRead({ read: "content", contentId: reference.id, offset }, signal).catch(error => {
+      const code = error instanceof ConversationReadFailure ? error.code : undefined
+      if (!stopped && fence === readFence && (code === "stale-cursor" || code === "stale-content")) reconcile()
+      throw error
+    }) as ConversationContentAnswer
+    if (stopped || fence !== readFence) throw new Error("The conversation changed while content was loading")
+    if (answer.kind !== "content" || answer.contentId !== reference.id || answer.offset !== offset || answer.byteLength !== reference.byteLength || typeof answer.data !== "string") throw new Error("Invalid content segment")
+    if (answer.data.length > Math.ceil(CONVERSATION_CONTENT_SEGMENT_BYTES / 3) * 4) throw new Error("Content segment exceeded its byte budget")
+    const bytes = Uint8Array.from(atob(answer.data), character => character.charCodeAt(0))
+    if (bytes.length > CONVERSATION_CONTENT_SEGMENT_BYTES || offset + bytes.length > reference.byteLength || (answer.nextOffset !== null && answer.nextOffset !== offset + bytes.length) || (answer.nextOffset === null && offset + bytes.length !== reference.byteLength)) throw new Error("Invalid content segment boundary")
+    // End at a UTF-8 boundary. The next read repeats at most three bytes,
+    // allowing each viewer page to decode independently without data loss.
+    let end = bytes.length
+    if (answer.nextOffset !== null && end > 0) {
+      let lead = end - 1
+      while (lead > 0 && (bytes[lead]! & 0xc0) === 0x80) lead--
+      const head = bytes[lead]!
+      const width = head < 0x80 ? 1 : head < 0xe0 ? 2 : head < 0xf0 ? 3 : 4
+      if (lead + width > end) end = lead
+    }
+    if (end === 0 && reference.byteLength > offset) throw new Error("The content segment did not advance")
+    return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, end)), offset, nextOffset: offset + end < reference.byteLength ? offset + end : null, byteLength: reference.byteLength }
+  }
+
   return {
     getModel: () => model,
     pinHistory: keys => history.pin(keys.map(key => sourceKeys.get(key) ?? key)),
@@ -1223,30 +1293,26 @@ export const createChatController = (
         if (!stopped) { updateHistoryModel(); await publishAndWait() }
       }
     },
-    readContent: async (reference, offset = 0, signal) => {
-      const fence = readFence
-      const answer = await boundedRead({ read: "content", contentId: reference.id, offset }, signal).catch(error => {
-        const code = error instanceof ConversationReadFailure ? error.code : undefined
-        if (!stopped && fence === readFence && (code === "stale-cursor" || code === "stale-content")) reconcile()
-        throw error
-      }) as ConversationContentAnswer
-      if (stopped || fence !== readFence) throw new Error("The conversation changed while content was loading")
-      if (answer.kind !== "content" || answer.contentId !== reference.id || answer.offset !== offset || answer.byteLength !== reference.byteLength || typeof answer.data !== "string") throw new Error("Invalid content segment")
-      if (answer.data.length > Math.ceil(CONVERSATION_CONTENT_SEGMENT_BYTES / 3) * 4) throw new Error("Content segment exceeded its byte budget")
-      const bytes = Uint8Array.from(atob(answer.data), character => character.charCodeAt(0))
-      if (bytes.length > CONVERSATION_CONTENT_SEGMENT_BYTES || offset + bytes.length > reference.byteLength || (answer.nextOffset !== null && answer.nextOffset !== offset + bytes.length) || (answer.nextOffset === null && offset + bytes.length !== reference.byteLength)) throw new Error("Invalid content segment boundary")
-      // End at a UTF-8 boundary. The next read repeats at most three bytes,
-      // allowing each viewer page to decode independently without data loss.
-      let end = bytes.length
-      if (answer.nextOffset !== null && end > 0) {
-        let lead = end - 1
-        while (lead > 0 && (bytes[lead]! & 0xc0) === 0x80) lead--
-        const head = bytes[lead]!
-        const width = head < 0x80 ? 1 : head < 0xe0 ? 2 : head < 0xf0 ? 3 : 4
-        if (lead + width > end) end = lead
+    readContent,
+    /** The whole entry behind a preview, as the row reads it: its segments
+     *  joined once, and the pi text inside them if the JSON parses. */
+    readContentText: async (reference, signal) => {
+      let raw = ""
+      let offset: number | null = 0
+      while (offset !== null) {
+        const page = await readContent(reference, offset, signal)
+        raw += page.text
+        offset = page.nextOffset
+        if (raw.length > CONVERSATION_RENDERER_DETAIL_BYTES) break
       }
-      if (end === 0 && reference.byteLength > offset) throw new Error("The content segment did not advance")
-      return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, end)), offset, nextOffset: offset + end < reference.byteLength ? offset + end : null, byteLength: reference.byteLength }
+      try {
+        const parsed = JSON.parse(raw) as unknown
+        const record = typeof parsed === "object" && parsed !== null ? parsed as Json : undefined
+        const body = typeof record?.output === "string" ? record.output
+          : typeof record?.summary === "string" ? record.summary
+          : textOf(record?.content)
+        return body === "" ? raw : body
+      } catch { return raw }
     },
     subscribe: (listener) => {
       listeners.add(listener)

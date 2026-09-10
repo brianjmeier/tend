@@ -4,6 +4,7 @@ import {
   CONVERSATION_CONTENT_SEGMENT_BYTES,
   CONVERSATION_INITIAL_TURNS,
   CONVERSATION_MESSAGE_PREVIEW_BYTES,
+  CONVERSATION_MESSAGE_PREVIEW_HEAD_BYTES,
   CONVERSATION_OLDER_TURNS,
   CONVERSATION_PAGE_BYTES,
   ConversationReadFailure,
@@ -68,6 +69,133 @@ const unpack = (value: string): Record<string, unknown> => {
 
 /** Source objects belong to the authoritative host. Only hashes and row metadata
  * are retained here; previews and full-content buffers are never cached. */
+
+/* ————— what a deferred entry still says —————
+ *
+ * An entry too large for a page is NOT reduced to a notice: its identity
+ * fields survive whole (so the renderer still folds a tool result under the
+ * call that made it) and its text survives head-first up to the preview
+ * budget, with the omitted remainder counted. Only the tail waits behind a
+ * content read. */
+
+const DEFERRED_TEXT = "Content deferred. Open the full content to read this entry."
+const decoder = new TextDecoder("utf-8")
+
+const textOf = (content: unknown): string =>
+  typeof content === "string" ? content
+    : Array.isArray(content)
+      ? content.map(block => {
+        const b = object(block)
+        return b?.type === "text" && typeof b.text === "string" ? b.text : ""
+      }).join("")
+      : ""
+
+const lines = (text: string): number => text === "" ? 0 : text.split("\n").length
+
+/** The head of `text` within `budget` bytes, cut at a whole line when one
+ *  stands near the cut, never mid-character. */
+const head = (text: string, budget: number): { text: string; omittedBytes: number; omittedLines: number } => {
+  const bytes = Buffer.from(text)
+  if (bytes.length <= budget) return { text, omittedBytes: 0, omittedLines: 0 }
+  let kept = decoder.decode(bytes.subarray(0, Math.max(0, budget))).replace(/\uFFFD+$/u, "")
+  const lastLine = kept.lastIndexOf("\n")
+  if (lastLine > kept.length * 0.6) kept = kept.slice(0, lastLine)
+  return {
+    text: kept,
+    omittedBytes: bytes.length - Buffer.byteLength(kept),
+    omittedLines: Math.max(0, lines(text) - lines(kept)),
+  }
+}
+
+/** Head-truncate the readable blocks of a pi content array, keeping the
+ *  structural ones (a tool call the renderer folds a result under). */
+const shapeBlocks = (blocks: unknown[], budget: number): { blocks: unknown[]; omittedBytes: number; omittedLines: number } => {
+  let left = budget
+  let omittedBytes = 0
+  let omittedLines = 0
+  const shaped = blocks.map(block => {
+    const b = object(block)
+    const field = b?.type === "text" ? "text" : b?.type === "thinking" ? "thinking" : null
+    if (b === undefined || field === null) return block
+    const cut = head(typeof b[field] === "string" ? b[field] as string : "", left)
+    left = Math.max(0, left - Buffer.byteLength(cut.text))
+    omittedBytes += cut.omittedBytes
+    omittedLines += cut.omittedLines
+    return { ...b, [field]: cut.text }
+  })
+  return { blocks: shaped, omittedBytes, omittedLines }
+}
+
+/** Long string arguments of a tool call, trimmed — the last resort when the
+ *  structural blocks alone still exceed the entry budget. */
+const trimArguments = (blocks: unknown[]): unknown[] => blocks.map(block => {
+  const b = object(block)
+  const args = b?.type === "toolCall" ? object(b.arguments) : undefined
+  if (b === undefined || args === undefined) return block
+  return {
+    ...b,
+    arguments: Object.fromEntries(Object.entries(args).map(([key, value]) =>
+      [key, typeof value === "string" && value.length > 512 ? `${value.slice(0, 512)}…` : value])),
+  }
+})
+
+const deferred = (
+  shaped: Record<string, unknown>, omittedBytes: number, omittedLines: number,
+): Record<string, unknown> => ({
+  ...shaped,
+  deferred: true,
+  ...(omittedBytes > 0 ? { omitted: { bytes: omittedBytes, lines: omittedLines } } : {}),
+})
+
+const previewOf = (value: unknown, budget = CONVERSATION_MESSAGE_PREVIEW_HEAD_BYTES): unknown => {
+  const record = object(value)
+  if (record === undefined) {
+    const cut = head(json(value), budget)
+    return deferred({ role: "unknown", content: [{ type: "text", text: cut.text }] }, cut.omittedBytes, cut.omittedLines)
+  }
+  /* Structured details (pi's display diff) and image blocks are the part
+     that waits: the head text is what the row reads by. */
+  const { details: _details, ...rest } = record
+  const body = typeof record.output === "string" ? "output"
+    : typeof record.summary === "string" ? "summary"
+    : null
+  let shaped: Record<string, unknown>
+  let omittedBytes = 0
+  let omittedLines = 0
+  if (body !== null) {
+    const cut = head(String(record[body]), budget)
+    shaped = { ...rest, [body]: cut.text }
+    omittedBytes = cut.omittedBytes
+    omittedLines = cut.omittedLines
+  } else if (Array.isArray(record.content)) {
+    const cut = shapeBlocks(record.content, budget)
+    shaped = { ...rest, content: cut.blocks }
+    omittedBytes = cut.omittedBytes
+    omittedLines = cut.omittedLines
+  } else {
+    const cut = head(textOf(record.content), budget)
+    shaped = { ...rest, content: [{ type: "text", text: cut.text === "" ? DEFERRED_TEXT : cut.text }] }
+    omittedBytes = cut.omittedBytes
+    omittedLines = cut.omittedLines
+  }
+  if (_details !== undefined) omittedBytes += Buffer.byteLength(json(_details))
+  let answer = deferred(shaped, omittedBytes, omittedLines)
+  if (Buffer.byteLength(json(answer)) <= CONVERSATION_MESSAGE_PREVIEW_BYTES) return answer
+  if (Array.isArray(answer.content)) {
+    answer = deferred({ ...shaped, content: trimArguments(answer.content) }, omittedBytes, omittedLines)
+    if (Buffer.byteLength(json(answer)) <= CONVERSATION_MESSAGE_PREVIEW_BYTES) return answer
+  }
+  /* Nothing shapeable fits: identity only, and the notice says where the
+     entry went. */
+  return deferred({
+    ...(typeof record.role === "string" ? { role: record.role } : { role: "unknown" }),
+    ...(typeof record.toolCallId === "string" ? { toolCallId: record.toolCallId } : {}),
+    ...(typeof record.toolName === "string" ? { toolName: record.toolName } : {}),
+    ...(record.isError === true ? { isError: true } : {}),
+    content: [{ type: "text", text: DEFERRED_TEXT }],
+  }, omittedBytes, omittedLines)
+}
+
 export const createConversationPager = (
   { incarnation = randomUUID() }: { incarnation?: string } = {},
 ) => {
@@ -237,16 +365,7 @@ export const createConversationPager = (
           id: token(index, { key: row.key, version: row.version }),
           byteLength: row.byteLength,
         }
-        const record = object(value)
-        message = {
-          role: typeof record?.role === "string" ? record.role : "unknown",
-          content: [{
-            type: "text",
-            text: typeof record?.content === "string" ? record.content.slice(0, 1024)
-              : "Content deferred. Open full content to read this entry.",
-          }],
-          deferred: true,
-        }
+        message = previewOf(value)
       }
       const cost = Buffer.byteLength(json(message)) + Buffer.byteLength(json(metadata)) + 64
       if (used + cost > CONVERSATION_PAGE_BYTES - 4096) break
@@ -285,11 +404,22 @@ export const createConversationPager = (
     snapshot: (sessionId: string, state: ConversationState): PagedState =>
       read(sessionId, state) as PagedState,
     read,
-    progress: (event: unknown): unknown =>
-      Buffer.byteLength(json(event)) <= CONVERSATION_MESSAGE_PREVIEW_BYTES ? event : {
+    /* An oversized progress event is SHAPED, not dropped: a long tool result
+       still paints its head where it belongs, and only an event with no
+       message to shape costs the live paint its footing. */
+    progress: (event: unknown): unknown => {
+      if (Buffer.byteLength(json(event)) <= CONVERSATION_MESSAGE_PREVIEW_BYTES) return event
+      const record = object(event)
+      const message = record?.type === "message_end" ? object(record.message) : undefined
+      if (message !== undefined) {
+        const shaped = { ...record, message: previewOf(message) }
+        if (Buffer.byteLength(json(shaped)) <= CONVERSATION_MESSAGE_PREVIEW_BYTES) return shaped
+      }
+      return {
         type: "tend_progress_interrupted",
         reason: "Progress exceeded the preview budget; awaiting authoritative settlement",
-      },
+      }
+    },
     forget: (sessionId: string) => { indexes.delete(sessionId) },
     close: () => { closed = true; indexes.clear() },
   }

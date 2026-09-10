@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 
 import type { ChatEntry } from "../chat/chat-session"
 import { installExternalLinkPort } from "../platform/external-links"
-import { Entry, LEAF_PHRASES, TailLoader } from "./Transcript"
+import { ContentContext, Entry, LEAF_PHRASES, TailLoader } from "./Transcript"
 
 afterEach(() => {
   cleanup()
@@ -131,5 +131,34 @@ describe("a skill load is its own trace, not a file read", () => {
     expect(view.container.querySelector('[data-trace="read"]')).not.toBeNull()
     expect(view.container.querySelector('[data-trace="skill"]')).toBeNull()
     expect(view.getByText("/repo/skills/README.md")).toBeDefined()
+  })
+})
+
+describe("a tool result the page carried head-first", () => {
+  const tool = {
+    toolCallId: "c1", toolName: "bash", args: { command: "ls" }, partial: null,
+    resultText: "line 0\nline 1", details: null, isError: false, done: true,
+    omitted: { bytes: 9000, lines: 240 }, content: { id: "k1", byteLength: 9000 },
+  }
+  const row = (read: (content: { id: string }) => Promise<string>) => render(
+    <ContentContext.Provider value={{ read }}>
+      <Entry entry={{ kind: "assistant", key: "a1", textParts: [], thinkingParts: [], tools: [tool], stopReason: null, errorMessage: null, model: null }} />
+    </ContentContext.Provider>,
+  )
+  test("says what is waiting and pulls it in under the head, in place", async () => {
+    const view = row(async () => "line 0\nline 1\nline 2\nline 3")
+    fireEvent.click(view.getByRole("button", { name: /bash/ }))
+    expect(view.getByText("line 0\nline 1", { normalizer: text => text })).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "+240 lines — show the rest" }))
+    await waitFor(() => expect(view.getByText("line 0\nline 1\nline 2\nline 3", { normalizer: text => text })).toBeDefined())
+    // The row stayed the row: no dialog stood between the hand and the text.
+    expect(view.queryByRole("dialog")).toBeNull()
+  })
+  test("a remainder that cannot be read says so and leaves the head standing", async () => {
+    const view = row(async () => { throw new Error("The referenced content changed") })
+    fireEvent.click(view.getByRole("button", { name: /bash/ }))
+    fireEvent.click(view.getByRole("button", { name: "+240 lines — show the rest" }))
+    await waitFor(() => expect(view.getByText("The referenced content changed")).toBeDefined())
+    expect(view.getByText("line 0\nline 1", { normalizer: text => text })).toBeDefined()
   })
 })

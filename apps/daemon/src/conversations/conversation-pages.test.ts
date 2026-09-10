@@ -27,6 +27,40 @@ describe("bounded conversation pages", () => {
     expect(JSON.parse(Buffer.concat(pieces).toString())).toEqual(source.messages[0])
     pager.forget("s"); expect(() => pager.read("s", source, { read: "content", contentId: id })).toThrow()
   })
+  test("an oversized tool result still reads by its head, under the call that made it", () => {
+    const pager = createConversationPager(); const source = state(1)
+    const body = Array.from({ length: 5000 }, (_, n) => `line ${n}`).join("\n")
+    source.messages = [{ role: "toolResult", toolCallId: "call-1", isError: false, content: [{ type: "text", text: body }], details: { diff: "x".repeat(20000) } }] as never
+    const page = pager.snapshot("s", source)
+    const shown = page.messages[0] as { role: string; toolCallId: string; deferred: boolean; content: { text: string }[]; omitted: { bytes: number; lines: number }; details?: unknown }
+    // Folding identity survives: the renderer still knows whose result this is.
+    expect(shown.role).toBe("toolResult"); expect(shown.toolCallId).toBe("call-1"); expect(shown.deferred).toBe(true)
+    expect(shown.content[0]!.text.startsWith("line 0\nline 1\n")).toBe(true)
+    expect(shown.content[0]!.text.endsWith("\n")).toBe(false)
+    expect(shown.details).toBeUndefined()
+    expect(shown.omitted.lines).toBeGreaterThan(4000)
+    expect(shown.omitted.bytes).toBeGreaterThan(20000)
+    expect(Buffer.byteLength(JSON.stringify(shown))).toBeLessThanOrEqual(8 * 1024)
+    // And the remainder is reachable, exactly, from the entry's own reference.
+    const id = page.page.entries[0]!.content!.id
+    const answer = pager.read("s", source, { read: "content", contentId: id, offset: 0 })
+    if (!("kind" in answer)) throw Error()
+    expect(Buffer.from(answer.data, "base64").toString()).toContain("line 0")
+  })
+  test("an oversized progress event is shaped, and only an unshapeable one interrupts", () => {
+    const pager = createConversationPager()
+    const body = "z".repeat(200000)
+    const shaped = pager.progress({ type: "message_end", message: { role: "toolResult", toolCallId: "call-2", content: [{ type: "text", text: body }] } }) as { type: string; message: { toolCallId: string; deferred: boolean; content: { text: string }[] } }
+    expect(shaped.type).toBe("message_end")
+    expect(shaped.message.toolCallId).toBe("call-2")
+    expect(shaped.message.deferred).toBe(true)
+    expect(shaped.message.content[0]!.text.length).toBeGreaterThan(1000)
+    expect(Buffer.byteLength(JSON.stringify(shaped))).toBeLessThanOrEqual(8 * 1024)
+    expect(pager.progress({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: body } }))
+      .toMatchObject({ type: "tend_progress_interrupted" })
+    const small = { type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "hi" } }
+    expect(pager.progress(small)).toBe(small)
+  })
   test("huge turns and controls remain bounded and every cursor advances", () => {
     const pager = createConversationPager(); const source = state(2000); source.messages = source.messages.map(m => ({ ...m, role: "assistant", content: "x".repeat(4000) })); source.draft = "x".repeat(1000000)
     const page = pager.snapshot("s", source); expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(512 * 1024); expect(page.page.details?.some(d => d.field === "draft")).toBe(true)

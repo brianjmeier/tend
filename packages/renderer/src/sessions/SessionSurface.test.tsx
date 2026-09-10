@@ -791,7 +791,7 @@ test("a deferred draft is explicit and cannot be edited as a truncated draft", a
 test("deferred entry opens exact JSON in the bounded content viewer", async () => {
   const snapshot = paged(20,21); const content = JSON.stringify({ unknown: "full original" })
   const { view } = mount({ ...snapshot, page: { ...snapshot.page, entries: [{ ...snapshot.page.entries[0], content: { id: "entry-ref", byteLength: content.length } }] } }, { transcript: async (_id, query) => ({ kind: "content", contentId: "entry-ref", offset: 0, nextOffset: null, byteLength: content.length, data: btoa(content) }) })
-  fireEvent.click(await view.findByRole("button", { name: "Open full content" }))
+  fireEvent.click(await view.findByRole("button", { name: "Show the rest of this entry" }))
   const dialog = await view.findByRole("dialog", { name: "Full conversation content" })
   const text = await within(dialog).findByText(content)
   text.focus()

@@ -63,7 +63,7 @@ import { moreFactsOf, printFactsOf } from "./print-line"
 import { LevelSlider, ModelMenu, modelKey } from "./model-menu"
 import { loadStash, saveStash, stashRestore, stashToggle } from "./stash"
 import { childrenOf, placeChildren, type SubagentFacts } from "./subagents"
-import { Ask, DividerRow, Entry, isAsker, LiveTailRows, QueuedRow, SkeletonRows, TailLoader } from "./Transcript"
+import { Ask, ContentContext, DividerRow, Entry, isAsker, LiveTailRows, QueuedRow, SkeletonRows, TailLoader, type ContentPort } from "./Transcript"
 import { useAgentPalette, useChatController, useChatModel, type ModelChoice } from "./use-chat"
 
 /** The transcript's page: how many entries 'show earlier' reveals. */
@@ -358,6 +358,7 @@ function Connected({
   }, [model.epoch])
   /* A note on a diff line is mail to this session (DiffAnnotation). */
   const annotationPort = useMemo<AnnotationPort>(() => ({ send: (body) => client.sessions.send(sessionId, body) }), [client, sessionId])
+  const contentPort = useMemo<ContentPort>(() => ({ read: (content, signal) => controller.readContentText(content, signal) }), [controller])
   /* The machine the words' file links belong to: the session's own id, and
      the alias it is reached by (ProxyJump and friends still apply). */
   const linkMachine = useMemo<ChatLinkMachine>(() => ({ id: session.machine, ...(sshHost === undefined ? {} : { sshHost }) }), [session.machine, sshHost])
@@ -997,6 +998,7 @@ function Connected({
           </div>
         </div>
       )}
+      <ContentContext.Provider value={contentPort}>
       <AnnotationContext.Provider value={annotationPort}>
       <div
         ref={scroller}
@@ -1031,7 +1033,7 @@ function Connected({
             ...shown.flatMap((entry) => [
               <div key={entry.key} data-entry-key={entry.key} data-turn={entry.kind === "assistant" ? "agent" : undefined}>
                 <Entry entry={entry} onCheckDelivery={checkDelivery} checkingDelivery={model.checkingDelivery} {...(asksUnder.has(entry.key) ? { hostsAsk: true } : {})} {...(busy || !alive ? {} : { onFork: (entryId: string) => void forkAt(entryId) })} />
-                {model.contentRefs?.[entry.key] ? <button className="my-2 text-meta underline" type="button" onClick={() => setDetail(model.contentRefs![entry.key]!)}>Open full content</button> : null}
+                {model.contentRefs?.[entry.key] ? <button className="my-2 text-meta underline" type="button" onClick={() => setDetail(model.contentRefs![entry.key]!)}>Show the rest of this entry</button> : null}
                 {model.history?.gaps.filter(gap => gap.afterKey === entry.key).map(gap => <DividerRow key={gap.cursor} onToggle={() => { if (!model.history?.loading) void loadHistory("newer", gap.cursor) }}>Load messages in this gap</DividerRow>)}
               </div>,
               ...(asksUnder.get(entry.key) ?? []).map(askNode),
@@ -1054,6 +1056,7 @@ function Connected({
         </div>
       </div>
       </AnnotationContext.Provider>
+      </ContentContext.Provider>
       {!alive ? (
         <div className="mt-auto flex justify-center px-4 pb-4 pt-2">
           <Press kind="primary" size="md" icon="play" disabled={waking} onClick={revive}>
