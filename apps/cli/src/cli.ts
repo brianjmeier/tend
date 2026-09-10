@@ -20,14 +20,16 @@
  * without a socket. `cli-entry.ts` binds it to the process.
  */
 
+import { readFile, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 
 import { createDaemonChannelClient } from "../../daemon/src/transport/daemon-channel-client"
 import { isMachineUnavailable, MachineUnavailable } from "../../daemon/src/machines/machine-failures"
 import { remoteDaemonSocketPathForUid } from "../../daemon/src/machines/remote-daemon-plan"
 import type { WireSnapshot } from "../../daemon/src/state/state-document"
 import { TEND_TOOL_DEFINITIONS } from "../../../packages/tend/src/index"
+import { DAEMON_LOG_FILENAME } from "../../../packages/protocol/src/daemon-log"
 
 /** The reads, by the catalogue's own source: a read carries no replay key.
  *  Everything else — verbs and every `actions.*` — is an invocation. */
@@ -59,6 +61,15 @@ export const EXIT_USAGE = 64
 /** The daemon is still working on the call when the shell's patience ends. */
 export const EXIT_STILL_RUNNING = 3
 
+/** How much of the daemon log `tend diagnose` prints by default. */
+const DIAGNOSE_DEFAULT_LINES = 100
+
+const lastLines = (text: string, count: number): string[] => {
+  const lines = text.split("\n")
+  if (lines.at(-1) === "") lines.pop()
+  return lines.slice(-count)
+}
+
 /** How long a bare call waits before saying so (--deadline overrides). */
 const CLI_PATIENCE_MS = 60_000
 /** The channel client's own bound, pushed past any shell's patience so the
@@ -86,6 +97,9 @@ export const USAGE = `tend — Tend's daemon from a shell
   tend action <context> <name> [--input <json>] [k=v…]
   tend draw <context> --input <json>
   tend gateway                             the phone gateway: address, code, paired phones
+  tend diagnose [--lines <n>] [--export <file>]
+                                           the daemon log's tail (default 100 lines); --export also
+                                           writes the tail and the daemon's trace capture as JSON
 
   --socket <path>        the daemon socket (default: this machine's; TEND_SOCKET overrides)
   --token <token>        speak as a Tend session (default: TEND_SESSION_TOKEN; none = the user)
@@ -132,6 +146,8 @@ const FLAGS_WITH_VALUES = new Set([
   "model",
   "thinking",
   "mode",
+  "lines",
+  "export",
 ])
 
 const jsonOrString = (raw: string): unknown => {
@@ -395,7 +411,65 @@ export const runTendCli = async (
     throw new Error("The board stream closed before a snapshot.")
   }
 
+  /* Diagnostics are for the day the daemon is not there: the log is read
+     from disk beside the socket first, and the daemon is asked for its trace
+     capture only when it answers. A dead daemon is a line on stderr, not an
+     exit status. */
+  const diagnose = async (): Promise<number> => {
+    const linesRaw = parsed.flags.get("lines")
+    const lines = linesRaw === undefined ? DIAGNOSE_DEFAULT_LINES : Number(linesRaw)
+    if (!Number.isSafeInteger(lines) || lines <= 0) {
+      return fail("--lines must be a positive number.", EXIT_USAGE)
+    }
+    const logPath = join(dirname(socketPath), DAEMON_LOG_FILENAME)
+    let tail: string[] | undefined
+    let logProblem: string | undefined
+    try {
+      tail = lastLines(await readFile(logPath, "utf8"), lines)
+    } catch (error) {
+      logProblem =
+        (error as NodeJS.ErrnoException)?.code === "ENOENT"
+          ? `no ${DAEMON_LOG_FILENAME} at ${logPath}`
+          : `could not read ${logPath}: ${error instanceof Error ? error.message : String(error)}`
+    }
+    let daemon: unknown = null
+    let daemonProblem: string | undefined
+    try {
+      await health()
+      daemon = await client.rpc("diagnostics.read", {})
+    } catch (error) {
+      daemonProblem = isMachineUnavailable(error, "local")
+        ? `no daemon at ${socketPath}`
+        : error instanceof Error ? error.message : String(error)
+    }
+    if (tail === undefined && daemon === null) {
+      return fail(`${logProblem}; ${daemonProblem}.`, EXIT_UNREACHABLE)
+    }
+    if (tail !== undefined) io.stdout(tail.length === 0 ? "" : `${tail.join("\n")}\n`)
+    else io.stderr(`tend: ${logProblem}\n`)
+    if (daemonProblem !== undefined) {
+      io.stderr(`tend: ${daemonProblem}; the trace capture was not exported.\n`)
+    }
+    const exportPath = parsed.flags.get("export")
+    if (exportPath !== undefined) {
+      const bundle = {
+        exportedAt: new Date().toISOString(),
+        socketPath,
+        logPath,
+        logTail: tail ?? null,
+        daemon,
+      }
+      await writeFile(exportPath, `${JSON.stringify(bundle, null, 2)}\n`, { mode: 0o600 })
+      const records = (daemon as { traces?: { records?: unknown[] } } | null)?.traces?.records
+      io.stderr(
+        `tend: wrote ${exportPath}${Array.isArray(records) ? ` (${records.length} trace records)` : ""}\n`,
+      )
+    }
+    return EXIT_OK
+  }
+
   try {
+    if (command === "diagnose") return await diagnose()
     const reached = await health()
     switch (command) {
       case "health": {

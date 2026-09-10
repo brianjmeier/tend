@@ -10,6 +10,7 @@ import { join } from "node:path"
 
 import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
 import { buildProcedures, makeActionProcedureResolver } from "./procedures"
+import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createSessionHost } from "../sessions/session-host"
 import type { ContextRecord } from "../state/state-document"
 import { openStateWriter } from "../state/state-writer"
@@ -40,7 +41,7 @@ const quietTerminal: Terminal = {
   attach: () => ({ argv: ["fake"] }),
 }
 
-const openWorld = async () => {
+const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> = {}) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-procedures-"))
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
@@ -73,6 +74,7 @@ const openWorld = async () => {
     machineDiscards,
     drafts,
     procedures: buildProcedures({
+      ...extra,
       sessions,
       machineFiles: {
         upload: async (input) => {
@@ -208,6 +210,34 @@ describe("the user's session procedures", () => {
     for (const inherited of ["__proto__", "constructor", "toString"]) {
       expect(Object.hasOwn(procedures, inherited)).toBe(false)
     }
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("diagnostics.read answers the build, the log path and the trace ring to the desktop user alone", async () => {
+    const view = { records: [], bytes: 0, capacity: 2048, byteLimit: 524288,
+      dropped: { invalid: 0, "unsupported-version": 0, oversized: 0, "forbidden-key": 0, capacity: 0, closed: 0 } }
+    const { writer, procedures } = await openWorld({
+      diagnostics: { logPath: "/state/daemon.log", traces: () => view },
+    })
+    expect(await procedures["diagnostics.read"]({})).toEqual({
+      buildId: TEND_BUILD_ID,
+      pid: process.pid,
+      logPath: "/state/daemon.log",
+      traces: view,
+    })
+    await expect(procedures["diagnostics.read"]({ verbose: true })).rejects.toThrow(/takes no input/)
+    await expect(
+      procedures["diagnostics.read"]({}, { caller: { kind: "agent", sessionId: "s-1", contextId: "workers", token: "t" } }),
+    ).rejects.toThrow(/cannot reach that procedure/)
+    await expect(
+      procedures["diagnostics.read"]({}, { caller: { kind: "device", id: "phone-1", label: "phone" } as never }),
+    ).rejects.toThrow(/desktop's alone/)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a daemon built without diagnostics says so", async () => {
+    const { writer, procedures } = await openWorld()
+    await expect(procedures["diagnostics.read"]({})).rejects.toThrow(/unavailable on this daemon/)
     await runtime.dispose(); await writer.close()
   })
 

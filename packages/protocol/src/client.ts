@@ -346,6 +346,12 @@ export type TendClientState =
       readonly status: "connecting"
       readonly settings?: TendSettings
       readonly snapshot?: TendBoardSnapshot
+      /**
+       * Why this connect is happening, when it is worth a word: the shell
+       * started the local daemon again after it exited on its own. Cleared
+       * by the next `ready`.
+       */
+      readonly recovery?: "daemon-restarted"
     }
   | {
       readonly status: "ready"

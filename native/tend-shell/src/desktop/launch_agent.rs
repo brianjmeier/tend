@@ -18,8 +18,9 @@ fn xml_escape(value: &str) -> String {
         .replace('\'', "&apos;")
 }
 
-fn document(label: &str, program: &Path, arguments: &[String]) -> String {
+fn document(label: &str, program: &Path, arguments: &[String], log_path: &Path) -> String {
     let label = xml_escape(label);
+    let log_path = xml_escape(&log_path.to_string_lossy());
     let values = std::iter::once(program.to_string_lossy().into_owned())
         .chain(arguments.iter().cloned())
         .map(|value| format!("    <string>{}</string>", xml_escape(&value)))
@@ -47,6 +48,10 @@ fn document(label: &str, program: &Path, arguments: &[String]) -> String {
   <true/>
   <key>ProcessType</key>
   <string>Background</string>
+  <key>StandardOutPath</key>
+  <string>{log_path}</string>
+  <key>StandardErrorPath</key>
+  <string>{log_path}</string>
 </dict>
 </plist>
 "#
@@ -86,8 +91,9 @@ impl LaunchAgent {
         &self,
         program: &Path,
         arguments: &[String],
+        log_path: &Path,
     ) -> Result<LaunchAgentActivation, ()> {
-        self.install_and_activate_with(program, arguments, |launchctl_arguments| {
+        self.install_and_activate_with(program, arguments, log_path, |launchctl_arguments| {
             Command::new("/bin/launchctl")
                 .args(launchctl_arguments)
                 .stdin(Stdio::null())
@@ -102,6 +108,7 @@ impl LaunchAgent {
         &self,
         program: &Path,
         arguments: &[String],
+        log_path: &Path,
         mut run_launchctl: F,
     ) -> Result<LaunchAgentActivation, ()>
     where
@@ -111,7 +118,7 @@ impl LaunchAgent {
         let domain = OsString::from(format!("gui/{uid}"));
         let service = OsString::from(format!("gui/{uid}/{}", self.label));
         let print = [OsString::from("print"), service.clone()];
-        let desired = document(&self.label, program, arguments);
+        let desired = document(&self.label, program, arguments, log_path);
         if self.install_document(&desired).is_err() {
             return run_launchctl(&print)
                 .then_some(LaunchAgentActivation::ActiveStale)
@@ -294,9 +301,14 @@ mod tests {
             super::LABEL,
             Path::new("/Applications/Tend & Tools/tend-daemon"),
             &["--repository-path".into(), "/Users/test/<repo>".into()],
+            Path::new("/Users/test/Library/Application Support/dev.michiadas.tend/daemon.log"),
         );
 
         assert!(plist.contains("<key>RunAtLoad</key>"));
+        assert!(plist.contains(
+            "<key>StandardErrorPath</key>\n  <string>/Users/test/Library/Application Support/dev.michiadas.tend/daemon.log</string>"
+        ));
+        assert!(plist.contains("<key>StandardOutPath</key>"));
         assert!(plist.contains("<key>KeepAlive</key>"));
         assert!(plist.contains("/Applications/Tend &amp; Tools/tend-daemon"));
         assert!(plist.contains("/Users/test/&lt;repo&gt;"));
@@ -317,6 +329,7 @@ mod tests {
         let outcome = agent.install_and_activate_with(
             Path::new("/Applications/Tend.app/Contents/MacOS/tend-daemon"),
             &["--socket-path".into(), "/private/tend.sock".into()],
+            Path::new("/private/daemon.log"),
             |arguments| launchd.run(arguments),
         );
 
@@ -345,6 +358,7 @@ mod tests {
         let outcome = agent.install_and_activate_with(
             Path::new("/Applications/Tend.app/Contents/MacOS/tend-daemon"),
             &[],
+            Path::new("/private/daemon.log"),
             |arguments| launchd.run(arguments),
         );
 
@@ -368,6 +382,7 @@ mod tests {
         let outcome = agent.install_and_activate_with(
             Path::new("/Applications/Tend.app/Contents/MacOS/tend-daemon"),
             &[],
+            Path::new("/private/daemon.log"),
             |arguments| launchd.run(arguments),
         );
 
@@ -390,12 +405,12 @@ mod tests {
         let arguments = ["--socket-path".into(), "/private/tend.sock".into()];
 
         agent
-            .install_and_activate_with(program, &arguments, |command| launchd.run(command))
+            .install_and_activate_with(program, &arguments, Path::new("/private/daemon.log"), |command| launchd.run(command))
             .expect("initial activation");
         let generation = launchd.process_generation;
 
         agent
-            .install_and_activate_with(program, &arguments, |command| launchd.run(command))
+            .install_and_activate_with(program, &arguments, Path::new("/private/daemon.log"), |command| launchd.run(command))
             .expect("unchanged activation");
 
         assert!(launchd.loaded);
@@ -419,6 +434,7 @@ mod tests {
             agent.install_and_activate_with(
                 program,
                 &["--contexts-directory".into(), "/contexts/old".into()],
+                Path::new("/private/daemon.log"),
                 |command| launchd.run(command),
             ),
             Ok(super::LaunchAgentActivation::Active),
@@ -429,6 +445,7 @@ mod tests {
             agent.install_and_activate_with(
                 program,
                 &["--contexts-directory".into(), "/contexts/new".into()],
+                Path::new("/private/daemon.log"),
                 |command| launchd.run(command),
             ),
             Ok(super::LaunchAgentActivation::ActiveStale),
@@ -440,6 +457,7 @@ mod tests {
             agent.install_and_activate_with(
                 program,
                 &["--contexts-directory".into(), "/contexts/new".into()],
+                Path::new("/private/daemon.log"),
                 |command| launchd.run(command),
             ),
             Ok(super::LaunchAgentActivation::Active),
@@ -473,7 +491,7 @@ mod tests {
         };
 
         agent
-            .install_and_activate(Path::new("/bin/sleep"), &["30".into()])
+            .install_and_activate(Path::new("/bin/sleep"), &["30".into()], &home.join("daemon.log"))
             .expect("load disposable launch agent");
         let first_pid = wait_for_different_pid(&service, None);
 

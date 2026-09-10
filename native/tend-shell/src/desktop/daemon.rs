@@ -1,4 +1,5 @@
 use std::{
+    fs::File,
     path::Path,
     process::{Child, Command as StdCommand, Stdio},
     sync::Mutex,
@@ -8,12 +9,18 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use crate::desktop::{
+    daemon_log,
+    daemon_restart::{RestartDecision, RestartPolicy},
     settings::TendSettings,
     uds::{DaemonMethod, DaemonRequest, RoundTripFailure, round_trip_classified},
     wire_vocabulary,
 };
 
 const DAEMON_UNAVAILABLE_MESSAGE: &str = "The Tend daemon is unavailable.";
+/// The stay-down sentence. It names the log because the log is the answer:
+/// the daemon wrote why it left before it left.
+pub(crate) const DAEMON_CRASHED_MESSAGE: &str =
+    "The Tend daemon stopped twice within a minute and was not restarted. Read daemon.log in its state directory (tend diagnose), then Retry.";
 const STARTUP_GRACE: Duration = Duration::from_secs(3);
 pub(crate) const DAEMON_PATH: &str =
     "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
@@ -105,6 +112,13 @@ impl DaemonIssue {
             message: DAEMON_UNAVAILABLE_MESSAGE,
         }
     }
+
+    fn crashed() -> Self {
+        Self {
+            code: "daemon-crashed",
+            message: DAEMON_CRASHED_MESSAGE,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -112,6 +126,9 @@ impl DaemonIssue {
 pub enum DaemonStatus {
     Joined,
     Spawned,
+    /// Spawned again after the previous daemon exited on its own — the
+    /// renderer says so in its connection status.
+    Restarted,
     Unavailable,
 }
 
@@ -138,10 +155,24 @@ impl DaemonBootstrap {
         }
     }
 
+    fn restarted() -> Self {
+        Self {
+            status: DaemonStatus::Restarted,
+            issue: None,
+        }
+    }
+
     fn unavailable() -> Self {
         Self {
             status: DaemonStatus::Unavailable,
             issue: Some(DaemonIssue::unavailable()),
+        }
+    }
+
+    fn crashed() -> Self {
+        Self {
+            status: DaemonStatus::Unavailable,
+            issue: Some(DaemonIssue::crashed()),
         }
     }
 }
@@ -159,6 +190,11 @@ struct EnsureState {
     /// Exit reaches both `ExitRequested` and `Exit`; the first owns retirement
     /// so the second never signals a pid a daemon has released.
     shutdown_started: bool,
+    /// A matching daemon answered health while this shell owned it. A refused
+    /// socket after that is an exit nobody asked for, not a first start.
+    confirmed: bool,
+    /// Whether, and how soon, an unexpected exit is answered with a respawn.
+    restarts: RestartPolicy,
 }
 
 #[derive(Debug, Default)]
@@ -453,16 +489,25 @@ pub fn sidecar_path() -> Result<std::path::PathBuf, ()> {
         .ok_or(())
 }
 
-pub(crate) fn daemon_command(program: &Path, arguments: Vec<String>) -> StdCommand {
+/// The daemon's command line with its stdio settled: stdin closed, stdout and
+/// stderr on the log when the shell could open one. A daemon without a log
+/// still runs — silently, as every build before this one did — because a
+/// full disk must not be the reason Tend has no daemon at all.
+pub(crate) fn daemon_command(program: &Path, arguments: Vec<String>, log: Option<File>) -> StdCommand {
     // Tauri places an `externalBin` beside the application executable and
     // strips its target-triple suffix. Resolve exactly that packaged location
     // in Rust so no shell command is ever exposed to the webview.
     let mut command = StdCommand::new(program);
     command.args(arguments).env("PATH", DAEMON_PATH);
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
+    command.stdin(Stdio::null());
+    match log.and_then(|file| file.try_clone().ok().map(|second| (file, second))) {
+        Some((stdout, stderr)) => {
+            command.stdout(Stdio::from(stdout)).stderr(Stdio::from(stderr));
+        }
+        None => {
+            command.stdout(Stdio::null()).stderr(Stdio::null());
+        }
+    }
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -676,8 +721,15 @@ fn wait_for_child_exit(child: &mut Child, grace: Duration) -> bool {
     }
 }
 
-fn spawn_daemon(arguments: Vec<String>) -> Result<Child, ()> {
-    let mut command = daemon_command(&sidecar_path()?, arguments);
+/// Where a daemon keeps its state: beside its socket, as the daemon itself
+/// derives it from `--socket-path`.
+pub(crate) fn state_directory_of(socket_path: &Path) -> &Path {
+    socket_path.parent().unwrap_or(socket_path)
+}
+
+fn spawn_daemon(arguments: Vec<String>, state_directory: &Path) -> Result<Child, ()> {
+    let log = daemon_log::open_daemon_log(state_directory).ok();
+    let mut command = daemon_command(&sidecar_path()?, arguments, log);
     // Retaining this handle distinguishes a slow startup from a dead child.
     // `Child` has no kill-on-drop behavior, so releasing it after matching
     // health still leaves the detached daemon running.
@@ -723,13 +775,19 @@ impl DaemonCoordinator {
             return DaemonBootstrap::unavailable();
         }
         state.owner = owner;
+        let state_directory = state_directory_of(socket_path);
+        /* A child that exited before it ever answered health is an exit too:
+        a daemon that dies at boot every time would otherwise be started
+        again on every bootstrap the renderer makes. */
+        let mut exited: Option<String> = None;
         let spawn_in_progress = match state.spawned_child.as_mut() {
             None => false,
             Some(child) => match child.try_wait() {
                 Ok(None) => true,
-                Ok(Some(_)) => {
+                Ok(Some(status)) => {
                     state.spawned_child = None;
                     state.last_spawn_attempt = None;
+                    exited = Some(format!("the spawned daemon exited with {status}"));
                     false
                 }
                 Err(_) => return DaemonBootstrap::unavailable(),
@@ -739,6 +797,10 @@ impl DaemonCoordinator {
         let probe = probe_tend_health(socket_path);
         let spawn_in_progress = spawn_in_progress
             || (probe == SocketProbe::Refused && daemon_lock_is_live(socket_path));
+        if probe == SocketProbe::Refused && !spawn_in_progress && state.confirmed {
+            state.confirmed = false;
+            exited.get_or_insert_with(|| "the daemon stopped answering its socket".to_owned());
+        }
         match ensure_action(probe, elapsed, state.replace_attempted, spawn_in_progress) {
             EnsureAction::Join => {
                 /* Only a matching build clears the bookkeeping. Clearing it on
@@ -748,6 +810,7 @@ impl DaemonCoordinator {
                     state.last_spawn_attempt = None;
                     state.spawned_child = None;
                     state.replace_attempted = false;
+                    state.confirmed = owner == DaemonOwner::Shell;
                 }
                 DaemonBootstrap::joined()
             }
@@ -764,11 +827,50 @@ impl DaemonCoordinator {
                 if owner == DaemonOwner::LaunchAgent {
                     // Activation was already handed to launchd before ensure.
                     // A refused socket here is startup in flight; spawning a
-                    // child from the shell would create a competing owner.
+                    // child from the shell would create a competing owner —
+                    // and launchd's KeepAlive owns the respawn.
                     state.last_spawn_attempt = Some(Instant::now());
                     state.spawned_child = None;
                     return DaemonBootstrap::spawned();
                 }
+                /* Respawn policy: only an exit nobody asked for consults it.
+                A first spawn, and a spawn after an upgrade retirement, is
+                not a restart. */
+                let now = Instant::now();
+                let restarted = match exited {
+                    None if state.restarts.is_down(now) => {
+                        return DaemonBootstrap::crashed();
+                    }
+                    None => false,
+                    Some(reason) => match state.restarts.record_exit(now) {
+                        RestartDecision::Restart { delay, attempt } => {
+                            daemon_log::note(
+                                state_directory,
+                                "warn",
+                                &format!(
+                                    "{reason}; restarting it (restart {attempt}{})",
+                                    if delay.is_zero() {
+                                        String::new()
+                                    } else {
+                                        format!(", after {} ms", delay.as_millis())
+                                    }
+                                ),
+                            );
+                            std::thread::sleep(delay);
+                            true
+                        }
+                        RestartDecision::StayDown { exits } => {
+                            daemon_log::note(
+                                state_directory,
+                                "error",
+                                &format!(
+                                    "{reason}; that is exit {exits} within a minute, so it stays down until Retry"
+                                ),
+                            );
+                            return DaemonBootstrap::crashed();
+                        }
+                    },
+                };
                 let arguments = daemon_arguments(
                     socket_path,
                     settings,
@@ -777,15 +879,27 @@ impl DaemonCoordinator {
                     linux_artifact_descriptor_path,
                     Some(std::process::id()),
                 );
-                let child = match spawn_daemon(arguments) {
+                let child = match spawn_daemon(arguments, state_directory) {
                     Ok(child) => child,
                     Err(()) => return DaemonBootstrap::unavailable(),
                 };
                 state.last_spawn_attempt = Some(Instant::now());
                 state.spawned_child = Some(child);
-                DaemonBootstrap::spawned()
+                if restarted {
+                    DaemonBootstrap::restarted()
+                } else {
+                    DaemonBootstrap::spawned()
+                }
             }
             EnsureAction::Fail => DaemonBootstrap::unavailable(),
+        }
+    }
+
+    /// A person pressed Retry: whatever the daemon did lately is forgiven and
+    /// the next ensure may spawn it again.
+    pub fn forgive(&self) {
+        if let Ok(mut state) = self.state.lock() {
+            state.restarts.forgive();
         }
     }
 }
@@ -955,6 +1069,74 @@ mod tests {
         assert!(state.last_spawn_attempt.is_none());
 
         std::fs::remove_dir_all(directory).expect("remove shutdown fixture");
+    }
+
+    /// The respawn rule, driven through `ensure` itself: a confirmed daemon
+    /// whose socket refuses is an exit nobody asked for. The first one is
+    /// restarted (the spawn itself fails here — no sidecar sits beside the
+    /// test binary — which is why the log line, not the status, proves the
+    /// attempt); the second inside the window stays down with the crash
+    /// issue, and stays down on later automatic bootstraps, until Retry.
+    #[test]
+    fn a_daemon_that_exits_twice_in_a_minute_stays_down_until_retry() {
+        let directory = fixture_directory("respawn-policy");
+        let socket_path = directory.join("tend.sock");
+        let log_path = directory.join("daemon.log");
+        let coordinator = super::DaemonCoordinator::default();
+        let settings = TendSettings {
+            appearance: Default::default(),
+            contexts_directory: directory.join("contexts").to_string_lossy().into_owned(),
+            repository_path: None,
+            context_order: Default::default(),
+            board_enabled: None,
+        };
+        let ensure = || {
+            coordinator.ensure(
+                super::DaemonOwner::Shell,
+                &socket_path,
+                &settings,
+                Path::new("/runtime/bun.gz"),
+                Path::new("/runtime/daemon.mjs"),
+                Path::new("/runtime/artifact.json"),
+            )
+        };
+        let confirm = || {
+            coordinator.state.lock().expect("coordinator state").confirmed = true;
+        };
+
+        // A first start is not a restart: nothing is noted in the log.
+        let first = ensure();
+        assert_eq!(first.status, super::DaemonStatus::Unavailable);
+        assert_eq!(first.issue.map(|issue| issue.code), Some("daemon-unavailable"));
+        assert!(
+            std::fs::read_to_string(&log_path).is_ok_and(|log| !log.contains("shell:")),
+            "a first spawn was logged as a restart, or the child was spawned without its log"
+        );
+
+        confirm();
+        let restarted = ensure();
+        assert_eq!(restarted.issue.map(|issue| issue.code), Some("daemon-unavailable"));
+        let log = std::fs::read_to_string(&log_path).expect("the shell noted the restart");
+        assert!(
+            log.contains("shell: the daemon stopped answering its socket; restarting it (restart 1)"),
+            "{log}"
+        );
+
+        confirm();
+        let down = ensure();
+        assert_eq!(down.status, super::DaemonStatus::Unavailable);
+        assert_eq!(down.issue.as_ref().map(|issue| issue.code), Some("daemon-crashed"));
+        assert_eq!(down.issue.map(|issue| issue.message), Some(super::DAEMON_CRASHED_MESSAGE));
+        let log = std::fs::read_to_string(&log_path).expect("the shell noted the stay-down");
+        assert!(log.contains("that is exit 2 within a minute, so it stays down until Retry"), "{log}");
+
+        // Automatic recovery keeps asking; the answer keeps being the reason.
+        assert_eq!(ensure().issue.map(|issue| issue.code), Some("daemon-crashed"));
+
+        coordinator.forgive();
+        assert_eq!(ensure().issue.map(|issue| issue.code), Some("daemon-unavailable"));
+
+        std::fs::remove_dir_all(directory).expect("remove respawn fixture");
     }
 
     #[test]
@@ -1569,7 +1751,7 @@ mod tests {
 
     #[test]
     fn direct_daemon_spawn_has_a_deterministic_tool_path() {
-        let command = daemon_command(Path::new("/Applications/Tend/tend-daemon"), Vec::new());
+        let command = daemon_command(Path::new("/Applications/Tend/tend-daemon"), Vec::new(), None);
         let path = command
             .get_envs()
             .find(|(key, _)| *key == "PATH")

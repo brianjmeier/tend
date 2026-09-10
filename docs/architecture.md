@@ -116,6 +116,22 @@ adapter can vary; they are not themselves a measure of depth.
   (`contextIsAmbiguous`, `sessionIsAmbiguous`) and the `reconnecting` /
   `provisioning` machine states.
 
+**Diagnostics.** `apps/daemon/src/runtime/daemon-log.ts` is the daemon's one
+sink: `daemonLog.info/warn/error(message, detail)` writes a timestamped,
+levelled line with the detail's stack and cause chain to `<state>/daemon.log`,
+synchronously and without ever throwing, and echoes it to stderr whenever
+stderr is somewhere else (a terminal, a test's pipe). The shell already points
+the child's stdout and stderr at the same file, so a `console.error` and a
+worker's stderr land there without a code path of their own. Rotation is
+copy-then-truncate at 4 MiB with three generations kept: every holder of an
+`O_APPEND` descriptor — the shell's hand-off, the sink, an inherited worker
+stderr — follows the truncate back to offset zero, where a rename would leave
+them writing into the retired file. The shell rotates by rename only before a
+spawn, when nothing holds the file. `tend diagnose` prints the tail and, with
+`--export`, bundles it with the trace ring read through `diagnostics.read`
+([cli.md](cli.md)). The bootstrap chooses these numbers; a Rust test pins the
+shell's copy to the protocol module.
+
 **Per-daemon sources of truth.** Each daemon owns state beneath
 `dirname(socketPath)`: the reading daemon normally uses the app's local-data
 directory, while a provisioned daemon uses its private remote daemon root. The
@@ -133,6 +149,7 @@ reader-owned ledger.
 | `program-adapters-v1/` | the materialized pi shim + extension (§5) |
 | `files/` | private machine-local attachment snapshots, leases, and durable session claims |
 | `tend.sock` / `tend.sock.lock` | the wire and the pid lock the next daemon retires this one through |
+| `daemon.log` (+ `.1`…`.3`) | the daemon's diagnostics: every `daemonLog` line, every bare `console.error`, the discovery worker's stderr and the shell's own restart notes, rotated at 4 MiB into three kept generations (`packages/protocol/src/daemon-log.ts`) |
 
 Settings are the shell's truth (`settings.rs`, `settings.json` in the app
 config dir), never the daemon's. `contextOrder` is `recent` by default and is
@@ -467,7 +484,21 @@ The desktop modules retain narrow responsibilities:
   `Child` while available, recognizes a live owner-private PID lock after an
   app restart, joins matching health, and replaces a proven mismatch through
   the lock (SIGTERM, wait, SIGKILL). Destructive replacement requires valid
-  adjacent Tend health. Terminal sessions survive daemon retirement.
+  adjacent Tend health. Terminal sessions survive daemon retirement. The
+  child is spawned with stdout and stderr on `<state>/daemon.log`; a
+  confirmed daemon whose socket later refuses is an exit nobody asked for and
+  consults `daemon_restart.rs`.
+- `src/desktop/daemon_log.rs` — opens the log for append (mode 0600), shifts
+  a full one through its generations by rename before a spawn, and writes the
+  shell's own `shell: …` notes in the daemon's line format.
+- `src/desktop/daemon_restart.rs` — the respawn rule: an unexpected exit is
+  answered with a respawn after a bounded delay (0 s, 1 s, 2 s by recent
+  count) and reported as `restarted`, which the desktop client shows as
+  "daemon restarted" while the board reconnects; a second exit inside one
+  minute stays down with the `daemon-crashed` reason (it names the log) until
+  a person's Retry (`native_bootstrap { retry: true }`) or a quiet minute. A
+  LaunchAgent-owned daemon is launchd's to respawn (`KeepAlive`); its plist
+  names the same log.
 - `src/desktop/board_stream.rs` — the native stream pump and startup wait.
   It waits cancellably for a live lock owner to publish its socket, keeping
   bounded local restore/discovery **Opening Tend…** without an arbitrary timeout
@@ -1038,7 +1069,16 @@ all ordinary owners' admission and drains them, closes the writer last, then
 removes the PID-lock and socket paths only if the device/inode captured at
 publication still stands. A partial boot follows the same rollback path, so a
 successor renamed onto either pathname is never mistaken for the failed
-daemon's file. The common runtime drains its phases in order: `services`,
+daemon's file. A fatal error takes the same road: one process-level handler
+(`installFatalHandlers`, installed before the arguments are parsed) owns both
+`unhandledRejection` and `uncaughtException`, logs the defect through the
+daemon log and routes it through the memoized shutdown with exit status 1 —
+the state writer's publication-handoff defect and a startup failure report
+through the same reporter. A second fatal during the drain is logged and
+otherwise ignored. The supervisor watch treats `EPERM` and a broken parent
+link (read live through `getppid(2)`; Bun caches `process.ppid`) as "the
+shell is gone" beside `ESRCH`, so a reused pid cannot keep an
+orphaned daemon alive (`daemon-sidecar.test.ts`, `daemon-supervisor.test.ts`). The common runtime drains its phases in order: `services`,
 `hosting`, `sessions`, `merger`, then `writer`, preserving durable publication
 until its dependent owners have finished
 ([daemon runtime ownership](daemon-runtime-ownership.md)).

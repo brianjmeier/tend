@@ -616,6 +616,29 @@ describe("the sidebar and the panes", () => {
     await waitFor(() => expect(retries).toBe(1))
   })
 
+  test("a daemon the shell restarted says so while the board reconnects, with no Retry to press", () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const state = world()
+    const view = render(
+      <TendApp
+        client={createFakeTendClient({
+          status: "connecting",
+          recovery: "daemon-restarted",
+          settings: state.settings,
+          snapshot: state.snapshot,
+        })}
+      />,
+    )
+    /* In motion, not lost: the amber word under a status role, never an alert. */
+    const banner = view.getAllByRole("status").find((element) => element.textContent?.includes("daemon restarted"))
+    expect(banner).toBeDefined()
+    expect(banner!.getAttribute("title")).toContain("started again")
+    expect(view.queryByRole("alert")).toBeNull()
+    expect(view.queryByRole("button", { name: "Retry" })).toBeNull()
+    /* The last board stays in view under the word. */
+    expect(rowOf(view, "Extract Sprint")).toBeDefined()
+  })
+
   test("the Inbox: the sidebar chip counts unread, the tab lists the feed, a click opens the target and marks it read", async () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const state = world()

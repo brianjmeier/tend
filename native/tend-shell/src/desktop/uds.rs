@@ -1110,7 +1110,8 @@ mod tests {
         let server = thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-            assert!(stream.read(&mut [0; 4096]).unwrap() > 0); accepted.send(()).unwrap();
+            assert!(stream.read(&mut [0; 4096]).unwrap() > 0);
+            accepted.send(()).unwrap();
             assert_eq!(stream.read(&mut [0; 1]).unwrap(), 0);
         });
         let owner = Arc::new(super::super::request_cancellation::RequestCancellation::default());
