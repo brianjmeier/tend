@@ -287,11 +287,45 @@ it. Remote daemons capture it from their active manifest once at startup and
 reuse it on health and `hello`. Generation is private deployment identity, not
 a second product version or a public SDK concept (§6).
 
-The installed app selects an exact daemon identity and packaged artifact,
-regardless of SemVer ordering. This permits a lower public version without
-weakening ownership checks, artifact verification or cutover rollback. Mobile
-package build counters advance separately from public SemVer. See the
-[alpha versioning decision](adr/2026-09-04-alpha-versioning.md).
+Builds compare by order (CS-04, 2026-09-10):
+[`packages/protocol/src/build-version.ts`](../packages/protocol/src/build-version.ts)
+is the one rule the daemon's provisioner, channel client, state writer and
+snapshot merger share — SemVer 2.0 precedence, prerelease-aware
+(`0.0.1-alpha.15` < `0.0.1-alpha.16` < `0.0.1`), build metadata ignored,
+nonsense `incomparable`. (The desktop shell still selects its local daemon by
+exact build, §12: it installs the daemon it retires.) A remote daemon on an
+older or incomparable build is upgraded; one on a newer build is joined as it
+stands and never silently downgraded. The downgrade is an explicit choice: the
+person writes the remote's exact build to
+`<state directory>/machines/<machine id>/downgrade`
+(`apps/daemon/src/machines/remote-downgrade-choice.ts`); the skew sentence in
+the daemon log names both versions and that path, and while such a machine
+reconnects its `reconnecting` frame says the same, after the typed
+connection state's own sentence (CS-03). The choice is spent by the
+one attempt it authorizes — the provisioner removes the file the moment it
+decides to downgrade, before any remote mutation — so a standing file never
+re-arms the downgrade at the next reconnect. Same build, different
+generation is still a rebuild the provisioner converges. This amends the
+[alpha versioning decision](adr/2026-09-04-alpha-versioning.md): its
+lower-alpha replacement proof now runs under the explicit choice, where its
+rollback guarantee still holds. Mobile package build counters advance
+separately from public SemVer.
+
+The state document file records the build that last committed it — the
+`buildId` of the CS-05 envelope beside `schemaVersion` — and the ladder in
+`state-document-version.ts` refuses a file a newer build wrote by that order
+before the first write, saying which two builds disagree (the same
+`StateDocumentNewerError` as a newer schema version: left in place, never
+quarantined, no older generation consulted; the `writerBuild` stamp the
+last unversioned build put on the document is read as that `buildId` by the
+0 → 1 rung). The two rules meet at an
+explicit downgrade: the older daemon it installs refuses the state the newer
+one wrote, so it never becomes ready — the readiness failure carries the
+refusal in the remote log tail, and a persistent candidate rolls back to the
+newer generation. A chosen downgrade is therefore honest but inert on a
+machine the newer build has already written, until a person restores state
+written by the older build (a kept generation the older build wrote, or a
+fresh document).
 
 Canvas streams are intentionally quiet between committed revisions. The
 private Unix-domain HTTP server therefore disables its server-wide idle
@@ -312,8 +346,11 @@ infrastructure failure is a transport-ambiguous 500, never a refusal.
 new verb that misses a procedure arm fails to compile), and
 `makeActionProcedureResolver` resolves the live `actions.*` namespace at
 call time. `apps/daemon/src/transport/daemon-channel-client.ts` is the strict client the reading
-daemon uses to speak to another daemon's socket; it requires the local
-`buildId` and validates the optional generation's strict shape on `hello`.
+daemon uses to speak to another daemon's socket; it accepts a same-or-newer
+`buildId` on `hello` by the order of `build-version.ts` (an older one is
+upgraded by the provisioner before a stream is ever opened, so an older or
+unorderable hello fails closed, CS-04) and validates the optional
+generation's strict shape.
 No wait it makes on the peer is unbounded: unary calls and view reads have
 the five-second deadline, the board stream's header fetch the same, the
 board stream's reads and the forwarded conversation stream's reads a
@@ -953,8 +990,10 @@ daemon is adopted only when its strict health identity has both the desired
 `TEND_BUILD_ID` and the descriptor-derived generation. An exact match reads the
 small descriptor once and performs no archive/bundle read, upload, or daemon
 retirement. A missing generation, a different generation even under the same
-product build, or a build mismatch requires convergence; malformed or
-unexpected health remains ambiguous and is never permission to signal.
+product build, or an older build requires convergence; a healthy daemon on a
+newer build is joined without any mutation of its tree and its channel carries
+the skew (see §2, build order); malformed or unexpected health remains
+ambiguous and is never permission to signal.
 
 Convergence validates the carried bytes, reuses or installs the two independent
 content-addressed cache entries, expands the runtime remotely with a declared
@@ -964,6 +1003,18 @@ six crash-visible boundaries: prepare hard links, write the temporary manifest,
 publish it, move the old active directory to previous, promote the new one, and
 clean the previous one. The daemon starts with the promoted runtime, bundle,
 and manifest path; readiness must again report the exact build and generation.
+Readiness is a deadline, not a try count: a started generation has 120 s and
+an adoption 60 s (`REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS`,
+`REMOTE_READINESS_TIMEOUT_MS`), judged on an injectable clock; a bound that
+passes fails as `RemoteDaemonNotReady` — still `MachineUnavailable` to the
+supervisor, with the typed reason `daemon-not-running` (CS-03) — with the
+bound and the remote daemon log's last 40 lines in its message and in the
+daemon log. The one-time D037 maintenance cutover
+(`remote-maintenance-cutover.ts`) restores availability when any step after
+the legacy stop fails — a fresh provisioner deployment, which brings back the
+legacy daemon while the authority probe still says legacy and starts the
+persistent service once the migration has published — and reports the
+primary cause joined by a failed restore.
 A wrong identity after start invokes the exact failed-start cleanup.
 
 Post-health artifact GC remains inside that transaction lock. It validates the

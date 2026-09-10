@@ -749,6 +749,60 @@ describe("the conversation host", () => {
     await expect(files.resolve(uploaded)).rejects.toThrow("no longer available")
   })
 
+  test("a daemon upgrade drains its pi child rather than orphaning it, and the next boot reports the session gone", async () => {
+    /* CS-04: the remote unit keeps `KillMode=process`, so systemd signals
+       only the daemon; the daemon's own drain is what stops its pi child.
+       A child that survived the drain would run on with nobody reading its
+       stdio — the silent loss the audit found. */
+    const children: Bun.Subprocess<"pipe", "pipe", "pipe">[] = []
+    const { host, writer, directory } = await world({ spawnProcess: input => {
+      const child = Bun.spawn([input.executable, ...input.args], { cwd: input.cwd, env: input.env,
+        stdin: "pipe", stdout: "pipe", stderr: "pipe" })
+      children.push(child)
+      return child
+    } })
+    const { id } = await host.spawnInto("workers", {
+      displayName: "Upgraded",
+      program: fakeProgram,
+      prompt: "still here?",
+    })
+    await until(
+      () => ((host.transcript(id)?.messages.length ?? 0) >= 2 ? true : undefined),
+      "the settle",
+    )
+    const child = children[0]!
+    expect(child.exitCode).toBeNull()
+    expect(recordOf(writer, id)?.alive).toBe(true)
+
+    /* SIGTERM to the old daemon: the drain, then the writer. */
+    await host.stop()
+    await writer.close()
+    for (const entry of worlds.splice(0)) await entry.runtime.dispose()
+    /* The child is reaped, not orphaned. */
+    expect(await child.exited).not.toBeNull()
+    expect(() => process.kill(child.pid, 0)).toThrow()
+
+    /* The new build boots on the same state and says the session is gone. */
+    const rebooted = await rebootedWorld(directory)
+    await rebooted.host.bootReconcile()
+    const resting = recordOf(rebooted.writer, id)
+    expect(resting?.alive).toBe(false)
+    if (resting?.run?.kind !== "conversation") throw new Error("unreachable")
+    expect(resting.run.summary.status).toBe("exited")
+    expect(resting.run.restedByDaemon).toBe(true)
+    /* And revive brings it back whole, from the session file — the
+       product consequence: an in-flight turn is lost, the conversation is not. */
+    await rebooted.host.revive(id)
+    await until(
+      () => (recordOf(rebooted.writer, id)?.alive === true ? true : undefined),
+      "the revive",
+    )
+    expect(children).toHaveLength(1)
+    const revivedRun = recordOf(rebooted.writer, id)?.run
+    if (revivedRun?.kind !== "conversation") throw new Error("unreachable")
+    expect(revivedRun.restedByDaemon).toBeUndefined()
+  })
+
   test("a daemon restart rests every conversation; revive resumes it whole", async () => {
     const { host, writer, directory } = await world()
     const { id } = await host.spawnInto("workers", {

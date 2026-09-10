@@ -528,6 +528,105 @@ describe("a document the writerBuild build wrote (#101)", () => {
   })
 })
 
+describe("the writer's build stamp (CS-04, on the CS-05 envelope)", () => {
+  const envelopeOnDisk = async (directory: string) =>
+    JSON.parse(await readFile(join(directory, STATE_DOCUMENT_FILENAME), "utf8"))
+
+  test("a committed file records the build that wrote it, beside the schema version", async () => {
+    const directory = await temporaryStateDirectory()
+    const writer = await openStateWriter({
+      scope: runtime.scope("writer"),
+      stateDirectory: directory,
+      buildId: "0.0.1-alpha.16",
+    })
+    const applied = await writer.write((document) =>
+      withContexts(document, [bareContext("c")]),
+    )
+    /* The build is the file's envelope, not a document field. */
+    expect("buildId" in applied).toBe(false)
+    expect("writerBuild" in applied).toBe(false)
+    expect(await envelopeOnDisk(directory)).toMatchObject({
+      schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION,
+      buildId: "0.0.1-alpha.16",
+      revision: 1,
+    })
+    await writer.close()
+  })
+
+  test("a newer build takes over a document an older one wrote", async () => {
+    const directory = await temporaryStateDirectory()
+    const older = await openStateWriter({
+      scope: runtime.scope("writer"),
+      stateDirectory: directory,
+      buildId: "0.0.1-alpha.15",
+    })
+    await older.write((document) => withContexts(document, [bareContext("c")]))
+    await older.close()
+
+    const newer = await openStateWriter({
+      scope: runtime.scope("writer"),
+      stateDirectory: directory,
+      buildId: "0.0.1-alpha.16",
+    })
+    expect((await envelopeOnDisk(directory)).buildId).toBe("0.0.1-alpha.15")
+    expect(newer.current().contexts.map((context) => context.id)).toEqual(["c"])
+    await newer.write((document) => document)
+    expect((await envelopeOnDisk(directory)).buildId).toBe("0.0.1-alpha.16")
+    await newer.close()
+  })
+
+  test("an older build refuses to write a document a newer one wrote, naming both, and leaves it in place", async () => {
+    const directory = await temporaryStateDirectory()
+    const path = join(directory, STATE_DOCUMENT_FILENAME)
+    const newer = await openStateWriter({
+      scope: runtime.scope("writer"),
+      stateDirectory: directory,
+      buildId: "0.0.1-alpha.16",
+    })
+    await newer.write((document) => withContexts(document, [bareContext("c")]))
+    await newer.close()
+    const before = await readFile(path, "utf8")
+
+    const log = recordingLog()
+    await expect(
+      openStateWriter({
+        scope: runtime.scope("writer"),
+        stateDirectory: directory,
+        buildId: "0.0.1-alpha.15",
+        log,
+      }),
+    ).rejects.toThrow(
+      `The state document at ${path} was refused: ` +
+        "The state document was last written by build 0.0.1-alpha.16; " +
+        "this build (0.0.1-alpha.15) is older and refuses to write it. " +
+        "It was left in place: a newer build wrote it, it is not corrupt. " +
+        "Run Tend 0.0.1-alpha.16 or newer, or restore state written by Tend 0.0.1-alpha.15.",
+    )
+    expect(await readFile(path, "utf8")).toBe(before)
+    expect((await readdir(directory)).filter((name) => name.includes("rejected"))).toEqual([])
+    expect(log.lines).toEqual([
+      expect.objectContaining({ level: "error", message: `The state document at ${path} was refused; it stays in place.` }),
+    ])
+  })
+
+  test("a document with no stamp opens under any build and is stamped by its next write", async () => {
+    const directory = await temporaryStateDirectory()
+    await writeFile(
+      join(directory, STATE_DOCUMENT_FILENAME),
+      JSON.stringify({ ...emptyStateDocument(), revision: 3 }),
+    )
+    const writer = await openStateWriter({
+      scope: runtime.scope("writer"),
+      stateDirectory: directory,
+      buildId: "0.0.1-alpha.2",
+    })
+    /* The migration off version 0 is committed at once, under this build. */
+    expect(writer.current().revision).toBe(4)
+    expect(await envelopeOnDisk(directory)).toMatchObject({ revision: 4, buildId: "0.0.1-alpha.2" })
+    await writer.close()
+  })
+})
+
 describe("write", () => {
   test("a write applies, bumps the revision by one, and answers the applied document", async () => {
     const directory = await temporaryStateDirectory()

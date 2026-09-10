@@ -6,6 +6,7 @@ import { withDeadline } from "../runtime/deadline"
 import type { ConnectionFailureReason } from "../../../../packages/protocol/src/connection-state"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import { isMachineUnavailable, MachineUnavailable } from "../machines/machine-failures"
+import { relateBuilds } from "../../../../packages/protocol/src/build-version"
 import { decodeBoards } from "../../../../packages/boards/src/board-geometry"
 import { decodeBoardViewers } from "../../../../packages/boards/src/board-hands"
 import {
@@ -772,8 +773,16 @@ export const createDaemonChannelClient = (options: {
             }
             if (line.type === "hello") {
               const identity = envelope.hello(line)
+              /* Same or newer by order (CS-04): the provisioner upgrades an
+                 older daemon before a stream is ever opened, so an older or
+                 nonsensical hello here is a daemon this build must not
+                 read. A newer one is adopted; if its snapshot then proves
+                 undecodable, the skew surfaces below as the refusal. */
               if (identity.buildId !== TEND_BUILD_ID) {
-                throw new BuildSkewRefusal(`the hello names build ${identity.buildId}, this is ${TEND_BUILD_ID}`)
+                const relation = relateBuilds(TEND_BUILD_ID, identity.buildId)
+                if (relation !== "same" && relation !== "remote-newer") {
+                  throw new BuildSkewRefusal(`the hello names build ${identity.buildId}, this is ${TEND_BUILD_ID}`)
+                }
               }
               return
             }

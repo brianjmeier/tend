@@ -16,6 +16,7 @@ import { cloneInbox, mergeInbox, sameInbox } from "../sessions/inbox"
 import { sameComposer } from "../sessions/composer-recents"
 import { duplicateContextMessage } from "../runtime/product-copy"
 import { FRAME_KINDS } from "../../../../packages/protocol/src/wire-vocabulary"
+import { describeBuildSkew, type BuildSkew } from "../../../../packages/protocol/src/build-version"
 import type { FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
 import {
   describeConnectionState,
@@ -51,6 +52,11 @@ export type RemoteSnapshotMachine = {
    *  that only knows "it dropped" never resets a counted attempt. */
   setState(state: "provisioning" | "ready" | "reconnecting" | ConnectionState): void
   connectionState(): ConnectionState
+  /** The machine runs a newer Tend than this one and was joined as it
+   *  stands (CS-04). While it reconnects, the frame's sentence — the typed
+   *  connection state's — goes on to name both versions and the choice;
+   *  null once a deployment finds no skew. */
+  setSkew(skew: BuildSkew | null): void
   referencedViewFingerprints(contextId: string): readonly string[]
   beginStream(daemonInstanceId: string, streamId: string): RemoteSnapshotStream
 }
@@ -90,6 +96,8 @@ type MachineState = {
   state: "provisioning" | "ready" | "reconnecting"
   /** The typed state behind `state`; `reconnecting` narrates it. */
   connection: ConnectionState
+  /** The adopted newer build, narrated after the state while reconnecting. */
+  skew: BuildSkew | null
   readonly declarations: Map<string, string>
   readonly pending: Map<string, string>
   readonly conditions: Map<string, Map<FrameKind, string>>
@@ -227,7 +235,13 @@ export const createSnapshotMerger = (options: {
     if (machine.state === "reconnecting") {
       return {
         kind: "reconnecting",
-        detail: describeConnectionState(machine.connection, `The machine "${machine.id}"`),
+        detail:
+          machine.skew === null
+            ? describeConnectionState(machine.connection, `The machine "${machine.id}"`)
+            : `${describeConnectionState(machine.connection, `The machine "${machine.id}"`)} ${describeBuildSkew({
+                machineLabel: machine.label,
+                ...machine.skew,
+              })}`,
       }
     }
     return null
@@ -559,6 +573,7 @@ export const createSnapshotMerger = (options: {
           label,
           state: "provisioning",
           connection: { kind: "reconnecting", attempt: 1 },
+          skew: null,
           declarations: new Map(),
           pending: new Map(),
           conditions: new Map(),
@@ -647,6 +662,17 @@ export const createSnapshotMerger = (options: {
           publishIfChanged()
         },
         connectionState: () => state.connection,
+        setSkew: (skew) => {
+          if (
+            state.skew?.remoteBuildId === skew?.remoteBuildId &&
+            state.skew?.localBuildId === skew?.localBuildId &&
+            state.skew?.choicePath === skew?.choicePath
+          ) {
+            return
+          }
+          state.skew = skew
+          publishIfChanged()
+        },
         referencedViewFingerprints: (contextId) => {
           const fingerprints = new Set<string>()
           const remote = state.snapshot?.contexts.find(

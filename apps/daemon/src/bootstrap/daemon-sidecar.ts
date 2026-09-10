@@ -377,6 +377,7 @@ const boot = bootDaemonWithRollback({
               linuxRuntimePath,
               linuxDaemonBundlePath,
               linuxArtifactDescriptorPath,
+              stateDirectory,
               heartbeat,
             }),
             merger: mergedSnapshots,
