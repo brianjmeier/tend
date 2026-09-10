@@ -46,3 +46,5 @@ Use the [research](../../research/2026-09-05-workflows-configuration.md),
 
 2026-09-05 — Split from CFG-01. This is the shared prerequisite for the skills
 that make visual pairing, context authoring and workflow building effective.
+
+2026-09-09 — Backlog check: `4e9d2103` shipped three selectable preference sources and `305f752e` bound the registered palette to process identity; the first three criteria have landed evidence. Boxes left for the implementer to tick against the acceptance text.

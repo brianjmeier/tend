@@ -471,3 +471,7 @@ to be open. Keeping the daemon as the sole durable owner makes navigation,
 restart, remote sessions, and multiple devices all use the same source of truth,
 while replacement snapshots avoid a keystroke log and the debounce avoids a
 whole-document write for every keypress.
+
+## Backlog
+
+The v2 items above are tickets under [`backlog/chat-surface/`](../backlog/chat-surface/spec.md) (CH-01…CH-06), opened 2026-09-09.

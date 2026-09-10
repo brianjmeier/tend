@@ -67,3 +67,5 @@ Fable 5.1 High implements the frontend through Claude Code CLI (Opus 5 High
 availability fallback); Codex integrates and independently verifies. Artifact
 hypotheses require current reproduction; source-confirmed defects are identified
 in the report. Product decisions in the sweep take precedence over mockups.
+
+2026-09-09 — Backlog check: `e5c424d7` installs the shipped Context builder through `contexts.load` from New context…; `b3b646ec` follows it on the phone. Partial evidence landed.

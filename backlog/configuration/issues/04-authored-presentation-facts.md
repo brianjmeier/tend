@@ -48,3 +48,5 @@ UX-05/06/08 evidence. Follow the [research](../../research/2026-09-05-workflows-
 
 2026-09-05 — Split from CFG-01 around the concrete presentation/migration
 responsibility rather than coupling it to chat composition.
+
+2026-09-09 — Backlog check: `3743843d` (CFG-04-B) made attention the row's declared fact with decoder migration; that criterion has evidence.

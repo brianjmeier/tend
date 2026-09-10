@@ -95,3 +95,5 @@ the visual artifact does not override those outcomes.
 2026-09-09 — Desk redesign round. Three acceptance criteria above are superseded; see the section
 added before "Open questions". The file surface, the selection bubble and the agent's cue now live in
 [DK-03](../../desk/issues/03-file-surface.md).
+
+2026-09-09 — Backlog check: `c26dba18` and `7c81271b` landed acceptance evidence for remote-daemon file custody (SS-01).

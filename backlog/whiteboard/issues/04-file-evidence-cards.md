@@ -74,3 +74,5 @@ Apply the [delivery contract and product decisions](../../sweep.md) and the
 recommended ownership, failure/recovery behavior and meaningful verification.
 Product choices explicitly marked pending remain unresolved; technical proposals
 are engineering starting points. Existing tests do not verify unbuilt features.
+
+2026-09-09 — Backlog check: WB-04-1a (`7e55788d`) and WB-04-1b (`84faee28`, `375580b1`, `82bea6d9`) landed; the evidence card shape and canvas drawing exist.

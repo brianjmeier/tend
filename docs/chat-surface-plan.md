@@ -407,3 +407,7 @@ agents (fake-pi joins mailer.ts). Live proof in `live.html` (browser tab =
 the mobile stand-in) before the real app; S10 proves against dev-brian.
 Before any install: full gates; the babysitter law — a red test on the
 branch is ours regardless of origin.
+
+## Backlog
+
+The v2 items above are tickets under [`backlog/chat-surface/`](../backlog/chat-surface/spec.md) (CH-01…CH-06), opened 2026-09-09.

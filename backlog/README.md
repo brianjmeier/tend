@@ -11,7 +11,7 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**52 open tickets: 50 remaining in this delivery, 2 excluded future candidates.** EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**86 open tickets: 84 remaining in this delivery, 2 excluded future candidates** (recounted 2026-09-09: 90 ticket files, EFF-01–03 and LD-06 done). EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
@@ -20,6 +20,82 @@ proposals; the [design delivery map](research/2026-09-05-fable-design-audit.md) 
 Use the [local issue conventions](../docs/agents/issue-tracker.md) and
 [triage labels](../docs/agents/triage-labels.md). New ideas become tickets here;
 completed work can be removed once its history is committed, as Brian requested.
+
+## Core stability
+
+[Launch-grade daemon and connection](core-stability/spec.md) — from the
+[core stability audit](research/2026-09-09-core-stability-audit.md), 2026-09-09.
+
+Persisted diagnostics and a surviving daemon, a mechanical error model in
+Effect and Rust, a deadline on every connection wait with named states,
+ordered build versions, a versioned state document, one home per stability
+idiom, and a fault harness. Brian's focus after the audit.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [CS-01 — Persist daemon diagnostics and survive fatal errors](core-stability/issues/01-diagnostics-and-fatal-errors.md) | task | ready-for-agent |
+| [CS-02 — Make the error model mechanical in Effect and Rust](core-stability/issues/02-error-model-rules.md) | task | ready-for-agent |
+| [CS-03 — Put a deadline on every connection wait and name the states](core-stability/issues/03-connection-deadlines-and-states.md) | task | ready-for-agent |
+| [CS-04 — Order build versions and refuse silent downgrade](core-stability/issues/04-version-skew.md) | task | ready-for-agent |
+| [CS-05 — Version and quarantine the state document](core-stability/issues/05-state-document-versioning.md) | task | ready-for-agent |
+| [CS-06 — Consolidate the stability idioms into shared modules](core-stability/issues/06-consolidate-idioms.md) | task | ready-for-agent |
+| [CS-07 — Fault-injection harness for reconnect and restart](core-stability/issues/07-fault-harness.md) | task | ready-for-agent |
+
+## Launch decoupling
+
+[A stranger can install and run Tend](launch-decoupling/spec.md)
+
+The first verified release, a getting-started page, the relay as a chosen
+host, personal vocabulary out of core and docs, the machine roles the backlog
+assumes, and the chat-surface arc as rankable tickets.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [LD-01 — Cut and verify the first signed release](launch-decoupling/issues/01-first-release.md) | task | ready-for-human |
+| [LD-02 — Desktop getting-started for a stranger](launch-decoupling/issues/02-getting-started.md) | task | ready-for-agent |
+| [LD-03 — Make the relay a chosen host, like the terminal](launch-decoupling/issues/03-relay-posture.md) | task | ready-for-agent |
+| [LD-04 — Remove personal vocabulary and stale versions from core and docs](launch-decoupling/issues/04-personal-vocabulary.md) | task | ready-for-agent |
+| [LD-05 — Generalize the Mac/devbox roles the backlog assumes](launch-decoupling/issues/05-machine-roles.md) | research | ready-for-agent |
+| [LD-06 — Bring the chat-surface arc into the backlog](launch-decoupling/issues/06-chat-surface-tickets.md) | task | done |
+| [LD-07 — Drop the relay's browser page door](launch-decoupling/issues/07-drop-page-door.md) | task | ready-for-agent |
+
+## SDK generality
+
+["You can build your workflow inside Tend"](sdk-generality/spec.md) — the SDK
+is the product: simple, minimal, generic. Seven interface changes, each stated
+as code, from the 2026-09-10 SDK audit.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [SDK-01 — Await a conversation's progress, and an idempotent spawn key](sdk-generality/issues/01-await-and-spawn-key.md) | task | ready-for-agent |
+| [SDK-02 — Conversation verbs opaque to the program](sdk-generality/issues/02-opaque-conversation-verbs.md) | task | ready-for-agent |
+| [SDK-03 — AgentProgram is pluggable: the transport contract](sdk-generality/issues/03-agent-program-transport.md) | task | ready-for-agent |
+| [SDK-04 — Inbox rows and life marks carry icon and tone, not workflow words](sdk-generality/issues/04-inbox-and-life-marks.md) | task | ready-for-agent |
+| [SDK-05 — Names are authored text: delete the join-key parser and the personal examples](sdk-generality/issues/05-names-are-text.md) | task | ready-for-agent |
+| [SDK-06 — A durable per-context store](sdk-generality/issues/06-context-store.md) | task | ready-for-agent |
+| [SDK-07 — A validate read for context source](sdk-generality/issues/07-validate-read.md) | task | ready-for-agent |
+
+## Chat surface
+
+[What the arc left for v2](chat-surface/spec.md) — the "v2 backlog" of
+`docs/chat-surface-plan.md` and `docs/chat-surface-decisions.md`, made rankable.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [CH-01 — Promote the chat components to the kit with pins](chat-surface/issues/01-kit-promotion.md) | task | ready-for-agent |
+| [CH-02 — Drain an in-flight turn on daemon shutdown](chat-surface/issues/02-drain-on-shutdown.md) | task | ready-for-agent |
+| [CH-03 — Fork and branch tree in the transcript](chat-surface/issues/03-fork-tree-ui.md) | task | ready-for-agent |
+| [CH-04 — Extension surfaces in the transcript: widgets, highlighting, bash](chat-surface/issues/04-extension-surfaces.md) | task | needs-triage |
+| [CH-05 — Floating chat windows](chat-surface/issues/05-floating-windows.md) | task | needs-triage |
+| [CH-06 — Remove a queued prompt](chat-surface/issues/06-queue-removal.md) | task | needs-info |
+
+## Releases
+
+Cutting and shipping a build. Setup lives in [`docs/releases.md`](../docs/releases.md).
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [REL-01 — Configure signing credentials and verify the first release](releases/issues/01-configure-release-credentials.md) | task | ready-for-human |
 
 ## Workflow visualization
 
@@ -147,7 +223,7 @@ artboard.
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [DK-01 — Size and tuck the desk's regions; retire the layout presets](desk/issues/01-peer-regions.md) | task | ready-for-agent |
+| [DK-01 — Size and tuck the desk's regions; retire the layout presets](desk/issues/01-peer-regions.md) | task | needs-info |
 | [DK-02 — Open a file with no board, and give every region a door](desk/issues/02-open-a-region.md) | task | ready-for-agent |
 | [DK-03 — The file is an editor: a selection bubble, and the agent's cue as a mark](desk/issues/03-file-surface.md) | task | ready-for-agent |
 | [DK-04 — Pin a code range by dragging it onto the board](desk/issues/04-pin-is-a-drag.md) | task | ready-for-agent |
