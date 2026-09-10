@@ -255,6 +255,37 @@ describe("error model rules (CS-02)", () => {
         'process.once("uncaughtException", fatal)',
       ].join("\n"))], [])).toEqual([])
     })
+    const lifecycle = (body: string) => source("apps/daemon/src/bootstrap/daemon-sidecar-lifecycle.ts", body)
+    const installer = [
+      "export const installFatalHandlers = (options: { readonly process: Pick<NodeJS.Process, \"on\"> }) => {",
+      '  options.process.on("uncaughtException", (error: unknown) => { console.error(error) })',
+      '  options.process.on("unhandledRejection", (reason: unknown) => { console.error(reason) })',
+      "}",
+    ]
+    test("follows one call that hands process to an imported installer", () => {
+      const entry = bootstrap([
+        'import { installFatalHandlers } from "./daemon-sidecar-lifecycle"',
+        "const fatal = installFatalHandlers({ process, exit: (code: number) => process.exit(code) })",
+      ].join("\n"))
+      expect(checkErrorModel([entry, lifecycle(installer.join("\n"))], [])).toEqual([])
+    })
+    test("refuses a delegate that installs only one handler, or is never handed process", () => {
+      const entry = bootstrap([
+        'import { installFatalHandlers } from "./daemon-sidecar-lifecycle"',
+        "installFatalHandlers({ process })",
+      ].join("\n"))
+      expect(checkErrorModel([entry, lifecycle([installer[0], installer[1], installer[3]].join("\n"))], [])).toEqual([
+        "apps/daemon/src/bootstrap/daemon-sidecar.ts: bootstrap does not install a process.on(\"unhandledRejection\") handler (rule D); a lost rejection must log and exit through the memoized shutdown",
+      ])
+      const detached = bootstrap([
+        'import { installFatalHandlers } from "./daemon-sidecar-lifecycle"',
+        "installFatalHandlers({ exit: (code: number) => process.exit(code) })",
+      ].join("\n"))
+      expect(checkErrorModel([detached, lifecycle(installer.join("\n"))], [])).toEqual([
+        "apps/daemon/src/bootstrap/daemon-sidecar.ts: bootstrap does not install a process.on(\"unhandledRejection\") handler (rule D); a lost rejection must log and exit through the memoized shutdown",
+        "apps/daemon/src/bootstrap/daemon-sidecar.ts: bootstrap does not install a process.on(\"uncaughtException\") handler (rule D); a lost rejection must log and exit through the memoized shutdown",
+      ])
+    })
   })
 
   describe("allowances ratchet by exact count", () => {

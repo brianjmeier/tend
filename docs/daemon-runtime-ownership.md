@@ -164,9 +164,13 @@ failure when it happens, not at the end. Four rules, each mechanical:
   holding a pre-observed deferred inside a fiber,
   `Effect.promise(() => settled.promise)`.
 - **Rule D — bootstrap installs both process handlers.**
-  `process.on("unhandledRejection")` and `process.on("uncaughtException")` in
-  `bootstrap/daemon-sidecar.ts` report the failure and run the same memoized
+  `process.on("unhandledRejection")` and `process.on("uncaughtException")`
+  report the failure through the daemon log and run the same memoized
   shutdown a signal runs, exiting 1; a lost rejection never skips the drain.
+  `bootstrap/daemon-sidecar.ts` installs them through `installFatalHandlers`
+  (`daemon-sidecar-lifecycle.ts`), handing it `process`; the gate follows
+  exactly that one hop into the sibling module and requires both handlers
+  there, so neither a direct install nor the delegate can lose one.
 
 ## The gate
 
@@ -241,9 +245,10 @@ either is stale.
 | --- | --- | --- |
 | `runtime/daemon-runtime` | done | The one runtime; phases, scopes, admission and drains. |
 | `runtime/foreign-work` | done | The foreign Promise/callback adapter (this pass). |
+| `runtime/daemon-log` | done | The synchronous diagnostic sink; owns one append descriptor and no runtime work. |
 | `runtime/disposable-subprocess` | done | Kill-and-reap bracket; owned post-boot subprocess. |
 | `runtime/map-concurrent`, `runtime/backoff-schedules` | done | Bounded admission and pure delay policies; the unused `scheduleFrom` face was removed on 2026-09-06 (`41bec66`). |
-| `bootstrap/daemon-sidecar` | done | Creates and disposes the runtime; allowlisted as the runtime's owner. Its worker spawn goes through `startOwnedSubprocess`. |
+| `bootstrap/daemon-sidecar` | done | Creates and disposes the runtime; allowlisted as the runtime's owner. Its worker spawn goes through `startOwnedSubprocess`. Installs the one process-level fatal handler (`installFatalHandlers`), which drains through the same memoized shutdown a signal uses. |
 | `bootstrap/daemon-sidecar-lifecycle` | pending | Takes the runtime; signal admission and the bounded unclean-exit timer are raw `setTimeout`/`process` boundaries — adopt `foreignCallback`. |
 | `bootstrap/daemon-supervisor`, `bootstrap/boot-revive` | pending | Scoped; parent watcher and revive timers are raw boundaries — adopt `foreignCallback`. |
 | `bootstrap/daemon-boot`, `bootstrap/daemon-lock` | done | Pure recovery barrier and synchronous lock/PID checks; nothing to own. |

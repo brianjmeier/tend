@@ -88,35 +88,6 @@ export const bootDaemonWithRollback = async <Value>(options: {
   }
 }
 
-export type FatalErrorKind = "unhandledRejection" | "uncaughtException"
-
-/** The process-level owner of a failure nothing caught — an unhandled
- * rejection or an uncaught exception (rule D, docs/daemon-runtime-ownership.md).
- * Bun would otherwise exit 1 at once, skipping the signal owner's drain: socket
- * and lock left behind, the writer not drained. The handler reports the failure
- * and runs the same memoized shutdown a signal runs; the exit code becomes 1
- * however cleanly the drain finishes. CS-01 supersedes the report with the
- * persisted daemon log. */
-export const createFatalErrorHandler = (options: {
-  readonly report: (kind: FatalErrorKind, error: unknown) => void
-  readonly shutdown: () => Promise<void>
-}) => {
-  let seen = false
-  return {
-    /** True once a fatal error has been handled; the exit code is then 1. */
-    get seen() { return seen },
-    /** The process outcome: the drain's own code, or 1 after a fatal error. */
-    exitCode: (code: number): number => (seen ? 1 : code),
-    handle: (kind: FatalErrorKind) => (error: unknown): void => {
-      seen = true
-      try { options.report(kind, error) } catch { /* Reporting never replaces the drain. */ }
-      let drain: Promise<void>
-      try { drain = options.shutdown() } catch (failure) { drain = Promise.reject(failure) }
-      void drain.catch((failure: unknown) => { console.error("[tend] shutdown after a fatal error did not run:", failure) })
-    },
-  }
-}
-
 /** How long the owner drain may hold the process after a signal. Long enough
  * for every well-behaved owner to settle its work; short enough that admitted
  * context code blocking forever cannot turn SIGTERM into a hang. */
@@ -131,6 +102,12 @@ const OWNER_DRAIN_GRACE_MS = 5_000
  * code. An owner still busy when the grace runs out is abandoned — reported,
  * counted as an unclean shutdown, and left behind while the endpoints are
  * removed and the process exits anyway. */
+export type DaemonShutdown = (
+  /** Present when a fatal error, not a signal, is what ends the daemon: the
+   *  drain runs the same way, and the exit status is 1 whatever it finds. */
+  fatal?: { readonly reason: unknown; readonly origin: string },
+) => Promise<void>
+
 export const createDaemonShutdown = (options: {
   readonly stopOwners: () => Promise<void>
   readonly removeLock: () => Promise<void>
@@ -138,9 +115,9 @@ export const createDaemonShutdown = (options: {
   readonly report: (error: unknown) => void
   readonly exit: (code: number) => void
   readonly ownerGraceMs?: number
-}): (() => Promise<void>) => {
+}): DaemonShutdown => {
   let shutdown: Promise<void> | undefined
-  return () => {
+  return (fatal) => {
     if (shutdown !== undefined) return shutdown
     const running = (async () => {
       const grace = options.ownerGraceMs ?? OWNER_DRAIN_GRACE_MS
@@ -167,9 +144,61 @@ export const createDaemonShutdown = (options: {
       ])
       const failure = firstFailure([owners, ...cleanup])
       if (failure !== undefined) options.report(failure.reason)
-      options.exit(failure === undefined ? 0 : 1)
+      options.exit(failure === undefined && fatal === undefined ? 0 : 1)
     })()
     shutdown = running
     return running
   }
+}
+
+export type FatalReporter = (reason: unknown, origin: string) => void
+
+/** The one process-level owner of "something nobody caught".
+ *
+ * An unhandled rejection and an uncaught exception are the same event: a
+ * defect the daemon cannot reason about, in a process that admits code it
+ * does not control. Bun's default for either is to exit 1 on the spot, which
+ * skips the drain — the socket and lock stay behind and the writer never
+ * settles. This routes both through the memoized shutdown instead, so a fatal
+ * error ends the daemon exactly as a signal does, except that the exit status
+ * says it was fatal. The returned reporter is the same path for a defect a
+ * module detects itself (the state writer's publication handoff).
+ *
+ * A second fatal while the drain is already running is logged and otherwise
+ * ignored: the first one owns the exit. */
+export const installFatalHandlers = (options: {
+  readonly process: Pick<NodeJS.Process, "on">
+  readonly log: (message: string, detail?: unknown) => void
+  /** Absent until bootstrap has built the shutdown: a fatal before that can
+   *  only log and leave. */
+  readonly shutdown: () => DaemonShutdown | undefined
+  readonly exit: (code: number) => void
+}): FatalReporter => {
+  let draining = false
+  const fatal: FatalReporter = (reason, origin) => {
+    if (draining) {
+      options.log(`Another ${origin} arrived while the daemon was already draining; the first one owns the exit.`, reason)
+      return
+    }
+    draining = true
+    const shutdown = options.shutdown()
+    if (shutdown === undefined) {
+      options.log(`Fatal ${origin} before the daemon could drain; exiting 1.`, reason)
+      options.exit(1)
+      return
+    }
+    options.log(`Fatal ${origin}; draining the daemon and exiting 1.`, reason)
+    /* The drain reports its own owner failures; a rejection here means it
+       could not run at all, which is still this owner's to log (rule B). */
+    void shutdown({ reason, origin }).catch((failure: unknown) => {
+      options.log("Shutdown after a fatal error did not run.", failure)
+    })
+  }
+  options.process.on("uncaughtException", (error: unknown, origin: string) => {
+    fatal(error, origin === "unhandledRejection" ? "unhandled rejection" : "uncaught exception")
+  })
+  options.process.on("unhandledRejection", (reason: unknown) => {
+    fatal(reason, "unhandled rejection")
+  })
+  return fatal
 }

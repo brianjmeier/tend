@@ -170,10 +170,12 @@ const createHarness = (options: HarnessOptions = {}) => {
     return channel
   }
 
+  /* Replaceable after the fact: a test changes what the shell answers next. */
+  let invokeBootstrap: () => unknown = options.bootstrap ?? bootstrapPayload
   const invoke: NativeInvoke = async (command, args) => {
     calls.push({ command, ...(args === undefined ? {} : { args }) })
     if (command === "native_bootstrap") {
-      return (options.bootstrap ?? bootstrapPayload)()
+      return invokeBootstrap()
     }
     if (command === "native_board_stream") {
       const { channel } = args as { channel: NativeBoardChannel }
@@ -245,6 +247,9 @@ const createHarness = (options: HarnessOptions = {}) => {
     client,
     invoke,
     calls,
+    set invokeBootstrap(next: () => unknown) {
+      invokeBootstrap = next
+    },
     streams,
     attachmentChannels,
     streamRetries,
@@ -1682,4 +1687,77 @@ test("cancellation during native registration prevents unary dispatch", async ()
   abort.abort(); registered()
   expect((await answer as Error).name).toBe("AbortError")
   expect(calls).toEqual(["native_daemon_request_register", "native_daemon_request_cancel"])
+})
+
+describe("the shell's respawn verdicts", () => {
+  test("a restarted daemon is announced in the connection status until the next board", async () => {
+    const world = await started()
+    world.invokeBootstrap = () => bootstrapPayload({ daemon: { status: "restarted" } })
+
+    world.streams[0].close()
+    await settle()
+
+    const connecting = world.client.getState()
+    expect(connecting).toMatchObject({ status: "connecting", recovery: "daemon-restarted" })
+    expect(connecting.snapshot).toBeDefined()
+    /* The restarted daemon keeps the spawn grace: more than three starts. */
+    world.streams[1].fail()
+    await settle()
+    world.streams[2].fail()
+    await settle()
+    world.streams[3].fail()
+    await settle()
+    expect(world.streams.length).toBeGreaterThan(4)
+    world.streams.at(-1)!.emit(helloLine("0.0.1-alpha.16", "s-2"))
+    world.streams.at(-1)!.emit(statusLine("s-2"))
+    world.streams.at(-1)!.emit({ ...envelope("s-2", 2), type: "snapshot", snapshot: board(4) })
+    const ready = world.client.getState()
+    expect(ready.status).toBe("ready")
+    expect("recovery" in ready).toBe(false)
+  })
+
+  test("a daemon the shell gave up on ends the silent recovery with the shell's own sentence, and Retry forgives it", async () => {
+    const world = await started()
+    const crashed = {
+      status: "unavailable",
+      issue: { code: "daemon-crashed", message: "The Tend daemon stopped twice within a minute and was not restarted. Read daemon.log." },
+    }
+    world.invokeBootstrap = () => bootstrapPayload({ daemon: crashed })
+
+    world.streams[0].close()
+    await settle()
+
+    expect(issueOf(world.client.getState())).toEqual({
+      code: "daemon-unavailable",
+      message: crashed.issue.message,
+    })
+    /* One verdict, not two automatic attempts: the reason is final until Retry. */
+    expect(world.recoveryWaits).toEqual([1])
+    expect(world.calls.filter((call) => call.command === "native_bootstrap").map((call) => call.args)).toEqual([
+      undefined,
+      undefined,
+    ])
+
+    world.invokeBootstrap = () => bootstrapPayload({ daemon: { status: "spawned" } })
+    await world.client.retry()
+    await settle()
+    expect(world.calls.filter((call) => call.command === "native_bootstrap").map((call) => call.args)).toEqual([
+      undefined,
+      undefined,
+      { retry: true },
+    ])
+    expect(world.client.getState().status).toBe("connecting")
+  })
+
+  test("an unknown daemon status or issue code is still refused as an invalid native response", async () => {
+    for (const daemon of [
+      { status: "rebooted" },
+      { status: "restarted", extra: true },
+      { status: "unavailable", issue: { code: "daemon-exploded", message: "boom" } },
+    ]) {
+      const world = createHarness({ bootstrap: () => bootstrapPayload({ daemon }) })
+      await world.client.start()
+      expect(issueOf(world.client.getState()).code).toBe("protocol-unavailable")
+    }
+  })
 })

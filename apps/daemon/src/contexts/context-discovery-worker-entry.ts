@@ -98,5 +98,10 @@ export const runContextDiscoveryWorker = async (
   } catch (error) {
     response = { ok: false, message: messageOf(error) }
   }
+  /* The refusal travels back in the response; it is also said here, on the
+     stderr the daemon lends this worker, so it lands in daemon.log. */
+  if (!response.ok) {
+    console.error(`[tend] context discovery worker: ${response.message}`)
+  }
   await writeFile(responsePath, JSON.stringify(response), { mode: 0o600 })
 }

@@ -29,7 +29,8 @@ import type {
   HostSyncInput,
   RemoteHostingController,
 } from "../machines/remote-hosting"
-import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
+import { isRecord, TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import type { TraceCaptureView } from "../runtime/trace-capture"
 import {
   decodeTendToolInput,
   tendToolInputSchema,
@@ -230,6 +231,11 @@ export const buildProcedures = (options: {
   inbox?: InboxHost
   /** The composer's recents (ledger 59): the reading daemon's own. */
   composer?: { note(model: { provider: string; modelId: string }): Promise<void> }
+  /** What `tend diagnose` exports: where the log is and the trace ring (TEL-01). */
+  diagnostics?: {
+    readonly logPath: string | undefined
+    traces(): TraceCaptureView
+  }
 }): Record<string, Procedure> => {
   const user = options.sessions.userVerbs()
   const userTools = TEND_TOOL_DEFINITIONS.map(
@@ -467,6 +473,23 @@ export const buildProcedures = (options: {
     await options.machineFiles.discard(
       expectUploadedFile(input, "machines.discard"),
     )
+  }
+  /* A person's read, desktop-only like the gateway's: paths and trace
+     records describe this machine and leave through the socket alone. */
+  procedures["diagnostics.read"] = async (input, execution) => {
+    requireDesktop(execution, "Diagnostics")
+    if (Object.keys(expectRecord(input, "diagnostics.read")).length > 0) {
+      speakably("diagnostics.read takes no input.")
+    }
+    if (options.diagnostics === undefined) {
+      speakably("Diagnostics are unavailable on this daemon.")
+    }
+    return {
+      buildId: TEND_BUILD_ID,
+      pid: process.pid,
+      logPath: options.diagnostics.logPath ?? null,
+      traces: options.diagnostics.traces(),
+    }
   }
   procedures.tools = async (input, execution) => {
     const body = expectRecord(input, "tools")

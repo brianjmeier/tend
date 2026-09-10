@@ -28,7 +28,10 @@
  *   Holding a pre-observed deferred inside a fiber,
  *   `Effect.promise(() => settled.promise)`, is owned by shape.
  * - Rule D — bootstrap installs both `process.on("unhandledRejection")` and
- *   `process.on("uncaughtException")`.
+ *   `process.on("uncaughtException")`: directly, or through one call that
+ *   hands `process` to a function imported from a sibling daemon module
+ *   (`installFatalHandlers({ process, … })`), whose body must then install
+ *   both on that parameter. The gate follows exactly that one hop.
  *
  * A remaining site is carried by an `ErrorModelAllowance` with its exact
  * count. A site beyond the count fails; a site removed makes the count stale
@@ -37,7 +40,7 @@
  * rows (EFF-04/05) so the two ratchet together.
  */
 import { readdir, readFile } from "node:fs/promises"
-import { relative, resolve } from "node:path"
+import { posix, relative, resolve } from "node:path"
 import ts from "typescript"
 
 const root = resolve(import.meta.dir, "..")
@@ -511,7 +514,46 @@ const voidStatementOf = (node: ts.Node): ts.VoidExpression | undefined => {
 
 type Site = { readonly pattern: ErrorModelPattern; readonly line: number }
 
-const errorModelSites = (source: SourceText): { sites: Site[]; bootstrap?: { missing: string[] } } => {
+/** A bootstrap call that hands `process` to an imported function, which the
+ * gate follows for rule D: `installFatalHandlers({ process, … })`. */
+type HandlerDelegate = { readonly module: string; readonly name: string }
+
+type Bootstrap = { readonly installed: ReadonlySet<string>; readonly delegates: readonly HandlerDelegate[] }
+
+/** `process.on("x", …)` / `process.once("x", …)` where the receiver is the
+ * `process` global or a parameter's `.process` property. */
+const installsHandler = (node: ts.Node): string | undefined => {
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return undefined
+  const receiver = node.expression.expression
+  const onProcess = (ts.isIdentifier(receiver) && receiver.text === "process")
+    || (ts.isPropertyAccessExpression(receiver) && receiver.name.text === "process")
+  if (!onProcess || (node.expression.name.text !== "on" && node.expression.name.text !== "once")) return undefined
+  const event = node.arguments[0]
+  return node.arguments.length >= 2 && event !== undefined && ts.isStringLiteral(event) ? event.text : undefined
+}
+
+/** The handlers an exported function of `source` installs on its `process`
+ * argument: the one hop rule D follows out of bootstrap. */
+const delegatedHandlers = (source: SourceText, name: string): Set<string> => {
+  const syntax = ts.createSourceFile(source.path, source.text, ts.ScriptTarget.Latest, true)
+  const installed = new Set<string>()
+  const collect = (node: ts.Node): void => {
+    const handler = installsHandler(node)
+    if (handler !== undefined) installed.add(handler)
+    ts.forEachChild(node, collect)
+  }
+  for (const statement of syntax.statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name?.text === name && statement.body !== undefined) collect(statement.body)
+    if (ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        if (ts.isIdentifier(declaration.name) && declaration.name.text === name && declaration.initializer !== undefined) collect(declaration.initializer)
+      }
+    }
+  }
+  return installed
+}
+
+const errorModelSites = (source: SourceText): { sites: Site[]; bootstrap?: Bootstrap } => {
   const { syntax, uses } = findUses(source)
   const sites: Site[] = []
   const line = (node: ts.Node) => syntax.getLineAndCharacterOfPosition(node.getStart(syntax)).line + 1
@@ -569,16 +611,48 @@ const errorModelSites = (source: SourceText): { sites: Site[]; bootstrap?: { mis
   visit(syntax)
   sites.sort((left, right) => left.line - right.line)
   if (source.path !== BOOTSTRAP) return { sites }
+  const relativeImports = new Map<string, HandlerDelegate>()
+  for (const statement of syntax.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) || !statement.moduleSpecifier.text.startsWith(".")) continue
+    const bindings = statement.importClause?.namedBindings
+    if (statement.importClause?.isTypeOnly || bindings === undefined || !ts.isNamedImports(bindings)) continue
+    for (const element of bindings.elements) {
+      if (!element.isTypeOnly) relativeImports.set(element.name.text, { module: statement.moduleSpecifier.text, name: (element.propertyName ?? element.name).text })
+    }
+  }
   const installed = new Set<string>()
+  const delegates: HandlerDelegate[] = []
+  const passesProcess = (argument: ts.Expression): boolean => {
+    const value = unwrap(argument)
+    if (ts.isIdentifier(value)) return value.text === "process"
+    return ts.isObjectLiteralExpression(value) && value.properties.some((property) =>
+      (ts.isShorthandPropertyAssignment(property) && property.name.text === "process")
+      || (ts.isPropertyAssignment(property) && ts.isIdentifier(property.name) && property.name.text === "process"
+        && ts.isIdentifier(unwrap(property.initializer)) && (unwrap(property.initializer) as ts.Identifier).text === "process"))
+  }
   const findHandlers = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
-      && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === "process"
-      && (node.expression.name.text === "on" || node.expression.name.text === "once")
-      && node.arguments.length >= 2 && ts.isStringLiteral(node.arguments[0]!)) installed.add(node.arguments[0].text)
+    const handler = installsHandler(node)
+    if (handler !== undefined) installed.add(handler)
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.arguments.some(passesProcess)) {
+      const delegate = relativeImports.get(node.expression.text)
+      if (delegate !== undefined) delegates.push(delegate)
+    }
     ts.forEachChild(node, findHandlers)
   }
   findHandlers(syntax)
-  return { sites, bootstrap: { missing: PROCESS_HANDLERS.filter(handler => !installed.has(handler)) } }
+  return { sites, bootstrap: { installed, delegates } }
+}
+
+/** Rule D: the handlers bootstrap lacks after following each delegate one hop. */
+const missingProcessHandlers = (bootstrap: Bootstrap, sources: readonly SourceText[]): string[] => {
+  const installed = new Set(bootstrap.installed)
+  for (const delegate of bootstrap.delegates) {
+    const path = posix.join(posix.dirname(BOOTSTRAP), delegate.module)
+    const target = sources.find((source) => source.path === path || source.path === `${path}.ts`)
+    if (target === undefined) continue
+    for (const handler of delegatedHandlers(target, delegate.name)) installed.add(handler)
+  }
+  return PROCESS_HANDLERS.filter((handler) => !installed.has(handler))
 }
 
 const describeSite = (pattern: ErrorModelPattern): string => {
@@ -615,7 +689,7 @@ export const checkErrorModel = (
         violations.push(`${source.path}: ${found.length} ${pattern} sites exceed the allowance of ${allowance.count} (lines ${found.map((site) => site.line).join(", ")}); own the new site or ratchet the count in tooling/check-runtime-ownership.ts`)
       }
     }
-    for (const handler of bootstrap?.missing ?? []) {
+    for (const handler of bootstrap === undefined ? [] : missingProcessHandlers(bootstrap, sources)) {
       violations.push(`${source.path}: bootstrap does not install a process.on("${handler}") handler (rule D); a lost rejection must log and exit through the memoized shutdown`)
     }
   }

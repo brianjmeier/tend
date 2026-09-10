@@ -19,6 +19,7 @@ bin/tend send <session> <body…>              mail
 bin/tend prompt <session> <message…> [--mode steer|followUp]
 bin/tend action <context> <name> [--input <json>] [k=v…]
 bin/tend draw <context> --input <json>
+bin/tend diagnose [--lines <n>] [--export <file>]  the daemon log's tail; --export adds the trace capture
 ```
 
 - **Where it talks:** `--socket <path>`, else `TEND_SOCKET`, else this
@@ -40,6 +41,14 @@ bin/tend draw <context> --input <json>
 - **Replay and patience:** `--invocation-id <id>` supplies the replay key
   (a wrapper passes its tool-call id); `--deadline <ms>` lets a parked read
   (`sessions.await`) outlive the flat request bound.
+- **Diagnostics:** `diagnose` is the one command that does not need a
+  daemon. It prints the last lines (default 100) of `daemon.log` beside the
+  socket — the file the shell hands the daemon as stderr and the daemon's
+  own sink writes and rotates (`docs/architecture.md` §2) — and, when a
+  daemon answers, asks it for `diagnostics.read` (build, pid, log path, the
+  bounded TEL-01 trace ring). `--export <file>` writes both as one JSON
+  bundle, mode 0600. A dead daemon is a line on stderr; exit 2 only when
+  there is neither a log nor a daemon.
 - **Importing an existing pi session** into a conversation is a documented
   sequence of these commands (spawn, archive, copy the JSONL, restore,
   revive): see [`docs/import-pi-session.md`](import-pi-session.md).

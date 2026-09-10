@@ -99,6 +99,17 @@ daemon log; only the handler shape is required by the gate, so merging is a
 matter of keeping `process.on("unhandledRejection"|"uncaughtException")` in
 `daemon-sidecar.ts`.
 
+Merge outcome (integration with CS-01): CS-01's `installFatalHandlers` is
+the one process-level handler and the placeholder `createFatalErrorHandler`
+is gone with its tests. The handlers are installed inside the lifecycle
+module on the `process` bootstrap hands it, so rule D now follows that one
+hop: a bootstrap call that passes `process` to a function imported from a
+sibling daemon module is inspected for both `process.on(...)` installs
+(`check-runtime-ownership.test.ts`, "follows one call that hands process to
+an imported installer"). Every `shutdown()` call site in bootstrap and the
+fatal handler's own drain keep a `.catch` reporting to the daemon log, so
+rule B holds without an allowance.
+
 Rust: `[lints]` as specified plus `clippy.toml` exempting `#[cfg(test)]`
 unwrap/expect; `tests/interop.rs` and `tests/release_version.rs` carry the
 same allowance explicitly (clippy's test exemption does not reach integration

@@ -14,6 +14,10 @@ mod board_stream;
 #[deny(clippy::let_underscore_must_use)]
 mod daemon;
 #[deny(clippy::let_underscore_must_use)]
+mod daemon_log;
+#[deny(clippy::let_underscore_must_use)]
+mod daemon_restart;
+#[deny(clippy::let_underscore_must_use)]
 mod launch_agent;
 #[deny(clippy::let_underscore_must_use)]
 mod machine_file_link;
@@ -434,9 +438,17 @@ impl NativeState {
             // gone; unlike a direct shell spawn, it has no live supervisor.
             None,
         );
-        match daemon::sidecar_path()
-            .and_then(|program| self.launch_agent.install_and_activate(&program, &arguments))
-        {
+        // launchd appends to StandardErrorPath. The shell never rotates this
+        // file by rename here: a KeepAlive daemon is usually alive across app
+        // restarts and holds the descriptor, and a rename would leave it
+        // writing into the retired generation with its own in-place rotation
+        // disarmed. A full log is shifted by the daemon itself — its first
+        // line at boot, or any line past the size — copy-then-truncate.
+        let log_path = daemon_log::daemon_log_path(daemon::state_directory_of(&self.socket_path));
+        match daemon::sidecar_path().and_then(|program| {
+            self.launch_agent
+                .install_and_activate(&program, &arguments, &log_path)
+        }) {
             Ok(LaunchAgentActivation::Active) => DaemonSelection {
                 owner: DaemonOwner::LaunchAgent,
                 definition_current: true,
@@ -460,11 +472,20 @@ struct NativeBootstrap {
     login_autostart_enabled: bool,
 }
 
+/// `retry` is a person's press on Retry: a daemon the shell had given up on
+/// (two exits inside a minute) may be started again. The renderer's own
+/// automatic recovery passes nothing and gets the policy's answer.
 #[tauri::command]
-fn native_bootstrap(state: State<'_, NativeState>) -> Result<NativeBootstrap, SettingsIssue> {
+fn native_bootstrap(
+    retry: Option<bool>,
+    state: State<'_, NativeState>,
+) -> Result<NativeBootstrap, SettingsIssue> {
     state
         .daemon_lifecycle
         .transaction(|| {
+            if retry == Some(true) {
+                state.daemon.forgive();
+            }
             let settings = state.settings.load_or_create()?;
             let daemon_selection = state.refresh_launch_agent(&settings);
             let login_autostart_enabled = daemon_selection.owner == DaemonOwner::LaunchAgent;
