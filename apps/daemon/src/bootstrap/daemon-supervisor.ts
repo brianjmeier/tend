@@ -3,6 +3,17 @@
  * A supervising pid exists only for a sidecar the native shell launched. A
  * remote or manually run daemon receives no flag and therefore keeps its own
  * lifetime; `kill(pid, 0)` observes without delivering a signal.
+ *
+ * Three answers mean the shell is gone, not one:
+ *
+ * - `ESRCH` — no process has that number any more.
+ * - `EPERM` — a process has it, but it is not ours to signal. The shell runs
+ *   as this user, so a number we may no longer signal has been handed to
+ *   someone else's process: the shell exited and the kernel reused its pid.
+ * - a changed parent — when the shell spawned this daemon directly, the
+ *   daemon's parent *is* the shell, and the kernel reparents an orphan the
+ *   moment its parent dies. That catches the reuse `kill` cannot: a same-user
+ *   process that inherited the number answers signal 0 as if nothing happened.
  */
 
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
@@ -15,11 +26,34 @@ export const supervisingPidFromArgument = (
   return Number.isSafeInteger(pid) && pid > 0 ? pid : undefined
 }
 
+const errorCode = (error: unknown): string | undefined =>
+  typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
+    ? error.code
+    : undefined
+
+/** Whether one observation says the supervisor is gone. Pure, so the three
+ *  answers above are testable without a process to kill. */
+export const supervisorHasExited = (observation: {
+  /** The signal-0 probe's outcome: `undefined` when it succeeded. */
+  readonly probeError: unknown
+  /** Whether this daemon was spawned directly by the supervisor. */
+  readonly directChild: boolean
+  readonly supervisingPid: number
+  readonly parentPid: number
+}): boolean => {
+  if (observation.directChild && observation.parentPid !== observation.supervisingPid) return true
+  const code = errorCode(observation.probeError)
+  return code === "ESRCH" || code === "EPERM"
+}
+
 export const watchSupervisingProcess = (options: {
   runtime: DaemonRuntime
   supervisingPid: number | undefined
   intervalMs: number
   onSupervisorExit(): void
+  /** Test seams: the signal-0 probe and the current parent pid. */
+  probe?: (pid: number) => void
+  parentPid?: () => number
 }): (() => void) | undefined => {
   options.runtime.checkpoint()
   const { supervisingPid, intervalMs, onSupervisorExit } = options
@@ -30,23 +64,23 @@ export const watchSupervisingProcess = (options: {
   ) {
     return undefined
   }
+  const probe = options.probe ?? ((pid: number) => { process.kill(pid, 0) })
+  const parentPid = options.parentPid ?? (() => process.ppid)
+  const directChild = parentPid() === supervisingPid
 
   let stopped = false
   const timer = setInterval(() => {
     if (stopped) return
+    let probeError: unknown
     try {
-      process.kill(supervisingPid, 0)
+      probe(supervisingPid)
     } catch (error) {
-      if (
-        typeof error === "object" &&
-        error !== null &&
-        "code" in error &&
-        error.code === "ESRCH"
-      ) {
-        stopped = true
-        clearInterval(timer)
-        onSupervisorExit()
-      }
+      probeError = error
+    }
+    if (supervisorHasExited({ probeError, directChild, supervisingPid, parentPid: parentPid() })) {
+      stopped = true
+      clearInterval(timer)
+      onSupervisorExit()
     }
   }, intervalMs)
 

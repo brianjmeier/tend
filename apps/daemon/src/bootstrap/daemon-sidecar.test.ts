@@ -13,14 +13,20 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+import { EventEmitter } from "node:events"
+import { openSync, closeSync } from "node:fs"
+
 import {
   bootDaemonWithRollback,
   createDaemonShutdown,
   createPublishedEndpointOwner,
+  installFatalHandlers,
   isDaemonStartupInterrupted,
 } from "./daemon-sidecar-lifecycle"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+import { daemonLogPathFor } from "../runtime/daemon-log"
 import { STATE_DOCUMENT_FILENAME } from "../state/state-writer"
+import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 
 let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })
@@ -1083,3 +1089,190 @@ test("startup and cleanup failures are both visible after all resources drain", 
   expect(writerClosed).toBe(true)
   expect((failure as AggregateError).errors).toEqual([primary, cleanup])
 })
+
+test("a fatal cause exits 1 even when the drain and the endpoints settle cleanly", async () => {
+  const exits: number[] = []
+  const reports: unknown[] = []
+  const shutdown = createDaemonShutdown({
+    stopOwners: async () => {},
+    removeLock: async () => {},
+    removeSocket: async () => {},
+    report: (error) => reports.push(error),
+    exit: (code) => exits.push(code),
+  })
+  await shutdown({ reason: new Error("injected"), origin: "unhandled rejection" })
+  expect(reports).toEqual([])
+  expect(exits).toEqual([1])
+})
+
+test("one handler owns unhandled rejections and uncaught exceptions: log, drain once, exit 1", async () => {
+  const emitter = new EventEmitter()
+  const lines: Array<{ message: string; detail: unknown }> = []
+  const causes: unknown[] = []
+  const exits: number[] = []
+  let drained = 0
+  const shutdown = createDaemonShutdown({
+    stopOwners: async () => { drained += 1 },
+    removeLock: async () => {},
+    removeSocket: async () => {},
+    report: () => {},
+    exit: (code) => exits.push(code),
+  })
+  const fatal = installFatalHandlers({
+    process: emitter as unknown as Pick<NodeJS.Process, "on">,
+    log: (message, detail) => lines.push({ message, detail }),
+    shutdown: () => (cause) => {
+      causes.push(cause)
+      return shutdown(cause)
+    },
+    exit: (code) => exits.push(code),
+  })
+
+  const rejection = new Error("injected rejection")
+  emitter.emit("unhandledRejection", rejection, Promise.resolve())
+  const exception = new Error("late throw")
+  emitter.emit("uncaughtException", exception, "uncaughtException")
+  fatal(new Error("writer defect"), "state publication defect")
+  await Bun.sleep(0)
+  await Bun.sleep(0)
+
+  expect(lines[0]).toEqual({ message: "Fatal unhandled rejection; draining the daemon and exiting 1.", detail: rejection })
+  expect(lines[1]?.message).toContain("Another uncaught exception arrived while the daemon was already draining")
+  expect(lines[2]?.message).toContain("Another state publication defect arrived")
+  expect(causes).toEqual([{ reason: rejection, origin: "unhandled rejection" }])
+  expect(drained).toBe(1)
+  expect(exits).toEqual([1])
+})
+
+test("a fatal before bootstrap built the shutdown logs and exits 1 on its own", () => {
+  const emitter = new EventEmitter()
+  const lines: string[] = []
+  const exits: number[] = []
+  installFatalHandlers({
+    process: emitter as unknown as Pick<NodeJS.Process, "on">,
+    log: (message) => lines.push(message),
+    shutdown: () => undefined,
+    exit: (code) => exits.push(code),
+  })
+  emitter.emit("uncaughtException", new Error("argv"), "uncaughtException")
+  expect(lines).toEqual(["Fatal uncaught exception before the daemon could drain; exiting 1."])
+  expect(exits).toEqual([1])
+})
+
+/** Spawn the real sidecar the way the shell does: stdout and stderr on an
+ *  append descriptor to `<state>/daemon.log`. */
+const spawnLoggedDaemon = (root: string, extra: string[] = []) => {
+  const stateDirectory = join(root, "state")
+  const contextsDirectory = join(root, "contexts")
+  const socketPath = join(stateDirectory, "tend.sock")
+  const logPath = daemonLogPathFor(stateDirectory)
+  const logFd = openSync(logPath, "a")
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      new URL("./daemon-sidecar.ts", import.meta.url).pathname,
+      "--socket-path",
+      socketPath,
+      "--contexts-directory",
+      contextsDirectory,
+      "--linux-runtime-path",
+      join(root, "unused-linux-runtime.gz"),
+      "--linux-daemon-bundle-path",
+      join(root, "unused-linux-daemon.mjs"),
+      "--linux-artifact-descriptor-path",
+      join(root, "unused-linux-artifact.json"),
+      ...extra,
+    ],
+    { stdin: "ignore", stdout: logFd, stderr: logFd },
+  )
+  closeSync(logFd)
+  return { child, stateDirectory, contextsDirectory, socketPath, logPath, lockPath: `${socketPath}.lock` }
+}
+
+test("an injected rejection in admitted code drains the daemon, removes its endpoints and leaves a log line", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-fatal-"))
+  await mkdir(join(root, "state"), { mode: 0o700 })
+  const contextDirectory = join(root, "contexts", "faulty")
+  await mkdir(contextDirectory, { recursive: true })
+  await writeFile(
+    join(contextDirectory, "tend.context.ts"),
+    `
+import { defineContext, local, type Terminal } from "tend"
+const terminal: Terminal = {
+  id: "fake",
+  spawn: () => ({ result: Promise.resolve("unused"), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}
+export default defineContext({
+  id: "faulty",
+  title: "Faulty",
+  machine: local({ terminal }),
+  loop: {
+    every: "1m",
+    async run(tend) {
+      await tend.draw({ phase: "about-to-fail" })
+      /* A fire-and-forget the author forgot to catch: nobody handles it. */
+      void Promise.reject(new Error("injected fatal rejection"))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    },
+  },
+})
+`,
+  )
+  const daemon = spawnLoggedDaemon(root)
+  try {
+    let timeout: ReturnType<typeof setTimeout> | undefined
+    const outcome = await Promise.race([
+      daemon.child.exited.then((code) => ({ kind: "exited" as const, code })),
+      new Promise<{ kind: "timed-out" }>((resolve) => {
+        timeout = setTimeout(() => resolve({ kind: "timed-out" }), 15_000)
+      }),
+    ]).finally(() => clearTimeout(timeout))
+    const log = await readFile(daemon.logPath, "utf8")
+    expect({ outcome, log }).toMatchObject({ outcome: { kind: "exited", code: 1 } })
+    expect(log).toContain("Fatal unhandled rejection; draining the daemon and exiting 1.")
+    expect(log).toContain("injected fatal rejection")
+    expect(log).toContain("Tend daemon exiting 1.")
+    /* The drain ran: both endpoints are gone and the writer settled the draw. */
+    expect(await Bun.file(daemon.socketPath).exists()).toBe(false)
+    expect(await Bun.file(daemon.lockPath).exists()).toBe(false)
+    const document = JSON.parse(await readFile(join(daemon.stateDirectory, STATE_DOCUMENT_FILENAME), "utf8")) as {
+      contexts: Array<{ id: string; draw: unknown }>
+    }
+    expect(document.contexts.find((context) => context.id === "faulty")?.draw).toEqual({ phase: "about-to-fail" })
+  } finally {
+    daemon.child.kill("SIGKILL")
+    await daemon.child.exited.catch(() => undefined)
+    await rm(root, { recursive: true, force: true })
+  }
+}, 20_000)
+
+test("a corrupt state document refuses boot with a readable line in the log", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-corrupt-boot-"))
+  await mkdir(join(root, "state"), { mode: 0o700 })
+  await mkdir(join(root, "contexts"))
+  await writeFile(join(root, "state", STATE_DOCUMENT_FILENAME), "{ this is not json", { mode: 0o600 })
+  const daemon = spawnLoggedDaemon(root)
+  try {
+    let timeout: ReturnType<typeof setTimeout> | undefined
+    const outcome = await Promise.race([
+      daemon.child.exited.then((code) => ({ kind: "exited" as const, code })),
+      new Promise<{ kind: "timed-out" }>((resolve) => {
+        timeout = setTimeout(() => resolve({ kind: "timed-out" }), 15_000)
+      }),
+    ]).finally(() => clearTimeout(timeout))
+    const log = await readFile(daemon.logPath, "utf8")
+    expect({ outcome, log }).toMatchObject({ outcome: { kind: "exited", code: 1 } })
+    expect(log).toContain(`Tend daemon ${TEND_BUILD_ID} starting`)
+    expect(log).toContain("Fatal startup failure; draining the daemon and exiting 1.")
+    expect(log).toContain(`is not valid JSON`)
+    expect(await Bun.file(daemon.socketPath).exists()).toBe(false)
+    expect(await Bun.file(daemon.lockPath).exists()).toBe(false)
+  } finally {
+    daemon.child.kill("SIGKILL")
+    await daemon.child.exited.catch(() => undefined)
+    await rm(root, { recursive: true, force: true })
+  }
+}, 20_000)

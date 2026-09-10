@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import {
   supervisingPidFromArgument,
+  supervisorHasExited,
   watchSupervisingProcess,
 } from "./daemon-supervisor"
 
@@ -88,4 +89,40 @@ test("runtime disposal retires the parent watcher before its parent exits", asyn
   await parent.exited
   await Bun.sleep(20)
   expect(exits).toBe(0)
+})
+
+test("EPERM and a changed parent mean the supervisor is gone; other probe failures keep watching", () => {
+  const base = { directChild: true, supervisingPid: 4242, parentPid: 4242 }
+  expect(supervisorHasExited({ ...base, probeError: undefined })).toBe(false)
+  expect(supervisorHasExited({ ...base, probeError: Object.assign(new Error("gone"), { code: "ESRCH" }) })).toBe(true)
+  /* The shell is this user's: a number we may no longer signal was reused by
+     someone else's process after the shell exited. */
+  expect(supervisorHasExited({ ...base, probeError: Object.assign(new Error("not ours"), { code: "EPERM" }) })).toBe(true)
+  expect(supervisorHasExited({ ...base, probeError: Object.assign(new Error("odd"), { code: "EINVAL" }) })).toBe(false)
+  /* PID reuse by a same-user process answers signal 0 as if nothing happened;
+     the reparenting the kernel did when the shell died gives it away. */
+  expect(supervisorHasExited({ ...base, parentPid: 1, probeError: undefined })).toBe(true)
+  /* A daemon that was never the shell's direct child cannot read reparenting. */
+  expect(supervisorHasExited({ directChild: false, supervisingPid: 4242, parentPid: 1, probeError: undefined })).toBe(false)
+})
+
+test("the watch drains on EPERM and on a reused pid whose parent link is broken", async () => {
+  const drains: string[] = []
+  await new Promise<void>((resolve) => {
+    watchSupervisingProcess({ runtime, supervisingPid: 4242, intervalMs: 1,
+      probe: () => { throw Object.assign(new Error("not ours"), { code: "EPERM" }) },
+      parentPid: () => 4242,
+      onSupervisorExit: () => { drains.push("eperm"); resolve() },
+    })
+  })
+  let parent = 4242
+  await new Promise<void>((resolve) => {
+    watchSupervisingProcess({ runtime, supervisingPid: 4242, intervalMs: 1,
+      probe: () => {},
+      parentPid: () => parent,
+      onSupervisorExit: () => { drains.push("reparented"); resolve() },
+    })
+    parent = 1
+  })
+  expect(drains).toEqual(["eperm", "reparented"])
 })

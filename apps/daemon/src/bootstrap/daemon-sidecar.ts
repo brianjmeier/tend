@@ -11,6 +11,7 @@
  */
 
 import { createDaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime"
+import { createDaemonLog, daemonLog, daemonLogPathFor } from "../runtime/daemon-log"
 import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
 import { createTraceCapture } from "../runtime/trace-capture"
 import { createInboxHost } from "../sessions/inbox"
@@ -41,7 +42,9 @@ import {
   bootDaemonWithRollback,
   createDaemonShutdown,
   createPublishedEndpointOwner,
+  installFatalHandlers,
   isDaemonStartupInterrupted,
+  type DaemonShutdown,
 } from "./daemon-sidecar-lifecycle"
 import { startBootRevive } from "./boot-revive"
 import { startDaemonServer } from "../transport/daemon-server"
@@ -76,6 +79,18 @@ import {
 import { createRemoteProcedureRouter } from "../machines/remote-routing"
 import { openStateWriter } from "../state/state-writer"
 import { relayUrlForStateDirectory } from "../phone/relay-url"
+import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+
+/* The process-level owner of every defect nobody caught, installed before
+   anything can throw. Until bootstrap builds the shutdown it can only log and
+   leave; afterwards a fatal drains exactly as a signal does, exit status 1. */
+let shutdown: DaemonShutdown | undefined
+const fatal = installFatalHandlers({
+  process,
+  log: (message, detail) => daemonLog.error(message, detail),
+  shutdown: () => shutdown,
+  exit: (code) => process.exit(code),
+})
 
 /* Arc D ships the exact tested Pi-extension bytes inside this executable;
    it does not mutate or place files into an installed program profile. */
@@ -186,31 +201,46 @@ const stateDirectory = (() => {
   return value
 })()
 
+/* The diagnostic sink, bound to the state directory now that it is known.
+   The shell already points stderr at this file; a direct launch gets the
+   file and its terminal both. */
+daemonLog.bind(createDaemonLog({ path: daemonLogPathFor(stateDirectory) }))
+daemonLog.info(
+  `Tend daemon ${TEND_BUILD_ID} starting: pid ${process.pid}, machine ${machineId}, socket ${socketPath}${
+    supervisingPid === undefined ? "" : `, supervised by pid ${supervisingPid}`
+  }`,
+)
+
 const lockEndpoint = createPublishedEndpointOwner(lockPath)
 const socketEndpoint = createPublishedEndpointOwner(socketPath)
 
 const runtime = createDaemonRuntime()
-const shutdown = createDaemonShutdown({
+shutdown = createDaemonShutdown({
   stopOwners: runtime.dispose,
   removeLock: lockEndpoint.removeIfOwned,
   removeSocket: socketEndpoint.removeIfOwned,
-  report: (error) =>
-    console.error("[tend] shutdown did not finish cleanly:", error),
-  exit: (code) => process.exit(code),
+  report: (error) => daemonLog.error("Shutdown did not finish cleanly.", error),
+  exit: (code) => {
+    daemonLog.info(`Tend daemon exiting ${code}.`)
+    process.exit(code)
+  },
 })
+const drain = shutdown
 process.once("SIGTERM", () => {
-  void shutdown()
+  daemonLog.info("SIGTERM received; draining.")
+  void drain()
 })
 process.once("SIGINT", () => {
-  void shutdown()
+  daemonLog.info("SIGINT received; draining.")
+  void drain()
 })
 watchSupervisingProcess({
   runtime,
   supervisingPid,
   intervalMs: 2_000,
   onSupervisorExit: () => {
-    console.error("[tend] The supervising Tend shell exited; draining daemon.")
-    void shutdown()
+    daemonLog.info("The supervising Tend shell exited; draining.")
+    void drain()
   },
 })
 
@@ -225,7 +255,13 @@ const boot = bootDaemonWithRollback({
         ? undefined
         : await captureRemoteArtifactGeneration(artifactManifestPath)
     runtime.checkpoint()
-    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+    const writer = await openStateWriter({
+      scope: runtime.scope("writer"),
+      stateDirectory,
+      /* A publication handoff defect is a daemon defect, not the write's:
+         the same fatal path as any uncaught throw, drained and exit 1. */
+      onPublicationFailure: (error) => fatal(error, "state publication defect"),
+    })
     runtime.checkpoint()
 
     await claimDaemonLock({
@@ -554,6 +590,7 @@ const boot = bootDaemonWithRollback({
 try {
   await boot
   runtime.checkpoint()
+  daemonLog.info("Tend daemon ready.")
   if (machineId === "local") {
     /* Best-effort editor setup, after the socket is up. The gate is local
        because only here is dirname(contextsRoot) the user's editor-facing
@@ -565,7 +602,7 @@ try {
     const configDirectory = dirname(contextsRoot)
     const skip = contextTypesInstallSkipReason(configDirectory)
     if (skip !== null) {
-      console.error(`[tend] ${skip}`)
+      daemonLog.info(skip)
     } else {
       try {
         const installer = fileURLToPath(
@@ -576,24 +613,20 @@ try {
           { stdin: "ignore", stdout: "ignore", stderr: "ignore" },
         ))
         void child.exited.then((code) =>
-          console.error(
-            `[tend] ${
-              code === 0
-                ? installedContextTypesSentence(configDirectory)
-                : `Context types were not installed (installer exited ${code}).`
-            }`,
+          daemonLog.info(
+            code === 0
+              ? installedContextTypesSentence(configDirectory)
+              : `Context types were not installed (installer exited ${code}).`,
           ),
         )
       } catch (error) {
-        console.error(
-          `[tend] Context types were not installed: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        )
+        daemonLog.warn("Context types were not installed.", error)
       }
     }
   }
 } catch (error) {
-  if (isDaemonStartupInterrupted(error)) await shutdown()
-  throw error
+  if (isDaemonStartupInterrupted(error)) await drain()
+  /* Rollback already drained every owner; the fatal path reports the reason
+     and settles the exit status through the same memoized shutdown. */
+  else fatal(error, "startup failure")
 }
