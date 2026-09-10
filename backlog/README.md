@@ -6,6 +6,12 @@
 
 [Full sweep: delivery constraints, decisions and execution plan](sweep.md)
 
+[What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
+should be written in: a worker, a context, the conversation and the board are
+Tend's own concepts; contexts, their actions, their views and one person's
+naming conventions are the user's. Read it before writing a ticket that
+decouples Tend from a personal setup.
+
 One issue per file under `<feature>/issues/NN-slug.md`. Feature specs retain
 context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under

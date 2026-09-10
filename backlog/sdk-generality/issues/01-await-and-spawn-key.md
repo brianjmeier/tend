@@ -99,3 +99,9 @@ and [DK-09](../../desk/issues/09-one-way-in.md) make every entry point open that
 and the tab's title comes from the context's `present()` rather than from parsing a name. So when this
 ticket gives `spawn` a real idempotency key, the renderer has no desk-side dependency on the smuggled
 one to unwind; the remaining readers are the name parsers [SDK-05](05-names-are-text.md) deletes.
+
+2026-09-10 — **Read [What is Tend's, and what is yours](../../concepts.md) before this ticket.**
+Brian's clarification that day: decoupling Tend from his workflow conventions is not an argument
+against Tend having concepts of its own. A worker and a context are Tend's — that is why the SDK can
+move a worker between contexts — and so are the conversation, the composer and the board. What this
+ticket removes is a *convention*, never the concept underneath it.

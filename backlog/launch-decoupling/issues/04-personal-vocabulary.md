@@ -43,3 +43,9 @@ a migration and is not in this ticket. Say here if it should stay.
 ## Comments
 
 2026-09-09 — Opened from the core stability audit.
+
+2026-09-10 — **Read [What is Tend's, and what is yours](../../concepts.md) before this ticket.**
+Brian's clarification that day: decoupling Tend from his workflow conventions is not an argument
+against Tend having concepts of its own. A worker and a context are Tend's — that is why the SDK can
+move a worker between contexts — and so are the conversation, the composer and the board. What this
+ticket removes is a *convention*, never the concept underneath it.

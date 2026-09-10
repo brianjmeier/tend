@@ -60,6 +60,19 @@ needs nothing else. Read it before picking up any ticket here.
   address and is already an opaque session id; DK-09 spreads that to every entry point but deletes no
   parser. DK-09 and SDK-05 name the two file lines where they meet.
 
+## Whose is what, on this one screen
+
+The desk is where Tend's territory and the user's meet, so each ticket here should say which it
+touches ([What is Tend's, and what is yours](../concepts.md)):
+
+- **Tend's** — the desk frame and its regions' behaviour (sizing, tucking, opening, remembering), the
+  conversation and its composer, the board, and the worker the desk is *of*.
+- **Tend's surface over the context's actions** — the file region. Tend renders an editor; the
+  context decides which roots exist, who may read them and on which machine (`filesList`, `filesRead`,
+  `filesSave`, `filesComplete`, `filesReveal`).
+- **The context's own** — the rows around it, the grouping, the verbs, and the desk composition the
+  view chooses.
+
 ## Scope note
 
 DK-01…DK-07 need no daemon or protocol change: they are view and kit work. **DK-08 does** — the desk's

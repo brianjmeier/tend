@@ -90,3 +90,9 @@ readers become display-only, and then have nothing to parse.
 *What SDK-01 covers, not this.* The reason a name carries a key at all is that `spawn` has no
 idempotency key — `SDK-01`. Neither ticket in the desk round changes that; a context still smuggles
 `worker:<slot>` into the display name until SDK-01 lands.
+
+2026-09-10 — **Read [What is Tend's, and what is yours](../../concepts.md) before this ticket.**
+Brian's clarification that day: decoupling Tend from his workflow conventions is not an argument
+against Tend having concepts of its own. A worker and a context are Tend's — that is why the SDK can
+move a worker between contexts — and so are the conversation, the composer and the board. What this
+ticket removes is a *convention*, never the concept underneath it.
