@@ -176,3 +176,89 @@ Verification (all from the worktree root; `CARGO_TARGET_DIR` the shared cache):
   `session-host.test.ts` in one `bun test` process fails 123 tests on the base
   too (a module-evaluation order fault, not reached in the full run's order).
 
+
+2026-09-10 — Review (adversarial pass over the seven commits, on
+`ca16be0d`). Two findings fixed in that commit, each with a test that fails
+on the previous tree:
+
+- `runtime/serial-worker.ts` (major): a bare `enqueue` step that rejected, or
+  threw synchronously, died the loop fiber with a defect; `Effect.ensuring`
+  then shut the queue while `closed` still read false, so every later
+  `serialize` offered into a shut queue (`unsafeOffer` answers false) and
+  parked forever, with the failure surfacing only as the scope's cleanup
+  error at shutdown. The six owners only ever enqueue non-rejecting steps,
+  so nothing failed — but the one home cannot hold that as an unwritten
+  rule. Now a step's rejection is reported through the owner's reporter
+  (`report` option, default the daemon log) and the next step runs; the stop
+  marker is offered whatever the owner's `closeAdmission` did, so a throw
+  there is the scope's to report instead of a drain that never resolves.
+- `desktop/daemon.rs` (major, narrow): `climb_retirement` read `ESRCH` as
+  "already gone" only on the first rung. A daemon that left just after the
+  TERM grace ran out answered `Refused` on the KILL rung, `retire_daemon`
+  said false, and the ensure loop *adopted* a daemon that no longer existed
+  instead of asking the socket and spawning the new build. The pre-CS-06
+  loop consulted the socket at either rung. A signal finding no process is
+  `Gone` at any rung, and the ladder takes its signal through a closure so
+  the test pins every answer with signals and clock faked.
+- Minor, fixed: `docs/daemon-runtime-ownership.md` still listed the deleted
+  `phone/home-link-timers`; `liveness.clear()` now says it disarms for good
+  (a later `heard` is kept but never reaped — it is the owner's stop).
+
+Recorded, not changed (each judged acceptable; a reviewer may disagree):
+
+- `withDeadline` uses `realTimers` without `unref`, so the shutdown grace
+  timer (`daemon-sidecar-lifecycle`) and pi's drain bound (`pi-rpc-client`)
+  lost their `unref?.()`. An improvement rather than a regression: a
+  referenced grace timer means a hung owner drain ends with the
+  "abandoned the owner drain" report and the lock/socket cleanup, rather
+  than a silent exit 0 when nothing else holds the loop; pi's child handle
+  holds the loop anyway. This is the one semantic the deadline module
+  changed at a call site.
+- The stream `hello` is now decoded through `decodeDaemonIdentity`, so the
+  channel client applies `isDaemonInstanceId` (non-empty, ≤ 128, trimmed)
+  where it used to accept any string — the same rule the health probe
+  already applied; the daemon mints UUIDs.
+- Five `terminal-runtime` sentences passed the terminal/session ids as extra
+  `console.error` arguments; the daemon log takes one detail, so the ids are
+  folded into the sentence as "(id sid):". Every other sentence is
+  byte-identical (checked mechanically against the removed lines); the tests
+  match on the sentence prefix.
+- `stopByLadder` does not cancel a rung's `sleep` when the exit lands first;
+  the attachment PTY used to clear its 5 s timer, the SSH retirer never did.
+  One idle timer per stop, harmless in a long-lived daemon; left because
+  `sleep` is the seam the SSH retirer's tests drive.
+- `phone-gateway-wire`'s boolean refusal reads "must be a boolean" (decode.ts)
+  where it said "must be true or false"; nothing pins it, and it is decoder
+  detail inside the gateway-status sentence.
+- `context-discovery-worker-entry.ts` keeps its own `messageOf`, as it keeps
+  its own stderr line: another process that imports nothing from the daemon.
+- Criterion 4 (the file splits) stays unticked; the deferral reasoning holds
+  (CS-03 stacks on this branch and edits exactly those files).
+
+Gates, from the worktree root, after the fix commit:
+
+- `bun test apps/daemon packages/protocol apps/relay tooling packages/tend`,
+  run twice (before and after the fix): 2793 pass / 44 skip / 72 fail, then
+  2800 pass / 44 skip / 72 fail across 190 files (854 s). Sixty-four of the
+  failures are the fixed environment set (machine-ssh 27, desktop-preview 19,
+  packaged-daemon.behavior 15, remote-hosting 3); the rest are single load
+  flakes whose membership moved between the two runs (walking-skeleton and
+  install-context-types in the first only; `provision-transition-runner` ×2
+  in the second only — lock-wait timeouts, the file untouched by this branch,
+  2/2 alone on both checkouts; one each in remote-daemon-process-identity,
+  machine-provisioner, conversation-host, context-hosting,
+  context-discovery, agents/source). The failing names in `remote-hosting`,
+  `conversation-host` and `machine-ssh` were diffed against the clean base
+  at `/home/user/tend`: identical. Both runs shared the machine with another
+  agent's full suite and with cargo builds.
+- `bun run check-deps`: boundaries pass (588 modules); runtime ownership
+  pass (147 daemon modules, 3 standalone runtimes, 1 pending owner; 49
+  carried sites in 30 allowances).
+- `bun run check-types:core`: pass. `bun test apps/mobile/test`: 69 pass.
+- `cargo check --lib --tests`: pass. `cargo test`: lib 143 pass (one new),
+  interop 9 of 10 — `an_answer_nobody_reads_is_dropped_and_the_line_carries_on`
+  hits its 5 s flood deadline under load: it fails on the clean base in the
+  same conditions (2 of 2 rounds), passed on the branch in 1 of 2 rounds and
+  10/10 with `--test-threads=1`, and passes alone on both checkouts.
+  Environment, not this branch. `cargo clippy --lib --tests`: the warning
+  list diffed against the base checkout is identical.
