@@ -131,22 +131,29 @@ impl Shared {
 
     /// The line ended: remember how, and fail every answer in flight. The
     /// first recorded reason stands — the writer's seal failure is more
-    /// telling than the close frame the reader sees afterwards.
+    /// telling than the close frame the reader sees afterwards — but every
+    /// end fails the flights it finds: a request admitted between the
+    /// writer's end and the reader's must not wait for a head that never comes.
     fn ended(&self, code: u16, reason: String) {
-        {
+        let (code, reason, first) = {
             let mut end = locked(&self.end);
-            if end.is_some() {
-                return;
+            match end.as_ref() {
+                Some((code, reason)) => (*code, reason.clone(), false),
+                None => {
+                    *end = Some((code, reason.clone()));
+                    (code, reason, true)
+                }
             }
-            *end = Some((code, reason.clone()));
+        };
+        if first {
+            eprintln!(
+                "[tend connection] transport=seal outcome=closed code={} reason={:?} elapsed_ms={} pending_requests={}",
+                code,
+                reason,
+                self.started.elapsed().as_millis(),
+                locked(&self.pending).len(),
+            );
         }
-        eprintln!(
-            "[tend connection] transport=seal outcome=closed code={} reason={:?} elapsed_ms={} pending_requests={}",
-            code,
-            reason,
-            self.started.elapsed().as_millis(),
-            locked(&self.pending).len(),
-        );
         self.dead.store(true, Ordering::SeqCst);
         self.fail_all(|| LineError::Closed { code, reason: reason.clone() });
     }
@@ -513,6 +520,26 @@ mod tests {
         stop_answer(&shared, &out, 7);
         shared.ended(1006, "the line ended".into());
         assert!(shared.dead.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn a_flight_admitted_between_two_ends_is_failed_with_the_first_reason() {
+        let shared = shared();
+        shared.ended(4400, "the seal failed: counter exhausted".into());
+        // The writer ended the line; the reader has not seen the close yet.
+        let (head, head_rx) = oneshot::channel();
+        locked(&shared.pending).insert(2, Pending { head: Some(head), body: None });
+
+        shared.ended(1006, "the line ended".into());
+
+        assert!(locked(&shared.pending).is_empty(), "the second end drains the late flight");
+        match head_rx.blocking_recv().unwrap() {
+            Err(LineError::Closed { code, reason }) => {
+                assert_eq!(code, 4400);
+                assert_eq!(reason, "the seal failed: counter exhausted");
+            }
+            other => panic!("unexpected answer: {:?}", other.map(|_| ())),
+        }
     }
 
     #[test]

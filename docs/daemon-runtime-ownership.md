@@ -208,6 +208,12 @@ The Rust shell carries the same rule through Cargo (`native/tend-shell/Cargo.tom
 warns; tests are exempt through `clippy.toml`. A dismissed `Result` is a
 per-site `#[allow]` whose `reason` says why nobody is listening; a poisoned
 `Mutex` is recovered (`PoisonError::into_inner`), never read as an absence.
+The one wider allowance is the file-level `let_underscore_must_use` allow in
+`connection/mod.rs` and `desktop/mod.rs`, where `#[tauri::command]` expands an
+async command's return-type check into a non-binding `let` no attribute on
+the command reaches; a lint allowed on a module is inherited by every module
+it declares, so both files re-deny the lint on each `mod` they declare and
+the allowance covers those two files alone.
 
 ## Owner checklist
 

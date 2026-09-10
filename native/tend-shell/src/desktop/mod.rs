@@ -2,18 +2,28 @@
    2.6.3, `command/wrapper.rs`) emits `let _: &dyn AsyncCommandMustReturnResult
    = &_check;` inside a module-level `const _`, spanned to the command's return
    type; no attribute on the command or on `generate_handler!` reaches it, so
-   the allow is the module's. Every real `let _ =` here still carries its own
+   the allow is this file's alone: every submodule declared below re-denies
+   the lint, and every real `let _ =` in this file still carries its own
    reason or handles its result. */
 #![allow(clippy::let_underscore_must_use, reason = "tauri::command's async return-type check expands to a module-level non-binding let")]
 
+#[deny(clippy::let_underscore_must_use)]
 mod attachment;
+#[deny(clippy::let_underscore_must_use)]
 mod board_stream;
+#[deny(clippy::let_underscore_must_use)]
 mod daemon;
+#[deny(clippy::let_underscore_must_use)]
 mod launch_agent;
+#[deny(clippy::let_underscore_must_use)]
 mod machine_file_link;
+#[deny(clippy::let_underscore_must_use)]
 mod preferences;
+#[deny(clippy::let_underscore_must_use)]
 mod request_cancellation;
+#[deny(clippy::let_underscore_must_use)]
 mod settings;
+#[deny(clippy::let_underscore_must_use)]
 mod uds;
 /* Mostly a test-time concern: the wire-contract ratchets read the renderer's
 and the daemon's TypeScript sources, and the shipped shell has no business
@@ -21,6 +31,7 @@ carrying a copy of either. One value is the exception and it is why this
 module is no longer `#[cfg(test)]` — `tend_build_id` is read at run time, by
 the ensure loop, to decide whether the daemon answering was built from this
 Tend. Everything else in there stays gated. */
+#[deny(clippy::let_underscore_must_use)]
 mod wire_vocabulary;
 
 use std::{
