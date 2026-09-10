@@ -35,7 +35,7 @@ which also reports whether the board is open, tucked or absent.
 - [ ] The agent opening a file into the desk leaves a trace line in the conversation naming the file and range.
 - [ ] `⌘P` browses as well as finds: a path ending in `/` lists that directory, `←`/`→` walk it, a live peek sits beside the list, and it reads the worker's machine. See the design record §4's *Browsing the filesystem* artboard — that drawing is the spec for this criterion.
 - [ ] `⌘P` / `⌘L` / `⌘T` are new bindings. None of the three appears in `packages/renderer/src` or `packages/kit/src` today, so there is no collision — and no existing keymap infrastructure to plug into either.
-- [ ] No path through the UI creates a board the human did not ask for, except DK-04's explicit pin.
+- [ ] No path through the UI creates a board the human did not ask for. **No exceptions** — the earlier "except DK-04's explicit pin" clause is deleted (Brian, 2026-09-10): cards are board-only and nothing conjures a board. The board's doors are the header's shapes glyph and `B`.
 
 ## Open questions / prerequisites
 
@@ -61,3 +61,6 @@ was that our drawings had dropped an affordance the app has, not that it should 
 2026-09-10 — DK-01 adds a fourth new binding (a global compose key, proposed `⌘J`) under the same
 no-collision requirement as `⌘P` / `⌘L` / `⌘T`. Whoever fixes the keymap here should settle all four
 together.
+
+2026-09-10 — The exception clause is gone: DK-04's cards never create a board, so the shapes glyph
+and `B` are the board's only doors. The design record §2 is amended to match.

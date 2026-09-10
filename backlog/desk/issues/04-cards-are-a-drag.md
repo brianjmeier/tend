@@ -1,0 +1,93 @@
+# DK-04 — Drag a selection, or a whole file, onto the board
+
+ID: DK-04
+Status: ready-for-agent
+Type: task
+Priority: unprioritized
+Blocked by: [DK-03](03-file-surface.md) — the selection bubble
+Spec: [Feature context](../spec.md)
+Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+
+## Motivation
+
+**The word "pin" is deleted from the product (Brian, 2026-09-10).** "I know part of it is already
+built but it went under my radar anyway… the word just doesn't resonate with me. Every time someone
+mentions pin, I have to reimagine in my head what it's supposed to mean. Maybe it's just a bad name."
+It is also a third meaning for a word Tend already spends twice: a board's *machine pin*
+(`TendBoardMachinePin`, `packages/renderer/src/platform/machine-file-links.ts`) and the appearance
+pin (`packages/renderer/src/platform/appearance.ts:9`). The gesture is the name: you drag it onto
+the board.
+
+**Two directions of pointing, so two cards (Brian, 2026-09-10).** "I feel like it's rare to have an
+agent point to a specific section of code, or me the other way around… When I go to the agent I see
+that it is more frequent for me to select a section of code. Notice the other way around: I most
+likely expect the agent to point to a file instead." So the range card is the human's direction and
+a **file card** — new in this round — is the agent's, and the commoner one. The file card "should
+render as a way simpler box that just has the file name, maybe the file path if we need to be more
+explicit… This is some logic that some file explorers already use on the tabs for each file, so we
+can probably use the same idea. It should even look like the tab. Now the board references a file.
+If you click it, of course, it will open the file."
+
+Brian also named a case this does *not* need to solve: showing the agent code that is not in the
+codebase yet. "That can totally be done already by creating a new file and pointing the agent to
+it." Do not grow a paste-a-snippet card for it.
+
+[WB-04](../../whiteboard/issues/04-file-evidence-cards.md) already specifies the code card, in the
+old word: "The user or agent pins a file range as a board card containing its path, range and code
+excerpt, can connect it to shapes, and can reopen the corresponding file sheet." What it lacked was
+a human gesture — and a name that survives being read aloud.
+
+## Problem
+
+Pin was drawn as a button in a bar beside conversational verbs, where it read as a third way to
+talk about a selection. Brian asked what it did twice. It is not a conversational verb — it is a
+drawing action, and it means nothing when no board is open.
+
+## Outcome
+
+The human picks a selection up and drops it on the board, and gets a code card — path, range,
+revision, frozen excerpt. Dragging the **file** itself (its path bar, the way a file explorer drags
+a tab) drops a far simpler file card: the file's name, and its path where the name alone is
+ambiguous. Clicking either card opens what it names. The board shows where a card will land. The
+word "pin" appears nowhere.
+
+## Acceptance criteria
+
+- [ ] Dragging a selection onto the board creates a WB-04 evidence card carrying path, range, revision and the frozen excerpt.
+- [ ] Dragging the file (its path bar / tab, not a selection) onto the board creates a **file card**: a tab-shaped box carrying the file's name, and its path when the name alone does not identify it. No range, no excerpt.
+- [ ] Clicking a card opens what it names — the file, at its range where it has one — in the desk's file region.
+- [ ] Both cards are ordinary shapes: placed, moved, connected by arrows, and surviving board reload, per WB-04.
+- [ ] The drag is legible mid-gesture for both: the lifted card under the cursor, a drop footprint on the board, and a "release to add" affordance. Never the word "pin".
+- [ ] Both are available **only when the desk has a board** (open or tucked). Neither creates one.
+- [ ] Where the board is tucked and a drag cannot cross the rail (touch), the selection's own menu carries the equivalent — and so does the file's `⋯`.
+- [ ] The word "pin" appears in no label, tooltip, docstring or test name this ticket touches; the two existing meanings (machine pin, appearance pin) are the only ones left in the product.
+
+## Open questions / prerequisites
+
+WB-04's evidence-card shape kind has shipped (drawn, hit-tested and connectable on the canvas);
+this ticket is the entry gesture, not the shape.
+
+**Resolved 2026-09-10 (Brian): (a) — cards are board-only, and nothing conjures a board.** The design
+record §2 no longer says "or by pinning something to it", and DK-02's exception clause is deleted:
+a board arrives by the header's shapes glyph or `B`, full stop.
+
+**What is already built, and what is not.** The `evidence` shape kind exists end to end as a
+*drawing*: `BoardCanvas.tsx`'s `EvidenceCard` draws a rounded box titled `path:from–to` over
+`machine · root`, it is hit-tested, selectable and arrow-connectable, and an agent can create one
+through `board.patch` (the verb's catalogue entry in `packages/tend/src/index.ts` documents
+`evidence {id, kind, x, y, w, h, source, range, retained, revision}`). What does **not** exist:
+any human gesture (this ticket), the excerpt on the card's face, click-to-open, and the daemon
+actually keeping the bytes `retained` names — today it is a field name and a test fixture, nothing
+holds bytes. Decide inside this ticket whether the file card is `evidence` with no `range` or its
+own shape kind; prefer the one that keeps the agent-facing description honest.
+
+## Design reference
+
+[The Worker desk — design record](../design.html) §6, and the artboard *The desk*, which draws the
+drag mid-gesture.
+
+## Comments
+
+2026-09-10 — Brian asked what pinning actually was, and on the answer: keep the feature, delete the
+word, make the gesture the name, and add the file card as the agent's direction of pointing. The
+board-only contradiction is resolved (a). Title and criteria rewritten above.

@@ -123,7 +123,8 @@ between mutually exclusive board/file/page tabs does not satisfy the goal."</p><
 <li><strong>You size them by dragging dividers.</strong> Past a region's minimum it <em>tucks</em> to an edge rail
     rather than vanishing. Double-clicking a divider evens them out.</li>
 <li><strong>Regions are opened, not implied.</strong> A file can open with no board; a board is opened by its own
-    door or by pinning something to it. Nothing is conjured.</li>
+    door — the header's shapes glyph or <code>B</code> — and by nothing else. Nothing is conjured.
+    <em>(Amended 2026-09-10: the earlier "or by pinning something to it" is deleted; see §6.)</em></li>
 <li><strong>The file region is an editor</strong> — click and type, LSP running — not a viewer with an Edit button.</li>
 <li><strong>The human's affordance is the selection.</strong> Select text and a bubble appears at the selection;
     that is how a range reaches the conversation. There is no verb bar.</li>
@@ -229,13 +230,13 @@ exist yet", so adding one later is lazy and cheap. The only type change worth ma
 <p>Click and type. LSP runs. The frames show a caret, a current-line band, a changed-line gutter mark, a
 <code>Ln 136, Col 13</code> readout, a <code>TS</code> health dot and a tsserver completion popup. The completion
 is honest rather than aspirational: <code>filesComplete</code> is a real action in the authored context
-(<code>contexts/workers/context.ts</code>), served through <code>lib/pairing-backend.ts</code> →
+(<code>contexts/workers/context.ts</code>), served through <code>lib/desk-backend.ts</code> →
 <code>lib/file-authoring/typescript-completion.ts</code>, whose tsserver path is configured per root
 (<code>tsserverPath</code>), not a fixed <code>node_modules</code> location.</p>
 
 <div class="card warn">
 <p style="margin:0"><span class="tag warn">Constraint</span> <strong>Completion refuses on Linux today.</strong>
-<code>lib/pairing-backend.ts:16-19</code>: the platform guard is <code>isVerifiedPlatform</code> (Darwin arm64 and
+<code>lib/desk-backend.ts:16-19</code>: the platform guard is <code>isVerifiedPlatform</code> (Darwin arm64 and
 Linux x64), and "completion <em>additionally</em> refuses where owned process-group retirement is unproven (Linux
 today), with the helper's reason, and the files stay usable there." Work-profile Workers run on the devbox, so on
 that profile files work and completion does not. Any criterion phrased "editable with LSP completion" has to say
@@ -246,13 +247,13 @@ that profile files work and completion does not. Any criterion phrased "editable
 <p>The attached range does not travel as a chip. <code>DeskProps.Conversation</code> takes an
 <code>attach?: () =&gt; string | null</code> which the shell asks at each send
 (<code>packages/kit/src/view.tsx:136-142</code>); the desk answers with a block built by
-<code>fileBlockOf</code> (<code>brian-setup/tend/lib/pairing-desk.tsx:268-280</code>) under the header
-<code>TEND_FILE_HEADER = "[tend file]"</code> (<code>lib/pairing-types.ts:89</code>), carrying the path, the range,
+<code>fileBlockOf</code> (<code>examples/contexts/brian/lib/worker-desk.tsx:268-280</code>) under the header
+<code>TEND_FILE_HEADER = "[tend file]"</code> (<code>lib/desk-types.ts:89</code>), carrying the path, the range,
 the provenance and the exact text.</p>
 
 <div class="card warn">
 <p style="margin:0"><span class="tag warn">Decide</span> <strong>Where SS-01's guarantee currently lives.</strong>
-<code>pairing-desk.tsx:275</code> emits it as a literal line inside that block:</p>
+<code>worker-desk.tsx:275</code> emits it as a literal line inside that block:</p>
 <pre style="margin:10px 0 0"><code>intent === "ask" ? "intent: ask" : "intent: edit — propose a change to these lines; nothing has been written"</code></pre>
 <p style="margin:8px 0 0">Deleting the intent toggle deletes the sentence that carries the guarantee. Something has
 to replace it — a always-emitted line, or the agent's own guidance — and this is the line to look at when doing so.</p>
@@ -272,7 +273,7 @@ to replace it — a always-emitted line, or the agent's own guidance — and thi
 <h3>The composer chip carries provenance</h3>
 <p>The chip reads <code>focus.ts · 132–136 · saved d5965a5</code>, or in amber
 <code>unsaved v3 over d5965a5 · draft in memory only</code>. Those exact words come from
-<code>provenanceWords</code> in <code>brian-setup/tend/lib/pairing-desk.tsx</code>:</p>
+<code>provenanceWords</code> in <code>examples/contexts/brian/lib/worker-desk.tsx</code>:</p>
 <pre><code>share.provenance.kind === "saved"
   ? `saved ${shortRevision(share.provenance.revision)}`
   : `unsaved v${share.provenance.version} over ${shortRevision(share.provenance.baseRevision)} · ${share.provenance.stored ? "draft stored" : "draft in memory only"}`</code></pre>
@@ -287,7 +288,7 @@ visible rather than merely true.</p>
     <td>A range published through the <code>filesReveal</code> action — <code>access: "context"</code>,
         "Only your own session can be cued", "a new cue replaces the last". Lands as
         <code>reveal[sessionId]</code> in the projection and drives the row chip
-        <code>reveal · file · lines</code> (<code>lib/pairing-types.ts:117</code>).</td>
+        <code>reveal · file · lines</code> (<code>lib/desk-types.ts:117</code>).</td>
     <td><strong>Standing.</strong> One at a time; replaced when the agent cues again; persists until dismissed.</td></tr>
 <tr><td><strong>You</strong></td>
     <td>The human's live editor selection, local to their view.</td>
@@ -301,21 +302,37 @@ Tapping the lens selects the range, so the one bubble serves the cue too.</p>
 <p><em>Why no bar:</em> the cue is a fact about the file, and it ships as one <code>filesReveal</code> carrying
 <code>note</code> and <code>revision</code>. A 34px strip of chrome bought nothing the lens line does not.</p>
 
-<h2 id="pin">6 · Pin is a drag</h2>
+<h2 id="pin">6 · Cards on the board are a drag <em>(rewritten 2026-09-10)</em></h2>
 
-<p><strong>Pin was never a conversational verb.</strong> It is WB-04 — a file range frozen onto the whiteboard as an
-evidence card you can connect arrows to. <code>packages/boards/src/board-geometry.ts:117</code>:
-"A file range pinned as evidence (WB-04): a box, placed and…". The ticket's outcome: "The user or agent pins a file
-range as a board card containing its path, range and code excerpt, can connect it to shapes, and can reopen the
-corresponding file sheet."</p>
+<p><strong>The word "pin" leaves the product.</strong> Brian, 2026-09-10: "Every time someone mentions pin, I have to
+reimagine in my head what it's supposed to mean. Maybe it's just a bad name." It was also a third meaning for a word
+Tend already spends twice — a board's <em>machine pin</em>
+(<code>TendBoardMachinePin</code>, <code>packages/renderer/src/platform/machine-file-links.ts</code>) and the
+appearance pin (<code>packages/renderer/src/platform/appearance.ts:9</code>). The gesture is the name now: you
+<strong>drag it onto the board</strong>. There is no Pin button and no Pin verb anywhere.</p>
 
-<p>So it belongs to the board, and the gesture says so: <strong>pick the selection up and drop it on the board</strong>.
-The lifted card carries path, range, revision and a short excerpt; the board shows a dashed drop footprint and a
-<em>release to pin</em> label; the resulting card is connectable like any shape. When the board is tucked and a
-finger cannot cross a rail (iPad), the bubble offers <strong>Pin</strong> instead.</p>
+<p><strong>Two cards, one for each direction of pointing.</strong> Brian: "I most likely expect the agent to point to
+a file" while "when I go to the agent… it is more frequent for me to select a section of code". So:</p>
 
-<p>Placing Pin in an always-present bar beside conversational verbs is exactly what made it unreadable — Brian asked
-what it did twice.</p>
+<ul>
+<li><strong>A code card</strong> — drag a selection onto the board. It carries path, range, revision and the frozen
+    excerpt: WB-04's evidence card, which already exists as a shape kind
+    (<code>packages/renderer/src/boards/BoardCanvas.tsx</code>, <code>EvidenceCard</code>), drawn, hit-tested and
+    connectable. This is the human's direction: showing the agent a specific piece of code.</li>
+<li><strong>A file card</strong> — drag the file itself (its path bar, the way a file explorer lets you drag a tab)
+    onto the board. It draws as a much simpler box that looks like a file tab: the file's name, its path when the
+    name alone is ambiguous. No range, no excerpt. This is the agent's direction, and the commoner one: the board
+    referring to a file rather than to four lines of it.</li>
+</ul>
+
+<p><strong>Clicking a card opens what it names</strong> — the file, at its range where it has one.</p>
+
+<p>The drag is legible mid-gesture: the lifted card under the cursor, a dashed footprint where it will land, and a
+<em>release to add</em> label. When the board is tucked and a finger cannot cross a rail (iPad), the selection's own
+menu carries the equivalent.</p>
+
+<p>Both cards are <strong>board-only</strong>: neither creates a board. Placing this in an always-present bar beside
+conversational verbs is exactly what made it unreadable — Brian asked what it did twice.</p>
 
 <h2 id="row">7 · The Worker row</h2>
 
@@ -356,6 +373,10 @@ regions.</p>
 </figure>
 
 <ul>
+<li><strong>Decided 2026-09-10 (Brian): on iPad our verbs are items in the system edit menu</strong>, not a bubble
+    of ours. Selecting text on a real iPad raises UIKit's own menu (Copy, Look Up); ours join it. The artboards
+    below draw the desktop bubble for consistency — read them as the intent, not as what UIKit puts on screen.
+    The two lines that follow describe the bubble that iPad therefore does not get.</li>
 <li>Bubble items are 44px, flush to the pane edge so they never clip, and the bubble flips to whichever side is clear
     of code.</li>
 <li>The lens line is 44px on touch; it and its <code>×</code> are tap targets.</li>
@@ -391,6 +412,15 @@ regions.</p>
         <em>below</em> the editor — <code>name · lines a–b · saved &lt;rev&gt;</code> with an accent
         <strong>Share</strong> press calling <code>onShare</code>. The bubble takes over its job, so this strip
         goes with it.</td></tr>
+<tr><td>The <strong>pairing contexts</strong> <em>(added 2026-09-10, DK-07)</em></td>
+    <td><code>examples/contexts/pairing/tend.view.tsx</code> and
+        <code>examples/contexts/brian/contexts/pairing/</code></td>
+    <td>The desk existed three times. There is one desk and it is the Worker's:
+        <code>examples/contexts/brian/lib/worker-desk.tsx</code>. The shipped example kept only its backend half
+        (<code>examples/contexts/files</code>), which two acceptance suites build their world from. The desk's
+        supporting modules were renamed with it — <code>lib/desk-types.ts</code>,
+        <code>lib/desk-backend.ts</code>, <code>Desk*</code> types, <code>data-desk-*</code> hooks — because
+        "pairing" is already the phone's word for linking a device.</td></tr>
 <tr><td>A <strong>header</strong> Share button</td><td>drawn in earlier rounds only</td>
     <td>Never existed — invented during this round and recorded so nobody re-adds it. Note the correction: an
         earlier draft of this document claimed Share did not exist anywhere, from a grep for the quoted string
@@ -436,7 +466,7 @@ regions.</p>
 <tr><td>Pin as a drag</td><td>the <code>Desk</code> export + board drop target (WB-04 shape exists)</td><td>medium</td></tr>
 <tr><td>Row: one destination</td><td><code>contexts/workers/tend.view.tsx</code></td><td>small</td></tr>
 <tr><td>Delete <code>stage.openSession</code></td><td><code>packages/kit/src/view.tsx</code> + call sites</td><td>small</td></tr>
-<tr><td>Retire the layout presets</td><td><code>brian-setup/tend/lib/pairing-desk.tsx:284-286</code> — the
+<tr><td>Retire the layout presets</td><td><code>examples/contexts/brian/lib/worker-desk.tsx:284-286</code> — the
     <code>Layout</code> union and its <code>GROW</code> table</td><td>small</td></tr>
 <tr><td>A selection colour token</td><td><code>docs/redesign/design/tokens.ts</code> + the kit</td><td>small — currently unowned by any ticket</td></tr>
 <tr><td>New key bindings <code>⌘P</code> / <code>⌘L</code> / <code>⌘T</code></td><td>the shell's keymap</td>
@@ -449,7 +479,7 @@ regions.</p>
 <p style="margin:0"><span class="tag warn">Where the code is</span> <strong>Most of these edits are not in this
 repo.</strong> The authored desk — the <code>Desk</code> export, the layout presets, the Pair verb, the pairing
 backend and <code>fileBlockOf</code> — lives in Brian's setup checkout at
-<code>~/dev/ai-sharing/brian-setup/tend/</code> (<code>contexts/workers/</code> and <code>lib/pairing-desk.tsx</code>),
+<code>~/dev/ai-sharing/brian-setup/tend/</code> (<code>contexts/workers/</code> and <code>lib/worker-desk.tsx</code>),
 symlinked into <code>~/.config/tend/contexts/</code>. Only the kit and shell pieces
 (<code>packages/kit/src/view.tsx</code>, <code>file-editor.tsx</code>, <code>shell/PaneTree.tsx</code>) are in the
 Tend repo.</p>
@@ -457,7 +487,7 @@ Tend repo.</p>
 
 <p><strong>None of it needs a daemon or protocol change.</strong> This is view and kit work, and the authored
 context owns most of it — which is why the authored <code>Desk</code> export in
-<code>brian-setup/tend/contexts/workers/</code> and <code>lib/pairing-desk.tsx</code> is where most of these
+<code>brian-setup/tend/contexts/workers/</code> and <code>lib/worker-desk.tsx</code> is where most of these
 tickets land.</p>
 
 <div class="card warn">
@@ -476,7 +506,7 @@ longer satisfies. They must be amended, or the build gets judged against a spec 
     attaches the range; the words typed are the intent.</li>
 <li>"neither action implicitly writes a file" — <strong>the guarantee stays</strong>, but it is no longer carried by
     a button. Today it is carried by a sentence <code>fileBlockOf</code> emits into the <code>[tend file]</code>
-    block (<code>pairing-desk.tsx:275</code>, quoted in §5); deleting the intent toggle deletes that sentence, so
+    block (<code>worker-desk.tsx:275</code>, quoted in §5); deleting the intent toggle deletes that sentence, so
     the replacement proof has to be named.</li>
 <li>"Define and demonstrate <strong>Copy link and Open in editor</strong>" — Open in editor is removed and Copy link
     deferred to an overflow. This criterion is the origin of both; the drawings did not invent them.</li>
@@ -495,19 +525,27 @@ button that was standing in for it.</p>
 <h2 id="open">12 · Open decisions</h2>
 
 <div class="card">
-<h4 style="margin-top:0">a · Does the conversation get a composer-only minimum?</h4>
-<p style="margin-bottom:0">Under a pure peer model, tucking the conversation hides the composer: you can read the
+<h4 style="margin-top:0">a · Does the conversation get a composer-only minimum? <em>— decided 2026-09-10</em></h4>
+<p>Under a pure peer model, tucking the conversation hides the composer: you can read the
 file but cannot type without bringing chat back. That is <em>correct</em> and also a real cost — the conversation is
 not just another region, it is how you talk to the thing that is running. A "never below one input row" exception
-would fix it and would break the premise. <strong>Brian's call; not yet made.</strong></p>
+would fix it and would break the premise.</p>
+<p style="margin-bottom:0"><strong>Brian: no exception, and a key instead.</strong> The conversation is a pure peer
+and tucks whole, composer included. A <strong>global compose binding</strong> (proposed <code>⌘J</code>) restores it
+focused in the composer from any layout, with an unsent draft intact — so typing stays one keystroke away without
+the layout carrying a special case. DK-01.</p>
 </div>
 
 <div class="card">
-<h4 style="margin-top:0">b · The iPad selection bubble competes with the system edit menu</h4>
-<p style="margin-bottom:0">On a real iPad, selecting text raises the system menu (Copy, Look Up). The right
+<h4 style="margin-top:0">b · The iPad selection bubble competes with the system edit menu <em>— decided 2026-09-10</em></h4>
+<p>On a real iPad, selecting text raises the system menu (Copy, Look Up). The right
 implementation is almost certainly <strong>our actions as items in that menu</strong>, not a bubble beside it. The
 artboards draw a bubble for cross-frame consistency; treat them as a drawing of the intent, not of what UIKit will
-put on screen. <strong>Resolve before building the iPad surface.</strong></p>
+put on screen.</p>
+<p style="margin-bottom:0"><strong>Brian: our actions are items in the system edit menu.</strong> We draw no bubble
+of our own on iPad and there is never a doubled menu. Also decided in the same round: the
+<strong>two-region landscape limit stands</strong> — board and file never share the screen at 1024, and the third
+region lives on the 44px rail. DK-06.</p>
 </div>
 
 <div class="card">
@@ -532,8 +570,11 @@ collision.</p>
 <pre><code>bun run tooling/visual/fixture-views.ts          # build the context views once
 bun run dev --port 5199 --strictPort            # the harness
 bun run shot "http://localhost:5199/visual.html?state=desk-workers&amp;layout=x1workers" out.png 1440x900</code></pre>
-<p>States live in <code>tooling/visual/src/visual-fixtures.ts</code>; <code>layout=x1workers</code> opens a Worker's
-desk, <code>layout=x1files</code> the pairing example's.</p>
+<p>States live in <code>tooling/visual/src/visual-fixtures.ts</code>; <code>layout=x1workers</code> opens a
+Worker's desk, which since DK-07 is the only desk — <code>layout=x1files</code> and
+<code>layout=x1region</code> were the pairing example's and are gone. On a machine where Playwright's
+own Chromium is not installed, <code>TEND_CHROMIUM=&lt;path to chrome&gt;</code> points the camera at
+another build.</p>
 
 <h4>These artboards</h4>
 <p>Sources are generators in the (gitignored) <code>.cache/design/desk-20260909/</code> —

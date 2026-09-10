@@ -1,0 +1,79 @@
+# DK-07 — One desk: the pairing contexts go, the Worker keeps it
+
+ID: DK-07
+Status: ready-for-agent
+Type: task
+Priority: unprioritized
+Blocked by: none
+Spec: [Feature context](../spec.md)
+Success: [Scoped completion proof and evidence gate](../../success.md#ticket-completion-map)
+
+## Motivation
+
+Brian, 2026-09-10, asked how far the desk redesign should reach when the desk exists twice:
+
+> Delete the pairing desk and the pairing context with the view inside. This should only be a part
+> of workers. Workers are the thing you pair with so there's no alternative context.
+
+And, on the duplication that remains between `examples/contexts/brian/` and the shipped examples:
+
+> There's duplication in the examples and that's on purpose for now because I want to use my setup.
+> That's why there's a Brian folder. I iterate it to know the things I can build inside Tend and
+> eventually some version of my setup (maybe a subset, maybe a simpler version) is going to get
+> into the top-level examples and is going to be shipped with Tend for users to copy, inspire, etc.
+> It's okay that there's some duplication in the meantime.
+
+So: the Brian ↔ examples duplication stays and is deliberate. The *pairing context* duplication —
+a second context whose whole job is to be a desk — does not.
+
+## Problem
+
+The desk had two homes and three copies of its behaviour: `examples/contexts/pairing/tend.view.tsx`
+carried a ~1000-line desk of its own; `examples/contexts/brian/contexts/pairing/` carried a preview
+context whose only job was to open that desk over several roots; and
+`examples/contexts/brian/lib/pairing-desk.tsx` carried the shared one the Workers context renders.
+Six redesign tickets landing on "the desk" would have had to land on each of them, or leave the
+tree saying two different things about the same surface.
+
+## Outcome
+
+One desk, owned by the Worker: `examples/contexts/brian/lib/worker-desk.tsx`. Neither pairing
+context exists. Nothing that only the deleted views knew how to do is lost — code they owned is
+copied into the Worker's own files rather than reinvented (Brian: "if you need to copy code from
+the deleted contexts into the workers' contexts, that's expected. You don't need to reinvent the
+wheel").
+
+## Acceptance criteria
+
+- [ ] `examples/contexts/brian/contexts/pairing/` is deleted in full.
+- [ ] `examples/contexts/pairing/tend.view.tsx` and its test are deleted.
+- [ ] The context's remaining backend half — `tend.context.ts`, `backend.ts`, `types.ts` — is **not** deleted but renamed to what it actually is, a file-actions example with no view (`examples/contexts/files/`, `filesContext`). Two acceptance suites build their world from it (`tests/acceptance/pairing.test.ts`, `pairing-remote.test.ts` — the SS-01 remote file-custody proof); deleting it would delete that proof.
+- [ ] `lib/pairing-desk.tsx` → `lib/worker-desk.tsx`, `PairingDesk` → `WorkerDesk`, `data-pairing-desk` → `data-worker-desk`. `lib/pairing-types.ts` and `lib/pairing-backend.ts` keep their names this round; say so rather than half-renaming.
+- [ ] The visual harness loses the `desk-pairing` states and the `x1files` / `x1region` layouts; `desk-workers` / `x1workers` keeps every fixture the deleted states shared (the drawn tree, the cue), so the Worker desk's screenshots are unaffected.
+- [ ] `bun run test:ui` and the acceptance suites are green, and no file outside `backlog/` still says `pairing-desk`, `PairingDesk` or `contexts/pairing`.
+
+## Open questions / prerequisites
+
+The desk's own supporting modules are still called `pairing-*` (`pairing-types.ts`,
+`pairing-backend.ts`), and the docs under `examples/contexts/brian/docs/pairing-on-workers.md` still
+name the old shape. Renaming them is mechanical but collides with every other DK ticket's diff;
+it is deliberately left to a later pass.
+
+"Pairing" survives as the *word for what you do with a Worker* — the motivation is still
+[visual pairing with the agent](../../session-sheets/motivation.md). What it stops being is a
+place in the product.
+
+## Evidence
+
+The Worker desk after the deletion, `visual.html?state=desk-workers&layout=x1workers` at 1440×900:
+[light](../evidence/dk-07-desk-light.png) · [dark](../evidence/dk-07-desk-dark.png). It is the
+surface the other six tickets change; here it is unchanged, which is the point.
+
+## Design reference
+
+[The Worker desk — design record](../design.html) §9, which lists what the redesign deletes.
+
+## Comments
+
+2026-09-10 — Opened from Brian's answer above. This is the ticket the other six stand on: it lands
+first so each of them has exactly one desk to change.
