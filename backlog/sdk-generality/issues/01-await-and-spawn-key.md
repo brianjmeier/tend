@@ -91,3 +91,11 @@ event name but on the status the transport reports (SDK-03).
 
 2026-09-09 — Opened from the SDK generality audit; replaces the earlier
 CH-01 draft, which had proposed workflow-shaped "delegation facts".
+
+2026-09-10 — **Cross-reference from the desk round.** The desk's own key is not this key and must not
+be confused with it: `d:<contextId>/<key>` is a *tab address*, and on the Workers page it is the
+session id. Nothing in the desk needs `worker:<slot>` — [DK-05](../../desk/issues/05-one-destination.md)
+and [DK-09](../../desk/issues/09-one-way-in.md) make every entry point open that desk by session id,
+and the tab's title comes from the context's `present()` rather than from parsing a name. So when this
+ticket gives `spawn` a real idempotency key, the renderer has no desk-side dependency on the smuggled
+one to unwind; the remaining readers are the name parsers [SDK-05](05-names-are-text.md) deletes.

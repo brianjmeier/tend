@@ -52,7 +52,7 @@ anyway. Nothing creates `s:` tabs any more; the ones already in saved layouts ke
 - [ ] `contexts/prs`' `Desk` answers a session key with that session's conversation instead of staging a PR that does not exist.
 - [ ] Persisted pane trees holding `s:<sessionId>` still decode and still render — `tab-id.ts`'s `session` variant stays. Prove it with a saved tree, not by assertion.
 - [ ] Nothing in the product creates a new `s:` tab: `sessionTab(...)` has no remaining caller outside decoding and the detached-window port.
-- [ ] `⌘K`, the sidebar and every row land on the same tab for the same session — the proof Brian's 2026-09-10 report asks for, at every entry point rather than the two DK-05 covered.
+- [ ] `⌘K`, the sidebar and every row land on the same tab for the same session — the proof Brian's 2026-09-10 report asks for, at every entry point rather than the two DK-05 covered. **The two that still do not:** `packages/renderer/src/shell/palette-index.ts:182` (`run: { kind: "open", tab: sessionTab(session.id) }`) and `packages/renderer/src/shell/sidebar-model.ts:182` (`tab: sessionTab(session.id)`, the fallback rows for a context with no presenter — Workers has one, so its sidebar already targets the desk). Both also label the row with `goalOfName`, which parses Brian's `worker:<slot> · goal` naming; the label is [SDK-05](../../sdk-generality/issues/05-names-are-text.md)'s to delete, the destination is this ticket's.
 - [ ] Rendered evidence: the same session opened from a sidebar row, a list row and `⌘K`, landing on one tab.
 
 ## Open questions / prerequisites
@@ -67,6 +67,20 @@ a thing to notice afterwards.
 
 **The detached board window** (`DetachedBoardWindow.tsx:204,216`) calls an unrelated
 `detachedWindowPort().openSession`. It is not this verb; leave it.
+
+## Relationship to the join-key tickets
+
+A Worker's identity is carried in two different "keys", and only one of them is this round's:
+
+- **The desk key** — `d:<contextId>/<key>`, a tab address. On the Workers page it is the session id,
+  and the tab's title comes from the context's `present()`. Opaque id for identity, authored text for
+  display: already right, and this ticket spreads it to every entry point.
+- **The join key** — `worker:<slot> · goal` smuggled into a display name because `spawn` has no
+  idempotency key ([SDK-01](../../sdk-generality/issues/01-await-and-spawn-key.md)) and parsed by core
+  ([SDK-05](../../sdk-generality/issues/05-names-are-text.md)). This ticket removes two of its
+  *destinations* and none of its *parsing*; SDK-05 owns the parser.
+
+Do not let one ticket wait on the other: they meet only at the two file lines named above.
 
 ## Design reference
 

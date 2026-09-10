@@ -54,6 +54,12 @@ needs nothing else. Read it before picking up any ticket here.
   second, simpler card that names a whole file. WB-04's own wording still says "pin"; it is the
   card's spec, not its name, and should be re-worded when it is next picked up.
 
+- **SDK generality** ([SDK-01](../sdk-generality/issues/01-await-and-spawn-key.md),
+  [SDK-05](../sdk-generality/issues/05-names-are-text.md)) owns the *other* Worker key — the
+  `worker:<slot> · goal` join key smuggled into display names and parsed by core. The desk key is a tab
+  address and is already an opaque session id; DK-09 spreads that to every entry point but deletes no
+  parser. DK-09 and SDK-05 name the two file lines where they meet.
+
 ## Scope note
 
 DK-01…DK-07 need no daemon or protocol change: they are view and kit work. **DK-08 does** — the desk's

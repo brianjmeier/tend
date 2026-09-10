@@ -59,3 +59,34 @@ is its SDK-facing half and can land with it.
 ## Comments
 
 2026-09-09 — Opened from the SDK generality audit.
+
+2026-09-10 — **What the desk round (DK-01…DK-09) does and does not do for this.** Brian asked for the
+two efforts to be linked, because both are about a Worker's identity being carried by a key that only
+his setup understands.
+
+*What it settles.* The desk is addressed by a key of its own — `d:<contextId>/<key>` — and on the
+Workers page that key IS the session id, an opaque wire id, never `worker:<slot>`. The tab's *title*
+comes from the context's own `present()` (`contexts/workers/tend.view.tsx`'s presenter, tested at
+`tend.view.test.tsx`: "titles each Worker's desk with the Worker's own name … so a desk tab never
+prints the session id"). So the desk path already does what this ticket asks of names: an id for
+identity, authored text for display, no parsing. [DK-05](../../desk/issues/05-one-destination.md) makes
+the Worker row land there, and [DK-09](../../desk/issues/09-one-way-in.md) makes every other entry
+point land there too — after which nothing a person uses to reach a Worker reads a name to decide
+what to open.
+
+*What it leaves.* `goalOfName` (`packages/renderer/src/sessions/names.ts:27`) is still read by five
+surfaces, and two of them still open a **session tab** for a Worker rather than its desk:
+
+- `packages/renderer/src/shell/palette-index.ts:179,182` — ⌘K's session entries: `goalOfName(...)`
+  for the label, `tab: sessionTab(session.id)` for the destination.
+- `packages/renderer/src/shell/sidebar-model.ts:182,183` — the sidebar's fallback rows, for a context
+  with no presenter. (Workers has one, so its sidebar rows already target the desk.)
+- `SessionPane.tsx`, `ArchivePage.tsx`, `DetachedBoardWindow.tsx` — display only.
+
+DK-09 changes those two destinations. **It does not delete the parser** — the labels still go through
+`goalOfName`, and this ticket is what deletes it. Land `subtitle` and the two are done: the last
+readers become display-only, and then have nothing to parse.
+
+*What SDK-01 covers, not this.* The reason a name carries a key at all is that `spawn` has no
+idempotency key — `SDK-01`. Neither ticket in the desk round changes that; a context still smuggles
+`worker:<slot>` into the display name until SDK-01 lands.
