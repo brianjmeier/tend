@@ -1,16 +1,16 @@
 /**
  * The named cases of the fault harness (CS-07) that are not a socket drop:
  * the state document a daemon boots from (corrupt, and written by a newer
- * build), a child that ignores TERM, a unit restart with a live child, the
- * relay refusing a home and the relay losing one under a phone, and a
- * socket on the relay's hosts door that never authenticates. Every case
- * runs the real code path — the writer, the stop ladder, the runtime's
- * drain, the relay core, the home link, the sealed line — and
- * `fault-harness.md` says what each proves and what it leaves to CS-04
- * and CS-05.
+ * build — CS-05's quarantine and ladder, CS-04's build order), a child that
+ * ignores TERM, a unit restart with a live child, the relay refusing a home
+ * and the relay losing one under a phone, and a socket on the relay's hosts
+ * door that never authenticates. Every case runs the real code path — the
+ * writer and its store, the stop ladder, the runtime's drain, the relay
+ * core, the home link, the sealed line — and `fault-harness.md` says what
+ * each proves.
  */
 import { afterEach, expect, test } from "bun:test"
-import { chmod, mkdtemp, readFile, writeFile } from "node:fs/promises"
+import { chmod, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -18,6 +18,7 @@ import { createDaemonRuntime } from "../../../apps/daemon/src/runtime/daemon-run
 import { stopByLadder } from "../../../apps/daemon/src/runtime/disposable-subprocess"
 import { openStateWriter, STATE_DOCUMENT_FILENAME } from "../../../apps/daemon/src/state/state-writer"
 import { emptyStateDocument, type SessionRecord } from "../../../apps/daemon/src/state/state-document"
+import { STATE_DOCUMENT_SCHEMA_VERSION } from "../../../apps/daemon/src/state/state-document-version"
 import { createHomeLink, type HomeLink } from "../../../apps/daemon/src/phone/home-link"
 import { openSealedLine, type SealSocket } from "../../../apps/daemon/src/phone/seal-client"
 import { mintSealKey, sealFingerprint } from "../../../apps/daemon/src/phone/seal"
@@ -55,34 +56,100 @@ const privateStateDirectory = async () => {
   return directory
 }
 
-test("a corrupt state document refuses to boot with a sentence that names the file", async () => {
+/** A log that keeps its lines, so a case can read what the person would. */
+const recordingLog = () => {
+  const lines: Array<{ level: "info" | "warn" | "error"; message: string; detail?: string }> = []
+  const at = (level: "info" | "warn" | "error") => (message: string, detail?: unknown) => {
+    lines.push({ level, message, ...(detail === undefined ? {} : { detail: detail instanceof Error ? detail.message : String(detail) }) })
+  }
+  return { lines, info: at("info"), warn: at("warn"), error: at("error") }
+}
+
+test("a corrupt state document is set aside, named in the log, and the daemon boots empty (CS-05)", async () => {
   const runtime = runtimeOf()
   const directory = await privateStateDirectory()
   const path = join(directory, STATE_DOCUMENT_FILENAME)
   await writeFile(path, "{ this is not json", { mode: 0o600 })
-  await expect(openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })).rejects.toThrow(
-    `The state document at ${path} is not valid JSON.`,
-  )
+  const log = recordingLog()
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log })
+  /* Not a boot failure: the file moves aside under a stamped name, the
+     reason and both names go to the daemon log, and the writer commits an
+     empty document so the next boot reads a current file. */
+  expect(writer.current()).toMatchObject({ revision: 1, contexts: [] })
+  const rejected = (await readdir(directory)).filter((name) => name.startsWith(`${STATE_DOCUMENT_FILENAME}.rejected-`))
+  expect(rejected).toHaveLength(1)
+  expect(await readFile(join(directory, rejected[0]!), "utf8")).toBe("{ this is not json")
+  expect(log.lines[0]).toMatchObject({
+    level: "error",
+    message: `The state document at ${path} was refused and set aside as ${join(directory, rejected[0]!)}.`,
+    detail: `The state document at ${path} is not valid JSON.`,
+  })
+  /* One more accepted write keeps the previous document as `.1`. */
+  await writer.write((document) => document)
+  await writer.close()
+
   /* A truncated write — power lost mid-rename never happens (the write is
-     temp + fsync + rename), but a hand-edited file can be. */
+     temp + fsync + rename), but a hand-edited file can be. It is set aside
+     the same way and the daemon boots from the kept generation, then
+     commits that as the current file again. */
   await writeFile(path, '{"revision": 3, "contexts": [', { mode: 0o600 })
-  await expect(openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })).rejects.toThrow("is not valid JSON")
-  /* Nothing was renamed aside or rewritten: CS-05's quarantine is not here yet. */
-  expect(await readFile(path, "utf8")).toBe('{"revision": 3, "contexts": [')
+  const later = recordingLog()
+  const reopened = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log: later })
+  expect(reopened.current()).toMatchObject({ revision: 2, contexts: [] })
+  expect(later.lines.map((line) => line.level)).toEqual(["error", "warn"])
+  expect(later.lines[0]?.detail).toBe(`The state document at ${path} is not valid JSON.`)
+  expect(later.lines[1]?.message).toBe(
+    `Booting from the kept state document ${path}.1 (revision 1); set aside: ${later.lines[0]?.message.match(/set aside as (.*)\.$/)?.[1]}.`,
+  )
+  await reopened.close()
 })
 
-test("a state document written by a newer build refuses to boot and names the key it does not know", async () => {
+test("a state document written by a newer build refuses to boot, names both builds, and is left in place", async () => {
   const runtime = runtimeOf()
   const directory = await privateStateDirectory()
   const path = join(directory, STATE_DOCUMENT_FILENAME)
-  /* What a build after this one would write, with the schema version CS-05
-     adds: today's decoder is strict-keyed and reads it as corruption. */
-  await writeFile(path, JSON.stringify({ ...emptyStateDocument(), schemaVersion: 2, writtenBy: "0.0.1-alpha.99" }), { mode: 0o600 })
-  const refusal = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory }).catch((error: unknown) => error)
-  expect(refusal).toBeInstanceOf(Error)
-  expect((refusal as Error).message).toMatch(/schemaVersion|writtenBy/)
-  expect((refusal as Error).message).not.toContain("0.0.1-alpha.99")
   expect(TEND_BUILD_ID).not.toBe("0.0.1-alpha.99")
+
+  /* A newer schema version: refused on the version, both builds named. */
+  const newerSchema = JSON.stringify({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION + 1, buildId: "0.0.1-alpha.99", ...emptyStateDocument() })
+  await writeFile(path, newerSchema, { mode: 0o600 })
+  const log = recordingLog()
+  const refusal = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log }).catch((error: unknown) => error)
+  expect(refusal).toBeInstanceOf(Error)
+  expect((refusal as Error).message).toBe(
+    `The state document at ${path} was refused: The state document is schema version ${STATE_DOCUMENT_SCHEMA_VERSION + 1}, ` +
+      `written by build 0.0.1-alpha.99; this build (${TEND_BUILD_ID}) understands schema version ${STATE_DOCUMENT_SCHEMA_VERSION} at most. ` +
+      "It was left in place: a newer build wrote it, it is not corrupt. " +
+      `Run Tend 0.0.1-alpha.99 or newer, or restore state written by Tend ${TEND_BUILD_ID}.`,
+  )
+  expect(await readFile(path, "utf8")).toBe(newerSchema)
+  expect(log.lines).toEqual([{ level: "error", message: `The state document at ${path} was refused; it stays in place.`, detail: expect.stringContaining("schema version") }])
+
+  /* The same schema, a newer build (CS-04's order on the CS-05 envelope):
+     the same refusal, on the build order, so an older daemon never
+     rewrites newer state. A build id that is not a version orders nothing
+     and the document is read. */
+  const newerBuild = JSON.stringify({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.1-alpha.99", ...emptyStateDocument() })
+  await writeFile(path, newerBuild, { mode: 0o600 })
+  const buildRefusal = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory }).catch((error: unknown) => error)
+  expect(buildRefusal).toBeInstanceOf(Error)
+  expect((buildRefusal as Error).message).toBe(
+    `The state document at ${path} was refused: The state document was last written by build 0.0.1-alpha.99; ` +
+      `this build (${TEND_BUILD_ID}) is older and refuses to write it. ` +
+      "It was left in place: a newer build wrote it, it is not corrupt. " +
+      `Run Tend 0.0.1-alpha.99 or newer, or restore state written by Tend ${TEND_BUILD_ID}.`,
+  )
+  expect(await readFile(path, "utf8")).toBe(newerBuild)
+  expect((await readdir(directory)).filter((name) => name.includes(".rejected-"))).toEqual([])
+
+  /* A build id that is not a version (a dev checkout's hash) orders
+     nothing: the document is read, not refused and not set aside. */
+  const unorderable = JSON.stringify({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "dev.a1b2c3d", ...emptyStateDocument(), revision: 7 })
+  await writeFile(path, unorderable, { mode: 0o600 })
+  const read = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, log: recordingLog() })
+  expect(read.current()).toMatchObject({ revision: 7, contexts: [] })
+  expect((await readdir(directory)).filter((name) => name.includes(".rejected-"))).toEqual([])
+  await read.close()
 })
 
 test("a conversation's draft survives the writer's restart: it is the document's, not the socket's", async () => {

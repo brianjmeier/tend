@@ -275,3 +275,35 @@ deleted, the script run, `cargo check --lib --tests` with the build script
 forced to re-run, `cargo test --test fault_harness --test interop` (6 and
 14, 0 fail), `bun test tooling/build` (21 pass), `bun run check-deps` and
 `bun run check-types:core`.
+
+2026-09-10 — Integration outcome. `main` was brought into this branch after
+CS-01 through CS-06 had merged (including CS-05's review fixes and CS-04's
+reconciliation); the merge itself was clean, but three cases had pinned
+"what the code does today" for CS-04 and CS-05 and flipped once those
+landed, as the document said they would:
+
+- `reconnect.test.ts`: the newer/older loop became two cases. An older
+  remote build (`0.0.1-alpha.1`) still reads `skew` and keeps the output; a
+  newer one (`0.0.1-alpha.99`) is adopted on the hello (CS-04's
+  same-or-newer rule): the stream reconnects, the state returns to
+  `connected`, no skew failure is recorded. The case waits for the drop to
+  be seen before it waits for the second open, so a stop cannot race the
+  first stream's reset.
+- `cases.test.ts`: a corrupt document no longer refuses boot — it is set
+  aside as `<name>.rejected-<stamp>`, the log names both file and reason,
+  and the writer commits an empty document; a truncated file after an
+  accepted write is set aside the same way and the daemon boots from the
+  kept `.1` generation (CS-05). A document a newer build wrote is refused
+  by the one `StateDocumentNewerError` — on a newer `schemaVersion`, or at
+  the current schema on CS-04's build order — with both versions and both
+  builds named, the "Run Tend X or newer, or restore state written by
+  Tend Y" remedy, and the file left in place, nothing set aside. A build
+  id that is not a version (a dev checkout's hash) orders nothing, and
+  that document is read.
+- `fault-harness.md`: those rows, and the KILLed-unit row now says the
+  orphaned child is CS-04's deliberate decision (no adoption; the drain
+  reaps and the next boot reports and revives), not a gap.
+
+`bun test tooling/verification/fault-harness`: 24 pass, 8 skip (the SSH
+variants self-skip here), 0 fail; each file alone and the
+`--test-name-pattern` variants the document lists agree.

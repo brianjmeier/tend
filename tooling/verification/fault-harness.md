@@ -75,7 +75,8 @@ nothing is answered — pings included).
 | a stream that says hello and then falls silent | The idle bound ends it, and it reads `deadline` — the harness found this read as `refused` and the client was fixed. |
 | a stream that opens without its hello | A protocol refusal reads `refused`, is logged once per streak, and the frame says the daemon refused. |
 | a forward that moved | Three failed opens re-deploy the machine; the provisioner re-probes at the forward's new address; the output stands throughout and the state ends `connected`. |
-| a newer / an older remote build | Both read `skew` in the state and `the daemon is another Tend build` on the frame; the machine keeps reconnecting and the output stands. CS-04 has not landed: both directions are refused alike today. When it lands, the newer case should adopt and the older upgrade, and these two rows change. |
+| an older remote build | Reads `skew` in the state and `the daemon is another Tend build` on the frame; the machine keeps reconnecting and the output stands (in production the provisioner upgrades an older daemon before a stream is opened, CS-04). |
+| a newer remote build | Adopted on the hello (CS-04's same-or-newer rule): the stream reconnects, the state returns to `connected`, no `skew` failure is recorded and the output stands. |
 | past the grace window | The same failure reads `exhausted{attempts}` after `RECONNECT_GRACE_MS`, and the redial keeps going: the frame clears when the daemon is back. |
 
 ### `real-socket.test.ts` — a real daemon behind a real forward
@@ -108,13 +109,13 @@ does.
 
 | Case | Proves |
 | --- | --- |
-| a corrupt state document | `openStateWriter` refuses with the file named (`… is not valid JSON.`), for garbage and for a truncated document; nothing is renamed aside — CS-05's quarantine is pinned as absent. |
-| a document written by a newer build | A document carrying keys this build does not know (`schemaVersion`, `writtenBy`) is refused at the decoder with the key named, and treated as corrupt rather than as newer — CS-05's "the two versions named" is pinned as absent. |
+| a corrupt state document | Not a boot failure (CS-05): the file is renamed aside as `<name>.rejected-<stamp>`, the reason (`… is not valid JSON.`) and both names go to the daemon log, and the writer commits an empty document; a later truncated file is set aside the same way and the daemon boots from the kept generation. |
+| a document written by a newer build | A newer `schemaVersion` is refused at open with both versions and both builds named and the file left exactly where it is (no quarantine, no older generation consulted); a newer `buildId` at the current schema is refused by the same `StateDocumentNewerError` on build order (CS-04's order on the CS-05 envelope: `was last written by build X; this build (Y) is older and refuses to write it`); a build id that is not a version orders nothing, and that document is read. |
 | a draft survives the writer's restart | A conversation's unsent draft is the document's: written through the writer, it is there after close and reopen. (The draft rides the conversation stream, never the board snapshot, so the mock-transport cases cannot see it.) |
 | a child that ignores TERM | `stopByLadder` climbs to KILL after the rung's grace and observes the exit. |
 | a polite child | Leaves on TERM; the ladder never climbs. |
 | a unit restart that TERMs only the daemon | `KillMode=process` signals the daemon alone; the runtime's drain still takes the owned child down (`startOwnedSubprocess` registers it on the runtime). |
-| a unit restart that KILLs the daemon | The owned child is orphaned and nothing adopts it — CS-04's gap, pinned so the ticket that closes it flips this case. |
+| a unit restart that KILLs the daemon | The owned child is orphaned and nothing adopts it. CS-04 decided this on purpose: a pi child speaks over its parent's stdio, so no successor adopts it; the drained stop reaps it and the next boot reports it gone and revives it. An unclean KILL skips the drain, which is what this case pins. |
 | a home the relay refuses | The home link enters its terminal `exhausted` state, `status.detail` names the refusal (`home not allowed`), no further dial is made, and `connect()` by hand dials again. |
 | a phone's line to a home that is away | The pipe is closed `4502 home-away` before a home is there, and an open line is closed the same way when the home leaves; the native line reads that code as `daemon-not-running` (`line.rs`, pinned there). |
 | the hosts door's authentication grace | The relay core arms `RELAY_AUTH_GRACE_MS` itself, so the Worker's Durable Object closes a silent socket `4401 auth first` as the Bun relay does — the audit's "the Worker never expires an unauthenticated socket" (`worker.ts:90`) — and a socket that leaves first disarms it. |
@@ -138,7 +139,7 @@ does.
 - The reading daemon's pieces are wired by the harness (a health probe and a
   client for the forward stand in for the provisioner); the coordinator's
   `host.sync`/`host.activate` path is covered by its own suites.
-- Version skew (CS-04) and the state document's quarantine (CS-05) are
-  pinned as they are today; those rows change when the tickets land.
+- Version skew (CS-04) and the state document's quarantine and ladder
+  (CS-05) are exercised as they landed on `main`.
 - The soak measures frame and clear times, not memory or descriptor growth;
   PERF-04 pairs it with `runtime-resources.ts` for that.

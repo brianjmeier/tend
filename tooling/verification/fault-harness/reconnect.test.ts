@@ -308,27 +308,45 @@ test("a forward that moved is found at its new address on the next deployment, a
   }
 })
 
-for (const [which, buildId] of [["newer", "0.0.1-alpha.99"], ["older", "0.0.1-alpha.1"]] as const) {
-  test(`a ${which} remote build (${buildId} against ${TEND_BUILD_ID}) reads as skew in the state and the frame`, async () => {
-    const transport = createMockChannelTransport()
-    const h = harness(transport)
-    try {
-      await h.open(snapshot(1, ["ready"]))
-      transport.setBuildId(buildId)
-      transport.simulateDisconnect()
-      transport.restore()
-      await until(() => h.states.some((state) => state.kind === "reconnect-failed" && state.reason === "skew"), "a skew failure")
-      expect(h.frame()?.detail).toContain("the daemon is another Tend build")
-      /* CS-04 has not landed: both directions are refused alike today, the
-         machine keeps reconnecting, and the output stands. */
-      expect(h.context()?.sessions[0]?.card.agent).toEqual({ output: ["ready"] })
-      transport.setBuildId(TEND_BUILD_ID)
-      await until(() => h.frame() === null, "the frame to clear")
-    } finally {
-      await h.stop()
-    }
-  })
-}
+test(`an older remote build (0.0.1-alpha.1 against ${TEND_BUILD_ID}) reads as skew in the state and the frame`, async () => {
+  const transport = createMockChannelTransport()
+  const h = harness(transport)
+  try {
+    await h.open(snapshot(1, ["ready"]))
+    transport.setBuildId("0.0.1-alpha.1")
+    transport.simulateDisconnect()
+    transport.restore()
+    await until(() => h.states.some((state) => state.kind === "reconnect-failed" && state.reason === "skew"), "a skew failure")
+    expect(h.frame()?.detail).toContain("the daemon is another Tend build")
+    /* The machine keeps reconnecting and the output stands; in production
+       the provisioner upgrades an older daemon before a stream is opened. */
+    expect(h.context()?.sessions[0]?.card.agent).toEqual({ output: ["ready"] })
+    transport.setBuildId(TEND_BUILD_ID)
+    await until(() => h.frame() === null, "the frame to clear")
+  } finally {
+    await h.stop()
+  }
+})
+
+test(`a newer remote build (0.0.1-alpha.99 against ${TEND_BUILD_ID}) is adopted on the hello, never skew (CS-04)`, async () => {
+  const transport = createMockChannelTransport()
+  const h = harness(transport)
+  try {
+    await h.open(snapshot(1, ["ready"]))
+    transport.setBuildId("0.0.1-alpha.99")
+    transport.simulateDisconnect()
+    transport.restore()
+    await until(() => h.states.some((state) => state.kind !== "connected"), "the drop to be seen")
+    await until(
+      () => transport.opens >= 2 && h.states.at(-1)?.kind === "connected" && h.frame() === null,
+      "the reconnect to a newer build",
+    )
+    expect(h.states.some((state) => state.kind === "reconnect-failed" && state.reason === "skew")).toBe(false)
+    expect(h.context()?.sessions[0]?.card.agent).toEqual({ output: ["ready"] })
+  } finally {
+    await h.stop()
+  }
+})
 
 test("past the grace window the same failure reads as exhausted, and the redial keeps going", async () => {
   let clock = 1_000_000
