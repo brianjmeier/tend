@@ -413,14 +413,13 @@ impl NativeState {
             // gone; unlike a direct shell spawn, it has no live supervisor.
             None,
         );
+        // launchd appends to StandardErrorPath. The shell never rotates this
+        // file by rename here: a KeepAlive daemon is usually alive across app
+        // restarts and holds the descriptor, and a rename would leave it
+        // writing into the retired generation with its own in-place rotation
+        // disarmed. A full log is shifted by the daemon itself — its first
+        // line at boot, or any line past the size — copy-then-truncate.
         let log_path = daemon_log::daemon_log_path(daemon::state_directory_of(&self.socket_path));
-        // launchd appends to StandardErrorPath; a full log is shifted here,
-        // before the definition that names it is (re)loaded.
-        let _ = daemon_log::rotate_if_full(
-            &log_path,
-            daemon_log::DAEMON_LOG_ROTATE_BYTES,
-            daemon_log::DAEMON_LOG_GENERATIONS,
-        );
         match daemon::sidecar_path().and_then(|program| {
             self.launch_agent
                 .install_and_activate(&program, &arguments, &log_path)
