@@ -3,6 +3,9 @@
 //! dials it with the fingerprint it printed, and a plain HTTP client speaks
 //! to the local door as the webview would.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::let_underscore_must_use, reason = "an integration test reports by panicking; its helpers are test code the crate-wide test allowance does not reach")]
+
+
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::process::{Child, Command, Stdio};

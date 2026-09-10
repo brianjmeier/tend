@@ -1016,7 +1016,8 @@ export const createSessionHost = (options: {
       /* The caller still receives the adapter result failure at its own
          bound. Retirement continues under a separate bound, and the host
          keeps owning the operation until that retirement is conclusive. */
-      void owned.retire()
+      void owned.retire().catch((retirement: unknown) =>
+        console.error("[tend] a terminal spawn could not be retired after its result failed:", messageOf(retirement)))
       throw error
     }
   }
@@ -1707,7 +1708,8 @@ export const createSessionHost = (options: {
       id,
       displayName: found.session.displayName,
       alive: found.session.alive,
-    })
+    }).catch((error: unknown) =>
+      console.error(`[tend] the arrival of "${id}" in "${targetContextId}" could not run:`, messageOf(error)))
   }
 
   const attachCommandFor = (

@@ -9,6 +9,7 @@ import { ContextLoadPendingError, ContextLoadRefusedError } from "../contexts/co
 import { captureContextSource } from "../contexts/context-source-snapshot"
 import { openContextSourcePublications, SourcePublicationPendingError } from "../contexts/context-source-publications"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
+import { foreignPromise } from "../runtime/foreign-work"
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import type { CapturedContextSource } from "../contexts/context-source-snapshot"
 import { openContextSourceFilesystem } from "../contexts/context-source-filesystem"
@@ -42,9 +43,12 @@ export const createSourcePublicationRelay = (options: {
   machines: { machineIds(): string[]; clientForMachine(machineId: string): DaemonChannelClient | undefined }
   loads: { loadPublication(peerMachineId: string, request: unknown, capture?: CapturedContextSource): Promise<ContextLoadReceipt> }
   pollIntervalMs?: number
+  /** Where a failed poll pass is spoken; the daemon's stderr. */
+  report?: (message: string, error: unknown) => void
 }) => {
   const abort = new AbortController(), scope = options.runtime.scope("services").child(() => abort.abort())
   const interval = options.pollIntervalMs ?? 1000
+  const report = options.report ?? ((message, error) => console.error(message, error))
   if (!Number.isSafeInteger(interval) || interval < 0) throw new Error("The publication relay interval is invalid.")
   let active: Promise<void> | undefined, started = false, failure: unknown
   scope.own(async () => { await active?.catch(() => {}) })
@@ -106,7 +110,19 @@ export const createSourcePublicationRelay = (options: {
       if (started || interval === 0) return
       if (!scope.accepting) throw new ContextLoadPendingError("Publication relay is shutting down.")
       started = true
-      scope.runFork(Effect.repeat(Effect.promise(async () => { try { await pollOnce() } catch (error) { failure = error } }).pipe(Effect.uninterruptible), Schedule.spaced(interval)))
+      /* Each pass is a foreign wait the fiber joins; a failed pass is spoken
+         and latched for `failure()`, never carried silently to the next. A
+         pass the relay's own shutdown aborted is the acknowledgement of that
+         abort, not news: it is latched but not spoken. */
+      scope.runFork(Effect.repeat(
+        foreignPromise(() => pollOnce(), "settled").pipe(
+          Effect.catchAll(error => Effect.sync(() => {
+            failure = error
+            if (scope.accepting) report("[tend] a source publication relay pass failed:", error)
+          })),
+        ),
+        Schedule.spaced(interval),
+      ))
     },
     stop: () => scope.close(),
     failure: () => failure,

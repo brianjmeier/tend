@@ -60,6 +60,7 @@ pub fn base32_decode(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
+#[allow(clippy::expect_used, reason = "a SHA-256 digest is 32 bytes, longer than the fingerprint it is cut to")]
 fn fingerprint_bytes(point: &[u8]) -> [u8; FINGERPRINT_BYTES] {
     Sha256::digest(point)[..FINGERPRINT_BYTES].try_into().expect("a digest is longer than a fingerprint")
 }

@@ -307,7 +307,8 @@ export const createSshMachineGateway = (options: {
                   report: (generation: number) => {
                     void connection.transportRecovery
                       ?.invalidate(generation)
-                      .catch(() => undefined)
+                      .catch((error: unknown) => console.error(
+                        `[tend] the transport of "${connection.id}" could not be invalidated after a failure:`, error))
                   },
                 },
               }),
@@ -802,13 +803,15 @@ export const createRemoteContextCoordinator = (options: {
     // Restored ownership must reconcile the carried daemon build even when
     // changed context source is waiting for an explicit reload. Connectivity
     // runs in the background; it does not activate authored code or gate ready.
+    const reportConnect = (machineId: string) => (error: unknown) =>
+      console.error(`[tend] the machine "${machineId}" could not be reached at boot:`, error instanceof Error ? error.message : error)
     for (const declaration of ownership.values()) {
-      void supervisorFor(declaration.machine).supervisor.connect().catch(() => undefined)
+      void supervisorFor(declaration.machine).supervisor.connect().catch(reportConnect(declaration.machine.id))
     }
     for (const entry of ownership.suspendedValues()) {
       // Restoration owns the machine immediately, but connectivity never gates
       // local readiness or grants the suspended context an active declaration.
-      void supervisorForSuspended(entry).supervisor.connect().catch(() => undefined)
+      void supervisorForSuspended(entry).supervisor.connect().catch(reportConnect(entry.machineId))
     }
   }).then(readyCompletion.resolve, readyCompletion.reject)
 

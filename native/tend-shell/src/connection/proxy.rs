@@ -61,10 +61,13 @@ pub async fn open(keeper: Arc<LineKeeper>) -> std::io::Result<LocalDoor> {
                     connections.spawn(async move {
                         let io = TokioIo::new(stream);
                         let service = service_fn(move |request| answer(keeper.clone(), request));
-                        let _ = http1::Builder::new()
+                        if let Err(error) = http1::Builder::new()
                             .keep_alive(true)
                             .serve_connection(io, service)
-                            .await;
+                            .await
+                        {
+                            eprintln!("[tend connection] transport=door outcome=connection-failed detail={error}");
+                        }
                     });
                 }
                 Some(_) = connections.join_next(), if !connections.is_empty() => {}
@@ -76,6 +79,7 @@ pub async fn open(keeper: Arc<LineKeeper>) -> std::io::Result<LocalDoor> {
 
 type Body = BoxBody<Bytes, std::io::Error>;
 
+#[allow(clippy::expect_used, reason = "a static status and two literal headers cannot fail to build")]
 fn plain(status: StatusCode, text: &str) -> Response<Body> {
     Response::builder()
         .status(status)

@@ -618,6 +618,7 @@ export const createPhoneGateway = async (options: {
   const initialized = Promise.withResolvers<void>()
   let shutdown = async () => {}
   let closePublishers = () => {}
+  const report = options.report ?? ((message, error) => console.error(message, error))
   const scope = options.scope.child(() => {
     acceptingTransitions = false
     acceptingAnswers = false
@@ -640,9 +641,9 @@ export const createPhoneGateway = async (options: {
     }
   }).pipe(Effect.uninterruptible, Effect.ensuring(Queue.shutdown(requests))))
   closePublishers = () => {
-    void transitionWorker.close().catch(() => undefined)
-    void answers.close().catch(() => undefined)
-    void sealedDoors.close().catch(() => undefined)
+    void transitionWorker.close().catch((error: unknown) => report("[tend] the phone gateway's transition worker did not close cleanly:", error))
+    void answers.close().catch((error: unknown) => report("[tend] the phone gateway's answers did not close cleanly:", error))
+    void sealedDoors.close().catch((error: unknown) => report("[tend] the phone gateway's sealed doors did not close cleanly:", error))
   }
   const bootAwait = async <T>(work: Promise<T>): Promise<T> => {
     const result = await work
@@ -652,7 +653,6 @@ export const createPhoneGateway = async (options: {
   try {
   const placement = options.placement ?? "local-and-relay"
   const now = options.now ?? Date.now
-  const report = options.report ?? ((message, error) => console.error(message, error))
   const addresses = options.addresses ?? (() => discoverGatewayAddresses())
   const listen = options.listen ?? bunListen
   const code = createLivePairingCode({ now, ...(options.random === undefined ? {} : { random: options.random }) })
@@ -1240,7 +1240,8 @@ export const createPhoneGateway = async (options: {
     const owner = answers.child(retire)
     const authorization: { deviceId?: string; paired?: () => boolean; boundJson?: boolean; close(): Promise<void> } = { close: () => owner.close() }
     deviceAnswers.set(request, authorization)
-    const onAbort = () => { void owner.close().catch(() => undefined) }
+    const reportClose = (error: unknown) => report("[tend] a phone request's owner did not close cleanly:", error)
+    const onAbort = () => { void owner.close().catch(reportClose) }
     request.signal.addEventListener("abort", onAbort, { once: true })
     owner.runFork(Effect.promise(async () => {
       try {
@@ -1316,7 +1317,7 @@ export const createPhoneGateway = async (options: {
         }
       }
     }).pipe(Effect.uninterruptible))
-    void settled.promise.then(() => owner.close()).catch(() => undefined)
+    void settled.promise.then(() => owner.close()).catch(reportClose)
     if (request.signal.aborted) onAbort()
     return reply.promise
   }

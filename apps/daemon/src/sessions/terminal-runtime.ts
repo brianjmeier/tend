@@ -248,7 +248,8 @@ export const createTerminalRuntime = (options: {
     owned.phase = "accepted"
     owned.releaseCleanupCapacity()
     owned.commitDecision?.resolve()
-    void owned.scope.close()
+    void owned.scope.close().catch((error: unknown) =>
+      console.error("[tend] an accepted terminal spawn's owner did not close cleanly:", owned.terminal.id, messageOf(error)))
   }
 
   const finishTerminalSpawnRetirement = (owned: OwnedTerminalSpawn): void => {

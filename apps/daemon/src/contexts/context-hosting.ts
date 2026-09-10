@@ -454,6 +454,9 @@ export const startContextHosting = (options: {
   }
   /** Internal observation seam for a post-wire reconcile defect. */
   reportReconciliationFailure?: (error: unknown) => void
+  /** Where a retiring activation's cleanup failure is spoken the moment it
+   *  happens; the parent scope still retains it for the drain. */
+  reportRetirementFailure?: (error: unknown) => void
 }): ContextHost => {
   const { contextsRoot, stateDirectory, writer } = options
   const hostingScope = options.runtime.scope("hosting")
@@ -488,6 +491,14 @@ export const startContextHosting = (options: {
     options.reportReconciliationFailure ??
     ((error: unknown) =>
       console.error("[tend] context reconciliation failed:", error))
+  const reportRetirementFailure = (error: unknown): void => {
+    try {
+      (options.reportRetirementFailure ?? ((failure: unknown) =>
+        console.error("[tend] an activation did not retire cleanly:", failure)))(error)
+    } catch (reportingFailure) {
+      console.error("[tend] an activation retirement failure could not be reported:", reportingFailure)
+    }
+  }
   const reportReconciliationFailureSafely = (error: unknown): void => {
     try {
       reportReconciliationFailure(error)
@@ -640,7 +651,7 @@ export const startContextHosting = (options: {
         /* Revoke before swapping the pointer: a straggler from the old loop
            cannot paint over the new pair. Registry methods are concrete Map
            updates in SessionHost; all user input was validated above. */
-        void current?.retire()
+        void current?.retire().catch(reportRetirementFailure)
         next.install()
         state.activation = next
         state.restored = undefined
@@ -656,7 +667,7 @@ export const startContextHosting = (options: {
           : undefined,
       startNext: () => {
         if (stopped) {
-          void next.retire()
+          void next.retire().catch(reportRetirementFailure)
           return
         }
         next.start()
@@ -664,7 +675,7 @@ export const startContextHosting = (options: {
       drainPrevious: () => {
         /* A hung old run cannot block reload; revocation is the write fence. */
         if (current !== undefined) {
-          void current.retire()
+          void current.retire().catch(reportRetirementFailure)
         }
       },
     }
@@ -1570,12 +1581,12 @@ export const startContextHosting = (options: {
              arrival, adapter and loop lookup in this synchronous handoff. */
           registry?.commit()
           for (const state of retiring) {
-            void state.activation?.retire()
+            void state.activation?.retire().catch(reportRetirementFailure)
             retirements.delete(state)
           }
           for (const { state, activation } of remoteRetiring) {
             if (state.activation !== activation) continue
-            void activation.retire()
+            void activation.retire().catch(reportRetirementFailure)
             state.activation = undefined
           }
           for (const activation of prepared) activation.commit()
@@ -1591,11 +1602,11 @@ export const startContextHosting = (options: {
       for (const state of retiring) {
         const activation = state.activation
         if (activation !== undefined) {
-          void activation.retire()
+          void activation.retire().catch(reportRetirementFailure)
         }
       }
       for (const { activation } of remoteRetiring) {
-        void activation.retire()
+        void activation.retire().catch(reportRetirementFailure)
       }
       return { document: published, receipt }
     } catch (error) {

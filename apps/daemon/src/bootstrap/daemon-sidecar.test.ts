@@ -16,6 +16,7 @@ import { join } from "node:path"
 import {
   bootDaemonWithRollback,
   createDaemonShutdown,
+  createFatalErrorHandler,
   createPublishedEndpointOwner,
   isDaemonStartupInterrupted,
 } from "./daemon-sidecar-lifecycle"
@@ -1082,4 +1083,49 @@ test("startup and cleanup failures are both visible after all resources drain", 
   }).then(() => undefined, (error: unknown) => error)
   expect(writerClosed).toBe(true)
   expect((failure as AggregateError).errors).toEqual([primary, cleanup])
+})
+
+test("a fatal error is reported once and drains through the memoized shutdown with exit 1", async () => {
+  const reported: [string, unknown][] = []
+  const exits: number[] = []
+  let releaseOwners!: () => void
+  const ownersReleased = new Promise<void>((resolve) => { releaseOwners = resolve })
+  let stopCalls = 0
+  const fatal = createFatalErrorHandler({
+    report: (kind, error) => reported.push([kind, error]),
+    shutdown: () => shutdown(),
+  })
+  const shutdown = createDaemonShutdown({
+    stopOwners: async () => { stopCalls += 1; await ownersReleased },
+    removeLock: async () => {},
+    removeSocket: async () => {},
+    report: () => {},
+    exit: (code) => exits.push(fatal.exitCode(code)),
+  })
+  expect(fatal.seen).toBe(false)
+  expect(fatal.exitCode(0)).toBe(0)
+
+  const rejection = new Error("a promise nobody caught")
+  fatal.handle("unhandledRejection")(rejection)
+  fatal.handle("uncaughtException")(new Error("a throw nobody caught"))
+  expect(reported.map(([kind]) => kind)).toEqual(["unhandledRejection", "uncaughtException"])
+  expect(reported[0]?.[1]).toBe(rejection)
+  expect(fatal.seen).toBe(true)
+  expect(stopCalls).toBe(1)
+  expect(exits).toEqual([])
+
+  releaseOwners()
+  await shutdown()
+  expect(exits).toEqual([1])
+})
+
+test("a reporter that throws does not stop the fatal drain", async () => {
+  let drains = 0
+  const fatal = createFatalErrorHandler({
+    report: () => { throw new Error("the log is gone") },
+    shutdown: async () => { drains += 1 },
+  })
+  fatal.handle("uncaughtException")(new Error("boom"))
+  expect(drains).toBe(1)
+  expect(fatal.exitCode(0)).toBe(1)
 })

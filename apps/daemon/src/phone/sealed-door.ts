@@ -71,10 +71,11 @@ export const openSealedDoor = (options: {
   let receiving!: Queue.Queue<Uint8Array>
   let sending!: Queue.Queue<Uint8Array>
 
+  const describe = (error: unknown) => error instanceof Error ? error.message : String(error)
   const finish = (code: number, reason: string) => {
     if (gone || !scope.accepting) return
     gone = true
-    void scope.close()
+    void scope.close().catch((error: unknown) => report(`[tend] the sealed door did not close cleanly: ${describe(error)}`))
     try {
       options.close(code, reason)
     } catch {
@@ -151,11 +152,15 @@ export const openSealedDoor = (options: {
           headers[lower] = value
         }
         Object.assign(headers, options.headers ?? {})
-        void answerer.serve({ ...control, headers }, out)
+        void answerer.serve({ ...control, headers }, out).catch((error: unknown) =>
+          report(`[tend] the sealed door could not answer request ${String(control.id)}: ${describe(error)}`))
         return
       }
       case "abort":
-        if (typeof control.id === "number") void answerer.abort(control.id).catch(() => undefined)
+        if (typeof control.id === "number") {
+          void answerer.abort(control.id).catch((error: unknown) =>
+            report(`[tend] the sealed door could not abort request ${String(control.id)}: ${describe(error)}`))
+        }
         return
       default:
         /* A phone has nothing else to say; the rest is the home's vocabulary. */

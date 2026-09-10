@@ -66,7 +66,9 @@ export const createLatestObjectStream = (options: EncodeStreamObjectOptions & { 
     cancellation = (async () => { try { await active?.return(undefined) } finally { active = undefined; await options.onCancel?.() } })()
     return cancellation
   }
-  const externalAbort = () => { void cancel().catch(() => {}) }
+  const externalAbort = () => {
+    void cancel().catch((error: unknown) => console.error("[tend] an object stream could not be cancelled after its signal aborted:", error))
+  }
   options.signal?.addEventListener("abort", externalAbort, { once: true })
   if (options.signal?.aborted) externalAbort()
   const stream = new ReadableStream<Uint8Array>({

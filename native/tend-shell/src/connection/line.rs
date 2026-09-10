@@ -11,7 +11,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll};
 
 use base64::Engine;
@@ -23,6 +23,14 @@ use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::tungstenite::{protocol::CloseFrame, Message};
 
 use crate::connection::seal::{decode_plain, encode_control, PhoneHello, Plain, SealBroken};
+
+/// Take a lock, poisoned or not. A panic while one frame was being handled
+/// must not turn every later request on the line into a panic of its own:
+/// each map update here is one insert or remove, so a poisoned guard holds a
+/// map that is still whole, and the request that panicked has already failed.
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 #[derive(Debug)]
 pub enum LineError {
@@ -81,7 +89,7 @@ impl Drop for LineBody {
 /// Forget one answer and tell the home to stop sending it. A no-op once the
 /// flight is gone — the answer ended, or the whole line did.
 fn stop_answer(shared: &Shared, out: &mpsc::Sender<Vec<u8>>, id: u32) {
-    if shared.pending.lock().unwrap().remove(&id).is_none() {
+    if locked(&shared.pending).remove(&id).is_none() {
         return;
     }
     let out = out.clone();
@@ -89,6 +97,7 @@ fn stop_answer(shared: &Shared, out: &mpsc::Sender<Vec<u8>>, id: u32) {
     /* A body is dropped wherever its reader lives, and dropping may not
        block: the frame leaves on a task of its own. */
     tokio::spawn(async move {
+        #[allow(clippy::let_underscore_must_use, reason = "a closed channel means the line already ended; there is nobody left to tell")]
         let _ = out.send(frame).await;
     });
 }
@@ -107,27 +116,45 @@ struct Shared {
 
 impl Shared {
     fn fail_all(&self, error: impl Fn() -> LineError) {
-        let flights: Vec<Pending> = self.pending.lock().unwrap().drain().map(|(_, p)| p).collect();
+        let flights: Vec<Pending> = locked(&self.pending).drain().map(|(_, p)| p).collect();
         for flight in flights {
             if let Some(head) = flight.head {
+                #[allow(clippy::let_underscore_must_use, reason = "the requester has gone; an answer with no reader is dropped")]
                 let _ = head.send(Err(error()));
             }
             if let Some(body) = flight.body {
+                #[allow(clippy::let_underscore_must_use, reason = "the body's reader has gone or is full; either way the line is ending")]
                 let _ = body.try_send(Err(error()));
             }
         }
     }
 
-    /// The reader saw the line end: remember how, and fail every answer in flight.
+    /// The line ended: remember how, and fail every answer in flight. The
+    /// first recorded reason stands — the writer's seal failure is more
+    /// telling than the close frame the reader sees afterwards — but every
+    /// end fails the flights it finds: a request admitted between the
+    /// writer's end and the reader's must not wait for a head that never comes.
     fn ended(&self, code: u16, reason: String) {
-        eprintln!(
-            "[tend connection] transport=seal outcome=closed code={} elapsed_ms={} pending_requests={}",
-            code,
-            self.started.elapsed().as_millis(),
-            self.pending.lock().unwrap().len(),
-        );
+        let (code, reason, first) = {
+            let mut end = locked(&self.end);
+            match end.as_ref() {
+                Some((code, reason)) => (*code, reason.clone(), false),
+                None => {
+                    *end = Some((code, reason.clone()));
+                    (code, reason, true)
+                }
+            }
+        };
+        if first {
+            eprintln!(
+                "[tend connection] transport=seal outcome=closed code={} reason={:?} elapsed_ms={} pending_requests={}",
+                code,
+                reason,
+                self.started.elapsed().as_millis(),
+                locked(&self.pending).len(),
+            );
+        }
         self.dead.store(true, Ordering::SeqCst);
-        *self.end.lock().unwrap() = Some((code, reason.clone()));
         self.fail_all(|| LineError::Closed { code, reason: reason.clone() });
     }
 }
@@ -191,12 +218,20 @@ impl SealedLine {
                 while let Some(plain) = outgoing.recv().await {
                     let sealed = match sealer.seal(&plain) {
                         Ok(sealed) => sealed,
-                        Err(_) => break,
+                        Err(broken) => {
+                            /* The seal itself failed — a counter exhausted, a
+                               frame too large — so the line ends here, with
+                               the reason recorded before the socket closes
+                               and the reader sees only a close frame. */
+                            shared.ended(4400, format!("the seal failed: {}", broken.0));
+                            break;
+                        }
                     };
                     if sink.send(Message::Binary(Bytes::from(sealed))).await.is_err() {
                         break;
                     }
                 }
+                #[allow(clippy::let_underscore_must_use, reason = "the socket is already going; a close frame it will not take changes nothing")]
                 let _ = sink.close().await;
                 shared.dead.store(true, Ordering::SeqCst);
             })
@@ -220,12 +255,7 @@ impl SealedLine {
                             match decode_plain(&plain) {
                                 Some(Plain::Control(text)) => hear(&shared, &out, text),
                                 Some(Plain::Chunk { id, data }) => {
-                                    let sender = shared
-                                        .pending
-                                        .lock()
-                                        .unwrap()
-                                        .get(&id)
-                                        .and_then(|p| p.body.clone());
+                                    let sender = locked(&shared.pending).get(&id).and_then(|p| p.body.clone());
                                     /* Never waited on: one answer nobody reads
                                        must not stall the line for the others. */
                                     if let Some(sender) = sender {
@@ -234,7 +264,7 @@ impl SealedLine {
                                             Err(TrySendError::Full(_)) => stop_answer(&shared, &out, id),
                                             /* The reader left; its body's drop said so already. */
                                             Err(TrySendError::Closed(_)) => {
-                                                shared.pending.lock().unwrap().remove(&id);
+                                                locked(&shared.pending).remove(&id);
                                             }
                                         }
                                     }
@@ -269,7 +299,7 @@ impl SealedLine {
     }
 
     fn closed_error(&self) -> LineError {
-        match self.shared.end.lock().unwrap().clone() {
+        match locked(&self.shared.end).clone() {
             Some((code, reason)) => LineError::Closed { code, reason },
             None => LineError::Closed { code: 1006, reason: "the line ended".into() },
         }
@@ -288,11 +318,7 @@ impl SealedLine {
         }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let (head_tx, head_rx) = oneshot::channel();
-        self.shared
-            .pending
-            .lock()
-            .unwrap()
-            .insert(id, Pending { head: Some(head_tx), body: None });
+        locked(&self.shared.pending).insert(id, Pending { head: Some(head_tx), body: None });
         let mut header_map = serde_json::Map::new();
         for (key, value) in headers {
             header_map.insert(key.to_ascii_lowercase(), Value::String(value.clone()));
@@ -302,7 +328,7 @@ impl SealedLine {
             frame["body"] = Value::String(base64::engine::general_purpose::STANDARD.encode(bytes));
         }
         if self.out.send(encode_control(&frame.to_string())).await.is_err() {
-            self.shared.pending.lock().unwrap().remove(&id);
+            locked(&self.shared.pending).remove(&id);
             return Err(self.closed_error());
         }
         match head_rx.await {
@@ -403,7 +429,7 @@ fn hear(shared: &Arc<Shared>, out: &mpsc::Sender<Vec<u8>>, text: &str) {
         None => return,
     };
     let kind = control.get("t").and_then(Value::as_str).unwrap_or("");
-    let mut pending = shared.pending.lock().unwrap();
+    let mut pending = locked(&shared.pending);
     match kind {
         "res" => {
             let Some(flight) = pending.get_mut(&id) else { return };
@@ -424,11 +450,13 @@ fn hear(shared: &Arc<Shared>, out: &mpsc::Sender<Vec<u8>>, text: &str) {
             /* The lock goes before the head does: a head nobody is waiting for
                drops the body, and that drop wants this same lock. */
             drop(pending);
+            #[allow(clippy::let_underscore_must_use, reason = "the requester has gone; dropping the answer tells the home to stop")]
             let _ = head.send(Ok(LineResponse { status, headers, body }));
         }
         "end" => {
             if let Some(flight) = pending.remove(&id) {
                 if let Some(head) = flight.head {
+                    #[allow(clippy::let_underscore_must_use, reason = "the requester has gone; an answer with no reader is dropped")]
                     let _ = head.send(Err(LineError::Closed { code: 1006, reason: "the answer ended before its head".into() }));
                 }
                 /* Dropping the body sender closes the stream cleanly. */
@@ -437,13 +465,99 @@ fn hear(shared: &Arc<Shared>, out: &mpsc::Sender<Vec<u8>>, text: &str) {
         "abort" => {
             if let Some(flight) = pending.remove(&id) {
                 if let Some(head) = flight.head {
+                    #[allow(clippy::let_underscore_must_use, reason = "the requester has gone; an answer with no reader is dropped")]
                     let _ = head.send(Err(LineError::Aborted));
                 }
                 if let Some(body) = flight.body {
+                    #[allow(clippy::let_underscore_must_use, reason = "the body's reader has gone or is full; the abort already ended the answer")]
                     let _ = body.try_send(Err(LineError::Aborted));
                 }
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shared() -> Arc<Shared> {
+        Arc::new(Shared {
+            pending: Mutex::new(HashMap::new()),
+            dead: AtomicBool::new(false),
+            end: Mutex::new(None),
+            started: std::time::Instant::now(),
+        })
+    }
+
+    /// Poison a mutex the way a panic mid-update would.
+    fn poison<T: Send + 'static>(mutex: &Mutex<T>) {
+        let poisoned = std::thread::scope(|scope| {
+            scope
+                .spawn(|| {
+                    let _guard = mutex.lock().unwrap();
+                    panic!("a hostile frame");
+                })
+                .join()
+                .is_err()
+        });
+        assert!(poisoned);
+        assert!(mutex.lock().is_err(), "the lock is poisoned");
+    }
+
+    #[test]
+    fn a_poisoned_pending_map_still_serves_later_requests() {
+        let shared = shared();
+        let (out, _outgoing) = mpsc::channel::<Vec<u8>>(4);
+        let (head, _head_rx) = oneshot::channel();
+        locked(&shared.pending).insert(7, Pending { head: Some(head), body: None });
+        poison(&shared.pending);
+
+        // Control frames, cleanup and the line's end all take the lock again.
+        hear(&shared, &out, r#"{"t":"end","id":7}"#);
+        assert!(locked(&shared.pending).get(&7).is_none());
+        stop_answer(&shared, &out, 7);
+        shared.ended(1006, "the line ended".into());
+        assert!(shared.dead.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn a_flight_admitted_between_two_ends_is_failed_with_the_first_reason() {
+        let shared = shared();
+        shared.ended(4400, "the seal failed: counter exhausted".into());
+        // The writer ended the line; the reader has not seen the close yet.
+        let (head, head_rx) = oneshot::channel();
+        locked(&shared.pending).insert(2, Pending { head: Some(head), body: None });
+
+        shared.ended(1006, "the line ended".into());
+
+        assert!(locked(&shared.pending).is_empty(), "the second end drains the late flight");
+        match head_rx.blocking_recv().unwrap() {
+            Err(LineError::Closed { code, reason }) => {
+                assert_eq!(code, 4400);
+                assert_eq!(reason, "the seal failed: counter exhausted");
+            }
+            other => panic!("unexpected answer: {:?}", other.map(|_| ())),
+        }
+    }
+
+    #[test]
+    fn the_first_recorded_end_stands_and_fails_every_flight_once() {
+        let shared = shared();
+        let (head, head_rx) = oneshot::channel();
+        locked(&shared.pending).insert(1, Pending { head: Some(head), body: None });
+
+        shared.ended(4400, "the seal failed: counter exhausted".into());
+        shared.ended(1005, String::new());
+
+        assert_eq!(locked(&shared.end).clone(), Some((4400, "the seal failed: counter exhausted".to_string())));
+        match head_rx.blocking_recv().unwrap() {
+            Err(LineError::Closed { code, reason }) => {
+                assert_eq!(code, 4400);
+                assert_eq!(reason, "the seal failed: counter exhausted");
+            }
+            other => panic!("unexpected answer: {:?}", other.map(|_| ())),
+        }
     }
 }
