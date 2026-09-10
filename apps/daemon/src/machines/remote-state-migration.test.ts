@@ -35,6 +35,12 @@ import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
 import { startRemoteHostingController } from "./remote-hosting"
 import type { SessionRecord, StateDocument } from "../state/state-document"
 import { openStateWriter, STATE_DOCUMENT_FILENAME } from "../state/state-writer"
+import {
+  restoreStateDocument,
+  STATE_DOCUMENT_SCHEMA_VERSION,
+  StateDocumentNewerError,
+} from "../state/state-document-version"
+import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 
 const sourceRoot = "/tmp/tend-daemon-1000"
 const targetState = "/home/brian/.local/share/dev.michiadas.tend/state"
@@ -354,6 +360,41 @@ describe("remote durable-state migration", () => {
     expect(JSON.stringify(source)).toBe(before)
   })
 
+  test("a legacy document from before versioning climbs the ladder on its way: its sessions are stamped with the migration's clock", () => {
+    const now = Date.parse("2026-09-10T12:00:00Z")
+    const migrated = rewriteRemoteStateDocumentV1({
+      remoteUid: "1000",
+      legacyStateDirectory: sourceRoot,
+      persistentStateDirectory: targetState,
+      document: JSON.parse(JSON.stringify(document())),
+      now,
+    })
+    const stamp = new Date(now).toISOString()
+    expect(migrated.contexts[0]!.sessions[0]).toMatchObject({ createdAt: stamp, lastActiveAt: stamp })
+    expect(migrated.archived[0]!.session).toMatchObject({ createdAt: stamp, lastActiveAt: stamp })
+  })
+
+  test("a document a newer build wrote is refused by its versions, never as the generic refusal", () => {
+    expect(() =>
+      rewriteRemoteStateDocumentV1({
+        remoteUid: "1000",
+        legacyStateDirectory: sourceRoot,
+        persistentStateDirectory: targetState,
+        document: { schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION + 1, buildId: "9.9.9", ...document() },
+        buildId: "0.0.5",
+      }),
+    ).toThrow(StateDocumentNewerError)
+    expect(() =>
+      rewriteRemoteStateDocumentV1({
+        remoteUid: "1000",
+        legacyStateDirectory: sourceRoot,
+        persistentStateDirectory: targetState,
+        document: { schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION + 1, buildId: "9.9.9", ...document() },
+        buildId: "0.0.5",
+      }),
+    ).toThrow(`schema version ${STATE_DOCUMENT_SCHEMA_VERSION + 1}, written by build 9.9.9; this build (0.0.5)`)
+  })
+
   test("missing, duplicate, or out-of-root transcript bindings are refused", () => {
     const missing = document()
     missing.contexts[0]!.sessions[0]!.launch.args = ["--session"]
@@ -455,6 +496,13 @@ describe("remote durable-state migration", () => {
       expect((await lstat(join(target, STATE_DOCUMENT_FILENAME))).mode & 0o777).toBe(
         0o600,
       )
+      /* The published document wears this build's envelope and restores
+         without a rung to climb: a moved daemon never migrates it again. */
+      const published = JSON.parse(await readFile(join(target, STATE_DOCUMENT_FILENAME), "utf8"))
+      expect(published).toMatchObject({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: TEND_BUILD_ID })
+      const restored = restoreStateDocument(published, { now: Date.now(), buildId: TEND_BUILD_ID })
+      expect(restored.migrations).toEqual([])
+      expect(restored.document.contexts[0]!.sessions[0]!.createdAt).toBeDefined()
       expect((await lstat(join(target, "gateway.json"))).mode & 0o777).toBe(
         0o600,
       )

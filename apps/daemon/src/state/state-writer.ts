@@ -10,9 +10,12 @@
  * A write's promise resolves on accept, and accept means *committed*: the
  * applied document is on disk in the state directory before the caller hears
  * yes. Persistence syncs a private temporary file, atomically replaces the
- * document, then syncs its directory. An unconfirmed replacement fences the
- * writer until it is reopened. A replacement daemon restores the accepted write
- * left — the board survives retirement, draws included.
+ * document, then syncs its directory, keeping the last three accepted
+ * documents beside it (`state-document-store.ts`). An unconfirmed
+ * replacement fences the writer until it is reopened. A replacement daemon
+ * restores the newest decodable document — versioned and migrated by
+ * `state-document-version.ts`, anything undecodable set aside and logged —
+ * so the board survives retirement, draws included.
  *
  * Updates are synchronous pure functions. Anything that needs to wait — a
  * terminal spawn, an action body — waits *outside* the writer and enters only
@@ -25,15 +28,14 @@
  * reference finds it frozen, which is the misuse surfacing loudly.
  */
 
-import { lstat, mkdir, readFile } from "node:fs/promises"
-import { join } from "node:path"
+import { lstat, mkdir } from "node:fs/promises"
 
+import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { daemonLog } from "../runtime/daemon-log"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { createDurableDocument } from "./durable-document"
-import { writeOwnerFile } from "./owner-file"
 
 import {
-  decodeStateDocument,
   emptyStateDocument,
   projectContext,
   sameVisibleContext,
@@ -41,8 +43,13 @@ import {
   type StateDocument,
 } from "./state-document"
 import { report } from "../runtime/report"
+import {
+  openStateDocumentFile,
+  saveStateDocumentFile,
+  type StateDocumentLog,
+} from "./state-document-store"
 
-export const STATE_DOCUMENT_FILENAME = "state-document.json"
+export { STATE_DOCUMENT_FILENAME } from "./state-document-store"
 
 export type StateUpdate = (document: StateDocument) => StateDocument
 
@@ -103,7 +110,11 @@ const stampUpdatedContexts = (
   })
 }
 
-const prepareStateDirectory = async (path: string): Promise<void> => {
+/** The private state directory, created if absent and refused if it is
+ *  anything but the daemon's own 0700 directory. Bootstrap calls this
+ *  before it claims the daemon lock that lives inside it; the writer calls
+ *  it again at open, which is idempotent. Neither touches a document. */
+export const prepareStateDirectory = async (path: string): Promise<void> => {
   await mkdir(path, { recursive: true, mode: 0o700 })
   const standing = await lstat(path)
   const uid = process.getuid?.()
@@ -122,30 +133,29 @@ export const openStateWriter = async (options: {
   /** Test seam for a fatal in-process publication handoff defect. Production
    *  rethrows it on the next microtask after publishing the accepted state. */
   onPublicationFailure?: (error: unknown) => void
+  /** The build recorded in every file this writer commits; the one this
+   *  process runs unless a test says otherwise. */
+  buildId?: string
+  /** The clock a migration stamps first sightings with and a quarantined
+   *  file is named by. */
+  now?: () => number
+  /** Where refusals, quarantines and migrations are spoken; the daemon's
+   *  own sink unless a test listens. */
+  log?: StateDocumentLog
 }): Promise<StateWriter> => {
-  const documentPath = join(options.stateDirectory, STATE_DOCUMENT_FILENAME)
+  const buildId = options.buildId ?? TEND_BUILD_ID
+  const now = options.now ?? Date.now
+  const log = options.log ?? daemonLog
 
   await prepareStateDirectory(options.stateDirectory)
 
-  const restored = await readFile(documentPath, "utf8").then(
-    (contents) => {
-      let parsed: unknown
-      try {
-        parsed = JSON.parse(contents)
-      } catch {
-        throw new Error(
-          `The state document at ${documentPath} is not valid JSON.`,
-        )
-      }
-      return decodeStateDocument(parsed)
-    },
-    (error: NodeJS.ErrnoException) => {
-      if (error?.code === "ENOENT") return emptyStateDocument()
-      throw new Error(
-        `The state document at ${documentPath} could not be read: ${error?.message}`,
-      )
-    },
-  )
+  const opened = await openStateDocumentFile({
+    stateDirectory: options.stateDirectory,
+    buildId,
+    now,
+    log,
+    emptyDocument: emptyStateDocument,
+  })
 
   const listeners = new Set<(document: StateDocument) => void>()
   let closed = false
@@ -156,12 +166,13 @@ export const openStateWriter = async (options: {
   })
   const durable = createDurableDocument({
     scope,
-    initial: deepFreeze(restored),
-    save: (document) => writeOwnerFile(
-      documentPath,
-      `${JSON.stringify(document, null, 2)}\n`,
-      0o600,
-    ),
+    initial: deepFreeze(opened.document),
+    save: (document) => saveStateDocumentFile({
+      stateDirectory: options.stateDirectory,
+      document,
+      buildId,
+      log,
+    }),
   })
 
   const reportPublicationFailure = (failure: unknown): void => {
@@ -222,6 +233,14 @@ export const openStateWriter = async (options: {
         reportPublicationFailure(publicationFailure)
       }
     })
+  }
+
+  /* Whatever opening changed — a migration, a boot from a kept generation,
+     a quarantine that left nothing — is committed now, under this build's
+     version, so the next boot reads the current file as itself and a first
+     sighting is stamped exactly once. Nobody subscribes yet. */
+  if (opened.migrations.length > 0 || opened.generation > 0 || opened.quarantined.length > 0) {
+    await queueUpdate((current) => current)
   }
 
   return {

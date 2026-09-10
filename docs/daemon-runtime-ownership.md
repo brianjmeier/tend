@@ -288,4 +288,5 @@ either is stale.
 | `state/durable-document` | pending | Scoped; commits serialize through `runtime/serial-worker.ts`; the save inside the step is still a bare foreign boundary (EFF-05 writer pass). |
 | `state/state-writer` | done | Writer-phase scope; serialized durable writes with post-commit publication. |
 | `state/owner-file`, `state/snapshot-merge`, `state/daemon-snapshot-projections` | done | Pure file records and synchronous projection. |
+| `state/state-document-version`, `state/state-document-store` | done | The pure version ladder and the plain file walk (kept generations, quarantine) the writer calls from its own commit; no lifetime of their own. |
 | `agents/pi-extension` | done | Runs in the external Pi host; explicitly outside this runtime. |

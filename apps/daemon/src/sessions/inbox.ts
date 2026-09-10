@@ -29,7 +29,7 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
  * else `needs` as the shipped default — a `pr` row that says nothing is
  * news. A read copy keeps the attention it bore, so a source that left
  * never has to be read off a workflow's word; a copy kept before the fact
- * was written migrates at the decoder.
+ * was written gains it on the state document's migration ladder.
  */
 
 import { expectKeys, type Refuse } from "../../../../packages/boards/src/board-geometry"
@@ -119,7 +119,7 @@ export const emptyInboxRecord = (): InboxRecord => ({
  *  else the shipped default — `needs` asks for the person; every other
  *  kind, `pr` included, is news until the row says otherwise. The core
  *  never reads a workflow's meaning off a kind. */
-const declaredAttentionOf = (row: { kind: InboxKind; unresolved?: boolean }): boolean =>
+export const declaredAttentionOf = (row: { kind: InboxKind; unresolved?: boolean }): boolean =>
   row.unresolved ?? row.kind === "needs"
 
 /** `worker:9f1c… · Fix PR #3129` → `Fix PR #3129`: a display name still
@@ -697,25 +697,23 @@ const decodeTarget = (value: unknown, where: string, refuse: Refuse): InboxTarge
   refuse(`${where}.kind must be "session", "desk", or "page"`)
 }
 
-/** A kept body, or a wire item less its derived facts. `needsYou` is
- *  tolerated absent: a copy the document kept before attention was written
- *  (CFG-04) migrates to the current needs-only default. Legacy `pr` copies
- *  therefore change from inferred attention to false; IDs, read marks and
- *  retention are preserved. Explicit stored attention is unchanged. The wire never omits it
- *  (`decodeWireInboxItem` requires the key before it gets here). */
+/** A kept body, or a wire item less its derived facts. `needsYou` is the
+ *  attention the copy bore (CFG-04) and is required: a copy the document
+ *  kept before attention was written gains it on the state document's
+ *  migration ladder (version 0 → 1), not here. */
 const decodeKept = (value: unknown, where: string, refuse: Refuse): KeptInboxItem => {
   const record = expectExact(
     value,
-    INBOX_ITEM_KEYS.filter((key) => key !== "read" && key !== "needsYou"),
+    INBOX_ITEM_KEYS.filter((key) => key !== "read"),
     where,
     refuse,
-    [...INBOX_ITEM_OPTIONAL_KEYS, "needsYou"],
+    INBOX_ITEM_OPTIONAL_KEYS,
   )
   const kind = expectString(record.kind, `${where}.kind`, refuse)
   if (!isInboxKind(kind)) refuse(`${where}.kind "${kind}" is not an inbox kind`)
   const at = expectString(record.at, `${where}.at`, refuse)
   if (!isIsoStamp(at)) refuse(`${where}.at must be a date`)
-  const needsYou = Object.hasOwn(record, "needsYou") ? record.needsYou : declaredAttentionOf({ kind })
+  const needsYou = record.needsYou
   if (typeof needsYou !== "boolean") refuse(`${where}.needsYou must be a boolean`)
   return {
     id: expectString(record.id, `${where}.id`, refuse),
@@ -752,8 +750,6 @@ export const decodeWireInboxItem = (
   if (unresolved !== undefined && typeof unresolved !== "boolean") {
     refuse(`${where}.unresolved must be a boolean`)
   }
-  /* `needsYou` is a required wire key (`INBOX_ITEM_KEYS`), so the kept
-     decoder sees it present and refuses anything but a boolean. */
   const kept = decodeKept(rest, where, refuse)
   return { ...kept, read, unresolved: unresolved ?? kept.needsYou }
 }

@@ -10,6 +10,7 @@ import {
   type StateDocument,
   projectContext,
 } from "./state-document"
+import { restoreStateDocument } from "./state-document-version"
 import { FRAME_KINDS } from "../../../../packages/protocol/src/wire-vocabulary"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../../../packages/tend/src/index"
 
@@ -179,11 +180,11 @@ describe("decodeStateDocument", () => {
     )
   })
 
-  test("a context written before recency existed migrates to revision zero", () => {
+  test("a context without its recency stamp is refused: the ladder supplies it, the decoder never does", () => {
     const raw = JSON.parse(JSON.stringify(populatedDocument()))
     delete raw.contexts[0].updatedRevision
 
-    expect(decodeStateDocument(raw).contexts[0]?.updatedRevision).toBe(0)
+    expect(() => decodeStateDocument(raw)).toThrow(/contexts\[0\].updatedRevision/)
   })
 
   test("the empty document round-trips", () => {
@@ -713,6 +714,7 @@ describe("decodeStateDocument", () => {
           {
             id: "c",
             title: "C",
+            updatedRevision: 0,
             draw: null,
             view: null,
             pendingVersion: null,
@@ -972,19 +974,27 @@ describe("decodeStateDocument invariants", () => {
 })
 /* CFG-04: the fixture is the document the daemon wrote before a row's
    attention was stored — read marks and kept bodies keyed by id, attention
-   read off the kind at projection time (`needs` and `pr`). It migrates at
-   the decoder, and the migration is the row's own attention or the shipped
-   default, never a workflow kind's meaning. */
+   read off the kind at projection time (`needs` and `pr`). It migrates on
+   the version ladder (0 → 1), and the migration is the row's own attention
+   or the shipped default, never a workflow kind's meaning. The strict
+   decoder alone refuses the unversioned file. */
 describe("a document written before attention was stored (CFG-04)", () => {
   const legacy = async (): Promise<unknown> =>
     JSON.parse(await readFile(join(import.meta.dir, "fixtures", "inbox-before-attention.json"), "utf8"))
   const READ_AT = "2026-09-03T11:00:00.000Z"
+  const restore = (raw: unknown): StateDocument =>
+    restoreStateDocument(raw, { now: Date.parse(READ_AT), buildId: "test" }).document
+
+  test("the strict decoder refuses the unversioned file for the fact it lacks", async () => {
+    const raw = await legacy()
+    expect(() => decodeStateDocument(raw)).toThrow(/inbox.kept\[".*"\] is missing "needsYou"/)
+  })
 
   test("restores with every id, read mark and kept copy; legacy kept attention uses the needs-only default", async () => {
     const raw = (await legacy()) as {
       inbox: { seen: Record<string, string>; read: Record<string, string>; kept: Record<string, { kind: string }> }
     }
-    const restored = decodeStateDocument(await legacy())
+    const restored = restore(await legacy())
     expect(restored.inbox?.seen).toEqual(raw.inbox.seen)
     expect(restored.inbox?.read).toEqual(raw.inbox.read)
     expect(Object.keys(restored.inbox?.kept ?? {})).toEqual(Object.keys(raw.inbox.kept))
@@ -1004,7 +1014,7 @@ describe("a document written before attention was stored (CFG-04)", () => {
   })
 
   test("projects the same rows in the same order with the same read marks and unread count; only a pr row that declared no attention changes bucket", async () => {
-    const inbox = projectSnapshot(decodeStateDocument(await legacy())).inbox!
+    const inbox = projectSnapshot(restore(await legacy())).inbox!
     /* What the pre-migration daemon projected off this very document, as
        [id, read, needsYou, unresolved] — attention by kind then. */
     const before = [
@@ -1039,7 +1049,7 @@ describe("a document written before attention was stored (CFG-04)", () => {
   test("a kept copy naming its attention as anything but a boolean refuses", async () => {
     const raw = (await legacy()) as { inbox: { kept: Record<string, Record<string, unknown>> } }
     raw.inbox.kept["ctx:prs:3001"]!.needsYou = "yes"
-    expect(() => decodeStateDocument(raw)).toThrow(/kept\["ctx:prs:3001"\].needsYou must be a boolean/)
+    expect(() => restore(raw)).toThrow(/kept\["ctx:prs:3001"\].needsYou must be a boolean/)
   })
 })
 
