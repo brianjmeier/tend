@@ -842,6 +842,51 @@ describe("a context's desk", () => {
     await waitFor(() => expect(written.at(-1)).toBe("newer"))
   })
 
+  test("closing the desk and reopening it does not start a second queue: an older write still in flight cannot land over the newer one", async () => {
+    gatheredTreeLeftAs(["d:reviews/#7"])
+    const written: Array<string | null> = []
+    const held: Array<() => void> = []
+    /* ONE client across both mounts, as the shell has: the queue has to
+       belong to it rather than to whichever desk happens to be standing. */
+    const client = createFakeTendClient(
+      ready([
+        {
+          ...aContext("reviews", "Reviews", [conversation]),
+          view: { href: "/v1/views/reviews/deskremount", fingerprint: "deskremount" },
+        },
+      ]),
+      {
+        chat,
+        fetchViewBundle: async () => rememberingSource,
+        sessions: sessionVerbs({
+          desk: async (_id: string, desk: string | null) => {
+            written.push(desk)
+            await new Promise<void>((release) => held.push(release))
+          },
+        }),
+      },
+    )
+    const first = renderBoard(client)
+    await waitFor(() => expect(first.container.querySelector("[data-remembering-desk]")).not.toBeNull())
+    fireEvent.click(first.getByRole("button", { name: "Settle older" }))
+    await waitFor(() => expect(written).toEqual(["older"]))
+
+    /* The desk closes while its write is still in flight, and the same
+       Worker is opened again. */
+    first.unmount()
+    const second = renderBoard(client)
+    await waitFor(() => expect(second.container.querySelector("[data-remembering-desk]")).not.toBeNull())
+    fireEvent.click(second.getByRole("button", { name: "Settle newer" }))
+    /* The new desk's settle waits behind the old desk's write, rather than
+       racing it down a queue of its own. */
+    expect(written).toEqual(["older"])
+
+    held[0]!()
+    await waitFor(() => expect(written).toEqual(["older", "newer"]))
+    held[1]!()
+    await waitFor(() => expect(written.at(-1)).toBe("newer"))
+  })
+
   test("a region's key takes the stage as its module's Desk, the conversation lent in", async () => {
     const view = renderBoard(deskClient())
     await waitFor(() =>

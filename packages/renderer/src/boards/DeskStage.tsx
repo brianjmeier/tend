@@ -143,6 +143,40 @@ export const boardsFor = (
     )
   }
 
+/* One write at a time per session, in the order the desk settled them
+   (DK-08). Each settle writes the WHOLE blob, so two in flight can commit
+   out of order and the older arrangement would win — a person who opened
+   the file region and then opened a file in it would come back to the desk
+   they had before the file. While a write is in flight the next value only
+   replaces the one waiting, so the last settle is the one that lands and
+   the ones it superseded are never sent.
+
+   The queue lives HERE, not in a ref: a ref belongs to one mount, and
+   closing a desk and reopening it left the old mount's write in flight
+   beside a fresh empty queue — where the older arrangement could still land
+   last. It is keyed by the client, which owns the connection those writes
+   go down and outlives any desk, and held weakly, so a client that goes
+   takes its queues with it. */
+type DeskWrite = { flying: boolean; waiting?: string | null }
+const deskWriteQueues = new WeakMap<object, Map<string, DeskWrite>>()
+
+const deskWriteQueue = (client: object, session: string): DeskWrite => {
+  let queues = deskWriteQueues.get(client)
+  if (queues === undefined) {
+    queues = new Map()
+    deskWriteQueues.set(client, queues)
+  }
+  let held = queues.get(session)
+  if (held === undefined) {
+    held = { flying: false }
+    queues.set(session, held)
+  }
+  /* Never removed once made: a drained entry is two idle fields, and
+     dropping it would let a mount still holding the old object start a
+     second queue for the same session. */
+  return held
+}
+
 export function DeskStage({
   recents,
   client,
@@ -214,19 +248,9 @@ export function DeskStage({
      daemon and reads none of them. The desk reads what it left off the
      staged session's own `desk` — it rides the snapshot with the session's
      other facts — so there is nothing to hand *down* here, only up. */
-  /* One write at a time per session, in the order the desk settled them.
-     Each settle writes the WHOLE blob, so two in flight can commit out of
-     order and the older arrangement would win — a person who opened the
-     file region and then opened a file in it would come back to the desk
-     they had before the file. While a write is in flight the next value
-     only replaces the one waiting, so the last settle is the one that
-     lands and the ones it superseded are never sent. */
-  const deskWrites = useRef(new Map<string, { flying: boolean; waiting?: string | null }>())
   const rememberDesk = useMemo(
     () => (desk: string | null) => {
-      const writes = deskWrites.current
-      const held = writes.get(staged) ?? { flying: false }
-      writes.set(staged, held)
+      const held = deskWriteQueue(client, staged)
       held.waiting = desk
       if (held.flying) return
       held.flying = true
@@ -240,7 +264,6 @@ export function DeskStage({
           await client.sessions.desk(staged, next).catch(() => {})
         }
         held.flying = false
-        writes.delete(staged)
       })()
     },
     [client, staged],
