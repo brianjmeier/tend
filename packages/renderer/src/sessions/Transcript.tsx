@@ -37,18 +37,13 @@ const fileOf = (tool: ToolCallView): string => argAt(tool, FILE_KEYS)
 
 /** pi loads a skill by reading its `SKILL.md` (pi docs/skills.md): the
  *  directory holding that file is the skill, and its name is the skill's. */
-const skillNameOf = (tool: ToolCallView): string | null => {
-  const parts = fileOf(tool).split("/")
-  if (parts.length < 2 || parts[parts.length - 1] !== "SKILL.md") return null
-  return parts[parts.length - 2] || null
-}
+const skillOf = (tool: ToolCallView): string => /([^/]+)\/SKILL\.md$/.exec(fileOf(tool))?.[1] ?? ""
 
 const traceKindOf = (tool: ToolCallView): TraceKind => {
   const name = tool.toolName.toLowerCase()
   if (name === "tend") return "mcp"
-  if (["read", "ls", "glob", "grep", "rg", "find", "list"].some((word) => name.includes(word))) {
-    return name.includes("read") && skillNameOf(tool) !== null ? "skill" : "read"
-  }
+  if (name.includes("read") && skillOf(tool) !== "") return "skill"
+  if (["read", "ls", "glob", "grep", "rg", "find", "list"].some((word) => name.includes(word))) return "read"
   if (["edit", "write", "apply", "patch"].some((word) => name.includes(word))) return "edit"
   if (name.includes("bash") || name.includes("shell") || name.includes("exec")) return "bash"
   if (name.includes("fetch") || name.includes("web") || name.includes("browser")) return "web"
@@ -59,7 +54,7 @@ const traceKindOf = (tool: ToolCallView): TraceKind => {
  *  command, a skill's name, else the first path-like argument. */
 const argOf = (tool: ToolCallView, kind: TraceKind): string => {
   const args = tool.args
-  if (kind === "skill") return skillNameOf(tool) ?? ""
+  if (kind === "skill") return skillOf(tool)
   if (tool.toolName === "tend" && typeof args.command === "string") {
     const input = args.input
     const first = typeof input === "object" && input !== null ? Object.values(input).find((value): value is string => typeof value === "string") : undefined

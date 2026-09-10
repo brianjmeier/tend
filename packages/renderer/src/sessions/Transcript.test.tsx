@@ -3,6 +3,7 @@ import "../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 
+import type { ChatEntry } from "../chat/chat-session"
 import { installExternalLinkPort } from "../platform/external-links"
 import { Entry, LEAF_PHRASES, TailLoader } from "./Transcript"
 
@@ -105,55 +106,28 @@ describe("addresses in a person's own words", () => {
    scanning the transcript wants to see 'the agent picked up a skill', not
    another file read with a long path. */
 describe("a skill load is its own trace, not a file read", () => {
-  const read = (path: string, id: string) => ({
-    toolCallId: id,
-    toolName: "read",
-    args: { path },
-    partial: null,
-    resultText: "---\nname: brave-search\n---\n",
-    details: null,
-    isError: false,
-    done: true,
+  const readEntry = (path: string): ChatEntry => ({
+    kind: "assistant",
+    key: "a",
+    textParts: [],
+    thinkingParts: [],
+    tools: [{ toolCallId: "t", toolName: "read", args: { path }, partial: null, resultText: "", details: null, isError: false, done: true }],
+    stopReason: "stop",
+    errorMessage: null,
+    model: null,
   })
 
   test("a read of SKILL.md prints as a skill row named after the skill's directory", () => {
-    const view = render(
-      <Entry
-        entry={{
-          kind: "assistant",
-          key: "a1",
-          textParts: [],
-          thinkingParts: [],
-          tools: [read("/Users/maria/.pi/agent/skills/brave-search/SKILL.md", "t1")],
-          stopReason: "stop",
-          errorMessage: null,
-          model: null,
-        }}
-      />,
-    )
-    const row = view.container.querySelector('[data-trace="skill"]')
-    expect(row).not.toBeNull()
+    const view = render(<Entry entry={readEntry("/Users/maria/.pi/agent/skills/brave-search/SKILL.md")} />)
+    expect(view.container.querySelector('[data-trace="skill"]')).not.toBeNull()
+    expect(view.container.querySelector('[data-trace="read"]')).toBeNull()
     expect(view.getByText("skill")).toBeDefined()
     expect(view.getByText("brave-search")).toBeDefined()
     expect(view.queryByText("/Users/maria/.pi/agent/skills/brave-search/SKILL.md")).toBeNull()
-    expect(view.container.querySelector('[data-trace="read"]')).toBeNull()
   })
 
   test("any other read stays a read", () => {
-    const view = render(
-      <Entry
-        entry={{
-          kind: "assistant",
-          key: "a2",
-          textParts: [],
-          thinkingParts: [],
-          tools: [read("/repo/skills/README.md", "t2")],
-          stopReason: "stop",
-          errorMessage: null,
-          model: null,
-        }}
-      />,
-    )
+    const view = render(<Entry entry={readEntry("/repo/skills/README.md")} />)
     expect(view.container.querySelector('[data-trace="read"]')).not.toBeNull()
     expect(view.container.querySelector('[data-trace="skill"]')).toBeNull()
     expect(view.getByText("/repo/skills/README.md")).toBeDefined()
