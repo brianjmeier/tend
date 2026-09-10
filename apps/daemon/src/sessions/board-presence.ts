@@ -44,6 +44,7 @@ import { findLive, resolveBoardOwner } from "./session-boards"
 import type { RunRecord, StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
+import { report as defaultReport } from "../runtime/report"
 
 export const BOARD_PRESENCE_TTL_MS = 30_000
 export const BOARD_PRESENCE_SWEEP_MS = 5_000
@@ -254,7 +255,7 @@ export const createBoardPresence = (options: {
     timers,
     everyMs: sweepMs,
     sweep: () => sweep(),
-    report: (error) => { console.error("[tend] the board presence sweep failed:", error) },
+    report: (error) => { defaultReport("[tend] the board presence sweep failed:", error) },
     again: () => heard.size > 0,
   })
   const arm = (): void => sweeper.arm()
@@ -378,7 +379,7 @@ export const createBoardPresence = (options: {
      fresh memory vouches for nobody, so one sweep at birth lets them all
      go — no timer, because a host with nobody looking keeps none. */
   void sweep().catch((error: unknown) => {
-    console.error("[tend] the board presence sweep at birth failed:", error)
+    defaultReport("[tend] the board presence sweep at birth failed:", error)
   })
 
   return {

@@ -21,6 +21,7 @@ import { extname, join } from "node:path"
 
 import { realTimers, type Timers } from "../runtime/timers"
 import type { MachineFileUploadInput, UploadedFile } from "../../../../packages/tend/src/index"
+import { report as defaultReport } from "../runtime/report"
 
 export const MAX_MACHINE_FILE_BYTES = 10 * 1024 * 1024
 export const MACHINE_FILE_TEMPORARY_LEASE_MS = 24 * 60 * 60 * 1000
@@ -305,7 +306,7 @@ export const createMachineFileStore = (options: {
     timers,
     everyMs: sweepMs,
     sweep: () => mutate(collectExpired),
-    report: (error) => { console.error("[tend] the machine attachment sweep failed:", error) },
+    report: (error) => { defaultReport("[tend] the machine attachment sweep failed:", error) },
   })
   const armSweep = (): void => { if (started) sweeper.arm() }
 

@@ -87,6 +87,7 @@ import {
 import { createConversationPager } from "../conversations/conversation-pages"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import type { ConversationTranscriptFacts } from "../conversations/conversation-host"
+import { report } from "../runtime/report"
 
 const LOCAL_MACHINE_ID = "local"
 
@@ -980,7 +981,7 @@ export const createSessionHost = (options: {
         /* The frame belongs to the living activation, but the adapter's own
            complaint must still land somewhere before the lease error buries
            it — the console is that somewhere. */
-        console.error("[tend] a retired adapter call failed:", messageOf(error))
+        report("[tend] a retired adapter call failed:", messageOf(error))
         throw leaseError
       }
       await narrateAdapter(
@@ -996,7 +997,7 @@ export const createSessionHost = (options: {
       return result
     } catch (error) {
       await options.compensate?.(result).catch((cleanupError) => {
-        console.error(
+        report(
           "[tend] a retired adapter call could not be reconciled:",
           cleanupError,
         )
@@ -1019,7 +1020,7 @@ export const createSessionHost = (options: {
          bound. Retirement continues under a separate bound, and the host
          keeps owning the operation until that retirement is conclusive. */
       void owned.retire().catch((retirement: unknown) =>
-        console.error("[tend] a terminal spawn could not be retired after its result failed:", messageOf(retirement)))
+        report("[tend] a terminal spawn could not be retired after its result failed:", messageOf(retirement)))
       throw error
     }
   }
@@ -1445,7 +1446,7 @@ export const createSessionHost = (options: {
          behind. A gone adapter means the terminal side is beyond reach —
          the record still leaves, loudly noted, like archive's stance. */
       if (adapter === undefined) {
-        console.error(
+        report(
           `[tend] the "${found.session.terminal}" adapter behind "${id}" is gone; removing the record — its terminal session, if any, is beyond reach.`,
         )
       } else if (terminalSessionId !== null) {
@@ -1698,7 +1699,7 @@ export const createSessionHost = (options: {
       displayName: found.session.displayName,
       alive: found.session.alive,
     }).catch((error: unknown) =>
-      console.error(`[tend] the arrival of "${id}" in "${targetContextId}" could not run:`, messageOf(error)))
+      report(`[tend] the arrival of "${id}" in "${targetContextId}" could not run:`, messageOf(error)))
   }
 
   const attachCommandFor = (
@@ -1997,7 +1998,7 @@ export const createSessionHost = (options: {
     } catch (error: unknown) {
       /* Twice is all there is: report it without disguising the committed
          state change as a refusal. */
-      console.error(
+      report(
         `[tend] resource cleanup for deleted archive "${session.id}" failed twice:`,
         error,
       )
@@ -2362,7 +2363,7 @@ export const createSessionHost = (options: {
       yield* waitForPoll
       if (!scope.accepting) return
       yield* Effect.catchAll(ownedPoll, error => Effect.sync(() => {
-        console.error("[tend] alive poll failed:", error)
+        report("[tend] alive poll failed:", error)
       }))
     }
   })

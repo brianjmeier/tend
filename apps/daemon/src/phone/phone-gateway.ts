@@ -80,6 +80,7 @@ import {
 import { isRecord, PAIRING_CODE_ALPHABET, normalizePairingCode,
   isIsoStamp,
 } from "../../../../packages/protocol/src/wire-vocabulary"
+import { reporterOf } from "../runtime/report"
 
 export const DEFAULT_GATEWAY_PORT = 7420
 export const GATEWAY_DOCUMENT_NAME = "gateway.json"
@@ -616,7 +617,7 @@ export const createPhoneGateway = async (options: {
   const initialized = Promise.withResolvers<void>()
   let shutdown = async () => {}
   let closePublishers = () => {}
-  const report = options.report ?? ((message, error) => console.error(message, error))
+  const report = reporterOf(options.report)
   const scope = options.scope.child(() => {
     acceptingTransitions = false
     acceptingAnswers = false

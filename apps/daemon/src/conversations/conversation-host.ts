@@ -82,6 +82,7 @@ import {
   type PiRpcClient,
 } from "./pi-rpc-client"
 import { CONVERSATION_COMPACTION_TIMEOUT_MS } from "./timeouts"
+import { report as defaultReport } from "../runtime/report"
 
 const LOCAL_MACHINE_ID = "local"
 const MAX_ATTACHMENTS_PER_PROMPT = 8
@@ -555,13 +556,13 @@ export const createConversationHost = (options: {
   const admitted = <Args extends unknown[], Value>(work: (...args: Args) => Promise<Value>) =>
     (...args: Args): Promise<Value> => admit(() => work(...args))
   const reportClose = (what: string) => (error: unknown) => {
-    console.error(`[tend] ${what} did not close cleanly:`, messageOf(error))
+    defaultReport(`[tend] ${what} did not close cleanly:`, messageOf(error))
   }
   const report = (owner: DaemonScope, work: () => Promise<void>, label: string) => {
     if (!owner.accepting) return
     const finished = Promise.withResolvers<void>()
     owner.runFork(Effect.promise(() => finished.promise).pipe(Effect.uninterruptible))
-    const failed = (error: unknown) => { console.error(label, messageOf(error)) }
+    const failed = (error: unknown) => { defaultReport(label, messageOf(error)) }
     try { Promise.resolve(work()).catch(failed).finally(() => finished.resolve()) }
     catch (error) { failed(error); finished.resolve() }
   }
@@ -801,7 +802,7 @@ export const createConversationHost = (options: {
       return
     }
     if (facts.messages === undefined) {
-      console.error(
+      defaultReport(
         `[tend] a settle reconcile could not re-read "${entry.sessionId}": ${facts.failure}`,
       )
       return
@@ -1058,7 +1059,7 @@ export const createConversationHost = (options: {
             }
           })
           .catch((writeError) => {
-            console.error(
+            defaultReport(
               `[tend] a failed conversation spawn could not remove "${id}":`,
               messageOf(writeError),
             )
@@ -1224,13 +1225,13 @@ export const createConversationHost = (options: {
         /* The record is already gone. Report the cleanup failure without
            turning a successful kill into a retryable-looking refusal; the
            machine store's next reconciliation will release the stale claim. */
-        console.error(
+        defaultReport(
           `[tend] attachment cleanup for deleted session "${id}" failed:`,
           error,
         )
       })
       await removeLaunchFiles(conversationsDirectory, id).catch((error: unknown) => {
-        console.error(`[tend] program source cleanup for deleted session "${id}" failed; the next reconciliation will retry:`, error)
+        defaultReport(`[tend] program source cleanup for deleted session "${id}" failed; the next reconciliation will retry:`, error)
       })
     })
 
@@ -1348,7 +1349,7 @@ export const createConversationHost = (options: {
             return changed ? next : undefined
           })
           .catch((error) => {
-            console.error(
+            defaultReport(
               `[tend] a failed revive could not rest "${id}":`,
               messageOf(error),
             )
@@ -1577,7 +1578,7 @@ export const createConversationHost = (options: {
             return changed ? next : undefined
           })
           .catch((error) => {
-            console.error(
+            defaultReport(
               `[tend] a failed fork could not rest "${id}":`,
               messageOf(error),
             )
@@ -1911,7 +1912,7 @@ export const createConversationHost = (options: {
       ...document.contexts.flatMap(context => context.sessions.map(session => session.id)),
       ...document.archived.map(candidate => candidate.session.id),
     ])).catch((error: unknown) => {
-      console.error("[tend] program source reconciliation failed; unreferenced sources retained for retry:", error)
+      defaultReport("[tend] program source reconciliation failed; unreferenced sources retained for retry:", error)
     })
   }
 

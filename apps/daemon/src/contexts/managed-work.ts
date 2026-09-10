@@ -3,6 +3,7 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 import { foreignCallback } from "../runtime/foreign-work"
 import type { Timers } from "../runtime/timers"
 import type { ManagedWork } from "../../../../packages/tend/src/index"
+import { report as defaultReport } from "../runtime/report"
 
 export const MANAGED_WORK_TEARDOWN_TIMEOUT_MS = 5_000
 export const MANAGED_WORK_START_ERROR =
@@ -62,7 +63,7 @@ export const createManagedWorkScope = ({
   retirementError: defaultRetirementError = new Error("This managed-work scope is retired."),
   timeoutMs = MANAGED_WORK_TEARDOWN_TIMEOUT_MS,
   timers,
-  diagnose = (message: string) => console.error(message),
+  diagnose = defaultReport as (message: string) => void,
 }: {
   scope: DaemonScope
   retirementError?: Error

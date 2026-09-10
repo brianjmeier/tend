@@ -31,6 +31,7 @@ import type {
   SessionMessagesAnswer,
 } from "../../../../packages/tend/src/index"
 import { decodeTendToolInput } from "../../../../packages/tend/src/index"
+import { report } from "../runtime/report"
 
 /** A body is at most 16 KiB; a mailbox retains at most 1,000 messages and
  *  1 MiB. Over any of the three, `send` refuses speakably (§5). */
@@ -404,7 +405,7 @@ export const createSessionMail = (options: {
       settle: (answer) => {
         if (outcome !== undefined) return
         outcome = answer
-        void waiting.close().catch((error: unknown) => console.error("[tend] a mail waiter did not close cleanly:", error))
+        void waiting.close().catch((error: unknown) => report("[tend] a mail waiter did not close cleanly:", error))
       },
     }
     const onAbort = () => waiter.settle({ kind: "error", error: new Error(MAIL_CANCELLED_MESSAGE) })
@@ -439,6 +440,6 @@ export const createSessionMail = (options: {
     messages,
     await: awaitChange,
     parkedWaiters: () => waiters.size,
-    drain: () => { void scope.close().catch((error: unknown) => console.error("[tend] the mail waiters did not drain cleanly:", error)) },
+    drain: () => { void scope.close().catch((error: unknown) => report("[tend] the mail waiters did not drain cleanly:", error)) },
   }
 }

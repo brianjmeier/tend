@@ -74,6 +74,7 @@ import {
   observePersistentActiveCustody,
   type PersistentActiveCustody,
 } from "./persistent-active-custody"
+import { report } from "../runtime/report"
 
 export type RemoteDaemonChannel = {
   readonly machineId: string
@@ -2552,7 +2553,7 @@ export const createRemoteDaemonProvisioner = (options: {
             cleanPrevious: activePair.cleanPrevious,
           })
           if (activation.maintenanceFailure !== undefined) {
-            console.error(
+            report(
               `[tend] remote active-generation cleanup failed on "${options.connection.id}":`,
               activation.maintenanceFailure,
             )
@@ -2631,7 +2632,7 @@ export const createRemoteDaemonProvisioner = (options: {
         /* The failure stays retained for the next deploy's report, but the
            real cause is named here, now — not attributed later to a deploy
            that actually succeeded. */
-        console.error(
+        report(
           `[tend] remote artifact maintenance failed on "${options.connection.id}" ` +
             `(the next deploy will report it):`,
           error instanceof Error ? error.message : error,

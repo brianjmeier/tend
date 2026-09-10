@@ -20,6 +20,7 @@ import { Effect, Queue } from "effect"
 import { createFrameAnswerer, type FrameOut } from "../transport/answer-frames"
 import { realTimers, type Timers } from "../runtime/timers"
 import { encodePlainChunk, encodePlainControl, homeSeal, readSealed, type Seal, type SealKey } from "./seal"
+import { reporterOf } from "../runtime/report"
 
 /** The pipe's first frame did not open — not a hello, or another home's. */
 export const SEAL_REFUSED_CODE = 4403
@@ -57,7 +58,7 @@ export const openSealedDoor = (options: {
   report?: (message: string) => void
 }): SealedDoor => {
   const subtle = options.subtle ?? crypto.subtle
-  const report = options.report ?? ((message) => console.error(message))
+  const report = reporterOf(options.report)
   let gone = false
   const scope = options.scope.child(() => { gone = true })
   const answerer = createFrameAnswerer({

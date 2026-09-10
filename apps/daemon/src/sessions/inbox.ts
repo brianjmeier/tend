@@ -47,6 +47,7 @@ import { emptyRecord } from "../state/state-records"
 import type { ContextInboxItem } from "../../../../packages/tend/src/index"
 import type { StateWriter } from "../state/state-writer"
 import type { SnapshotSource } from "../state/snapshot-merge"
+import { report } from "../runtime/report"
 
 export type InboxTarget =
   | { kind: "session"; id: string }
@@ -864,7 +865,7 @@ export const createInboxHost = (options: {
     const reconciliation = options.writer
       .writeIfChanged((document) => reconcileInbox(document, now()))
       .then(() => {}, (error: unknown) => {
-        console.error("[tend] the inbox could not record its sightings:", error)
+        report("[tend] the inbox could not record its sightings:", error)
       })
     reconciliations.enqueue(() => reconciliation)
   }

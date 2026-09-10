@@ -31,6 +31,7 @@ import {
   encodeForwardedAgent,
   type ForwardedAgent,
 } from "./daemon-forwarded-agent"
+import { report } from "../runtime/report"
 
 type UnixFetch = (
   input: string | URL | Request,
@@ -397,7 +398,7 @@ export const createDaemonChannelClient = (options: {
       const detail = error instanceof Error ? error.message : String(error)
       if (detail !== lastLoggedFault) {
         lastLoggedFault = detail
-        console.error(
+        report(
           `[tend] machine ${options.machineId} request to ${path} failed:`,
           error,
         )

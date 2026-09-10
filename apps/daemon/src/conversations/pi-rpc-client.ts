@@ -21,6 +21,7 @@ import { Effect } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { ForeignWorkUnjoinedError } from "../runtime/foreign-work"
 import { withDeadline } from "../runtime/deadline"
+import { reporterOf } from "../runtime/report"
 
 /* One JSON event per line. A resumed session replays its whole transcript,
    and one tool result in it can run past a megabyte — that is a big line,
@@ -183,7 +184,7 @@ export const spawnPiRpc = async (
     report?: (message: string, error: unknown) => void
   },
 ): Promise<PiRpcClient> => {
-  const report = options.report ?? ((message, error) => console.error(message, error))
+  const report = reporterOf(options.report)
   const drainBoundMs = options.drainBoundMs ?? DRAIN_BOUND_MS
   const acquired = Promise.withResolvers<PiRpcProcess | undefined>()
   const death = Promise.withResolvers<PiRpcExit>()

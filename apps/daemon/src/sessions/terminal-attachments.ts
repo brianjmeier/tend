@@ -1,7 +1,9 @@
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { withDeadline } from "../runtime/deadline"
+import { stopByLadder } from "../runtime/disposable-subprocess"
 import type { TendAttachmentEvent } from "../../../../packages/protocol/src/client"
 import { ATTACHMENT_INPUT_BOUND, ATTACHMENT_OUTPUT_BOUND } from "../../../../packages/protocol/src/attachment-wire"
+import { report } from "../runtime/report"
 
 const MAX_ATTACHMENTS = 16
 const DEADLINE_MS = 5_000
@@ -45,16 +47,10 @@ export const spawnAttachmentPty: AttachmentBackend = ({ command, rows, cols, dat
     stop: () => stopping ??= (async () => {
       terminal.close()
       if (process.exitCode !== null) return
-      process.kill("SIGTERM")
-      let timeout: ReturnType<typeof setTimeout> | undefined
-      await Promise.race([
-        process.exited,
-        new Promise<void>(resolve => {
-          timeout = setTimeout(() => { process.kill("SIGKILL"); resolve() }, DEADLINE_MS)
-        }),
-      ])
-      clearTimeout(timeout)
-      await process.exited
+      /* TERM, a grace, then KILL — and the exit is awaited either way. */
+      await stopByLadder((signal) => process.kill(signal), process.exited, {
+        ladder: [{ signal: "SIGTERM", graceMs: DEADLINE_MS }, { signal: "SIGKILL", graceMs: Infinity }],
+      })
     })(),
   }
 }
@@ -153,7 +149,7 @@ export const createTerminalAttachments = (options: {
         catch (error) {
           try {
             if (options.onCleanupError) options.onCleanupError(error)
-            else console.error("[tend] terminal attachment cleanup failed", error)
+            else report("[tend] terminal attachment cleanup failed", error)
           } finally { throw error }
         }
         leases.delete(key(owner, id))

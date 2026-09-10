@@ -69,6 +69,7 @@ import {
   TEND_BUILD_ID,
   type ArtifactGeneration,
 } from "../../../../packages/protocol/src/wire-vocabulary"
+import { reporterOf } from "../runtime/report"
 
 const WIRE_PROTOCOL_VERSION = 1
 
@@ -331,7 +332,7 @@ export const startDaemonServer = async (options: {
   report?: (message: string, error: unknown) => void
 }): Promise<DaemonServer> => {
   const { socketPath, writer, procedures } = options
-  const report = options.report ?? ((message, error) => console.error(message, error))
+  const report = reporterOf(options.report)
   let acceptingRpc = true
   let server: Bun.Server<undefined> | undefined
   let serverStopping: Promise<void> | undefined

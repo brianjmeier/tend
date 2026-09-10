@@ -28,6 +28,7 @@ import {
   type HomeLinkState,
   type HomeLinkStatus,
 } from "../../../../packages/protocol/src/phone-gateway-wire"
+import { reporterOf } from "../runtime/report"
 
 /** What the link needs of a socket — the browser-shaped WebSocket Bun ships. */
 export type LinkSocket = {
@@ -82,7 +83,7 @@ const createRelayLink = (options: {
 }): RelayLink => {
   const relayUrl = options.relayUrl ?? DEFAULT_RELAY_URL
   const now = options.now ?? Date.now
-  const report = options.report ?? ((message) => console.error(message))
+  const report = reporterOf(options.report)
   const timers: Timers = options.timers ?? realTimers
   const dial =
     options.dial ??

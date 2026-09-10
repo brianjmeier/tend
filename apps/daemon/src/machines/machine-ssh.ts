@@ -7,6 +7,7 @@
 
 import { Cause, Effect, ExecutionStrategy, Exit, Fiber, Runtime, Scope } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
+import { stopByLadder, TERM_THEN_KILL } from "../runtime/disposable-subprocess"
 import { lstat, mkdir, unlink } from "node:fs/promises"
 import { createConnection } from "node:net"
 
@@ -73,13 +74,6 @@ export const createSshProcessRetirer = (
           exitObservationFailure = error
         },
       )
-      const waitForExit = async (milliseconds: number): Promise<boolean> => {
-        await Promise.resolve()
-        if (!didExit) await Promise.race([joined, sleep(milliseconds)])
-        if (!didExit) return false
-        await joined
-        return true
-      }
       await Promise.resolve()
       if (didExit) {
         await joined
@@ -91,15 +85,7 @@ export const createSshProcessRetirer = (
         /* EOF is the graceful path. A broken release callback must not leave
            the owned process alive; TERM/KILL below remain authoritative. */
       }
-      await Promise.resolve()
-      if (didExit) {
-        await joined
-        return
-      }
-      process.kill("SIGTERM")
-      if (await waitForExit(1_500)) return
-      process.kill("SIGKILL")
-      if (await waitForExit(500)) return
+      if (await stopByLadder((signal) => process.kill(signal), process.exited, { ladder: TERM_THEN_KILL, sleep })) { await joined; return }
       if (exitObservationFailed) {
         throw new AggregateError(
           [exitObservationFailure],

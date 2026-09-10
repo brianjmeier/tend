@@ -40,6 +40,7 @@ import {
   type ContextRecord,
   type StateDocument,
 } from "./state-document"
+import { report } from "../runtime/report"
 
 export const STATE_DOCUMENT_FILENAME = "state-document.json"
 
@@ -214,7 +215,7 @@ export const openStateWriter = async (options: {
           /* The write is committed; one broken subscriber must neither
              reject an accepted verb nor starve the listeners after it.
              Loud, not silent — this names a bug in whoever subscribed. */
-          console.error("[tend] a state subscriber failed:", error)
+          report("[tend] a state subscriber failed:", error)
         }
       }
       if (publicationFailed) {
