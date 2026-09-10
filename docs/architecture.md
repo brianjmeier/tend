@@ -82,8 +82,47 @@ adapter can vary; they are not themselves a measure of depth.
   `projectSnapshot` derives, never a body or an owner.
   `frameOf` derives the standing frame from active
   conditions in the pinned `FRAME_KINDS` order. `decodeStateDocument` is a
-  hostile exact-key decoder — an invalid file refuses boot loudly rather
-  than starting empty.
+  hostile exact-key decoder for the *current* shape only: it never
+  backfills a fact an older build did not write.
+- `apps/daemon/src/state/state-document-version.ts` — the file's version and
+  the migration ladder (CS-05). The persisted file wears two envelope keys
+  the in-memory document never carries: `schemaVersion`
+  (`STATE_DOCUMENT_SCHEMA_VERSION`, currently **1**) and `buildId`, the
+  `TEND_BUILD_ID` of the build that wrote it. `restoreStateDocument` reads a
+  parsed file by walking `STATE_DOCUMENT_MIGRATIONS` — one rung per version,
+  applied to the raw JSON from the file's version up to the current one —
+  and only then the strict decoder. Version 0 is the unversioned document
+  every earlier build wrote; its rung supplies the three facts that used to
+  be backfilled ad hoc: `updatedRevision` 0 for a context written before
+  recency, first-sighting `createdAt`/`lastActiveAt` for a session written
+  before the clocks (ledger 18 a), and its kind's default `needsYou` for a
+  kept inbox copy written before attention was stored (CFG-04). A new
+  optional field needs no rung; a field the decoder must be able to require
+  gets one, and the ladder is the only place a "written before X" rule may
+  live. A file whose `schemaVersion` is newer than this build's is refused
+  with both versions and both builds named (`StateDocumentNewerError`) and
+  is never treated as corrupt: it stays where it is, no older generation is
+  consulted, and the daemon exits 1 — booting from older state would fork
+  what the newer build recorded. Only the integer is compared; CS-04 orders
+  the build ids.
+- `apps/daemon/src/state/state-document-store.ts` — the document on disk:
+  kept generations and quarantine. Beside `state-document.json` the writer
+  keeps the last **three** accepted documents
+  (`STATE_DOCUMENT_KEPT_GENERATIONS`) as `state-document.json.1` (newest)
+  to `.3`: each commit shifts them by rename and hard-links the standing
+  file to `.1` before the atomic replacement, so the current name exists at
+  every instant and no generation is a copy; a shift that fails is logged
+  and the commit proceeds. Opening reads the current file and then each
+  generation newest-first: a file that is not JSON or does not decode is
+  renamed aside as `<name>.rejected-<ISO stamp>` and the reason and both
+  names are written to the daemon log; the first document that decodes is
+  the one the daemon boots from, and none at all means empty. A migration,
+  a boot from a kept generation or a quarantine is committed at once under
+  this build's version (one revision), so the next boot reads the current
+  file as itself and a first sighting is stamped exactly once. Every
+  refusal, quarantine and migration is a `daemonLog` line a person can
+  read; a permission or I/O failure on the current file is still a boot
+  failure, not a quarantine.
 - `apps/daemon/src/state/state-writer.ts` — the deep module at the durable-mutation seam.
   Modules that own asynchronous effects (terminal calls, remote calls,
   teardown) perform those effects outside the writer; every accepted document
@@ -143,7 +182,7 @@ reader-owned ledger.
 
 | File | Truth it holds |
 |---|---|
-| `state-document.json` | that daemon's own hosted canvas: contexts, sessions (launch + token + terminal id + mailbox + lifecycle owner), draws, materialized authored inbox rows, conditions, archive, invocation store |
+| `state-document.json` (+ `.1`…`.3`, `.rejected-<stamp>`) | that daemon's own hosted canvas: contexts, sessions (launch + token + terminal id + mailbox + lifecycle owner), draws, materialized authored inbox rows, conditions, archive, invocation store — under a `schemaVersion`/`buildId` envelope; the three previous accepted documents beside it, and any file the daemon refused set aside by name |
 | `remote-context-ownership-v1.json` | the reading daemon's durable SSH declarations, including pending/unconfirmed ownership and confirmed activations (§6) |
 | `hosted-staging/` + promoted trees | context source this hosting daemon was handed |
 | `program-adapters-v1/` | the materialized pi shim + extension (§5) |
