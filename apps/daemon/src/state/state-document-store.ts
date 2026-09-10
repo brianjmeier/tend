@@ -5,17 +5,20 @@
  * Beside `state-document.json` the writer keeps the last
  * `STATE_DOCUMENT_KEPT_GENERATIONS` accepted documents as `.1` (newest)
  * through `.3`. Each commit writes and syncs the replacement in its temp,
- * then shifts the generations by rename and renames the standing document
- * to `.1`, then renames the temp into place — every file is ever only one
- * name (never a copy, never a hard link: the remote user service and the
- * state migration refuse a document with more than one link), and the
- * current name is absent only between two adjacent renames, which opening
- * covers by walking to `.1`. Only a standing regular file is kept: an
- * absent one shifts nothing (the generations already are the previous
- * accepted documents), and anything that is not a file is left where it
- * is for the replacement to refuse. A shift that fails is logged and the
- * commit proceeds: the generations are a safety net, never a reason to
- * refuse an accepted write.
+ * then shifts the generations by rename and *copies* the standing document
+ * to `.1` (its own temp, synced, renamed into the slot), then renames the
+ * replacement over the current name. The current name is therefore never
+ * absent — the remote user service's `ExecStartPre` requires
+ * `state-document.json` itself before the daemon can run any recovery, so
+ * a crash between keeping and replacing must leave the name standing —
+ * and every file has exactly one link: a generation is a copy under its
+ * own inode, never a hard link, because that same preflight and the state
+ * migration refuse a document with more than one link. Only a standing
+ * regular file is kept: an absent one shifts nothing (the generations
+ * already are the previous accepted documents), and anything that is not
+ * a file is left where it is for the replacement to refuse. A shift that
+ * fails is logged and the commit proceeds: the generations are a safety
+ * net, never a reason to refuse an accepted write.
  *
  * Opening reads the current document, then each generation newest-first.
  * A file that cannot be parsed or decoded is renamed aside as
@@ -67,14 +70,17 @@ const ignoringMissing = async (work: Promise<void>): Promise<void> => {
 }
 
 /** Write the replacement durably, then shift the kept generations by one
- *  and keep the standing document as `.1`, then take the current name.
+ *  and keep a copy of the standing document as `.1`, then take the
+ *  current name. The standing file itself is never renamed: its name is
+ *  the one the remote service preflight looks for, and it stays until the
+ *  replacement takes it in one rename.
  *
  *  Only a standing regular file is a document to keep. Nothing at the name
- *  — the instant between two renames, which opening recovers from `.1` —
+ *  (a commit after a missing document, which opening recovers from `.1`)
  *  means the kept ones already are the previous accepted documents, so
  *  nothing shifts and no hole is pushed through them. Anything else there
  *  (a directory, a symlink) was not written by this daemon and is not
- *  moved into a generation slot: it is left for the replacement's rename
+ *  copied into a generation slot: it is left for the replacement's rename
  *  to refuse, loudly, as it always has. */
 export const saveStateDocumentFile = async (options: {
   stateDirectory: string
@@ -98,12 +104,20 @@ export const saveStateDocumentFile = async (options: {
         )
         return
       }
-      for (let generation = STATE_DOCUMENT_KEPT_GENERATIONS; generation > 0; generation -= 1) {
+      /* The standing document's bytes, read before any slot moves: the
+         copy is exactly what stood at the name when this commit began. */
+      const standingContents = await readFile(current, "utf8")
+      for (let generation = STATE_DOCUMENT_KEPT_GENERATIONS; generation > 1; generation -= 1) {
         await ignoringMissing(rename(
           stateDocumentGenerationPath(options.stateDirectory, generation - 1),
           stateDocumentGenerationPath(options.stateDirectory, generation),
         ))
       }
+      await writeOwnerFile(
+        stateDocumentGenerationPath(options.stateDirectory, 1),
+        standingContents,
+        0o600,
+      )
     } catch (error) {
       options.log.warn(
         `The previous state document could not be kept beside ${current}; committing without it.`,

@@ -115,15 +115,18 @@ adapter can vary; they are not themselves a measure of depth.
   keeps the last **three** accepted documents
   (`STATE_DOCUMENT_KEPT_GENERATIONS`) as `state-document.json.1` (newest)
   to `.3`: each commit writes and syncs the replacement in its private
-  temp, then shifts the generations by rename and renames the standing file
-  to `.1`, then renames the temp into place. Every file ever has one name —
-  never a copy, never a hard link, because the remote user service's
-  `ExecStartPre` and the state migration refuse a document with more than
-  one link — and the current name is absent only between two adjacent
-  renames, which opening covers by walking to `.1`. Only a standing regular
-  file is kept: an absent one shifts nothing (the generations already are
-  the previous accepted documents), and a directory or symlink at the name
-  is not moved into a slot but left for the replacement's rename to refuse,
+  temp, then shifts the generations by rename and copies the standing file
+  to `.1` (its own synced temp, renamed into the slot), then renames the
+  replacement over the current name. The current name is never absent —
+  the remote user service's `ExecStartPre` requires `state-document.json`
+  itself before the daemon can run any recovery, so a crash between keeping
+  and replacing must leave the name standing — and every file has exactly
+  one link: a generation is a copy under its own inode, never a hard link,
+  because that same preflight and the state migration refuse a document
+  with more than one link. Only a standing regular file is kept: an absent
+  one shifts nothing (the generations already are the previous accepted
+  documents), and a directory or symlink at the name
+  is not copied into a slot but left for the replacement's rename to refuse,
   so a blocked destination still fails the commit loudly; a shift that
   fails is logged and the commit proceeds. Opening reads the current file and then each
   generation newest-first: a file that is not JSON or does not decode is

@@ -260,12 +260,59 @@ describe("the kept generations", () => {
         `${STATE_DOCUMENT_FILENAME}.3`,
       ])
       expect((await lstat(stateDocumentGenerationPath(directory, 1))).mode & 0o777).toBe(0o600)
-      /* Every file has exactly one name: never a copy, never a hard link.
-         The remote user service and the state migration refuse a document
-         with more than one link, so a commit may not leave one behind. */
+      /* Every file has exactly one link: a generation is a copy under its
+         own inode, never a hard link. The remote user service and the
+         state migration refuse a document with more than one link, so a
+         commit may not leave one behind. */
       const standings = await Promise.all([0, 1, 2, 3].map((generation) => lstat(stateDocumentGenerationPath(directory, generation))))
       expect(standings.map((standing) => standing.nlink)).toEqual([1, 1, 1, 1])
       expect(new Set(standings.map((standing) => standing.ino)).size).toBe(4)
+    } finally {
+      await writer.close()
+    }
+  })
+
+  test("keeping a generation never takes the current name away: `.1` is a copy under a fresh inode, and the document's own name is only ever replaced", async () => {
+    /* The remote user service's ExecStartPre requires `state-document.json`
+       itself to exist. A commit that renamed the standing file to `.1`
+       before the replacement took the name left a crash window in which
+       the name was absent and the unit refused to start, backup or not. */
+    const directory = await temporaryStateDirectory()
+    const current = stateDocumentGenerationPath(directory, 0)
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory, buildId: "0.0.7" })
+    try {
+      await writer.write((document) => withContexts(document, [bareContext("first")]))
+      const before = await lstat(current)
+      let absences = 0
+      let probes = 0
+      let probing = true
+      const probe = (async () => {
+        while (probing) {
+          probes += 1
+          try {
+            await lstat(current)
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") absences += 1
+          }
+        }
+      })()
+      for (let step = 2; step <= 40; step += 1) {
+        await writer.write((document) => withContexts(document, [bareContext(`c${step}`)]))
+      }
+      probing = false
+      await probe
+      expect(probes).toBeGreaterThan(0)
+      expect(absences).toBe(0)
+      await writer.write((document) => withContexts(document, [bareContext("last")]))
+      const kept = await lstat(stateDocumentGenerationPath(directory, 1))
+      /* Nothing that stood at the current name ever moved into a slot. */
+      expect(kept.ino).not.toBe(before.ino)
+      expect((await lstat(current)).ino).not.toBe(kept.ino)
+      expect(kept.nlink).toBe(1)
+      expect(kept.mode & 0o777).toBe(0o600)
+      /* A copy is the previous accepted document, byte for byte. */
+      expect((await readGeneration(directory, 1)).document.contexts[0]!.id).toBe("c40")
+      expect((await readGeneration(directory, 0)).document.contexts[0]!.id).toBe("last")
     } finally {
       await writer.close()
     }
