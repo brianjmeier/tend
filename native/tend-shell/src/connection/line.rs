@@ -53,11 +53,18 @@ pub struct LineDeadlines {
     pub head: Duration,
     pub parked_head: Duration,
     pub body_idle: Duration,
+    /// The dial and the welcome, each: a door that opens and never greets
+    /// is a dead hop, not a slow one.
+    pub handshake: Duration,
 }
 
 impl LineDeadlines {
-    pub const DEFAULT: LineDeadlines =
-        LineDeadlines { head: REQUEST_HEAD_DEADLINE, parked_head: PARKED_HEAD_DEADLINE, body_idle: BODY_IDLE_DEADLINE };
+    pub const DEFAULT: LineDeadlines = LineDeadlines {
+        head: REQUEST_HEAD_DEADLINE,
+        parked_head: PARKED_HEAD_DEADLINE,
+        body_idle: BODY_IDLE_DEADLINE,
+        handshake: HANDSHAKE_TIMEOUT,
+    };
 
     /// The head deadline a request gets, by the route it asks for and the
     /// body it carries: the parked call its own, an upload one sized to its
@@ -273,10 +280,14 @@ impl LineShared {
         self.timed_out.store(false, Ordering::SeqCst);
     }
 
-    /// Misses so far, when the line is under a tolerated silence.
+    /// Misses so far, when the line is under a tolerated silence. Never
+    /// the policy's own count: at that count the next tick ends the line,
+    /// and `heartbeat-missed` is a state below it (the union refuses
+    /// `missed >= of`, and so would the desk decoding it).
     fn heartbeat_missed(&self) -> Option<(u32, u32)> {
         let unanswered = self.unanswered_pings.load(Ordering::SeqCst);
-        (self.pong_seen.load(Ordering::SeqCst) && unanswered > 0).then_some((unanswered.min(self.policy.misses_before_dead), self.policy.misses_before_dead))
+        let of = self.policy.misses_before_dead;
+        (self.pong_seen.load(Ordering::SeqCst) && unanswered > 0).then_some((unanswered.min(of.saturating_sub(1).max(1)), of))
     }
 
     fn fail_all(&self, error: impl Fn() -> LineError) {
@@ -355,7 +366,7 @@ impl SealedLine {
         deadlines: LineDeadlines,
     ) -> Result<SealedLine, LineError> {
         let hello = PhoneHello::new(fingerprint).map_err(LineError::Seal)?;
-        let (socket, _) = tokio::time::timeout(HANDSHAKE_TIMEOUT, tokio_tungstenite::connect_async(url))
+        let (socket, _) = tokio::time::timeout(deadlines.handshake, tokio_tungstenite::connect_async(url))
             .await
             .map_err(|_| LineError::Dial("the door did not answer in time".into()))?
             .map_err(|error| LineError::Dial(error.to_string()))?;
@@ -364,7 +375,7 @@ impl SealedLine {
             .await
             .map_err(|error| LineError::Dial(error.to_string()))?;
         let welcome = loop {
-            let next = tokio::time::timeout(HANDSHAKE_TIMEOUT, stream.next())
+            let next = tokio::time::timeout(deadlines.handshake, stream.next())
                 .await
                 .map_err(|_| LineError::Dial("the home did not answer the hello in time".into()))?;
             match next {
@@ -825,6 +836,7 @@ mod tests {
         assert_eq!(head_deadline_for("POST", "/v1/rpc/machines.upload", 16 * 1024 * 1024), Duration::from_secs(30 + 60 + 32));
         assert_eq!(head_deadline_for("GET", "/v1/rpc/machines.upload", 16 * 1024 * 1024), Duration::from_secs(30));
         assert_eq!(LineDeadlines::DEFAULT.body_idle, Duration::from_secs(300));
+        assert_eq!(LineDeadlines::DEFAULT.handshake, Duration::from_secs(10));
     }
 
     #[test]
@@ -858,6 +870,9 @@ mod tests {
         assert!(!shared.heartbeat_dead());
         shared.unanswered_pings.store(4, Ordering::SeqCst);
         assert!(shared.heartbeat_dead());
+        /* At the policy's count the line is about to end; the state read in
+           between is still one the union allows (`missed < of`). */
+        assert_eq!(shared.heartbeat_missed(), Some((3, 4)));
     }
 
     /// A peer that never ponged and never answered a request either is a

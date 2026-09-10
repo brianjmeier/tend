@@ -43,6 +43,25 @@ impl std::error::Error for SealBroken {}
 
 const BASE32: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
 
+/// The fingerprint's 32 letters from its 20 bytes — the QR's spelling.
+pub fn base32_encode(bytes: &[u8]) -> String {
+    let mut bits = 0u32;
+    let mut value = 0u32;
+    let mut out = String::new();
+    for &byte in bytes {
+        value = (value << 8) | u32::from(byte);
+        bits += 8;
+        while bits >= 5 {
+            out.push(BASE32[((value >> (bits - 5)) & 31) as usize] as char);
+            bits -= 5;
+        }
+    }
+    if bits > 0 {
+        out.push(BASE32[((value << (5 - bits)) & 31) as usize] as char);
+    }
+    out
+}
+
 /// The phone only ever reads a fingerprint — the QR carries the home's.
 pub fn base32_decode(text: &str) -> Option<Vec<u8>> {
     let mut bits = 0u32;
@@ -157,22 +176,8 @@ impl PhoneHello {
             .map_err(|_| SealBroken("the welcome's points are not on the curve".into()))?;
         let es = self.ephemeral.diffie_hellman(&home_static);
         let ee = self.ephemeral.diffie_hellman(&home_ephemeral);
-        let mut ikm = Vec::with_capacity(64);
-        ikm.extend_from_slice(es.raw_secret_bytes());
-        ikm.extend_from_slice(ee.raw_secret_bytes());
-        let mut transcript = Vec::with_capacity(HELLO_BYTES + 2 * POINT_BYTES);
-        transcript.extend_from_slice(&self.hello);
-        transcript.extend_from_slice(static_point);
-        transcript.extend_from_slice(ephemeral_point);
-        let salt = Sha256::digest(&transcript);
-        let hkdf = Hkdf::<Sha256>::new(Some(&salt), &ikm);
-        let mut bits = [0u8; 64];
-        hkdf.expand(HKDF_INFO, &mut bits)
-            .map_err(|_| SealBroken("the keys could not be derived".into()))?;
-        let phone_to_home = Aes256Gcm::new_from_slice(&bits[..32])
-            .map_err(|_| SealBroken("the keys could not be derived".into()))?;
-        let home_to_phone = Aes256Gcm::new_from_slice(&bits[32..])
-            .map_err(|_| SealBroken("the keys could not be derived".into()))?;
+        let (phone_to_home, home_to_phone) =
+            derive_keys(&es, &ee, &transcript_of(&self.hello, static_point, ephemeral_point))?;
         let sealer = Sealer { key: phone_to_home, sent: 0 };
         let mut opener = Opener { key: home_to_phone, heard: 0 };
         let opened = opener.open(proof)?;
@@ -180,6 +185,99 @@ impl PhoneHello {
             return Err(SealBroken("the welcome's proof is not empty".into()));
         }
         Ok((sealer, opener))
+    }
+}
+
+
+/// The transcript both ends salt their keys with: hello ‖ static point ‖ ephemeral point.
+fn transcript_of(hello: &[u8], static_point: &[u8], ephemeral_point: &[u8]) -> Vec<u8> {
+    let mut transcript = Vec::with_capacity(HELLO_BYTES + 2 * POINT_BYTES);
+    transcript.extend_from_slice(hello);
+    transcript.extend_from_slice(static_point);
+    transcript.extend_from_slice(ephemeral_point);
+    transcript
+}
+
+/// Both directions' keys from the two agreements and the transcript:
+/// `(phone → home, home → phone)`, the order `seal.ts`'s `keysFor` cuts them in.
+fn derive_keys(
+    es: &p256::ecdh::SharedSecret,
+    ee: &p256::ecdh::SharedSecret,
+    transcript: &[u8],
+) -> Result<(Aes256Gcm, Aes256Gcm), SealBroken> {
+    let mut ikm = Vec::with_capacity(64);
+    ikm.extend_from_slice(es.raw_secret_bytes());
+    ikm.extend_from_slice(ee.raw_secret_bytes());
+    let salt = Sha256::digest(transcript);
+    let hkdf = Hkdf::<Sha256>::new(Some(&salt), &ikm);
+    let mut bits = [0u8; 64];
+    hkdf.expand(HKDF_INFO, &mut bits)
+        .map_err(|_| SealBroken("the keys could not be derived".into()))?;
+    let phone_to_home = Aes256Gcm::new_from_slice(&bits[..32])
+        .map_err(|_| SealBroken("the keys could not be derived".into()))?;
+    let home_to_phone = Aes256Gcm::new_from_slice(&bits[32..])
+        .map_err(|_| SealBroken("the keys could not be derived".into()))?;
+    Ok((phone_to_home, home_to_phone))
+}
+
+/// The home's half of the seal — `seal.ts`'s `homeSeal`, ported so a
+/// Rust test can stand in for a home without a Bun process: the fault
+/// harness's mock door speaks it. The mobile shell itself is only ever a
+/// phone; nothing in production constructs one.
+pub struct HomeSeal {
+    /// The home's static key; `EphemeralSecret` because the crate offers no
+    /// other secret with an agreement on it, reused across every hello.
+    key: EphemeralSecret,
+    static_point: Vec<u8>,
+}
+
+impl Default for HomeSeal {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl HomeSeal {
+    pub fn new() -> Self {
+        let key = EphemeralSecret::random(&mut OsRng);
+        let static_point = key.public_key().to_encoded_point(false).as_bytes().to_vec();
+        Self { key, static_point }
+    }
+
+    /// The fingerprint a phone expects: the QR's 32 letters.
+    pub fn fingerprint(&self) -> String {
+        base32_encode(&fingerprint_bytes(&self.static_point))
+    }
+
+    /// Read a hello, answer a welcome, hold the line: the home's sealer
+    /// (home → phone) and opener (phone → home). The welcome's proof spends
+    /// the sealer's first count, as the phone's `finish` expects.
+    pub fn welcome(&self, hello: &[u8]) -> Result<(Vec<u8>, Sealer, Opener), SealBroken> {
+        if hello.len() != HELLO_BYTES || hello[0] != SEAL_VERSION {
+            return Err(SealBroken("not a hello this seal knows".into()));
+        }
+        let phone_point = &hello[1..1 + POINT_BYTES];
+        let expected = &hello[1 + POINT_BYTES..];
+        if fingerprint_bytes(&self.static_point) != expected {
+            return Err(SealBroken("the phone expects another home".into()));
+        }
+        let phone_ephemeral = PublicKey::from_sec1_bytes(phone_point)
+            .map_err(|_| SealBroken("the hello's point is not on the curve".into()))?;
+        let ephemeral = EphemeralSecret::random(&mut OsRng);
+        let ephemeral_point = ephemeral.public_key().to_encoded_point(false).as_bytes().to_vec();
+        let es = self.key.diffie_hellman(&phone_ephemeral);
+        let ee = ephemeral.diffie_hellman(&phone_ephemeral);
+        let (phone_to_home, home_to_phone) =
+            derive_keys(&es, &ee, &transcript_of(hello, &self.static_point, &ephemeral_point))?;
+        let mut sealer = Sealer { key: home_to_phone, sent: 0 };
+        let opener = Opener { key: phone_to_home, heard: 0 };
+        let proof = sealer.seal(&[])?;
+        let mut welcome = Vec::with_capacity(WELCOME_BYTES);
+        welcome.push(SEAL_VERSION);
+        welcome.extend_from_slice(&self.static_point);
+        welcome.extend_from_slice(&ephemeral_point);
+        welcome.extend_from_slice(&proof);
+        Ok((welcome, sealer, opener))
     }
 }
 
@@ -218,23 +316,28 @@ pub fn decode_plain(frame: &[u8]) -> Option<Plain<'_>> {
 mod tests {
     use super::*;
 
-    /* Nothing on the phone encodes a fingerprint; this encoder proves the decoder. */
-    fn base32_encode(bytes: &[u8]) -> String {
-        let mut bits = 0u32;
-        let mut value = 0u32;
-        let mut out = String::new();
-        for &byte in bytes {
-            value = (value << 8) | byte as u32;
-            bits += 8;
-            while bits >= 5 {
-                out.push(BASE32[((value >> (bits - 5)) & 31) as usize] as char);
-                bits -= 5;
-            }
-        }
-        if bits > 0 {
-            out.push(BASE32[((value << (5 - bits)) & 31) as usize] as char);
-        }
-        out
+    /// The home's half against the phone's, both in Rust: what the fault
+    /// harness's mock door relies on, and a check that the two halves of the
+    /// port agree with each other the way `seal.ts`'s do.
+    #[test]
+    fn a_rust_home_welcomes_a_rust_phone_and_both_directions_count_from_zero() {
+        let home = HomeSeal::new();
+        assert_eq!(home.fingerprint().len(), 32);
+        let phone = PhoneHello::new(&home.fingerprint()).unwrap();
+        let (welcome, mut home_sealer, mut home_opener) = home.welcome(phone.hello()).unwrap();
+        let (mut phone_sealer, mut phone_opener) = phone.finish(&welcome).unwrap();
+        let up = phone_sealer.seal(&encode_control("{\"t\":\"req\",\"id\":1}")).unwrap();
+        assert_eq!(home_opener.open(&up).unwrap(), encode_control("{\"t\":\"req\",\"id\":1}"));
+        let down = home_sealer.seal(b"\x01\x00\x00\x00\x01chunk").unwrap();
+        assert_eq!(phone_opener.open(&down).unwrap(), b"\x01\x00\x00\x00\x01chunk");
+        /* A replay is not the next frame. */
+        assert!(phone_opener.open(&down).is_err());
+        /* Another home's hello is refused, and so is a stranger's welcome. */
+        let other = HomeSeal::new();
+        assert_eq!(other.welcome(PhoneHello::new(&home.fingerprint()).unwrap().hello()).err().unwrap().0, "the phone expects another home");
+        let stranger = PhoneHello::new(&home.fingerprint()).unwrap();
+        let (bad, _, _) = other.welcome(PhoneHello::new(&other.fingerprint()).unwrap().hello()).unwrap();
+        assert_eq!(stranger.finish(&bad).err().unwrap().0, "the welcome is another home's");
     }
 
     #[test]

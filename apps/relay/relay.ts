@@ -26,7 +26,6 @@
 import { REQUEST_FRAME_BOUND } from "../../packages/protocol/src/request-limits"
 import {
   createRelayCore,
-  RELAY_AUTH_GRACE_MS,
   RELAY_HOSTS_PATH,
   RELAY_LOOKUP_PATH,
   RELAY_MACHINE_ENROLL_PATH,
@@ -40,14 +39,12 @@ import {
 
 /** A socket on the hosts door (a home) or on a home's pipe door (a phone). */
 type SocketData =
-  | { kind: "home"; session?: HomeSession; request?: Request; authTimer?: ReturnType<typeof setTimeout> }
+  | { kind: "home"; session?: HomeSession; request?: Request }
   | { kind: "pipe"; route: Route; session?: PipeSession }
 
 export type RelayOptions = RelayCoreOptions & {
   hostname?: string
   port?: number
-  /** Internal/runtime override; production keeps RELAY_AUTH_GRACE_MS. */
-  authGraceMs?: number
 }
 
 export type Relay = {
@@ -58,12 +55,10 @@ export type Relay = {
 }
 
 export const startRelay = (options: RelayOptions = {}): Relay => {
-  const { hostname = "0.0.0.0", port = 7430, authGraceMs, ...coreOptions } = options
+  const { hostname = "0.0.0.0", port = 7430, ...coreOptions } = options
+  /* The core arms the authentication grace itself, for this runtime and
+     the Worker alike. */
   const core = createRelayCore(coreOptions)
-  const authenticationGrace =
-    authGraceMs !== undefined && Number.isFinite(authGraceMs) && authGraceMs >= 0
-      ? authGraceMs
-      : RELAY_AUTH_GRACE_MS
 
   const server = Bun.serve<SocketData>({
     hostname,
@@ -113,9 +108,6 @@ export const startRelay = (options: RelayOptions = {}): Relay => {
           return
         }
         data.session = core.homeOpened(ws, data.request)
-        data.authTimer = setTimeout(() => {
-          data.session?.expireAuthentication()
-        }, authenticationGrace)
       },
       message(ws, message) {
         const data = ws.data
@@ -139,7 +131,6 @@ export const startRelay = (options: RelayOptions = {}): Relay => {
           data.session?.closed()
           return
         }
-        if (data.authTimer !== undefined) clearTimeout(data.authTimer)
         data.session?.closed()
       },
     },

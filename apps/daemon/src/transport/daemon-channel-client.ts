@@ -819,7 +819,10 @@ export const createDaemonChannelClient = (options: {
               ms: idleReadTimeoutMs,
               expired: () => {
                 reportTransportFailure(transportGeneration)
-                throw new ProtocolRefusal("the board stream went silent past its idle bound")
+                /* Silence is a deadline, not a refusal: the state the desk
+                   shows must say the connection went silent, as the
+                   conversation stream's idle bound already does. */
+                throw unavailable("deadline", new ProtocolRefusal("the board stream went silent past its idle bound"))
               },
             })
           }

@@ -212,6 +212,7 @@ imported; a second copy anywhere is a defect, not a convenience.
 | The NDJSON stream envelope, writer and reader | `packages/protocol/src/stream-envelope.ts` |
 | `speakably`, `messageOf`, `throwFailures` | `packages/protocol/src/errors.ts` (the `tend` SDK keeps its own: the authoring surface imports nothing) |
 | The wire's shape version (`WIRE_PROTOCOL_VERSION`) | `packages/protocol/src/wire-vocabulary.ts` |
+| The fault harness (CS-07): the mock transports behind the channel client's `fetch` and the native line's door, the real-socket variant over a forwarded Unix socket or a loopback OpenSSH master, and the named cases | `tooling/verification/fault-harness/` and `native/tend-shell/tests/fault_harness.rs`, documented in `tooling/verification/fault-harness.md`; the smoke variant runs in `.github/workflows/fault-harness.yml` |
 | Rust: the `{code, message}` issue, the HTTP response head, the private atomic replacement, the window-owned stream slots | `native/tend-shell/src/desktop/{issue,http_head,atomic_file,stream_slots}.rs` |
 | Plain-frame and control vocabulary of the sealed line, in both languages | `packages/protocol/src/seal-framing-cases.json`, read by `apps/daemon/src/phone/seal-framing.test.ts` and the tests in `connection/{seal,line}.rs` |
 

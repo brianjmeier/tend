@@ -59,6 +59,9 @@ export const RELAY_REQUEST_BODY_BOUND = MACHINE_UPLOAD_REQUEST_BODY_BOUND
 export const RELAY_ANSWER_BUFFER_BOUND = 4 * 1024 * 1024
 export const RELAY_PING_INTERVAL_MS = 30_000
 export const RELAY_PONG_GRACE_MS = 60_000
+/** How long a socket on the hosts door may stay unauthenticated before
+ *  the relay closes it `4401 auth first` — armed by the core itself, so
+ *  the Bun relay and the Worker's Durable Object expire one alike. */
 export const RELAY_AUTH_GRACE_MS = 5_000
 /** How long a phone's request waits for the home's response head before
  *  the relay answers 504 itself and tells the home to stop. A home that is
@@ -173,9 +176,6 @@ export type HomeSession = {
   /** The route endpoint behind this socket once its first frame authenticated it. */
   readonly home: Home | undefined
   readonly authenticated: boolean
-  /** Atomically make an unauthenticated session terminal before its runtime
-   *  closes the underlying socket. */
-  expireAuthentication(): void
   control(text: string): Promise<void>
   chunk(frame: Uint8Array): void
   heard(): void
@@ -203,8 +203,11 @@ export type RelayCoreOptions = {
    *  the Bun process uses the default in-memory window. */
   machineEnrollmentRateLimit?: AsyncRateWindow
   now?: () => number
-  /** The clock the head deadline runs on; the runtime's own by default. */
+  /** The clock the head deadline and the authentication grace run on; the
+   *  runtime's own by default. */
   timers?: Timers
+  /** Internal/runtime override; production keeps RELAY_AUTH_GRACE_MS. */
+  authGraceMs?: number
   report?: (message: string) => void
   /** Told once a socket's first frame named a home — the Durable Object
    *  remembers it on the socket so a nap forgets nothing. */
@@ -333,6 +336,10 @@ const offlineDocument = (method: string): Response => {
 export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
   const now = options.now ?? Date.now
   const timers = options.timers ?? realTimers
+  const authGraceMs =
+    options.authGraceMs !== undefined && Number.isFinite(options.authGraceMs) && options.authGraceMs >= 0
+      ? options.authGraceMs
+      : RELAY_AUTH_GRACE_MS
   const report = options.report ?? ((message) => console.error(message))
   const allowedHomes = new Set(options.allowedHomes ?? [])
   const homeFences = options.homeFences
@@ -966,6 +973,25 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     let ended = false
     /* Frames are heard in order even though a digest is asynchronous. */
     let queue: Promise<void> = Promise.resolve()
+    const expireAuthentication = () => {
+      if (ended || home !== undefined) return
+      ended = true
+      try {
+        socket.close(4401, "auth first")
+      } catch {
+        /* already gone */
+      }
+    }
+    /* A socket that never authenticates is closed at the grace, whichever
+       runtime opened it; an adopted socket already did. */
+    let authGrace: unknown = adopted === undefined
+      ? timers.setTimeout(() => { authGrace = undefined; expireAuthentication() }, authGraceMs)
+      : undefined
+    const clearAuthGrace = () => {
+      if (authGrace === undefined) return
+      timers.clearTimeout(authGrace)
+      authGrace = undefined
+    }
 
     const terminate = (control: RelayControl, code: number, reason: string) => {
       if (ended) return
@@ -1109,6 +1135,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         dropHome(standing, "the home reconnected")
         standing.socket.close(4000, "replaced")
       }
+      clearAuthGrace()
       home = register(
         socket,
         { kind: "home", hostId: authenticatedFence.homeId },
@@ -1228,6 +1255,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
         dropHome(standing, "the machine reconnected")
         standing.socket.close(4000, "replaced")
       }
+      clearAuthGrace()
       home = register(
         socket,
         {
@@ -1527,15 +1555,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       get authenticated() {
         return !ended && home !== undefined
       },
-      expireAuthentication: () => {
-        if (ended || home !== undefined) return
-        ended = true
-        try {
-          socket.close(4401, "auth first")
-        } catch {
-          /* already gone */
-        }
-      },
       control: (text) => {
         queue = queue.then(async () => {
           if (ended) return
@@ -1620,6 +1639,7 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       },
       closed: () => {
         ended = true
+        clearAuthGrace()
         if (home !== undefined) dropHome(home, "the home disconnected")
       },
     }

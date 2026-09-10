@@ -12,7 +12,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
-use tend_native::connection::line::{LineDeadlines, LineError, LineKeeper, SealedLine};
+use tend_native::connection::line::{head_deadline_for, LineDeadlines, LineError, LineKeeper, SealedLine};
 use tend_native::connection::proxy;
 use tend_native::connection::state::{ConnectionState, FailureReason, HeartbeatPolicy};
 
@@ -54,17 +54,28 @@ impl Drop for Home {
     }
 }
 
-/// A raw HTTP/1.1 exchange, the way any client speaks to the door.
+/// A raw HTTP/1.1 exchange, the way any client speaks to the door. Ten
+/// seconds is plenty for a small request: the door answers under its own
+/// deadlines, and a hung test is better dead than parked.
 fn http(address: &str, request: &str) -> (u16, String, String) {
+    http_within(address, request, Duration::from_secs(10))
+}
+
+/// The exchange with its own wait for the head. Sealing and unsealing cost
+/// CPU per byte, so a body of megabytes on a slow, loaded runner takes
+/// longer than a flat wait allows; a caller sending one waits at least as
+/// long as the door itself does for that request (`head_deadline_for`), so
+/// the only thing that ends the wait early is the door's own answer.
+fn http_within(address: &str, request: &str, wait: Duration) -> (u16, String, String) {
     let mut stream = TcpStream::connect(address).unwrap();
-    stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    stream.set_read_timeout(Some(wait)).unwrap();
     stream.write_all(request.as_bytes()).unwrap();
     let mut raw = Vec::new();
-    let _ = stream.read_to_end(&mut raw);
+    let read = stream.read_to_end(&mut raw);
     let text = String::from_utf8_lossy(&raw).to_string();
     let (head, body) = text
         .split_once("\r\n\r\n")
-        .unwrap_or_else(|| panic!("a head and a body, got {} bytes: {text:?}", raw.len()));
+        .unwrap_or_else(|| panic!("a head and a body within {wait:?}, got {} bytes (read ended: {read:?}): {text:?}", raw.len()));
     let status: u16 = head.split_whitespace().nth(1).unwrap().parse().unwrap();
     /* Chunked bodies come as hex-sized pieces; join the pieces. */
     let body = if head.to_ascii_lowercase().contains("transfer-encoding: chunked") {
@@ -339,7 +350,12 @@ async fn the_native_proxy_carries_uploads_and_bounds_ordinary_bodies() {
         "base64": base64::engine::general_purpose::STANDARD.encode(vec![0; 10 * 1024 * 1024])
     }).to_string();
     let request = format!("POST /v1/rpc/machines.upload HTTP/1.1\r\nHost: {address}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
-    let (status, _, answer) = http(&address, &request);
+    /* The wait is the door's own rule for this request (thirty plus sixty
+       seconds and two per MiB, CS-03) with room for its answer to cross: a
+       flat ten seconds lost the head on a loaded two-vCPU runner, where
+       sealing fourteen megabytes took longer than that. */
+    let wait = head_deadline_for("POST", "/v1/rpc/machines.upload", body.len()) + Duration::from_secs(5);
+    let (status, _, answer) = http_within(&address, &request, wait);
     assert_eq!(status, 200, "{answer}");
     assert_eq!(serde_json::from_str::<serde_json::Value>(&answer).unwrap()["bytes"], body.len());
 
