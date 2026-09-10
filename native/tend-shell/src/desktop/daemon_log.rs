@@ -86,6 +86,7 @@ pub(crate) fn note(state_directory: &Path, level: &str, message: &str) {
     let Ok(mut file) = open_append(&path) else {
         return;
     };
+    #[allow(clippy::let_underscore_must_use, reason = "a shell note the log cannot take is dropped by design: the supervisor never stops over its own diagnostics")]
     let _ = writeln!(file, "{} {:<5} shell: {message}", utc_now_iso8601(), level);
 }
 
@@ -120,6 +121,7 @@ fn format_iso8601(unix_seconds: u64, millis: u32) -> String {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::let_underscore_must_use, reason = "fixture cleanup in tests is best effort: a missing directory is the normal first run")]
     use super::{
         DAEMON_LOG_FILENAME, DAEMON_LOG_GENERATIONS, DAEMON_LOG_ROTATE_BYTES, daemon_log_path,
         format_iso8601, note, open_daemon_log, rotate_if_full,

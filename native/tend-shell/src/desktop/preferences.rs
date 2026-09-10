@@ -15,7 +15,7 @@ use std::{
     fs::{self, OpenOptions},
     io::Write,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, PoisonError},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -80,7 +80,9 @@ impl PreferencesStore {
     /// that is not a document (parked as `board.json.broken-<seconds>`), or
     /// a file that cannot be read at all.
     pub fn read(&self) -> Option<String> {
-        let _guard = self.lock.lock().ok()?;
+        /* A poisoned lock is a panic elsewhere, not a missing document: the
+           guard only serializes the file, so reading past it is right. */
+        let _guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
         let metadata = fs::metadata(&self.path).ok()?;
         if !metadata.is_file() || metadata.len() > MAX_DOCUMENT_BYTES {
             self.park();
@@ -112,7 +114,9 @@ impl PreferencesStore {
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "board.json".to_string())
         ));
-        let _ = fs::rename(&self.path, parked);
+        if let Err(error) = fs::rename(&self.path, &parked) {
+            eprintln!("[tend shell] the broken preferences document could not be parked at {}: {error}", parked.display());
+        }
     }
 
     /// Keeps the document: written whole to a temporary file beside the
@@ -122,10 +126,7 @@ impl PreferencesStore {
         if !is_document(document) {
             return Err(PreferencesIssue::invalid());
         }
-        let _guard = self
-            .lock
-            .lock()
-            .map_err(|_| PreferencesIssue::unavailable())?;
+        let _guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
         let parent = self
             .path
             .parent()
@@ -153,6 +154,7 @@ impl PreferencesStore {
             fs::rename(&temporary_path, &self.path).map_err(|_| PreferencesIssue::unavailable())
         })();
         if result.is_err() {
+            #[allow(clippy::let_underscore_must_use, reason = "the write already failed and its error is returned; the temporary file is best-effort cleanup")]
             let _ = fs::remove_file(&temporary_path);
         }
         result
@@ -161,6 +163,7 @@ impl PreferencesStore {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::let_underscore_must_use, reason = "fixture cleanup, reaping and channel sends in tests are best effort")]
     use std::{
         fs,
         time::{SystemTime, UNIX_EPOCH},
@@ -176,6 +179,27 @@ mod tests {
         let directory = std::env::temp_dir().join(format!("tend-preferences-{label}-{unique}"));
         fs::create_dir_all(&directory).expect("scratch directory");
         directory
+    }
+
+    #[test]
+    fn a_poisoned_lock_still_reads_and_writes_the_document() {
+        let store = PreferencesStore::new(scratch("poisoned").join("board.json"));
+        store.write(r#"{"collapsed":[]}"#).expect("the document is kept");
+        let poisoned = std::thread::scope(|scope| {
+            scope
+                .spawn(|| {
+                    let _guard = store.lock.lock().unwrap();
+                    panic!("a panic while the preferences lock is held");
+                })
+                .join()
+                .is_err()
+        });
+        assert!(poisoned);
+        assert!(store.lock.lock().is_err(), "the lock is poisoned");
+        assert_eq!(store.read().as_deref(), Some(r#"{"collapsed":[]}"#));
+        store.write(r#"{"collapsed":["a"]}"#).expect("a poisoned lock does not refuse a write");
+        assert_eq!(store.read().as_deref(), Some(r#"{"collapsed":["a"]}"#));
+        let _ = fs::remove_dir_all(store.path().parent().expect("parent"));
     }
 
     #[test]

@@ -371,6 +371,7 @@ pub fn stream_conversation(
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::let_underscore_must_use, reason = "fixture cleanup, reaping and channel sends in tests are best effort")]
     use std::{
         io::{Cursor, Read, Write},
         os::unix::net::UnixListener,

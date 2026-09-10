@@ -188,7 +188,11 @@ export const installFatalHandlers = (options: {
       return
     }
     options.log(`Fatal ${origin}; draining the daemon and exiting 1.`, reason)
-    void shutdown({ reason, origin })
+    /* The drain reports its own owner failures; a rejection here means it
+       could not run at all, which is still this owner's to log (rule B). */
+    void shutdown({ reason, origin }).catch((failure: unknown) => {
+      options.log("Shutdown after a fatal error did not run.", failure)
+    })
   }
   options.process.on("uncaughtException", (error: unknown, origin: string) => {
     fatal(error, origin === "unhandledRejection" ? "unhandled rejection" : "uncaught exception")

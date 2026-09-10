@@ -554,6 +554,9 @@ export const createConversationHost = (options: {
   }
   const admitted = <Args extends unknown[], Value>(work: (...args: Args) => Promise<Value>) =>
     (...args: Args): Promise<Value> => admit(() => work(...args))
+  const reportClose = (what: string) => (error: unknown) => {
+    console.error(`[tend] ${what} did not close cleanly:`, messageOf(error))
+  }
   const report = (owner: DaemonScope, work: () => Promise<void>, label: string) => {
     if (!owner.accepting) return
     const finished = Promise.withResolvers<void>()
@@ -930,7 +933,7 @@ export const createConversationHost = (options: {
         const exit = await entry.client.exited
         await entry.client.closed
         await handleExit(entry, exit)
-      } finally { void entry.scope.close().catch(() => {}) }
+      } finally { void entry.scope.close().catch(reportClose(`the conversation "${entry.sessionId}"`)) }
     }, `[tend] a conversation exit could not be recorded for "${entry.sessionId}":`)
   }
 
@@ -1188,7 +1191,7 @@ export const createConversationHost = (options: {
       /* An open stream on a killed conversation would otherwise wait
          forever on a socket with no idle timeout — say goodbye first. */
       broadcast(id, { type: "end" })
-      for (const subscriber of subscribers.get(id) ?? []) void subscriber.scope.close().catch(() => {})
+      for (const subscriber of subscribers.get(id) ?? []) void subscriber.scope.close().catch(reportClose(`a stream on the killed conversation "${id}"`))
       subscribers.delete(id)
       await writer.write((document: StateDocument) => {
         for (const context of document.contexts) {
@@ -1252,7 +1255,7 @@ export const createConversationHost = (options: {
   ): Promise<void> =>
     withGate(id, async () => {
       broadcast(id, { type: "end" })
-      for (const subscriber of subscribers.get(id) ?? []) void subscriber.scope.close().catch(() => {})
+      for (const subscriber of subscribers.get(id) ?? []) void subscriber.scope.close().catch(reportClose(`a stream on the deleted conversation "${id}"`))
       subscribers.delete(id)
       const transcriptCleanup =
         resolve(dirname(sessionFile)) === resolve(conversationsDirectory)
@@ -1860,7 +1863,7 @@ export const createConversationHost = (options: {
       if (standing?.size === 0) subscribers.delete(id)
     }) }
     listeners.add(subscription)
-    const unsubscribe = () => { void subscription.scope.close().catch(() => {}) }
+    const unsubscribe = () => { void subscription.scope.close().catch(reportClose(`a stream on the conversation "${id}"`)) }
     const state = transcript(id)
     try {
       if (state !== undefined) {

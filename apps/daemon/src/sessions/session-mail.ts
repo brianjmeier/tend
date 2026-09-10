@@ -404,7 +404,7 @@ export const createSessionMail = (options: {
       settle: (answer) => {
         if (outcome !== undefined) return
         outcome = answer
-        void waiting.close()
+        void waiting.close().catch((error: unknown) => console.error("[tend] a mail waiter did not close cleanly:", error))
       },
     }
     const onAbort = () => waiter.settle({ kind: "error", error: new Error(MAIL_CANCELLED_MESSAGE) })
@@ -439,6 +439,6 @@ export const createSessionMail = (options: {
     messages,
     await: awaitChange,
     parkedWaiters: () => waiters.size,
-    drain: () => { void scope.close() },
+    drain: () => { void scope.close().catch((error: unknown) => console.error("[tend] the mail waiters did not drain cleanly:", error)) },
   }
 }

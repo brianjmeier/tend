@@ -215,7 +215,7 @@ const lockEndpoint = createPublishedEndpointOwner(lockPath)
 const socketEndpoint = createPublishedEndpointOwner(socketPath)
 
 const runtime = createDaemonRuntime()
-shutdown = createDaemonShutdown({
+const daemonShutdown = createDaemonShutdown({
   stopOwners: runtime.dispose,
   removeLock: lockEndpoint.removeIfOwned,
   removeSocket: socketEndpoint.removeIfOwned,
@@ -225,14 +225,18 @@ shutdown = createDaemonShutdown({
     process.exit(code)
   },
 })
-const drain = shutdown
+shutdown = daemonShutdown
+/* The shutdown reports each owner's drain failure itself; a rejection here
+   means the drain could not run at all, and rule B keeps that from
+   vanishing: it is logged, and the signal owner has nothing further to do. */
+const reportShutdownFailure = (error: unknown) => daemonLog.error("Shutdown did not run.", error)
 process.once("SIGTERM", () => {
   daemonLog.info("SIGTERM received; draining.")
-  void drain()
+  void daemonShutdown().catch(reportShutdownFailure)
 })
 process.once("SIGINT", () => {
   daemonLog.info("SIGINT received; draining.")
-  void drain()
+  void daemonShutdown().catch(reportShutdownFailure)
 })
 watchSupervisingProcess({
   runtime,
@@ -240,7 +244,7 @@ watchSupervisingProcess({
   intervalMs: 2_000,
   onSupervisorExit: () => {
     daemonLog.info("The supervising Tend shell exited; draining.")
-    void drain()
+    void daemonShutdown().catch(reportShutdownFailure)
   },
 })
 
@@ -571,7 +575,7 @@ const boot = bootDaemonWithRollback({
     void startBootRevive(runtime, {
       document: writer.current(),
       revive: (id) => sessions.userVerbs().revive(id),
-    })
+    }).catch((error: unknown) => daemonLog.error("The boot revive sweep failed.", error))
 
     return {
       writer,
@@ -613,12 +617,14 @@ try {
           [process.execPath, "run", installer, configDirectory],
           { stdin: "ignore", stdout: "ignore", stderr: "ignore" },
         ))
-        void child.exited.then((code) =>
-          daemonLog.info(
-            code === 0
-              ? installedContextTypesSentence(configDirectory)
-              : `Context types were not installed (installer exited ${code}).`,
-          ),
+        void child.exited.then(
+          (code) =>
+            daemonLog.info(
+              code === 0
+                ? installedContextTypesSentence(configDirectory)
+                : `Context types were not installed (installer exited ${code}).`,
+            ),
+          (error: unknown) => daemonLog.warn("The context types installer could not be observed.", error),
         )
       } catch (error) {
         daemonLog.warn("Context types were not installed.", error)
@@ -626,7 +632,7 @@ try {
     }
   }
 } catch (error) {
-  if (isDaemonStartupInterrupted(error)) await drain()
+  if (isDaemonStartupInterrupted(error)) await daemonShutdown()
   /* Rollback already drained every owner; the fatal path reports the reason
      and settles the exit status through the same memoized shutdown. */
   else fatal(error, "startup failure")

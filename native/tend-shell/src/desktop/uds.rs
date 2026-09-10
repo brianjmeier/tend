@@ -63,6 +63,7 @@ impl DiagnosticDropCounters {
             DiagnosticDropReason::UnsupportedVersion => 1,
             DiagnosticDropReason::Oversized => 2,
         };
+        #[allow(clippy::let_underscore_must_use, reason = "the update closure always returns Some, so the atomic update cannot fail")]
         let _ = self.0[index].fetch_update(Relaxed, Relaxed, |count| Some(count.saturating_add(1)));
     }
 }
@@ -98,7 +99,9 @@ fn diagnostic_number_bytes(value: f64) -> usize {
     }
     let negative = usize::from(value.is_sign_negative());
     let scientific = format!("{:e}", value.abs());
+    #[allow(clippy::expect_used, reason = "`{:e}` always renders a finite float as mantissa, `e`, exponent")]
     let (mantissa, exponent) = scientific.split_once('e').expect("scientific number");
+    #[allow(clippy::expect_used, reason = "the exponent `{:e}` rendered is a decimal integer")]
     let exponent: i32 = exponent.parse().expect("scientific exponent");
     let digits = mantissa.bytes().filter(|byte| *byte != b'.').count();
     let point = exponent + 1;

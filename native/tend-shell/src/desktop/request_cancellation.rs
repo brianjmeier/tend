@@ -22,6 +22,7 @@ impl RequestCancellation {
         if let Ok(mut state) = self.0.lock() {
             state.0 = true;
             if let Some(stream) = state.1.take() {
+                #[allow(clippy::let_underscore_must_use, reason = "a socket already closed is what the shutdown was for")]
                 let _ = stream.shutdown(Shutdown::Both);
             }
         }

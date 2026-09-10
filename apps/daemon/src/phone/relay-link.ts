@@ -144,10 +144,12 @@ const createRelayLink = (options: {
     }, wait)
   }
 
+  const reportCleanup = (what: string) => (error: unknown) =>
+    report(`[tend] the relay link's ${what} did not close cleanly: ${error instanceof Error ? error.message : String(error)}`)
   const retire = () => {
     const retiring = generation
     generation = undefined
-    if (retiring !== undefined) void retiring.owner.close().catch(() => undefined)
+    if (retiring !== undefined) void retiring.owner.close().catch(reportCleanup("generation"))
   }
 
   const send = (live: LinkSocket, frame: RelayControl | Uint8Array): boolean => {
@@ -213,7 +215,7 @@ const createRelayLink = (options: {
     const current = generation
     if (current === undefined) return
     const pipes = current.pipes
-    void pipes.get(id)?.close().catch(() => undefined)
+    void pipes.get(id)?.close().catch(reportCleanup(`pipe ${String(id)}`))
     const mine = new Map<number, SealedDoor>()
     const door = openSealedDoor({
       scope: current.owner,
@@ -314,10 +316,12 @@ const createRelayLink = (options: {
             scheduleHeartbeat(live)
             return
           case "req":
-            void serve(live, control)
+            void serve(live, control)?.catch((error: unknown) =>
+              report(`[tend] the relay link could not answer request ${String(control.id)}: ${error instanceof Error ? error.message : String(error)}`))
             return
           case "abort": {
-            void current.answerer.abort(control.id).catch(() => undefined)
+            void current.answerer.abort(control.id).catch((error: unknown) =>
+              report(`[tend] the relay link could not abort request ${String(control.id)}: ${error instanceof Error ? error.message : String(error)}`))
             return
           }
           case "pipe-open":
@@ -326,7 +330,7 @@ const createRelayLink = (options: {
           case "pipe-close": {
             const door = current.pipes.get(control.id)
             current.pipes.delete(control.id)
-            void door?.close().catch(() => undefined)
+            void door?.close().catch(reportCleanup(`pipe ${String(control.id)}`))
             return
           }
           case "refused":

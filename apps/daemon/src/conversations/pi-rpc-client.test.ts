@@ -11,6 +11,7 @@ import {
 } from "./pi-rpc-client"
 
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+import { ForeignWorkUnjoinedError } from "../runtime/foreign-work"
 let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })
 
@@ -491,6 +492,42 @@ describe("Pi RPC scope ownership", () => {
     expect(flatten(await client.closed.catch(error => error))).toEqual([primary, cleanup])
     expect(flatten(await local.dispose().catch(error => error))).toEqual([primary, cleanup])
     expect(await processChild.exited).not.toBeNull()
+    expect(processChild.stdout.locked).toBe(false)
+    expect(processChild.stderr.locked).toBe(false)
+  })
+
+  test("the drain waits a bounded time for pi's exit, says so, and keeps custody of the exit", async () => {
+    const local = createDaemonRuntime()
+    const directory = fixtureDirectory("tend-pi-drain-bound-")
+    const reports: [string, unknown][] = []
+    const exited = Promise.withResolvers<number>()
+    let processChild!: ReturnType<typeof actualChild>
+    const client = await spawnPiRpc(commandFor(directory), { scope: local.scope("services"), drainBoundMs: 40,
+      report: (message, error) => reports.push([message, error]),
+      spawn: input => {
+        processChild = actualChild(input)
+        /* A pi that ignores its kill and never reports an exit. */
+        return { stdout: processChild.stdout, stderr: processChild.stderr, stdin: processChild.stdin, kill: () => {}, exited: exited.promise }
+      } })
+    const closing = client.close()
+    let drained = false
+    void closing.then(() => { drained = true }, () => { drained = true })
+    const deadline = Date.now() + 5_000
+    while (reports.length === 0) {
+      if (Date.now() > deadline) throw new Error("the drain bound never reported")
+      await Bun.sleep(5)
+    }
+    expect(reports[0]![0]).toContain("did not exit within the drain bound")
+    expect(reports[0]![1]).toBeInstanceOf(ForeignWorkUnjoinedError)
+    expect(drained).toBe(false)
+    expect(await client.request({ type: "get_state" })).toMatchObject({ success: false, error: "pi is stopping." })
+
+    processChild.kill()
+    exited.resolve(await processChild.exited)
+    await closing
+    await client.closed
+    expect(drained).toBe(true)
+    await local.dispose()
     expect(processChild.stdout.locked).toBe(false)
     expect(processChild.stderr.locked).toBe(false)
   })
