@@ -1,6 +1,8 @@
 mod attachment;
 mod board_stream;
 mod daemon;
+mod daemon_log;
+mod daemon_restart;
 mod launch_agent;
 mod machine_file_link;
 mod preferences;
@@ -411,9 +413,18 @@ impl NativeState {
             // gone; unlike a direct shell spawn, it has no live supervisor.
             None,
         );
-        match daemon::sidecar_path()
-            .and_then(|program| self.launch_agent.install_and_activate(&program, &arguments))
-        {
+        let log_path = daemon_log::daemon_log_path(daemon::state_directory_of(&self.socket_path));
+        // launchd appends to StandardErrorPath; a full log is shifted here,
+        // before the definition that names it is (re)loaded.
+        let _ = daemon_log::rotate_if_full(
+            &log_path,
+            daemon_log::DAEMON_LOG_ROTATE_BYTES,
+            daemon_log::DAEMON_LOG_GENERATIONS,
+        );
+        match daemon::sidecar_path().and_then(|program| {
+            self.launch_agent
+                .install_and_activate(&program, &arguments, &log_path)
+        }) {
             Ok(LaunchAgentActivation::Active) => DaemonSelection {
                 owner: DaemonOwner::LaunchAgent,
                 definition_current: true,
@@ -437,11 +448,20 @@ struct NativeBootstrap {
     login_autostart_enabled: bool,
 }
 
+/// `retry` is a person's press on Retry: a daemon the shell had given up on
+/// (two exits inside a minute) may be started again. The renderer's own
+/// automatic recovery passes nothing and gets the policy's answer.
 #[tauri::command]
-fn native_bootstrap(state: State<'_, NativeState>) -> Result<NativeBootstrap, SettingsIssue> {
+fn native_bootstrap(
+    retry: Option<bool>,
+    state: State<'_, NativeState>,
+) -> Result<NativeBootstrap, SettingsIssue> {
     state
         .daemon_lifecycle
         .transaction(|| {
+            if retry == Some(true) {
+                state.daemon.forgive();
+            }
             let settings = state.settings.load_or_create()?;
             let daemon_selection = state.refresh_launch_agent(&settings);
             let login_autostart_enabled = daemon_selection.owner == DaemonOwner::LaunchAgent;
