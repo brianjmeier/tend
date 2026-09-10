@@ -429,17 +429,17 @@ fn retire_daemon(socket_path: &Path) -> bool {
         return false;
     };
     match climb_retirement(
-        pid,
         &[(libc::SIGTERM, Some(RETIREMENT_TERM_GRACE)), (libc::SIGKILL, Some(RETIREMENT_KILL_GRACE))],
+        |signal| signal_process(pid, signal),
         |grace| wait_for_retirement(socket_path, grace),
     ) {
         Climb::Exited => true,
-        /* Already gone, so there is nothing left to escalate to — but the
-        socket still decides. A lock naming a dead pid beside a socket
-        something else is answering is not a retirement, it is a stranger,
-        and spawning over it is the exact accident this function exists to
-        prevent. */
-        Climb::AlreadyGone => !daemon_still_answers(socket_path),
+        /* Gone — before the first signal or between two rungs — so there is
+        nothing left to escalate to; but the socket still decides. A lock
+        naming a dead pid beside a socket something else is answering is not
+        a retirement, it is a stranger, and spawning over it is the exact
+        accident this function exists to prevent. */
+        Climb::Gone => !daemon_still_answers(socket_path),
         Climb::Survived | Climb::Refused => false,
     }
 }
@@ -451,24 +451,26 @@ enum Climb {
     Exited,
     /// Every rung was signalled and the last grace (if any) passed.
     Survived,
-    /// The first signal found no such process.
-    AlreadyGone,
+    /// A signal found no such process — before the first rung, or between
+    /// two, when the process left just after a grace ran out.
+    Gone,
     /// A signal was refused for another reason (EPERM, say).
     Refused,
 }
 
-/// The one retire ladder: signal each rung in turn, wait its grace through
-/// `exited` when it has one, and stop at the first exit, refusal or absence.
-/// A rung with no grace is sent and not waited on — the caller reaps.
+/// The one retire ladder: signal each rung in turn through `signal`, wait
+/// its grace through `exited` when it has one, and stop at the first exit,
+/// refusal or absence. A rung with no grace is sent and not waited on — the
+/// caller reaps.
 fn climb_retirement(
-    pid: i32,
     rungs: &[(i32, Option<Duration>)],
+    mut signal: impl FnMut(i32) -> Result<(), i32>,
     mut exited: impl FnMut(Duration) -> bool,
 ) -> Climb {
-    for (index, (signal, grace)) in rungs.iter().enumerate() {
-        match signal_process(pid, *signal) {
+    for (number, grace) in rungs {
+        match signal(*number) {
             Ok(()) => {}
-            Err(code) if code == libc::ESRCH && index == 0 => return Climb::AlreadyGone,
+            Err(code) if code == libc::ESRCH => return Climb::Gone,
             Err(_) => return Climb::Refused,
         }
         if let Some(grace) = grace
@@ -500,8 +502,8 @@ fn retire_daemon_on_shutdown(child: Option<&mut Child>, socket_path: &Path) {
             return;
         }
         if climb_retirement(
-            pid,
             &[(libc::SIGTERM, Some(SHUTDOWN_TERM_GRACE)), (libc::SIGKILL, None)],
+            |signal| signal_process(pid, signal),
             |grace| wait_for_child_exit(child, grace),
         ) == Climb::Survived
         {
@@ -524,8 +526,8 @@ fn retire_daemon_on_shutdown(child: Option<&mut Child>, socket_path: &Path) {
     afterwards, not by the climb's answer. */
     #[allow(clippy::let_underscore_must_use, reason = "the climb's outcome is not the question here; the lock is checked by the next daemon")]
     let _ = climb_retirement(
-        pid,
         &[(libc::SIGTERM, Some(SHUTDOWN_TERM_GRACE)), (libc::SIGKILL, None)],
+        |signal| signal_process(pid, signal),
         |grace| wait_for_retirement(socket_path, grace),
     );
 }
@@ -746,6 +748,42 @@ mod tests {
         daemon_arguments, daemon_command, ensure_action, probe_tend_health,
     };
     use crate::desktop::{settings::TendSettings, wire_vocabulary};
+
+    /// The ladder's answers, with the signals and clock faked: a process that
+    /// leaves between two rungs is gone, not refused — `retire_daemon` must
+    /// then ask the socket, not adopt a daemon that no longer exists.
+    #[test]
+    fn the_retire_ladder_reads_a_departure_between_rungs_as_gone() {
+        use super::{Climb, climb_retirement};
+        let rungs = [(libc::SIGTERM, Some(Duration::from_millis(1))), (libc::SIGKILL, Some(Duration::from_millis(1)))];
+
+        let mut sent = Vec::new();
+        let gone_between = climb_retirement(
+            &rungs,
+            |signal| { sent.push(signal); if signal == libc::SIGKILL { Err(libc::ESRCH) } else { Ok(()) } },
+            |_| false,
+        );
+        assert_eq!(gone_between, Climb::Gone);
+        assert_eq!(sent, vec![libc::SIGTERM, libc::SIGKILL]);
+
+        assert_eq!(climb_retirement(&rungs, |_| Err(libc::ESRCH), |_| false), Climb::Gone);
+        assert_eq!(climb_retirement(&rungs, |_| Err(libc::EPERM), |_| false), Climb::Refused);
+        assert_eq!(climb_retirement(&rungs, |_| Ok(()), |_| false), Climb::Survived);
+
+        let mut waited = Vec::new();
+        let exited_in_term = climb_retirement(&rungs, |_| Ok(()), |grace| { waited.push(grace); true });
+        assert_eq!(exited_in_term, Climb::Exited);
+        assert_eq!(waited, vec![Duration::from_millis(1)]);
+
+        let mut waits = 0;
+        let unwaited_kill = climb_retirement(
+            &[(libc::SIGTERM, Some(Duration::from_millis(1))), (libc::SIGKILL, None)],
+            |_| Ok(()),
+            |_| { waits += 1; false },
+        );
+        assert_eq!(unwaited_kill, Climb::Survived);
+        assert_eq!(waits, 1);
+    }
 
     /// The shell's copy of the daemon-status sentences must stay byte-identical
     /// to the TypeScript table that owns them. `include_str!` is what makes this

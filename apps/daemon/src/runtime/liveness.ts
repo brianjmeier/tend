@@ -26,7 +26,8 @@ export type LivenessLedger<Key, Value = undefined> = {
   expire(at?: number): Array<[Key, Value]>
   /** The earliest expiry among live entries, or `undefined` when empty. */
   nextExpiry(): number | undefined
-  /** Forget everything and disarm the reaper. */
+  /** Forget everything and disarm the reaper for good: the owner's stop.
+   *  A later `heard` is kept but never reaped. */
   clear(): void
 }
 

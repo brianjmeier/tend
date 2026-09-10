@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 
 import { createDaemonRuntime, type DaemonRuntime } from "./daemon-runtime"
-import { createSerialWorker } from "./serial-worker"
+import { createSerialWorker, STEP_FAILED_MESSAGE } from "./serial-worker"
 
 let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })
@@ -75,5 +75,40 @@ describe("createSerialWorker: the owner's last word", () => {
     await worker.close()
     expect(ran).toEqual(["first", "last"])
     expect(() => worker.enqueue(async () => {})).toThrow("closed")
+  })
+})
+
+describe("createSerialWorker: a step's failure never parks the worker", () => {
+  const bounded = <T>(work: Promise<T>): Promise<T | "parked"> =>
+    Promise.race([work, new Promise<"parked">((resolve) => setTimeout(() => resolve("parked"), 300))])
+
+  test("a bare enqueue step that rejects is reported and the next step still runs", async () => {
+    const reported: Array<[string, unknown]> = []
+    const worker = createSerialWorker({
+      parent: runtime.scope("services"),
+      closedMessage: "closed",
+      report: (message, detail) => reported.push([message, detail]),
+    })
+    const failure = new Error("dropped on the floor")
+    worker.enqueue(async () => { throw failure })
+    worker.enqueue(() => { throw new Error("synchronous") })
+    expect(await bounded(worker.serialize(async () => "next"))).toBe("next")
+    expect(reported.map(([message]) => message)).toEqual([STEP_FAILED_MESSAGE, STEP_FAILED_MESSAGE])
+    expect(reported[0]![1]).toBe(failure)
+    expect(worker.accepting).toBe(true)
+    expect(await bounded(worker.close())).toBeUndefined()
+  })
+
+  test("an owner's closeAdmission that throws still lets the worker stop", async () => {
+    const worker = createSerialWorker({
+      parent: runtime.scope("services"),
+      closedMessage: "closed",
+      closeAdmission: () => { throw new Error("the owner's flag could not flip") },
+    })
+    await worker.serialize(async () => undefined)
+    const closing = worker.close().catch((error: unknown) => error)
+    expect(worker.accepting).toBe(false)
+    expect(() => worker.enqueue(async () => {})).toThrow("closed")
+    expect(await bounded(closing)).not.toBe("parked")
   })
 })

@@ -283,7 +283,7 @@ either is stale.
 | `transport/daemon-server`, `transport/daemon-channel-client`, `transport/answer-frames` | pending | Scoped; request budgets, accepted response readers and RPC cancellation use raw `AbortController`/timers and own `Effect.promise` — adopt `foreignPromise` with the signal as the cancel (EFF-04 wait/attachment pass); a stream owner in `daemon-server` keeps a `stopped` boolean beside its scope — retire it. |
 | `transport/attachment-routes` | done | Pure route framing. |
 | `phone/phone-gateway`, `phone/sealed-door`, `phone/device-sessions`, `phone/relay-link` | pending | Scoped; the gateway's transitions serialize through `runtime/serial-worker.ts` and device heartbeats are a `runtime/liveness.ts` ledger; WebSocket/lease/dial timers and own `Effect.async` adapters remain (EFF-05 phone pass). |
-| `phone/seal-client`, `phone/home-link-timers` | done | `seal-client` is the phone's side of the seal (test and tooling importers only) and stays outside the daemon runtime; `home-link-timers` is the pure timer contract the doors take. |
+| `phone/seal-client` | done | The phone's side of the seal (test and tooling importers only); stays outside the daemon runtime and takes its clock from `runtime/timers.ts` (the former `home-link-timers` contract, CS-06). |
 | `phone/phone-app` | done | Pure asset table. |
 | `state/durable-document` | pending | Scoped; commits serialize through `runtime/serial-worker.ts`; the save inside the step is still a bare foreign boundary (EFF-05 writer pass). |
 | `state/state-writer` | done | Writer-phase scope; serialized durable writes with post-commit publication. |
