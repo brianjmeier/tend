@@ -255,3 +255,81 @@ document exits 1 on every boot, and the shell's restart policy (CS-01)
 will keep relaunching a downgraded daemon until the build is put back or
 the file moved — the message names both builds, but nothing stops the
 loop; that is CS-04's pairing to close.
+
+2026-09-10 — Review fixes on the same branch (third review's three findings).
+
+- **Fixed: a #101-era document was quarantined as corrupt.** PR #101
+  (CS-04) stamps the writing build on the document itself as
+  `writerBuild`; this branch read an unversioned file as version 0 and
+  handed everything but `schemaVersion`/`buildId` to the strict decoder,
+  which refused `writerBuild` as an unknown key — so a normal upgrade set
+  the board aside as `.rejected-*` and booted from an older generation or
+  empty. `restoreStateDocument` now reads a version-0 file's `writerBuild`
+  as the build that wrote it (it is the envelope's `buildId`, the same
+  fact) and the 0 → 1 rung drops the stamp before decoding; the rung's
+  summary names it. #101's downgrade safety survives through the envelope:
+  the refusal is now "newer by schema, or newer by build at a schema this
+  build knows", both `StateDocumentNewerError` naming both versions and
+  both builds, file left in place, no generation consulted. The build
+  order is CS-04's: `packages/protocol/src/build-version.ts` and its table
+  test are copied verbatim from `origin/claude/core-stability-workflow-
+  v27316-cs-04` so the two PRs converge on one module (whichever merges
+  second carries an identical file); a build id that is not a version
+  (`dev`, `test`) orders nothing and the document is read. Fixture
+  `state/fixtures/writer-build-before-envelope.json` is a #101-era
+  document; tests in `state-document-version.test.ts` ("a document from
+  the build that stamped writerBuild (#101)": the reviewer's reproduction,
+  the fixture read by a newer build, the older build's refusal, the round
+  trip, a non-identity stamp; "is refused by build order at the current
+  schema too") and `state-writer.test.ts` ("a document the writerBuild
+  build wrote (#101)": migrated once and committed under the envelope with
+  the stamp gone; refused under an older build and left in place). Test
+  fixtures that had named `0.0.1` as a writing build now name
+  `0.0.1-alpha.1`: a release outranks `TEND_BUILD_ID`'s prerelease, which
+  is the rule working. `docs/architecture.md` §2 says both are compared.
+- **Fixed (P1): the lock is claimed before the document is opened.**
+  `bootstrap/daemon-sidecar.ts` now prepares the private state directory
+  (`prepareStateDirectory`, exported from the writer and idempotent at
+  open — the direct launch's lock lives inside it), claims and captures
+  the PID lock, and only then opens the writer; a boot that fails after
+  the lock rolls back through the same drain and removes it, as the
+  newer-build test already asserted. This closes the "left as is" item
+  from the first review. Regression in `daemon-sidecar.test.ts`: "a
+  startup the daemon lock refuses leaves the state document untouched" —
+  a real daemon against a live PID lock and an unversioned revision-42
+  document exits 1 naming the lock, the file is byte for byte what it
+  was, the lock is intact, no generation and nothing set aside (before
+  the fix the log showed the migration and the file was schema 1,
+  revision 43, exactly the reviewer's reproduction). §3's boot order in
+  `docs/architecture.md` is updated.
+- **Fixed (P1): the current name never goes absent.** The generation shift
+  renamed `state-document.json` to `.1` before the replacement took the
+  name, and the remote unit's `VALIDATE_MIGRATION_AUTHORITY` preflight
+  requires that exact file, so a crash between the two renames left a
+  remote that could not start beside a valid backup. `saveStateDocumentFile`
+  now reads the standing document's bytes, shifts `.1`→`.2`→`.3` by
+  rename, writes the copy into `.1` through `writeOwnerFile` (exclusive
+  temp, fsync, rename into the slot, dirsync), and only then does the
+  replacement take the current name in one rename. Every file still has
+  one link and its own inode (the preflight's and the migration's
+  `nlink = 1`), a commit that cannot write still shifts nothing (the hook
+  runs after the replacement is durable in its temp), and the earlier
+  "absent between two adjacent renames" window is gone rather than
+  admitted by the preflight. The cost is one more synced write per commit,
+  for the generation. Regression in `state-writer.test.ts`: "keeping a
+  generation never takes the current name away" — a concurrent `lstat`
+  loop across forty commits sees no ENOENT (54 before the fix), `.1` never
+  carries the inode that stood at the current name, and the copy reads
+  as the previous accepted document. `docs/architecture.md` §2, the
+  store's header and `owner-file.ts`'s hook comment say copy, not rename.
+
+Verification (in the worktree, after the fixes):
+
+- `bun test apps/daemon/src/state apps/daemon/src/bootstrap
+  apps/daemon/src/machines/remote-user-service.test.ts packages/protocol`:
+  374 pass, 0 fail (24 files).
+- `bun test apps/daemon/src/contexts apps/daemon/src/transport` (the boot
+  order changed): CTX_RESULT
+- `bun run check-deps` (boundaries + runtime ownership) and
+  `bun run check-types:core`: green.
+- No Rust touched; Cargo gates not run.
