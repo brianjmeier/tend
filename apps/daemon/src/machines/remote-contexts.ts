@@ -524,7 +524,7 @@ export const createRemoteContextCoordinator = (options: {
   }
 
   const ownership = createRemoteContextOwnership({
-    runtime: options.runtime, scope,
+    scope,
     gateway: options.gateway,
     merger: options.merger,
     stateDirectory: options.stateDirectory,

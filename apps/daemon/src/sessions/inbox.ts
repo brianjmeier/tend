@@ -1,4 +1,4 @@
-import { Effect, Queue } from "effect"
+import { createSerialWorker } from "../runtime/serial-worker"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 /**
  * The Inbox (Stage 2, h6): one feed of everything that needs you or came
@@ -842,19 +842,15 @@ export const createInboxHost = (options: {
 }): InboxHost => {
   const now = options.now ?? Date.now
   let stopped = false
-  const reconciliations = Effect.runSync(Queue.unbounded<Promise<void> | "stop">())
-  const scope = options.scope.child(() => {
-    stopped = true
-    unsubscribe()
-    Queue.unsafeOffer(reconciliations, "stop")
+  const reconciliations = createSerialWorker({
+    parent: options.scope,
+    closedMessage: "The publication owner is closed.",
+    closeAdmission: () => {
+      stopped = true
+      unsubscribe()
+    },
   })
-  scope.runFork(Effect.gen(function*() {
-    for (;;) {
-      const reconciliation = yield* Queue.take(reconciliations)
-      if (reconciliation === "stop") return
-      yield* Effect.promise(() => reconciliation)
-    }
-  }).pipe(Effect.uninterruptible, Effect.ensuring(Queue.shutdown(reconciliations))))
+  const scope = reconciliations.scope
   const admit = <T>(operation: () => Promise<T>): Promise<T> => {
     if (stopped) return Promise.reject(new Error("The publication owner is closed."))
     let work: DaemonScope
@@ -876,7 +872,7 @@ export const createInboxHost = (options: {
       .then(() => {}, (error: unknown) => {
         console.error("[tend] the inbox could not record its sightings:", error)
       })
-    Queue.unsafeOffer(reconciliations, reconciliation)
+    reconciliations.enqueue(() => reconciliation)
   }
   const unsubscribe = options.writer.subscribe(() => reconcile())
   reconcile()

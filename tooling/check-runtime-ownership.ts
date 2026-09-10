@@ -114,26 +114,6 @@ export const pendingOwners: readonly RuntimeOwnershipAllowance[] = [
     allow: ["Effect.runtime", "Runtime.runSync", "Runtime.runPromise"],
     reason: "Pending SSH/provisioner owner (EFF-04): captures the daemon fiber's runtime to derive executors for pool callbacks; work is forked into owned scopes. A later pass hands the pool a DaemonScope instead.",
   },
-  {
-    file: "apps/daemon/src/machines/machine-files.ts",
-    allow: ["Effect.runSync"],
-    reason: "Pending maintenance/transfer owner (EFF-05): synchronous Queue allocation on the default runtime; no fiber outlives the call.",
-  },
-  {
-    file: "apps/daemon/src/sessions/inbox.ts",
-    allow: ["Effect.runSync"],
-    reason: "Pending wait/attachment owner (EFF-04): synchronous Queue allocation on the default runtime; no fiber outlives the call.",
-  },
-  {
-    file: "apps/daemon/src/state/durable-document.ts",
-    allow: ["Effect.runSync"],
-    reason: "Pending durable-writer owner (EFF-05): synchronous Queue allocation on the default runtime; no fiber outlives the call.",
-  },
-  {
-    file: "apps/daemon/src/phone/phone-gateway.ts",
-    allow: ["Effect.runSync"],
-    reason: "Pending phone/wire owner (EFF-05): synchronous Queue allocation on the default runtime; no fiber outlives the call.",
-  },
 ]
 
 export type ErrorModelPattern = "silent drain" | "unowned void" | "Effect.promise" | "Effect.async"
@@ -220,10 +200,6 @@ export const errorModelAllowances: readonly ErrorModelAllowance[] = [
     reason: "Pending conversation owner (checklist row): the reader consumption and exit observation adapters move to foreignPromise with the child's kill as the cancel.",
   },
   {
-    file: "apps/daemon/src/machines/machine-files.ts", pattern: "Effect.promise", count: 1,
-    reason: "Pending maintenance/transfer owner (EFF-05): the transfer worker's request adapter moves to foreignPromise with the transfer pass.",
-  },
-  {
     file: "apps/daemon/src/machines/machine-provisioner.ts", pattern: "Effect.promise", count: 1,
     reason: "Pending SSH/provisioner owner (EFF-04): the deployment drain adapter moves to foreignPromise with the provisioner pass.",
   },
@@ -236,16 +212,8 @@ export const errorModelAllowances: readonly ErrorModelAllowance[] = [
     reason: "Pending SSH/provisioner owner (EFF-04): master exit and run adapters move to foreignCallback once the pool takes a DaemonScope.",
   },
   {
-    file: "apps/daemon/src/machines/remote-context-ownership.ts", pattern: "Effect.promise", count: 1,
-    reason: "Pending remote owner (EFF-04 remote pass): the serialized ownership request adapter moves to foreignPromise.",
-  },
-  {
     file: "apps/daemon/src/machines/remote-contexts.ts", pattern: "Effect.promise", count: 2,
     reason: "Pending remote owner (EFF-04 remote pass): the coordinator's serialized request adapters move to foreignPromise.",
-  },
-  {
-    file: "apps/daemon/src/machines/remote-hosting.ts", pattern: "Effect.promise", count: 1,
-    reason: "Pending remote owner (EFF-04 remote pass): the controller's request adapter moves to foreignPromise.",
   },
   {
     file: "apps/daemon/src/machines/remote-machine-supervisor.ts", pattern: "Effect.promise", count: 2,
@@ -260,16 +228,12 @@ export const errorModelAllowances: readonly ErrorModelAllowance[] = [
     reason: "Pending phone/wire owner (EFF-05): the device lease adapter moves to foreignPromise with the phone pass.",
   },
   {
-    file: "apps/daemon/src/phone/phone-gateway.ts", pattern: "Effect.promise", count: 2,
-    reason: "Pending phone/wire owner (EFF-05): the transition worker and request answer adapters move to foreignPromise with the phone pass.",
+    file: "apps/daemon/src/phone/phone-gateway.ts", pattern: "Effect.promise", count: 1,
+    reason: "Pending phone/wire owner (EFF-05): the request answer adapter moves to foreignPromise with the phone pass; the transition worker is runtime/serial-worker.ts.",
   },
   {
     file: "apps/daemon/src/phone/sealed-door.ts", pattern: "Effect.promise", count: 2,
     reason: "Pending phone/wire owner (EFF-05): the seal's receive and send loops move to foreignPromise with the phone pass.",
-  },
-  {
-    file: "apps/daemon/src/sessions/inbox.ts", pattern: "Effect.promise", count: 1,
-    reason: "Pending wait/attachment owner (EFF-04): the inbox worker's request adapter moves to foreignPromise.",
   },
   {
     file: "apps/daemon/src/sessions/session-host.ts", pattern: "Effect.promise", count: 1,
@@ -278,10 +242,6 @@ export const errorModelAllowances: readonly ErrorModelAllowance[] = [
   {
     file: "apps/daemon/src/sessions/session-host.ts", pattern: "Effect.async", count: 2,
     reason: "Pending session owner (checklist row): the hook deadline and run adapters move to foreignCallback with the session pass.",
-  },
-  {
-    file: "apps/daemon/src/state/durable-document.ts", pattern: "Effect.promise", count: 1,
-    reason: "Pending durable-writer owner (EFF-05): the writer queue's request adapter moves to foreignPromise with the writer pass.",
   },
   {
     file: "apps/daemon/src/transport/answer-frames.ts", pattern: "Effect.promise", count: 1,

@@ -1,4 +1,5 @@
-import { Effect, Queue } from "effect"
+import { Effect } from "effect"
+import { createSerialWorker } from "../runtime/serial-worker"
 import { DaemonStartupInterrupted, type DaemonScope } from "../runtime/daemon-runtime"
 import { withDeadline } from "../runtime/deadline"
 /**
@@ -628,15 +629,7 @@ export const createPhoneGateway = async (options: {
   const sealedDoors = scope.child()
   const transitions = scope.child()
   const durableScope = scope.child()
-  const requests = Effect.runSync(Queue.unbounded<(() => Promise<void>) | "stop">())
-  const transitionWorker = transitions.child(() => { Queue.unsafeOffer(requests, "stop") })
-  transitionWorker.runFork(Effect.gen(function*() {
-    for (;;) {
-      const request = yield* Queue.take(requests)
-      if (request === "stop") return
-      yield* Effect.promise(request)
-    }
-  }).pipe(Effect.uninterruptible, Effect.ensuring(Queue.shutdown(requests))))
+  const transitionWorker = createSerialWorker({ parent: transitions, closedMessage: "The phone gateway has stopped." })
   closePublishers = () => {
     void transitionWorker.close().catch((error: unknown) => report("[tend] the phone gateway's transition worker did not close cleanly:", error))
     void answers.close().catch((error: unknown) => report("[tend] the phone gateway's answers did not close cleanly:", error))
@@ -740,11 +733,7 @@ export const createPhoneGateway = async (options: {
      the document saying off under a live listener. */
   const serialized = <T>(work: () => Promise<T>): Promise<T> => {
     if (!acceptingTransitions) return Promise.reject(new Error("The phone gateway has stopped."))
-    const result = Promise.withResolvers<T>()
-    Queue.unsafeOffer(requests, async () => {
-      try { result.resolve(await work()) } catch (error) { result.reject(error) }
-    })
-    return result.promise
+    return transitionWorker.serialize(work)
   }
 
   const preferredOf = (known: readonly GatewayAddress[]): GatewayAddress | undefined =>

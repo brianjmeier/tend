@@ -1,4 +1,4 @@
-import { Effect, Queue } from "effect"
+import { createSerialWorker } from "../runtime/serial-worker"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 /**
  * Machine-owned file snapshots. Upload is deliberately independent of any
@@ -290,31 +290,17 @@ export const createMachineFileStore = (options: {
   let sweepTimer: unknown
   let started = false
   let stopped = false
-  type Mutation = { execute(): Promise<void> } | "stop"
-  const mutations = Effect.runSync(Queue.unbounded<Mutation>())
-  const scope = options.scope.child(() => {
-    stopped = true
-    if (sweepTimer !== undefined) timers.clearTimeout(sweepTimer)
-    sweepTimer = undefined
-    Queue.unsafeOffer(mutations, "stop")
+  const mutations = createSerialWorker({
+    parent: options.scope,
+    closedMessage: "The machine file store is closed.",
+    closeAdmission: () => {
+      stopped = true
+      if (sweepTimer !== undefined) timers.clearTimeout(sweepTimer)
+      sweepTimer = undefined
+    },
   })
-  scope.runFork(Effect.gen(function*() {
-    for (;;) {
-      const mutation = yield* Queue.take(mutations)
-      if (mutation === "stop") return
-      yield* Effect.promise(() => mutation.execute())
-    }
-  }).pipe(Effect.uninterruptible, Effect.ensuring(Queue.shutdown(mutations))))
-  const mutate = <Value>(operation: () => Promise<Value>): Promise<Value> => {
-    if (stopped) return Promise.reject(new Error("The machine file store is closed."))
-    const reply = Promise.withResolvers<Value>()
-    void reply.promise.catch(() => undefined)
-    Queue.unsafeOffer(mutations, { execute: async () => {
-      try { reply.resolve(await operation()) }
-      catch (error) { reply.reject(error) }
-    } })
-    return reply.promise
-  }
+  const scope = mutations.scope
+  const mutate = <Value>(operation: () => Promise<Value>): Promise<Value> => mutations.serialize(operation)
 
   const armSweep = (): void => {
     if (!started || stopped || sweepTimer !== undefined) return
