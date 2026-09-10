@@ -265,7 +265,11 @@ class LensWidget extends WidgetType {
     select.type = "button"
     select.textContent = "Select these lines"
     select.setAttribute("data-file-editor-lens-select", "")
-    select.addEventListener("mousedown", (event) => {
+    /* The action is on `click`, so Enter, Space and an assistive-technology
+       press — none of which send a mousedown — all work. `mousedown` only
+       keeps the pointer from taking the caret out of the code. */
+    select.addEventListener("mousedown", (event) => event.preventDefault())
+    select.addEventListener("click", (event) => {
       event.preventDefault()
       const cue = view.state.field(this.field, false)
       if (cue === null || cue === undefined) return
@@ -278,7 +282,8 @@ class LensWidget extends WidgetType {
     dismiss.textContent = "×"
     dismiss.setAttribute("aria-label", "Dismiss the cue")
     dismiss.setAttribute("data-file-editor-lens-dismiss", "")
-    dismiss.addEventListener("mousedown", (event) => {
+    dismiss.addEventListener("mousedown", (event) => event.preventDefault())
+    dismiss.addEventListener("click", (event) => {
       event.preventDefault()
       this.dismissed()
     })
@@ -331,6 +336,21 @@ const cueExtensions = (dismissed: () => void): { readonly field: StateField<CueM
   })
   return { field, extensions: [field, decorations] }
 }
+
+/** The text the file was read (or last saved) as, split into lines and held
+ *  in editor state — so a save, which changes the baseline without touching
+ *  the document, recomputes the gutter. Held as state rather than read
+ *  through a ref because a computed facet is invalidated by editor state
+ *  and nothing else. */
+const setSaved = StateEffect.define<readonly string[]>()
+
+const savedField = StateField.define<readonly string[]>({
+  create: () => [],
+  update(lines, transaction) {
+    for (const effect of transaction.effects) if (effect.is(setSaved)) return effect.value
+    return lines
+  },
+})
 
 /** The gutter says which lines this buffer changed since it was read. */
 const changedMarker = new (class extends GutterMarker {
@@ -756,16 +776,6 @@ function CodeMirrorHost({
   const hostFacts = () => ({ controller, onRange, onRevealed, onFound, onAnchor, onDragging, onCueDismissed, onCueMarked, saved: state.base?.text ?? state.buffer.text })
   const latest = useRef(hostFacts())
   latest.current = hostFacts()
-  /* The saved copy split into lines, remembered between keystrokes: the
-     gutter recomputes on every doc change and the saved text only moves on
-     a save. `linesOf` is the editor's one definition of a line, so the
-     gutter and the offsets agree about a trailing `\r`. */
-  const savedSplit = useRef<{ text: string; lines: readonly string[] } | null>(null)
-  const savedLines = (): readonly string[] => {
-    const saved = latest.current.saved
-    if (savedSplit.current === null || savedSplit.current.text !== saved) savedSplit.current = { text: saved, lines: linesOf(saved) }
-    return savedSplit.current.lines
-  }
   /* The cue's own extensions, made once for this view so the lens line can
      reach the host through the ref above. */
   const cueParts = useRef<ReturnType<typeof cueExtensions> | null>(null)
@@ -821,8 +831,9 @@ function CodeMirrorHost({
       ...cueOwn.extensions,
       /* A changed line wears a mark in the gutter: what this buffer has
          moved since it was read, without diffing by eye. */
-      gutterLineClass.compute(["doc"], (editorState) => {
-        const marks = changedLines(editorState, savedLines()).map((line) => changedMarker.range(editorState.doc.line(line).from))
+      savedField.init(() => linesOf(latest.current.saved)),
+      gutterLineClass.compute(["doc", savedField], (editorState) => {
+        const marks = changedLines(editorState, editorState.field(savedField)).map((line) => changedMarker.range(editorState.doc.line(line).from))
         return RangeSet.of(marks, true)
       }),
       EditorView.contentAttributes.of({ "aria-label": label, "aria-describedby": describedBy }),
@@ -882,10 +893,29 @@ function CodeMirrorHost({
     applied.current = state.buffer.version
     if (textOf(editor.state) === state.buffer.text) return
     editor.setState(makeState(state.buffer.text, /\.tsx$/i.test(state.resource?.path ?? "")))
+    /* A replaced state is a fresh cue field — null. The standing cue is the
+       host's and it has not been dismissed (Discard and Reload saved both
+       land here), so forget that it was applied and let the effect below
+       mark it again on the new state. Without this its wash, lens line and
+       the one dismissal vanished while its ruler tick stayed. */
+    requests.current.cue = null
     latest.current.onRange(rangeOf(editor.state))
     // makeState reads only refs; the doc and resource are what change here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.phase, state.buffer.version, state.buffer.text, state.resource?.path])
+
+  /* A successful save moves the baseline without moving the document, so
+     nothing in editor state would have changed and the gutter would keep
+     its amber marks beside the word "Saved". Handing the new baseline in
+     is what recomputes them. */
+  const savedShown = state.base?.text ?? state.buffer.text
+  useEffect(() => {
+    const editor = view.current
+    if (editor === null) return
+    const lines = linesOf(savedShown)
+    if (editor.state.field(savedField, false) === lines) return
+    editor.dispatch({ effects: setSaved.of(lines) })
+  }, [savedShown, state.phase, state.buffer.version])
 
   /* The doc the view shows is the buffer, and the request names this file:
      only then is a reveal or a find applied — once, by nonce. Neither takes

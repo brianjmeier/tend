@@ -242,6 +242,24 @@ describe("typing and saving", () => {
     await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
   })
 
+  test("the changed-line gutter marks clear when the save lands: the baseline moves without the document moving, and the marks move with it", async () => {
+    const fake = fakeTransport()
+    const { view, editor } = await mount({ transport: fake.transport })
+    const marked = () => view.container.querySelectorAll(".cm-tend-changed").length
+    expect(marked()).toBe(0)
+
+    type(editor, "let x = 2\n")
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+    await waitFor(() => expect(marked()).toBeGreaterThan(0))
+
+    /* A successful save changes the text the file was read as and nothing
+       else — no edit follows it — so the marks have to clear on that alone. */
+    fireEvent.click(view.getByRole("button", { name: "Save" }))
+    fake.saves[0]!.answer.resolve({ kind: "saved", revision: "0123456789" })
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    await waitFor(() => expect(marked()).toBe(0))
+  })
+
   test("a conflict keeps the buffer, says so in red, and 'Reload saved' is the only way the newer copy replaces it", async () => {
     const fake = fakeTransport()
     const { view, editor } = await mount({ transport: fake.transport })
@@ -844,7 +862,7 @@ describe("reveal and find", () => {
 
     /* Tapping the lens selects the cued range, so one bubble serves both. */
     const editor = editorOf(view.container)
-    fireEvent.mouseDown(view.container.querySelector("[data-file-editor-lens-select]") as HTMLElement)
+    fireEvent.click(view.container.querySelector("[data-file-editor-lens-select]") as HTMLElement)
     expect(selection(editor)).toEqual([0, 21])
 
     /* The cue landed, and the editor said so once. */
@@ -853,11 +871,68 @@ describe("reveal and find", () => {
     /* Exactly one place dismisses it: the lens line's own ×. It REPORTS —
        the cue is the host's standing state, so the mark leaves when the
        host drops it, the same rule a reveal follows. */
-    fireEvent.mouseDown(view.container.querySelector("[data-file-editor-lens-dismiss]") as HTMLElement)
+    fireEvent.click(view.container.querySelector("[data-file-editor-lens-dismiss]") as HTMLElement)
     expect(dismissed).toEqual([1])
     view.rerender(at(undefined))
     await waitFor(() => expect(view.container.querySelector("[data-file-editor-lens]")).toBeNull())
     expect(view.container.querySelectorAll(".cm-tend-cue")).toHaveLength(0)
+  })
+
+  test("the standing cue survives a Discard: replacing the editor's state is not the host dismissing it", async () => {
+    const dismissed: number[] = []
+    const view = render(
+      <FileEditor
+        owner="s:w-extract"
+        resource={focus}
+        transport={fakeTransport().transport}
+        store={memoryDraftStore()}
+        cue={{ range: { start: { line: 1, column: 0 }, end: { line: 2, column: 5 } }, note: "this is the race", by: "agent", nonce: "standing" }}
+        onCueDismissed={() => dismissed.push(1)}
+      />,
+    )
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    await waitFor(() => expect(view.container.querySelector("[data-file-editor-lens]")).not.toBeNull())
+
+    type(editorOf(view.container), "fragile\n")
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Discard" }))
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+
+    /* Discard hands the editor a fresh state, whose cue field is empty. The
+       cue is still the host's and was never dismissed, so it is marked
+       again rather than leaving a ruler tick pointing at nothing. */
+    await waitFor(() => expect(view.container.querySelector("[data-file-editor-lens]")).not.toBeNull())
+    expect(view.container.querySelectorAll(".cm-tend-cue").length).toBeGreaterThan(0)
+    expect(dismissed).toEqual([])
+  })
+
+  test("the lens line's verbs answer a keyboard press: Enter and Space reach a focused button, which sends no mousedown", async () => {
+    const dismissed: number[] = []
+    const view = render(
+      <FileEditor
+        owner="s:w-extract"
+        resource={focus}
+        transport={fakeTransport().transport}
+        store={memoryDraftStore()}
+        cue={{ range: { start: { line: 1, column: 0 }, end: { line: 2, column: 5 } }, by: "agent", nonce: "keyboard" }}
+        onCueDismissed={() => dismissed.push(1)}
+      />,
+    )
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    await waitFor(() => expect(view.container.querySelector("[data-file-editor-lens]")).not.toBeNull())
+
+    /* A native button turns Enter/Space into a click with no mousedown
+       before it, and so does assistive technology. */
+    const editor = editorOf(view.container)
+    const chooseLines = view.container.querySelector("[data-file-editor-lens-select]") as HTMLButtonElement
+    chooseLines.focus()
+    fireEvent.click(chooseLines)
+    expect([editor.state.selection.main.from, editor.state.selection.main.to]).toEqual([0, 21])
+
+    const dismiss = view.container.querySelector("[data-file-editor-lens-dismiss]") as HTMLButtonElement
+    dismiss.focus()
+    fireEvent.click(dismiss)
+    expect(dismissed).toEqual([1])
   })
 
   test("a cue whose lines the file no longer has is reported, never guessed onto whatever stands there now", async () => {

@@ -1231,7 +1231,7 @@ describe("the agent's reveal cue", () => {
 
     /* Exactly one place dismisses it — the lens line's own × — and it folds
        the whole cue: the mark goes, and so does the bar's glyph. */
-    fireEvent.mouseDown(view.container.querySelector("[data-file-editor-lens-dismiss]") as HTMLElement)
+    fireEvent.click(view.container.querySelector("[data-file-editor-lens-dismiss]") as HTMLElement)
     await waitFor(() => expect(view.container.querySelector("[data-file-editor-lens]")).toBeNull())
     expect(view.container.querySelector(".cm-tend-cue")).toBeNull()
     expect(view.queryByRole("button", { name: /^Reveal the agent's lines/ })).toBeNull()
