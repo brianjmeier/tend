@@ -329,7 +329,19 @@ Verification (in the worktree, after the fixes):
   apps/daemon/src/machines/remote-user-service.test.ts packages/protocol`:
   374 pass, 0 fail (24 files).
 - `bun test apps/daemon/src/contexts apps/daemon/src/transport` (the boot
-  order changed): CTX_RESULT
+  order changed): 598 pass, 49 fail — the same 49 the identical command
+  fails on the clean `/home/user/tend` checkout (which fails one more, a
+  `connections.rearm` redial test): 46 are `procedures.test.ts` /
+  `daemon-server.test.ts` cases dying on "Cannot access
+  `createSessionBoards` before initialization" in `session-host.ts`, a
+  module load-order cycle this combined command trips and the full suite
+  does not, plus the known root-reads-anything `context-discovery` case,
+  the `install-context-types` timeout and a `context-load` receipt test;
+  `procedures.test.ts`, `daemon-server.test.ts` and `context-load.test.ts`
+  run alone on this branch: 177 pass, 0 fail. The `context-hosting`
+  walking-skeleton test that a shared sandbox log showed failing in
+  isolation (`boardImageAssets is not defined`, the Bun macro noted in the
+  second review) fails the same way alone on the clean checkout.
 - `bun run check-deps` (boundaries + runtime ownership) and
   `bun run check-types:core`: green.
 - No Rust touched; Cargo gates not run.
