@@ -1380,6 +1380,18 @@ const rememberedWorkersContext: TendBoardContext = {
   ),
 }
 const s2RememberedDeskContexts: readonly TendBoardContext[] = [rememberedWorkersContext, ...s2Contexts.slice(1)]
+/* And the same desk left on a region this build does not have — a terminal,
+   which the `+` menu still only names. The desk opens on what it can and
+   prints what it dropped above the row rather than failing whole (DK-08). */
+const LOST_EXTRACT_DESK =
+  '{"v":1,"opened":["files","terminal","chat"],"sizes":{"files":6,"terminal":4,"chat":3},"tucked":[],"file":"apps/dashboard/lib/notification-center/focus.ts"}'
+const lostWorkersContext: TendBoardContext = {
+  ...brianWorkersContext,
+  sessions: brianWorkersContext.sessions.map((session) =>
+    session.id === "w-extract" ? { ...session, desk: LOST_EXTRACT_DESK } : session,
+  ),
+}
+const s2LostDeskContexts: readonly TendBoardContext[] = [lostWorkersContext, ...s2Contexts.slice(1)]
 const s2WorkersDeskPins: readonly TendBoardMachinePin[] = s2Pins.map((pin) => (pin.contextId === "workers" ? { ...pin, pinned: "local", declared: "local" } : pin))
 /* HR-02 (D-06): the three states a request row takes apart from unread —
    read but still open (it stays in Needs you and says 'read'); settled by
@@ -1692,6 +1704,10 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
      daemon's bytes stands this desk up (DK-08). */
   "desk-workers-remembered": ready(s2RememberedDeskContexts, "light", s2WorkersDeskPins, s2Inbox),
   "desk-workers-remembered-dark": ready(s2RememberedDeskContexts, "dark", s2WorkersDeskPins, s2Inbox),
+  /* A remembered desk this one cannot stand up whole: it opens on the rest
+     and says what it dropped. */
+  "desk-workers-dropped": ready(s2LostDeskContexts, "light", s2WorkersDeskPins, s2Inbox),
+  "desk-workers-dropped-dark": ready(s2LostDeskContexts, "dark", s2WorkersDeskPins, s2Inbox),
 }
 
 export const visualStateNames: readonly string[] = Object.keys(visualStates)
@@ -1863,6 +1879,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "desk-workers-dark": workersDeskClientOptions,
   "desk-workers-remembered": workersDeskClientOptions,
   "desk-workers-remembered-dark": workersDeskClientOptions,
+  "desk-workers-dropped": workersDeskClientOptions,
+  "desk-workers-dropped-dark": workersDeskClientOptions,
 }
 
 /* The harness's client, wired once it exists, for the fixtures that

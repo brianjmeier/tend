@@ -1893,6 +1893,29 @@ describe("a Worker nobody has opened anything in", () => {
     )
   })
 
+  test("the agent's Reveal is a door too: it opens the file region on a desk that has none, and that is remembered", async () => {
+    const daemon = fakeDaemon()
+    const remembered: Array<string | null> = []
+    const { view } = mountDesk({
+      daemon,
+      desk: null,
+      region: draw({ reveal: { [pi.id]: { root: "monorepo", path: "apps/dashboard/focus.tsx", at: "2026-09-06T10:00:00Z", by: "agent" as const } } }),
+      rememberDesk: (next) => remembered.push(next),
+    })
+    expect(view.queryByRole("region", { name: "Files" })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Reveal" }))
+    await waitFor(() => expect(view.getByRole("region", { name: "Files" })).toBeDefined())
+    await waitFor(() =>
+      expect(JSON.parse(remembered.at(-1)!)).toEqual({
+        v: 1,
+        opened: ["chat", "files"],
+        sizes: { chat: 3, files: 6 },
+        tucked: [],
+        file: "apps/dashboard/focus.tsx",
+      }),
+    )
+  })
+
   test("a desk nobody rearranges writes nothing: the memory is what you changed, not what you looked at", async () => {
     const daemon = fakeDaemon()
     const remembered: Array<string | null> = []

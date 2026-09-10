@@ -46,14 +46,14 @@ Worker by the daemon, so closing the tab and coming back lands on the desk you l
 
 ## Acceptance criteria
 
-- [ ] A Worker with no remembered desk opens as one region — the conversation — filling the desk. No file region, no board, no rail stubs, and no listing or board fetch is made for it.
-- [ ] Opening a region (DK-02's `+`, `⌘P`, the board glyph, an agent's reveal) adds it to that Worker's desk and to what is remembered.
-- [ ] Closing the tab and reopening the Worker restores: which regions are open, their order, their sizes, which are tucked, and the file the file region held.
-- [ ] The memory is the **daemon's**, not the browser's: it survives a renderer reload, a different window, and a desktop restart, and it is per Worker.
-- [ ] Say what happens when the remembered desk cannot be restored — the file is gone, the workspace is gone, the machine is unreachable — and prove it: the desk opens on what it can, and says what it dropped rather than failing whole.
-- [ ] The remembered shape is small and opaque to Tend core: no workflow meaning, no PR/Worker/ticket semantics inferred from it (AGENTS.md, D-01).
-- [ ] Nothing about a *session's* own state moves into this: it remembers the desk's arrangement, not the conversation.
-- [ ] Rendered evidence: a first-open Worker (conversation only), the same Worker after a file and a board are opened, and the same Worker reopened from a fresh renderer.
+- [x] A Worker with no remembered desk opens as one region — the conversation — filling the desk. No file region, no board, no rail stubs, and no listing or board fetch is made for it. **The listing needed a gate:** `useListings` asked for the root at mount, so a conversation-only desk was still listing a tree it had nowhere to draw. It now waits until the file region or `⌘P`'s door is looking.
+- [x] Opening a region (DK-02's `+`, `⌘P`, the board glyph, an agent's reveal) adds it to that Worker's desk and to what is remembered. The agent's reveal opens the file region through the same `openRegion` as the human's press, so a cue that lands on a conversation-only desk brings the region with it.
+- [x] Closing the tab and reopening the Worker restores: which regions are open, their order, their sizes, which are tucked, and the file the file region held. **Order became real to make this true:** the row stood its regions in a fixed peer order, so a remembered order had nothing to restore into. It follows `opened` now.
+- [x] The memory is the **daemon's**, not the browser's: it survives a renderer reload, a different window, and a desktop restart, and it is per Worker. It is on `SessionRecord`, so it also rides an archive and a restore, and travels with the session when it moves context. **What is proven and what is inferred:** the record, the wire, the verb and the per-Worker scoping are covered by tests; "a desktop restart" rests on it being an ordinary durable-document field like every other session fact, not on a restart test.
+- [x] Say what happens when the remembered desk cannot be restored — the file is gone, the workspace is gone, the machine is unreachable — and prove it: the desk opens on what it can, and says what it dropped rather than failing whole. Bytes that are not a desk, a region key this build has never heard of, and a board where the shell lent no whiteboard each lose one thing and keep the rest, with the sentence they were lost for printed above the row. **The file region is not one of the things dropped:** a workspace that is gone leaves a region that explains itself (DK-02's `NO_FILES`), and it is the FILE the desk says it could not reopen — a person whose clone was deleted is better served by the region saying so where the files were. A file the machine cannot read stays remembered, so coming back is a retry.
+- [x] The remembered shape is small and opaque to Tend core: no workflow meaning, no PR/Worker/ticket semantics inferred from it (AGENTS.md, D-01). Opaque *by construction* — a `string`, capped at 4096, never an object — and the resolution above says the cost this accepts.
+- [x] Nothing about a *session's* own state moves into this: it remembers the desk's arrangement, not the conversation. The blob's keys are exactly `v`, `opened`, `sizes`, `tucked`, `file`, and a test asserts that list.
+- [x] Rendered evidence: a first-open Worker (conversation only), the same Worker after a file and a board are opened, and the same Worker reopened from a fresh renderer. All three below, and a fourth for the desk that could not come back whole.
 
 ## Resolved — where the arrangement lives
 
@@ -117,6 +117,57 @@ board has a board it has not opened. Decide whether an agent's first stroke open
 nothing is conjured by the UI — is about the human's presses; an agent drawing is a fact, not a
 press, and the two answers are both defensible.
 
+## What building it changed
+
+**`opened` and the layout are one value now, and the seam widened with them.** DK-01 gave
+`WorkerDeskProps` a `layout` / `onLayout` pair and DK-02 kept `opened` as separate state beside it.
+Persisting both would have written down two lists that can disagree, so they became one
+`DeskArrangement` in one state cell; the props widened to `arrangement` / `onArrangement` to match.
+The kit's `RegionLayout` is untouched — the row still takes `{ sizes, tucked }`, and `pruneLayout`
+is what keeps the inner value inside `opened` on every settle and every restore.
+
+**The row's order was decorative until this ticket needed it.** `deskRegions` filtered a fixed
+`[files, board, chat]` list, so "restore their order" had nothing to restore. The row now stands
+them in the order `opened` names. Nothing in the UI reorders regions yet — but a desk left with the
+conversation first now opens with the conversation first, which is what makes the criterion true
+rather than vacuous.
+
+**A conversation-only desk was still listing a tree.** `useListings` asked for the Worker's root in
+a mount effect, whatever the desk held. It takes a `wanted` flag now: the root is asked for the
+first time the file region or `⌘P`'s door looks at it, and never on a Worker nobody has opened
+anything in.
+
+**The desk needed somewhere of its own to speak.** "Says what it dropped" cannot live in the file
+region's status line — the thing dropped may *be* a region. A dismissible note sits above the row
+(`data-desk-dropped`), which is also the only surface on the desk that belongs to the desk rather
+than to one of its regions.
+
+**Where the memory is read, and how often.** Once, at mount, in a `useState` initialiser. A desk
+that re-read `session.desk` on every snapshot would fight the person's hands with the value they
+had just written — the snapshot's echo of a settle is exactly that value. The desk also holds the
+last bytes it wrote and skips a write that would not change them, so a desk nobody rearranges
+writes nothing at all.
+
+**The board's own arrival: decided, half-built, and said so.** The decision is recorded above — an
+agent's stroke lights the door, it does not press it. The *lighting* is not built. It needs to know
+whether the session's boards hold any shapes, and `RegionProps.sessions[].conversation` in the kit
+is a deliberately narrow restatement of the wire session that does not carry `boards`. Widening
+that contract hands every authored view a board's geometry, which is a decision of its own and not
+DK-08's. Until then the glyph reads *absent* on a desk with no board region, whether or not a
+drawing is waiting behind it. **This is the one part of this ticket that is decided but unbuilt.**
+
+## Evidence
+
+At 1440×900, through `visual.html?layout=x1workers`:
+
+- [a first-open Worker](../evidence/dk-08-first-open.png) — `state=desk-workers`: the conversation, full width. No file region, no board, no rail, no divider, and no listing asked for.
+- [the same Worker, a board and a file opened](../evidence/dk-08-opened.png) — the board's glyph pressed, then `⌘P` walked to `focus.ts`. The three regions stand in the order they were opened, which is the order that is remembered.
+- [the same Worker, reopened from a fresh renderer](../evidence/dk-08-reopened.png) — `state=desk-workers-remembered`: a cold page whose only input is the daemon's opaque bytes on the session record. The file region at its share beside the conversation, the board on the rail, and `focus.ts` open at the lines it was left on.
+- [a desk that could not come back whole](../evidence/dk-08-dropped.png) — `state=desk-workers-dropped`: a desk left with a terminal region this build does not have. It opens on the rest and prints what it dropped, dismissibly, above the row.
+
+The last two states are new fixtures (`tooling/visual/src/visual-fixtures.ts`); each holds the
+remembered desk as the string the daemon would hold and reads nothing inside it.
+
 ## Design reference
 
 [The Worker desk — design record](../design.html) §2 and §4. The record's artboards all draw a desk
@@ -125,3 +176,17 @@ that already holds regions; none of them draws the first-open state this ticket 
 ## Comments
 
 2026-09-10 — Opened from Brian's ask above, in the same round as DK-05's landing.
+
+2026-09-10 — **Two things noticed while building, outside this ticket's scope.**
+
+*The kit's `RegionProps.sessions` is a hand-copied narrowing of `TendBoardSession`.* Every field a
+desk needs has to be added in four places (`SessionRecord`, `WireSession`, `TendBoardSession`,
+`RegionProps.sessions`) plus two decoders and `regionPropsOf`. It is a real seam — an authored view
+should not see a session's credential or its launch — but the copy drifts: it already lacks
+`conversation.boards`, which is why DK-08's board glyph cannot say a drawing is waiting. Worth a
+ticket that derives the authored shape from the wire one by omission rather than by retyping.
+
+*`sessions.desk` is the second user-only verb that is not in the SDK catalogue* (`composer.recent`
+is the first). Both are people's preferences and neither belongs in an agent's reach, but the
+daemon has no name for that half of the wire — they simply live outside `Record<TendVerbName, …>`
+in `procedures.ts` with a comment. If a third arrives, the shape is worth naming.
