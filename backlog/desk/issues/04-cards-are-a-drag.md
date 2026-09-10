@@ -204,3 +204,15 @@ carries its whole identity in a `<title>`, which covers the case the body line c
 the head and no more, which is what keeps it the simpler card Brian asked for. One pointing at lines
 is dropped at 72px and has room for the source line. Both are resizable, and the card says as much as
 it has room for.
+
+2026-09-10 — **Review fix (#115): the rename cost the ellipse and the diamond their edges.**
+
+`placeOf` used to hand `edgeToward` each shape's own `kind`, so a line stopped at an ellipse's rim
+and a diamond's facet. Folding `evidence` into `file` replaced that with one literal — `kind:
+"card"` for the whole case-group — and every drawn kind was clipped as a rectangle. A diagonal
+arrow at an ellipse stopped at the bounding box's corner, detached from the shape it points at.
+
+Each kind carries its own again, and the file card borrows the rectangle's on purpose (it is one).
+The regression test names the three answers for a 100×100 shape at the origin pointed toward
+(200,200): the rect and the card at (100,100), the ellipse at ~(85.355, 85.355), the diamond at
+(75,75) — and it fails on the head that had the literal.

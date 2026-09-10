@@ -249,7 +249,7 @@ const GLANCE_GAP = 5
 /* ————— geometry ————— */
 
 type Box = { x: number; y: number; w: number; h: number }
-type Place = { center: BoardPoint; box?: Box; kind?: "rect" | "ellipse" | "diamond" | "card" }
+type Place = { center: BoardPoint; box?: Box; kind?: "rect" | "ellipse" | "diamond" | "file" }
 
 const centroid = (points: readonly BoardPoint[]): BoardPoint => {
   if (points.length === 0) return { x: 0, y: 0 }
@@ -269,12 +269,15 @@ const placeOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>): Plac
     case "rect":
     case "ellipse":
     case "diamond":
-    /* A card is a rect to a line: it stops at the card's side. */
+    /* A file card is a rect to a line: it stops at the card's side. The
+       three drawn kinds keep their OWN, because `edgeToward` clips an
+       ellipse at its rim and a diamond at its facet, and a shared literal
+       here gave all four the rectangle's corner (review, #115). */
     case "file":
       return {
         center: { x: shape.x + shape.w / 2, y: shape.y + shape.h / 2 },
         box: { x: shape.x, y: shape.y, w: shape.w, h: shape.h },
-        kind: "card",
+        kind: shape.kind,
       }
     case "text":
       return { center: { x: shape.x, y: shape.y } }

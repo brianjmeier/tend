@@ -10,7 +10,7 @@ import "../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
 
-import { renderedArrowRoute, type BoardRecord } from "../../../boards/src/board-geometry"
+import { renderedArrowRoute, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
 import type { BoardPatchInput } from "../../../tend/src/index"
 import { createFakeTendClient, type TendBoardContext, type TendBoardSession } from "../../../protocol/src/client"
 import { arrowEnds, BoardCanvas, fitCamera, sessionStateWord, wheelCamera } from "./BoardCanvas"
@@ -162,6 +162,34 @@ describe("the Board", () => {
         byId,
       ),
     ).toEqual({ from: { x: 50, y: 0 }, to: { x: 240, y: 0 } })
+  })
+
+  /* Review (#115): renaming the evidence card to `file` replaced a
+     `kind: shape.kind` with a shared literal, so an ellipse and a diamond
+     were clipped as rectangles — a diagonal line stopped at the bounding
+     box's corner, visibly off the painted rim. Each drawn kind keeps its
+     own edge; only the file card borrows the rectangle's. */
+  test("a line stops at the shape it names — the ellipse's rim, the diamond's facet, the rect's and the card's side", () => {
+    const at = (kind: "rect" | "ellipse" | "diamond" | "file") =>
+      new Map<string, BoardShape>([
+        [
+          "shape",
+          kind === "file"
+            ? { id: "shape", kind, x: 0, y: 0, w: 100, h: 100, source: { machine: "dev", root: "monorepo", path: "a.ts" } }
+            : { id: "shape", kind, x: 0, y: 0, w: 100, h: 100 },
+        ],
+      ])
+    const toward = (kind: "rect" | "ellipse" | "diamond" | "file") =>
+      arrowEnds({ id: "line", kind: "arrow", from: "shape", to: { x: 200, y: 200 } }, at(kind))!.from
+    /* Half the diagonal of the box, for a rect and for the card. */
+    expect(toward("rect")).toEqual({ x: 100, y: 100 })
+    expect(toward("file")).toEqual({ x: 100, y: 100 })
+    /* 50/√2 from the centre: the rim, not the corner. */
+    const rim = toward("ellipse")
+    expect(rim.x).toBeCloseTo(85.355339, 4)
+    expect(rim.y).toBeCloseTo(85.355339, 4)
+    /* The facet: |dx|/rx + |dy|/ry = 1. */
+    expect(toward("diamond")).toEqual({ x: 75, y: 75 })
   })
 
   test("a linked box is a card — the title, the dot and word; the name and the hand line when the box has room — and a press on it opens the session", () => {
