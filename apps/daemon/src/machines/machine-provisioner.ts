@@ -93,12 +93,17 @@ export type RemoteDaemonChannel = {
 
 /** The person's explicit downgrade choice for one machine: the remote
  *  build they agree to replace with this one. Read at every deployment,
- *  so writing the file and reconnecting is the whole ritual. */
+ *  so writing the file and reconnecting is the whole ritual — and spent by
+ *  the one attempt it authorizes, so a standing choice never re-arms the
+ *  downgrade at the next reconnect. */
 export type DowngradeChoice = Readonly<{
   /** Where the choice is written — named in the skew sentence. */
   path: string
   /** The chosen remote build, or undefined when nothing was chosen. */
   read(): Promise<string | undefined>
+  /** Spend the choice: called once the downgrade is decided, before any
+   *  remote mutation, whether or not the attempt then succeeds. */
+  consume(): Promise<void>
 }>
 
 /** How long a remote daemon has to answer health with the exact identity
@@ -1209,20 +1214,33 @@ export const createRemoteDaemonProvisioner = (options: {
       }
     }
     if (choice !== undefined && chosen === remoteBuildId) {
-      log.warn(
-        `Downgrading ${label} from Tend ${remoteBuildId} to ${options.buildId}, as chosen in ${choice.path}.`,
-      )
-      return "converge"
+      /* The choice is spent by this attempt, not by its success: a file
+         that stood would downgrade the machine again at every reconnect,
+         and retry a failed downgrade for a readiness bound each time. A
+         choice that cannot be spent is no choice, for the same reason. */
+      let spent = false
+      try {
+        await choice.consume()
+        spent = true
+      } catch (error) {
+        log.warn(
+          `The downgrade choice at ${choice.path} could not be consumed; ${label} keeps Tend ${remoteBuildId}.`,
+          error,
+        )
+      }
+      if (spent) {
+        log.warn(
+          `Downgrading ${label} from Tend ${remoteBuildId} to ${options.buildId}, as chosen in ${choice.path}.`,
+        )
+        return "converge"
+      }
     }
-    adoptedSkew = { remoteBuildId, localBuildId: options.buildId }
-    log.warn(
-      describeBuildSkew({
-        machineLabel: label,
-        remoteBuildId,
-        localBuildId: options.buildId,
-        ...(choice === undefined ? {} : { choicePath: choice.path }),
-      }),
-    )
+    adoptedSkew = {
+      remoteBuildId,
+      localBuildId: options.buildId,
+      ...(choice === undefined ? {} : { choicePath: choice.path }),
+    }
+    log.warn(describeBuildSkew({ machineLabel: label, ...adoptedSkew }))
     return "newer"
   }
 

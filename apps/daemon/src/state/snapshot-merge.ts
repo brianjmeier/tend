@@ -225,8 +225,7 @@ export const createSnapshotMerger = (options: {
             ? machineUnreachableMessage(machine.id)
             : `${machineUnreachableMessage(machine.id)} ${describeBuildSkew({
                 machineLabel: machine.label,
-                remoteBuildId: machine.skew.remoteBuildId,
-                localBuildId: machine.skew.localBuildId,
+                ...machine.skew,
               })}`,
       }
     }
@@ -629,7 +628,8 @@ export const createSnapshotMerger = (options: {
         setSkew: (skew) => {
           if (
             state.skew?.remoteBuildId === skew?.remoteBuildId &&
-            state.skew?.localBuildId === skew?.localBuildId
+            state.skew?.localBuildId === skew?.localBuildId &&
+            state.skew?.choicePath === skew?.choicePath
           ) {
             return
           }

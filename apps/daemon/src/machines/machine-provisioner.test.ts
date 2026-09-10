@@ -665,6 +665,7 @@ test("persistent candidate health failure restores and proves the predecessor wi
 
 test("a higher standing version is adopted, not replaced, until the downgrade is chosen", async () => {
   const log = recordingLog()
+  let consumed = 0
   const { fake, lifecycle, provisioner } = persistentUpgradeFixture(
     "ready",
     false,
@@ -674,15 +675,22 @@ test("a higher standing version is adopted, not replaced, until the downgrade is
       downgradeChoice: {
         path: "/home/brian/.config/tend/state/machines/brian@dev.internal/downgrade",
         read: async () => undefined,
+        consume: async () => { consumed += 1 },
       },
     },
   )
 
+  /* The channel carries the choice's path, so the board can name it. */
   await expect(provisioner.deploy()).resolves.toEqual({
     machineId: "brian@dev.internal",
     socketPath: "/tmp/tend-ssh-501/remote.sock",
-    skew: { remoteBuildId: "0.1.96", localBuildId: "0.0.1-alpha.1" },
+    skew: {
+      remoteBuildId: "0.1.96",
+      localBuildId: "0.0.1-alpha.1",
+      choicePath: "/home/brian/.config/tend/state/machines/brian@dev.internal/downgrade",
+    },
   })
+  expect(consumed).toBe(0)
   expect(lifecycle).toEqual(["forward"])
   expect(fake.calls.filter((call) => call.stdin instanceof Uint8Array)).toEqual([])
   expect(log.lines).toEqual([
@@ -695,7 +703,8 @@ test("a higher standing version is adopted, not replaced, until the downgrade is
   ])
 })
 
-test("a downgrade choice naming another build does not downgrade", async () => {
+test("a downgrade choice naming another build does not downgrade, and is left standing", async () => {
+  let consumed = 0
   const { lifecycle, provisioner } = persistentUpgradeFixture(
     "ready",
     false,
@@ -704,20 +713,51 @@ test("a downgrade choice naming another build does not downgrade", async () => {
       downgradeChoice: {
         path: "/choice",
         read: async () => "0.1.95",
+        consume: async () => { consumed += 1 },
       },
     },
   )
 
   await expect(provisioner.deploy()).resolves.toMatchObject({
-    skew: { remoteBuildId: "0.1.96", localBuildId: "0.0.1-alpha.1" },
+    skew: { remoteBuildId: "0.1.96", localBuildId: "0.0.1-alpha.1", choicePath: "/choice" },
   })
   expect(lifecycle).toEqual(["forward"])
+  expect(consumed).toBe(0)
+})
+
+test("a downgrade choice that cannot be spent is no choice: the newer remote is kept", async () => {
+  const log = recordingLog()
+  const { lifecycle, provisioner } = persistentUpgradeFixture(
+    "ready",
+    false,
+    { standing: "0.1.96", selected: "0.0.1-alpha.1" },
+    {
+      log,
+      downgradeChoice: {
+        path: "/choice",
+        read: async () => "0.1.96",
+        consume: async () => { throw new Error("EACCES: permission denied") },
+      },
+    },
+  )
+
+  await expect(provisioner.deploy()).resolves.toMatchObject({
+    skew: { remoteBuildId: "0.1.96", localBuildId: "0.0.1-alpha.1", choicePath: "/choice" },
+  })
+  expect(lifecycle).toEqual(["forward"])
+  expect(log.lines.map((line) => line.message)).toEqual([
+    "The downgrade choice at /choice could not be consumed; dev-brian keeps Tend 0.1.96.",
+    "dev-brian runs Tend 0.1.96; this Tend is 0.0.1-alpha.1 and did not downgrade it. Upgrade this Tend, or write 0.1.96 to /choice to choose the downgrade.",
+  ])
 })
 
 test.each(["ready", "failed"] as const)(
   "the chosen downgrade replaces a higher version with %s candidate health",
   async (candidateHealth) => {
     const log = recordingLog()
+    /* The choice is spent before the first remote mutation, whether the
+       candidate then proves healthy or rolls back. */
+    const consumedBefore: string[] = []
     const { fake, lifecycle, provisioner } = persistentUpgradeFixture(
       candidateHealth,
       false,
@@ -727,6 +767,7 @@ test.each(["ready", "failed"] as const)(
         downgradeChoice: {
           path: "/choice",
           read: async () => "0.1.96",
+          consume: async () => { consumedBefore.push(...lifecycle) },
         },
       },
     )
@@ -760,6 +801,7 @@ test.each(["ready", "failed"] as const)(
         "Downgrading dev-brian from Tend 0.1.96 to 0.0.1-alpha.1, as chosen in /choice.",
       detail: undefined,
     })
+    expect(consumedBefore).toEqual([])
   },
 )
 
@@ -2500,9 +2542,17 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
       }
       return result(0)
     })
+    let consumed = 0
     const provisioner = createRemoteDaemonProvisioner({
       ...options(fake.connection, async () => new Uint8Array([1])),
-      downgradeChoice: { path: "/choice", read: async () => "0.1.9" },
+      downgradeChoice: {
+        path: "/choice",
+        read: async () => "0.1.9",
+        consume: async () => {
+          consumed += 1
+          expect(fake.calls.some((call) => call.argv[3] === "tend-retire")).toBe(false)
+        },
+      },
     })
 
     await expect(provisioner.deploy()).resolves.toEqual({
@@ -2510,6 +2560,8 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
       socketPath: "/tmp/tend-ssh-501/remote.sock",
     })
     expect(fake.calls.some((call) => call.argv[3] === "tend-retire")).toBe(true)
+    /* Spent by the attempt: the next reconnect finds no standing choice. */
+    expect(consumed).toBe(1)
   })
 
   test("a started daemon that never answers is given at least 60 s, then fails with the remote log tail", async () => {

@@ -7,9 +7,16 @@
  * deployment, downgrades only when the content names the build it saw, and
  * the choice stays where the machine's other state lives. Anything else in
  * the file is no choice at all.
+ *
+ * A choice is spent by the attempt it authorizes: the provisioner consumes
+ * the file the moment it decides to downgrade, so one act of writing it is
+ * one downgrade. A standing file would re-arm the downgrade at every
+ * reconnect — the two-desktop ping-pong the audit found, now on purpose —
+ * and a downgrade that fails would be retried at every reconnect, each
+ * attempt a readiness bound long.
  */
 
-import { readFile } from "node:fs/promises"
+import { readFile, unlink } from "node:fs/promises"
 import { join } from "node:path"
 
 import { isBuildIdentity } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -35,6 +42,14 @@ export const downgradeChoiceFor = (
       }
       const chosen = contents.trim()
       return isBuildIdentity(chosen) ? chosen : undefined
+    },
+    consume: async () => {
+      try {
+        await unlink(path)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return
+        throw error
+      }
     },
   }
 }

@@ -8,9 +8,9 @@
  * orders — two rebuilds of one version are the same build here, exactly as
  * they are to the handshake; the artifact generation tells them apart.
  *
- * Shared by the daemon (provisioner, channel client, state writer) and the
- * desktop, so both ends judge skew by one rule. It imports only the
- * vocabulary and does nothing but compare.
+ * Shared by the daemon's provisioner, channel client, state writer and
+ * snapshot merger, so every judgement of skew is one rule. It imports only
+ * the vocabulary and does nothing but compare.
  */
 
 import { isBuildIdentity } from "./wire-vocabulary"
@@ -102,6 +102,9 @@ export const compareBuildVersions = (
 export type BuildSkew = Readonly<{
   remoteBuildId: string
   localBuildId: string
+  /** Where the person writes the remote build to choose the downgrade,
+   *  when the reading daemon offers a place for it. */
+  choicePath?: string
 }>
 
 export type BuildRelation =
