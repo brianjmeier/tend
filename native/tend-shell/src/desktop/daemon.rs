@@ -635,6 +635,7 @@ fn retire_daemon_on_shutdown(child: Option<&mut Child>, socket_path: &Path) {
             Err(_) => return,
         }
         if signal_process(pid, libc::SIGKILL).is_ok() {
+            #[allow(clippy::let_underscore_must_use, reason = "reaping after SIGKILL; the exit status is not the question")]
             let _ = child.wait();
         }
         return;
@@ -654,6 +655,7 @@ fn retire_daemon_on_shutdown(child: Option<&mut Child>, socket_path: &Path) {
         Ok(()) => {}
         Err(_) => return,
     }
+    #[allow(clippy::let_underscore_must_use, reason = "a process already gone is the goal; retirement is proven by the lock afterwards, not by this signal")]
     let _ = signal_process(pid, libc::SIGKILL);
 }
 
@@ -790,6 +792,7 @@ impl DaemonCoordinator {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::let_underscore_must_use, reason = "fixture cleanup, reaping and channel sends in tests are best effort")]
     use std::{
         io::{Read, Write},
         os::unix::{net::UnixListener, process::ExitStatusExt},

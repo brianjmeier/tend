@@ -144,7 +144,9 @@ impl LaunchAgent {
         if !bootstrapped {
             return Ok(LaunchAgentActivation::ActiveStale);
         }
-        let _ = Self::replace_private_document(&self.applied_path, &desired);
+        if Self::replace_private_document(&self.applied_path, &desired).is_err() {
+            eprintln!("[tend shell] the applied launch agent document could not be recorded; the next launch reapplies it");
+        }
         Ok(LaunchAgentActivation::Active)
     }
 
@@ -177,6 +179,7 @@ impl LaunchAgent {
             Ok(true)
         })();
         if result.is_err() {
+            #[allow(clippy::let_underscore_must_use, reason = "the write already failed and its error is returned; the temporary file is best-effort cleanup")]
             let _ = fs::remove_file(temporary);
         }
         result
@@ -185,6 +188,7 @@ impl LaunchAgent {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::let_underscore_must_use, reason = "fixture cleanup, reaping and channel sends in tests are best effort")]
     use std::{
         ffi::OsString,
         path::Path,

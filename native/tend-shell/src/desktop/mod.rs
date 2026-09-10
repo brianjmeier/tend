@@ -1,3 +1,11 @@
+/* `#[tauri::command]` on an async command with reference inputs (tauri-macros
+   2.6.3, `command/wrapper.rs`) emits `let _: &dyn AsyncCommandMustReturnResult
+   = &_check;` inside a module-level `const _`, spanned to the command's return
+   type; no attribute on the command or on `generate_handler!` reaches it, so
+   the allow is the module's. Every real `let _ =` here still carries its own
+   reason or handles its result. */
+#![allow(clippy::let_underscore_must_use, reason = "tauri::command's async return-type check expands to a module-level non-binding let")]
+
 mod attachment;
 mod board_stream;
 mod daemon;
@@ -51,7 +59,9 @@ const WINDOW_STATE_FLAGS: StateFlags = StateFlags::SIZE
 /// the window moves and only ever writes on request; closing the main window
 /// hides it rather than closing it, so both the hide and the exit ask.
 fn remember_window_frame<R: Runtime>(app: &tauri::AppHandle<R>) {
-    let _ = app.save_window_state(WINDOW_STATE_FLAGS);
+    if let Err(error) = app.save_window_state(WINDOW_STATE_FLAGS) {
+        eprintln!("[tend shell] the window frame could not be remembered: {error}");
+    }
 }
 const MAIN_WINDOW_VISIBILITY_EVENT: &str = "tend://main-window-visibility";
 
@@ -98,7 +108,9 @@ fn main_window_visibility_event(visible: bool) -> (&'static str, MainWindowVisib
 
 fn emit_main_window_visibility<R: Runtime>(app: &tauri::AppHandle<R>, visible: bool) {
     let (event, payload) = main_window_visibility_event(visible);
-    let _ = app.emit(event, payload);
+    if let Err(error) = app.emit(event, payload) {
+        eprintln!("[tend shell] the main window's visibility could not be announced: {error}");
+    }
 }
 
 fn hide_main_window_with_visibility(
@@ -590,6 +602,7 @@ fn native_open_external(url: String) -> Result<(), ExternalLinkIssue> {
     and nothing here waits on it — so a thread reaps it, and a person
     clicking links all day leaves no zombies behind. */
     std::thread::spawn(move || {
+        #[allow(clippy::let_underscore_must_use, reason = "reaping only; the opener's exit status is nobody's business")]
         let _ = child.wait();
     });
     Ok(())
@@ -808,6 +821,7 @@ async fn native_open_detached_window(
         return Err("Only detached windows open this way.".into());
     }
     if let Some(existing) = app.get_webview_window(&label) {
+        #[allow(clippy::let_underscore_must_use, reason = "focus is best effort; the window exists either way")]
         let _ = existing.set_focus();
         return Ok(());
     }
@@ -881,13 +895,15 @@ fn detached_window_destroyed<R: Runtime>(app: &tauri::AppHandle<R>, label: &str)
     if let Some(state) = app.try_state::<NativeState>() {
         state.cancel_window_streams(label);
     }
-    let _ = app.emit_to(
+    if let Err(error) = app.emit_to(
         "main",
         DETACHED_CLOSED_EVENT,
         DetachedClosed {
             label: label.to_owned(),
         },
-    );
+    ) {
+        eprintln!("[tend shell] the closing of detached window {label:?} could not be announced: {error}");
+    }
 }
 
 #[tauri::command]
@@ -965,9 +981,13 @@ fn begin_exit_shutdown<R: Runtime>(app: &tauri::AppHandle<R>) {
     remember_window_frame(app);
     begin_shutdown(app);
     if let Some(state) = app.try_state::<NativeState>() {
-        let _ = state
+        if state
             .daemon_lifecycle
-            .exit(|| state.daemon.shutdown(&state.socket_path));
+            .exit(|| state.daemon.shutdown(&state.socket_path))
+            .is_err()
+        {
+            eprintln!("[tend shell] the daemon was not retired at exit: the lifecycle transaction lock is poisoned");
+        }
     }
 }
 
@@ -978,6 +998,7 @@ fn show_main_window<R: Runtime>(app: &tauri::AppHandle<R>) {
         if shown && unminimized {
             emit_main_window_visibility(app, true);
         }
+        #[allow(clippy::let_underscore_must_use, reason = "focus is best effort; the window is shown either way")]
         let _ = window.set_focus();
     }
 }
@@ -1045,6 +1066,7 @@ pub fn run() {
             },
         ))
     };
+    #[allow(clippy::expect_used, reason = "the shell has no caller to report to before it runs; failing to build is the report")]
     let app = builder
         /* The frame comes back before the window is shown: the plugin
         restores it as the window is created, clamped to a monitor that
@@ -1139,6 +1161,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::let_underscore_must_use, reason = "fixture cleanup, reaping and channel sends in tests are best effort")]
     use std::{
         fs,
         os::unix::fs::{PermissionsExt, symlink},

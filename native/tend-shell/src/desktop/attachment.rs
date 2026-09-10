@@ -174,6 +174,7 @@ impl AttachmentProcess for PortablePtyProcess {
     fn terminate(&mut self) {
         if !self.terminated {
             self.terminated = true;
+            #[allow(clippy::let_underscore_must_use, reason = "a child already gone is what the kill was for")]
             let _ = self.child.kill();
         }
     }
@@ -466,6 +467,7 @@ fn stream_output(
         }
         match read {
             Ok(0) => {
+                #[allow(clippy::let_underscore_must_use, reason = "the channel's receiver has gone; the attachment is already being torn down")]
                 let _ = send(NativeAttachmentEvent::Closed);
                 return;
             }
@@ -480,6 +482,7 @@ fn stream_output(
             }
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
             Err(_) => {
+                #[allow(clippy::let_underscore_must_use, reason = "the channel's receiver has gone; the attachment is already being torn down")]
                 let _ = send(NativeAttachmentEvent::Failed {
                     issue: AttachmentIssue::unavailable(),
                 });
@@ -516,6 +519,7 @@ fn remove_current(
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::let_underscore_must_use, reason = "fixture cleanup, reaping and channel sends in tests are best effort")]
     use std::{
         collections::{HashMap, VecDeque},
         io::{Cursor, Read},

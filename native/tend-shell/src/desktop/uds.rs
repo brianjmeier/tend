@@ -63,6 +63,7 @@ impl DiagnosticDropCounters {
             DiagnosticDropReason::UnsupportedVersion => 1,
             DiagnosticDropReason::Oversized => 2,
         };
+        #[allow(clippy::let_underscore_must_use, reason = "the update closure always returns Some, so the atomic update cannot fail")]
         let _ = self.0[index].fetch_update(Relaxed, Relaxed, |count| Some(count.saturating_add(1)));
     }
 }
@@ -98,7 +99,9 @@ fn diagnostic_number_bytes(value: f64) -> usize {
     }
     let negative = usize::from(value.is_sign_negative());
     let scientific = format!("{:e}", value.abs());
+    #[allow(clippy::expect_used, reason = "`{:e}` always renders a finite float as mantissa, `e`, exponent")]
     let (mantissa, exponent) = scientific.split_once('e').expect("scientific number");
+    #[allow(clippy::expect_used, reason = "the exponent `{:e}` rendered is a decimal integer")]
     let exponent: i32 = exponent.parse().expect("scientific exponent");
     let digits = mantissa.bytes().filter(|byte| *byte != b'.').count();
     let point = exponent + 1;
@@ -1107,7 +1110,7 @@ mod tests {
         let server = thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-            stream.read(&mut [0; 4096]).unwrap(); accepted.send(()).unwrap();
+            assert!(stream.read(&mut [0; 4096]).unwrap() > 0); accepted.send(()).unwrap();
             assert_eq!(stream.read(&mut [0; 1]).unwrap(), 0);
         });
         let owner = Arc::new(super::super::request_cancellation::RequestCancellation::default());
@@ -1142,7 +1145,7 @@ mod tests {
         let server = thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("accept request");
             let mut request = [0_u8; 1024];
-            stream.read(&mut request).expect("read request");
+            assert!(stream.read(&mut request).expect("read request") > 0);
             stream
                 .write_all(
                     b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}",

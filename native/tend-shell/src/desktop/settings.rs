@@ -192,6 +192,7 @@ impl SettingsStore {
             Ok(())
         })();
         if result.is_err() {
+            #[allow(clippy::let_underscore_must_use, reason = "the write already failed and its error is returned; the temporary file is best-effort cleanup")]
             let _ = fs::remove_file(&temporary_path);
         }
         result
@@ -200,6 +201,7 @@ impl SettingsStore {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::let_underscore_must_use, reason = "fixture cleanup, reaping and channel sends in tests are best effort")]
     use std::{fs, path::PathBuf};
 
     use super::{SettingsStore, TendAppearance, TendSettings, validate_settings};

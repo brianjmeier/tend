@@ -1,4 +1,12 @@
 //! The sealed connection and loopback door used by both native shells.
+/* `#[tauri::command]` on an async command with reference inputs (tauri-macros
+   2.6.3, `command/wrapper.rs`) emits `let _: &dyn AsyncCommandMustReturnResult
+   = &_check;` inside a module-level `const _`, spanned to the command's return
+   type; no attribute on the command or on `generate_handler!` reaches it, so
+   the allow is the module's. Every real `let _ =` here still carries its own
+   reason or handles its result. */
+#![allow(clippy::let_underscore_must_use, reason = "tauri::command's async return-type check expands to a module-level non-binding let")]
+
 pub mod line;
 pub mod proxy;
 pub mod seal;

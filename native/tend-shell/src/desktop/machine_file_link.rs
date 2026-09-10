@@ -62,6 +62,7 @@ fn encode_url_component(value: &str) -> String {
             encoded.push(char::from(byte));
         } else {
             use std::fmt::Write;
+            #[allow(clippy::let_underscore_must_use, reason = "writing into a String cannot fail")]
             let _ = write!(encoded, "%{byte:02X}");
         }
     }
@@ -286,6 +287,7 @@ fn spawn_reaped(argv: &[String]) -> Result<(), MachineFileLinkIssue> {
         .spawn()
         .map_err(|_| MachineFileLinkIssue::unavailable())?;
     std::thread::spawn(move || {
+        #[allow(clippy::let_underscore_must_use, reason = "reaping only; the opener's exit status is nobody's business")]
         let _ = child.wait();
     });
     Ok(())
