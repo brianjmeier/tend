@@ -109,7 +109,11 @@ const stampUpdatedContexts = (
   })
 }
 
-const prepareStateDirectory = async (path: string): Promise<void> => {
+/** The private state directory, created if absent and refused if it is
+ *  anything but the daemon's own 0700 directory. Bootstrap calls this
+ *  before it claims the daemon lock that lives inside it; the writer calls
+ *  it again at open, which is idempotent. Neither touches a document. */
+export const prepareStateDirectory = async (path: string): Promise<void> => {
   await mkdir(path, { recursive: true, mode: 0o700 })
   const standing = await lstat(path)
   const uid = process.getuid?.()

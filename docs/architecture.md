@@ -573,8 +573,10 @@ capabilities from a narrow viewport. Mobile bootstrap assets live in
 
 **Discovery, activation, managed work.** Boot: signal/rollback custody is
 installed → a remote host captures its active artifact generation (local skips
-this) → writer restores the document → the daemon exclusively publishes its
-PID lock → program adapters materialize → session host → hosting `tick()`
+this) → the private state directory exists → the daemon exclusively
+publishes its PID lock → writer restores the document (a migration, a boot
+from a kept generation or a quarantine is a write, and only the lock's owner
+may make it) → program adapters materialize → session host → hosting `tick()`
 → session reconcile → *then* the wire opens (`daemon-boot.ts` — the first
 snapshot a client reads is reconciled, never raw). On the reading daemon that
 hosting step is explicitly two-phase: restore durable remote declarations and

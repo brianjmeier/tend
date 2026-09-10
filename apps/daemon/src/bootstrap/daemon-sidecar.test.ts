@@ -1318,3 +1318,39 @@ test("a state document a newer build wrote refuses boot, naming both versions, a
     await rm(root, { recursive: true, force: true })
   }
 }, 20_000)
+
+test("a startup the daemon lock refuses leaves the state document untouched: no migration, no generation, nothing set aside", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-locked-boot-"))
+  await mkdir(join(root, "state"), { mode: 0o700 })
+  await mkdir(join(root, "contexts"))
+  const statePath = join(root, "state", STATE_DOCUMENT_FILENAME)
+  /* The unversioned document a live daemon owns: revision 42, one rung to
+     climb. Opening it would commit the migration as revision 43. */
+  const legacy = `${JSON.stringify({ revision: 42, contexts: [], archived: [], invocations: {}, retainedInvocations: [] }, null, 2)}\n`
+  await writeFile(statePath, legacy, { mode: 0o600 })
+  const lockPath = join(root, "state", "tend.sock.lock")
+  /* This test process is the live owner. */
+  const lock = JSON.stringify({ version: 1, pid: process.pid, uid: process.getuid?.() ?? 0 })
+  await writeFile(lockPath, lock, { mode: 0o600 })
+  const daemon = spawnLoggedDaemon(root)
+  try {
+    let timeout: ReturnType<typeof setTimeout> | undefined
+    const outcome = await Promise.race([
+      daemon.child.exited.then((code) => ({ kind: "exited" as const, code })),
+      new Promise<{ kind: "timed-out" }>((resolve) => {
+        timeout = setTimeout(() => resolve({ kind: "timed-out" }), 15_000)
+      }),
+    ]).finally(() => clearTimeout(timeout))
+    const log = await readFile(daemon.logPath, "utf8")
+    expect({ outcome, log }).toMatchObject({ outcome: { kind: "exited", code: 1 } })
+    expect(log).toContain("Another Tend daemon is already starting.")
+    expect(log).not.toContain("Migrated the state document")
+    expect(await readFile(statePath, "utf8")).toBe(legacy)
+    expect(await readFile(lockPath, "utf8")).toBe(lock)
+    expect((await readdir(join(root, "state"))).sort()).toEqual(["daemon.log", STATE_DOCUMENT_FILENAME, "tend.sock.lock"])
+  } finally {
+    daemon.child.kill("SIGKILL")
+    await daemon.child.exited.catch(() => undefined)
+    await rm(root, { recursive: true, force: true })
+  }
+}, 20_000)

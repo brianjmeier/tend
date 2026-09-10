@@ -76,7 +76,7 @@ import {
   createSshMachineGateway,
 } from "../machines/remote-contexts"
 import { createRemoteProcedureRouter } from "../machines/remote-routing"
-import { openStateWriter } from "../state/state-writer"
+import { openStateWriter, prepareStateDirectory } from "../state/state-writer"
 import { relayUrlForStateDirectory } from "../phone/relay-url"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 
@@ -258,15 +258,15 @@ const boot = bootDaemonWithRollback({
         ? undefined
         : await captureRemoteArtifactGeneration(artifactManifestPath)
     runtime.checkpoint()
-    const writer = await openStateWriter({
-      scope: runtime.scope("writer"),
-      stateDirectory,
-      /* A publication handoff defect is a daemon defect, not the write's:
-         the same fatal path as any uncaught throw, drained and exit 1. */
-      onPublicationFailure: (error) => fatal(error, "state publication defect"),
-    })
-    runtime.checkpoint()
 
+    /* Ownership first. Opening the state document has side effects — a
+       migration, a boot from a kept generation, a quarantine, and the
+       commit that records whichever happened — and every one of them
+       belongs to the daemon that owns this state directory. A second
+       instance racing a live one must be refused before it can touch the
+       file, not after it has rewritten it (CS-05 review). The directory
+       itself comes first: a direct launch's lock lives inside it. */
+    await prepareStateDirectory(stateDirectory)
     await claimDaemonLock({
       path: lockPath,
       document: {
@@ -276,6 +276,15 @@ const boot = bootDaemonWithRollback({
       },
     })
     await lockEndpoint.capture()
+    runtime.checkpoint()
+
+    const writer = await openStateWriter({
+      scope: runtime.scope("writer"),
+      stateDirectory,
+      /* A publication handoff defect is a daemon defect, not the write's:
+         the same fatal path as any uncaught throw, drained and exit 1. */
+      onPublicationFailure: (error) => fatal(error, "state publication defect"),
+    })
     runtime.checkpoint()
 
     const programAdapters = await materializeProgramAdapters({
