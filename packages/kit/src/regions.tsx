@@ -77,9 +77,13 @@ export const EMPTY_REGION_LAYOUT: RegionLayout = { sizes: {}, tucked: [] }
 
 /** A region's own floor when it names none. */
 const DEFAULT_MIN = 260
-/** The rail a tucked region stands on: 28px on the desk, 44 on touch (h7). */
+/** The rail a tucked region stands on: 28px on the desk, 44 on touch (h7).
+ *  Stacked it lies along the foot instead, so the same two sizes are its
+ *  height. */
 const RAIL = "w-7"
 const TOUCH_RAIL = "w-11"
+const RAIL_BLOCK = "h-7"
+const TOUCH_RAIL_BLOCK = "h-11"
 /** Past this the stub is being dragged out, not pressed. */
 const STUB_SLOP_PX = 7
 
@@ -252,8 +256,15 @@ export function RegionRow({
       window.removeEventListener("keydown", escape)
       if (frame !== 0) cancelAnimationFrame(frame)
       setYielding(null)
-      /* The inline sizes were the gesture's; React owns them again. */
-      sections.forEach((section) => section?.style.removeProperty("flex-grow"))
+      /* The inline sizes were the gesture's; hand the elements back to React
+         at the shares it last RENDERED, so its own diff decides what to
+         write next. Removing the property instead left a section at flex-grow
+         0 wherever React saw no prop change to make — and an Escape or a
+         pointercancel, which commit nothing, collapsed the whole row
+         (review, #108). */
+      sections.forEach((section, at) => {
+        if (section !== null) section.style.flexGrow = String(shares[at] ?? 1)
+      })
       if (!commit) return
       const sized: RegionLayout = {
         ...layoutRef.current,
@@ -312,20 +323,21 @@ export function RegionRow({
   })
   const bodyOf = (key: string): ReactNode => body[regions.findIndex((region) => region.key === key)]
 
-  if (stacked) {
-    return (
-      <div ref={row} role="group" aria-label={label} className={cx("flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto", className)} data-region-row="stacked">
-        {body}
-      </div>
-    )
-  }
-
   /* Region, divider, region, … then the tucked ones (hidden, in place), then
-     the rail their stubs stand on. */
+     the rail their stubs stand on.
+     ONE structure for both layouts (review, #108). The stack used to be its
+     own early return rendering `body` alone, so React reconciled an array of
+     regions against this branch's `[placed, rail]` — two children against
+     one — and threw the whole tree away. Crossing the width threshold, which
+     a window resize does on its own, therefore remounted every region and
+     took the drafts with it. That is the promise this primitive exists to
+     make, so the two branches are now one: same container, same child slots,
+     and only the classes and what goes in `placed` differ. */
   const placed: ReactNode[] = []
   openKeys.forEach((key, index) => {
     placed.push(bodyOf(key))
-    if (index === openKeys.length - 1) return
+    /* Stacked there is nothing to drag: each region takes its own height. */
+    if (stacked || index === openKeys.length - 1) return
     placed.push(
       <span
         key={`divider-${key}`}
@@ -349,14 +361,30 @@ export function RegionRow({
   for (const key of tuckedKeys) placed.push(bodyOf(key))
 
   return (
-    <div ref={row} role="group" aria-label={label} className={cx("flex min-h-0 min-w-0 flex-1", className)} data-region-row="row">
+    <div
+      ref={row}
+      role="group"
+      aria-label={label}
+      className={cx("flex min-h-0 min-w-0 flex-1", stacked && "flex-col overflow-y-auto", className)}
+      data-region-row={stacked ? "stacked" : "row"}
+    >
       {placed}
       {tuckedKeys.length === 0 ? null : (
         <div
           role="group"
           aria-label="Tucked regions"
           data-region-rail=""
-          className={cx("flex flex-none flex-col items-center gap-2 border-l border-line bg-paper-deep py-2", touch ? TOUCH_RAIL : RAIL)}
+          /* The rail goes wherever the regions end: the right edge of a row,
+             the foot of a stack — and there it STICKS, because a phone that
+             tucked the board would otherwise have to scroll to the bottom of
+             the conversation to find it. Without a rail in the stacked
+             layout a tucked region had no way back at all (review, #108). */
+          className={cx(
+            "flex flex-none items-center gap-2 border-line bg-paper-deep",
+            stacked
+              ? cx("sticky bottom-0 z-[2] flex-row justify-start border-t px-2", touch ? TOUCH_RAIL_BLOCK : RAIL_BLOCK)
+              : cx("flex-col border-l py-2", touch ? TOUCH_RAIL : RAIL),
+          )}
         >
           {tuckedKeys.map((key) => {
             const region = regions.find((candidate) => candidate.key === key)
@@ -389,13 +417,16 @@ export function RegionRow({
                   window.addEventListener("pointercancel", done)
                 }}
                 className={cx(
-                  "flex w-full cursor-pointer flex-col items-center gap-1 border-0 bg-transparent py-1 text-muted hover:text-ink",
+                  "flex cursor-pointer items-center gap-1 border-0 bg-transparent text-muted hover:text-ink",
+                  stacked ? "h-full flex-row px-2" : "w-full flex-col py-1",
                   FOCUS_RING,
                 )}
               >
                 <Icon name={region.icon} size={touch ? 18 : 14} />
                 {region.dot === undefined ? null : <StateDot state={region.dot} />}
-                <span className="[writing-mode:vertical-rl] truncate text-eyebrow uppercase">{region.name}</span>
+                {/* The name reads along the rail: turned on its side beside a
+                    row, upright under a stack. */}
+                <span className={cx("truncate text-eyebrow uppercase", !stacked && "[writing-mode:vertical-rl]")}>{region.name}</span>
                 {region.keyLabel === undefined ? null : <Kbd>{region.keyLabel}</Kbd>}
               </button>
             )

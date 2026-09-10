@@ -180,3 +180,70 @@ describe("the row", () => {
     expect(view.container.querySelector("[data-region-rail]")).toBeNull()
   })
 })
+
+/* Review (#108): three findings, all about the moment a row becomes a stack
+   or a gesture ends. The stack used to be its own early return, and the
+   drag used to hand the elements back by deleting a property. */
+describe("crossing between the row and the stack", () => {
+  /** A region whose contents count their mounts and hold a draft. */
+  const counting = () => {
+    let mounts = 0
+    const Counting = () => {
+      useEffect(() => {
+        mounts += 1
+      }, [])
+      return <input data-draft="" defaultValue="" />
+    }
+    return { node: <Counting />, mounts: () => mounts }
+  }
+
+  test("the width threshold is a re-render, never a remount: an unsent draft survives the trip both ways", () => {
+    const held = counting()
+    const three = [{ ...region("chat", "Conversation"), node: held.node }, region("file", "File"), region("board", "Board")]
+    const Host = ({ stacked }: { readonly stacked: boolean }) => <RegionRow regions={three} stacked={stacked} />
+    const view = render(<Host stacked={false} />)
+    const draft = view.container.querySelector("[data-draft]") as HTMLInputElement
+    draft.value = "unsent work"
+    expect(held.mounts()).toBe(1)
+
+    /* A window resize does this on its own — the row stacks itself when it
+       is narrower than its regions' floors together. */
+    view.rerender(<Host stacked />)
+    expect(view.container.querySelector("[data-region-row]")!.getAttribute("data-region-row")).toBe("stacked")
+    expect(view.container.querySelector("[data-region-divider]")).toBeNull()
+    view.rerender(<Host stacked={false} />)
+
+    expect(held.mounts()).toBe(1)
+    expect(view.container.querySelector("[data-draft]")).toBe(draft)
+    expect(draft.value).toBe("unsent work")
+  })
+
+  test("a tucked region has a way back when the desk is stacked: the rail lies along the foot and sticks there", () => {
+    const view = render(<RegionRow regions={three} stacked layout={{ sizes: {}, tucked: ["board"] }} onLayout={() => {}} />)
+    const rail = view.container.querySelector("[data-region-rail]") as HTMLElement
+    expect(rail).not.toBeNull()
+    expect(rail.className).toContain("sticky")
+    expect(rail.className).toContain("border-t")
+    /* Upright under a stack, not turned on its side. */
+    const stub = view.getByRole("button", { name: "Bring Board back" })
+    expect(stub.innerHTML).not.toContain("writing-mode:vertical-rl")
+  })
+
+  test("a cancelled drag leaves the row at the shares it had, not at flex-grow 0", () => {
+    const start: RegionLayout = { sizes: { chat: 3, file: 2, board: 1 }, tucked: [] }
+    const view = render(<RegionRow regions={three} layout={start} onLayout={() => {}} />)
+    const sections = [...view.container.querySelectorAll<HTMLElement>("[data-region]")]
+    for (const section of sections) {
+      const box = { top: 0, bottom: 900, height: 900, left: 0, right: 500, width: 500, x: 0, y: 0 }
+      section.getBoundingClientRect = () => ({ ...box, toJSON: () => box }) as DOMRect
+    }
+    expect(sections.map((section) => section.style.flexGrow)).toEqual(["3", "2", "1"])
+
+    const divider = view.container.querySelector("[data-region-divider='chat']") as HTMLElement
+    fireEvent.pointerDown(divider, { button: 0, pointerId: 1, clientX: 500, clientY: 0 })
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 550, clientY: 0 })
+    /* Escape commits nothing — and must therefore change nothing. */
+    fireEvent.keyDown(window, { key: "Escape" })
+    expect(sections.map((section) => section.style.flexGrow)).toEqual(["3", "2", "1"])
+  })
+})

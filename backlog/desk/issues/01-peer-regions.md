@@ -141,3 +141,31 @@ simply dragging the edges, the chat and the file should be able to do the same."
 2026-09-10 — Brian resolved the composer question: the conversation is a pure peer and tucks whole;
 a global compose binding, not a layout exception, keeps typing one keystroke away. Status moved to
 `ready-for-agent`.
+
+2026-09-10 — **Review on [#108](https://github.com/brianjmeier/tend/pull/108): three findings, all
+real, and the first is the one this ticket is about.**
+
+**P1 — the width threshold remounted every region.** The stacked layout was its own early return
+rendering `body` alone, while the row branch rendered `[placed, rail]`. React reconciled one array
+against two children, matched nothing, and threw the tree away — so a desk that narrowed past its
+floors (a window resize does this by itself) restarted every region and took the unsent drafts with
+it. That is precisely the promise the acceptance criterion above makes, and it was false in the one
+case nobody clicked through.
+
+There is one structure now: the same container with the same child slots, and only the classes and
+what goes in `placed` differ. The regression types into a region, crosses the threshold both ways,
+and asserts one mount and the same input element with its text still in it.
+
+**P2 — a cancelled drag collapsed the row.** The gesture handed the elements back to React by
+*deleting* `flex-grow`. React had recorded the pre-drag value as the current prop, so where it saw
+no change to make it wrote nothing, and the section stayed at `flex-grow: 0`. Escape and
+pointercancel commit no layout, so they left the whole row at zero. The elements are handed back at
+the shares React last rendered instead, and its own diff decides the rest.
+
+**P2 — a tucked region had no way back when stacked.** The stacked return omitted the rail while
+still marking tucked regions hidden, so a phone that tucked Files lost both the region and its
+restore control. The rail now lies along the foot in that layout and *sticks* there — otherwise it
+would sit below a whole conversation — with its stubs upright rather than turned on their side.
+
+All three regressions were checked against the unfixed source before being trusted: 3 fail there,
+17 pass here.
