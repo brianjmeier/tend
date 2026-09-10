@@ -31,17 +31,17 @@ segmented control is gone.
 
 ## Acceptance criteria
 
-- [ ] Dividers between the desk's regions, dragged to size, with a minimum per region.
-- [ ] Dragging past that minimum snaps the region to an edge rail (28px desktop) rather than clamping — a tucked stub keeps the region's name, icon, key and live state.
-- [ ] A tucked conversation shows that it has new activity. **No per-conversation unread count exists today**: the kit's `DotState` has an `unread` state but it is scoped "Inbox rows only" (`packages/kit/src/primitives.tsx:28,33`). Either derive one or drop this to a plain activity dot — do not assume it is available.
-- [ ] Back from a tuck: click the stub, drag it out, press its key, or double-click any divider to even out.
-- [ ] The conversation has no special minimum: dragging past it tucks the region whole, composer included, exactly like a file or board.
-- [ ] A global compose binding restores the conversation from any layout — tucked or merely narrow — with focus in the composer. Proposed `⌘J`; `⌘J`, `cmd+j` and a bare `j` binding return no hits in `packages/renderer/src` or `packages/kit/src` today, so confirm it against DK-02's three new bindings (`⌘P` / `⌘L` / `⌘T`) before fixing it.
-- [ ] An unsent draft survives a tuck and restore: tucking the conversation never discards composer text, and the compose binding returns to it.
-- [ ] Mid-drag the yielding region is visibly yielding (fade plus a "release to tuck" affordance) so the gesture is discoverable without a tooltip.
-- [ ] `Even / Files / Board / Chat` is removed; "even out" survives only as the divider double-click.
-- [ ] Nothing vanishes at any divider position — demonstrate the board reachable in one gesture from every layout.
-- [ ] Rendered evidence at 1440×900 for: even, file-dominant, board-dominant, and one region tucked.
+- [x] Dividers between the desk's regions, dragged to size, with a minimum per region.
+- [x] Dragging past that minimum snaps the region to an edge rail (28px desktop) rather than clamping — a tucked stub keeps the region's name, icon, key and live state.
+- [x] A tucked conversation shows that it has new activity — **derived, not assumed**: the wire carries no per-conversation unread count and the kit's `unread` dot is scoped to inbox rows, so the desk remembers the conversation's revision at the moment it was tucked and wears the dot while the live revision is past it.
+- [x] Back from a tuck: click the stub, drag it out, press its key, or double-click any divider to even out. *(The stub's key label is drawn; the bindings themselves are DK-02's, except ⌘J below.)*
+- [x] The conversation has no special minimum: dragging past it tucks the region whole, composer included, exactly like a file or board.
+- [x] A global compose binding restores the conversation from any layout, with focus in the composer. `⌘J`, confirmed collision-free.
+- [x] An unsent draft survives a tuck and restore: **nothing unmounts.** A tucked region's node stays in the tree behind `hidden`, so the draft, the scroll position and anything running keep going; the kit test asserts the node is still there.
+- [x] Mid-drag the yielding region is visibly yielding (fade plus a "release to tuck" affordance) so the gesture is discoverable without a tooltip.
+- [x] `Even / Files / Board / Chat` is removed; "even out" survives only as the divider double-click.
+- [x] Nothing vanishes at any divider position — a tucked region is a named stub on the rail, one press from the row.
+- [x] Rendered evidence at 1440×900 for: even, file-dominant, board-dominant, and one region tucked.
 
 ## Open questions / prerequisites
 
@@ -62,6 +62,71 @@ The composer question that held this at `needs-info` is answered above; the tuck
 (see the design record §3 for the two alternatives that were rejected). The whole ticket can now be
 built as written. The only open item left is an engineering one: whether the kit primitive is shared
 with `PaneTree` or separate.
+
+## What building it changed
+
+**A divider moves more than its two neighbours.** The first pass resized pairwise, and the desk was
+unusable: three regions at 1196px with floors that summed to 1180 meant every drag ended in a tuck.
+The row now **cascades** — the side being pushed gives up space in order, the neighbour first and the
+region beyond it once the neighbour is at its floor — and only when everything on that side is at its
+floor does the neighbour yield and a release tuck it. `resizeRow` in `packages/kit/src/regions.tsx` is
+that arithmetic, tested on its own.
+
+**The floors are a floor of usefulness, not of comfort.** The old preset table's numbers (500 · 300 ·
+200) were the widths a surface *wanted*; reused as tuck thresholds they left a 1440 window with 16px
+of play. They are 380 · 280 · 260 now — below these a region is a stub pretending to be a region — and
+a 1440 window keeps about 280px of ordinary sizing room.
+
+**A tucked region was remounting, which is the one thing this ticket cannot allow.** The first pass
+rendered open regions and tucked regions from two arrays; React keys only match *within* an array, so
+every tuck was an unmount and every restore a fresh mount — a new CodeMirror, a fresh `filesRead`, and
+the composer's draft gone. Both the kit test and the desk test asserted only that *a* node existed,
+which a remount satisfies. It is one list now, a tucked region being the same element wearing
+`hidden`, and the tests count mounts and read the draft back.
+
+**The gesture leaves React.** A drag used to write a new layout on every `pointermove` — the whole
+desk re-rendering per event, and three window listeners rebound each time. It now writes `flexGrow`
+straight to the elements inside a rAF and commits **once**, on release. That is also what makes
+`onLayout` safe for DK-08 to point at the daemon: it is a settled value, not a 120 Hz stream.
+
+**The row learns its own width.** Stacking was decided by the phone's media query (<700px), which
+left the 700–1000px band laying three regions with 920px of floors into 800px with no scroll. The row
+observes itself and stacks when it is narrower than its open regions' floors together; the `stacked`
+prop remains only as the phone's explicit override.
+
+**The kit gained a primitive, not the desk.** `RegionRow` (`packages/kit/src/regions.tsx`) is separate
+from the shell's `PaneTree`, which was the open question here: `PaneTree` splits *tabs* at the window
+level and clamps at a floor, this splits *regions* inside one desk and tucks past it, and the kit may
+not import the renderer anyway. Its layout is `{ sizes, tucked }` and can be lent from outside
+(`layout` / `onLayout`), which is the seam [DK-08](08-the-desk-remembers.md) needs to remember a desk
+per Worker.
+
+## Left for later, deliberately
+
+Two reviews raised these; they are real and none of them belongs in this ticket:
+
+- **A shared `usePointerDrag`.** There are now four hand-rolled "pointerdown → window move/up →
+  cleanup" blocks in the tree (`regions.tsx`, `PaneTree.tsx`, `SheetSplit.tsx`, `Shell.tsx`), each
+  dropping something different. One kit hook would collapse all four. This one has `pointerId`,
+  `pointercancel`, Escape and a `button !== 0` guard, which is the most complete of them; the
+  consolidation is its own change.
+- **The composer's draft has no store.** The draft survives a tuck because nothing unmounts — but it
+  still dies when the Worker is switched or the desk is closed, where the file editor's draft
+  survives both (it has a `DraftStore`). Giving `Composer` the same seam would be strictly better
+  than mount-preservation, and belongs with DK-08's memory.
+- **"Region" is overloaded.** `RegionProps` / `RegionStage` in `view.tsx` mean *a context view's
+  page*; `DeskRegion` / `RegionRow` mean *a column inside one desk*. Both are the product's words —
+  the spec says "a desk is peer regions" — so neither was renamed; the kit's docstring says which is
+  which.
+
+## Evidence
+
+At 1440×900, `visual.html?state=desk-workers&layout=x1workers`, driven through real pointer drags:
+
+- [even](../evidence/dk-01-even.png) — three peers, two hairlines, no preset switcher in the header
+- [file-dominant](../evidence/dk-01-file-dominant.png) · [board-dominant](../evidence/dk-01-board-dominant.png)
+- [mid-drag](../evidence/dk-01-releasing.png) — the yielding region faded, *release to tuck* on it
+- [tucked](../evidence/dk-01-tucked.png) — Files on the right rail as a named stub
 
 ## Design reference
 

@@ -20,7 +20,7 @@ import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/re
 import { acceptCompletion, currentCompletions, startCompletion } from "@codemirror/autocomplete"
 import { EditorView } from "@codemirror/view"
 
-import { memoryDraftStore, type DeskProps, type DraftStore, type RegionStage } from "tend/kit"
+import { memoryDraftStore, type DeskProps, type DraftStore, type RegionLayout, type RegionStage } from "tend/kit"
 
 import { NO_FILES, WorkerDesk, decodeCompleteAnswer, decodeListAnswer, decodeSaveAnswer, fileBlockOf } from "./worker-desk"
 import { EMPTY_DESK_DRAW, TEND_FILE_HEADER, type FilesListEntry, type DeskCard, type DeskDraw, type DeskFiles } from "./desk-types"
@@ -239,6 +239,8 @@ function mountDesk({
   sessions = [pi, shell],
   opened = [],
   drafts,
+  layout,
+  onLayout,
 }: {
   readonly daemon: ReturnType<typeof fakeDaemon>
   readonly region?: DeskDraw
@@ -246,6 +248,8 @@ function mountDesk({
   readonly sessions?: Mounted["sessions"]
   readonly opened?: Array<{ readonly key: string; readonly how: string | undefined }>
   readonly drafts?: DraftStore
+  readonly layout?: RegionLayout
+  readonly onLayout?: (next: RegionLayout) => void
 }) {
   const props: Mounted = {
     draw: region,
@@ -257,13 +261,19 @@ function mountDesk({
     Conversation: FakeConversation,
     Boards: FakeBoards,
   }
-  const extra = drafts === undefined ? {} : { drafts }
-  const mount = (over: Partial<Mounted>) => {
+  const extra = {
+    ...(drafts === undefined ? {} : { drafts }),
+    ...(layout === undefined ? {} : { layout }),
+    ...(onLayout === undefined ? {} : { onLayout }),
+  }
+  type Over = Partial<Mounted> & { readonly layout?: RegionLayout }
+  const mount = (over: Over) => {
     const merged = { ...props, ...over }
-    return <WorkerDesk {...merged} {...deskFacts(merged.draw, merged.sessions)} {...extra} />
+    const arranged = over.layout === undefined ? extra : { ...extra, layout: over.layout }
+    return <WorkerDesk {...merged} {...deskFacts(merged.draw, merged.sessions)} {...arranged} />
   }
   const view = render(mount({}))
-  return { view, props, rerender: (next: Partial<Mounted>) => view.rerender(mount(next)) }
+  return { view, props, rerender: (next: Over) => view.rerender(mount(next)) }
 }
 
 async function openFocus(view: ReturnType<typeof render>): Promise<EditorView> {
@@ -284,7 +294,7 @@ describe("the desk", () => {
     const { view } = mountDesk({ daemon })
     expect(view.getByRole("region", { name: "Files" })).toBeDefined()
     expect(view.getByRole("region", { name: "Board" })).toBeDefined()
-    expect(view.getByRole("region", { name: "Chat" })).toBeDefined()
+    expect(view.getByRole("region", { name: "Conversation" })).toBeDefined()
     expect(view.queryByRole("tab")).toBeNull()
     expect(view.container.querySelector("[data-boards]")!.getAttribute("data-boards")).toBe(JSON.stringify({ session: pi.id }))
     expect(view.container.querySelector("[data-conversation]")!.getAttribute("data-conversation")).toBe(pi.id)
@@ -298,28 +308,64 @@ describe("the desk", () => {
     expect(daemon.of("filesList")[0]!.input).toEqual({ sessionId: pi.id, root: "monorepo", path: "" })
   })
 
-  test("Layout is a bounded choice of proportions: every surface stays mounted whichever is given the room", () => {
+  test("the regions stand in a row with dividers, at the shares the desk opens on, and a double-click evens them out", () => {
     const daemon = fakeDaemon()
-    const { view } = mountDesk({ daemon })
-    const layout = view.getByRole("radiogroup", { name: "Layout" })
-    expect(within(layout).getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["Even", "Files", "Board", "Chat"])
-    const grow = (name: string) => (view.getByRole("region", { name }) as HTMLElement).style.flexGrow
-    const floor = (name: string) => ((view.getByRole("region", { name }) as HTMLElement).className.match(/min-w-\[(\d+)px\]/) ?? [])[1]
-    expect([grow("Files"), grow("Board"), grow("Chat")]).toEqual(["6", "4", "3"])
-    /* Even: the largest share to Files, a third of the desk to the board —
-       never the 240px stub its 500px tools bar cannot stand in. */
-    expect([floor("Files"), floor("Board"), floor("Chat")]).toEqual(["500", "300", "200"])
-    fireEvent.click(within(layout).getByRole("radio", { name: "Board" }))
-    expect([grow("Files"), grow("Board"), grow("Chat")]).toEqual(["1", "5", "1"])
-    /* The surface given the room keeps a floor its chrome can live in, and
-       the two that gave it the room give their floors up too — otherwise
-       Files' 500 and Chat's would hold the board under its own tools bar. */
-    expect([floor("Files"), floor("Board"), floor("Chat")]).toEqual(["320", "480", "200"])
+    const settled: RegionLayout[] = []
+    const { view } = mountDesk({ daemon, onLayout: (next) => settled.push(next) })
+    /* Three peers, two hairlines, no preset switcher. */
+    expect(view.queryByRole("radiogroup", { name: "Layout" })).toBeNull()
+    expect(view.container.querySelectorAll("[data-region-divider]")).toHaveLength(2)
+    const share = (name: string) => (view.getByRole("region", { name }) as HTMLElement).style.flexGrow
+    /* Not equal thirds: the file region carries a tree beside a code column
+       (the shares the deleted preset table called Even). */
+    expect([share("Files"), share("Board"), share("Conversation")]).toEqual(["6", "4", "3"])
+
+    fireEvent.doubleClick(view.container.querySelector("[data-region-divider='files']") as HTMLElement)
+    expect([share("Files"), share("Board"), share("Conversation")]).toEqual(["1", "1", "1"])
+    expect(settled.at(-1)).toEqual({ sizes: { files: 1, board: 1, chat: 1 }, tucked: [] })
+  })
+
+  test("a tucked region is a named stub on the rail — held, not unmounted, so the file it had is still open when it comes back", async () => {
+    const daemon = fakeDaemon()
+    const settled: RegionLayout[] = []
+    const even = { sizes: { files: 6, board: 4, chat: 3 }, tucked: [] }
+    const { view, rerender } = mountDesk({ daemon, layout: even, onLayout: (next) => settled.push(next) })
+    await openFocus(view)
+    expect(daemon.of("filesRead")).toHaveLength(1)
+
+    /* On the rail — what a released drag and a stub press both produce. */
+    rerender({ layout: { ...even, tucked: ["files"] } })
+    const stub = view.container.querySelector("[data-region-stub='files']") as HTMLElement
+    expect(stub.getAttribute("aria-label")).toBe("Bring Files back")
+    expect(within(stub).getByText("⌘P")).toBeDefined()
+    expect(view.queryByRole("region", { name: "Files" })).toBeNull()
+    expect(view.container.querySelector("[data-region-held='files'] [data-desk-path-bar]")).not.toBeNull()
+
+    /* Pressing the stub asks the owner for it back, at the share it left. */
+    fireEvent.click(stub)
+    expect(settled.at(-1)).toEqual({ sizes: { files: 6, board: 4, chat: 3 }, tucked: [] })
+
+    /* Back in the row, the file it held was never re-read: it never left. */
+    rerender({ layout: even })
     expect(view.getByRole("region", { name: "Files" })).toBeDefined()
-    expect(view.getByRole("region", { name: "Chat" })).toBeDefined()
-    fireEvent.click(within(layout).getByRole("radio", { name: "Chat" }))
-    expect(grow("Chat")).toBe("5")
-    expect([floor("Files"), floor("Board"), floor("Chat")]).toEqual(["320", "240", "440"])
+    expect(daemon.of("filesRead")).toHaveLength(1)
+  })
+
+  test("the conversation is a peer: it tucks whole, composer and all, and ⌘J asks for it back", () => {
+    const daemon = fakeDaemon()
+    const settled: RegionLayout[] = []
+    const even = { sizes: { files: 6, board: 4, chat: 3 }, tucked: [] }
+    const { view } = mountDesk({ daemon, layout: { ...even, tucked: ["chat"] }, onLayout: (next) => settled.push(next) })
+    expect(view.queryByRole("region", { name: "Conversation" })).toBeNull()
+    expect(view.container.querySelector("[data-region-stub='chat']")).not.toBeNull()
+    /* The composer went with it — the cost the peer model accepts — and the
+       conversation is held, so its draft is still there. */
+    expect(view.container.querySelector("[data-region-held='chat'] [data-conversation]")).not.toBeNull()
+
+    /* ⌘J is the desk's binding, not the window's: it answers where the
+       focus is, so two desks in split tiles do not both restore. */
+    fireEvent.keyDown(view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "j", metaKey: true })
+    expect(settled.at(-1)?.tucked).toEqual([])
   })
 
   test("wears one kit header, whatever the width: the phone rule is the header's own prop and a class, never a second tree", () => {
@@ -337,7 +383,8 @@ describe("the desk", () => {
        by a class there, and the verbs take the row. */
     expect(title.className).toContain("phone:hidden")
     expect(within(header).getByText("running")).toBeDefined()
-    expect(within(header).getByRole("radiogroup", { name: "Layout" })).toBeDefined()
+    /* No Layout control: the row is sized by its dividers now (DK-01). */
+    expect(within(header).queryByRole("radiogroup", { name: "Layout" })).toBeNull()
     expect(within(header).getByRole("button", { name: "Back to the board" })).toBeDefined()
     /* The language server's word is the editor's, printed once, where
        completion happens — never restated in the header. */
@@ -848,7 +895,7 @@ describe("Ask and Edit", () => {
     /* The card stands at the top of the chat, where the message is written —
        two lines, so what it does is never the half a narrow chat truncates
        away: only the file · lines · provenance line may ellipsise. */
-    const says = within(view.getByRole("region", { name: "Chat" })).getByText("rides with your next message")
+    const says = within(view.getByRole("region", { name: "Conversation" })).getByText("rides with your next message")
     expect(says.className).not.toContain("truncate")
     const card = view.container.querySelector("[data-desk-attached]") as HTMLElement
     expect(card.className).toContain("flex-col")
@@ -1308,8 +1355,10 @@ describe("at 390px", () => {
     const { view } = mountDesk({ daemon })
     expect(view.getByRole("region", { name: "Files" })).toBeDefined()
     expect(view.getByRole("region", { name: "Board" })).toBeDefined()
-    expect(view.getByRole("region", { name: "Chat" })).toBeDefined()
-    expect(within(view.getByRole("radiogroup", { name: "Layout" })).getAllByRole("radio")[0]!.className).toContain("h-9")
+    expect(view.getByRole("region", { name: "Conversation" })).toBeDefined()
+    /* Stacked, and no dividers to drag at 390px (DK-01's `stacked`). */
+    expect(view.container.querySelector("[data-region-row]")!.getAttribute("data-region-row")).toBe("stacked")
+    expect(view.container.querySelector("[data-region-divider]")).toBeNull()
     expect(view.container.querySelector("[data-desk-path-bar]")!.className).toContain("phone:h-11")
     /* Stacked, the editor column carries the floor and Files takes its
        content-based minimum, so CodeMirror never stands at height 0 under
@@ -1354,7 +1403,7 @@ describe("the desk over an owner's per-session facts", () => {
     expect(view.container.querySelector("[data-desk-no-files]")).not.toBeNull()
     expect(view.container.querySelector("[data-desk-path-bar]")).toBeNull()
     expect(view.getByRole("region", { name: "Board" }).querySelector("[data-boards]")!.getAttribute("data-boards")).toBe(JSON.stringify({ session: pi.id }))
-    expect(view.getByRole("region", { name: "Chat" }).querySelector(`[data-conversation="${pi.id}"]`)).not.toBeNull()
+    expect(view.getByRole("region", { name: "Conversation" }).querySelector(`[data-conversation="${pi.id}"]`)).not.toBeNull()
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(daemon.calls).toEqual([])
   })

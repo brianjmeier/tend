@@ -15,17 +15,20 @@
  *
  * The shell's own header grammar (one kit `PageHeader`, handed the phone
  * rule as the prop it takes: the session's name over the owner's crumb —
- * dropped on the phone, whose screen bar already carries it — the state,
- * Layout and the fold at the right) over three regions — Files (a path
+ * dropped on the phone, whose screen bar already carries it — the state and
+ * the fold at the right) over peer regions in the kit's `RegionRow` — Files
+ * (a path
  * bar, a collapsible tree from `filesList`, the kit's FileEditor under
  * `chrome="host"` over `filesRead` / `filesSave` / `filesComplete`, an
- * inline find), Board (the shell's whiteboard for the session) and Chat
- * (the shell's conversation, with the shared selection standing as a card
+ * inline find), Board (the shell's whiteboard for the session) and the
+ * Conversation (the shell's, with the shared selection standing as a card
  * above it and accompanying the human's messages as a `[tend file]`
- * block). Layout is a bounded choice of proportions. Geometry is the
- * stylesheet's (`@container`, `phone:`); JavaScript reads the phone rule
- * only where a kit component takes its size as a prop and for the tree's
- * fold at mount.
+ * block). The regions are sized by the hairlines between them and tuck to
+ * the rail past their floors (DK-01); the row stacks itself when it is
+ * narrower than those floors together. Geometry is the stylesheet's
+ * (`@container`, `phone:`); JavaScript reads the phone rule only where a
+ * kit component takes its size as a prop and for the tree's fold at
+ * mount.
  *
  * What it refuses to do on its own: an agent's cue is a row with a Reveal
  * press — pressing it opens the file and selects the lines; the cue alone
@@ -42,23 +45,28 @@ import {
   Chip,
   EmptyState,
   FOCUS_RING,
+  EMPTY_REGION_LAYOUT,
   FileEditor,
   Icon,
   IconButton,
   PageHeader,
   Press,
+  RegionRow,
   Segmented,
   StateWord,
   cx,
   memoryDraftStore,
   refusalOf,
+  restoreRegion,
   webStorageDraftStore,
   type DeskProps,
+  type DeskRegion,
   type DraftStore,
   type FileEditorResource,
   type FileEditorStatus,
   type FileEditorShare,
   type FileEditorTransport,
+  type RegionLayout,
 } from "tend/kit"
 
 import {
@@ -95,6 +103,13 @@ export type WorkerDeskProps = Props & {
   /** Where unsaved buffers are kept — web storage by default. A harness
    *  may hand its own (one that refuses, to prove the refused switch). */
   readonly drafts?: DraftStore
+  /** How this Worker's desk is arranged, when the owner keeps it. The desk
+   *  holds its own otherwise — but its own dies with the tab, and the state
+   *  lives under `key={session.id}`, so [DK-08]'s per-Worker memory has to
+   *  come from above rather than from here. `onLayout` is settled: the row
+   *  commits on release, never mid-drag. */
+  readonly layout?: RegionLayout
+  readonly onLayout?: (layout: RegionLayout) => void
 }
 
 /** The cue as a row prints it: `reveal · focus.ts · lines 127–130`. */
@@ -277,38 +292,17 @@ export function fileBlockOf(sessionId: string, attachment: DeskAttachment): stri
 
 /* ————— the desk ————— */
 
-type Layout = "even" | "files" | "board" | "chat"
-const GROW: Readonly<Record<Layout, { readonly files: number; readonly board: number; readonly chat: number }>> = {
-  /* Even is not equal: the drawing's files pane carries a tree AND a code
-     column, so it takes the largest share — but never so large that the
-     board is left with chrome it cannot draw in. The shell's tools bar is a
-     fixed 500px island, wider than a third of a 1440 window's desk: Even
-     gives the board room for the diagram and most of that bar, and the
-     human who wants the whole of it presses Board, where the other two give
-     their floors up (FLOOR below) instead of holding it under its tools. */
-  even: { files: 6, board: 4, chat: 3 },
-  files: { files: 6, board: 1, chat: 1 },
-  board: { files: 1, board: 5, chat: 1 },
-  chat: { files: 1, board: 1, chat: 5 },
-}
-/** Beside, the floors are the layout's own: the surface given the room keeps
- *  a floor its chrome can live in (Files 500 = the 196px tree beside a code
- *  column; Board 480 ≈ the shell's 500px tools bar; Chat 440), and the two
- *  that gave it the room fall back to a plain minimum instead of pinning
- *  every surface at once. Each row adds up to at most the 1000px of desk
- *  the beside row itself begins at, so no layout ever overflows it. */
-const FLOOR: Readonly<Record<Layout, { readonly files: string; readonly board: string; readonly chat: string }>> = {
-  even: { files: "@min-[1000px]/desk:min-w-[500px]", board: "@min-[1000px]/desk:min-w-[300px]", chat: "@min-[1000px]/desk:min-w-[200px]" },
-  files: { files: "@min-[1000px]/desk:min-w-[500px]", board: "@min-[1000px]/desk:min-w-[240px]", chat: "@min-[1000px]/desk:min-w-[200px]" },
-  board: { files: "@min-[1000px]/desk:min-w-[320px]", board: "@min-[1000px]/desk:min-w-[480px]", chat: "@min-[1000px]/desk:min-w-[200px]" },
-  chat: { files: "@min-[1000px]/desk:min-w-[320px]", board: "@min-[1000px]/desk:min-w-[240px]", chat: "@min-[1000px]/desk:min-w-[440px]" },
-}
-const LAYOUTS: ReadonlyArray<{ readonly value: Layout; readonly label: string }> = [
-  { value: "even", label: "Even" },
-  { value: "files", label: "Files" },
-  { value: "board", label: "Board" },
-  { value: "chat", label: "Chat" },
-]
+/** Where each region stops being worth keeping in the row — the width at
+ *  which a drag tucks it to the rail instead of squeezing it further
+ *  (DK-01). This is a floor of usefulness, not of comfort: the old preset
+ *  table's numbers (500 · 300 · 200) were the widths a surface wanted, and
+ *  reusing them here left a 1196px desk with 16px of play, so every drag
+ *  ended in a tuck. Files needs its tree beside a code column, the board a
+ *  diagram and most of its tools bar, the conversation a readable line —
+ *  below these they are stubs pretending to be regions. Their sum is 920,
+ *  so a 1440 window keeps about 280px of ordinary sizing room. */
+const REGION_MIN = { files: 380, board: 280, chat: 260 } as const
+
 const INTENTS: ReadonlyArray<{ readonly value: DeskIntent; readonly label: string }> = [
   { value: "ask", label: "Ask" },
   { value: "edit", label: "Edit" },
@@ -339,6 +333,8 @@ function SessionDesk({
   files: allFiles,
   reveal: allReveals,
   crumb,
+  layout: givenLayout,
+  onLayout,
   frame,
   dispatch,
   stage,
@@ -365,7 +361,20 @@ function SessionDesk({
   const wire = useRef(0)
   const transport = useMemo(() => transportFor(session.id, editorId, lsp, dispatchRef, wire), [session.id, editorId, lsp])
 
-  const [layout, setLayout] = useState<Layout>("even")
+  /* The row a desk opens on, when nobody has arranged it: not equal thirds.
+     Files carries a tree beside a code column, so it takes the largest
+     share; the board takes enough for a diagram and most of the shell's
+     500px tools bar; the conversation reads at the rest. (The preset table
+     this replaces called it Even, at 6 · 4 · 3.) */
+  const [heldLayout, setHeldLayout] = useState<RegionLayout>({ sizes: { files: 6, board: 4, chat: 3 }, tucked: [] })
+  const regions = givenLayout ?? heldLayout
+  const setRegions = useCallback(
+    (next: RegionLayout) => {
+      if (givenLayout === undefined) setHeldLayout(next)
+      onLayout?.(next)
+    },
+    [givenLayout, onLayout],
+  )
   const [treeOpen, setTreeOpen] = useState(() => !readPhone())
 
   /* Two truths about the file: the one asked of the editor, and the one
@@ -480,8 +489,6 @@ function SessionDesk({
     findGlyph.current?.querySelector("button")?.focus()
   }
 
-  const grow = GROW[layout]
-  const floor = FLOOR[layout]
   const pressSize = phone ? "touch" : "sm"
   /* The header's boxes are 28px, the row-level ones 24; both the phone's 44. */
   const boxSize = phone ? 44 : 28
@@ -500,8 +507,279 @@ function SessionDesk({
   const life = session.alive ? ("working" as const) : ("resting" as const)
   const stateWord = session.alive ? "running" : "resting"
 
+  /* A tucked conversation that has moved since it was tucked. The wire has
+     no per-conversation unread count — the kit's `unread` dot is scoped to
+     inbox rows — so the desk derives one: the revision the conversation
+     stood at when it went to the rail, stamped in the same transition that
+     tucks it rather than watched by an effect afterwards. */
+  const [tuckedAt, setTuckedAt] = useState<number | null>(null)
+  const revision = session.conversation?.revision ?? 0
+  const arrange = (next: RegionLayout) => {
+    const goes = next.tucked.includes("chat")
+    setTuckedAt(goes ? (regions.tucked.includes("chat") ? tuckedAt : revision) : null)
+    setRegions(next)
+  }
+  const chatActivity = regions.tucked.includes("chat") && tuckedAt !== null && revision > tuckedAt
+
+  /* ⌘J: the conversation comes back focused in its composer, from any
+     layout — the answer to "tucking chat hides the composer" that keeps the
+     peer model whole (§12a). A tucked region is never unmounted, so the
+     draft it holds is still there when it lands. */
+  const deskRef = useRef<HTMLDivElement | null>(null)
+
+  /* The desk's peer regions (DK-01). Each is a node the row places, sizes
+     and — past its floor — tucks to the rail; none of them is privileged by
+     the layout, and the row keeps every one of them mounted while it is
+     tucked, so a draft, a scroll position and a running terminal survive the
+     trip to the rail and back. */
+  const deskRegions: readonly DeskRegion[] = [
+    {
+      key: "files",
+      name: "Files",
+      icon: "file",
+      keyLabel: "⌘P",
+      min: REGION_MIN.files,
+      node: (
+        <div data-desk-files="" className="@container/files flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
+        {files === undefined ? (
+          /* A session with no root here (a Worker without a workspace yet,
+             or in a foreign checkout) has no Files: said, never pretended. */
+          <div data-desk-no-files="" className="flex min-h-[12rem] flex-1 flex-col">
+            <EmptyState icon="file">{NO_FILES}</EmptyState>
+          </div>
+        ) : (
+          <>
+        {/* The drawing's path bar (36px): the file, where it stands, the
+            word for what has happened to it, then the quiet glyphs. */}
+        <div className="flex h-9 flex-none items-center gap-1 border-b border-line bg-paper pl-3 pr-1 phone:h-11" data-desk-path-bar="">
+          <Icon name="file" size={13} className="flex-none text-faint" />
+          {/* The name is the half that must survive: the path ellipsises at
+              its START (the drawing's own rule — an RTL box around an
+              isolated `bdi`, so the words keep their order and only the
+              folders are eaten), because on touch there is no hover to
+              fall back on the title. */}
+          <span
+            data-desk-path=""
+            dir="rtl"
+            className={cx("min-w-0 flex-1 truncate text-left font-mono text-fact", shown === null ? "text-faint" : "text-muted")}
+            title={shown === null ? undefined : `${shown.machine} · ${shown.root}/${shown.path}`}
+          >
+            <bdi>{shown === null ? "No file open" : shown.path}</bdi>
+          </span>
+          {fileWord === "" ? null : (
+            <span data-desk-file-word="" className={cx("flex-none px-1 text-meta", fileUnread ? "text-amber" : "text-faint")}>
+              {fileWord}
+            </span>
+          )}
+          {status === null ? null : (
+            <>
+              <Chip tone={status.saved.tone} mono={false} className="flex-none" title={status.saved.word}>{status.saved.word}</Chip>
+              <Chip tone={status.completion.tone} mono={false} className="flex-none phone:hidden" title={status.completion.title}>{status.completion.word}</Chip>
+            </>
+          )}
+          <span aria-hidden="true" className="mx-1 h-4 w-px flex-none bg-line-strong phone:hidden" />
+          <span ref={findGlyph} className="inline-flex flex-none">
+            <IconButton
+              name="search"
+              label={findOpen ? "Close find" : "Find in file"}
+              active={findOpen}
+              size={13}
+              box={smallBox}
+              disabled={requested === null}
+              onClick={() => (findOpen ? closeFind() : setFindOpen(true))}
+            />
+          </span>
+          <IconButton name="panel_left" label={treeOpen ? "Hide the file tree" : "Show the file tree"} active={treeOpen} size={13} box={smallBox} onClick={() => setTreeOpen((held) => !held)} />
+          {cue === undefined ? null : (
+            <IconButton name="arrow_ur" label={`Reveal the agent's lines · ${baseName(cue.path)}`} size={13} box={smallBox} onClick={() => revealCue(cue)} />
+          )}
+          {/* The editor's two verbs, drawn here so the file wears one header
+              (the kit prints none under chrome="host"): Discard / Reload saved
+              only while there is a draft or a conflict, Save always. */}
+          {status === null ? null : (
+            <>
+              {!status.dirty && !status.conflict ? null : (
+                <Press size={pressSize} kind={status.conflict ? "danger" : "ghost"} disabled={status.saving} title={status.saving ? "Wait for the save to finish" : "Drop this draft and take the saved copy"} onClick={status.discard}>
+                  {status.conflict ? "Reload saved" : "Discard"}
+                </Press>
+              )}
+              <Press size={pressSize} kind={status.dirty && !status.conflict ? "primary" : "quiet"} busy={status.saving} disabled={!status.dirty || status.conflict || status.saving || !status.ready} title={status.conflict ? "The saved file changed: reload it or keep the draft" : "Save · ⌘S"} onClick={status.save} className="ml-1">
+                Save
+              </Press>
+            </>
+          )}
+        </div>
+        {findOpen ? (
+          <div className="flex h-8 flex-none items-center gap-1 border-b border-line bg-paper pl-3 pr-1 phone:h-11" data-desk-find="">
+            <Icon name="search" size={12} className="flex-none text-faint" />
+            <input
+              type="search"
+              aria-label="Find in file"
+              placeholder="Find"
+              autoFocus
+              value={query}
+              className={cx("h-6 min-w-0 flex-1 border-0 bg-transparent text-ui text-ink outline-none placeholder:text-faint phone:h-9 phone:text-touch", FOCUS_RING)}
+              /* onInput and the capture phase, as the kit's own fields do:
+                 both fire where React's delegated handlers do not (the
+                 ui test-dom). */
+              onInput={(event) => {
+                const text = (event.target as HTMLInputElement).value
+                setQuery(text)
+                if (text === "") setFound(null)
+                else nextFind(text)
+              }}
+              onKeyDownCapture={(event) => {
+                if (event.key === "Enter" && query !== "") {
+                  event.preventDefault()
+                  nextFind(query)
+                } else if (event.key === "Escape") {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  closeFind()
+                }
+              }}
+            />
+            <span className="flex-none whitespace-nowrap font-mono text-fact text-muted" data-desk-find-count="">
+              {found === null ? "" : found.matches === 0 ? "No matches" : `${found.index} of ${found.matches}`}
+            </span>
+            <IconButton name="chevron_d" label="Next match" size={13} box={smallBox} disabled={query === ""} onClick={() => nextFind(query)} />
+            <IconButton name="x" label="Close find" size={13} box={smallBox} onClick={closeFind} />
+          </div>
+        ) : null}
+        {/* The pane's quiet second line: present only while it has words. */}
+        <div role="status" aria-live="polite" data-desk-files-status="" className={cx("flex-none truncate border-b border-line bg-paper px-3 py-[3px] text-meta empty:hidden", filesStatus?.amber === true ? "text-amber" : "text-muted")}>
+          {filesStatus?.text}
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col @min-[480px]/files:flex-row">
+          {treeOpen ? (
+            <div className="flex max-h-[45%] min-h-[120px] flex-none flex-col border-b border-line bg-paper @max-[1000px]/desk:max-h-[30dvh] @min-[480px]/files:max-h-none @min-[480px]/files:min-h-0 @min-[480px]/files:w-[196px] @min-[480px]/files:border-b-0 @min-[480px]/files:border-r @min-[760px]/files:w-[220px]">
+              <FileTree
+                sessionId={session.id}
+                root={root}
+                rootLabel={rootLabel}
+                current={shown !== null && shown.root === root ? shown.path : null}
+                onOpen={(path) => {
+                  if (root !== null) openFile({ machine: session.machine, root, path })
+                }}
+                dispatchRef={dispatchRef}
+                phone={phone}
+              />
+            </div>
+          ) : null}
+          {/* The editor column's stacked floor: the editor's own chrome (header
+              2.5rem, status 1.5rem, selection up to 4.5rem once Share wraps on
+              the phone) plus about nine lines of code. Without it the
+              zero-minimum column absorbed the whole shortage and CodeMirror
+              stood at height 0 on a 390px phone. Size containment keeps the
+              column's contribution at that floor rather than the whole document,
+              as the tree's viewport cap above does for the listing: Files then
+              asks for the bar + tree + floor and the surfaces box scrolls past it
+              to Board and Chat. Beside (≥1000px desk) the row shares the height
+              as before. */}
+          <div data-desk-editor-column="" className="flex min-h-[20rem] min-w-0 flex-1 flex-col contain-size @min-[1000px]/desk:min-h-0">
+            {requested === null ? (
+              <EmptyState icon="file">Pick a file to read or write it here</EmptyState>
+            ) : (
+              <FileEditor
+                owner={session.id}
+                resource={requested}
+                transport={transport}
+                store={store}
+                chrome="host"
+                onStatus={setEditorStatus}
+                onShare={(share) => setAttachment({ share, intent: "ask" })}
+                onOpened={onOpened}
+                retry={retry}
+                {...(reveal === undefined ? {} : { reveal })}
+                onRevealed={({ nonce, applied }) => {
+                  if (reveal === undefined || reveal.nonce !== nonce) return
+                  const lines = rangeWords(reveal.range)
+                  const name = baseName(reveal.resource.path)
+                  setFilesStatus(applied ? said(`Revealed ${lines} of ${name}.`) : said(`${name} no longer has ${lines} as it stands now — the file changed since the cue.`, true))
+                }}
+                {...(find === undefined ? {} : { find })}
+                onFound={({ nonce, matches, index }) => {
+                  if (find !== undefined && find.nonce === nonce) setFound({ matches, index })
+                }}
+              />
+            )}
+          </div>
+        </div>
+          </>
+        )}
+        </div>
+      ),
+    },
+    {
+      key: "board",
+      name: "Board",
+      icon: "shapes",
+      keyLabel: "B",
+      min: REGION_MIN.board,
+      node: (
+        <div data-desk-board="" className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <Boards address={{ session: session.id }} />
+        </div>
+      ),
+    },
+    {
+      key: "chat",
+      name: "Conversation",
+      icon: "leaf",
+      keyLabel: "⌘J",
+      min: REGION_MIN.chat,
+      /* A tucked conversation says it has moved since it went to the rail:
+         the wire carries no per-conversation unread count (the kit's own
+         `unread` dot is scoped to inbox rows), so the desk derives one
+         honestly from the revision it had when it was tucked. */
+      ...(chatActivity ? { dot: "unread" as const } : {}),
+      node: (
+        <div data-desk-chat="" className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {/* The drawing's card: what rides with the next message, at the top
+            of the chat where the message is written. */}
+        {attachment === null ? null : (
+          <div className="flex flex-none flex-wrap items-center gap-2 border-b border-line bg-card px-3 py-[6px] text-meta text-ink" data-desk-attachment="">
+            {/* Two lines, never one truncating one: what the card holds can
+                ellipsise, but what it DOES is the only thing that explains
+                the card, so it stands on a line of its own and always
+                prints — at 390px as at 1440. */}
+            <span className="flex min-w-0 flex-1 flex-col" title={attachment.share.text.slice(0, 240)} data-desk-attached="">
+              <span className="flex min-w-0 items-center gap-[6px]">
+                <Icon name="file" size={12} className="flex-none text-muted" />
+                <span className="min-w-0 truncate">
+                  <span className="font-medium">{baseName(attachment.share.resource.path)}</span> · {rangeWords(attachment.share.range)} · {provenanceWords(attachment.share)}
+                </span>
+              </span>
+              <span className="pl-[18px] text-meta text-muted">rides with your next message</span>
+            </span>
+            <Segmented label="Intent" value={attachment.intent} options={INTENTS} onChange={(intent) => setAttachment((held) => (held === null ? null : { ...held, intent }))} size={pressSize} />
+            <IconButton name="x" label="Remove attachment" size={13} box={smallBox} onClick={() => setAttachment(null)} />
+          </div>
+        )}
+        <Conversation sessionId={session.id} attach={attach} />
+        </div>
+      ),
+    },
+  ]
+
   return (
-    <div data-worker-desk={session.id} className="@container/desk flex min-h-0 min-w-0 flex-1 flex-col bg-paper text-ink">
+    <div
+      ref={deskRef}
+      data-worker-desk={session.id}
+      className="@container/desk flex min-h-0 min-w-0 flex-1 flex-col bg-paper text-ink"
+      /* ⌘J brings the conversation back, focused in its composer, from any
+         arrangement (§12a). The binding is the DESK's, not the window's: two
+         desks in split tiles must not both answer one press, so it listens
+         where the focus already is. A shell-wide keymap is DK-02's. */
+      onKeyDown={(event) => {
+        if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "j") return
+        event.preventDefault()
+        arrange(restoreRegion(regions, "chat", deskRegions.map((region) => region.key)))
+        /* The composer is the shell's: the desk reaches for the field it
+           renders rather than owning focus. After the row has placed it. */
+        window.setTimeout(() => deskRef.current?.querySelector<HTMLTextAreaElement>("[data-desk-chat] textarea")?.focus(), 0)
+      }}
+    >
       {/* One header, the kit's own (PageHeader, 50px; the phone's 48px screen
           bar is the same component under its `phone` prop, which is why the
           rule is handed to it and never forked in JavaScript): the session's
@@ -517,7 +795,6 @@ function SessionDesk({
         <StateWord state={life} className="flex-none">
           <span className="phone:sr-only">{stateWord}</span>
         </StateWord>
-        <Segmented label="Layout" value={layout} options={LAYOUTS} onChange={setLayout} size={pressSize} />
         <IconButton name="x" label="Back to the board" size={phone ? 18 : 14} box={boxSize} onClick={stage.close} />
       </PageHeader>
       {frame === null ? null : (
@@ -541,227 +818,13 @@ function SessionDesk({
           <IconButton name="x" label="Dismiss cue" size={13} box={smallBox} onClick={() => setCueSeen(cueShown.at)} />
         </div>
       )}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto @min-[1000px]:flex-row @min-[1000px]:overflow-hidden" data-desk-surfaces="">
-        <section
-          aria-label="Files"
-          data-desk-files=""
-          style={{ flexGrow: grow.files }}
-          /* Stacked, Files keeps its content-based automatic minimum (no fixed
-             floor): the editor column below carries the floor, and the surfaces
-             box scrolls when the three minimums outgrow the viewport. Beside,
-             the row shares the height and Files may shrink to zero. */
-          className={cx(
-            "@container/files flex min-w-0 basis-0 flex-col border-b border-line bg-surface @min-[1000px]/desk:min-h-0 @min-[1000px]/desk:border-b-0 @min-[1000px]/desk:border-r",
-            floor.files,
-          )}
-        >
-          {files === undefined ? (
-            /* A session with no root here (a Worker without a workspace yet,
-               or in a foreign checkout) has no Files: said, never pretended. */
-            <div data-desk-no-files="" className="flex min-h-[12rem] flex-1 flex-col">
-              <EmptyState icon="file">{NO_FILES}</EmptyState>
-            </div>
-          ) : (
-            <>
-          {/* The drawing's path bar (36px): the file, where it stands, the
-              word for what has happened to it, then the quiet glyphs. */}
-          <div className="flex h-9 flex-none items-center gap-1 border-b border-line bg-paper pl-3 pr-1 phone:h-11" data-desk-path-bar="">
-            <Icon name="file" size={13} className="flex-none text-faint" />
-            {/* The name is the half that must survive: the path ellipsises at
-                its START (the drawing's own rule — an RTL box around an
-                isolated `bdi`, so the words keep their order and only the
-                folders are eaten), because on touch there is no hover to
-                fall back on the title. */}
-            <span
-              data-desk-path=""
-              dir="rtl"
-              className={cx("min-w-0 flex-1 truncate text-left font-mono text-fact", shown === null ? "text-faint" : "text-muted")}
-              title={shown === null ? undefined : `${shown.machine} · ${shown.root}/${shown.path}`}
-            >
-              <bdi>{shown === null ? "No file open" : shown.path}</bdi>
-            </span>
-            {fileWord === "" ? null : (
-              <span data-desk-file-word="" className={cx("flex-none px-1 text-meta", fileUnread ? "text-amber" : "text-faint")}>
-                {fileWord}
-              </span>
-            )}
-            {status === null ? null : (
-              <>
-                <Chip tone={status.saved.tone} mono={false} className="flex-none" title={status.saved.word}>{status.saved.word}</Chip>
-                <Chip tone={status.completion.tone} mono={false} className="flex-none phone:hidden" title={status.completion.title}>{status.completion.word}</Chip>
-              </>
-            )}
-            <span aria-hidden="true" className="mx-1 h-4 w-px flex-none bg-line-strong phone:hidden" />
-            <span ref={findGlyph} className="inline-flex flex-none">
-              <IconButton
-                name="search"
-                label={findOpen ? "Close find" : "Find in file"}
-                active={findOpen}
-                size={13}
-                box={smallBox}
-                disabled={requested === null}
-                onClick={() => (findOpen ? closeFind() : setFindOpen(true))}
-              />
-            </span>
-            <IconButton name="panel_left" label={treeOpen ? "Hide the file tree" : "Show the file tree"} active={treeOpen} size={13} box={smallBox} onClick={() => setTreeOpen((held) => !held)} />
-            {cue === undefined ? null : (
-              <IconButton name="arrow_ur" label={`Reveal the agent's lines · ${baseName(cue.path)}`} size={13} box={smallBox} onClick={() => revealCue(cue)} />
-            )}
-            {/* The editor's two verbs, drawn here so the file wears one header
-                (the kit prints none under chrome="host"): Discard / Reload saved
-                only while there is a draft or a conflict, Save always. */}
-            {status === null ? null : (
-              <>
-                {!status.dirty && !status.conflict ? null : (
-                  <Press size={pressSize} kind={status.conflict ? "danger" : "ghost"} disabled={status.saving} title={status.saving ? "Wait for the save to finish" : "Drop this draft and take the saved copy"} onClick={status.discard}>
-                    {status.conflict ? "Reload saved" : "Discard"}
-                  </Press>
-                )}
-                <Press size={pressSize} kind={status.dirty && !status.conflict ? "primary" : "quiet"} busy={status.saving} disabled={!status.dirty || status.conflict || status.saving || !status.ready} title={status.conflict ? "The saved file changed: reload it or keep the draft" : "Save · ⌘S"} onClick={status.save} className="ml-1">
-                  Save
-                </Press>
-              </>
-            )}
-          </div>
-          {findOpen ? (
-            <div className="flex h-8 flex-none items-center gap-1 border-b border-line bg-paper pl-3 pr-1 phone:h-11" data-desk-find="">
-              <Icon name="search" size={12} className="flex-none text-faint" />
-              <input
-                type="search"
-                aria-label="Find in file"
-                placeholder="Find"
-                autoFocus
-                value={query}
-                className={cx("h-6 min-w-0 flex-1 border-0 bg-transparent text-ui text-ink outline-none placeholder:text-faint phone:h-9 phone:text-touch", FOCUS_RING)}
-                /* onInput and the capture phase, as the kit's own fields do:
-                   both fire where React's delegated handlers do not (the
-                   ui test-dom). */
-                onInput={(event) => {
-                  const text = (event.target as HTMLInputElement).value
-                  setQuery(text)
-                  if (text === "") setFound(null)
-                  else nextFind(text)
-                }}
-                onKeyDownCapture={(event) => {
-                  if (event.key === "Enter" && query !== "") {
-                    event.preventDefault()
-                    nextFind(query)
-                  } else if (event.key === "Escape") {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    closeFind()
-                  }
-                }}
-              />
-              <span className="flex-none whitespace-nowrap font-mono text-fact text-muted" data-desk-find-count="">
-                {found === null ? "" : found.matches === 0 ? "No matches" : `${found.index} of ${found.matches}`}
-              </span>
-              <IconButton name="chevron_d" label="Next match" size={13} box={smallBox} disabled={query === ""} onClick={() => nextFind(query)} />
-              <IconButton name="x" label="Close find" size={13} box={smallBox} onClick={closeFind} />
-            </div>
-          ) : null}
-          {/* The pane's quiet second line: present only while it has words. */}
-          <div role="status" aria-live="polite" data-desk-files-status="" className={cx("flex-none truncate border-b border-line bg-paper px-3 py-[3px] text-meta empty:hidden", filesStatus?.amber === true ? "text-amber" : "text-muted")}>
-            {filesStatus?.text}
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col @min-[480px]/files:flex-row">
-            {treeOpen ? (
-              <div className="flex max-h-[45%] min-h-[120px] flex-none flex-col border-b border-line bg-paper @max-[1000px]/desk:max-h-[30dvh] @min-[480px]/files:max-h-none @min-[480px]/files:min-h-0 @min-[480px]/files:w-[196px] @min-[480px]/files:border-b-0 @min-[480px]/files:border-r @min-[760px]/files:w-[220px]">
-                <FileTree
-                  sessionId={session.id}
-                  root={root}
-                  rootLabel={rootLabel}
-                  current={shown !== null && shown.root === root ? shown.path : null}
-                  onOpen={(path) => {
-                    if (root !== null) openFile({ machine: session.machine, root, path })
-                  }}
-                  dispatchRef={dispatchRef}
-                  phone={phone}
-                />
-              </div>
-            ) : null}
-            {/* The editor column's stacked floor: the editor's own chrome (header
-                2.5rem, status 1.5rem, selection up to 4.5rem once Share wraps on
-                the phone) plus about nine lines of code. Without it the
-                zero-minimum column absorbed the whole shortage and CodeMirror
-                stood at height 0 on a 390px phone. Size containment keeps the
-                column's contribution at that floor rather than the whole document,
-                as the tree's viewport cap above does for the listing: Files then
-                asks for the bar + tree + floor and the surfaces box scrolls past it
-                to Board and Chat. Beside (≥1000px desk) the row shares the height
-                as before. */}
-            <div data-desk-editor-column="" className="flex min-h-[20rem] min-w-0 flex-1 flex-col contain-size @min-[1000px]/desk:min-h-0">
-              {requested === null ? (
-                <EmptyState icon="file">Pick a file to read or write it here</EmptyState>
-              ) : (
-                <FileEditor
-                  owner={session.id}
-                  resource={requested}
-                  transport={transport}
-                  store={store}
-                  chrome="host"
-                  onStatus={setEditorStatus}
-                  onShare={(share) => setAttachment({ share, intent: "ask" })}
-                  onOpened={onOpened}
-                  retry={retry}
-                  {...(reveal === undefined ? {} : { reveal })}
-                  onRevealed={({ nonce, applied }) => {
-                    if (reveal === undefined || reveal.nonce !== nonce) return
-                    const lines = rangeWords(reveal.range)
-                    const name = baseName(reveal.resource.path)
-                    setFilesStatus(applied ? said(`Revealed ${lines} of ${name}.`) : said(`${name} no longer has ${lines} as it stands now — the file changed since the cue.`, true))
-                  }}
-                  {...(find === undefined ? {} : { find })}
-                  onFound={({ nonce, matches, index }) => {
-                    if (find !== undefined && find.nonce === nonce) setFound({ matches, index })
-                  }}
-                />
-              )}
-            </div>
-          </div>
-            </>
-          )}
-        </section>
-        <section
-          aria-label="Board"
-          data-desk-board=""
-          style={{ flexGrow: grow.board }}
-          /* Beside, each surface keeps the floor its layout names (FLOOR), so
-             the surface given the room is never held back by the two that
-             gave it — and none of them is pinned at a stub. */
-          className={cx("flex min-h-[180px] min-w-0 basis-0 flex-col border-b border-line @min-[1000px]/desk:min-h-0 @min-[1000px]/desk:border-b-0 @min-[1000px]/desk:border-r", floor.board)}
-        >
-          {/* Stacked, each surface says its name once; beside, the hairline
-              between them is the whole label. */}
-          <div className="flex h-6 flex-none items-center border-b border-line bg-paper px-3 text-eyebrow uppercase text-faint @min-[1000px]:hidden">Board</div>
-          <Boards address={{ session: session.id }} />
-        </section>
-        <section aria-label="Chat" data-desk-chat="" style={{ flexGrow: grow.chat }} className={cx("flex min-h-[220px] min-w-0 basis-0 flex-col @min-[1000px]/desk:min-h-0", floor.chat)}>
-          <div className="flex h-6 flex-none items-center border-b border-line bg-paper px-3 text-eyebrow uppercase text-faint @min-[1000px]:hidden">Chat</div>
-          {/* The drawing's card: what rides with the next message, at the top
-              of the chat where the message is written. */}
-          {attachment === null ? null : (
-            <div className="flex flex-none flex-wrap items-center gap-2 border-b border-line bg-card px-3 py-[6px] text-meta text-ink" data-desk-attachment="">
-              {/* Two lines, never one truncating one: what the card holds can
-                  ellipsise, but what it DOES is the only thing that explains
-                  the card, so it stands on a line of its own and always
-                  prints — at 390px as at 1440. */}
-              <span className="flex min-w-0 flex-1 flex-col" title={attachment.share.text.slice(0, 240)} data-desk-attached="">
-                <span className="flex min-w-0 items-center gap-[6px]">
-                  <Icon name="file" size={12} className="flex-none text-muted" />
-                  <span className="min-w-0 truncate">
-                    <span className="font-medium">{baseName(attachment.share.resource.path)}</span> · {rangeWords(attachment.share.range)} · {provenanceWords(attachment.share)}
-                  </span>
-                </span>
-                <span className="pl-[18px] text-meta text-muted">rides with your next message</span>
-              </span>
-              <Segmented label="Intent" value={attachment.intent} options={INTENTS} onChange={(intent) => setAttachment((held) => (held === null ? null : { ...held, intent }))} size={pressSize} />
-              <IconButton name="x" label="Remove attachment" size={13} box={smallBox} onClick={() => setAttachment(null)} />
-            </div>
-          )}
-          <Conversation sessionId={session.id} attach={attach} />
-        </section>
-      </div>
+      <RegionRow
+        label="Desk regions"
+        stacked={phone}
+        regions={deskRegions}
+        layout={regions}
+        onLayout={arrange}
+      />
     </div>
   )
 }

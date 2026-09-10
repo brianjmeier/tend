@@ -8,6 +8,16 @@
 export { cx } from "./cx"
 export { Icon, ICON_NAMES, ICONS, ToolGlyph, type IconName, type ToolName } from "./icons"
 export { ageOf } from "./age"
+export {
+  EMPTY_REGION_LAYOUT,
+  RegionRow,
+  evenLayout,
+  pruneLayout,
+  restoreRegion,
+  tuckRegion,
+  type DeskRegion,
+  type RegionLayout,
+} from "./regions"
 export { ClockBusy, Loader, Wait, useWait, LOADER_SIZES, type LoaderPhase, type LoaderSize, type WaitOptions, type WaitPhase } from "./loader"
 export {
   Chip,

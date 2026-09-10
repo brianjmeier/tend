@@ -188,7 +188,7 @@ describe("the Workers desk", () => {
     expect(view.getByText("Worker · local · tend · main")).toBeDefined()
     expect(view.container.querySelector("[data-desk-root]")!.textContent).toBe("tend · main")
     expect(view.getByRole("region", { name: "Board" }).querySelector("[data-boards]")!.getAttribute("data-boards")).toBe(JSON.stringify({ session: fix.id }))
-    expect(view.getByRole("region", { name: "Chat" }).querySelector(`[data-conversation="${fix.id}"]`)).not.toBeNull()
+    expect(view.getByRole("region", { name: "Conversation" }).querySelector(`[data-conversation="${fix.id}"]`)).not.toBeNull()
     await waitFor(() => expect(d.of("filesList").map((call) => [call.input.sessionId, call.input.root, call.input.path])).toEqual([[fix.id, "worker:s-fix", ""]]))
     expect(await view.findByRole("button", { name: "a.ts" })).toBeDefined()
     /* The cue is a row with a Reveal press; the cue alone opened nothing. */
@@ -209,7 +209,7 @@ describe("the Workers desk", () => {
     expect(view.getByText("Worker · local")).toBeDefined()
     expect(within(view.getByRole("region", { name: "Files" })).getByText(NO_FILES)).toBeDefined()
     expect(view.getByRole("region", { name: "Board" }).querySelector("[data-boards]")).not.toBeNull()
-    expect(view.getByRole("region", { name: "Chat" }).querySelector(`[data-conversation="${bare.id}"]`)).not.toBeNull()
+    expect(view.getByRole("region", { name: "Conversation" }).querySelector(`[data-conversation="${bare.id}"]`)).not.toBeNull()
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(d.calls).toEqual([])
   })
