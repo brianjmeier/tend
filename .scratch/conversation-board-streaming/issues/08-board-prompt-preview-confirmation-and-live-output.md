@@ -364,3 +364,37 @@ hand. All three fail against the round-1 behaviour (checked by restoring it).
 `bun run check-types` (all three), `check-deps`, `check-runtime` pass. The area
 suite is 1353 pass / 1 skip / 3 fail, the same two environment-bound
 `mobile-conversation-performance` cases as before.
+
+2026-09-10 (review round 3) — Brian found two more custody failures against
+real pager output. Both are real, both in code from round 2, both fixed.
+
+**[P1] One message, two names.** An entry can fit the snapshot's byte budget
+while its own progress envelope does not: the snapshot then carries the words
+whole (no witness) and the event carries a head plus a witness. `nameOf` read
+`fingerprint ?? text`, so the same message was booked under two names — the
+folded-user claim missed, and the snapshot released a second identical pending
+send. Bookkeeping now normalizes into ONE namespace: `fingerprint ?? witnessOf(text)`,
+and the `message_end` path does the same. The witness the daemon sends and the
+witness of the words it sent whole are the same value by construction, so the
+two projections can no longer disagree.
+
+**[P1] The submitted witness ignored the attachment guard.** The branch ran
+before `attachments.length === 0` and so accepted a plain pending message whose
+words matched the ones under another send's manifest, releasing the wrong
+custody and leaving the actual attached send pending. Only a send that carried
+files can be the one Tend enriched, and the branch now requires it.
+
+Covered with real pager/controller probes as Brian ran them: an 8120-character
+prompt (whole in the snapshot at 8173 bytes, shaped in its envelope at 8206)
+sent twice, in both event-first and snapshot-first orders, leaves exactly one
+send in hand; and a plain send beside an attached send with the same words
+leaves the plain one in hand, distinguished by its image count rather than by
+words that cannot tell them apart. `outgoing-messages.test.ts` gains the unit
+case. All three fail against the round-2 behaviour (checked by restoring it).
+
+Verification: `bun run check-types` (all three), `check-deps`, `check-runtime`.
+The area suite is 1356 pass / 1 skip / 4 fail: the two environment-bound
+`mobile-conversation-performance` cases as before, plus
+`tend-view-runtime.test.ts`'s import-surface case, which times out at the 5s
+per-test limit under batch load (it takes ~6s there and passes in 8.7s when its
+file runs alone). Neither is in code this branch touches.

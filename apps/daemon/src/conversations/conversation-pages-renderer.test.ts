@@ -129,6 +129,64 @@ test("a board-attached prompt lands once, in its own words, without stopping the
   } finally { w.close() }
 })
 
+/* An entry can fit the snapshot's budget while its own progress envelope does
+   not: the snapshot carries the words whole, the event carries a head and a
+   witness. Both are the same message and must be counted once (Brian's second
+   re-review). */
+const borderline = "x".repeat(8120)
+
+test("a turn carried whole by a snapshot and shaped in its event is one occurrence, event first", async () => {
+  const w = live()
+  try {
+    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: borderline, attachments: [] })
+    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: borderline, attachments: [] })
+    const user = { role: "user", content: [{ type: "text", text: borderline }] }
+    w.progress(2, { type: "message_end", message: user })
+    w.publish([user], 3, "running")
+    const rows = w.controller.getModel().entries.filter(entry => entry.kind === "user")
+    // One authoritative occurrence releases one send; the other is still in hand.
+    expect(rows.filter(entry => entry.kind === "user" && entry.local === true)).toHaveLength(1)
+    expect(rows).toHaveLength(2)
+  } finally { w.close() }
+})
+
+test("a turn carried whole by a snapshot and shaped in its event is one occurrence, snapshot first", async () => {
+  const w = live()
+  try {
+    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: borderline, attachments: [] })
+    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: borderline, attachments: [] })
+    const user = { role: "user", content: [{ type: "text", text: borderline }] }
+    w.publish([user], 2, "running")
+    w.progress(3, { type: "message_end", message: user })
+    const rows = w.controller.getModel().entries.filter(entry => entry.kind === "user")
+    expect(rows.filter(entry => entry.kind === "user" && entry.local === true)).toHaveLength(1)
+    expect(rows).toHaveLength(2)
+  } finally { w.close() }
+})
+
+test("an enriched prompt claims the send that carried the file, not the plain one beside it", async () => {
+  const w = live()
+  try {
+    const words = "inspect the screenshot"
+    await w.controller.submit({ draftVersion: w.controller.getModel().draftVersion, message: words, attachments: [] })
+    await w.controller.submit({
+      draftVersion: w.controller.getModel().draftVersion,
+      message: words,
+      attachments: [{ type: "file", machine: "local", id: "f1", name: "shot.png", mimeType: "image/png", sizeBytes: 12 }],
+    })
+    const enriched = `${words}\n\n[tend attachments]\n[Attached file "shot.png" (image/png, 12 bytes) is saved at: /tmp/shot.png]`
+    w.publish([{ role: "user", content: [
+      { type: "text", text: enriched },
+      { type: "image", mimeType: "image/png", data: "A".repeat(12000) },
+    ] }], 2, "running")
+    const held = w.controller.getModel().entries.filter(entry => entry.kind === "user" && entry.local === true)
+    /* Both say the same words, so the words cannot tell them apart: the one
+       still in hand must be the plain send, carrying no image. */
+    expect(held).toHaveLength(1)
+    expect(held[0]!.kind === "user" && held[0]!.imageCount).toBe(0)
+  } finally { w.close() }
+})
+
 test("a long prompt that carried a file is released by the hand that sent it", async () => {
   const w = live()
   try {

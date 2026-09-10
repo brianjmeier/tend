@@ -71,3 +71,15 @@ test("an image-only send is claimed under Tend's own sentence", () => {
   const sentence = "Please inspect the attached files."
   expect(outgoing.confirm("", { whole: textFingerprint(`${sentence}\n\n[tend attachments]\nx`), submitted: textFingerprint(sentence) })?.key).toBe("k1")
 })
+
+test("a plain send is never claimed by the words under another send's manifest", () => {
+  const outgoing = new OutgoingMessages()
+  const words = "inspect the screenshot"
+  outgoing.add("plain", words)
+  outgoing.add("attached", words, [{ type: "file", machine: "local", id: "f1", name: "shot.png", mimeType: "image/png", sizeBytes: 12 }])
+  const enriched = `${words}\n\n[tend attachments]\n[Attached file "shot.png" (image/png, 12 bytes) is saved at: /tmp/shot.png]`
+  const claimed = outgoing.confirm(enriched.slice(0, 4096), { whole: textFingerprint(enriched), submitted: textFingerprint(words) })
+  expect(claimed?.key).toBe("attached")
+  // …and the plain send is untouched, still waiting for its own occurrence.
+  expect(outgoing.entries().map(entry => entry.key)).toEqual(["plain"])
+})

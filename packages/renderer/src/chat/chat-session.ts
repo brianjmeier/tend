@@ -29,7 +29,7 @@ import { CONVERSATION_PAINT_BYTES, CONVERSATION_PAINT_MAX_PART_INDEX, CONVERSATI
 import { createConversationHistory, type HistoryNavigation, type HistoryRow } from "./conversation-history"
 import { compactionStatus } from "../../../protocol/src/compaction-status"
 import { createChatDraft } from "./chat-draft"
-import { OutgoingMessages, type Delivery, type OutgoingMessage, type Witness } from "./outgoing-messages"
+import { OutgoingMessages, witnessOf, type Delivery, type OutgoingMessage, type Witness } from "./outgoing-messages"
 import type {
   AssistantBlock,
   ConversationSnapshot,
@@ -529,11 +529,13 @@ export const createChatController = (
       ...(held.submittedFingerprint === undefined ? {} : { submitted: held.submittedFingerprint }),
     }
 
-  /** What names a user's turn across projections: the daemon's witness for
-   *  the whole payload when the page carried only its head, and otherwise
-   *  the words themselves. Never a prefix — two turns can share one. */
+  /** What names a user's turn across projections: ONE namespace, whichever
+   *  way the turn arrived. The same message can be carried whole by a
+   *  snapshot and shaped in its progress envelope — the witness the daemon
+   *  sends and the witness of the words it sent whole are the same value, so
+   *  bookkeeping must never hold one of each. */
   const nameOf = (entry: ChatEntry): string =>
-    entry.kind === "user" ? entry.fingerprint ?? entry.text : entry.key
+    entry.kind === "user" ? entry.fingerprint ?? witnessOf(entry.text) : entry.key
   const countUser = (entries: readonly ChatEntry[], name: string): number =>
     entries.filter((entry) => entry.kind === "user" && nameOf(entry) === name).length
 
@@ -1008,7 +1010,7 @@ export const createChatController = (
           /* Consume snapshot-ahead evidence first: a delayed event for an
              earlier message must not claim a newer identical submission. */
           const text = textOf(message.content)
-          const identity = message.fingerprint ?? text
+          const identity = message.fingerprint ?? witnessOf(text)
           const ahead = confirmedAhead.get(identity) ?? 0
           if (ahead > 0) {
             if (ahead === 1) confirmedAhead.delete(identity)

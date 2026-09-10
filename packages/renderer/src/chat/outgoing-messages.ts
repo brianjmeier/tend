@@ -57,8 +57,13 @@ export class OutgoingMessages {
        override it. `submitted` is the same words before Tend appended its
        attachment manifest, which this side cannot reconstruct. */
     if (witness !== undefined) {
-      return (witness.whole !== undefined && witnessOf(message.text) === witness.whole)
-        || (witness.submitted !== undefined && witnessOf(prompt) === witness.submitted)
+      if (witness.whole !== undefined && witnessOf(message.text) === witness.whole) return true
+      /* Only a send that carried files can be the one Tend enriched: the
+         submitted witness is the words UNDER a manifest, and a plain message
+         that happens to say the same words did not put them there. */
+      return message.attachments.length > 0
+        && witness.submitted !== undefined
+        && witnessOf(prompt) === witness.submitted
     }
     if (message.text === text) return true
     // The daemon appends its attachment manifest after the submitted payload.
