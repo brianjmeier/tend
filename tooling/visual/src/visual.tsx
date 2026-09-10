@@ -190,18 +190,9 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
 } else if (layoutParam === "g4desk") {
   setWorkspaceTree({ ...s2Tile(["d:prs/3075"]), history: { entries: ["prs", "d:prs/3075"], at: 1 } })
   setWorkspaceActiveContext("d:prs/3075")
-} else if (layoutParam === "x1files") {
-  /* X1 Files: the pairing desk for the focus session (state=desk-pairing),
-     reached from the Pairing page the way G4 reaches its desk. */
-  setWorkspaceTree({ ...s2Tile(["d:pairing/p-focus"]), history: { entries: ["pairing", "d:pairing/p-focus"], at: 1 } })
-  setWorkspaceActiveContext("d:pairing/p-focus")
-} else if (layoutParam === "x1region") {
-  /* The Pairing page itself: the roots line and the session rows. */
-  setWorkspaceTree({ ...s2Tile(["pairing"]), history: { entries: ["pairing"], at: 0 } })
-  setWorkspaceActiveContext("pairing")
 } else if (layoutParam === "x1workers") {
-  /* Pairing on Workers: the Extract Worker's desk (state=desk-workers),
-     reached from Brian's Workers page by its row's Pair verb. */
+  /* The Worker desk: the Extract Worker's (state=desk-workers), reached from
+     Brian's Workers page by pressing its row. */
   setWorkspaceTree({ ...s2Tile(["d:workers/w-extract"]), history: { entries: ["workers", "d:workers/w-extract"], at: 1 } })
   setWorkspaceActiveContext("d:workers/w-extract")
 } else if (layoutParam === "g6intake") {
@@ -305,9 +296,9 @@ if (ui === "context-menu" || ui === "intake" || ui === "new-context" || ui.start
    selection riding with the next message). Both are ordinary presses on the
    painted desk — the harness performs them, the view still refuses to move
    itself. */
-if (layoutParam === "x1files" || layoutParam === "x1workers") {
+if (layoutParam === "x1workers") {
   const pressOne = (label: string, then: () => void, attempt = 0) => {
-    const button = document.querySelector<HTMLButtonElement>(`[data-pairing-desk] button[aria-label="${label}"], [data-pairing-desk] button[title="${label}"]`)
+    const button = document.querySelector<HTMLButtonElement>(`[data-worker-desk] button[aria-label="${label}"], [data-worker-desk] button[title="${label}"]`)
     if (button !== null && !button.disabled) {
       button.click()
       window.setTimeout(then, 120)
@@ -319,7 +310,7 @@ if (layoutParam === "x1files" || layoutParam === "x1workers") {
   )
 }
 /* The phone's page layouts stand past its Home screen. */
-const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g1inbox|g2archive|g3settings|g4desk|g5menu|g6intake|g19home|x1files|x1region|x1workers)$/.test(layoutParam)
+const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g1inbox|g2archive|g3settings|g4desk|g5menu|g6intake|g19home|x1workers)$/.test(layoutParam)
 const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")
   ? { palette: ui.slice("palette".length + 1), ...(pastHome ? { home: false } : {}) }
   : pastHome

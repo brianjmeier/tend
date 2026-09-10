@@ -1,10 +1,10 @@
 /**
  * The pairing file backend, root-agnostic (docs/pairing-on-workers.md).
  *
- * `contexts/pairing/backend.ts` moved here and asked one question of its
+ * The shipped example's backend moved here and asked one question of its
  * owner instead of a configured list: `rootFor(sessionId, ctx)` — a Worker's
- * managed clone or shared checkout, the preview's static roots, or `null`
- * for a session with no workspace here. Everything else is the same policy
+ * managed clone or shared checkout, or `null` for a session with no
+ * workspace here. Everything else is the same policy
  * as before: public context/session facts for authority, the copy-owned
  * file-authoring helpers for the disk, revision-checked saves, one cue per
  * session set by that session's own agent, and completion through a
@@ -41,20 +41,20 @@ import type {
   FilesReadInput,
   FilesSaveAnswer,
   FilesSaveInput,
-  PairingFiles,
-  PairingLsp,
-  PairingReveal,
-} from "./pairing-types"
+  DeskFiles,
+  DeskLsp,
+  DeskReveal,
+} from "./desk-types"
 
 /** A root the owner answers for a session: the key every action takes, the
  *  word people see, and where it is on this context's machine. */
-export type PairingRoot = { readonly name: string; readonly label: string; readonly absolutePath: string }
+export type DeskRoot = { readonly name: string; readonly label: string; readonly absolutePath: string }
 
 /** What the owner says about completion for one root: a configuration to
  *  run a server with, or the reason there is none (printed, never pretended). */
-export type PairingTypeScript = { readonly configuration: TypeScriptConfiguration } | { readonly reason: string }
+export type DeskTypeScript = { readonly configuration: TypeScriptConfiguration } | { readonly reason: string }
 
-export type PairingBackendConfiguration = {
+export type DeskBackendConfiguration = {
   /** The session's root, or `null` when it has none here. The preview's
    *  static roots are the one case that answers several: the first is the
    *  session's own, the rest are what its tree may switch to. A refusal
@@ -62,9 +62,9 @@ export type PairingBackendConfiguration = {
   rootFor(
     sessionId: string,
     ctx: ContextProps,
-  ): Promise<PairingRoot | readonly PairingRoot[] | null> | PairingRoot | readonly PairingRoot[] | null
+  ): Promise<DeskRoot | readonly DeskRoot[] | null> | DeskRoot | readonly DeskRoot[] | null
   /** Where the TypeScript server for a root lives, when it does. */
-  typescriptFor?(root: PairingRoot): PairingTypeScript
+  typescriptFor?(root: DeskRoot): DeskTypeScript
   /** A cue changed: the owner redraws from `reveals(ctx)`. */
   cued?(ctx: ContextProps): Promise<void>
 }
@@ -94,22 +94,22 @@ const answer = <A>(value: A): A => {
   if (Buffer.byteLength(JSON.stringify(value)) > 900 * 1024) throw new Error("File reply byte limit exceeded")
   return value
 }
-const off = (reason: string): PairingLsp => ({ kind: "off", reason })
+const off = (reason: string): DeskLsp => ({ kind: "off", reason })
 
-export function createPairingBackend(tend: Pick<Tend, "manage">, configuration: PairingBackendConfiguration) {
+export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: DeskBackendConfiguration) {
   /* One server per configuration, however many times the owner spells it. */
   const completions = new Map<string, ReturnType<typeof createTypeScriptCompletion>>()
   let serial = Promise.resolve()
   let queued = 0
   let nextDocumentVersion = 0
   const editors = new Map<string, { version: number; text: string; request: symbol; active: number }>()
-  const reveals = new Map<string, PairingReveal>()
+  const reveals = new Map<string, DeskReveal>()
   let cueTime = 0
 
   /** Completion for one root, decided in the order the proofs stack: a
    *  configured server, on a platform whose file ABI is verified, whose
    *  process-group retirement is proven. */
-  const completionOf = (root: PairingRoot): { lsp: PairingLsp; configuration?: TypeScriptConfiguration } => {
+  const completionOf = (root: DeskRoot): { lsp: DeskLsp; configuration?: TypeScriptConfiguration } => {
     if (configuration.typescriptFor === undefined) return { lsp: off("No TypeScript language server is configured.") }
     const decided = configuration.typescriptFor(root)
     if ("reason" in decided) return { lsp: off(decided.reason) }
@@ -120,10 +120,10 @@ export function createPairingBackend(tend: Pick<Tend, "manage">, configuration: 
   }
 
   /** The roots a session may name, in the owner's order; null = none here. */
-  const rootsOf = async (sessionId: string, ctx: ContextProps): Promise<readonly PairingRoot[] | null> => {
+  const rootsOf = async (sessionId: string, ctx: ContextProps): Promise<readonly DeskRoot[] | null> => {
     const answered = await configuration.rootFor(sessionId, ctx)
     if (answered === null) return null
-    const roots = Array.isArray(answered) ? (answered as readonly PairingRoot[]) : [answered as PairingRoot]
+    const roots = Array.isArray(answered) ? (answered as readonly DeskRoot[]) : [answered as DeskRoot]
     if (roots.length === 0) return null
     const seen = new Set<string>()
     for (const root of roots) {
@@ -167,11 +167,11 @@ export function createPairingBackend(tend: Pick<Tend, "manage">, configuration: 
 
   return {
     /** The draw's entry for a session standing on `root`. */
-    filesEntry(root: PairingRoot): PairingFiles {
+    filesEntry(root: DeskRoot): DeskFiles {
       return { root: root.name, label: root.label, lsp: completionOf(root).lsp }
     },
     /** The cues still standing, for the sessions still on the board. */
-    reveals(sessions: readonly { readonly id: string }[]): Record<string, PairingReveal> {
+    reveals(sessions: readonly { readonly id: string }[]): Record<string, DeskReveal> {
       for (const id of reveals.keys()) if (!sessions.some((session) => session.id === id)) reveals.delete(id)
       return Object.fromEntries(reveals)
     },
@@ -266,7 +266,7 @@ export function createPairingBackend(tend: Pick<Tend, "manage">, configuration: 
       if (input.revision !== undefined) revision(input.revision)
       if (input.note !== undefined) boundedString(input.note, "Reveal note", 2048)
       const points = [input.startLine, input.startColumn, input.endLine, input.endColumn]
-      let range: PairingReveal["range"]
+      let range: DeskReveal["range"]
       if (points.some((point) => point !== undefined)) {
         if (points.some((point) => point === undefined)) throw new Error("A reveal needs a complete range")
         range = { start: { line: input.startLine!, column: input.startColumn! }, end: { line: input.endLine!, column: input.endColumn! } }
@@ -288,4 +288,4 @@ export function createPairingBackend(tend: Pick<Tend, "manage">, configuration: 
   }
 }
 
-export type PairingBackend = ReturnType<typeof createPairingBackend>
+export type DeskBackend = ReturnType<typeof createDeskBackend>

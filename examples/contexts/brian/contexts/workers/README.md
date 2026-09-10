@@ -109,12 +109,14 @@ All sessions launch Brian's normal Pi setup inside the repository's Nix
 development shell with `--workflow-profile tend`. The default repository is
 `example-org/monorepo`; `ai-sharing` is the other allowed repository.
 
-## Pairing
+## The desk
 
-A Worker's desk (`docs/pairing-on-workers.md`) is the shipped pairing desk
-over the Worker's own workspace: **Pair** on a row (or *Open beside* on its
-desk key) puts the Worker's Files, Board and Chat beside the page; the row's
-own press keeps opening the session. The sidebar and ⌘K rows land on the
+A Worker's desk (`lib/worker-desk.tsx`, and `docs/pairing-on-workers.md` for how
+it got there) stands over that Worker's own workspace, and since DK-07 it is the
+only desk in the tree — there is no pairing context and no second copy. **Pair**
+on a row (or *Open beside* on its desk key) puts the Worker's Files, Board and
+Chat beside the page; the row's own press keeps opening the session. (DK-05
+collapses those into one destination.) The sidebar and ⌘K rows land on the
 Worker's desk, titled with the Worker's name (the shell titles a desk tab
 from that row, so it never prints the session id). The root is the roster's — an isolated
 Worker's managed clone, or the shared checkout it joined, named
@@ -122,7 +124,7 @@ Worker's managed clone, or the shared checkout it joined, named
 has no Files yet; a foreign one (dragged in from elsewhere) never has, and the
 desk says so.
 
-Five actions serve the desk (`lib/pairing-backend.ts`, root-agnostic):
+Five actions serve the desk (`lib/desk-backend.ts`, root-agnostic):
 `filesList`, `filesRead`, `filesSave` and `filesComplete` are user-only and
 answer only for a session on this context's board standing on this context's
 declared machine (Personal: this Mac; Work: the devbox, where the files are);

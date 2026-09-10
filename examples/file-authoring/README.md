@@ -121,7 +121,7 @@ failure.
 Detached process-group retirement is a **separate** platform question from the
 file ABI and has its own predicate, `isProvenProcessGroupPlatform` — Darwin
 arm64 only. `createTypeScriptCompletion` refuses to spawn anywhere else, and
-`createPairingBackend` refuses a `typescript` configuration there while keeping
+`createDeskBackend` refuses a `typescript` configuration there while keeping
 the file capability the libc proof does cover. On Linux a killed group remains
 present until its reaper collects the zombies, and a zombie-only group reports
 no `EPERM` at all; measured on a Linux x64 host, a SIGKILLed group took

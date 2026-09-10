@@ -3,7 +3,7 @@
  * surfaces in happy-dom, the kit's real FileEditor (CodeMirror) inside, a
  * `dispatch` the test answers by hand for the four file actions, and plain
  * components standing in the public Conversation and Boards slots. The
- * behaviour tests carried from `examples/contexts/pairing/tend.view.test.tsx`
+ * behaviour tests carried from the deleted pairing example's view test (DK-07)
  * that apply to the desk half (the region rows are each context's own),
  * plus what the shared desk adds: a session without a `files` entry has no
  * Files and says so, and the owner's crumb stands under the name. Never a
@@ -22,8 +22,8 @@ import { EditorView } from "@codemirror/view"
 
 import { memoryDraftStore, type DeskProps, type DraftStore, type RegionStage } from "tend/kit"
 
-import { NO_FILES, PairingDesk, decodeCompleteAnswer, decodeListAnswer, decodeSaveAnswer, fileBlockOf } from "./pairing-desk"
-import { EMPTY_PAIRING_DRAW, TEND_FILE_HEADER, type FilesListEntry, type PairingCard, type PairingDraw, type PairingFiles } from "./pairing-types"
+import { NO_FILES, WorkerDesk, decodeCompleteAnswer, decodeListAnswer, decodeSaveAnswer, fileBlockOf } from "./worker-desk"
+import { EMPTY_DESK_DRAW, TEND_FILE_HEADER, type FilesListEntry, type DeskCard, type DeskDraw, type DeskFiles } from "./desk-types"
 
 afterEach(cleanup)
 afterEach(() => setScreenWidth(1440))
@@ -170,7 +170,7 @@ const pi = {
 const { conversation: _piConversation, ...piFacts } = pi
 const shell = { ...piFacts, id: "sess-b2", displayName: "Shell", alive: false }
 
-const draw = (over: Partial<PairingDraw> = {}): PairingDraw => ({ roots: [{ name: "monorepo", label: "Monorepo" }], lsp: { kind: "on" }, reveal: {}, ...over })
+const draw = (over: Partial<DeskDraw> = {}): DeskDraw => ({ roots: [{ name: "monorepo", label: "Monorepo" }], lsp: { kind: "on" }, reveal: {}, ...over })
 
 const stageOf = (opened: Array<{ readonly key: string; readonly how: string | undefined }>, key: string | null = null): RegionStage => ({
   key,
@@ -190,7 +190,7 @@ const type = (editor: EditorView, text: string) => {
 const select = (editor: EditorView, from: number, to: number) => editor.dispatch({ selection: { anchor: from, head: to } })
 const selection = (editor: EditorView) => [editor.state.selection.main.from, editor.state.selection.main.to]
 const sent = (view: ReturnType<typeof render>) => [...view.container.querySelectorAll("[data-sent]")].map((node) => node.textContent)
-const filesStatus = (view: ReturnType<typeof render>) => view.container.querySelector("[data-pairing-files-status]")!.textContent
+const filesStatus = (view: ReturnType<typeof render>) => view.container.querySelector("[data-desk-files-status]")!.textContent
 const editorStatus = (view: ReturnType<typeof render>) => view.container.querySelector("[data-file-editor-status]")!.textContent
 const intent = (view: ReturnType<typeof render>) =>
   within(view.getByRole("radiogroup", { name: "Intent" }))
@@ -199,14 +199,14 @@ const intent = (view: ReturnType<typeof render>) =>
 /** The card is two lines — what it holds, and what it does — and both must
  *  print: they are read here as one sentence. */
 const attached = (view: ReturnType<typeof render>) => {
-  const card = view.container.querySelector("[data-pairing-attached]")
+  const card = view.container.querySelector("[data-desk-attached]")
   return card === null ? null : [...card.children].map((line) => line.textContent).join(" · ")
 }
 /** The completion word is the kit editor's own chip and is printed nowhere
  *  else in the desk, so a plain `getByText` finds exactly one. */
 /** The file wears ONE header — the desk's path bar; the kit editor prints
  *  none (chrome="host") and reports its words and verbs to the desk. */
-const pathBar = (view: ReturnType<typeof render>) => view.container.querySelector("[data-pairing-path-bar]") as HTMLElement | null
+const pathBar = (view: ReturnType<typeof render>) => view.container.querySelector("[data-desk-path-bar]") as HTMLElement | null
 const editorHeader = pathBar
 const completionWord = (view: ReturnType<typeof render>, word: string) => view.getByText(word)
 const noCompletionWord = (view: ReturnType<typeof render>, word: string) => {
@@ -220,17 +220,17 @@ const openFind = (view: ReturnType<typeof render>) => {
 }
 
 
-/** The owner's draw as the shared desk is handed it: every session's files
- *  entry from the draw's first root and LSP word, the cue map, the roots
- *  the tree may switch to — what the preview's `Desk` wrapper does. */
-const deskFacts = (region: PairingDraw | null, sessions: readonly { readonly id: string }[]) => {
-  const drawn = region ?? EMPTY_PAIRING_DRAW
+/** The owner's draw as the desk is handed it: every session's files entry
+ *  from the draw's root and LSP word, and the cue map — what the Workers
+ *  view's `Desk` wrapper does for a Worker. */
+const deskFacts = (region: DeskDraw | null, sessions: readonly { readonly id: string }[]) => {
+  const drawn = region ?? EMPTY_DESK_DRAW
   const first = drawn.roots[0]
-  const entry: PairingFiles | undefined = first === undefined ? undefined : { root: first.name, label: first.label, lsp: drawn.lsp }
-  return { files: entry === undefined ? {} : Object.fromEntries(sessions.map((session) => [session.id, entry])), reveal: drawn.reveal, roots: drawn.roots }
+  const entry: DeskFiles | undefined = first === undefined ? undefined : { root: first.name, label: first.label, lsp: drawn.lsp }
+  return { files: entry === undefined ? {} : Object.fromEntries(sessions.map((session) => [session.id, entry])), reveal: drawn.reveal }
 }
 
-type Mounted = DeskProps<PairingDraw, PairingCard>
+type Mounted = DeskProps<DeskDraw, DeskCard>
 
 function mountDesk({
   daemon,
@@ -241,7 +241,7 @@ function mountDesk({
   drafts,
 }: {
   readonly daemon: ReturnType<typeof fakeDaemon>
-  readonly region?: PairingDraw
+  readonly region?: DeskDraw
   readonly staged?: string
   readonly sessions?: Mounted["sessions"]
   readonly opened?: Array<{ readonly key: string; readonly how: string | undefined }>
@@ -260,7 +260,7 @@ function mountDesk({
   const extra = drafts === undefined ? {} : { drafts }
   const mount = (over: Partial<Mounted>) => {
     const merged = { ...props, ...over }
-    return <PairingDesk {...merged} {...deskFacts(merged.draw, merged.sessions)} {...extra} />
+    return <WorkerDesk {...merged} {...deskFacts(merged.draw, merged.sessions)} {...extra} />
   }
   const view = render(mount({}))
   return { view, props, rerender: (next: Partial<Mounted>) => view.rerender(mount(next)) }
@@ -291,8 +291,8 @@ describe("the desk", () => {
     expect(view.getByText("Extract")).toBeDefined()
     expect(view.getByText("running")).toBeDefined()
     /* One root: the tree's eyebrow, as the reference draws it. */
-    expect(view.container.querySelector("[data-pairing-root]")!.textContent).toBe("Monorepo")
-    expect(view.container.querySelector("[data-pairing-root]")!.className).toContain("uppercase")
+    expect(view.container.querySelector("[data-desk-root]")!.textContent).toBe("Monorepo")
+    expect(view.container.querySelector("[data-desk-root]")!.className).toContain("uppercase")
     /* The root is listed at once, for this session and this root. */
     await waitFor(() => expect(daemon.of("filesList")).toHaveLength(1))
     expect(daemon.of("filesList")[0]!.input).toEqual({ sessionId: pi.id, root: "monorepo", path: "" })
@@ -341,7 +341,7 @@ describe("the desk", () => {
     expect(within(header).getByRole("button", { name: "Back to the board" })).toBeDefined()
     /* The language server's word is the editor's, printed once, where
        completion happens — never restated in the header. */
-    expect(view.container.querySelector("[data-pairing-lsp]")).toBeNull()
+    expect(view.container.querySelector("[data-desk-lsp]")).toBeNull()
     expect(within(header).queryByText(/^LSP/)).toBeNull()
   })
 
@@ -411,26 +411,6 @@ describe("the file tree", () => {
     fireEvent.input(view.getByRole("searchbox", { name: "Filter files" }), { target: { value: "" } })
     expect(view.getByRole("button", { name: "focus.tsx" })).toBeDefined()
     expect(view.getByRole("button", { name: "prefetch.ts" }).getAttribute("aria-current")).toBe("true")
-  })
-
-  test("several roots are the kit's choice press: choosing one lists that root", async () => {
-    const daemon = fakeDaemon()
-    const roots = [
-      { name: "monorepo", label: "Monorepo" },
-      { name: "docs", label: "Docs" },
-      { name: "infra", label: "Infra" },
-      { name: "scripts", label: "Scripts" },
-      { name: "notes", label: "Notes" },
-    ]
-    const { view } = mountDesk({ daemon, region: draw({ roots }) })
-    await waitFor(() => expect(daemon.of("filesList")).toHaveLength(1))
-    expect(view.queryByRole("combobox")).toBeNull()
-    const chooser = within(view.container.querySelector("[data-pairing-root]") as HTMLElement).getByRole("button", { name: "Monorepo" })
-    fireEvent.click(chooser)
-    fireEvent.click(view.getByRole("menuitem", { name: "Docs" }))
-    await waitFor(() => expect(daemon.of("filesList").at(-1)!.input).toEqual({ sessionId: pi.id, root: "docs", path: "" }))
-    expect(view.getByRole("group", { name: "Files in Docs" })).toBeDefined()
-    expect(within(view.container.querySelector("[data-pairing-root]") as HTMLElement).getByRole("button", { name: "Docs" })).toBeDefined()
   })
 
   test("the tree folds away and comes back; the editor stays", async () => {
@@ -516,7 +496,7 @@ describe("the editor over the actions", () => {
     expect(off.view.getAllByText("LSP off")).toHaveLength(1)
     expect(pathBar(off.view)!.contains(completionWord(off.view, "LSP off"))).toBe(true)
     expect(off.view.container.querySelector("[data-file-editor-header]")).toBeNull()
-    expect(off.view.container.querySelector("[data-pairing-lsp]")).toBeNull()
+    expect(off.view.container.querySelector("[data-desk-lsp]")).toBeNull()
     startCompletion(second)
     await new Promise((resolve) => setTimeout(resolve, 30))
     expect(quiet.completions).toHaveLength(0)
@@ -870,7 +850,7 @@ describe("Ask and Edit", () => {
        away: only the file · lines · provenance line may ellipsise. */
     const says = within(view.getByRole("region", { name: "Chat" })).getByText("rides with your next message")
     expect(says.className).not.toContain("truncate")
-    const card = view.container.querySelector("[data-pairing-attached]") as HTMLElement
+    const card = view.container.querySelector("[data-desk-attached]") as HTMLElement
     expect(card.className).toContain("flex-col")
     expect(card.lastElementChild).toBe(says)
     expect(card.firstElementChild!.querySelector(".truncate")!.textContent).toBe("focus.tsx · lines 1–2 · saved abcdef1")
@@ -950,7 +930,7 @@ describe("Ask and Edit", () => {
 
     fireEvent.click(view.getByRole("button", { name: "prefetch.ts" }))
     await waitFor(() => expect(filesStatus(view)).toBe("Could not open prefetch.ts: Unsaved changes to apps/dashboard/focus.tsx are not stored: save or discard them first"))
-    expect(view.container.querySelector("[data-pairing-files-status]")!.className).toContain("text-amber")
+    expect(view.container.querySelector("[data-desk-files-status]")!.className).toContain("text-amber")
     /* Nothing moved: the same view, the same buffer, the same selection, the hand where it was. */
     expect(editorOf(view.container)).toBe(editor)
     expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nfragile\n")
@@ -1032,7 +1012,7 @@ describe("the agent's reveal cue", () => {
     await openFocus(view)
     fireEvent.click(within(view.getByRole("group", { name: "Agent reveal cue" })).getByRole("button", { name: "Reveal" }))
     await waitFor(() => expect(filesStatus(view)).toBe("focus.tsx no longer has line 9 as it stands now — the file changed since the cue."))
-    expect(view.container.querySelector("[data-pairing-files-status]")!.className).toContain("text-amber")
+    expect(view.container.querySelector("[data-desk-files-status]")!.className).toContain("text-amber")
 
     fireEvent.click(view.getByRole("button", { name: "Dismiss cue" }))
     expect(view.queryByRole("group", { name: "Agent reveal cue" })).toBeNull()
@@ -1159,7 +1139,7 @@ describe("the files status after a refused cue Reveal", () => {
        and the request is withdrawn to the file the editor kept. */
     pressReveal(view)
     await waitFor(() => expect(filesStatus(view)).toBe("Could not open README.md: Unsaved changes to apps/dashboard/focus.tsx are not stored: save or discard them first"))
-    expect(view.container.querySelector("[data-pairing-files-status]")!.className).toContain("text-amber")
+    expect(view.container.querySelector("[data-desk-files-status]")!.className).toContain("text-amber")
     expect(editorOf(view.container)).toBe(editor)
     expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nfragile\n")
     expect(view.getByRole("textbox", { name: "apps/dashboard/focus.tsx" })).toBeDefined()
@@ -1191,17 +1171,17 @@ describe("the files path bar", () => {
     const cue = { root: "monorepo", path: "apps/dashboard/prefetch.ts", note: "the gate", at: "2026-09-06T10:00:00Z", by: "agent" as const }
     const daemon = fakeDaemon()
     const { view } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: cue } }) })
-    const bar = view.container.querySelector("[data-pairing-path-bar]") as HTMLElement
+    const bar = view.container.querySelector("[data-desk-path-bar]") as HTMLElement
     /* Nothing open: the bar says so and prints no word about a file. */
     expect(within(bar).getByText("No file open")).toBeDefined()
-    expect(bar.querySelector("[data-pairing-file-word]")).toBeNull()
+    expect(bar.querySelector("[data-desk-file-word]")).toBeNull()
 
     await openFocus(view)
     expect(within(bar).getByText("apps/dashboard/focus.tsx")).toBeDefined()
     /* The word for a readable file is the editor's own (Saved), told to the
        desk through onStatus and printed in this one bar; the kit prints no
        header of its own under it. */
-    expect(bar.querySelector("[data-pairing-file-word]")).toBeNull()
+    expect(bar.querySelector("[data-desk-file-word]")).toBeNull()
     await waitFor(() => expect(within(bar).getByText("Saved")).toBeDefined())
     expect(within(bar).getByRole("button", { name: "Save" })).toBeDefined()
     expect(view.container.querySelector("[data-file-editor-header]")).toBeNull()
@@ -1215,14 +1195,14 @@ describe("the files path bar", () => {
 
     /* A file that cannot be read says 'unread', not 'read'. */
     fireEvent.click(view.getByRole("button", { name: "ghost.ts" }))
-    await waitFor(() => expect(bar.querySelector("[data-pairing-file-word]")!.textContent).toBe("unread"))
+    await waitFor(() => expect(bar.querySelector("[data-desk-file-word]")!.textContent).toBe("unread"))
   })
 
   test("keeps the file name when the path does not fit: the folders are what the ellipsis eats, at every width", async () => {
     const daemon = fakeDaemon()
     const { view } = mountDesk({ daemon })
     await openFocus(view)
-    const path = view.container.querySelector("[data-pairing-path]") as HTMLElement
+    const path = view.container.querySelector("[data-desk-path]") as HTMLElement
     /* The drawing's own rule: an RTL box around an isolated `bdi`, so the
        ellipsis lands at the start and the basename always survives — on
        touch there is no hover to fall back on the title. */
@@ -1290,7 +1270,7 @@ describe("find in file", () => {
     expect(view.queryByRole("searchbox", { name: "Find in file" })).toBeNull()
     const editor = await openFocus(view)
     const field = openFind(view)
-    const count = () => view.container.querySelector("[data-pairing-find-count]")!.textContent
+    const count = () => view.container.querySelector("[data-desk-find-count]")!.textContent
     fireEvent.input(field, { target: { value: "SCOPE" } })
     await waitFor(() => expect(count()).toBe("1 of 1"))
     expect(editor.state.sliceDoc(editor.state.selection.main.from, editor.state.selection.main.to)).toBe("scope")
@@ -1313,7 +1293,7 @@ describe("find in file", () => {
     /* The × in the field closes it the same way, and hands the focus back. */
     const again = openFind(view)
     expect(document.activeElement).toBe(again)
-    fireEvent.click(within(view.container.querySelector("[data-pairing-find]") as HTMLElement).getByRole("button", { name: "Close find" }))
+    fireEvent.click(within(view.container.querySelector("[data-desk-find]") as HTMLElement).getByRole("button", { name: "Close find" }))
     expect(view.queryByRole("searchbox", { name: "Find in file" })).toBeNull()
     expect(document.activeElement).toBe(view.getByRole("button", { name: "Find in file" }))
   })
@@ -1330,15 +1310,15 @@ describe("at 390px", () => {
     expect(view.getByRole("region", { name: "Board" })).toBeDefined()
     expect(view.getByRole("region", { name: "Chat" })).toBeDefined()
     expect(within(view.getByRole("radiogroup", { name: "Layout" })).getAllByRole("radio")[0]!.className).toContain("h-9")
-    expect(view.container.querySelector("[data-pairing-path-bar]")!.className).toContain("phone:h-11")
+    expect(view.container.querySelector("[data-desk-path-bar]")!.className).toContain("phone:h-11")
     /* Stacked, the editor column carries the floor and Files takes its
        content-based minimum, so CodeMirror never stands at height 0 under
        the tree, status and Share rows; beside, the row shares the height. */
-    const column = view.container.querySelector("[data-pairing-editor-column]")!
+    const column = view.container.querySelector("[data-desk-editor-column]")!
     expect(column.className).toContain("min-h-[20rem]")
     expect(column.className).toContain("@min-[1000px]/desk:min-h-0")
     expect(column.className).toContain("contain-size")
-    expect(view.container.querySelector("[data-pairing-files]")!.className).not.toContain("min-h-[260px]")
+    expect(view.container.querySelector("[data-desk-files]")!.className).not.toContain("min-h-[260px]")
     /* The tree starts folded on the phone; shown, its rows wear the touch rule. */
     expect(view.queryByRole("group", { name: "Files in Monorepo" })).toBeNull()
     fireEvent.click(view.getByRole("button", { name: "Show the file tree" }))
@@ -1357,7 +1337,7 @@ describe("the desk over an owner's per-session facts", () => {
   test("a session without a files entry has no Files — said in the Files region, the board and the chat still standing — and nothing is listed for it", async () => {
     const daemon = fakeDaemon()
     const view = render(
-      <PairingDesk
+      <WorkerDesk
         draw={null}
         sessions={[pi, shell]}
         frame={null}
@@ -1371,8 +1351,8 @@ describe("the desk over an owner's per-session facts", () => {
       />,
     )
     expect(within(view.getByRole("region", { name: "Files" })).getByText(NO_FILES)).toBeDefined()
-    expect(view.container.querySelector("[data-pairing-no-files]")).not.toBeNull()
-    expect(view.container.querySelector("[data-pairing-path-bar]")).toBeNull()
+    expect(view.container.querySelector("[data-desk-no-files]")).not.toBeNull()
+    expect(view.container.querySelector("[data-desk-path-bar]")).toBeNull()
     expect(view.getByRole("region", { name: "Board" }).querySelector("[data-boards]")!.getAttribute("data-boards")).toBe(JSON.stringify({ session: pi.id }))
     expect(view.getByRole("region", { name: "Chat" }).querySelector(`[data-conversation="${pi.id}"]`)).not.toBeNull()
     await new Promise((resolve) => setTimeout(resolve, 20))
@@ -1382,7 +1362,7 @@ describe("the desk over an owner's per-session facts", () => {
   test("the session's own root is the tree's eyebrow and every call names it; the owner's crumb stands under the name; the LSP word is the entry's", async () => {
     const daemon = fakeDaemon()
     const view = render(
-      <PairingDesk
+      <WorkerDesk
         draw={null}
         sessions={[pi, shell]}
         frame={null}
@@ -1397,7 +1377,7 @@ describe("the desk over an owner's per-session facts", () => {
       />,
     )
     expect(view.getByText("Worker · dev-brian · monorepo · main")).toBeDefined()
-    expect(view.container.querySelector("[data-pairing-root]")!.textContent).toBe("monorepo · main")
+    expect(view.container.querySelector("[data-desk-root]")!.textContent).toBe("monorepo · main")
     await waitFor(() => expect(daemon.of("filesList").map((call) => call.input.root)).toEqual(["worker:s-1"]))
     await openFocus(view)
     expect(daemon.of("filesRead").map((call) => [call.input.sessionId, call.input.machine, call.input.root, call.input.path])).toEqual([[pi.id, "dev-brian", "worker:s-1", "apps/dashboard/focus.tsx"]])

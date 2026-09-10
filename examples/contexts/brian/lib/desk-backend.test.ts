@@ -16,10 +16,10 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ActionProps, ContextProps, Tend } from "tend"
 
-import { createPairingBackend, NO_WORKSPACE, type PairingRoot } from "./pairing-backend"
+import { createDeskBackend, NO_WORKSPACE, type DeskRoot } from "./desk-backend"
 import { isVerifiedPlatform } from "./file-authoring/rooted-read"
 import { isProvenProcessGroupPlatform, UNPROVEN_PROCESS_GROUP } from "./file-authoring/typescript-completion"
-import type { PairingReveal } from "./pairing-types"
+import type { DeskReveal } from "./desk-types"
 
 const nativeTest = isVerifiedPlatform() ? test : test.skip
 const garbage: string[] = []
@@ -37,14 +37,14 @@ const tempRoot = (prefix: string): string => {
 /** Two Workers on the board, each with a clone of its own; one dragged in
  *  from elsewhere (foreign); one still provisioning (no root yet). */
 const fixture = () => {
-  const roots: Record<string, PairingRoot> = {
+  const roots: Record<string, DeskRoot> = {
     one: { name: "worker:one", label: "monorepo · main", absolutePath: tempRoot("pair-one-") },
     two: { name: "worker:two", label: "monorepo · brian/x", absolutePath: tempRoot("pair-two-") },
   }
   writeFileSync(join(roots.one!.absolutePath, "a.ts"), "one\n")
   writeFileSync(join(roots.two!.absolutePath, "a.ts"), "two\n")
   const cued: string[][] = []
-  const backend = createPairingBackend(tend, {
+  const backend = createDeskBackend(tend, {
     rootFor: (sessionId) => {
       if (sessionId === "foreign") throw new Error("This Worker works in a foreign workspace Tend never provisioned.")
       return roots[sessionId] ?? null
@@ -117,7 +117,7 @@ nativeTest("a reveal is the caller's own session's cue: the user is refused, an 
   expect(one.sessionId).toBe("one")
   expect(cued).toEqual([["one", "two", "foreign", "pending"]])
   const standing = backend.reveals(ctx.sessions)
-  expect(standing.one).toMatchObject({ root: "worker:one", path: "a.ts", by: "agent", note: "look here", range: { start: { line: 1, column: 0 }, end: { line: 1, column: 3 } } } satisfies Partial<PairingReveal>)
+  expect(standing.one).toMatchObject({ root: "worker:one", path: "a.ts", by: "agent", note: "look here", range: { start: { line: 1, column: 0 }, end: { line: 1, column: 3 } } } satisfies Partial<DeskReveal>)
   expect(standing.two).toBeUndefined()
   /* Another session's root is not the caller's. */
   await expect(backend.reveal({ root: "worker:two", path: "a.ts" }, agent("one"))).rejects.toThrow("not this session’s")
@@ -135,17 +135,17 @@ nativeTest("a reveal is the caller's own session's cue: the user is refused, an 
 nativeTest("completion is decided per root: off with the owner's reason, off where process-group retirement is unproven, on only where every proof stands", async () => {
   const one = tempRoot("pair-lsp-")
   writeFileSync(join(one, "a.ts"), "const a = 1\n")
-  const root: PairingRoot = { name: "worker:one", label: "monorepo · main", absolutePath: one }
+  const root: DeskRoot = { name: "worker:one", label: "monorepo · main", absolutePath: one }
   const configuration = { roots: { "worker:one": one }, root: "worker:one", executable: process.execPath, args: [], tsserverPath: join(one, "tsserver.js") }
   const sessions: ContextProps["sessions"] = [{ id: "one", machine: "local", displayName: "one", alive: true }]
   const ctx: ActionProps = { id: "workers", title: "Workers", machine: "local", sessions, caller: { kind: "user" } }
   const input = { sessionId: "one", machine: "local", root: "worker:one", path: "a.ts", editorId: "e", version: 1, text: "const a = 1\n", line: 1, column: 0 }
 
-  const reasoned = createPairingBackend(tend, { rootFor: () => root, typescriptFor: () => ({ reason: "monorepo · main carries no tsserver; completion is off." }) })
+  const reasoned = createDeskBackend(tend, { rootFor: () => root, typescriptFor: () => ({ reason: "monorepo · main carries no tsserver; completion is off." }) })
   expect(reasoned.filesEntry(root).lsp).toEqual({ kind: "off", reason: "monorepo · main carries no tsserver; completion is off." })
   await expect(reasoned.complete(input, ctx)).rejects.toThrow("carries no tsserver")
 
-  const configured = createPairingBackend(tend, { rootFor: () => root, typescriptFor: () => ({ configuration }) })
+  const configured = createDeskBackend(tend, { rootFor: () => root, typescriptFor: () => ({ configuration }) })
   if (isProvenProcessGroupPlatform()) {
     expect(configured.filesEntry(root).lsp).toEqual({ kind: "on" })
   } else {
@@ -155,14 +155,14 @@ nativeTest("completion is decided per root: off with the owner's reason, off whe
     expect((await configured.read(input, ctx)).text).toBe("const a = 1\n")
   }
   /* A configuration that does not name the root is not served for it. */
-  const misnamed = createPairingBackend(tend, { rootFor: () => root, typescriptFor: () => ({ configuration: { ...configuration, roots: { other: "/elsewhere" } } }) })
+  const misnamed = createDeskBackend(tend, { rootFor: () => root, typescriptFor: () => ({ configuration: { ...configuration, roots: { other: "/elsewhere" } } }) })
   expect(misnamed.filesEntry(root).lsp.kind).toBe("off")
 })
 
 
 test("all file actions refuse a historical foreign session before resolving its root", async () => {
   let rootCalls = 0
-  const backend = createPairingBackend(tend, { rootFor: () => { rootCalls++; return null } })
+  const backend = createDeskBackend(tend, { rootFor: () => { rootCalls++; return null } })
   const ctx: ActionProps = { id: "workers", title: "Workers", machine: "local", sessions: [{ id: "old", machine: "brian@dev.internal", displayName: "Old", alive: false }], caller: { kind: "agent", sessionId: "old" } }
   const file = { sessionId: "old", machine: "brian@dev.internal", root: "worker:old", path: "a.ts" }
   for (const call of [

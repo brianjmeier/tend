@@ -1,20 +1,20 @@
 import { defineContext, local, type AgentProgram, type Terminal, type Tend } from 'tend'
 import { zellij } from 'tend/terminals'
 import { pi } from 'tend/agents'
-import { createPairingBackend, type PairingConfiguration, type RevealInput } from './backend'
-import type { FilesListInput, FilesReadInput, FilesSaveInput, FilesCompleteInput, PairingDraw, PairingCard } from './types'
+import { createFilesBackend, type FilesConfiguration, type RevealInput } from './backend'
+import type { FilesListInput, FilesReadInput, FilesSaveInput, FilesCompleteInput, FilesDraw, FilesCard } from './types'
 
 /** Copy this local example with its file-authoring helpers and configure roots. */
-export function pairingContext(config: PairingConfiguration & { terminal: Terminal; agent?: AgentProgram }) {
-  const owners = new WeakMap<Tend<PairingDraw, PairingCard>, ReturnType<typeof createPairingBackend>>()
-  const owner = (tend: Tend<PairingDraw, PairingCard>) => {
+export function filesContext(config: FilesConfiguration & { terminal: Terminal; agent?: AgentProgram }) {
+  const owners = new WeakMap<Tend<FilesDraw, FilesCard>, ReturnType<typeof createFilesBackend>>()
+  const owner = (tend: Tend<FilesDraw, FilesCard>) => {
     let backend = owners.get(tend)
-    if (!backend) { backend = createPairingBackend(tend, config); owners.set(tend, backend) }
+    if (!backend) { backend = createFilesBackend(tend, config); owners.set(tend, backend) }
     return backend
   }
   const reference = { sessionId: 'string', machine: 'string', root: 'string', path: 'string' } as const
-  return defineContext<PairingDraw, PairingCard>({
-    id: 'pairing', title: 'Pairing', machine: local({ terminal: config.terminal, ...(config.agent ? { agent: config.agent } : {}) }),
+  return defineContext<FilesDraw, FilesCard>({
+    id: 'files', title: 'Files', machine: local({ terminal: config.terminal, ...(config.agent ? { agent: config.agent } : {}) }),
     loop: { every: '2s', run: (tend, ctx) => owner(tend).draw(ctx) },
     actions: {
       filesList: {
@@ -46,8 +46,8 @@ export function pairingContext(config: PairingConfiguration & { terminal: Termin
 }
 
 // This is explicit owner configuration, never a session working-directory grant.
-const projectRoot = process.env.TEND_PAIRING_ROOT
-export default pairingContext({
+const projectRoot = process.env.TEND_FILES_ROOT
+export default filesContext({
   terminal: zellij(), agent: pi(),
   roots: projectRoot ? [{ name: 'project', label: 'Project', absolutePath: projectRoot }] : [],
   // Optionally add typescript with explicit executable/args/tsserverPath and roots.

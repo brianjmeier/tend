@@ -20,8 +20,8 @@ import { TendViewProvider, type DeskProps, type RegionProps, type RegionStage, t
 import WorkersView, { Desk, present } from "./tend.view"
 import type { WorkerRegion } from "./context"
 import type { WorkerCard, WorkerSummary } from "./controller"
-import { NO_FILES } from "./lib/pairing-desk"
-import type { PairingReveal } from "./lib/pairing-types"
+import { NO_FILES } from "./lib/worker-desk"
+import type { DeskReveal } from "./lib/desk-types"
 
 afterEach(cleanup)
 
@@ -45,7 +45,7 @@ const bare = session("w-bare", "Dragged in from elsewhere")
 const worker = (slot: string, sessionId: string, goal: string, workspace: WorkerSummary["workspace"]): WorkerSummary => ({
   slot, workerId: slot, sessionId, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, depth: 0, goal, state: "running", createdAt: fix.createdAt!, ...(workspace === undefined ? {} : { workspace }),
 })
-const cue: PairingReveal = {
+const cue: DeskReveal = {
   root: "worker:s-fix",
   path: "apps/dashboard/focus.tsx",
   range: { start: { line: 127, column: 0 }, end: { line: 130, column: 4 } },
@@ -175,10 +175,10 @@ describe("the Workers desk", () => {
   test("is the shared pairing desk over the Worker's own root: its name over Worker · machine · repo · branch, its clone's tree, every call naming its root, its board and chat, and the agent's cue as a row with Reveal", async () => {
     const d = daemon()
     const view = render(<Desk {...deskProps(fix.id, d)} />)
-    expect(view.container.querySelector(`[data-pairing-desk="${fix.id}"]`)).not.toBeNull()
+    expect(view.container.querySelector(`[data-worker-desk="${fix.id}"]`)).not.toBeNull()
     expect(view.getByText("Fix the wheel focus ring")).toBeDefined()
     expect(view.getByText("Worker · local · tend · main")).toBeDefined()
-    expect(view.container.querySelector("[data-pairing-root]")!.textContent).toBe("tend · main")
+    expect(view.container.querySelector("[data-desk-root]")!.textContent).toBe("tend · main")
     expect(view.getByRole("region", { name: "Board" }).querySelector("[data-boards]")!.getAttribute("data-boards")).toBe(JSON.stringify({ session: fix.id }))
     expect(view.getByRole("region", { name: "Chat" }).querySelector(`[data-conversation="${fix.id}"]`)).not.toBeNull()
     await waitFor(() => expect(d.of("filesList").map((call) => [call.input.sessionId, call.input.root, call.input.path])).toEqual([[fix.id, "worker:s-fix", ""]]))
@@ -197,7 +197,7 @@ describe("the Workers desk", () => {
   test("a foreign Worker has no Files: the desk says so and asks the daemon nothing; the board and the chat still stand", async () => {
     const d = daemon()
     const view = render(<Desk {...deskProps(bare.id, d)} />)
-    expect(view.container.querySelector(`[data-pairing-desk="${bare.id}"]`)).not.toBeNull()
+    expect(view.container.querySelector(`[data-worker-desk="${bare.id}"]`)).not.toBeNull()
     expect(view.getByText("Worker · local")).toBeDefined()
     expect(within(view.getByRole("region", { name: "Files" })).getByText(NO_FILES)).toBeDefined()
     expect(view.getByRole("region", { name: "Board" }).querySelector("[data-boards]")).not.toBeNull()

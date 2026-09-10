@@ -191,7 +191,7 @@ export const tailwindCandidatesFrom = (
       /* Unquoted, unescaped braces and semicolons outside URLs can break a
          declaration; quoted content utilities remain valid. `[aClaim("x", { … })]` read
          out of a test beside the view compiled to a rule whose unbalanced `{` made Chromium drop
-         every rule after it, `@container` included (the pairing desk stacked
+         every rule after it, `@container` included (the Worker desk stacked
          at any width). */
       if (
         token.length > 0 &&
@@ -232,7 +232,7 @@ export const tailwindCandidatesFrom = (
  * context's own source — its carried `.tend-ui/` inside it — the `lib/`
  * directory the contexts share, and the authored `ui/` directory beside the
  * contexts root. Files are named from the contexts root, so `lib/rows.ts`
- * and `pairing/tend.view.tsx` say which file a fault came out of.
+ * and `lib/worker-desk.tsx` say which file a fault came out of.
  */
 export const buildContextViewStyles = async (
   contextDirectory: string,
