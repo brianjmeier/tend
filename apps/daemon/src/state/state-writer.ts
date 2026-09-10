@@ -164,7 +164,7 @@ export const openStateWriter = async (options: {
     const message =
       `The state document at ${documentPath} was last written by Tend ${restored.writerBuild}; ` +
       `this Tend is ${buildId} and refuses to write it. Run Tend ${restored.writerBuild} or newer, ` +
-      `or restore the state backed up with ${buildId}.`
+      `or restore state written by Tend ${buildId}.`
     daemonLog.error(message)
     throw new Error(message)
   }

@@ -207,16 +207,21 @@ a second product version or a public SDK concept (§6).
 
 Builds compare by order (CS-04, 2026-09-10):
 [`packages/protocol/src/build-version.ts`](../packages/protocol/src/build-version.ts)
-is the one rule the daemon and the desktop share — SemVer 2.0 precedence,
-prerelease-aware (`0.0.1-alpha.15` < `0.0.1-alpha.16` < `0.0.1`), build
-metadata ignored, nonsense `incomparable`. A remote daemon on an older or
-incomparable build is upgraded; one on a newer build is joined as it stands
-and never silently downgraded. The downgrade is an explicit choice: the
+is the one rule the daemon's provisioner, channel client, state writer and
+snapshot merger share — SemVer 2.0 precedence, prerelease-aware
+(`0.0.1-alpha.15` < `0.0.1-alpha.16` < `0.0.1`), build metadata ignored,
+nonsense `incomparable`. (The desktop shell still selects its local daemon by
+exact build, §12: it installs the daemon it retires.) A remote daemon on an
+older or incomparable build is upgraded; one on a newer build is joined as it
+stands and never silently downgraded. The downgrade is an explicit choice: the
 person writes the remote's exact build to
 `<state directory>/machines/<machine id>/downgrade`
 (`apps/daemon/src/machines/remote-downgrade-choice.ts`); the skew sentence in
 the daemon log names both versions and that path, and while such a machine
-reconnects its `reconnecting` frame says the same. Same build, different
+reconnects its `reconnecting` frame says the same. The choice is spent by the
+one attempt it authorizes — the provisioner removes the file the moment it
+decides to downgrade, before any remote mutation — so a standing file never
+re-arms the downgrade at the next reconnect. Same build, different
 generation is still a rebuild the provisioner converges. This amends the
 [alpha versioning decision](adr/2026-09-04-alpha-versioning.md): its
 lower-alpha replacement proof now runs under the explicit choice, where its
@@ -226,7 +231,13 @@ separately from public SemVer.
 The state document records the build that last committed it (`writerBuild`);
 the writer refuses to open under an older build than the one named there and
 says which two builds disagree (CS-05 owns schema versioning, backup and
-quarantine on top of that stamp).
+quarantine on top of that stamp). The two rules meet at an explicit
+downgrade: the older daemon it installs refuses the state the newer one
+wrote, so it never becomes ready — the readiness failure carries the refusal
+in the remote log tail, and a persistent candidate rolls back to the newer
+generation. Until CS-05 can quarantine or restore that state, a chosen
+downgrade is therefore honest but inert on a machine the newer build has
+already written.
 
 Canvas streams are intentionally quiet between committed revisions. The
 private Unix-domain HTTP server therefore disables its server-wide idle
@@ -890,9 +901,11 @@ an adoption 60 s (`REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS`,
 passes fails as `RemoteDaemonNotReady` — still `MachineUnavailable` to the
 supervisor — with the bound and the remote daemon log's last 40 lines in its
 message and in the daemon log. The one-time D037 maintenance cutover
-(`remote-maintenance-cutover.ts`) restores the legacy daemon when any step
-after its stop fails, and reports the primary cause joined by a failed
-restore.
+(`remote-maintenance-cutover.ts`) restores availability when any step after
+the legacy stop fails — a fresh provisioner deployment, which brings back the
+legacy daemon while the authority probe still says legacy and starts the
+persistent service once the migration has published — and reports the
+primary cause joined by a failed restore.
 A wrong identity after start invokes the exact failed-start cleanup.
 
 Post-health artifact GC remains inside that transaction lock. It validates the

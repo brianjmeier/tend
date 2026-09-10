@@ -462,9 +462,15 @@ export const bootstrapRemoteOverSsh = async (options: {
         report("legacy daemon: stopped; source ready for durable migration")
       },
       restoreLegacy: async () => {
-        /* The legacy daemon is whatever the provisioner converges: a fresh
-           deployment restarts it from the carried artifacts and proves its
-           health, exactly as the first run did. */
+        /* Availability is whatever the provisioner converges: a fresh
+           deployment restarts the daemon from the carried artifacts and
+           proves its health, exactly as the first run did. Before the
+           migration published, the authority probe still says legacy and
+           the legacy daemon comes back on its own state; once the persistent
+           state directory stands, the probe says persistent and the
+           provisioner starts that service instead — the legacy state is
+           stale by then, and a second legacy writer would lose its writes
+           at the adoption the rerun performs. */
         const restorer = createRemoteDaemonProvisioner({
           scope,
           connection,
@@ -480,7 +486,9 @@ export const bootstrapRemoteOverSsh = async (options: {
         } finally {
           await restorer.stop()
         }
-        report("legacy daemon: restored after the cutover failed")
+        report(
+          "remote daemon: restored after the cutover failed (the authority the machine now holds)",
+        )
       },
       migrate: async () => {
         const migration = await connection.runRemote(

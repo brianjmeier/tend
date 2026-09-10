@@ -106,7 +106,7 @@ Decisions on the open questions:
   document whose `writerBuild` is newer than the running build refuses to
   open (before any write) with `The state document at <path> was last
   written by Tend X; this Tend is Y and refuses to write it. Run Tend X or
-  newer, or restore the state backed up with Y.` (also written to the
+  newer, or restore state written by Tend Y.` (also written to the
   daemon log). Documents without the stamp open under any build. CS-05
   should build schema version, backup and quarantine on this field rather
   than a second one; the refusal site is the one `relateBuilds` call in
@@ -169,3 +169,81 @@ is the one that installs the daemon it retires); the maintenance
 bootstrap's 30-try proof (above); moving the terminal server out of the
 unit's cgroup would be what makes `KillMode=mixed` safe, and is a
 terminal-adapter change, not a core one.
+
+2026-09-10 — Adversarial review on the same branch. Gates rerun here: the
+full `bun test apps/daemon packages/protocol apps/relay tooling
+packages/tend` — 2789 pass, 44 skip, 71 fail across 179 files (984 s), the
+same 71 environment failures listed above (the `conversation-host` and
+`machine-provisioner` singles rerun on the clean base `/home/user/tend`: 0
+pass, 1 fail each); `bun run check-deps` — 580 modules, 143 daemon modules,
+no allowance added; `bun run check-types:core` — clean. Rust untouched.
+
+Findings and what was done:
+
+- **Major, fixed — a standing downgrade choice re-armed the ping-pong.**
+  The choice file was read at every deployment and never spent. Once the
+  other desktop upgraded the machine again to the build the file names,
+  this desktop would downgrade it again at its next reconnect — the audit's
+  bug, now on purpose — and because the older daemon refuses the state the
+  newer one stamped (below), each attempt was a 120 s outage ending in a
+  rollback, repeated at every reconnect for as long as the file stood.
+  `DowngradeChoice` gained `consume()`; the provisioner spends the choice
+  the moment it decides to downgrade, before any remote mutation, and a
+  choice that cannot be spent is no choice (the remote is kept, with a
+  warning). Tests: `remote-downgrade-choice.test.ts` (the file is removed;
+  an absent one is nothing to do), `machine-provisioner.test.ts` (spent
+  before the first lifecycle mutation in the persistent downgrade, before
+  `tend-retire` in the legacy one; not spent when adopting or when the file
+  names another build; an unspendable choice keeps the newer remote).
+- **Minor, fixed — the board's skew sentence had no path.** `BuildSkew`
+  carries the choice path the provisioner knows, so the `reconnecting`
+  frame tells the person where to write the build, not only that a choice
+  exists (`snapshot-merge.test.ts`, provisioner tests).
+- **Minor, fixed — the writer's refusal promised a backup nothing keeps.**
+  "restore the state backed up with Y" now reads "restore state written by
+  Tend Y"; CS-05 owns the backup.
+- **Minor, fixed — the cutover's `restoreLegacy` arm is honest about what
+  it restores.** It is a fresh provisioner deployment, which follows the
+  authority probe: before the migration published, the legacy daemon comes
+  back on its own state; once the persistent state directory stands, the
+  probe says persistent and the provisioner starts that service instead —
+  the right daemon for the state the machine now holds, but not the
+  legacy one. Comment and report line say so; `docs/architecture.md`
+  matches. The bootstrap arm itself has no test (the file's fixture is a
+  live SSH one); the order is covered in `remote-maintenance-cutover.test.ts`.
+- **Minor, fixed — docs claimed the desktop shares the build-order module.**
+  It does not (the shell still selects by exact build, §12); the module
+  header and `docs/architecture.md` now say who shares it.
+- **Recorded, not changed — criterion 4 is met by its intent, not its
+  letter.** Neither `KillMode=mixed` nor child adoption was built; the
+  decision above (the terminal server shares the cgroup) is sound, and the
+  test proves the drain reaps the pi child and the next boot reports and
+  revives it. The SIGTERM→drain link is CS-01's (`daemon-sidecar.ts`).
+  What is still not proven by a test: that the drain finishes inside the
+  unit's `TimeoutStopSec=15s` on a loaded machine (pi is killed at once and
+  escalated at 2 s, the daemon's own drain grace is 5 s, so it should).
+- **Recorded — an explicit downgrade is inert on written state until
+  CS-05.** The older daemon the choice installs refuses the newer-stamped
+  document, never becomes ready, and (persistent) rolls back to the newer
+  generation after 120 s with the refusal in the log tail. The ADR
+  amendment's rollback proof runs on a fixture whose candidate answers
+  health; on a real machine it will answer with the refusal. Documented in
+  `docs/architecture.md`.
+- **Recorded — skew is visible on the board only while reconnecting.** A
+  healthy newer remote serves the board and the skew lives in the daemon
+  log; the frame names it (with the path) exactly when it matters — when
+  this build can no longer read the newer daemon's stream. A per-machine
+  field in the snapshot would be a wire change the closed frame list was
+  kept out of.
+- **Recorded — the skew judgement comes after this build can decode the
+  remote.** A newer build whose health answer or active manifest this build
+  cannot decode is `MachineUnavailable` (ambiguous, never permission to
+  signal), not "newer", and the persistent branch checks `activePairDamaged`
+  before it reads health; and the transaction-state recovery that runs
+  before the judgement may discard a stale incoming generation the newer
+  build left. All three predate this ticket and are the strict-decoding
+  posture; a health shape change must stay decodable by the oldest
+  supported reader.
+- **Recorded — `now` and `sleep` are injected separately.** A test that
+  stubs `sleep` without `now` spins the readiness loop for 120 s of wall
+  clock; the provisioner test files inject both through `fakeClock`.

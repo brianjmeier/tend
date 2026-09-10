@@ -169,7 +169,7 @@ describe("the writer's build stamp (CS-04)", () => {
         buildId: "0.0.1-alpha.15",
       }),
     ).rejects.toThrow(
-      `The state document at ${join(directory, STATE_DOCUMENT_FILENAME)} was last written by Tend 0.0.1-alpha.16; this Tend is 0.0.1-alpha.15 and refuses to write it. Run Tend 0.0.1-alpha.16 or newer, or restore the state backed up with 0.0.1-alpha.15.`,
+      `The state document at ${join(directory, STATE_DOCUMENT_FILENAME)} was last written by Tend 0.0.1-alpha.16; this Tend is 0.0.1-alpha.15 and refuses to write it. Run Tend 0.0.1-alpha.16 or newer, or restore state written by Tend 0.0.1-alpha.15.`,
     )
     expect(await readFile(join(directory, STATE_DOCUMENT_FILENAME), "utf8")).toBe(before)
   })
