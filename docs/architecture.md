@@ -132,6 +132,27 @@ spawn, when nothing holds the file. `tend diagnose` prints the tail and, with
 ([cli.md](cli.md)). The bootstrap chooses these numbers; a Rust test pins the
 shell's copy to the protocol module.
 
+**The shared homes (CS-06).** Each stability idiom is written once and
+imported; a second copy anywhere is a defect, not a convenience.
+
+| Idiom | Home |
+|---|---|
+| The injected clock (`Timers`, `realTimers`) | `apps/daemon/src/runtime/timers.ts` |
+| A deadline on a foreign wait (`withDeadline`, the expiry answering or refusing) | `apps/daemon/src/runtime/deadline.ts`; plain-JS twin `apps/mobile/bootstrap/deadline.js`, pinned by `tooling/verification/deadline-twin.test.ts` |
+| Heard-when ledger with TTL, earliest-expiry reaper, periodic sweep chain | `apps/daemon/src/runtime/liveness.ts` |
+| The serialized step loop on a scope-owned fiber (`createSerialWorker`) | `apps/daemon/src/runtime/serial-worker.ts` |
+| One admitted operation under a scope (`admitOperation`) | `apps/daemon/src/runtime/owned-operation.ts` |
+| Where a failure with no caller goes (`report`, `reporterOf`, `reportFailure`), on the daemon log | `apps/daemon/src/runtime/report.ts` |
+| The TERM→KILL ladder (`stopByLadder`) beside the kill-and-reap bracket | `apps/daemon/src/runtime/disposable-subprocess.ts` |
+| Delay arithmetic (`cappedExponentialDelay`, `REOPEN_LADDER_MS`, `ladderDelay`) under the daemon's schedules, the SSH redial and the renderer's reconnects | `packages/protocol/src/backoff.ts` (schedules in `runtime/backoff-schedules.ts`) |
+| The hostile decoder's primitives, refusal as a parameter (`decoderWith`) | `packages/protocol/src/decode.ts` |
+| Who a daemon says it is on health and `hello` (`decodeDaemonIdentity`, `decodeReadyHealthIdentity`) | `packages/protocol/src/daemon-identity.ts`, mirrored by `native/tend-shell/src/desktop/daemon_identity.rs` |
+| The NDJSON stream envelope, writer and reader | `packages/protocol/src/stream-envelope.ts` |
+| `speakably`, `messageOf`, `throwFailures` | `packages/protocol/src/errors.ts` (the `tend` SDK keeps its own: the authoring surface imports nothing) |
+| The wire's shape version (`WIRE_PROTOCOL_VERSION`) | `packages/protocol/src/wire-vocabulary.ts` |
+| Rust: the `{code, message}` issue, the HTTP response head, the private atomic replacement, the window-owned stream slots | `native/tend-shell/src/desktop/{issue,http_head,atomic_file,stream_slots}.rs` |
+| Plain-frame and control vocabulary of the sealed line, in both languages | `packages/protocol/src/seal-framing-cases.json`, read by `apps/daemon/src/phone/seal-framing.test.ts` and the tests in `connection/{seal,line}.rs` |
+
 **Per-daemon sources of truth.** Each daemon owns state beneath
 `dirname(socketPath)`: the reading daemon normally uses the app's local-data
 directory, while a provisioned daemon uses its private remote daemon root. The
@@ -367,8 +388,8 @@ by the generic inbox. Equal draws with changed projected rows still commit.
   Hosting does not depend on the HTTP server to describe its view store.
 - `apps/daemon/src/contexts/loop-host.ts` — one-shot timer chains (a loop never overlaps
   itself), failure backoff (2×, 4×… capped at max(5 min, `every`)),
-  `loop-failing` narration. Also home of the injected-clock seam
-  (`Timers`) the rest of the daemon reuses.
+  `loop-failing` narration, on the injected clock from
+  `runtime/timers.ts`.
 - `apps/daemon/src/contexts/condition-narration.ts` — the one way any module speaks on a frame:
   replace exactly your own kind, write nothing when unchanged. Per-kind
   ownership holds by construction.
@@ -506,6 +527,13 @@ The desktop modules retain narrow responsibilities:
   pump reconnects the canvas after real transport exit.
 - `src/desktop/attachment.rs` — the take-over PTY. It runs the argv answered by
   `sessions.attach` and names no terminal implementation.
+- `src/desktop/issue.rs`, `http_head.rs`, `atomic_file.rs`, `stream_slots.rs`,
+  `daemon_identity.rs` — the shell's one issue shape, one response-head
+  parser (policy stays with `uds.rs` and `board_stream.rs`), one private
+  atomic replacement (settings, board preferences, the LaunchAgent plist),
+  one generic window-owned stream-slot map, and the health identity reader
+  that mirrors `packages/protocol/src/daemon-identity.ts`. `daemon.rs` climbs
+  one `climb_retirement` ladder for upgrade and shutdown retirement alike.
 - `src/desktop/wire_vocabulary.rs` — includes
   `packages/protocol/src/wire-vocabulary.ts`; the shell's build identity is
   parsed from the same line the daemon exports. Tests pin the version ring

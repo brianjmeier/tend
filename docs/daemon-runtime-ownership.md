@@ -144,8 +144,8 @@ failure when it happens, not at the end. Four rules, each mechanical:
   `activation.retire()` and an owner's `stop()` return the drain; write
   `void owner.close().catch(error => report("…", error))`, never a bare
   `void owner.close()` and never `.catch(() => undefined)`. The reporter is
-  the owner's own (`options.report`, defaulting to the daemon's stderr) — CS-06
-  gives it one home in `runtime/report.ts`. Owned by shape: a drain joined
+  the owner's own (`options.report`), defaulting to `report` from
+  `runtime/report.ts`, an error line through the daemon log. Owned by shape: a drain joined
   inside a `catch` clause or a `finally` block, where the primary error keeps
   precedence and the parent scope retains the drain's failure. A drain inside
   `Promise.all([...])` (or `allSettled`/`race`/`any`) is judged by what
@@ -247,7 +247,10 @@ either is stale.
 | `runtime/foreign-work` | done | The foreign Promise/callback adapter (this pass). |
 | `runtime/daemon-log` | done | The synchronous diagnostic sink; owns one append descriptor and no runtime work. |
 | `runtime/disposable-subprocess` | done | Kill-and-reap bracket; owned post-boot subprocess. |
-| `runtime/map-concurrent`, `runtime/backoff-schedules` | done | Bounded admission and pure delay policies; the unused `scheduleFrom` face was removed on 2026-09-06 (`41bec66`). |
+| `runtime/map-concurrent`, `runtime/backoff-schedules` | done | Bounded admission and pure delay policies over `packages/protocol/src/backoff.ts`; the unused `scheduleFrom` face was removed on 2026-09-06 (`41bec66`). |
+| `runtime/timers`, `runtime/deadline` | done | The one injected clock and the one deadline on a foreign wait (CS-06). |
+| `runtime/serial-worker` | done | The serialized step loop on a scope-owned fiber; allocates its queue here, the one place a module may, so its owners carry no default-runtime allowance (CS-06). |
+| `runtime/liveness`, `runtime/owned-operation`, `runtime/report` | done | The heard-when ledger and sweep chain, the admitted operation, and the reporter on the daemon log (CS-06). |
 | `bootstrap/daemon-sidecar` | done | Creates and disposes the runtime; allowlisted as the runtime's owner. Its worker spawn goes through `startOwnedSubprocess`. Installs the one process-level fatal handler (`installFatalHandlers`), which drains through the same memoized shutdown a signal uses. |
 | `bootstrap/daemon-sidecar-lifecycle` | pending | Takes the runtime; signal admission and the bounded unclean-exit timer are raw `setTimeout`/`process` boundaries — adopt `foreignCallback`. |
 | `bootstrap/daemon-supervisor`, `bootstrap/boot-revive` | pending | Scoped; parent watcher and revive timers are raw boundaries — adopt `foreignCallback`. |
@@ -260,13 +263,13 @@ either is stale.
 | `contexts/context-hosting` | pending | Scoped; the source poll timer and reload hand-off are raw boundaries — adopt `foreignCallback`. |
 | `contexts/context-pin` | done | Pure receipt. |
 | `machines/remote-machine-supervisor` | pending | Scoped, joined finalization; its `Effect.async` connection/stream adapters move to `foreignPromise`/`foreignCallback`. |
-| `machines/remote-contexts`, `machines/remote-context-ownership`, `machines/remote-hosting` | pending | Scoped; own `Effect.promise`/`Effect.async` request adapters remain (EFF-04 remote pass); `remote-contexts` keeps a `stopped` boolean beside `scope.accepting` — retire it. |
+| `machines/remote-contexts`, `machines/remote-context-ownership`, `machines/remote-hosting` | pending | Scoped; `remote-context-ownership` and `remote-hosting` serialize through `runtime/serial-worker.ts`; `remote-contexts`' own `Effect.promise` request adapters remain (EFF-04 remote pass) and it keeps a `stopped` boolean beside `scope.accepting` — retire it. |
 | `machines/remote-ownership`, `machines/remote-routing` | done | Pure custody and routing decisions. |
 | `machines/machine-ssh` | pending | Captures the fiber runtime to derive executors for the SSH pool (allowlisted); replace with a `DaemonScope` and route process/tunnel boundaries through the adapter (EFF-04 provisioner/SSH pass). |
 | `machines/machine-provisioner` | pending | Scoped; a lifetime `AbortController` and `Effect.promise` deployment steps stand beside the scope — adopt `foreignPromise` with the signal as the cancel. |
 | `machines/provision-lock-lease` | done | Caller-owned acquire/operate/reverse-release bracket; its `AbortController` is the lease's cancellation, not a timer, and the provisioner's scoped deployment fiber already joins it. |
 | `machines/provision-lock-holder`, `provision-lock-runner`, `provision-transition-runner`, `provision-activation`, `machine-endpoint-ledger` | done | Pure phase ordering, rollback precedence and ledger records. |
-| `machines/machine-files` | pending | Scoped; synchronous `Effect.runSync` queue allocation (allowlisted) and transfer-lease timers — take the queue from the scope's fiber and adopt `foreignCallback`. |
+| `machines/machine-files` | pending | Scoped; mutations serialize through `runtime/serial-worker.ts` and the lease sweep is a `runtime/liveness.ts` chain; the transfer-lease timers are raw — adopt `foreignCallback`. |
 | `machines/remote-state-migration`, `machines/remote-user-service` | done | Pure migration and unit-file records. |
 | `machines/remote-maintenance-bootstrap-ssh`, `machines/remote-user-service-upgrade` | done | Standalone maintenance runtimes, allowlisted with their inventory justification. |
 | `sessions/terminal-runtime` | pending | Scoped custody before/after commit; spawn/revive and orphan-retirement timers are raw boundaries — adopt the adapter (EFF-04 terminal pass). |
@@ -276,13 +279,13 @@ either is stale.
 | `conversations/conversation-stream`, `conversations/conversation-state` | done | Pure turn ownership and coalescing. |
 | `sessions/session-mail`, `sessions/board-presence` | pending | Scoped; mail waiters, heartbeats and reapers use raw `Timers` — adopt `foreignCallback`; `board-presence` keeps a `stopped` boolean beside `scope.accepting` — retire it. |
 | `sessions/terminal-attachments` | pending | Scoped; device lease/PTY child and slow-reader timers are raw boundaries — adopt the adapter. |
-| `sessions/inbox` | pending | Scoped; synchronous `Effect.runSync` queue allocation (allowlisted) — take the queue from the scope's fiber; a `stopped` boolean stands beside `scope.accepting` — retire it. |
+| `sessions/inbox` | pending | Scoped; reconciliations serialize through `runtime/serial-worker.ts` and reads are `admitOperation`s; a `stopped` boolean stands beside `scope.accepting` — retire it. |
 | `transport/daemon-server`, `transport/daemon-channel-client`, `transport/answer-frames` | pending | Scoped; request budgets, accepted response readers and RPC cancellation use raw `AbortController`/timers and own `Effect.promise` — adopt `foreignPromise` with the signal as the cancel (EFF-04 wait/attachment pass); a stream owner in `daemon-server` keeps a `stopped` boolean beside its scope — retire it. |
 | `transport/attachment-routes` | done | Pure route framing. |
-| `phone/phone-gateway`, `phone/sealed-door`, `phone/device-sessions`, `phone/relay-link` | pending | Scoped; synchronous `Effect.runSync` queue allocation in the gateway (allowlisted), WebSocket/lease/dial timers and own `Effect.async` adapters remain (EFF-05 phone pass). |
+| `phone/phone-gateway`, `phone/sealed-door`, `phone/device-sessions`, `phone/relay-link` | pending | Scoped; the gateway's transitions serialize through `runtime/serial-worker.ts` and device heartbeats are a `runtime/liveness.ts` ledger; WebSocket/lease/dial timers and own `Effect.async` adapters remain (EFF-05 phone pass). |
 | `phone/seal-client`, `phone/home-link-timers` | done | `seal-client` is the phone's side of the seal (test and tooling importers only) and stays outside the daemon runtime; `home-link-timers` is the pure timer contract the doors take. |
 | `phone/phone-app` | done | Pure asset table. |
-| `state/durable-document` | pending | Scoped; synchronous `Effect.runSync` queue allocation (allowlisted) — take the queue from the writer's fiber (EFF-05 writer pass). |
+| `state/durable-document` | pending | Scoped; commits serialize through `runtime/serial-worker.ts`; the save inside the step is still a bare foreign boundary (EFF-05 writer pass). |
 | `state/state-writer` | done | Writer-phase scope; serialized durable writes with post-commit publication. |
 | `state/owner-file`, `state/snapshot-merge`, `state/daemon-snapshot-projections` | done | Pure file records and synchronous projection. |
 | `agents/pi-extension` | done | Runs in the external Pi host; explicitly outside this runtime. |
