@@ -165,7 +165,8 @@ export const splitBoardDelta = (
   return { words: text.slice(0, at), delta, summary: summaryOf(delta) }
 }
 
-/** "board pipeline @2 · 3 changes" — one clause per board line. */
+/** "pipeline @2 · 3 changes" — one clause per board line. The row that
+ *  shows this already says the word 'board'; the clauses do not repeat it. */
 const summaryOf = (delta: string): string => {
   const parts: string[] = []
   const lines = delta.split("\n").slice(1)
@@ -176,7 +177,7 @@ const summaryOf = (delta: string): string => {
     index += 1
     if (head === null) continue
     if (head[3] !== undefined) {
-      parts.push(`board ${head[1]} @${head[2]} unchanged`)
+      parts.push(`${head[1]} @${head[2]} unchanged`)
       continue
     }
     let changes = 0
@@ -184,7 +185,7 @@ const summaryOf = (delta: string): string => {
       if (!lines[index]!.startsWith("selection:")) changes += 1
       index += 1
     }
-    parts.push(`board ${head[1]} @${head[2]} · ${changes} change${changes === 1 ? "" : "s"}`)
+    parts.push(`${head[1]} @${head[2]} · ${changes} change${changes === 1 ? "" : "s"}`)
   }
   return parts.join(" · ")
 }

@@ -125,7 +125,7 @@ describe("splitBoardDelta", () => {
     expect(splitBoardDelta(text)).toEqual({
       words: "draw it",
       delta: "[tend board]\nboard pipeline @2\na rect 0,0 140×60\n- b\nselection: a\nboard scratch @3 unchanged",
-      summary: "board pipeline @2 · 2 changes · board scratch @3 unchanged",
+      summary: "pipeline @2 · 2 changes · scratch @3 unchanged",
     })
     expect(splitBoardDelta("just words")).toEqual({ words: "just words", delta: null, summary: "" })
     expect(splitBoardDelta("[tend board]\nboard p @1\nx rect 0,0 1×1").words).toBe("")
