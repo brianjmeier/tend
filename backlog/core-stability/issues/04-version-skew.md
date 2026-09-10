@@ -150,7 +150,16 @@ Verification (2026-09-10, this sandbox):
   checked across 580 modules; runtime ownership across 143 daemon modules,
   no allowance added.
 - Full run `bun test apps/daemon packages/protocol apps/relay tooling
-  packages/tend` — see the line appended below.
+  packages/tend` — 2784 pass, 44 skip, 71 fail across 179 files (945 s).
+  Every failure is in the known environment set for this sandbox:
+  `machine-ssh.test.ts` (27), `tooling/verification/desktop-preview.test.ts`
+  (19), `tooling/verification/packaged-daemon.behavior.test.ts` (15),
+  `remote-hosting.test.ts` (3), and one each in
+  `remote-daemon-process-identity`, `machine-provisioner` (the login
+  environment case above), `conversation-host` ("accepted kill stays
+  successful when source cleanup fails"), `install-context-types`,
+  `context-hosting`, `context-discovery` and `agents/source`. None are in
+  the tests this ticket added or changed.
 - Rust untouched.
 
 Left undone, with reasons: nothing from the acceptance list. Not in scope
