@@ -37,6 +37,7 @@ import {
   type SelectionGesture,
   type SelectionState,
 } from "./selection"
+import type { CarriedCard } from "./board-card"
 import type { IconName } from "./icons"
 import { Intake } from "./intake"
 import { Loader } from "./loader"
@@ -193,6 +194,20 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
   Boards?: ComponentType<{
     readonly address: BoardAddress
     readonly boardId?: string
+    /** A card on the board was pressed (DK-04). A card names a file — and,
+     *  where it has one, the lines it was taken from — so the desk that
+     *  lent the board is the one that opens it: the board itself has no
+     *  file region and no opinion about where a file belongs. */
+    readonly onOpenCard?: (card: {
+      readonly machine: string
+      readonly root: string
+      readonly path: string
+      readonly range?: { readonly from: number; readonly to: number }
+    }) => void
+    /** A card added by a verb rather than a drag (DK-04): a hand that
+     *  cannot drag across a rail asks for one, and the board places it
+     *  where the eye already is. Applied once per nonce, like a reveal. */
+    readonly place?: { readonly card: CarriedCard; readonly nonce: number }
   }>
 }
 

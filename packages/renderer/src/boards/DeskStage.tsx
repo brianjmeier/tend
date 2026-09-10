@@ -115,7 +115,7 @@ export const boardsFor = (
   client: TendClientPort,
   contexts: () => readonly TendBoardContext[],
 ): NonNullable<DeskProps["Boards"]> =>
-  function Boards({ address, boardId }) {
+  function Boards({ address, boardId, onOpenCard, place }) {
     const all = contexts()
     const session =
       "session" in address
@@ -136,6 +136,8 @@ export const boardsFor = (
           resolveSession={resolveSession}
           {...(session === undefined ? {} : { session })}
           {...(boardId === undefined ? {} : { initialBoardId: boardId })}
+          {...(onOpenCard === undefined ? {} : { onOpenCard })}
+          {...(place === undefined ? {} : { place })}
         />
       </div>
     )

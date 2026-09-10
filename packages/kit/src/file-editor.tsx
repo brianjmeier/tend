@@ -417,6 +417,7 @@ export function FileEditor({
   transport,
   store,
   onShare,
+  carry,
   onOpened,
   retry,
   reveal,
@@ -457,6 +458,16 @@ export function FileEditor({
    *  lens line naming it, a tick in the overview ruler. Standing — one at a
    *  time, replaced by the next, gone when dismissed. */
   readonly cue?: FileEditorCue
+  /** Picking the selection UP (DK-04). Absent, the bubble is not draggable
+   *  and carries no such verb — a selection can only be carried somewhere
+   *  that has somewhere to put it, and the editor does not know where that
+   *  is. `onDrag` writes the drag; `pick` is the same act for a hand that
+   *  cannot drag across a rail, and rides in the bubble's `⋯`. */
+  readonly carry?: {
+    readonly label: string
+    readonly onDrag: (share: FileEditorShare, transfer: DataTransfer) => void
+    readonly pick: (share: FileEditorShare) => void
+  }
   /** The lens line's `×` — the ONE place a cue is dismissed. */
   readonly onCueDismissed?: () => void
   /** Whether the cue could be marked at all, once per nonce, for the file
@@ -665,7 +676,20 @@ export function FileEditor({
                goes to the conversation — and `⋯` for what is deferred. */
             <div
               data-file-editor-bubble=""
-              className="absolute z-[3] flex items-center gap-1 rounded-card border border-line bg-surface px-1 py-1 shadow-pop"
+              /* The bubble IS the handle: what it names is what is carried,
+                 so the lines are picked up from the same place their one
+                 verb stands. A press that does not travel is still a
+                 press. */
+              draggable={carry !== undefined}
+              onDragStart={(event) => {
+                if (carry === undefined) return
+                carry.onDrag(share, event.dataTransfer)
+                event.dataTransfer.effectAllowed = "copy"
+              }}
+              className={cx(
+                "absolute z-[3] flex items-center gap-1 rounded-card border border-line bg-surface px-1 py-1 shadow-pop",
+                carry === undefined ? "" : "cursor-grab active:cursor-grabbing",
+              )}
               /* The selection is what raises the bubble; the anchor is only
                  where to put it. A host with no geometry — or a render that
                  landed before the next measurement — still gets a bubble,
@@ -693,7 +717,14 @@ export function FileEditor({
                   <span className="absolute right-0 top-8 z-[4]" data-file-editor-bubble-more="">
                     <Menu
                       label="More for this selection"
-                      items={[{ label: "Copy link", disabled: true, title: "Deferred: there is no link scheme to copy yet." }]}
+                      items={[
+                        /* The drag's equivalent, for a hand that cannot
+                           cross a rail with one (DK-04). */
+                        ...(carry === undefined
+                          ? []
+                          : [{ label: carry.label, onSelect: () => { carry.pick(share); setOverflow(false) } }]),
+                        { label: "Copy link", disabled: true, title: "Deferred: there is no link scheme to copy yet." },
+                      ]}
                     />
                   </span>
                 ) : null}

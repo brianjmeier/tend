@@ -66,6 +66,8 @@ import {
   type DeskProps,
   type DeskRegion,
   type DraftStore,
+  carryCard,
+  type CarriedCard,
   type FileEditorCue,
   type FileEditorResource,
   type FileEditorStatus,
@@ -441,6 +443,7 @@ function SessionDesk({
 
   const [query, setQuery] = useState("")
   const [findOpen, setFindOpen] = useState(false)
+  const [fileMenu, setFileMenu] = useState(false)
   const [find, setFind] = useState<{ query: string; nonce: number } | undefined>(undefined)
   const [found, setFound] = useState<{ matches: number; index: number } | null>(null)
   const nextFind = (text: string) => {
@@ -614,6 +617,38 @@ function SessionDesk({
      region they would open and why it is not there yet, rather than opening
      an empty box (SS-03 owns the browser; the terminal is the shell's own
      surface and no desk slot lends it). */
+  /* A card is carried onto a board, so it can only be picked up where there
+     IS one — open or tucked to the rail. Neither gesture conjures a board:
+     with none on the desk there is nowhere for a card to go, and the desk
+     says nothing rather than offering a drag that would fall on the floor
+     (DK-04). */
+  const hasBoard = Boards !== undefined && opened.includes("board")
+
+  /** The card a selection makes. `retained` is the name the daemon WOULD
+   *  keep the bytes under; nothing keeps them yet, so the card stands on
+   *  what its face says — the file, the lines, and the revision they were
+   *  read at. */
+  const cardOfShare = (share: FileEditorShare): CarriedCard => {
+    const revision = share.provenance.kind === "saved" ? share.provenance.revision : share.provenance.baseRevision
+    return {
+      kind: "evidence",
+      source: { machine: share.resource.machine, root: share.resource.root, path: share.resource.path, revision },
+      range: { from: share.range.start.line, to: share.range.end.line },
+      retained: `${share.resource.path}@${revision}:${share.range.start.line}-${share.range.end.line}`,
+    }
+  }
+  /* A card added by a verb rather than a drag has no drop point, so the
+     board places it: the same act, for a hand that cannot cross a rail
+     (DK-04). Opening the board first is what makes the card visible — the
+     verb is only offered where there is a board to open. */
+  const setDropped = (card: CarriedCard) => {
+    openRegion("board")
+    setPlaced({ card, nonce: placedSerial.current + 1 })
+    placedSerial.current += 1
+  }
+  const [placed, setPlaced] = useState<{ readonly card: CarriedCard; readonly nonce: number } | undefined>(undefined)
+  const placedSerial = useRef(0)
+
   const regionDoors: readonly MenuItem[] = [
     files === undefined
       ? { label: "File…", kbd: "⌘P", disabled: true, title: NO_FILES }
@@ -663,10 +698,23 @@ function SessionDesk({
               isolated `bdi`, so the words keep their order and only the
               folders are eaten), because on touch there is no hover to
               fall back on the title. */}
+          {/* The path bar IS the file's handle, the way a file explorer's
+              tab is: pick it up here and drop it on the board (DK-04). Only
+              where there is a board to drop it on. */}
           <span
             data-desk-path=""
             dir="rtl"
-            className={cx("min-w-0 flex-1 truncate text-left font-mono text-fact", shown === null ? "text-faint" : "text-muted")}
+            draggable={shown !== null && hasBoard}
+            onDragStart={(event) => {
+              if (shown === null || !hasBoard) return
+              carryCard(event.dataTransfer, { kind: "file", source: { machine: shown.machine, root: shown.root, path: shown.path } })
+              event.dataTransfer.effectAllowed = "copy"
+            }}
+            className={cx(
+              "min-w-0 flex-1 truncate text-left font-mono text-fact",
+              shown === null ? "text-faint" : "text-muted",
+              shown !== null && hasBoard ? "cursor-grab active:cursor-grabbing" : "",
+            )}
             title={shown === null ? undefined : `${shown.machine} · ${shown.root}/${shown.path}`}
           >
             <bdi>{shown === null ? "No file open" : shown.path}</bdi>
@@ -695,6 +743,31 @@ function SessionDesk({
             />
           </span>
           <IconButton name="panel_left" label={treeOpen ? "Hide the file tree" : "Show the file tree"} active={treeOpen} size={13} box={smallBox} onClick={() => setTreeOpen((held) => !held)} />
+          {/* The file's own `⋯`: the drag's equivalent for a hand that cannot
+              carry a tab across a rail (DK-04). Only where there is a board,
+              and only while a file is open — it is the open file the verb
+              names. */}
+          {!hasBoard || shown === null ? null : (
+            <span className="relative inline-flex flex-none" data-menu-trigger={fileMenu ? "" : undefined}>
+              <IconButton name="dots" label={`More for ${baseName(shown.path)}`} size={13} box={smallBox} active={fileMenu} onClick={() => setFileMenu((held) => !held)} />
+              {fileMenu ? (
+                <span className="absolute right-0 top-8 z-[4]" data-desk-file-menu="">
+                  <Menu
+                    label={`More for ${baseName(shown.path)}`}
+                    items={[
+                      {
+                        label: "Add this file to the board",
+                        onSelect: () => {
+                          setFileMenu(false)
+                          setDropped({ kind: "file", source: { machine: shown.machine, root: shown.root, path: shown.path } })
+                        },
+                      },
+                    ]}
+                  />
+                </span>
+              ) : null}
+            </span>
+          )}
           {/* The cue's door while its file is elsewhere — or its lines are
               scrolled off. It stands only while the cue itself does: folding
               the cue takes the glyph with it (DK-03). */}
@@ -795,6 +868,7 @@ function SessionDesk({
                 chrome="host"
                 onStatus={setEditorStatus}
                 onShare={(share) => setAttachment({ share })}
+                {...(hasBoard ? { carry: { label: "Add these lines to the board", onDrag: (share: FileEditorShare, transfer: DataTransfer) => carryCard(transfer, cardOfShare(share)), pick: (share: FileEditorShare) => setDropped(cardOfShare(share)) } } : {})}
                 onOpened={onOpened}
                 retry={retry}
                 {...(reveal === undefined ? {} : { reveal })}
@@ -842,7 +916,24 @@ function SessionDesk({
         <div data-desk-board="" className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/* The region is only in the row when the shell lent a whiteboard
               and its door was pressed, so this is never a dead box. */}
-          {Boards === undefined ? null : <Boards address={{ session: session.id }} />}
+          {Boards === undefined ? null : (
+            <Boards
+              address={{ session: session.id }}
+              /* A card names a file, and the only place Tend shows a file is
+                 a desk — so the board hands the press back here and the file
+                 region opens it, at its lines where it has them (DK-04). */
+              {...(placed === undefined ? {} : { place: placed })}
+              onOpenCard={(card) => {
+                openFile({ machine: card.machine, root: card.root, path: card.path })
+                if (card.range === undefined) return
+                setReveal({
+                  resource: { machine: card.machine, root: card.root, path: card.path },
+                  range: { start: { line: card.range.from, column: 0 }, end: { line: card.range.to, column: 0 } },
+                  nonce: ++revealSerial.current,
+                })
+              }}
+            />
+          )}
         </div>
       ),
     },

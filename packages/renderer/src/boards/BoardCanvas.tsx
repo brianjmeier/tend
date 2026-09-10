@@ -64,6 +64,14 @@ import {
   type MenuItem,
   type SwatchName,
 } from "../../../kit/src/index"
+import {
+  BOARD_CARD_DRAG_TYPE,
+  CARD_DROP_BOX,
+  cardDropKind,
+  cardKindType,
+  carriedCardOf,
+  type CarriedCard,
+} from "../../../kit/src/board-card"
 import type { ToolName } from "../../../kit/src/icons"
 import { edgeBandOf, edgeOf, type WindowEdge } from "../sheet/detach"
 import { ISLAND_WORD, islandModelOf, type IslandVerb as IslandVerbName } from "../sheet/island-verbs"
@@ -909,6 +917,31 @@ const SelectionRing = ({ box, pad, presence }: { readonly box: Box; readonly pad
   />
 )
 
+/** What a card's face carries when there is somewhere to open it: the same
+ *  shape a linked card uses — a link role, its own name, and the press on
+ *  the whole face rather than a glyph in a corner. */
+const cardOpening = (onOpenCard: (() => void) | undefined, label: string) =>
+  onOpenCard === undefined ? {} : { role: "link", "aria-label": label, onClick: onOpenCard }
+
+/** A card can only be placed where there is geometry to place it in: a
+ *  canvas that has not laid out yet has no camera, and a shape written from
+ *  it would carry NaN coordinates the daemon would refuse. Nothing is
+ *  placed rather than something nonsensical. */
+const placeable = (at: { x: number; y: number }): boolean => Number.isFinite(at.x) && Number.isFinite(at.y)
+
+/** The shape a carried card becomes, wherever it lands. One kind either
+ *  way: the range and the revision it was read at ride along when the desk
+ *  picked up lines rather than a whole file. */
+const shapeOfCard = (card: CarriedCard, at: { x: number; y: number }, box: { w: number; h: number }): BoardShape => ({
+  id: newShapeId(),
+  kind: "file",
+  ...at,
+  ...box,
+  source: card.source,
+  ...(card.range === undefined ? {} : { range: card.range }),
+  ...(card.revision === undefined ? {} : { revision: card.revision }),
+})
+
 const Shape = ({
   shape,
   byId,
@@ -917,6 +950,7 @@ const Shape = ({
   glance,
   open = false,
   onOpen,
+  onOpenCard,
   preview = false,
   erasing = false,
   scale = 1,
@@ -933,6 +967,9 @@ const Shape = ({
   readonly open?: boolean
   /** Opens the linked session — beside, or as a tab with ⌘. */
   readonly onOpen?: (event: { readonly metaKey?: boolean; readonly ctrlKey?: boolean }) => void
+  /** Opens what a card names (DK-04), the way a linked card opens its
+   *  session: the whole face, with the name in its own label. */
+  readonly onOpenCard?: () => void
   /** A gesture's own drawing: painted, never pressed. */
   readonly preview?: boolean
   /** Under the eraser: dimmed until the up takes it. */
@@ -1065,9 +1102,10 @@ const Shape = ({
     }
     case "file":
       /* A card wears the accent stroke when selected like a box does, and
-         the agent's dashed ring when the hand is its (h4 presence). */
+         the agent's dashed ring when the hand is its (h4 presence). It
+         opens what it names, the way a linked card opens its session. */
       return (
-        <g {...common}>
+        <g {...common} {...cardOpening(onOpenCard, `Open ${fileCardTitle(shape)}`)}>
           <FileCard shape={shape} fill={fill} />
           {selected && presence ? <SelectionRing box={{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }} pad={pad} presence /> : null}
         </g>
@@ -1148,6 +1186,8 @@ export function BoardCanvas({
   keys = true,
   initialCamera,
   onDropped,
+  onOpenCard,
+  place,
   companion,
   toolStripBottom,
   onCarryOut,
@@ -1211,6 +1251,17 @@ export function BoardCanvas({
   readonly onOpenSession?: (id: string, how: SessionOpening) => void
   /** Test seam: a board was dropped by the hand. */
   readonly onDropped?: (board: string) => void
+  /** A card asked for by a verb rather than a drag (DK-04): applied once
+   *  per nonce, placed where the eye already is. */
+  readonly place?: { readonly card: CarriedCard; readonly nonce: number }
+  /** A card was pressed (DK-04): the host opens what it names. Absent, a
+   *  card is an ordinary shape — selected and moved, opening nothing. */
+  readonly onOpenCard?: (card: {
+    readonly machine: string
+    readonly root: string
+    readonly path: string
+    readonly range?: { readonly from: number; readonly to: number }
+  }) => void
   /** The whiteboard on a tablet or a phone: a touch palette, a pinch. */
   /** Layout-owned clearance beneath the tool strip. */
   readonly toolStripBottom?: number
@@ -1577,6 +1628,67 @@ export function BoardCanvas({
     left: point.x * camera.scale + camera.x,
     top: point.y * camera.scale + camera.y,
   })
+
+  /* A card carried in from a desk (DK-04): where it would land while the
+     drag is over the board, so the footprint shows before the release. The
+     board never conjures itself for one — a drop with no board open is
+     nothing, which is why this reads `activeId`. */
+  const [carried, setCarried] = useState<{ readonly kind: "file" | "range"; readonly at: BoardPoint } | null>(null)
+  const cardOfDrag = (event: React.DragEvent): CarriedCard | undefined =>
+    event.dataTransfer.types.includes(BOARD_CARD_DRAG_TYPE)
+      ? carriedCardOf(event.dataTransfer.getData(BOARD_CARD_DRAG_TYPE))
+      : undefined
+  /* `dragover` cannot read the data in most browsers — only the types — so
+     the footprint is drawn from the type alone and the card itself is read
+     at the drop. The kind rides in the type's own suffix for that reason. */
+  const carriedKindOf = (event: React.DragEvent): "file" | "range" | undefined => {
+    if (!event.dataTransfer.types.includes(BOARD_CARD_DRAG_TYPE)) return undefined
+    return event.dataTransfer.types.includes(cardKindType("range")) ? "range" : "file"
+  }
+  const onDragOver = (event: React.DragEvent) => {
+    const kind = carriedKindOf(event)
+    if (kind === undefined || activeId === undefined) return
+    /* Taking the drag is what says "release to add": without this the
+       browser draws the no-entry cursor and the drop never arrives. */
+    event.preventDefault()
+    event.dataTransfer.dropEffect = "copy"
+    const at = toBoard(event)
+    const box = CARD_DROP_BOX[kind]
+    if (!placeable(at)) return
+    /* Only the BOX is known before the release — the card itself is read at
+       the drop — so the footprint carries the kind and nothing else. */
+    setCarried({ kind, at: { x: at.x - box.w / 2, y: at.y - box.h / 2 } })
+  }
+  const onDrop = (event: React.DragEvent) => {
+    const card = cardOfDrag(event)
+    setCarried(null)
+    if (card === undefined || activeId === undefined) return
+    event.preventDefault()
+    const box = CARD_DROP_BOX[cardDropKind(card)]
+    const at = toBoard(event)
+    const placed = { x: at.x - box.w / 2, y: at.y - box.h / 2 }
+    if (!placeable(placed)) return
+    patch(coloured([{ op: "add", shape: shapeOfCard(card, placed, box) }]))
+  }
+
+  /* A card asked for rather than dragged lands in the middle of what is on
+     screen — the drag's drop point, for a hand that had no drop point. */
+  const placedNonce = useRef(-1)
+  useEffect(() => {
+    if (place === undefined || placedNonce.current === place.nonce || activeId === undefined) return
+    const room = svg.current?.getBoundingClientRect()
+    if (room === undefined) return
+    placedNonce.current = place.nonce
+    const box = CARD_DROP_BOX[cardDropKind(place.card)]
+    const middle = {
+      x: (room.width / 2 - camera.x) / camera.scale - box.w / 2,
+      y: (room.height / 2 - camera.y) / camera.scale - box.h / 2,
+    }
+    if (!placeable(middle)) return
+    patch(coloured([{ op: "add", shape: shapeOfCard(place.card, middle, box) }]))
+    // The request is the host's, applied once by its nonce.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [place?.nonce, activeId])
 
   const holdGesture = (next: Gesture) => {
     gestureRef.current = next
@@ -2136,7 +2248,25 @@ export function BoardCanvas({
             }}
             onPointerLeave={hidePenDot}
             onDoubleClick={onDoubleClick}
+            /* A card carried in from a desk (DK-04). */
+            onDragOver={onDragOver}
+            onDragLeave={() => setCarried(null)}
+            onDrop={onDrop}
           >
+            {carried === null ? null : (
+              /* Where it would land: the card's own outline, dashed, so the
+                 release is aimed rather than guessed. */
+              <rect
+                data-board-drop-footprint={carried.kind}
+                x={carried.at.x}
+                y={carried.at.y}
+                width={CARD_DROP_BOX[carried.kind].w}
+                height={CARD_DROP_BOX[carried.kind].h}
+                rx={8}
+                className="fill-accent-wash stroke-accent stroke-[1.5] pointer-events-none"
+                strokeDasharray="6 4"
+              />
+            )}
             {shapes.map((shape) => {
               if (previewed.has(shape.id)) return null
               const glance = glanceFor(shape)
@@ -2155,6 +2285,15 @@ export function BoardCanvas({
                         glance,
                         open: shape.link !== undefined && openSessionIds.has(shape.link.session),
                         onOpen: (event: { readonly metaKey?: boolean; readonly ctrlKey?: boolean }) => openLinked(shape, linkOpeningOf(event)),
+                      })}
+                  {...(onOpenCard === undefined || shape.kind !== "file"
+                    ? {}
+                    : {
+                        onOpenCard: () =>
+                          onOpenCard({
+                            ...shape.source,
+                            ...(shape.range === undefined ? {} : { range: { from: shape.range.from, to: shape.range.to } }),
+                          }),
                       })}
                   erasing={erasing.has(shape.id)}
                 />

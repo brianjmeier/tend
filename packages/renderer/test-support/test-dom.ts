@@ -91,6 +91,13 @@ Object.assign(globalThis, {
   Window: testWindow.constructor,
 })
 
+/* NOT handed across: `Event` and its subclasses. The two worlds cannot share
+   the global — a happy-dom Event is refused by Node's own `EventTarget`
+   (`phone-connection.test.ts` dispatches on one), and a Node Event is
+   refused by happy-dom's. A test that must build an event by hand — a drag,
+   which carries a DataTransfer and pointer coordinates the library's helpers
+   do not — takes the constructor from the window it will dispatch on. */
+
 /** Override browser geometry for one test and restore the original descriptors. */
 export const overrideWindowDimensions = (width: number, height: number): (() => void) => {
   const dimensions = ["innerWidth", "innerHeight"] as const

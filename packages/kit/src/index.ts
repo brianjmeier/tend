@@ -18,6 +18,14 @@ export {
   type DeskRegion,
   type RegionLayout,
 } from "./regions"
+export {
+  BOARD_CARD_DRAG_TYPE,
+  CARD_DROP_BOX,
+  cardKindType,
+  carriedCardOf,
+  carryCard,
+  type CarriedCard,
+} from "./board-card"
 export { ClockBusy, Loader, Wait, useWait, LOADER_SIZES, type LoaderPhase, type LoaderSize, type WaitOptions, type WaitPhase } from "./loader"
 export {
   Chip,

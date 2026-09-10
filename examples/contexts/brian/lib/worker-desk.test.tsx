@@ -15,8 +15,10 @@ import "./test-dom"
 import { setScreenWidth } from "./test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+
+import { BOARD_CARD_DRAG_TYPE, cardKindType } from "tend/kit"
 import { acceptCompletion, currentCompletions, startCompletion } from "@codemirror/autocomplete"
 import { EditorView } from "@codemirror/view"
 
@@ -153,8 +155,31 @@ function FakeConversation({ sessionId, attach }: { readonly sessionId: string; r
   )
 }
 
-function FakeBoards({ address, boardId }: { readonly address: { readonly session: string } | { readonly context: string }; readonly boardId?: string }) {
-  return <div data-boards={JSON.stringify(address)} data-board-id={boardId} />
+/** The board the shell lends. It reports what the desk hands it (DK-04):
+ *  a card asked for by a verb, and a press on a card, both read back by the
+ *  tests below. */
+const boardPlaced: Array<unknown> = []
+function FakeBoards({
+  address,
+  boardId,
+  place,
+  onOpenCard,
+}: {
+  readonly address: { readonly session: string } | { readonly context: string }
+  readonly boardId?: string
+  readonly place?: { readonly card: unknown; readonly nonce: number }
+  readonly onOpenCard?: (card: { readonly machine: string; readonly root: string; readonly path: string; readonly range?: { readonly from: number; readonly to: number } }) => void
+}) {
+  useEffect(() => {
+    if (place !== undefined) boardPlaced.push(place.card)
+  }, [place?.nonce])
+  return (
+    <div data-boards={JSON.stringify(address)} data-board-id={boardId}>
+      <button type="button" onClick={() => onOpenCard?.({ machine: "dev-brian", root: "monorepo", path: "apps/dashboard/prefetch.ts", range: { from: 2, to: 3 } })}>
+        press the card
+      </button>
+    </div>
+  )
 }
 
 const pi = {
@@ -1406,6 +1431,85 @@ describe("the files status after a refused cue Reveal", () => {
     /* A plain tree open says nothing (the control above proves that): the
        refused Reveal must not leave its provenance armed for this open. */
     expect(filesStatus(view)).toBe("")
+  })
+})
+
+/* ————— carrying a file, and lines of one, onto the board ————— */
+
+describe("carrying a card to the board (DK-04)", () => {
+  const dragData = (element: HTMLElement) => {
+    const written: Record<string, string> = {}
+    const transfer = { setData: (type: string, value: string) => { written[type] = value }, effectAllowed: "none" }
+    fireEvent.dragStart(element, { dataTransfer: transfer })
+    return written
+  }
+  const pathBar = (view: ReturnType<typeof render>) => view.container.querySelector("[data-desk-path]") as HTMLElement
+
+  test("the path bar carries the OPEN FILE, and the bubble carries the SELECTED LINES — each written the way the board reads it", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    const editor = await openFocus(view)
+    fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
+
+    const carriedFile = dragData(pathBar(view))
+    expect(JSON.parse(carriedFile[BOARD_CARD_DRAG_TYPE]!)).toEqual({
+      kind: "file",
+      source: { machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx" },
+    })
+    /* The kind rides in a type of its own, so the board can draw the right
+       footprint before the release. */
+    expect(Object.keys(carriedFile)).toContain(cardKindType("file"))
+
+    select(editor, 6, 21)
+    await waitFor(() => expect(view.container.querySelector("[data-file-editor-bubble]")).not.toBeNull())
+    const carriedLines = JSON.parse(dragData(view.container.querySelector("[data-file-editor-bubble]") as HTMLElement)[BOARD_CARD_DRAG_TYPE]!)
+    expect(carriedLines.kind).toBe("evidence")
+    expect(carriedLines.source).toEqual({ machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx", revision: "abcdef1234" })
+    expect(carriedLines.range).toEqual({ from: 1, to: 2 })
+  })
+
+  test("neither is offered where the desk has no board: nothing conjures one, and a drag with nowhere to land is not drawn", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    const editor = await openFocus(view)
+    /* The board's door has not been pressed. */
+    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
+    expect(pathBar(view).getAttribute("draggable")).toBe("false")
+    expect(view.queryByRole("button", { name: /^More for focus/ })).toBeNull()
+
+    select(editor, 6, 21)
+    await waitFor(() => expect(view.container.querySelector("[data-file-editor-bubble]")).not.toBeNull())
+    expect(view.container.querySelector("[data-file-editor-bubble]")!.getAttribute("draggable")).toBe("false")
+  })
+
+  test("a hand that cannot drag asks instead: the file's ⋯ and the selection's ⋯ each hand the board the same card", async () => {
+    boardPlaced.length = 0
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    const editor = await openFocus(view)
+    fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
+
+    fireEvent.click(view.getByRole("button", { name: "More for focus.tsx" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Add this file to the board" }))
+    await waitFor(() => expect(boardPlaced).toHaveLength(1))
+    expect(boardPlaced[0]).toEqual({ kind: "file", source: { machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx" } })
+
+    select(editor, 6, 21)
+    await waitFor(() => expect(view.container.querySelector("[data-file-editor-bubble]")).not.toBeNull())
+    fireEvent.click(within(view.container.querySelector("[data-file-editor-bubble]") as HTMLElement).getByRole("button", { name: "More for this selection" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Add these lines to the board" }))
+    await waitFor(() => expect(boardPlaced).toHaveLength(2))
+    expect((boardPlaced[1] as { kind: string }).kind).toBe("evidence")
+  })
+
+  test("pressing a card on the board opens what it names, at its lines", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    await openFocus(view)
+    fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
+
+    fireEvent.click(view.getByRole("button", { name: "press the card" }))
+    await waitFor(() => expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined())
   })
 })
 

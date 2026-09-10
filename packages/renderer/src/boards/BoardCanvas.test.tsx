@@ -10,6 +10,7 @@ import "../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
 
+import { BOARD_CARD_DRAG_TYPE, CARD_DROP_BOX, cardKindType } from "../../../kit/src/board-card"
 import { renderedArrowRoute, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
 import type { BoardPatchInput } from "../../../tend/src/index"
 import { createFakeTendClient, type TendBoardContext, type TendBoardSession } from "../../../protocol/src/client"
@@ -1169,6 +1170,26 @@ describe("the Board", () => {
       expect(titleOf("a")).not.toBe(titleOf("b"))
     })
 
+    test("truncation never eats the part that tells two checkouts apart: what differs is at the head, and the whole source is on the card besides", () => {
+      const it = world()
+      /* The reviewer's case: an ordinary 210px card, and a path long enough
+         that the line cannot print whole. */
+      const deep = "packages/renderer/src/boards/index.ts"
+      const a = { ...card, id: "a", h: 72, w: 210, source: { machine: "local", root: "checkout-a", path: deep } }
+      const b = { ...card, id: "b", h: 72, w: 210, x: 300, source: { machine: "local", root: "checkout-b", path: deep } }
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: drawn([a, b]) })} />)
+      const where = (id: string) => view.container.querySelector(`[data-shape="${id}"] [data-file-card-where]`)!.textContent!
+      /* Cut from the tail, so the machine and the root — which is where two
+         checkouts differ — survive. */
+      expect(where("a")).toContain("checkout-a")
+      expect(where("b")).toContain("checkout-b")
+      expect(where("a")).not.toBe(where("b"))
+      /* And the whole source, however narrow the card. */
+      const titleOf = (id: string) => view.container.querySelector(`[data-shape="${id}"] title`)!.textContent
+      expect(titleOf("a")).toBe(`local · checkout-a/${deep}`)
+      expect(titleOf("b")).toBe(`local · checkout-b/${deep}`)
+    })
+
     test("an arrow at a file card stops at its edge, and the card moves and is selected like any other shape", () => {
       const it = world()
       const linked = drawn([
@@ -1181,6 +1202,129 @@ describe("the Board", () => {
       expect(line).not.toBeNull()
       /* It stops before the card's left edge (300), not at its centre. */
       expect(Number(line!.getAttribute("x2"))).toBeLessThan(310)
+    })
+  })
+
+  /* DK-04: a card arrives by being dragged onto the board, or — for a hand
+     that cannot cross a rail with a drag — by a verb that asks for one. */
+  describe("a card carried in from a desk", () => {
+    /* One shape, so the camera has an extent to fit: a board with nothing
+       on it has no bounds and no scale to map a drop through. */
+    const empty: BoardRecord = { name: "files", revision: 1, shapes: [{ id: "seed", kind: "rect", x: 0, y: 0, w: 100, h: 40 }] }
+    const fileCard = { source: { machine: "devbox", root: "tend", path: "apps/focus.ts" } }
+    /* happy-dom's drag events carry neither a DataTransfer nor pointer
+       coordinates, so both are hung on a plain event by hand. */
+    const transfer = (types: readonly string[], data: Record<string, string>) => ({
+      types,
+      getData: (type: string) => data[type] ?? "",
+      setData: () => {},
+      dropEffect: "none",
+      effectAllowed: "none",
+    })
+    const drag = (kind: string, types: readonly string[], data: Record<string, string> = {}, at = { x: 100, y: 100 }) => {
+      /* The window's own constructor, not the global: an event built from
+         Node's is refused by happy-dom's `dispatchEvent`. */
+      const event = new window.Event(kind, { bubbles: true, cancelable: true })
+      Object.assign(event, { clientX: at.x, clientY: at.y, dataTransfer: transfer(types, data) })
+      return event
+    }
+
+    test("the footprint shows where it would land BEFORE the release, from the drag's type alone", () => {
+      const it = world()
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: empty })} />)
+      const svg = view.getByRole("img", { name: "files" })
+      expect(view.container.querySelector("[data-board-drop-footprint]")).toBeNull()
+
+      fireEvent(svg, drag("dragover", [BOARD_CARD_DRAG_TYPE, cardKindType("file")]))
+      const footprint = view.container.querySelector("[data-board-drop-footprint]")!
+      expect(footprint.getAttribute("data-board-drop-footprint")).toBe("file")
+      expect(footprint.getAttribute("width")).toBe(String(CARD_DROP_BOX.file.w))
+
+      /* And it goes when the drag leaves. */
+      fireEvent.dragLeave(svg)
+      expect(view.container.querySelector("[data-board-drop-footprint]")).toBeNull()
+    })
+
+    test("a drop writes the card the desk carried; anything else dropped on a board is not a card", () => {
+      const it = world()
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: empty })} />)
+      const svg = view.getByRole("img", { name: "files" })
+
+      /* A file from the desktop, a link, a selection from another app. */
+      fireEvent(svg, drag("drop", ["text/plain"], { "text/plain": "hello" }))
+      expect(it.patches).toHaveLength(0)
+
+      fireEvent(svg, drag("drop", [BOARD_CARD_DRAG_TYPE], { [BOARD_CARD_DRAG_TYPE]: JSON.stringify(fileCard) }))
+      expect(it.patches).toHaveLength(1)
+      const op = it.patches[0]!.ops[0]!
+      expect(op.op).toBe("add")
+      const shape = (op as { shape: BoardRecord["shapes"][number] }).shape
+      expect(shape.kind).toBe("file")
+      if (shape.kind !== "file") throw new Error("unreachable")
+      expect(shape.source).toEqual(fileCard.source)
+    })
+
+    test("a malformed card is refused rather than guessed at", () => {
+      const it = world()
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: empty })} />)
+      const svg = view.getByRole("img", { name: "files" })
+      const bads = [
+        "not json",
+        "{}",
+        JSON.stringify({ source: { machine: "devbox", root: "tend" } }),
+        /* A revision speaks for lines, so it cannot arrive without them. */
+        JSON.stringify({ ...fileCard, revision: "a".repeat(64) }),
+        JSON.stringify({ ...fileCard, range: { from: 9, to: 4 } }),
+      ]
+      for (const bad of bads) {
+        fireEvent(svg, drag("drop", [BOARD_CARD_DRAG_TYPE], { [BOARD_CARD_DRAG_TYPE]: bad }))
+      }
+      expect(it.patches).toHaveLength(0)
+    })
+
+    test("pressing a card opens what it names — the file, and its lines where it has them", () => {
+      const it = world()
+      const opened: unknown[] = []
+      const drawn: BoardRecord = {
+        name: "files",
+        revision: 1,
+        shapes: [
+          { id: "fc", kind: "file", x: 0, y: 0, w: 200, h: 40, source: fileCard.source },
+          {
+            id: "ev",
+            kind: "file",
+            x: 0,
+            y: 100,
+            w: 250,
+            h: 72,
+            source: fileCard.source,
+            range: { from: 12, to: 40 },
+            revision: "a".repeat(64),
+          },
+        ],
+      }
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: drawn })} onOpenCard={(card) => opened.push(card)} />)
+      fireEvent.click(view.container.querySelector('[data-shape="fc"]')!)
+      expect(opened).toEqual([fileCard.source])
+      fireEvent.click(view.container.querySelector('[data-shape="ev"]')!)
+      /* The press hands back where to look, never the revision: that is a
+         fact about the card, not a place in the file. */
+      expect(opened[1]).toEqual({ ...fileCard.source, range: { from: 12, to: 40 } })
+
+      /* Without a host to open into, a card is an ordinary shape. */
+      const inert = render(<BoardCanvas client={it.client} session={session({ other: drawn })} />)
+      expect(inert.container.querySelector('[data-shape="fc"]')!.getAttribute("role")).toBeNull()
+    })
+
+    test("a card asked for by a verb lands where the eye is, once per nonce", () => {
+      const it = world()
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: empty })} place={{ card: fileCard, nonce: 1 }} />)
+      expect(it.patches).toHaveLength(1)
+      /* The same nonce again asks for nothing more. */
+      view.rerender(<BoardCanvas client={it.client} session={session({ plan: empty })} place={{ card: fileCard, nonce: 1 }} />)
+      expect(it.patches).toHaveLength(1)
+      view.rerender(<BoardCanvas client={it.client} session={session({ plan: empty })} place={{ card: fileCard, nonce: 2 }} />)
+      expect(it.patches).toHaveLength(2)
     })
   })
 

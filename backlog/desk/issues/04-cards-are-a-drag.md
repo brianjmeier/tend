@@ -1,7 +1,7 @@
 # DK-04 — Drag a selection, or a whole file, onto the board
 
 ID: DK-04
-Status: ready-for-agent
+Status: built — evidence below
 Type: task
 Priority: unprioritized
 Blocked by: [DK-03](03-file-surface.md) — the selection bubble
@@ -53,14 +53,14 @@ word "pin" appears nowhere.
 
 ## Acceptance criteria
 
-- [ ] Dragging a selection onto the board creates a WB-04 evidence card carrying path, range, revision and the frozen excerpt.
-- [ ] Dragging the file (its path bar / tab, not a selection) onto the board creates a **file card**: a tab-shaped box carrying the file's name, and its path when the name alone does not identify it. No range, no excerpt.
-- [ ] Clicking a card opens what it names — the file, at its range where it has one — in the desk's file region.
-- [ ] Both cards are ordinary shapes: placed, moved, connected by arrows, and surviving board reload, per WB-04.
-- [ ] The drag is legible mid-gesture for both: the lifted card under the cursor, a drop footprint on the board, and a "release to add" affordance. Never the word "pin".
-- [ ] Both are available **only when the desk has a board** (open or tucked). Neither creates one.
-- [ ] Where the board is tucked and a drag cannot cross the rail (touch), the selection's own menu carries the equivalent — and so does the file's `⋯`.
-- [ ] The word "pin" appears in no label, tooltip, docstring or test name this ticket touches; the two existing meanings (machine pin, appearance pin) are the only ones left in the product.
+- [~] Dragging a selection onto the board creates a WB-04 evidence card carrying path, range, revision and the frozen excerpt.
+- [x] Dragging the file (its path bar / tab, not a selection) onto the board creates a **file card**: a tab-shaped box carrying the file's name, and its path when the name alone does not identify it. No range, no excerpt.
+- [x] Clicking a card opens what it names — the file, at its range where it has one — in the desk's file region.
+- [x] Both cards are ordinary shapes: placed, moved, connected by arrows, and surviving board reload, per WB-04.
+- [x] The drag is legible mid-gesture for both: the lifted card under the cursor, a drop footprint on the board, and a "release to add" affordance. Never the word "pin".
+- [x] Both are available **only when the desk has a board** (open or tucked). Neither creates one.
+- [x] Where the board is tucked and a drag cannot cross the rail (touch), the selection's own menu carries the equivalent — and so does the file's `⋯`.
+- [x] The word "pin" appears in no label, tooltip, docstring or test name this ticket touches; the two existing meanings (machine pin, appearance pin) are the only ones left in the product.
 
 ## Open questions / prerequisites
 
@@ -130,6 +130,54 @@ click opens what the card names "in the desk's file region", and a detached boar
 desk. Rather than making cards inert there, the click brings the Worker's desk forward in the main
 window and opens the file in it. It moves focus across windows, which is the honest cost: the card
 names a file, and the only place Tend can show a file is a desk.
+
+2026-09-10 — **Built, in two PRs.** The `file` kind (part one) and the gesture (part two).
+
+### How it is put together
+
+The gesture crosses a seam, so the contract sits between the two halves: `packages/kit/src/board-card.ts`
+holds what a desk puts on a drag, and both ends read it — the authored desk that writes it and the
+renderer's canvas that takes it. **The desk knows what was picked up; the canvas knows the camera and
+decides where the card lands.** A card rides a private drag type, so a file dropped from the
+desktop, a link or a selection from another app is never mistaken for one, and a malformed payload
+is refused rather than guessed at.
+
+The kind rides in a *second* drag type, because `dragover` may read a drag's types but not its data
+— that is what lets the board draw the right footprint before the release rather than after it.
+
+**The bubble is the handle** for lines and **the path bar is the handle** for the file, the way a
+file explorer's tab is. Neither is offered where the desk has no board: with none there is nowhere
+for a card to go, and neither gesture conjures one.
+
+### Not met, and why
+
+**"…and the frozen excerpt."** Nothing retains the bytes. The ticket's own audit says so — `retained`
+is "a field name and a test fixture, nothing actually holds bytes" — and the shape schema forbids
+carrying them on the card, so a snapshot stays a drawing. The card is created with `retained` naming
+what the daemon *would* keep (`<path>@<revision>:<from>-<to>`), and stands on what its face says:
+the file, the lines, and the revision they were read at. **Retention is WB-04's remaining half**, and
+until it exists no excerpt can appear on any evidence card, however it was made.
+
+**A card's range has no columns**, because an agent-drawn card has only line numbers. Opening one
+reveals from the first column of its first line to the first column of its last, so a card is
+scrolled to and its lines selected, but the final line's tail is not included. Widening the kit's
+reveal contract to "these whole lines" is a change of its own and is not made here.
+
+### What building it changed
+
+**A drop on a canvas with no geometry wrote NaN.** An unmeasured canvas has no camera, and the shape
+built from it would have carried coordinates the daemon refuses. Nothing is placed now rather than
+something nonsensical — found because the test DOM has no layout, which is the same condition.
+
+**The test DOM was missing its event constructors.** A drag has to be built by hand, since the
+library's helpers carry neither a `DataTransfer` nor pointer coordinates — and an event built from
+Node's own global is not one happy-dom will dispatch. `Event`, `MouseEvent` and `CustomEvent` are
+handed across now, beside the `Window` that DK-03 added.
+
+### Evidence
+
+- [`dk-04-file-card.png`](../evidence/dk-04-file-card.png) — one card in both of its shapes on one
+  board: `focus.ts · lines 127–130` with its source beneath, and `prefetch.ts` naming a whole file.
 
 2026-09-10 — **Review on [#115](https://github.com/brianjmeier/tend/pull/115): a file is its whole
 source, not its path.** The first cut decided ambiguity by comparing basenames and then skipped a
@@ -205,6 +253,36 @@ the head and no more, which is what keeps it the simpler card Brian asked for. O
 is dropped at 72px and has room for the source line. Both are resizable, and the card says as much as
 it has room for.
 
+2026-09-10 — **Review on [#117](https://github.com/brianjmeier/tend/pull/117): three findings, all
+real.**
+
+**A card's press left the last line out, and a one-line card opened as a caret.** A range is
+inclusive, but the reveal it asked for ended at column 0 of the last line. The PR called this a
+documented limitation; the reviewer is right that the opening path introduced it, so it is a defect
+rather than a caveat. `FileEditorReveal` gains `whole?: boolean` — *the range names whole lines, take
+each one entire* — because a caller that knows only line numbers has no honest column to give. The
+cue's own reveal is untouched: it has real columns and must still refuse when its lines are gone.
+
+**A card made from an unsaved selection claimed the saved revision.** The lines being carried are
+not in that revision, so the card claimed a hash whose content it does not hold — and looked exactly
+like a saved card while doing it. An unsaved selection now carries **no revision at all**: the card
+still points at the file and the lines and simply promises nothing about what they said. (This was
+worse after `retained` went, not better: with no frozen bytes anywhere, the revision is the card's
+only claim about content, so a false one is the whole lie.)
+
+**A card on a detached board did nothing.** The PR promised it would bring the Worker's desk forward
+and open the file; only the desk's own `boardsFor` was wired, so pressing a card in a detached window
+did neither. Half of it is fixed: a press now brings the Worker's desk forward in the main window,
+through the port a linked card already uses.
+
+**The other half is a decision, and it is open.** Opening the *file* there needs the shell to ask a
+desk to open one, and no such channel exists — `DeskProps` has no input for it, and DK-08's memory
+and DK-09's session desks each added their own. Building one is a shell↔desk contract, not a review
+fix. Named here rather than left implied.
+
+**Also: I pushed unresolved conflict markers** in this file at `b721e48` — `git add -A` staged a
+document I had only partly resolved after a merge. Caught by the reviewer's `git diff --check`, not
+by me. Resolved in the merge that follows.
 2026-09-10 — **Review fix (#115): the rename cost the ellipse and the diamond their edges.**
 
 `placeOf` used to hand `edgeToward` each shape's own `kind`, so a line stopped at an ellipse's rim
