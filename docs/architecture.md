@@ -114,7 +114,12 @@ adapter can vary; they are not themselves a measure of depth.
   context's first observation is a neutral revision-0 baseline, not invented
   activity. Also the home of cross-machine ambiguity
   (`contextIsAmbiguous`, `sessionIsAmbiguous`) and the `reconnecting` /
-  `provisioning` machine states.
+  `provisioning` machine states. Behind `reconnecting` stands the typed
+  connection state (`packages/protocol/src/connection-state.ts`): the frame's
+  `detail` is that state's sentence — a first drop still reads
+  `The machine "…" is unreachable.`, later attempts say
+  `Reconnecting, attempt 3` or `Reconnect attempt 2 failed: the daemon is
+  another Tend build.` — and a tolerated heartbeat miss shows no frame.
 
 **Diagnostics.** `apps/daemon/src/runtime/daemon-log.ts` is the daemon's one
 sink: `daemonLog.info/warn/error(message, detail)` writes a timestamped,
@@ -137,8 +142,9 @@ imported; a second copy anywhere is a defect, not a convenience.
 
 | Idiom | Home |
 |---|---|
-| The injected clock (`Timers`, `realTimers`) | `apps/daemon/src/runtime/timers.ts` |
-| A deadline on a foreign wait (`withDeadline`, the expiry answering or refusing) | `apps/daemon/src/runtime/deadline.ts`; plain-JS twin `apps/mobile/bootstrap/deadline.js`, pinned by `tooling/verification/deadline-twin.test.ts` |
+| The injected clock (`Timers`, `realTimers`) | `packages/protocol/src/timers.ts`, re-exported as `apps/daemon/src/runtime/timers.ts` |
+| A deadline on a foreign wait (`withDeadline`, the expiry answering, refusing, or returning the aborted work itself) and on an event (`armDeadline`, released synchronously) | `packages/protocol/src/deadline.ts`, re-exported as `apps/daemon/src/runtime/deadline.ts` so the relay races the same wrapper; plain-JS twin `apps/mobile/bootstrap/deadline.js`, pinned by `tooling/verification/deadline-twin.test.ts` |
+| The named connection states (`ConnectionState`: connected, heartbeat-missed, reconnecting, reconnect-failed, exhausted, daemon-not-running), their sentences, the heartbeat policy (5 s, dead at 4 misses, bounded when configured) and the reconnect grace | `packages/protocol/src/connection-state.ts`, mirrored by `native/tend-shell/src/connection/state.rs`; both pinned to `connection-state-cases.json` |
 | Heard-when ledger with TTL, earliest-expiry reaper, periodic sweep chain | `apps/daemon/src/runtime/liveness.ts` |
 | The serialized step loop on a scope-owned fiber (`createSerialWorker`) | `apps/daemon/src/runtime/serial-worker.ts` |
 | One admitted operation under a scope (`admitOperation`) | `apps/daemon/src/runtime/owned-operation.ts` |
@@ -252,6 +258,16 @@ new verb that misses a procedure arm fails to compile), and
 call time. `apps/daemon/src/transport/daemon-channel-client.ts` is the strict client the reading
 daemon uses to speak to another daemon's socket; it requires the local
 `buildId` and validates the optional generation's strict shape on `hello`.
+No wait it makes on the peer is unbounded: unary calls and view reads have
+the five-second deadline, the board stream's header fetch the same, the
+board stream's reads and the forwarded conversation stream's reads a
+five-minute idle bound (the hosting daemon says "still here" every minute),
+and `machines.upload` forwards under `uploadDeadlineMs` (sixty seconds plus
+two per MiB, `request-limits.ts`). Every refusal it raises is a
+`MachineUnavailable` carrying the unchanged speakable sentence plus a
+`reason` — `transport`, `deadline`, `refused`, `skew`, `local`,
+`daemon-not-running` — and a `cause`; a protocol refusal and a hello of
+another build are logged once per streak, not never.
 
 The accepted [explicit diagnostic context decision](adr/2026-09-07-explicit-diagnostic-context.md)
 reserves a closed transport-only parent carrier. Its implementation is pending:
@@ -925,11 +941,22 @@ is adopted, normal stream EOF and transient retry reuse it directly and perform
 zero provisioning commands.
 
 The supervisor alone owns the adopted client, stream generations, pre-open
-failure count, `reconnecting` narration, fatal parking, and the
+failure count, the typed connection state it narrates, fatal parking, and the
 100 ms-doubling retry schedule held at 15 s (`CONVERGENCE_BACKOFF_CAP_MS`) —
 long enough for an IAP tunnel or a VPN rebuilding underneath to get one clean
 wait. A successful deployment or stream `onOpen` resets failure and backoff
-history. Three consecutive attempts that end before `onOpen` schedule one
+history. The states are `connection-state.ts`'s: a dropped stream is
+`reconnecting{attempt: 1, reason: transport}`; every attempt that fails
+counts as `reconnect-failed{attempt, reason}` and the next one as
+`reconnecting{attempt}`; past the five-minute grace (`RECONNECT_GRACE_MS`)
+the same failure reads as `exhausted{attempts}` while the redial keeps its
+cap — the redial never stops; a deployment whose daemon never came up reads
+`daemon-not-running`. `rearm()` cuts the pause between attempts and starts
+the ladder and the count over: the coordinator re-arms every machine when the
+shell calls `connections.rearm` (reason `wake`, `network-path` or `manual`),
+which the native shell does on a wake from sleep read off the clock and on a
+network-path change read off the kernel's route address, on every desktop
+platform (`native/tend-shell/src/desktop/rearm.rs`). Three consecutive attempts that end before `onOpen` schedule one
 explicit deployment on the next action; ordinary EOF after an open remains a
 direct stream recovery. A deployment failure other than the plain
 machine-unreachable answer is preserved for the caller that asked and then
@@ -940,8 +967,11 @@ remote holder's state is unknown until a person looks.
 
 The SSH transport beneath the supervisor keeps its own liveness rather than
 borrowing it from `~/.ssh/config`: every `ssh` Tend spawns carries
-`ServerAliveInterval=5`, `ServerAliveCountMax=3` and `ConnectTimeout=10`
-(`SSH_LIVENESS_OPTIONS`), and a lost control master is redialled on an
+`ServerAliveInterval=5`, `ServerAliveCountMax=4` and `ConnectTimeout=10`
+(`sshLivenessOptions` over the shared heartbeat policy — a probe every five
+seconds, dead at the fourth miss, never one; `settings.json`'s `heartbeat`
+rides the daemon's argv as `--heartbeat-interval-ms` / `--heartbeat-misses`,
+bounded to 1–60 s and 2–20 misses), and a lost control master is redialled on an
 unbounded 100 ms-doubling ladder held at 30 s (`MASTER_REDIAL_CAP_MS`). The
 forwarded clients also report timeouts and broken readers against the exact
 master generation they used. That generation is retired completely before a
@@ -964,7 +994,13 @@ stale-stream rejection, and the visible machine state. Before publishing a
 snapshot, the coordinator warms every referenced immutable view bundle and
 prunes only after publication. Initial contact therefore remains
 `provisioning` until its first snapshot; recovery remains `reconnecting` until
-the recovered snapshot publishes. During one reader lifetime a broken stream
+the recovered snapshot publishes. A reconnect restarts the stream whole: a
+new `hello`, a new `status`, and one complete snapshot that replaces the
+last-good one — there is no catch-up from where the old stream stopped and no
+replay of what it missed, on the board stream by design and on the
+conversation stream today (the reader re-anchors on the stream's own epoch and
+revision). Per-stream sequence numbers with replay are a decision recorded on
+CS-03, not a mechanism. During one reader lifetime a broken stream
 keeps the last-good cards, draws, and sessions. After a reader restart while the
 host is still unreachable, the ledger restores declarations and frames, but no
 old remote snapshot bytes exist to restore until reconnection.
@@ -1394,12 +1430,37 @@ carries on. The page then fetches as it would on the LAN and knows nothing
 about relays. The launcher remembers `{lines, fingerprint}` and opens the
 door on its own next launch.
 
-**Liveness, both ends.** The carrier (`relay-link.ts`, which also carries
-machine endpoints) pings its relay 30 s after the greeting and after every
-answered pong, hangs up when a pong is ten seconds late (`4408`), then
-redials on `RELAY_LINK_LADDER_MS` (1 s doubling to 30 s) for as long as the
-gateway is on; the relay pings homes on the same cadence and drops one silent
-for a minute. The arm's own `/pipe` and both relay doors honour
+**Liveness, both ends, and the named states.** The carrier (`relay-link.ts`,
+which also carries machine endpoints) pings its relay 30 s after the greeting
+and after every answered pong — a hibernating Durable Object bills each wake,
+so the cadence stays at thirty seconds — and gives a pong ten seconds. A late
+pong is `heartbeat-missed{n}`: the next probe goes at once, and only the
+policy's fourth miss (`HEARTBEAT_MISSES_BEFORE_DEAD`, never one) hangs the
+line up (`4408`); then it redials on `RELAY_LINK_LADDER_MS` (1 s doubling to
+30 s) for as long as the gateway is on. A socket that opens and never says
+hello is refused after `RELAY_LINK_HELLO_DEADLINE_MS` (15 s), and a `refused`
+control is terminal — `exhausted`, no redial — until `connect()` is called
+again (a new relay, a rotation, the person's hand). `HomeLinkStatus` carries
+the typed `connection` beside `state`, so Settings › Phone can say
+`reconnecting, attempt 3` rather than `failed`; `rearm()` dials a pending
+redial now and probes a connected link at once. The relay pings homes on the
+same cadence and drops one silent for a minute, and it bounds the home's
+answer too: a response head not back within `RELAY_HEAD_DEADLINE_MS` (30 s;
+two hours and a minute for the parked `sessions.await`) is answered `504
+home-timeout` and the home is told to stop, so a wedged home never parks a
+phone.
+
+On the phone's side the sealed line (`line.rs`) bounds every wait the same
+way: a request's head under the same thirty-second deadline (the door answers
+`504`, the home is told to stop, the line carries on), a body silent past five
+minutes ended with an abort, and the writer task pings every five seconds so a
+socket that accepts writes and never answers — a Wi-Fi→LTE roam — is found dead
+at the fourth unanswered ping rather than parking every fetch. `LineKeeper`
+dials outside its lock through one shared dial, so requests that find the line
+dead await the same attempt, and answers `state()` — the same union, which the
+`line_state` command hands the launcher. A reconnect on any of these lines
+restarts the stream whole (a new hello and a complete snapshot); nothing is
+replayed. The arm's own `/pipe` and both relay doors honour
 buffered bytes: the answer loop pauses at a 4 MiB ceiling, and the sealed
 door counts the bytes it has accepted but not yet sealed, so the ceiling
 holds against the seal chain and no socket runs into a runtime's

@@ -57,3 +57,38 @@ Lookup has an eight-second deadline spanning response headers and body;
 page probing has a three-second deadline; native handoff preparation has an
 eight-second deadline. Navigation reports an error after fifteen seconds if
 the launcher has not departed. Retry remains available after these failures.
+
+## Connection states and heartbeats
+
+Every line a phone or a home keeps reports one of the named states in
+`packages/protocol/src/connection-state.ts` (mirrored in
+`native/tend-shell/src/connection/state.rs`): `connected`,
+`heartbeat-missed{missed, of}`, `reconnecting{attempt}`,
+`reconnect-failed{attempt, reason}`, `exhausted{attempts}` and
+`daemon-not-running`. The sealed line's `line_state` command answers it to
+the launcher; the home link's `connection` rides `HomeLinkStatus` to the
+desk; a remote machine's rides the `reconnecting` frame's detail.
+
+The heartbeat numbers are one policy: a probe every 5 s, dead at 4 misses,
+never one. The sealed line's writer task pings on that cadence and ends the
+line (`4408`) at the fourth unanswered ping; an SSH master carries
+`ServerAliveInterval=5` and `ServerAliveCountMax=4`. The home link keeps its
+thirty-second probe (the relay bills each wake) but tolerates the same count
+of late pongs, and the relay's own silence bound is a minute. The desktop's
+`settings.json` may name `heartbeat: { intervalMs, missesBeforeDead }`
+(1–60 s, 2–20 misses); it rides the daemon's argv and is kept across saves
+from the settings form.
+
+Every wait on a peer has a deadline: a request's response head is given
+thirty seconds by the relay and by the sealed line (two hours and a minute
+for the parked `sessions.await`), after which the phone hears `504` and the
+home is told to stop; a body silent for five minutes is ended; a socket that
+opens and never greets is refused after fifteen seconds. A `502` still means
+the home is not on the line at all.
+
+A reconnect restarts a stream from a whole snapshot: the board stream and
+the conversation stream open again with a new `hello` and one complete
+snapshot, and nothing that was missed while the line was down is replayed.
+Redial ladders start over — from the first rung, at once — when the desktop
+shell reports a wake from sleep or a network-path change
+(`connections.rearm`).

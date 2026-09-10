@@ -1530,7 +1530,7 @@ describe("one supervised SSH master per machine", () => {
         .map((line) => line.split(" ", 2) as [string, string]),
     )
     expect(effective.get("serveraliveinterval")).toBe("5")
-    expect(effective.get("serveralivecountmax")).toBe("3")
+    expect(effective.get("serveralivecountmax")).toBe("4")
     expect(effective.get("connecttimeout")).toBe("10")
   })
 
