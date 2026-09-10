@@ -260,8 +260,10 @@ const randomId = (): string =>
 
 /* ————— what accompanies the human's messages ————— */
 
-export type DeskIntent = "ask" | "edit"
-export type DeskAttachment = { readonly share: FileEditorShare; readonly intent: DeskIntent }
+/** What rides with the next message. There is no Ask/Edit toggle (DK-03):
+ *  selecting raises a bubble at the selection, and the sentence typed is the
+ *  intent. */
+export type DeskAttachment = { readonly share: FileEditorShare }
 
 const provenanceWords = (share: FileEditorShare): string =>
   share.provenance.kind === "saved"
@@ -283,13 +285,17 @@ const languageOf = (path: string): string => {
 /** The block the conversation carries under the human's words: the exact
  *  selected text with its whole identity and honest provenance. */
 export function fileBlockOf(sessionId: string, attachment: DeskAttachment): string {
-  const { share, intent } = attachment
+  const { share } = attachment
   const fence = fenceFor(share.text)
   return [
     TEND_FILE_HEADER,
     `session: ${sessionId} · machine: ${share.resource.machine} · root: ${share.resource.root} · path: ${share.resource.path}`,
     `${rangeWords(share.range)} · ${provenanceWords(share)}`,
-    intent === "ask" ? "intent: ask" : "intent: edit — propose a change to these lines; nothing has been written",
+    /* The guarantee the deleted Edit toggle used to carry, now said by the
+       block itself: this is a REFERENCE to lines in a file. Tend has
+       written nothing and will write nothing on account of it — the only
+       path that writes is the human's own save (`filesSave`, user-only). */
+    "reference only — nothing has been written to this file",
     `${fence}${languageOf(share.resource.path)}`,
     share.text,
     fence,
@@ -309,10 +315,6 @@ export function fileBlockOf(sessionId: string, attachment: DeskAttachment): stri
  *  so a 1440 window keeps about 280px of ordinary sizing room. */
 const REGION_MIN = { files: 380, board: 280, chat: 260 } as const
 
-const INTENTS: ReadonlyArray<{ readonly value: DeskIntent; readonly label: string }> = [
-  { value: "ask", label: "Ask" },
-  { value: "edit", label: "Edit" },
-]
 
 type FilesStatus = { readonly text: string; readonly amber: boolean }
 const said = (text: string, amber = false): FilesStatus => ({ text, amber })
@@ -413,8 +415,35 @@ function SessionDesk({
   const revealSerial = useRef(0)
   const [filesStatus, setFilesStatus] = useState<FilesStatus | null>(null)
   const [cueSeen, setCueSeen] = useState<string | null>(null)
+  /* A cue is identified on the wire by when it was set. The editor applies
+     a cue once per nonce, so the desk numbers the cues it has handed over:
+     the same cue is never re-applied, and a new one always is. */
+  const cueNumbers = useRef(new Map<string, number>())
+  const cueSerial = (at: string): number => {
+    const held = cueNumbers.current.get(at)
+    if (held !== undefined) return held
+    const next = cueNumbers.current.size + 1
+    cueNumbers.current.set(at, next)
+    return next
+  }
   const cue = allReveals[session.id]
   const cueShown = cue !== undefined && cue.at !== cueSeen ? cue : undefined
+  /* The agent's cue as the editor draws it — a wash on the lines, a lens
+     line naming it, a tick in the ruler (DK-03) — for the file that is
+     open. A cue for another file is not a mark here: the path bar's reveal
+     glyph opens it, and the mark lands when it does. */
+  const cueMark =
+    cueShown === undefined || cueShown.range === undefined || shown === null || shown.path !== cueShown.path || shown.root !== cueShown.root
+      ? undefined
+      : {
+          range: { start: cueShown.range.start, end: cueShown.range.end },
+          ...(cueShown.note === undefined ? {} : { note: cueShown.note }),
+          by: cueShown.by,
+          /* One cue at a time, replaced by the next: the moment it was set
+             is its identity, and a string is not a nonce, so the desk keeps
+             its own count of the cues it has handed over. */
+          nonce: cueSerial(cueShown.at),
+        }
   /** A cue without lines: the open itself is the outcome to report. */
   const cueOpening = useRef<string | null>(null)
 
@@ -674,8 +703,11 @@ function SessionDesk({
             />
           </span>
           <IconButton name="panel_left" label={treeOpen ? "Hide the file tree" : "Show the file tree"} active={treeOpen} size={13} box={smallBox} onClick={() => setTreeOpen((held) => !held)} />
-          {cue === undefined ? null : (
-            <IconButton name="arrow_ur" label={`Reveal the agent's lines · ${baseName(cue.path)}`} size={13} box={smallBox} onClick={() => revealCue(cue)} />
+          {/* The cue's door while its file is elsewhere — or its lines are
+              scrolled off. It stands only while the cue itself does: folding
+              the cue takes the glyph with it (DK-03). */}
+          {cueShown === undefined ? null : (
+            <IconButton name="arrow_ur" label={`Reveal the agent's lines · ${baseName(cueShown.path)}`} size={13} box={smallBox} onClick={() => revealCue(cueShown)} />
           )}
           {/* The editor's two verbs, drawn here so the file wears one header
               (the kit prints none under chrome="host"): Discard / Reload saved
@@ -770,15 +802,28 @@ function SessionDesk({
                 store={store}
                 chrome="host"
                 onStatus={setEditorStatus}
-                onShare={(share) => setAttachment({ share, intent: "ask" })}
+                onShare={(share) => setAttachment({ share })}
                 onOpened={onOpened}
                 retry={retry}
                 {...(reveal === undefined ? {} : { reveal })}
+                {...(cueMark === undefined ? {} : { cue: cueMark })}
+                onCueDismissed={() => {
+                  if (cueShown !== undefined) setCueSeen(cueShown.at)
+                }}
                 onRevealed={({ nonce, applied }) => {
                   if (reveal === undefined || reveal.nonce !== nonce) return
                   const lines = rangeWords(reveal.range)
                   const name = baseName(reveal.resource.path)
-                  setFilesStatus(applied ? said(`Revealed ${lines} of ${name}.`) : said(`${name} no longer has ${lines} as it stands now — the file changed since the cue.`, true))
+                  if (applied) {
+                    setFilesStatus(said(`Revealed ${lines} of ${name}.`))
+                    return
+                  }
+                  /* The file no longer has those lines, so there is nothing to
+                     point at and nothing to dismiss: saying so IS the cue's
+                     outcome, and the cue folds with it. A refused open is not
+                     this — the reveal is withdrawn there and the cue stands. */
+                  setFilesStatus(said(`${name} no longer has ${lines} as it stands now — the file changed since the cue.`, true))
+                  if (cueShown !== undefined) setCueSeen(cueShown.at)
                 }}
                 {...(find === undefined ? {} : { find })}
                 onFound={({ nonce, matches, index }) => {
@@ -837,7 +882,6 @@ function SessionDesk({
               </span>
               <span className="pl-[18px] text-meta text-muted">rides with your next message</span>
             </span>
-            <Segmented label="Intent" value={attachment.intent} options={INTENTS} onChange={(intent) => setAttachment((held) => (held === null ? null : { ...held, intent }))} size={pressSize} />
             <IconButton name="x" label="Remove attachment" size={13} box={smallBox} onClick={() => setAttachment(null)} />
           </div>
         )}
@@ -951,22 +995,6 @@ function SessionDesk({
         <Banner tone={frameBusy ? "warn" : "lost"} busy={frameBusy} title={frame.detail}>
           {frame.kind} · {frame.detail}
         </Banner>
-      )}
-      {cueShown === undefined ? null : (
-        <div role="group" aria-label="Agent reveal cue" data-desk-cue={cueShown.at} className="flex min-h-8 flex-none items-center gap-2 border-b border-line bg-accent-wash pl-3 pr-1 text-meta text-ink phone:min-h-11 phone:flex-wrap phone:py-1">
-          <Icon name="pointer" size={13} className="flex-none text-accent-text" />
-          <span className="min-w-0 flex-1 truncate phone:whitespace-normal" title={`${cueShown.root}/${cueShown.path}`}>
-            {cueShown.by === "agent" ? "The agent" : "The context"} points at <span className="font-mono text-fact">{baseName(cueShown.path)}</span>
-            {cueShown.range === undefined ? "" : ` · ${rangeWords(cueShown.range)}`}
-            {/* The note is the agent's own words: it wears the hand (§4). */}
-            {cueShown.note === undefined ? "" : <> — <span className={cx(cueShown.by === "agent" && "type-hand-note text-accent-text")}>{cueShown.note}</span></>}
-            {cueShown.revision === undefined ? "" : <span className="text-muted"> · at {shortRevision(cueShown.revision)}</span>}
-          </span>
-          <Press size={pressSize} kind="accent" icon="arrow_ur" title="Open the file here and select the lines" onClick={() => revealCue(cueShown)}>
-            Reveal
-          </Press>
-          <IconButton name="x" label="Dismiss cue" size={13} box={smallBox} onClick={() => setCueSeen(cueShown.at)} />
-        </div>
       )}
       {browsing && files !== undefined && root !== null ? (
         <FileDoor

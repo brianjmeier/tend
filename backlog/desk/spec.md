@@ -75,6 +75,11 @@ touches ([What is Tend's, and what is yours](../concepts.md)):
 
 ## Scope note
 
+DK-10 is the odd one out: it is not a design change at all but a compiler bug in
+`apps/daemon/src/contexts/context-view-styles.ts` that silently drops every class written inside an
+array literal — which is where the desk writes its regions. Until it lands, the file region's
+side-by-side layout is dead code and the desk's evidence shows the tree stacked above the editor.
+
 DK-01…DK-07 need no daemon or protocol change: they are view and kit work. **DK-08 does** — the desk's
 arrangement has to be written down somewhere that outlives a tab, and its open questions name the
 candidates. The authored context

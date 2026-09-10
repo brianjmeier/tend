@@ -122,6 +122,11 @@ const select = (editor: EditorView, from: number, to: number) => editor.dispatch
 
 /* ————— the file, opened ————— */
 
+/** The status line's sentence alone. Beside it the row carries the caret's
+ *  position readout (DK-03) and, after a refused write, a Retry press —
+ *  neither is a word about the file. */
+const statusWords = (view: ReturnType<typeof render>): string => view.getByRole("status").firstElementChild?.textContent ?? ""
+
 describe("opening a file", () => {
   test("the field is a labelled multiline textbox described by the status line; the header prints the name, the saved word and the LSP word", async () => {
     const { view, editor } = await mount({ transport: fakeTransport().transport })
@@ -191,9 +196,20 @@ describe("opening a file", () => {
     }
   })
 
+  test("the status line carries the caret's own readout beside its sentence — and what a selection covers, since the Share strip that used to say it is gone", async () => {
+    const { view, editor } = await mount({ transport: fakeTransport().transport })
+    const readout = () => view.container.querySelector("[data-file-editor-position]")?.textContent ?? null
+    /* The document is `const scope = 1\n// 😀 wide\n`: offset 6 is the `s`
+       of `scope`, the seventh column of the first line. */
+    select(editor, 6, 6)
+    await waitFor(() => expect(readout()).toBe("Ln 1, Col 7"))
+    select(editor, 6, 21)
+    await waitFor(() => expect(readout()).toBe("Ln 2, Col 6 · lines 1–2 selected"))
+  })
+
   test("a file that cannot be read prints the reason in the status line", async () => {
     const view = render(<FileEditor owner="s:w-extract" resource={{ ...focus, path: "missing.ts" }} transport={fakeTransport().transport} store={memoryDraftStore()} />)
-    await waitFor(() => expect(view.getByRole("status").textContent).toBe("Could not open the file: No such file: missing.ts"))
+    await waitFor(() => expect(statusWords(view)).toBe("Could not open the file: No such file: missing.ts"))
   })
 })
 
@@ -323,26 +339,30 @@ describe("completion", () => {
 /* ————— the selection, shared ————— */
 
 describe("sharing a selection", () => {
-  test("the selection line names the file, the lines and the provenance; Share hands over the exact text", async () => {
+  test("selecting raises a bubble at the selection carrying one verb; it hands over the exact text, and there is no bar under the code", async () => {
     const shares: FileEditorShare[] = []
     const { view, editor } = await mount({ transport: fakeTransport().transport, onShare: (share) => shares.push(share) })
-    const share = view.getByRole("button", { name: "Share" }) as HTMLButtonElement
-    expect(share.disabled).toBe(true)
-    expect(view.getByText("Select lines to share them with the exact text and revision.")).toBeDefined()
+    /* The strip that used to stand under the code is gone (DK-03), and
+       nothing stands in its place until there is a selection to act on. */
+    expect(view.container.querySelector("[data-file-editor-selection]")).toBeNull()
+    expect(view.container.querySelector("[data-file-editor-bubble]")).toBeNull()
+    expect(view.queryByRole("button", { name: "Share" })).toBeNull()
 
     /* From 'scope' on line 1 through the emoji on line 2 — UTF-16 columns. */
     select(editor, 6, 21)
-    await waitFor(() => expect(view.getByText(/lines 1–2/)).toBeDefined())
-    expect(view.getByText(/saved abcdef1/)).toBeDefined()
-    fireEvent.click(view.getByRole("button", { name: "Share" }))
+    await waitFor(() => expect(view.container.querySelector("[data-file-editor-bubble]")).not.toBeNull())
+    /* One verb, and it says what it will take. */
+    const bubble = view.container.querySelector("[data-file-editor-bubble]") as HTMLElement
+    expect(within(bubble).getByText(/lines 1–2/)).toBeDefined()
+    fireEvent.click(within(bubble).getByText(/lines 1–2/))
     expect(shares).toEqual([
       { owner: "s:w-extract", resource: focus, range: { start: { line: 1, column: 6 }, end: { line: 2, column: 5 } }, text: "scope = 1\n// 😀", provenance: { kind: "saved", revision: "abcdef1234" } },
     ])
 
     type(editor, "more\n")
     select(editor, 6, 21)
-    await waitFor(() => expect(view.getByText(/unsaved v2 over abcdef1/)).toBeDefined())
-    fireEvent.click(view.getByRole("button", { name: "Share" }))
+    await waitFor(() => expect(view.container.querySelector("[data-file-editor-bubble]")).not.toBeNull())
+    fireEvent.click(within(view.container.querySelector("[data-file-editor-bubble]") as HTMLElement).getByText(/lines 1–2/))
     expect(shares[1]!.provenance).toEqual({ kind: "unsaved", version: 2, baseRevision: "abcdef1234", stored: true })
     expect(shares[1]!.text).toBe("scope = 1\n// 😀")
   })
@@ -423,13 +443,13 @@ describe("drafts", () => {
     const store = memoryDraftStore()
     const first = await mount({ transport: fake.transport, store })
     type(first.editor, "kept\n")
-    await waitFor(() => expect(first.view.getByRole("status").textContent).toBe("Draft kept in memory only — a reload loses it."))
+    await waitFor(() => expect(statusWords(first.view)).toBe("Draft kept in memory only — a reload loses it."))
     first.view.unmount()
 
     const second = render(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} />)
     await waitFor(() => expect(second.getByText("Unsaved · v2")).toBeDefined())
     expect(editorOf(second.container).state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nkept\n")
-    expect(second.getByRole("status").textContent).toBe("Restored an unsaved draft (v2) from memory.")
+    expect(statusWords(second)).toBe("Restored an unsaved draft (v2) from memory.")
   })
 
   test("a store that refuses is said in red with Retry, and a switch to another file is refused rather than losing the buffer", async () => {
@@ -740,7 +760,7 @@ describe("retry", () => {
     const late: FileEditorResource = { ...focus, path: "apps/dashboard/late.ts" }
     const at = (retry: number) => <FileEditor owner="s:w-extract" resource={late} transport={fake.transport} store={store} onOpened={onOpened} retry={retry} />
     const view = render(at(0))
-    await waitFor(() => expect(view.getByRole("status").textContent).toBe("Could not open the file: No such file: apps/dashboard/late.ts"))
+    await waitFor(() => expect(statusWords(view)).toBe("Could not open the file: No such file: apps/dashboard/late.ts"))
     expect(reports).toEqual(["apps/dashboard/late.ts:failed"])
     expect(fake.loads).toHaveLength(1)
 
@@ -754,7 +774,7 @@ describe("retry", () => {
     view.rerender(at(1))
     await waitFor(() => expect(reports).toEqual(["apps/dashboard/late.ts:failed", "apps/dashboard/late.ts:failed"]))
     expect(fake.loads).toHaveLength(2)
-    await waitFor(() => expect(view.getByRole("status").textContent).toBe("Could not open the file: No such file: apps/dashboard/late.ts"))
+    await waitFor(() => expect(statusWords(view)).toBe("Could not open the file: No such file: apps/dashboard/late.ts"))
 
     /* Readable now: the retry opens it. */
     fake.files.set(late.path, { revision: "late000001", text: "export const late = true\n" })
@@ -765,7 +785,7 @@ describe("retry", () => {
     expect(fake.loads).toHaveLength(3)
     const editor = editorOf(view.container)
     await waitFor(() => expect(editor.state.doc.toString()).toBe("export const late = true\n"))
-    await waitFor(() => expect(view.getByRole("status").textContent).toBe(""))
+    await waitFor(() => expect(statusWords(view)).toBe(""))
 
     /* Open and clean: another number reloads nothing. */
     view.rerender(at(3))
@@ -791,6 +811,37 @@ describe("retry", () => {
 describe("reveal and find", () => {
   const selection = (editor: EditorView) => [editor.state.selection.main.from, editor.state.selection.main.to]
 
+  test("the agent's cue is a mark in the file: a wash on its lines, a lens line naming it, a ruler tick, one dismissal — and the human's selection can stand beside it", async () => {
+    const fake = fakeTransport()
+    const dismissed: number[] = []
+    const cue = { range: { start: { line: 1, column: 0 }, end: { line: 2, column: 5 } }, note: "this is the race", by: "agent" as const, nonce: 1 }
+    const view = render(
+      <FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={memoryDraftStore()} cue={cue} onCueDismissed={() => dismissed.push(1)} onShare={() => {}} />,
+    )
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+
+    /* The wash is on the cued lines, and the lens line says whose it is and
+       what it points at — in the agent's own words. */
+    await waitFor(() => expect(view.container.querySelector("[data-file-editor-lens]")).not.toBeNull())
+    const lens = view.container.querySelector("[data-file-editor-lens]") as HTMLElement
+    expect(lens.textContent).toContain("The agent points at lines 1–2")
+    expect(lens.textContent).toContain("this is the race")
+    expect(view.container.querySelectorAll(".cm-tend-cue").length).toBeGreaterThan(0)
+    /* Findable when it is scrolled off: a tick in a ruler beside the code. */
+    expect(view.container.querySelector("[data-file-editor-ruler]")).not.toBeNull()
+
+    /* Tapping the lens selects the cued range, so one bubble serves both. */
+    const editor = editorOf(view.container)
+    fireEvent.mouseDown(view.container.querySelector("[data-file-editor-lens-select]") as HTMLElement)
+    expect(selection(editor)).toEqual([0, 21])
+
+    /* Exactly one place dismisses it: the lens line's own ×. */
+    fireEvent.mouseDown(view.container.querySelector("[data-file-editor-lens-dismiss]") as HTMLElement)
+    expect(dismissed).toEqual([1])
+    await waitFor(() => expect(view.container.querySelector("[data-file-editor-lens]")).toBeNull())
+    expect(view.container.querySelectorAll(".cm-tend-cue")).toHaveLength(0)
+  })
+
   test("a reveal selects the range of the file it names once per nonce, never takes focus, waits for that file to be open, and reports a range the file no longer has", async () => {
     const fake = fakeTransport()
     const store = memoryDraftStore()
@@ -808,7 +859,6 @@ describe("reveal and find", () => {
     expect(selection(editor)).toEqual([6, 21])
     expect(document.activeElement).toBe(before)
     expect(document.activeElement).not.toBe(editor.contentDOM)
-    await waitFor(() => expect(view.getByText(/lines 1–2/)).toBeDefined())
 
     /* The same nonce again applies nothing more. */
     view.rerender(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} onRevealed={onRevealed} reveal={at(focus, { start: { line: 1, column: 0 }, end: { line: 1, column: 1 } }, 1)} />)

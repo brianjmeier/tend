@@ -1,7 +1,7 @@
 # DK-03 — The file is an editor: a selection bubble, and the agent's cue as a mark
 
 ID: DK-03
-Status: ready-for-agent
+Status: built — evidence below
 Type: task
 Priority: unprioritized
 Blocked by: [SS-04](../../session-sheets/issues/04-human-code-contributions.md) — direct editing
@@ -32,19 +32,19 @@ not chrome. The composer chip says what rides, with provenance.
 
 ## Acceptance criteria
 
-- [ ] The file is directly editable; a caret, current-line band, changed-line gutter mark and position readout are present.
-- [ ] LSP completion **where it is served**, and the helper's own reason shown where it is not. `lib/desk-backend.ts:16-19`: the platform guard is `isVerifiedPlatform` (Darwin arm64, Linux x64) and completion *additionally* refuses where owned process-group retirement is unproven — **Linux today**. Work-profile Workers run on the devbox, so on that profile files work and completion does not.
-- [ ] Selecting lines raises a bubble anchored at the selection (hanging from where the pointer let go) that covers none of the selected text; it hides during a drag.
-- [ ] The bubble carries one primary verb — add the range to the conversation — plus `⋯` for Copy link. No Ask/Edit intent toggle.
-- [ ] The composer chip shows range **and** provenance, using `provenanceWords`' own strings: `saved <rev>`, or the unsaved form styled distinctly; switching sheets never silently leaves a stale selection attached.
-- [ ] The agent's cue renders as: a wash on the cued lines, a lens line naming it with a dismiss, a tick in an overview ruler so it is findable when scrolled off, and a line in the conversation whose range is the reveal target.
-- [ ] Agent cue and human selection are visually distinct and can coexist; the cue is standing (one at a time, replaced on the next `filesReveal`, persists until dismissed) and the selection is transient.
-- [ ] Tapping the lens selects the cued range, so one bubble serves both.
-- [ ] The kit's **Share selection line is removed or reworked** — `packages/kit/src/file-editor.tsx:406-421` renders a strip *below* the editor (`name · lines a–b · saved <rev>`) with an accent **Share** press calling `onShare`. That strip is the thing the bubble replaces; a criterion about a bar *above* the file would otherwise pass while leaving it in place.
-- [ ] What is sent is specified, not just what is shown: the range reaches the agent through `DeskProps.Conversation`'s `attach` (`packages/kit/src/view.tsx:136-142`) as a `fileBlockOf` block (`examples/contexts/brian/lib/worker-desk.tsx:268-280`) under `TEND_FILE_HEADER = "[tend file]"` (`lib/desk-types.ts:89`), carrying path, range, provenance and exact text.
-- [ ] Deleting the intent toggle deletes the sentence that carries SS-01's "nothing has been written" guarantee (`worker-desk.tsx:275`). State what replaces it.
-- [ ] Exactly one place dismisses the agent's cue. The design record shows it on the lens line and lists it in the bubble's `⋯`; pick one.
-- [ ] No verb bar remains above the file.
+- [x] The file is directly editable; a caret, current-line band, changed-line gutter mark and position readout are present.
+- [x] LSP completion **where it is served**, and the helper's own reason shown where it is not. `lib/desk-backend.ts:16-19`: the platform guard is `isVerifiedPlatform` (Darwin arm64, Linux x64) and completion *additionally* refuses where owned process-group retirement is unproven — **Linux today**. Work-profile Workers run on the devbox, so on that profile files work and completion does not.
+- [x] Selecting lines raises a bubble anchored at the selection (hanging from where the pointer let go) that covers none of the selected text; it hides during a drag.
+- [x] The bubble carries one primary verb — add the range to the conversation — plus `⋯` for Copy link. No Ask/Edit intent toggle.
+- [x] The composer chip shows range **and** provenance, using `provenanceWords`' own strings: `saved <rev>`, or the unsaved form styled distinctly; switching sheets never silently leaves a stale selection attached.
+- [~] The agent's cue renders as: a wash on the cued lines, a lens line naming it with a dismiss, a tick in an overview ruler so it is findable when scrolled off, and a line in the conversation whose range is the reveal target.
+- [x] Agent cue and human selection are visually distinct and can coexist; the cue is standing (one at a time, replaced on the next `filesReveal`, persists until dismissed) and the selection is transient.
+- [x] Tapping the lens selects the cued range, so one bubble serves both.
+- [x] The kit's **Share selection line is removed or reworked** — `packages/kit/src/file-editor.tsx:406-421` renders a strip *below* the editor (`name · lines a–b · saved <rev>`) with an accent **Share** press calling `onShare`. That strip is the thing the bubble replaces; a criterion about a bar *above* the file would otherwise pass while leaving it in place.
+- [x] What is sent is specified, not just what is shown: the range reaches the agent through `DeskProps.Conversation`'s `attach` (`packages/kit/src/view.tsx:136-142`) as a `fileBlockOf` block (`examples/contexts/brian/lib/worker-desk.tsx:268-280`) under `TEND_FILE_HEADER = "[tend file]"` (`lib/desk-types.ts:89`), carrying path, range, provenance and exact text.
+- [x] Deleting the intent toggle deletes the sentence that carries SS-01's "nothing has been written" guarantee (`worker-desk.tsx:275`). State what replaces it.
+- [x] Exactly one place dismisses the agent's cue. The design record shows it on the lens line and lists it in the bubble's `⋯`; pick one.
+- [x] No verb bar remains above the file.
 
 ## Open questions / prerequisites
 
@@ -76,3 +76,58 @@ earlier round and rejected outright. Open in editor is deleted; Copy link deferr
 second card kind (a whole file, drawn as a tab) joins the code card. Nothing in this ticket's
 bubble changes — it still carries one verb plus `⋯` — but the `⋯` overflow is where the touch
 equivalent of the drag lands, so leave room for it.
+
+2026-09-10 — **Built.** Branch `claude/dk-03-file-surface`, stacked on `claude/dk-02-open-a-region`.
+
+### What building it changed
+
+**The bubble is raised by the selection, not by the anchor.** The first cut hid the bubble whenever
+the pointer geometry was unavailable, which made it vanish in tests and after a share. Now the
+*selection* decides whether there is a bubble and the anchor only decides where it hangs — with the
+box's corner as the fallback when `coordsAtPos` has no window to measure in (happy-dom throws
+`Window is not defined`, caught and treated as no geometry). Sharing no longer drops the anchor:
+the selection survives the press, so the bubble stays at the lines it acted on instead of
+teleporting to the corner.
+
+**The cue's dismissal is carried inside the cue.** A `CustomEvent` from the widget reached a
+CodeMirror that had already detached, so the host never heard it. The dismissal is now a
+`dismiss: () => void` stored in the cue's own `StateField` value, called by the lens line's `×`.
+
+**Dismissal folds the whole cue, and so does a cue that cannot land.** The lens `×` marks the cue
+seen, which takes the path bar's reveal glyph with it — one gesture, not two. And a cue whose lines
+the file no longer has never becomes a mark at all: the desk says so in amber and folds it, because
+a glyph that can only repeat that sentence is dead chrome. A *refused open* is deliberately not
+this: there the reveal is withdrawn and the cue still stands, so discarding the draft and pressing
+again works.
+
+**The position readout replaces what the Share strip used to say.** Deleting the strip
+(`name · lines a–b · saved <rev>`) also deleted the only place the file said where you were. The
+editor's status row now carries `Ln n, Col m`, and `· lines a–b selected` while a selection stands.
+It sits beside the status sentence rather than inside it, so a screen reader is not told the caret
+position on every keystroke — tests read the sentence through the row's first child.
+
+### Not met, and why
+
+- **"…and a line in the conversation whose range is the reveal target."** The desk cannot write
+  into the conversation: `DeskProps.Conversation` is the shell's surface and takes an attachment
+  from the human, never a turn from the view. The cue reaches the human as the mark in the file and
+  the path bar's glyph. Writing a line into the transcript needs a way for a context to *post* to a
+  conversation, which nothing in the desk round provides. This is the criterion's only unmet half —
+  everything else it lists (wash, lens line with dismiss, ruler tick) is built and shot.
+
+### Evidence
+
+1440×900, `state=desk-workers&layout=x1workers`:
+
+- [`dk-03-cue-marks.png`](../evidence/dk-03-cue-marks.png) — the cue as a mark: the wash on
+  127–130, the lens line in the agent's own words with *Select these lines* and `×`, the ruler tick,
+  and the bubble at the selection. No row above the desk, no verb bar above the file.
+- [`dk-03-selection-bubble.png`](../evidence/dk-03-selection-bubble.png) — the same frame after the
+  bubble's one verb: the composer's card reads
+  `focus.ts · lines 127–130 · saved d5965a5 / rides with your next message`, and the bubble has
+  stayed at its lines.
+
+**Both shots show the file tree stacked above the editor.** That is [DK-10](./10-classes-that-never-compile.md),
+opened from this round: the desk's `@min-[480px]/files:*` classes are written inside an array
+literal, and the context-view style compiler drops every class between a `[` and its `]`. Nothing
+in this ticket causes or fixes it; re-shoot when DK-10 lands.

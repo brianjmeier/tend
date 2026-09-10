@@ -191,11 +191,10 @@ const select = (editor: EditorView, from: number, to: number) => editor.dispatch
 const selection = (editor: EditorView) => [editor.state.selection.main.from, editor.state.selection.main.to]
 const sent = (view: ReturnType<typeof render>) => [...view.container.querySelectorAll("[data-sent]")].map((node) => node.textContent)
 const filesStatus = (view: ReturnType<typeof render>) => view.container.querySelector("[data-desk-files-status]")!.textContent
-const editorStatus = (view: ReturnType<typeof render>) => view.container.querySelector("[data-file-editor-status]")!.textContent
-const intent = (view: ReturnType<typeof render>) =>
-  within(view.getByRole("radiogroup", { name: "Intent" }))
-    .getAllByRole("radio")
-    .find((radio) => radio.getAttribute("aria-checked") === "true")!.textContent
+/** The editor's status line reads as its sentence alone: the caret's
+ *  position readout sits beside it in the same row (DK-03) and is not a
+ *  word about the file. */
+const editorStatus = (view: ReturnType<typeof render>) => view.container.querySelector("[data-file-editor-status]")!.firstElementChild!.textContent
 /** The card is two lines — what it holds, and what it does — and both must
  *  print: they are read here as one sentence. */
 const attached = (view: ReturnType<typeof render>) => {
@@ -278,6 +277,19 @@ function mountDesk({
   const view = render(mount({}))
   return { view, props, rerender: (next: Over) => view.rerender(mount(next)) }
 }
+
+/** The selection bubble's one verb (DK-03): it hangs at the selection and
+ *  says the range it will take. */
+const shareSelection = (view: ReturnType<typeof render>) => {
+  const bubble = view.container.querySelector("[data-file-editor-bubble]") as HTMLElement
+  if (bubble === null) throw new Error("no selection bubble")
+  fireEvent.click(within(bubble).getByText(/^lines? /))
+}
+
+/** The cue's door for a file that is not open: the path bar's glyph. The
+ *  cue itself is a mark IN the file once it is (DK-03). */
+const revealCue = (view: ReturnType<typeof render>) =>
+  fireEvent.click(view.getByRole("button", { name: /^Reveal the agent's lines/ }))
 
 async function openFocus(view: ReturnType<typeof render>): Promise<EditorView> {
   fireEvent.click(await view.findByRole("button", { name: "apps" }))
@@ -907,7 +919,7 @@ describe("the draw's LSP under a live buffer", () => {
     type(editor, "// only here\n")
     await waitFor(() => expect(editorStatus(view)).toContain("Draft not stored: Quota exceeded. It lives only in this editor."))
     select(editor, 6, 21)
-    await waitFor(() => expect(view.getByText(/unsaved v2 over abcdef1/)).toBeDefined())
+    await waitFor(() => expect(view.container.querySelector("[data-file-editor-bubble]")).not.toBeNull())
 
     rerender({ draw: draw({ lsp: { kind: "off", reason: "The language server is being restarted." } }) })
     await waitFor(() => expect(completionWord(view, "LSP off")).toBeDefined())
@@ -1008,7 +1020,7 @@ describe("a file the daemon could not read", () => {
     const { daemon, state } = transientDaemon()
     const ranged = { root: "monorepo", path: "README.md", range: { start: { line: 1, column: 2 }, end: { line: 1, column: 8 } }, at: "t1", by: "agent" as const }
     const { view, rerender } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: ranged } }) })
-    const press = () => fireEvent.click(within(view.getByRole("group", { name: "Agent reveal cue" })).getByRole("button", { name: "Reveal" }))
+    const press = () => revealCue(view)
 
     press()
     await waitFor(() => expect(editorStatus(view)).toBe("Could not open the file: Temporary unavailable"))
@@ -1043,15 +1055,15 @@ describe("a file the daemon could not read", () => {
 /* ————— the selection accompanying the human's messages ————— */
 
 describe("Ask and Edit", () => {
-  test("Share attaches the exact selection with its provenance; Ask or Edit is the intent; the getter is pure — a refused send and a repeated read leave the attachment identical and never claim delivery", async () => {
+  test("the bubble attaches the exact selection with its provenance, and the getter is pure — a refused send and a repeated read leave the attachment identical and never claim delivery", async () => {
     const daemon = fakeDaemon()
     const { view } = mountDesk({ daemon })
     const editor = await openFocus(view)
     /* Nothing rides with the next message until the human shares a selection. */
     expect(attached(view)).toBeNull()
     select(editor, 6, 21)
-    await waitFor(() => expect(view.getByText(/lines 1–2/)).toBeDefined())
-    fireEvent.click(view.getByRole("button", { name: "Share" }))
+    await waitFor(() => expect(within(view.container.querySelector("[data-file-editor-bubble]") as HTMLElement).getByText(/lines 1–2/)).toBeDefined())
+    shareSelection(view)
     /* The card stands at the top of the chat, where the message is written —
        two lines, so what it does is never the half a narrow chat truncates
        away: only the file · lines · provenance line may ellipsise. */
@@ -1062,16 +1074,15 @@ describe("Ask and Edit", () => {
     expect(card.lastElementChild).toBe(says)
     expect(card.firstElementChild!.querySelector(".truncate")!.textContent).toBe("focus.tsx · lines 1–2 · saved abcdef1")
     expect(attached(view)).toBe("focus.tsx · lines 1–2 · saved abcdef1 · rides with your next message")
-    expect(intent(view)).toBe("Ask")
-    fireEvent.click(within(view.getByRole("radiogroup", { name: "Intent" })).getByRole("radio", { name: "Edit" }))
-    expect(intent(view)).toBe("Edit")
-    expect(attached(view)).toBe("focus.tsx · lines 1–2 · saved abcdef1 · rides with your next message")
+    /* There is no Ask/Edit toggle (DK-03): selecting raised a bubble, and
+       the sentence typed under the card is the intent. */
+    expect(view.queryByRole("radiogroup", { name: "Intent" })).toBeNull()
 
     const block = [
       TEND_FILE_HEADER,
       `session: ${pi.id} · machine: dev-brian · root: monorepo · path: apps/dashboard/focus.tsx`,
       "lines 1–2 · saved abcdef1",
-      "intent: edit — propose a change to these lines; nothing has been written",
+      "reference only — nothing has been written to this file",
       "```tsx",
       "scope = 1\n// 😀",
       "```",
@@ -1086,7 +1097,6 @@ describe("Ask and Edit", () => {
     fireEvent.click(view.getByRole("button", { name: "Send" }))
     expect(sent(view)).toEqual([`refused:${block}`, block, block])
     expect(attached(view)).toBe("focus.tsx · lines 1–2 · saved abcdef1 · rides with your next message")
-    expect(intent(view)).toBe("Edit")
     expect(view.queryByText(/rode|sent|delivered/i)).toBeNull()
     expect(daemon.saves).toHaveLength(0)
     expect(daemon.of("filesSave")).toHaveLength(0)
@@ -1101,8 +1111,8 @@ describe("Ask and Edit", () => {
     /* The desk keeps drafts in web storage: the word is 'stored' once the write lands. */
     await waitFor(() => expect(editorStatus(view)).toBe("Draft stored."))
     select(editor, 6, 21)
-    await waitFor(() => expect(view.getByText(/unsaved v2 over abcdef1/)).toBeDefined())
-    fireEvent.click(view.getByRole("button", { name: "Share" }))
+    await waitFor(() => expect(view.container.querySelector("[data-file-editor-bubble]")).not.toBeNull())
+    shareSelection(view)
     expect(attached(view)).toBe("focus.tsx · lines 1–2 · unsaved v2 over abcdef1 · draft stored · rides with your next message")
     fireEvent.click(view.getByRole("button", { name: "Remove attachment" }))
     expect(attached(view)).toBeNull()
@@ -1110,7 +1120,7 @@ describe("Ask and Edit", () => {
     expect(sent(view)).toEqual(["(nothing)"])
 
     select(editor, 6, 21)
-    fireEvent.click(view.getByRole("button", { name: "Share" }))
+    shareSelection(view)
     expect(attached(view)).toContain("focus.tsx · lines 1–2")
     fireEvent.click(view.getByRole("button", { name: "prefetch.ts" }))
     await waitFor(() => expect(view.getByRole("button", { name: "prefetch.ts" }).getAttribute("aria-current")).toBe("true"))
@@ -1127,10 +1137,10 @@ describe("Ask and Edit", () => {
     type(editor, "fragile\n")
     await waitFor(() => expect(editorStatus(view)).toContain("Draft not stored: Quota exceeded. It lives only in this editor."))
     select(editor, 6, 21)
-    await waitFor(() => expect(view.getByText(/unsaved v2 over abcdef1/)).toBeDefined())
-    fireEvent.click(view.getByRole("button", { name: "Share" }))
+    await waitFor(() => expect(view.container.querySelector("[data-file-editor-bubble]")).not.toBeNull())
+    shareSelection(view)
     expect(attached(view)).toBe("focus.tsx · lines 1–2 · unsaved v2 over abcdef1 · draft in memory only · rides with your next message")
-    const before = fileBlockOf(pi.id, { intent: "ask", share: { owner: pi.id, resource: { machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx" }, range: { start: { line: 1, column: 6 }, end: { line: 2, column: 5 } }, text: "scope = 1\n// 😀", provenance: { kind: "unsaved", version: 2, baseRevision: "abcdef1234", stored: false } } })
+    const before = fileBlockOf(pi.id, { share: { owner: pi.id, resource: { machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx" }, range: { start: { line: 1, column: 6 }, end: { line: 2, column: 5 } }, text: "scope = 1\n// 😀", provenance: { kind: "unsaved", version: 2, baseRevision: "abcdef1234", stored: false } } })
     const field = view.getByRole("textbox", { name: "apps/dashboard/focus.tsx" })
     field.focus()
     expect(document.activeElement).toBe(field)
@@ -1169,8 +1179,8 @@ describe("Ask and Edit", () => {
     /* The selection line is the settled state: Share is disabled until the
        editor has rendered the range it was given (the view's update
        listener reaches React after the dispatch, not inside it). */
-    await waitFor(() => expect(view.getByText(/lines 1–2/)).toBeDefined())
-    fireEvent.click(view.getByRole("button", { name: "Share" }))
+    await waitFor(() => expect(within(view.container.querySelector("[data-file-editor-bubble]") as HTMLElement).getByText(/lines 1–2/)).toBeDefined())
+    shareSelection(view)
     expect(attached(view)).toBe("focus.tsx · lines 1–2 · saved abcdef1 · rides with your next message")
     rerender({ staged: shell.id, stage: stageOf([], shell.id) })
     expect(view.getByText("Shell")).toBeDefined()
@@ -1186,19 +1196,20 @@ describe("Ask and Edit", () => {
 describe("the agent's reveal cue", () => {
   const cue = { root: "monorepo", path: "apps/dashboard/prefetch.ts", range: { start: { line: 1, column: 7 }, end: { line: 1, column: 12 } }, note: "the gate", revision: "fedcba9876", at: "2026-09-06T10:00:00Z", by: "agent" as const }
 
-  test("is a row with a Reveal press: the cue alone moves nothing; the press opens the file and selects the lines without taking the hand's focus; the agent's note wears the hand", async () => {
+  test("is a mark in the file, not chrome: no row above the desk, the cue alone moves nothing, and the file it names is a glyph away — where it lands as a wash, a lens line and a ruler tick", async () => {
     const daemon = fakeDaemon()
     const { view } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: cue } }) })
     const editor = await openFocus(view)
-    const row = view.getByRole("group", { name: "Agent reveal cue" })
-    expect(row.textContent).toContain("The agent points at prefetch.ts · line 1 — the gate · at fedcba9")
-    expect(within(row).getByTitle("monorepo/apps/dashboard/prefetch.ts")).toBeDefined()
-    expect(within(row).getByText("the gate").className).toContain("type-hand-note")
-    /* The cue stood while focus.tsx was opened and stays put: nothing moved. */
+    /* The row that used to stand above the regions is gone (DK-03). */
+    expect(view.queryByRole("group", { name: "Agent reveal cue" })).toBeNull()
+    /* The cue is for another file, so nothing is marked here — and nothing
+       moved to make that so. */
+    expect(view.container.querySelector("[data-file-editor-lens]")).toBeNull()
     expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n")
     expect(daemon.of("filesRead").map((call) => call.input.path)).toEqual(["apps/dashboard/focus.tsx"])
 
-    const reveal = within(row).getByRole("button", { name: "Reveal" })
+    /* The path bar's glyph is the cue's door while its file is elsewhere. */
+    const reveal = view.getByRole("button", { name: /^Reveal the agent's lines/ })
     reveal.focus()
     fireEvent.click(reveal)
     await waitFor(() => expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined())
@@ -1206,25 +1217,45 @@ describe("the agent's reveal cue", () => {
     const opened = editorOf(view.container)
     expect(opened.state.sliceDoc(opened.state.selection.main.from, opened.state.selection.main.to)).toBe("const")
     expect(document.activeElement).toBe(reveal)
-    await waitFor(() => expect(view.getByRole("button", { name: "prefetch.ts" }).getAttribute("aria-current")).toBe("true"))
-    /* The selection line reads the revealed lines; the attachment is still the human's to make. */
-    await waitFor(() => expect(view.getByText(/line 1 · saved fedcba9/)).toBeDefined())
+
+    /* Now it is a mark in the file: the wash on its lines, the lens line in
+       the agent's own words, and a tick that finds it when scrolled off. */
+    await waitFor(() => expect(view.container.querySelector("[data-file-editor-lens]")).not.toBeNull())
+    const lens = view.container.querySelector("[data-file-editor-lens]") as HTMLElement
+    expect(lens.textContent).toContain("The agent points at line 1")
+    expect(lens.textContent).toContain("the gate")
+    expect(view.container.querySelectorAll(".cm-tend-cue").length).toBeGreaterThan(0)
+    expect(view.container.querySelector("[data-file-editor-ruler]")).not.toBeNull()
+    /* The attachment is still the human's to make. */
     expect(attached(view)).toBeNull()
+
+    /* Exactly one place dismisses it — the lens line's own × — and it folds
+       the whole cue: the mark goes, and so does the bar's glyph. */
+    fireEvent.mouseDown(view.container.querySelector("[data-file-editor-lens-dismiss]") as HTMLElement)
+    await waitFor(() => expect(view.container.querySelector("[data-file-editor-lens]")).toBeNull())
+    expect(view.container.querySelector(".cm-tend-cue")).toBeNull()
+    expect(view.queryByRole("button", { name: /^Reveal the agent's lines/ })).toBeNull()
   })
 
-  test("a cue whose lines the file no longer has is said in amber rather than guessed; Dismiss folds the cue and a new cue is new", async () => {
+  test("a cue whose lines the file no longer has is said in amber rather than marked on the wrong lines — and folds, because there is nothing to point at; a new cue is new", async () => {
     const daemon = fakeDaemon()
     const stale = { ...cue, path: "apps/dashboard/focus.tsx", range: { start: { line: 9, column: 0 }, end: { line: 9, column: 4 } } }
     const { view, rerender } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: stale } }) })
     await openFocus(view)
-    fireEvent.click(within(view.getByRole("group", { name: "Agent reveal cue" })).getByRole("button", { name: "Reveal" }))
+    /* The file it names IS the one open, and it still wears no mark: line 9
+       is gone, so nothing is washed and no lens guesses at a substitute. */
+    expect(view.container.querySelector("[data-file-editor-lens]")).toBeNull()
+    expect(view.container.querySelector(".cm-tend-cue")).toBeNull()
+
+    revealCue(view)
     await waitFor(() => expect(filesStatus(view)).toBe("focus.tsx no longer has line 9 as it stands now — the file changed since the cue."))
     expect(view.container.querySelector("[data-desk-files-status]")!.className).toContain("text-amber")
 
-    fireEvent.click(view.getByRole("button", { name: "Dismiss cue" }))
-    expect(view.queryByRole("group", { name: "Agent reveal cue" })).toBeNull()
+    /* Saying so is the whole outcome: the cue folds with it rather than
+       leaving a glyph that can only repeat itself. A later cue is new. */
+    expect(view.queryByRole("button", { name: /^Reveal the agent's lines/ })).toBeNull()
     rerender({ draw: draw({ reveal: { [pi.id]: { ...stale, at: "2026-09-06T10:05:00Z" } } }) })
-    expect(view.getByRole("group", { name: "Agent reveal cue" })).toBeDefined()
+    expect(view.getByRole("button", { name: /^Reveal the agent's lines/ })).toBeDefined()
   })
 
   test("every ranged Reveal is applied: a ranged cue, then one without lines, then ranged cues again — across a file switch and within one file — each select their lines, report once, and never take the hand's focus", async () => {
@@ -1243,7 +1274,7 @@ describe("the agent's reveal cue", () => {
       return editor.state.sliceDoc(editor.state.selection.main.from, editor.state.selection.main.to)
     }
     const press = () => {
-      const reveal = within(view.getByRole("group", { name: "Agent reveal cue" })).getByRole("button", { name: "Reveal" })
+      const reveal = view.getByRole("button", { name: /^Reveal the agent's lines/ })
       reveal.focus()
       fireEvent.click(reveal)
       return reveal
@@ -1287,10 +1318,11 @@ describe("the agent's reveal cue", () => {
   test("a cue without lines opens the file and says so; a cue for another session is not this desk's", async () => {
     const daemon = fakeDaemon()
     const { view } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: { root: "monorepo", path: "README.md", at: "2026-09-06T10:00:00Z", by: "context" as const }, [shell.id]: cue } }) })
-    const row = await view.findByRole("group", { name: "Agent reveal cue" })
-    expect(row.textContent).toContain("The context points at README.md")
-    expect(row.textContent).not.toContain("prefetch")
-    fireEvent.click(within(row).getByRole("button", { name: "Reveal" }))
+    /* This desk's own cue, and no other session's: the glyph names it. */
+    const glyph = await view.findByRole("button", { name: /^Reveal the agent's lines/ })
+    expect(glyph.getAttribute("aria-label")).toContain("README.md")
+    expect(glyph.getAttribute("aria-label")).not.toContain("prefetch")
+    fireEvent.click(glyph)
     await waitFor(() => expect(view.getByRole("textbox", { name: "README.md" })).toBeDefined())
     await waitFor(() => expect(filesStatus(view)).toBe("Opened README.md from the cue."))
   })
@@ -1303,7 +1335,7 @@ describe("the files status after a refused cue Reveal", () => {
   const rangelessCue = { root: "monorepo", path: "README.md", at: "2026-09-07T10:00:00Z", by: "agent" as const }
   const readPaths = (daemon: ReturnType<typeof fakeDaemon>) => daemon.of("filesRead").map((call) => call.input.path)
   const pressReveal = (view: ReturnType<typeof render>) =>
-    fireEvent.click(within(view.getByRole("group", { name: "Agent reveal cue" })).getByRole("button", { name: "Reveal" }))
+    revealCue(view)
 
   /** A plain press on a file row of the tree, waited for until the tree
    *  marks it as the open file. The mark and the files status are set by
@@ -1317,7 +1349,10 @@ describe("the files status after a refused cue Reveal", () => {
     const daemon = fakeDaemon()
     const { view } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: rangelessCue } }) })
     await openFocus(view)
-    expect(view.getByRole("group", { name: "Agent reveal cue" })).toBeDefined()
+    /* No row above the desk (DK-03): the cue's only chrome is the path
+       bar's glyph, and it says nothing until it is pressed. */
+    expect(view.queryByRole("group", { name: "Agent reveal cue" })).toBeNull()
+    expect(view.getByRole("button", { name: "Reveal the agent's lines · README.md" })).toBeDefined()
     expect(filesStatus(view)).toBe("")
 
     pressReveal(view)
@@ -1374,7 +1409,7 @@ describe("the files status after a refused cue Reveal", () => {
 /* ————— the path bar ————— */
 
 describe("the files path bar", () => {
-  test("names the open file and what happened to it, and carries the cue's reveal after the cue row is dismissed", async () => {
+  test("names the open file and what happened to it, and carries the cue's reveal for a file that is not the one open", async () => {
     const cue = { root: "monorepo", path: "apps/dashboard/prefetch.ts", note: "the gate", at: "2026-09-06T10:00:00Z", by: "agent" as const }
     const daemon = fakeDaemon()
     const { view } = mountDesk({ daemon, region: draw({ reveal: { [pi.id]: cue } }) })
@@ -1393,9 +1428,9 @@ describe("the files path bar", () => {
     expect(within(bar).getByRole("button", { name: "Save" })).toBeDefined()
     expect(view.container.querySelector("[data-file-editor-header]")).toBeNull()
 
-    /* The cue row folds, but the file it points at is still one press away. */
-    fireEvent.click(view.getByRole("button", { name: "Dismiss cue" }))
-    expect(view.queryByRole("group", { name: "Agent reveal cue" })).toBeNull()
+    /* The cue names another file, so it is no mark here — the bar carries
+       it instead, and the file it points at is one press away. */
+    expect(view.container.querySelector("[data-file-editor-lens]")).toBeNull()
     fireEvent.click(within(bar).getByRole("button", { name: "Reveal the agent's lines · prefetch.ts" }))
     await waitFor(() => expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined())
     await waitFor(() => expect(within(bar).getByText("apps/dashboard/prefetch.ts")).toBeDefined())
@@ -1430,7 +1465,7 @@ describe("the tree", () => {
     await waitFor(() => expect(view.getByRole("button", { name: "apps" })).toBeDefined())
     expect(view.getByRole("button", { name: "apps" }).getAttribute("aria-expanded")).toBe("false")
 
-    fireEvent.click(within(view.getByRole("group", { name: "Agent reveal cue" })).getByRole("button", { name: "Reveal" }))
+    revealCue(view)
     await waitFor(() => expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined())
     await waitFor(() => expect(view.getByRole("button", { name: "prefetch.ts" }).getAttribute("aria-current")).toBe("true"))
     expect(view.getByRole("button", { name: "apps" }).getAttribute("aria-expanded")).toBe("true")
@@ -1460,7 +1495,7 @@ describe("the tree", () => {
     /* Another file opening — the cue's Reveal, with the fold still closed —
        unfolds it again: that is a new file, and following it is what the
        unfold is for. */
-    fireEvent.click(within(view.getByRole("group", { name: "Agent reveal cue" })).getByRole("button", { name: "Reveal" }))
+    revealCue(view)
     await waitFor(() => expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined())
     await waitFor(() => expect(view.getByRole("button", { name: "apps" }).getAttribute("aria-expanded")).toBe("true"))
   })
@@ -1618,7 +1653,6 @@ describe("decoding the answers", () => {
 
   test("the block fences around text that holds a fence, and names an unsaved draft kept only in memory", () => {
     const block = fileBlockOf("sess-a1", {
-      intent: "ask",
       share: {
         owner: "sess-a1",
         resource: { machine: "dev-brian", root: "monorepo", path: "notes.md" },
@@ -1627,6 +1661,6 @@ describe("decoding the answers", () => {
         provenance: { kind: "unsaved", version: 4, baseRevision: "0123456789", stored: false },
       },
     })
-    expect(block.split("\n")).toEqual([TEND_FILE_HEADER, "session: sess-a1 · machine: dev-brian · root: monorepo · path: notes.md", "lines 2–4 · unsaved v4 over 0123456 · draft in memory only", "intent: ask", "````md", "```ts", "x", "```", "````"])
+    expect(block.split("\n")).toEqual([TEND_FILE_HEADER, "session: sess-a1 · machine: dev-brian · root: monorepo · path: notes.md", "lines 2–4 · unsaved v4 over 0123456 · draft in memory only", "reference only — nothing has been written to this file", "````md", "```ts", "x", "```", "````"])
   })
 })

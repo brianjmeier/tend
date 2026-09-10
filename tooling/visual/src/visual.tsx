@@ -291,21 +291,27 @@ if (ui === "context-menu" || ui === "intake" || ui === "new-context" || ui.start
   }
   window.setTimeout(() => press(0), 100)
 }
-/* X1 Files stands where the drawing does: the human has pressed the cue's
-   Reveal (the file open with the agent's lines selected) and then Share (the
-   selection riding with the next message). Both are ordinary presses on the
-   painted desk — the harness performs them, the view still refuses to move
-   itself. */
+/* X1 Files stands where the drawing does: the human has pressed the path
+   bar's reveal glyph, so the cued file is open with the agent's lines
+   selected — and the cue is a mark IN it, a wash and a lens line (DK-03).
+   The selection raises the bubble, whose one verb sends the lines to the
+   composer. Both are ordinary presses on the painted desk — the harness
+   performs them, the view still refuses to move itself. */
 if (layoutParam === "x1workers") {
-  const pressOne = (label: string, then: () => void, attempt = 0) => {
-    const button = document.querySelector<HTMLButtonElement>(`[data-worker-desk] button[aria-label="${label}"], [data-worker-desk] button[title="${label}"]`)
+  const pressOne = (selector: string, then: () => void, attempt = 0) => {
+    const button = document.querySelector<HTMLButtonElement>(selector)
     if (button !== null && !button.disabled) {
       button.click()
       window.setTimeout(then, 120)
-    } else if (attempt < 60) window.setTimeout(() => pressOne(label, then, attempt + 1), 60)
+    } else if (attempt < 60) window.setTimeout(() => pressOne(selector, then, attempt + 1), 60)
   }
+  /* `ui=cue` stops at the mark, so the wash, the lens line and the ruler's
+     tick are the frame; without it the bubble's verb is pressed too. */
   window.setTimeout(
-    () => pressOne("Open the file here and select the lines", () => pressOne("Share the selected lines", () => {})),
+    () =>
+      pressOne('[data-worker-desk] button[aria-label^="Reveal the agent\'s lines"]', () => {
+        if (ui !== "cue") pressOne("[data-file-editor-bubble] button", () => {})
+      }),
     300,
   )
 }
