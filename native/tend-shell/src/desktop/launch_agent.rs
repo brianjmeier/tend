@@ -9,7 +9,7 @@ use std::{
 };
 
 const LABEL: &str = "dev.michiadas.tend.daemon";
-use crate::desktop::daemon::{DAEMON_PATH, current_uid, signal_process};
+use crate::desktop::daemon::{DAEMON_PATH, current_uid};
 
 /// launchd's own escalation: after a `bootout` it sends SIGTERM and, in its
 /// words, schedules "cleanup in 5 sec" — the SIGKILL. Not a tuning knob of
@@ -186,7 +186,7 @@ impl LaunchAgent {
             let bootout = [OsString::from("bootout"), service.clone()];
             #[allow(clippy::let_underscore_must_use, reason = "the bootout's outcome is read back from `print`, which names the state and the pid; its exit status says less")]
             let _ = run_launchctl(&bootout);
-            if let Err(held) = Self::retire_previous_job(&mut run_launchctl, &print) {
+            if let Err(held) = Self::retire_previous_job(&mut run_launchctl, &print, &service) {
                 // launchd still owns the existing job. Its definition could
                 // not be refreshed, but a shell spawn would create two owners.
                 let pid = held.map_or_else(|| "an unknown pid".to_owned(), |pid| format!("pid {pid}"));
@@ -221,10 +221,17 @@ impl LaunchAgent {
     /// The wait is driven by what launchd reports, never by a clock of ours:
     /// it ends the moment `print` no longer finds the job. launchd promised
     /// a SIGKILL of its own; the shell, as the second owner, overrides with
-    /// one SIGKILL only once that promise has lapsed and the process is
-    /// still there, and gives launchd one more escalation to notice before
-    /// treating the job as held. `Err` carries the held pid, when known.
-    fn retire_previous_job<F>(run_launchctl: &mut F, print: &[OsString]) -> Result<(), Option<i32>>
+    /// one `launchctl kill SIGKILL` of the service only once that promise
+    /// has lapsed and the job is still there, and gives launchd one more
+    /// escalation to notice before treating the job as held. The signal goes
+    /// through launchd, which resolves the process it owns: a pid read from
+    /// an earlier `print` could belong to someone else by the time it is
+    /// signalled. `Err` carries the held pid, when known.
+    fn retire_previous_job<F>(
+        run_launchctl: &mut F,
+        print: &[OsString],
+        service: &OsString,
+    ) -> Result<(), Option<i32>>
     where
         F: FnMut(&[OsString]) -> Option<String>,
     {
@@ -236,10 +243,9 @@ impl LaunchAgent {
                 JobAfterBootout::Held { pid } => return Err(pid),
                 JobAfterBootout::Retiring { pid } => match overrode {
                     None if started.elapsed() > LAUNCHD_SIGKILL_ESCALATION => {
-                        if let Some(pid) = pid {
-                            #[allow(clippy::let_underscore_must_use, reason = "a refused or moot signal changes nothing: the loop keeps reading launchd's answer")]
-                            let _ = signal_process(pid, libc::SIGKILL);
-                        }
+                        let kill = [OsString::from("kill"), OsString::from("SIGKILL"), service.clone()];
+                        #[allow(clippy::let_underscore_must_use, reason = "a refused or moot signal changes nothing: the loop keeps reading launchd's answer")]
+                        let _ = run_launchctl(&kill);
                         overrode = Some(Instant::now());
                     }
                     Some(at) if at.elapsed() > LAUNCHD_SIGKILL_ESCALATION => return Err(pid),
@@ -305,6 +311,7 @@ mod tests {
                     }
                     self.loaded.then(|| "\tstate = running\n\tpid = 4242\n".to_owned())
                 }
+                Some("kill") => self.loaded.then(String::new),
                 Some("bootout") => {
                     if self.bootout_succeeds {
                         self.loaded = false;

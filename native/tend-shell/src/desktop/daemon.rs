@@ -350,7 +350,7 @@ pub(crate) fn current_uid() -> u32 {
     unsafe { libc::getuid() }
 }
 
-pub(crate) fn signal_process(pid: i32, signal: i32) -> Result<(), i32> {
+fn signal_process(pid: i32, signal: i32) -> Result<(), i32> {
     // SAFETY: `kill` takes two scalars. `pid` is checked strictly positive
     // before it reaches here, so this can never address a process *group* —
     // both `kill(0, …)` and `kill(-n, …)` do, and either would signal Tend

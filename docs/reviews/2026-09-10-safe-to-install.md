@@ -225,9 +225,11 @@ Reproduction (disposable label, program trapping TERM then sleeping 1 s):
 `bootout` returned in 5 ms with exit 0; `print` 8 ms later still exit 0;
 `bootstrap` of the same label 12 ms later failed with exit 5
 "Input/output error"; `print` first failed at 1.6 s; `bootstrap` then
-succeeded. This corrects the earlier note above: the "sandbox exit 5" was
-this same EIO from bootstrapping a label still draining, not a sandbox
-restriction.
+succeeded. This is a second, distinct way to get exit 5 from `bootstrap`.
+The earlier sandboxed experiment above used fresh, unique labels
+(`dev.tend.research.25575`, then `dev.tend.research.25738` unrestricted), so
+no draining job was involved there; its exit 5 remains an
+experiment-environment difference, as recorded.
 
 Why alpha.16 never hit it: reopening alpha.16 found the applied document
 unchanged and skipped the bootout. alpha.17 changed the plist (log paths),
@@ -238,11 +240,14 @@ Fix and regression: `launch_agent.rs` no longer reads a job that is still
 printable right after `bootout` as launchd keeping ownership. It reads what
 `launchctl print` reports: the job gone (bootstrap now), `state = SIGTERMed`
 with the old pid (launchd accepted the handover and is retiring the first
-owner; wait for launchd to remove it, and override with one SIGKILL only if
-the process outlives launchd's own 5 s escalation), or still `running` (the
+owner; wait for launchd to remove it, and override with one
+`launchctl kill SIGKILL <service>` only if the job outlives launchd's own
+5 s escalation; the signal goes through launchd, never a raw pid), or still `running` (the
 bootout was refused; launchd holds the first owner, the shell keeps
 `ActiveStale` and writes a note naming the held pid to daemon.log). No
-timing constant of ours decides the outcome. The launchd fixture models a
+timing constant of ours decides the outcome. The bootstrap and settings
+commands that may wait now run on Tauri's async pool, off the main thread,
+still serialized by the lifecycle gate. The launchd fixture models a
 draining bootout with EIO on bootstrap, and
 `a_job_still_draining_after_bootout_is_replaced_once_launchd_lets_go` plus
 a `print` parsing test cover it; the ignored real-launchd disposable-agent
