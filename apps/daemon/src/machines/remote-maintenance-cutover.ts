@@ -3,7 +3,10 @@
  *
  * Filesystem/process/network mechanics stay in the SSH adapter. This seam owns
  * only the safety order that spans them: prepare before the Mac-off boundary,
- * stop only after it, and publish the machine credential last.
+ * stop only after it, publish the machine credential last — and, when a step
+ * after the legacy stop fails, restore the legacy daemon so the machine is
+ * available again (CS-04; the order `remote-service-cutover.ts` proved). The
+ * primary cause is what the caller hears; a restore that also fails joins it.
  */
 
 export type RemoteMaintenanceAuthority = "legacy" | "persistent"
@@ -18,6 +21,8 @@ export type RemoteMaintenanceCutoverPort = Readonly<{
   proveMacClientClosed(): Promise<void>
   releaseLegacyConvergence(): Promise<void>
   stopLegacy(): Promise<void>
+  /** Bring the stopped legacy daemon back after a failure past `stopLegacy`. */
+  restoreLegacy(): Promise<void>
   migrate(): Promise<RemoteMaintenanceMigration>
   publishGateway(): Promise<void>
   publishRelay(): Promise<void>
@@ -51,15 +56,28 @@ export const runRemoteMaintenanceCutover = async (
     await releaseLegacyConvergence()
     if (port.authority === "legacy") await port.stopLegacy()
 
-    /* Migration also runs for persistent authority: its adoption branch
-       completes a receipt left missing by an interrupted first publication. */
-    const migration = await port.migrate()
-    await port.publishGateway()
-    await port.publishRelay()
-    await port.publishCredential()
-    await port.restart()
-    await port.proveReady()
-    return { status: "ready", migration }
+    try {
+      /* Migration also runs for persistent authority: its adoption branch
+         completes a receipt left missing by an interrupted first publication. */
+      const migration = await port.migrate()
+      await port.publishGateway()
+      await port.publishRelay()
+      await port.publishCredential()
+      await port.restart()
+      await port.proveReady()
+      return { status: "ready", migration }
+    } catch (primary) {
+      if (port.authority !== "legacy") throw primary
+      try {
+        await port.restoreLegacy()
+      } catch (restoreFailure) {
+        throw new AggregateError(
+          [primary, restoreFailure],
+          "The remote maintenance cutover and its legacy restore failed.",
+        )
+      }
+      throw primary
+    }
   } finally {
     await releaseLegacyConvergence()
   }

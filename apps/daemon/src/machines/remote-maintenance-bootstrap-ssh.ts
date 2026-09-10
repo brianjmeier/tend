@@ -461,6 +461,27 @@ export const bootstrapRemoteOverSsh = async (options: {
         )
         report("legacy daemon: stopped; source ready for durable migration")
       },
+      restoreLegacy: async () => {
+        /* The legacy daemon is whatever the provisioner converges: a fresh
+           deployment restarts it from the carried artifacts and proves its
+           health, exactly as the first run did. */
+        const restorer = createRemoteDaemonProvisioner({
+          scope,
+          connection,
+          buildId: TEND_BUILD_ID,
+          bunVersion: Bun.version,
+          localSocketPath,
+          readArtifactDescriptor: async () => artifacts.descriptor,
+          readRuntimeArchive: async () => artifacts.runtimeArchive,
+          readDaemonBundle: async () => artifacts.daemonBundle,
+        })
+        try {
+          await restorer.deploy()
+        } finally {
+          await restorer.stop()
+        }
+        report("legacy daemon: restored after the cutover failed")
+      },
       migrate: async () => {
         const migration = await connection.runRemote(
           withPersistentRemoteGate({
