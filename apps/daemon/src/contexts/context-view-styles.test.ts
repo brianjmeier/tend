@@ -200,6 +200,40 @@ describe("context-authored view styles", () => {
     expect(viewSheetFault(css)).toBeNull()
   })
 
+  test("a class written INSIDE an array literal, a generic or an index expression reaches the sheet: ordinary code no longer swallows the classes under it", async () => {
+    const { contextDirectory, viewPath } = writeStyleFixture()
+    /* DK-10. The scanner counted `[` / `]` over the whole file and flushed
+       no token while the depth was above zero, so an array literal held it
+       open for its whole body. The desk writes its regions that way — 244
+       lines — and every class inside was swallowed: `@container/files` was
+       never declared, so the file region's side-by-side layout was dead
+       code and the tree stacked above the editor at every width. This is
+       the desk's own shape, one region to a line. */
+    writeFileSync(
+      viewPath,
+      [
+        `type Region = { key: string; node: unknown }`,
+        `const regions: readonly Region[] = [`,
+        `  { key: "files", node: <div className="@container/files flex flex-col @min-[480px]/files:flex-row">tree</div> },`,
+        `  { key: "board", node: <div className="@min-[760px]/files:w-[220px] @max-[1000px]/desk:max-h-[30dvh]">board</div> },`,
+        `]`,
+        `const first = regions[0]!.key`,
+        `export default () => <section className="@container/desk flex">{first}</section>`,
+      ].join("\n"),
+    )
+
+    const { css } = await buildContextViewStyles(contextDirectory)
+
+    /* Both containers are declared, not only the one outside the array. */
+    expect(css).toContain("container-name: desk")
+    expect(css).toContain("container-name: files")
+    /* And the utilities written inside it compile, at both breakpoints. */
+    expect(css).toContain("flex-direction: row")
+    expect(css).toContain("220px")
+    expect(css).toContain("30dvh")
+    expect(viewSheetFault(css)).toBeNull()
+  })
+
   test("quoted punctuation remains valid content in arbitrary utilities", async () => {
     const { contextDirectory, viewPath } = writeStyleFixture()
     const classes = String.raw`before:content-[';'] after:content-['{'] [--closing:'}'] [--double:";{}"] [--quote:'\';'] [--escaped:\{]`

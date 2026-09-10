@@ -1,7 +1,7 @@
 # DK-10 — Half the desk's classes never compile: a `[` in code swallows the rest of the file
 
 ID: DK-10
-Status: ready-for-agent
+Status: built — evidence below
 Type: bug
 Priority: unprioritized
 Blocked by: none
@@ -68,19 +68,19 @@ tree beside the editor past 480px, as its classes say.
 
 ## Acceptance criteria
 
-- [ ] `tailwindCandidatesFrom` extracts `@container/files` and every `@min-[480px]/files:*`
+- [x] `tailwindCandidatesFrom` extracts `@container/files` and every `@min-[480px]/files:*`
   utility out of `worker-desk.tsx` as it stands, array literals and all.
-- [ ] A regression test over the real sources (the shape of the existing scan test at
+- [x] A regression test over the real sources (the shape of the existing scan test at
   `context-view-styles.test.ts:570`) asserts that a class inside an array literal, a generic
   (`readonly Foo[]`) and an index expression is a candidate — a fixture file that would have
   failed before.
-- [ ] Arbitrary values keep working: `w-[220px]`, `@max-[1000px]/desk:max-h-[30dvh]`,
+- [x] Arbitrary values keep working: `w-[220px]`, `@max-[1000px]/desk:max-h-[30dvh]`,
   `[&>*]:min-w-0` and a bracketed value carrying a quote all still compile. Say what the bracket
   counter was for and what replaces it — a quote or newline resetting the depth is the smallest
   fix, but check it against the cases the counter was added for before choosing.
-- [ ] The built sheet for the Workers view declares `container-name: files` and carries the
+- [x] The built sheet for the Workers view declares `container-name: files` and carries the
   `flex-direction: row` rule; evidence at 1440×900 shows the tree beside the editor.
-- [ ] Whatever else the fix reveals is listed, not silently absorbed: this makes ~250 lines of
+- [x] Whatever else the fix reveals is listed, not silently absorbed: this makes ~250 lines of
   classes real for the first time, so the desk may need honest layout fixes afterwards. Those are
   this ticket's, and each gets a line in the comments.
 
@@ -94,3 +94,60 @@ fix itself touches one daemon module and its tests.
 2026-09-10 — Opened from DK-03's evidence round. DK-03's screenshots
 (`../evidence/dk-03-cue-marks.png`, `../evidence/dk-03-selection-bubble.png`) show the stacked
 tree; that is this bug, not DK-03's surface. Re-shoot them when this lands.
+
+2026-09-10 — **Built.** Branch `claude/dk-10-classes-that-compile`, stacked on
+`claude/dk-03-file-surface` so the layout it makes real is the desk as it now stands.
+
+### The fix
+
+**A line break flushes the token and clears the bracket depth.** The depth was counted over the
+whole file, and a candidate never spans a line, so a newline is the boundary that can never fall
+inside one. Within a line the counter still does its job: `before:content-[';']` stays one token,
+and a declaration delimiter smuggled into an arbitrary value is still rejected whole — which is
+what the counter was added for (`context-view-styles.test.ts`'s "a bracketed token carrying a
+brace never reaches the sheet"). That test, and the quoted-punctuation one beside it, pass
+unchanged: both fixtures are single lines.
+
+I considered resetting on a quote as well, and rejected it: a quote inside an arbitrary value is
+the value's (`content-[';']`), which is exactly why the existing code guards the quote check with
+`brackets === 0`.
+
+Proof, against the file as it stands:
+
+```
+@container/desk               => true    (line 897, outside the array — true before too)
+@container/files              => true    (line 649, inside it — false before)
+@min-[480px]/files:flex-row   => true    (false before)
+@min-[760px]/files:w-[220px]  => true    (false before)
+@max-[1000px]/desk:max-h-[30dvh] => true (false before)
+```
+
+and the built sheet now carries `@container files (width >= 480px)` and `(width >= 760px)`
+alongside the two `desk` rules it already had.
+
+### What it revealed
+
+**One honest fix was needed.** The lens line is a CodeMirror *block widget*, so it is as wide as
+the longest line of the file — which nobody noticed while the file region spanned the whole desk.
+With the tree beside the editor the editor is ~570px, and the lens line's verbs, the one dismissal
+among them, sat past its right edge. They now follow the agent's words instead of being pushed to
+the far end.
+
+I tried pinning the row to the visible left edge (`position: sticky`) and backed it out: it makes
+the wide desk nicer and the phone strictly worse, because a row wider than the editor can then
+never be scrolled to. **A lens line wider than a narrow editor is [DK-06](./06-ipad.md)'s** — the
+touch sizes and the wrap belong with the rest of that round, and it is no worse today than it was
+before this ticket.
+
+Nothing else broke. `bun run test:ui` is 1319 pass / 2 fail, both the known
+`tend-view-runtime.test.ts` 5s timeouts that also fail on `main`.
+
+### Evidence
+
+- [`dk-10-beside.png`](../evidence/dk-10-beside.png) — 1440×900: the tree beside the editor, as
+  `@min-[760px]/files:w-[220px]` has always asked for.
+- [`dk-10-beside-1024.png`](../evidence/dk-10-beside-1024.png) — 1024×768: the 480px rule, the
+  196px tree, and the desk still holding three regions.
+
+[DK-03](./03-file-surface.md)'s two shots were re-taken on this branch, since the layout they were
+taken against is now the real one.

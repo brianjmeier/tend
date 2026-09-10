@@ -203,8 +203,24 @@ export const tailwindCandidatesFrom = (
       token = ""
     }
     for (const character of content) {
+      /* A candidate never spans a line, so a line break both flushes and
+         clears the bracket depth. Without the clear the depth was counted
+         over the whole file, and ORDINARY CODE opened it: an array literal
+         (`const everyRegion: readonly DeskRegion[] = [`) held it open for
+         its whole body, so every class written inside was swallowed into
+         one unflushed token and none of them reached the sheet. The desk's
+         regions are written that way — 244 lines of them — which is why
+         its `@min-[480px]/files:*` layout never compiled (DK-10). */
+      if (character === "\n") {
+        flush()
+        brackets = 0
+        continue
+      }
       if (character === "[") brackets += 1
       if (character === "]" && brackets > 0) brackets -= 1
+      /* Inside an arbitrary value the quotes and spaces are the value's, so
+         the token runs on: `before:content-[';']` is one candidate, and a
+         declaration delimiter smuggled into one is rejected whole. */
       if (
         brackets === 0 &&
         (character === '"' ||

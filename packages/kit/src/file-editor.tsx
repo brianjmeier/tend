@@ -75,10 +75,14 @@ const editorTheme = EditorView.theme({
      different colours because they mean different things and must be able
      to stand at once. */
   ".cm-tend-cue": { backgroundColor: "var(--color-accent-wash)" },
-  ".cm-tend-lens": { display: "flex", alignItems: "center", gap: "6px", padding: "1px 12px", color: "var(--color-accent-text)", fontFamily: "var(--font-sans)", fontSize: "11.5px", backgroundColor: "var(--color-accent-wash)" },
-  ".cm-tend-lens button": { border: "0", background: "transparent", color: "inherit", cursor: "pointer", font: "inherit", padding: "0 2px" },
-  /* The verbs sit at the far end, away from the agent's words. */
-  ".cm-tend-lens button:first-of-type": { marginLeft: "auto" },
+  /* The verbs follow the words rather than sitting at the far end: a block
+     widget is as wide as the LONGEST LINE of the file, so anything pushed
+     right lands off the edge of a narrow editor — the one dismissal among
+     them. (A lens line still wider than a narrow editor is DK-06's: the
+     touch sizes and the wrap belong with the rest of that round.) */
+  ".cm-tend-lens": { width: "fit-content", display: "flex", alignItems: "center", gap: "6px", padding: "1px 12px", color: "var(--color-accent-text)", fontFamily: "var(--font-sans)", fontSize: "11.5px", backgroundColor: "var(--color-accent-wash)" },
+  ".cm-tend-lens button": { border: "0", background: "transparent", color: "inherit", cursor: "pointer", font: "inherit", padding: "0 2px", whiteSpace: "nowrap" },
+  ".cm-tend-lens button:first-of-type": { marginLeft: "6px" },
   ".cm-tend-lens .cm-tend-note": { fontFamily: "var(--font-hand, inherit)" },
   /* A line the buffer changed since it was read: the gutter says which,
      so an edit is visible without diffing by eye. */
