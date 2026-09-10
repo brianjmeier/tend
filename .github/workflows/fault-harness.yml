@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       soak_minutes:
-        description: "Repeat the real-socket kills for this many minutes (the long variant; 0 runs the smoke only)"
+        description: "Repeat the real-socket kills for this many minutes (the long variant; 0 runs the smoke only; at most 330 on a hosted runner)"
         required: false
         default: "0"
 permissions:
@@ -60,7 +60,8 @@ jobs:
   soak:
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.soak_minutes != '0'
     runs-on: ubuntu-22.04
-    timeout-minutes: ${{ fromJSON(github.event.inputs.soak_minutes) + 30 }}
+    # A hosted runner's ceiling; a longer soak runs on a self-hosted runner.
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
         with:

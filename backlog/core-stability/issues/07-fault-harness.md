@@ -22,20 +22,20 @@ a client and a daemon and asserts what the person sees and what survives.
 
 ## Acceptance criteria
 
-- [ ] An in-process mock transport for the channel client and the native line
+- [x] An in-process mock transport for the channel client and the native line
   with `simulateDisconnect`, `stallHeaders`, `stallBody`, `dropHello` and
   `changeAddress`; reconnect tests assert the typed state sequence and that
   drafts, pending requests and terminal output survive (Zed
   `transport/mock.rs` pattern).
-- [ ] A real-socket variant over a loopback SSH master or a Unix socket that
+- [x] A real-socket variant over a loopback SSH master or a Unix socket that
   kills the master, the forward and the daemon in turn and asserts the
   `reconnecting` frame appears and clears within the schedule.
-- [ ] Cases for: newer and older remote build (CS-04), corrupt and newer state
+- [x] Cases for: newer and older remote build (CS-04), corrupt and newer state
   document (CS-05), TERM-ignoring child, unit restart with live children,
   relay refused and relay home-away, unauthenticated Worker socket expiry.
-- [ ] A short smoke variant runs in CI; the long variant is what PERF-04 runs
+- [x] A short smoke variant runs in CI; the long variant is what PERF-04 runs
   for hours.
-- [ ] `tooling/verification/` documents the command and what each case
+- [x] `tooling/verification/` documents the command and what each case
   proves.
 
 ## Open questions / prerequisites
@@ -46,3 +46,137 @@ stand-in; say which the CI job uses.
 ## Comments
 
 2026-09-09 — Opened from the core stability audit.
+
+2026-09-10 — Implemented on `claude/core-stability-workflow-v27316-cs-07`
+(stacked on CS-03). Five commits: the mock transport and the desk's
+reconnect cases, the native line's mock door and cases, the real-socket
+variant, the named cases with the relay core's authentication grace, and
+the CI job with the verification document. `tooling/verification/fault-harness.md`
+gives the commands and says what every case proves; the summary here.
+
+- `tooling/verification/fault-harness/mock-channel-transport.ts` sits
+  behind the channel client's Unix `fetch` with `simulateDisconnect`,
+  `stallHeaders`, `stallBody`, `dropHello`, `changeAddress` and
+  `setBuildId`. `reconnect.test.ts` drives the real client, the real
+  machine supervisor and the real merger through it and pins the typed
+  state sequence, the frame sentences, the real ladder (100, 200, 400 ms),
+  that every session's card slots stand unchanged under the frame and
+  after recovery, and that a request during a drop is refused within its
+  deadline rather than parked. `native/tend-shell/tests/mock_door/mod.rs`
+  is the native line's counterpart (a loopback WebSocket door speaking the
+  home's half of the seal, ported to `seal.rs` as `HomeSeal`);
+  `tests/fault_harness.rs` pins the keeper's states and every deadline.
+- `real-socket.test.ts`: a real remote Tend daemon (the sidecar as a
+  process) behind a forwarded Unix socket, read by the real desk pieces
+  with the real redial schedule; the daemon, the master and the forward
+  are killed in turn and the reconnecting frame appears and clears within
+  the schedule (about 200 ms after the restarted piece answers). The
+  Unix-socket stand-in (`forward-stand-in.ts`, one process as master, its
+  listener as the forward) is what CI runs; the loopback OpenSSH variant
+  (ControlMaster with a `-L` socket forward, cancelled and installed
+  through the control socket) runs where `ssh 127.0.0.1 true` succeeds
+  and is otherwise skipped by name with the printed reason — here:
+  `connect to host 127.0.0.1 port 22: Connection refused`.
+- `cases.test.ts`: the corrupt and the newer-build state document through
+  `openStateWriter`, a draft surviving the writer's restart, a
+  TERM-ignoring and a polite child under `stopByLadder`, a
+  `KillMode=process` restart against a daemon-shaped parent
+  (`owned-child-parent.ts`), the relay refusing a home, a phone's line
+  closed `home-away` before and during, and the hosts door's grace.
+
+Decisions on the open questions and the design:
+
+- CI uses the Unix-socket stand-in; the loopback SSH variant self-skips.
+  `.github/workflows/fault-harness.yml` runs the Bun cases and the native
+  line's cases on every pull request (the Linux toolchain the release job
+  provisions builds the crate) and takes a `soak_minutes` input on
+  `workflow_dispatch` for the long variant (`TEND_FAULT_HARNESS_SOAK_MINUTES`
+  repeats the three kills for that long and prints the worst frame and
+  clear times; a one-minute run here: 186 cycles, worst frame 37 ms,
+  worst clear 249 ms). PERF-04 runs that for hours.
+- CS-04 and CS-05 have not landed on this branch, so their cases pin what
+  the code does today rather than what those tickets will make it do: a
+  newer and an older remote build both read `skew` and are refused alike;
+  a corrupt document refuses with the file named and nothing is renamed
+  aside; a document carrying keys this build does not know is refused as
+  corrupt with the key named; a KILLed daemon's owned child is orphaned
+  and nothing adopts it. Each row in the document says which ticket flips
+  it. No minimum of those modules was built here: the cases need only the
+  code paths that exist.
+- "Drafts, pending requests and terminal output survive": the terminal
+  output is every session's card slots in the last merged snapshot, which
+  the mock-transport cases prove stand under the frame; the draft rides
+  the conversation stream and the state document, never the board
+  snapshot, so it is proven through the writer's restart; a pending
+  request is refused within its deadline and answered once the daemon is
+  back — CS-03 decided against replay, and the harness pins that a
+  request is never parked rather than that it is replayed.
+- The real-socket daemon is the remote kind (`--machine-id` and an
+  absolute `--state-directory`) hosting nothing, with the desk declaring
+  the context it expects: a hub daemon's merged stream carries its own
+  `machinePins`, which the strict channel client refuses, and syncing a
+  context over `host.sync`/`host.activate` from the harness is the
+  coordinator's own path with its own suites. The merger narrates the
+  machine's state on the declared context exactly as it does for a
+  machine that has not answered.
+- The `unauthenticated Worker socket expiry` case moved the authentication
+  grace into `relay-core` (`authGraceMs`, armed in `session()`, cleared on
+  authentication or close): the Bun relay armed its own timer in
+  `relay.ts` and the Durable Object armed none. Both runtimes now expire a
+  silent socket `4401 auth first` through the one code path; `relay.ts`
+  keeps only the option.
+- Two findings fixed on the way, each with a test that fails without it:
+  the board stream's idle bound raised a protocol refusal, so a silent
+  tunnel read as "the daemon refused the connection" (now `deadline`, as
+  the conversation stream's bound already did); and the native line's
+  `heartbeat_missed` could read the policy's own count in the tick before
+  the line ended — a `heartbeat-missed{4, 4}` the union and the desk's
+  decoder refuse — so it is capped below it. The handshake's ten seconds
+  were a constant no test could shorten; `LineDeadlines` carries it.
+- The mock transports live beside the harness (tooling) and in the crate's
+  integration tests, not in production modules; `HomeSeal` is the one
+  production addition (the home half of a seal the mobile shell never
+  plays), kept in `seal.rs` because it is the mirror of `seal.ts`'s
+  `homeSeal` and its round-trip test pins the two Rust halves together.
+- The audit's citations were checked: `daemon-channel-client.ts:693`
+  (the header fetch) and the idle bound are exercised by the stall cases;
+  `worker.ts:90-92` is the expiry above; `remote-user-service.ts:373`
+  still renders `KillMode=process`, which the restart cases assume;
+  `line.rs:308`'s wait is now the head deadline the mock door's stall
+  case ends.
+
+Verification (worktree root; `CARGO_TARGET_DIR` the shared cache):
+
+- `bun test tooling/verification/fault-harness` — 25 pass, 7 skip (the
+  OpenSSH variant, by name), 0 fail. `bun test
+  tooling/verification/fault-harness/real-socket.test.ts` with
+  `TEND_FAULT_HARNESS_SOAK_MINUTES=1` — EXIT 0, 186 cycles.
+- `bun test apps/daemon/src/transport/daemon-channel-client.test.ts
+  apps/daemon/src/machines/remote-machine-supervisor.test.ts
+  apps/daemon/src/machines/remote-contexts.test.ts` — 152 pass;
+  `bun test apps/relay/relay.test.ts apps/relay/worker-home-fence.test.ts
+  apps/relay/worker-machine-enrollment.test.ts` — 83 pass, 1 skip.
+- `bun run check-deps` — boundaries pass (594 modules); runtime ownership
+  pass (147 daemon modules, 3 standalone runtimes, 1 pending owner; rules
+  A–D, 49 carried sites in 30 allowances). `bun run check-types:core` — pass.
+- `cargo check --lib --tests` — pass; `cargo test` — lib 157, fault_harness
+  6, interop 14, release_version 2, 0 fail (`an_answer_nobody_reads…` hit
+  its flood deadline once under load and passed alone, as recorded on
+  CS-02 and CS-06); `cargo clippy --lib --tests` — the warning list is the
+  base checkout's (`desktop/mod.rs`, `mobile.rs`, `uds.rs`, …), none in a
+  changed file.
+- `bun test apps/daemon packages/protocol apps/relay tooling packages/tend`
+  (detached full run) — 2864 pass, 51 skip, 72 fail across 195 files
+  (850 s). All 72 are the environment set that fails identically on the
+  clean base checkout: `machine-ssh.test.ts` (27), `desktop-preview.test.ts`
+  (19), `packaged-daemon.behavior.test.ts` (15), `remote-hosting.test.ts`
+  (3), and one each in walking-skeleton, remote-daemon-process-identity,
+  machine-provisioner ("login environment"), conversation-host,
+  install-context-types, context-hosting, context-discovery and
+  agents/source. No test was modified or skipped for this; the seven new
+  skips are the OpenSSH variant's, by name.
+
+Left undone: nothing the ticket names. The OpenSSH variant has not run
+anywhere yet (no sshd in this sandbox and none on GitHub's runner); its
+suite reports itself skipped by name until a runner with a loopback sshd
+runs it.
