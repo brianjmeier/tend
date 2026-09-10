@@ -105,3 +105,154 @@ Open question: why the alpha.17 shell fails to spawn/activate the daemon in
 this installed environment. Reproduce the packaged shell startup against an
 isolated profile and add a regression before another daily-driver attempt.
 Do not infer a production fix from the unit-test and daemon-only passes.
+
+## Follow-up startup investigation
+
+The install remains **NO-GO**. No production fix or second installation was
+attempted during this investigation; the failure's root cause is still unknown.
+
+Additional evidence:
+
+- The standard isolated debug preview built successfully and reached “No
+  contexts yet” with an alpha.17 daemon. Its owned app-data directory was
+  removed after stopping it; the staged bundle and evidence remain under
+  `/private/tmp/tend-preview-NQ4Jw9`.
+- The exact packaged release daemon reached alpha.17 `ready` when launched
+  by a disposable launchd job, using the shell's complete argument contract,
+  private state, `KeepAlive`, and the new stdout/stderr log settings. Bootstrap
+  and cleanup both returned exit 0. Evidence remains under
+  `/private/tmp/tend-launchd-research-zBFi5j`.
+- Running that experiment inside the command sandbox instead returned
+  launchctl exit 5 and no registered job. The unrestricted experiment passed.
+  This is an experiment-environment difference, **not evidence that the
+  installed app suffered the same restriction**.
+- Tauri 2.11.5's command deserializer explicitly accepts a missing optional
+  argument. Omitting `retry: Option<bool>` is therefore not a supported
+  explanation for the failure.
+
+These results narrow the investigation, but do not reproduce the installed
+upgrade. In particular, the preview's debug build skips `refresh_launch_agent`;
+passing it cannot certify release startup. A unique bundle identifier alone
+also does not isolate a release preview: `LaunchAgent::new` still uses the
+daily-driver service label and home-directory plist location.
+
+### Concrete path to a verified fix
+
+1. Preserve actionable native startup diagnostics. The launchctl wrapper
+   currently discards stderr and collapses every error to a boolean. Record
+   command kind, exit status, and bounded error text, together with the
+   selected daemon owner and the health-probe/lock decision. Record these
+   before daemon startup so a missing daemon log does not erase the evidence.
+2. Add an explicitly isolated release-preview configuration covering both
+   app data and the launchd label/plist. Exercise the release shell itself,
+   including replacement of an existing job and fallback after bootstrap
+   failure. Keep the production identifier's service label stable.
+3. Reproduce the failing transition with that instrumentation, then add a
+   behavior regression for the observed failure and implement its fix. Do
+   not blindly add a second shell-owned daemon when launchd may still own
+   one. Verify that a startup failure reaches an actionable Retry state.
+4. Require packaged release-shell acceptance before another backed-up
+   daily-driver upgrade. A daemon-only smoke or debug-preview pass is
+   insufficient for this blocker.
+
+Open questions: did the failed shell select launchd or shell ownership; did
+its socket probe report ambiguity or a live lock; and why did Retry remain
+unusable? The failed run did not retain enough native diagnostics to choose
+among those explanations. This investigation changes only this review.
+
+### Independent review of the diagnosis
+
+A fresh subagent review found that a launchctl failure alone cannot explain
+the observed outcome: activation failure selects shell ownership, which
+should still attempt a direct daemon spawn. The original accessibility
+capture also retained the exact tooltip: “Tend’s local service could not be
+reached. Retry to reconnect.” That sentence is emitted by the renderer when
+it decodes a completed native bootstrap with daemon status `unavailable`.
+This substantially weakens the unresolved-IPC hypothesis.
+
+The next trace should therefore prioritize the native health-probe result
+and selected ensure action. An ambiguous probe directly returns unavailable;
+the probe currently combines non-refused socket errors, HTTP errors and
+invalid health identity into that result. A later external refused-socket
+check does not establish what the shell observed during bootstrap. Direct
+spawn failure combined with failure to open the log is another possible
+explanation. A live lock alone instead returns `spawned`, so it fits the
+captured sentence less well. None of these is yet a confirmed cause.
+
+### App-copy cleanup requested by Brian
+
+Removed 38 redundant Tend app bundles from Applications, build caches, and
+temporary directories. The retained bundles are `/Applications/Tend.app`
+(alpha.16) and `/private/tmp/tend-preview-NQ4Jw9/Tend Preview.app` (alpha.17).
+This supersedes references above to retained failed/backup app bundles: those
+copies were removed. State backups, source, and diagnostic evidence remain.
+The retained preview's isolated settings were restored to its disposable
+contexts directory so it remains safe to open.
+
+### Root cause found: launchd bootout race
+
+The install remains **NO-GO** until the fix below ships and a packaged
+release-shell acceptance passes. The cause is now known from launchd's own
+log (`/usr/bin/log show`, process `launchd`/`launchctl`, 15:31–15:35) and a
+reproduction with a disposable agent.
+
+Timeline of the alpha.17 shell (`tend-native[6237]`, 15:31:39.225 → 15:33:58.670):
+
+1. 15:31:39.993 `launchctl print` — the alpha.16 job was loaded.
+2. 15:31:39.996 `launchctl bootout` — launchd sent SIGTERM to daemon 24196 and
+   scheduled SIGKILL for 5 s later.
+3. 15:31:39.998 `launchctl print` — 2 ms after the bootout, the SIGTERMed
+   service was still registered, so print succeeded. The shell read that as
+   "launchd still owns the job" and returned `ActiveStale`; no `bootstrap`
+   was ever issued.
+4. 15:31:40.038 daemon 24196 exited (exit 1) and launchd removed the service.
+   From here nothing owned the daemon: the launchd job was gone and the shell
+   had selected launchd ownership, whose ensure path never spawns.
+5. No further launchctl call came from the shell for the rest of its life.
+   The 15:32:00 `print` and 15:33:25 `print-disabled` were external
+   diagnostics.
+
+The bootstrap tooltip (`unavailable`) follows: the ensure probe ran while the
+old daemon was draining, its socket accepted but did not answer, and an
+ambiguous probe returns `Fail`. The renderer schedules no automatic recovery
+after a first-bootstrap `unavailable`, so the state held. Retry was almost
+certainly usable: the banner sits outside the inert region, but inside
+`<main aria-disabled>`, which is what the accessibility capture reported as
+"disabled". It was never pressed; a press would have re-run the launch-agent
+refresh and, with the job gone, bootstrapped it.
+
+Reproduction (disposable label, program trapping TERM then sleeping 1 s):
+`bootout` returned in 5 ms with exit 0; `print` 8 ms later still exit 0;
+`bootstrap` of the same label 12 ms later failed with exit 5
+"Input/output error"; `print` first failed at 1.6 s; `bootstrap` then
+succeeded. This is a second, distinct way to get exit 5 from `bootstrap`.
+The earlier sandboxed experiment above used fresh, unique labels
+(`dev.tend.research.25575`, then `dev.tend.research.25738` unrestricted), so
+no draining job was involved there; its exit 5 remains an
+experiment-environment difference, as recorded.
+
+Why alpha.16 never hit it: reopening alpha.16 found the applied document
+unchanged and skipped the bootout. alpha.17 changed the plist (log paths),
+which forced the first bootout-then-bootstrap of a live job this code has
+performed on the daily driver.
+
+Fix and regression: `launch_agent.rs` no longer reads a job that is still
+printable right after `bootout` as launchd keeping ownership. It reads what
+`launchctl print` reports: the job gone (bootstrap now), `state = SIGTERMed`
+with the old pid (launchd accepted the handover and is retiring the first
+owner; wait for launchd to remove it, and override with one
+`launchctl kill SIGKILL <service>` only if the job outlives launchd's own
+5 s escalation; the signal goes through launchd, never a raw pid), or still `running` (the
+bootout was refused; launchd holds the first owner, the shell keeps
+`ActiveStale` and writes a note naming the held pid to daemon.log). No
+timing constant of ours decides the outcome. The bootstrap and settings
+commands that may wait now run on Tauri's async pool, off the main thread,
+still serialized by the lifecycle gate. The launchd fixture models a
+draining bootout with EIO on bootstrap, and
+`a_job_still_draining_after_bootout_is_replaced_once_launchd_lets_go` plus
+a `print` parsing test cover it; the ignored real-launchd disposable-agent
+test also passes through the new path.
+Follow-ups still open from the plan above: bounded launchctl diagnostics
+(step 1), the ensure path treating a refused/ambiguous probe right after a
+replacement as startup in flight rather than `Fail` (step 3), and a packaged
+release-shell acceptance before any daily-driver upgrade (step 4).

@@ -339,7 +339,7 @@ struct NativeBootstrap {
 /// `retry` is a person's press on Retry: a daemon the shell had given up on
 /// (two exits inside a minute) may be started again. The renderer's own
 /// automatic recovery passes nothing and gets the policy's answer.
-#[tauri::command]
+#[tauri::command(async)]
 fn native_bootstrap(
     retry: Option<bool>,
     state: State<'_, NativeState>,
@@ -377,7 +377,7 @@ fn native_settings_get(state: State<'_, NativeState>) -> Result<TendSettings, Se
     state.settings.load_or_create()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn native_settings_update(
     settings: TendSettings,
     state: State<'_, NativeState>,

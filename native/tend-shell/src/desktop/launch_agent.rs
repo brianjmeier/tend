@@ -1,13 +1,21 @@
 use crate::desktop::atomic_file::replace_private_file;
+use crate::desktop::daemon_log;
 use std::{
     ffi::OsString,
     fs,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    time::{Duration, Instant},
 };
 
 const LABEL: &str = "dev.michiadas.tend.daemon";
 use crate::desktop::daemon::{DAEMON_PATH, current_uid};
+
+/// launchd's own escalation: after a `bootout` it sends SIGTERM and, in its
+/// words, schedules "cleanup in 5 sec" — the SIGKILL. Not a tuning knob of
+/// ours; the shell only overrides once launchd's promise has visibly lapsed.
+const LAUNCHD_SIGKILL_ESCALATION: Duration = Duration::from_secs(5);
+const RETIREMENT_POLL_INTERVAL: Duration = Duration::from_millis(50);
 
 fn xml_escape(value: &str) -> String {
     value
@@ -71,6 +79,45 @@ pub(crate) enum LaunchAgentActivation {
     ActiveStale,
 }
 
+/// What `launchctl print` says about the job after a `bootout`.
+///
+/// `bootout` answers before the job is gone. launchd keeps the service
+/// registered while the process it SIGTERMed drains — `print` still succeeds,
+/// reporting `state = SIGTERMed` and the pid — and a `bootstrap` of the same
+/// label fails with EIO meanwhile. The 2026-09-10 alpha.17 install printed
+/// 2 ms after its bootout, read the lingering job as launchd keeping
+/// ownership, and never bootstrapped; the daemon exited 40 ms later and
+/// nothing owned it at all.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum JobAfterBootout {
+    /// `print` fails: launchd has let go, and a `bootstrap` may proceed.
+    Gone,
+    /// launchd accepted the handover and is retiring this process.
+    Retiring { pid: Option<i32> },
+    /// The job still runs: the bootout was refused, launchd holds the first
+    /// owner, and a shell spawn would make two.
+    Held { pid: Option<i32> },
+}
+
+fn read_job(print_output: Option<&str>) -> JobAfterBootout {
+    let Some(output) = print_output else {
+        return JobAfterBootout::Gone;
+    };
+    let mut state = None;
+    let mut pid = None;
+    for line in output.lines().map(str::trim) {
+        if let Some(value) = line.strip_prefix("state = ") {
+            state.get_or_insert(value.trim());
+        } else if let Some(value) = line.strip_prefix("pid = ") {
+            pid = value.trim().parse::<i32>().ok().filter(|pid| *pid > 0);
+        }
+    }
+    match state {
+        Some("SIGTERMed") => JobAfterBootout::Retiring { pid },
+        _ => JobAfterBootout::Held { pid },
+    }
+}
+
 impl LaunchAgent {
     pub fn new(home_directory: &Path) -> Self {
         Self::new_named(home_directory, LABEL)
@@ -94,16 +141,21 @@ impl LaunchAgent {
         log_path: &Path,
     ) -> Result<LaunchAgentActivation, ()> {
         self.install_and_activate_with(program, arguments, log_path, |launchctl_arguments| {
-            Command::new("/bin/launchctl")
+            let output = Command::new("/bin/launchctl")
                 .args(launchctl_arguments)
                 .stdin(Stdio::null())
-                .stdout(Stdio::null())
                 .stderr(Stdio::null())
-                .status()
-                .is_ok_and(|status| status.success())
+                .output()
+                .ok()?;
+            output
+                .status
+                .success()
+                .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
         })
     }
 
+    /// `run_launchctl` answers a successful command's stdout, or `None` when
+    /// the command failed to run or exited non-zero.
     fn install_and_activate_with<F>(
         &self,
         program: &Path,
@@ -112,7 +164,7 @@ impl LaunchAgent {
         mut run_launchctl: F,
     ) -> Result<LaunchAgentActivation, ()>
     where
-        F: FnMut(&[OsString]) -> bool,
+        F: FnMut(&[OsString]) -> Option<String>,
     {
         let uid = current_uid();
         let domain = OsString::from(format!("gui/{uid}"));
@@ -121,10 +173,10 @@ impl LaunchAgent {
         let desired = document(&self.label, program, arguments, log_path);
         if self.install_document(&desired).is_err() {
             return run_launchctl(&print)
-                .then_some(LaunchAgentActivation::ActiveStale)
+                .map(|_| LaunchAgentActivation::ActiveStale)
                 .ok_or(());
         };
-        let loaded = run_launchctl(&print);
+        let loaded = run_launchctl(&print).is_some();
         let applied =
             fs::read_to_string(&self.applied_path).is_ok_and(|current| current == desired);
         if loaded && applied {
@@ -132,10 +184,17 @@ impl LaunchAgent {
         }
         if loaded {
             let bootout = [OsString::from("bootout"), service.clone()];
+            #[allow(clippy::let_underscore_must_use, reason = "the bootout's outcome is read back from `print`, which names the state and the pid; its exit status says less")]
             let _ = run_launchctl(&bootout);
-            if run_launchctl(&print) {
+            if let Err(held) = Self::retire_previous_job(&mut run_launchctl, &print, &service) {
                 // launchd still owns the existing job. Its definition could
                 // not be refreshed, but a shell spawn would create two owners.
+                let pid = held.map_or_else(|| "an unknown pid".to_owned(), |pid| format!("pid {pid}"));
+                daemon_log::note(
+                    state_directory_of_log(log_path),
+                    "warn",
+                    &format!("launchd refused to boot out the previous daemon ({pid}); its definition was not refreshed and the shell joined it instead"),
+                );
                 return Ok(LaunchAgentActivation::ActiveStale);
             }
         }
@@ -144,8 +203,8 @@ impl LaunchAgent {
             domain,
             self.path.as_os_str().to_owned(),
         ];
-        let bootstrapped = run_launchctl(&bootstrap);
-        if !run_launchctl(&print) {
+        let bootstrapped = run_launchctl(&bootstrap).is_some();
+        if run_launchctl(&print).is_none() {
             return Err(());
         }
         if !bootstrapped {
@@ -155,6 +214,46 @@ impl LaunchAgent {
             eprintln!("[tend shell] the applied launch agent document could not be recorded; the next launch reapplies it");
         }
         Ok(LaunchAgentActivation::Active)
+    }
+
+    /// After a `bootout`, wait for launchd to let go of the previous job.
+    ///
+    /// The wait is driven by what launchd reports, never by a clock of ours:
+    /// it ends the moment `print` no longer finds the job. launchd promised
+    /// a SIGKILL of its own; the shell, as the second owner, overrides with
+    /// one `launchctl kill SIGKILL` of the service only once that promise
+    /// has lapsed and the job is still there, and gives launchd one more
+    /// escalation to notice before treating the job as held. The signal goes
+    /// through launchd, which resolves the process it owns: a pid read from
+    /// an earlier `print` could belong to someone else by the time it is
+    /// signalled. `Err` carries the held pid, when known.
+    fn retire_previous_job<F>(
+        run_launchctl: &mut F,
+        print: &[OsString],
+        service: &OsString,
+    ) -> Result<(), Option<i32>>
+    where
+        F: FnMut(&[OsString]) -> Option<String>,
+    {
+        let started = Instant::now();
+        let mut overrode: Option<Instant> = None;
+        loop {
+            match read_job(run_launchctl(print).as_deref()) {
+                JobAfterBootout::Gone => return Ok(()),
+                JobAfterBootout::Held { pid } => return Err(pid),
+                JobAfterBootout::Retiring { pid } => match overrode {
+                    None if started.elapsed() > LAUNCHD_SIGKILL_ESCALATION => {
+                        let kill = [OsString::from("kill"), OsString::from("SIGKILL"), service.clone()];
+                        #[allow(clippy::let_underscore_must_use, reason = "a refused or moot signal changes nothing: the loop keeps reading launchd's answer")]
+                        let _ = run_launchctl(&kill);
+                        overrode = Some(Instant::now());
+                    }
+                    Some(at) if at.elapsed() > LAUNCHD_SIGKILL_ESCALATION => return Err(pid),
+                    _ => {}
+                },
+            }
+            std::thread::sleep(RETIREMENT_POLL_INTERVAL);
+        }
     }
 
     fn install_document(&self, desired: &str) -> Result<(), ()> {
@@ -170,6 +269,11 @@ impl LaunchAgent {
     }
 }
 
+/// The daemon's state directory is where its log lives.
+fn state_directory_of_log(log_path: &Path) -> &Path {
+    log_path.parent().unwrap_or(log_path)
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::let_underscore_must_use, reason = "fixture cleanup, reaping and channel sends in tests are best effort")]
@@ -180,7 +284,7 @@ mod tests {
         time::{Duration, SystemTime},
     };
 
-    use super::{LaunchAgent, document};
+    use super::{JobAfterBootout, LaunchAgent, document, read_job};
 
     #[derive(Default)]
     struct LaunchdModel {
@@ -188,19 +292,32 @@ mod tests {
         bootout_succeeds: bool,
         bootstrap_succeeds: bool,
         bootstrap_registers_job: bool,
+        /// How many `print` calls after a `bootout` still find the job.
+        /// launchd keeps a SIGTERMed service registered until it exits, and
+        /// refuses a `bootstrap` of the same label (EIO) meanwhile.
+        prints_while_draining: usize,
+        draining: usize,
         process_generation: usize,
         installed_document: Option<String>,
     }
 
     impl LaunchdModel {
-        fn run(&mut self, arguments: &[OsString]) -> bool {
+        fn run(&mut self, arguments: &[OsString]) -> Option<String> {
             match arguments.first().and_then(|value| value.to_str()) {
-                Some("print") => self.loaded,
+                Some("print") => {
+                    if self.draining > 0 {
+                        self.draining -= 1;
+                        return Some("\tstate = SIGTERMed\n\tpid = 4242\n".to_owned());
+                    }
+                    self.loaded.then(|| "\tstate = running\n\tpid = 4242\n".to_owned())
+                }
+                Some("kill") => self.loaded.then(String::new),
                 Some("bootout") => {
                     if self.bootout_succeeds {
                         self.loaded = false;
+                        self.draining = self.prints_while_draining;
                     }
-                    self.bootout_succeeds
+                    self.bootout_succeeds.then(String::new)
                 }
                 Some("bootstrap") => {
                     let path = arguments
@@ -209,11 +326,15 @@ mod tests {
                         .expect("bootstrap plist path");
                     self.installed_document =
                         Some(std::fs::read_to_string(path).expect("read installed plist"));
+                    if self.draining > 0 {
+                        // Bootstrap failed: 5: Input/output error
+                        return None;
+                    }
                     if self.bootstrap_succeeds && self.bootstrap_registers_job {
                         self.loaded = true;
                         self.process_generation += 1;
                     }
-                    self.bootstrap_succeeds
+                    self.bootstrap_succeeds.then(String::new)
                 }
                 command => panic!("unexpected launchctl command: {command:?}"),
             }
@@ -397,6 +518,62 @@ mod tests {
     }
 
     #[test]
+    fn launchctl_print_names_a_retiring_job_by_state_and_pid() {
+        assert_eq!(read_job(None), JobAfterBootout::Gone);
+        assert_eq!(
+            read_job(Some("\tstate = SIGTERMed\n\tdomain = gui/501\n\tpid = 62943\n\t\tstate = active\n")),
+            JobAfterBootout::Retiring { pid: Some(62943) },
+        );
+        assert_eq!(
+            read_job(Some("\tstate = running\n\tpid = 62943\n")),
+            JobAfterBootout::Held { pid: Some(62943) },
+        );
+        // A job loaded but not running has no pid to wait on or to signal.
+        assert_eq!(read_job(Some("\tstate = not running\n")), JobAfterBootout::Held { pid: None });
+        assert_eq!(read_job(Some("\tstate = SIGTERMed\n\tpid = 0\n")), JobAfterBootout::Retiring { pid: None });
+    }
+
+    /// The 2026-09-10 alpha.16 → alpha.17 install: `bootout` answers before
+    /// the SIGTERMed daemon has gone, `print` still finds the job while it
+    /// drains (42 ms for the real daemon; a `bootstrap` in that window fails
+    /// with EIO), and reading that as "launchd kept ownership" left nothing
+    /// owning the daemon once launchd finished removing it.
+    #[test]
+    fn a_job_still_draining_after_bootout_is_replaced_once_launchd_lets_go() {
+        let home = fixture_directory("draining-bootout");
+        let agent = LaunchAgent::new_named(&home, "dev.michiadas.tend.test.draining-bootout");
+        let mut launchd = LaunchdModel {
+            loaded: true,
+            bootout_succeeds: true,
+            bootstrap_succeeds: true,
+            bootstrap_registers_job: true,
+            prints_while_draining: 3,
+            ..Default::default()
+        };
+        let program = Path::new("/Applications/Tend.app/Contents/MacOS/tend-daemon");
+        let arguments = ["--socket-path".into(), "/private/tend.sock".into()];
+
+        let outcome = agent.install_and_activate_with(
+            program,
+            &arguments,
+            Path::new("/private/daemon.log"),
+            |command| launchd.run(command),
+        );
+
+        assert_eq!(outcome, Ok(super::LaunchAgentActivation::Active));
+        assert!(launchd.loaded, "nothing owns the daemon once launchd finished the bootout");
+        assert_eq!(launchd.process_generation, 1, "the refreshed definition was never bootstrapped");
+        assert!(
+            launchd
+                .installed_document
+                .as_deref()
+                .is_some_and(|document| document.contains("/private/daemon.log")),
+        );
+
+        std::fs::remove_dir_all(home).expect("remove launch-agent fixture directory");
+    }
+
+    #[test]
     fn a_refused_reload_stays_pending_and_is_applied_by_the_next_attempt() {
         let home = fixture_directory("pending-reload");
         let agent = LaunchAgent::new_named(&home, "dev.michiadas.tend.test.pending-reload");
@@ -483,6 +660,48 @@ mod tests {
 
         let restarted_pid = wait_for_different_pid(&service, Some(first_pid));
         assert_ne!(restarted_pid, first_pid);
+
+        drop(cleanup);
+        std::fs::remove_dir_all(home).expect("remove launch-agent fixture directory");
+    }
+
+    /// The transition the alpha.17 install failed: a loaded job whose
+    /// definition changes is booted out and bootstrapped again, through the
+    /// real launchd, whose `print` still finds the job for the milliseconds
+    /// its SIGTERMed process takes to leave.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "uses a disposable job in the current macOS launchd GUI domain"]
+    fn macos_launchd_replaces_a_loaded_agent_whose_definition_changed() {
+        let nonce = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .expect("wall clock after epoch")
+            .as_nanos();
+        let label = format!("dev.michiadas.tend.test.replace.{}.{}", std::process::id(), nonce);
+        let home = fixture_directory("launchctl-replace");
+        let agent = LaunchAgent::new_named(&home, &label);
+        let service = format!("gui/{}/{label}", crate::desktop::daemon::current_uid());
+        let cleanup = DisposableLaunchAgent {
+            service: service.clone(),
+        };
+        let log = home.join("daemon.log");
+
+        assert_eq!(
+            agent.install_and_activate(Path::new("/bin/sleep"), &["30".into()], &log),
+            Ok(super::LaunchAgentActivation::Active),
+        );
+        let first_pid = wait_for_different_pid(&service, None);
+
+        assert_eq!(
+            agent.install_and_activate(Path::new("/bin/sleep"), &["31".into()], &log),
+            Ok(super::LaunchAgentActivation::Active),
+            "the changed definition was not bootstrapped after the bootout",
+        );
+        let replaced_pid = wait_for_different_pid(&service, Some(first_pid));
+        assert_ne!(replaced_pid, first_pid);
+        let applied = std::fs::read_to_string(home.join("Library/LaunchAgents").join(format!("{label}.applied")))
+            .expect("the applied document was recorded");
+        assert!(applied.contains("<string>31</string>"));
 
         drop(cleanup);
         std::fs::remove_dir_all(home).expect("remove launch-agent fixture directory");
