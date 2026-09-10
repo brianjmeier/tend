@@ -51,6 +51,27 @@ test("a line carries its time, level, message and an indented stack", () => {
   )
 })
 
+test("an error whose stack omits its message still says the message", () => {
+  /* Seen under load: Bun handed the fatal path a stack reading `Error` with
+     the frames but no sentence, and the log lost the one line a person
+     needed. The message is the point; the frames are the extra. */
+  const error = new Error("The state document is not valid JSON.")
+  error.stack = "Error\n    at <anonymous> (state-writer.ts:135:19)"
+  expect(formatDaemonLogLine(at, "error", "startup", error)).toBe(
+    [
+      "2026-09-10T08:00:00.000Z error startup",
+      "    Error: The state document is not valid JSON.",
+      "        at <anonymous> (state-writer.ts:135:19)",
+      "",
+    ].join("\n"),
+  )
+  const stackless = new TypeError("no frames at all")
+  stackless.stack = ""
+  expect(formatDaemonLogLine(at, "error", "x", stackless)).toBe(
+    "2026-09-10T08:00:00.000Z error x\n    TypeError: no frames at all\n",
+  )
+})
+
 test("an aggregate's members and a cause chain are named; oversized detail is cut", () => {
   const inner = new Error("inner")
   inner.stack = "Error: inner"

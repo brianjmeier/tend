@@ -67,11 +67,21 @@ const indent = (text: string): string =>
     .join("\n")
 
 /** One error, its cause chain and (for an AggregateError) its members. */
+/** `Name: message` and the frames. A stack normally opens with exactly that
+ *  line, but a stack has been seen (under load, in Bun) that opened with the
+ *  bare name and no message — and the message is the part a person needs. */
+const errorHead = (error: Error): string => {
+  const label = error.message.length > 0 ? `${error.name}: ${error.message}` : error.name
+  const stack = typeof error.stack === "string" ? error.stack : ""
+  if (stack.length === 0) return label
+  if (error.message.length === 0 || stack.includes(error.message)) return stack
+  const [first = "", ...frames] = stack.split("\n")
+  const firstIsBareName = first.trim() === error.name || first.trim() === `${error.name}:`
+  return firstIsBareName ? [label, ...frames].join("\n") : `${label}\n${stack}`
+}
+
 const describeError = (error: Error, depth: number): string => {
-  const head = error.stack !== undefined && error.stack.length > 0
-    ? error.stack
-    : `${error.name}: ${error.message}`
-  const parts = [head]
+  const parts = [errorHead(error)]
   if (depth < 4) {
     if (error instanceof AggregateError) {
       error.errors.forEach((member, index) => {
