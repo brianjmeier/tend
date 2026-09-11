@@ -41,7 +41,7 @@ import {
 	MISSING_WORKER_GRACE_MS,
 	missingWorkerVerdict,
 } from "./internal/missing-worker";
-import { createPrDetailReader, type PrDetail } from "./internal/pr-detail";
+import { createPrDetailReader, createPrSizeCache, readPrSize, type PrDetail, type PrSize } from "./internal/pr-detail";
 import { performPrWorkAction } from "./internal/pr-work-actions";
 import type { PrWorkAction } from "./internal/pr-work-rules";
 import {
@@ -860,6 +860,9 @@ export type PrsSeams = {
 	): Promise<FreshReReview | null>;
 	acknowledgeReReview(tend: PrsTend, signal: FreshReReview): Promise<void>;
 	readDetail(tend: PrsTend, pr: DigestPr): Promise<PrDetail>;
+	/** The market desk's one point read (build brief 14): files · additions ·
+	 *  deletions · commits, budgeted. The controller caches it per head. */
+	readSize(tend: PrsTend, pr: DigestPr): Promise<PrSize>;
 	readDirectRow(tend: PrsTend, pr: number): Promise<DigestPr>;
 	readLanding(tend: PrsTend, pr: number): Promise<LandingFacts>;
 	/** The project of every Linear ticket the digest rows name, keyed by
@@ -1259,6 +1262,7 @@ export const createDefaultPrsSeams = (
 		/* The detail tier is a projection of the feed row now, so this spends no
 		   GitHub budget; the controller still owns the freshness window. */
 		readDetail: (_tend, pr) => createPrDetailReader().read(pr),
+		readSize: (tend, pr) => readPrSize(budgeted(tend), config.repository, pr.pr),
 		/* The pressed pull request, read through the same fragment and the same
 		   derivations as the market — one row is the feed for one PR. */
 		readDirectRow: (tend, pr) => feed(tend).readOne(pr),
@@ -1613,6 +1617,9 @@ export const createPrsController = ({
 	const attentionPrs = new Set<number>();
 	const pressedFixRows = new Map<number, DigestPr>();
 	const rowCache = new Map<number, CachedRow>();
+	/* The market desk's size facts, one read per head (build brief 14); the
+	   desk's `refresh { pr }` fills it, the poll never does. */
+	const sizes = createPrSizeCache();
 	const reviewNotices: Record<string, ReviewNotice> = {};
 	const sessionSlots = new Map<string, string>();
 	const slotSessions = new Map<string, string>();
@@ -2517,6 +2524,7 @@ export const createPrsController = ({
 		for (const cachedPr of rowCache.keys()) {
 			if (!current.has(cachedPr)) rowCache.delete(cachedPr);
 		}
+		sizes.prune(digestFetch.digest.prs.map((pr) => pr.headSha));
 		for (const pr of digestFetch.digest.prs) {
 			const cached = rowCache.get(pr.pr);
 			const sameHead = cached?.row.pr.headSha === pr.headSha;
@@ -2619,6 +2627,9 @@ export const createPrsController = ({
 				? []
 				: digestFetch.digest.prs.flatMap((pr) => {
 						const cached = rowCache.get(pr.pr);
+						/* The desk's size read rides the row at the head it was read
+						   at; a push leaves it behind until the desk opens again. */
+						const size = sizes.cached(pr.headSha);
 						if (cached === undefined) {
 							return [
 								{
@@ -2629,6 +2640,7 @@ export const createPrsController = ({
 									observedAt: digestFetch!.fetchedAt,
 									digestAt: digestFetch!.digest.generatedAt,
 									ticket: ticketOf(pr),
+									...(size === undefined ? {} : { size }),
 								} satisfies BoardRowFacts,
 							];
 						}
@@ -2636,6 +2648,7 @@ export const createPrsController = ({
 							...cached.row,
 							pr,
 							ledger: ledger?.reviews[String(pr.pr)] ?? null,
+							...(size === undefined ? {} : { size }),
 						};
 						return row.landing?.state === "MERGED" ? [] : [row];
 					});
@@ -3832,6 +3845,17 @@ export const createPrsController = ({
 		attentionPrs.add(pr);
 		seams.cadence.quicken();
 		await load();
+		/* The one read a desk open does spend (build brief 14): a market PR's
+		   size — files · additions · deletions · commits — once per head, so
+		   a re-open at the same head costs nothing and a push asks again.
+		   Brian's own PRs carry a diff he knows; the market's are the ones he
+		   is sizing up. Budgeted like every GitHub read; a refusal leaves the
+		   size unread and this action whole — a throw here is a failed launch
+		   on the Inbox (team.context.test.ts). */
+		const listed = digestFetch?.digest.prs.find((row) => row.pr === pr);
+		if (listed !== undefined && !mine(listed.author)) {
+			await sizes.ensure(listed, () => seams.readSize(tend, listed));
+		}
 		return draw(tend);
 	};
 
