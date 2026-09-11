@@ -958,11 +958,14 @@ export const createChatController = (
       return
     }
     /* An interruption is a lost footing, not a lost turn: the paint stays
-       dark only until a message starts whole, because from its first delta
-       the live tail has no hole in it. */
+       dark only until a message is whole again — the interrupted one
+       ending (its message_end carries it entire, and folds it), or the
+       next one starting, because from its first delta the live tail has
+       no hole in it. */
     if (model.interrupted) {
-      const starting = event.type === "message_start" && (event.message as PiMessage | undefined)?.role === "assistant"
-      if (!starting) {
+      const role = (event.message as PiMessage | undefined)?.role
+      const whole = role === "assistant" && (event.type === "message_start" || event.type === "message_end")
+      if (!whole) {
         if (event.type !== "agent_settled") return
       } else {
         liveBytes = 0

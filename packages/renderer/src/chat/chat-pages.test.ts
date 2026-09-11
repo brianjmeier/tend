@@ -109,6 +109,28 @@ test("an interrupted paint resumes at the next whole message", () => {
   w.controller.stop()
 })
 
+test("an interrupted paint ends with the interrupted message: its message_end folds it whole and the wait is over", () => {
+  const w = harness(async () => ({})); w.emit({ ...snapshot(20,30,1), status: "running" })
+  for (let revision = 2; revision < 100; revision++) w.progress(revision, { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "x".repeat(8192) } })
+  expect(w.controller.getModel().interrupted).toBe(true)
+  const before = w.controller.getModel().entries.length
+  // Paint for the interrupted message stays dark…
+  w.progress(100, { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "lost" } })
+  expect(w.controller.getModel().live).toBeNull(); expect(w.controller.getModel().interrupted).toBe(true)
+  // …until the message ends whole: it folds, and nothing is waited for any more.
+  w.progress(101, { type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "the whole answer" }] } })
+  expect(w.controller.getModel().interrupted).toBe(false)
+  expect(w.controller.getModel().entries).toHaveLength(before + 1)
+  expect(JSON.stringify(w.controller.getModel().entries.at(-1))).toContain("the whole answer")
+  expect(w.controller.getModel().live).toBeNull()
+  // The next message paints live from its first delta.
+  w.progress(102, { type: "message_start", message: { role: "assistant" } })
+  w.progress(103, { type: "message_update", assistantMessageEvent: { type: "text_start", contentIndex: 0 } })
+  w.progress(104, { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "next" } })
+  expect(w.controller.getModel().live?.textParts[0]).toBe("next")
+  w.controller.stop()
+})
+
 test("history completion waits for coalesced model publication and stop releases that wait", async () => {
   const frames: Array<() => void> = []
   const older = snapshot(0,20,1,"older")

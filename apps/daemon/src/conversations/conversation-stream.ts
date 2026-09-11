@@ -8,6 +8,13 @@
  * backlog of paint. Every snapshot must be whole — a partial one wipes the
  * renderer (M0's lesson). A revive re-greets with a new hello, and the
  * snapshot behind it always follows before any of its progress.
+ *
+ * The queue is `CONVERSATION_STREAM_QUEUE_LINES` deep, not one. A one-slot
+ * queue read "lagging" into every burst — two deltas off one pi chunk, in
+ * one tick, and the second was already dropped, the paint darkened and the
+ * chat left "waiting for the completed message" for the rest of that
+ * message. A consumer that is behind by a burst is not behind; one that is
+ * behind by the whole queue is, and gets the one snapshot as before.
  */
 
 import type {
@@ -30,13 +37,19 @@ export type ConversationStreamSourceOptions<T> = {
   encode(line: Record<string, unknown>): T
 }
 
+/** Progress lines held for a consumer between pulls before the coalescing
+ *  law collapses them. Each line is already shaped under
+ *  CONVERSATION_MESSAGE_PREVIEW_BYTES, so this bounds bytes too. */
+export const CONVERSATION_STREAM_QUEUE_LINES = 64
+
 export const createConversationStreamSource = <T>(
   options: ConversationStreamSourceOptions<T>,
 ): ReadableStream<T> => {
   let unsubscribe = () => {}
   let cancelled = false
   /* Coalescing state: at most one pending hello and one pending snapshot;
-     progress never queues — it is either sent now or collapsed into dirty. */
+     progress is never held here — it is either enqueued now or collapsed
+     into dirty. */
   let pendingHello: { epoch: number } | undefined
   let pendingSnapshot: ConversationState | null = null
   let dirty = false
@@ -62,10 +75,14 @@ export const createConversationStreamSource = <T>(
      *  and a stream nobody primed is a stream nobody ever pulls. */
     force = false,
   ): void => {
+    /* Take before enqueueing: with room left in the queue, `enqueue` pulls
+       again synchronously, and a pending line still standing would go out
+       twice — the one-slot queue only ever hid that. */
     while (!cancelled && (force || (controller.desiredSize ?? 0) > 0)) {
       if (pendingHello !== undefined) {
-        enqueue(controller, { type: "hello", epoch: pendingHello.epoch })
+        const hello = pendingHello
         pendingHello = undefined
+        enqueue(controller, { type: "hello", epoch: hello.epoch })
         continue
       }
       if (dirty) {
@@ -85,8 +102,9 @@ export const createConversationStreamSource = <T>(
         }
       }
       if (pendingSnapshot !== null) {
-        enqueue(controller, { type: "snapshot", state: pendingSnapshot })
+        const state = pendingSnapshot
         pendingSnapshot = null
+        enqueue(controller, { type: "snapshot", state })
         continue
       }
       break
@@ -159,5 +177,5 @@ export const createConversationStreamSource = <T>(
       cancelled = true
       unsubscribe()
     },
-  })
+  }, new CountQueuingStrategy({ highWaterMark: CONVERSATION_STREAM_QUEUE_LINES }))
 }
