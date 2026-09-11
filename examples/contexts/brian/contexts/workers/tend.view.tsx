@@ -40,7 +40,9 @@ import { workersScreen } from "./view-model";
 import {
 	ageOf,
 	branchChip,
+	dotOf,
 	GROUP_LABEL,
+	IDLE_DAYS,
 	platesOf,
 	topRowsOf,
 	type GroupBy,
@@ -429,7 +431,9 @@ export default function WorkersView({
 		const openDesk = id === null ? undefined : (how: SessionOpening) => stage.open(sessionKey(id), how);
 		return {
 			name: row.name,
-			state: row.life,
+			/* The dot is amber wherever the row is filed under Needs you — a
+			   child's ask bubbled to this parent included (review 2.4). */
+			state: dotOf(row),
 			word: row.word,
 			age: ageOf(row.at, now),
 			/* The agent's cue is a chip after repo · branch — a background
@@ -469,13 +473,20 @@ export default function WorkersView({
 			   the ⋯ menu's own splits, which land on the same desk (DK-09). */
 			...(openDesk === undefined ? {} : { onOpen: () => openDesk("replace") }),
 			/* Clear: a delegation whose spawn was lost has no session to open,
-			   so its row says what it can do instead. Archive: a Done or Idle
-			   row's verb stands in the hover slot, not only under ⋯ (WK-01). */
+			   so its row says what it can do instead. Answer: the row whose
+			   own conversation asks (its life, not a child's ask bubbled up —
+			   that child's row, right below, carries its own) shows the verb
+			   that unblocks it without a hover (review 2.7); it is the row's
+			   one destination, the desk, in the row's own placement (DK-05).
+			   Archive: a Done or Idle row's verb stands in the hover slot, not
+			   only under ⋯ (WK-01). */
 			...(id === null
 				? { hovered: true, verbs: <Press kind="ghost" size="sm" disabled={clearing} onClick={() => void clearSlots([row.slot])}>Clear</Press> }
-				: row.work === "done" || row.work === "idle"
-					? { verbs: <Press kind="ghost" size="sm" icon="archive" disabled={clearing} onClick={() => void archiveRows([row])}>Archive</Press> }
-					: {}),
+				: row.life === "needs" && openDesk !== undefined
+					? { hovered: true, verbs: <Press kind="ghost" size="sm" icon="send" onClick={() => openDesk("replace")}>Answer</Press> }
+					: row.work === "done" || row.work === "idle"
+						? { verbs: <Press kind="ghost" size="sm" icon="archive" disabled={clearing} onClick={() => void archiveRows([row])}>Archive</Press> }
+						: {}),
 			onRename: id === null ? undefined : () => setRenaming({ id, value: row.name }),
 			onOpenBeside: openDesk === undefined ? undefined : () => openDesk("beside"),
 			onMore: id === null ? undefined : (event: MouseEvent<HTMLButtonElement>) => {
@@ -618,9 +629,11 @@ export default function WorkersView({
 						return (
 							<div key={key}>
 								{plate.label === null ? null : (
-									/* The Idle plate's header carries Archive all (WK-01): a
-									   week-old lane nobody spoke to is not lost, but it need
-									   not stand among the live. */
+									/* The Done and Idle plates' headers carry Archive all with
+									   its count (WK-01, review 2 q4): Done is what Brian sweeps,
+									   Idle what he forgot — a week-old lane nobody spoke to is
+									   not lost, but it need not stand among the live. The Idle
+									   plate says its rule beside its name (review 2 q3). */
 									<div className="sticky top-0 z-[1] flex items-center gap-2 bg-surface">
 										<Plate
 											label={plate.label}
@@ -629,8 +642,9 @@ export default function WorkersView({
 											onToggle={() => setFolded((held) => toggled(held, key))}
 											className="min-w-0 flex-1"
 										/>
-										{plate.work === "idle" ? (
-											<Press kind="ghost" size="sm" icon="archive" disabled={clearing} onClick={() => void archiveRows(plate.rows)}>Archive all</Press>
+										{plate.work === "idle" ? <span className="shrink-0 text-meta text-faint">nothing said for {IDLE_DAYS}d</span> : null}
+										{plate.work === "done" || plate.work === "idle" ? (
+											<Press kind="ghost" size="sm" icon="archive" disabled={clearing} onClick={() => void archiveRows(plate.rows)}>Archive all {plate.rows.length}</Press>
 										) : null}
 									</div>
 								)}

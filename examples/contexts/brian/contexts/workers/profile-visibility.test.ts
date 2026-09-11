@@ -49,10 +49,14 @@ describe("workerSearchRow", () => {
 		});
 	});
 
-	test("the work word is the plate's, lowered — needs you · done · idle — and a long hand line is clipped", () => {
-		expect(workerSearchRow(row({ work: "needs", life: "needs" }), NOW).word).toBe("needs you");
-		expect(workerSearchRow(row({ work: "done", life: "returned" }), NOW).word).toBe("done");
-		expect(workerSearchRow(row({ work: "idle", life: "settled" }), NOW).word).toBe("idle");
+	/* One source for the word (review 2 q5): ⌘K used to say "done" where the
+	   page's row said "settled"; now it prints the row's own word, count and
+	   all, and its dot is the row's — amber for a parent whose child asks. */
+	test("the word is the row's own — settled · returned · needs you · 1 of 3 — the dot the row's, and a long hand line is clipped", () => {
+		expect(workerSearchRow(row({ work: "needs", life: "needs", word: "needs you" }), NOW)).toMatchObject({ state: "needs", word: "needs you" });
+		expect(workerSearchRow(row({ work: "done", life: "returned", word: "returned" }), NOW)).toMatchObject({ state: "returned", word: "returned" });
+		expect(workerSearchRow(row({ work: "idle", life: "settled", word: "settled" }), NOW)).toMatchObject({ state: "settled", word: "settled" });
+		expect(workerSearchRow(row({ work: "needs", life: "settled", word: "needs you · 1 of 3" }), NOW)).toMatchObject({ state: "needs", word: "needs you · 1 of 3" });
 		const long = workerSearchRow(row({ hand: "x".repeat(100) }), NOW).subtitle ?? "";
 		expect(long.length).toBe(72);
 		expect(long.endsWith("…")).toBe(true);
@@ -104,5 +108,19 @@ describe("presentProfileWorkers", () => {
 		expect(section?.rows[0]).toMatchObject({ state: "working", word: "working", target: { desk: sessionKey("w1") } });
 		expect(section?.rows[0]?.age).toMatch(/^\d+m$/);
 		expect(section?.rows[0]?.keywords).toContain("feature/brian/the-1");
+	});
+
+	test("a parent whose background child asks is amber in the sidebar and ⌘K, and says the count the page's row says", () => {
+		const parent = { ...one, conversation: { ...one.conversation, status: "idle" as const } };
+		const child = { ...session("w2", "Check the deadline"), conversation: { program: "pi", status: "waiting" as const, revision: 1, epoch: 1, pendingRequests: 1, question: "Which deadline?" } };
+		const inside: WorkerSummary = { ...worker("s-2", child.id, child.displayName), role: "background", supervisor: parent.id, root: "s-1", depth: 1 };
+		const nested: WorkerRegion = {
+			...draw,
+			groups: [{ head: draw.groups[0]!.head, members: [draw.groups[0]!.members[0]!, { slot: "s-2", sessionId: child.id, role: "background", depth: 1, status: "running", goal: child.displayName }] }],
+			workers: [...draw.workers, inside],
+		};
+		const presented = presentProfileWorkers({ draw: nested, sessions: [parent, child] }, { mode: "personal", personalRepository: "tend" });
+		expect(presented.navigation?.rows.map((entry) => [entry.id, entry.state])).toEqual([["w1", "needs"], ["w2", "needs"]]);
+		expect(presented.search?.[0]?.rows.map((entry) => [entry.id, entry.state, entry.word])).toEqual([["w1", "needs", "needs you · 1 of 1"], ["w2", "needs", "needs you"]]);
 	});
 });
