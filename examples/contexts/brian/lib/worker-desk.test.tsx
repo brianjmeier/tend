@@ -2166,7 +2166,9 @@ describe("at 1024×768 (the iPad's landscape)", () => {
     setScreenWidth(1024, 768)
     const daemon = fakeDaemon()
     const { view } = mountDesk({ daemon })
-    expect(rowKind(view)).toBe("row")
+    /* MEASURED, not told (DK-11): 1024 holds the pair's 840px of floors, so
+       they stand across. The desk passes no axis — it could not know one. */
+    expect(rowKind(view)).toBe("across")
     expect(standing(view)).toEqual(["files", "chat"])
 
     /* The board arrives, and the file goes to the rail one tap away —
@@ -2229,7 +2231,11 @@ describe("at 834×1194 (the iPad's portrait)", () => {
     setScreenWidth(834, 1194)
     const daemon = fakeDaemon()
     const { view } = mountDesk({ daemon })
-    expect(rowKind(view)).toBe("column")
+    /* The same desk, the same code, a narrower box: 834 is under the pair's
+       840px of floors and 1194 is over their heights, so it runs DOWN. The
+       screen's turn is not consulted — a desk in Split View on a LANDSCAPE
+       iPad reaches this same layout by being this same shape (DK-11). */
+    expect(rowKind(view)).toBe("down")
     expect(standing(view)).toEqual(["files", "chat"])
     const divider = view.container.querySelector("[data-region-divider]") as HTMLElement
     expect(divider.getAttribute("aria-orientation")).toBe("horizontal")

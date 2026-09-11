@@ -339,12 +339,30 @@ export function fileBlockOf(sessionId: string, attachment: DeskAttachment): stri
  *  reusing them here left a 1196px desk with 16px of play, so every drag
  *  ended in a tuck. Files needs its tree beside a code column, the board a
  *  diagram and most of its tools bar, the conversation a readable line —
- *  below these they are stubs pretending to be regions. Their sum is 920,
- *  so a 1440 window keeps about 280px of ordinary sizing room. */
-const REGION_MIN = { files: 380, board: 280, chat: 260 } as const
-/** The same floors down the column (the portrait iPad, DK-06): heights, and
- *  smaller than the widths — a file region reads at 260px tall where it
- *  needs 380 across to hold a tree beside a code column. */
+ *  below these they are stubs pretending to be regions.
+ *
+ *  **Raised for DK-11 (Brian, 2026-09-11), from 380 · 280 · 260.** These
+ *  are now the numbers that decide which way the row runs, not only when a
+ *  drag tucks: `RegionRow` stands its regions across where the box holds
+ *  their floors and down where it does not. At the old numbers a portrait
+ *  iPad — 834px — held two of them (640) and so would have stood them
+ *  across, quietly reversing DK-06's decision that portrait gets a column.
+ *  Either the numbers were wrong or that decision was; Brian's call is that
+ *  the numbers were. A file region at 380px shows about 45 characters of
+ *  code beside a tree, which is the stub this floor exists to prevent.
+ *
+ *  The board moves with the file for the same reason and the same pair: it
+ *  also stands beside the conversation on a tablet, and 280 + 280 would
+ *  have left the portrait board desk across while the file desk stood down.
+ *
+ *  What they now add up to: 840 for either pair — above 834 and below 1024,
+ *  which is exactly the gap between the two iPads — and 1400 for all three,
+ *  so a 1440 window still stands them across. Between 920 and 1400 a
+ *  three-region desk now runs DOWN where it used to run across; at 1100 it
+ *  was giving each region 367px, under every floor here. */
+const REGION_MIN = { files: 560, board: 560, chat: 280 } as const
+/** The same floors down the column: heights, and smaller than the widths —
+ *  a file region reads at 260px tall where it needs a code column across. */
 const REGION_MIN_BLOCK = { files: 260, board: 240, chat: 220 } as const
 
 type FilesStatus = { readonly text: string; readonly amber: boolean }
@@ -396,17 +414,20 @@ function SessionDesk({
 
   /* One read of the screen, the kit's own (screen.ts). `touch` is a phone
      OR an iPad: what it changes is the size of anything a finger presses.
-     `portrait` and `landscape` are the two iPads — both `tablet` by width
-     (834 and 1024), separated by the turn — and they get different desks
-     (DK-06): a column at 834, a two-region row at 1024. */
+
+     What the screen does NOT decide any more is which way the regions
+     stand. That was `portrait`, and it was a media query about the window
+     standing in for the shape of a box (DK-11): in Split View the two
+     disagree. `RegionRow` measures itself now, so the desk's last reading
+     of the turn is gone. */
   const screen = useScreen()
   const phone = screen.kind === "phone"
   const touch = screen.touch
   /* The iPad, either way up: two regions is the honest limit at 1024 across
      and one region over the conversation is what 834 down holds, so both
-     turns take the same rule below. */
+     turns take the same rule below. This one is still the screen's, and
+     rightly: it is about what a desk OFFERS, not how a box is laid out. */
   const tablet = screen.kind === "tablet"
-  const portrait = tablet && screen.portrait
   const dispatchRef = useRef(dispatch)
   dispatchRef.current = dispatch
   const [editorId] = useState(() => `pair:${session.id}:${randomId()}`)
@@ -1303,13 +1324,14 @@ function SessionDesk({
           }}
         />
       ) : null}
-      {/* One row, standing whichever way the screen does: across on a desk
-          and on a landscape iPad, DOWN in portrait — where 834px is one code
-          line wide and a side-by-side squeeze buys nothing (DK-06) — and the
-          phone's scrolling stack under that. */}
+      {/* One row, standing whichever way ITS OWN BOX does — across where the
+          box holds the regions' widths, down where it holds their heights
+          instead, stacked where it holds neither (DK-11). The desk does not
+          tell it: a desk in Split View is not the screen, so the screen's
+          turn was the wrong thing to read. `stacked` stays a prop because
+          the phone's scroll is a product rule, not a size. */}
       <RegionRow
         label="Desk regions"
-        axis={portrait ? "column" : "row"}
         touch={touch}
         stacked={phone}
         regions={deskRegions}

@@ -8,9 +8,9 @@
 
 import "../../renderer/test-support/test-dom"
 
-import { afterEach, describe, expect, test } from "bun:test"
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { useEffect, useState } from "react"
-import { cleanup, fireEvent, render, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import {
   EMPTY_REGION_LAYOUT,
@@ -24,6 +24,43 @@ import {
 } from "./regions"
 
 afterEach(cleanup)
+
+/* The row measures its own box to decide which way it runs (DK-11), and
+   happy-dom lays nothing out — so the box is the one thing these tests have
+   to supply. This stands in for the browser's observer: it keeps the
+   callback the row registered, and `boxIs(w, h)` is the resize the browser
+   would have reported. A real `ResizeObserver` here would be worse than
+   none: it would register and then never fire, and every test would read as
+   passing for the wrong reason. */
+let report: ((width: number, height: number) => void) | null = null
+class TestResizeObserver {
+  constructor(private readonly announce: ResizeObserverCallback) {}
+  observe() {
+    report = (width, height) => {
+      act(() => {
+        this.announce([{ contentRect: { width, height } } as ResizeObserverEntry], this as unknown as ResizeObserver)
+      })
+    }
+  }
+  unobserve() {}
+  disconnect() {
+    report = null
+  }
+}
+beforeEach(() => {
+  report = null
+  ;(globalThis as Record<string, unknown>).ResizeObserver = TestResizeObserver
+})
+
+/** The box the row is standing in. */
+const boxIs = (width: number, height: number): void => {
+  if (report === null) throw new Error("the row registered no ResizeObserver")
+  report(width, height)
+}
+
+/** What the row decided to be. */
+const axisOf = (view: { container: HTMLElement }): string | null =>
+  view.container.querySelector("[data-region-row]")?.getAttribute("data-region-row") ?? null
 
 const region = (key: string, name: string, min = 300): DeskRegion => ({
   key,
@@ -200,9 +237,12 @@ describe("the column", () => {
   }
 
   test("the peers stand one above another, their dividers turned on their side", () => {
-    const view = render(<RegionRow axis="column" regions={tall} />)
+    const view = render(<RegionRow regions={tall} />)
+    /* 500 cannot hold two 300px floors across; 800 holds two 200px floors
+       down. So: down — and the screen was never asked. */
+    boxIs(500, 800)
     const row = view.container.querySelector("[data-region-row]") as HTMLElement
-    expect(row.getAttribute("data-region-row")).toBe("column")
+    expect(row.getAttribute("data-region-row")).toBe("down")
     expect(row.className).toContain("flex-col")
     const divider = row.querySelector("[data-region-divider]") as HTMLElement
     expect(divider.getAttribute("aria-orientation")).toBe("horizontal")
@@ -210,7 +250,8 @@ describe("the column", () => {
   })
 
   test("the rail is at the foot, and its stubs read upright", () => {
-    const view = render(<RegionRow axis="column" regions={[...tall, region("board", "Board")]} layout={{ sizes: {}, tucked: ["board"] }} onLayout={() => {}} />)
+    const view = render(<RegionRow regions={[...tall, region("board", "Board")]} layout={{ sizes: {}, tucked: ["board"] }} onLayout={() => {}} />)
+    boxIs(500, 800)
     const rail = view.container.querySelector("[data-region-rail]") as HTMLElement
     expect(rail.className).toContain("border-t")
     expect(rail.className).toContain("flex-row")
@@ -222,7 +263,8 @@ describe("the column", () => {
 
   test("the divider moves with the finger DOWN the column, and past a floor the region below yields and lands on the rail", () => {
     const seen: RegionLayout[] = []
-    const view = render(<RegionRow axis="column" regions={tall} layout={EMPTY_REGION_LAYOUT} onLayout={(next) => seen.push(next)} />)
+    const view = render(<RegionRow regions={tall} layout={EMPTY_REGION_LAYOUT} onLayout={(next) => seen.push(next)} />)
+    boxIs(500, 800)
     heights(view, 400)
     const divider = view.container.querySelector("[data-region-divider='file']") as HTMLElement
     fireEvent.pointerDown(divider, { button: 0, pointerId: 4, clientX: 400, clientY: 400 })
@@ -236,7 +278,8 @@ describe("the column", () => {
 
   test("a horizontal drag moves nothing down the column: the axis is the one the row runs", () => {
     const seen: RegionLayout[] = []
-    const view = render(<RegionRow axis="column" regions={tall} layout={EMPTY_REGION_LAYOUT} onLayout={(next) => seen.push(next)} />)
+    const view = render(<RegionRow regions={tall} layout={EMPTY_REGION_LAYOUT} onLayout={(next) => seen.push(next)} />)
+    boxIs(500, 800)
     heights(view, 400)
     const divider = view.container.querySelector("[data-region-divider='file']") as HTMLElement
     fireEvent.pointerDown(divider, { button: 0, pointerId: 5, clientX: 400, clientY: 400 })
@@ -247,13 +290,15 @@ describe("the column", () => {
   })
 
   test("touch draws the divider 12px with a 44px hit zone, and the rail 44px — either way the row runs", () => {
-    const column = render(<RegionRow axis="column" touch regions={[...tall, region("board", "Board")]} layout={{ sizes: {}, tucked: ["board"] }} onLayout={() => {}} />)
+    const column = render(<RegionRow touch regions={[...tall, region("board", "Board")]} layout={{ sizes: {}, tucked: ["board"] }} onLayout={() => {}} />)
+    boxIs(500, 800)
     const down = column.container.querySelector("[data-region-divider]") as HTMLElement
     expect(down.className).toContain("h-3")
     expect(down.className).toContain("after:-top-4")
     expect((column.container.querySelector("[data-region-rail]") as HTMLElement).className).toContain("h-11")
 
     const across = render(<RegionRow touch regions={[...tall, region("board", "Board")]} layout={{ sizes: {}, tucked: ["board"] }} onLayout={() => {}} />)
+    boxIs(1200, 800)
     const along = across.container.querySelector("[data-region-divider]") as HTMLElement
     expect(along.className).toContain("w-3")
     expect(along.className).toContain("after:-left-4")
@@ -283,6 +328,114 @@ test("a tucked region is really hidden — not a zero-width one still in the tab
      list. It simply is not on screen. */
   expect(within(held).getByRole("button", { name: "Send", hidden: true })).toBeDefined()
   expect(view.queryByRole("button", { name: "Send" })).toBeNull()
+})
+
+/* DK-11: which way the regions stand is MEASURED, not told. The case the
+   screen's orientation got wrong is Split View — a narrow desk on a
+   landscape iPad — where the glass says "across" and the box cannot hold
+   it. Every test here leaves the screen out of it entirely: the row is
+   handed a box and asked what it became. */
+describe("the row measures its own box", () => {
+  /* Two regions: 300px floors across (600 together), 200px floors down
+     (400 together). Every box below is chosen against those two numbers. */
+  const peers = [region("file", "File"), region("chat", "Conversation")].map((one) => ({ ...one, minBlock: 200 }))
+
+  test("a box wide enough stands them across", () => {
+    const view = render(<RegionRow regions={peers} />)
+    boxIs(900, 700)
+    expect(axisOf(view)).toBe("across")
+  })
+
+  test("a portrait screen does not make a wide box stand down", () => {
+    /* The old rule read `screen.portrait` and would have said column here.
+       834 holds two 300px floors across with room to spare, so it is
+       across — the turn of the glass never enters into it. */
+    const view = render(<RegionRow regions={peers} />)
+    boxIs(834, 1100)
+    expect(axisOf(view)).toBe("across")
+  })
+
+  test("a narrow box that is tall enough stands them down — Split View on a landscape iPad", () => {
+    /* THE regression. The desk is a 480px column of a 1024x768 landscape
+       iPad. The screen says landscape, so the old rule said `axis="row"`
+       and laid two 300px floors across 480px. The box says otherwise. */
+    const view = render(<RegionRow regions={peers} />)
+    boxIs(480, 700)
+    expect(axisOf(view)).toBe("down")
+    const divider = view.container.querySelector("[data-region-divider]") as HTMLElement
+    expect(divider.getAttribute("aria-orientation")).toBe("horizontal")
+  })
+
+  test("a box that holds neither floor stacks and scrolls", () => {
+    const view = render(<RegionRow regions={peers} />)
+    boxIs(480, 300)
+    expect(axisOf(view)).toBe("stacked")
+    expect(view.container.querySelector("[data-region-divider]")).toBeNull()
+    expect(view.container.querySelector("[data-region-row]")!.className).toContain("overflow-y-auto")
+  })
+
+  test("a box sitting exactly on a floor has one answer, and keeps it", () => {
+    const view = render(<RegionRow regions={peers} />)
+    boxIs(600, 700)
+    expect(axisOf(view)).toBe("across")
+    /* Reported again at the same size — as a browser does while a divider
+       is dragged past it — the answer does not flip. */
+    boxIs(600, 700)
+    expect(axisOf(view)).toBe("across")
+    /* And one pixel under is the other answer, once. */
+    boxIs(599, 700)
+    expect(axisOf(view)).toBe("down")
+    boxIs(599, 400)
+    expect(axisOf(view)).toBe("down")
+  })
+
+  test("one open region never stacks, however small the box", () => {
+    const view = render(<RegionRow regions={peers} layout={{ sizes: {}, tucked: ["chat"] }} onLayout={() => {}} />)
+    boxIs(120, 120)
+    expect(axisOf(view)).toBe("across")
+  })
+
+  test("crossing a threshold is a re-render, never a remount: the draft survives both ways", () => {
+    let mounts = 0
+    const Counting = () => {
+      useEffect(() => {
+        mounts += 1
+      }, [])
+      return <input data-draft="" defaultValue="" />
+    }
+    const held = [{ ...peers[0]!, node: <Counting /> }, peers[1]!]
+    const view = render(<RegionRow regions={held} />)
+    boxIs(900, 700)
+    const draft = view.container.querySelector("[data-draft]") as HTMLInputElement
+    draft.value = "unsent work"
+    expect(mounts).toBe(1)
+
+    /* A Split View divider drag walks the box through all three. */
+    boxIs(480, 700)
+    expect(axisOf(view)).toBe("down")
+    boxIs(480, 300)
+    expect(axisOf(view)).toBe("stacked")
+    boxIs(900, 700)
+    expect(axisOf(view)).toBe("across")
+
+    expect(mounts).toBe(1)
+    expect(view.container.querySelector("[data-draft]")).toBe(draft)
+    expect(draft.value).toBe("unsent work")
+  })
+
+  test("the phone's stack is a product rule, not a size: measurement alone would stand it down", () => {
+    /* A phone is 390x844. It holds two 200px height floors easily, so the
+       measured rule says `down` — a sized column with a draggable divider,
+       which is not what a finger gets (DK-01). That is why `stacked`
+       survives as a prop: the row cannot measure a decision about hands. */
+    const measured = render(<RegionRow regions={peers} />)
+    boxIs(390, 844)
+    expect(axisOf(measured)).toBe("down")
+
+    const phone = render(<RegionRow regions={peers} stacked />)
+    boxIs(390, 844)
+    expect(axisOf(phone)).toBe("stacked")
+  })
 })
 
 /* Review (#108): three findings, all about the moment a row becomes a stack
