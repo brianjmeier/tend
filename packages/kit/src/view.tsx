@@ -151,6 +151,12 @@ export type RegionStage = {
   /** The session whose ⋯ menu stands open right now — its row keeps the
    *  hover state (ledger 270); null when none. */
   readonly menuFor?: string | null
+  /** Tell the shell which session row holds keyboard focus (WK-03): the
+   *  shell's session verbs (⌘E, ⌫) then act on that session while a page
+   *  or a non-session desk is in front, the way they act on a desk's own
+   *  session. Call with the id as the row takes focus, null as it leaves;
+   *  the kit `Row`'s `onFocus` / `onBlur` are the place. Absent in a harness. */
+  readonly focusRow?: (sessionId: string | null) => void
   /** Standing while the shell asks the page to open its intake (⌘K 'New
    *  worker…', ledger 33; Delegate… from a shape, h4): the view's
    *  `RegionIntake` opens on it and consumes it, so a request present at
@@ -613,9 +619,12 @@ export function Switch({
             <Loader size="xs" quiet />
           </span>
         ) : (
+          /* The off knob wears line-strong in dark (PR design ruling 27):
+             paper on the line track is the page colour on a barely lighter
+             track at #151517 — a smudge at 1× (visual review 2, 2.1). */
           <span
             aria-hidden="true"
-            className={`absolute left-0.5 top-0.5 size-3 rounded-full bg-paper shadow-[0_1px_2px_rgba(0,0,0,.25)] transition-transform ${on ? "translate-x-3.5" : "translate-x-0"}`}
+            className={`absolute left-0.5 top-0.5 size-3 rounded-full shadow-[0_1px_2px_rgba(0,0,0,.25)] transition-transform ${on ? "translate-x-3.5 bg-paper" : "translate-x-0 bg-paper dark:bg-line-strong"}`}
           />
         )}
       </button>

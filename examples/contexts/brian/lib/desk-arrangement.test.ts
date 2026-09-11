@@ -42,13 +42,23 @@ describe("one value, not two", () => {
     expect(openInArrangement(opened, "files")).toBe(opened)
   })
 
-  test("the conversation holds the right edge: each region opened joins to its left, in the order opened", () => {
+  test("the regions stand Files | Board | Chat whichever order they were opened in (Brian, 2026-09-11)", () => {
     const files = openInArrangement(FIRST_DESK, "files")
     expect(openInArrangement(files, "board").opened).toEqual(["files", "board", "chat"])
-    /* No conversation standing — a desk of regions only — and a region
-       simply joins at the end. */
-    const bare: DeskArrangement = { opened: ["files"], layout: { sizes: { files: 6 }, tucked: [] } }
-    expect(openInArrangement(bare, "board").opened).toEqual(["files", "board"])
+    /* The board opened first used to stand left of the file region and be
+       remembered that way for good; the order is the desk's, not the hand's. */
+    const board = openInArrangement(FIRST_DESK, "board")
+    expect(openInArrangement(board, "files").opened).toEqual(["files", "board", "chat"])
+  })
+
+  test("a region this build does not rank stands between the board and the conversation, in arrival order", () => {
+    const desk = openInArrangement(openInArrangement(FIRST_DESK, "board"), "terminal")
+    expect(openInArrangement(desk, "notes").opened).toEqual(["board", "terminal", "notes", "chat"])
+    expect(openInArrangement(desk, "files").opened).toEqual(["files", "board", "terminal", "chat"])
+    /* No conversation standing — a desk of regions only — and the same
+       order holds without a right edge to hold it. */
+    const bare: DeskArrangement = { opened: ["board"], layout: { sizes: { board: 4 }, tucked: [] } }
+    expect(openInArrangement(openInArrangement(bare, "terminal"), "files").opened).toEqual(["files", "board", "terminal"])
   })
 
   test("a settled layout cannot carry a region the desk does not hold", () => {
@@ -84,14 +94,17 @@ describe("closing the tab and coming back", () => {
     expect(roundTrip(left).dropped).toEqual([])
   })
 
-  test("the order is the memory's own, but the conversation stands at the right edge", () => {
+  test("the order is the desk's, not the memory's: a remembered Board | Files | Chat opens Files | Board | Chat, sizes kept", () => {
+    /* A desk an earlier build left with the board first — the order it was
+       opened in, not a person's choice — is repaired on load, no migration. */
     const left: DeskArrangement = {
       opened: ["board", "files", "chat"],
-      layout: { sizes: { chat: 3, files: 6, board: 4 }, tucked: [] },
+      layout: { sizes: { chat: 3, files: 7, board: 2 }, tucked: ["board"] },
     }
-    expect(roundTrip(left).arrangement.opened).toEqual(["board", "files", "chat"])
-    /* A desk an earlier build left with the conversation first — its
-       append order, not a person's — opens with the conversation last. */
+    const repaired = roundTrip(left).arrangement
+    expect(repaired.opened).toEqual(["files", "board", "chat"])
+    expect(repaired.layout).toEqual({ sizes: { chat: 3, files: 7, board: 2 }, tucked: ["board"] })
+    /* Likewise one written with the conversation first. */
     const appended: DeskArrangement = {
       opened: ["chat", "files", "board"],
       layout: { sizes: { chat: 3, files: 6, board: 4 }, tucked: ["board"] },
@@ -99,6 +112,14 @@ describe("closing the tab and coming back", () => {
     const { arrangement } = roundTrip(appended)
     expect(arrangement.opened).toEqual(["files", "board", "chat"])
     expect(arrangement.layout).toEqual({ sizes: { chat: 3, files: 6, board: 4 }, tucked: ["board"] })
+  })
+
+  test("with no conversation remembered the rest still stands files, board, others", () => {
+    const { arrangement } = restoreArrangement(
+      JSON.stringify({ v: 1, opened: ["terminal", "board", "files"], sizes: { files: 6 }, tucked: [] }),
+      { ...whole, terminal: true },
+    )
+    expect(arrangement.opened).toEqual(["files", "board", "terminal"])
   })
 })
 

@@ -33,7 +33,7 @@ import {
   type DeskArrangement,
 } from "./desk-arrangement"
 
-import { NO_FILES, WorkerDesk, decodeCompleteAnswer, decodeListAnswer, decodeSaveAnswer, fileBlockOf, type DeskSession } from "./worker-desk"
+import { NO_FILES, WorkerDesk, decodeCompleteAnswer, decodeListAnswer, decodeSaveAnswer, fileBlockOf } from "./worker-desk"
 import { EMPTY_DESK_DRAW, TEND_FILE_HEADER, type FilesListEntry, type DeskCard, type DeskDraw, type DeskFiles } from "./desk-types"
 
 afterEach(cleanup)
@@ -139,13 +139,10 @@ function refusingStore(): DraftStore {
  *  way the composer does before each send and prints what it read; a
  *  Refused press that reads it and then fails the send, as a rejected
  *  prompt would after the getter was read. */
-function FakeConversation({ sessionId, attach, head, composerLead }: { readonly sessionId: string; readonly attach?: () => string | null; readonly head?: ReactNode; readonly composerLead?: ReactNode }) {
+function FakeConversation({ sessionId, attach, composerLead }: { readonly sessionId: string; readonly attach?: () => string | null; readonly composerLead?: ReactNode }) {
   const [read, setRead] = useState<string[]>([])
   return (
     <div data-conversation={sessionId}>
-      {/* The real surface draws the head above the transcript, outside its
-          scroll; the fake keeps that order. */}
-      {head === undefined ? null : <div data-conversation-head="">{head}</div>}
       <div data-transcript="">the words so far</div>
       {/* The real surface draws the lead in the composer's column, above the
           field: the fake keeps the same order so the desk's card is proven
@@ -192,7 +189,7 @@ function FakeBoards({
   }, [place?.nonce])
   return (
     <div data-boards={JSON.stringify(address)} data-board-id={boardId}>
-      <button type="button" onClick={() => onOpenCard?.({ machine: "dev-brian", root: "monorepo", path: "apps/dashboard/prefetch.ts", range: { from: 2, to: 3 } })}>
+      <button type="button" onClick={() => onOpenCard?.({ machine: "dev-example", root: "monorepo", path: "apps/dashboard/prefetch.ts", range: { from: 2, to: 3 } })}>
         press the card
       </button>
     </div>
@@ -203,7 +200,7 @@ const pi = {
   id: "sess-a1",
   displayName: "Extract",
   alive: true,
-  machine: "dev-brian",
+  machine: "dev-example",
   terminal: "zellij",
   mail: { revision: 0, count: 0 },
   card: { context: null, agent: null },
@@ -307,11 +304,8 @@ function mountDesk({
   onArrangement,
   rememberDesk,
   boards,
-  head,
 }: {
   readonly daemon: ReturnType<typeof fakeDaemon>
-  /** What the owner draws at the head of a session's conversation. */
-  readonly head?: (session: DeskSession) => ReactNode
   readonly region?: DeskDraw
   readonly staged?: string
   readonly sessions?: Mounted["sessions"]
@@ -352,7 +346,6 @@ function mountDesk({
     ...(arrangement === undefined ? {} : { arrangement }),
     ...(onArrangement === undefined ? {} : { onArrangement }),
     ...(rememberDesk === undefined ? {} : { rememberDesk }),
-    ...(head === undefined ? {} : { head }),
   }
   type Over = Partial<Mounted> & { readonly arrangement?: DeskArrangement }
   const mount = (over: Over) => {
@@ -409,7 +402,7 @@ describe("the desk", () => {
     expect(view.container.querySelector("[data-boards]")!.getAttribute("data-boards")).toBe(JSON.stringify({ session: pi.id }))
     expect(view.container.querySelector("[data-conversation]")!.getAttribute("data-conversation")).toBe(pi.id)
     expect(view.getByText("Extract")).toBeDefined()
-    expect(view.getByText("running")).toBeDefined()
+    expect(view.getByText("settled")).toBeDefined()
     /* One root: the tree's eyebrow, as the reference draws it. */
     expect(view.container.querySelector("[data-desk-root]")!.textContent).toBe("Monorepo")
     expect(view.container.querySelector("[data-desk-root]")!.className).toContain("uppercase")
@@ -648,11 +641,11 @@ describe("the desk", () => {
        under its `phone` prop (kit panes.tsx), so nothing forks here. */
     expect(header.className).toContain("h-[50px]")
     const title = header.firstElementChild as HTMLElement
-    expect(title.textContent).toBe("ExtractPairing · dev-brian")
+    expect(title.textContent).toBe("ExtractPairing · dev-example")
     /* The phone's screen bar already carries the name: the title block hides
        by a class there, and the verbs take the row. */
     expect(title.className).toContain("phone:hidden")
-    expect(within(header).getByText("running")).toBeDefined()
+    expect(within(header).getByText("settled")).toBeDefined()
     /* No Layout control: the row is sized by its dividers now (DK-01). */
     expect(within(header).queryByRole("radiogroup", { name: "Layout" })).toBeNull()
     expect(within(header).getByRole("button", { name: "Back to the board" })).toBeDefined()
@@ -660,6 +653,32 @@ describe("the desk", () => {
        completion happens — never restated in the header. */
     expect(view.container.querySelector("[data-desk-lsp]")).toBeNull()
     expect(within(header).queryByText(/^LSP/)).toBeNull()
+  })
+
+  test("says the row's word, by the row's rule (WK-02): an idle conversation is settled, a running one working, an exited one resting — never 'running' for a process that merely lives", () => {
+    const daemon = fakeDaemon()
+    /* The row's dot and word come from one rule (`sessionLife`), so the
+       header's dot tone must move with the word: settled is a lit dot,
+       resting a hollow one. */
+    const said = (view: ReturnType<typeof render>) => {
+      const header = view.container.querySelector("[data-page-header]") as HTMLElement
+      const dot = header.querySelector("[data-state]") as HTMLElement
+      return { word: dot.parentElement!.textContent, dot: dot.getAttribute("data-state") }
+    }
+    const idle = pi
+    const working = { ...pi, conversation: { ...pi.conversation, status: "running" as const } }
+    const exited = { ...pi, conversation: { ...pi.conversation, status: "exited" as const } }
+    const { view, rerender } = mountDesk({ daemon, sessions: [idle, shell] })
+    expect(said(view)).toEqual({ word: "settled", dot: "settled" })
+    expect(view.queryByText("running")).toBeNull()
+    rerender({ sessions: [working, shell] })
+    expect(said(view)).toEqual({ word: "working", dot: "working" })
+    rerender({ sessions: [exited, shell] })
+    expect(said(view)).toEqual({ word: "resting", dot: "resting" })
+    /* A session whose process has gone is resting whatever its conversation
+       last said — the row's rule, unchanged. */
+    rerender({ sessions: [{ ...working, alive: false }, shell] })
+    expect(said(view)).toEqual({ word: "resting", dot: "resting" })
   })
 
   test("a staged session that left the board is said plainly, with the fold", () => {
@@ -749,7 +768,7 @@ describe("the editor over the actions", () => {
     const daemon = fakeDaemon()
     const { view } = mountDesk({ daemon })
     const editor = await openFocus(view)
-    expect(daemon.of("filesRead")).toEqual([{ action: "filesRead", input: { sessionId: pi.id, machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx" } }])
+    expect(daemon.of("filesRead")).toEqual([{ action: "filesRead", input: { sessionId: pi.id, machine: "dev-example", root: "monorepo", path: "apps/dashboard/focus.tsx" } }])
     expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\n")
     expect(completionWord(view, "LSP on")).toBeDefined()
 
@@ -767,7 +786,7 @@ describe("the editor over the actions", () => {
     await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
     fireEvent.click(view.getByRole("button", { name: "Save" }))
     await waitFor(() => expect(daemon.saves).toHaveLength(1))
-    expect(daemon.saves[0]!.input).toEqual({ sessionId: pi.id, machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx", expectedRevision: "abcdef1234", text: "const scope = 1\n// 😀 wide\nmine\n" })
+    expect(daemon.saves[0]!.input).toEqual({ sessionId: pi.id, machine: "dev-example", root: "monorepo", path: "apps/dashboard/focus.tsx", expectedRevision: "abcdef1234", text: "const scope = 1\n// 😀 wide\nmine\n" })
     daemon.saves[0]!.answer.resolve({ kind: "conflict", saved: { revision: "aaaaaaa111", text: "theirs\n" } })
     await waitFor(() => expect(view.getByText("Conflict")).toBeDefined())
     expect(editor.state.doc.toString()).toBe("const scope = 1\n// 😀 wide\nmine\n")
@@ -799,14 +818,14 @@ describe("the editor over the actions", () => {
     expect(String(asked.editorId).startsWith(`pair:${pi.id}:`)).toBe(true)
     /* The wire version is the editor identity's own sequence (its first
        request is 1), not the buffer's version 2. */
-    expect(asked).toMatchObject({ sessionId: pi.id, machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx", version: 1, text: "const scope = 1\n// 😀 wide\nsc", line: 3, column: 2 })
+    expect(asked).toMatchObject({ sessionId: pi.id, machine: "dev-example", root: "monorepo", path: "apps/dashboard/focus.tsx", version: 1, text: "const scope = 1\n// 😀 wide\nsc", line: 3, column: 2 })
     daemon.completions[0]!.answer.resolve({ version: 1, items: [{ label: "scope", text: "scope", start: { line: 3, column: 0 }, end: { line: 3, column: 2 }, detail: "const" }] })
     await waitFor(() => expect(currentCompletions(editor.state).map((item) => item.label)).toEqual(["scope"]))
     cleanup()
     window.localStorage.clear()
 
     const quiet = fakeDaemon()
-    const off = mountDesk({ daemon: quiet, region: draw({ lsp: { kind: "off", reason: "No language server is configured on dev-brian." } }) })
+    const off = mountDesk({ daemon: quiet, region: draw({ lsp: { kind: "off", reason: "No language server is configured on dev-example." } }) })
     const second = await openFocus(off.view)
     /* One LSP word in the whole desk, and it is the editor's own — the word
        belongs where completion happens, never restated in the pane header. */
@@ -1183,7 +1202,7 @@ describe("Ask and Edit", () => {
 
     const block = [
       TEND_FILE_HEADER,
-      `session: ${pi.id} · machine: dev-brian · root: monorepo · path: apps/dashboard/focus.tsx`,
+      `session: ${pi.id} · machine: dev-example · root: monorepo · path: apps/dashboard/focus.tsx`,
       "lines 1–2 · saved abcdef1",
       "reference only — nothing has been written to this file",
       "```tsx",
@@ -1243,7 +1262,7 @@ describe("Ask and Edit", () => {
     await waitFor(() => expect(view.container.querySelector("[data-file-editor-bubble]")).not.toBeNull())
     shareSelection(view)
     expect(attached(view)).toBe("focus.tsx · lines 1–2 · unsaved v2 over abcdef1 · draft in memory only · rides with your next message")
-    const before = fileBlockOf(pi.id, { share: { owner: pi.id, resource: { machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx" }, range: { start: { line: 1, column: 6 }, end: { line: 2, column: 5 } }, text: "scope = 1\n// 😀", provenance: { kind: "unsaved", version: 2, baseRevision: "abcdef1234", stored: false } } })
+    const before = fileBlockOf(pi.id, { share: { owner: pi.id, resource: { machine: "dev-example", root: "monorepo", path: "apps/dashboard/focus.tsx" }, range: { start: { line: 1, column: 6 }, end: { line: 2, column: 5 } }, text: "scope = 1\n// 😀", provenance: { kind: "unsaved", version: 2, baseRevision: "abcdef1234", stored: false } } })
     const field = view.getByRole("textbox", { name: "apps/dashboard/focus.tsx" })
     field.focus()
     expect(document.activeElement).toBe(field)
@@ -1531,7 +1550,7 @@ describe("carrying a card to the board (DK-04)", () => {
 
     const carriedFile = dragData(pathBar(view))
     expect(JSON.parse(carriedFile[BOARD_CARD_DRAG_TYPE]!)).toEqual({
-      source: { machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx" },
+      source: { machine: "dev-example", root: "monorepo", path: "apps/dashboard/focus.tsx" },
     })
     /* The kind rides in a type of its own, so the board can draw the right
        footprint before the release. */
@@ -1541,7 +1560,7 @@ describe("carrying a card to the board (DK-04)", () => {
     await waitFor(() => expect(view.container.querySelector("[data-file-editor-bubble]")).not.toBeNull())
     /* THE SAME CARD, with a range: one element either way (DK-04). */
     const carriedLines = JSON.parse(dragData(view.container.querySelector("[data-file-editor-bubble]") as HTMLElement)[BOARD_CARD_DRAG_TYPE]!)
-    expect(carriedLines.source).toEqual({ machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx" })
+    expect(carriedLines.source).toEqual({ machine: "dev-example", root: "monorepo", path: "apps/dashboard/focus.tsx" })
     expect(carriedLines.range).toEqual({ from: 1, to: 2 })
     expect(carriedLines.revision).toBe("abcdef1234")
   })
@@ -1590,7 +1609,7 @@ describe("carrying a card to the board (DK-04)", () => {
     fireEvent.click(view.getByRole("button", { name: "More for focus.tsx" }))
     fireEvent.click(view.getByRole("menuitem", { name: "Add this file to the board" }))
     await waitFor(() => expect(boardPlaced).toHaveLength(1))
-    expect(boardPlaced[0]).toEqual({ source: { machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx" } })
+    expect(boardPlaced[0]).toEqual({ source: { machine: "dev-example", root: "monorepo", path: "apps/dashboard/focus.tsx" } })
 
     select(editor, 6, 21)
     await waitFor(() => expect(view.container.querySelector("[data-file-editor-bubble]")).not.toBeNull())
@@ -1860,11 +1879,11 @@ describe("the desk over an owner's per-session facts", () => {
         crumb={(session) => `Worker · ${session.machine} · monorepo · main`}
       />,
     )
-    expect(view.getByText("Worker · dev-brian · monorepo · main")).toBeDefined()
+    expect(view.getByText("Worker · dev-example · monorepo · main")).toBeDefined()
     expect(view.container.querySelector("[data-desk-root]")!.textContent).toBe("monorepo · main")
     await waitFor(() => expect(daemon.of("filesList").map((call) => call.input.root)).toEqual(["worker:s-1"]))
     await openFocus(view)
-    expect(daemon.of("filesRead").map((call) => [call.input.sessionId, call.input.machine, call.input.root, call.input.path])).toEqual([[pi.id, "dev-brian", "worker:s-1", "apps/dashboard/focus.tsx"]])
+    expect(daemon.of("filesRead").map((call) => [call.input.sessionId, call.input.machine, call.input.root, call.input.path])).toEqual([[pi.id, "dev-example", "worker:s-1", "apps/dashboard/focus.tsx"]])
     /* Completion is the entry's word: off here, so the editor asks nothing. */
     const editor = editorOf(view.container)
     type(editor, "sc")
@@ -1878,24 +1897,6 @@ describe("the desk over an owner's per-session facts", () => {
 })
 
 /* ————— the desk remembers what you opened (DK-08) ————— */
-
-describe("what the owner draws at the head of the conversation", () => {
-  test("the desk hands the owner's head to the conversation, per session, above the words — and none when the owner draws none", () => {
-    const daemon = fakeDaemon()
-    const { view, rerender } = mountDesk({ daemon, head: (session) => <div data-strip="">watching for {session.displayName}</div> })
-    const chat = view.getByRole("region", { name: "Conversation" })
-    const strip = within(chat).getByText(`watching for ${pi.displayName}`)
-    expect(chat.querySelector("[data-conversation-head]")!.contains(strip)).toBe(true)
-    expect(strip.compareDocumentPosition(chat.querySelector("[data-transcript]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    /* Another Worker on the stage: its own head, not the first one's. */
-    rerender({ staged: shell.id })
-    expect(within(view.getByRole("region", { name: "Conversation" })).getByText(`watching for ${shell.displayName}`)).toBeDefined()
-    expect(view.queryByText(`watching for ${pi.displayName}`)).toBeNull()
-    view.unmount()
-    const bare = mountDesk({ daemon: fakeDaemon() })
-    expect(bare.view.container.querySelector("[data-conversation-head]")).toBeNull()
-  })
-})
 
 describe("a Worker nobody has opened anything in", () => {
   test("opens as one region — the conversation, filling the desk — with no file region, no board, no rail and nothing asked of the daemon", async () => {
@@ -1928,7 +1929,9 @@ describe("a Worker nobody has opened anything in", () => {
 
     /* ⌘P's door opens the file region and the file in one press, and both
        land in the same value: the region and the path it holds. Until then
-       nothing has listed a tree — a conversation-only desk has none. */
+       nothing has listed a tree — a conversation-only desk has none. The
+       file region stands LEFT of the board it was opened after: the order is
+       the desk's, not the hand's (Brian, 2026-09-11: Files | Board | Chat). */
     expect(daemon.of("filesList")).toHaveLength(0)
     fireEvent.keyDown(view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "p", metaKey: true })
     const door = view.container.querySelector("[data-desk-file-door]") as HTMLElement
@@ -1940,7 +1943,7 @@ describe("a Worker nobody has opened anything in", () => {
     await waitFor(() =>
       expect(JSON.parse(remembered.at(-1)!)).toEqual({
         v: 1,
-        opened: ["board", "files", "chat"],
+        opened: ["files", "board", "chat"],
         sizes: { chat: 3, board: 4, files: 6 },
         tucked: [],
         file: "apps/dashboard/focus.tsx",
@@ -1986,18 +1989,19 @@ describe("coming back to a Worker you arranged", () => {
     const { view } = mountDesk({
       daemon,
       desk: {
-        /* Left with the board BEFORE the file — an order the desk's own
-           fixed peer order would not produce, so the row proves it reads
-           the memory rather than its own list. */
+        /* Left by an earlier build with the board BEFORE the file — the
+           order it was opened in, which the desk no longer keeps (Brian,
+           2026-09-11: Files | Board | Chat). The row stands the repaired
+           order, and each remembered share stays with its own region. */
         opened: ["board", "files", "chat"],
         layout: { sizes: { chat: 2, files: 7, board: 4 }, tucked: [] },
         file: "apps/dashboard/focus.tsx",
       },
     })
     const row = view.container.querySelector("[data-region-row]") as HTMLElement
-    expect([...row.querySelectorAll("[data-region]")].map((region) => region.getAttribute("data-region"))).toEqual(["board", "files", "chat"])
+    expect([...row.querySelectorAll("[data-region]")].map((region) => region.getAttribute("data-region"))).toEqual(["files", "board", "chat"])
     const share = (name: string) => (view.getByRole("region", { name }) as HTMLElement).style.flexGrow
-    expect([share("Board"), share("Files"), share("Conversation")]).toEqual(["4", "7", "2"])
+    expect([share("Files"), share("Board"), share("Conversation")]).toEqual(["7", "4", "2"])
     /* And the file the file region held is open, read once, without anyone
        walking the tree to it. */
     await waitFor(() => expect(daemon.of("filesRead")).toHaveLength(1))
@@ -2141,13 +2145,13 @@ describe("decoding the answers", () => {
     const block = fileBlockOf("sess-a1", {
       share: {
         owner: "sess-a1",
-        resource: { machine: "dev-brian", root: "monorepo", path: "notes.md" },
+        resource: { machine: "dev-example", root: "monorepo", path: "notes.md" },
         range: { start: { line: 2, column: 0 }, end: { line: 4, column: 3 } },
         text: "```ts\nx\n```",
         provenance: { kind: "unsaved", version: 4, baseRevision: "0123456789", stored: false },
       },
     })
-    expect(block.split("\n")).toEqual([TEND_FILE_HEADER, "session: sess-a1 · machine: dev-brian · root: monorepo · path: notes.md", "lines 2–4 · unsaved v4 over 0123456 · draft in memory only", "reference only — nothing has been written to this file", "````md", "```ts", "x", "```", "````"])
+    expect(block.split("\n")).toEqual([TEND_FILE_HEADER, "session: sess-a1 · machine: dev-example · root: monorepo · path: notes.md", "lines 2–4 · unsaved v4 over 0123456 · draft in memory only", "reference only — nothing has been written to this file", "````md", "```ts", "x", "```", "````"])
   })
 })
 

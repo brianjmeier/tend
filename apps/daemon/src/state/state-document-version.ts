@@ -35,7 +35,7 @@ import { declaredAttentionOf } from "../sessions/inbox"
 import { decodeStateDocument, type StateDocument } from "./state-document"
 
 /** The shape this build writes and reads without migration. */
-export const STATE_DOCUMENT_SCHEMA_VERSION = 1
+export const STATE_DOCUMENT_SCHEMA_VERSION = 2
 
 /** The envelope keys the file carries beside the document. */
 export const STATE_DOCUMENT_ENVELOPE_KEYS = Object.freeze(["schemaVersion", "buildId"] as const)
@@ -142,10 +142,32 @@ const migrateV0ToV1: StateDocumentMigration = {
   },
 }
 
+/** Version 1 → 2: a failed launch names whose hand it was (PR-03). A record
+ *  written before the caller was stored is the user's — every hand the
+ *  inbox listed then was treated as one, so old data keeps reading as it
+ *  did. Only the `failed` records of refused actions carry it; a rung that
+ *  meets any other shape leaves it for the decoder. */
+const migrateV1ToV2: StateDocumentMigration = {
+  from: 1,
+  summary: "failed launches name their caller",
+  apply: (raw) => {
+    if (!isRecord(raw.invocations)) return raw
+    const invocations: Record<string, unknown> = {}
+    for (const [id, answer] of Object.entries(raw.invocations)) {
+      invocations[id] =
+        isRecord(answer) && isRecord(answer.failed) && answer.failed.caller === undefined
+          ? { ...answer, failed: { ...answer.failed, caller: "user" } }
+          : answer
+    }
+    return { ...raw, invocations }
+  },
+}
+
 /** The ladder, one rung per version, in order; `STATE_DOCUMENT_SCHEMA_VERSION`
  *  is its length. */
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze([
   migrateV0ToV1,
+  migrateV1ToV2,
 ])
 
 export type RestoredStateDocument = {

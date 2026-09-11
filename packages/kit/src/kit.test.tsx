@@ -35,6 +35,7 @@ import {
   PrRow,
   Press,
   Row,
+  LandingBar,
   StateDot,
   StateWord,
   Trace,
@@ -370,6 +371,14 @@ describe("rows and tabs", () => {
     expect(open).toBe(false)
   })
 
+  test("a plate's sub-counts read inline after the count, folded or open (PR design ruling 4)", () => {
+    const view = render(<Plate label="Later" count={7} open={false} facts={[{ word: "waiting", count: 1 }, { word: "with their author", count: 3 }, { word: "drafts", count: 3 }]} />)
+    const plate = view.getByRole("button", { name: /Later/ })
+    expect(plate.textContent).toBe("Later7waiting 1 · with their author 3 · drafts 3")
+    expect(plate.querySelector("[data-plate-facts]")).not.toBeNull()
+    expect(render(<Plate label="Yours" count={2} facts={[]} />).container.querySelector("[data-plate-facts]")).toBeNull()
+  })
+
   test("a failed launch offers Retry and mark read, never open beside", () => {
     let retried = 0
     const view = render(
@@ -429,6 +438,39 @@ describe("rows and tabs", () => {
     expect(view.getByRole("button", { name: "More" })).not.toBeNull()
   })
 
+  /* WK-03: a row's words are not for selecting, its name and its chips
+     carry their whole values as tooltips, right-click is the view's, and a
+     selected row says so. */
+  test("a row is unselectable text with the name and the branch as tooltips, hands right-click to the view, and wears its selection", () => {
+    const menus: Array<[number, number]> = []
+    const view = render(
+      <Row
+        name="Fix the wheel focus ring"
+        state="working"
+        word="working"
+        age="2h"
+        chips={["tend", { text: "brian/the-4932-review-bot", title: "feature/brian/the-4932-review-bot" }]}
+        selected
+        onOpen={() => {}}
+        onContextMenu={(event) => {
+          event.preventDefault()
+          menus.push([event.clientX, event.clientY])
+        }}
+      />,
+    )
+    const row = view.getByRole("button", { name: /Fix the wheel focus ring/ })
+    expect(row.className.split(" ")).toContain("select-none")
+    expect(row.hasAttribute("data-selected")).toBe(true)
+    expect(view.getByText("Fix the wheel focus ring").getAttribute("title")).toBe("Fix the wheel focus ring")
+    expect(view.getByText("tend").getAttribute("title")).toBe("tend")
+    expect(view.getByText("brian/the-4932-review-bot").getAttribute("title")).toBe("feature/brian/the-4932-review-bot")
+    expect(fireEvent.contextMenu(row, { clientX: 40, clientY: 12 })).toBe(false)
+    expect(menus).toEqual([[40, 12]])
+    /* The rename field keeps its text selectable inside the unselectable row. */
+    view.rerender(<Row name="Fix the wheel focus ring" state="working" word="working" age="2h" editing={{ value: "Fix", onInput: () => {}, onCommit: () => {}, onCancel: () => {} }} />)
+    expect(view.getByRole("textbox", { name: "Rename" }).className.split(" ")).toContain("select-text")
+  })
+
   test("a row folds its background workers under it and counts them", () => {
     const view = render(
       <Row
@@ -447,22 +489,52 @@ describe("rows and tabs", () => {
     expect(view.getAllByRole("button", { name: "Open beside" })).toHaveLength(3)
   })
 
-  test("only the active tab closes, and closing does not select", () => {
+  /* Brian's ruling 2026-09-11: "being able to close a tab that's not
+     opened" — the × is on every closable tab, not the active one alone. */
+  test("any tab closes on its ×; closing does not select", () => {
     let selected = 0
     let closed = 0
+    let closedOther = 0
     const view = render(
       <PaneTabs>
         <PaneTab label="Workers" kind="context" active onSelect={() => selected++} onClose={() => closed++} />
-        <PaneTab label="#3075" kind="desk" state="needs" />
+        <PaneTab label="#3075" kind="desk" state="needs" onSelect={() => selected++} onClose={() => closedOther++} />
+        <PaneTab label="Pinned" kind="home" closable={false} />
       </PaneTabs>,
     )
-    expect(view.getAllByRole("tab")).toHaveLength(2)
-    expect(view.queryByRole("button", { name: "Close #3075" })).toBeNull()
+    expect(view.getAllByRole("tab")).toHaveLength(3)
     fireEvent.click(view.getByRole("button", { name: "Close Workers" }))
     expect(closed).toBe(1)
+    /* The inactive tab's × is there (hover-revealed) and closes it without
+       bringing it to the front. */
+    const other = view.getByRole("button", { name: "Close #3075" })
+    expect(other.className).toContain("group-hover:opacity-100")
+    fireEvent.click(other)
+    expect(closedOther).toBe(1)
     expect(selected).toBe(0)
+    /* A tab that cannot close wears no ×. */
+    expect(view.queryByRole("button", { name: "Close Pinned" })).toBeNull()
     fireEvent.click(view.getByRole("tab", { name: /Workers/ }))
     expect(selected).toBe(1)
+  })
+
+  test("a middle-click closes any tab; the label is the tab's tooltip", () => {
+    let closed = 0
+    let selected = 0
+    const view = render(
+      <PaneTabs>
+        <PaneTab label="Workers" kind="context" active />
+        <PaneTab label="Extract Sprint — the long one" kind="desk" onSelect={() => selected++} onClose={() => closed++} />
+      </PaneTabs>,
+    )
+    const tab = view.getByRole("tab", { name: /Extract Sprint/ })
+    expect(tab.getAttribute("title")).toBe("Extract Sprint — the long one")
+    fireEvent(tab, new window.MouseEvent("auxclick", { button: 1, bubbles: true }))
+    expect(closed).toBe(1)
+    expect(selected).toBe(0)
+    /* The right button is the context menu's, not a close. */
+    fireEvent(tab, new window.MouseEvent("auxclick", { button: 2, bubbles: true }))
+    expect(closed).toBe(1)
   })
 })
 
@@ -512,6 +584,14 @@ describe("a linked card (TDA-14, ledger 185)", () => {
     view.rerender(<LinkedCard title="first reviewer" state="gone" word="gone" age="3d" />)
     expect(view.getByTitle("first reviewer · gone")).toBeDefined()
   })
+
+  test("its hand line keeps room for the script's last glyph inside the clip box (visual review 2, 1.1)", () => {
+    const view = render(<LinkedCard title="rank by project" state="working" word="working" age="14m" hand="one conflict left in registry.sql" />)
+    const hand = view.getByText("one conflict left in registry.sql")
+    expect(hand.className).toContain("font-hand")
+    expect(hand.className).toContain("truncate")
+    expect(hand.className).toContain("pe-1")
+  })
 })
 
 describe("rows at the drawn pane width (slice 4 fixes)", () => {
@@ -533,33 +613,212 @@ describe("rows at the drawn pane width (slice 4 fixes)", () => {
     expect(view.getByText("changes requested").closest("div")?.contains(chip)).toBe(false)
   })
 
-  test("a row's grid keeps minimums for the hand and branch while the branch can grow (ledger 136)", () => {
-    const view = render(<Row name="Extract" state="working" word="working" age="2h" hand="ranking by project now" />)
-    const row = view.getByText("Extract").closest(".group")
-    /* Aligned columns (Brian, notes 3): the branch has a floor but takes a
-       larger share of spare room; the age is fixed, and the verb track has a
-       floor of its own — the three glyphs — that a row's own verb widens
-       rather than spilling over the age (DK-05). */
-    expect(row?.className).toContain("minmax(60px,1fr)")
-    expect(row?.className).toContain("minmax(120px,1fr)")
-    expect(row?.className).toContain("minmax(150px,2fr)_40px_minmax(74px,auto)]")
+  /* PR design rulings 6, 9, 10, 11, 12: two lines; a fixed age cell; the
+     visible press reserves its width on line two and the hover verbs
+     overlay to its left; the landing bar before the age; the age's tone. */
+  test("a PR line's age is a fixed 44px cell at line one's end, the press is reserved on line two with the hover verbs overlaying to its left, and the bar rides before the age", () => {
+    let pressed = 0
+    let watched = 0
+    const view = render(
+      <PrRow
+        number={3075}
+        title="feat(db): establish workspace document registry foundation"
+        age="1d"
+        ageTone="warm"
+        state="needs"
+        facts={[{ text: "rebase onto main — conflict", tone: "amber" }]}
+        byline={<span>@brianjmeier</span>}
+        trailing={<LandingBar steps={["bad", "bad", "bad", "none"]} />}
+        lead={<Press kind="ghost" size="sm" onClick={() => pressed++}>Fix</Press>}
+        verb="Watch"
+        onVerb={() => watched++}
+        verbs={<button type="button">GitHub</button>}
+        onOpen={() => {}}
+      />,
+    )
+    const title = view.getByText("feat(db): establish workspace document registry foundation")
+    const lineOne = title.parentElement as HTMLElement
+    const lineTwo = lineOne.nextElementSibling as HTMLElement
+    /* Line one ends in the bar then the age, the age a fixed 44px cell in
+       its tone; the state dot stands before the id. */
+    const age = lineOne.lastElementChild!.lastElementChild as HTMLElement
+    expect(age.textContent).toBe("1d")
+    expect(age.className).toContain("w-11")
+    expect(age.className).toContain("text-amber")
+    expect(age.previousElementSibling).toBe(view.getByRole("img", { name: /^CI needs work/ }))
+    expect(lineOne.parentElement!.parentElement!.firstElementChild!.querySelector("[data-state='needs'], [data-life='needs'], svg, span")).not.toBeNull()
+    /* Line two: byline · facts · the press track; the lead in flow, the
+       hover verbs — the row's own, then Watch — in the overlay to its left;
+       the age is not on this line. */
+    expect(within(lineTwo).getByText("@brianjmeier")).toBeDefined()
+    expect(within(lineTwo).getByText("rebase onto main — conflict")).toBeDefined()
+    expect(within(lineTwo).queryByText("1d")).toBeNull()
+    const fix = within(lineTwo).getByRole("button", { name: "Fix" })
+    const track = fix.closest("[data-press]") as HTMLElement
+    expect(track).not.toBeNull()
+    expect(fix.closest(".opacity-0")).toBeNull()
+    const cluster = within(lineTwo).getByRole("button", { name: "Watch" }).parentElement as HTMLElement
+    expect(cluster.parentElement).toBe(track)
+    expect(cluster.className).toContain("absolute")
+    expect(cluster.className).toContain("right-full")
+    expect(cluster.className).toContain("opacity-0")
+    expect(within(cluster).getByRole("button", { name: "GitHub" })).toBeDefined()
+    expect(cluster.nextElementSibling?.hasAttribute("data-lead")).toBe(true)
+    /* Line two keeps its 24px whether or not a press stands on it. */
+    expect(lineTwo.className).toContain("min-h-6")
+    /* The presses never open the row. */
+    fireEvent.click(fix)
+    fireEvent.click(within(cluster).getByRole("button", { name: "Watch" }))
+    expect([pressed, watched]).toEqual([1, 1])
+    /* No dot, no lead, no hover press when none is given: the track is
+       still there (its overlay holds the verbs) but reserves nothing. */
+    view.rerender(<PrRow number={3303} title="least-privilege" age="21h" facts={[]} verbs={<button type="button">GitHub</button>} />)
+    const quiet = view.getByText("least-privilege").parentElement!.nextElementSibling as HTMLElement
+    expect(within(quiet).queryByRole("button", { name: "Watch" })).toBeNull()
+    expect(quiet.querySelector("[data-lead]")).toBeNull()
+    expect(quiet.querySelector("[data-press]")).not.toBeNull()
+    expect(view.getByText("21h").className).toContain("text-faint")
   })
 
-  test("a row's own verb rides the reserved verb cell, after the age and never in place of it (DK-05)", () => {
-    const view = render(
-      <Row name="Dragged in" state="resting" word="resting" age="2h" chips={["tend", "main"]} hovered verbs={<Press kind="ghost" size="sm">Clear</Press>} />,
-    )
-    const row = within(view.container).getByText("Dragged in").closest(".group") as HTMLElement
+  test("the landing bar is four segments in the gates' tones, hollow when unjudged, titled so it reads without colour, in two sizes", () => {
+    const view = render(<LandingBar steps={["ok", "warn", "bad"]} />)
+    const bar = view.getByRole("img", { name: "CI passed · Review waiting · Rebase needs work · Land not yet" })
+    const segments = [...bar.children] as HTMLElement[]
+    expect(segments.map((segment) => segment.getAttribute("data-step"))).toEqual(["CI", "Review", "Rebase", "Land"])
+    expect(segments.map((segment) => segment.getAttribute("data-tone"))).toEqual(["ok", "warn", "bad", "none"])
+    expect(segments[0]!.className).toContain("bg-green")
+    expect(segments[1]!.className).toContain("bg-amber")
+    expect(segments[2]!.className).toContain("bg-red")
+    expect(segments[3]!.className).toContain("border-line-strong")
+    expect(segments[3]!.className).toContain("bg-transparent")
+    /* sm is 11×3 a segment; lg 22×4. */
+    expect(segments[0]!.className).toContain("w-[11px]")
+    expect(segments[0]!.className).toContain("h-[3px]")
+    view.rerender(<LandingBar steps={["ok", "ok", "ok", "ok"]} size="lg" title="all four green" />)
+    const big = view.getByRole("img", { name: "all four green" })
+    expect((big.firstElementChild as HTMLElement).className).toContain("w-[22px]")
+    expect((big.firstElementChild as HTMLElement).className).toContain("h-1")
+    expect(big.getAttribute("title")).toBe("all four green")
+  })
+
+  /* Visual review 2.1 / 2.2 / 2.3 (F1): the row is two lines, not seven
+     tracks. Line one is dot · a flex run (name · word · fold · chips · the
+     hover verbs at its right end) · the age in a FIXED track; line two is
+     the hand, full width under the name. */
+  test("a row is three tracks — dot · line · a fixed age — and the hand is its own second line (review 2.1–2.3)", () => {
+    const view = render(<Row name="Extract Sprint Grooming Action Items" state="working" word="working" age="2h" chips={["monorepo", "main"]} hand="ranking by project now" />)
+    const row = view.getByText("Extract Sprint Grooming Action Items").closest(".group") as HTMLElement
+    expect(row.className).toContain("grid-cols-[14px_minmax(0,1fr)_40px]")
+    expect(row.className).not.toContain("minmax(74px,auto)")
+    /* Four grid items: the dot, the line, the age, the hand — the hand a
+       grid row of its own that spans from the name to the right edge, in
+       the hand face, truncating only past the whole width. */
     const cells = [...row.children] as HTMLElement[]
-    const age = cells.findIndex((cell) => cell.textContent === "2h")
-    const verbs = cells.findIndex((cell) => cell.querySelector("button") !== null && (cell.textContent ?? "").includes("Clear"))
-    /* Two cells, in this order: the age is its own grid item and the verb
-       is inside the trailing one, so the reserved track holds both the
-       row's verb and the shell's glyphs and never borrows the age's. */
-    expect(age).toBeGreaterThanOrEqual(0)
-    expect(verbs).toBe(age + 1)
-    expect(within(cells[verbs]!).getByRole("button", { name: "Clear" })).toBeDefined()
-    expect(within(cells[verbs]!).getByRole("button", { name: "Open beside" })).toBeDefined()
+    expect(cells).toHaveLength(4)
+    const [, line, age, hand] = cells
+    expect(within(line!).getByText("Extract Sprint Grooming Action Items")).toBeDefined()
+    expect(within(line!).getByText("working")).toBeDefined()
+    expect(within(line!).getByText("monorepo")).toBeDefined()
+    expect(age!.textContent).toBe("2h")
+    expect(age!.className).toContain("tabular-nums")
+    expect(hand!.textContent).toBe("ranking by project now")
+    expect(hand!.hasAttribute("data-hand")).toBe(true)
+    expect(hand!.className).toContain("font-hand")
+    expect(hand!.className).toContain("col-[2/-1]")
+    expect(hand!.className).toContain("truncate")
+    /* The clip box keeps room for the script's last glyph, whose overhang
+       `truncate` would otherwise cut mid-word (visual review 2, 1.1). */
+    expect(hand!.className).toContain("pe-1")
+    /* Two lines: the grid grows a row; the row is no longer 38px. */
+    expect(row.className).toContain("grid-rows-[22px_auto]")
+    expect(row.className).not.toContain("h-[38px]")
+    /* The name yields first: it shrinks, the word and the chips do not. */
+    expect(view.getByText("Extract Sprint Grooming Action Items").parentElement?.className).toContain("shrink")
+    expect(within(line!).getByText("working").className).toContain("shrink-0")
+    expect(view.getByText("monorepo").parentElement?.className).toContain("shrink-0")
+  })
+
+  test("a row without a hand stays one compact 38px line, and the age column is there whether or not the row carries verbs", () => {
+    const quiet = render(<Row name="Investigate" state="resting" word="resting" age="3d" />)
+    const quietRow = quiet.getByText("Investigate").closest(".group") as HTMLElement
+    expect(quietRow.className).toContain("h-[38px]")
+    expect(quietRow.querySelector("[data-hand]")).toBeNull()
+    expect(quietRow.children).toHaveLength(3)
+    const quietAge = quietRow.children[2] as HTMLElement
+    expect(quietAge.textContent).toBe("3d")
+    expect(quietAge.className).toContain("tabular-nums")
+    quiet.unmount()
+    /* A row that carries a verb of its own: the age is the same third
+       grid item, the verb inside the line before it — never a track of its
+       own (that `auto` track is what put the ages at different x across
+       plates) and never over the age (DK-05). */
+    const verbed = render(
+      <Row name="Simplify" state="settled" word="settled" age="3h" hovered verbs={<Press kind="ghost" size="sm">Archive</Press>} />,
+    )
+    const verbedRow = verbed.getByText("Simplify").closest(".group") as HTMLElement
+    expect(verbedRow.className).toContain("grid-cols-[14px_minmax(0,1fr)_40px]")
+    const cells = [...verbedRow.children] as HTMLElement[]
+    expect(cells).toHaveLength(3)
+    expect(cells[2]!.textContent).toBe("3h")
+    expect(within(cells[1]!).getByRole("button", { name: "Archive" })).toBeDefined()
+    expect(within(cells[1]!).getByRole("button", { name: "Open beside" })).toBeDefined()
+    expect(within(cells[2]!).queryByRole("button")).toBeNull()
+    /* The verbs end the line: the row's own before the shell's glyphs, in
+       the press track's overlay — out of flow, to the left of where a lead
+       press would stand — so their arrival widens nothing (ruling 10). */
+    const cluster = within(cells[1]!).getByRole("button", { name: "Archive" }).parentElement as HTMLElement
+    expect(cluster.className).toContain("absolute")
+    expect(cluster.className).toContain("right-full")
+    expect(cluster.contains(within(cells[1]!).getByRole("button", { name: "More" }))).toBe(true)
+    expect(cluster.closest("[data-press]")).not.toBeNull()
+  })
+
+  /* Review 2.7 via F2: Answer on an asking row, Clear on a lost delegation,
+     drawn at rest — a lead verb of the row's, not `hovered` + `verbs`, which
+     painted the wash and ✎ ⫿ ⋯ for good. */
+  test("a row's lead verb stands at rest beside the age, outside the hover cluster and without the hover wash; the cluster still arrives on hover", () => {
+    let answered = 0
+    const view = render(
+      <Row name="deadline worker" state="needs" word="needs you" age="41m" onOpen={() => {}} lead={<Press kind="ghost" size="sm" onClick={() => answered++}>Answer</Press>} />,
+    )
+    const row = view.getByRole("button", { name: /deadline worker/ })
+    expect(row.className.split(" ")).not.toContain("bg-hover")
+    const answer = view.getByRole("button", { name: "Answer" })
+    expect(answer.closest(".opacity-0")).toBeNull()
+    expect(answer.closest("[data-lead]")).not.toBeNull()
+    /* The lead stands IN FLOW in the press track — its width reserved — and
+       the hover cluster (still hidden at rest) is the track's overlay to its
+       left; the age is the grid's own column after the line, untouched. */
+    const track = answer.closest("[data-press]") as HTMLElement
+    expect(track.className).not.toContain("absolute")
+    const cluster = view.getByRole("button", { name: "More" }).parentElement as HTMLElement
+    expect(cluster.className).toContain("opacity-0")
+    expect(cluster.className).toContain("absolute")
+    expect(cluster.parentElement).toBe(track)
+    expect(cluster.nextElementSibling?.hasAttribute("data-lead")).toBe(true)
+    expect((row.children[2] as HTMLElement).textContent).toBe("41m")
+    /* Pressing the lead never opens the row. */
+    fireEvent.click(answer)
+    expect(answered).toBe(1)
+  })
+
+  test("a row's trailing slot sits after the press track, before the age, and the age wears its tone (ruling 11)", () => {
+    const view = render(
+      <Row name="Fix CI" state="needs" word="needs you" age="2d" ageTone="hot" lead={<Press kind="ghost" size="sm">Fix</Press>} trailing={<LandingBar steps={["bad", "none", "ok", "none"]} />} />,
+    )
+    const row = view.getByText("Fix CI").closest(".group") as HTMLElement
+    const bar = view.getByRole("img", { name: "CI needs work · Review not yet · Rebase passed · Land not yet" })
+    const track = view.getByRole("button", { name: "Fix" }).closest("[data-press]") as HTMLElement
+    /* Track, then bar, in the line's right group; the age after the line. */
+    expect(track.nextElementSibling).toBe(bar)
+    expect(row.children[1]!.contains(bar)).toBe(true)
+    const age = row.children[2] as HTMLElement
+    expect(age.textContent).toBe("2d")
+    expect(age.className).toContain("text-red")
+    expect(age.className).not.toContain("text-faint")
+    /* Plain by default. */
+    view.rerender(<Row name="Fix CI" state="needs" word="needs you" age="2h" />)
+    expect((row.children[2] as HTMLElement).className).toContain("text-faint")
   })
 
   test("the kit's glyphs and the wire's names are the same list, both ways", () => {
@@ -721,7 +980,9 @@ describe("floating menus and rows with a menu open (ledger 270)", () => {
     expect(repo!.className).toContain("shrink-0")
     expect(repo!.className).toContain("max-w-[12ch]")
     expect(branch!.className).toContain("min-w-0")
-    expect(row.className).toContain("minmax(150px,2fr)")
+    /* The chips keep to two fifths of the line, so the branch never
+       starves the name (F1). */
+    expect(repo!.parentElement?.className).toContain("max-w-[40%]")
   })
 })
 
@@ -754,14 +1015,18 @@ describe("a phone's worker row (ledger 268 a)", () => {
     expect(ran).toEqual(["more 40,80", "open"])
   })
 
-  test("the desktop row keeps its ⋯ after the age", () => {
+  test("the desktop row keeps its ⋯, at the line's end before the fixed age", () => {
     const view = render(<Row name="Extract Sprint" state="working" word="working" age="23h" onMore={() => {}} />)
     const row = view.getByText("Extract Sprint").closest(".group") as HTMLElement
     const more = view.getByRole("button", { name: "More" })
-    expect(row.lastElementChild?.contains(more)).toBe(true)
-    /* The age stands before the verbs, never between them (ledger 268). */
-    const age = [...row.children].find((cell) => cell.textContent === "23h")!
-    expect(age.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeGreaterThan(0)
+    /* The ⋯ is in the line (the second grid item); the age is the last
+       grid item, the one fixed column across every plate (F1, review 2.3)
+       — the verbs never stand between the word and the age's column, and
+       never in the age's place (DK-05). */
+    expect(row.children[1]?.contains(more)).toBe(true)
+    const age = row.lastElementChild as HTMLElement
+    expect(age.textContent).toBe("23h")
+    expect(age.contains(more)).toBe(false)
   })
 })
 
@@ -1006,6 +1271,19 @@ describe("the overlays' focus contract (UX-07, ledger 15): in on open, Tab kept 
       expect(document.activeElement).toBe(jump)
     } finally {
       jump.remove()
+    }
+  })
+
+  test("the ⌘K field is a query, not prose: no autocorrect, capitalisation, completion or spellcheck (CK-05)", () => {
+    for (const size of ["shell", "sheet", "phone"] as const) {
+      if (size === "phone") setScreenWidth(390)
+      const view = render(<Palette size={size} query="" sections={[]} onCancel={() => {}} />)
+      const field = view.getByRole("combobox", { name: "Jump to" })
+      expect(field.getAttribute("autocorrect")).toBe("off")
+      expect(field.getAttribute("autocapitalize")).toBe("off")
+      expect(field.getAttribute("autocomplete")).toBe("off")
+      expect(field.getAttribute("spellcheck")).toBe("false")
+      view.unmount()
     }
   })
 

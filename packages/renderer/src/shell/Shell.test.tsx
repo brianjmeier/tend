@@ -23,6 +23,7 @@ import {
   type TendBoardContext,
   type TendBoardSession,
   type TendClientState,
+  type TendSessionVerbsPort,
 } from "../../../protocol/src/client"
 
 afterEach(cleanup)
@@ -97,6 +98,31 @@ const focusedPane = (view: RenderResult) =>
   [...view.container.querySelectorAll<HTMLElement>("[data-pane-path]")].find((pane) =>
     pane.className.includes("inset_0_0_0_1px"),
   )?.dataset.panePath
+/* Right-click a tab and pick one of its menu's verbs; the menu closes on the pick. */
+const pickFromTabMenu = async (view: RenderResult, tab: HTMLElement, verb: string | RegExp) => {
+  fireEvent.contextMenu(tab)
+  const item = view.getByRole("menuitem", { name: verb })
+  fireEvent.pointerDown(item)
+  fireEvent.click(item)
+  await waitFor(() => expect(view.queryByRole("menuitem", { name: verb })).toBeNull())
+}
+/* A session port that records what was archived and answers nothing else. */
+const archivingSessions = (archived: string[]): TendSessionVerbsPort => ({
+  kill: async () => {},
+  revive: async () => {},
+  move: async () => {},
+  archive: async (id) => {
+    archived.push(id)
+  },
+  restore: async () => {},
+  delete: async () => {},
+  deleteArchived: async () => ({ deleted: 0, skipped: 0 }),
+  desk: async () => {},
+  rename: async () => {},
+  send: async () => {},
+  messages: async (_id, afterRevision) => ({ messages: [], nextRevision: afterRevision }),
+  archived: async () => [],
+})
 
 const box = (left: number, top: number, width: number, height: number) =>
   ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect
@@ -375,6 +401,73 @@ describe("the sidebar and the panes", () => {
     expect(tabIds(view)).toEqual(["s:w1"])
   })
 
+  /* Brian's freebies 2026-09-11: every tab has a right-click menu ending on
+     Close tab · Close others · Close to the right · Close all, acting on the
+     clicked tab's pane alone. A session's desk tab (DK-09) had none. */
+  test("a desk tab's right-click keeps the session's verbs and adds the close block; Close to the right hands focus to the clicked tab", async () => {
+    leftAs({
+      active: "p:inbox",
+      tree: { kind: "tile", tabs: ["workers", "d:workers/session:w1", "p:home", "p:inbox"], active: "p:inbox" },
+    })
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    const desk = view.getByRole("tab", { name: /Extract Sprint/ })
+    expect(desk.getAttribute("aria-selected")).toBe("false")
+    fireEvent.contextMenu(desk)
+    /* The session's verbs, then the block. */
+    expect(view.getByRole("menuitem", { name: /Archive/ })).toBeDefined()
+    expect(view.getByRole("menuitem", { name: "Close all" }).getAttribute("title")).toBe("Every tab in this pane")
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" })
+
+    await pickFromTabMenu(view, desk, "Close to the right")
+    expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"])
+    /* The active Inbox went with the right side: the clicked tab is now the
+       front, and holds focus. */
+    expect(view.getByRole("tab", { name: /Extract Sprint/ }).getAttribute("aria-selected")).toBe("true")
+    expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w1")
+
+    await pickFromTabMenu(view, view.getByRole("tab", { name: /Workers/ }), "Close others")
+    expect(tabIds(view)).toEqual(["workers"])
+    expect(view.getByRole("tab", { name: /Workers/ }).getAttribute("aria-selected")).toBe("true")
+
+    /* Alone in its pane: nothing to the right, no others, no all. */
+    fireEvent.contextMenu(view.getByRole("tab", { name: /Workers/ }))
+    for (const verb of ["Close others", "Close to the right", "Close all"]) {
+      expect((view.getByRole("menuitem", { name: verb }) as HTMLButtonElement).disabled).toBe(true)
+    }
+    expect((view.getByRole("menuitem", { name: /^Close tab/ }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  test("Home and Inbox tabs take the close block alone: Close tab closes the inactive one, Close all empties only its pane", async () => {
+    leftAs({
+      active: "p:home",
+      tree: {
+        kind: "split",
+        direction: "row",
+        children: [
+          { node: { kind: "tile", tabs: ["p:home", "p:inbox", "p:archive"], active: "p:home" }, ratio: 1 },
+          { node: { kind: "tile", tabs: ["workers"], active: "workers" }, ratio: 1 },
+        ],
+      },
+    })
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    /* A page tab of the shell's own: no session verbs, no context verbs. */
+    fireEvent.contextMenu(view.getByRole("tab", { name: /Inbox/ }))
+    expect(view.queryByRole("menuitem", { name: /Archive/ })).toBeNull()
+    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Close tab⌘W", "Close others", "Close to the right", "Close all"])
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" })
+
+    /* Closing an inactive tab from its menu leaves the front where it was. */
+    await pickFromTabMenu(view, view.getByRole("tab", { name: /Inbox/ }), /^Close tab/)
+    expect(tabIds(view)).toEqual(["p:home", "p:archive", "workers"])
+    expect(view.getByRole("tab", { name: /Home/ }).getAttribute("aria-selected")).toBe("true")
+
+    /* Close all is this pane's tabs, never the neighbour's. */
+    await pickFromTabMenu(view, view.getByRole("tab", { name: /Home/ }), "Close all")
+    await waitFor(() => expect(panes(view)).toBe(1))
+    expect(tabIds(view)).toEqual(["workers"])
+    expect(readBoardPreferences().workspace?.active).toBe("workers")
+  })
+
   test("open beside from a pane too narrow to split lands in the neighbour pane, not a toast", async () => {
     leftAs({
       active: "workers",
@@ -615,24 +708,7 @@ describe("the sidebar and the panes", () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const view = render(
       <TendApp
-        client={createFakeTendClient(world(), {
-          sessions: {
-            kill: async () => {},
-            revive: async () => {},
-            move: async () => {},
-            archive: async (id) => {
-              archived.push(id)
-            },
-            restore: async () => {},
-            delete: async () => {},
-            deleteArchived: async () => ({ deleted: 0, skipped: 0 }),
-            desk: async () => {},
-            rename: async () => {},
-            send: async () => {},
-            messages: async (_id, afterRevision) => ({ messages: [], nextRevision: afterRevision }),
-            archived: async () => [],
-          },
-        })}
+        client={createFakeTendClient(world(), { sessions: archivingSessions(archived) })}
       />,
     )
 
@@ -640,6 +716,106 @@ describe("the sidebar and the panes", () => {
     expect(view.getByRole("menuitem", { name: "Revive" })).toBeDefined()
     fireEvent.click(view.getByRole("menuitem", { name: /Archive/ }))
     await waitFor(() => expect(archived).toEqual(["w3"]))
+  })
+
+  /* WK-03: the shell knows which board row the keyboard is on. */
+  test("⌘E and ⌫ archive the focused board row, not the focused pane's session; a blurred row is forgotten", async () => {
+    const archived: string[] = []
+    leftAs({
+      active: "s:w2",
+      tree: {
+        kind: "split",
+        direction: "row",
+        children: [
+          { node: { kind: "tile", tabs: ["workers"], active: "workers" }, ratio: 1 },
+          { node: { kind: "tile", tabs: ["s:w2"], active: "s:w2" }, ratio: 1 },
+        ],
+      },
+    })
+    const view = render(
+      <TendApp
+        client={createFakeTendClient(world(), { sessions: archivingSessions(archived) })}
+      />,
+    )
+    /* The session pane is the focused one; the row lives in the page beside it. */
+    fireEvent.keyDown(window, { key: "2", metaKey: true })
+    expect(focusedPane(view)).toBe("1")
+    const page = view.container.querySelector("[data-default-view]") as HTMLElement
+    const row = within(page).getByText("Extract Sprint").closest("[role='button']") as HTMLElement
+
+    /* A bare ⌫ with no row focused is nobody's key. */
+    fireEvent.keyDown(window, { key: "Backspace" })
+    expect(archived).toEqual([])
+
+    row.focus()
+    expect(document.activeElement).toBe(row)
+    fireEvent.keyDown(row, { key: "e", metaKey: true })
+    await waitFor(() => expect(archived).toEqual(["w1"]))
+    fireEvent.keyDown(row, { key: "Backspace" })
+    await waitFor(() => expect(archived).toEqual(["w1", "w1"]))
+
+    /* Focus moves on: ⌘E is the pane's session again, ⌫ is inert. */
+    row.blur()
+    fireEvent.keyDown(window, { key: "Backspace" })
+    expect(archived).toEqual(["w1", "w1"])
+    fireEvent.keyDown(window, { key: "e", metaKey: true })
+    await waitFor(() => expect(archived).toEqual(["w1", "w1", "w2"]))
+  })
+
+  /* CK-04: ⌘K's Verbs act on the row the ring was on as it opened — the
+     same archive the row's ⌘E and its ⋯ run — else on the pane's session. */
+  test("⌘K's Archive verb archives the focused board row; with no row, the focused pane's session; Close tab is the tab menu's", async () => {
+    const archived: string[] = []
+    leftAs({
+      active: "s:w2",
+      tree: {
+        kind: "split",
+        direction: "row",
+        children: [
+          { node: { kind: "tile", tabs: ["workers"], active: "workers" }, ratio: 1 },
+          { node: { kind: "tile", tabs: ["s:w2", "planner"], active: "s:w2" }, ratio: 1 },
+        ],
+      },
+    })
+    const view = render(
+      <TendApp
+        client={createFakeTendClient(world(), { sessions: archivingSessions(archived) })}
+      />,
+    )
+    fireEvent.keyDown(window, { key: "2", metaKey: true })
+    expect(focusedPane(view)).toBe("1")
+    const page = view.container.querySelector("[data-default-view]") as HTMLElement
+    const row = within(page).getByText("Extract Sprint").closest("[role='button']") as HTMLElement
+    row.focus()
+    fireEvent.keyDown(row, { key: "k", metaKey: true })
+    const field = view.getByRole("combobox", { name: "Jump to" })
+    fireEvent.input(field, { target: { value: "arch" } })
+    /* The verb stands first, naming the row's session; the archive page's
+       row waits under Actions. */
+    const options = view.getAllByRole("option").map((option) => option.textContent)
+    expect(options[0]).toContain("Archive")
+    expect(options[0]).toContain("Extract Sprint")
+    fireEvent.click(view.getByRole("option", { name: /^Archive/ }))
+    await waitFor(() => expect(archived).toEqual(["w1"]))
+    expect(view.queryByRole("dialog", { name: "Jump to" })).toBeNull()
+
+    /* The ring is back on the row as the palette closes; once it moves on,
+       the pane's session is the subject. */
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    fireEvent.keyDown(window, { key: "k", metaKey: true })
+    fireEvent.input(view.getByRole("combobox", { name: "Jump to" }), { target: { value: "arch" } })
+    expect(view.getAllByRole("option")[0]?.textContent).toContain("Assess Deadline")
+    fireEvent.click(view.getByRole("option", { name: /^Archive/ }))
+    await waitFor(() => expect(archived).toEqual(["w1", "w2"]))
+
+    /* Archiving w2 closed its tab; the pane shows Planner. The tab's close
+       block: Close tab on the focused pane closes it, the tab menu's own
+       handler doing the closing. */
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "planner"]))
+    fireEvent.keyDown(window, { key: "k", metaKey: true })
+    fireEvent.input(view.getByRole("combobox", { name: "Jump to" }), { target: { value: "close tab" } })
+    fireEvent.click(view.getByRole("option", { name: /^Close tab/ }))
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers"]))
   })
 
   test("the daemon lost keeps the last board under one banner with Retry", async () => {
@@ -716,7 +892,7 @@ describe("the sidebar and the panes", () => {
     expect(within(sidebar).getByRole("button", { name: /^Inbox/ }).textContent).toContain("1")
     fireEvent.click(within(sidebar).getByRole("button", { name: /^Inbox/ }))
     expect(view.getByText("1 unread · 1 need you")).toBeDefined()
-    fireEvent.click(view.getByText("asks: two scopes — which one?"))
+    fireEvent.click(view.getByText("two scopes — which one?"))
     /* An inbox row about a session opens that session's desk (DK-09). */
     await waitFor(() => expect(tabIds(view)).toContain("d:workers/session:w2"))
     await waitFor(() => expect(client.getState().snapshot?.inbox?.unread).toBe(0))
@@ -840,9 +1016,9 @@ describe("the sidebar and the panes", () => {
     const gone = { ...askedRow, target: { kind: "session" as const, id: "c-review" } }
     const { client, reads } = inboxSpy([gone])
     const view = render(<TendApp client={client} />)
-    /* The row prints the fact before any press. */
-    expect(view.container.querySelector("[data-word]")?.textContent).toBe("needs you· unavailable")
-    fireEvent.click(view.getByText("asks: merge #3307 as is?"))
+    /* The row prints the fact before any press: one word, the kit's (review 4.3). */
+    expect(view.container.querySelector("[data-word]")?.textContent).toBe("gone")
+    fireEvent.click(view.getByText("merge #3307 as is?"))
     expect(view.getByText("review worker is no longer on the board")).toBeDefined()
     expect(tabIds(view)).toEqual(["p:inbox"])
     fireEvent.click(view.getByRole("button", { name: "Open beside" }))
@@ -875,14 +1051,14 @@ describe("the sidebar and the panes", () => {
     const view = render(<TendApp client={client} />)
     fireEvent.click(view.getByRole("button", { name: /^Inbox/ }))
     expect(view.getByText("2 unread · 1 need you")).toBeDefined()
-    fireEvent.pointerDown(view.getByText("asks: merge #3307 as is?"), { pointerId: 1, button: 0, clientX: 120, clientY: 300 })
+    fireEvent.pointerDown(view.getByText("merge #3307 as is?"), { pointerId: 1, button: 0, clientX: 120, clientY: 300 })
     await waitFor(() => expect(view.getByRole("menuitem", { name: "Reply" })).toBeDefined())
     expect(view.getByRole("menuitem", { name: "Mark read" })).toBeDefined()
     fireEvent.click(view.getByRole("menuitem", { name: "Reply" }))
     await waitFor(() => expect(dispatched).toEqual([["workers", "answer", { request: "review-lane", answer: "yes" }]]))
     await waitFor(() => expect(reads).toEqual([askedRow.id]))
     await waitFor(() => expect(view.queryByRole("menuitem", { name: "Reply" })).toBeNull())
-    fireEvent.pointerDown(view.getByText("asked: keep the SIGTERM test?"), { pointerId: 2, button: 0, clientX: 120, clientY: 360 })
+    fireEvent.pointerDown(view.getByText("keep the SIGTERM test?"), { pointerId: 2, button: 0, clientX: 120, clientY: 360 })
     await waitFor(() => expect(view.getByRole("menuitem", { name: "Mark read" })).toBeDefined())
     expect(view.queryByRole("menuitem", { name: "Reply" })).toBeNull()
   })

@@ -80,6 +80,7 @@ import {
   activateTab,
   adjustDivider,
   closeOtherTabs,
+  closeTabsRightOf,
   closeTab as closeTreeTab,
   closeTile,
   equalizeSplit,
@@ -98,6 +99,7 @@ import {
   visitTab,
   withHistory,
   type SplitEdge,
+  type WorkspaceTile,
   type WorkspaceTree,
 } from "../boards/workspace-layout"
 import { ArchivePage } from "./ArchivePage"
@@ -109,7 +111,7 @@ import { ContextCommandCenter } from "./ContextCommandCenter"
 import { ContextPage, restingSessionsOf } from "./ContextPage"
 import { splitWord, washRectOf, type DropTarget } from "./drag-target"
 import { escapesOwnedSurface, ownsLetters, shellCommandOf, type ShellCommand } from "./keys"
-import { closingVerbs, contextMenuItems, sessionMenuItems } from "./menus"
+import { closingVerbs, contextMenuItems, runSessionVerb, sessionMenuItems, tabCloseVerbs, type SessionMenuFacts, type SessionMenuVerbs, type TabCloseFacts, type TabCloseVerbId } from "./menus"
 import { BUILDER_CONTEXT_ID, builderInstalled, DOCS_HREF, paletteSections, type PaletteEntry } from "./palette-index"
 import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
 import { goalOfName, shortMachine } from "../sessions/names"
@@ -509,7 +511,10 @@ export function Shell({
     readonly run: () => void
   } | null>(null)
   const commandCenterOpening = useRef(0)
-  const [palette, setPalette] = useState<{ readonly query: string; readonly here?: readonly number[]; readonly mode?: CommandCenterMode; readonly opening?: number } | null>(
+  /* `session`: the board row the ring was on as ⌘K opened (CK-04) — the
+     input takes focus next, so the row is read at the keystroke, not at
+     render. Absent, Verbs act on the focused pane's session. */
+  const [palette, setPalette] = useState<{ readonly query: string; readonly here?: readonly number[]; readonly mode?: CommandCenterMode; readonly opening?: number; readonly session?: string | null } | null>(
     initial?.palette === undefined ? null : { query: initial.palette },
   )
   const [sectionMenu, setSectionMenu] = useState<{
@@ -522,6 +527,17 @@ export function Shell({
     /** Move to… opened: the menu lists the other contexts. */
     readonly move?: boolean
   } | null>(null)
+  /* The session row the keyboard is on (WK-03): a page's or a desk's row
+     reports itself through `stage.focusRow` as focus arrives and leaves. A
+     ref, not state — nothing draws from it, and a Tab press must not
+     re-render the shell. A row that left the DOM under focus (archived,
+     swept) fires no blur, so the entry is trusted only while something
+     still holds focus. */
+  const focusedRow = useRef<string | null>(null)
+  const focusedRowSession = (): string | null => {
+    const active = document.activeElement
+    return active === null || active === document.body ? null : focusedRow.current
+  }
   const [paneMenuPath, setPaneMenuPath] = useState<readonly number[] | null>(null)
   const [tabMenu, setTabMenu] = useState<{
     readonly tabId: string
@@ -926,6 +942,9 @@ export function Shell({
         if (place !== null) openTab(place, how)
       },
       menuFor: rowMenu?.row.sessionId ?? null,
+      focusRow: (sessionId) => {
+        focusedRow.current = sessionId
+      },
       sessionMenu: (sessionId, at) => {
         const session = sessionsById.get(sessionId)?.session
         const place = sessionPlace(sessionId)
@@ -975,7 +994,15 @@ export function Shell({
   const paletteAt = palette?.here ?? focusedPath
   const focusedIndex = paletteAt === null ? 0 : Math.max(0, panes.findIndex((pane) => isPath(pane.path, paletteAt)))
   const pendingIds = contexts.filter((context) => context.pendingVersion !== null).map((context) => context.id)
-  const paletteWorld = { contexts, panes, focused: focusedIndex, pending: pendingIds.length, homeSaved }
+  /* The facts a session's menu reads — the ⋯, the row's right-click and
+     ⌘K's Verbs all read the same ones (CK-04). */
+  const sessionMenuFacts = (session: TendBoardSession): SessionMenuFacts => ({
+    resting: !session.alive,
+    hasSheet: Object.keys(session.conversation?.boards ?? {}).length > 0,
+    detached: detachedSessionIds.has(session.id),
+    phone,
+  })
+  /* `paletteWorld` stands below, after the tab menus it reads. */
   const runPalette = (entry: PaletteEntry, beside: boolean) => {
     /* A pane's + scopes the palette to that pane: every verb acts there. */
     const here = palette?.here
@@ -1003,11 +1030,27 @@ export function Shell({
         return
       }
       case "action": {
-        /* A bare verb runs; one that needs a form opens the page, where
-           its intake is (ledger 177 — per-action forms are not built). */
-        const { contextId, action, bare } = entry.run
-        if (bare) void client.dispatchAction(contextId, action, {}).catch(refuse)
+        /* A bare verb runs — with the row's input when it is a row's press
+           (CK-04); one that needs a form opens the page, where its intake
+           is (ledger 177 — per-action forms are not built). */
+        const { contextId, action, bare, input } = entry.run
+        if (bare) void client.dispatchAction(contextId, action, input ?? {}).catch(refuse)
         else openTab(pageTab(contextId), beside ? "beside" : "replace", here)
+        return
+      }
+      case "session-verb": {
+        /* The same functions the ⋯ menu runs (CK-04): archive from ⌘K is
+           archive from the row. */
+        const verbs = sessionVerbsFor(entry.run.sessionId)
+        if (verbs !== null) runSessionVerb(verbs, entry.run.verb)
+        return
+      }
+      case "tab-verb": {
+        /* The tab menu's own close block (CK-04), on the tab in front of the
+           pane ⌘K acts in — one list, one set of handlers. */
+        const standing = treeRef.current
+        const tile = standing === null || at === null ? null : tileAtPath(standing, at)
+        if (tile !== null) runTabCloseVerb(tile.active, entry.run.verb)
         return
       }
       case "add-context":
@@ -1050,9 +1093,13 @@ export function Shell({
   const commands = useRef<(command: ShellCommand) => void>(() => {})
   commands.current = (command) => {
     switch (command.kind) {
-      case "palette":
-        setPalette((open) => (open === null ? { query: "" } : null))
+      case "palette": {
+        /* The row under the ring is read now (CK-04): the palette's input
+           takes focus next and the row is forgotten (WK-03). */
+        const session = focusedRowSession()
+        setPalette((open) => (open === null ? { query: "", session } : null))
         return
+      }
       case "sidebar":
         if (fixed === undefined) setRailFolded(preferences.railFolded !== true)
         return
@@ -1074,7 +1121,11 @@ export function Shell({
         return
       }
       case "archive": {
-        const of = focusedSession()
+        /* The focused row wins over the pane's tab (WK-03): the ring is on
+           the row, so ⌘E / ⌫ archive what the ring is on. Only archive reads
+           the row — rename and the sheet act on a desk's own furniture (its
+           name field, its board), which a row does not show. */
+        const of = focusedRowSession() ?? focusedSession()
         const found = of === null ? undefined : sessionsById.get(of)
         if (found !== undefined) archiveSession(found.session)
         return
@@ -1105,7 +1156,7 @@ export function Shell({
       /* Surfaces that own their keys keep them: the terminal, a dialog. */
       const owned =
         target !== null && target.closest("[data-terminal], [role='dialog'], [role='alertdialog']") !== null
-      const command = shellCommandOf(event, ownsLetters(event.target), sheetOpenRef.current)
+      const command = shellCommandOf(event, ownsLetters(event.target), sheetOpenRef.current, focusedRowSession() !== null)
       if (command === null) return
       if (owned && !escapesOwnedSurface(event)) return
       event.preventDefault()
@@ -1487,8 +1538,10 @@ export function Shell({
       drag.begin(event, { tabId, label: facts.label, ...(facts.state === undefined ? {} : { state: facts.state }) })
     },
     onTabContextMenu: (tabId, event) => {
-      const tabRef = decodeTab(tabId)
-      if (tabRef.kind !== "session" && tabRef.kind !== "page") return
+      /* Every tab has a menu — at least the close verbs (Brian's freebies
+         2026-09-11; DK-09 left a session's desk tab with none). Only the
+         empty pane's placeholder tab has nothing to say. */
+      if (decodeTab(tabId).kind === "empty") return
       event.preventDefault()
       closeMenus()
       setTabMenu({ tabId, at: { x: event.clientX, y: event.clientY } })
@@ -1613,11 +1666,13 @@ export function Shell({
       closingVerbs(contextVerbs(context), closeMenus),
     )
   }
-  /* A session row's right-click is the session header's ⋯ (h2): the same
-     verbs, opening the session where the header would already be. */
-  const sessionRowMenuItems = (sessionId: string): readonly MenuItem[] => {
+  /* A session's verbs from outside its pane — the row's right-click, the
+     tab's, ⌘K's Verbs (CK-04): one set of functions, each opening the
+     session where the header would already be. Move to… is the row menu's
+     submenu; ⌘K never runs it (menus.ts marks it). */
+  const sessionVerbsFor = (sessionId: string): SessionMenuVerbs | null => {
     const found = sessionsById.get(sessionId)
-    if (found === undefined) return []
+    if (found === undefined) return null
     const { session } = found
     const tabId = sessionDeskTab(found.context.id, sessionId)
     const openSplit = (edge: SplitEdge) => {
@@ -1635,31 +1690,32 @@ export function Shell({
       writeTree(next)
       focusTab(tabId)
     }
-    return sessionMenuItems(
-      {
-        resting: !session.alive,
-        hasSheet: Object.keys(session.conversation?.boards ?? {}).length > 0,
-        detached: detachedSessionIds.has(sessionId),
-        phone,
+    return {
+      rename: () => {
+        openTab(tabId)
+        setRenameRequests((current) => ({ ...current, [sessionId]: (current[sessionId] ?? 0) + 1 }))
       },
-      {
-        rename: closing(() => {
-          openTab(tabId)
-          setRenameRequests((current) => ({ ...current, [sessionId]: (current[sessionId] ?? 0) + 1 }))
-        }),
-        split: (edge) => closing(() => openSplit(edge))(),
-        board: closing(() => {
-          openTab(tabId)
-          if (!sheetOpen(session)) toggleSheet(sessionId)
-        }),
-        move: () => setRowMenu((current) => (current === null ? null : { ...current, move: true })),
-        copyId: closing(() => copyId(sessionId)),
-        archive: closing(() => archiveSession(session)),
-        kill: closing(() => killSession(session)),
-        revive: closing(() => void client.sessions.revive(sessionId).catch(refuse)),
-        openInWindow: closing(() => openInWindow(session)),
+      split: openSplit,
+      board: () => {
+        openTab(tabId)
+        if (!sheetOpen(session)) toggleSheet(sessionId)
       },
-    )
+      move: () => setRowMenu((current) => (current === null ? null : { ...current, move: true })),
+      copyId: () => copyId(sessionId),
+      archive: () => archiveSession(session),
+      kill: () => killSession(session),
+      revive: () => void client.sessions.revive(sessionId).catch(refuse),
+      openInWindow: () => openInWindow(session),
+    }
+  }
+  /* A session row's right-click is the session header's ⋯ (h2): the same
+     verbs, opening the session where the header would already be. */
+  const sessionRowMenuItems = (sessionId: string): readonly MenuItem[] => {
+    const found = sessionsById.get(sessionId)
+    const verbs = sessionVerbsFor(sessionId)
+    if (found === undefined || verbs === null) return []
+    /* Every pick closes the menu but Move to…, which opens its list in it. */
+    return sessionMenuItems(sessionMenuFacts(found.session), { ...closingVerbs(verbs, closeMenus), move: verbs.move })
   }
   const moveMenuItems = (sessionId: string): readonly MenuItem[] => {
     const own = sessionsById.get(sessionId)?.context.id
@@ -1671,22 +1727,87 @@ export function Shell({
           onSelect: closing(() => void client.sessions.move(sessionId, candidate.id).catch(refuse)),
         }))
   }
+  /** What a tab's close block can do (menus.ts `tabCloseVerbs`), read off
+   *  the pane the tab stands in; a tab in no pane, or in a window of its
+   *  own, holds every verb. */
+  const tabCloseFacts = (tile: WorkspaceTile | null, tabId: string): TabCloseFacts => ({
+    held: fixed !== undefined || tile === null,
+    alone: tile === null || tile.tabs.length < 2,
+    last: tile === null || tile.tabs[tile.tabs.length - 1] === tabId,
+  })
+  /** Run one close verb on a tab: the menu item and ⌘K's row both come
+   *  through here. Each verb edits the pane the tab is in as it stands when
+   *  picked, then hands focus to whatever that pane shows — the clicked tab
+   *  when the active one was among the closed, else the pane's own front. */
+  const runTabCloseVerb = (tabId: string, verb: TabCloseVerbId): void => {
+    const inPane = (edit: (tree: WorkspaceTree, path: readonly number[]) => WorkspaceTree | null) =>
+      closing(() => {
+        const now = treeRef.current
+        const at = now === null ? null : tilePathContaining(now, tabId)
+        if (now === null || at === null) return
+        const next = edit(now, at)
+        if (next === now) return
+        writeTree(next)
+        focusTab((next === null ? null : (tileAtPath(next, at)?.active ?? null)) ?? firstActive(next))
+      })
+    switch (verb) {
+      case "close-tab":
+        return closing(() => closeTab(tabId))()
+      case "close-others":
+        return inPane((now, at) => closeOtherTabs(now, at, tabId))()
+      case "close-right":
+        return inPane((now, at) => closeTabsRightOf(now, at, tabId))()
+      case "close-all":
+        return inPane((now, at) => closeTile(now, at))()
+    }
+  }
+  /** The close block every tab's menu ends on, drawn from the same list ⌘K
+   *  lists (CK-04). */
+  const tabCloseItems = (tabId: string): readonly MenuItem[] => {
+    const path = tree === null ? null : tilePathContaining(tree, tabId)
+    const tile = tree === null || path === null ? null : tileAtPath(tree, path)
+    return tabCloseVerbs(tabCloseFacts(tile, tabId)).map(({ verb, label, kbd, title, disabled }) => ({
+      label,
+      ...(kbd === undefined ? {} : { kbd }),
+      ...(title === undefined ? {} : { title }),
+      disabled,
+      onSelect: () => runTabCloseVerb(tabId, verb),
+    }))
+  }
   const tabMenuItems = (tabId: string): readonly MenuItem[] => {
     const tabRef = decodeTab(tabId)
     const of = sessionOfTab(tabId)
-    if (of !== null) return sessionRowMenuItems(of)
+    /* A session's tab — legacy `s:` or its desk — keeps the row's verbs,
+       then the close block (DK-09 had left the desk tab with no menu). */
+    if (of !== null) return [...sessionRowMenuItems(of), ...tabCloseItems(tabId)]
     if (tabRef.kind === "page") {
       const context = contextsById.get(tabRef.contextId)
-      if (context === undefined) return []
-      /* The sidebar's last slot is Open page; a tab's is Close tab — the
-         drawn menu (S2ContextsMenu); 'Move to new window' is the pane's ⋯
-         alone (ledger 50). */
-      return [
-        ...sectionMenuItems(tabRef.contextId).slice(0, -1),
-        { label: "Close tab", kbd: "⌘W", onSelect: closing(() => closeTab(tabId)) },
-      ]
+      /* The sidebar's last slot is Open page; a tab's is the close block —
+         the drawn menu (S2ContextsMenu) plus Brian's verbs; 'Move to new
+         window' is the pane's ⋯ alone (ledger 50). */
+      return [...(context === undefined ? [] : sectionMenuItems(tabRef.contextId).slice(0, -1)), ...tabCloseItems(tabId)]
     }
-    return []
+    /* Inbox · Home · Archive · Settings · a terminal · a desk that is no
+       session's: the close block alone. */
+    return tabCloseItems(tabId)
+  }
+
+  /* ————— ⌘K's world (CK-04) ————— */
+  /* Verbs' subject: the row ⌘K opened over, else the session in front of
+     the focused pane; the pane's tab, for an authored row's own presses;
+     and what that tab's close block can do, so ⌘K's 'Close to the right'
+     is the tab menu's. */
+  const paletteSessionId = palette?.session ?? (focusedTile === null ? null : sessionOfTab(focusedTile.active))
+  const paletteSession = paletteSessionId === null ? undefined : sessionsById.get(paletteSessionId)?.session
+  const paletteWorld = {
+    contexts,
+    panes,
+    focused: focusedIndex,
+    pending: pendingIds.length,
+    homeSaved,
+    session: paletteSession === undefined ? null : { id: paletteSession.id, menu: sessionMenuFacts(paletteSession) },
+    tab: focusedTile?.active ?? null,
+    tabClose: focusedTile === null ? null : tabCloseFacts(focusedTile, focusedTile.active),
   }
 
   /* ————— the stage's states (h8) ————— */

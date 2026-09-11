@@ -808,16 +808,31 @@ describe("POST /v1/rpc/<name>", () => {
     }
   })
 
-  test("a throwing procedure answers its speakable message", async () => {
-    const { socketPath } = await startTestDaemon({
+  test("a throwing procedure answers its speakable message; a refused action is kept as a failed launch naming its hand (ledger 190, PR-03)", async () => {
+    const { socketPath, writer } = await startTestDaemon({
       "actions.c.explode": async () => {
         throw new Error("The action could not complete.")
       },
     })
-    const response = await rpc(socketPath, "actions.c.explode")
+    const response = await rpc(socketPath, "actions.c.explode", { pr: 7 })
     expect(response.status).toBe(400)
     expect((await response.json()).error).toEqual({
       message: "The action could not complete.",
+    })
+    /* No invocationId: the desktop's dispatch, kept under a minted id. */
+    expect(Object.values(writer.current().invocations)).toEqual([
+      {
+        outcome: "error",
+        message: "The action could not complete.",
+        failed: { verb: "actions.c.explode", input: { pr: 7 }, at: expect.stringMatching(/^\d{4}-/), caller: "user" },
+      },
+    ])
+    /* A stamped invocation keeps the same record under its own key. */
+    await rpc(socketPath, "actions.c.explode", { invocationId: "inv-explode" })
+    expect(writer.current().invocations[userInvocationKey("inv-explode")]).toEqual({
+      outcome: "error",
+      message: "The action could not complete.",
+      failed: { verb: "actions.c.explode", input: {}, at: expect.stringMatching(/^\d{4}-/), caller: "user" },
     })
   })
 

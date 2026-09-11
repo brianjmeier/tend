@@ -48,6 +48,8 @@ export {
 export {
   EmptyState,
   InboxRow,
+  LANDING_STEPS,
+  LandingBar,
   LinkedCard,
   Plate,
   PrRow,
@@ -56,9 +58,12 @@ export {
   SidebarSection,
   StateChip,
   SubagentCard,
+  type AgeTone,
   type InboxKind,
   type PrFact,
+  type RowChip,
   type RowProps,
+  type StepTone,
 } from "./rows"
 export { HeaderState, NavArrows, PageHeader, PaneTab, PaneTabs, SessionHeader, type HeaderStateAction, type HeaderStateProps, type PaneNav, type TabKind } from "./panes"
 export { INTAKE_WIDTH, Intake, IntakeChoice, IntakeField, IntakeGrid, IntakeInput, IntakeText } from "./intake"
@@ -177,4 +182,4 @@ export {
   type S2ColourName,
 } from "./tokens"
 
-export type { ContextPresenter, ContextPresentation, ContextNavigationRow, ContextSearchRow, ContextSearchSection, ContextSearchPreview, ContextMenuAction, RelatedSession } from "../../protocol/src/presentation"
+export type { ContextPresenter, ContextPresentation, ContextNavigationRow, ContextSearchRow, ContextSearchSection, ContextSearchPreview, ContextSearchVerb, ContextMenuAction, RelatedSession } from "../../protocol/src/presentation"

@@ -8,6 +8,7 @@
 import {
   Archive,
   ArrowUpRight,
+  BellOff,
   Bot,
   Brain,
   Check,
@@ -19,8 +20,10 @@ import {
   Command,
   Ellipsis,
   ExternalLink,
+  Eye,
   File,
   GitFork,
+  GitMerge,
   Hand,
   House,
   Inbox,
@@ -96,6 +99,11 @@ export const ICONS = {
   clock: Clock,
   shapes: Shapes,
   kbd: Keyboard,
+  /* The PR row's visible presses (PR design ruling 9): Review wears the
+     eye, Auto merge the merge, Mute the bell struck through. */
+  eye: Eye,
+  merge: GitMerge,
+  bell_off: BellOff,
 } as const
 
 /** The vocabulary a context declares from (ledger 177): the wire's list,

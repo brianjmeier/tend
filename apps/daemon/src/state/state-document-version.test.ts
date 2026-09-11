@@ -74,7 +74,7 @@ describe("version 0 → 1: the oldest supported document", () => {
     const restored = restore(unversioned(documentOf([])))
     expect(restored.schemaVersion).toBe(0)
     expect(restored.writtenBy).toBeUndefined()
-    expect(restored.migrations.map((step) => step.from)).toEqual([0])
+    expect(restored.migrations.map((step) => step.from)).toEqual([0, 1])
   })
 
   test("a record from before the clocks is stamped with its first sighting; a stamped one is left alone", () => {
@@ -138,6 +138,38 @@ describe("version 0 → 1: the oldest supported document", () => {
     const again = restore(JSON.parse(encodeStateDocumentFile(once, BUILD)))
     expect(again.migrations).toEqual([])
     expect(again.document).toEqual(once)
+  })
+})
+
+describe("version 1 → 2: a failed launch names its hand (PR-03)", () => {
+  const failed = { verb: "actions.prs.post", input: { pr: 3462 }, at: "2026-09-10T20:00:56.000Z" }
+  const versioned = (invocations: Record<string, unknown>): Record<string, unknown> => ({
+    ...JSON.parse(encodeStateDocumentFile(documentOf([]), BUILD)),
+    schemaVersion: 1,
+    invocations,
+  })
+
+  test("a record without a caller is the user's; one that names its hand, a result, and a plain refusal are left alone", () => {
+    const restored = restore(
+      versioned({
+        old: { outcome: "error", message: "GitHub rate limit hit — resting 4m, until 20:04 UTC.", failed },
+        agent: { outcome: "error", message: "no", failed: { ...failed, caller: "agent" } },
+        plain: { outcome: "error", message: "The PR does not exist." },
+        ok: { outcome: "result", result: { sessionId: "s" } },
+      }),
+    )
+    expect(restored.migrations.map((step) => step.from)).toEqual([1])
+    expect(restored.document.invocations).toEqual({
+      old: { outcome: "error", message: "GitHub rate limit hit — resting 4m, until 20:04 UTC.", failed: { ...failed, caller: "user" } },
+      agent: { outcome: "error", message: "no", failed: { ...failed, caller: "agent" } },
+      plain: { outcome: "error", message: "The PR does not exist." },
+      ok: { outcome: "result", result: { sessionId: "s" } },
+    })
+  })
+
+  test("a current file that names a hand the decoder does not know is refused for what it is", () => {
+    const raw = { ...versioned({ odd: { outcome: "error", message: "no", failed: { ...failed, caller: "context" } } }), schemaVersion: 2 }
+    expect(() => restore(raw)).toThrow(/failed.caller must be "user", "device", or "agent"/)
   })
 })
 
@@ -208,7 +240,7 @@ describe("a document from the build that stamped writerBuild (#101)", () => {
     const restored = restoreStateDocument(raw, { now: NOW, buildId: "0.0.1-alpha.17" })
     expect(restored.schemaVersion).toBe(0)
     expect(restored.writtenBy).toBe("0.0.1-alpha.16")
-    expect(restored.migrations.map((step) => step.from)).toEqual([0])
+    expect(restored.migrations.map((step) => step.from)).toEqual([0, 1])
     expect(restored.document).not.toHaveProperty("writerBuild")
     expect(restored.document.revision).toBe(42)
     expect(restored.document.contexts[0]!.sessions[0]).toMatchObject({ id: "sess-1", createdAt: "2026-09-09T10:00:00.000Z" })

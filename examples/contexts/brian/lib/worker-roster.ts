@@ -412,24 +412,36 @@ export const defaultRosterRoot = (
 	namespace = "workers",
 ): string => stateRoot(environment, namespace);
 
+/** The store a private list hands back: read the whole list, or change it
+ *  atomically. */
+export type PrivateList<T> = {
+	read(): Promise<T[]>;
+	mutate<R>(change: (items: T[]) => { items: T[]; result: R }): Promise<R>;
+};
+
 /**
  * One private, atomic, validated list file under the Workers state root.
- * The roster and the cleanup queue are the same discipline over two names,
- * so a crash can never leave either half-written or world-readable.
+ * The roster, the cleanup queue and the monitors are the same discipline
+ * over three names, so a crash can never leave any of them half-written or
+ * world-readable. A store with words of its own passes them as the errors.
  */
-const createPrivateList = <T>({
+export const createPrivateList = <T>({
 	root,
 	name,
 	key,
 	decode,
 	item,
+	stateError = STATE_ERROR,
+	shapeError = SHAPE_ERROR,
 }: {
 	root: string;
 	name: string;
 	key: string;
 	decode: (value: unknown) => T[];
 	item: (value: unknown) => T;
-}) => {
+	stateError?: string;
+	shapeError?: string;
+}): PrivateList<T> => {
 	let queue: Promise<unknown> = Promise.resolve();
 
 	const serialized = <R>(operation: () => Promise<R>): Promise<R> => {
@@ -444,18 +456,18 @@ const createPrivateList = <T>({
 	const readList = async (directory: string): Promise<T[]> => {
 		const parsed = await readPrivateJson(join(directory, name), {
 			maxBytes: MAX_ROSTER_BYTES,
-			stateError: STATE_ERROR,
-			shapeError: SHAPE_ERROR,
+			stateError,
+			shapeError,
 		});
 		return parsed === undefined ? [] : decode(parsed);
 	};
 
 	return {
 		read: (): Promise<T[]> =>
-			serialized(async () => readList(await ensurePrivateDirectory(root, STATE_ERROR))),
+			serialized(async () => readList(await ensurePrivateDirectory(root, stateError))),
 		mutate: <R>(change: (items: T[]) => { items: T[]; result: R }): Promise<R> =>
 			serialized(async () => {
-				const directory = await ensurePrivateDirectory(root, STATE_ERROR);
+				const directory = await ensurePrivateDirectory(root, stateError);
 				const current = await readList(directory);
 				const { items, result } = change(current);
 				const published = items.map(item);

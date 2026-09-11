@@ -35,6 +35,27 @@ export type ContextSearchRow = ContextNavigationRow & {
   readonly subtitle?: string
   readonly keywords?: readonly string[]
   readonly preview?: ContextSearchPreview
+  /** The row's state in the author's own words (CK-03) — a PR's obligation
+   *  ('needs volunteers'), a Worker's work ('needs you'). ⌘K prints it in
+   *  the sub's state slot, where a session row prints STATE_WORD[state];
+   *  absent, `state`'s word stands. Never a sentence: one fact. */
+  readonly word?: string
+  /** How long the row has stood, preformatted as session rows print ages
+   *  ('41m' · '3h' · '2d'); ⌘K prints it last in the sub (CK-03). */
+  readonly age?: string
+  /** The presses the row offers right now — the same list its board row
+   *  draws, decided by the author (CK-04): ⌘K lists them under Verbs for
+   *  the row the focused pane holds, 'Stop fixing' over '#3467 …', and
+   *  dispatches `action` with `input`. Absent or empty, the row is a
+   *  destination only. */
+  readonly verbs?: readonly ContextSearchVerb[]
+}
+
+export type ContextSearchVerb = {
+  readonly id: string
+  readonly label: string
+  readonly action: string
+  readonly input?: object
 }
 
 export type ContextSearchPreview = {
@@ -59,11 +80,8 @@ export type RelatedSession = {
   readonly model?: string
 }
 
-export type ContextMenuAction = {
-  readonly id: string
-  readonly label: string
-  readonly action: string
-  readonly input?: object
+/** A row's verb (CK-04) with, for the ⋯ menu, an optional control. */
+export type ContextMenuAction = ContextSearchVerb & {
   readonly control?: {
     readonly value: boolean | string
     readonly options?: readonly { readonly value: string; readonly label: string }[]
