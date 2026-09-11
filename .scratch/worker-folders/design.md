@@ -101,9 +101,53 @@ shelf capped at 64 folders; a worker outside this context refused rather than
 filed in absentia; `lastSeen` stamped each loop and entries dropped after 30
 days, so archive → restore keeps a filing.
 
+## The sidebar
+
+The sidebar draws the rows a context publishes: `presentation.navigation`
+already replaces a section's rows wholesale (the `prs` context does it), and
+`sidebar-model.ts` builds the sections from them. So folders reach the
+sidebar the way rows do — **the context names the groups**, core draws them,
+and core still learns no `folder`.
+
+- `ContextNavigationRow` gains an optional `group` (a label), or
+  `navigation` gains `groups: [{ id, label }]` for the order and the empty
+  ones. One generic addition; PRs could group "Needs you / Yours" with it
+  tomorrow.
+- A group header is quieter than a context's section: 24px, 11.5px muted,
+  its own chevron, indented so its rows align under it; the count in mono.
+- **The sidebar follows the page**: a context showing `By folder` files its
+  sidebar rows too — one choice, not two. Any other grouping leaves the
+  sidebar as it is today.
+- State order still decides *inside* a folder (needs you → live → resting),
+  the `+ N more` budget still counts the section's rows, and empty folders
+  are not drawn — `platesOf`'s rule, unchanged.
+- The 84px rail (⌘B) draws no group headers.
+- A row dragged onto a group header files it — the page's carry, in the
+  sidebar, for free.
+
+## The sidebar's width
+
+Sizing the desk's frame is Tend's own (`concepts.md`: "the desk — the frame
+those regions stand in, and the regions' own behaviour: sizing, tucking,
+opening, remembering"), and folders make the case: an indented row at 244px
+truncates hard.
+
+- The divider the sheet already has (`SheetSplit`): `role="separator"`, an
+  8px bar with a ±8px hit zone (44px on touch), double-click resets to 244,
+  ← → step (Shift steps further), End folds to the rail — the same grammar,
+  at the sidebar's edge.
+- Bounds 180–420. Below 180 it snaps to the 84px rail, and dragging back out
+  restores the width it had — the sheet's "drag to the edge" rule.
+- The width is a drawing preference, so it lives where the column widths
+  already live: `board-preferences.ts`, this person's own store, never the
+  wire. ⌘B still toggles the rail; the remembered width is what it returns to.
+- The phone has no divider — there the sidebar *is* Home.
+
 ## Where it is built
 
-Primary: **`examples/contexts/brian/contexts/workers/`** — the Workers
+Sidebar grouping and the divider are core (`packages/protocol` for the one
+navigation field, `packages/renderer/src/shell` for both). The folders
+themselves: **`examples/contexts/brian/contexts/workers/`** — the Workers
 context on the screen above (`view-model-rows.ts`, `tend.view.tsx`,
 `controller.ts`, its actions). Then `packages/kit` for the carry mechanics and
 `examples/ui` for the foldered rows. The shipped `examples/contexts/workers`
@@ -141,3 +185,10 @@ and the artboards' own `bun test docs/redesign/design/` left untouched.
    files anyone (agreed).
 4. Folders are a grouping mode beside `By state`, not a second axis — the
    page's existing control carries them.
+
+## Open
+
+5. The sidebar following the page's grouping automatically, rather than a
+   switch of its own — one choice is simpler, but it does mean opening
+   `By branch` on the page reshuffles the sidebar too. Say if you would
+   rather they were independent.

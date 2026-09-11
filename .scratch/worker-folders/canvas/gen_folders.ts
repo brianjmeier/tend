@@ -250,6 +250,92 @@ export const phone = (t: Palette) => {
   return head(t) + phone_frame(t, inner) + FOOT;
 };
 
+
+/* ——— the sidebar ——— */
+
+/** The sidebar as `gen_s2.sidebar` draws it, with two changes to try: the
+ *  rows of a context filed under the folders the context published, and a
+ *  width the hand can set. Everything else — the wordmark, Jump to…, Inbox,
+ *  Home, the other sections, the foot — is the same drawing. */
+const folder_sidebar = (t: Palette, { width = SIDEBAR, grouped = true, resizing = false } = {}) => {
+  const row = (name: string, state: string, age: string, { active = false, indent = 26, child = false } = {}) => {
+    let col = state === "live" ? t["green"] : state === "needs" ? t["amber"] : t["faint"];
+    let color = state !== "rest" ? t["ink"] : t["muted"];
+    let tree = child ? `<span style="position:absolute; left:${indent + 4}px; top:-2px; width:8px; height:16px; border-left:1.5px solid ${t["line_strong"]}; border-bottom:1.5px solid ${t["line_strong"]}; border-radius:0 0 0 5px;"></span>` : "";
+    return `<div style="position:relative; display:flex; align-items:center; gap:8px; height:28px; padding:0 8px 0 ${child ? indent + 14 : indent}px; border-radius:6px; background:${active ? t["selected"] : "transparent"}; font-size:${child ? 12 : 12.5}px; color:${color};">${tree}${dot(col, 6, state === "rest")}<span style="flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${name}</span><span style="font-family:${MONO}; font-size:10.5px; color:${t["faint"]};">${age}</span></div>`;
+  };
+  const section = (label: string, count: string | number, icon_name: string, open_ = true, machine: string | null = null, add = true) =>
+    `<div style="display:flex; align-items:center; gap:7px; height:28px; margin-top:6px; padding:0 8px; border-radius:6px; font-size:12.5px; font-weight:600; color:${t["ink"]};"><span style="color:${t["faint"]};">${icon(open_ ? "chevron_d" : "chevron_r", 12)}</span><span style="color:${t["muted"]};">${icon(icon_name, 14)}</span><span style="flex:1;">${label}</span>${machine ? `<span style="font-family:${MONO}; font-size:10px; color:${t["faint"]};">${machine}</span>` : ""}<span style="font-family:${MONO}; font-size:11px; font-weight:400; color:${t["faint"]};">${count}</span>${add ? `<span style="color:${t["faint"]};">${icon("plus", 12)}</span>` : ""}</div>`;
+  /** A folder inside a section: quieter than the section, aligned with the
+   *  rows it holds, and foldable like everything else in this column. */
+  const group = (label: string, count: number) =>
+    `<div style="display:flex; align-items:center; gap:6px; height:24px; margin-top:2px; padding:0 8px 0 22px; font-size:11.5px; color:${t["muted"]};"><span style="color:${t["faint"]};">${icon("chevron_d", 11)}</span><span style="flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${label}</span><span style="font-family:${MONO}; font-size:10.5px; color:${t["faint"]};">${count}</span></div>`;
+
+  let nav = `<div style="display:flex; align-items:center; gap:8px; height:30px; margin:0 0 6px; padding:0 10px; border-radius:7px; border:1px solid ${t["line"]}; background:${t["surface"]}; color:${t["faint"]}; font-size:12.5px;">${icon("search", 14)}<span style="flex:1;">Jump to…</span>${kbd(t, "⌘K")}</div><div style="display:flex; align-items:center; gap:8px; height:28px; padding:0 10px; border-radius:6px; font-size:12.5px; color:${t["ink"]};"><span style="color:${t["muted"]};">${icon("inbox", 14)}</span><span style="flex:1;">Inbox</span>${chip(t, "5", "accent")}</div><div style="display:flex; align-items:center; gap:8px; height:28px; padding:0 10px; border-radius:6px; font-size:12.5px; color:${t["ink"]};"><span style="color:${t["muted"]};">${icon("map", 14)}</span><span style="flex:1;">Home</span></div>`;
+
+  let workers = grouped
+    ? section("Workers", 6, "users", true, "dev-brian") +
+      group("Deadline notifications", 3) +
+      row("Extract Sprint Grooming Action Items", "live", "2h", { indent: 34 }) +
+      row("rank worker", "live", "14m", { indent: 34, child: true }) +
+      row("deadline worker", "needs", "41m", { indent: 34, child: true }) +
+      row("Assess Deadline Notifications Scope", "needs", "41m", { active: true, indent: 34 }) +
+      group("Deep links", 2) +
+      row("Demo Deep-Link Comment Selection", "live", "5h", { indent: 34 }) +
+      row("Simplify Deep-Linked Comment Sel…", "live", "3h", { indent: 34 }) +
+      group("Previews", 1) +
+      row("Previews V2 Prototyping Reuse", "live", "14m", { indent: 34 }) +
+      group("Unfiled", 1) +
+      row("Investigate Missing Tend Workers", "rest", "3d", { indent: 34 })
+    : section("Workers", 6, "users", true, "dev-brian") +
+      row("Demo Deep-Link Comment Selection", "live", "5h") +
+      row("Simplify Deep-Linked Comment Sel…", "live", "3h") +
+      row("Extract Sprint Grooming Action Items", "live", "2h") +
+      row("rank worker", "live", "14m", { child: true }) +
+      row("deadline worker", "needs", "41m", { child: true }) +
+      row("Previews V2 Prototyping Reuse", "live", "14m") +
+      row("Assess Deadline Notifications Scope", "needs", "41m", { active: true }) +
+      row("Investigate Missing Tend Workers", "rest", "3d");
+
+  let prs = section("Pull requests", 12, "git", true, "dev-brian", false) +
+    row("#3268 select deep-linked comment card", "live", "6h") +
+    row("fix lane · round 3", "live", "22m", { child: true }) +
+    row("#3075 workspace document registry", "needs", "28h") +
+    row("#3119 ADR-053 notification system", "rest", "8d") +
+    `<div style="padding:2px 0 0 26px; font-size:11.5px; color:${t["faint"]};">+ 9 more</div>`;
+
+  let foot = `<div style="margin-top:auto; display:flex; align-items:center; gap:4px; padding:6px 4px 0; border-top:1px solid ${t["line"]};">${ibtn(t, "archive", 15, "Archive")}${ibtn(t, "settings", 15, "Settings")}<span style="flex:1;"></span><span style="display:inline-flex; align-items:center; gap:6px; padding:0 6px; font-family:${MONO}; font-size:10.5px; color:${t["faint"]};">${dot(t["green"], 6)} 2 machines</span></div>`;
+  let brand = `<div style="display:flex; align-items:center; gap:8px; height:44px; padding:0 4px 0 10px;"><span style="font-family:${HAND}; font-size:22px; font-weight:600; color:${t["ink"]};">Tend</span><span style="flex:1;"></span>${ibtn(t, "panel_left", 15, "Collapse")}</div>`;
+  let edge = resizing
+    ? `<div style="position:absolute; top:0; right:0; width:2px; height:100%; background:${t["accent"]};"></div>`
+    : "";
+  return `<aside style="position:relative; display:flex; flex-direction:column; width:${width}px; flex:none; padding:0 8px 8px; background:${t["paper_deep"]}; border-right:1px solid ${t["line"]}; overflow:hidden;">${brand}${nav}${workers}${prs}${foot}${edge}</aside>`;
+};
+
+/** F8 — the same folders in the sidebar, published by the context the same
+ *  way it publishes its rows today (`presentation.navigation`). */
+export const sidebarFolders = (t: Palette) => swapSidebar(screen(t, FOLDER_ROWS(t, { grip: false })), t, folder_sidebar(t));
+
+/** The sidebar `contexts()` drew, taken out and replaced — with a shout if
+ *  gen_s2 ever draws a different one. */
+const swapSidebar = (page: string, t: Palette, next: string) => {
+  let now = sidebar(t, "");   // `contexts()` draws it with no active row
+  if (!page.includes(now)) throw new Error("the sidebar moved — re-read gen_s2 sidebar()");
+  return page.replace(now, () => next);
+};
+
+/** F9 — the sidebar's width is the hand's, like every other column on the
+ *  desk: the divider the sheet already has, at the sidebar's edge. */
+export const sidebarResize = (t: Palette) => {
+  let wide = 324;
+  let tip = `<div style="position:absolute; top:646px; left:${wide + 14}px; padding:5px 9px; border-radius:6px; background:${t["ink"]}; color:${t["paper"]}; font-size:11.5px; z-index:40;">Drag to the edge for the rail · Double-click to reset</div>`;
+  let cursor = `<div style="position:absolute; top:600px; left:${wide - 7}px; width:14px; height:44px; border-radius:4px; background:${t["accent_wash"]}; box-shadow:0 0 0 1px ${t["accent"]}; z-index:39;"></div>`;
+  let readout = `<div style="position:absolute; top:610px; left:${wide + 14}px; padding:3px 7px; border-radius:5px; background:${t["surface"]}; box-shadow:${t["pop"]}; font-family:${MONO}; font-size:11px; color:${t["muted"]}; z-index:40;">324px</div>`;
+  return swapSidebar(screen(t, FOLDER_ROWS(t, { grip: false })), t, folder_sidebar(t, { width: wide, resizing: true }))
+    .replaceAll(`min-width:0; min-height:0; background:${t["surface"]};`, () => `min-width:0; min-height:0; overflow:hidden; background:${t["surface"]};`)
+    .replaceAll("</x-dc>", () => `${cursor}${readout}${tip}</x-dc>`);
+};
+
 export function generate() {
   const out = (name: string, html: string) => writeFileSync(new URL(name, import.meta.url), html);
   out("Main.dc.html", folders(S2_LIGHT));
@@ -259,8 +345,10 @@ export function generate() {
   out("Keyboard.dc.html", keyboard(S2_LIGHT));
   out("AgentFiling.dc.html", agent(S2_LIGHT));
   out("Dark.dc.html", folders(S2_DARK, { grip: false }));
+  out("Sidebar.dc.html", sidebarFolders(S2_LIGHT));
+  out("SidebarResize.dc.html", sidebarResize(S2_LIGHT));
   out("Phone.dc.html", phone(S2_LIGHT));
-  console.log("8 artboards");
+  console.log("10 artboards");
 }
 
 /** The Workers pane's drawn width in this shell (1440 − sidebar − gutters). */
