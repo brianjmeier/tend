@@ -465,7 +465,7 @@ describe("migration at open", () => {
       expect(writer.current().revision).toBe(10)
       expect(log.lines).toEqual([{
         level: "info",
-        message: `Migrated the state document at ${path} from schema version 0 to ${STATE_DOCUMENT_SCHEMA_VERSION}: 0 → 1: context recency stamps, session clocks, kept inbox attention, writer build into the envelope.`,
+        message: `Migrated the state document at ${path} from schema version 0 to ${STATE_DOCUMENT_SCHEMA_VERSION}: 0 → 1: context recency stamps, session clocks, kept inbox attention, writer build into the envelope; 1 → 2: failed launches name their caller.`,
       }])
       const saved = JSON.parse(await readFile(path, "utf8"))
       expect(saved).toMatchObject({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.5", revision: 10 })
@@ -502,7 +502,7 @@ describe("a document the writerBuild build wrote (#101)", () => {
       expect(writer.current()).not.toHaveProperty("writerBuild")
       expect(log.lines).toEqual([{
         level: "info",
-        message: `Migrated the state document at ${path} from schema version 0 to ${STATE_DOCUMENT_SCHEMA_VERSION} (written by build 0.0.1-alpha.16): 0 → 1: context recency stamps, session clocks, kept inbox attention, writer build into the envelope.`,
+        message: `Migrated the state document at ${path} from schema version 0 to ${STATE_DOCUMENT_SCHEMA_VERSION} (written by build 0.0.1-alpha.16): 0 → 1: context recency stamps, session clocks, kept inbox attention, writer build into the envelope; 1 → 2: failed launches name their caller.`,
       }])
       const saved = JSON.parse(await readFile(path, "utf8"))
       expect(saved).toMatchObject({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.1-alpha.17", revision: 43 })

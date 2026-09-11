@@ -305,41 +305,86 @@ const replyDispatchesOf = (document: StateDocument): ReadonlySet<string> => {
   return keys
 }
 
+/** The refusal's class: its first line with every number and clock face
+ *  blanked, so "resting 4m, until 20:04 UTC" and "resting 11m, until 20:15
+ *  UTC" are one failure told twice, and "#3445" and "#3462" of the same
+ *  complaint are one row (PR-03). */
+const messageClassOf = (message: string): string =>
+  firstLineOf(message).replace(/\d\d:\d\d UTC/g, "").replace(/\d+/g, "")
+
+/** The shape `restingNote` in examples/contexts/brian/lib/github-budget.ts
+ *  spells a GitHub budget rest. The daemon cannot import a context's code,
+ *  so it knows the refusal by its opening words. */
+const RATE_LIMIT_REFUSAL = /^GitHub rate limit hit — resting/
+
+/** A short, stable key for a coalesced row's id (FNV-1a over the class):
+ *  the id must not change as the group grows, or a read copy of the old
+ *  row would print beside the new one for seven days. */
+const digestOf = (text: string): string => {
+  let hash = 0x811c9dc5
+  for (const char of text) {
+    hash ^= char.codePointAt(0)!
+    hash = Math.imul(hash, 0x01000193) >>> 0
+  }
+  return hash.toString(16).padStart(8, "0")
+}
+
 /** A refused action from ANY caller — the intake, ⌘K, the CLI, an agent —
  *  is a failed launch (ledger 190): the invocation record keeps the verb,
- *  the input and the instant, and the row's Retry dispatches it again.
- *  Except a row's own Reply (D-06, HR-02): the request it answered IS the
- *  row, and a refusal — stale, already answered — is a toast on the hand
- *  that sent it, never a second request wearing a Retry that would send
- *  the stale reply again. */
+ *  the input, the instant and the hand, and the row's Retry dispatches it
+ *  again. Except a row's own Reply (D-06, HR-02): the request it answered
+ *  IS the row, and a refusal — stale, already answered — is a toast on the
+ *  hand that sent it, never a second request wearing a Retry that would
+ *  send the stale reply again.
+ *
+ *  One row per (context, action, class of complaint), not per press
+ *  (PR-03): the same launch refused the same way three times is one row
+ *  that says ×3, stands at the newest refusal and retries the newest
+ *  input — the Inbox reports the failure, the hand that pressed already got
+ *  each toast. A GitHub budget rest carries no Retry at all: the retry
+ *  would meet the same rest, and the board's own status line already
+ *  counts it down. */
 const failedLaunchItemsOf = (document: StateDocument): LiveInboxItem[] => {
   const replies = replyDispatchesOf(document)
-  return Object.entries(document.invocations).flatMap(([invocationId, answer]) => {
-    if (answer.outcome !== "error" || answer.failed === undefined) return []
-    if (replies.has(dispatchKeyOf(answer.failed.verb, answer.failed.input))) return []
+  const groups = new Map<string, { item: LiveInboxItem; count: number; message: string }>()
+  for (const answer of Object.values(document.invocations)) {
+    if (answer.outcome !== "error" || answer.failed === undefined) continue
+    if (replies.has(dispatchKeyOf(answer.failed.verb, answer.failed.input))) continue
     const match = ACTION_VERB.exec(answer.failed.verb)
-    if (match === null) return []
+    if (match === null) continue
     const context = document.contexts.find((candidate) => candidate.id === match[1])
-    if (context === undefined) return []
+    if (context === undefined) continue
     const action = match[2]!
-    const input = answer.failed.input
+    const message = firstLineOf(answer.message)
+    const key = `${context.id}:${action}:${digestOf(messageClassOf(message))}`
+    const held = groups.get(key)
+    if (held !== undefined && Date.parse(held.item.at) >= Date.parse(answer.failed.at)) {
+      held.count += 1
+      continue
+    }
     const title = context.actions?.find((entry) => entry.name === action)?.title ?? action
-    return [
-      {
-        id: `failed:${invocationId}`,
+    groups.set(key, {
+      count: (held?.count ?? 0) + 1,
+      message,
+      item: {
+        id: `failed:${key}`,
         kind: "failed" as const,
         title,
-        what: `launch failed: ${firstLineOf(answer.message)}`,
+        what: "",
         source: context.title,
         contextId: context.id,
         at: answer.failed.at,
         needsYou: false,
         unresolved: false,
         target: { kind: "page" as const, contextId: context.id },
-        retry: { action, input },
+        ...(RATE_LIMIT_REFUSAL.test(message) ? {} : { retry: { action, input: answer.failed.input } }),
       },
-    ]
-  })
+    })
+  }
+  return [...groups.values()].map(({ item, count, message }) => ({
+    ...item,
+    what: `launch failed: ${message}${count > 1 ? ` · ×${count}` : ""}`,
+  }))
 }
 
 /** Every item a source stands behind right now. */
@@ -428,7 +473,7 @@ export const reconcileInbox = (
   )
   const seen = emptyRecord<string>()
   for (const id of waiting) seen[id] = record.seen[id] ?? stamp
-  const live = new Set(liveInboxItemsOf(document).map((item) => item.id))
+  const live = new Map(liveInboxItemsOf(document).map((item) => [item.id, item]))
   const read = emptyRecord<string>()
   const kept = emptyRecord<KeptInboxItem>()
   for (const [id, readAt] of Object.entries(record.read)) {
@@ -436,6 +481,11 @@ export const reconcileInbox = (
        mark goes with it, or the next question in the same epoch would be
        born read and never reach Needs you. */
     if (id.startsWith("needs:") && !waiting.has(id)) continue
+    /* A failed launch's row is one per class of complaint (PR-03), so a
+       launch refused again after the row was read moves the row, not a new
+       one: the mark goes, and the row is news again. */
+    const failedAgain = live.get(id)
+    if (failedAgain?.kind === "failed" && Date.parse(failedAgain.at) > Date.parse(readAt)) continue
     const standing = live.has(id) || waiting.has(id)
     const body = record.kept[id]
     const fresh = now - Date.parse(readAt) < INBOX_READ_RETENTION_MS

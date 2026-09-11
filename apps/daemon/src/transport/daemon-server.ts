@@ -899,11 +899,12 @@ export const startDaemonServer = async (options: {
         executionFor(caller, signal, undefined, false, admitDiagnostics()),
       )
       trace?.answered(answer, false)
-      /* A refused action from a caller that stamps no invocation (the phone)
-         is a failed launch all the same (ledger 190): kept under a minted id
-         so the inbox lists it with its Retry. */
+      /* A refused action from a caller that stamps no invocation (the
+         desktop, the phone) is a failed launch all the same (ledger 190):
+         kept under a minted id, with the caller's kind (PR-03), so the
+         inbox lists it with its Retry. */
       if (answer.outcome === "error" && ACTION_PROCEDURE.test(name)) {
-        await storeAnswer(crypto.randomUUID(), { ...answer, failed: { verb: name, input, at: new Date().toISOString() } }, false)
+        await storeAnswer(crypto.randomUUID(), { ...answer, failed: { verb: name, input, at: new Date().toISOString(), caller: caller.kind } }, false)
       }
       return answerResponse(answer)
     }
@@ -1007,10 +1008,11 @@ export const startDaemonServer = async (options: {
           admitDiagnostics(),
         ),
       )
-      /* A refused ACTION keeps what was asked and when (ledger 190): the
-         inbox lists it as a failed launch and its Retry re-dispatches. */
+      /* A refused ACTION keeps what was asked, when, and by whose hand
+         (ledger 190, PR-03): the inbox lists it as a failed launch and its
+         Retry re-dispatches. */
       if (answer.outcome === "error" && ACTION_PROCEDURE.test(name)) {
-        answer = { ...answer, failed: { verb: name, input, at: new Date().toISOString() } }
+        answer = { ...answer, failed: { verb: name, input, at: new Date().toISOString(), caller: caller.kind } }
       }
       if (hasRetainAnswer) {
         const current = writer.current()
