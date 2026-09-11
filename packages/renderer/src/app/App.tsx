@@ -84,6 +84,7 @@ import {
 } from "../boards/own-window"
 import { selectionBlockOf, sheetSelectionOf } from "../sheet/selection-block"
 import { useOwnWindows } from "../shell/use-own-windows"
+import { detachedHeadStyle, shellKindOf } from "../shell/window-chrome"
 import { DefaultContextView } from "../shell/DefaultContextView"
 import { useNow } from "../shell/clock"
 import { DeskStage } from "../boards/DeskStage"
@@ -1464,7 +1465,11 @@ export function TendApp({
   return (
     <div className="flex h-[var(--phone-layout-height,100vh)] min-h-[var(--phone-layout-min-height,0px)] overflow-hidden" data-app="">
       {detached === undefined ? null : (
-        <div className="flex h-11 flex-none items-center gap-2 border-b border-line bg-paper-deep pl-[10px] pr-1" data-tauri-drag-region>
+        <div
+          className="flex flex-none items-center gap-2 border-b border-line bg-paper-deep pr-1"
+          style={detachedHeadStyle(shellKindOf(), preferences.zoom ?? 1, 10)}
+          data-tauri-drag-region
+        >
           <Leaf className="size-[27px] flex-none stroke-[1.7]" aria-hidden="true" />
           <span className="text-ui font-semibold text-ink" data-tauri-drag-region>
             {contextsById.get(detached.contextId)?.title ?? detached.contextId}

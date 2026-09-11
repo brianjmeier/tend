@@ -731,9 +731,15 @@ async fn native_open_detached_window(
             .inner_size(width.max(480.0), height.max(360.0));
     #[cfg(target_os = "macos")]
     {
+        /* The lights sit where the main window's do (tauri.conf.json);
+        the renderer's strip makes the same room for them. */
         builder = builder
             .title_bar_style(tauri::TitleBarStyle::Overlay)
-            .hidden_title(true);
+            .hidden_title(true)
+            .traffic_light_position(tauri::LogicalPosition::new(
+                TRAFFIC_LIGHT_INSET_X,
+                TRAFFIC_LIGHT_INSET_Y,
+            ));
     }
     builder
         .build()
@@ -892,18 +898,22 @@ fn show_main_window<R: Runtime>(app: &tauri::AppHandle<R>) {
     }
 }
 
+/// Where every window's traffic lights sit. Mirrors tauri.conf.json's
+/// trafficLightPosition for the main window: inside the 38px strip the
+/// renderer reserves (packages/renderer/src/shell/window-chrome.ts).
+#[cfg(target_os = "macos")]
+const TRAFFIC_LIGHT_INSET_X: f64 = 14.0;
+#[cfg(target_os = "macos")]
+const TRAFFIC_LIGHT_INSET_Y: f64 = 21.0;
+
 /// Keep the overlay title bar's traffic lights vertically centered. The
-/// config's trafficLightPosition is applied by tao's view drawRect, but a
-/// webview window rarely redraws that view, so macOS resets the buttons on
+/// trafficLightPosition is applied by tao's view drawRect, but a webview
+/// window rarely redraws that view, so macOS resets the buttons on
 /// focus/resize/theme changes. Reapplying here mirrors tao's own logic.
 /// Must run on the main thread (RunEvent callbacks are).
 #[cfg(target_os = "macos")]
-fn reapply_traffic_light_inset(app: &tauri::AppHandle) {
-    /* Mirrors tauri.conf.json trafficLightPosition: inside the 38px
-    inset the sidebar / rail reserve (packages/renderer/src/shell/window-chrome.ts). */
-    const INSET_X: f64 = 14.0;
-    const INSET_Y: f64 = 21.0;
-    let Some(window) = app.get_webview_window("main") else {
+fn reapply_traffic_light_inset(app: &tauri::AppHandle, label: &str) {
+    let Some(window) = app.get_webview_window(label) else {
         return;
     };
     let Ok(ns_window_ptr) = window.ns_window() else {
@@ -923,7 +933,7 @@ fn reapply_traffic_light_inset(app: &tauri::AppHandle) {
             return;
         };
         let close_rect = close.frame();
-        let title_bar_height = close_rect.size.height + INSET_Y;
+        let title_bar_height = close_rect.size.height + TRAFFIC_LIGHT_INSET_Y;
         let mut title_bar_rect = container.frame();
         title_bar_rect.size.height = title_bar_height;
         title_bar_rect.origin.y = ns_window.frame().size.height - title_bar_height;
@@ -931,7 +941,7 @@ fn reapply_traffic_light_inset(app: &tauri::AppHandle) {
         let space_between = miniaturize.frame().origin.x - close_rect.origin.x;
         for (index, button) in [&*close, &*miniaturize, &*zoom].into_iter().enumerate() {
             let mut rect = button.frame();
-            rect.origin.x = INSET_X + (index as f64 * space_between);
+            rect.origin.x = TRAFFIC_LIGHT_INSET_X + (index as f64 * space_between);
             button.setFrameOrigin(rect.origin);
         }
     }
@@ -1041,7 +1051,9 @@ pub fn run() {
                 | tauri::WindowEvent::Resized(_)
                 | tauri::WindowEvent::ThemeChanged(_),
             ..
-        } if label == "main" => reapply_traffic_light_inset(app),
+        } if label == "main" || label.starts_with(DETACHED_LABEL_PREFIX) => {
+            reapply_traffic_light_inset(app, &label);
+        }
         #[cfg(target_os = "macos")]
         tauri::RunEvent::Reopen {
             has_visible_windows: false,

@@ -16,7 +16,8 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react"
 
-import { readBoardPreferences } from "../boards/board-preferences"
+import { readBoardPreferences, subscribeBoardPreferences } from "../boards/board-preferences"
+import { useBoardZoom } from "../boards/use-board-zoom"
 import { BoardCanvas } from "../boards/LazyBoardCanvas"
 import { DESKTOP_HAND } from "../boards/BoardHands"
 import type { TendBoardSession, TendClientPort } from "../../../protocol/src/client"
@@ -30,6 +31,7 @@ import { SessionSurface } from "../sessions/SessionSurface"
 import { CHAT_MIN_PX, DIVIDER_PX } from "../sheet/divider"
 import { SheetSplit } from "../sheet/SheetSplit"
 import { sessionState, stateWord } from "../shell/sidebar-model"
+import { detachedHeadStyle, shellKindOf } from "../shell/window-chrome"
 import { TendViewProvider } from "../../../kit/src/index"
 
 const rememberedBoards = (windowId: string): readonly BoardRef[] => {
@@ -58,6 +60,10 @@ export function DetachedBoardWindow({
   useEffect(() => {
     void client.start()
   }, [client])
+  /* ⌘+/⌘− here as in the main window, from the same remembered zoom; the
+     strip makes room for the traffic lights at it (window-chrome.ts). */
+  useBoardZoom()
+  const zoom = useSyncExternalStore(subscribeBoardPreferences, readBoardPreferences, readBoardPreferences).zoom ?? 1
   const [held, setHeld] = useState<BoardRef | undefined>(() => rememberedBoards(windowId)[0])
   const [share, setShare] = useState(() => shareForChat(typeof window === "undefined" ? 1000 : window.innerWidth))
   /* The main window tells this one what it holds; nothing left closes it. */
@@ -125,7 +131,8 @@ export function DetachedBoardWindow({
     <div className="flex h-dvh min-h-0 flex-col bg-surface text-[13px] leading-[1.4] text-ink" data-detached-window="">
       {/* The title strip (drawn 44px): Tend · session · machine · › sheet · state · Bring back · × */}
       <div
-        className="flex h-11 flex-none items-center gap-[10px] border-b border-line bg-paper pl-[14px] pr-3"
+        className="flex flex-none items-center gap-[10px] border-b border-line bg-paper pr-3"
+        style={detachedHeadStyle(shellKindOf(), zoom, 14)}
         data-tauri-drag-region=""
       >
         <span className="font-hand text-[19px] font-semibold text-ink" data-tauri-drag-region="">
