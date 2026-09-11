@@ -106,12 +106,17 @@ function Fold({
 export function Plate({
   label,
   count,
+  facts,
   open = true,
   onToggle,
   className,
 }: {
   readonly label: string
   readonly count?: number
+  /** Sub-counts inline after the count (PR design ruling 4): Later's
+   *  `waiting 1 · with their author 3 · drafts 3` — mono, the words faint
+   *  and the numbers muted, one line whether the plate is open or folded. */
+  readonly facts?: readonly { readonly word: string; readonly count: number }[]
   readonly open?: boolean
   readonly onToggle?: () => void
   readonly className?: string
@@ -137,6 +142,16 @@ export function Plate({
       {label}
       {count === undefined ? null : (
         <span className="font-mono text-fact font-normal text-faint phone:text-[11px] phone:normal-case phone:tracking-normal">{count}</span>
+      )}
+      {facts === undefined || facts.length === 0 ? null : (
+        <span data-plate-facts="" className="ml-[6px] truncate font-mono text-fact font-normal text-faint phone:hidden">
+          {facts.map((fact, index) => (
+            <span key={fact.word}>
+              {index === 0 ? "" : " · "}
+              {fact.word} <span className="text-muted">{fact.count}</span>
+            </span>
+          ))}
+        </span>
       )}
     </button>
   )
@@ -474,14 +489,15 @@ export function Row({
 
 export type PrFact = {
   readonly text: ReactNode
-  /** Amber only when it is why the PR sits in Needs you; green for a live
-   *  Tend verb; muted otherwise (h5). */
-  readonly tone?: "green" | "amber" | "muted"
+  /** The word's tone (PR design ruling 7): red for work Brian owes, amber
+   *  for a wait, green for a live lane or a ready PR, muted otherwise. */
+  readonly tone?: "green" | "amber" | "red" | "muted"
 }
 
 const FACT_TONE: Readonly<Record<NonNullable<PrFact["tone"]>, string>> = {
   green: "text-green",
   amber: "text-amber",
+  red: "text-red",
   muted: "text-muted",
 }
 
