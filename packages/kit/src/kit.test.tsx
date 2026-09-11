@@ -371,6 +371,14 @@ describe("rows and tabs", () => {
     expect(open).toBe(false)
   })
 
+  test("a plate's sub-counts read inline after the count, folded or open (PR design ruling 4)", () => {
+    const view = render(<Plate label="Later" count={7} open={false} facts={[{ word: "waiting", count: 1 }, { word: "with their author", count: 3 }, { word: "drafts", count: 3 }]} />)
+    const plate = view.getByRole("button", { name: /Later/ })
+    expect(plate.textContent).toBe("Later7waiting 1 · with their author 3 · drafts 3")
+    expect(plate.querySelector("[data-plate-facts]")).not.toBeNull()
+    expect(render(<Plate label="Yours" count={2} facts={[]} />).container.querySelector("[data-plate-facts]")).toBeNull()
+  })
+
   test("a failed launch offers Retry and mark read, never open beside", () => {
     let retried = 0
     const view = render(

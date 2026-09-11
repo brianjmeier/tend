@@ -97,11 +97,15 @@ export const prSearchCatalog = (records: readonly PrSearchRecord[], repository?:
 			...(row.verbs === undefined || row.verbs.length === 0 ? {} : { verbs: row.verbs }),
 			keywords: [...prKeywords(row), row.status],
 			target: { desk: String(row.number) },
+			/* The fact card (CK-03; redesign ruling 24): the Next, the landing
+			   bar as text and the stack lead where the row carries them, then
+			   the glance, the author, the status and the repository. */
 			preview: { fields: [
+				...(row.fields ?? []).filter((field) => field.label === "Next" || field.label === "Landing" || field.label === "Stack"),
+				...(row.summary ? [{ label: "Review", value: row.summary }] : []),
 				{ label: "Author", value: row.author ? `@${row.author}` : "Unknown author" },
 				{ label: "Status", value: row.status },
 				...(repository ? [{ label: "Repository", value: repository }] : []),
-				...(row.summary ? [{ label: "Review", value: row.summary }] : []),
 			] },
 		})) },
 		{ label: "PR filters", rows: [

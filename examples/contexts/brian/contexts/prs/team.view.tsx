@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+	type AgeTone,
 	Banner,
 	Chip,
-	CiMark,
 	controlKey,
 	type Controls,
 	cx,
@@ -11,9 +11,11 @@ import {
 	ExternalLink,
 	Icon,
 	IconButton,
+	type IconName,
 	Island,
 	IslandRule,
 	IslandVerb,
+	LandingBar,
 	type LifeState,
 	Menu,
 	type MenuItem,
@@ -21,6 +23,7 @@ import {
 	Press,
 	type PrFact,
 	PrRow,
+	RegionActions,
 	type RegionProps,
 	StateDot,
 	Switch,
@@ -35,6 +38,7 @@ import type {
 	Cta,
 	FixingRow,
 	FixReportView,
+	Glance,
 	MarketRow,
 	PrsBoard,
 	ReviewingRow,
@@ -45,7 +49,7 @@ import type {
 	YoursRow,
 } from "./controller";
 import { filedOrder, needsYouOrder } from "./internal/filed-order";
-import { prSearchRecords } from "./presentation";
+import { prAge, prSearchRecords, stateOf } from "./presentation";
 import { PrAuthor, PrFilters } from "./PrFilters";
 import { matchesPrFilters, NO_PR_FILTERS, prFilterKey, prFiltersFromKey, type PrFilters as FilterValue } from "./pr-filters";
 import {
@@ -56,20 +60,23 @@ import {
 	type ScreenPlate,
 } from "./internal/pr-stack-screen";
 import type { WorkerCard } from "./lib/worker-delegation";
-import { ageWord, lineFactsOf, MARKET_PRECEDENCE, SEVERITIES, type LaterGroup } from "./view-model";
+import { lineFactsOf, MARKET_PRECEDENCE, obligationWord, SEVERITIES, type LaterGroup } from "./view-model";
 
 /* Two readings of one context, both on the Stage 2 kit. The PAGE (h5, page
-   1 Contexts): five plates — Needs you · Working · Yours · Volunteers ·
-   Later (redesign ruling 1; the view-model files every row by `plate`),
-   one PR line each — #id · title · ≤3 facts · verb on hover · age — stacks
-   and lanes folded as children; under the header the two switches with
-   their facts. The redesign's page (rulings 4–18: the two-line row, the
-   landing bar, the visible press, header pills, the Later sub-counts) is
-   drawn by R3 over this data. The DESK (S1Desk's structure on S2 tokens): crumb · state ·
-   GitHub ↗ · the row's presses; fact chips · title · author · the step
-   ledger CI / Review / Rebase / Land · findings with one selection · the
-   lane's conversation or the composer whose press is the verb. The
-   view-model decides; this file is kit pieces over it. */
+   1 Contexts; the redesign, rulings 1–17): five plates — Needs you ·
+   Working · Yours · Volunteers · Later (the view-model files every row by
+   `plate`), empty ones skipped, Later folded with its sub-counts inline; a
+   two-line row each — `dot · #id · title · [›N] · landing bar · age` over
+   `@author · word · press` — the word the Next sentence on Brian's rows and
+   the fact on a market row, the press visible when the next move is his,
+   the age warm from 24h and hot from 72h where he is waited on; stacks and
+   lanes folded as children; the two switches as header pills with their
+   facts beside the Filters pill. The DESK (rulings 18–22, 25): crumb · the
+   row's state word · GitHub ↗ · split · ⋯; title · author · the Next card
+   (or a market PR's lead card) · the step ledger CI / Review / Rebase /
+   Land · the kept report · findings with one selection · the lane's
+   conversation or the composer whose press is the verb. The view-model
+   decides; this file is kit pieces over it. */
 
 type AnyRow = YourCallRow | ReviewingRow | FixingRow | YoursRow | MarketRow;
 type Stage = RegionProps["stage"];
@@ -128,40 +135,73 @@ const writeFolds = (contextId: string, folds: ReadonlySet<ScreenPlate>): void =>
 
 const workingRow = (row: AnyRow): boolean => row.rowKind === "review" || row.rowKind === "fix";
 
-/** ≤3 facts (h5): the CI mark as an icon, the state's word, one Tend word;
- *  amber only when it is why the PR sits in Needs you, green for a live
- *  Tend verb, muted otherwise. */
+/** Brian's rows carry the landing bar (ruling 12): his own PRs and the
+ *  lanes on them. A market row carries none — its Rebase and Land are
+ *  always hollow and would read as broken — nor does the draft of his
+ *  review of one, nor the lane reviewing one. */
+const barred = (row: AnyRow): boolean => row.rowKind !== "market" && row.rowKind !== "draft" && row.rowKind !== "review";
+
+/** The word's colour is the glance's tone (ruling 7): red for work Brian
+ *  owes, amber for a wait, green for a live lane or a ready PR, muted where
+ *  the glance says nothing. */
+const WORD_TONE: Readonly<Record<NonNullable<Glance["tone"]>, NonNullable<PrFact["tone"]>>> = { positive: "green", warning: "amber", critical: "red" };
+
+/** Line two's facts: the row's word — the Next sentence on Brian's rows,
+ *  the fact on a market row — split at its dots, all in the one tone. A
+ *  green dot with no tone of its own (`ready to merge`, `with you`) reads
+ *  green here: on the row the word IS the state. The CI glyph no longer
+ *  leads it (the dot and the bar say CI now). */
 const factsOf = (row: AnyRow): PrFact[] => {
-	const facts: PrFact[] = [];
-	const ci = row.rowKind === "yours" || row.rowKind === "market" ? row.ci : null;
-	const marked = ci !== null && ci.state !== "running";
-	if (marked) facts.push({ text: <CiMark ok={ci.state === "passing"} /> });
-	/* The glance word spells the CI mark as a glyph; the icon says it, so the
-	   glyph goes. The compound sentence splits into facts (ledger 130); the
-	   landing fact prints once — the word may carry it. */
-	const word = marked ? row.glance.word.replace(/^[✓✕◐] /, "") : row.glance.word;
-	const tone = row.region === "your-call" ? "amber" : workingRow(row) ? "green" : "muted";
-	for (const fact of lineFactsOf(word, marked)) facts.push({ text: fact, tone });
-	if (row.rowKind === "yours") {
-		const landing = row.landing.kind;
-		const said = (fact: string) => word.includes(fact);
-		if (landing === "queued" && !said("queue")) facts.push({ text: "queued", tone: "muted" });
-		else if (landing === "armed" && !said("auto merge on")) facts.push({ text: "auto merge on", tone: "muted" });
-		else if (landing === "ejected" && !said("dropped")) facts.push({ text: "dropped from the queue", tone: "muted" });
-	}
-	/* ≤3 facts after the CI mark (h5). */
-	return facts.slice(0, marked ? 4 : 3);
+	const tone = row.glance.tone !== null ? WORD_TONE[row.glance.tone] : row.glance.dot === "live" ? "green" : "muted";
+	return lineFactsOf(row.glance.word, false).map((text) => ({ text, tone }));
 };
 
-const ageOf = (row: AnyRow): string =>
-	row.head.waitingHours === null ? "" : ageWord(row.head.waitingHours).replace(" ago", "");
+/** The row's age as every PR surface prints it (ruling 11): minutes under
+ *  an hour, hours to 24, days past it — `1d`, never `31h`. */
+const ageOf = (row: AnyRow): string => prAge(row.head.waitingHours) ?? "";
 
-/** The lane or hand a PR holds, folded under it as a child row. */
-type LaneChild = { readonly key: string; readonly name: string; readonly sessionId: string | null; readonly state: LifeState; readonly word: string };
+/** The age's colour (ruling 11): on a row that waits on Brian — Needs you
+ *  — warm from 24h and hot from 72h; plain everywhere else. */
+const ageToneOf = (row: AnyRow): AgeTone => {
+	const hours = row.head.waitingHours;
+	if (row.plate !== "needsYou" || hours === null) return "plain";
+	return hours >= 72 ? "hot" : hours >= 24 ? "warm" : "plain";
+};
+
+/** The dot before the id (ruling 6): the glance's temperature, else the
+ *  plate's own state — the one mapping the sidebar and ⌘K read (`stateOf`). */
+const PLATE_STATE: Readonly<Record<ScreenPlate, LifeState>> = { needsYou: "needs", working: "working", yours: "resting", volunteers: "resting", later: "resting" };
+const dotOf = (row: AnyRow): LifeState => stateOf(row.glance.dot, PLATE_STATE[row.plate]);
+
+/** Each press's glyph (Brian's rule: no text-only buttons): the eye to
+ *  review, the merge to arm, the bolt to fix, the bell to mute or unwatch. */
+const PRESS_ICON: Readonly<Record<Cta["kind"], IconName>> = {
+	review: "eye",
+	"re-review": "refresh",
+	fix: "bolt",
+	"fix-again": "bolt",
+	"stop-fixing": "square",
+	"stop-hand": "square",
+	unwatch: "bell_off",
+	merge: "merge",
+	disarm: "merge",
+	post: "send",
+	discard: "x",
+	answer: "chevron_d",
+	skip: "chevron_r",
+	dismiss: "x",
+};
+
+/** The presses that end something — drawn in red. */
+const DANGER: ReadonlySet<Cta["kind"]> = new Set(["stop-fixing", "stop-hand", "unwatch", "discard"]);
+
+/** The lane or hand a PR holds, folded under it as a child row — with the
+ *  worker's own line in the hand face where a step carries one (ruling 26). */
+type LaneChild = { readonly key: string; readonly name: string; readonly sessionId: string | null; readonly state: LifeState; readonly word: string; readonly hand: string | null };
 
 const laneChildrenOf = (row: AnyRow): LaneChild[] => {
 	if (row.rowKind === "fix") {
-		return [{ key: `fix:${row.pr}`, name: "fix lane", sessionId: row.sessionId, state: "working", word: "working" }];
+		return [{ key: `fix:${row.pr}`, name: "fix lane", sessionId: row.sessionId, state: "working", word: "working", hand: row.steps.find((step) => step.hand !== null)?.hand ?? null }];
 	}
 	if (row.rowKind === "review") {
 		return [
@@ -171,16 +211,17 @@ const laneChildrenOf = (row: AnyRow): LaneChild[] => {
 				sessionId: row.sessionId,
 				state: row.live ? "working" : "returned",
 				word: row.live ? "working" : "returned",
+				hand: null,
 			},
 		];
 	}
 	if ((row.rowKind === "draft" || row.rowKind === "question") && row.sessionId !== null) {
 		return [
-			{ key: `lane:${row.pr}`, name: row.rowKind === "draft" ? "review lane" : "fix lane", sessionId: row.sessionId, state: "needs", word: "needs you" },
+			{ key: `lane:${row.pr}`, name: row.rowKind === "draft" ? "review lane" : "fix lane", sessionId: row.sessionId, state: "needs", word: "needs you", hand: null },
 		];
 	}
 	if ((row.rowKind === "yours" || row.rowKind === "market" || row.rowKind === "draft" || row.rowKind === "question") && row.hand !== null) {
-		return [{ key: `hand:${row.pr}`, name: "your hand", sessionId: row.hand.sessionId, state: "settled", word: "with you" }];
+		return [{ key: `hand:${row.pr}`, name: "your hand", sessionId: row.hand.sessionId, state: "settled", word: "with you", hand: null }];
 	}
 	return [];
 };
@@ -223,6 +264,8 @@ function LaneRow({ child, stage }: { readonly child: LaneChild; readonly stage: 
 				<StateDot state={child.state} />
 				<span className="text-row-title text-ink">{child.name}</span>
 				<span className="text-note text-muted">{child.word}</span>
+				{/* The worker's own line, in the hand (ruling 26) — never a computed sentence. */}
+				{child.hand === null ? null : <span className="min-w-0 truncate font-hand text-hand text-muted">{child.hand}</span>}
 				<span className="flex-1" />
 				{id === null ? null : (
 					<span className="hidden gap-px group-hover:flex group-data-[menu-open]:flex" onClick={(event) => event.stopPropagation()}>
@@ -241,38 +284,86 @@ function LaneRow({ child, stage }: { readonly child: LaneChild; readonly stage: 
 	);
 }
 
-/** The fold chip in a line's facts: chevron · 'N stacked' / 'N inside'. */
-function FoldChip({ count, word, open, onToggle }: { readonly count: number; readonly word: string; readonly open: boolean; readonly onToggle: () => void }) {
+/** The fold chip after a title (ruling 13): a chevron and the count —
+ *  `›1` — never a word; the spine under it says what is inside. */
+function FoldChip({ count, open, onToggle }: { readonly count: number; readonly open: boolean; readonly onToggle: () => void }) {
 	return (
 		<button
 			type="button"
 			aria-expanded={open}
-			className="ml-2 inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-mono text-fact text-muted phone:hidden"
+			aria-label={open ? `Fold ${count} inside` : `Unfold ${count} inside`}
+			className="ml-2 inline-flex cursor-pointer items-center gap-[3px] border-0 bg-transparent p-0 font-mono text-fact text-muted phone:hidden"
 			onClick={(event) => {
 				event.stopPropagation();
 				onToggle();
 			}}
 		>
-			<Icon name={open ? "chevron_d" : "chevron_r"} size={12} />
-			{count} {word}
+			<Icon name={open ? "chevron_d" : "chevron_r"} size={11} />
+			{count}
 		</button>
 	);
 }
 
 /** The market row's second press (PR-07): Mute — "not for me" — files the
- *  PR under Muted until its head moves; on a muted row the press is Unmute.
- *  Lives in the hover slot beside the obligation's verb, never in its place:
- *  the verb stays what Brian owes. */
-function MutePress({ row, controls }: { readonly row: MarketRow; readonly controls: Controls }) {
+ *  PR under Later's muted fold until its head moves; on a muted row the
+ *  press is Unmute. In the hover slot beside the obligation's verb, never
+ *  in its place: the verb stays what Brian owes. */
+function MutePress({ row, controls, kind = "quiet" }: { readonly row: MarketRow; readonly controls: Controls; readonly kind?: "quiet" | "ghost" }) {
 	const action = row.muted ? "unmute" : "mute";
 	const key = controlKey(action, String(row.pr));
 	const state = controls.state(key);
 	return (
-		<Press kind="quiet" size="sm" icon="archive" busy={state.busy === true} title={state.failure} onClick={() => controls.run(key, action, { pr: row.pr })}>
+		<Press kind={kind} size="sm" icon="bell_off" busy={state.busy === true} title={state.failure} onClick={() => controls.run(key, action, { pr: row.pr })}>
 			{row.muted ? "Unmute" : "Mute"}
 		</Press>
 	);
 }
+
+/** The presses that start a worker on the PR — the ones the composer's text
+ *  rides as `instruction` (Brian, 2026-09-11: typed text must reach the
+ *  worker, never be dropped for the predefined brief). */
+const LAUNCHES: ReadonlySet<Cta["kind"]> = new Set(["fix", "fix-again", "review", "re-review"]);
+
+/** The action's input with the composer's text as `instruction` when there
+ *  is any and the press launches a worker; the bare input otherwise. */
+const instructed = (cta: Cta, instruction: string | undefined): object => {
+	const text = instruction?.trim() ?? "";
+	return text === "" || !LAUNCHES.has(cta.kind) ? cta.input : { ...cta.input, instruction: text };
+};
+
+/** A press the daemon runs (a Cta), with its glyph; Stop fixing, Unwatch
+ *  and Discard are the danger presses (page 2). On the desk the launch
+ *  presses take the composer's text along (`instruction`) and say so. */
+function CtaPress({ cta, pr, controls, kind, instruction, onRun }: { readonly cta: Cta; readonly pr: number; readonly controls: Controls; readonly kind?: "primary" | "quiet" | "ghost"; readonly instruction?: string; readonly onRun?: () => void }) {
+	const key = ctaKey(cta, pr);
+	const state = controls.state(key);
+	return (
+		<Press
+			kind={kind ?? (DANGER.has(cta.kind) ? "danger" : "quiet")}
+			size="sm"
+			icon={PRESS_ICON[cta.kind]}
+			busy={state.busy === true}
+			{...(state.failure === undefined ? {} : { title: state.failure })}
+			onClick={() => {
+				controls.run(key, cta.action, instructed(cta, instruction));
+				onRun?.();
+			}}
+		>
+			{cta.label}
+		</Press>
+	);
+}
+
+/** The row's ⋯ (ruling 9): the presses the line does not show — the danger
+ *  verbs and the rest of the row's — then GitHub and the number. The same
+ *  verbs the hover slot carries, so touch loses nothing. */
+const rowMenuOf = (row: AnyRow, lead: Cta | null, controls: Controls): MenuItem[] => [
+	...row.ctas
+		.filter((cta): cta is Cta => cta !== lead)
+		.map((cta): MenuItem => ({ label: cta.label, danger: DANGER.has(cta.kind), onSelect: () => controls.run(ctaKey(cta, row.pr), cta.action, cta.input) })),
+	{ label: "Open on GitHub", onSelect: () => void window.open(row.url, "_blank", "noreferrer") },
+	{ label: "Copy PR number", onSelect: () => void navigator.clipboard?.writeText(`#${row.pr}`) },
+];
 
 function Line({
 	node,
@@ -296,22 +387,23 @@ function Line({
 	const stacked = node.children.length;
 	const inside = lanes.length;
 	const open = !folds.has(row.pr);
-	const facts = factsOf(row);
+	const [menu, setMenu] = useState(false);
+	/* The press is on the row (idea 2, ruling 9): the row's one verb stands
+	   at rest when the next move is Brian's; otherwise it waits under the
+	   pointer with the maintenance verbs — Unwatch, Stop fixing in red. */
+	const cta = verb !== null && verb.kind !== "open" ? verb : null;
+	const lead = cta !== null && row.glance.verbVisible ? cta : null;
 	/* The fold chip sits after the title, never in the truncating facts line
 	   nor under the hover verb (ledger 144 a). */
 	const chip =
 		stacked > 0 || inside > 0 ? (
-			<FoldChip
-				count={stacked > 0 ? node.contains : inside}
-				word={stacked > 0 ? "stacked" : "inside"}
-				open={open}
-				onToggle={() => onFold(row.pr)}
-			/>
+			<FoldChip count={stacked > 0 ? node.contains : inside} open={open} onToggle={() => onFold(row.pr)} />
 		) : undefined;
-	const refusal = verb !== null && verb.kind !== "open" ? controls.state(ctaKey(verb, row.pr)).failure : undefined;
+	const refusal = cta === null ? undefined : controls.state(ctaKey(cta, row.pr)).failure;
 	const line = (
 		<>
 			<div
+				className="relative"
 				onClickCapture={(event) => {
 					/* ⌘-click = a new tab (h5); a link inside the line stays a link. */
 					if (!event.metaKey || (event.target instanceof Element && event.target.closest("a") !== null)) return;
@@ -323,26 +415,34 @@ function Line({
 				<PrRow
 					number={row.pr}
 					title={row.title}
+					state={dotOf(row)}
 					age={ageOf(row)}
+					ageTone={ageToneOf(row)}
+					{...(row.head.factsAge === undefined ? {} : { ageTitle: `facts ${row.head.factsAge}m old` })}
 					byline={<PrAuthor author={row.head.author} onSelect={() => stage.open(prFilterKey({ authors: [row.head.author], statuses: [] }))} />}
-					facts={facts}
+					facts={factsOf(row)}
 					{...(chip === undefined ? {} : { chip })}
+					{...(barred(row) ? { trailing: <LandingBar steps={row.steps.map((step) => step.tone)} /> } : {})}
 					working={workingRow(row)}
-					verb={verb === null ? "Open" : verb.label}
+					menuOpen={menu}
+					{...(lead === null ? {} : { lead: <CtaPress cta={lead} pr={row.pr} controls={controls} /> })}
 					verbs={
-						<span className="inline-flex items-center gap-1" onClick={(event) => event.stopPropagation()}>
-							{row.rowKind === "market" ? <MutePress row={row} controls={controls} /> : null}
+						<span className="inline-flex items-center gap-px" onClick={(event) => event.stopPropagation()}>
+							{row.rowKind === "market" ? <MutePress row={row} controls={controls} kind="ghost" /> : null}
 							<ExternalLink href={row.url} label={`#${row.pr} on GitHub`} className="inline-flex p-1 text-muted hover:text-ink">
 								<Icon name="external" size={13} />
 							</ExternalLink>
+							<IconButton name="dots" label={`More on #${row.pr}`} size={13} box={24} active={menu} onClick={() => setMenu((held) => !held)} />
+							{lead !== null || cta === null ? null : <CtaPress cta={cta} pr={row.pr} controls={controls} />}
 						</span>
 					}
 					onOpen={() => stage.open(key)}
-					onVerb={() => {
-						if (verb === null || verb.kind === "open") stage.open(key);
-						else controls.run(ctaKey(verb, row.pr), verb.action, verb.input);
-					}}
 				/>
+				{menu ? (
+					<div className="absolute right-2 top-full z-[3]" onClick={(event) => { event.stopPropagation(); setMenu(false); }}>
+						<Menu items={rowMenuOf(row, lead, controls)} label={`#${row.pr}`} />
+					</div>
+				) : null}
 			</div>
 			{refusal === undefined ? null : <div className="pl-[52px] text-note text-red">{refusal}</div>}
 		</>
@@ -382,13 +482,27 @@ export const screenOf = (board: PrsBoard, query: string, filters: FilterValue = 
 		filedOrder(rows.filter((row): row is YoursRow | MarketRow => (row.rowKind === "yours" || row.rowKind === "market") && row.plate === plate && row.laterGroup === fold));
 	return pullRequestStackScreen<AnyRow>({
 		/* Others' asks before Brian's own, each by wait (ruling 3). */
-		needsYou: needsYouOrder(keep(on("needsYou"), "Needs you")),
-		working: keep(on("working"), "Working"),
-		yours: keep(filed("yours"), "Yours"),
-		volunteers: keep(filed("volunteers"), "Volunteers"),
+		needsYou: needsYouOrder(keep(on("needsYou"), PLATE_LABEL.needsYou)),
+		working: keep(on("working"), PLATE_LABEL.working),
+		yours: keep(filed("yours"), PLATE_LABEL.yours),
+		volunteers: keep(filed("volunteers"), PLATE_LABEL.volunteers),
 		/* Later reads fold by fold (ruling 5); each fold keeps the board's order. */
-		later: keep(LATER_ORDER.flatMap((group) => filed("later", group)), "Later"),
+		later: keep(LATER_ORDER.flatMap((group) => filed("later", group)), PLATE_LABEL.later),
 	});
+};
+
+/** Later's inline sub-counts (ruling 4): each fold that holds a row, in
+ *  page order, by the fold's own word; a fold with none does not print. */
+const LATER_WORD: Readonly<Record<LaterGroup, string>> = { waiting: "waiting", "with-author": "with their author", drafts: "drafts", muted: "muted" };
+export const laterFactsOf = (nodes: readonly PullRequestStackNode<AnyRow>[]): { readonly word: string; readonly count: number }[] => {
+	const counts = new Map<LaterGroup, number>();
+	const count = (node: PullRequestStackNode<AnyRow>): void => {
+		const group = "laterGroup" in node.row ? node.row.laterGroup : null;
+		if (group !== null) counts.set(group, (counts.get(group) ?? 0) + 1);
+		node.children.forEach(count);
+	};
+	nodes.forEach(count);
+	return LATER_ORDER.flatMap((group) => (counts.has(group) ? [{ word: LATER_WORD[group], count: counts.get(group)! }] : []));
 };
 
 /** Each switch's own fact, in the pill's voice (ruling 14): what Reviewing
@@ -404,29 +518,30 @@ const switchFactOf = (board: PrsBoard, name: "reviewing" | "fixing"): string | n
 	return parts.length === 0 ? null : parts.join(" · ");
 };
 
-/** Reviewing and Fixing as the switches they are — each flip dispatches the
- *  context's own action — each with its fact beside it (ruling 14). Drawn
- *  under the header until R3 moves them into the header's right slot as
- *  pills; the status strip's other facts are gone (the read age is the
- *  subtitle's, the budget and the pilot's refusal are banner sentences). */
-function StatusStrip({ board, controls }: { readonly board: PrsBoard; readonly controls: Controls }) {
-	const flip = (name: "reviewing" | "fixing") => {
-		const key = `switch:${name}`;
-		const state = controls.state(key);
-		const fact = switchFactOf(board, name);
-		return (
-			<span className="inline-flex items-center gap-2" data-switch={name}>
-				<Switch label={name === "reviewing" ? "Reviewing" : "Fixing"} on={board.switches[name]} busy={state.busy === true} onFlip={(on) => controls.run(key, name, { on })} />
-				{fact === null ? null : <span title={name === "reviewing" ? board.switchFacts.reviewing.wouldStart.map((pr) => `#${pr}`).join(", ") : undefined}>{fact}</span>}
-				{state.failure === undefined ? null : <span className="text-note text-red">{state.failure}</span>}
-			</span>
-		);
-	};
+/** A switch as a header pill (ruling 14): the kit's Switch — each flip
+ *  dispatches the context's own action — then its state word and its fact
+ *  (`Reviewing · off · would start 3`, the three named in the tooltip).
+ *  Replaces the status strip: the read age is the subtitle's, the budget
+ *  and the pilot's refusal are banner sentences. */
+function SwitchPill({ board, name, controls }: { readonly board: PrsBoard; readonly name: "reviewing" | "fixing"; readonly controls: Controls }) {
+	const key = `switch:${name}`;
+	const state = controls.state(key);
+	const fact = switchFactOf(board, name);
+	const on = board.switches[name];
+	const named = name === "reviewing" ? board.switchFacts.reviewing.wouldStart : board.switchFacts.fixing.running;
 	return (
-		<div role="status" aria-label="Pull request status" data-strip className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-3 py-[6px] font-mono text-fact text-faint">
-			{flip("reviewing")}
-			{flip("fixing")}
-		</div>
+		<span
+			data-switch={name}
+			title={named.length === 0 ? undefined : named.map((pr) => `#${pr}`).join(", ")}
+			className="inline-flex h-7 items-center gap-2 whitespace-nowrap rounded-press border border-line px-2 text-note"
+		>
+			<Switch label={name === "reviewing" ? "Reviewing" : "Fixing"} labelClassName="text-note text-ink" on={on} busy={state.busy === true} onFlip={(flip) => controls.run(key, name, { on: flip })} />
+			<span className="font-mono text-fact text-muted">
+				{on ? "on" : "off"}
+				{fact === null ? "" : ` · ${fact}`}
+			</span>
+			{state.failure === undefined ? null : <span className="text-note text-red">{state.failure}</span>}
+		</span>
 	);
 }
 
@@ -458,19 +573,28 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 		});
 	return (
 		<>
+			{/* The header's right slot (rulings 14–16): the Filters pill, the two
+			    switches as pills with their facts, the refresh glyph beside the
+			    subtitle's read age. No Filters bar, no status strip under the header. */}
+			{draw === null ? null : (
+				<RegionActions>
+					<PrFilters value={filters} query={query} records={records} stage={stage} onChange={(next, text) => { setFilters(next); setQuery(text); }} initiallyOpen={stage.key === "filters"} />
+					<SwitchPill board={draw} name="reviewing" controls={controls} />
+					<SwitchPill board={draw} name="fixing" controls={controls} />
+					{/* The read's age is the subtitle's last clause (ruling 15); while the
+					    board is drawn from the last-good cache (B2.a) the glyph goes amber
+					    and says so, since the shell's subtitle is print alone. */}
+					<IconButton
+						name="refresh"
+						label="Refresh"
+						size={14}
+						disabled={refresh.busy === true}
+						{...(draw.readStale ? { className: "text-amber", title: `read ${draw.readAge ?? "?"} — the last good read; Refresh reads again` } : {})}
+						onClick={() => controls.run("refresh", "refresh", {})}
+					/>
+				</RegionActions>
+			)}
 			{stage.key?.startsWith("filters") ? <div className="flex items-center gap-2 border-b border-line px-4 py-3 text-note"><button type="button" className="cursor-pointer border-0 bg-transparent text-muted hover:text-ink" onClick={() => stage.close()}>Pull requests</button><span className="text-faint">/ Filtered view</span></div> : null}
-			<div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-				{draw === null ? null : <PrFilters value={filters} query={query} records={records} stage={stage} onChange={(next, text) => { setFilters(next); setQuery(text); }} initiallyOpen={stage.key === "filters"} />}
-				<span className="flex-1" />
-				<IconButton
-					name="refresh"
-					label="Refresh"
-					size={14}
-					disabled={refresh.busy === true}
-					onClick={() => controls.run("refresh", "refresh", {})}
-				/>
-			</div>
-			{draw === null ? null : <StatusStrip board={draw} controls={controls} />}
 			{draw === null || screen === null ? (
 				<div aria-busy="true" className="flex flex-col gap-1 px-2 pt-3">
 					{[260, 340, 300].map((width) => (
@@ -498,12 +622,19 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 						/* An empty plate does not stand (review 1.1): "Needs you 0" as
 						   the board's first line put a zero where the eye lands, and
 						   Workers already hides its empty plates (`platesOf`). The
-						   Filters bar carries the open count. */
+						   Filters pill carries the open count. */
 						if (nodes.length === 0) return null;
 						const open = filtering || !folded.has(id);
 						return (
 							<div key={id} data-plate={id}>
-								<Plate label={PLATE_LABEL[id]} count={stackNodeCount(nodes)} open={open} onToggle={() => togglePlate(id)} className="sticky top-0 z-[1] bg-surface" />
+								<Plate
+									label={PLATE_LABEL[id]}
+									count={stackNodeCount(nodes)}
+									{...(id === "later" ? { facts: laterFactsOf(nodes) } : {})}
+									open={open}
+									onToggle={() => togglePlate(id)}
+									className="sticky top-0 z-[1] bg-surface"
+								/>
 								{open
 									? nodes.map((node) => (
 											<Line key={node.row.pr} node={node} depth={0} controls={controls} stage={stage} folds={filtering ? new Set() : rowFolds} onFold={toggleRow} />
@@ -543,39 +674,26 @@ const sessionOf = (row: AnyRow): string | null => {
 const handOf = (row: AnyRow): boolean =>
 	(row.rowKind === "yours" || row.rowKind === "market" || row.rowKind === "draft" || row.rowKind === "question") && row.hand !== null;
 
-/** The desk's state (dot + word) off the row, in the one language (h1). */
+/** The desk's state (dot + word) off the row, in the one language (h1;
+ *  ruling 25): the row's word — `needs you` on a Needs-you row, whatever
+ *  its dot; the lane's word while one works; `with you` under Brian's hand;
+ *  else the row's own first fact, the plate's word where it has none.
+ *  Never `yours` — a plate, not a state. */
 const deskStateOf = (row: AnyRow): { readonly state: LifeState; readonly word: string } => {
 	if (row.rowKind === "review" && row.phase !== "running") return { state: "queued", word: "starting" };
 	if (row.rowKind === "fix" || (row.rowKind === "review" && row.live)) return { state: "working", word: workingWord(row) };
-	if (row.region === "your-call") return { state: "needs", word: "needs you" };
+	if (row.plate === "needsYou") return { state: "needs", word: "needs you" };
 	if (handOf(row)) return { state: "settled", word: "with you" };
-	return { state: "resting", word: row.rowKind === "review" ? "reviewed" : row.region };
+	const fact = lineFactsOf(row.glance.word, false)[0];
+	return { state: dotOf(row), word: row.rowKind === "review" ? "reviewed" : (fact ?? PLATE_LABEL[row.plate].toLowerCase()) };
 };
 
 const workingWord = (row: AnyRow): string => (row.rowKind === "fix" ? "fixing" : "reviewing");
 
-/** A press the daemon runs (a Cta) as a quiet sm press; Stop fixing is the
- *  danger press (page 2). */
-function CtaPress({ cta, pr, controls }: { readonly cta: Cta; readonly pr: number; readonly controls: Controls }) {
-	const key = ctaKey(cta, pr);
-	const state = controls.state(key);
-	return (
-		<Press
-			kind={cta.kind === "stop-fixing" || cta.kind === "stop-hand" || cta.kind === "discard" ? "danger" : "quiet"}
-			size="sm"
-			disabled={state.busy === true}
-			{...(state.failure === undefined ? {} : { title: state.failure })}
-			onClick={() => controls.run(key, cta.action, cta.input)}
-		>
-			{state.busy === true ? `${cta.label}…` : cta.label}
-		</Press>
-	);
-}
-
-/** The desk's own presses: Stop fixing on a running fix, Dismiss on a
- *  returned review, Watch / Unwatch / Review / Watch again otherwise. A
- *  draft's presses are its foot; a question's is its answer. The auto-merge
- *  switch lives on the Land step. */
+/** The desk's presses: the one the Next card leads with — the row's visible
+ *  verb (ruling 9) — and the rest in the header's ⋯ (ruling 19: no daemon
+ *  verb in the header itself). A draft's presses are its foot; a question's
+ *  is its answer. The auto-merge switch lives on the Land step. */
 const headPresses = (row: AnyRow): Cta[] =>
 	row.rowKind === "draft" || row.rowKind === "question"
 		? []
@@ -583,22 +701,28 @@ const headPresses = (row: AnyRow): Cta[] =>
 			? row.ctas.filter((cta) => cta.kind !== "merge" && cta.kind !== "disarm")
 			: row.ctas;
 
-/* A fold moving through the step is the mark's first word: done is the kit's
-   settled green, running its pulsing working mark in amber. */
+/** The primary press of the Next card: the row's visible verb (ruling 9),
+ *  never a danger verb and never the door onto the desk itself. */
+const leadPressOf = (row: AnyRow): Cta | null => {
+	const verb = row.glance.verb;
+	return verb !== null && verb.kind !== "open" && row.glance.verbVisible && !DANGER.has(verb.kind) ? verb : null;
+};
+
+/* The ledger's marks (ruling 20): a hollow step wears its gate's tone as a
+   filled dot — bad red, warn amber, ok green — and stays the faint ring
+   where GitHub said nothing; a fold that moved through the step is told
+   apart from a gate that merely passed by its ring (defect 5), and one
+   running now pulses in amber. */
 const STEP_DOT: Readonly<Record<Exclude<StepView["state"], "hollow">, string>> = {
-	done: "border-green bg-green",
+	done: "border-green bg-green shadow-[0_0_0_1.5px_var(--color-surface),0_0_0_2.5px_var(--color-green)]",
 	running: "border-amber bg-amber animate-working",
 };
 
-/* A hollow step wears its gate's temperature in the kit's tone colours — the
-   row dot's own (StateDot: needs = amber, broken = red, settled = green) —
-   so four identical circles never stand over a red CI, a conflict and three
-   approvals (PR-05). None stays the faint hollow ring. */
 const TONE_DOT: Readonly<Record<StepTone, string>> = {
 	bad: "border-red bg-red",
 	warn: "border-amber bg-amber",
 	ok: "border-green bg-green",
-	none: "border-faint bg-transparent",
+	none: "border-line-strong bg-transparent",
 };
 
 const stepDot = (step: StepView): string => (step.state === "hollow" ? TONE_DOT[step.tone] : STEP_DOT[step.state]);
@@ -609,41 +733,79 @@ const STEP_FACT: Readonly<Record<NonNullable<StepView["facts"][number]["tone"]>,
 	error: "text-red",
 };
 
-/** The step ledger (S1Desk): CI / Review / Rebase / Land, a 9px dot hollow
- *  / half / full, the facts beside each, the hand under the one moving. */
-function Steps({ steps, land }: { readonly steps: readonly StepView[]; readonly land?: ReactNode }) {
+/* The Land step says its landing state once (defect 4): with the switch
+   drawn, the `auto merge on / off` fact IS the switch's state and goes; the
+   statement that stays is the landing's own (`ready to merge`, the queue). */
+const AUTO_MERGE_WORD = /^auto merge (on|off)$/;
+
+/** The step ledger (S1Desk): CI / Review / Rebase / Land, a 9px mark in the
+ *  gate's tone, the facts beside each, the hand under the one moving. */
+function Steps({ steps, land, landWord }: { readonly steps: readonly StepView[]; readonly land?: ReactNode; readonly landWord?: string }) {
 	return (
 		<div className="mt-[22px]">
-			{steps.map((step) => (
-				<div key={step.id} data-step={step.id} data-state={step.state} data-tone={step.tone} className="flex items-baseline gap-3 border-b border-line py-[7px]">
-					<span className={cx("relative top-px inline-block size-[9px] flex-none rounded-full border-[1.5px]", stepDot(step))} />
-					<span className="w-16 flex-none text-row-title font-semibold text-ink">{step.label}</span>
-					<span className="flex min-w-0 flex-1 flex-col gap-1">
-						<span className="text-ui leading-[1.4] text-muted">
-							{step.facts.map((fact, index) => (
-								<span key={`${fact.text}:${index}`} className={fact.tone === undefined ? undefined : STEP_FACT[fact.tone]}>
-									{index === 0 ? "" : " · "}
-									{fact.text}
-								</span>
-							))}
-							{step.id === "land" && land !== undefined ? <span className="ml-[10px] inline-flex align-middle">{land}</span> : null}
+			{steps.map((step) => {
+				const facts = step.id === "land" && land !== undefined ? step.facts.filter((fact) => !AUTO_MERGE_WORD.test(fact.text)) : step.facts;
+				return (
+					<div key={step.id} data-step={step.id} data-state={step.state} data-tone={step.tone} className="flex items-baseline gap-3 border-b border-line py-[7px]">
+						<span className={cx("relative top-px inline-block size-[9px] flex-none rounded-full border-[1.5px]", stepDot(step))} />
+						<span className="w-16 flex-none text-row-title font-semibold text-ink">{step.label}</span>
+						<span className="flex min-w-0 flex-1 flex-col gap-1">
+							<span className="text-ui leading-[1.4] text-muted">
+								{facts.map((fact, index) => (
+									<span key={`${fact.text}:${index}`} className={fact.tone === undefined ? undefined : STEP_FACT[fact.tone]}>
+										{index === 0 ? "" : " · "}
+										{fact.text}
+									</span>
+								))}
+								{step.id === "land" && facts.length === 0 && landWord !== undefined ? <span>{landWord}</span> : null}
+								{step.id === "land" && land !== undefined ? <span className={cx("inline-flex align-middle", facts.length === 0 ? "" : "ml-[10px]")}>{land}</span> : null}
+							</span>
+							{step.hand === null ? null : <span className="font-hand text-hand text-muted">{step.hand}</span>}
 						</span>
-						{step.hand === null ? null : <span className="font-hand text-hand text-muted">{step.hand}</span>}
-					</span>
-				</div>
-			))}
+					</div>
+				);
+			})}
 		</div>
 	);
 }
 
-/** The desk's one line above the ledger (PR-05): what to do next, from the
- *  first failing gate — the ledger under it is the evidence. Brian's rows
- *  only; a market PR is not his to move. */
-function NextLine({ next }: { readonly next: string | null }) {
-	return next === null ? null : (
-		<div data-next className="mt-[22px] flex items-baseline gap-2 text-ui text-ink">
-			<span className="text-faint">Next</span>
-			<span>{next}</span>
+/** The desk's first card (ruling 18): eyebrow NEXT · the first failing
+ *  gate as the action · the rest as a faint `then …` clause · the landing
+ *  bar, enlarged · the one primary press. Brian's rows only; a market PR
+ *  leads with its obligation instead (`LeadCard`). */
+function NextCard({ next, then, steps, press }: { readonly next: string; readonly then: readonly string[]; readonly steps: readonly StepView[]; readonly press: ReactNode }) {
+	return (
+		<div data-next className="mt-5 grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 rounded-card border border-line-strong bg-surface px-[14px] py-3 shadow-card">
+			<span className="text-eyebrow font-semibold uppercase tracking-[0.05em] text-faint">Next</span>
+			<span className="flex min-w-0 flex-col gap-1">
+				<span className="text-pane-title font-medium text-ink">{next}</span>
+				{then.length === 0 ? null : <span data-then className="truncate text-meta text-muted">{then.map((gate) => `then ${gate}`).join(" · ")}</span>}
+			</span>
+			<span className="inline-flex items-center gap-4">
+				<LandingBar size="lg" steps={steps.map((step) => step.tone)} />
+				{press}
+			</span>
+		</div>
+	);
+}
+
+/** A market PR's first card (ruling 22): the obligation, how long it has
+ *  waited, what stands at head — and the two presses, Review primary and
+ *  Mute. No Next, no switch: it is not Brian's to move. */
+function LeadCard({ row, controls, instruction, onRun }: { readonly row: MarketRow; readonly controls: Controls; readonly instruction?: string; readonly onRun?: () => void }) {
+	const age = prAge(row.head.waitingHours);
+	const facts = [age === undefined ? null : `${age} ago`, ...lineFactsOf(row.glance.word, false)].filter((fact): fact is string => fact !== null && fact.length > 0);
+	const review = row.ctas.find((cta): cta is Extract<Cta, { kind: "review" | "re-review" }> => cta.kind === "review" || cta.kind === "re-review");
+	return (
+		<div data-lead className="mt-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-card border border-line-strong bg-surface px-[14px] py-3 shadow-card">
+			<span className="flex min-w-0 flex-wrap items-baseline gap-[10px]">
+				<span className="text-pane-title font-medium text-ink">{obligationWord(row.group)}</span>
+				{facts.length === 0 ? null : <span className="truncate text-meta text-muted">{facts.join(" · ")}</span>}
+			</span>
+			<span className="inline-flex items-center gap-[6px]">
+				<MutePress row={row} controls={controls} />
+				{review === undefined || row.hand !== null ? null : <CtaPress cta={review} pr={row.pr} controls={controls} kind="primary" {...(instruction === undefined ? {} : { instruction })} {...(onRun === undefined ? {} : { onRun })} />}
+			</span>
 		</div>
 	);
 }
@@ -657,11 +819,23 @@ const VERDICT_TONE: Readonly<Record<FixReportView["verdict"], "green" | "amber" 
 	stopped: "neutral",
 };
 
-/** The report card (PR-06): the last fix report, the first card after the
- *  ledger — the verdict and the fold as its head, the worker's summary as
- *  prose, each question a row whose press seeds the composer under it, and
- *  the head it was checked at in the foot. Kept past the lane; Dismiss is
- *  the one way it leaves before the PR merges. */
+/** The verdict in the board's own words: the chip says `needs you`, never
+ *  the wire's `needs-brian`. */
+const VERDICT_WORD: Readonly<Record<FixReportView["verdict"], string>> = {
+	fixed: "fixed",
+	"already-fixed": "already fixed",
+	skipped: "skipped",
+	"needs-brian": "needs you",
+	blocked: "blocked",
+	stopped: "stopped",
+};
+
+/** The report card (PR-06, ruling 21): the last fix report, the first card
+ *  after the ledger — Report · the verdict chip · the fold as its head,
+ *  Dismiss at the right; the worker's summary as prose; each question a
+ *  numbered row whose press seeds the composer under it; the head it was
+ *  checked at in the foot. Kept past the lane; Dismiss is the one way it
+ *  leaves before the PR merges. */
 function ReportCard({
 	report,
 	pr,
@@ -676,25 +850,27 @@ function ReportCard({
 	const key = `dismiss-report:${pr}`;
 	const state = controls.state(key);
 	return (
-		<section data-report={pr} aria-label={`Fix report for PR ${pr}`} className="mt-[22px] grid gap-2 rounded-card border border-line-strong bg-card px-4 py-3">
+		<section data-report={pr} aria-label={`Fix report for PR ${pr}`} className="mt-5 grid gap-2 rounded-card border border-line-strong bg-card px-4 py-3">
 			<div className="flex flex-wrap items-center gap-2">
 				<span className="text-row-title font-semibold text-ink">Report</span>
 				<Chip tone={VERDICT_TONE[report.verdict]} mono={false}>
-					{report.verdict}
+					{VERDICT_WORD[report.verdict]}
 				</Chip>
 				<span className="font-mono text-fact text-muted">{report.fold}</span>
 				<span className="flex-1" />
-				<Press kind="ghost" size="sm" icon="x" disabled={state.busy === true} {...(state.failure === undefined ? {} : { title: state.failure })} onClick={() => controls.run(key, "dismiss-report", { pr })}>
-					{state.busy === true ? "Dismiss…" : "Dismiss"}
+				<Press kind="ghost" size="sm" icon="x" busy={state.busy === true} {...(state.failure === undefined ? {} : { title: state.failure })} onClick={() => controls.run(key, "dismiss-report", { pr })}>
+					Dismiss
 				</Press>
 			</div>
-			<p className="whitespace-pre-wrap text-prose leading-[1.45] text-ink">{report.summary}</p>
+			<p className="m-0 whitespace-pre-wrap text-prose leading-[1.45] text-ink">{report.summary}</p>
 			{report.questions.length === 0 ? null : (
-				<ol aria-label="Questions from the worker" className="grid">
+				/* The list is the card's own grid: no browser indent, no bullets
+				   (defect 1) — the number is a cell of its own. */
+				<ol aria-label="Questions from the worker" className="m-0 grid list-none p-0">
 					{report.questions.map((question, index) => (
-						<li key={index} data-question={index} className="flex items-baseline gap-2 border-t border-line py-2">
-							<span className="w-4 flex-none font-mono text-fact text-faint">{index + 1}</span>
-							<span className="min-w-0 flex-1 whitespace-pre-wrap text-prose text-ink">{question}</span>
+						<li key={index} data-question={index} className="grid grid-cols-[16px_minmax(0,1fr)_auto] items-baseline gap-2 border-t border-line py-2">
+							<span className="font-mono text-fact text-faint">{index + 1}</span>
+							<span className="min-w-0 whitespace-pre-wrap text-prose text-ink">{question}</span>
 							<Press kind="ghost" size="sm" icon="chevron_d" label={`Answer question ${index + 1}`} onClick={() => onAsk(question)}>
 								Answer
 							</Press>
@@ -715,7 +891,9 @@ function ReportCard({
 
 /* Auto merge is live only when the board offers it — on needs a PR that is
    ready now, off a PR the queue does not yet own. The switch is the kit's
-   `Switch`, the one the status strip flips Reviewing and Fixing with. */
+   `Switch`, the one the header pills flip Reviewing and Fixing with; the
+   Land step's own fact is its statement, so the switch's word stays
+   "Auto merge" (ruling 17). */
 function AutoMergeSwitch({ row, controls }: { readonly row: YoursRow; readonly controls: Controls }) {
 	const on = row.landing.kind === "armed" || row.landing.kind === "queued";
 	const flip = row.ctas.find((cta) => cta.kind === (on ? "disarm" : "merge"));
@@ -856,6 +1034,8 @@ function DraftWork({
 	const selection = useSelection(standing.map(({ index }) => String(index)));
 	const [edits, setEdits] = useState<Record<number, FindingEdit> | null>(null);
 	const [droppedOpen, setDroppedOpen] = useState(false);
+	/* The first message to the hand, before there is a conversation. */
+	const [note, setNote] = useState("");
 	const patchKey = `draft-patch:${row.pr}`;
 	const patch = (ops: object[]) => controls.run(patchKey, "draft-patch", { pr: row.pr, ops });
 	const selectedIndexes = standing.map(({ index }) => index).filter((index) => selection.has(String(index)));
@@ -963,7 +1143,7 @@ function DraftWork({
 				{discard === undefined ? null : <CtaPress cta={discard} pr={row.pr} controls={controls} />}
 			</div>
 			{conversationId === null ? (
-				<FirstMessage pr={row.pr} controls={controls} verb="Fix" />
+				<FirstMessage pr={row.pr} controls={controls} draft={note} onDraft={setNote} launch={null} verb="Fix" />
 			) : (
 				<div className="flex min-h-0 flex-1 flex-col">
 					<Conversation key={conversationId} sessionId={conversationId} attach={attach} />
@@ -1027,24 +1207,6 @@ function QuestionWork({ row, controls }: { readonly row: CallQuestionRow; readon
 	);
 }
 
-/** The desk's fact chips (S1Desk): yours · changes requested · conflict ·
- *  N stacked — from the row's facts, never a sentence. */
-const deskChips = (row: AnyRow): { readonly text: string; readonly tone: "neutral" | "amber" | "red" }[] => {
-	const chips: { readonly text: string; readonly tone: "neutral" | "amber" | "red" }[] = [];
-	if (row.rowKind === "yours") chips.push({ text: "yours", tone: "neutral" });
-	if (row.rowKind === "draft" || row.rowKind === "question") chips.push({ text: row.rowKind === "draft" ? "draft review" : (row.questions?.length ? `${row.questions.length} question${row.questions.length === 1 ? "" : "s"}` : "needs your input"), tone: "amber" });
-	for (const step of row.steps) {
-		for (const fact of step.facts) {
-			/* The Review step's fact reads 'changes requested · @who' (ledger 145). */
-			if (fact.text === "CR requested changes") chips.push({ text: fact.text, tone: "amber" });
-			if (/^changes requested\b/i.test(fact.text)) chips.push({ text: "changes requested", tone: "amber" });
-			if (/conflict/i.test(fact.text)) chips.push({ text: "conflict", tone: "red" });
-		}
-	}
-	if (row.stack !== null && row.stack !== undefined && row.stack.prs.length > 1) chips.push({ text: `${row.stack.prs.length - 1} related PR${row.stack.prs.length === 2 ? "" : "s"}`, tone: "neutral" });
-	return chips.filter((chip, index, all) => all.findIndex((other) => other.text === chip.text) === index);
-};
-
 const branchOf = (row: AnyRow): string | null => {
 	if (row.rowKind === "yours") return row.target.branch;
 	if (row.rowKind === "question" || row.rowKind === "disagreement" || row.rowKind === "stop") return row.branch;
@@ -1058,6 +1220,7 @@ export function Desk(props: DeskProps<PrsBoard, WorkerCard>) {
 
 function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsBoard, WorkerCard>) {
 	const controls = useControls(dispatch);
+	const onBoard = useContextView().sessions;
 	const pr = Number(staged);
 	const dispatchRef = useRef(dispatch);
 	dispatchRef.current = dispatch;
@@ -1066,6 +1229,10 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsBo
 	   question Brian picked to answer through the composer — both this PR's. */
 	const [talkOpen, setTalkOpen] = useState(false);
 	const [asked, setAsked] = useState<{ readonly index: number; readonly text: string } | null>(null);
+	/* The composer's text, held by the desk so the Next card's press and the
+	   composer's own press read the same words: what Brian typed rides the
+	   launch as `instruction` (see `instructed`). */
+	const [draft, setDraft] = useState("");
 	/* The desk asks for its own PR's facts once, as it opens: `refresh` takes
 	   the PR as its row hint (team.context.ts `refreshInput`), so the next
 	   observation reads this PR sooner without running a whole tick. */
@@ -1073,6 +1240,7 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsBo
 		if (Number.isFinite(pr)) void dispatchRef.current("refresh", { pr }).catch(() => {});
 		setTalkOpen(false);
 		setAsked(null);
+		setDraft("");
 	}, [pr]);
 	const row = useMemo(() => (draw === null ? undefined : rowFor(draw, pr)), [draw, pr]);
 	if (draw === null) return null;
@@ -1081,29 +1249,46 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsBo
 	const watchStarting = watchCta !== undefined && controls.state(ctaKey(watchCta, row.pr)).busy === true;
 	const conversationId = sessionOf(row);
 	const { state, word } = deskStateOf(row);
-	const presses = headPresses(row);
-	const [primary, ...more] = presses;
+	/* The header carries no daemon verb (ruling 19): the Next card leads
+	   with the row's one press, the rest wait in the ⋯ — Unwatch and Stop
+	   fixing in red. */
+	const primary = leadPressOf(row);
 	const menuItems: MenuItem[] = [
-		...more.map((cta): MenuItem => ({ label: cta.label, danger: cta.kind === "stop-fixing" || cta.kind === "stop-hand", onSelect: () => controls.run(ctaKey(cta, row.pr), cta.action, cta.input) })),
+		...headPresses(row)
+			.filter((cta) => cta !== primary)
+			.map((cta): MenuItem => ({ label: cta.label, danger: DANGER.has(cta.kind), onSelect: () => controls.run(ctaKey(cta, row.pr), cta.action, cta.input) })),
 		{ label: "Copy PR number", onSelect: () => void navigator.clipboard?.writeText(`#${row.pr}`) },
 		{ label: "Close", onSelect: () => stage.close() },
 	];
 	const branch = branchOf(row);
-	/* Brian's rows carry a Next line (PR-05) and, when a worker reported on
-	   the PR, its report (PR-06). A question row's report IS its answer form
-	   (QuestionWork), so the card does not repeat it there. */
+	/* Brian's rows lead with the Next card (ruling 18) and, when a worker
+	   reported on the PR, keep its report (PR-06). A question row's report
+	   IS its answer form (QuestionWork), so the card does not repeat it there. */
 	const next = "next" in row ? row.next : null;
+	const nextThen = "nextThen" in row ? row.nextThen : [];
 	const report = "fixReport" in row && row.rowKind !== "question" ? row.fixReport : null;
-	/* With a report standing, the conversation folds under it — the outcome
-	   first, the wall of tool calls on request. A live fix is the exception:
-	   its transcript is the work, the report a prior fold's. */
-	const folded = report !== null && row.rowKind !== "fix";
+	/* The conversation the desk talks to: the lane's or Brian's hand, else
+	   the transcript of the worker that wrote the kept report while it is
+	   still on the board. With a report standing it folds under the card
+	   (ruling 21) — the outcome first, the wall of tool calls on request —
+	   and the composer stands regardless, since what Brian types there is
+	   the launch's instruction. A live fix is the exception: its transcript
+	   is the work, the report a prior fold's. */
+	const talk = conversationId ?? (report !== null && onBoard.some((session) => session.id === report.sessionId) ? report.sessionId : null);
+	const folded = report !== null && row.rowKind !== "fix" && talk !== null;
 	const askedBlock = (): string | null =>
 		asked === null ? null : `[tend selection]\n#${row.pr} question ${asked.index + 1} — ${asked.text}`;
 	const ask = (question: string) => {
 		setAsked({ index: report?.questions.indexOf(question) ?? 0, text: question });
+		/* A report question Brian picked arrives as the draft's first lines (PR-06). */
+		setDraft(`> ${question}\n\n`);
 		setTalkOpen(true);
 	};
+	/* The press the composer's text launches with: the row's own Fix · Fix
+	   again · Review · Re-review, whether or not it stands visible on the
+	   card; without one the composer launches by the row's kind (B4). */
+	const launch = row.ctas.find((cta): cta is Cta => LAUNCHES.has(cta.kind)) ?? null;
+	const sent = () => setDraft("");
 	const askedLead =
 		asked === null ? null : (
 			<div data-asked className="flex items-center gap-2 pb-1 font-mono text-fact text-muted">
@@ -1127,7 +1312,6 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsBo
 				<ExternalLink href={row.url} label={`#${row.pr} on GitHub`} className="inline-flex items-center gap-1 px-2 py-1 text-note text-muted hover:text-ink">
 					<Icon name="external" size={14} /> GitHub
 				</ExternalLink>
-				{watchStarting || primary === undefined ? null : <CtaPress cta={primary} pr={row.pr} controls={controls} />}
 				<IconButton name="split" label="Open beside" size={16} onClick={() => stage.open(String(row.pr), "beside")} />
 				<IconButton name="dots" label="More" size={16} active={menu} onClick={() => setMenu((held) => !held)} />
 				{menu ? (
@@ -1138,24 +1322,20 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsBo
 			</div>
 			<div className="min-h-0 flex-1 overflow-y-auto">
 				<div className="mx-auto flex min-h-full w-[800px] max-w-full flex-col px-5 pb-5 pt-[26px]">
-					<div className="flex items-center gap-2">
-						{deskChips(row).map((chip) => (
-							<Chip key={chip.text} tone={chip.tone} mono={false}>
-								{chip.text}
-							</Chip>
-						))}
-					</div>
-					<h1 className="mb-1 mt-[10px] text-[21px] font-semibold leading-[1.3] text-ink">
+					{/* No chip row (ruling 20): the ledger's marks carry the tones
+					    three lines down. */}
+					<h1 className="m-0 text-[21px] font-semibold leading-[1.3] text-ink">
 						<span className="mr-2 font-mono text-[15px] font-normal text-faint">#{row.pr}</span>
 						{row.title}
 					</h1>
-					<div className="flex items-center gap-2 text-note text-muted">
+					<div className="mt-[6px] flex min-w-0 items-center gap-[6px] whitespace-nowrap text-note text-muted">
 						<span className="text-faint">Author</span>
 						<PrAuthor author={row.head.author} onSelect={() => stage.open(prFilterKey({ authors: [row.head.author], statuses: [] }))} />
-						<span>
-							{row.head.waitingHours === null ? "" : ` · ${ageOf(row)}`}
-							{branch === null ? "" : ` · ${branch} → main`}
-						</span>
+						{row.head.waitingHours === null ? null : <span>· {ageOf(row)}</span>}
+						{branch === null ? null : <span className="min-w-0 truncate font-mono">· {branch} → main</span>}
+						{row.stack !== null && row.stack !== undefined && row.stack.prs.length > 1 && row.stack.parentPr === null ? (
+							<span>· #{row.stack.prs.filter((pr) => pr !== row.pr).join(", #")} stacked on it</span>
+						) : null}
 					</div>
 					{watchStarting ? (
 						<div data-watch-starting={row.pr} className="pt-8 text-center text-note text-muted">
@@ -1164,20 +1344,39 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsBo
 					) : (
 						<>
 							{row.rowKind === "question" ? <QuestionWork key={`${row.pr}:${row.question}`} row={row} controls={controls} /> : null}
-							<NextLine next={next} />
-							<Steps steps={row.rowKind === "question" ? row.steps.map((step) => ({ ...step, hand: null })) : row.steps} {...(row.rowKind === "yours" ? { land: <AutoMergeSwitch row={row} controls={controls} /> } : {})} />
+							{row.rowKind === "market" ? (
+								<LeadCard row={row} controls={controls} instruction={draft} onRun={sent} />
+							) : next === null ? null : (
+								<NextCard next={next} then={nextThen} steps={row.steps} press={primary === null ? null : <CtaPress cta={primary} pr={row.pr} controls={controls} kind="primary" instruction={draft} onRun={sent} />} />
+							)}
+							<Steps
+								steps={row.rowKind === "question" ? row.steps.map((step) => ({ ...step, hand: null })) : row.steps}
+								{...(row.rowKind === "yours" ? { land: <AutoMergeSwitch row={row} controls={controls} /> } : {})}
+								{...(row.rowKind === "market" ? { landWord: "theirs to land" } : {})}
+							/>
+							{/* The one fact this desk reads on its own (build brief 14): the
+							    PR's size, once per head, under the ledger. */}
+							{row.rowKind === "market" && row.size !== null ? (
+								<div data-size className="mt-5 flex flex-wrap items-baseline gap-[14px] font-mono text-fact text-muted">
+									<span>{row.size.files} file{row.size.files === 1 ? "" : "s"}</span>
+									<span>
+										<span className="text-green">+{row.size.additions}</span> <span className="text-red">−{row.size.deletions}</span>
+									</span>
+									<span>{row.size.commits} commit{row.size.commits === 1 ? "" : "s"}</span>
+								</div>
+							) : null}
 							{report === null ? null : <ReportCard report={report} pr={row.pr} controls={controls} onAsk={ask} />}
 							{row.rowKind === "draft" ? <DraftWork row={row} controls={controls} Conversation={Conversation} conversationId={conversationId} /> : null}
 							{folded ? <Plate label="Conversation" open={talkOpen} onToggle={() => setTalkOpen((held) => !held)} className="mt-[22px] px-0" /> : null}
-							{folded && !talkOpen ? null : row.rowKind === "review" && conversationId === null ? (
+							{row.rowKind === "review" && talk === null ? (
 								<div role="status" className="mt-[22px] text-note text-muted">
 									{row.phase === "running" ? "Connecting to the reviewer…" : "Starting the reviewer…"}
 								</div>
-							) : row.rowKind === "draft" || row.rowKind === "question" ? null : conversationId === null ? (
-								<FirstMessage key={asked?.index ?? "blank"} pr={row.pr} controls={controls} verb={row.rowKind === "market" ? "Review" : "Fix"} {...(asked === null ? {} : { seed: `> ${asked.text}\n\n` })} />
+							) : row.rowKind === "draft" || row.rowKind === "question" ? null : talk === null || (folded && !talkOpen) ? (
+								<FirstMessage pr={row.pr} controls={controls} draft={draft} onDraft={setDraft} launch={launch} verb={row.rowKind === "market" ? "Review" : "Fix"} />
 							) : (
 								<div className="mt-[22px] flex min-h-0 flex-1 flex-col">
-									<Conversation key={conversationId} sessionId={conversationId} attach={askedBlock} {...(askedLead === null ? {} : { composerLead: askedLead })} />
+									<Conversation key={talk} sessionId={talk} attach={askedBlock} {...(askedLead === null ? {} : { composerLead: askedLead })} />
 								</div>
 							)}
 						</>
@@ -1190,21 +1389,23 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsBo
 
 /** The conversation's place before there is one (S1Desk): the composer
  *  card whose primary press is the verb — the placeholder says what you
- *  write, the press says what happens. The words ride the verb (B4): Fix
- *  hands them to the lane as Brian's instruction (`watch`), Review to the
- *  reviewer as its focus (`review`); a lane already live hears them instead
- *  of relaunching. Enter sends, ⇧Enter breaks the line. */
-function FirstMessage({ pr, controls, verb, seed = "" }: { readonly pr: number; readonly controls: Controls; readonly verb: string; readonly seed?: string }) {
-	/* A report question Brian picked arrives as the draft's first lines (PR-06). */
-	const [draft, setDraft] = useState(seed);
-	const action = verb === "Review" ? "review" : "watch";
-	const key = `${action}:${pr}`;
+ *  write, the press says what happens. The words ride the verb (B4; Brian,
+ *  2026-09-11: typed text must reach the worker, never be dropped for the
+ *  predefined brief): the row's launch press — Fix · Fix again · Review ·
+ *  Re-review — with the text as `instruction`; a row without one still
+ *  launches by its kind (`watch` on his, `review` on the market's). A lane
+ *  already live hears the words instead of relaunching — the shell's
+ *  Conversation stands here then. Enter sends, ⇧Enter breaks the line. */
+function FirstMessage({ pr, controls, draft, onDraft, launch, verb }: { readonly pr: number; readonly controls: Controls; readonly draft: string; readonly onDraft: (draft: string) => void; readonly launch: Cta | null; readonly verb: string }) {
+	const action = launch === null ? (verb === "Review" ? "review" : "watch") : launch.action;
+	const key = launch === null ? `${action}:${pr}` : ctaKey(launch, pr);
 	const state = controls.state(key);
 	const busy = state.busy === true;
 	const send = () => {
 		const message = draft.trim();
 		if (message === "" || busy) return;
-		controls.run(key, action, { pr, instruction: message });
+		controls.run(key, action, launch === null ? { pr, instruction: message } : instructed(launch, message));
+		onDraft("");
 	};
 	return (
 		<div className="mt-auto flex flex-col gap-[6px] pt-[22px]" data-first-message={pr}>
@@ -1215,7 +1416,7 @@ function FirstMessage({ pr, controls, verb, seed = "" }: { readonly pr: number; 
 					value={draft}
 					disabled={busy}
 					placeholder={`Say what you want done on #${pr}`}
-					onInput={(event) => setDraft((event.target as HTMLTextAreaElement).value)}
+					onInput={(event) => onDraft((event.target as HTMLTextAreaElement).value)}
 					onKeyDown={(event) => {
 						if (event.key === "Enter" && !event.shiftKey) {
 							event.preventDefault();
@@ -1226,8 +1427,8 @@ function FirstMessage({ pr, controls, verb, seed = "" }: { readonly pr: number; 
 				<div className="flex items-center gap-1 px-2 pb-2 pt-1">
 					<IconButton name="paperclip" label="Attach" size={15} disabled reason="Attachments come with the conversation" />
 					<span className="flex-1" />
-					<Press kind="primary" size="sm" icon="bolt" disabled={busy || draft.trim() === ""} onClick={send}>
-						{busy ? `${verb}…` : verb}
+					<Press kind="primary" size="sm" icon={launch === null ? "bolt" : PRESS_ICON[launch.kind]} busy={busy} disabled={busy || draft.trim() === ""} onClick={send}>
+						{launch === null ? verb : launch.label}
 					</Press>
 				</div>
 			</div>

@@ -105,6 +105,9 @@ export const ICON_NAMES = Object.freeze([
   "clock",
   "shapes",
   "kbd",
+  "eye",
+  "merge",
+  "bell_off",
 ] as const)
 
 export type IconName = (typeof ICON_NAMES)[number]

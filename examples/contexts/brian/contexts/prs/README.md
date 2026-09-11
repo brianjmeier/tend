@@ -57,6 +57,38 @@ Every Tend context shares one GitHub command service. It permits at most one
 mutations without coalescing them. The separate GitHub budget still governs API
 allowance; this service governs process and connection concurrency.
 
+The page is five plates, in this order and never printing a zero — **Needs
+you** (other people's asks and re-reviews first, then Brian's own PRs whose
+next move is his press: red CI, a conflict, a change request, a failed lane,
+every Your-call row; each group by wait), **Working** (the lanes, the
+worker's own line in the hand under the row), **Yours** (his green or waiting
+PRs), **Volunteers** (the market's open asks), and **Later** (waiting on
+others · with their author · drafts · muted, folded by default with those
+counts inline). A stack files under its most urgent member as a folder; the
+chevron carries the count and the child says `lands after #N`. Every row is
+two lines: `dot · #id · title · [›N] · landing bar · age` over `@author ·
+word · press`. On Brian's rows the landing bar is four segments — CI ·
+Review · Rebase · Land — in the gate's tone (red work · amber wait · green
+passed · hollow unjudged) and the word is the Next sentence alone (`rebase
+onto main — conflict`); on a market row there is no bar and the word is the
+fact (`CI + CodeRabbit at head`). The row's one press stands visible when the
+next move is Brian's — Review · Re-review · Fix · Watch again · Answer · Post
+· Auto merge — and waits under the pointer otherwise, beside Mute · GitHub ·
+⋯ (Unwatch and Stop fixing in red); hover never moves anything. The age
+switches to days at 24h and, on a row that waits on Brian, goes amber from
+24h and red from 72h. The header's right slot carries the Filters pill, the
+two switches as pills with their facts (`Reviewing off · would start 3`,
+`Fixing off · 3 queued`) and the refresh glyph, which goes amber while the
+board is drawn from the last-good cache; the subtitle ends with the read's
+age. The desk leads with the **Next** card — the first failing gate, the
+rest as `then …`, the enlarged bar and the one primary press — over the step
+ledger, the kept report (verdict · fold · summary · numbered questions with
+Answer · verified head) and the composer, whose words ride the launch press
+as its `instruction`; a market PR's desk leads with its obligation card
+(Mute · Review) and prints `N files · +A −D · C commits` once read. The
+header carries the row's state word (`needs you`, never `yours`), GitHub,
+split and ⋯, and no daemon verb.
+
 Autonomy is two switches on the board, persisted in `board.json`: **Reviewing**
 gates the pilot's spawns, **Fixing** gates the fix list's own launches; both
 start off. Switching Reviewing on also makes every activation assert that the

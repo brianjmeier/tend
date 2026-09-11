@@ -324,9 +324,19 @@ describe("the switches' facts and the read age (rulings 14, 15)", () => {
 		const board = computeBoard(region([row(author3467)], { fixing, cronParked: true, budgetNote: "GitHub is resting until 12:30", pilotRefusal: "the review ledger is unreadable" }), NOW);
 		expect(board.switchFacts).toEqual({ reviewing: { on: false, wouldStart: [] }, fixing: { on: false, queued: 3, running: [3467] } });
 		expect(board.readAge).toBe("1m ago");
+		expect(board.readStale).toBe(false);
 		expect(board.errors).toEqual(["GitHub is resting until 12:30", "the review ledger is unreadable"]);
 		expect(board.status).toEqual(["legacy cron parked"]);
 		expect(board.status.join(" ")).not.toContain("Fixing");
+	});
+
+	test("a board drawn from the last-good cache says its read is stale, and each row's head carries how old its facts are (B2.a)", () => {
+		const resting = computeBoard(region([{ ...row(author3467), factsAge: 14 }], { feed: { generatedAt: "2026-09-11T11:45:00Z", fromCache: true, stale: true, ageMinutes: 15 } }), NOW);
+		expect(resting.readStale).toBe(true);
+		expect(resting.readAge).toBe("15m ago · may be stale");
+		expect(resting.market.find((entry) => entry.pr === 3467)?.head.factsAge).toBe(14);
+		/* A current row carries no facts age at all. */
+		expect("factsAge" in computeBoard(region([row(author3467)]), NOW).market[0]!.head).toBe(false);
 	});
 });
 
@@ -587,7 +597,9 @@ describe("Needs you holds Brian's own PR when its Next is his press", () => {
 	test("a red #3075 with no lane files under Needs you with Fix on the row; the same PR with a live lane is Working", () => {
 		const idle = rowOf(computeBoard(region([red3075()]), NOW), 3075) as YoursRow;
 		expect(idle.plate).toBe("needsYou");
-		expect(idle.glance.verb).toMatchObject({ kind: "fix", label: "Watch" });
+		/* The press says what it does (ruling 9): Fix where work is owed, the
+		   same `watch` action a green row calls Watch. */
+		expect(idle.glance.verb).toMatchObject({ kind: "fix", label: "Fix", action: "watch" });
 		expect(idle.glance.verbVisible).toBe(true);
 		const working = rowOf(computeBoard(region([red3075()], { fixing: { lanes: [lane({ live: true, region: "fixing", state: "running" })], listed: [3075] } }), NOW), 3075);
 		expect([working.region, working.plate]).toEqual(["fixing", "working"]);
