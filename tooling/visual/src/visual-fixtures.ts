@@ -50,12 +50,14 @@ const slidTimes = <T,>(value: T, delta: number): T => {
 }
 const s2Draws = slidTimes(S2_DRAWS, Date.now() - S2_DRAWS_AT)
 
-/* The prs board as the view-model publishes it since PR-01 / PR-04: every
-   market row files under an obligation (`group`), the pilot's plan is one
-   line, and the switch facts ride a `strip`. The generated draw predates
-   those fields (its generator lives in the ai-sharing setup); until it is
-   regenerated the fixture lays them over it — the group read back off the
-   row's own word, which is the same precedence the view-model ranks by. */
+/* The prs board as the view-model publishes it since PR-01 and the redesign
+   (rulings 1, 4, 14, 15): every row carries the plate it files under, a
+   market row its obligation (`group`) and Later rows their fold, the
+   switches their own facts and the read its age. The generated draw
+   predates those fields (its generator lives in the ai-sharing setup);
+   until it is regenerated (build brief 17) the fixture lays them over it —
+   the group read back off the row's own word, which is the same precedence
+   the view-model ranks by, the plate from the group as `PLATE_OF_GROUP`. */
 type S2MarketGroup = "asked" | "re-review" | "volunteers" | "waiting" | "with-author"
 const marketGroupOfWord = (word: string): S2MarketGroup =>
   word.startsWith("asked you") ? "asked"
@@ -63,12 +65,24 @@ const marketGroupOfWord = (word: string): S2MarketGroup =>
       : word.startsWith("needs volunteers") ? "volunteers"
         : word.startsWith("waiting on") ? "waiting"
           : "with-author"
+const filingOfGroup = (group: S2MarketGroup): { plate: string; laterGroup: string | null } =>
+  group === "asked" || group === "re-review" ? { plate: "needsYou", laterGroup: null }
+    : group === "volunteers" ? { plate: "volunteers", laterGroup: null }
+      : { plate: "later", laterGroup: group }
+const plated = <Row,>(rows: readonly Row[], plate: string): (Row & { plate: string })[] => rows.map((row) => ({ ...row, plate }))
 const s2PrsBoard = {
   ...s2Draws.prs,
   errors: [] as string[],
-  market: s2Draws.prs.market.map((row) => ({ ...row, group: marketGroupOfWord(row.glance.word) })),
-  pilot: null as string | null,
-  strip: ["2 queued", "1 running", "GitHub read 2m ago"],
+  yourCall: plated(s2Draws.prs.yourCall, "needsYou"),
+  reviewing: plated(s2Draws.prs.reviewing, "working"),
+  fixing: plated(s2Draws.prs.fixing, "working"),
+  yours: s2Draws.prs.yours.map((row) => ({ ...row, plate: "yours", laterGroup: null as string | null, nextThen: [] as string[] })),
+  market: s2Draws.prs.market.map((row) => {
+    const group = marketGroupOfWord(row.glance.word)
+    return { ...row, group, ...filingOfGroup(group) }
+  }),
+  switchFacts: { reviewing: { on: false, wouldStart: [] as number[] }, fixing: { on: true, queued: 2, running: [3268] } },
+  readAge: "2m ago" as string | null,
   status: [] as string[],
 }
 
@@ -99,6 +113,7 @@ const s2MarketRow = (
     waitingHours,
     ctas: verb === "open" ? [{ kind: "review", label: "Review", action: "review", input: { pr } }] : [press],
     group,
+    ...filingOfGroup(group),
   }
 }
 const s2MarketBoard = {
@@ -115,8 +130,7 @@ const s2MarketBoard = {
     s2MarketRow(3341, "fix(pl): bellwether export loses the plaintiff's county", "kaio", 26, "with-author", "", "open"),
     s2MarketRow(3402, "docs(adr): workspace scoping for the GC portfolio", "tiago", 5, "with-author", "you reviewed 4c1d0e7", "open"),
   ],
-  pilot: "#3473 next, then #3394",
-  strip: ["3 queued · switch off", "1 running (yours)", "GitHub read 2m ago"],
+  switchFacts: { reviewing: { on: false, wouldStart: [3473, 3394] }, fixing: { on: false, queued: 3, running: [3268] } },
 }
 
 const settings = (appearance: TendSettings["appearance"]): TendSettings => ({
