@@ -61,6 +61,10 @@ export type BoardPreferences = {
    *  so the stage takes the whole width. Absent is shown. A drawing
    *  preference like the zoom: the daemon never hears about it. */
   readonly railFolded?: true
+  /** The workers deck over the composer — the children folded to their one
+   *  counted line. Absent is open. A standing drawing preference like the
+   *  rail's: it holds across conversations, and the daemon never hears it. */
+  readonly workersFolded?: true
   /** The chat's column width, in px, beside a whiteboard — where the hand
    *  left the separator (the phone's split). Absent is the default split. */
   readonly chatColumn?: number
@@ -371,6 +375,7 @@ const load = (): BoardPreferences => {
     workspace,
     zoom,
     rail,
+    workers,
     chatColumn,
     sheetShare,
     focus,
@@ -384,6 +389,7 @@ const load = (): BoardPreferences => {
       readonly workspace?: unknown
       readonly zoom?: unknown
       readonly rail?: unknown
+      readonly workers?: unknown
       readonly chatColumn?: unknown
       readonly sheetShare?: unknown
       readonly focus?: unknown
@@ -413,6 +419,7 @@ const load = (): BoardPreferences => {
       ? { zoom }
       : {}),
     ...(rail === "folded" ? { railFolded: true as const } : {}),
+    ...(workers === "folded" ? { workersFolded: true as const } : {}),
     ...(typeof chatColumn === "number" && chatColumnStands(chatColumn) ? { chatColumn } : {}),
     ...(typeof sheetShare === "number" && sheetShareStands(sheetShare) ? { sheetShare } : {}),
     ...(workspaceSlice === undefined || workspaceIsDefault(workspaceSlice)
@@ -433,6 +440,7 @@ const serialize = (preferences: BoardPreferences): string =>
     orders: Object.fromEntries(preferences.cardOrders),
     ...(preferences.zoom === undefined ? {} : { zoom: preferences.zoom }),
     ...(preferences.railFolded === true ? { rail: "folded" } : {}),
+    ...(preferences.workersFolded === true ? { workers: "folded" } : {}),
     ...(preferences.chatColumn === undefined ? {} : { chatColumn: preferences.chatColumn }),
     ...(preferences.sheetShare === undefined ? {} : { sheetShare: preferences.sheetShare }),
     ...(preferences.workspace === undefined ||
@@ -613,6 +621,19 @@ export const setRailFolded = (folded: boolean): void =>
     }
     if (current.railFolded === undefined) return current
     const { railFolded: _, ...rest } = current
+    return rest
+  })
+
+/** Fold the workers deck away or bring it back. Shown is absence, never
+ *  `false` — the rail's rule, and every open pane hears the change through
+ *  `subscribeBoardPreferences` rather than waiting for its next mount. */
+export const setWorkersFolded = (folded: boolean): void =>
+  commit((current) => {
+    if (folded) {
+      return current.workersFolded === true ? current : { ...current, workersFolded: true }
+    }
+    if (current.workersFolded === undefined) return current
+    const { workersFolded: _, ...rest } = current
     return rest
   })
 

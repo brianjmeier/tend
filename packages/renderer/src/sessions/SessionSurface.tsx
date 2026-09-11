@@ -17,6 +17,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ClipboardEvent,
   type Dispatch,
   type KeyboardEvent,
@@ -29,6 +30,7 @@ import {
 import { ConversationDetail } from "./ConversationDetail"
 import type { ConversationContentRef } from "../../../protocol/src/conversation-pages"
 import { speakWithBoards, type BoardsMemory } from "../boards/board-delta"
+import { readBoardPreferences, setWorkersFolded, subscribeBoardPreferences } from "../boards/board-preferences"
 import type { PendingRequest } from "../chat/chat-protocol"
 import type { ChatController, ChatEntry } from "../chat/chat-session"
 import { ChatLinkMachineProvider, ChatLinkNoticeProvider, type ChatLinkMachine } from "../chat/chat-markdown"
@@ -65,8 +67,7 @@ import { placeholderOf } from "./placeholder"
 import { moreFactsOf, printFactsOf } from "./print-line"
 import { LevelSlider, ModelMenu, modelKey } from "./model-menu"
 import { loadStash, saveStash, stashRestore, stashToggle } from "./stash"
-import { childrenOf, glanceOf, placeChildren, type SubagentFacts } from "./subagents"
-import { loadWorkersFolded, saveWorkersFolded } from "./workers-deck"
+import { childrenOf, glanceOf, type SubagentFacts } from "./subagents"
 import { Ask, ContentContext, DividerRow, Entry, InlineRemainder, isAsker, LiveTailRows, QueuedRow, SkeletonRows, TailLoader, type ContentPort } from "./Transcript"
 import { useAgentPalette, useChatController, useChatModel, type ModelChoice } from "./use-chat"
 
@@ -348,9 +349,10 @@ function Connected({
   const [answered, setAnswered] = useState<Readonly<Record<string, { readonly request: PendingRequest; readonly letter: string | null }>>>({})
   const [confirm, setConfirm] = useState<{ readonly title: string; readonly body: string; readonly verb: string; readonly run: () => void } | null>(null)
   const [childMenu, setChildMenu] = useState<string | null>(null)
-  /* The deck's fold: a standing preference, read once and written on the
-     press, so it survives a reload and every other conversation. */
-  const [workersFolded, setWorkersFolded] = useState(() => loadWorkersFolded())
+  /* The deck's fold is a standing drawing preference beside the rail's, not
+     a fact about this session: it holds across conversations, and every open
+     pane hears the press at once rather than at its next mount. */
+  const workersFolded = useSyncExternalStore(subscribeBoardPreferences, readBoardPreferences, readBoardPreferences).workersFolded === true
   const [reveal, setReveal] = useState<Reveal>({ boundary: null, count: 0 })
   const [waking, setWaking] = useState(false)
   const [detail, setDetail] = useState<ConversationContentRef | null>(null)
@@ -695,10 +697,13 @@ function Connected({
     setReveal(held => ({ boundary, count: (held.boundary === boundary ? held.count : 0) + (direction === "older" ? Math.max(0, controller.getModel().entries.length - count) : 0) }))
   }
   const controlsDeferred = model.controlsDeferred === true
+  /* The sheet's chat drawer, pulled shut (M5): the transcript and the head
+     stay MOUNTED but hidden — a scroll position is worth keeping — while
+     chrome that would take room over the composer is not drawn at all. */
+  const chatHidden = drawer !== undefined && !drawer.open
 
   /* ————— the children ————— */
   const children = useMemo(() => childrenOf(context.presentation, sessionId, sessions, stamp), [context.presentation, sessionId, sessions, stamp])
-  const placed = useMemo(() => placeChildren(model.entries, children), [model.entries, children])
   /* Every verb behind a child's ⋯ closes the menu first, then speaks. */
   const childMenuItems = (child: SubagentFacts): readonly MenuItem[] => {
     const childId = child.sessionId
@@ -793,25 +798,30 @@ function Connected({
      2026-09-11): not the transcript's last rows — 'last' is not 'at the
      bottom', and a long turn scrolled them away — but the strip directly
      above the composer, outside the scroll, where they stay put. It takes
-     the live leaf as its `lead` so the children and 'Tending…' share one
-     row instead of competing for the space. With the chat drawer closed
-     (M5) there is no conversation to pin anything over, so no deck. */
-  const workersDeck = (lead: ReactNode): ReactNode =>
-    placed.rest.length === 0 || (drawer !== undefined && !drawer.open) ? null : (
-      <SubagentDeck
-        count={placed.rest.length}
-        states={glanceOf(placed.rest)}
-        open={!workersFolded}
-        onToggle={() => {
-          const folded = !workersFolded
-          setWorkersFolded(folded)
-          saveWorkersFolded(folded)
-        }}
-        {...(lead === null ? {} : { lead })}
-      >
-        {placed.rest.map(childCard)}
-      </SubagentDeck>
-    )
+     the live leaf as its `trailing` slot so the children and 'Tending…'
+     share one row instead of competing for the space. With the chat hidden
+     there is no conversation to pin anything over, so no deck. */
+  const deckStands = children.length > 0 && !chatHidden
+  const workersDeck = (trailing?: ReactNode): ReactNode => (
+    <SubagentDeck
+      count={children.length}
+      states={glanceOf(children)}
+      open={!workersFolded}
+      onToggle={() => setWorkersFolded(!workersFolded)}
+      trailing={trailing}
+    >
+      {children.map(childCard)}
+    </SubagentDeck>
+  )
+
+  /* The session's own live word, over the composer: the deck's trailing
+     slot when there are children, the strip's whole content when not. */
+  const leaf = busy ? <TailLoader word={model.status === "compacting" ? "compacting" : "working"} /> : null
+
+  /* The strip over the composer, inside the composer's own centred column —
+     which a resting session draws too, under its Revive, so the children
+     stay pinned there whether or not the words can be answered. */
+  const strip = (node: ReactNode): ReactNode => <div className={cx("pt-2", phone && "px-4")}>{node}</div>
 
   /* ————— the sheet's selection, as a chip ————— */
   const selection = Object.entries(session.conversation?.boards ?? {}).find(([, board]) => (board.selection?.length ?? 0) > 0)
@@ -1061,12 +1071,12 @@ function Connected({
       {/* Read before the words: with the words folded into a closed
           drawer, it folds with them, so the sheet the drawer was closed
           to show is not buried under a strip. */}
-      {head === undefined ? null : <div className={cx("flex-none", drawer !== undefined && !drawer.open && "hidden")} data-conversation-head="">{head}</div>}
+      {head === undefined ? null : <div className={cx("flex-none", chatHidden && "hidden")} data-conversation-head="">{head}</div>}
       <ContentContext.Provider value={contentPort}>
       <AnnotationContext.Provider value={annotationPort}>
       <div
         ref={scroller}
-        className={cx("min-h-0 flex-1 overflow-y-auto [overflow-anchor:none] pt-[14px] phone:pt-3", phone ? "px-4" : "px-5", drawer !== undefined && !drawer.open && "hidden")}
+        className={cx("min-h-0 flex-1 overflow-y-auto [overflow-anchor:none] pt-[14px] phone:pt-3", phone ? "px-4" : "px-5", chatHidden && "hidden")}
         data-transcript=""
         tabIndex={-1}
         onKeyDown={steerCards}
@@ -1109,7 +1119,6 @@ function Connected({
                 {model.history?.gaps.filter(gap => gap.afterKey === entry.key).map(gap => <DividerRow key={gap.cursor} onToggle={() => { if (!model.history?.loading) void loadHistory("newer", gap.cursor) }}>Load messages in this gap</DividerRow>)}
               </div>,
               ...(asksUnder.get(entry.key) ?? []).map(askNode),
-              ...(placed.under.get(entry.key) ?? []).map(childCard),
             ]),
           ]}
           {moreLoadedBelow ? <>
@@ -1156,12 +1165,7 @@ function Connected({
               the live leaf into its header row, so 'Tending…' and the cards
               never compete for it. Without children the leaf keeps the
               strip to itself, exactly as it did. */}
-          {(() => {
-            const leaf = busy ? <TailLoader word={model.status === "compacting" ? "compacting" : "working"} /> : null
-            const deck = workersDeck(leaf)
-            if (deck !== null) return <div className={cx("pt-2", phone && "px-4")} data-pinned-workers="">{deck}</div>
-            return leaf === null ? null : <div className={cx("pt-2", phone && "px-4")}>{leaf}</div>
-          })()}
+          {deckStands ? strip(workersDeck(leaf)) : leaf === null ? null : strip(leaf)}
           {controlsDeferred ? <div className="py-3 text-meta" role="status">Conversation controls are unavailable while their full data is deferred.{running ? <button className="ml-3 underline" type="button" onClick={abortRun}>Stop</button> : null}</div> : <Composer
             padding="pb-[6px] pt-2"
             phone={phone}

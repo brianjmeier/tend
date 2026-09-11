@@ -971,23 +971,23 @@ describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
     expect(folds).toBe(1)
   })
 
-  test("the live leaf shares the header's row as the lead — beside the fold, never inside it", () => {
+  test("the live leaf shares the header's row as the trailing slot — beside the fold, never inside it", () => {
     const view = render(
-      <SubagentDeck count={2} open lead={<span data-leaf="">Tending…</span>}>
+      <SubagentDeck count={2} open trailing={<span data-leaf="">Tending…</span>}>
         <SubagentCard name="deadline worker" state="working" word="working" age="4m" />
       </SubagentDeck>,
     )
-    const lead = view.container.querySelector("[data-deck-lead]") as HTMLElement
-    expect(lead.querySelector("[data-leaf]")).not.toBeNull()
+    const slot = view.container.querySelector("[data-deck-trailing]") as HTMLElement
+    expect(slot.querySelector("[data-leaf]")).not.toBeNull()
     /* A status is not a control: it must not become part of the fold's name. */
-    expect(view.getByRole("button", { name: "Workers" }).contains(lead)).toBe(false)
+    expect(view.getByRole("button", { name: "Workers" }).contains(slot)).toBe(false)
     /* Folded, the leaf stays — the strip over the composer is still live. */
     view.rerender(
-      <SubagentDeck count={2} open={false} lead={<span data-leaf="">Tending…</span>}>
+      <SubagentDeck count={2} open={false} trailing={<span data-leaf="">Tending…</span>}>
         <SubagentCard name="deadline worker" state="working" word="working" age="4m" />
       </SubagentDeck>,
     )
-    expect(view.container.querySelector("[data-deck-lead] [data-leaf]")).not.toBeNull()
+    expect(view.container.querySelector("[data-deck-trailing] [data-leaf]")).not.toBeNull()
   })
 
   test("an open deck is capped, so a pinned deck of ten never squeezes the conversation out", () => {

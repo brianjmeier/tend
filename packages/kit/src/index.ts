@@ -60,6 +60,7 @@ export {
   SubagentCard,
   SubagentDeck,
   type AgeTone,
+  type DeckGlance,
   type InboxKind,
   type PrFact,
   type RowChip,

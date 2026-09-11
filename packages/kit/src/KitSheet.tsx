@@ -594,14 +594,14 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
           {/* The deck the cards ride in: two columns at 800, one at 420,
               and the fold that gives the screen back. */}
           <div className="w-[800px]">
-            <SubagentDeck count={3} states={DECK_STATES} open lead={<span className="font-mono text-fact text-faint">Tending…</span>}>
+            <SubagentDeck count={3} states={DECK_STATES} open trailing={<span className="font-mono text-fact text-faint">Tending…</span>}>
               <SubagentCard name="rank worker" state="working" word="working" age="14m" chips={["Kimi K3", "xhigh"]} last="three of the five boxes depend on the supervisor" />
               <SubagentCard name="deadline worker" state="needs" word="needs you" age="41m" chips={["Kimi K3", "xhigh"]} last="two scopes for THE-4335 — which one?" />
               <SubagentCard name="spike worker" state="returned" word="returned" age="3h" chips={["Kimi K3", "xhigh"]} last="the SIGTERM test went green · 2 files" />
             </SubagentDeck>
           </div>
           <div className="w-[420px]">
-            <SubagentDeck count={3} states={DECK_STATES} open={false} lead={<span className="font-mono text-fact text-faint">Tending…</span>} />
+            <SubagentDeck count={3} states={DECK_STATES} open={false} trailing={<span className="font-mono text-fact text-faint">Tending…</span>} />
           </div>
           <Line gap={12}>
             <StateChip state="working">working</StateChip>

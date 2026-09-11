@@ -1,9 +1,8 @@
 import { presentWorkers } from "../../../../examples/ui/delegated-presentation"
 import { describe, expect, test } from "bun:test"
 
-import type { ChatEntry } from "../chat/chat-session"
 import type { TendBoardSession } from "../../../protocol/src/client"
-import { ageOf, childrenOf, glanceOf, placeChildren, relatedChildrenOf, type SubagentFacts } from "./subagents"
+import { ageOf, childrenOf, glanceOf, relatedChildrenOf, type SubagentFacts } from "./subagents"
 import type { LifeState } from "../../../kit/src/index"
 
 const NOW = Date.parse("2026-09-03T12:00:00Z")
@@ -104,58 +103,11 @@ describe("a session's background workers off the roster", () => {
   })
 })
 
-const assistant = (key: string, calls: readonly { command: string; result?: string }[]): ChatEntry => ({
-  kind: "assistant",
-  key,
-  textParts: [],
-  thinkingParts: [],
-  tools: calls.map((call, index) => ({
-    toolCallId: `${key}-${index}`,
-    toolName: "tend",
-    args: { command: call.command, input: {} },
-    partial: null,
-    resultText: call.result ?? null,
-    details: null,
-    isError: false,
-    done: true,
-    omitted: null,
-    content: null,
-  })),
-  stopReason: null,
-  errorMessage: null,
-  model: null,
-})
-
-const said = (key: string, text: string): ChatEntry => ({ ...(assistant(key, []) as Extract<ChatEntry, { kind: "assistant" }>), textParts: [text] })
-
 describe("where a delegation happened", () => {
 
-  test("children print at the transcript's end in roster order (ledger 56 c)", () => {
-    const sessions = new Map<string, TendBoardSession>()
-    const children = childrenOf(presentWorkers({ draw: roster, sessions: [] }), "p", sessions, NOW)
-    const entries: ChatEntry[] = [
-      assistant("a1", [{ command: "actions.workers.delegate", result: JSON.stringify({ slot: "s-deadline" }) }, { command: "actions.workers.delegate" }]),
-      said("a2", "Delegated both."),
-      said("a3", "Meanwhile the summary."),
-      { kind: "user", key: "u1", text: "go on", imageCount: 0, local: false, entryId: null },
-      assistant("a4", []),
-    ]
-    /* Ledger 56 (c): every child at the end, in roster order — nothing
-       hangs under a call or under the agent's words. */
-    const placed = placeChildren(entries, children)
-    expect(placed.under.size).toBe(0)
-    expect(placed.rest.map((child) => child.slot)).toEqual(children.map((child) => child.slot))
-  })
-
-  test("a delegation the turn never speaks about prints at the end too", () => {
+  test("children come off the roster in its order — the deck draws them whole (ledger 56 c → 304)", () => {
     const children = childrenOf(presentWorkers({ draw: roster, sessions: [] }), "p", new Map(), NOW)
-    const entries: ChatEntry[] = [
-      assistant("a1", [{ command: "actions.workers.delegate", result: JSON.stringify({ slot: "s-rank" }) }]),
-      { kind: "user", key: "u1", text: "go on", imageCount: 0, local: false, entryId: null },
-    ]
-    const placed = placeChildren(entries, children)
-    expect(placed.under.get("a1")).toBeUndefined()
-    expect(placed.rest.map((child) => child.slot)).toContain("s-rank")
+    expect(children.map((child) => child.slot)).toEqual(["s-rank", "s-deadline", "s-spike"])
   })
 
   test("the roster names every child's parent and whether it is still at work", () => {
