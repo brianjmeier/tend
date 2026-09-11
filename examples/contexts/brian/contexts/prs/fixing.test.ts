@@ -12,8 +12,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { dismissFixReport, recordFixReport, stopFixing } from "./fixing";
+import { FIX_CEILING_MINUTES } from "./config";
+import { dismissFixReport, observeFixing, queueFixing, recordFixReport, stopFixing } from "./fixing";
 import { loadFixRuntime, saveFixRuntime, type FixLastReport, type FixReport } from "./internal/fix-runtime";
+import type { DigestPr } from "./internal/review-digest";
 
 const garbage: string[] = [];
 afterEach(() => {
@@ -206,5 +208,270 @@ describe("a runtime poisoned by one lane cannot refuse another PR's report (B1.b
 		expect(() => loadFixRuntime(listPath({ version: 1, lanes: {}, reports: { "1": kept } }))).toThrow(
 			"The fix runtime is invalid at reports.1.report.pr: is 3467; the key and the report must name one PR.",
 		);
+	});
+});
+
+/**
+ * A pressed Watch keeps its promise (B1.c, B1.d; Brian's rulings 2026-09-11).
+ * With Fixing off, #3439 and #3467 launched once, returned without a report,
+ * were requeued — and sat "queued" for good: the press's authority was the
+ * fix-list marker, consumed by the first diagnosis, so the relaunch waited on
+ * a switch Brian had not turned on. The retry also opened in a new clone,
+ * because the returned worker had been archived. Now the lane carries the
+ * press until it settles or Brian stops it; a returned worker is kept so the
+ * relaunch resumes it in its checkout; a lane that fails stays listed under
+ * Needs you wearing its reason; and a stack child says which parent it waits
+ * on and how that parent stands.
+ */
+
+type Deps = Parameters<typeof observeFixing>[0]["deps"];
+type Diagnosis = Awaited<ReturnType<Deps["readDiagnosis"]>>;
+
+const HEAD = "c".repeat(40);
+const row = (pr: number, extra: Partial<DigestPr> = {}): DigestPr => ({
+	pr,
+	title: `PR ${pr}`,
+	url: `https://github.com/o/r/pull/${pr}`,
+	author: "brian",
+	isDraft: false,
+	isAdr: false,
+	headSha: HEAD,
+	bucket: "author",
+	waitingHours: 1,
+	reviewable: false,
+	needsVolunteer: false,
+	waitingOnSpecific: false,
+	named: [],
+	requestedReviewers: [],
+	staleApprovers: [],
+	humansAtHead: [],
+	engagedAtHead: [],
+	mergeState: "BLOCKED",
+	ciStatus: "failing",
+	headRefName: `brian/the-${pr}`,
+	baseRefName: "main",
+	isCrossRepository: false,
+	...extra,
+});
+const diagnosis = (pr: number): Diagnosis => ({
+	pullRequest: {
+		number: pr,
+		title: `PR ${pr}`,
+		url: `https://github.com/o/r/pull/${pr}`,
+		state: "OPEN",
+		headRefName: `brian/the-${pr}`,
+		baseRefName: "main",
+		isCrossRepository: false,
+		isDraft: false,
+		checks: { state: "failing", failing: ["unit"] },
+	},
+	headRefOid: HEAD,
+	mergeable: "MERGEABLE",
+	changesRequestedBy: [],
+	workRules: [],
+	unresolvedThreads: [],
+	pendingReviewers: [],
+});
+
+/** The controller's seams, in miniature: one clock, one roster of sessions,
+ *  and the previous-conversation resume `spawnWorker` performs live. */
+const harness = (start = Date.parse("2026-09-11T10:00:00Z")) => {
+	let now = start;
+	const sessions = new Map<string, { pr: number; checkout: string; state: "running" | "returned" | "missing" }>();
+	const conversations = new Map<number, { sessionId: string; slot: string; checkout: string }>();
+	const calls = { spawned: [] as { pr: number; sessionId: string; resumed: boolean; checkout: string }[], dismissed: [] as string[], interrupted: [] as string[], continued: [] as string[] };
+	let spawns = 0;
+	const deps: Deps = {
+		now: () => new Date(now).toISOString(),
+		workspaceRepo: "monorepo",
+		devLogin: "brian",
+		readDiagnosis: async (pr) => diagnosis(pr),
+		readPullRequestState: async () => "OPEN",
+		prepareWorkspace: async (input) => ({ checkout: `/clones/${input.pr}/checkout` }),
+		discardWorkspace: async () => {},
+		workerAvailable: (pr) => {
+			const previous = conversations.get(pr);
+			return previous === undefined || sessions.get(previous.sessionId)?.state !== "running";
+		},
+		canReuseCheckout: (pr, checkout) => conversations.get(pr)?.checkout === checkout,
+		spawnWorker: async (input) => {
+			const previous = conversations.get(input.pr);
+			if (previous !== undefined && sessions.get(previous.sessionId)?.state === "returned") {
+				input.beforeResume({ sessionId: previous.sessionId, slot: previous.slot });
+				sessions.get(previous.sessionId)!.state = "running";
+				calls.spawned.push({ pr: input.pr, sessionId: previous.sessionId, resumed: true, checkout: input.checkout });
+				return { sessionId: previous.sessionId, slot: previous.slot };
+			}
+			spawns += 1;
+			const worker = { sessionId: `sess-${input.pr}-${spawns}`, slot: `slot-${input.pr}-${spawns}` };
+			sessions.set(worker.sessionId, { pr: input.pr, checkout: input.checkout, state: "running" });
+			conversations.set(input.pr, { ...worker, checkout: input.checkout });
+			calls.spawned.push({ pr: input.pr, sessionId: worker.sessionId, resumed: false, checkout: input.checkout });
+			return worker;
+		},
+		workerState: async (sessionId) => sessions.get(sessionId)?.state ?? "missing",
+		workerActivityAt: async (_slot, since) => Date.parse(since),
+		dismissWorker: async (sessionId) => {
+			calls.dismissed.push(sessionId);
+			sessions.delete(sessionId);
+		},
+		verifyReport: async (input) => ({ headSha: input.reportedHeadSha }),
+		performAction: async () => {},
+		interruptWorker: async (sessionId) => {
+			calls.interrupted.push(sessionId);
+		},
+		continueWorker: async (sessionId) => {
+			calls.continued.push(sessionId);
+		},
+	};
+	return {
+		deps,
+		calls,
+		advance: (minutes: number) => {
+			now += minutes * 60_000;
+		},
+		returned: (sessionId: string) => {
+			sessions.get(sessionId)!.state = "returned";
+		},
+	};
+};
+
+const laneOf = (view: Awaited<ReturnType<typeof observeFixing>>, pr: number) => view.lanes.find((lane) => lane.pr === pr);
+
+describe("a pressed Watch keeps its promise while Fixing is off (B1.c, B1.d)", () => {
+	test("the relaunch after a no-report return launches, resumes the same session in the same checkout, and Stop ends the press", async () => {
+		const path = listPath({ version: 1, lanes: {} });
+		const h = harness();
+		const digest = [row(3467)];
+		await queueFixing({ fixListPath: path, deps: h.deps, digest, pr: digest[0]! });
+		/* Fixing off: the press alone launches the first fold. */
+		let view = await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "none" });
+		expect(laneOf(view, 3467)?.state).toBe("running");
+		expect(h.calls.spawned).toHaveLength(1);
+		expect((persisted(path).lanes as Record<string, { requestedBy?: string }>)["3467"]?.requestedBy).toBe("brian");
+
+		/* The worker returns with no report: released, not dismissed. */
+		h.returned("sess-3467-1");
+		h.advance(1);
+		view = await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "none" });
+		expect(h.calls.dismissed).toEqual([]);
+		/* …and the SECOND fold launches on the press alone, in the kept session. */
+		expect(laneOf(view, 3467)?.state).toBe("running");
+		expect(laneOf(view, 3467)?.attempt).toBe(2);
+		expect(h.calls.spawned).toEqual([
+			{ pr: 3467, sessionId: "sess-3467-1", resumed: false, checkout: "/clones/3467/checkout" },
+			{ pr: 3467, sessionId: "sess-3467-1", resumed: true, checkout: "/clones/3467/checkout" },
+		]);
+
+		/* Stop clears the press: the lane is stopping and carries no authority. */
+		view = await stopFixing({ fixListPath: path, pr: 3467, deps: h.deps });
+		expect(laneOf(view, 3467)?.state).toBe("stopping");
+		expect(h.calls.interrupted).toEqual(["sess-3467-1"]);
+		expect((persisted(path).lanes as Record<string, { requestedBy?: string }>)["3467"]?.requestedBy).toBeUndefined();
+	});
+
+	test("a second no-report return fails the lane, which stays listed under Needs you wearing its reason", async () => {
+		const path = listPath({ version: 1, lanes: {} });
+		const h = harness();
+		const digest = [row(3439)];
+		await queueFixing({ fixListPath: path, deps: h.deps, digest, pr: digest[0]! });
+		await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "none" });
+		h.returned("sess-3439-1");
+		let view = await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "none" });
+		expect(laneOf(view, 3439)?.state).toBe("running");
+		h.returned("sess-3439-1");
+		view = await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "none" });
+		const lane = laneOf(view, 3439);
+		expect(lane?.state).toBe("failed");
+		expect(lane?.reason).toBe("returned without reporting ×2");
+		expect(lane?.region).toBe("your-call");
+		expect(lane?.listed).toBe(true);
+		expect(view.listed).toEqual([3439]);
+		expect(h.calls.dismissed).toEqual([]);
+		/* Another tick changes nothing: no launch, no unwatch. */
+		view = await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "none" });
+		expect(laneOf(view, 3439)?.state).toBe("failed");
+		expect(view.listed).toEqual([3439]);
+		expect(h.calls.spawned).toHaveLength(2);
+	});
+
+	test("a fold that times out twice with Fixing off relaunches once on the press, then fails — still listed, still Needs you", async () => {
+		const path = listPath({ version: 1, lanes: {} });
+		const h = harness();
+		const digest = [row(3394)];
+		await queueFixing({ fixListPath: path, deps: h.deps, digest, pr: digest[0]! });
+		await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "none" });
+		const stopped = (attempt: number): FixReport => ({
+			pr: 3394,
+			verdict: "stopped",
+			summary: `stopped mid-fold, attempt ${attempt}`,
+			observedAt: h.deps.now(),
+			headSha: HEAD,
+			ciStatus: "failing",
+			threadsAnswered: [],
+			followUps: [],
+		});
+		for (const attempt of [1, 2]) {
+			/* Past the ceiling: the worker is interrupted and asked to report. */
+			h.advance(FIX_CEILING_MINUTES + 1);
+			let view = await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "none" });
+			expect(laneOf(view, 3394)?.state).toBe("stopping");
+			expect(h.calls.interrupted).toHaveLength(attempt);
+			await recordFixReport({ fixListPath: path, report: stopped(attempt), caller: { kind: "agent", sessionId: "sess-3394-1" } });
+			h.returned("sess-3394-1");
+			view = await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "none" });
+			if (attempt === 1) {
+				/* Requeued and relaunched on the press — in the kept session. */
+				expect(laneOf(view, 3394)?.state).toBe("running");
+				expect(laneOf(view, 3394)?.attempt).toBe(2);
+				expect(h.calls.spawned.at(-1)).toEqual({ pr: 3394, sessionId: "sess-3394-1", resumed: true, checkout: "/clones/3394/checkout" });
+			} else {
+				const lane = laneOf(view, 3394);
+				expect(lane?.state).toBe("failed");
+				expect(lane?.reason).toBe(`exceeded the ${FIX_CEILING_MINUTES}m ceiling after one relaunch`);
+				expect(lane?.region).toBe("your-call");
+				expect(lane?.listed).toBe(true);
+				expect(view.listed).toEqual([3394]);
+			}
+		}
+		/* A timeout's stop never dismissed the worker; Brian's Stop would. */
+		expect(h.calls.dismissed).toEqual([]);
+	});
+
+	test("a stack child waiting on a failed parent says so", async () => {
+		const parent = {
+			pr: 3394,
+			title: "PR 3394",
+			branch: "brian/the-3394",
+			isCrossRepository: false,
+			stack: { folds: [{ ...fold("done"), id: "review", kind: "review", state: "failed", attempt: 2, summary: "returned without reporting ×2" }] },
+			state: "failed",
+			reason: "returned without reporting ×2",
+			checkout: "/clones/3394/checkout",
+			pass: 1,
+			requiresPostRewriteDiagnosis: false,
+		};
+		const child = {
+			pr: 3402,
+			title: "PR 3402",
+			branch: "brian/the-3402",
+			isCrossRepository: false,
+			stack: { folds: [{ ...fold("running"), id: "conflict", kind: "conflict", label: "Rebase · brian/the-3394", state: "queued", attempt: 0 }] },
+			state: "queued",
+			pass: 1,
+			requiresPostRewriteDiagnosis: false,
+			requestedBy: "brian",
+		};
+		const path = listPath({ version: 1, lanes: { "3394": parent, "3402": child } });
+		/* Both are watched: a lane with no durable watch is stale ownership. */
+		const entry = (pr: number) => ({ pr, title: `PR ${pr}`, url: `https://github.com/o/r/pull/${pr}`, addedAt: "2026-09-09T13:00:00Z", lastDiagnosedAt: "2026-09-11T09:59:00Z" });
+		writeFileSync(path, JSON.stringify({ version: 1, entries: { "3394": entry(3394), "3402": entry(3402) } }));
+		const h = harness();
+		const digest = [row(3394), row(3402, { baseRefName: "brian/the-3394" })];
+		const view = await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "none" });
+		expect(laneOf(view, 3402)?.state).toBe("queued");
+		expect(laneOf(view, 3402)?.reason).toBe("waiting for PR #3394 earlier in this stack (failed)");
+		expect(laneOf(view, 3394)?.region).toBe("your-call");
+		expect(h.calls.spawned).toEqual([]);
 	});
 });
