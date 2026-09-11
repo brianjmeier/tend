@@ -32,7 +32,10 @@ describe("the Inbox page", () => {
     const yesterday = new Date(NOW - 30 * 3_600_000).toISOString()
     const view = render(
       <InboxPage
-        items={[item("deadline worker"), item("#3075", { kind: "pr", at: yesterday, target: { kind: "desk", contextId: "prs", key: "3075" } })]}
+        items={[
+          item("deadline worker", { what: "asks: two scopes for THE-4335 — which one?" }),
+          item("#3075", { kind: "pr", at: yesterday, target: { kind: "desk", contextId: "prs", key: "3075" } }),
+        ]}
         now={NOW}
         onOpen={(each, how) => opened.push(`${each.id}:${how}`)}
         onRead={(each) => read.push(each.id)}
@@ -44,6 +47,9 @@ describe("the Inbox page", () => {
     expect(view.getByText("Today")).toBeDefined()
     expect(view.getByText("Earlier")).toBeDefined()
     expect(view.getByText("41m")).toBeDefined()
+    /* The word says needs you; the sentence is the question alone, no 'asks:' (review 4.2). */
+    expect(view.getByText("two scopes for THE-4335 — which one?")).toBeDefined()
+    expect(view.queryByText(/^asks:/)).toBeNull()
     fireEvent.click(view.getByText("deadline worker"))
     expect(opened).toEqual(["deadline worker:replace"])
     fireEvent.click(view.getAllByRole("button", { name: "Open beside" })[0]!)
@@ -78,7 +84,7 @@ describe("the Inbox page", () => {
     expect(settled.getByText("Nothing needs you")).toBeDefined()
   })
 
-  test("a read request reads as such and keeps its Reply; a settled one prints settled and offers none; Mark all read never resolves", () => {
+  test("a read request wears one word and keeps its Reply; a settled one prints settled and offers none; Mark all read never resolves", () => {
     const replied: string[] = []
     const reply = { action: "answer", input: { request: "a", answer: "yes" } }
     const view = render(
@@ -97,7 +103,8 @@ describe("the Inbox page", () => {
     expect(view.getByText("0 unread · 1 need you")).toBeDefined()
     expect((view.getByRole("button", { name: "Mark all read" }) as HTMLButtonElement).disabled).toBe(true)
     expect(view.getByText("needs you")).toBeDefined()
-    expect(view.getByText("read")).toBeDefined()
+    /* Read is the dot and the weight, never a second word (review 4.3). */
+    expect(view.queryByText("read")).toBeNull()
     expect(view.getByText("settled")).toBeDefined()
     expect(view.getAllByRole("button", { name: "Reply" })).toHaveLength(1)
     fireEvent.click(view.getByRole("button", { name: "Reply" }))
@@ -107,7 +114,7 @@ describe("the Inbox page", () => {
     expect(view.queryByText("b")).toBeNull()
   })
 
-  test("a row whose target left the snapshot says so and keeps the real verbs: Open · Mark read, no Retry", () => {
+  test("a row whose target left the snapshot wears 'gone' — the one word — and keeps the real verbs: Open · Mark read, no Retry", () => {
     const opened: string[] = []
     const read: string[] = []
     const view = render(
@@ -121,8 +128,11 @@ describe("the Inbox page", () => {
         onRetry={() => {}}
       />,
     )
-    expect(view.getByText("needs you")).toBeDefined()
-    expect(view.getByText("unavailable")).toBeDefined()
+    expect(view.getByText("gone")).toBeDefined()
+    expect(view.queryByText("needs you")).toBeNull()
+    expect(view.queryByText("unavailable")).toBeNull()
+    /* Gone is the word, not the filter: the row is still open, so Needs you still lists it. */
+    expect(view.getByText("1 unread · 1 need you")).toBeDefined()
     expect(view.queryByRole("button", { name: "Retry" })).toBeNull()
     expect(view.queryByRole("button", { name: "Reply" })).toBeNull()
     fireEvent.click(view.getByText("review worker"))
