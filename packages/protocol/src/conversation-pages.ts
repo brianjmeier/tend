@@ -21,6 +21,22 @@ export const CONVERSATION_PAINT_MAX_TOOLS = 128
  *  enrichment and the identity that must survive it). */
 export const ATTACHMENT_MANIFEST_HEADER = "[tend attachments]"
 
+/** What the daemon prefixes to mail it delivers into a conversation
+ *  (`mail-delivery.ts`). Mail is agent-to-agent coordination, not the
+ *  person speaking: the sentinel is what lets the agent read it as mail
+ *  and the transcript print it as mail, on both sides of one definition. */
+export const MAIL_DELIVERY_HEADER = "[tend mail]"
+
+/** The delivered mail inside a transcript message, or undefined when the
+ *  message is the author's own words. The sentinel's whole line is Tend's —
+ *  it says to the agent what the voice says to the reader — so the text
+ *  that prints is what follows it. */
+export const deliveredMail = (text: string): string | undefined => {
+  if (!text.startsWith(MAIL_DELIVERY_HEADER)) return undefined
+  const at = text.indexOf("\n")
+  return at < 0 ? "" : text.slice(at + 1).replace(/^\n+/, "")
+}
+
 /** The words the author actually submitted, before Tend's own manifest was
  *  appended to them — "" when the manifest is the whole message. */
 export const submittedWords = (text: string): string | undefined => {

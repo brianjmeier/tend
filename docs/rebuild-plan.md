@@ -64,9 +64,13 @@ exactly.
   `commands` by amendment, 2026-08-12 — no alias survives; from then on
   **command** means an actual terminal/shell command and nothing else.)
 - **Mail** — durable, ordered, author-stamped messages addressed to a
-  session, carried by the state document and read on demand (§5). After
-  delivery commits, mail wakes a resting recipient through the ordinary
-  revive path. It grants no other capability.
+  session, carried by the state document and read on demand (§5). Once a
+  message commits, the daemon delivers it to the recipient itself: a
+  running agent is handed it at the end of its turn, a settled one takes
+  it as its next turn, and a resting one is revived through the ordinary
+  revive path to hear it. Delivery is the daemon's, never the sender's, and
+  it is labelled as mail rather than as the person speaking. It grants no
+  other capability.
 - **Lifecycle owner** — the context recorded on a session at spawn when
   its spawning context declares a `sessionLifecycle` section (§6). The
   one archive/kill/restore implementation dispatches that context's
@@ -385,8 +389,8 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: rename a session — the display name, validated like spawn's. */
     rename(id: string, displayName: string): Promise<void>
     /** Verb: send a message to a session's mailbox. The author is stamped
-     *  from the caller's credential, never from input. After delivery
-     *  commits, a resting recipient is revived. */
+     *  from the caller's credential, never from input. The send ends at the
+     *  commit; the daemon then delivers the message to the recipient. */
     send(input: { id: string; body: string }): Promise<void>
     /** Read: a mailbox page in revision order. An agent reads only its own
      *  inbox (its `id` is implied and another is refused); the user and
@@ -512,8 +516,9 @@ exported tools do not depend on ownership. An action declaring
 `access: "user"` is outside every agent's reach: omitted from its served
 tools and refused at the daemon boundary when called with a session
 credential (§6). An agent never reads another session's inbox and never
-impersonates an author — authorship is stamped from the credential. Sending
-mail wakes a resting recipient after delivery commits. Other lifecycle
+impersonates an author — authorship is stamped from the credential. A sent
+message is delivered to its recipient by the daemon once it commits, waking
+a resting one; the sender is not responsible for it. Other lifecycle
 authority over another session must come from a context action.
 Everything else — spawning, killing or moving other sessions, drawing
 the region — is reached through actions the context provides. No hard

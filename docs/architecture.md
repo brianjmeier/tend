@@ -801,6 +801,16 @@ own optimistic copy. Message typography extends the two voices: user and
 context mail print, agent mail wears the hand — authorship is wire truth
 either way.
 
+**Mail in the transcript.** A delivered message rides pi's transcript as
+words, because words are the only thing an agent hears; it must not
+therefore read as the person speaking. The daemon prefixes Tend's own
+sentinel line (`[tend mail]`, `conversation-pages.ts`) naming it as
+coordination mail and not the words of the person in this conversation, and
+the transcript prints what follows in the mail voice — left, under the
+accent `mail` label, never in the user's right-aligned turn and with no fork
+pencil, because it is nobody's turn here. One delivery carries every message
+committed since the last: six reports are six messages and one reading.
+
 ## 4. Credentials and native Pi tool discovery
 
 At spawn and revive the daemon mints a session-scoped token and injects
@@ -808,8 +818,8 @@ At spawn and revive the daemon mints a session-scoped token and injects
 into the recorded launch, so the durable document holds the current token
 but a revive always re-mints. The daemon stamps every write with the
 identity the token resolves to and scopes the served tool surface from it:
-the direct reach (draw own card slot, archive self, durable mail that wakes a
-resting recipient after delivery commits), the owning context's
+the direct reach (draw own card slot, archive self, durable mail the daemon
+delivers to its recipient after the message commits), the owning context's
 context-accessible actions, and every running context's explicitly
 all-access actions. Context-local tools follow a moved session's new owner;
 exported tools remain available across moves.
@@ -1195,8 +1205,12 @@ The recurring laws, and where tests cross each interface:
   have left a live session (`tend/terminals.test.ts`).
 - **Mail is bounded speech with one lifecycle effect.** Bodies cap at 16 KiB
   and a mailbox at 1,000 messages / 1 MiB, refusing rather than dropping;
-  mail to a resting session commits before reviving it, and concurrent sends
-  share one wake; the mailbox rides a
+  a message commits before anything is delivered, and delivery is the
+  daemon's own errand (`mail-delivery.ts`) rather than the sender's — a
+  running conversation is handed the words at the end of its turn, a settled
+  one takes them as its next turn, a resting recipient is revived to hear
+  them, and a session's own note to the person is never spoken back at it;
+  the mailbox rides a
   move, survives a replacement daemon, is kept by archive and deleted by
   kill; and a session credential reads only its own inbox
   (`session-mail.test.ts`, and end to end over the real socket in

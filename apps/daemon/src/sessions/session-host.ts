@@ -37,6 +37,7 @@ import type { ContextDefaults, ContextRecord } from "../state/state-document"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
 import { createSessionMail, type SessionMail } from "./session-mail"
+import { createMailDelivery, type MailDelivery } from "./mail-delivery"
 import {
   createSessionBoards,
   linkShapeInDocument,
@@ -296,6 +297,9 @@ export type ConversationCustody = {
       mode?: "steer" | "followUp"
     },
   ): Promise<void>
+  /** Speak committed mail into a standing conversation: its own turn when
+   *  the agent settled, a queued follow-up when one is running. */
+  deliverMail(id: string, message: string): Promise<void>
   draft(id: string, draft: string): Promise<void>
   fork(id: string, entryId: string): Promise<ConversationForkAnswer>
   abort(id: string): Promise<void>
@@ -335,6 +339,9 @@ export type SessionHost = {
   /** Mail (§5): the one send and the two reads, for every caller alike —
    *  the wire scopes them by identity, never by a second implementation. */
   mail: SessionMail
+  /** Mail delivery: the daemon's own speaking of committed mail into its
+   *  recipient. Exposed only so a caller can await what is in flight. */
+  mailDelivery: MailDelivery
   /** Boards: the one patch, for every caller alike — scoped by identity in
    *  the same place mail is. */
   boards: SessionBoards
@@ -442,13 +449,18 @@ export const createSessionHost = (options: {
     orphanCleanupCapacity: options.orphanCleanupCapacity,
     orphanCleanupMaxAttempts: options.orphanCleanupMaxAttempts,
   })
-  const mail = createSessionMail({
+  const mail = createSessionMail({ scope, writer, timers })
+  /* Getting a committed message to its recipient is the daemon's work, not
+     the sender's (mail-delivery.ts). The closures run only after
+     createSessionHost has finished installing the lifecycle below. */
+  const mailDelivery = createMailDelivery({
     scope,
     writer,
-    timers,
-    /* The closure runs only after createSessionHost has finished installing
-       its lifecycle implementation below. */
-    wake: (id) => reviveSession(id),
+    machineId,
+    port: {
+      revive: (id) => reviveSession(id),
+      deliverMail: (id, message) => conversationsOr().deliverMail(id, message),
+    },
   })
   drainMail = () => mail.drain()
   if (!scope.accepting) { mail.drain(); throw new Error("The daemon scope is closed.") }
@@ -2443,6 +2455,7 @@ export const createSessionHost = (options: {
 
   return {
     mail,
+    mailDelivery,
     boards,
     presence,
     verbsFor: (contextId, lease): SessionVerbs => ({

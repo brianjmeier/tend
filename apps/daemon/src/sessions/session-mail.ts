@@ -8,9 +8,15 @@
  * because the only thing that can satisfy it is a committed document, and
  * committed documents arrive on `writer.subscribe`.
  *
- * Delivery wakes a resting recipient only after its message is durable. It
- * grants no capability. The bounds are explicit and refuse rather than drop
- * — a full mailbox is a conversation someone has to read, not a log to
+ * `send` ends at a durable commit. Getting the message to the recipient is
+ * the daemon's own work, not the sender's: `mail-delivery.ts` watches every
+ * committed document and speaks new mail into the lane — a standing agent
+ * takes it as a turn, a stopped one is revived first. So nothing here
+ * revives, prompts, or waits on the recipient, and a recipient that is
+ * unreachable this second does not refuse a message that is already said.
+ *
+ * Mail grants no capability. The bounds are explicit and refuse rather than
+ * drop — a full mailbox is a conversation someone has to read, not a log to
  * rotate, so reading never frees space.
  */
 
@@ -183,9 +189,6 @@ export const createSessionMail = (options: {
   timers?: Timers
   /** The clock a message's `createdAt` is stamped from. */
   now?: () => Date
-  /** Wake the recipient after delivery commits. SessionHost supplies the
-   *  lifecycle implementation; mail keeps persistence independent of it. */
-  wake?: (id: string) => Promise<void>
 }): SessionMail => {
   const { writer } = options
   const timers = options.timers ?? realTimers
@@ -200,19 +203,7 @@ export const createSessionMail = (options: {
     readonly settle: (outcome: WaitOutcome) => void
   }
   const waiters = new Set<Waiter>()
-  const wakes = new Map<string, Promise<void>>()
   const scope = options.scope.child()
-
-  const wake = async (id: string): Promise<void> => {
-    if (options.wake === undefined) return
-    const standing = wakes.get(id)
-    if (standing !== undefined) return standing
-    const started = options.wake(id).finally(() => {
-      if (wakes.get(id) === started) wakes.delete(id)
-    })
-    wakes.set(id, started)
-    await started
-  }
 
   let unsubscribe = () => {}
   scope.own(() => unsubscribe())
@@ -265,10 +256,6 @@ export const createSessionMail = (options: {
         })),
       }
     })
-    /* The mailbox must stand before a fresh process can read it. Concurrent
-       sends share one revive; ordinary explicit revive deliberately keeps
-       its stricter competing-incarnation behavior. */
-    await wake(id)
   }
 
   const messages: SessionMail["messages"] = async (input, caller) => {

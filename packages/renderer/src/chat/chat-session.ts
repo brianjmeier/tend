@@ -25,6 +25,7 @@ import type {
   TendChatPort,
 } from "../../../protocol/src/client"
 import type { ConversationStatus } from "../../../protocol/src/wire-vocabulary"
+import { deliveredMail } from "../../../protocol/src/conversation-pages"
 import { CONVERSATION_PAINT_BYTES, CONVERSATION_PAINT_MAX_PART_INDEX, CONVERSATION_PAINT_MAX_TOOLS, ConversationReadFailure, CONVERSATION_CONTENT_SEGMENT_BYTES, CONVERSATION_MAX_PARALLEL_READS, CONVERSATION_RENDERER_DETAIL_BYTES, sameConversationTimeline, type ConversationTimeline, type ConversationRead, type ConversationContentRef, type ConversationContentAnswer } from "../../../protocol/src/conversation-pages"
 import { createConversationHistory, type HistoryNavigation, type HistoryRow } from "./conversation-history"
 import { compactionStatus } from "../../../protocol/src/compaction-status"
@@ -86,6 +87,10 @@ export type ChatEntry =
       errorMessage: string | null
       model: string | null
     }
+  /** Mail the daemon delivered into this lane. It rides pi's transcript as
+   *  a user message because words are how an agent hears anything — but it
+   *  is not the person speaking, and it never prints as their turn. */
+  | { kind: "mail"; key: string; text: string; entryId: string | null; omitted?: { bytes: number; lines: number } | null }
   | { kind: "bash"; key: string; command: string; output: string; exitCode: number | null }
   | { kind: "compaction"; key: string; summary: string }
   | { kind: "receipt"; key: string; label: string; body: string; omitted?: { bytes: number; lines: number } | null }
@@ -190,7 +195,11 @@ const entryFromMessage = (
     return { kind: "receipt", key, label: `Deferred ${message.role ?? "entry"}`, body: textOf(message.content), omitted: omittedOf(message) }
   }
   switch (message.role) {
-    case "user":
+    case "user": {
+      const mail = deliveredMail(textOf(message.content))
+      if (mail !== undefined) {
+        return { kind: "mail", key, text: mail, entryId, omitted: omittedOf(message) }
+      }
       return {
         kind: "user",
         key,
@@ -202,6 +211,7 @@ const entryFromMessage = (
         ...(typeof message.fingerprint === "string" ? { fingerprint: message.fingerprint } : {}),
         ...(typeof message.submittedFingerprint === "string" ? { submittedFingerprint: message.submittedFingerprint } : {}),
       }
+    }
     case "assistant": {
       const blocks = Array.isArray(message.content)
         ? (message.content.filter(block => typeof block === "object" && block !== null) as AssistantBlock[])

@@ -190,6 +190,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "LinkedCard",
     "Loader",
     "LOADER_SIZES",
+    "MailTurn",
     "Menu",
     "NavArrows",
     "OptionCard",
