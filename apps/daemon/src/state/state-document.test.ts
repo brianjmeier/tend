@@ -851,7 +851,7 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
       ],
       invocations: {
         ...document.invocations,
-        "inv-3": { outcome: "error", message: "git timed out", failed: { verb: "actions.workers.delegate", input: { goal: "x" }, at: "2026-09-03T10:06:00.000Z" } },
+        "inv-3": { outcome: "error", message: "git timed out", failed: { verb: "actions.workers.delegate", input: { goal: "x" }, at: "2026-09-03T10:06:00.000Z", caller: "agent" } },
       },
       composer: { recents: [{ provider: "litellm", modelId: "kimi" }] },
     }
@@ -1019,9 +1019,13 @@ describe("a document written before attention was stored (CFG-04)", () => {
   const restore = (raw: unknown): StateDocument =>
     restoreStateDocument(raw, { now: Date.parse(READ_AT), buildId: "test" }).document
 
-  test("the strict decoder refuses the unversioned file for the fact it lacks", async () => {
-    const raw = await legacy()
-    expect(() => decodeStateDocument(raw)).toThrow(/inbox.kept\[".*"\] is missing "needsYou"/)
+  test("the strict decoder refuses the unversioned file for the facts it lacks", async () => {
+    const raw = (await legacy()) as { invocations: Record<string, unknown> }
+    /* The first fact the decoder meets: the failed launch's hand (PR-03,
+       rung 1 → 2); with that lifted, the kept copies' attention (rung 0 → 1). */
+    expect(() => decodeStateDocument(raw)).toThrow(/invocations\["inv-git"\].failed is missing "caller"/)
+    const { "inv-git": _failed, ...invocations } = raw.invocations
+    expect(() => decodeStateDocument({ ...raw, invocations })).toThrow(/inbox.kept\[".*"\] is missing "needsYou"/)
   })
 
   test("restores with every id, read mark and kept copy; legacy kept attention uses the needs-only default", async () => {
@@ -1054,7 +1058,7 @@ describe("a document written before attention was stored (CFG-04)", () => {
     const before = [
       ["needs:s-ask:2", true, true, true],
       ["mail:m:2", false, false, false],
-      ["failed:inv-git", false, false, false],
+      ["failed:prs:lane:918dc560", false, false, false],
       ["ctx:prs:3090", false, true, true],
       ["ctx:prs:3075", true, true, true],
       ["ctx:prs:spike", false, false, false],
@@ -1067,7 +1071,7 @@ describe("a document written before attention was stored (CFG-04)", () => {
     expect(inbox.items.map((item) => [item.id, item.read, item.needsYou, item.unresolved])).toEqual([
       ["needs:s-ask:2", true, true, true],
       ["mail:m:2", false, false, false],
-      ["failed:inv-git", false, false, false],
+      ["failed:prs:lane:918dc560", false, false, false],
       /* The two live pr rows declared nothing: they leave Needs you. */
       ["ctx:prs:3090", false, false, false],
       ["ctx:prs:3075", true, false, false],
