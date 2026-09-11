@@ -19,6 +19,8 @@ import {
   type AgentProgramSpawn,
   type ConversationHost,
 } from "./conversation-host"
+import { processGroupLedger } from "./process-groups"
+import { alive, spawnDetachedGroup } from "./test-support/detached-group"
 
 import { createDaemonRuntime, type DaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime"
 
@@ -271,6 +273,36 @@ describe("the conversation host", () => {
     await writer.write(document => ({ ...document, archived: [] }))
     await host.bootReconcile()
     expect(await Bun.file(active).exists()).toBe(false)
+  })
+
+  /* CS-08: a conversation's processes are one group the daemon can end. */
+  test("a spawned conversation notes its process group beside its launch files; rest ends the group and forgets the note", async () => {
+    const { host, directory } = await world()
+    const conversations = join(directory, "conversations")
+    const { id } = await host.spawnInto("workers", { displayName: "Noted group", program: fakeProgram })
+    const note = JSON.parse(await Bun.file(join(conversations, `${id}.process-group`)).text())
+    expect(note.pgid).toBeGreaterThan(1)
+    expect(alive(note.pgid)).toBe(true)
+    await host.rest(id)
+    expect(alive(note.pgid)).toBe(false)
+    expect(readdirSync(conversations).filter(name => name.endsWith(".process-group"))).toEqual([])
+  })
+
+  test("boot reaps the group a dead daemon noted, busy loop included", async () => {
+    const { directory } = await world()
+    const conversations = join(directory, "conversations")
+    mkdirSync(conversations, { recursive: true })
+    /* What the previous daemon left: a detached leader with a backgrounded
+       loop, and the note it wrote for it before dying. */
+    const group = await spawnDetachedGroup()
+    try {
+      await processGroupLedger(conversations, "sess-dead-daemon").record(group.leader)
+      const rebooted = await rebootedWorld(directory)
+      await rebooted.host.bootReconcile()
+      expect(alive(group.leader)).toBe(false)
+      expect(alive(group.loop)).toBe(false)
+      expect(readdirSync(conversations).filter(name => name.endsWith(".process-group"))).toEqual([])
+    } finally { group.end() }
   })
 
   test("a refused program command leaves no prepared sources and no session", async () => {

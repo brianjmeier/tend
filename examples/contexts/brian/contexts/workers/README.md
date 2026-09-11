@@ -67,6 +67,15 @@ through Tend's one `sessions.archive` path, so the Workers
 3. it checks this Worker's clone in the validated managed root, removes it only
    when clean, and drops the intent after recording removal or retention.
 
+A Worker's processes end with it. The daemon starts each conversation's
+agent in a process group of its own, so a shell, test runner or browser the
+Worker backgrounds belongs to that group; archiving or killing the Worker
+signals the whole group (TERM, a grace window, KILL) and the hook above runs
+only after the group is gone — nothing is still running in the clone it
+removes. A group that outlives SIGKILL is reported in the daemon log, and
+the daemon notes each group beside its launch files so a daemon that died
+mid-conversation reaps what it left at the next boot.
+
 `dismiss` also takes a `slot` instead of a session id for an accepted launch
 that has not produced a session, including a terminal startup failure. This is
 the explicit act that attempts safe cleanup of the clone the launch prepared. Legacy roster

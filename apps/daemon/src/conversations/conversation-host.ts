@@ -50,6 +50,7 @@ import type { MachineFileStore } from "../machines/machine-files"
 
 import { createProgramAdapterPathPolicy } from "../agents/source"
 import { prepareLaunchFiles, verifyLaunchFiles, removeLaunchFiles, reconcileLaunchFiles } from "./launch-files"
+import { processGroupLedger, reapProcessGroups } from "./process-groups"
 import type {
   ConversationConfigured,
   ConversationSummary,
@@ -884,7 +885,13 @@ export const createConversationHost = (options: {
         args: input.args,
         ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
         env: credentialedEnv(input.env, input.token),
-      }, { scope: childScope, spawn: options.spawnProcess })
+      }, {
+        scope: childScope,
+        spawn: options.spawnProcess,
+        /* The child's process group is noted beside its launch files, so a
+           boot after a crash can end what this daemon no longer holds. */
+        processGroup: { ledger: processGroupLedger(conversationsDirectory, input.sessionId) },
+      })
     } catch (error) {
       try { await childScope.close() }
       catch (cleanup) { throw new AggregateError([error, cleanup], "Conversation startup and cleanup failed.") }
@@ -1907,6 +1914,21 @@ export const createConversationHost = (options: {
       ...document.archived.map(candidate => candidate.session.id),
     ])).catch((error: unknown) => {
       defaultReport("[tend] program source reconciliation failed; unreferenced sources retained for retry:", error)
+    })
+    /* The groups a dead daemon left behind (CS-08): every noted group whose
+       child this daemon does not hold is ended, however its record stands —
+       resting, archived or gone. A survivor keeps its note for the next boot.
+       The sweep is a fiber of this host's scope, so a stop interrupts it; a
+       host already closing owns no new work and leaves the notes to the
+       next boot. */
+    if (!scope.accepting) return
+    await new Promise<void>(resolve => {
+      scope.runFork(reapProcessGroups(conversationsDirectory, new Set(running.keys()), {
+        budget: { termGraceMs: 2_000, killGraceMs: 3_000 },
+        report: defaultReport,
+      }).pipe(Effect.catchAll(error => Effect.sync(() => {
+        defaultReport("[tend] process group reaping failed; the notes are retained for retry:", error)
+      })))).addObserver(() => resolve())
     })
   }
 

@@ -17,11 +17,12 @@
  * rather than resynchronized by guesswork.
  */
 
-import { Effect } from "effect"
+import { Deferred, Effect, Exit, FiberId } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { ForeignWorkUnjoinedError } from "../runtime/foreign-work"
 import { withDeadline } from "../runtime/deadline"
 import { reporterOf } from "../runtime/report"
+import { hostProcessGroupSignals, retireProcessGroup, type ProcessGroupBudget, type ProcessGroupLedger, type ProcessGroupSignals } from "./process-groups"
 
 /* One JSON event per line. A resumed session replays its whole transcript,
    and one tool result in it can run past a megabyte — that is a big line,
@@ -40,6 +41,10 @@ const KILL_ESCALATION_MS = 2_000
  *  without it: the kill escalation plus the time a killed process takes to
  *  report. Custody of the exit itself stays with the exit observer. */
 const DRAIN_BOUND_MS = KILL_ESCALATION_MS + 3_000
+/** How long pi's process group — everything it started — gets to disappear
+ *  after SIGKILL before the drain reports a survivor (CS-08). Linux keeps a
+ *  killed group present until its zombies are collected, measured ~2 s. */
+const GROUP_KILL_GRACE_MS = 3_000
 const REPLAY_CAP = 1_000
 
 /** The read-only commands the probe requires — every read the daemon's
@@ -166,6 +171,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  * refusal names what to do about it. A resolved promise is a usable pi.
  */
 export type PiRpcProcess = Pick<Bun.Subprocess<"pipe", "pipe", "pipe">, "exited" | "kill"> & {
+  /** The child's pid — its process group too, since the default spawn is
+   *  detached. A foreign spawn without one is signalled alone, as before. */
+  pid?: number
   stdout: ReadableStream<Uint8Array>
   stderr: ReadableStream<Uint8Array>
   stdin: Pick<Bun.Subprocess<"pipe", "pipe", "pipe">["stdin"], "write" | "flush" | "end">
@@ -182,9 +190,16 @@ export const spawnPiRpc = async (
     drainBoundMs?: number
     /** Where a cleanup failure no caller waits on is spoken; the daemon's stderr. */
     report?: (message: string, error: unknown) => void
+    /** The group's signals (the host's by default), the durable note a boot
+     *  reaps the group by when this daemon died holding it, and the grace
+     *  the group gets on the way out (CS-08). */
+    processGroup?: { signals?: ProcessGroupSignals; ledger?: ProcessGroupLedger; budget?: ProcessGroupBudget }
   },
 ): Promise<PiRpcClient> => {
   const report = reporterOf(options.report)
+  const groupSignals = options.processGroup?.signals ?? hostProcessGroupSignals
+  const ledger = options.processGroup?.ledger
+  const groupBudget = options.processGroup?.budget ?? { termGraceMs: KILL_ESCALATION_MS, killGraceMs: GROUP_KILL_GRACE_MS }
   const drainBoundMs = options.drainBoundMs ?? DRAIN_BOUND_MS
   const acquired = Promise.withResolvers<PiRpcProcess | undefined>()
   const death = Promise.withResolvers<PiRpcExit>()
@@ -192,6 +207,8 @@ export const spawnPiRpc = async (
   void death.promise.catch(() => {})
   void closed.promise.catch(() => {})
   const killRequested = Promise.withResolvers<void>()
+  const retireNow = Deferred.unsafeMake<void>(FiberId.none)
+  const retired = Promise.withResolvers<"gone" | "survived" | "interrupted">()
   const stderrChunks: string[] = []
   let stderrBytes = 0
   let child: PiRpcProcess | undefined
@@ -208,10 +225,17 @@ export const spawnPiRpc = async (
   let replay: PiEvent[] | null = []
   let requestCounter = 0
 
+  /* pi and everything it started are one process group; the group is what
+     gets signalled, and pi alone only when there is no group to speak of. */
+  const signalGroup = (signal: NodeJS.Signals | 0): boolean => {
+    if (child?.pid === undefined) return false
+    try { return groupSignals.signal(child.pid, signal) }
+    catch { return false }
+  }
   const kill = (): void => {
     if (killing || exitSettled || !child) return
     killing = true
-    try { child.kill() } catch { /* The observed exit, not the signal, decides custody. */ }
+    if (!signalGroup("SIGTERM")) { try { child.kill() } catch { /* The observed exit, not the signal, decides custody. */ } }
     killRequested.resolve()
   }
   const beginShutdown = () => {
@@ -235,13 +259,25 @@ export const spawnPiRpc = async (
     /* The requests drain once pi has exited — or once the bound passes, so a
        child that ignores its kill cannot hold every request's owner; the exit
        observer below keeps custody of the exit itself. */
-    if (!(await acquired.promise)) return
+    const owned = await acquired.promise
+    if (!owned) return
     const outcome = await withDeadline<{ kind: "exited" } | { kind: "failed"; error: unknown } | "bound">(
       death.promise.then(() => ({ kind: "exited" as const }), (error: unknown) => ({ kind: "failed" as const, error })),
       { ms: drainBoundMs, expired: () => "bound" },
     )
     if (outcome === "bound") report("[tend] pi did not exit within the drain bound; draining its requests without it:", new ForeignWorkUnjoinedError(drainBoundMs))
-    else if (outcome.kind === "failed") throw outcome.error
+    /* pi's exit is not the group's: a shell it backgrounded is still in the
+       group. The group is retired whole before this close resolves, so a
+       workspace removed after the close has nothing still running in it; a
+       survivor is reported and its note kept for the next boot to reap. */
+    if (owned.pid !== undefined) {
+      Deferred.unsafeDone(retireNow, Exit.void)
+      const fate = await retired.promise
+      if (fate === "gone") { if (ledger) await ledger.forget().catch((error: unknown) => report("[tend] the process group note could not be removed; the next boot will find its group gone:", error)) }
+      else if (fate === "survived") report(`[tend] pi's process group ${String(owned.pid)} survived SIGKILL; something it started is still running:`, new ForeignWorkUnjoinedError(groupBudget.termGraceMs + groupBudget.killGraceMs))
+      else report(`[tend] pi's process group ${String(owned.pid)} was not retired; the daemon stopped before its grace ran out, and its note stands for the next boot:`, new Error("The process group retirement was interrupted."))
+    }
+    if (outcome !== "bound" && outcome.kind === "failed") throw outcome.error
   })
   const writes = scope.child()
   scope.own(async () => {
@@ -252,8 +288,19 @@ export const spawnPiRpc = async (
   })
   scope.runFork(Effect.zipRight(Effect.promise(() => killRequested.promise),
     Effect.zipRight(Effect.sleep(KILL_ESCALATION_MS), Effect.sync(() => {
-      if (!exitSettled) { try { child?.kill(9) } catch { /* Custody still requires observed exit. */ } }
+      if (!exitSettled && !signalGroup("SIGKILL")) { try { child?.kill(9) } catch { /* Custody still requires observed exit. */ } }
     }))))
+  /* The group's retirement is a fiber this scope owns: forked now, while the
+     scope accepts; woken by the drain once pi's exit has been waited on; and
+     interruptible — a daemon stopping hard cuts its grace short and says so
+     instead of sitting it out. Only the fiber's own answer forgets the note. */
+  scope.runFork(Effect.zipRight(Deferred.await(retireNow), Effect.suspend(() =>
+    child?.pid === undefined ? Effect.succeed("gone" as const)
+      : retireProcessGroup(child.pid, groupSignals, groupBudget).pipe(Effect.catchAllDefect(error => {
+        report("[tend] pi's process group could not be signalled:", error)
+        return Effect.succeed("survived" as const)
+      })))))
+    .addObserver(exit => retired.resolve(Exit.isSuccess(exit) ? exit.value : "interrupted"))
 
   const settleExit = (code: number | null): void => {
     if (exitSettled) return
@@ -436,10 +483,16 @@ export const spawnPiRpc = async (
     close: () => scope.close(),
   }
   try {
+    /* Detached: pi leads a process group of its own (the daemon has no
+       controlling terminal for it to lose), so its whole tree is one unit. */
     child = (options.spawn ?? (input => Bun.spawn([input.executable, ...input.args], {
-      cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe",
+      cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe", detached: true,
     })))(spawn)
     acquired.resolve(child)
+    if (ledger && child.pid !== undefined) {
+      await ledger.record(child.pid).catch((error: unknown) =>
+        report("[tend] the process group note could not be written; a daemon crash would leave this conversation's processes unreaped:", error))
+    }
     if (!scope.accepting) beginShutdown()
   } catch (error) {
     acquired.resolve(undefined)
