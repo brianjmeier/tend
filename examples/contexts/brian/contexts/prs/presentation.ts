@@ -31,6 +31,8 @@ type PrsBoardDraw = {
   /** owner/name and the publication policy (h5's subtitle and ⋯). */
   readonly repository?: string
   readonly reviewPublication?: string
+  /** How old the GitHub read is — the subtitle's last clause (ruling 15). */
+  readonly readAge?: string | null
 }
 
 export type PrRowFacts = {
@@ -160,9 +162,10 @@ export const presentPullRequests: ContextPresenter = ({ draw }) => {
   return {
     search: prSearchCatalog(prSearchRecords(board), board.repository),
     navigation: { label: "Pull requests", rows: rows.map((row) => ({ id: String(row.number), title: prName(row), state: row.state, target: { desk: String(row.number) } })) },
-    /* The switches left the subtitle for the page's status strip, where they
-       are switches and their facts stand beside them (PR-04). */
-    subtitle: [board.repository, `${prOpenCount(draw)} open`].join(" · "),
+    /* The switches are the header's pills (ruling 14); the GitHub read's age
+       is the subtitle's last clause, beside the refresh glyph (ruling 15):
+       `get-theo-ai/monorepo · 18 open · read 2m ago`. */
+    subtitle: [board.repository, `${prOpenCount(draw)} open`, ...(typeof board.readAge === "string" ? [`read ${board.readAge}`] : [])].join(" · "),
     menu: board.switches === undefined ? [] : [
       ...(["reviewing", "fixing"] as const).map((action) => ({ id: action, label: action === "reviewing" ? "Reviewing" : "Fixing", action, control: { value: board.switches![action], input: toggleInput } })),
       { id: "publication", label: "Post review", action: "review-publication", control: { value: policy, options, input: policyInput } },

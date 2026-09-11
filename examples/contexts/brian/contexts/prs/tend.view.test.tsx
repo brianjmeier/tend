@@ -3,9 +3,10 @@
  * opens a desk now (DK-09) — so its `Desk` must tell a key that names a
  * worker from one that names a pull request, and answer the first with that
  * worker's conversation instead of staging a PR that does not exist. The
- * page sections the market by obligation (PR-01), puts the two switches
- * in a strip under the header with the facts they explain (PR-04), and files
- * a muted PR under a folded Muted plate with Unmute as its press (PR-07).
+ * page is five plates (redesign ruling 1) — Needs you · Working · Yours ·
+ * Volunteers · Later — the view-model filing every row; the two switches
+ * stand under the header with their own facts (ruling 14), and a muted PR
+ * files under Later with Unmute as its press (PR-07).
  */
 
 import "./lib/test-dom";
@@ -99,7 +100,7 @@ test("a Personal PR session opens its conversation without treating the session 
   expect(view.queryByText("This pull request is no longer on the board")).toBeNull();
 });
 
-/* ————— the page: the market by obligation, the strip by switch (PR-01, PR-04) ————— */
+/* ————— the page: five plates, the switches' facts (rulings 1, 3, 14) ————— */
 
 const digest = (pr: number, over: Partial<DigestPr> = {}): DigestPr => ({
 	pr, title: `PR ${pr}`, url: `https://github.com/acme/repo/pull/${pr}`, author: "alanpog", isDraft: false, isAdr: false,
@@ -111,8 +112,8 @@ const facts = (pr: DigestPr, ledger: BoardRowFacts["ledger"] = null): BoardRowFa
 });
 const stale: BoardRowFacts["ledger"] = { lastReviewedSha: "a".repeat(40), headSha: "a".repeat(40), attempt: 1, status: "done", type: "review", slot: null, startedAt: "2026-09-10T12:00:00Z" };
 const fixLane = (pr: number, state: FixLane["state"], laneRegion: FixLane["region"]): FixLane => ({ pr, title: `PR ${pr}`, branch: `fix/${pr}`, listed: true, live: laneRegion === "fixing", region: laneRegion, state, folds: [] });
-/* One PR per market plate, a with-author stack whose child asked Brian, three
-   queued fixes and one running with Fixing off, and the pilot's plan. */
+/* One PR per market obligation, a with-author stack whose child asked Brian,
+   three queued fixes and one running with Fixing off, and the pilot's plan. */
 const region: PrsRegion = {
 	drawnAt: "2026-09-11T12:00:00Z", switches: { reviewing: false, fixing: false }, reviewPublication: "agent-choice", dev: { ghLogin: "brian" }, repository: "acme/repo",
 	feed: { generatedAt: "2026-09-11T11:59:00Z", fromCache: false, stale: false, ageMinutes: 1 }, feedError: null, budgetNote: null, boardError: null, fixingError: null, cronParked: null,
@@ -138,62 +139,64 @@ const plateOf = (view: ReturnType<typeof render>, id: string): HTMLElement => vi
 const headerOf = (view: ReturnType<typeof render>, id: string): HTMLElement => within(plateOf(view, id)).getByRole("button", { name: /^\S.*\d$/ });
 
 describe("the Pull requests page", () => {
-	test("the market is five plates by obligation, each counted, With their author folded until opened; the stack files under Asked you; no plate stands at 0", () => {
+	test("the page is five plates, each counted, Later folded until opened; Needs you holds the market's asks by wait; the stack files under Needs you; no plate stands at 0", () => {
 		const view = render(
 			<TendViewProvider runtime={prsRuntime}>
 				<TeamPrsView draw={board} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
 			</TendViewProvider>,
 		);
-		/* The plates read in page order, the market's five after Working, Muted
-		   last (PR-07) — and only the plates that hold something (review 1.1):
-		   nothing needs Brian, nothing is his, no drafts, nothing muted, so
-		   none of those four prints a "0" over an open chevron. */
+		/* The plates read in page order (ruling 1) — and only the plates that
+		   hold something (review 1.1): nothing is his, so Yours prints no "0"
+		   over an open chevron. */
 		expect([...view.container.querySelectorAll("[data-plate]")].map((plate) => plate.getAttribute("data-plate"))).toEqual([
-			"working", "asked", "re-review", "volunteers", "waiting", "with-author",
+			"needsYou", "working", "volunteers", "later",
 		]);
-		expect(view.queryByText("Needs you")).toBeNull();
-		for (const id of ["working", "asked", "re-review", "volunteers", "waiting", "with-author"]) expect(headerOf(view, id).textContent).not.toMatch(/0$/);
-		expect(headerOf(view, "asked").textContent).toBe("Asked you3");
-		expect(headerOf(view, "re-review").textContent).toBe("Re-review due1");
-		expect(headerOf(view, "volunteers").textContent).toBe("Needs volunteers1");
-		expect(headerOf(view, "waiting").textContent).toBe("Waiting on others1");
-		expect(headerOf(view, "with-author").textContent).toBe("With their author1");
-		expect(view.container.querySelector('[data-plate="market"]')).toBeNull();
-		/* The stack: #10 sits with its author, #11 asked Brian — the tree is under Asked you, #11 nested under its root, after the longer-waiting #3473. */
-		expect([...plateOf(view, "asked").querySelectorAll("[data-pr]")].map((line) => line.getAttribute("data-pr"))).toEqual(["3473", "10", "11"]);
-		expect(plateOf(view, "asked").querySelector('[data-pr="10"] [data-pr="11"]')).not.toBeNull();
-		/* With their author is folded by default (ruling 1); a press opens it. */
-		expect(headerOf(view, "with-author").getAttribute("aria-expanded")).toBe("false");
-		expect(plateOf(view, "with-author").querySelector("[data-pr]")).toBeNull();
-		expect(headerOf(view, "asked").getAttribute("aria-expanded")).toBe("true");
-		fireEvent.click(headerOf(view, "with-author"));
-		expect(plateOf(view, "with-author").querySelector('[data-pr="3467"]')).not.toBeNull();
-		/* The pilot's plan is one sub-line under Needs volunteers (ruling 3), a
-		   fact without the "pilot:" prefix (review 1.3), not a chip per row. */
-		expect(plateOf(view, "volunteers").querySelector("[data-pilot]")?.textContent).toBe("#3473 next, then #3394");
+		expect(view.queryByText("Yours")).toBeNull();
+		for (const id of ["needsYou", "working", "volunteers", "later"]) expect(headerOf(view, id).textContent).not.toMatch(/0$/);
+		expect(headerOf(view, "needsYou").textContent).toBe("Needs you4");
+		expect(headerOf(view, "volunteers").textContent).toBe("Volunteers1");
+		expect(headerOf(view, "later").textContent).toBe("Later2");
+		for (const gone of ["asked", "re-review", "waiting", "with-author", "drafts", "muted", "market"]) expect(view.container.querySelector(`[data-plate="${gone}"]`)).toBeNull();
+		/* Needs you by wait, longest first (ruling 3): #3473 (asked, 3473h),
+		   #3394 (re-review, 3394h), then the stack — #10 with its author, #11
+		   asked Brian — one tree under Needs you, #11 nested under its root,
+		   filed at #11's wait. */
+		expect([...plateOf(view, "needsYou").querySelectorAll("[data-pr]")].map((line) => line.getAttribute("data-pr"))).toEqual(["3473", "3394", "10", "11"]);
+		expect(plateOf(view, "needsYou").querySelector('[data-pr="10"] [data-pr="11"]')).not.toBeNull();
+		/* Later is folded by default (ruling 5); a press opens it onto the
+		   waiting row and the with-author row, in that order. */
+		expect(headerOf(view, "later").getAttribute("aria-expanded")).toBe("false");
+		expect(plateOf(view, "later").querySelector("[data-pr]")).toBeNull();
+		expect(headerOf(view, "needsYou").getAttribute("aria-expanded")).toBe("true");
+		fireEvent.click(headerOf(view, "later"));
+		expect([...plateOf(view, "later").querySelectorAll("[data-pr]")].map((line) => line.getAttribute("data-pr"))).toEqual(["3220", "3467"]);
+		/* The pilot's plan is the Reviewing switch's fact (ruling 14), never a
+		   line under a plate nor a chip per row. */
+		expect(view.container.querySelector("[data-pilot]")).toBeNull();
 		expect(view.queryByText(/would review/)).toBeNull();
 		expect(view.queryByText(/pilot:/)).toBeNull();
-		/* No row repeats its plate (review 1.2): under Asked you the word is
-		   the next fact or nothing, never "asked you". */
+		/* No row repeats its obligation (review 1.2): the word is the next
+		   fact or nothing, never "asked you". */
 		const lineOf = (plate: string, pr: number) => (plateOf(view, plate).querySelector(`[data-pr="${pr}"]`) as HTMLElement).textContent ?? "";
-		expect(lineOf("asked", 3473)).toContain("CI + CodeRabbit at head");
-		expect(lineOf("asked", 3473)).not.toContain("asked you");
-		expect(lineOf("asked", 11)).not.toContain("asked you");
-		expect(lineOf("re-review", 3394)).toContain("you reviewed aaaaaaa");
-		expect(lineOf("re-review", 3394)).not.toContain("re-review due");
+		expect(lineOf("needsYou", 3473)).toContain("CI + CodeRabbit at head");
+		expect(lineOf("needsYou", 3473)).not.toContain("asked you");
+		expect(lineOf("needsYou", 11)).not.toContain("asked you");
+		expect(lineOf("needsYou", 3394)).toContain("you reviewed aaaaaaa");
+		expect(lineOf("needsYou", 3394)).not.toContain("re-review due");
 		expect(lineOf("volunteers", 3303)).not.toContain("needs volunteers");
-		expect(lineOf("waiting", 3220)).not.toContain("waiting on others");
-		expect(lineOf("with-author", 3467)).not.toContain("with their author");
+		expect(lineOf("later", 3220)).not.toContain("waiting on others");
+		expect(lineOf("later", 3467)).not.toContain("with their author");
 	});
 
-	test("the plate's name stays a Filters search term though the row no longer prints it", () => {
-		const asked = screenOf(board, "asked").asked.map((node) => node.row.pr);
+	test("the obligation's label stays a Filters search term though neither the row nor a plate prints it", () => {
+		/* The unmatched root #10 is filtered before stacking, so #11 stands alone. */
+		const asked = screenOf(board, "asked").needsYou.map((node) => node.row.pr);
 		expect(asked).toEqual([3473, 11]);
-		expect(screenOf(board, "asked").waiting).toEqual([]);
+		expect(screenOf(board, "asked").later).toEqual([]);
 		expect(screenOf(board, "volunteers").volunteers.map((node) => node.row.pr)).toEqual([3303]);
 	});
 
-	test("the strip under the header holds the two switches, each flipping its action, and the facts the switches explain; the footer's Fixing sentence is gone", async () => {
+	test("the two switches stand under the header, each flipping its action, each with its own fact (ruling 14); the read age, the queue's 'switch off' and the footer's Fixing sentence are gone", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
 		const view = render(
 			<TendViewProvider runtime={prsRuntime}>
@@ -203,10 +206,11 @@ describe("the Pull requests page", () => {
 		const strip = view.getByRole("status", { name: "Pull request status" });
 		expect(within(strip).getByRole("switch", { name: "Reviewing" }).getAttribute("aria-checked")).toBe("false");
 		expect(within(strip).getByRole("switch", { name: "Fixing" }).getAttribute("aria-checked")).toBe("false");
-		expect(strip.textContent).toContain("3 queued · switch off");
-		expect(strip.textContent).toContain("1 running (yours)");
+		expect(within(strip).getByText("would start 2").getAttribute("title")).toBe("#3473, #3394");
+		expect(strip.textContent).toContain("3 queued · 1 running");
+		expect(strip.textContent).not.toContain("switch off");
 		expect(strip.textContent).not.toContain("#3300");
-		expect(strip.textContent).toContain("GitHub read 1m ago");
+		expect(strip.textContent).not.toContain("GitHub read");
 		fireEvent.click(within(strip).getByRole("switch", { name: "Fixing" }));
 		fireEvent.click(within(strip).getByRole("switch", { name: "Reviewing" }));
 		await waitFor(() => expect(calls).toEqual([{ action: "fixing", input: { on: true } }, { action: "reviewing", input: { on: true } }]));
@@ -214,26 +218,27 @@ describe("the Pull requests page", () => {
 		expect(view.queryByRole("status", { name: "Pull request data status" })).toBeNull();
 	});
 
-	test("a muted PR leaves its obligation's plate for Muted, folded until opened, where its press is Unmute; an unmuted row's hover press is Mute (PR-07)", async () => {
+	test("a muted PR leaves Needs you for Later, folded until opened, where its press is Unmute; an unmuted row's hover press is Mute (PR-07)", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
-		/* #3473 asked Brian; muted at its head it files under Muted, and Asked you counts one fewer. */
+		/* #3473 asked Brian; muted at its head it files under Later, and Needs you counts one fewer. */
 		const muted = computeBoard({ ...region, muted: { "3473": region.rows[0]!.pr.headSha } }, Date.parse("2026-09-11T12:00:00Z"));
 		const view = render(
 			<TendViewProvider runtime={{ ...runtime, context: { ...runtime.context, draw: muted } as unknown as TendViewRuntime["context"] }}>
 				<TeamPrsView draw={muted} sessions={[]} frame={null} dispatch={async (action, input) => { calls.push({ action, input }); return {}; }} stage={stage} />
 			</TendViewProvider>,
 		);
-		expect(headerOf(view, "asked").textContent).toBe("Asked you2");
-		expect(plateOf(view, "asked").querySelector('[data-pr="3473"]')).toBeNull();
-		expect(headerOf(view, "muted").textContent).toBe("Muted1");
-		expect(headerOf(view, "muted").getAttribute("aria-expanded")).toBe("false");
-		fireEvent.click(headerOf(view, "muted"));
-		const line = plateOf(view, "muted").querySelector('[data-pr="3473"]') as HTMLElement;
-		expect(line).not.toBeNull();
+		expect(headerOf(view, "needsYou").textContent).toBe("Needs you3");
+		expect(plateOf(view, "needsYou").querySelector('[data-pr="3473"]')).toBeNull();
+		expect(headerOf(view, "later").textContent).toBe("Later3");
+		expect(headerOf(view, "later").getAttribute("aria-expanded")).toBe("false");
+		fireEvent.click(headerOf(view, "later"));
+		/* Later reads fold by fold (ruling 5): waiting, with their author, then muted. */
+		expect([...plateOf(view, "later").querySelectorAll("[data-pr]")].map((line) => line.getAttribute("data-pr"))).toEqual(["3220", "3467", "3473"]);
+		const line = plateOf(view, "later").querySelector('[data-pr="3473"]') as HTMLElement;
 		expect(line.textContent).toContain("muted");
 		fireEvent.click(within(line).getByRole("button", { name: "Unmute" }));
 		/* An unmuted market row offers Mute beside its verb, never in its place. */
-		const waiting = plateOf(view, "waiting").querySelector('[data-pr="3220"]') as HTMLElement;
+		const waiting = plateOf(view, "later").querySelector('[data-pr="3220"]') as HTMLElement;
 		fireEvent.click(within(waiting).getByRole("button", { name: "Mute" }));
 		expect(within(waiting).getByRole("button", { name: "Open" })).toBeDefined();
 		await waitFor(() => expect(calls).toEqual([{ action: "unmute", input: { pr: 3473 } }, { action: "mute", input: { pr: 3220 } }]));

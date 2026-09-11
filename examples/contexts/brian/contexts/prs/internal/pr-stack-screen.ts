@@ -1,4 +1,3 @@
-import { MARKET_PLATES } from "../view-model";
 import type { PullRequestStackPosition } from "./pr-stacks";
 
 /** The branch relationship a board row needs in order to become a card tree. */
@@ -18,12 +17,15 @@ export type PullRequestStackNode<Row extends StackScreenRow> = {
 /* A tree is filed by its most urgent member. This is what keeps an active base
  * and its queued descendants in one folder instead of splitting the stack
  * between Working and Yours. Individual cards still say their own state. The
- * market is five plates by obligation (PR-01), in the view-model's precedence:
- * a stack whose root sits with its author but whose child asked Brian files
- * under Asked you. Drafts come after the market — a draft is a less urgent
- * member — and Muted last (PR-07): a PR Brian muted claims nothing, so a
- * stack with one unmuted member files where that member does. */
-export const SCREEN_PLATES = ["needsYou", "working", "yours", ...MARKET_PLATES, "drafts", "muted"] as const;
+ * page is five plates (redesign ruling 1): Needs you · Working · Yours ·
+ * Volunteers · Later — Later one folded plate for waiting-on-others, with
+ * their author, drafts and muted (ruling 5), each row naming its fold in
+ * `laterGroup` for the plate's inline counts (ruling 4). A stack whose root
+ * sits with its author but whose child asked Brian files under Needs you;
+ * a PR Brian muted claims nothing, so a stack with one unmuted member files
+ * where that member does (PR-07). Ten plates by obligation were rejected:
+ * a taxonomy, and most printed 0. */
+export const SCREEN_PLATES = ["needsYou", "working", "yours", "volunteers", "later"] as const;
 
 export type ScreenPlate = (typeof SCREEN_PLATES)[number];
 

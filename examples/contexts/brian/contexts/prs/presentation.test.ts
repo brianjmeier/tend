@@ -53,3 +53,14 @@ describe("the sidebar's PR rows", () => {
 		]);
 	});
 });
+
+/* The subtitle's last clause is the GitHub read's age (redesign ruling 15):
+   `acme/repo · 10 open · read 2m ago` — the strip that printed it is cut. */
+describe("the subtitle", () => {
+	const present = (draw: object) => presentPullRequests({ draw } as Parameters<typeof presentPullRequests>[0]);
+	test("repository, the open count, then the read's age when the board has one", () => {
+		expect(present({ ...board, repository: "acme/repo", readAge: "2m ago" }).subtitle).toBe("acme/repo · 10 open · read 2m ago");
+		expect(present({ ...board, repository: "acme/repo", readAge: "42m ago · may be stale" }).subtitle).toBe("acme/repo · 10 open · read 42m ago · may be stale");
+		expect(present({ ...board, repository: "acme/repo", readAge: null }).subtitle).toBe("acme/repo · 10 open");
+	});
+});
