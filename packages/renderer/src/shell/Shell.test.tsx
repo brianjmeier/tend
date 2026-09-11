@@ -931,7 +931,7 @@ describe("the sidebar and the panes", () => {
     expect(within(sidebar).getByRole("button", { name: /^Inbox/ }).textContent).toContain("1")
     fireEvent.click(within(sidebar).getByRole("button", { name: /^Inbox/ }))
     expect(view.getByText("1 unread · 1 need you")).toBeDefined()
-    fireEvent.click(view.getByText("asks: two scopes — which one?"))
+    fireEvent.click(view.getByText("two scopes — which one?"))
     /* An inbox row about a session opens that session's desk (DK-09). */
     await waitFor(() => expect(tabIds(view)).toContain("d:workers/session:w2"))
     await waitFor(() => expect(client.getState().snapshot?.inbox?.unread).toBe(0))
@@ -1055,9 +1055,9 @@ describe("the sidebar and the panes", () => {
     const gone = { ...askedRow, target: { kind: "session" as const, id: "c-review" } }
     const { client, reads } = inboxSpy([gone])
     const view = render(<TendApp client={client} />)
-    /* The row prints the fact before any press. */
-    expect(view.container.querySelector("[data-word]")?.textContent).toBe("needs you· unavailable")
-    fireEvent.click(view.getByText("asks: merge #3307 as is?"))
+    /* The row prints the fact before any press: one word, the kit's (review 4.3). */
+    expect(view.container.querySelector("[data-word]")?.textContent).toBe("gone")
+    fireEvent.click(view.getByText("merge #3307 as is?"))
     expect(view.getByText("review worker is no longer on the board")).toBeDefined()
     expect(tabIds(view)).toEqual(["p:inbox"])
     fireEvent.click(view.getByRole("button", { name: "Open beside" }))
@@ -1090,14 +1090,14 @@ describe("the sidebar and the panes", () => {
     const view = render(<TendApp client={client} />)
     fireEvent.click(view.getByRole("button", { name: /^Inbox/ }))
     expect(view.getByText("2 unread · 1 need you")).toBeDefined()
-    fireEvent.pointerDown(view.getByText("asks: merge #3307 as is?"), { pointerId: 1, button: 0, clientX: 120, clientY: 300 })
+    fireEvent.pointerDown(view.getByText("merge #3307 as is?"), { pointerId: 1, button: 0, clientX: 120, clientY: 300 })
     await waitFor(() => expect(view.getByRole("menuitem", { name: "Reply" })).toBeDefined())
     expect(view.getByRole("menuitem", { name: "Mark read" })).toBeDefined()
     fireEvent.click(view.getByRole("menuitem", { name: "Reply" }))
     await waitFor(() => expect(dispatched).toEqual([["workers", "answer", { request: "review-lane", answer: "yes" }]]))
     await waitFor(() => expect(reads).toEqual([askedRow.id]))
     await waitFor(() => expect(view.queryByRole("menuitem", { name: "Reply" })).toBeNull())
-    fireEvent.pointerDown(view.getByText("asked: keep the SIGTERM test?"), { pointerId: 2, button: 0, clientX: 120, clientY: 360 })
+    fireEvent.pointerDown(view.getByText("keep the SIGTERM test?"), { pointerId: 2, button: 0, clientX: 120, clientY: 360 })
     await waitFor(() => expect(view.getByRole("menuitem", { name: "Mark read" })).toBeDefined())
     expect(view.queryByRole("menuitem", { name: "Reply" })).toBeNull()
   })
