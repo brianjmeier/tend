@@ -1,6 +1,9 @@
-# Safe-to-install review: alpha.16 → alpha.17
+# Safe-to-install review: alpha.16 → alpha.18
 
-**Final verdict: NO-GO. The candidate failed live installed startup and was rolled back to alpha.16.**
+**Latest verdict: alpha.18 installed successfully after PR #116. Local and remote daemons reached ready, and normal shell relaunch passed. The pre-existing Pull Requests context import failure remains.**
+
+The alpha.17 failure and rollback below are the historical first attempt;
+the alpha.18 acceptance at the end supersedes its install verdict.
 
 Requested scope: commit existing work, pull and push main, compare it with the
 installed application, and install if the review passes.
@@ -256,3 +259,58 @@ Follow-ups still open from the plan above: bounded launchctl diagnostics
 (step 1), the ensure path treating a refused/ambiguous probe right after a
 replacement as startup in flight rather than `Fail` (step 3), and a packaged
 release-shell acceptance before any daily-driver upgrade (step 4).
+
+## Alpha.18 installed acceptance after PR #116
+
+PR #116 was merged with both reviewed commits, including `ac539278`'s
+background command dispatch, service-targeted escalation, and corrected
+investigation record. Main was pulled while retaining the existing agent
+guidance commit. The corrected candidate uses a fresh alpha.18 identity,
+recorded in `f44f3589`, to distinguish it from the failed alpha.17 app and
+the separate debug preview.
+
+Verification on the merged alpha.18 source:
+
+- Core, UI, and example type checks passed, as did dependency and daemon
+  runtime ownership gates.
+- Desktop client and wire-contract tests: 75 passed.
+- Native library: 159 passed, two opt-in tests ignored. Native interop:
+  14 passed. Release-version tests: two passed. The two real-launchd tests
+  and two lifecycle tests also passed during the preceding review of
+  `ac539278`; these are not claimed as another alpha.18 run.
+- Desktop/mobile web, Mac sidecar, Linux artifact, and release app build
+  passed. The packaged app passed deep strict signature verification.
+- The actual packaged alpha.18 daemon reached ready with disposable state
+  and shut down with exit 0. The full Bun suite was not repeated; its prior
+  results and resolved failures remain recorded above.
+
+The installed alpha.16 shell was quit and the verified alpha.18 app swapped
+into `/Applications/Tend.app`. The existing launchd job transitioned from
+pid 9929 to pid 91491. The new daemon reached alpha.18 ready with instance
+`ab2a623d-179d-40b6-bcf3-d17a197fa94a`, and `launchctl print` showed the
+service running. The local state migrated from schema 0 to 1. This exercised
+the installed release-shell path that the first attempt failed.
+
+Ordinary provisioning upgraded dev-brian to alpha.18 ready, instance
+`7d33e9ce-1938-4aef-b6c7-a617f648dfd8`, and migrated its state to schema 1.
+The post-upgrade snapshot retained all 19 live session IDs and all 17
+archived records; the archived records were value-identical. Live records
+had normal run/token/activity changes from daemon reconciliation.
+Computer Use verified the existing Worker workspace, file tree, and boards
+returned. Quitting and reopening the shell preserved the same ready local
+daemon instance, proving launchd ownership survives a normal shell relaunch.
+
+The remote connection briefly reconnected during acceptance, then recovered.
+Its captured log includes a source-publication relay transport failure.
+The Pull Requests context still reports that `internal/pr-search.ts` imports
+`../../../lib/search-fields` outside its context root. That same error was
+visible on alpha.16 before the swap; no authored configuration was edited.
+Startup acceptance does not claim to resolve those separate issues.
+
+Recovery evidence is private under
+`.cache/install-backups/20260910-alpha18-retry/`: a compressed alpha.16 app
+archive, fresh local/remote pre-upgrade state documents, settings, launchd
+before/after status, remote post-upgrade state and health, and diagnostic
+export. Only the installed alpha.18 app and the isolated alpha.17 preview
+are retained as app bundles; temporary build and rollback app copies were
+removed after acceptance.
