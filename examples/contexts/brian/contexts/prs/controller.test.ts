@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createPrsController, emptyBoardState, loadBoardState, mutesStanding, prsConfig, saveBoardState, type PrsContext, type PrsSeams, type PrsTend } from "./controller";
+import { observeFixing, queueFixing } from "./fixing";
 import { createPollCadence } from "./internal/poll-cadence";
 import { createPrDetailReader } from "./internal/pr-detail";
 import type { DigestPr } from "./internal/review-digest";
@@ -385,5 +386,173 @@ describe("cleanupFinishedPrs adopts what the inventory never knew (F1/F2)", () =
 		const ledger = JSON.parse(readFileSync(paths.ledger, "utf8")) as { reviews: Record<string, unknown> };
 		expect(Object.keys(ledger.reviews)).toEqual(["3305"]);
 		expect(calls.some((call) => call.name === "listWorkspaces")).toBe(true);
+	});
+});
+
+/* ————— the press's words land within the tick (Y1.1); the relaunch opens the
+   failed session's checkout (Y1.2) — the real fixing pass under the controller ————— */
+
+type Diagnosis = Awaited<ReturnType<PrsSeams["readDiagnosis"]>>;
+const diagnosisOf = (pr: DigestPr, failing: string[]): Diagnosis => ({
+	pullRequest: {
+		number: pr.pr,
+		title: pr.title,
+		url: pr.url,
+		state: "OPEN",
+		headRefName: pr.headRefName ?? `feature/${pr.pr}`,
+		baseRefName: "main",
+		isCrossRepository: false,
+		isDraft: false,
+		checks: { state: failing.length === 0 ? "passing" : "failing", failing },
+	},
+	headRefOid: pr.headSha,
+	mergeable: "MERGEABLE",
+	changesRequestedBy: [],
+	workRules: [],
+	unresolvedThreads: [],
+	pendingReviewers: [],
+});
+
+/** The controller over the REAL fixing pass: GitHub answers with the one
+ *  diagnosis the test hands out, the roster is what the test says, and
+ *  every spawn, mail and wake is logged. */
+const fixingHarness = (input: { pr: DigestPr; failing: string[] }) => {
+	const root = mkdtempSync(join(tmpdir(), "prs-fixing-controller-"));
+	directories.push(root);
+	const paths = { root, board: join(root, "board.json"), ledger: join(root, "review-ledger.json"), fixList: join(root, "fix-list.json") };
+	let nowMs = Date.parse(GENERATED_AT);
+	let workers: WorkersProjection["workers"] = [];
+	const log = { delegations: [] as Array<{ goal: string; cwd: string }>, sends: [] as Array<{ id: string; body: string }>, revives: [] as string[], clones: [] as string[] };
+	let spawns = 0;
+	const { seams, calls } = recordingSeams({
+		now: () => new Date(nowMs),
+		cadence: createPollCadence({ now: () => nowMs }),
+		readDigest: async () => ({ ok: true as const, digest: { generatedAt: new Date(nowMs).toISOString(), counts: {}, prs: [input.pr] }, fromCache: false, fetchedAt: new Date(nowMs).toISOString() }),
+		readDetail: async (_tend, pr) => createPrDetailReader().read(pr),
+		readDirectRow: async () => input.pr,
+		readSize: async () => ({ files: 1, additions: 2, deletions: 3, commits: 4 }),
+		readProjects: async () => ({}),
+		readLanding: async () => ({ headSha: input.pr.headSha, autoMerge: false, mergeQueueEntry: null, checks: null, mergeStateStatus: "CLEAN" }) as never,
+		readPullRequestState: async () => "OPEN" as const,
+		readDiagnosis: async () => diagnosisOf(input.pr, input.failing),
+		reconcile: async () => ({ ...emptyProjection(), workers }),
+		listWorkspaces: async () => [],
+		observeFixing,
+		queueFixing,
+		prepareFixWorkspace: async (_tend, request: { slot: string }) => {
+			log.clones.push(request.slot);
+			return { checkout: `/clones/fix/${request.slot}/checkout` };
+		},
+		prepareHandWorkspace: async () => ({ slot: "hand-slot", checkout: "/clones/hand/checkout" }),
+		delegate: async (_tend, _ctx, request: { goal: string; workspace: { cwd: string } }) => {
+			spawns += 1;
+			log.delegations.push({ goal: request.goal, cwd: request.workspace.cwd });
+			return { sessionId: `sess-${spawns}`, slot: `slot-${spawns}` };
+		},
+		send: async (_tend, id: string, body: string) => {
+			log.sends.push({ id, body });
+		},
+		revive: async (_tend, id: string) => {
+			log.revives.push(id);
+		},
+		workerActivityAt: async (_slot: string, since: string) => Date.parse(since),
+	} as Partial<PrsSeams>);
+	const controller = createPrsController({ config: prsConfig({ dev: { ghLogin: "brian" } }), paths, seams });
+	const tend = { draw: async () => {} } as unknown as PrsTend;
+	const ctx: PrsContext = { sessions: [] };
+	return {
+		controller,
+		tend,
+		ctx,
+		log,
+		calls,
+		/** A due tick: the cadence's slowest step is four minutes, so each is one. */
+		tick: async () => {
+			nowMs += 4 * 60_000;
+			await controller.observe(tend, ctx);
+		},
+		roster: (next: WorkersProjection["workers"]) => {
+			workers = next;
+		},
+		board: async () => {
+			const loaded = await loadBoardState(paths.board);
+			if (!loaded.ok) throw new Error(loaded.error);
+			return loaded.state;
+		},
+	};
+};
+
+const rostered = (slot: string, sessionId: string, state: WorkersProjection["workers"][number]["state"], cwd: string): WorkersProjection["workers"][number] => ({
+	slot, sessionId, role: "background", origin: { kind: "context", contextId: "prs", goal: `PR #3260` }, supervisor: null, root: slot, depth: 0, goal: "PR #3260", state,
+	workspace: { mode: "attached", cwd },
+} as never);
+
+describe("Fix with words on a PR with nothing to fix still lands the words within the tick (Y1.1)", () => {
+	test("the pressed diagnosis cuts no folds → a conversation on the PR carries the words; the board keeps none", async () => {
+		const pr = ownPr(3260, { ciStatus: "green" });
+		const h = fixingHarness({ pr, failing: [] });
+		await h.controller.fix(h.tend, h.ctx, 3260, "rebase onto main and squash the fixups");
+		expect((await h.board()).instructions["3260"]).toEqual([{ at: GENERATED_AT.replace("Z", ".000Z"), text: "rebase onto main and squash the fixups", headSha: pr.headSha }]);
+		/* One tick: the forced diagnosis finds nothing, and the words go to a
+		   hand — the composer's old path — instead of sitting unheard. */
+		await h.tick();
+		expect(h.log.clones).toEqual([]);
+		expect(h.log.delegations).toHaveLength(1);
+		expect(h.log.delegations[0]!.goal).toContain("rebase onto main and squash the fixups");
+		expect(h.log.delegations[0]!.cwd).toBe("/clones/hand/checkout");
+		const board = await h.board();
+		expect(board.hands["3260"]).toMatchObject({ sessionId: "sess-1", worker: "slot-1", checkout: "/clones/hand/checkout" });
+		expect(board.instructions["3260"]).toBeUndefined();
+		/* The watch stands; the next tick launches nothing more. */
+		await h.tick();
+		expect(h.log.delegations).toHaveLength(1);
+	});
+});
+
+describe("the relaunch after a failed session opens that session's checkout (B1.d, Y1.2)", () => {
+	test("the worker fails before it reports; the retry wakes it in the first checkout — one clone, one session", async () => {
+		const pr = ownPr(3260, { ciStatus: "failing", ciFailures: ["unit"] });
+		const h = fixingHarness({ pr, failing: ["unit"] });
+		await h.controller.fix(h.tend, h.ctx, 3260);
+		await h.tick();
+		/* The first fold: one clone, one delegate, in that clone. */
+		expect(h.log.clones).toHaveLength(1);
+		expect(h.log.delegations).toEqual([{ goal: expect.stringContaining("#3260"), cwd: `/clones/fix/${h.log.clones[0]}/checkout` }]);
+		const checkout = h.log.delegations[0]!.cwd;
+		/* The roster marks the session failed before the next tick. */
+		h.roster([rostered("slot-1", "sess-1", "failed", checkout)]);
+		await h.tick();
+		/* The relaunch resumed it: mailed and woken in the same checkout, no
+		   second clone, no second session. */
+		expect(h.log.clones).toHaveLength(1);
+		expect(h.log.delegations).toHaveLength(1);
+		expect(h.log.sends.map((send) => send.id)).toEqual(["sess-1"]);
+		expect(h.log.sends[0]!.body).toContain("Continue this PR in the existing checkout");
+		expect(h.log.revives).toEqual(["sess-1"]);
+		const board = await h.board();
+		expect(board.conversations["3260"]).toMatchObject({ sessionId: "sess-1", slot: "slot-1", checkout });
+		expect(Object.values(board.workspaces).filter((workspace) => workspace.pr === 3260)).toHaveLength(1);
+	});
+});
+
+describe("an instruction lives as long as its lane at its head (Y1.3)", () => {
+	test("the words ride the fold and its relaunch, and go when the lane fails — the next automatic lane hears nothing", async () => {
+		const pr = ownPr(3260, { ciStatus: "failing", ciFailures: ["unit"] });
+		const h = fixingHarness({ pr, failing: ["unit"] });
+		await h.controller.fix(h.tend, h.ctx, 3260, "keep the migration in one commit");
+		await h.tick();
+		expect(h.log.delegations).toHaveLength(1);
+		expect(h.log.delegations[0]!.goal).toContain("- keep the migration in one commit");
+		const checkout = h.log.delegations[0]!.cwd;
+		/* Returned without a report: the relaunch, in the same session, hears them again. */
+		h.roster([rostered("slot-1", "sess-1", "returned", checkout)]);
+		await h.tick();
+		expect(h.log.sends).toHaveLength(1);
+		expect(h.log.sends[0]!.body).toContain("- keep the migration in one commit");
+		expect((await h.board()).instructions["3260"]).toHaveLength(1);
+		/* A second empty return fails the lane: the words are cleared with it. */
+		await h.tick();
+		expect(h.log.sends).toHaveLength(1);
+		expect((await h.board()).instructions["3260"]).toBeUndefined();
 	});
 });
