@@ -110,10 +110,36 @@ export const childrenOf = (
   return [...fromPresentation, ...fromWire]
 }
 
+/** The states the fold prints, urgent first: a child asking for you is the
+ *  one fact a folded deck must not swallow. */
+const GLANCE_ORDER: readonly LifeState[] = [
+  "needs",
+  "broken",
+  "working",
+  "queued",
+  "settled",
+  "returned",
+  "resting",
+  "lost",
+  "gone",
+]
+
+/** The deck's folded line: every state present, with how many wear it. */
+export const glanceOf = (
+  children: readonly SubagentFacts[],
+): readonly { readonly state: LifeState; readonly word: string; readonly count: number }[] =>
+  GLANCE_ORDER.flatMap((state) => {
+    const count = children.filter((child) => child.state === state).length
+    return count === 0 ? [] : [{ state, word: WORD[state], count }]
+  })
+
 /** Where child rows print: ALWAYS at the transcript's end, in presentation order
  *  (Brian's ruling on ledger 56 — (c); page 1 Subagents draws them after
  *  'Delegated both.'). Nothing hangs under an entry any more; the shape
- *  stays so the surface's rendering needs no change. */
+ *  stays so the surface's rendering needs no change. The surface draws
+ *  `rest` inside one folding `SubagentDeck` AFTER the live tail, the loose
+ *  asks and the queued turns — 'the end' is the end of everything now, not
+ *  of the settled entries alone. */
 export const placeChildren = (
   _entries: readonly ChatEntry[],
   children: readonly SubagentFacts[],

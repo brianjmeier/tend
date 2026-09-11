@@ -48,6 +48,7 @@ import {
   PaletteRow,
   Press,
   SubagentCard,
+  SubagentDeck,
   Toast,
   type LifeState,
   type MenuItem,
@@ -64,7 +65,8 @@ import { placeholderOf } from "./placeholder"
 import { moreFactsOf, printFactsOf } from "./print-line"
 import { LevelSlider, ModelMenu, modelKey } from "./model-menu"
 import { loadStash, saveStash, stashRestore, stashToggle } from "./stash"
-import { childrenOf, placeChildren, type SubagentFacts } from "./subagents"
+import { childrenOf, glanceOf, placeChildren, type SubagentFacts } from "./subagents"
+import { loadWorkersFolded, saveWorkersFolded } from "./workers-deck"
 import { Ask, ContentContext, DividerRow, Entry, InlineRemainder, isAsker, LiveTailRows, QueuedRow, SkeletonRows, TailLoader, type ContentPort } from "./Transcript"
 import { useAgentPalette, useChatController, useChatModel, type ModelChoice } from "./use-chat"
 
@@ -346,6 +348,9 @@ function Connected({
   const [answered, setAnswered] = useState<Readonly<Record<string, { readonly request: PendingRequest; readonly letter: string | null }>>>({})
   const [confirm, setConfirm] = useState<{ readonly title: string; readonly body: string; readonly verb: string; readonly run: () => void } | null>(null)
   const [childMenu, setChildMenu] = useState<string | null>(null)
+  /* The deck's fold: a standing preference, read once and written on the
+     press, so it survives a reload and every other conversation. */
+  const [workersFolded, setWorkersFolded] = useState(() => loadWorkersFolded())
   const [reveal, setReveal] = useState<Reveal>({ boundary: null, count: 0 })
   const [waking, setWaking] = useState(false)
   const [detail, setDetail] = useState<ConversationContentRef | null>(null)
@@ -1082,7 +1087,6 @@ function Connected({
               ...(asksUnder.get(entry.key) ?? []).map(askNode),
               ...(placed.under.get(entry.key) ?? []).map(childCard),
             ]),
-            ...placed.rest.map(childCard),
           ]}
           {moreLoadedBelow ? <>
             <DividerRow onToggle={() => { captureAnchor(); setReveal(held => ({ boundary, count: Math.max(0, held.count - PAGE) })) }}>Show newer loaded messages</DividerRow>
@@ -1096,6 +1100,24 @@ function Connected({
           {model.queued.map((queued) => (
             <QueuedRow key={queued.key} queued={queued} onCheckDelivery={checkDelivery} checkingDelivery={model.checkingDelivery} />
           ))}
+          {/* The children are the transcript's LAST rows (ledger 56 (c),
+              held to the letter now): a live trace, an ask, a queued turn
+              all print above them, never under. One folding deck, its
+              cards in as many columns as the pane allows. */}
+          {placed.rest.length === 0 ? null : (
+            <SubagentDeck
+              count={placed.rest.length}
+              states={glanceOf(placed.rest)}
+              open={!workersFolded}
+              onToggle={() => {
+                const folded = !workersFolded
+                setWorkersFolded(folded)
+                saveWorkersFolded(folded)
+              }}
+            >
+              {placed.rest.map(childCard)}
+            </SubagentDeck>
+          )}
         </div>
       </div>
       </AnnotationContext.Provider>

@@ -463,6 +463,49 @@ describe("the transcript", () => {
     expect(delegated.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
+  test("the deck is the transcript's last row — a live trace and a queued turn print ABOVE it — and it folds to a counted glance", async () => {
+    const draw = {
+      workers: [
+        { slot: "p", sessionId: "s1", supervisor: null, goal: "Extract", state: "running" },
+        { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: "2026-09-03T11:46:00Z" },
+      ],
+    }
+    const { view } = mount(
+      { status: "running", messages: [{ role: "user", content: "split the work" }] },
+      {
+        draw,
+        also: [{ ...session("c1"), displayName: "rank the boxes", conversation: { ...session("c1").conversation!, status: "running" } }],
+      },
+    )
+    const deck = await waitFor(() => view.container.querySelector("[data-subagent-deck]") as HTMLElement)
+    /* Words streaming at the live edge. */
+    pushProgress("s1", 2, { type: "message_start", message: { role: "assistant", content: [] } })
+    pushProgress("s1", 3, { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "weighing the boxes" } })
+    const live = await waitFor(() => view.getByText("weighing the boxes"))
+    /* And a turn queued behind it. */
+    fireEvent.input(field(view), { target: { value: "then rank them" } })
+    fireEvent.keyDown(field(view), { key: "Tab" })
+    const queued = await waitFor(() => {
+      const row = view.container.querySelector("[data-queued]")
+      expect(row).not.toBeNull()
+      return row as HTMLElement
+    })
+    for (const above of [live, queued]) {
+      expect(above.compareDocumentPosition(deck) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+    /* Nothing at all renders under the deck inside the transcript. */
+    const column = view.container.querySelector("[data-column]") as HTMLElement
+    expect(column.lastElementChild).toBe(deck)
+
+    /* The fold: the cards go, the count and the states stay. */
+    expect(view.container.querySelector("[data-subagent='rank the boxes']")).not.toBeNull()
+    fireEvent.click(within(deck).getByRole("button", { name: "Workers" }))
+    expect(view.container.querySelector("[data-subagent='rank the boxes']")).toBeNull()
+    expect(deck.querySelector("[data-deck-glance]")?.textContent).toBe("1 working")
+    fireEvent.click(within(deck).getByRole("button", { name: "Workers" }))
+    expect(view.container.querySelector("[data-subagent='rank the boxes']")).not.toBeNull()
+  })
+
   /* Ledger 210 #11: a pane left open on an idle board kept saying '14m'. */
   test("a child card's age moves with the shell's minute clock", async () => {
     const timers = manualTimers()

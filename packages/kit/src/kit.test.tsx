@@ -20,6 +20,7 @@ import {
   PHONE_STRIP_TOOLS,
   ToolStrip,
   SubagentCard,
+  SubagentDeck,
   SidebarRow,
   Composer,
   Confirm,
@@ -910,6 +911,62 @@ describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
     expect(card.className.split(" ")).toContain("@container")
     expect(view.getByText("Kimi K3").closest("span[class*='@max-[400px]:hidden']")).not.toBeNull()
     expect(card.querySelector("svg.lucide-bot")).not.toBeNull()
+  })
+
+  test("the deck lays its cards out by its own width and folds them away behind a counted glance", () => {
+    const view = render(
+      <SubagentDeck
+        count={3}
+        states={[
+          { state: "needs", word: "needs you", count: 1 },
+          { state: "working", word: "working", count: 2 },
+        ]}
+        open
+      >
+        <SubagentCard name="deadline worker" state="working" word="working" age="4m" />
+      </SubagentDeck>,
+    )
+    const deck = view.container.querySelector("[data-subagent-deck]") as HTMLElement
+    /* Its own width, never the window's: a narrow split pane stacks the
+       cards and a wide one sits them side by side. */
+    expect(deck.className.split(" ")).toContain("@container")
+    const cards = deck.querySelector("[data-deck-cards]") as HTMLElement
+    expect(cards.className).toContain("grid-cols-1")
+    expect(cards.className).toContain("@[560px]:grid-cols-2")
+    expect(view.container.querySelector("[data-subagent]")).not.toBeNull()
+    /* Open, the header is the count alone — the states print on the cards. */
+    expect(deck.querySelector("[data-deck-glance]")).toBeNull()
+    expect(view.getByRole("button", { name: "Workers" }).getAttribute("aria-expanded")).toBe("true")
+  })
+
+  test("the folded deck keeps the glance: no card, but every state counted", () => {
+    const view = render(
+      <SubagentDeck
+        count={3}
+        states={[
+          { state: "needs", word: "needs you", count: 1 },
+          { state: "working", word: "working", count: 2 },
+        ]}
+        open={false}
+      >
+        <SubagentCard name="deadline worker" state="working" word="working" age="4m" />
+      </SubagentDeck>,
+    )
+    expect(view.container.querySelector("[data-subagent]")).toBeNull()
+    expect(view.container.querySelector("[data-deck-cards]")).toBeNull()
+    const glance = view.container.querySelector("[data-deck-glance]") as HTMLElement
+    expect([...glance.querySelectorAll("[data-state-chip]")].map((chip) => chip.textContent)).toEqual([
+      "1 needs you",
+      "2 working",
+    ])
+    expect(view.getByRole("button", { name: "Workers" }).getAttribute("aria-expanded")).toBe("false")
+  })
+
+  test("the deck's header is the fold", () => {
+    let folds = 0
+    const view = render(<SubagentDeck count={1} open onToggle={() => { folds += 1 }} />)
+    fireEvent.click(view.getByRole("button", { name: "Workers" }))
+    expect(folds).toBe(1)
   })
 
   test("the card draws everything at rest: model and effort chips, and a needs-you child's question as its last line (ledger 223, 127)", () => {

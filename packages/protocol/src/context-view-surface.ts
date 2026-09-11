@@ -225,6 +225,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "StateDot",
     "StateWord",
     "SubagentCard",
+    "SubagentDeck",
     "TOOLS",
     "Toast",
     "ToolGlyph",

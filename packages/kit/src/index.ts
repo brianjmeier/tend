@@ -58,6 +58,7 @@ export {
   SidebarSection,
   StateChip,
   SubagentCard,
+  SubagentDeck,
   type AgeTone,
   type InboxKind,
   type PrFact,
