@@ -1,4 +1,4 @@
-import type { ContextSearchSection } from "tend/kit";
+import type { ContextSearchSection, ContextSearchVerb, LifeState } from "tend/kit";
 import { matchSearchFields, type SearchField } from "./lib/search-fields";
 import { prSearchText } from "./internal/pr-search";
 
@@ -9,10 +9,22 @@ export type PrSearchRecord = {
 	readonly number: number;
 	readonly title: string;
 	readonly author: string;
+	/** The plate the row files under (Needs you · Working · Yours · Market · Drafts). */
 	readonly status: string;
 	readonly summary?: string;
 	readonly keywords?: readonly string[];
 	readonly fields?: readonly SearchField[];
+	/** The row's state in one fact (CK-03): a market row's obligation
+	 *  ('needs volunteers'), otherwise the glance's first fact. Absent, the
+	 *  plate stands in. */
+	readonly word?: string;
+	/** The dot's state, from the glance's tone. */
+	readonly state?: LifeState;
+	/** How long the PR has waited, as rows print ages ('3h' · '2d'). */
+	readonly age?: string;
+	/** The presses the board row offers now (CK-04), for ⌘K's Verbs over
+	 *  this PR's desk. */
+	readonly verbs?: readonly ContextSearchVerb[];
 };
 
 /** The context names the fields; matching and category discovery stay generic. */
@@ -72,10 +84,18 @@ export const prSearchCatalog = (records: readonly PrSearchRecord[], repository?:
 	const prKeywords = (row: PrSearchRecord): string[] =>
 		[row.author, repository ?? "", ...(row.keywords ?? []), ...(row.fields ?? []).map(field => field.value)].filter(Boolean);
 	return [
+		/* A row's sub reads `@author · state word · age` in ⌘K (CK-03): the
+		   author is the subtitle, the word its own fact (the plate when it
+		   has none), the age its own. The plate stays a keyword, so 'market'
+		   and 'yours' still reach their rows. */
 		{ label: "Pull requests", rows: rows.map((row) => ({
 			id: `pr:${row.number}`, title: `#${row.number} ${row.title}`,
-			subtitle: [row.author ? `@${row.author}` : "Unknown author", row.status].join(" · "),
-			keywords: prKeywords(row),
+			subtitle: row.author ? `@${row.author}` : "Unknown author",
+			word: row.word ?? row.status,
+			...(row.state === undefined ? {} : { state: row.state }),
+			...(row.age === undefined ? {} : { age: row.age }),
+			...(row.verbs === undefined || row.verbs.length === 0 ? {} : { verbs: row.verbs }),
+			keywords: [...prKeywords(row), row.status],
 			target: { desk: String(row.number) },
 			preview: { fields: [
 				{ label: "Author", value: row.author ? `@${row.author}` : "Unknown author" },
