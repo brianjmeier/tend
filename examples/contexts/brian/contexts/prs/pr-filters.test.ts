@@ -110,7 +110,8 @@ describe("prSearchRecords", () => {
 
 	test("the dot is the sidebar's (stateOf: the glance's, else the plate's); the age the wait, in minutes, hours, then days", () => {
 		expect(records.map((record) => record.state)).toEqual(["broken", "working", "needs", "resting", "resting"]);
-		expect(records.map((record) => record.age)).toEqual(["30m", "3h", "2d", "30h", undefined]);
+		/* Days from 24h (ruling 11): the 30-hour wait is '1d', not '30h'. */
+		expect(records.map((record) => record.age)).toEqual(["30m", "3h", "2d", "1d", undefined]);
 		expect(prAge(null)).toBeUndefined();
 		expect(prAge(0)).toBeUndefined();
 	});
