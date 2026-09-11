@@ -5,7 +5,9 @@
  * terminal, a dialog — the caller says so). A bare letter (R, B) fires
  * only while focus is outside an editable field: the composer, a rename,
  * the palette, a filter. ⌘⇧B toggles the sheet from anywhere. Esc is not
- * here: it follows focus and every surface answers its own.
+ * here: it follows focus and every surface answers its own. ⌫ / ⌦ archive
+ * only while a session row holds focus (WK-03) — the caller says so — and
+ * stay inert everywhere else.
  */
 
 export type ShellCommand =
@@ -65,6 +67,9 @@ export const shellCommandOf = (
   /** The focused pane's sheet is open: its tool letters (R = rectangle,
    *  h4) win over the header's bare R. */
   sheetOpen = false,
+  /** A session row holds keyboard focus (WK-03): a bare ⌫ / ⌦ archives it,
+   *  with the same undo as ⌘E; Kill stays in the menu. */
+  rowFocused = false,
 ): ShellCommand | null => {
   const cmd = event.metaKey || event.ctrlKey
   if (event.altKey) return null
@@ -91,6 +96,7 @@ export const shellCommandOf = (
     return null
   }
   if (editable || event.shiftKey) return null
+  if ((event.key === "Backspace" || event.key === "Delete") && rowFocused) return { kind: "archive" }
   if ((event.key === "r" || event.key === "R") && !sheetOpen) return { kind: "rename" }
   if (event.key === "b" || event.key === "B") return { kind: "sheet" }
   return null

@@ -151,6 +151,12 @@ export type RegionStage = {
   /** The session whose ⋯ menu stands open right now — its row keeps the
    *  hover state (ledger 270); null when none. */
   readonly menuFor?: string | null
+  /** Tell the shell which session row holds keyboard focus (WK-03): the
+   *  shell's session verbs (⌘E, ⌫) then act on that session while a page
+   *  or a non-session desk is in front, the way they act on a desk's own
+   *  session. Call with the id as the row takes focus, null as it leaves;
+   *  the kit `Row`'s `onFocus` / `onBlur` are the place. Absent in a harness. */
+  readonly focusRow?: (sessionId: string | null) => void
   /** Standing while the shell asks the page to open its intake (⌘K 'New
    *  worker…', ledger 33; Delegate… from a shape, h4): the view's
    *  `RegionIntake` opens on it and consumes it, so a request present at
