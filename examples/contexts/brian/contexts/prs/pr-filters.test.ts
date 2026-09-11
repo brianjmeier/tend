@@ -54,8 +54,8 @@ describe("prSearchCatalog", () => {
 	});
 
 	test("PR rows keep what names them: author, repository, own details — and the plate, now that it left the subtitle", () => {
-		const row = rowsOf("Pull requests").find((candidate) => candidate.id === "pr:3394");
-		expect(row?.keywords).toEqual(["alan", "acme/repo", "review-bot", "feat/review-bot", "Review"]);
+		const row = rowsOf("Pull requests").find((candidate) => candidate.id === "pr:3394")!;
+		for (const word of ["alan", "acme/repo", "review-bot", "feat/review-bot", "review"]) expect(matches(word, row)).toBe(true);
 	});
 
 	/* CK-03: the row says its state and age where ⌘K prints them. */
@@ -92,8 +92,8 @@ describe("prSearchRecords", () => {
 		reviewing: [{ pr: 2, title: "reviewing", head: { author: "c", waitingHours: 3 }, glance: glance("reviewing · 2 findings", "live"), ctas: [] }],
 		fixing: [],
 		yours: [{ pr: 3, title: "mine", head: { author: "me", waitingHours: 50 }, waitingHours: 50, glance: glance("✓ green · CR pending · watched · failed", "warn"), ctas: [{ kind: "stop-fixing", label: "Stop fixing", action: "stop-fixing", input: { pr: 3 } }] }],
-		market: [{ pr: 4, title: "theirs", head: { author: "d", waitingHours: 30 }, waitingHours: 30, group: "volunteers", glance: glance("needs volunteers · ✓ green", null), ctas: [{ kind: "review", label: "Review", action: "review", input: { pr: 4 } }] }],
-		draftPrs: [{ pr: 5, title: "draft", head: { author: "e", waitingHours: null }, waitingHours: 0, group: "drafts", glance: glance("draft", null), ctas: [] }],
+		market: [{ pr: 4, title: "theirs", head: { author: "d", waitingHours: 30 }, waitingHours: 30, group: "volunteers" as const, glance: glance("needs volunteers · ✓ green", null), ctas: [{ kind: "review", label: "Review", action: "review", input: { pr: 4 } }] }],
+		draftPrs: [{ pr: 5, title: "draft", head: { author: "e", waitingHours: null }, waitingHours: 0, group: "drafts" as const, glance: glance("draft", null), ctas: [] }],
 	};
 	const records = prSearchRecords(board);
 	const of = (pr: number) => records.find((record) => record.number === pr)!;

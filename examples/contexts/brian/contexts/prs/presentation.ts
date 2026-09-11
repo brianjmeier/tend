@@ -1,6 +1,7 @@
 import type { ContextPresenter, ContextSearchVerb, LifeState } from "tend/kit"
 import { prSearchCatalog, type PrSearchRecord } from "./pr-filters"
-import { DAYS_FROM_HOURS, lineFactsOf, MARKET_PRECEDENCE } from "./view-model"
+import { DAYS_FROM_HOURS } from "./lib/text"
+import { lineFactsOf, obligationWord, type MarketGroupId } from "./view-model"
 
 /** One line of the prs context's board (its view-model's PrsBoard, which
  *  the context publishes as its draw): every plate's rows carry the PR
@@ -14,7 +15,7 @@ type PrsBoardRow = {
   readonly url?: string
   readonly project?: string | null
   readonly target?: { readonly branch?: string; readonly sha?: string }
-  readonly group?: string
+  readonly group?: MarketGroupId
   readonly waitingHours?: number
   readonly ctas?: readonly { readonly kind: string; readonly label: string; readonly action: string; readonly input: object }[]
 }
@@ -110,11 +111,7 @@ export const prOpenCount = (draw: unknown): number => {
  *  every other row the first fact of its glance ('asks you', 'report
  *  unanswered', '✓ green'), never the whole compound. */
 export const prStateWord = (row: PrsBoardRow): string | undefined => {
-  if (row.group !== undefined) {
-    if (row.group === "drafts") return "draft"
-    const label = MARKET_PRECEDENCE.find((entry) => entry.id === row.group)?.label
-    if (label !== undefined) return label.toLowerCase()
-  }
+  if (row.group !== undefined) return obligationWord(row.group)
   return row.glance === undefined ? undefined : lineFactsOf(row.glance.word, false)[0]
 }
 

@@ -134,6 +134,8 @@ const board = computeBoard(region, Date.parse("2026-09-11T12:00:00Z"));
 const prsRuntime: TendViewRuntime = { ...runtime, context: { ...runtime.context, draw: board } as unknown as TendViewRuntime["context"] };
 
 const plateOf = (view: ReturnType<typeof render>, id: string): HTMLElement => view.container.querySelector(`[data-plate="${id}"]`) as HTMLElement;
+/** A plate's header: its label and count in one button. */
+const headerOf = (view: ReturnType<typeof render>, id: string): HTMLElement => within(plateOf(view, id)).getByRole("button", { name: /^\S.*\d$/ });
 
 describe("the Pull requests page", () => {
 	test("the market is five plates by obligation, each counted, With their author folded until opened; the stack files under Asked you; no plate stands at 0", () => {
@@ -150,22 +152,21 @@ describe("the Pull requests page", () => {
 			"working", "asked", "re-review", "volunteers", "waiting", "with-author",
 		]);
 		expect(view.queryByText("Needs you")).toBeNull();
-		const headerOf = (id: string) => within(plateOf(view, id)).getByRole("button", { name: /^\S.*\d$/ });
-		for (const id of ["working", "asked", "re-review", "volunteers", "waiting", "with-author"]) expect(headerOf(id).textContent).not.toMatch(/0$/);
-		expect(headerOf("asked").textContent).toBe("Asked you3");
-		expect(headerOf("re-review").textContent).toBe("Re-review due1");
-		expect(headerOf("volunteers").textContent).toBe("Needs volunteers1");
-		expect(headerOf("waiting").textContent).toBe("Waiting on others1");
-		expect(headerOf("with-author").textContent).toBe("With their author1");
+		for (const id of ["working", "asked", "re-review", "volunteers", "waiting", "with-author"]) expect(headerOf(view, id).textContent).not.toMatch(/0$/);
+		expect(headerOf(view, "asked").textContent).toBe("Asked you3");
+		expect(headerOf(view, "re-review").textContent).toBe("Re-review due1");
+		expect(headerOf(view, "volunteers").textContent).toBe("Needs volunteers1");
+		expect(headerOf(view, "waiting").textContent).toBe("Waiting on others1");
+		expect(headerOf(view, "with-author").textContent).toBe("With their author1");
 		expect(view.container.querySelector('[data-plate="market"]')).toBeNull();
 		/* The stack: #10 sits with its author, #11 asked Brian — the tree is under Asked you, #11 nested under its root, after the longer-waiting #3473. */
 		expect([...plateOf(view, "asked").querySelectorAll("[data-pr]")].map((line) => line.getAttribute("data-pr"))).toEqual(["3473", "10", "11"]);
 		expect(plateOf(view, "asked").querySelector('[data-pr="10"] [data-pr="11"]')).not.toBeNull();
 		/* With their author is folded by default (ruling 1); a press opens it. */
-		expect(headerOf("with-author").getAttribute("aria-expanded")).toBe("false");
+		expect(headerOf(view, "with-author").getAttribute("aria-expanded")).toBe("false");
 		expect(plateOf(view, "with-author").querySelector("[data-pr]")).toBeNull();
-		expect(headerOf("asked").getAttribute("aria-expanded")).toBe("true");
-		fireEvent.click(headerOf("with-author"));
+		expect(headerOf(view, "asked").getAttribute("aria-expanded")).toBe("true");
+		fireEvent.click(headerOf(view, "with-author"));
 		expect(plateOf(view, "with-author").querySelector('[data-pr="3467"]')).not.toBeNull();
 		/* The pilot's plan is one sub-line under Needs volunteers (ruling 3), a
 		   fact without the "pilot:" prefix (review 1.3), not a chip per row. */
@@ -222,12 +223,11 @@ describe("the Pull requests page", () => {
 				<TeamPrsView draw={muted} sessions={[]} frame={null} dispatch={async (action, input) => { calls.push({ action, input }); return {}; }} stage={stage} />
 			</TendViewProvider>,
 		);
-		const headerOf = (id: string) => within(plateOf(view, id)).getByRole("button", { name: /^\S.*\d$/ });
-		expect(headerOf("asked").textContent).toBe("Asked you2");
+		expect(headerOf(view, "asked").textContent).toBe("Asked you2");
 		expect(plateOf(view, "asked").querySelector('[data-pr="3473"]')).toBeNull();
-		expect(headerOf("muted").textContent).toBe("Muted1");
-		expect(headerOf("muted").getAttribute("aria-expanded")).toBe("false");
-		fireEvent.click(headerOf("muted"));
+		expect(headerOf(view, "muted").textContent).toBe("Muted1");
+		expect(headerOf(view, "muted").getAttribute("aria-expanded")).toBe("false");
+		fireEvent.click(headerOf(view, "muted"));
 		const line = plateOf(view, "muted").querySelector('[data-pr="3473"]') as HTMLElement;
 		expect(line).not.toBeNull();
 		expect(line.textContent).toContain("muted");
