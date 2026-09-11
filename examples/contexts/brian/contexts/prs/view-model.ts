@@ -523,6 +523,9 @@ export type MarketRow = StackAwareRow & PlatedRow<"needsYou" | "volunteers" | "l
 	 *  `drafts` for a draft — null on the other plates (ruling 4). */
 	laterGroup: LaterGroup | null;
 	waitingHours: number;
+	/** The other reviewers GitHub still asks, Brian not among them — the
+	 *  desk's lead card says `@mariana also asked` (ruling 22, ledger 311). */
+	alsoAsked: string[];
 	/** Real detail only — a market row read at digest depth has no CI facts. */
 	ci: CiFacts | null;
 	hand: HandView | null;
@@ -712,8 +715,8 @@ const PLATE_OF_GROUP: Record<MarketGroupId, { plate: MarketRow["plate"]; laterGr
 
 /** A market group in one lowered word — the plate's label, a draft's
  *  'draft': ⌘K's state word for a market row (CK-03, `prStateWord`), where
- *  the plate is not in view. The board's own word never repeats it
- *  (review 1.2). */
+ *  the plate is not in view, and the market desk's lead card. The board's
+ *  own word leads with it under Needs you alone (ruling 8; ledger 314). */
 export const obligationWord = (group: MarketGroupId): string =>
 	group === "drafts" ? "draft" : (MARKET_PRECEDENCE.find((entry) => entry.id === group)?.label ?? "").toLowerCase();
 
@@ -924,14 +927,15 @@ const ciWord = (ci: CiFacts | null): string | null => {
 	return ci.ageHours === undefined ? word : `${word} · ${ageWord(ci.ageHours)}`;
 };
 
-/** The line's word for a market row: its facts by rank (PR-07), and only
- *  what the plate does not already say (review 1.2). The row sits under its
- *  obligation's plate, so the word is the next fact — CI, "you reviewed
- *  9f3e2a1 · head moved", the reviewable chip — or empty; it no longer falls
- *  back to the group's label, which printed "asked you" under Asked you and
- *  "with their author" under With their author. The obligation rides the
- *  word only where its plate is not in view: a muted row (under Muted), and
- *  ⌘K reads the group off the row itself (`prStateWord`). */
+/** The line's word for a market row: its facts by rank (PR-07). Under Needs
+ *  you the obligation leads it (ruling 8; ledger 314) — `asked you · CI +
+ *  CodeRabbit at head`: Needs you holds asks and re-reviews alike, so the
+ *  word says which. Under Volunteers and Later the plate or the fold says
+ *  it and the word is the next fact — CI, "you reviewed 9f3e2a1 · head
+ *  moved", the reviewable chip — or empty (review 1.2 was `needs volunteers`
+ *  under Volunteers, `with their author` under With their author); a muted
+ *  row carries it behind `muted`, its plate out of view, and ⌘K reads the
+ *  group off the row itself (`prStateWord`). */
 const marketWord = (facts: readonly GlanceFact[]): string => glanceWord(facts);
 
 /** CI as a ranked glance fact: a red check outranks the watch and the
@@ -1782,17 +1786,29 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 		   still says — the loop drops the record on its next draw. */
 		const muted = region.muted[String(row.pr.pr)] === row.pr.headSha;
 		const marketCi = ciFactsOf(row, now);
-		/* The row's facts by rank (PR-07): the obligation is what Brian owes —
-		   the plate says it, so the row says it only once it has left that
-		   plate for Later's muted fold (review 1.2, ruling 8) — a retryable
-		   refusal stopped short, the reviewable chip is good news, and a prior
-		   review is colour — the SHA it covered, and "head moved" when it no
-		   longer holds, said on the row, never a silent change of verb (PR-01). */
-		const obligation = muted ? OBLIGATION_CHIPS[group] : undefined;
+		/* The plate is the obligation's (ruling 1) unless the row is a draft
+		   or Brian muted it — both Later, in their own fold (rulings 4, 5). */
+		const filing: Pick<MarketRow, "plate" | "laterGroup"> = row.pr.isDraft
+			? { plate: "later", laterGroup: "drafts" }
+			: muted
+				? { plate: "later", laterGroup: "muted" }
+				: PLATE_OF_GROUP[group];
+		/* The row's facts by rank (PR-07): the obligation is what Brian owes.
+		   Under Needs you it LEADS the word (ruling 8; ledger 314) — `asked
+		   you · CI + CodeRabbit at head`, `re-review due · you reviewed
+		   9f3e2a1 · head moved` — the row says why it is his before what
+		   stands at head, and a bare ask prints `asked you` rather than
+		   nothing. Under Volunteers the plate says it and the word drops it
+		   (review 1.2 was `needs volunteers` under Volunteers); under Later it
+		   rides only the muted fold, behind `muted`. Then a retryable refusal
+		   stopped short, the reviewable chip is good news, and a prior review
+		   is colour — the SHA it covered, and "head moved" when it no longer
+		   holds, said on the row, never a silent change of verb (PR-01). */
+		const obligation = muted || filing.plate === "needsYou" ? OBLIGATION_CHIPS[group] : undefined;
 		const chips: GlanceFact[] = [
 			fact("lead", muted ? "muted" : null),
+			fact(muted ? "waiting" : "lead", obligation ?? null),
 			ciFact(marketCi),
-			fact("waiting", obligation ?? null),
 			...marketReviewableChips(row).map((chip) => fact("green", chip)),
 			fact("stopped", reviewNotice === null ? null : reviewNoticeText(reviewNotice)),
 			fact("note", reviewedWord(row.ledger, row.pr.headSha)),
@@ -1807,13 +1823,6 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 					? [reviewTypeFor(row.ledger) === "re-review" ? press("re-review", "Re-review", row.pr.pr) : press("review", "Review", row.pr.pr)]
 					: [verb];
 		const marketHand = handOf(row.pr.pr);
-		/* The plate is the obligation's (ruling 1) unless the row is a draft
-		   or Brian muted it — both Later, in their own fold (rulings 4, 5). */
-		const filing: Pick<MarketRow, "plate" | "laterGroup"> = row.pr.isDraft
-			? { plate: "later", laterGroup: "drafts" }
-			: muted
-				? { plate: "later", laterGroup: "muted" }
-				: PLATE_OF_GROUP[group];
 		(row.pr.isDraft ? draftPrs : marketRows).push({
 			stack: stackOf(row.pr.pr),
 			...filing,
@@ -1837,6 +1846,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 			project: projectFor(row),
 			group,
 			waitingHours: row.pr.waitingHours,
+			alsoAsked: row.pr.requestedReviewers.filter((login) => login.toLowerCase() !== dev),
 			ci: marketCi,
 			hand: marketHand,
 			muted,

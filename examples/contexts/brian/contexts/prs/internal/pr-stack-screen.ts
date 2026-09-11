@@ -108,6 +108,17 @@ export const stackNodeCount = <Row extends StackScreenRow>(
 	roots: readonly PullRequestStackNode<Row>[],
 ): number => roots.reduce((total, root) => total + 1 + root.contains, 0);
 
+/** The plate's own count (ledger 315): the nodes — roots and descendants —
+ *  whose row `keep` accepts, i.e. the rows filed here on their own account.
+ *  A folder rides to its most urgent member's plate whole, so its other
+ *  members stand inside but are not the plate's: `Needs you 5`, not 6, when
+ *  the green #3131 nests under the red #3075. */
+export const stackNodeCountWhere = <Row extends StackScreenRow>(
+	roots: readonly PullRequestStackNode<Row>[],
+	keep: (row: Row) => boolean,
+): number =>
+	roots.reduce((total, node) => total + (keep(node.row) ? 1 : 0) + stackNodeCountWhere(node.children, keep), 0);
+
 /** Keep a whole tree when any card inside matches. Search stays useful without
  * stripping the ancestry that explains where the matching PR sits. */
 export const filterStackRoots = <Row extends StackScreenRow>(

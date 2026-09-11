@@ -205,39 +205,51 @@ describe("the market by obligation (PR-01)", () => {
 		expect(reviewedWord(ledger(null), moved)).toBeNull();
 		expect(reviewedWord(null, moved)).toBeNull();
 		/* Asked again after a posted review: the group (and verb) is asked, the
-		   word carries the history. */
+		   word leads with the ask and carries the history. */
 		const board = computeBoard(region([row(digest(3500, { requestedReviewers: ["brian"], headSha: "c".repeat(40) }), ledger("a".repeat(40)))]), NOW);
 		const askedAgain = marketRow(board, 3500);
 		expect(askedAgain.group).toBe("asked");
 		expect(askedAgain.glance.verb).toMatchObject({ kind: "review" });
-		expect(askedAgain.glance.word).toBe("you reviewed aaaaaaa · head moved");
-		expect(marketRow(marketBoard(), 3394).glance.word).toBe("you reviewed aaaaaaa · head moved");
+		expect(askedAgain.glance.word).toBe("asked you · you reviewed aaaaaaa · head moved");
+		expect(marketRow(marketBoard(), 3394).glance.word).toBe("re-review due · you reviewed aaaaaaa · head moved");
 	});
 
-	test("the word never repeats the plate (review 1.2): under each group it is the next fact, or nothing", () => {
+	test("under Needs you the word leads with the obligation (ruling 8; ledger 314); under Volunteers and Later it is the next fact, or nothing", () => {
 		const board = marketBoard();
 		const wordOf = (pr: number) => marketRow(board, pr).glance.word;
-		/* Asked you: the reviewable chip, not "asked you". */
-		expect(wordOf(3473)).toBe("CI + CodeRabbit at head");
-		/* Re-review due: the review it is due after, not "re-review due". */
-		expect(wordOf(3394)).toBe("you reviewed aaaaaaa · head moved");
-		/* Needs volunteers: the reviewable chip, not "needs volunteers". */
+		/* Asked you: the ask, then the reviewable chip — Needs you holds asks
+		   and re-reviews alike, so the row says which. */
+		expect(wordOf(3473)).toBe("asked you · CI + CodeRabbit at head");
+		/* Re-review due: the obligation, then the review it is due after. */
+		expect(wordOf(3394)).toBe("re-review due · you reviewed aaaaaaa · head moved");
+		/* A bare ask prints the ask, never an empty line. */
+		const bare = computeBoard(region([row(digest(3419, { requestedReviewers: ["brian"] }))]), NOW);
+		expect(marketRow(bare, 3419).glance.word).toBe("asked you");
+		/* Needs volunteers: the reviewable chip, not "needs volunteers" — the
+		   plate says it (review 1.2). */
 		expect(wordOf(3303)).toBe("CI + CodeRabbit at head");
 		/* Waiting on others and With their author: nothing else to say, so
-		   nothing — an empty line beats the plate's name read twice. */
+		   nothing — an empty line beats the fold's name read twice. */
 		expect(wordOf(3220)).toBe("");
 		expect(wordOf(3467)).toBe("");
 		/* A draft under Drafts says no "draft" either. */
 		const drafted = computeBoard(region([row(digest(3600, { isDraft: true }))]), NOW);
 		expect(drafted.draftPrs.find((entry) => entry.pr === 3600)?.glance.word).toBe("");
-		for (const label of ["asked you", "re-review due", "needs volunteers", "waiting on others", "with their author"]) {
+		for (const label of ["needs volunteers", "waiting on others", "with their author"]) {
 			expect(board.market.some((entry) => entry.glance.word.includes(label))).toBe(false);
 		}
+		for (const entry of board.market) expect(/^(asked you|re-review due)( · |$)/.test(entry.glance.word)).toBe(entry.plate === "needsYou");
+	});
+
+	test("the row names who else GitHub still asks, Brian not among them, for the desk's `@mariana also asked` (ruling 22; ledger 311)", () => {
+		expect(marketRow(marketBoard(), 3473).alsoAsked).toEqual([]);
+		const shared = computeBoard(region([row(digest(3473, { requestedReviewers: ["mariana", "Brian", "tiago"] }))]), NOW);
+		expect(marketRow(shared, 3473).alsoAsked).toEqual(["mariana", "tiago"]);
 	});
 
 	test("'CI + CodeRabbit at head' is the PR's fact, whether or not a detail read is cached beside it", () => {
 		const board = marketBoard();
-		expect(marketRow(board, 3473).glance.word).toBe("CI + CodeRabbit at head");
+		expect(marketRow(board, 3473).glance.word).toBe("asked you · CI + CodeRabbit at head");
 		const detail = { ...row(volunteers3303), detail: { checks: { state: "passing", failing: [] }, changesRequestedAtHead: [], approvalsAtHead: 0, hasConflict: false, headSha: volunteers3303.headSha, headRefName: "feat/x", baseRefName: "main", isCrossRepository: false } as unknown as BoardRowFacts["detail"] };
 		const withDetail = marketRow(computeBoard(region([detail]), NOW), 3303);
 		expect(withDetail.glance.word).toContain("CI + CodeRabbit at head");
@@ -412,12 +424,13 @@ describe("a muted market PR", () => {
 		expect(muted.muted).toBe(true);
 		expect(muted.group).toBe("asked");
 		/* Under Muted the obligation's plate is out of view, so the row keeps
-		   the chip (review 1.2); back under Asked you it drops it. */
+		   the chip behind `muted`; back under Needs you the ask leads the word
+		   (ruling 8; ledger 314). */
 		expect(muted.glance.word).toBe("muted · asked you · CI + CodeRabbit at head");
 		expect(muted.glance.verb).toMatchObject({ kind: "review" });
 		const moved = marketRow(computeBoard(region([row(asked3473)], { muted: { "3473": "f".repeat(40) } }), NOW), 3473);
 		expect(moved.muted).toBe(false);
-		expect(moved.glance.word).toBe("CI + CodeRabbit at head");
+		expect(moved.glance.word).toBe("asked you · CI + CodeRabbit at head");
 		expect(marketRow(marketBoard(), 3473).muted).toBe(false);
 	});
 });
