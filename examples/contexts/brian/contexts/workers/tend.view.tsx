@@ -473,12 +473,14 @@ export default function WorkersView({
 			   that child's row, right below, carries its own) shows the verb
 			   that unblocks it without a hover (review 2.7); it is the row's
 			   one destination, the desk, in the row's own placement (DK-05).
-			   Archive: a Done or Idle row's verb stands in the hover slot, not
-			   only under ⋯ (WK-01). */
+			   Both are the row's LEAD verb — the kit draws it at rest, beside
+			   the age, without the hover wash or ✎ ⫿ ⋯ (F1). Archive: a Done
+			   or Idle row's verb stands in the hover slot, not only under ⋯
+			   (WK-01). */
 			...(id === null
-				? { hovered: true, verbs: <Press kind="ghost" size="sm" disabled={clearing} onClick={() => void clearSlots([row.slot])}>Clear</Press> }
+				? { lead: <Press kind="ghost" size="sm" disabled={clearing} onClick={() => void clearSlots([row.slot])}>Clear</Press> }
 				: row.life === "needs" && openDesk !== undefined
-					? { hovered: true, verbs: <Press kind="ghost" size="sm" icon="send" onClick={() => openDesk("replace")}>Answer</Press> }
+					? { lead: <Press kind="ghost" size="sm" icon="send" onClick={() => openDesk("replace")}>Answer</Press> }
 					: row.work === "done" || row.work === "idle"
 						? { verbs: <Press kind="ghost" size="sm" icon="archive" disabled={clearing} onClick={() => void archiveRows([row])}>Archive</Press> }
 						: {}),
@@ -671,13 +673,15 @@ export default function WorkersView({
 								<span className="min-w-0 flex-1 truncate">{group.label} <span className="font-mono text-fact text-faint">{group.clones.length}</span></span>
 								{group.all}
 							</div>
+							{/* A retained clone has no session: no rename, no desk beside,
+							    no ⋯ — the kit's maintenance glyphs hidden; its one verb is
+							    the row's lead, drawn at rest (F1). */}
 							{group.clones.map(worker => (
-								<div key={worker.slot} className="[&_.font-hand]:font-sans [&_.text-hand]:text-meta [&>div]:grid-cols-[14px_minmax(120px,1fr)_110px_minmax(60px,1fr)_minmax(150px,2fr)_40px_100px] [&_[aria-label=Rename]]:hidden [&_[aria-label='Open_beside']]:hidden [&_[aria-label=More]]:hidden" title={worker.workspace && "cwd" in worker.workspace ? worker.workspace.cwd : worker.goal}>
+								<div key={worker.slot} className="[&_.font-hand]:font-sans [&_.text-hand]:text-meta [&_[aria-label=Rename]]:hidden [&_[aria-label='Open_beside']]:hidden [&_[aria-label=More]]:hidden" title={worker.workspace && "cwd" in worker.workspace ? worker.workspace.cwd : worker.goal}>
 									<Row name={worker.goal} state="resting" word="clone retained" age={ageOf(worker.cloneRetention!.at, now)}
 										hand={retentionOf(worker)}
 										chips={workspaceChips(worker.workspace)}
-										hovered
-										verbs={group.verb(worker)}
+										lead={group.verb(worker)}
 									/>
 								</div>
 							))}

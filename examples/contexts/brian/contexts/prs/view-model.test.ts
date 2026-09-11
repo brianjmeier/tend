@@ -350,8 +350,9 @@ describe("a muted market PR", () => {
 	});
 });
 
-/* A lane's clock says days from 36 hours, as the Workers rows do (PR-07):
-   '37h' beside '2d' was a sum, not a glance. */
+/* A lane's clock says days from 24 hours, as the Workers rows and the kit's
+   ageOf do (PR-07; PR design ruling 11): '31h' beside '2d' was a sum, not
+   a glance. */
 describe("elapsedOf", () => {
 	const now = Date.parse("2026-09-11T12:00:00Z");
 	const since = (minutes: number): string => new Date(now - minutes * 60_000).toISOString();
@@ -359,8 +360,9 @@ describe("elapsedOf", () => {
 		[14, "14m"],
 		[120, "2h"],
 		[125, "2h5m"],
-		[35 * 60 + 30, "35h30m"],
-		[36 * 60, "2d"],
+		[23 * 60 + 30, "23h30m"],
+		[24 * 60, "1d"],
+		[31 * 60, "1d"],
 		[37 * 60 + 12, "2d"],
 		[8 * 24 * 60, "8d"],
 	])("%s minutes prints %s", (minutes, printed) => {

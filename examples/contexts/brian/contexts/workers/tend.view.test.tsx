@@ -237,6 +237,10 @@ describe("the Workers page", () => {
     const childRow = view.getByText("deadline worker").closest("[role=button]") as HTMLElement
     const answer = within(childRow).getByRole("button", { name: "Answer" })
     expect(answer.closest(".opacity-0")).toBeNull()
+    /* As the row's lead verb (kit F1), not a hover forced on: the row wears
+       no hover wash and the maintenance glyphs stay hidden at rest. */
+    expect(childRow.className.split(" ")).not.toContain("bg-hover")
+    expect(within(childRow).getByRole("button", { name: "More" }).closest(".opacity-0")).not.toBeNull()
     fireEvent.click(answer)
     expect(opened).toEqual([{ key: sessionKey(asks.id), how: "replace" }])
     /* The quiet sibling neither asks nor answers. */
