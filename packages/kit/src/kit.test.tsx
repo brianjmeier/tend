@@ -1009,6 +1009,19 @@ describe("the overlays' focus contract (UX-07, ledger 15): in on open, Tab kept 
     }
   })
 
+  test("the ⌘K field is a query, not prose: no autocorrect, capitalisation, completion or spellcheck (CK-05)", () => {
+    for (const size of ["shell", "sheet", "phone"] as const) {
+      if (size === "phone") setScreenWidth(390)
+      const view = render(<Palette size={size} query="" sections={[]} onCancel={() => {}} />)
+      const field = view.getByRole("combobox", { name: "Jump to" })
+      expect(field.getAttribute("autocorrect")).toBe("off")
+      expect(field.getAttribute("autocapitalize")).toBe("off")
+      expect(field.getAttribute("autocomplete")).toBe("off")
+      expect(field.getAttribute("spellcheck")).toBe("false")
+      view.unmount()
+    }
+  })
+
   test("the phone's search is modal and Tab cycles its field and Cancel", async () => {
     setScreenWidth(390)
     const view = render(<Palette size="phone" query="" sections={[]} onCancel={() => {}} />)
