@@ -522,6 +522,17 @@ export function Shell({
     /** Move to… opened: the menu lists the other contexts. */
     readonly move?: boolean
   } | null>(null)
+  /* The session row the keyboard is on (WK-03): a page's or a desk's row
+     reports itself through `stage.focusRow` as focus arrives and leaves. A
+     ref, not state — nothing draws from it, and a Tab press must not
+     re-render the shell. A row that left the DOM under focus (archived,
+     swept) fires no blur, so the entry is trusted only while something
+     still holds focus. */
+  const focusedRow = useRef<string | null>(null)
+  const focusedRowSession = (): string | null => {
+    const active = document.activeElement
+    return active === null || active === document.body ? null : focusedRow.current
+  }
   const [paneMenuPath, setPaneMenuPath] = useState<readonly number[] | null>(null)
   const [tabMenu, setTabMenu] = useState<{
     readonly tabId: string
@@ -926,6 +937,9 @@ export function Shell({
         if (place !== null) openTab(place, how)
       },
       menuFor: rowMenu?.row.sessionId ?? null,
+      focusRow: (sessionId) => {
+        focusedRow.current = sessionId
+      },
       sessionMenu: (sessionId, at) => {
         const session = sessionsById.get(sessionId)?.session
         const place = sessionPlace(sessionId)
@@ -1074,7 +1088,11 @@ export function Shell({
         return
       }
       case "archive": {
-        const of = focusedSession()
+        /* The focused row wins over the pane's tab (WK-03): the ring is on
+           the row, so ⌘E / ⌫ archive what the ring is on. Only archive reads
+           the row — rename and the sheet act on a desk's own furniture (its
+           name field, its board), which a row does not show. */
+        const of = focusedRowSession() ?? focusedSession()
         const found = of === null ? undefined : sessionsById.get(of)
         if (found !== undefined) archiveSession(found.session)
         return
@@ -1105,7 +1123,7 @@ export function Shell({
       /* Surfaces that own their keys keep them: the terminal, a dialog. */
       const owned =
         target !== null && target.closest("[data-terminal], [role='dialog'], [role='alertdialog']") !== null
-      const command = shellCommandOf(event, ownsLetters(event.target), sheetOpenRef.current)
+      const command = shellCommandOf(event, ownsLetters(event.target), sheetOpenRef.current, focusedRowSession() !== null)
       if (command === null) return
       if (owned && !escapesOwnedSurface(event)) return
       event.preventDefault()

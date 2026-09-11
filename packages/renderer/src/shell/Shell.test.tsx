@@ -642,6 +642,67 @@ describe("the sidebar and the panes", () => {
     await waitFor(() => expect(archived).toEqual(["w3"]))
   })
 
+  /* WK-03: the shell knows which board row the keyboard is on. */
+  test("⌘E and ⌫ archive the focused board row, not the focused pane's session; a blurred row is forgotten", async () => {
+    const archived: string[] = []
+    leftAs({
+      active: "s:w2",
+      tree: {
+        kind: "split",
+        direction: "row",
+        children: [
+          { node: { kind: "tile", tabs: ["workers"], active: "workers" }, ratio: 1 },
+          { node: { kind: "tile", tabs: ["s:w2"], active: "s:w2" }, ratio: 1 },
+        ],
+      },
+    })
+    const view = render(
+      <TendApp
+        client={createFakeTendClient(world(), {
+          sessions: {
+            kill: async () => {},
+            revive: async () => {},
+            move: async () => {},
+            archive: async (id) => {
+              archived.push(id)
+            },
+            restore: async () => {},
+            delete: async () => {},
+            deleteArchived: async () => ({ deleted: 0, skipped: 0 }),
+            desk: async () => {},
+            rename: async () => {},
+            send: async () => {},
+            messages: async (_id, afterRevision) => ({ messages: [], nextRevision: afterRevision }),
+            archived: async () => [],
+          },
+        })}
+      />,
+    )
+    /* The session pane is the focused one; the row lives in the page beside it. */
+    fireEvent.keyDown(window, { key: "2", metaKey: true })
+    expect(focusedPane(view)).toBe("1")
+    const page = view.container.querySelector("[data-default-view]") as HTMLElement
+    const row = within(page).getByText("Extract Sprint").closest("[role='button']") as HTMLElement
+
+    /* A bare ⌫ with no row focused is nobody's key. */
+    fireEvent.keyDown(window, { key: "Backspace" })
+    expect(archived).toEqual([])
+
+    row.focus()
+    expect(document.activeElement).toBe(row)
+    fireEvent.keyDown(row, { key: "e", metaKey: true })
+    await waitFor(() => expect(archived).toEqual(["w1"]))
+    fireEvent.keyDown(row, { key: "Backspace" })
+    await waitFor(() => expect(archived).toEqual(["w1", "w1"]))
+
+    /* Focus moves on: ⌘E is the pane's session again, ⌫ is inert. */
+    row.blur()
+    fireEvent.keyDown(window, { key: "Backspace" })
+    expect(archived).toEqual(["w1", "w1"])
+    fireEvent.keyDown(window, { key: "e", metaKey: true })
+    await waitFor(() => expect(archived).toEqual(["w1", "w1", "w2"]))
+  })
+
   test("the daemon lost keeps the last board under one banner with Retry", async () => {
     let retries = 0
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })

@@ -315,6 +315,11 @@ export default function WorkersView({
 			onMore: id === null ? undefined : (event: MouseEvent<HTMLButtonElement>) => {
 				stage.sessionMenu?.(id, { x: event.clientX, y: event.clientY });
 			},
+			/* The shell knows which row the keyboard is on (WK-03): ⌘E / ⌫
+			   archive it without the hover → ⋯ → Archive tour. */
+			...(id === null || stage.focusRow === undefined
+				? {}
+				: { onFocus: () => stage.focusRow?.(id), onBlur: () => stage.focusRow?.(null) }),
 		};
 	};
 	/* ⌘-click opens the desk as a new tab (h2); the kit row's click carries

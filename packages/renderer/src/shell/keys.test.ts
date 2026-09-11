@@ -22,6 +22,20 @@ describe("the sheet's letters", () => {
   })
 })
 
+describe("a focused session row's keys (WK-03)", () => {
+  test("⌫ / ⌦ archive only while a row holds focus, never from a field; ⌘E stays ⌘E", () => {
+    expect(shellCommandOf(press("Backspace"), false, false, true)).toEqual({ kind: "archive" })
+    expect(shellCommandOf(press("Delete"), false, false, true)).toEqual({ kind: "archive" })
+    expect(shellCommandOf(press("Backspace"), false, false, false)).toBeNull()
+    expect(shellCommandOf(press("Backspace"), false)).toBeNull()
+    expect(shellCommandOf(press("Backspace"), true, false, true)).toBeNull()
+    expect(shellCommandOf(press("Backspace", { shiftKey: true }), false, false, true)).toBeNull()
+    expect(shellCommandOf(press("Backspace", { metaKey: true }), false, false, true)).toBeNull()
+    expect(shellCommandOf(cmd("e"), false, false, true)).toEqual({ kind: "archive" })
+    expect(shellCommandOf(cmd("e"), false, false, false)).toEqual({ kind: "archive" })
+  })
+})
+
 describe("the shell's keys", () => {
   test("⌘ chords map to their verbs", () => {
     expect(shellCommandOf(cmd("k"), false)).toEqual({ kind: "palette" })
