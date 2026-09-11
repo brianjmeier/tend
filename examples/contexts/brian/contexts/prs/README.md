@@ -99,10 +99,21 @@ Fixing calls the adjacent W3 module, which owns the durable list, ordered fold
 stack, writable checkout, and fix-report verification. **Watch** and
 **Unwatch** persist their intent immediately; remote diagnosis, delegation,
 interrupt and worktree-report collection run from the next observation rather
-than holding the button open. Retained stop/report cards are checked against
-GitHub even after Unwatch removes their watch entry. Merged or closed PRs leave
-the board once any current reporter settles; an absent PR last read as open is
-checked again on the next due observation.
+than holding the button open. A press is launch authority for the lane it
+creates, not for one spawn: with Fixing off, every fold of that lane launches —
+the retry after a no-report return or a timeout included — until the lane
+settles or Brian presses Stop (`requestedBy` on the lane; B1.c). A worker that
+returns without a report is released, not archived, so the retry resumes the
+same session in the same checkout (B1.d); Stop and a cleanup are what dismiss
+it. A lane that fails or times out never leaves the watched state quietly: it
+stays listed, files under **Needs you** wearing its reason ("fix failed ·
+returned without reporting ×2"), keeps its report, and offers Watch again or
+Unwatch — only those or the merge remove it. A stack child waiting on such a
+parent says so ("waiting for PR #3394 earlier in this stack (failed)").
+Retained stop/report cards are checked against GitHub even after Unwatch
+removes their watch entry. Merged or closed PRs leave the board once any
+current reporter settles; an absent PR last read as open is checked again on
+the next due observation.
 
 A fix worker reports through `actions.prs.report` under one contract, declared
 once in `internal/fix-runtime.ts` (`FIX_REPORT_RULES`, `FIX_REPORT_CI_STATUSES`):
@@ -172,6 +183,15 @@ PR conversations remain rostered while the PR needs work. On the next
 observation after Brian approves someone else's PR, or any tracked PR merges
 or closes, Tend archives and permanently deletes its sessions and removes all
 of its owned review, fix, and Talk clones, including local scratch files.
+The inventory it cleans is the board's workspace records plus, on every due
+observation, what the prs roster and the two clone directories name that the
+board never learned (`internal/finished-pr-cleanup.ts`, F1): a prs-delegated
+session's goal names its PR and its cwd its clone; a directory no session ran
+in is tied to a PR by its deterministic slot; a directory nothing names is
+left alone — no PR, no merge to read. A merged PR's review report and answers
+go with its last clone; records of PRs that finished with no clone left — a
+report, its answers, the ledger row — wait a week past their own last
+transition, are confirmed finished by one direct read, then go together (F2).
 Approvals posted directly on GitHub are detected on due polls. Cleanup intent
 survives a restart and failures are retried. A requested re-review may create
 a fresh clone after an earlier approval.

@@ -357,6 +357,13 @@ const settleLane = (
 	lane.state = state;
 	lane.reason = reason;
 	lane.stoppedAtFold = fold.label;
+	settlePress(lane);
+};
+
+/** The lane has settled: Brian's press has nothing left to launch. The lane
+ *  itself stays — listed, under Needs you — until he acts or the PR merges. */
+const settlePress = (lane: InternalLane): void => {
+	delete lane.requestedBy;
 };
 
 /** How each worker verdict settles the fold and the lane. */
@@ -377,6 +384,9 @@ const requestLaneStop = async (
 	if (current === undefined || lane.state !== "running") return;
 	const fold = foldAt(lane, current.foldId);
 	lane.stopRequest = request;
+	/* Stop is the press that ends the press; a timeout's stop is not, so the
+	   relaunch it earns still launches while Fixing is off (B1.c). */
+	if (request.kind === "user") settlePress(lane);
 	try {
 		await deps.interruptWorker(current.sessionId);
 		lane.stack = settleFixFold(lane.stack, fold.id, "stopped", request.reason);
@@ -424,7 +434,12 @@ const settleReturnedLane = async (
 		lane.state === "stop-unanswered"
 	) {
 		const request = lane.stopRequest;
-		await dismissReturnedWorker(deps, current.sessionId);
+		/* Brian's Stop and a cleanup let the worker go. A timeout's stop keeps
+		   it (B1.d): the relaunch — and a later Watch — resume this session in
+		   its checkout instead of cloning a replacement beside the partial work. */
+		if (request?.kind === "user" || request?.kind === "cleanup") {
+			await dismissReturnedWorker(deps, current.sessionId);
+		}
 		lane.current = undefined;
 		if (request?.kind === "timeout" && lane.report?.verdict === "stopped") {
 			if (fold.attempt < 2) {
@@ -442,6 +457,7 @@ const settleReturnedLane = async (
 			lane.reason = summary;
 			lane.stoppedAtFold = fold.label;
 			lane.stopRequest = undefined;
+			settlePress(lane);
 			return;
 		}
 		if (lane.report?.verdict === "stopped") {
@@ -455,15 +471,20 @@ const settleReturnedLane = async (
 	}
 
 	if (lane.report === undefined) {
-		await dismissReturnedWorker(deps, current.sessionId);
+		/* The worker is released, not dismissed (B1.d): the retry below resumes
+		   this same session in this same checkout through `spawnWorker`'s
+		   previous-conversation path. Dismissing it here archived the session,
+		   and the retry cloned a replacement slot beside the "partial work" the
+		   reason advertised (#3467's two fix clones, 2026-09-11). Nothing timed
+		   out here either — that wording belongs to the timeout stop above. */
 		await releaseWorker();
 		if (fold.attempt < 2) {
 			lane.stack = requeueRunningFixFold(lane.stack, fold.id);
 			lane.state = "queued";
-			lane.reason = "Prior attempt timed out; the checkout may contain partial work.";
+			lane.reason = "returned without a report; retrying once — the checkout may contain partial work";
 			return;
 		}
-		settleLane(lane, fold, "failed", "failed", "returned without reporting after one relaunch");
+		settleLane(lane, fold, "failed", "failed", "returned without reporting ×2");
 		return;
 	}
 
@@ -574,6 +595,7 @@ const settleReturnedLane = async (
 		return;
 	}
 	lane.state = "complete";
+	settlePress(lane);
 };
 
 const prepareLane = async (
@@ -643,7 +665,7 @@ const spawnNext = async (
 		});
 	}
 	const relaunch = fold.attempt > 1
-		? "\n\nPrior attempt timed out; the checkout may contain partial work."
+		? "\n\nPrior attempt did not finish; the checkout may contain partial work."
 		: "";
 	const goal = `${fixGoal(lane, fold, diagnosis, deps.workspaceRepo)}${relaunch}`;
 	const startedAt = timestamp(deps.now(), "fix worker start");
@@ -809,8 +831,13 @@ const observePass = async (input: ObserveInput): Promise<FixingView> => {
 	const launches = input.launches ?? "any";
 	const pressedStack =
 		typeof launches === "object" ? pullRequestStacks.byPr.get(launches.pr) : undefined;
+	/* A lane Brian pressed into being launches every fold — the relaunch after
+	   a no-report return or a timeout included — until it settles or he
+	   presses Stop (B1.c): the fix-list marker is consumed by the first
+	   diagnosis, so the lane carries the press durably. */
 	const mayLaunch = (pr: number): boolean =>
 		forcedLaunches.has(pr) ||
+		runtime.lanes.get(pr)?.requestedBy === "brian" ||
 		(launches === "any"
 			? true
 			: launches === "none"
@@ -1051,6 +1078,9 @@ const observePass = async (input: ObserveInput): Promise<FixingView> => {
 			continue;
 		}
 		if (folds.length === 0) continue;
+		/* Diagnosed under Brian's authority — the Watch marker, or the pressed
+		   PR/stack of a Fix with the switch off — the lane keeps that authority. */
+		const pressed = cause === "forced" || (launches !== "any" && mayLaunch(entry.pr));
 		runtime.lanes.set(entry.pr, {
 			pr: entry.pr,
 			title: entry.title,
@@ -1060,6 +1090,7 @@ const observePass = async (input: ObserveInput): Promise<FixingView> => {
 			state: "queued",
 			pass: 1,
 			requiresPostRewriteDiagnosis: false,
+			...(pressed ? { requestedBy: "brian" as const } : {}),
 		});
 	}
 
@@ -1098,7 +1129,11 @@ const observePass = async (input: ObserveInput): Promise<FixingView> => {
 				.map((pr) => runtime.lanes.get(pr))
 				.find((candidate) => candidate !== undefined && candidate.state !== "complete");
 			if (predecessor !== undefined) {
-				lane.reason = `waiting for PR #${predecessor.pr} earlier in this stack`;
+				/* Stacks go in order (Brian's ruling, 2026-09-11): a child waits on
+				   a failed parent as on a running one, but says so — "waiting for
+				   #3394 (failed)" is a stall Brian can read, not a silent one. */
+				const live = predecessor.state === "queued" || predecessor.state === "running" || predecessor.state === "reported";
+				lane.reason = `waiting for PR #${predecessor.pr} earlier in this stack${live ? "" : ` (${predecessor.state})`}`;
 				continue;
 			}
 			if (activeStacks.has(stack.id)) {

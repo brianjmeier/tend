@@ -386,7 +386,9 @@ type CallDisagreementRow = StackAwareRow & PlatedRow<"needsYou"> & {
 	next: string | null;
 	nextThen: string[];
 	fixReport: FixReportView | null;
-	ctas: Extract<Cta, { kind: "fix-again" }>[];
+	/** Watch again re-cuts the lane; Unwatch (a listed failed/refused lane's
+	 *  only other exit short of the merge) ends the watch. */
+	ctas: (Extract<Cta, { kind: "fix-again" }> | Extract<Cta, { kind: "unwatch" }>)[];
 };
 
 type CallStopRow = StackAwareRow & PlatedRow<"needsYou"> & {
@@ -1422,8 +1424,13 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 			});
 			continue;
 		}
-		if (lane.state === "disagreement") {
+		if (lane.state === "disagreement" || lane.state === "failed" || lane.state === "refused") {
+			/* A failed or refused lane is Brian's call (his ruling, 2026-09-11):
+			   it never leaves the watched state quietly. The word is what went
+			   wrong — "fix failed · returned without reporting ×2" — and the
+			   presses are Watch again or, while listed, Unwatch. */
 			const report = lane.report;
+			const failed = lane.state !== "disagreement";
 			yourCall.push({
 				stack: stackOf(lane.pr),
 				plate: "needsYou",
@@ -1435,19 +1442,22 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 				head: laneHead,
 				glance: glanceOf("disagreement", {
 					dot: "bad",
-					word: glanceWord([fact("lead", "disagrees"), fact("note", lane.reason ?? null)]),
+					word: glanceWord([fact("lead", failed ? `fix ${lane.state}` : "disagrees"), fact("note", lane.reason ?? null)]),
 					verb: press("fix-again", "Watch again", lane.pr),
 					verbVisible: true,
 				}),
 				steps: laneSteps,
 				branch: lane.branch,
 				report: report === undefined ? "" : `reported ${report.verdict}`,
-				state: lane.reason ?? "",
+				state: failed ? lane.state : (lane.reason ?? ""),
 				reason: lane.reason ?? "",
 				sessionId: lane.sessionId ?? null,
 				...laneNext,
 				fixReport: laneReport,
-				ctas: [press("fix-again", "Watch again", lane.pr)],
+				ctas: [
+					press("fix-again", "Watch again", lane.pr),
+					...(failed && lane.listed ? [press("unwatch", "Unwatch", lane.pr)] : []),
+				],
 			});
 			continue;
 		}
