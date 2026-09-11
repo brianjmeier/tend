@@ -6,6 +6,11 @@ Cmd K searches all PRs on the current board, including Market and Drafts.
 Typing a GitHub login (for example `alan`) returns matching PRs with author
 and status, plus `PRs by @reviewer-alpha…` to open an author-filtered list. Result
 previews show review facts without treating reviewer mentions as authors.
+Each PR is listed once: opening it is the way to look at one PR, so the catalog
+carries no "filter to this PR" twin (narrowing to chosen PRs lives in the
+**Filters** mode below). Rows match on their own words — author, repository,
+title, review details — never on category words like "PRs" or "pull requests",
+so a generic query does not return the whole board.
 
 The list and each PR detail show the author explicitly; clicking the author
 opens that same filter. **Filters** combines authors and board statuses (OR
