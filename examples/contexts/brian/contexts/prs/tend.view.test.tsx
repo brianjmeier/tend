@@ -5,8 +5,10 @@
  * worker's conversation instead of staging a PR that does not exist. The
  * page is five plates (redesign ruling 1) — Needs you · Working · Yours ·
  * Volunteers · Later — the view-model filing every row; the two switches
- * stand under the header with their own facts (ruling 14), and a muted PR
- * files under Later with Unmute as its press (PR-07).
+ * are header pills with their own facts (ruling 14); the press is on the
+ * row where the next move is Brian's (ruling 9); the desk leads with the
+ * Next card (ruling 18); and a muted PR files under Later with Unmute as
+ * its press (PR-07).
  */
 
 import "./lib/test-dom";
@@ -135,8 +137,8 @@ const board = computeBoard(region, Date.parse("2026-09-11T12:00:00Z"));
 const prsRuntime: TendViewRuntime = { ...runtime, context: { ...runtime.context, draw: board } as unknown as TendViewRuntime["context"] };
 
 const plateOf = (view: ReturnType<typeof render>, id: string): HTMLElement => view.container.querySelector(`[data-plate="${id}"]`) as HTMLElement;
-/** A plate's header: its label and count in one button. */
-const headerOf = (view: ReturnType<typeof render>, id: string): HTMLElement => within(plateOf(view, id)).getByRole("button", { name: /^\S.*\d$/ });
+/** A plate's header: its label, count and inline facts in one button — the plate's first child. */
+const headerOf = (view: ReturnType<typeof render>, id: string): HTMLElement => plateOf(view, id).querySelector(":scope > button") as HTMLElement;
 
 describe("the Pull requests page", () => {
 	test("the page is five plates, each counted, Later folded until opened; Needs you holds the market's asks by wait; the stack files under Needs you; no plate stands at 0", () => {
@@ -155,7 +157,9 @@ describe("the Pull requests page", () => {
 		for (const id of ["needsYou", "working", "volunteers", "later"]) expect(headerOf(view, id).textContent).not.toMatch(/0$/);
 		expect(headerOf(view, "needsYou").textContent).toBe("Needs you4");
 		expect(headerOf(view, "volunteers").textContent).toBe("Volunteers1");
-		expect(headerOf(view, "later").textContent).toBe("Later2");
+		/* Later's folds read inline on its one line (ruling 4), a fold with no
+		   rows unprinted: no drafts, nothing muted. */
+		expect(headerOf(view, "later").textContent).toBe("Later2waiting 1 · with their author 1");
 		for (const gone of ["asked", "re-review", "waiting", "with-author", "drafts", "muted", "market"]) expect(view.container.querySelector(`[data-plate="${gone}"]`)).toBeNull();
 		/* Needs you by wait, longest first (ruling 3): #3473 (asked, 3473h),
 		   #3394 (re-review, 3394h), then the stack — #10 with its author, #11
@@ -196,26 +200,87 @@ describe("the Pull requests page", () => {
 		expect(screenOf(board, "volunteers").volunteers.map((node) => node.row.pr)).toEqual([3303]);
 	});
 
-	test("the two switches stand under the header, each flipping its action, each with its own fact (ruling 14); the read age, the queue's 'switch off' and the footer's Fixing sentence are gone", async () => {
+	test("the two switches are header pills beside Filters, each flipping its action, each with its own fact (ruling 14); no strip, no Filters bar, no read-age fact under the header", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
+		/* The shell's title slot, as ContextPage lends it: the pills portal in. */
+		const slot = document.createElement("span");
+		document.body.appendChild(slot);
 		const view = render(
-			<TendViewProvider runtime={prsRuntime}>
+			<TendViewProvider runtime={{ ...prsRuntime, titleActions: slot }}>
 				<TeamPrsView draw={board} sessions={[]} frame={null} dispatch={async (action, input) => { calls.push({ action, input }); return {}; }} stage={stage} />
 			</TendViewProvider>,
 		);
-		const strip = view.getByRole("status", { name: "Pull request status" });
-		expect(within(strip).getByRole("switch", { name: "Reviewing" }).getAttribute("aria-checked")).toBe("false");
-		expect(within(strip).getByRole("switch", { name: "Fixing" }).getAttribute("aria-checked")).toBe("false");
-		expect(within(strip).getByText("would start 2").getAttribute("title")).toBe("#3473, #3394");
-		expect(strip.textContent).toContain("3 queued · 1 running");
-		expect(strip.textContent).not.toContain("switch off");
-		expect(strip.textContent).not.toContain("#3300");
-		expect(strip.textContent).not.toContain("GitHub read");
-		fireEvent.click(within(strip).getByRole("switch", { name: "Fixing" }));
-		fireEvent.click(within(strip).getByRole("switch", { name: "Reviewing" }));
+		const pills = within(slot);
+		expect(pills.getByRole("button", { name: "Filters" })).toBeDefined();
+		expect(pills.getByRole("switch", { name: "Reviewing" }).getAttribute("aria-checked")).toBe("false");
+		expect(pills.getByRole("switch", { name: "Fixing" }).getAttribute("aria-checked")).toBe("false");
+		const reviewing = slot.querySelector('[data-switch="reviewing"]') as HTMLElement;
+		const fixing = slot.querySelector('[data-switch="fixing"]') as HTMLElement;
+		expect(reviewing.textContent).toBe("Reviewingoff · would start 2");
+		expect(reviewing.getAttribute("title")).toBe("#3473, #3394");
+		expect(fixing.textContent).toBe("Fixingoff · 3 queued · 1 running");
+		expect(pills.getByRole("button", { name: "Refresh" })).toBeDefined();
+		/* Nothing of the strip or the bar stands under the header (rulings 14, 16). */
+		expect(view.queryByRole("status", { name: "Pull request status" })).toBeNull();
+		expect(view.container.querySelector("[data-strip]")).toBeNull();
+		expect(view.container.textContent).not.toContain("switch off");
+		expect(view.container.textContent).not.toContain("GitHub read");
+		fireEvent.click(pills.getByRole("switch", { name: "Fixing" }));
+		fireEvent.click(pills.getByRole("switch", { name: "Reviewing" }));
 		await waitFor(() => expect(calls).toEqual([{ action: "fixing", input: { on: true } }, { action: "reviewing", input: { on: true } }]));
 		expect(view.queryByText(/workers active/)).toBeNull();
 		expect(view.queryByRole("status", { name: "Pull request data status" })).toBeNull();
+		slot.remove();
+	});
+
+	test("the press is on the row (ruling 9): Review at rest on a Needs-you market row with Mute · ↗ · ⋯ under the pointer; a Volunteers row keeps Review under the pointer; the age wears its wait (ruling 11)", () => {
+		const view = render(
+			<TendViewProvider runtime={prsRuntime}>
+				<TeamPrsView draw={board} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
+			</TendViewProvider>,
+		);
+		const asked = plateOf(view, "needsYou").querySelector('[data-pr="3473"]') as HTMLElement;
+		/* The visible press is the lead, in flow at the line's end; the hover
+		   verbs overlay to its left (ruling 10). */
+		const lead = asked.querySelector("[data-lead]") as HTMLElement;
+		expect(within(lead).getByRole("button", { name: "Review" })).toBeDefined();
+		expect(within(asked).getByRole("button", { name: "Mute" })).toBeDefined();
+		expect(within(asked).getByRole("link", { name: "#3473 on GitHub" })).toBeDefined();
+		expect(within(asked).getByRole("button", { name: "More on #3473" })).toBeDefined();
+		expect(lead.contains(within(asked).getByRole("button", { name: "Mute" }))).toBe(false);
+		/* A market row carries no landing bar (ruling 12); the age of a row
+		   3473h old under Needs you is red (ruling 11). */
+		expect(asked.querySelector("[data-landing]")).toBeNull();
+		expect(within(asked).getByText("145d").className).toContain("text-red");
+		/* Under Volunteers nobody waits on Brian: no lead press, Review under the pointer. */
+		const volunteer = plateOf(view, "volunteers").querySelector('[data-pr="3303"]') as HTMLElement;
+		expect(volunteer.querySelector("[data-lead]")).toBeNull();
+		expect(within(volunteer).getByRole("button", { name: "Review" })).toBeDefined();
+		expect(within(volunteer).getByText("138d").className).toContain("text-faint");
+		/* The stack's fold chip is a chevron and a count, never a word (ruling 13). */
+		const root = plateOf(view, "needsYou").querySelector('[data-pr="10"]') as HTMLElement;
+		const chip = within(root).getByRole("button", { name: "Fold 1 inside" });
+		expect(chip.textContent).toBe("1");
+		fireEvent.click(chip);
+		expect(root.querySelector('[data-pr="11"]')).toBeNull();
+	});
+
+	test("Brian's own red PR wears the landing bar, the Next sentence in red and Fix at rest; a green one wears Auto merge (rulings 7, 9, 12)", () => {
+		const mine = computeBoard({ ...region, rows: [mine3260(), { ...facts(digest(3080, { author: "brian", waitingHours: 7 })), detail: { checks: { state: "passing", failing: [] }, hasConflict: false, approvalsAtHead: 1, changesRequestedAtHead: [], mergeQueueEntry: null, headRefName: "brian/canary", baseRefName: "main", isCrossRepository: false, headSha: SHA }, landing: { state: "OPEN", isDraft: false, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", autoMerge: false, queue: null, headSha: SHA, checks: null, readAt: "2026-09-11T11:58:00Z" } }] }, Date.parse("2026-09-11T12:00:00Z"));
+		const view = render(
+			<TendViewProvider runtime={{ ...prsRuntime, context: { ...prsRuntime.context, draw: mine } as unknown as TendViewRuntime["context"] }}>
+				<TeamPrsView draw={mine} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
+			</TendViewProvider>,
+		);
+		const red = plateOf(view, "needsYou").querySelector('[data-pr="3260"]') as HTMLElement;
+		expect(red.querySelector("[data-landing]")?.getAttribute("data-landing")).toBe("bad ok bad ok");
+		expect(within(red).getByText("rebase onto main — conflict").className).toContain("text-red");
+		expect(within(red.querySelector("[data-lead]") as HTMLElement).getByRole("button", { name: "Fix" })).toBeDefined();
+		expect(red.textContent).not.toContain("✕");
+		const green = plateOf(view, "yours").querySelector('[data-pr="3080"]') as HTMLElement;
+		expect(green.querySelector("[data-landing]")?.getAttribute("data-landing")).toBe("ok ok ok ok");
+		expect(within(green.querySelector("[data-lead]") as HTMLElement).getByRole("button", { name: "Auto merge" })).toBeDefined();
+		expect(within(green).getByText("ready to merge").className).toContain("text-green");
 	});
 
 	test("a muted PR leaves Needs you for Later, folded until opened, where its press is Unmute; an unmuted row's hover press is Mute (PR-07)", async () => {
@@ -229,7 +294,7 @@ describe("the Pull requests page", () => {
 		);
 		expect(headerOf(view, "needsYou").textContent).toBe("Needs you3");
 		expect(plateOf(view, "needsYou").querySelector('[data-pr="3473"]')).toBeNull();
-		expect(headerOf(view, "later").textContent).toBe("Later3");
+		expect(headerOf(view, "later").textContent).toBe("Later3waiting 1 · with their author 1 · muted 1");
 		expect(headerOf(view, "later").getAttribute("aria-expanded")).toBe("false");
 		fireEvent.click(headerOf(view, "later"));
 		/* Later reads fold by fold (ruling 5): waiting, with their author, then muted. */
@@ -240,7 +305,8 @@ describe("the Pull requests page", () => {
 		/* An unmuted market row offers Mute beside its verb, never in its place. */
 		const waiting = plateOf(view, "later").querySelector('[data-pr="3220"]') as HTMLElement;
 		fireEvent.click(within(waiting).getByRole("button", { name: "Mute" }));
-		expect(within(waiting).getByRole("button", { name: "Open" })).toBeDefined();
+		/* The door onto the desk is the row itself, never an "Open" press (ruling 9). */
+		expect(within(waiting).queryByRole("button", { name: "Open" })).toBeNull();
 		await waitFor(() => expect(calls).toEqual([{ action: "unmute", input: { pr: 3473 } }, { action: "mute", input: { pr: 3220 } }]));
 	});
 });
@@ -272,13 +338,29 @@ const deskOf = (board: PrsBoard, dispatch: DeskArgs["dispatch"] = async () => ({
 	);
 
 describe("the Pull requests desk says what to do next (PR-05)", () => {
-	test("the Next line stands above the ledger and each step's mark wears its gate's tone", () => {
+	test("the Next card leads the desk — the gate, the `then` clause, the bar, the one primary press — the header carries the state word and no verb, and each step's mark wears its gate's tone (rulings 18, 19, 25)", () => {
 		const view = deskOf(deskBoard(false));
 		const next = view.container.querySelector("[data-next]") as HTMLElement;
-		expect(next.textContent).toBe("Nextrebase onto main — conflict");
+		expect(next.textContent).toBe("Nextrebase onto main — conflictthen fix CI — ADR Approval GateFix");
+		expect(next.querySelector("[data-landing]")?.getAttribute("data-landing")).toBe("bad ok bad ok");
+		expect(within(next).getByRole("button", { name: "Fix" }).className).toContain("bg-ink");
 		const ledger = view.container.querySelector("[data-step]")!.parentElement!;
 		expect(next.compareDocumentPosition(ledger) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-		expect([...view.container.querySelectorAll("[data-step]")].map((step) => [step.getAttribute("data-step"), step.getAttribute("data-tone")])).toEqual([
+		/* The header: the row's word — `needs you`, never `yours` — GitHub,
+		   split, ⋯; the press is the card's, not the header's. */
+		const head = view.container.querySelector("[data-desk] > div") as HTMLElement;
+		expect(head.textContent).toContain("needs you");
+		expect(head.textContent).not.toContain("yours");
+		expect(within(head).queryByRole("button", { name: "Fix" })).toBeNull();
+		expect(within(head).getByRole("link", { name: "#3260 on GitHub" })).toBeDefined();
+		/* No chip row above the title (ruling 20). */
+		expect(view.container.textContent).not.toContain("changes requested");
+		expect(view.queryByText("conflict")).toBeNull();
+		/* The Land step says its state once (defect 4): the switch, no `auto merge on` beside it. */
+		const land = view.container.querySelector('[data-step="land"]') as HTMLElement;
+		expect(within(land).getByRole("switch", { name: "Auto merge" })).toBeDefined();
+		expect(land.textContent).not.toContain("auto merge on");
+		expect([...view.container.querySelectorAll("[data-step][data-state]")].map((step) => [step.getAttribute("data-step"), step.getAttribute("data-tone")])).toEqual([
 			["ci", "bad"],
 			["review", "ok"],
 			["rebase", "bad"],
@@ -316,7 +398,10 @@ describe("the Pull requests desk keeps the report (PR-06)", () => {
 		const card = view.container.querySelector('[data-report="3260"]') as HTMLElement;
 		expect(card).not.toBeNull();
 		expect(card.previousElementSibling?.querySelector('[data-step="land"]')).not.toBeNull();
-		expect(card.textContent).toContain("needs-brian");
+		/* The verdict in the board's words (ruling 21), the list without the browser's indent (defect 1). */
+		expect(card.textContent).toContain("needs you");
+		expect(card.textContent).not.toContain("needs-brian");
+		expect(card.querySelector("ol")?.className).toContain("list-none");
 		expect(card.textContent).toContain("Rebase · conflict");
 		expect(card.textContent).toContain("Rebased onto main; the ADR gate wants a sign-off I cannot give.");
 		expect(card.textContent).toContain("verified at aaaaaaa");
@@ -340,6 +425,57 @@ describe("the Pull requests desk keeps the report (PR-06)", () => {
 		expect(composer.value).toBe("> Keep the fallback route?\n\n");
 		fireEvent.click(view.getByRole("button", { name: "Dismiss" }));
 		await waitFor(() => expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "dismiss-report", input: { pr: 3260 } }]));
+	});
+
+	test("what Brian types rides the launch as `instruction`: the composer's Fix and the Next card's Fix both send it; a bare press sends the plain input", async () => {
+		const calls: Array<{ action: string; input: unknown }> = [];
+		const view = deskOf(deskBoard(false), async (action, input) => { calls.push({ action, input }); return {}; });
+		const composer = () => view.container.querySelector("[data-first-message] textarea") as HTMLTextAreaElement;
+		const launches = () => calls.filter((call) => call.action !== "refresh");
+		/* Between launches the desk says "Fix…" while the press is busy; the
+		   composer is back once the dispatch answered. (Enter shares `send`
+		   with the press; happy-dom does not deliver React's onKeyDown on a
+		   textarea, so the press stands for both here.) */
+		const settled = () => waitFor(() => expect(composer()?.disabled).toBe(false));
+		/* Typed, then the composer's press: the row's `watch`, the text along, the composer cleared. */
+		fireEvent.input(composer(), { target: { value: "Take the other policy and rebase." } });
+		fireEvent.click(within(view.container.querySelector("[data-first-message]") as HTMLElement).getByRole("button", { name: "Fix" }));
+		await waitFor(() => expect(launches()).toHaveLength(1));
+		await settled();
+		expect(composer().value).toBe("");
+		/* Typed, then the card's press: the card reads the composer too. */
+		fireEvent.input(composer(), { target: { value: "Ask @alanpog first." } });
+		fireEvent.click(within(view.container.querySelector("[data-next]") as HTMLElement).getByRole("button", { name: "Fix" }));
+		await waitFor(() => expect(launches()).toHaveLength(2));
+		/* Nothing typed: the bare input. */
+		await settled();
+		fireEvent.click(within(view.container.querySelector("[data-next]") as HTMLElement).getByRole("button", { name: "Fix" }));
+		await waitFor(() => expect(launches()).toEqual([
+			{ action: "watch", input: { pr: 3260, instruction: "Take the other policy and rebase." } },
+			{ action: "watch", input: { pr: 3260, instruction: "Ask @alanpog first." } },
+			{ action: "watch", input: { pr: 3260 } },
+		]));
+	});
+});
+
+describe("a market PR's desk leads with the obligation (ruling 22)", () => {
+	test("the lead card says asked you · the wait · the fact with Mute and Review; Land reads theirs to land; the size line prints once read", () => {
+		const sized: PrsRegion = { ...region, rows: [{ ...facts(digest(3473, { requestedReviewers: ["brian"], reviewable: true, waitingHours: 31, author: "tiago" })), size: { files: 14, additions: 412, deletions: 88, commits: 3 } } as BoardRowFacts] };
+		const market = computeBoard(sized, Date.parse("2026-09-11T12:00:00Z"));
+		const view = render(
+			<TendViewProvider runtime={{ ...runtime, context: { ...runtime.context, draw: market } as unknown as TendViewRuntime["context"] }}>
+				<Desk {...deskProps("3473")} draw={market} />
+			</TendViewProvider>,
+		);
+		const lead = view.container.querySelector("[data-lead]") as HTMLElement;
+		expect(lead.textContent).toBe("asked you1d ago · CI + CodeRabbit at headMuteReview");
+		expect(within(lead).getByRole("button", { name: "Review" }).className).toContain("bg-ink");
+		expect(view.container.querySelector("[data-next]")).toBeNull();
+		expect((view.container.querySelector('[data-step="land"]') as HTMLElement).textContent).toContain("theirs to land");
+		expect(view.queryByRole("switch", { name: "Auto merge" })).toBeNull();
+		expect((view.container.querySelector("[data-size]") as HTMLElement).textContent).toBe("14 files+412 −883 commits");
+		const head = view.container.querySelector("[data-desk] > div") as HTMLElement;
+		expect(head.textContent).toContain("needs you");
 	});
 });
 

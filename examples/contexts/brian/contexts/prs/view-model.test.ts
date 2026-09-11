@@ -587,7 +587,9 @@ describe("Needs you holds Brian's own PR when its Next is his press", () => {
 	test("a red #3075 with no lane files under Needs you with Fix on the row; the same PR with a live lane is Working", () => {
 		const idle = rowOf(computeBoard(region([red3075()]), NOW), 3075) as YoursRow;
 		expect(idle.plate).toBe("needsYou");
-		expect(idle.glance.verb).toMatchObject({ kind: "fix", label: "Watch" });
+		/* The press says what it does (ruling 9): Fix where work is owed, the
+		   same `watch` action a green row calls Watch. */
+		expect(idle.glance.verb).toMatchObject({ kind: "fix", label: "Fix", action: "watch" });
 		expect(idle.glance.verbVisible).toBe(true);
 		const working = rowOf(computeBoard(region([red3075()], { fixing: { lanes: [lane({ live: true, region: "fixing", state: "running" })], listed: [3075] } }), NOW), 3075);
 		expect([working.region, working.plate]).toEqual(["fixing", "working"]);

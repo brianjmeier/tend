@@ -1644,8 +1644,13 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 			   chip says what the watch found, and the one press is Unwatch
 			   (Brian's option 2), the watch's only exit short of the merge. */
 			const watchedIdle = listed.has(row.pr.pr) && fix === undefined;
+			const ci = ciFactsOf(row, now);
+			const attention = fixAttention(row);
+			/* The press is named by what it does (ruling 9): "Fix" where work is
+			   owed — red CI, a conflict, a change request — and "Watch" on a
+			   green row, where the babysitter only stands by. One action. */
 			if (!watchedIdle && (fix === undefined || fix.live !== true)) {
-				ctas.push(press("fix", "Watch", row.pr.pr));
+				ctas.push(press("fix", attention.needsWork || ci?.state === "failing" ? "Fix" : "Watch", row.pr.pr));
 			}
 			if (listed.has(row.pr.pr)) {
 				ctas.push(
@@ -1654,8 +1659,6 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 						: press("stop-fixing", "Stop fixing", row.pr.pr),
 				);
 			}
-			const ci = ciFactsOf(row, now);
-			const attention = fixAttention(row);
 			/* A resting watch means its previous diagnosis found no work, but a
 			   fresher board read can already prove otherwise. Never preserve the
 			   clean conclusion across red CI, change requests, or conflicts. */
