@@ -17,7 +17,6 @@ import {
 	RegionIntake,
 	type RegionProps,
 	Row,
-	type RowChip,
 	type RowProps,
 	sessionKey,
 	type SessionOpening,
@@ -39,8 +38,8 @@ import type { WorkerRegion } from "./context";
 import { workersScreen } from "./view-model";
 import {
 	ageOf,
-	branchChip,
 	dotOf,
+	workspaceChips,
 	GROUP_LABEL,
 	IDLE_DAYS,
 	platesOf,
@@ -316,10 +315,11 @@ export default function WorkersView({
 	   or a closed parent's rows skipped, a row without a session (a lost
 	   launch) skipped too, since the keyboard cannot reach it. The anchor is
 	   the row the keyboard was on when the first shift arrived (A7a's
-	   focused row, mirrored here by slot); the cursor follows focus while a
-	   range stands, so ⇧↓ / ⇧↑ move it by moving focus. Esc, a plain click
-	   and the verbs themselves end it. */
-	const [focused, setFocused] = useState<string | null>(null);
+	   focused row, mirrored here by slot — a ref, as the shell's is: only the
+	   handlers read it, and a Tab through the list must not re-render the
+	   page); the cursor follows focus while a range stands, so ⇧↓ / ⇧↑ move
+	   it by moving focus. Esc, a plain click and the verbs themselves end it. */
+	const focused = useRef<string | null>(null);
 	const [range, setRange] = useState<{ readonly anchor: string; readonly cursor: string } | null>(null);
 	const listRef = useRef<HTMLDivElement | null>(null);
 	/* The rows the kit draws as `role=button` divs under one top row, in
@@ -335,7 +335,6 @@ export default function WorkersView({
 		walk(top);
 		return out;
 	};
-	const order = plates.flatMap((plate) => (folded.has(plate.label ?? "all") ? [] : plate.rows.flatMap(drawnUnder)));
 	const rowOf = (target: EventTarget | null, top: WorkerRow): { readonly row: WorkerRow; readonly element: HTMLElement } | null => {
 		if (!(target instanceof Element)) return null;
 		const element = target.closest<HTMLElement>("div[role='button']");
@@ -346,6 +345,7 @@ export default function WorkersView({
 	};
 	const selectedRows = ((): readonly WorkerRow[] => {
 		if (range === null) return [];
+		const order = plates.flatMap((plate) => (folded.has(plate.label ?? "all") ? [] : plate.rows.flatMap(drawnUnder)));
 		const anchor = order.findIndex((row) => row.slot === range.anchor);
 		const cursor = order.findIndex((row) => row.slot === range.cursor);
 		if (anchor < 0 || cursor < 0) return [];
@@ -356,7 +356,7 @@ export default function WorkersView({
 	   that left the DOM under focus (archived, killed) or a dialog that took
 	   the focus fires no blur the page can count on (the same rule as the
 	   shell's focused row, A7a). */
-	const anchorRow = (): string | null => (focused !== null && listRef.current?.contains(document.activeElement) === true ? focused : null);
+	const anchorRow = (): string | null => (listRef.current?.contains(document.activeElement) === true ? focused.current : null);
 	const extendTo = (slot: string) => {
 		const anchor = anchorRow() ?? slot;
 		setRange((held) => ({ anchor: held?.anchor ?? anchor, cursor: slot }));
@@ -387,7 +387,8 @@ export default function WorkersView({
 			const rows = [...list.querySelectorAll<HTMLElement>("div[role='button']")];
 			const next = rows[rows.indexOf(current as HTMLElement) + (event.key === "ArrowDown" ? 1 : -1)];
 			if (next === undefined) return;
-			if (focused !== null) setRange((held) => held ?? { anchor: focused, cursor: focused });
+			const anchor = focused.current;
+			if (anchor !== null) setRange((held) => held ?? { anchor, cursor: anchor });
 			next.focus();
 			return;
 		}
@@ -438,14 +439,8 @@ export default function WorkersView({
 			age: ageOf(row.at, now),
 			/* The agent's cue is a chip after repo · branch — a background
 			   Worker's cue, never a jump (docs/pairing-on-workers.md) — and
-			   its monitors one chip each after that (docs/worker-monitors.md).
-			   The branch chip is the branch's tail (WK-04) and its title the
-			   whole branch. */
-			chips: [
-				...row.chips.map((chip): RowChip => (row.branch !== null && chip === branchChip(row.branch) ? { text: chip, title: row.branch } : chip)),
-				...(row.cue === null ? [] : [row.cue]),
-				...row.monitors.map(monitorChip),
-			],
+			   its monitors one chip each after that (docs/worker-monitors.md). */
+			chips: [...row.chips, ...(row.cue === null ? [] : [row.cue]), ...row.monitors.map(monitorChip)],
 			/* The row keeps its hover state while its ⋯ menu stands (h5). */
 			...(id !== null && stage.menuFor === id ? { menuOpen: true } : {}),
 			...(selectedSlots.has(row.slot) ? { selected: true } : {}),
@@ -507,12 +502,12 @@ export default function WorkersView({
 				: {
 						onFocus: () => {
 							stage.focusRow?.(id);
-							setFocused(row.slot);
+							focused.current = row.slot;
 							setRange((held) => (held === null ? null : { ...held, cursor: row.slot }));
 						},
 						onBlur: () => {
 							stage.focusRow?.(null);
-							setFocused((held) => (held === row.slot ? null : held));
+							if (focused.current === row.slot) focused.current = null;
 						},
 					}),
 		};
@@ -680,7 +675,7 @@ export default function WorkersView({
 								<div key={worker.slot} className="[&_.font-hand]:font-sans [&_.text-hand]:text-meta [&>div]:grid-cols-[14px_minmax(120px,1fr)_110px_minmax(60px,1fr)_minmax(150px,2fr)_40px_100px] [&_[aria-label=Rename]]:hidden [&_[aria-label='Open_beside']]:hidden [&_[aria-label=More]]:hidden" title={worker.workspace && "cwd" in worker.workspace ? worker.workspace.cwd : worker.goal}>
 									<Row name={worker.goal} state="resting" word="clone retained" age={ageOf(worker.cloneRetention!.at, now)}
 										hand={retentionOf(worker)}
-										chips={worker.workspace?.mode === "isolated" ? [worker.workspace.repository, { text: branchChip(worker.workspace.branch), title: worker.workspace.branch }] : []}
+										chips={workspaceChips(worker.workspace)}
 										hovered
 										verbs={group.verb(worker)}
 									/>
