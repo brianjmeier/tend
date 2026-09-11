@@ -104,7 +104,12 @@ export function PaneTab({
   /** The tab's element id and the panel it controls (WAI-ARIA tabs). */
   readonly id?: string
   readonly controls?: string
-  /** A window of its own holds one tab that cannot close. */
+  /** A window of its own holds one tab that cannot close. Otherwise every
+   *  tab wears its × — the active tab always, an inactive one while it is
+   *  under the pointer or holds focus (the rows' hover-verb idiom), and any
+   *  tab on a middle-click. The drawn strip put × on the active tab alone
+   *  (handoff h2); Brian's ruling 2026-09-11 overrides it: "being able to
+   *  close a tab that's not opened". */
   readonly closable?: boolean
   readonly onSelect?: () => void
   readonly onClose?: () => void
@@ -121,8 +126,10 @@ export function PaneTab({
       tabIndex={active ? 0 : -1}
       data-tab-id={tabId}
       data-workspace-tab-id={tabId}
+      /* The label truncates at 260px; the whole of it is the tooltip. */
+      title={label}
       className={cx(
-        "-mb-px flex h-8 max-w-[260px] cursor-pointer select-none items-center gap-[7px] whitespace-nowrap rounded-t-tab border px-[10px] text-ui font-medium",
+        "group -mb-px flex h-8 max-w-[260px] cursor-pointer select-none items-center gap-[7px] whitespace-nowrap rounded-t-tab border px-[10px] text-ui font-medium",
         active
           ? "border-line border-b-surface bg-surface text-ink"
           : "border-transparent bg-transparent text-muted hover:bg-hover",
@@ -151,11 +158,17 @@ export function PaneTab({
           <span className="sr-only">{STATE_WORD[state]}</span>
         </>
       )}
-      {active && closable ? (
+      {closable ? (
         <button
           type="button"
           aria-label={`Close ${label}`}
-          className={cx("ml-[2px] flex cursor-pointer rounded-chip border-0 bg-transparent p-0 text-faint hover:bg-hover", FOCUS_RING)}
+          className={cx(
+            "ml-[2px] flex cursor-pointer rounded-chip border-0 bg-transparent p-0 text-faint hover:bg-hover",
+            /* An inactive tab's × waits for the pointer or focus, so a strip
+               of many tabs does not print a row of crosses. */
+            active ? undefined : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+            FOCUS_RING,
+          )}
           onClick={(event) => {
             event.stopPropagation()
             onClose?.()

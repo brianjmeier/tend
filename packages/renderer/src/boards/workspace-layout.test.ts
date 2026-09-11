@@ -4,6 +4,7 @@ import {
   activateTab,
   adjustDivider,
   closeOtherTabs,
+  closeTabsRightOf,
   closeTab,
   closeTile,
   equalizeSplit,
@@ -501,6 +502,23 @@ describe("the panes (slice 1)", () => {
     })
     const standing = nested()
     expect(closeOtherTabs(standing, [1, 1], "d")).toBe(standing)
+  })
+
+  test("Close to the right keeps the clicked tab and those before it; the active tab stays when it survives", () => {
+    const wide: WorkspaceTree = { kind: "tile", tabs: ["a", "b", "c", "d"], active: "a" }
+    expect(closeTabsRightOf(wide, [], "b")).toEqual({ kind: "tile", tabs: ["a", "b"], active: "a" })
+    /* The active tab was to the right: the clicked tab takes the front. */
+    expect(closeTabsRightOf({ ...wide, active: "d" }, [], "b")).toEqual({ kind: "tile", tabs: ["a", "b"], active: "b" })
+    /* The last tab has nothing to its right; a tab the tile does not hold
+       edits nothing either. */
+    expect(closeTabsRightOf(wide, [], "d")).toBe(wide)
+    expect(closeTabsRightOf(wide, [], "zz")).toBe(wide)
+    /* Only the tile at the path: a nested split's sibling tiles keep theirs. */
+    const next = closeTabsRightOf(nested(), [0], "a")
+    expect(tileAtPath(next, [0])).toEqual({ kind: "tile", tabs: ["a"], active: "a" })
+    expect(treeTabs(next)).toEqual(["a", "c", "d"])
+    const standing = nested()
+    expect(closeTabsRightOf(standing, [1, 0], "c")).toBe(standing)
   })
 
   test("a divider's double-click equalizes that split alone", () => {

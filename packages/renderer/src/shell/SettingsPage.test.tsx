@@ -68,7 +68,7 @@ const pins: readonly TendBoardMachinePin[] = [
 type Calls = { readonly reloaded: string[]; readonly released: string[]; readonly opened: string[]; readonly loaded: TendContextLoadRequest[] }
 
 const mount = (
-  section: "machines" | "contexts",
+  section: "machines" | "contexts" | "keyboard",
   facts: {
     readonly contexts?: readonly TendBoardContext[]
     readonly pins?: readonly TendBoardMachinePin[]
@@ -265,6 +265,19 @@ describe("Machines (TDA-17)", () => {
     cleanup()
     const empty = mount("machines", { pins: [] })
     expect(empty.view.getByText("No machines yet")).toBeDefined()
+  })
+})
+
+describe("Keyboard", () => {
+  test("the Shell plate lists every close and archive key the shell answers to — ⌘W, ⌘E and the bare ⌫ / ⌦ on a focused row (keys.ts)", () => {
+    const { view } = mount("keyboard")
+    const row = (what: string) => view.getByText(what).parentElement as HTMLElement
+    expect(within(row("Close tab")).getByText("⌘W")).toBeDefined()
+    expect(within(row("Archive")).getByText("⌘E")).toBeDefined()
+    /* Two chips, one row: the keys split on ' · ' like ⌘Z · ⌘⇧Z. */
+    const focused = row("Archive the focused row")
+    expect(within(focused).getByText("⌫")).toBeDefined()
+    expect(within(focused).getByText("⌦")).toBeDefined()
   })
 })
 
