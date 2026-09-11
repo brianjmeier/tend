@@ -1,6 +1,7 @@
 /**
  * ⌘K’s index: Actions / Sessions / authored navigation / Contexts,
- * a section only when it has matches; a typed verb shows Actions alone.
+ * a section only when it has matches; a typed verb shows Actions alone;
+ * a typed word ranks the sections by their best match (CK-01).
  * Pure: the board and the panes go in, rows with what they run come out.
  */
 
@@ -202,17 +203,26 @@ export const paletteSections = (
     sub: sessionCount(context.sessions.length),
     run: { kind: "open" as const, tab: pageTab(context.id) },
   }))
-  const section = (label: string, rows: readonly PaletteEntry[]): PaletteSectionModel => ({
-    label,
-    rows: query.length === 0 ? rows.slice(0, ROWS_PER_SECTION) : rows.map((row) => ({ row, score: score(row.label, row.sub, row.keywords) }))
+  /* A section carries its best row's score (CK-01): with a word typed, the
+     sections rank by it, so a context or action whose title IS the query —
+     the scorer's exact tier, then its prefix tier, each above any contains
+     or metadata match — sorts first; ties keep the authored order. Rows are
+     scored exactly as before; only the sections move. */
+  const section = (label: string, rows: readonly PaletteEntry[]): PaletteSectionModel & { readonly best: number } => {
+    if (query.length === 0) return { label, rows: rows.slice(0, ROWS_PER_SECTION), best: 0 }
+    const scored = rows.map((row) => ({ row, score: score(row.label, row.sub, row.keywords) }))
       .filter((entry): entry is { row: PaletteEntry; score: number } => entry.score !== null)
       .sort((a, b) => b.score - a.score)
-      .slice(0, ROWS_PER_SECTION).map(({ row }) => row),
-  })
-  return [
+    return { label, rows: scored.slice(0, ROWS_PER_SECTION).map(({ row }) => row), best: scored[0]?.score ?? 0 }
+  }
+  const ranked = [
     section("Actions", actions),
     section("Sessions", sessions),
     ...authored.map(({ label, rows }) => section(label, rows)),
     section("Contexts", pages),
   ].filter((entry) => entry.rows.length > 0)
+  /* At rest (Home tab, nothing typed) the fixed order stands: Actions ›
+     Sessions › authored lists › Contexts. */
+  if (query.length > 0) ranked.sort((a, b) => b.best - a.best)
+  return ranked.map(({ label, rows }) => ({ label, rows }))
 }
