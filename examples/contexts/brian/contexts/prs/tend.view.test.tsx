@@ -300,6 +300,25 @@ describe("the Pull requests page", () => {
 		expect(within(green).getByText("ready to merge").className).toContain("text-green");
 	});
 
+	test("a failed lane's row under Needs you wears `fix failed · reason` in red, Watch again at rest, and Unwatch in its ⋯ (X2; ruling 9)", async () => {
+		const calls: Array<{ action: string; input: object }> = [];
+		const failed = computeBoard({ ...region, rows: [facts(digest(3394, { author: "brian" }))], fixing: { lanes: [{ pr: 3394, title: "PR 3394", branch: "fix/3394", listed: true, live: false, region: "your-call", state: "failed", reason: "returned without reporting ×2", folds: [] }], listed: [3394], capacity: { active: 0, limit: 30 } } }, Date.parse("2026-09-11T12:00:00Z"));
+		const view = render(
+			<TendViewProvider runtime={{ ...prsRuntime, context: { ...prsRuntime.context, draw: failed } as unknown as TendViewRuntime["context"] }}>
+				<TeamPrsView draw={failed} sessions={[]} frame={null} dispatch={async (action, input) => { calls.push({ action, input }); return {}; }} stage={stage} />
+			</TendViewProvider>,
+		);
+		const row = plateOf(view, "needsYou").querySelector('[data-pr="3394"]') as HTMLElement;
+		expect(within(row).getByText("fix failed").className).toContain("text-red");
+		expect(row.textContent).toContain("returned without reporting ×2");
+		expect(within(row.querySelector("[data-lead]") as HTMLElement).getByRole("button", { name: "Watch again" })).toBeDefined();
+		fireEvent.click(within(row).getByRole("button", { name: "More on #3394" }));
+		const unwatch = within(row).getByRole("menuitem", { name: "Unwatch" });
+		fireEvent.click(unwatch);
+		fireEvent.click(within(row).getByRole("button", { name: "Watch again" }));
+		await waitFor(() => expect(calls).toEqual([{ action: "stop-fixing", input: { pr: 3394 } }, { action: "watch", input: { pr: 3394 } }]));
+	});
+
 	test("a muted PR leaves Needs you for Later, folded until opened, where its press is Unmute; an unmuted row's hover press is Mute (PR-07)", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
 		/* #3473 asked Brian; muted at its head it files under Later, and Needs you counts one fewer. */
