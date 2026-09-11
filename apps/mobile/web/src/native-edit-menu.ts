@@ -12,6 +12,14 @@
  * the filesystem. What crosses is an id and a title; what comes back is an
  * id. The verb itself never leaves this side, so the native half can only
  * ever name something the page already offered.
+ *
+ * NOT VERIFIED ON A DEVICE. Accepted unverified by Brian, 2026-09-11. The
+ * Swift half this talks to (`native/tend-shell/ios/TendEditMenu.swift`) has
+ * never been compiled — it was written where no macOS or iOS SDK exists —
+ * so this channel has never carried a real message. What is proven here is
+ * the page's side in isolation: that the kit offers and withdraws the right
+ * verbs, and that a selection the editor does not own offers nothing. That
+ * the other end receives them is, so far, only a reading of the code.
  */
 
 import { installEditMenu, type EditMenuHost, type EditMenuItem } from "../../../../packages/kit/src/edit-menu"
