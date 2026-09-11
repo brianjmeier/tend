@@ -52,7 +52,15 @@ export const matchesPrFilters = (row: PrSearchRecord, filters: PrFilters, query 
 	return matchSearchFields(prSearchFields(row), query) !== null;
 };
 
-/** Complete search inventory, separate from the intentionally short sidebar. */
+/** Complete search inventory, separate from the intentionally short sidebar.
+ *
+ * Each pull request appears once (CK-02): filtering the board to a single PR is
+ * the same act as opening it, so no `filter-pr:` row shadows the `pr:` row. The
+ * in-board filter mode (pr-command-center.ts) still offers the `prs` facet.
+ * Keywords carry only what names the row — author, repository, the PR's own
+ * details. Generic words ("PR", "PRs", "pull requests") matched every row and
+ * turned a category word into a wall of results (CK-01); a row's own title
+ * already says what kind of thing it is. */
 export const prSearchCatalog = (records: readonly PrSearchRecord[], repository?: string): readonly ContextSearchSection[] => {
 	const rows = [...new Map(records.map((row) => [row.number, row])).values()];
 	const authorCounts = new Map<string, number>();
@@ -61,11 +69,13 @@ export const prSearchCatalog = (records: readonly PrSearchRecord[], repository?:
 	}
 	const authors = [...authorCounts.keys()].sort();
 	const statuses = unique(rows.map((row) => row.status));
+	const prKeywords = (row: PrSearchRecord): string[] =>
+		[row.author, repository ?? "", ...(row.keywords ?? []), ...(row.fields ?? []).map(field => field.value)].filter(Boolean);
 	return [
 		{ label: "Pull requests", rows: rows.map((row) => ({
 			id: `pr:${row.number}`, title: `#${row.number} ${row.title}`,
 			subtitle: [row.author ? `@${row.author}` : "Unknown author", row.status].join(" · "),
-			keywords: [row.author, "PR", "PRs", "pull requests", repository ?? "", ...(row.keywords ?? []), ...(row.fields ?? []).map(field => field.value)],
+			keywords: prKeywords(row),
 			target: { desk: String(row.number) },
 			preview: { fields: [
 				{ label: "Author", value: row.author ? `@${row.author}` : "Unknown author" },
@@ -75,17 +85,14 @@ export const prSearchCatalog = (records: readonly PrSearchRecord[], repository?:
 			] },
 		})) },
 		{ label: "PR filters", rows: [
-			{ id: "filters", title: "Filter pull requests…", keywords: ["PRs", "author", "status", "number", "title", "URL", "branch", "project"], target: { desk: "filters" } },
-			...rows.map((row) => ({
-				id: `filter-pr:${row.number}`, title: `Filter to #${row.number} ${row.title}`,
-				subtitle: "Filter by pull request", keywords: [row.author, repository ?? "", ...(row.keywords ?? []), ...(row.fields ?? []).map(field => field.value)],
-				target: { desk: prFilterKey({ ...NO_PR_FILTERS, prs: [row.number] }) },
-			})),
+			{ id: "filters", title: "Filter pull requests…", keywords: ["author", "status", "number", "title", "URL", "branch", "project"], target: { desk: "filters" } },
+			// The subtitle counts in "PRs", not "pull requests": the palette matches
+			// subtitles too, and "pull requests" must reach the filter row alone.
 			...authors.map((author) => ({
-				id: `author:${author}`, title: `PRs by @${author}`, subtitle: `${authorCounts.get(author)} ${authorCounts.get(author) === 1 ? "pull request" : "pull requests"} · Filter by author`,
-				keywords: [author, "author", "pull requests"], target: { desk: prFilterKey({ authors: [author], statuses: [] }) },
+				id: `author:${author}`, title: `PRs by @${author}`, subtitle: `Filter by author · ${authorCounts.get(author)} ${authorCounts.get(author) === 1 ? "PR" : "PRs"}`,
+				keywords: [author, "author"], target: { desk: prFilterKey({ authors: [author], statuses: [] }) },
 			})),
-			...statuses.map((status) => ({ id: `status:${status}`, title: `${status} PRs`, subtitle: "Filter by status", keywords: ["pull requests"], target: { desk: prFilterKey({ authors: [], statuses: [status] }) } })),
+			...statuses.map((status) => ({ id: `status:${status}`, title: `${status} PRs`, subtitle: "Filter by status", keywords: [status, "status"], target: { desk: prFilterKey({ authors: [], statuses: [status] }) } })),
 		] },
 	];
 };
