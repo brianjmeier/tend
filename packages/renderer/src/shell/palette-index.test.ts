@@ -86,9 +86,32 @@ describe("⌘K's index", () => {
     expect(labels(paletteSections("assess", world()))).toEqual({ Sessions: ["Assess Deadline"] })
     expect(labels(paletteSections("3075", world()))).toEqual({ "Pull requests": ["#3075 workspace document registry"] })
     expect(labels(paletteSections("notification", world()))).toEqual({ Plans: ["THE-4816 Notification architecture"] })
-    expect(paletteSections("workers", world()).map((section) => section.label)).toEqual(["Actions", "Sessions", "Contexts"])
+    expect(paletteSections("workers", world()).map((section) => section.label)).toEqual(["Contexts", "Actions", "Sessions"])
     expect(paletteSections("3075", world())[0]?.rows[0]?.run).toEqual({ kind: "open", tab: "d:prs/3075" })
     expect(paletteSections("assess", world())[0]?.rows[0]?.run).toEqual({ kind: "open", tab: "d:workers/session:w2" })
+  })
+
+  test("a typed word ranks the sections by their best row (CK-01): the context whose title is the word comes first, then the verb that names it, ties in the authored order", () => {
+    const prs = context("prs", "Pull requests", [], {
+      draw: { yourCall: [{ pr: 3075, title: "workspace document registry" }], reviewing: [], fixing: [], yours: [] },
+      actions: [{ name: "refresh", title: "Refresh pull requests", takesInput: false }],
+    })
+    const here = world({ contexts: [world().contexts[0]!, prs, ...world().contexts.slice(2)] })
+    /* 'workers': the Workers context, not last behind its verb and its sessions. */
+    expect(paletteSections("workers", here).map((section) => section.label)).toEqual(["Contexts", "Actions", "Sessions"])
+    /* 'pull requests': the context (its title IS the query), then Actions
+       (Refresh pull requests names it), then the PR list that only answers
+       by its context's name. */
+    const pulls = paletteSections("pull requests", here)
+    expect(pulls.map((section) => section.label)).toEqual(["Contexts", "Actions", "Pull requests"])
+    expect(pulls[0]?.rows[0]?.label).toBe("Pull requests")
+    expect(pulls[1]?.rows[0]?.label).toBe("Refresh pull requests")
+    /* A prefix of the title ranks the same way. */
+    expect(paletteSections("pull req", here)[0]?.label).toBe("Contexts")
+    /* Nothing typed keeps the fixed order, Actions first (the Home tab at rest). */
+    expect(paletteSections("", here)[0]?.label).toBe("Actions")
+    /* A word only sessions answer to is still Sessions, alone. */
+    expect(paletteSections("assess", here).map((section) => section.label)).toEqual(["Sessions"])
   })
 
   test("nothing matching is no section at all", () => {
