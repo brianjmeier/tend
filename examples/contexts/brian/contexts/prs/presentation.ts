@@ -1,12 +1,19 @@
 import type { ContextPresenter, ContextSearchVerb, LifeState } from "tend/kit"
 import { prSearchCatalog, type PrSearchRecord } from "./pr-filters"
 import { DAYS_FROM_HOURS } from "./lib/text"
-import { lineFactsOf, obligationWord, type MarketGroupId } from "./view-model"
+import { lineFactsOf, type MarketGroupId, type StepTone } from "./view-model"
+
+/** The five plates' labels (redesign ruling 1) — ⌘K's status facet names
+ *  follow them (`Needs you PRs`, `Later PRs`). */
+const PLATE_LABEL = { needsYou: "Needs you", working: "Working", yours: "Yours", volunteers: "Volunteers", later: "Later" } as const
+type ScreenPlate = keyof typeof PLATE_LABEL
+const isPlate = (value: unknown): value is ScreenPlate => typeof value === "string" && value in PLATE_LABEL
 
 /** One line of the prs context's board (its view-model's PrsBoard, which
  *  the context publishes as its draw): every plate's rows carry the PR
- *  number and, bar a draft your-call, its title; the glance, the market
- *  group, the waiting hours and the presses ride along for ⌘K (CK-03/04). */
+ *  number and, bar a draft your-call, its title; the glance, the plate, the
+ *  market group, the Next and the steps, the waiting hours and the presses
+ *  ride along for ⌘K (CK-03/04; redesign ruling 24). */
 type PrsBoardRow = {
   readonly pr: number
   readonly title?: string
@@ -15,7 +22,12 @@ type PrsBoardRow = {
   readonly url?: string
   readonly project?: string | null
   readonly target?: { readonly branch?: string; readonly sha?: string }
+  readonly plate?: ScreenPlate
   readonly group?: MarketGroupId
+  /** The Next sentence and the four gates' tones (Brian's rows). */
+  readonly next?: string | null
+  readonly steps?: readonly { readonly tone?: StepTone }[]
+  readonly stack?: { readonly prs: readonly number[]; readonly parentPr: number | null } | null
   readonly waitingHours?: number
   readonly ctas?: readonly { readonly kind: string; readonly label: string; readonly action: string; readonly input: object }[]
 }
@@ -108,13 +120,34 @@ export const prOpenCount = (draw: unknown): number => {
 }
 
 
-/** The row's state in one fact (CK-03): a market row says its obligation —
- *  the plate's label, lowered ('needs volunteers'; a draft says 'draft') —
- *  every other row the first fact of its glance ('asks you', 'report
- *  unanswered', '✓ green'), never the whole compound. */
+/** The row's state in one fact (CK-03; redesign ruling 24): the row's own
+ *  word — `needs you` on a Needs-you row, else the first fact of its glance
+ *  ('reviewing', 'ready to merge', 'CI + CodeRabbit at head') — never the
+ *  plate's label and never the whole compound. A row with nothing to say
+ *  says nothing; the catalog falls back to its plate. */
 export const prStateWord = (row: PrsBoardRow): string | undefined => {
-  if (row.group !== undefined) return obligationWord(row.group)
-  return row.glance === undefined ? undefined : lineFactsOf(row.glance.word, false)[0]
+  if (row.plate === "needsYou") return "needs you"
+  const fact = row.glance === undefined ? undefined : lineFactsOf(row.glance.word, false)[0]
+  return fact === undefined || fact.length === 0 ? undefined : fact
+}
+
+/** The landing bar as text, for the fact card (ruling 24): `CI ✕ · Review
+ *  ✓ · Rebase ✕ · Land ○` — one glyph per gate in landing order. */
+const STEP_GLYPH: Readonly<Record<StepTone, string>> = { bad: "✕", warn: "◐", ok: "✓", none: "○" }
+const LANDING_STEPS = ["CI", "Review", "Rebase", "Land"] as const
+export const prLandingWord = (steps: PrsBoardRow["steps"]): string | undefined =>
+  steps === undefined || steps.length === 0
+    ? undefined
+    : LANDING_STEPS.map((name, index) => `${name} ${STEP_GLYPH[steps[index]?.tone ?? "none"]}`).join(" · ")
+
+/** Where a PR sits in its stack, for the fact card: `#3131 on top` under a
+ *  root, `lands after #3075` under a child. */
+const prStackWord = (row: PrsBoardRow): string | undefined => {
+  const stack = row.stack
+  if (stack === null || stack === undefined || stack.prs.length < 2) return undefined
+  if (stack.parentPr !== null) return `lands after #${stack.parentPr}`
+  const above = stack.prs.filter((pr) => pr !== row.pr)
+  return `${above.map((pr) => `#${pr}`).join(", ")} on top`
 }
 
 /** How long a PR has waited, as rows print ages: minutes under an hour,
@@ -130,20 +163,34 @@ export const prAge = (hours: number | null | undefined): string | undefined => {
 const prVerbs = (row: PrsBoardRow): ContextSearchVerb[] =>
   (row.ctas ?? []).map((cta) => ({ id: cta.kind, label: cta.label, action: cta.action, input: cta.input }))
 
-/** ⌘K's records (CK-03 / CK-04): the sidebar's dot (`stateOf`, PR-07 — the
- *  glance's, else the plate's), the state in one word, the wait as an age,
- *  the row's presses as verbs. */
+/** The life state a plate lends a row whose glance says nothing. */
+const PLATE_STATE: Readonly<Record<ScreenPlate, LifeState>> = { needsYou: "needs", working: "working", yours: "resting", volunteers: "resting", later: "resting" }
+
+/** ⌘K's records (CK-03 / CK-04): the status facet is the row's plate (the
+ *  five of ruling 1; the list it came on where a row predates `plate`),
+ *  the dot the sidebar's (`stateOf`, PR-07 — the glance's, else the
+ *  plate's), the state in one word, the wait as an age, the row's presses
+ *  as verbs; the fact card's Next, Landing and Stack ride as fields
+ *  (ruling 24). */
 export const prSearchRecords = (board: PrsBoardDraw): PrSearchRecord[] => ([
-  [board.yourCall, "Needs you", "needs"], [board.reviewing, "Working", "working"], [board.fixing, "Working", "working"],
-  [board.yours, "Yours", "resting"], [board.market, "Market", "resting"], [board.draftPrs, "Drafts", "resting"],
-] as const).flatMap(([rows, status, plate]) => (rows ?? []).map((row) => {
+  [board.yourCall, "needsYou"], [board.reviewing, "working"], [board.fixing, "working"],
+  [board.yours, "yours"], [board.market, "volunteers"], [board.draftPrs, "later"],
+] as const).flatMap(([rows, listed]) => (rows ?? []).map((row) => {
+  const plate: ScreenPlate = isPlate(row.plate) ? row.plate : listed
   const word = prStateWord(row)
   const age = prAge(row.waitingHours ?? row.head?.waitingHours)
+  const landing = prLandingWord(row.steps)
+  const stack = prStackWord(row)
   return {
-    number: row.pr, title: row.title ?? "", author: row.head?.author ?? "", status, summary: row.glance?.word,
-    fields: [{ label: "URL", value: row.url ?? "" }, { label: "Project", value: row.project ?? "No project" }, { label: row.target?.branch ? "Branch" : "Commit", value: row.target?.branch ?? row.target?.sha ?? "" }],
+    number: row.pr, title: row.title ?? "", author: row.head?.author ?? "", status: PLATE_LABEL[plate], summary: row.glance?.word,
+    fields: [
+      ...(typeof row.next === "string" && row.next.length > 0 ? [{ label: "Next", value: row.next }] : []),
+      ...(landing === undefined || row.next === undefined ? [] : [{ label: "Landing", value: landing }]),
+      ...(stack === undefined ? [] : [{ label: "Stack", value: stack }]),
+      { label: "URL", value: row.url ?? "" }, { label: "Project", value: row.project ?? "No project" }, { label: row.target?.branch ? "Branch" : "Commit", value: row.target?.branch ?? row.target?.sha ?? "" },
+    ],
     ...(word === undefined ? {} : { word }),
-    state: stateOf(row.glance?.dot, plate),
+    state: stateOf(row.glance?.dot, PLATE_STATE[plate]),
     ...(age === undefined ? {} : { age }),
     verbs: prVerbs(row),
   }
