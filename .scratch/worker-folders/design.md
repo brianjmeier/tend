@@ -89,20 +89,61 @@ type WorkerCard = { …; folder?: string; place?: number }
 order of the plates is a fact: `defineContext<WorkersRegion, WorkerCard>` with
 `WorkersRegion = { folders: Array<{ id, label }>, sort: Record<string, Sort> }`.
 
-**The actions** (all `access: "user"` — filing is a person's hand, and no
-agent is served it, exactly as `delegate` is not):
+**The actions.** Filing is not the person's alone: an agent organizes its own
+subworkers and may move itself, and a context may appoint a worker that
+organizes everyone. So these are `access: "context"` — served to this
+context's agents, never to another context's — with the hand that called
+deciding what it may reach (below).
 
 | action | what it answers |
 | --- | --- |
+| `folders {}` | the shelf as it stands: each folder, its workers, and the unfiled — so an agent can look before it files |
+| `fileWorker { session, folder \| null, before? }` | the whole drag: which folder, and where in it |
 | `newFolder { label }` | a folder, returning its id |
 | `renameFolder { folder, label }` | the plate's inline rename |
 | `removeFolder { folder }` | its workers return to Unfiled; nothing is archived |
-| `fileWorker { session, folder \| null, before? }` | the whole drag: which folder, and where in it |
 | `orderFolders { folders }` | the plates dragged into an order |
 | `sortFolder { folder, by }` | the folder's sort |
 
 A drop at a place is a decision: it puts that folder in `manual` order and
 remembers the arrangement.
+
+### Who may file what
+
+The caller is read from the credential the wire stamped (`ActionCaller`),
+never from the input — a session cannot name itself as another.
+
+| the hand | what it may file | the folders themselves |
+| --- | --- | --- |
+| the person | any worker | all of it |
+| a worker | itself, and any worker it delegated (to any depth) | `newFolder` — it makes the folder it files into |
+| a steward | any worker in the context | all of it |
+
+A **steward** is the context's own decision, written in its source — a
+predicate over the session, not a role Tend knows:
+
+```ts
+// tend.context.ts
+folders({ steward: (worker) => worker.displayName.startsWith("by hand · organize") })
+```
+
+No steward is named by default. The descent rule walks `parentId` with the
+same cycle guard `nestLive` keeps, so a chain of subworkers is reachable and a
+loop in it is not. Every refusal is speakable and names the rule: *"A worker
+files itself and the workers it delegated — TEN-9 is neither."*
+
+**Agents are told to use it.** An action's `description` is served verbatim as
+its tool description, so `fileWorker`'s says what good housekeeping looks like:
+file each subworker under the folder for the work it belongs to, and put
+yourself where you belong. `folders` is the read that makes that possible
+without guessing at ids.
+
+**Bounds, because an agent can now write the record.** Labels are trimmed and
+bounded like a display name, deduplicated case-insensitively, and refused when
+empty; the shelf is capped (64 folders) so a loop cannot shred it; a worker
+that is not in this context refuses rather than being filed in absentia. The
+record has one writer: every action and the loop pass through a single queue in
+the activation, and each write replaces the file atomically.
 
 **First sight keeps today's behaviour.** A ticket's worker files itself, once,
 into the folder whose label is its Linear project — creating that folder if it
@@ -143,6 +184,11 @@ template. Core still has never heard of a folder.
 - workers `tend.context.test.ts`: the loop draws `folder` and `place`;
   first sight files by project and only once; a person's move survives the
   loop and a reload; removing a folder unfiles rather than archives.
+- workers `folder-access.test.ts`: a worker files itself; a worker files the
+  subworker it delegated, and one two levels down; it is refused another
+  worker's, speakably; a named steward files anyone; a cycle in `parentId`
+  refuses rather than hangs; the caller is the credential's, never the
+  input's; another context's agent is not served the action at all.
 - workers `tend.view.test.tsx`: folders render (empty ones included); a drag
   dispatches `fileWorker` with the right payload; the keyboard move does the
   same; a sort choice reorders the rows.
@@ -163,4 +209,6 @@ template. Core still has never heard of a folder.
 2. **Project plates become folders** at first sight (above), rather than
    folders sitting as a second axis beside them.
 3. **Flat folders** — no nesting.
-4. **User-only actions** — an agent cannot file its own worker.
+4. ~~User-only actions~~ — **settled**: agents file themselves and their own
+   subworkers, a context-named steward files anyone, and the tool description
+   encourages the housekeeping.
