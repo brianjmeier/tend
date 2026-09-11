@@ -619,9 +619,12 @@ export function Switch({
             <Loader size="xs" quiet />
           </span>
         ) : (
+          /* The off knob wears line-strong in dark (PR design ruling 27):
+             paper on the line track is the page colour on a barely lighter
+             track at #151517 — a smudge at 1× (visual review 2, 2.1). */
           <span
             aria-hidden="true"
-            className={`absolute left-0.5 top-0.5 size-3 rounded-full bg-paper shadow-[0_1px_2px_rgba(0,0,0,.25)] transition-transform ${on ? "translate-x-3.5" : "translate-x-0"}`}
+            className={`absolute left-0.5 top-0.5 size-3 rounded-full shadow-[0_1px_2px_rgba(0,0,0,.25)] transition-transform ${on ? "translate-x-3.5 bg-paper" : "translate-x-0 bg-paper dark:bg-line-strong"}`}
           />
         )}
       </button>

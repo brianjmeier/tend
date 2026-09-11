@@ -55,7 +55,7 @@ import { matchesPrFilters, NO_PR_FILTERS, prFilterKey, prFiltersFromKey, type Pr
 import {
 	pullRequestStackScreen,
 	SCREEN_PLATES,
-	stackNodeCount,
+	stackNodeCountWhere,
 	type PullRequestStackNode,
 	type ScreenPlate,
 } from "./internal/pr-stack-screen";
@@ -264,8 +264,11 @@ function LaneRow({ child, stage }: { readonly child: LaneChild; readonly stage: 
 				<StateDot state={child.state} />
 				<span className="text-row-title text-ink">{child.name}</span>
 				<span className="text-note text-muted">{child.word}</span>
-				{/* The worker's own line, in the hand (ruling 26) — never a computed sentence. */}
-				{child.hand === null ? null : <span className="min-w-0 truncate font-hand text-hand text-muted">{child.hand}</span>}
+				{/* The worker's own line, in the hand (ruling 26) — never a computed
+				    sentence. `pe-1` inside the clip box: the script's last glyph
+				    overhangs its advance width and `truncate` cut it mid-word
+				    (visual review 2, 1.1). */}
+				{child.hand === null ? null : <span className="min-w-0 truncate pe-1 font-hand text-hand text-muted">{child.hand}</span>}
 				<span className="flex-1" />
 				{id === null ? null : (
 					<span className="hidden gap-px group-hover:flex group-data-[menu-open]:flex" onClick={(event) => event.stopPropagation()}>
@@ -393,6 +396,14 @@ function Line({
 	   pointer with the maintenance verbs — Unwatch, Stop fixing in red. */
 	const cta = verb !== null && verb.kind !== "open" ? verb : null;
 	const lead = cta !== null && row.glance.verbVisible ? cta : null;
+	/* The cluster under the pointer (ruling 9; visual review 2, 1.5): the
+	   row's verb where it does not stand at rest, Watch on a green row of his
+	   (the fix press the view-model named so) and the danger verbs — Stop
+	   fixing, Unwatch — in red. The ⋯ carries the same and the rest (Off). */
+	const hovered: Cta[] = [
+		...(lead === null && cta !== null ? [cta] : []),
+		...row.ctas.filter((each): each is Cta => each.kind !== cta?.kind && ((each.kind === "fix" && each.label === "Watch") || DANGER.has(each.kind))),
+	];
 	/* The fold chip sits after the title, never in the truncating facts line
 	   nor under the hover verb (ledger 144 a). */
 	const chip =
@@ -433,7 +444,7 @@ function Line({
 								<Icon name="external" size={13} />
 							</ExternalLink>
 							<IconButton name="dots" label={`More on #${row.pr}`} size={13} box={24} active={menu} onClick={() => setMenu((held) => !held)} />
-							{lead !== null || cta === null ? null : <CtaPress cta={cta} pr={row.pr} controls={controls} />}
+							{hovered.map((each) => <CtaPress key={each.kind} cta={each} pr={row.pr} controls={controls} />)}
 						</span>
 					}
 					onOpen={() => stage.open(key)}
@@ -536,9 +547,12 @@ function SwitchPill({ board, name, controls }: { readonly board: PrsBoard; reado
 			className="inline-flex h-7 items-center gap-2 whitespace-nowrap rounded-press border border-line px-2 text-note"
 		>
 			<Switch label={name === "reviewing" ? "Reviewing" : "Fixing"} labelClassName="text-note text-ink" on={on} busy={state.busy === true} onFlip={(flip) => controls.run(key, name, { on: flip })} />
-			<span className="font-mono text-fact text-muted">
+			{/* The state word muted, the fact in ink, both in the UI face (the
+			    artboard; visual review 2, 1.4): the pilot's plan is not a debug
+			    string — mono and faint it was the least legible text in the header. */}
+			<span data-switch-fact className="text-note text-muted">
 				{on ? "on" : "off"}
-				{fact === null ? "" : ` · ${fact}`}
+				{fact === null ? null : <> · <span className="text-ink">{fact}</span></>}
 			</span>
 			{state.failure === undefined ? null : <span className="text-note text-red">{state.failure}</span>}
 		</span>
@@ -629,7 +643,11 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 							<div key={id} data-plate={id}>
 								<Plate
 									label={PLATE_LABEL[id]}
-									count={stackNodeCount(nodes)}
+									/* The count is the plate's own rows (ledger 315): a folder
+									   files whole under its most urgent member, and its other
+									   members are inside, not this plate's — `Needs you 5`, the
+									   green #3131 under the red #3075 not among them. */
+									count={stackNodeCountWhere(nodes, (row) => row.plate === id)}
 									{...(id === "later" ? { facts: laterFactsOf(nodes) } : {})}
 									open={open}
 									onToggle={() => togglePlate(id)}
@@ -794,12 +812,22 @@ function NextCard({ next, then, steps, press }: { readonly next: string; readonl
  *  Mute. No Next, no switch: it is not Brian's to move. */
 function LeadCard({ row, controls, instruction, onRun }: { readonly row: MarketRow; readonly controls: Controls; readonly instruction?: string; readonly onRun?: () => void }) {
 	const age = prAge(row.head.waitingHours);
-	const facts = [age === undefined ? null : `${age} ago`, ...lineFactsOf(row.glance.word, false)].filter((fact): fact is string => fact !== null && fact.length > 0);
+	const obligation = obligationWord(row.group);
+	/* The card's title is the obligation; the facts are the wait, the row's
+	   word minus that title (the word leads with it under Needs you, ruling
+	   8), and who else GitHub still asks — `@mariana also asked` (ruling 22;
+	   ledger 311), zero cost: the Review step already prints the ask. */
+	const others = row.alsoAsked;
+	const facts = [
+		age === undefined ? null : `${age} ago`,
+		...lineFactsOf(row.glance.word, false).filter((fact) => fact !== obligation),
+		others.length === 0 ? null : `${others.map((login) => `@${login}`).join(", ")} also asked`,
+	].filter((fact): fact is string => fact !== null && fact.length > 0);
 	const review = row.ctas.find((cta): cta is Extract<Cta, { kind: "review" | "re-review" }> => cta.kind === "review" || cta.kind === "re-review");
 	return (
 		<div data-lead className="mt-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-card border border-line-strong bg-surface px-[14px] py-3 shadow-card">
 			<span className="flex min-w-0 flex-wrap items-baseline gap-[10px]">
-				<span className="text-pane-title font-medium text-ink">{obligationWord(row.group)}</span>
+				<span className="text-pane-title font-medium text-ink">{obligation}</span>
 				{facts.length === 0 ? null : <span className="truncate text-meta text-muted">{facts.join(" · ")}</span>}
 			</span>
 			<span className="inline-flex items-center gap-[6px]">

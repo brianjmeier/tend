@@ -155,7 +155,11 @@ describe("the Pull requests page", () => {
 		]);
 		expect(view.queryByText("Yours")).toBeNull();
 		for (const id of ["needsYou", "working", "volunteers", "later"]) expect(headerOf(view, id).textContent).not.toMatch(/0$/);
-		expect(headerOf(view, "needsYou").textContent).toBe("Needs you4");
+		/* The count is the plate's own rows (ledger 315): #3473, #3394 and the
+		   asked child #11 — three, not four: the with-author root #10 stands
+		   inside the folder, under its child's plate, and is not what needs him. */
+		expect(headerOf(view, "needsYou").textContent).toBe("Needs you3");
+		expect(plateOf(view, "needsYou").querySelectorAll("[data-pr]")).toHaveLength(4);
 		expect(headerOf(view, "volunteers").textContent).toBe("Volunteers1");
 		/* Later's folds read inline on its one line (ruling 4), a fold with no
 		   rows unprinted: no drafts, nothing muted. */
@@ -179,14 +183,15 @@ describe("the Pull requests page", () => {
 		expect(view.container.querySelector("[data-pilot]")).toBeNull();
 		expect(view.queryByText(/would review/)).toBeNull();
 		expect(view.queryByText(/pilot:/)).toBeNull();
-		/* No row repeats its obligation (review 1.2): the word is the next
-		   fact or nothing, never "asked you". */
+		/* Under Needs you the row leads with its obligation (ruling 8; ledger
+		   314) — asks and re-reviews share the plate, so the row says which; a
+		   bare ask prints `asked you`, never nothing. Under Volunteers and
+		   Later the plate says it and the word is the next fact or nothing. */
 		const lineOf = (plate: string, pr: number) => (plateOf(view, plate).querySelector(`[data-pr="${pr}"]`) as HTMLElement).textContent ?? "";
-		expect(lineOf("needsYou", 3473)).toContain("CI + CodeRabbit at head");
-		expect(lineOf("needsYou", 3473)).not.toContain("asked you");
-		expect(lineOf("needsYou", 11)).not.toContain("asked you");
-		expect(lineOf("needsYou", 3394)).toContain("you reviewed aaaaaaa");
-		expect(lineOf("needsYou", 3394)).not.toContain("re-review due");
+		expect(lineOf("needsYou", 3473)).toContain("asked you · CI + CodeRabbit at head");
+		expect(lineOf("needsYou", 11)).toContain("asked you");
+		expect(lineOf("needsYou", 3394)).toContain("re-review due · you reviewed aaaaaaa");
+		expect(lineOf("volunteers", 3303)).toContain("CI + CodeRabbit at head");
 		expect(lineOf("volunteers", 3303)).not.toContain("needs volunteers");
 		expect(lineOf("later", 3220)).not.toContain("waiting on others");
 		expect(lineOf("later", 3467)).not.toContain("with their author");
@@ -219,6 +224,12 @@ describe("the Pull requests page", () => {
 		expect(reviewing.textContent).toBe("Reviewingoff · would start 2");
 		expect(reviewing.getAttribute("title")).toBe("#3473, #3394");
 		expect(fixing.textContent).toBe("Fixingoff · 3 queued · 1 running");
+		/* The pilot's plan in the UI face — the state word muted, the fact in
+		   ink — never a mono faint debug string (visual review 2, 1.4). */
+		const plan = reviewing.querySelector("[data-switch-fact]") as HTMLElement;
+		expect(plan.className).toContain("text-note");
+		expect(plan.className).not.toContain("font-mono");
+		expect(within(plan).getByText("would start 2").className).toContain("text-ink");
 		expect(pills.getByRole("button", { name: "Refresh" })).toBeDefined();
 		/* Nothing of the strip or the bar stands under the header (rulings 14, 16). */
 		expect(view.queryByRole("status", { name: "Pull request status" })).toBeNull();
@@ -298,6 +309,29 @@ describe("the Pull requests page", () => {
 		expect(green.querySelector("[data-landing]")?.getAttribute("data-landing")).toBe("ok ok ok ok");
 		expect(within(green.querySelector("[data-lead]") as HTMLElement).getByRole("button", { name: "Auto merge" })).toBeDefined();
 		expect(within(green).getByText("ready to merge").className).toContain("text-green");
+		/* The pointer's cluster carries Watch on a green row of his (ruling 9;
+		   visual review 2, 1.5), beside the lead — never in its place; the ⋯
+		   carries it too, so touch loses nothing. */
+		const watch = within(green).getByRole("button", { name: "Watch" });
+		expect((green.querySelector("[data-lead]") as HTMLElement).contains(watch)).toBe(false);
+		fireEvent.click(within(green).getByRole("button", { name: "More on #3080" }));
+		expect(within(green).getByRole("menuitem", { name: "Watch" })).toBeDefined();
+		/* The red row's cluster holds no Watch: its fix press is the lead, Fix. */
+		expect(within(red).queryByRole("button", { name: "Watch" })).toBeNull();
+	});
+
+	test("a Working row's pointer cluster carries Stop fixing in red, the same verb its ⋯ holds (ruling 9; visual review 2, 1.5)", () => {
+		const view = render(
+			<TendViewProvider runtime={prsRuntime}>
+				<TeamPrsView draw={board} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
+			</TendViewProvider>,
+		);
+		const working = plateOf(view, "working").querySelector('[data-pr="3300"]') as HTMLElement;
+		expect(working.querySelector("[data-lead]")).toBeNull();
+		const stop = within(working).getByRole("button", { name: "Stop fixing" });
+		expect(stop.className).toContain("text-red");
+		fireEvent.click(within(working).getByRole("button", { name: "More on #3300" }));
+		expect(within(working).getByRole("menuitem", { name: "Stop fixing" })).toBeDefined();
 	});
 
 	test("a failed lane's row under Needs you wears `fix failed · reason` in red, Watch again at rest, and Unwatch in its ⋯ (X2; ruling 9)", async () => {
@@ -321,14 +355,14 @@ describe("the Pull requests page", () => {
 
 	test("a muted PR leaves Needs you for Later, folded until opened, where its press is Unmute; an unmuted row's hover press is Mute (PR-07)", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
-		/* #3473 asked Brian; muted at its head it files under Later, and Needs you counts one fewer. */
+		/* #3473 asked Brian; muted at its head it files under Later, and Needs you counts one fewer — two: #3394 and #11, the with-author root #10 inside the folder but not the plate's (ledger 315). */
 		const muted = computeBoard({ ...region, muted: { "3473": region.rows[0]!.pr.headSha } }, Date.parse("2026-09-11T12:00:00Z"));
 		const view = render(
 			<TendViewProvider runtime={{ ...runtime, context: { ...runtime.context, draw: muted } as unknown as TendViewRuntime["context"] }}>
 				<TeamPrsView draw={muted} sessions={[]} frame={null} dispatch={async (action, input) => { calls.push({ action, input }); return {}; }} stage={stage} />
 			</TendViewProvider>,
 		);
-		expect(headerOf(view, "needsYou").textContent).toBe("Needs you3");
+		expect(headerOf(view, "needsYou").textContent).toBe("Needs you2");
 		expect(plateOf(view, "needsYou").querySelector('[data-pr="3473"]')).toBeNull();
 		expect(headerOf(view, "later").textContent).toBe("Later3waiting 1 · with their author 1 · muted 1");
 		expect(headerOf(view, "later").getAttribute("aria-expanded")).toBe("false");
@@ -535,6 +569,19 @@ describe("a market PR's desk leads with the obligation (ruling 22)", () => {
 		expect((view.container.querySelector("[data-size]") as HTMLElement).textContent).toBe("14 files+412 −883 commits");
 		const head = view.container.querySelector("[data-desk] > div") as HTMLElement;
 		expect(head.textContent).toContain("needs you");
+	});
+
+	test("the lead card names who else GitHub still asks — `@mariana also asked` — and says the obligation once, though the row's word leads with it (ruling 22; ledger 311)", () => {
+		const shared: PrsRegion = { ...region, rows: [facts(digest(3473, { requestedReviewers: ["mariana", "brian"], reviewable: true, waitingHours: 31, author: "tiago" }))] };
+		const market = computeBoard(shared, Date.parse("2026-09-11T12:00:00Z"));
+		expect(market.market[0]!.glance.word).toBe("asked you · CI + CodeRabbit at head");
+		const view = render(
+			<TendViewProvider runtime={{ ...runtime, context: { ...runtime.context, draw: market } as unknown as TendViewRuntime["context"] }}>
+				<Desk {...deskProps("3473")} draw={market} />
+			</TendViewProvider>,
+		);
+		const lead = view.container.querySelector("[data-lead]") as HTMLElement;
+		expect(lead.textContent).toBe("asked you1d ago · CI + CodeRabbit at head · @mariana also askedMuteReview");
 	});
 });
 
