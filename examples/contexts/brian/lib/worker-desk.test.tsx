@@ -2096,7 +2096,7 @@ describe("at 1024×768 (the iPad's landscape)", () => {
     /* The board arrives, and the file goes to the rail one tap away —
        never a third region squeezed in (Brian's decision, DK-06). */
     fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
-    await waitFor(() => expect(standing(view)).toEqual(["board", "chat"]))
+    await waitFor(() => expect(standing(view)).toEqual(["chat", "board"]))
     expect(onRail(view)).toEqual(["files"])
 
     /* And back: the file returns, the board takes the rail. Board and file
@@ -2126,13 +2126,13 @@ describe("at 1024×768 (the iPad's landscape)", () => {
        file goes to the rail because the board was asked for. Arriving at
        1024 already holding three is not: the desk keeps the arrangement it
        was given and only READS two of them, so the same remembered desk is
-       whole again in a window (DK-08 will carry exactly this). */
+       whole again in a window, with the DK-08 memory left untouched. */
     setScreenWidth(1440)
     const daemon = fakeDaemon()
-    const layouts: RegionLayout[] = []
-    const { view, rerender } = mountDesk({ daemon, onLayout: (next) => layouts.push(next) })
+    const layouts: DeskArrangement[] = []
+    const { view, rerender } = mountDesk({ daemon, onArrangement: (next) => layouts.push(next) })
     fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
-    await waitFor(() => expect(standing(view)).toEqual(["files", "board", "chat"]))
+    await waitFor(() => expect(standing(view)).toEqual(["files", "chat", "board"]))
     const written = layouts.length
 
     setScreenWidth(1024, 768)
@@ -2143,7 +2143,7 @@ describe("at 1024×768 (the iPad's landscape)", () => {
 
     setScreenWidth(1440)
     rerender({})
-    await waitFor(() => expect(standing(view)).toEqual(["files", "board", "chat"]))
+    await waitFor(() => expect(standing(view)).toEqual(["files", "chat", "board"]))
     expect(layouts).toHaveLength(written)
   })
 })

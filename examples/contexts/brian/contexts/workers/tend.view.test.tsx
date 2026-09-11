@@ -179,10 +179,27 @@ const deskProps = (staged: string, d: ReturnType<typeof daemon>, opened: Array<{
   Boards: FakeBoards,
 })
 
+const rememberingFiles = (props: DeskProps<WorkerRegion, WorkerCard>): DeskProps<WorkerRegion, WorkerCard> => ({
+  ...props,
+  sessions: props.sessions.map((session) => ({
+    ...session,
+    desk: JSON.stringify({ v: 1, opened: ["files", "chat"], sizes: { files: 6, chat: 3 }, tucked: [] }),
+  })),
+})
+
 describe("the Workers desk", () => {
-  test("is the shared pairing desk over the Worker's own root: its name over Worker · machine · repo · branch, its clone's tree, every call naming its root, its board and chat, and the agent's cue as a row with Reveal", async () => {
+  test("a fresh Worker opens only its conversation and waits for a file door", async () => {
     const d = daemon()
     const view = render(<Desk {...deskProps(fix.id, d)} />)
+    expect(view.getByRole("region", { name: "Conversation" })).toBeDefined()
+    expect(view.queryByRole("region", { name: "Files" })).toBeNull()
+    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(d.calls).toEqual([])
+  })
+  test("a remembered Files region uses the Worker's own root, and its editor carries the agent's cue", async () => {
+    const d = daemon()
+    const view = render(<Desk {...rememberingFiles(deskProps(fix.id, d))} />)
     expect(view.container.querySelector(`[data-worker-desk="${fix.id}"]`)).not.toBeNull()
     expect(view.getByText("Fix the wheel focus ring")).toBeDefined()
     expect(view.getByText("Worker · local · tend · main")).toBeDefined()
@@ -203,9 +220,9 @@ describe("the Workers desk", () => {
     await waitFor(() => expect(d.of("filesRead").map((call) => [call.input.sessionId, call.input.machine, call.input.root, call.input.path])).toEqual([[fix.id, "local", "worker:s-fix", "a.ts"]]))
   })
 
-  test("a foreign Worker has no Files: the desk says so and asks the daemon nothing; the board and the chat still stand", async () => {
+  test("a foreign Worker's remembered Files region explains the missing workspace without daemon calls", async () => {
     const d = daemon()
-    const view = render(<Desk {...deskProps(bare.id, d)} />)
+    const view = render(<Desk {...rememberingFiles(deskProps(bare.id, d))} />)
     expect(view.container.querySelector(`[data-worker-desk="${bare.id}"]`)).not.toBeNull()
     expect(view.getByText("Worker · local")).toBeDefined()
     expect(within(view.getByRole("region", { name: "Files" })).getByText(NO_FILES)).toBeDefined()
