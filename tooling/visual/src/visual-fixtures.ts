@@ -1392,6 +1392,24 @@ const lostWorkersContext: TendBoardContext = {
   ),
 }
 const s2LostDeskContexts: readonly TendBoardContext[] = [lostWorkersContext, ...s2Contexts.slice(1)]
+/* state=workers-mixed; layout=g6intake: the same page with one row under
+   each of By state's plates (WK-01) — the ask (Needs you), the run
+   (Working), the settled lanes the assistant closed (Done), and two lanes
+   nobody has spoken to for a week (Idle): `since` slides every clock to
+   within three minutes, so these two are slid back past IDLE_DAYS. The
+   example's profile selection is Work (profile/selection.json), which
+   lists the devbox's sessions and not `local`'s, so they stand there. */
+const daysAgo = (days: number): string => new Date(Date.now() - days * 86_400_000).toISOString()
+const IDLE_SLID: Readonly<Record<string, number>> = { "w-invest": 8, "w-demo": 6 }
+const mixedWorkersContext: TendBoardContext = {
+  ...brianWorkersContext,
+  sessions: brianWorkersContext.sessions.map((session) => ({
+    ...session,
+    machine: "brian@dev.internal",
+    ...(session.id in IDLE_SLID ? { createdAt: daysAgo(IDLE_SLID[session.id]! + 1), lastActiveAt: daysAgo(IDLE_SLID[session.id]!) } : {}),
+  })),
+}
+const s2MixedWorkersContexts: readonly TendBoardContext[] = [mixedWorkersContext, ...s2Contexts.slice(1)]
 const s2WorkersDeskPins: readonly TendBoardMachinePin[] = s2Pins.map((pin) => (pin.contextId === "workers" ? { ...pin, pinned: "local", declared: "local" } : pin))
 /* HR-02 (D-06): the three states a request row takes apart from unread —
    read but still open (it stays in Needs you and says 'read'); settled by
@@ -1708,6 +1726,10 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
      and says what it dropped. */
   "desk-workers-dropped": ready(s2LostDeskContexts, "light", s2WorkersDeskPins, s2Inbox),
   "desk-workers-dropped-dark": ready(s2LostDeskContexts, "dark", s2WorkersDeskPins, s2Inbox),
+  /* Brian's Workers page with a row under each By-state plate (WK-01):
+     `layout=g6intake` stands the page up. */
+  "workers-mixed": ready(s2MixedWorkersContexts, "light", s2WorkersDeskPins, s2Inbox),
+  "workers-mixed-dark": ready(s2MixedWorkersContexts, "dark", s2WorkersDeskPins, s2Inbox),
 }
 
 export const visualStateNames: readonly string[] = Object.keys(visualStates)
@@ -1881,6 +1903,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "desk-workers-remembered-dark": workersDeskClientOptions,
   "desk-workers-dropped": workersDeskClientOptions,
   "desk-workers-dropped-dark": workersDeskClientOptions,
+  "workers-mixed": workersDeskClientOptions,
+  "workers-mixed-dark": workersDeskClientOptions,
 }
 
 /* The harness's client, wired once it exists, for the fixtures that

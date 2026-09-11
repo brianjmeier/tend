@@ -8,7 +8,7 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { inboxRowsOf, type Glance, type Head, type YourCallRow } from "./view-model";
+import { elapsedOf, inboxRowsOf, type Glance, type Head, type YourCallRow } from "./view-model";
 
 const head: Head = { author: "octocat", initials: "OC", waitingHours: null };
 const glance = (word: string): Glance => ({ dot: "warn", word, tone: "warning", verb: null });
@@ -59,5 +59,23 @@ describe("the rows the Inbox is told about", () => {
 
 	test("no call, no row", () => {
 		expect(inboxRowsOf([], new Map(), "2026-09-11T09:00:00Z")).toEqual([]);
+	});
+});
+
+/* A lane's clock says days from 36 hours, as the Workers rows do (PR-07):
+   '37h' beside '2d' was a sum, not a glance. */
+describe("elapsedOf", () => {
+	const now = Date.parse("2026-09-11T12:00:00Z");
+	const since = (minutes: number): string => new Date(now - minutes * 60_000).toISOString();
+	test.each([
+		[14, "14m"],
+		[120, "2h"],
+		[125, "2h5m"],
+		[35 * 60 + 30, "35h30m"],
+		[36 * 60, "2d"],
+		[37 * 60 + 12, "2d"],
+		[8 * 24 * 60, "8d"],
+	])("%s minutes prints %s", (minutes, printed) => {
+		expect(elapsedOf(since(minutes), now)).toBe(printed);
 	});
 });

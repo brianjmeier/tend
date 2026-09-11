@@ -484,10 +484,16 @@ const initialsOf = (login: string): string => {
 	return letters.slice(0, 2).toUpperCase();
 };
 
-const elapsedOf = (sinceIso: string, now: number): string => {
+/** Hours read as hours this long; past it the lane says days — the same
+ *  switch the Workers rows make (PR-07, `workers/view-model-rows.ts`). */
+const DAYS_FROM_HOURS = 36;
+
+/** '14m' · '2h' · '2h5m' · '2d' — how long a lane has run. */
+export const elapsedOf = (sinceIso: string, now: number): string => {
 	const minutes = Math.max(0, Math.round((now - Date.parse(sinceIso)) / 60_000));
 	if (minutes < 60) return `${minutes}m`;
 	const hours = Math.floor(minutes / 60);
+	if (hours >= DAYS_FROM_HOURS) return `${Math.max(1, Math.round(hours / 24))}d`;
 	return minutes % 60 === 0 ? `${hours}h` : `${hours}h${minutes % 60}m`;
 };
 
