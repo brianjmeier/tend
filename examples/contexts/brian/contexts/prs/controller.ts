@@ -333,7 +333,9 @@ export const reviewResumeBrief = (input: {
 	const since =
 		input.previousHead === null
 			? "Your previous pass on this pull request was not posted (discarded or superseded); review the current head afresh, reusing what you already read where it still holds."
-			: [
+			: input.previousHead.toLowerCase() === input.headSha.toLowerCase()
+				? `This is a re-review at the same head as your last review (${input.headSha}); nothing moved — re-check only what the request asks, and carry forward what still stands.`
+				: [
 					`This is a re-review: your previous review covered ${input.previousHead}; the head is now ${input.headSha}.`,
 					...(input.changes === null
 						? [`Diff ${input.previousHead.slice(0, 7)}..${input.headSha.slice(0, 7)} yourself (fetch, then diff --stat) and re-verify only what changed.`]
@@ -434,8 +436,12 @@ export type AnswerRecord = {
 	answer: string;
 };
 
-/** One thing Brian typed under a PR and sent with the verb press. */
-export type InstructionRecord = { at: string; text: string };
+/** One thing Brian typed under a PR and sent with the verb press. Dated,
+ *  and bound to the head the PR stood at when he pressed (Y1.3): a fold cut
+ *  at a newer head drops it — his own press re-supplies — and the lane's
+ *  end, Stop, and the merge clear it. Records from before the binding carry
+ *  no head and ride every fold, as they did. */
+export type InstructionRecord = { at: string; text: string; headSha?: string };
 
 /** The review clone for one pull request. Keyed by PR like `active`, because
  *  the workspace slot is a pure function of the PR (`deterministicSlot`), so a
@@ -760,7 +766,8 @@ const decodeBoardState = (value: unknown): PrsBoardState => {
 			if (!Array.isArray(raw)) throw new Error("The board state is invalid.");
 			instructions[pr] = raw.map((entry): InstructionRecord => {
 				if (!isRecord(entry) || !isString(entry.at) || !isString(entry.text)) throw new Error("The board state is invalid.");
-				return { at: entry.at, text: entry.text };
+				if (entry.headSha !== undefined && !isString(entry.headSha)) throw new Error("The board state is invalid.");
+				return { at: entry.at, text: entry.text, ...(entry.headSha === undefined ? {} : { headSha: entry.headSha }) };
 			});
 		}
 	}
@@ -1899,7 +1906,12 @@ export const createPrsController = ({
 			: undefined);
 		if (saved === undefined) return undefined;
 		const worker = workerForSlot(saved.slot);
-		if (worker?.sessionId == null || worker.state === "departed" || worker.state === "archived" || worker.state === "failed") return undefined;
+		/* A session that is still there is a resume candidate whatever it
+		   did last — returned, resting, or failed (B1.d, Y1.2): the relaunch's
+		   reason promises the checkout may hold partial work, so it must open
+		   that checkout, not a replacement clone beside it. Only a session
+		   that is gone (departed, archived) leaves the checkout behind. */
+		if (worker?.sessionId == null || worker.state === "departed" || worker.state === "archived") return undefined;
 		return { conversation: { ...saved, sessionId: worker.sessionId }, worker };
 	};
 
@@ -1929,15 +1941,79 @@ export const createPrsController = ({
 			? seams.prompt(tend, worker.sessionId, body, "followUp")
 			: continueWorker(tend, worker.sessionId, body, true);
 
-	const instructionsBrief = (pr: number): string | undefined => {
-		const records = requireBoard().instructions[String(pr)] ?? [];
-		if (records.length === 0) return undefined;
-		return ["Brian's instructions for this pull request, in his words (they stand for every fold of this lane):", ...records.map((record) => `- ${record.text}`)].join("\n");
+	/** Brian's words for the fold about to launch at `headSha` (Y1.3): the
+	 *  records bound to that head (or to none — older boards). Records bound
+	 *  to another head are dropped from the board here: the PR moved on since
+	 *  he gave them, and his own press re-supplies. The caller saves. */
+	const instructionsBrief = (pr: number, headSha: string): string | undefined => {
+		const state = requireBoard();
+		const key = String(pr);
+		const records = state.instructions[key] ?? [];
+		const standing = records.filter((record) => record.headSha === undefined || record.headSha.toLowerCase() === headSha.toLowerCase());
+		if (standing.length !== records.length) {
+			if (standing.length === 0) delete state.instructions[key];
+			else state.instructions[key] = standing;
+		}
+		if (standing.length === 0) return undefined;
+		return ["Brian's instructions for this pull request, in his words (they stand for every fold of this lane at this head):", ...standing.map((record) => `- ${record.text}`)].join("\n");
 	};
 
-	const rememberInstruction = (pr: number, text: string): void => {
+	const rememberInstruction = (pr: number, text: string, headSha: string): void => {
 		const state = requireBoard();
-		state.instructions[String(pr)] = [...(state.instructions[String(pr)] ?? []), { at: nowIso(), text }];
+		state.instructions[String(pr)] = [...(state.instructions[String(pr)] ?? []), { at: nowIso(), text, headSha }];
+	};
+
+	/** The lane states after which no fold of that lane launches again on its
+	 *  own (Y1.3): Brian's words for it have nothing left to ride. A lane
+	 *  waiting on him — needs-brian, disagreement — is not over: his answer
+	 *  relaunches a fold at the same head, and that fold should hear them. */
+	const SETTLED_LANE_STATES: ReadonlySet<FixingView["lanes"][number]["state"]> = new Set(["complete", "failed", "refused", "stopped", "stop-unanswered"]);
+
+	/** PR → why its pressed diagnosis launched nothing this tick (Y1.1),
+	 *  reported by the fixing pass; settled right after it. */
+	const nothingLaunched = new Map<number, string>();
+
+	/** Where Brian's words go once the fixing pass has run (Y1.1, Y1.3): the
+	 *  words a press stored for a lane that never came — the diagnosis cut no
+	 *  folds — are handed to a conversation on the PR now, the way the
+	 *  composer used to send them, so they land within the tick instead of
+	 *  sitting in board.instructions unheard; and the records of a lane that
+	 *  settled are cleared, so the next automatic lane on that PR does not
+	 *  re-hear them. A lane still running or queued keeps them for its folds.
+	 *  Only records from before the pass began are judged: a press that landed
+	 *  while the pass ran has its diagnosis on the next one, and its words
+	 *  must not be cleared against the lane that press is about to replace. */
+	const settleInstructions = async (tend: PrsTend, ctx: PrsContext, view: FixingView, passStartedAt: string): Promise<void> => {
+		const state = requireBoard();
+		const passStart = Date.parse(passStartedAt);
+		let changed = false;
+		for (const [key, records] of Object.entries(state.instructions)) {
+			const pr = Number(key);
+			const judged = records.filter((record) => Date.parse(record.at) <= passStart);
+			if (judged.length === 0) continue;
+			const settle = (): void => {
+				const kept = records.filter((record) => !judged.includes(record));
+				if (kept.length === 0) delete state.instructions[key];
+				else state.instructions[key] = kept;
+				changed = true;
+			};
+			const reason = nothingLaunched.get(pr);
+			if (reason !== undefined) {
+				try {
+					await talk(tend, ctx, { pr, message: judged.map((record) => record.text).join("\n\n") });
+					settle();
+				} catch (error) {
+					/* The hand refused too: the words stay on the board for his
+					   next Fix press, and the strip says why nothing launched. */
+					fixingError = `PR #${pr}: Fix found ${reason}; its words could not be handed to a conversation either: ${messageOf(error)}`;
+				}
+				continue;
+			}
+			const lane = view.lanes.find((candidate) => candidate.pr === pr);
+			if (lane !== undefined && SETTLED_LANE_STATES.has(lane.state)) settle();
+		}
+		nothingLaunched.clear();
+		if (changed) await save();
 	};
 
 	const fixingDependencies = (tend: PrsTend, ctx: PrsContext) => ({
@@ -1966,6 +2042,9 @@ export const createPrsController = ({
 			return workspace;
 		},
 		canReuseCheckout: (pr: number, checkout: string) => previousConversation(pr)?.conversation.checkout === checkout,
+		nothingToLaunch: (pr: number, reason: string) => {
+			nothingLaunched.set(pr, reason);
+		},
 		workerAvailable: (pr: number) => {
 			if (babysitting.reserved(pr)) return false;
 			const previous = previousConversation(pr);
@@ -1980,6 +2059,7 @@ export const createPrsController = ({
 			workspace: { mode: "attached"; cwd: string };
 			model: string;
 			origin: { kind: "context"; contextId: "prs"; goal: string };
+			headSha: string;
 		}) => {
 			const pending = pendingFixContext.get(input.pr);
 			const records = requireBoard().answers[String(input.pr)] ?? [];
@@ -1989,9 +2069,10 @@ export const createPrsController = ({
 						`${record.kind === "answer" ? "Brian answered" : "Brian skipped"} ${JSON.stringify(record.question)}: ${record.answer}`,
 				)
 				.join("\n");
-			/* Brian's own words ride every fold of the lane (B4): the press that
-			   carried them, and each relaunch after. */
-			const instructions = instructionsBrief(input.pr);
+			/* Brian's own words ride every fold of the lane at the head he gave
+			   them (B4, Y1.3): the press that carried them, and each relaunch
+			   after; a fold at a newer head drops them. */
+			const instructions = instructionsBrief(input.pr, input.headSha);
 			const appendix = [instructions, durable, pending].filter((part): part is string => part !== undefined && part !== "").join("\n\n");
 			const goal = appendix === "" ? input.goal : `${input.goal}\n\n${appendix}`;
 			const previous = previousConversation(input.pr);
@@ -2145,6 +2226,9 @@ export const createPrsController = ({
 		launch: DelegatingReview,
 		worker: { slot: string; sessionId: string | null },
 		publish: boolean,
+		/** The attempt already spent its slot: a fresh delegate replacing a
+		 *  resumed session whose wake was refused (Y1.4). */
+		spent = false,
 	): Promise<void> => {
 		const state = requireBoard();
 		activateReview(state.reviews, pr, launch, worker.slot);
@@ -2153,7 +2237,7 @@ export const createPrsController = ({
 			checkout: launch.checkout,
 		};
 		if (worker.sessionId !== null) rememberConversation(pr, { sessionId: worker.sessionId, slot: worker.slot }, launch.checkout);
-		countAttemptSpend(launch.type, launch.startedAt);
+		if (!spent) countAttemptSpend(launch.type, launch.startedAt);
 		if (ledger !== null) delete ledger.backoff[String(pr)];
 		await save();
 		if (publish) await draw(tend);
@@ -2200,6 +2284,8 @@ export const createPrsController = ({
 		let workspace: PreparedReviewWorkspace | undefined;
 		let launch: StartingReview | DelegatingReview = starting;
 		let delegationStarted = false;
+		/* A resumed session whose wake was refused already spent the attempt. */
+		let spent = false;
 		try {
 			await saveBoard();
 			await draw(tend);
@@ -2248,13 +2334,23 @@ export const createPrsController = ({
 				const resumed = { sessionId: previous.conversation.sessionId, slot: previous.conversation.slot };
 				delegationStarted = true;
 				await adoptLaunchingReview(tend, input.pr.pr, launch, resumed, true);
-				await continueWorker(
-					tend,
-					resumed.sessionId,
-					reviewResumeBrief({ goal, previousHead, headSha: pullRequest.headSha, changes }),
-					true,
-				);
-				return resumed;
+				try {
+					await continueWorker(
+						tend,
+						resumed.sessionId,
+						reviewResumeBrief({ goal, previousHead, headSha: pullRequest.headSha, changes }),
+						true,
+					);
+					return resumed;
+				} catch (error) {
+					/* The wake was refused (Y1.4) — the session is gone or pi would
+					   not revive it. The lane returns to its delegating phase and a
+					   fresh reviewer takes it in the same checkout; the refused
+					   session keeps its mail, and the attempt is spent once. */
+					reviewNotices[String(input.pr.pr)] = { kind: "retryable", reason: `The prior review session could not be woken (${messageOf(error)}); a fresh reviewer took the lane.` };
+					state.reviews[String(input.pr.pr)] = launch;
+					spent = true;
+				}
 			}
 			delegationStarted = true;
 			const delegated = await seams.delegate(tend, ctx, {
@@ -2264,7 +2360,7 @@ export const createPrsController = ({
 				origin: { kind: "context", contextId: PRS_NAMESPACE, goal: `PR #${input.pr.pr}` },
 				workspace: { mode: "attached", cwd: workspace.checkout },
 			});
-			await adoptLaunchingReview(tend, input.pr.pr, launch, delegated, true);
+			await adoptLaunchingReview(tend, input.pr.pr, launch, delegated, true, spent);
 			return delegated;
 		} catch (error) {
 			const reason = messageOf(error);
@@ -3325,6 +3421,7 @@ export const createPrsController = ({
 					if (finishedPrStates.has(pr)) {
 						delete state.reports[String(pr)];
 						delete state.answers[String(pr)];
+						delete state.instructions[String(pr)];
 					}
 					fixing = await retireFixing({ fixListPath: paths.fixList, pr });
 					await save();
@@ -3357,6 +3454,7 @@ export const createPrsController = ({
 			const records = [
 				...Object.values(state.reports).map((report) => ({ pr: report.pr, at: report.reportedAt })),
 				...Object.entries(state.answers).flatMap(([pr, answers]) => answers.map((answer) => ({ pr: Number(pr), at: answer.at }))),
+				...Object.entries(state.instructions).flatMap(([pr, instructions]) => instructions.map((instruction) => ({ pr: Number(pr), at: instruction.at }))),
 				...Object.entries(ledger?.reviews ?? {}).map(([pr, row]) => ({ pr: Number(pr), at: row.closedAt ?? row.startedAt })),
 			].filter((record) => !open.has(record.pr) && !held.has(record.pr));
 			const now = seams.now().getTime();
@@ -3373,6 +3471,7 @@ export const createPrsController = ({
 				const key = String(pr);
 				delete state.reports[key];
 				delete state.answers[key];
+				delete state.instructions[key];
 				if (ledger !== null) delete ledger.reviews[key];
 				delete reviewNotices[key];
 			}
@@ -3487,6 +3586,7 @@ export const createPrsController = ({
 						...digestFetch.digest.prs.filter((pr) => !pressedFixRows.has(pr.pr) && !retiredPrs.has(pr.pr)),
 						...pressedFixRows.values(),
 					];
+					const passStartedAt = nowIso();
 					fixing = await seams.observeFixing({
 						fixListPath: paths.fixList,
 						digest: fixDigest,
@@ -3496,6 +3596,7 @@ export const createPrsController = ({
 					pressedFixRows.clear();
 					// Retrying each fresh tick lets a repaired store resume without a daemon bounce.
 					fixingError = null;
+					await settleInstructions(tend, ctx, fixing, passStartedAt);
 				} catch (error) {
 					fixingError = `fixing observation failed: ${messageOf(error)}`;
 				}
@@ -3609,10 +3710,19 @@ export const createPrsController = ({
 			await load();
 			const focus = input.instruction?.trim() || undefined;
 			const pr = await prForPress(tend, input.pr);
-			if (mine(pr.author)) {
-				throw new Error("Review is only available on the Market.");
-			}
-			if (pr.isDraft) throw new Error("A draft pull request cannot be reviewed yet.");
+			/* A press that cannot start a lane but carries Brian's words hands
+			   them to a conversation on the PR instead (Y1.1) — what the composer
+			   did before it dispatched the verb — and the row says why no review
+			   started. Words are never refused into nowhere; a bare press still
+			   refuses by name. */
+			const handInstead = async (reason: string): Promise<{ sessionId: string; slot: string }> => {
+				if (focus === undefined) throw new Error(reason);
+				const hand = await talk(tend, ctx, { pr: pr.pr, message: focus });
+				reviewNotices[String(pr.pr)] = { kind: "retryable", reason: `${reason.replace(/\.$/, "")} — your words went to a conversation on the PR.` };
+				return hand;
+			};
+			if (mine(pr.author)) return handInstead("Review is only available on the Market.");
+			if (pr.isDraft) return handInstead("A draft pull request cannot be reviewed yet.");
 			const existing = requireBoard().reviews[String(pr.pr)];
 			if (existing !== undefined) {
 				if (isActiveReview(existing)) {
@@ -3630,7 +3740,7 @@ export const createPrsController = ({
 			}
 			const reviewType = reviewTypeFor(ledger?.reviews[String(pr.pr)]);
 			const live = await seams.readReviewNeed(tend, pr.pr, "re-review");
-			if (!live.needs) throw new Error(`Review not started: ${live.reason}.`);
+			if (!live.needs) return handInstead(`Review not started: ${live.reason}.`);
 			/* A press arrives between ticks: the roster is re-read so the launch
 			   sees the PR's prior review session as it stands (B5), as talk does. */
 			adoptProjection(await seams.reconcile(tend, ctx));
@@ -3689,7 +3799,7 @@ export const createPrsController = ({
 				seams.cadence.quicken();
 				return fixing!;
 			}
-			rememberInstruction(prNumber, words);
+			rememberInstruction(prNumber, words, pr.headSha);
 			await save();
 		}
 		seams.cadence.quicken();

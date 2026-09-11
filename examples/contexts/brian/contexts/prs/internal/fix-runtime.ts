@@ -721,6 +721,11 @@ const QUARANTINE_PREFIX = "Tend could not read this lane's saved fix state";
  *  valid report while 3402/3407/3431 waited behind it for two days. */
 const quarantinedLane = (pr: number, raw: unknown, error: unknown): InternalLane => {
 	const v = isRecord(raw) ? raw : {};
+	/* The lane keeps no folds, so it cannot keep the worker either: a session
+	   the unreadable record still names is left running on its own (Y1.4) —
+	   the reason names it, so it can be stopped from Workers instead of
+	   vanishing with the lane. */
+	const worker = isRecord(v.current) && typeof v.current.sessionId === "string" ? v.current.sessionId : undefined;
 	return {
 		pr,
 		title: typeof v.title === "string" ? v.title : `PR #${pr}`,
@@ -728,7 +733,7 @@ const quarantinedLane = (pr: number, raw: unknown, error: unknown): InternalLane
 		isCrossRepository: v.isCrossRepository === true,
 		stack: { folds: [] },
 		state: "failed",
-		reason: `${QUARANTINE_PREFIX} — ${error instanceof Error ? error.message : String(error)} Press Watch to diagnose the PR afresh.`,
+		reason: `${QUARANTINE_PREFIX} — ${error instanceof Error ? error.message : String(error)}${worker === undefined ? "" : ` Its worker ${worker} may still be running on its own; stop it from Workers.`} Press Watch to diagnose the PR afresh.`,
 		...(typeof v.checkout === "string" ? { checkout: v.checkout } : {}),
 		pass: 1,
 		requiresPostRewriteDiagnosis: false,

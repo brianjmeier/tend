@@ -517,6 +517,36 @@ describe("the Pull requests desk keeps the report (PR-06)", () => {
 	});
 });
 
+describe("the composer never drops Brian's words (Y1.1)", () => {
+	/* The daemon hands words it cannot launch with to a conversation on the
+	   PR (controller); when it refuses outright, the composer keeps the text
+	   with the refusal under it instead of clearing on the press. */
+	test("a refused press leaves the words in the composer with the refusal; the next press that lands clears them", async () => {
+		let refuse = true;
+		const calls: Array<{ action: string; input: unknown }> = [];
+		const view = deskOf(deskBoard(false), async (action, input) => {
+			calls.push({ action, input });
+			if (action === "watch" && refuse) throw new Error("Pull request #3260 is closed.");
+			return {};
+		});
+		const composer = () => view.container.querySelector("[data-first-message] textarea") as HTMLTextAreaElement;
+		fireEvent.input(composer(), { target: { value: "rebase onto main and squash" } });
+		fireEvent.click(within(view.container.querySelector("[data-first-message]") as HTMLElement).getByRole("button", { name: "Fix" }));
+		await waitFor(() => expect(view.getByText("Pull request #3260 is closed.")).toBeDefined());
+		expect(composer().value).toBe("rebase onto main and squash");
+		expect(composer().disabled).toBe(false);
+		/* The same words, pressed again once the daemon takes them: cleared. */
+		refuse = false;
+		fireEvent.click(within(view.container.querySelector("[data-first-message]") as HTMLElement).getByRole("button", { name: "Fix" }));
+		await waitFor(() => expect(composer().value).toBe(""));
+		expect(calls.filter((call) => call.action === "watch")).toEqual([
+			{ action: "watch", input: { pr: 3260, instruction: "rebase onto main and squash" } },
+			{ action: "watch", input: { pr: 3260, instruction: "rebase onto main and squash" } },
+		]);
+		expect(view.queryByText("Pull request #3260 is closed.")).toBeNull();
+	});
+});
+
 describe("a market PR's desk leads with the obligation (ruling 22)", () => {
 	test("the lead card says asked you · the wait · the fact with Mute and Review; Land reads theirs to land; the size line prints once read", () => {
 		const sized: PrsRegion = { ...region, rows: [{ ...facts(digest(3473, { requestedReviewers: ["brian"], reviewable: true, waitingHours: 31, author: "tiago" })), size: { files: 14, additions: 412, deletions: 88, commits: 3 } } as BoardRowFacts] };

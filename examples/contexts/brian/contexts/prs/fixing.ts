@@ -134,6 +134,9 @@ type SpawnFixWorkerInput = {
 	model: string;
 	origin: { kind: "context"; contextId: "prs"; goal: string };
 	fold: Pick<FixFold, "id" | "kind" | "label">;
+	/** The head the fold was cut at — what Brian's instructions are bound to
+	 *  (Y1.3): words given at an older head do not ride a fold at this one. */
+	headSha: string;
 };
 
 type FixingDependencies = {
@@ -158,6 +161,10 @@ type FixingDependencies = {
 	discardWorkspace(slot: string): Promise<void>;
 	workerAvailable?(pr: number): boolean;
 	canReuseCheckout?(pr: number, checkout: string): boolean;
+	/** A pressed diagnosis that cut no folds (Y1.1): the press has nothing to
+	 *  launch, so words that rode it need another home — the caller's. Named
+	 *  reason: what the diagnosis found, or why the cut refused. */
+	nothingToLaunch?(pr: number, reason: string): void;
 	spawnWorker(input: SpawnFixWorkerInput): Promise<{ sessionId: string; slot: string }>;
 	workerState(sessionId: string): Promise<"running" | "returned" | "missing">;
 	workerActivityAt(slot: string, since: string): Promise<number>;
@@ -690,6 +697,7 @@ const spawnNext = async (
 			model: KIMI_K3,
 			origin: { kind: "context", contextId: "prs", goal: originGoal },
 			fold: { id: fold.id, kind: fold.kind, label: fold.label },
+			headSha: diagnosis.headRefOid,
 		});
 	} catch (error) {
 		if (lane.current !== undefined) {
@@ -1051,6 +1059,7 @@ const observePass = async (input: ObserveInput): Promise<FixingView> => {
 		   its current GitHub snapshot has no red CI or review work. */
 		if (assessment.actionable.length === 0 && pullRequestStack === undefined) {
 			if (mayLaunch(entry.pr)) await performDeterministicRules(diagnosis, input.deps);
+			if (cause === "forced") input.deps.nothingToLaunch?.(entry.pr, "nothing to fix at this head");
 			continue;
 		}
 		/* The richer read confirmed that the new GitHub activity is ours to act
@@ -1075,9 +1084,13 @@ const observePass = async (input: ObserveInput): Promise<FixingView> => {
 				pass: 1,
 				requiresPostRewriteDiagnosis: false,
 			});
+			if (cause === "forced") input.deps.nothingToLaunch?.(entry.pr, `the fix was refused: ${messageOf(error)}`);
 			continue;
 		}
-		if (folds.length === 0) continue;
+		if (folds.length === 0) {
+			if (cause === "forced") input.deps.nothingToLaunch?.(entry.pr, "no fold to cut at this head");
+			continue;
+		}
 		/* Diagnosed under Brian's authority — the Watch marker, or the pressed
 		   PR/stack of a Fix with the switch off — the lane keeps that authority. */
 		const pressed = cause === "forced" || (launches !== "any" && mayLaunch(entry.pr));

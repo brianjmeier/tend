@@ -134,9 +134,11 @@ Re-review resumes the PR's prior review session when it is still around (the
 board's remembered conversation, in the same review checkout, not working):
 the same session is woken with the same assignment plus what moved since the
 head it last covered — the new commits and the files changed, from GitHub's
-compare — so it re-verifies only what changed. A prior session that is
-archived, departed or failed, or one whose checkout is a hand's, falls
-through to a fresh delegate. A lane that has returned keeps the right to hand
+compare — so it re-verifies only what changed; at the very head it last
+covered it is told so and re-checks only what the request asks. A prior
+session that is archived or departed, or one whose checkout is a hand's, falls
+through to a fresh delegate — as does one whose wake is refused, in the same
+checkout, the attempt spent once. A lane that has returned keeps the right to hand
 in a revised verdict: a report from the draft's session (or the PR's remembered
 conversation) replaces the draft — same slot and attempt, the newly reviewed
 head — until another lane claims the PR; strangers still hear "That lane does
@@ -151,8 +153,10 @@ creates, not for one spawn: with Fixing off, every fold of that lane launches �
 the retry after a no-report return or a timeout included — until the lane
 settles or Brian presses Stop (`requestedBy` on the lane; B1.c). A worker that
 returns without a report is released, not archived, so the retry resumes the
-same session in the same checkout (B1.d); Stop and a cleanup are what dismiss
-it. A lane that fails or times out never leaves the watched state quietly: it
+same session in the same checkout (B1.d) — a session the roster marks failed
+included, since the retry's reason promises that checkout may hold partial
+work; only a departed or archived session leaves it behind. Stop and a
+cleanup are what dismiss it. A lane that fails or times out never leaves the watched state quietly: it
 stays listed, files under **Needs you** wearing its reason ("fix failed ·
 returned without reporting ×2"), keeps its report, and offers Watch again or
 Unwatch — only those or the merge remove it. A stack child waiting on such a
@@ -166,8 +170,9 @@ A fix worker reports through `actions.prs.report` under one contract, declared
 once in `internal/fix-runtime.ts` (`FIX_REPORT_RULES`, `FIX_REPORT_CI_STATUSES`):
 the action schema wears it as the enum and field descriptions the worker's tool
 shows, the fold brief quotes it with an example payload, and the decoder
-enforces it — a refused report names every wrong field and the value received,
-in one answer. The fix runtime file (`fix-list.json.runtime.json`) is
+enforces it — a refused report names every wrong field and the value received
+at its gate, so a worker sees at most two refusals: the action schema's (a
+missing or mistyped field) and then the decoder's. The fix runtime file (`fix-list.json.runtime.json`) is
 re-validated on every save; a lane in a shape the file refuses is quarantined
 as a failed lane whose reason names the path and field (`lanes.3394.current.foldId …`)
 and written back into memory, so one unreadable lane never refuses another
@@ -228,10 +233,17 @@ only ancestor is the completed `base`.
 **Talk** creates a normal context-origin Worker in the PR checkout. Returned
 PR conversations remain rostered while the PR needs work. What Brian types in
 the desk composer before there is a conversation rides the verb press: Fix
-sends it as `watch { pr, instruction }` — kept on the board per PR and
-appended, in his words, to the brief of every fold of that lane (a relaunch
-after a timeout included) until Stop fixing; Review sends it as
-`review { pr, instruction }`, the reviewer's focus for that pass. When the
+sends it as `watch { pr, instruction }` — kept on the board per PR, dated and
+bound to the head he pressed at, and appended, in his words, to the brief of
+every fold of that lane at that head (a relaunch after a timeout included); a
+fold cut at a newer head drops it, and the lane's end, Stop fixing and the
+merge clear it. Review sends it as `review { pr, instruction }`, the
+reviewer's focus for that pass. The words are never refused into nowhere:
+when the press cannot start a lane — a draft or in-queue market PR, a PR
+GitHub says needs no review, or a Fix whose diagnosis cuts no folds — they go
+to a conversation on the PR within the tick, the way the composer used to send
+them, and a market row says why no review started; when the daemon refuses
+outright the composer keeps the text with the refusal under it. When the
 lane is already live the same press delivers the words to the running worker
 as a pi follow-up prompt (mail is read only on an inbox check) and does not
 relaunch; a resting worker is mailed and woken. Once a conversation exists the

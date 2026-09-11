@@ -29,7 +29,7 @@ import type { FixingView } from "./internal/fix-runtime";
 import { createPollCadence } from "./internal/poll-cadence";
 import type { PrDetail } from "./internal/pr-detail";
 import type { DigestPr } from "./internal/review-digest";
-import { emptyLedger, saveLedger, type ReviewLedger } from "./internal/review-ledger";
+import { emptyLedger, loadLedger, saveLedger, type ReviewLedger } from "./internal/review-ledger";
 
 const LAUNCH_HEAD = "3e080d219a76334fc613d9568604422b8d9dc939";
 const REVIEWED_HEAD = "4694c46f1a2b3c4d5e6f708192a3b4c5d6e7f809";
@@ -117,6 +117,8 @@ const harness = (input: {
 		workers: input.workers ?? [],
 		githubHead: input.githubHead ?? LAUNCH_HEAD,
 		pr: marketPr(input.githubHead ?? LAUNCH_HEAD),
+		reviewNeed: { needs: true, reason: "" },
+		refuseRevive: false,
 	};
 	const log = {
 		delegations: [] as Array<{ goal: string; workspace: unknown }>,
@@ -133,7 +135,7 @@ const harness = (input: {
 		cadence: createPollCadence(),
 		readDirectRow: async () => facts.pr,
 		readPullRequestState: async () => "OPEN",
-		readReviewNeed: async () => ({ needs: true, reason: "" }),
+		readReviewNeed: async () => facts.reviewNeed,
 		readHead: async () => facts.githubHead,
 		readDetail: async (_tend, pr) => detail(pr.headSha),
 		prepareReviewWorkspace: async () => ({ slot: "review-slot", checkout: CHECKOUT }),
@@ -150,8 +152,10 @@ const harness = (input: {
 			log.prompts.push({ id, message, mode });
 		},
 		revive: async (_tend, id) => {
+			if (facts.refuseRevive) throw new Error("pi did not answer \"revive\" within 30 seconds");
 			log.revives.push(id);
 		},
+		prepareHandWorkspace: async () => ({ slot: "hand-slot", checkout: "/clones/hand-3462" }),
 		readCompare: async () => ({
 			commits: [{ sha: "161f44c0000000000000000000000000000000000", message: "fix: pin the actions:read scope\n\nlonger body" }],
 			files: ["packages/agent/src/detect.ts", "docs/runbook.md"],
@@ -197,6 +201,12 @@ const harness = (input: {
 			return loaded.state;
 		},
 		saveBoard: () => saveBoardState(paths.board, state),
+		/** The ledger as it stands on disk. */
+		ledger: () => {
+			const loaded = loadLedger(paths.ledger);
+			if (!loaded.ok) throw new Error(loaded.error);
+			return loaded.ledger;
+		},
 	};
 };
 
@@ -253,6 +263,34 @@ describe("re-review resumes the prior review session (B5)", () => {
 		const board = await h.board();
 		expect(board.reviews["3462"]).toMatchObject({ phase: "running", worker: "slot-old", type: "re-review", headSha: REVIEWED_HEAD });
 		expect(board.conversations["3462"]?.sessionId).toBe("sess-old");
+	});
+
+	test("a re-review at the head the last review covered says so — never \"Diff abc..abc\" (Y1.4)", async () => {
+		const h = harness(priorReview({ githubHead: PRIOR_HEAD }, "returned"));
+		await h.saveBoard();
+		await h.controller.review(h.tend, h.ctx, { pr: 3462 });
+		const wake = h.log.sends[0]!.body;
+		expect(wake).toContain(`same head as your last review (${PRIOR_HEAD})`);
+		expect(wake).toContain("re-check only what the request asks");
+		expect(wake).not.toContain("Diff ");
+		expect(wake).not.toContain("the head is now");
+	});
+
+	test("a prior session whose wake is refused falls back to a fresh delegate in the same checkout, the attempt spent once (Y1.4)", async () => {
+		const h = harness(priorReview({ githubHead: REVIEWED_HEAD }, "returned"));
+		h.facts.refuseRevive = true;
+		await h.saveBoard();
+		const launched = await h.controller.review(h.tend, h.ctx, { pr: 3462 });
+		expect(launched).toEqual({ sessionId: "sess-new", slot: "slot-new" });
+		/* The mail went to the old session before its wake was refused; the
+		   fresh reviewer owns the lane, the conversation and the checkout. */
+		expect(h.log.sends.map((send) => send.id)).toEqual(["sess-old"]);
+		expect(h.log.delegations).toHaveLength(1);
+		expect(h.log.delegations[0]!.workspace).toEqual({ mode: "attached", cwd: CHECKOUT });
+		const board = await h.board();
+		expect(board.reviews["3462"]).toMatchObject({ phase: "running", worker: "slot-new", headSha: REVIEWED_HEAD });
+		expect(board.conversations["3462"]?.sessionId).toBe("sess-new");
+		expect(Object.values(h.ledger().dayCounts)).toEqual([1]);
 	});
 
 	test("a second press while it works joins the live lane; with words it sends them to the reviewer as a follow-up prompt, never a relaunch", async () => {
@@ -398,11 +436,12 @@ describe("the composer's words reach the worker (B4)", () => {
 		await h.saveBoard();
 		await h.controller.fix(h.tend, h.ctx, 3462, "rebase first, then squash the fixups");
 		expect(h.log.queued).toEqual([{ pr: 3462 }]);
-		expect((await h.board()).instructions["3462"]).toEqual([{ at: "2026-09-10T19:56:00.000Z", text: "rebase first, then squash the fixups" }]);
+		/* The words are dated and bound to the head he pressed at (Y1.3). */
+		expect((await h.board()).instructions["3462"]).toEqual([{ at: "2026-09-10T19:56:00.000Z", text: "rebase first, then squash the fixups", headSha: LAUNCH_HEAD }]);
 		/* The fold spawns through the controller's fixing seams: the goal it
 		   hands the worker ends with Brian's words, this launch and the next. */
-		for (let fold = 0; fold < 2; fold += 1) {
-			await h.log.queuedDeps!.spawnWorker({
+		const spawn = (headSha: string) =>
+			h.log.queuedDeps!.spawnWorker({
 				beforeResume: () => {},
 				pr: 3462,
 				title: "t",
@@ -413,14 +452,46 @@ describe("the composer's words reach the worker (B4)", () => {
 				model: "m",
 				origin: { kind: "context", contextId: "prs", goal: "PR #3462" },
 				fold: { id: "ci-1", kind: "ci", label: "CI" },
+				headSha,
 			});
-		}
+		for (let fold = 0; fold < 2; fold += 1) await spawn(LAUNCH_HEAD);
 		expect(h.log.delegations).toHaveLength(2);
 		for (const delegation of h.log.delegations) {
 			expect(delegation.goal).toContain("Fix fold: ci");
 			expect(delegation.goal).toContain("Brian's instructions for this pull request, in his words");
 			expect(delegation.goal).toContain("- rebase first, then squash the fixups");
 		}
+		/* A fold cut at a newer head drops them (Y1.3): the brief is bare and
+		   the board no longer holds them — his own press re-supplies. */
+		await spawn(REVIEWED_HEAD);
+		expect(h.log.delegations[2]!.goal).not.toContain("Brian's instructions");
+		expect((await h.board()).instructions["3462"]).toBeUndefined();
+	});
+
+	test("a record saved before the head binding rides every fold, as it did", async () => {
+		const h = harness({
+			board: (board) => {
+				board.instructions["3462"] = [{ at: "2026-09-10T19:00:00.000Z", text: "keep the migration in one commit" }];
+			},
+		});
+		h.facts.pr = ownPr();
+		await h.saveBoard();
+		expect((await h.board()).instructions["3462"]).toEqual([{ at: "2026-09-10T19:00:00.000Z", text: "keep the migration in one commit" }]);
+		await h.controller.fix(h.tend, h.ctx, 3462);
+		await h.log.queuedDeps!.spawnWorker({
+			beforeResume: () => {},
+			pr: 3462,
+			title: "t",
+			role: "background",
+			goal: "Fix fold: ci",
+			checkout: "/clones/fix-3462",
+			workspace: { mode: "attached", cwd: "/clones/fix-3462" },
+			model: "m",
+			origin: { kind: "context", contextId: "prs", goal: "PR #3462" },
+			fold: { id: "ci-1", kind: "ci", label: "CI" },
+			headSha: REVIEWED_HEAD,
+		});
+		expect(h.log.delegations[0]!.goal).toContain("- keep the migration in one commit");
 	});
 
 	test("Fix with words on a live fold sends them to the running worker as a follow-up prompt and does not relaunch", async () => {
@@ -467,5 +538,94 @@ describe("the composer's words reach the worker (B4)", () => {
 		expect(resting.log.prompts).toEqual([]);
 		expect(resting.log.sends).toEqual([{ id: "sess-fix", body: expect.stringContaining("use the retry helper") }]);
 		expect(resting.log.revives).toEqual(["sess-fix"]);
+	});
+});
+
+describe("a press that cannot start a review lane hands the words to a conversation (Y1.1)", () => {
+	test("a draft market PR pressed with words gets a hand carrying them; the same press bare still refuses by name", async () => {
+		const h = harness();
+		h.facts.pr = { ...marketPr(LAUNCH_HEAD), isDraft: true };
+		await h.saveBoard();
+		await expect(h.controller.review(h.tend, h.ctx, { pr: 3462 })).rejects.toThrow("A draft pull request cannot be reviewed yet.");
+		expect(h.log.delegations).toEqual([]);
+		const hand = await h.controller.review(h.tend, h.ctx, { pr: 3462, instruction: "is the schema change backward compatible?" });
+		expect(hand).toEqual({ sessionId: "sess-new", slot: "slot-new" });
+		expect(h.log.delegations[0]!.goal).toContain("is the schema change backward compatible?");
+		expect(h.log.delegations[0]!.workspace).toEqual({ mode: "attached", cwd: "/clones/hand-3462" });
+		const board = await h.board();
+		expect(board.hands["3462"]).toMatchObject({ sessionId: "sess-new", worker: "slot-new", checkout: "/clones/hand-3462" });
+		expect(board.reviews["3462"]).toBeUndefined();
+	});
+
+	test("a PR GitHub says needs no review (in the merge queue) pressed with words gets a hand too; bare, the refusal names the reason", async () => {
+		const h = harness();
+		h.facts.reviewNeed = { needs: false, reason: "in merge queue" };
+		await h.saveBoard();
+		await expect(h.controller.review(h.tend, h.ctx, { pr: 3462 })).rejects.toThrow("Review not started: in merge queue.");
+		const hand = await h.controller.review(h.tend, h.ctx, { pr: 3462, instruction: "check the queue entry is ours" });
+		expect(hand.sessionId).toBe("sess-new");
+		expect(h.log.delegations).toHaveLength(1);
+		expect(h.log.delegations[0]!.goal).toContain("check the queue entry is ours");
+		expect((await h.board()).reviews["3462"]).toBeUndefined();
+	});
+});
+
+describe("a failed session in the PR's checkout is resumed, never cloned beside (B1.d, Y1.2)", () => {
+	const fixConversation = (board: ReturnType<typeof emptyBoardState>) => {
+		board.conversations["3462"] = { sessionId: "sess-fix", slot: "slot-fix", checkout: "/clones/fix-3462", startedAt: "2026-09-10T19:33:00.000Z" };
+	};
+	const spawnInput = {
+		beforeResume: () => {},
+		pr: 3462,
+		title: "t",
+		role: "background" as const,
+		goal: "Fix fold: ci",
+		checkout: "/clones/fix-3462",
+		workspace: { mode: "attached" as const, cwd: "/clones/fix-3462" },
+		model: "m",
+		origin: { kind: "context" as const, contextId: "prs" as const, goal: "PR #3462" },
+		fold: { id: "ci-1", kind: "ci" as const, label: "CI" },
+		headSha: LAUNCH_HEAD,
+	};
+
+	test("the relaunch's workspace is the failed session's checkout and the session is woken there — no replacement clone", async () => {
+		const h = harness({ board: fixConversation, workers: [worker("slot-fix", "sess-fix", "failed")] });
+		h.facts.pr = { ...marketPr(LAUNCH_HEAD), author: "brian" };
+		await h.saveBoard();
+		/* Brian's own words reach that session too — mailed and woken in its
+		   checkout, no fresh hand (talk re-reads the roster; a Watch press
+		   does not, so this is also where the harness learns the session). */
+		await h.controller.talk(h.tend, h.ctx, { pr: 3462, message: "what did you leave in the worktree?" });
+		expect(h.log.delegations).toEqual([]);
+		expect(h.log.sends.splice(0).map((send) => send.id)).toEqual(["sess-fix"]);
+		expect(h.log.revives.splice(0)).toEqual(["sess-fix"]);
+		await h.controller.fix(h.tend, h.ctx, 3462);
+		const deps = h.log.queuedDeps!;
+		/* The fixing pass reads the worker as returned, keeps the checkout… */
+		expect(await deps.workerState("sess-fix")).toBe("returned");
+		expect(deps.canReuseCheckout!(3462, "/clones/fix-3462")).toBe(true);
+		/* …and a preparation for the relaunch answers that checkout without
+		   cloning (the clone seam has no fake: crossing it would throw). */
+		expect(await deps.prepareWorkspace({ pr: 3462, slot: "fix-3462", repository: "monorepo", branch: "b", spareBranch: "main", isCrossRepository: false })).toEqual({ checkout: "/clones/fix-3462" });
+		const resumed = await deps.spawnWorker(spawnInput);
+		expect(resumed).toEqual({ sessionId: "sess-fix", slot: "slot-fix" });
+		expect(h.log.delegations).toEqual([]);
+		expect(h.log.sends.map((send) => send.id)).toEqual(["sess-fix"]);
+		expect(h.log.revives).toEqual(["sess-fix"]);
+	});
+
+	test("an archived session is gone: the relaunch clones a replacement beside the old checkout", async () => {
+		const h = harness({ board: fixConversation, workers: [worker("slot-fix", "sess-fix", "archived")] });
+		h.facts.pr = { ...marketPr(LAUNCH_HEAD), author: "brian" };
+		await h.saveBoard();
+		await h.controller.talk(h.tend, h.ctx, { pr: 3462, message: "what did you leave in the worktree?" });
+		/* Talk found no session to reach and spawned a hand in a hand clone. */
+		expect(h.log.delegations).toHaveLength(1);
+		expect(h.log.delegations[0]!.workspace).toEqual({ mode: "attached", cwd: "/clones/hand-3462" });
+		await h.controller.fix(h.tend, h.ctx, 3462);
+		const deps = h.log.queuedDeps!;
+		expect(await deps.workerState("sess-fix")).toBe("missing");
+		expect(deps.canReuseCheckout!(3462, "/clones/fix-3462")).toBe(false);
+		await expect(deps.prepareWorkspace({ pr: 3462, slot: "fix-3462", repository: "monorepo", branch: "b", spareBranch: "main", isCrossRepository: false })).rejects.toThrow('crossed seam "prepareFixWorkspace"');
 	});
 });
