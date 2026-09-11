@@ -1062,7 +1062,13 @@ export const createRemoteContextCoordinator = (options: {
         transferDigest: sync.transferDigest,
         activeFingerprint: sync.activeFingerprint,
       }
-      let confirmationReceived = false
+      let activated:
+        | {
+            fingerprint: string
+            transferDigest: string
+            revision: number
+          }
+        | undefined
       /* The host already runs this exact generation but its receipt never
          reached the ledger — a `host.activate` answer lost on a channel
          drop (live-observed 2026-09-10: "outdated" chips a reload alone
@@ -1073,13 +1079,6 @@ export const createRemoteContextCoordinator = (options: {
         sync.activeFingerprint === input.fingerprint &&
         declaration?.confirmed !== true
       if (sync.activeFingerprint === null || recoveringReceipt) {
-        let activated:
-          | {
-              fingerprint: string
-              transferDigest: string
-              revision: number
-            }
-          | undefined
         try {
           activated = decodeActivation(
             await client.rpc("host.activate", {
@@ -1111,10 +1110,6 @@ export const createRemoteContextCoordinator = (options: {
         if (ownership.get(input.contextId) !== declaration) return
         if (activated === undefined) {
           snapshots.setPending(input.contextId, input.fingerprint)
-        } else {
-          hosted.activeFingerprint = activated.fingerprint
-          confirmationReceived = true
-          snapshots.setPending(input.contextId, null)
         }
       } else if (sync.activeFingerprint !== input.fingerprint) {
         snapshots.setPending(input.contextId, input.fingerprint)
@@ -1122,17 +1117,35 @@ export const createRemoteContextCoordinator = (options: {
         snapshots.setPending(input.contextId, null)
       }
       contexts.set(input.contextId, hosted)
-      if (declaration !== undefined && confirmationReceived) {
-        await ownership.confirm({
+      if (activated === undefined) {
+        await ownership.persist()
+      } else {
+        /* A proof in hand is not yet a confirmation: the version clears only
+           once the receipt is durably in the ledger for the generation still
+           held. A failed write or a fenced generation leaves it pending, so
+           the next sync asks again instead of the chip lying "current". */
+        const generation: RemoteActivationGeneration = {
           contextId: input.contextId,
           machineId: machine.id,
           sourceDirectory: input.directory,
           sourceName: input.directoryName,
           fingerprint: input.fingerprint,
           transferDigest,
-        })
-      } else {
-        await ownership.persist()
+        }
+        let confirmed = false
+        try {
+          confirmed = await ownership.confirm(generation)
+        } catch (error) {
+          snapshots.setPending(input.contextId, input.fingerprint)
+          throw error
+        }
+        if (stopped) return
+        if (confirmed && ownership.isCurrentGeneration(generation)) {
+          hosted.activeFingerprint = activated.fingerprint
+          snapshots.setPending(input.contextId, null)
+        } else {
+          snapshots.setPending(input.contextId, input.fingerprint)
+        }
       }
       if (stopped) return
       pruneViewSources(machine.id, input.contextId)

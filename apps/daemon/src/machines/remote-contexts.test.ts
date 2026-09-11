@@ -2703,6 +2703,106 @@ test("a lost activation response is exactly re-confirmed after restart", async (
   }
 })
 
+test("a recovered receipt stays pending until its confirmation is durable", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "tend-remote-recover-durable-"))
+  const machineId = "brian@dev.internal"
+  let activeFingerprint: string | null = null
+  let confirmationWriteFails = false
+  const writeFailure = new Error("The ownership ledger could not be written.")
+  const activations: string[] = []
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
+    rpc: async (name, input) => {
+      if (name === "host.sync") {
+        return {
+          fingerprint: input.fingerprint,
+          transferDigest: input.transferDigest,
+          activeFingerprint,
+        }
+      }
+      activations.push(input.fingerprint as string)
+      activeFingerprint = input.fingerprint as string
+      return {
+        fingerprint: input.fingerprint,
+        transferDigest: input.transferDigest,
+        revision: 4,
+      }
+    },
+    view: async () => "",
+    readSnapshots: async ({ signal }) => {
+      await new Promise<void>((resolve) =>
+        signal?.addEventListener("abort", () => resolve(), { once: true }),
+      )
+    },
+  }
+  const merger = createSnapshotMerger({ local: empty })
+  const coordinator = createRemoteContextCoordinator({ runtime,
+    gateway: {
+      resolve: async () => ({
+        id: machineId,
+        label: "dev-brian",
+        deployDaemon: async () => client,
+        wrapAttach: (command) => command,
+      }),
+      stop: async () => {},
+    },
+    merger,
+    collectFiles: async () => [...transferredFiles],
+    stateDirectory,
+    openOwnershipLedger: async options => {
+      const durable = await openRemoteOwnershipLedger(options)
+      return {
+        entries: durable.entries,
+        replace: async entries => {
+          if (confirmationWriteFails && entries.some(entry => entry.confirmed)) throw writeFailure
+          await durable.replace(entries)
+        },
+      }
+    },
+  })
+  const declaration = {
+    directoryName: "workers",
+    directory: "/contexts/workers",
+    contextId: "workers",
+    title: "Workers",
+    host: "dev-brian",
+    terminalId: "fake",
+  }
+  const confirmed = async () =>
+    (await Bun.file(join(stateDirectory, "remote-context-ownership-v1.json")).json()).contexts[0].confirmed
+
+  try {
+    await coordinator.syncContext({ ...declaration, fingerprint: "fp-1" })
+    await coordinator.syncContext({ ...declaration, fingerprint: "fp-2" })
+    /* The host commits fp-2 but the receipt never lands in the ledger. */
+    confirmationWriteFails = true
+    await expect(coordinator.activate("workers", "fp-2")).rejects.toThrow(writeFailure.message)
+    expect(merger.current().contexts[0]?.pendingVersion).toEqual({ fingerprint: "fp-2" })
+    expect(await confirmed()).toBe(false)
+
+    /* The recovery sync hears the proof again, and the ledger refuses again:
+       nothing is confirmed, so nothing may read as current. */
+    await expect(coordinator.syncContext({ ...declaration, fingerprint: "fp-2" })).rejects.toThrow(
+      writeFailure.message,
+    )
+    expect(merger.current().contexts[0]?.pendingVersion).toEqual({ fingerprint: "fp-2" })
+    expect(await confirmed()).toBe(false)
+    expect(activations).toEqual(["fp-1", "fp-2", "fp-2"])
+
+    /* Once the write lands, the same recovery clears the version. */
+    confirmationWriteFails = false
+    await coordinator.syncContext({ ...declaration, fingerprint: "fp-2" })
+    expect(merger.current().contexts[0]?.pendingVersion).toBeNull()
+    expect(await confirmed()).toBe(true)
+    expect(activations).toEqual(["fp-1", "fp-2", "fp-2", "fp-2"])
+  } finally {
+    await coordinator.stop()
+    await rm(stateDirectory, { recursive: true, force: true })
+  }
+})
+
 test("a lost activation response is recovered by the next sync without a reload", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-remote-recover-"))
   const machineId = "brian@dev.internal"
