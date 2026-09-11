@@ -21,6 +21,10 @@ describe("the sheet split", () => {
     expect(split.getAttribute("data-orientation")).toBe("row")
     expect(split.querySelector("[data-sheet-side] [data-the-sheet]")).not.toBeNull()
     expect(split.querySelector("[data-chat-side] [data-the-chat]")).not.toBeNull()
+    /* A row may have a wide table or an unbroken streamed word, but it must
+       not draw under the adjacent sheet. Local transcript elements own any
+       intentional scrolling. */
+    expect(split.querySelector("[data-chat-side]")?.className).toContain("overflow-hidden")
     expect(wide.getByRole("separator", { name: "Sheet divider" }).getAttribute("aria-orientation")).toBe("vertical")
     /* The drawn share of the pane's width, less the 8px divider. */
     expect((split.querySelector("[data-sheet-side]") as HTMLElement).style.width).toBe(`${Math.round(DRAWN_SHEET_SHARE * (1196 - 8))}px`)

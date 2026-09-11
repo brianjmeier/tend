@@ -197,7 +197,10 @@ export function SheetSplit({
           </div>
         </>
       )}
-      <div ref={chatSide} style={collapsed ? { display: "none" } : undefined} data-chat-side="" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
+      {/* The chat owns its half of the split. Its transcript has local
+          scrollers (tables, code) but no child may paint back beneath the
+          sheet when a long streamed or user-authored line arrives. */}
+      <div ref={chatSide} style={collapsed ? { display: "none" } : undefined} data-chat-side="" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
         {chat}
       </div>
       {restore}
