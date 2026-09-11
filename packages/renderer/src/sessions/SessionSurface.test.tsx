@@ -125,11 +125,11 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode } = {}) => {
-  const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0 }
+const mount = (snapshot: Snapshot, options: { transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void> } = {}) => {
+  const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0, revives: 0 }
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context(options.draw)] } },
-    { chat: { ...chatPort(snapshot, spoken, options.byId), ...options.chat, ...(options.transcript ? { transcript: options.transcript } : {}) }, sessions: { ...neverVerbs, revive: async () => {} } },
+    { chat: { ...chatPort(snapshot, spoken, options.byId), ...options.chat, ...(options.transcript ? { transcript: options.transcript } : {}) }, sessions: { ...neverVerbs, revive: async () => { spoken.revives += 1; await options.revive?.() } } },
   )
   /* A pinned stamp by default; a test that watches the ages move hands the
      shell's clock instead and lets the surface read its tick. */
@@ -369,10 +369,28 @@ describe("an ask as option cards", () => {
 })
 
 describe("the transcript", () => {
-  test("a resting session is read-only under a Revive press", async () => {
-    const { view } = mount({ status: "idle", messages: [{ role: "user", content: "earlier words" }] }, { alive: false })
+  /* prs audit B4.b: a returned lane's desk showed Revive where the composer
+     was; Brian's words waited on a click he did not connect to sending. The
+     composer stays; a send wakes the session and delivers once it is up. */
+  test("a resting session keeps its transcript, its Revive press AND its composer; a send wakes the session, then delivers the words as an ordinary prompt", async () => {
+    const { view, spoken } = mount({ status: "idle", messages: [{ role: "user", content: "earlier words" }] }, { alive: false })
     await waitFor(() => expect(view.getByRole("button", { name: /Revive/ })).toBeDefined())
-    expect(view.queryByRole("textbox", { name: "Message" })).toBeNull()
+    fireEvent.input(field(view), { target: { value: "one more thing" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "one more thing" }]))
+    expect(spoken.revives).toBe(1)
+    expect(view.getByRole("button", { name: "Reviving…" })).toBeDefined()
+  })
+
+  test("a refused wake hands the words back to the composer and says why", async () => {
+    const { view, spoken } = mount({ status: "idle", messages: [] }, { alive: false, revive: async () => { throw new Error("the machine is unreachable") } })
+    await waitFor(() => expect(view.getByRole("button", { name: /Revive/ })).toBeDefined())
+    fireEvent.input(field(view), { target: { value: "one more thing" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(view.getByText("the machine is unreachable")).toBeDefined())
+    expect(spoken.prompts).toEqual([])
+    expect(field(view).value).toBe("one more thing")
+    expect(view.getByRole("button", { name: "Revive" })).toBeDefined()
   })
 
   test("the fork pencil on a user turn hands the original words back to the composer", async () => {
@@ -519,12 +537,12 @@ describe("the sheet's chat drawer (page 3 M5, ledger 257)", () => {
 })
 
 describe("a resting session (h8, ledger 255)", () => {
-  test("an empty durable record resolves the skeleton to the empty read-only transcript with Revive", async () => {
+  test("an empty durable record resolves the skeleton to the empty transcript with Revive; the composer stands under it (B4.b)", async () => {
     const { view } = mount({ status: "idle", messages: [] }, { alive: false })
     await waitFor(() => expect(view.getByRole("button", { name: "Revive" })).toBeDefined())
     /* The skeleton stands until the (async) pull answers, then leaves. */
     await waitFor(() => expect(view.container.querySelector("[aria-label='Loading']")).toBeNull())
-    expect(view.container.querySelector("textarea")).toBeNull()
+    expect(view.container.querySelector("textarea")).not.toBeNull()
   })
 })
 
