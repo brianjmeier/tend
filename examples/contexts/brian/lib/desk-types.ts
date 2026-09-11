@@ -38,6 +38,11 @@ export type DeskDraw = {
   readonly lsp: DeskLsp
   /** Per-session reveal cue, keyed by session id. */
   readonly reveal: Readonly<Record<string, DeskReveal>>
+  /** When an agent last said it moved that Worker's working tree (DK-12),
+   *  keyed by session id. A value that CHANGES is the whole signal; what
+   *  moved is not said, because the desk has nothing to do with the answer.
+   *  Absent until an agent says so. */
+  readonly treeMoved?: Readonly<Record<string, string>>
 }
 
 /** The default card shape (`tend/kit`'s default card reads this subset). */

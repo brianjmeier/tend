@@ -227,6 +227,24 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
      *  cannot drag across a rail asks for one, and the board places it
      *  where the eye already is. Applied once per nonce, like a reveal. */
     readonly place?: { readonly card: CarriedCard; readonly nonce: number }
+    /** Whether the desk could open what a card names, asked per card
+     *  (DK-12). A card may honestly point at something not reachable from
+     *  here — a file on another branch, or on a machine this conversation
+     *  is not on — and that is allowed; what it must not do is look
+     *  openable and then fail under the hand.
+     *
+     *  The board holds no opinion about files, so the desk answers:
+     *  `"here"` is openable as far as anyone knows, `"away"` names another
+     *  machine and cannot be opened from this conversation at all, and
+     *  `"gone"` is on this machine at a path that was looked for and not
+     *  found. **`"here"` costs nothing** — it is the answer for a card
+     *  nobody has tried yet, so a board of cards makes no reads of its own.
+     *  Absent means every card is drawn as `"here"`. */
+    readonly reachOf?: (source: {
+      readonly machine: string
+      readonly root: string
+      readonly path: string
+    }) => "here" | "away" | "gone"
   }>
   /** Remember how this desk was left, for the key on the stage (DK-08).
    *  The desk hands back a **settled** value — the row commits on release,

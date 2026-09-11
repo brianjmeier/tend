@@ -738,5 +738,5 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 		const entry = files[session.id];
 		return `Worker · ${session.machine}${entry === undefined ? "" : ` · ${entry.label}`}`;
 	};
-	return <WorkerDesk {...props} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} crumb={crumb} />;
+	return <WorkerDesk {...props} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} treeMoved={draw?.treeMoved ?? {}} crumb={crumb} />;
 }

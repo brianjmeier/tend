@@ -842,30 +842,67 @@ const tailTo = (text: string, px: number, room: number): string => {
   return text.length <= budget ? text : `…${text.slice(text.length - budget + 1)}`
 }
 
-const FileCard = ({ shape, fill }: { readonly shape: Extract<BoardShape, { kind: "file" }>; readonly fill: string }) => {
+/** Whether the desk could open what a card names (DK-12). `"here"` is the
+ *  answer for every card nobody has tried, so the ordinary card is drawn
+ *  exactly as it always was and no board makes a read of its own. */
+export type CardReach = "here" | "away" | "gone"
+
+/** What an unreachable card says where the source line would go. It names
+ *  the reason first and keeps the source after it, because which checkout a
+ *  card meant is still the useful half. */
+const REACH_WORD: Readonly<Record<Exclude<CardReach, "here">, string>> = {
+  away: "not on this machine",
+  gone: "not on disk",
+}
+
+const FileCard = ({
+  shape,
+  fill,
+  reach = "here",
+}: {
+  readonly shape: Extract<BoardShape, { kind: "file" }>
+  readonly fill: string
+  readonly reach?: CardReach
+}) => {
   const room = shape.w - CARD_PAD_X * 2
   const lines = fileCardLines(shape)
   /* The lines are never trimmed; the name gives way first, and only after
      the room the lines need. */
   const name = tailTo(fileCardName(shape), FILE_CARD_NAME_PX, Math.max(0, room - (lines === null ? 0 : (lines.length + 2) * FILE_CARD_NAME_PX * 0.6)))
-  const source = cutTo(fileCardWhere(shape), FILE_CARD_SOURCE_PX * 0.9, room)
+  const where = fileCardWhere(shape)
+  const source = cutTo(reach === "here" ? where : `${REACH_WORD[reach]} · ${where}`, FILE_CARD_SOURCE_PX * 0.9, room)
   const left = shape.x + CARD_PAD_X
   /* The head row holds the name and the lines; the body beneath holds the
      source line when the card is tall enough for one. */
   const head = Math.min(FILE_CARD_HEAD_H, shape.h)
   const body = shape.h - head
   return (
-    <g data-file-card={shape.id}>
+    <g data-file-card={shape.id} {...(reach === "here" ? {} : { "data-file-card-reach": reach })}>
       {/* The whole identity, for a card too small to print it: two cards of
           one name always differ somewhere in here. */}
-      <title>{`${shape.source.machine} · ${shape.source.root}/${fileCardTitle(shape)}`}</title>
-      <rect className="fill-surface" x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={8} />
+      <title>
+        {`${shape.source.machine} · ${shape.source.root}/${fileCardTitle(shape)}`}
+        {reach === "here" ? "" : ` — ${REACH_WORD[reach]}`}
+      </title>
+      {/* Unreachable, the card is drawn as an outline rather than a solid:
+          it still names its file and lines, it just stops looking like
+          something that opens. A dash reads as "not filled in" under either
+          appearance, where a colour would have to mean something. */}
+      <rect
+        className={reach === "here" ? "fill-surface" : "fill-surface/40 stroke-line stroke-1"}
+        {...(reach === "here" ? {} : { strokeDasharray: "5 4" })}
+        x={shape.x}
+        y={shape.y}
+        width={shape.w}
+        height={shape.h}
+        rx={8}
+      />
       <text
         data-file-card-name=""
         x={left}
         y={shape.y + head / 2}
         dominantBaseline="middle"
-        className={`${fill} font-mono stroke-none pointer-events-none`}
+        className={`${reach === "here" ? fill : "fill-muted"} font-mono stroke-none pointer-events-none`}
         style={{ fontSize: FILE_CARD_NAME_PX }}
       >
         {name}
@@ -954,6 +991,7 @@ const Shape = ({
   open = false,
   onOpen,
   openable = false,
+  reach = "here",
   preview = false,
   erasing = false,
   scale = 1,
@@ -973,6 +1011,8 @@ const Shape = ({
   /** A card with somewhere to open into (DK-04) wears the link role and its
    *  name; the still press that opens it is the sheet's own. */
   readonly openable?: boolean
+  /** Whether the desk could open what a file card names (DK-12). */
+  readonly reach?: CardReach
   /** A gesture's own drawing: painted, never pressed. */
   readonly preview?: boolean
   /** Under the eraser: dimmed until the up takes it. */
@@ -1108,8 +1148,14 @@ const Shape = ({
          the agent's dashed ring when the hand is its (h4 presence). It
          opens what it names, the way a linked card opens its session. */
       return (
-        <g {...common} {...cardOpening(openable, `Open ${fileCardTitle(shape)}`)}>
-          <FileCard shape={shape} fill={fill} />
+        <g
+          {...common}
+          {...cardOpening(
+            openable,
+            reach === "here" ? `Open ${fileCardTitle(shape)}` : `${fileCardTitle(shape)} — ${REACH_WORD[reach]}`,
+          )}
+        >
+          <FileCard shape={shape} fill={fill} reach={reach} />
           {selected && presence ? <SelectionRing box={{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }} pad={pad} presence /> : null}
         </g>
       )
@@ -1190,6 +1236,7 @@ export function BoardCanvas({
   initialCamera,
   onDropped,
   onOpenCard,
+  reachOf,
   place,
   companion,
   toolStripBottom,
@@ -1259,6 +1306,11 @@ export function BoardCanvas({
   readonly place?: { readonly card: CarriedCard; readonly nonce: number }
   /** A card was pressed (DK-04): the host opens what it names. Absent, a
    *  card is an ordinary shape — selected and moved, opening nothing. */
+  /** Whether the desk could open what a file card names, asked per card
+   *  (DK-12). The board holds no opinion about files: it draws the answer
+   *  and never works it out. Absent draws every card as reachable, which is
+   *  what a board with no desk behind it should do. */
+  readonly reachOf?: (source: { readonly machine: string; readonly root: string; readonly path: string }) => CardReach
   readonly onOpenCard?: (card: {
     readonly machine: string
     readonly root: string
@@ -2314,6 +2366,7 @@ export function BoardCanvas({
                         onOpen: (event: { readonly metaKey?: boolean; readonly ctrlKey?: boolean }) => openLinked(shape, linkOpeningOf(event)),
                       })}
                   {...(onOpenCard === undefined || shape.kind !== "file" ? {} : { openable: true })}
+                  {...(shape.kind !== "file" || reachOf === undefined ? {} : { reach: reachOf(shape.source) })}
                   erasing={erasing.has(shape.id)}
                 />
               )

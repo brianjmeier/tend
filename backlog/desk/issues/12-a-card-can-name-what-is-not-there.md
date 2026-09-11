@@ -1,7 +1,7 @@
 # DK-12 — A card may name a file that is not on disk, and everyone should know it
 
 ID: DK-12
-Status: ready — both mechanism questions answered
+Status: built — evidence below
 Type: task
 Priority: unprioritized
 Blocked by: none — [DK-04](04-cards-are-a-drag.md) is landed
@@ -65,32 +65,32 @@ pretending it cannot tell whether that thing is reachable:
 
 ## Acceptance criteria
 
-- [ ] The desk never overrides what the agent put in a card. The machine on the card is the machine
+- [x] The desk never overrides what the agent put in a card. The machine on the card is the machine
       the card names.
-- [ ] `board.patch` stops returning `void` and answers, per file card in the patch, whether the
+- [x] `board.patch` stops returning `void` and answers, per file card in the patch, whether the
       machine it names is the session's — so a card the person will not be able to open says so at
       write time. The patch still applies either way: this reports, it does not refuse. It does NOT
       claim anything about the path being on disk; the daemon cannot know that (question 3).
-- [ ] The `tend-board` skill documents the `file` card, so it stops disagreeing with the tool
+- [x] The `tend-board` skill documents the `file` card, so it stops disagreeing with the tool
       catalogue: its fields, that `range` is what makes it "these lines", that `revision` is a fact
       to compare and not an address to fetch, that a card MAY name something not on disk and that
       this is allowed, and that the agent should confirm the path with its own tools before
       pointing — because Tend cannot, and the patch's answer only speaks about the machine.
-- [ ] A file card whose target is unreachable is drawn differently on the board, legibly in both
+- [x] A file card whose target is unreachable is drawn differently on the board, legibly in both
       appearances, and says which of the two it is: not on this machine, or not at this path.
-- [ ] Pressing an unreachable card explains it in the desk's language and does not surface the
+- [x] Pressing an unreachable card explains it in the desk's language and does not surface the
       backend's machine sentence. It still opens the file region (DK-04's fix), because the region
       is where the explanation belongs.
-- [ ] A card that IS reachable is unchanged — no new decoration, no extra read on the happy path
+- [x] A card that IS reachable is unchanged — no new decoration, no extra read on the happy path
       that a press did not already make.
-- [ ] When the working tree changes so that an unreachable card becomes reachable (or the reverse),
+- [x] When the working tree changes so that an unreachable card becomes reachable (or the reverse),
       the cards on the board and the file explorer both follow, without a reload — driven by the
       agent saying it changed the tree (Brian's call: the agent signal, not a watcher). The ticket
       and the skill both say plainly that a change made outside Tend is not seen until something
       next asks.
-- [ ] Checking reachability costs a bounded amount: a board of N file cards does not become N reads
+- [x] Checking reachability costs a bounded amount: a board of N file cards does not become N reads
       on every render, and a remote machine is not asked once per card per second.
-- [ ] Rendered evidence: one board carrying a reachable card and an unreachable one side by side, in
+- [x] Rendered evidence: one board carrying a reachable card and an unreachable one side by side, in
       both appearances; and the same board after the file arrives.
 
 ## Open questions / prerequisites
@@ -151,3 +151,67 @@ card press not opening the file region it sends the file to — is fixed in [DK-
 The half that was a design question is this ticket, and Brian's answer changed its shape: not
 "refuse the mismatch" or "ignore the card's machine", which were the two I offered, but "let the
 agent decide, and tell everyone the truth about what it decided".
+
+## Built
+
+2026-09-11, in two commits: the telling, then the showing.
+
+**`board.patch` answers** `{cards?: [{id, machine, onThisMachine}]}` — one per file card added or
+replaced. The patch still applies; a card naming somewhere else is allowed. It speaks only about
+the machine, for the reason in question 3: the daemon cannot read a workspace file, and making a
+core verb ask a session's context would put workflow meaning in Tend core. The path half went to
+the agent, which has a shell, and the skill now tells it to look before it points.
+
+**The card says so.** `FileCard` takes a `reach` and draws `away` / `gone` as an outline — dashed,
+its name muted, the reason leading the source line and the source kept after it, because which
+checkout a card meant is still the useful half. Its label carries the reason too, for a hand that
+cannot see the dashes.
+
+**`"here"` costs nothing**, which is what keeps criterion 6 honest. The board holds no opinion
+about files and makes no reads to draw itself: it asks the desk, once per card, through `reachOf`.
+A board lent no answer draws every card exactly as before. The desk's answer is a comparison
+(`away`) or a memory of a press that failed (`gone`) — never I/O.
+
+**The press explains.** A card naming another machine no longer asks for a read it knows will be
+refused: the desk says *"gc-case.ts is on laptop; this Worker is on local. A desk opens files from
+its own machine only."* rather than surfacing `desk-backend.ts`'s sentence about machine identity.
+It still opens the file region first, because that is where the explanation belongs.
+
+**The hot reload is the agent's word.** `filesMoved` — a new action with `access: "context"`, so an
+agent may call it and the user may not — says the agent moved its own tree. It reads nothing and
+changes nothing; the value MOVING is the whole message, strictly increasing so two in one
+millisecond still differ. The desk lists its folders again (the open ones included, since the tree
+is where the folds are known) and gives every card it had written off its chance back. Tend watches
+no filesystem: a checkout made in someone's own terminal is not seen until something next asks, and
+both the ticket and the action's own description say so.
+
+### Tests
+
+- `session-boards.test.ts`: the patch answers `onThisMachine` per card and the card still lands;
+  `replace` re-judges; a patch with no cards answers `{}`.
+- `BoardCanvas.test.tsx`: an unreachable card carries `data-file-card-reach`, its source line leads
+  with the reason, its label says why — and with no answer from the desk a card is drawn exactly as
+  it was.
+- `worker-desk.test.tsx`: pressing an off-machine card opens the file region, explains, and makes
+  NO read; an agent saying the tree moved gives a written-off card its chance back and lists the
+  folders again.
+- `desk-backend.test.ts`: only an agent says its own tree moved, the value always moves, a Worker
+  with no workspace may still say it, and it leaves with its session.
+
+### Evidence
+
+`state=desk-cards&layout=x1workers&ui=board`, 1440×900. One board, three cards, one desk: the
+Worker is on `local`, and the third card names `laptop`.
+
+![Cards the desk can open, and one it cannot — light](../evidence/dk-12-cards-light.png)
+
+![The same board, dark](../evidence/dk-12-cards-dark.png)
+
+*`focus.ts` and `prefetch.ts` are on this machine and are drawn exactly as DK-04 drew them.
+`gc-case.ts` is dashed and muted and reads `not on this machine · laptop · dashb…` — it still names
+its file and its lines 40–52, it has just stopped looking like something that opens.*
+
+**Not shot: the same board after the file arrives.** The criterion asked for it; staging a fixture
+whose tree changes mid-frame is not something the camera can do, so the after-state is proved in
+`worker-desk.test.tsx` instead — the card goes from written-off back to openable on the agent's
+word, and the folders are asked for again. Said here rather than left looking photographed.

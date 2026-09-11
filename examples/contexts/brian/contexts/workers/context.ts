@@ -545,6 +545,13 @@ export const createWorkersContext = (profile: WorkflowProfile) => {
 				input: { ...fileReference, editorId: "string", version: "number", text: "string", line: "number", column: "number" },
 				run: (tend, input: FilesCompleteInput, ctx) => pairing(tend).complete(input, ctx),
 			},
+			filesMoved: {
+				description:
+					"Say that you have changed your own workspace's working tree — a checkout, a branch switch, a file written or removed. Tend watches no filesystem, so this is the only way the desk hears: Brian's file explorer lists its folders again and any file card of yours that would not open is given another chance. Call it after you put on disk something a card of yours was pointing at. It reads nothing, writes nothing and moves nothing; only your own session's tree can be said to have moved.",
+				access: "context",
+				input: {},
+				run: (tend, _input: Record<string, never>, ctx) => pairing(tend).moved(ctx),
+			},
 			filesReveal: {
 				description:
 					"Point Brian at a file (and lines) of your own workspace as a cue on the pairing desk. This opens nothing, writes nothing and moves nothing; a new cue replaces the last. Only your own session can be cued.",
