@@ -1411,6 +1411,51 @@ const deskCue: DeskReveal = {
   by: "agent",
 }
 
+/* ————— the PR desk: Brian's Pull requests view (examples/contexts/brian) ————— */
+
+/* state=prs-desk; layout=g4desk opens #3075's desk (PR-05, PR-06). The
+   generated draw predates the desk's Next line, the step tones and the kept
+   report, so the fixture lays them over Brian's row for #3075 the way the
+   view-model reads them from these facts: CI failing on the ADR gate, three
+   approvals at head, a conflict with main, auto merge armed. The Next is the
+   first failing predicate (nextStepOf: the conflict, before CI), each hollow
+   mark wears its gate's tone (armed Land reads ok — the gates above say why
+   it has not landed), and the last fold's needs-brian report stands as the
+   first card after the ledger, the conversation folded under it. */
+const S2_DESK_BRANCH = "brian/the-4289-foundation-workspace-document-registry"
+const S2_DESK_SHA = "d5965a5f0c3b8e2a41d7f9c6b0e1a2d3c4f5a6b7"
+const s2DeskRow3075 = {
+  glance: { dot: "bad", word: "✕ ADR Approval Gate · approved ×3 · conflict", verb: { kind: "fix", label: "Watch", action: "watch", input: { pr: 3075 } }, tone: "critical" },
+  steps: [
+    { id: "ci", label: "CI", state: "hollow", tone: "bad", facts: [{ text: "✕ ADR Approval Gate", tone: "error" }, { text: "2h ago" }], hand: null },
+    { id: "review", label: "Review", state: "hollow", tone: "ok", facts: [{ text: "approved ×3", tone: "positive" }], hand: null },
+    { id: "rebase", label: "Rebase", state: "hollow", tone: "bad", facts: [{ text: `${S2_DESK_BRANCH} → main` }, { text: "conflict", tone: "error" }], hand: null },
+    { id: "land", label: "Land", state: "hollow", tone: "ok", facts: [{ text: "auto merge on", tone: "positive" }], hand: null },
+  ],
+  ci: { state: "failing", failing: ["ADR Approval Gate"], ageHours: 2 },
+  landing: { kind: "armed" },
+  next: "rebase onto main — conflict",
+  fixReport: {
+    verdict: "needs-brian",
+    summary: "Rebased onto main and resolved the registry migration conflict; the ADR Approval Gate wants a sign-off I cannot give. Three approvals stand at head.",
+    questions: ["Approve ADR-053 yourself, or ask @alanpog?", "Keep the fallback route for legacy workspaces?"],
+    fold: "Rebase · conflict",
+    sha: S2_DESK_SHA,
+    verified: true,
+    at: new Date(FIXTURE_NOW - 3 * 3_600_000).toISOString(),
+    sessionId: "lane-3075",
+  },
+  ctas: [
+    { kind: "fix", label: "Watch", action: "watch", input: { pr: 3075 } },
+    { kind: "disarm", label: "Off", action: "disarm", input: { pr: 3075 } },
+  ],
+}
+const s2DeskBoard = {
+  ...s2PrsBoard,
+  yours: s2PrsBoard.yours.map((row) => (row.pr === 3075 ? { ...row, ...s2DeskRow3075 } : row)),
+}
+const s2DeskContexts: readonly TendBoardContext[] = s2Contexts.map((entry) => (entry.id === "prs" ? { ...entry, draw: s2DeskBoard } : entry))
+
 /* ————— the Worker desk: Brian's Workers view (examples/contexts/brian) ————— */
 
 /* state=desk-workers; layout=x1workers opens the Extract Worker's desk: the
@@ -1420,11 +1465,12 @@ const deskCue: DeskReveal = {
    the roster's projection plus the desk facts that context folds in
    (docs/pairing-on-workers.md): one `files` entry for the Extract Worker —
    its managed clone standing as the drawn tree, the LSP on — and the
-   agent's cue on it. Brian's view scopes its rows by the Personal
-   selection, so the sessions stand on `local` here. */
+   agent's cue on it. Brian's view scopes its rows by the example's profile
+   selection (profile/selection.json), Work since the live sync: every
+   session on `local` is hidden, so the sessions keep the devbox the Stage 2
+   world pins the context to (`dev-brian`), and the desk stands. */
 const brianWorkersContext: TendBoardContext = {
   ...s2Contexts[0]!,
-  sessions: s2Contexts[0]!.sessions.map((session) => ({ ...session, machine: "local" })),
   draw: {
     ...(s2Draws.workers as object),
     files: { "w-extract": { root: WORKERS_DESK_ROOT.name, label: WORKERS_DESK_ROOT.label, lsp: { kind: "on" } } },
@@ -1465,21 +1511,17 @@ const s2LostDeskContexts: readonly TendBoardContext[] = [lostWorkersContext, ...
    each of By state's plates (WK-01) — the ask (Needs you), the run
    (Working), the settled lanes the assistant closed (Done), and two lanes
    nobody has spoken to for a week (Idle): `since` slides every clock to
-   within three minutes, so these two are slid back past IDLE_DAYS. The
-   example's profile selection is Work (profile/selection.json), which
-   lists the devbox's sessions and not `local`'s, so they stand there. */
+   within three minutes, so these two are slid back past IDLE_DAYS. */
 const daysAgo = (days: number): string => new Date(Date.now() - days * 86_400_000).toISOString()
 const IDLE_SLID: Readonly<Record<string, number>> = { "w-invest": 8, "w-demo": 6 }
 const mixedWorkersContext: TendBoardContext = {
   ...brianWorkersContext,
   sessions: brianWorkersContext.sessions.map((session) => ({
     ...session,
-    machine: "brian@dev.internal",
     ...(session.id in IDLE_SLID ? { createdAt: daysAgo(IDLE_SLID[session.id]! + 1), lastActiveAt: daysAgo(IDLE_SLID[session.id]!) } : {}),
   })),
 }
 const s2MixedWorkersContexts: readonly TendBoardContext[] = [mixedWorkersContext, ...s2Contexts.slice(1)]
-const s2WorkersDeskPins: readonly TendBoardMachinePin[] = s2Pins.map((pin) => (pin.contextId === "workers" ? { ...pin, pinned: "local", declared: "local" } : pin))
 /* HR-02 (D-06): the three states a request row takes apart from unread —
    read but still open (it stays in Needs you and says 'read'); settled by
    its context (the word, no Reply); still open while its target left the
@@ -1743,6 +1785,10 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
      switches off in the strip with the queue waiting on them; `layout=single`. */
   "prs-market": ready([{ ...s2Contexts[1]!, draw: s2MarketBoard }], "light", s2Pins, s2Inbox),
   "prs-market-dark": ready([{ ...s2Contexts[1]!, draw: s2MarketBoard }], "dark", s2Pins, s2Inbox),
+  /* PR-05 / PR-06: #3075's desk with its Next line, toned marks and kept
+     report; `layout=g4desk`. */
+  "prs-desk": ready(s2DeskContexts, "light", s2Pins, s2Inbox),
+  "prs-desk-dark": ready(s2DeskContexts, "dark", s2Pins, s2Inbox),
   shell: ready(s2Contexts, "light", s2Pins, s2Inbox),
   "shell-dark": ready(s2Contexts, "dark", s2Pins, s2Inbox),
   /* Page 1 Subagents: `layout=s2subagents`. */
@@ -1789,20 +1835,20 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "view-crashed-daemon-lost-dark": unavailable("dark", ready(viewFailureContexts.crash, "dark", s2Pins, s2Inbox).snapshot),
   /* Pairing on Workers: Brian's Workers desk for the Extract Worker
      (`layout=x1workers`), its page under `s2contexts` and the rest. */
-  "desk-workers": ready(s2WorkersDeskContexts, "light", s2WorkersDeskPins, s2Inbox),
-  "desk-workers-dark": ready(s2WorkersDeskContexts, "dark", s2WorkersDeskPins, s2Inbox),
+  "desk-workers": ready(s2WorkersDeskContexts, "light", s2Pins, s2Inbox),
+  "desk-workers-dark": ready(s2WorkersDeskContexts, "dark", s2Pins, s2Inbox),
   /* The same Worker, reopened from a fresh renderer: nothing but the
      daemon's bytes stands this desk up (DK-08). */
-  "desk-workers-remembered": ready(s2RememberedDeskContexts, "light", s2WorkersDeskPins, s2Inbox),
-  "desk-workers-remembered-dark": ready(s2RememberedDeskContexts, "dark", s2WorkersDeskPins, s2Inbox),
+  "desk-workers-remembered": ready(s2RememberedDeskContexts, "light", s2Pins, s2Inbox),
+  "desk-workers-remembered-dark": ready(s2RememberedDeskContexts, "dark", s2Pins, s2Inbox),
   /* A remembered desk this one cannot stand up whole: it opens on the rest
      and says what it dropped. */
-  "desk-workers-dropped": ready(s2LostDeskContexts, "light", s2WorkersDeskPins, s2Inbox),
-  "desk-workers-dropped-dark": ready(s2LostDeskContexts, "dark", s2WorkersDeskPins, s2Inbox),
+  "desk-workers-dropped": ready(s2LostDeskContexts, "light", s2Pins, s2Inbox),
+  "desk-workers-dropped-dark": ready(s2LostDeskContexts, "dark", s2Pins, s2Inbox),
   /* Brian's Workers page with a row under each By-state plate (WK-01):
      `layout=g6intake` stands the page up. */
-  "workers-mixed": ready(s2MixedWorkersContexts, "light", s2WorkersDeskPins, s2Inbox),
-  "workers-mixed-dark": ready(s2MixedWorkersContexts, "dark", s2WorkersDeskPins, s2Inbox),
+  "workers-mixed": ready(s2MixedWorkersContexts, "light", s2Pins, s2Inbox),
+  "workers-mixed-dark": ready(s2MixedWorkersContexts, "dark", s2Pins, s2Inbox),
 }
 
 export const visualStateNames: readonly string[] = Object.keys(visualStates)
@@ -1928,6 +1974,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "smart-search-dark": { fetchViewBundle: fetchFixtureView },
   "prs-market": { fetchViewBundle: fetchFixtureView },
   "prs-market-dark": { fetchViewBundle: fetchFixtureView },
+  "prs-desk": { fetchViewBundle: fetchFixtureView },
+  "prs-desk-dark": { fetchViewBundle: fetchFixtureView },
   shell: { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   archived: { sessions: archivedSessionVerbs },
   "archived-dark": { sessions: archivedSessionVerbs },
