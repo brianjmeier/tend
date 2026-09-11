@@ -1,4 +1,7 @@
-# Worker folders — design
+# Worker folders — design, and what was built
+
+**Built** on `claude/zealous-dijkstra-8g8op4`. The design below stands as
+agreed; the notes marked *built* say where the code differs from it and why.
 
 Workers can be filed in folders, carried between them by hand, and each
 folder keeps an order. Revised 2026-09-11 after drawing it on Tend's own
@@ -153,6 +156,29 @@ context on the screen above (`view-model-rows.ts`, `tend.view.tsx`,
 `examples/ui` for the foldered rows. The shipped `examples/contexts/workers`
 template groups by Linear project today and can adopt the same `@ui` piece
 after, unchanged in its own semantics.
+
+## What the building changed
+
+Two things only running it could say:
+
+- **A view renders in the browser.** The view reads the folder record to draw
+  the same plates the context does, so the record's pure half is node-free
+  (`lib/worker-folders.ts`) and the store that reads and writes it is a module
+  of its own (`lib/worker-folders-store.ts`). The context-view build gate is
+  what said so.
+- **A plate's verbs are not inside its fold.** A button inside a button is no
+  button: the ⋯ and the rename field stand beside the fold, in one row.
+
+And one thing the drawing had that the first cut did not: the carried row as
+a **pill under the pointer** with the ink label naming what the release does
+(`CarryGhost`). A keyboard carry draws none — it says where it is in words.
+
+## Seen working
+
+`.scratch/worker-folders/proof/` — the real app (Vite, the Stage 2 fixture
+world, Brian's own Workers view built the way the daemon builds it) with
+Chromium driving the pointer: the page filed, a carry mid-air, and the
+daemon's own words on the page when the action refuses.
 
 ## Tests (behaviour first)
 
