@@ -44,7 +44,7 @@ import type {
 	YourCallRow,
 	YoursRow,
 } from "./controller";
-import { filedOrder } from "./internal/filed-order";
+import { filedOrder, needsYouOrder } from "./internal/filed-order";
 import { prSearchRecords } from "./presentation";
 import { PrAuthor, PrFilters } from "./PrFilters";
 import { matchesPrFilters, NO_PR_FILTERS, prFilterKey, prFiltersFromKey, type PrFilters as FilterValue } from "./pr-filters";
@@ -56,16 +56,16 @@ import {
 	type ScreenPlate,
 } from "./internal/pr-stack-screen";
 import type { WorkerCard } from "./lib/worker-delegation";
-import { ageWord, lineFactsOf, MARKET_PLATES, MARKET_PRECEDENCE, SEVERITIES } from "./view-model";
+import { ageWord, lineFactsOf, MARKET_PRECEDENCE, SEVERITIES, type LaterGroup } from "./view-model";
 
 /* Two readings of one context, both on the Stage 2 kit. The PAGE (h5, page
-   1 Contexts): plates Needs you · Working · Yours · the market by obligation
-   (Asked you · Re-review due · Needs volunteers · Waiting on others · With
-   their author, PR-01) · Drafts · Muted (PR-07), one PR line each — #id ·
-   title · ≤3 facts ·
-   verb on hover · age — stacks and lanes folded as children; under the
-   header a status strip with the two switches and the facts they explain
-   (PR-04). The DESK (S1Desk's structure on S2 tokens): crumb · state ·
+   1 Contexts): five plates — Needs you · Working · Yours · Volunteers ·
+   Later (redesign ruling 1; the view-model files every row by `plate`),
+   one PR line each — #id · title · ≤3 facts · verb on hover · age — stacks
+   and lanes folded as children; under the header the two switches with
+   their facts. The redesign's page (rulings 4–18: the two-line row, the
+   landing bar, the visible press, header pills, the Later sub-counts) is
+   drawn by R3 over this data. The DESK (S1Desk's structure on S2 tokens): crumb · state ·
    GitHub ↗ · the row's presses; fact chips · title · author · the step
    ledger CI / Review / Rebase / Land · findings with one selection · the
    lane's conversation or the composer whose press is the verb. The
@@ -78,14 +78,18 @@ const PLATE_LABEL: Readonly<Record<ScreenPlate, string>> = {
 	needsYou: "Needs you",
 	working: "Working",
 	yours: "Yours",
-	...(Object.fromEntries(MARKET_PRECEDENCE.map(({ id, label }) => [id, label])) as Record<Exclude<ScreenPlate, "needsYou" | "working" | "yours" | "muted">, string>),
-	muted: "Muted",
+	volunteers: "Volunteers",
+	later: "Later",
 };
-/* Folded until Brian opens them (ruling 1): the drafts, the market's
-   catch-all — most of the market sits with its author, and none of it is
-   his to review — and the PRs he muted (PR-07), out of sight until their
-   head moves. */
-const FOLDED_BY_DEFAULT: readonly ScreenPlate[] = ["with-author", "drafts", "muted"];
+/** The obligation's label, a Filters search term for a market row: the row
+ *  no longer prints it (review 1.2), and the plate no longer names it. */
+const GROUP_LABEL: Readonly<Record<MarketRow["group"], string>> = Object.fromEntries(MARKET_PRECEDENCE.map(({ id, label }) => [id, label])) as Record<MarketRow["group"], string>;
+/** Later's folds in page order (ruling 5): waiting on others, with their
+ *  author, drafts, muted. */
+const LATER_ORDER: readonly LaterGroup[] = ["waiting", "with-author", "drafts", "muted"];
+/* Folded until Brian opens it (ruling 5): Later — none of it is his to
+   review or to land today. */
+const FOLDED_BY_DEFAULT: readonly ScreenPlate[] = ["later"];
 
 /** One control's identity: its kind and the PR it acts on — or, for a
  *  dismiss, the session it ends. */
@@ -94,11 +98,11 @@ const ctaKey = (cta: Cta, pr: number): string =>
 
 /* ——— the plates' fold state, remembered per context (h5) ——— */
 
-/* `.plates` held the five-plate page and `.plates.v2` the sectioned market;
-   each new plate starts from its own default — With their author, then
-   Muted, folded on first sight rather than open under an older list that
-   never knew it. */
-const foldKey = (contextId: string): string => `tend.prs.${contextId}.plates.v3`;
+/* `.plates` held the five-plate page, `.plates.v2` the sectioned market and
+   `.plates.v3` its Muted plate; each new plate set starts from its own
+   default — Later folded on first sight rather than open under an older
+   list that never knew it. */
+const foldKey = (contextId: string): string => `tend.prs.${contextId}.plates.v4`;
 
 const readFolds = (contextId: string): ReadonlySet<ScreenPlate> => {
 	try {
@@ -359,9 +363,9 @@ function Line({
 export const screenOf = (board: PrsBoard, query: string, filters: FilterValue = NO_PR_FILTERS) => {
 	const keep = <T extends AnyRow>(rows: readonly T[], status: string): T[] => rows.filter((row) => matchesPrFilters({
 		number: row.pr, title: row.title, author: row.head.author, status, summary: row.glance.word,
-		/* The row's word no longer repeats its plate (review 1.2); the plate's
+		/* The row's word no longer repeats its obligation (review 1.2); its
 		   label stays a search term so "asked" still finds the asked rows. */
-		...("group" in row ? { keywords: [PLATE_LABEL[row.group]] } : {}),
+		...("group" in row ? { keywords: [GROUP_LABEL[row.group]] } : {}),
 		fields: [
 			{ label: "URL", value: row.url },
 			{ label: "Project", value: "project" in row ? row.project ?? "No project" : "No project" },
@@ -369,30 +373,51 @@ export const screenOf = (board: PrsBoard, query: string, filters: FilterValue = 
 		],
 	}, filters, query));
 	// Filter before forming stacks: an unmatched parent must never leak into an author's results.
-	// The market's status facet stays one word; the plate says the obligation.
-	const market = keep(filedOrder(board.market), "Market");
-	/* A muted row leaves its obligation's plate for Muted (PR-07); its group
-	   is still on the row for the day its head moves. */
+	// The status facet is the plate; the view-model decided each row's (`plate`).
+	const rows: readonly AnyRow[] = [...board.yourCall, ...board.reviewing, ...board.fixing, ...board.yours, ...board.market, ...board.draftPrs];
+	const on = (plate: ScreenPlate): AnyRow[] => rows.filter((row) => row.plate === plate);
+	/* Yours, Volunteers and Later hold digest rows only — the ones with a
+	   project to file by. */
+	const filed = (plate: ScreenPlate, fold: LaterGroup | null = null): (YoursRow | MarketRow)[] =>
+		filedOrder(rows.filter((row): row is YoursRow | MarketRow => (row.rowKind === "yours" || row.rowKind === "market") && row.plate === plate && row.laterGroup === fold));
 	return pullRequestStackScreen<AnyRow>({
-		needsYou: keep(board.yourCall, "Needs you"),
-		working: keep([...board.reviewing, ...board.fixing], "Working"),
-		yours: keep(filedOrder(board.yours), "Yours"),
-		...(Object.fromEntries(MARKET_PLATES.map((group) => [group, market.filter((row) => row.group === group && !row.muted)])) as Record<(typeof MARKET_PLATES)[number], MarketRow[]>),
-		drafts: keep(filedOrder(board.draftPrs), "Drafts"),
-		muted: market.filter((row) => row.muted),
+		/* Others' asks before Brian's own, each by wait (ruling 3). */
+		needsYou: needsYouOrder(keep(on("needsYou"), "Needs you")),
+		working: keep(on("working"), "Working"),
+		yours: keep(filed("yours"), "Yours"),
+		volunteers: keep(filed("volunteers"), "Volunteers"),
+		/* Later reads fold by fold (ruling 5); each fold keeps the board's order. */
+		later: keep(LATER_ORDER.flatMap((group) => filed("later", group)), "Later"),
 	});
 };
 
-/** The status strip (PR-04), right under the header: Reviewing and Fixing as
- *  the switches they are — each flip dispatches the context's own action —
- *  then the facts the switches explain, in the mono fact voice. */
+/** Each switch's own fact, in the pill's voice (ruling 14): what Reviewing
+ *  would start, what Fixing holds; a switch with nothing to say says only
+ *  its state. */
+const switchFactOf = (board: PrsBoard, name: "reviewing" | "fixing"): string | null => {
+	const facts = board.switchFacts;
+	if (name === "reviewing") return facts.reviewing.wouldStart.length === 0 ? null : `would start ${facts.reviewing.wouldStart.length}`;
+	const parts = [
+		facts.fixing.queued === 0 ? null : `${facts.fixing.queued} queued`,
+		facts.fixing.running.length === 0 ? null : `${facts.fixing.running.length} running`,
+	].filter((part): part is string => part !== null);
+	return parts.length === 0 ? null : parts.join(" · ");
+};
+
+/** Reviewing and Fixing as the switches they are — each flip dispatches the
+ *  context's own action — each with its fact beside it (ruling 14). Drawn
+ *  under the header until R3 moves them into the header's right slot as
+ *  pills; the status strip's other facts are gone (the read age is the
+ *  subtitle's, the budget and the pilot's refusal are banner sentences). */
 function StatusStrip({ board, controls }: { readonly board: PrsBoard; readonly controls: Controls }) {
 	const flip = (name: "reviewing" | "fixing") => {
 		const key = `switch:${name}`;
 		const state = controls.state(key);
+		const fact = switchFactOf(board, name);
 		return (
-			<span className="inline-flex items-center gap-2">
+			<span className="inline-flex items-center gap-2" data-switch={name}>
 				<Switch label={name === "reviewing" ? "Reviewing" : "Fixing"} on={board.switches[name]} busy={state.busy === true} onFlip={(on) => controls.run(key, name, { on })} />
+				{fact === null ? null : <span title={name === "reviewing" ? board.switchFacts.reviewing.wouldStart.map((pr) => `#${pr}`).join(", ") : undefined}>{fact}</span>}
 				{state.failure === undefined ? null : <span className="text-note text-red">{state.failure}</span>}
 			</span>
 		);
@@ -401,9 +426,6 @@ function StatusStrip({ board, controls }: { readonly board: PrsBoard; readonly c
 		<div role="status" aria-label="Pull request status" data-strip className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-3 py-[6px] font-mono text-fact text-faint">
 			{flip("reviewing")}
 			{flip("fixing")}
-			{board.strip.map((fact) => (
-				<span key={fact}>{fact}</span>
-			))}
 		</div>
 	);
 }
@@ -482,12 +504,6 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 						return (
 							<div key={id} data-plate={id}>
 								<Plate label={PLATE_LABEL[id]} count={stackNodeCount(nodes)} open={open} onToggle={() => togglePlate(id)} className="sticky top-0 z-[1] bg-surface" />
-								{/* The pilot's plan, one line under Needs volunteers (ruling 3). */}
-								{id === "volunteers" && open && draw.pilot !== null ? (
-									<div data-pilot className="px-[10px] pb-1 font-mono text-fact text-faint">
-										{draw.pilot}
-									</div>
-								) : null}
 								{open
 									? nodes.map((node) => (
 											<Line key={node.row.pr} node={node} depth={0} controls={controls} stage={stage} folds={filtering ? new Set() : rowFolds} onFold={toggleRow} />

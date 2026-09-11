@@ -7,6 +7,7 @@ import {
 } from "./internal/pr-stacks";
 import { REVIEW_AGENT, REVIEW_AGENT_CONFIG, STALE_FEED_MS } from "./config";
 import type { LedgerEntry, ReviewType } from "./internal/review-ledger";
+import type { ScreenPlate } from "./internal/pr-stack-screen";
 import type { CheckSummary } from "./lib/github";
 import { DAYS_FROM_HOURS } from "./lib/text";
 import type { WorkerState } from "./lib/worker-delegation";
@@ -155,6 +156,12 @@ type HandView = { sessionId: string };
 type CiFacts = {
 	state: "passing" | "running" | "failing";
 	failing: string[];
+	/** How many checks the read named and how many passed — "12 of 13 green"
+	 *  beside the failing one (redesign facts table). Only a read that listed
+	 *  every check carries them (the landing read); the digest's rolled-up
+	 *  state does not. */
+	total?: number;
+	passed?: number;
 	/** Present when the fact is the stale feed's and nothing fresher speaks:
 	 *  how old the picture is, in hours. A current fact carries no age. */
 	ageHours?: number;
@@ -218,9 +225,15 @@ export type Glance = {
 	 *  fact, not a living state, and stays print. */
 	tone: "positive" | "warning" | "critical" | null;
 	verb: Verb | null;
+	/** The press is on the row (redesign idea 2, ruling 9): true iff the row's
+	 *  next move is Brian's press — asked · re-review · a Your-call · work
+	 *  owed on his own PR · arming a ready one — so the verb prints without
+	 *  hover. Elsewhere the verb waits under the pointer. */
+	verbVisible: boolean;
 };
 
-const glanceOf = (rowKind: string, glance: Omit<Glance, "tone">): Glance => ({
+const glanceOf = (rowKind: string, glance: Omit<Glance, "tone" | "verbVisible"> & { verbVisible?: boolean }): Glance => ({
+	verbVisible: false,
 	...glance,
 	tone:
 		glance.dot === "live"
@@ -282,11 +295,21 @@ type PullRequestStackView = PullRequestStackPosition | null;
 
 type StackAwareRow = { stack: PullRequestStackView };
 
+/** The fold a row files under inside Later (redesign rulings 4, 5): the
+ *  plate prints these as inline counts (`waiting 1 · with their author 3 ·
+ *  drafts 3`), a fold with no rows does not print. */
+export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted";
+
+/** Where the page files the row (ruling 1): decided here, once, so the page
+ *  never re-ranks. Your-call rows are always Needs you, lanes always
+ *  Working; Brian's and the market's rows say which of the five plates. */
+type PlatedRow<Plate extends ScreenPlate> = { plate: Plate };
+
 /* Every row variant's `ctas` type names exactly the presses that are valid in
    that state — the invalid pairing ("Fix" on a PR being fixed) is
    unconstructable here, not hidden in the renderer. */
 
-export type CallDraftRow = StackAwareRow & {
+export type CallDraftRow = StackAwareRow & PlatedRow<"needsYou"> & {
 	region: "your-call";
 	rowKind: "draft";
 	pr: number;
@@ -313,7 +336,7 @@ export type CallDraftRow = StackAwareRow & {
 	ctas: (Extract<Cta, { kind: "post" }> | Extract<Cta, { kind: "discard" }>)[];
 };
 
-export type CallQuestionRow = StackAwareRow & {
+export type CallQuestionRow = StackAwareRow & PlatedRow<"needsYou"> & {
 	region: "your-call";
 	rowKind: "question";
 	pr: number;
@@ -332,11 +355,12 @@ export type CallQuestionRow = StackAwareRow & {
 	sessionId: string | null;
 	hand: HandView | null;
 	next: string | null;
+	nextThen: string[];
 	fixReport: FixReportView | null;
 	ctas: (Extract<Cta, { kind: "answer" }> | Extract<Cta, { kind: "skip" }>)[];
 };
 
-type CallDisagreementRow = StackAwareRow & {
+type CallDisagreementRow = StackAwareRow & PlatedRow<"needsYou"> & {
 	region: "your-call";
 	rowKind: "disagreement";
 	pr: number;
@@ -351,11 +375,12 @@ type CallDisagreementRow = StackAwareRow & {
 	reason: string;
 	sessionId: string | null;
 	next: string | null;
+	nextThen: string[];
 	fixReport: FixReportView | null;
 	ctas: Extract<Cta, { kind: "fix-again" }>[];
 };
 
-type CallStopRow = StackAwareRow & {
+type CallStopRow = StackAwareRow & PlatedRow<"needsYou"> & {
 	region: "your-call";
 	rowKind: "stop";
 	pr: number;
@@ -368,13 +393,14 @@ type CallStopRow = StackAwareRow & {
 	reason: string;
 	sessionId: string | null;
 	next: string | null;
+	nextThen: string[];
 	fixReport: FixReportView | null;
 	ctas: Extract<Cta, { kind: "fix-again" }>[];
 };
 
 export type YourCallRow = CallDraftRow | CallQuestionRow | CallDisagreementRow | CallStopRow;
 
-export type ReviewingRow = StackAwareRow & {
+export type ReviewingRow = StackAwareRow & PlatedRow<"working"> & {
 	region: "reviewing";
 	rowKind: "review";
 	phase: ReviewRun["phase"];
@@ -390,7 +416,7 @@ export type ReviewingRow = StackAwareRow & {
 	ctas: Extract<Cta, { kind: "dismiss" }>[];
 };
 
-export type FixingRow = StackAwareRow & {
+export type FixingRow = StackAwareRow & PlatedRow<"working"> & {
 	region: "fixing";
 	rowKind: "fix";
 	pr: number;
@@ -403,14 +429,16 @@ export type FixingRow = StackAwareRow & {
 	 *  the title is the way in, exactly as a Worker's is. */
 	sessionId: string | null;
 	/** What to do next, from GitHub's facts (PR-05); null when the feed no
-	 *  longer lists the PR. */
+	 *  longer lists the PR. `nextThen` is the rest of the failing gates in
+	 *  order — the desk's faint "then …" clause (ruling 18). */
 	next: string | null;
+	nextThen: string[];
 	/** The last report on this PR — a prior fold's while this one runs. */
 	fixReport: FixReportView | null;
 	ctas: Extract<Cta, { kind: "stop-fixing" }>[];
 };
 
-export type YoursRow = StackAwareRow & {
+export type YoursRow = StackAwareRow & PlatedRow<"needsYou" | "yours" | "later"> & {
 	region: "yours";
 	rowKind: "yours";
 	pr: number;
@@ -424,6 +452,9 @@ export type YoursRow = StackAwareRow & {
 	/** The Linear project this PR's ticket files under; null groups it under
 	 *  "No project" — the PR matched no ticket, or the ticket has none. */
 	project: string | null;
+	/** The fold under Later — `drafts` for a draft of his — null on the other
+	 *  plates (ruling 4). */
+	laterGroup: LaterGroup | null;
 	waitingHours: number;
 	ci: CiFacts | null;
 	listed: boolean;
@@ -431,8 +462,11 @@ export type YoursRow = StackAwareRow & {
 	/** Brian's own conversation on this PR, when he opened one from the desk. */
 	hand: HandView | null;
 	/** The desk's one line above the ledger: the first failing predicate as
-	 *  the action it asks for (PR-05). */
+	 *  the action it asks for (PR-05), and the row's word (ruling 7).
+	 *  `nextThen` is the rest of the failing gates in order — the desk's
+	 *  faint "then …" clause (ruling 18). */
 	next: string | null;
+	nextThen: string[];
 	/** The last fix report kept on this PR (PR-06); null when none, or once
 	 *  Brian dismissed it. */
 	fixReport: FixReportView | null;
@@ -454,7 +488,7 @@ export type MarketGroupId =
 	| "drafts"
 	| "with-author";
 
-export type MarketRow = StackAwareRow & {
+export type MarketRow = StackAwareRow & PlatedRow<"needsYou" | "volunteers" | "later"> & {
 	region: "market";
 	rowKind: "market";
 	pr: number;
@@ -467,15 +501,19 @@ export type MarketRow = StackAwareRow & {
 	target: { kind: "sha"; sha: string };
 	/** The Linear project this PR's ticket files under, like YoursRow.project. */
 	project: string | null;
-	/** The obligation this row files under (PR-01): the plate the page
-	 *  sections the market by, decided once here so the view never re-ranks. */
+	/** The obligation Brian has on this PR (PR-01), in the fixed precedence —
+	 *  what `plate` is decided from: asked and re-review file under Needs
+	 *  you, volunteers under Volunteers, the rest under Later (ruling 1). */
 	group: MarketGroupId;
+	/** The fold under Later — the obligation's, `muted` once Brian muted it,
+	 *  `drafts` for a draft — null on the other plates (ruling 4). */
+	laterGroup: LaterGroup | null;
 	waitingHours: number;
 	/** Real detail only — a market row read at digest depth has no CI facts. */
 	ci: CiFacts | null;
 	hand: HandView | null;
 	/** Brian muted this PR at its current head (PR-07): the page files it
-	 *  under the folded Muted plate instead of its obligation's, and the one
+	 *  under Later's muted fold instead of its obligation's plate, and the one
 	 *  extra press is Unmute. `group` stays what it is — the mute hides the
 	 *  obligation, it does not change it. */
 	muted: boolean;
@@ -497,21 +535,21 @@ export type PrsBoard = {
 	 *  draft is not up for review and not up for landing, so it never sits
 	 *  between the rows that are. Drawn by its rowKind. */
 	draftPrs: (YoursRow | MarketRow)[];
-	/** The pilot's plan while Reviewing is off — one line under the Needs
-	 *  volunteers plate ("pilot: next up #3473, then #3394"), never a chip per
-	 *  row (PR-01). Null when the pilot would spawn nothing or is on. */
-	pilot: string | null;
-	/** The status strip's facts (PR-04), drawn beside the two switches right
-	 *  under the header: what the fix queue waits for, what runs and why, how
-	 *  old the GitHub read is, the budget and the pilot's refusal. */
-	strip: string[];
-	/** What is left for the footer once the strip has the switch facts: the
-	 *  legacy cron's parking. */
+	/** Each switch's own fact, for its header pill (ruling 14): what
+	 *  Reviewing would start, what Fixing holds queued and running. The
+	 *  status strip and the pilot line under Volunteers are cut. */
+	switchFacts: SwitchFacts;
+	/** How old the GitHub read is — the subtitle's last clause beside the
+	 *  refresh glyph (ruling 15): "2m ago", "42m ago · may be stale" past
+	 *  ten minutes. Null before the first read. */
+	readAge: string | null;
+	/** What is left for the footer: the legacy cron's parking. */
 	status: string[];
-	/** What failed — the feed, the board read, the fixing lane — each a
-	 *  sentence for the page's banner (h8), never a fact line (ledger 279). */
+	/** What failed or stopped short — the feed, the board read, the fixing
+	 *  lane, the GitHub budget, the pilot's refusal — each a sentence for the
+	 *  page's banner (h8), never a fact line (ledger 279). */
 	errors: string[];
-	/** The two switches, drawn on the title line beside Refresh. */
+	/** The two switches, drawn as the header's pills. */
 	switches: PrsSwitches;
 	reviewPublication: ReviewPublicationPolicy;
 	/** owner/name — the page's subtitle prints it first (h5). */
@@ -627,11 +665,12 @@ export const assembleReviewBody = (
 
 // ---------------------------------------------------------------------------
 // market precedence — total and disjoint, obligations first, ambient market
-// last. The obligation sections the market again (PR-01): one plate per
-// group, in this order, each with its count — a flat list sorted by waiting
-// hours could not tell Brian which PRs he owes a review. The plate says the
-// obligation, the row does not repeat it (review 1.2); the chip rides the row
-// only under Muted, and ⌘K reads the group off the row where no plate stands.
+// last. The obligation decides the plate (PR-01, redesign ruling 1): asked
+// and re-review are Needs you — they are waiting on Brian — volunteers its
+// own plate, the rest Later; a flat list sorted by waiting hours could not
+// tell Brian which PRs he owes a review. The plate says the obligation, the
+// row does not repeat it (review 1.2); the chip rides the row only under
+// Later's muted fold, and ⌘K reads the group off the row where no plate stands.
 // ---------------------------------------------------------------------------
 
 export const MARKET_PRECEDENCE: { id: MarketGroupId; label: string }[] = [
@@ -643,11 +682,16 @@ export const MARKET_PRECEDENCE: { id: MarketGroupId; label: string }[] = [
 	{ id: "with-author", label: "With their author" },
 ];
 
-/** The market's plates, in page order: the precedence less Drafts — a draft
- *  files under the Drafts plate whoever opened it. */
-export const MARKET_PLATES: readonly Exclude<MarketGroupId, "drafts">[] = MARKET_PRECEDENCE.flatMap(({ id }) =>
-	id === "drafts" ? [] : [id],
-);
+/** The plate a market obligation files under (ruling 1), and the fold under
+ *  Later where that is the plate. A mute and a draft override it at the row. */
+const PLATE_OF_GROUP: Record<MarketGroupId, { plate: MarketRow["plate"]; laterGroup: LaterGroup | null }> = {
+	asked: { plate: "needsYou", laterGroup: null },
+	"re-review": { plate: "needsYou", laterGroup: null },
+	volunteers: { plate: "volunteers", laterGroup: null },
+	waiting: { plate: "later", laterGroup: "waiting" },
+	drafts: { plate: "later", laterGroup: "drafts" },
+	"with-author": { plate: "later", laterGroup: "with-author" },
+};
 
 /** A market group in one lowered word — the plate's label, a draft's
  *  'draft': ⌘K's state word for a market row (CK-03, `prStateWord`), where
@@ -701,7 +745,9 @@ export const marketGroupFor = (row: BoardRowFacts, dev: string): MarketGroupId =
 const summaryFacts = (checks: CheckSummary): CiFacts => {
 	if (checks.state === "passing") return { state: "passing", failing: [] };
 	if (checks.state === "running") return { state: "running", failing: [] };
-	return { state: "failing", failing: checks.failing.slice(0, 3) };
+	/* The counts ride only a read that named every check (`checksFrom`). */
+	const counts = checks.total === undefined || checks.passed === undefined ? {} : { total: checks.total, passed: checks.passed };
+	return { state: "failing", failing: checks.failing.slice(0, 3), ...counts };
 };
 
 /** CI facts, the one rule: the fresher source wins. GitHub's own checks
@@ -775,41 +821,40 @@ export const marketVerbFor = (
 	return { kind: "open", label: "Open" };
 };
 
-/** The pilot's plan as one line (ruling 3): the PRs it would spawn, in its
- *  order — "#3473 next, then #3394" — a plate sub-line under Needs
- *  volunteers while Reviewing is off. A fact, not the process narrating
- *  (review 1.3): no "pilot:" prefix, no pass type — the PR's own plate says
- *  whether it is a review or a re-review. Null when it would spawn nothing. */
-export const pilotLine = (wouldReview: readonly { pr: number; type: ReviewType }[]): string | null => {
-	if (wouldReview.length === 0) return null;
-	const [first, ...rest] = wouldReview;
-	return `#${first!.pr} next${rest.length === 0 ? "" : `, then ${rest.map((decision) => `#${decision.pr}`).join(", ")}`}`;
+/** Each switch's own fact, for the header pill that is the switch (ruling
+ *  14): Reviewing carries the PRs the pilot would start, in its order — the
+ *  pill prints the count, the tooltip and ⋯ name them — and Fixing carries
+ *  the queue's size and the PRs running now. Numbers, not sentences: the
+ *  pill decides how much to say, and a pill with nothing to say prints only
+ *  its state. `wouldStart` is empty while Reviewing is on (the pilot spawns
+ *  instead of planning); every running lane while Fixing is off is Brian's
+ *  own press (fixing.ts: `{ pr }` launches), and the PR itself is on its
+ *  Working row. Replaces the status strip and the pilot line under
+ *  Volunteers (PR-04, review 1.3 — both cut). */
+export type SwitchFacts = {
+	reviewing: { on: boolean; wouldStart: number[] };
+	fixing: { on: boolean; queued: number; running: number[] };
 };
 
-/** The status strip's facts (PR-04), each a fact the switch beside it
- *  explains, in the fact voice rather than a sentence (review 1.4): with
- *  Fixing off the queue is "3 queued · switch off" and every live lane is
- *  Brian's own press (fixing.ts: `{ pr }` launches) — "1 running (yours)",
- *  the PR itself is on its Working row; with it on the queue is simply
- *  queued. Then the GitHub read's age, the budget note and the pilot's
- *  refusal — the facts the footer used to print unexplained. */
-export const stripFactsOf = (
-	region: Pick<PrsRegion, "switches" | "fixing" | "feed" | "budgetNote" | "pilotRefusal">,
-): string[] => {
-	const facts: string[] = [];
+export const switchFactsOf = (region: Pick<PrsRegion, "switches" | "fixing" | "wouldReview">): SwitchFacts => {
 	const lanes = region.fixing?.lanes ?? [];
-	const queued = lanes.filter((lane) => lane.state === "queued").length;
-	if (queued > 0) facts.push(`${queued} queued${region.switches.fixing ? "" : " · switch off"}`);
-	const running = lanes.filter((lane) => lane.region === "fixing").length;
-	if (running > 0) facts.push(`${running} running${region.switches.fixing ? "" : " (yours)"}`);
-	if (region.feed !== null) {
-		const age = region.feed.ageMinutes === 0 ? "just now" : `${region.feed.ageMinutes}m ago`;
-		facts.push(`GitHub read ${age}${region.feed.stale ? " · may be stale" : ""}`);
-	}
-	if (region.budgetNote !== null) facts.push(region.budgetNote);
-	if (region.pilotRefusal !== null) facts.push(region.pilotRefusal);
-	return facts;
+	return {
+		reviewing: { on: region.switches.reviewing, wouldStart: region.wouldReview.map((decision) => decision.pr) },
+		fixing: {
+			on: region.switches.fixing,
+			queued: lanes.filter((lane) => lane.state === "queued").length,
+			running: lanes.filter((lane) => lane.region === "fixing").map((lane) => lane.pr),
+		},
+	};
 };
+
+/** How old the GitHub read is, for the subtitle's last clause (ruling 15):
+ *  "just now" · "2m ago" · "42m ago · may be stale" past the feed's window.
+ *  Null before the first read. */
+export const readAgeOf = (feed: PrsRegion["feed"]): string | null =>
+	feed === null
+		? null
+		: `${feed.ageMinutes === 0 ? "just now" : `${feed.ageMinutes}m ago`}${feed.stale ? " · may be stale" : ""}`;
 
 const laneChildren = (
 	lane: ReviewLaneView,
@@ -921,6 +966,11 @@ const ciStepFacts = (ci: CiFacts | null): StepFact[] => {
 			: ci.state === "running"
 				? [{ text: `${CI_GLYPH.running} running`, tone: "warning" }]
 				: ci.failing.map((name) => ({ text: `${CI_GLYPH.failing} ${name}`, tone: "error" }));
+	/* Beside the failing check, how much of CI is green — a read that named
+	   every check says "12 of 13 green"; the digest's rolled-up state cannot. */
+	if (ci.state === "failing" && ci.total !== undefined && ci.passed !== undefined) {
+		facts.push({ text: `${ci.passed} of ${ci.total} green` });
+	}
 	/* The age is a fact of its own, in the muted voice: the state stays
 	   the state, the reader sees how old it is. */
 	return ci.ageHours === undefined ? facts : [...facts, { text: ageWord(ci.ageHours) }];
@@ -1063,46 +1113,55 @@ export const stepsOf = (
 	];
 };
 
-/** The desk's one line above the ledger (PR-05): the first failing predicate,
- *  in the fixed order draft → conflict → behind → CI → change requests →
- *  approvals → the landing, phrased as the action it asks for. Null when
- *  nothing is left to say — the PR is merged, or GitHub has not judged it.
+/** The failing gates, in the fixed order draft → conflict → behind → CI →
+ *  change requests → approvals, each phrased as the action it asks for
+ *  (PR-05); when none fails, the one landing word — armed, queued, ready to
+ *  merge — or nothing, when the PR is merged or GitHub has not judged it.
+ *  The first is the desk's Next and the row's word (ruling 7), the rest the
+ *  desk's faint "then …" clause (ruling 18) — same predicates, one reading.
  *  Pure; only Brian's rows draw it (a market PR is not his to move). */
-export const nextStepOf = (
+export const nextStepsOf = (
 	row: BoardRowFacts,
 	landing: LandingState,
 	now: number = Date.now(),
-): string | null => {
+): string[] => {
 	const detail = row.detail;
 	const base = detail?.baseRefName ?? row.pr.baseRefName ?? "main";
-	if (row.pr.isDraft || row.landing?.isDraft === true) return "mark it ready for review — draft";
-	if (hasConflict(row)) return `rebase onto ${base} — conflict`;
-	if (isBehind(row)) return `rebase onto ${base} — behind`;
+	const gates: string[] = [];
+	if (row.pr.isDraft || row.landing?.isDraft === true) gates.push("mark it ready for review — draft");
+	if (hasConflict(row)) gates.push(`rebase onto ${base} — conflict`);
+	else if (isBehind(row)) gates.push(`rebase onto ${base} — behind`);
 	const ci = ciFactsOf(row, now);
 	if (ci?.state === "failing") {
 		const [first, ...rest] = ci.failing;
-		return `fix CI — ${first ?? "failing"}${rest.length === 0 ? "" : ` +${rest.length}`}`;
-	}
-	if (ci?.state === "running") return "wait for CI — running";
+		gates.push(`fix CI — ${first ?? "failing"}${rest.length === 0 ? "" : ` +${rest.length}`}`);
+	} else if (ci?.state === "running") gates.push("wait for CI — running");
 	const requesters = detail?.changesRequestedAtHead ?? [];
 	if (requesters.length > 0) {
-		return `answer ${requesters.map((login) => `@${login}`).join(", ")}'s change request${requesters.length === 1 ? "" : "s"}`;
+		gates.push(`answer ${requesters.map((login) => `@${login}`).join(", ")}'s change request${requesters.length === 1 ? "" : "s"}`);
 	}
-	if (codeRabbitFactsOf(row).includes(CR_CHANGES)) return "answer CodeRabbit's change request";
+	if (codeRabbitFactsOf(row).includes(CR_CHANGES)) gates.push("answer CodeRabbit's change request");
 	/* BLOCKED with green CI, no conflict and no change request is branch
 	   protection short of approvals; GitHub does not say how many it wants. */
 	if (mergeWordsOf(row).mergeState === "BLOCKED") {
 		const approvals = detail?.approvalsAtHead ?? 0;
-		return approvals === 0 ? "needs an approval" : `needs another approval — approved ×${approvals}`;
+		gates.push(approvals === 0 ? "needs an approval" : `needs another approval — approved ×${approvals}`);
 	}
-	if (landing.kind === "ready") return "ready — press On";
-	if (landing.kind === "armed") return "auto merge on — lands when the gates pass";
-	if (landing.kind === "queued") return `in the merge queue${landing.position === null ? "" : ` · ${landing.position}`}`;
+	if (gates.length > 0) return gates;
+	/* Ready says so; the press beside it is Auto merge (ruling 17), never
+	   "press On" — On is not a word on a row. */
+	if (landing.kind === "ready") return ["ready to merge"];
+	if (landing.kind === "armed") return ["auto merge on — lands when the gates pass"];
+	if (landing.kind === "queued") return [`in the merge queue${landing.position === null ? "" : ` · ${landing.position}`}`];
 	/* A lane on the PR reads as ejected whether or not the queue ever held it
 	   (`landingStateOf`); the facts still say when it could land now. */
-	if (isReadyToMerge(row)) return "ready to merge";
-	return null;
+	if (isReadyToMerge(row)) return ["ready to merge"];
+	return [];
 };
+
+/** The desk's one line above the ledger (PR-05): the first failing gate. */
+export const nextStepOf = (row: BoardRowFacts, landing: LandingState, now: number = Date.now()): string | null =>
+	nextStepsOf(row, landing, now)[0] ?? null;
 
 /** The kept report as the desk draws it (PR-06). */
 const fixReportOf = (kept: FixLastReport | undefined): FixReportView | null =>
@@ -1237,8 +1296,14 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 	/* The desk's Next line and report card (PR-05, PR-06), for Brian's rows
 	   only: a lane that outlived its listing has no facts to read a Next
 	   from; the kept report is keyed by PR and outlives the lane. */
-	const nextOf = (facts: BoardRowFacts | undefined, landing: LandingState | null): string | null =>
-		facts === undefined || landing === null ? null : nextStepOf(facts, landing, now);
+	const nextOf = (facts: BoardRowFacts | undefined, landing: LandingState | null): { next: string | null; nextThen: string[] } => {
+		const [next = null, ...nextThen] = facts === undefined || landing === null ? [] : nextStepsOf(facts, landing, now);
+		return { next, nextThen };
+	};
+	/* A stack child whose base is another open PR lands after it (ruling
+	   13): the fact rides the row's word, never a "1 inside" chip. */
+	const landsAfterOf = (stack: PullRequestStackView): string | null =>
+		stack !== null && stack.parentPr !== null && rowsByPr.has(stack.parentPr) ? `lands after #${stack.parentPr}` : null;
 	const keptReportOf = (pr: number): FixReportView | null => fixReportOf(region.fixing?.reports?.[String(pr)]);
 	/* The project a PR files under: its ticket's project, from the title first
 	   and the branch second — the same extraction the review brief uses. */
@@ -1253,8 +1318,11 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 		const row = rowsByPr.get(draft.pr);
 		claimed.add(draft.pr);
 		const standing = standingFindings(draft);
+		/* Every Your-call verb is Brian's press — Post, Answer, Watch again —
+		   so it stands on the row (ruling 9). */
 		yourCall.push({
 			stack: stackOf(draft.pr),
+			plate: "needsYou",
 			region: "your-call",
 			rowKind: "draft",
 			pr: draft.pr,
@@ -1269,6 +1337,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 					fact("note", verdictForFindings(standing) === "REQUEST_CHANGES" ? "request changes" : "approve"),
 				]),
 				verb: { kind: "open", label: "Post" },
+				verbVisible: true,
 			}),
 			steps: stepsOf(row, null, { draft }, now),
 			draft,
@@ -1297,6 +1366,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 		if (lane.state === "needs-brian") {
 			yourCall.push({
 				stack: stackOf(lane.pr),
+				plate: "needsYou",
 				region: "your-call",
 				rowKind: "question",
 				pr: lane.pr,
@@ -1307,6 +1377,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 					dot: "warn",
 					word: glanceWord([fact("lead", "asks you"), fact("note", lane.reason ?? null)]),
 					verb: { kind: "open", label: "Answer" },
+					verbVisible: true,
 				}),
 				steps: laneSteps,
 				branch: lane.branch,
@@ -1314,7 +1385,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 				questions: lane.report?.questions ?? [],
 				sessionId: lane.sessionId ?? null,
 				hand: handOf(lane.pr),
-				next: laneNext,
+				...laneNext,
 				fixReport: laneReport,
 				ctas: [press("answer", "Answer", lane.pr), press("skip", "Skip", lane.pr)],
 			});
@@ -1324,6 +1395,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 			const report = lane.report;
 			yourCall.push({
 				stack: stackOf(lane.pr),
+				plate: "needsYou",
 				region: "your-call",
 				rowKind: "disagreement",
 				pr: lane.pr,
@@ -1334,6 +1406,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 					dot: "bad",
 					word: glanceWord([fact("lead", "disagrees"), fact("note", lane.reason ?? null)]),
 					verb: press("fix-again", "Watch again", lane.pr),
+					verbVisible: true,
 				}),
 				steps: laneSteps,
 				branch: lane.branch,
@@ -1341,7 +1414,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 				state: lane.reason ?? "",
 				reason: lane.reason ?? "",
 				sessionId: lane.sessionId ?? null,
-				next: laneNext,
+				...laneNext,
 				fixReport: laneReport,
 				ctas: [press("fix-again", "Watch again", lane.pr)],
 			});
@@ -1350,6 +1423,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 		const unanswered = lane.state === "stop-unanswered";
 		yourCall.push({
 			stack: stackOf(lane.pr),
+			plate: "needsYou",
 			region: "your-call",
 			rowKind: "stop",
 			pr: lane.pr,
@@ -1360,12 +1434,13 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 				dot: unanswered ? "bad" : "warn",
 				word: unanswered ? "report unanswered" : glanceWord([fact("lead", "stopped"), fact("note", lane.reason ?? null)]),
 				verb: unanswered ? press("fix-again", "Watch again", lane.pr) : null,
+				verbVisible: unanswered,
 			}),
 			steps: laneSteps,
 			branch: lane.branch,
 			reason: lane.reason ?? "",
 			sessionId: lane.sessionId ?? null,
-			next: laneNext,
+			...laneNext,
 			fixReport: laneReport,
 			/* A lane still answering its stop offers nothing — the reason says
 			   what it waits for; an unanswered one can be run again. */
@@ -1417,6 +1492,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 		);
 		reviewing.push({
 			stack: stackOf(view.pr),
+			plate: "working",
 			region: "reviewing",
 			rowKind: "review",
 			phase: view.phase,
@@ -1469,6 +1545,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 		const current = lane.folds.find((fold) => fold.state === "running") ?? lane.folds.find((fold) => fold.state !== "done");
 		fixing.push({
 			stack: stackOf(lane.pr),
+			plate: "working",
 			region: "fixing",
 			rowKind: "fix",
 			pr: lane.pr,
@@ -1486,7 +1563,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 			}),
 			steps: withFolds(stepsOf(fixRow, fixLanding, { branch: lane.branch }, now), lane.folds),
 			sessionId: lane.sessionId ?? null,
-			next: nextOf(fixRow, fixLanding),
+			...nextOf(fixRow, fixLanding),
 			fixReport: keptReportOf(lane.pr),
 			ctas: [press("stop-fixing", "Stop fixing", lane.pr)],
 		});
@@ -1515,7 +1592,9 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 			   or red CI is fixable whether or not auto merge is armed or the
 			   queue holds it. Its one scope is "no fold is live" — W3's region
 			   field is the only place a live fold exists. */
-			if (landing.kind === "ready") ctas.push(press("merge", "On", row.pr.pr));
+			/* The arming press is labelled by what it arms (ruling 17): "Auto
+			   merge" on the row; the desk's switch keeps its own On / Off. */
+			if (landing.kind === "ready") ctas.push(press("merge", "Auto merge", row.pr.pr));
 			if (landing.kind === "armed") ctas.push(press("disarm", "Off", row.pr.pr));
 			/* A listed PR with no lane is the watch idling: its last diagnosis
 			   cut nothing (Fix again on #3218 landed here, 2026-08-27). Brian's
@@ -1564,8 +1643,29 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 								? fact("queued", "auto merge on")
 								: null;
 			const hand = handOf(row.pr.pr);
+			const stack = stackOf(row.pr.pr);
+			const { next, nextThen } = nextOf(row, landing);
+			/* Needs you holds Brian's own PR when its Next is his press and no
+			   lane is on it (ruling 2): work owed — a change request, a conflict,
+			   a CodeRabbit ask — or red CI. A live lane never reaches here (it is
+			   a Working row); a parked one does not move the PR off his plate.
+			   "Needs you 0" over a red #3075 was the rejected reading. */
+			const needsYou = attention.needsWork || ci?.state === "failing";
+			const plate: YoursRow["plate"] = row.pr.isDraft ? "later" : needsYou ? "needsYou" : "yours";
+			/* The row's one press (ruling 9): Fix where work is owed, Auto merge
+			   where the PR is ready to arm — both Brian's next move, so both
+			   stand on the row; Unwatch on an idle watch and the door onto his
+			   own conversation wait under the pointer. */
+			const verb: Verb | null =
+				hand !== null
+					? { kind: "open", label: "Open" }
+					: (needsYou ? undefined : ctas.find((cta) => cta.kind === "merge")) ??
+						ctas.find((cta) => cta.kind === "fix") ??
+						ctas.find((cta) => cta.kind === "unwatch") ??
+						null;
 			(row.pr.isDraft ? draftPrs : yours).push({
-				stack: stackOf(row.pr.pr),
+				stack,
+				plate,
 				region: "yours",
 				rowKind: "yours",
 				pr: row.pr.pr,
@@ -1581,17 +1681,25 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 								: attention.waiting
 									? "warn"
 									: ciDot(ci),
-					word: glanceWord([
-						fact("lead", hand === null ? null : "with you"),
-						ciFact(ci),
-						...attention.facts,
-						...chips,
-						...(landingFact === null ? [] : [landingFact]),
+					/* The word is the Next sentence alone (ruling 7): the landing bar
+					   beside it says the rest. Where GitHub has nothing to ask — no
+					   gate fails, no landing word — the ranked glance still speaks
+					   (PR-07): "watched · nothing to fix". A stack child adds where
+					   it lands (ruling 13). */
+					word: joinWords([
+						next ??
+							glanceWord([
+								fact("lead", hand === null ? null : "with you"),
+								ciFact(ci),
+								...attention.facts,
+								...chips,
+								...(landingFact === null ? [] : [landingFact]),
+							]),
+						landsAfterOf(stack),
 					]),
-					verb:
-						hand === null
-							? (ctas.find((cta) => cta.kind === "fix") ?? ctas.find((cta) => cta.kind === "unwatch") ?? null)
-							: { kind: "open", label: "Open" },
+					verb,
+					/* A draft's next move is on GitHub (mark it ready), not a press here. */
+					verbVisible: !row.pr.isDraft && hand === null && verb !== null && (verb.kind === "merge" || (needsYou && verb.kind === "fix")),
 				}),
 				steps: withFolds(stepsOf(row, landing, {}, now), fix === undefined || fix.live === true ? [] : fix.folds),
 				target: {
@@ -1599,12 +1707,14 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 					branch: row.detail?.headRefName ?? row.pr.headRefName ?? "",
 				},
 				project: projectFor(row),
+				laterGroup: row.pr.isDraft ? "drafts" : null,
 				waitingHours: row.pr.waitingHours,
 				ci,
 				listed: listed.has(row.pr.pr),
 				landing,
 				hand,
-				next: nextStepOf(row, landing, now),
+				next,
+				nextThen,
 				fixReport: keptReportOf(row.pr.pr),
 				ctas: hand === null ? ctas : [...ctas, endSession(row.pr.pr)],
 			});
@@ -1619,10 +1729,10 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 		const marketCi = ciFactsOf(row, now);
 		/* The row's facts by rank (PR-07): the obligation is what Brian owes —
 		   the plate says it, so the row says it only once it has left that
-		   plate for Muted (review 1.2) — a retryable refusal stopped short, the
-		   reviewable chip is good news, and a prior review is colour — the SHA
-		   it covered, and "head moved" when it no longer holds, said on the
-		   row, never a silent change of verb (PR-01). */
+		   plate for Later's muted fold (review 1.2, ruling 8) — a retryable
+		   refusal stopped short, the reviewable chip is good news, and a prior
+		   review is colour — the SHA it covered, and "head moved" when it no
+		   longer holds, said on the row, never a silent change of verb (PR-01). */
 		const obligation = muted ? OBLIGATION_CHIPS[group] : undefined;
 		const chips: GlanceFact[] = [
 			fact("lead", muted ? "muted" : null),
@@ -1642,8 +1752,16 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 					? [reviewTypeFor(row.ledger) === "re-review" ? press("re-review", "Re-review", row.pr.pr) : press("review", "Review", row.pr.pr)]
 					: [verb];
 		const marketHand = handOf(row.pr.pr);
+		/* The plate is the obligation's (ruling 1) unless the row is a draft
+		   or Brian muted it — both Later, in their own fold (rulings 4, 5). */
+		const filing: Pick<MarketRow, "plate" | "laterGroup"> = row.pr.isDraft
+			? { plate: "later", laterGroup: "drafts" }
+			: muted
+				? { plate: "later", laterGroup: "muted" }
+				: PLATE_OF_GROUP[group];
 		(row.pr.isDraft ? draftPrs : marketRows).push({
 			stack: stackOf(row.pr.pr),
+			...filing,
 			region: "market",
 			rowKind: "market",
 			pr: row.pr.pr,
@@ -1654,6 +1772,10 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 				dot: marketHand === null ? ciDot(marketCi) : "live",
 				word: marketWord([fact("lead", marketHand === null ? null : "with you"), ...chips]),
 				verb: row.pr.isDraft ? null : marketHand === null ? verb : { kind: "open", label: "Open" },
+				/* Review and Re-review stand on the row where someone waits on
+				   Brian — Needs you (ruling 9); under Volunteers nobody does, so
+				   the press waits under the pointer. */
+				verbVisible: marketHand === null && filing.plate === "needsYou",
 			}),
 			steps: stepsOf(row, null, {}, now),
 			target: { kind: "sha", sha: row.pr.headSha.slice(0, 7) },
@@ -1675,12 +1797,17 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 	draftPrs.splice(0, draftPrs.length, ...stackOrder(draftPrs, pullRequestStacks));
 	const market = marketRows;
 
-	/* The switch facts moved up into the strip beside the switches that
-	   explain them (PR-04); the footer keeps only the cron's parking. */
+	/* The switch facts ride the header pills (ruling 14); the footer keeps
+	   only the cron's parking. */
 	const status: string[] = [];
 	if (region.cronParked === true) status.push("legacy cron parked");
 	if (region.cronParked === false) status.push("legacy cron NOT parked");
-	const errors = [region.feedError, region.boardError, region.fixingError].filter((error): error is string => error !== null);
+	/* What stopped short is a banner sentence (h8), the budget's resting note
+	   and the pilot's refusal with the reads that failed — the strip that
+	   printed them as facts is cut (ruling 14). */
+	const errors = [region.feedError, region.boardError, region.fixingError, region.budgetNote, region.pilotRefusal].filter(
+		(error): error is string => error !== null,
+	);
 	return {
 		errors,
 		yourCall,
@@ -1689,8 +1816,8 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 		yours,
 		market,
 		draftPrs,
-		pilot: pilotLine(region.wouldReview),
-		strip: stripFactsOf(region),
+		switchFacts: switchFactsOf(region),
+		readAge: readAgeOf(region.feed),
 		status,
 		switches: { ...region.switches },
 		reviewPublication: region.reviewPublication,

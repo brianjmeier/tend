@@ -5,9 +5,13 @@
  * `kind` (CFG-04) — a silent `pr` row is news, and the Inbox would print
  * "0 need you" under a plate that says otherwise. The market files by
  * obligation (PR-01) — group, verb and the prior review's word per row — and
- * the switch facts ride a strip the switches explain (PR-04). The glance
- * prints three facts by rank, never every fact it knows, and a muted market
- * row says so and un-mutes itself when its head moves (PR-07).
+ * each switch carries its own fact for its pill (redesign ruling 14). The
+ * page is five plates (ruling 1): Needs you holds the market's asks and
+ * Brian's own PRs whose Next is his press, others' asks first (ruling 3);
+ * Later folds the rest. Brian's row's word is its Next (ruling 7), the press
+ * that is his next move stands on the row (ruling 9). The glance prints
+ * three facts by rank where nothing else speaks, and a muted market row says
+ * so and un-mutes itself when its head moves (PR-07).
  */
 
 import { describe, expect, test } from "bun:test";
@@ -16,15 +20,16 @@ import type { FixLane, FixLastReport } from "./internal/fix-runtime";
 import type { PrDetail } from "./internal/pr-detail";
 import type { DigestPr } from "./internal/review-digest";
 import type { LedgerEntry } from "./internal/review-ledger";
-import { computeBoard, elapsedOf, glanceWord, inboxRowsOf, landingStateOf, lineFactsOf, marketVerbFor, nextStepOf, pilotLine, reviewedWord, stepsOf, stripFactsOf, type BoardRowFacts, type Glance, type GlanceFact, type Head, type LandingFacts, type MarketRow, type PrsRegion, type YourCallRow, type YoursRow } from "./view-model";
+import { computeBoard, elapsedOf, glanceWord, inboxRowsOf, landingStateOf, lineFactsOf, marketVerbFor, nextStepOf, nextStepsOf, readAgeOf, reviewedWord, stepsOf, switchFactsOf, type BoardRowFacts, type Glance, type GlanceFact, type Head, type LandingFacts, type MarketRow, type PrsRegion, type YourCallRow, type YoursRow } from "./view-model";
 
 const head: Head = { author: "octocat", initials: "OC", waitingHours: null };
-const glance = (word: string): Glance => ({ dot: "warn", word, tone: "warning", verb: null });
+const glance = (word: string): Glance => ({ dot: "warn", word, tone: "warning", verb: null, verbVisible: false });
 
 /** A stopped fix and an open question: the two Your-call shapes that carry no
  *  draft, so the row's `at` comes from the lane or the draw. */
 const stopped: YourCallRow = {
 	stack: null,
+	plate: "needsYou",
 	region: "your-call",
 	rowKind: "stop",
 	pr: 3467,
@@ -37,11 +42,13 @@ const stopped: YourCallRow = {
 	reason: "the worker stopped without a report",
 	sessionId: null,
 	next: null,
+	nextThen: [],
 	fixReport: null,
 	ctas: [],
 };
 const asked: YourCallRow = {
 	stack: null,
+	plate: "needsYou",
 	region: "your-call",
 	rowKind: "question",
 	pr: 3470,
@@ -55,6 +62,7 @@ const asked: YourCallRow = {
 	sessionId: "worker:1",
 	hand: { sessionId: "worker:1" },
 	next: null,
+	nextThen: [],
 	fixReport: null,
 	ctas: [],
 };
@@ -235,13 +243,40 @@ describe("the market by obligation (PR-01)", () => {
 		expect(withDetail.glance.word).toContain("CI + CodeRabbit at head");
 	});
 
-	test("the pilot's plan is one line, a fact without the 'pilot:' prefix or the pass type (review 1.3), not a chip per row", () => {
+	test("the pilot's plan rides the Reviewing switch's fact (ruling 14) — the PRs it would start, in its order — never a chip per row nor a line under a plate", () => {
 		const board = computeBoard(region([row(asked3473), row(volunteers3303)], { wouldReview: [{ pr: 3473, type: "review" }, { pr: 3394, type: "re-review" }] }), NOW);
-		expect(board.pilot).toBe("#3473 next, then #3394");
+		expect(board.switchFacts.reviewing).toEqual({ on: false, wouldStart: [3473, 3394] });
 		expect(board.market.every((entry) => !entry.glance.word.includes("would"))).toBe(true);
-		expect(pilotLine([{ pr: 3473, type: "review" }])).toBe("#3473 next");
-		expect(pilotLine([{ pr: 1, type: "review" }, { pr: 2, type: "re-review" }, { pr: 3, type: "review" }])).toBe("#1 next, then #2, #3");
-		expect(pilotLine([])).toBeNull();
+		expect("pilot" in board).toBe(false);
+		expect("strip" in board).toBe(false);
+	});
+
+	test("the market files by plate (ruling 1): asked and re-review are Needs you, volunteers its own plate, the rest Later in their fold; a muted row and a draft are Later too", () => {
+		const board = marketBoard();
+		expect(board.market.map((entry) => [entry.pr, entry.plate, entry.laterGroup])).toEqual(
+			expect.arrayContaining([
+				[3473, "needsYou", null],
+				[3394, "needsYou", null],
+				[3303, "volunteers", null],
+				[3220, "later", "waiting"],
+				[3467, "later", "with-author"],
+			]),
+		);
+		const muted = marketRow(computeBoard(region([row(asked3473)], { muted: { "3473": asked3473.headSha } }), NOW), 3473);
+		expect([muted.plate, muted.laterGroup, muted.group]).toEqual(["later", "muted", "asked"]);
+		const drafted = computeBoard(region([row(digest(3600, { isDraft: true, requestedReviewers: ["brian"] }))]), NOW);
+		expect(drafted.draftPrs.map((entry) => [entry.pr, entry.plate, "laterGroup" in entry ? entry.laterGroup : undefined])).toEqual([[3600, "later", "drafts"]]);
+	});
+
+	test("the press stands on the row where someone waits on Brian (ruling 9): Review and Re-review under Needs you, not under Volunteers, not with his hand on it", () => {
+		const board = marketBoard();
+		expect(marketRow(board, 3473).glance.verbVisible).toBe(true);
+		expect(marketRow(board, 3394).glance.verbVisible).toBe(true);
+		expect(marketRow(board, 3303).glance.verbVisible).toBe(false);
+		expect(marketRow(board, 3220).glance.verbVisible).toBe(false);
+		const held = marketRow(computeBoard(region([row(asked3473)], { hands: { "3473": { sessionId: "hand:1" } } }), NOW), 3473);
+		expect(held.glance.verb).toEqual({ kind: "open", label: "Open" });
+		expect(held.glance.verbVisible).toBe(false);
 	});
 
 	test("a stack is filed by its most urgent member: a with-author root whose child asked Brian sits under Asked you", () => {
@@ -253,7 +288,7 @@ describe("the market by obligation (PR-01)", () => {
 	});
 });
 
-describe("the status strip (PR-04)", () => {
+describe("the switches' facts and the read age (rulings 14, 15)", () => {
 	const lane = (pr: number, state: FixLane["state"], laneRegion: FixLane["region"]): FixLane => ({
 		pr,
 		title: `PR ${pr}`,
@@ -266,20 +301,30 @@ describe("the status strip (PR-04)", () => {
 	});
 	const fixing = { lanes: [lane(3467, "running", "fixing"), lane(1, "queued", "yours"), lane(2, "queued", "yours"), lane(3, "queued", "yours")], listed: [3467, 1, 2, 3], capacity: { active: 1, limit: 30 } };
 
-	test("with Fixing off the queue says 'switch off' and the live lane is yours, as facts not sentences (review 1.4); with it on the queue is queued; the GitHub read keeps its age", () => {
-		const off = stripFactsOf({ switches: { reviewing: false, fixing: false }, fixing, feed: { generatedAt: "", fromCache: false, stale: false, ageMinutes: 1 }, budgetNote: null, pilotRefusal: null });
-		expect(off).toEqual(["3 queued · switch off", "1 running (yours)", "GitHub read 1m ago"]);
-		const on = stripFactsOf({ switches: { reviewing: false, fixing: true }, fixing, feed: { generatedAt: "", fromCache: true, stale: true, ageMinutes: 42 }, budgetNote: "budget: 2 of 6 reviews today", pilotRefusal: "pilot: cron not parked" });
-		expect(on).toEqual(["3 queued", "1 running", "GitHub read 42m ago · may be stale", "budget: 2 of 6 reviews today", "pilot: cron not parked"]);
-		/* Two presses count, and the PR numbers stay on their Working rows. */
-		const two = stripFactsOf({ switches: { reviewing: false, fixing: false }, fixing: { ...fixing, lanes: [...fixing.lanes, lane(3468, "running", "fixing")] }, feed: null, budgetNote: null, pilotRefusal: null });
-		expect(two).toEqual(["3 queued · switch off", "2 running (yours)"]);
-		expect(two.join(" ")).not.toContain("#");
+	test("each switch carries its own fact as numbers, not sentences: Reviewing what it would start, Fixing what is queued and which PRs run", () => {
+		expect(switchFactsOf({ switches: { reviewing: false, fixing: false }, fixing, wouldReview: [{ pr: 3473, type: "review" }] })).toEqual({
+			reviewing: { on: false, wouldStart: [3473] },
+			fixing: { on: false, queued: 3, running: [3467] },
+		});
+		expect(switchFactsOf({ switches: { reviewing: true, fixing: true }, fixing: { ...fixing, lanes: [...fixing.lanes, lane(3468, "running", "fixing")] }, wouldReview: [] })).toEqual({
+			reviewing: { on: true, wouldStart: [] },
+			fixing: { on: true, queued: 3, running: [3467, 3468] },
+		});
+		expect(switchFactsOf({ switches: { reviewing: false, fixing: false }, fixing: null, wouldReview: [] }).fixing).toEqual({ on: false, queued: 0, running: [] });
 	});
 
-	test("the board carries the strip and leaves the footer to the cron", () => {
-		const board = computeBoard(region([row(author3467)], { fixing, cronParked: true }), NOW);
-		expect(board.strip).toEqual(["3 queued · switch off", "1 running (yours)", "GitHub read 1m ago"]);
+	test("the GitHub read's age is the subtitle's clause: just now, minutes, and 'may be stale' past the feed's window; null before the first read", () => {
+		expect(readAgeOf({ generatedAt: "", fromCache: false, stale: false, ageMinutes: 0 })).toBe("just now");
+		expect(readAgeOf({ generatedAt: "", fromCache: false, stale: false, ageMinutes: 1 })).toBe("1m ago");
+		expect(readAgeOf({ generatedAt: "", fromCache: true, stale: true, ageMinutes: 42 })).toBe("42m ago · may be stale");
+		expect(readAgeOf(null)).toBeNull();
+	});
+
+	test("the board carries the switch facts and the read age, sends the budget note and the pilot's refusal to the banner, and leaves the footer to the cron", () => {
+		const board = computeBoard(region([row(author3467)], { fixing, cronParked: true, budgetNote: "GitHub is resting until 12:30", pilotRefusal: "the review ledger is unreadable" }), NOW);
+		expect(board.switchFacts).toEqual({ reviewing: { on: false, wouldStart: [] }, fixing: { on: false, queued: 3, running: [3467] } });
+		expect(board.readAge).toBe("1m ago");
+		expect(board.errors).toEqual(["GitHub is resting until 12:30", "the review ledger is unreadable"]);
 		expect(board.status).toEqual(["legacy cron parked"]);
 		expect(board.status.join(" ")).not.toContain("Fixing");
 	});
@@ -309,7 +354,7 @@ describe("glanceWord", () => {
 		expect(glanceWord(facts)).toBe(word);
 	});
 
-	test("Brian's own row says its three most urgent facts; the desk's steps keep the rest", () => {
+	test("Brian's own row's word is its Next alone (ruling 7); the ranked glance speaks only where GitHub asks nothing; the desk's steps keep every fact", () => {
 		const own = digest(3467, { author: DEV, authorReasons: ["CR pending"] });
 		const ejected: BoardRowFacts = {
 			...row(own),
@@ -318,10 +363,16 @@ describe("glanceWord", () => {
 		const fixing = { lanes: [{ pr: 3467, title: "PR 3467", branch: "fix/3467", listed: true, live: false, region: "yours" as const, state: "failed" as const, reason: "returned without reporting after one relaunch", folds: [] }], listed: [3467] };
 		const board = computeBoard(region([ejected], { fixing }), NOW);
 		const yours = board.yours.find((entry) => entry.pr === 3467) as YoursRow;
-		expect(yours.glance.word).toBe("dropped from the queue · BLOCKED · failed · CR pending");
-		expect(yours.glance.word.split(" · ").length).toBeLessThanOrEqual(4);
+		expect(yours.glance.word).toBe("needs an approval");
+		expect(yours.glance.word).toBe(yours.next!);
 		expect(yours.steps.find((step) => step.id === "land")?.facts.map((fact) => fact.text)).toEqual(["dropped from the queue · BLOCKED"]);
 		expect(yours.steps.find((step) => step.id === "ci")?.facts.map((fact) => fact.text)).toEqual(["✓ green at head"]);
+		/* No landing read, green CI, nothing asked: no Next, so the glance
+		   ranks what it knows — the watch's finding, then green. */
+		const resting = computeBoard(region([{ ...row(digest(3468, { author: DEV })), detail: { checks: { state: "passing", failing: [] }, hasConflict: false, approvalsAtHead: 0, changesRequestedAtHead: [], mergeQueueEntry: null, headRefName: "b", baseRefName: "main", isCrossRepository: false, headSha: "e".repeat(40) } }], { fixing: { lanes: [], listed: [3468] } }), NOW);
+		const idle = resting.yours.find((entry) => entry.pr === 3468) as YoursRow;
+		expect(idle.next).toBeNull();
+		expect(idle.glance.word).toBe("watched · nothing to fix · ✓ green");
 	});
 
 	test("the line drops the CI glyph and a bare colour word wherever they stand once the mark says it", () => {
@@ -423,6 +474,13 @@ describe("the step ledger's tones (PR-05)", () => {
 		expect(tonesOf(mine(1, { detail: { checks: { state, failing: state === "failing" ? ["lint"] : [] } } })).ci).toBe(tone);
 	});
 
+	test("beside the failing check the step says how much of CI is green, when the read counted every check", () => {
+		const counted = mine(3075, { detail: { checks: { state: "failing", failing: ["ADR Approval Gate"] } }, landing: { checks: { state: "failing", failing: ["ADR Approval Gate"], total: 13, passed: 12 }, readAt: "2026-09-11T11:59:30Z" } });
+		expect(factsOf(counted, "ci")).toEqual(["✕ ADR Approval Gate", "12 of 13 green"]);
+		/* The digest's rolled-up state names no counts; the step says none. */
+		expect(factsOf(mine(1, { detail: { checks: { state: "failing", failing: ["lint"] } } }), "ci")).toEqual(["✕ lint"]);
+	});
+
 	test("CI GitHub said nothing about is none", () => {
 		const facts = { ...row(digest(2, { author: DEV })), detail: null, landing: null };
 		expect(tonesOf(facts)).toEqual({ ci: "none", review: "none", rebase: "none", land: "none" });
@@ -468,7 +526,7 @@ describe("the Next line (PR-05): the first failing predicate, as the action", ()
 		["CodeRabbit's change request", mine(1, { pr: { workRules: [{ id: "coderabbit-changes", label: "CR requested changes", disposition: "worker" }] }, landing: { mergeStateStatus: "BLOCKED" } }), "answer CodeRabbit's change request"],
 		["blocked with no approval", mine(1, { landing: { mergeStateStatus: "BLOCKED" } }), "needs an approval"],
 		["blocked with one approval", mine(1, { detail: { approvalsAtHead: 1 }, landing: { mergeStateStatus: "BLOCKED" } }), "needs another approval — approved ×1"],
-		["ready, auto merge off", mine(1, { detail: { approvalsAtHead: 1 } }), "ready — press On"],
+		["ready, auto merge off — the press beside it is Auto merge, never 'press On' (ruling 17)", mine(1, { detail: { approvalsAtHead: 1 } }), "ready to merge"],
 		["armed", mine(1, { landing: { autoMerge: true } }), "auto merge on — lands when the gates pass"],
 		["queued", mine(1, { landing: { queue: { position: 3, enqueuedAt: null } } }), "in the merge queue · 3"],
 	])("%s", (_name, facts, line) => {
@@ -483,8 +541,94 @@ describe("the Next line (PR-05): the first failing predicate, as the action", ()
 
 	test("the board draws it on Brian's rows only: a market row has no Next", () => {
 		const board = computeBoard(region([mine(3260, { detail: { checks: { state: "failing", failing: ["ADR Approval Gate"] }, approvalsAtHead: 3, hasConflict: true }, landing: { autoMerge: true } }), row(asked3473)]), NOW);
-		expect(board.yours.map((entry) => [entry.pr, entry.next])).toEqual([[3260, "rebase onto main — conflict"]]);
+		/* Red and conflicting, #3260 is Needs you now (ruling 2) — still a
+		   `yours` row, still with its Next. */
+		expect(board.yours.map((entry) => [entry.pr, entry.plate, entry.next])).toEqual([[3260, "needsYou", "rebase onto main — conflict"]]);
 		expect("next" in marketRow(board, 3473)).toBe(false);
+	});
+
+	test("nextStepsOf is every failing gate in order (ruling 18): Next is the first, nextThen the rest; a landing word stands alone; nothing judged is nothing", () => {
+		const red = mine(3075, { detail: { hasConflict: true, checks: { state: "failing", failing: ["ADR Approval Gate"] }, changesRequestedAtHead: ["alanpog"] }, landing: { mergeable: "CONFLICTING", mergeStateStatus: "DIRTY" } });
+		expect(nextStepsOf(red, landingStateOf(red, false), NOW)).toEqual([
+			"rebase onto main — conflict",
+			"fix CI — ADR Approval Gate",
+			"answer @alanpog's change request",
+		]);
+		expect(nextStepsOf(mine(1, { detail: { approvalsAtHead: 1 } }), { kind: "ready" }, NOW)).toEqual(["ready to merge"]);
+		expect(nextStepsOf(mine(1, { landing: null }), { kind: "plain" }, NOW)).toEqual([]);
+		const board = computeBoard(region([red]), NOW);
+		const row3075 = [...board.yourCall, ...board.yours].find((entry) => entry.pr === 3075) as YoursRow;
+		expect(row3075.next).toBe("rebase onto main — conflict");
+		expect(row3075.nextThen).toEqual(["fix CI — ADR Approval Gate", "answer @alanpog's change request"]);
+		expect(row3075.glance.word).toBe("rebase onto main — conflict");
+	});
+});
+
+/* ————— Needs you: membership, order, the visible press (rulings 2, 3, 9) ————— */
+
+describe("Needs you holds Brian's own PR when its Next is his press", () => {
+	const red3075 = () => mine(3075, { detail: { hasConflict: true, checks: { state: "failing", failing: ["ADR Approval Gate"] } }, landing: { mergeable: "CONFLICTING", mergeStateStatus: "DIRTY" } });
+	const lane = (over: Partial<FixLane>): FixLane => ({ pr: 3075, title: "PR 3075", branch: "brian/the-1", listed: true, live: false, region: "yours", state: "queued", folds: [], ...over });
+	const rowOf = (board: ReturnType<typeof computeBoard>, pr: number) => [...board.yourCall, ...board.yours, ...board.fixing].find((entry) => entry.pr === pr)!;
+
+	test("a red #3075 with no lane files under Needs you with Fix on the row; the same PR with a live lane is Working", () => {
+		const idle = rowOf(computeBoard(region([red3075()]), NOW), 3075) as YoursRow;
+		expect(idle.plate).toBe("needsYou");
+		expect(idle.glance.verb).toMatchObject({ kind: "fix", label: "Watch" });
+		expect(idle.glance.verbVisible).toBe(true);
+		const working = rowOf(computeBoard(region([red3075()], { fixing: { lanes: [lane({ live: true, region: "fixing", state: "running" })], listed: [3075] } }), NOW), 3075);
+		expect([working.region, working.plate]).toEqual(["fixing", "working"]);
+		expect(working.glance.verbVisible).toBe(false);
+		/* A parked lane — queued behind the switch — does not move the PR off
+		   his plate: nothing runs, the press is still his. */
+		const queued = rowOf(computeBoard(region([red3075()], { fixing: { lanes: [lane({})], listed: [3075] } }), NOW), 3075) as YoursRow;
+		expect(queued.plate).toBe("needsYou");
+	});
+
+	test.each([
+		["red CI", mine(1, { detail: { checks: { state: "failing", failing: ["lint"] } } }), "needsYou"],
+		["a change request", mine(1, { detail: { changesRequestedAtHead: ["alanpog"] } }), "needsYou"],
+		["a conflict", mine(1, { detail: { hasConflict: true } }), "needsYou"],
+		["CodeRabbit's change request", mine(1, { pr: { workRules: [{ id: "coderabbit-changes", label: "CR requested changes", disposition: "worker" }] } }), "needsYou"],
+		["CodeRabbit pending — a wait, not his press", mine(1, { pr: { workRules: [{ id: "coderabbit-pending", label: "CR pending", disposition: "waiting" }] } }), "yours"],
+		["green and waiting on nothing", mine(1, { detail: { approvalsAtHead: 1 } }), "yours"],
+		["behind the base", mine(1, { landing: { mergeStateStatus: "BEHIND" } }), "yours"],
+	] as const)("%s files under %s", (_name, facts, plate) => {
+		expect((rowOf(computeBoard(region([facts]), NOW), 1) as YoursRow).plate).toBe(plate);
+	});
+
+	test("a green, ready PR is Yours with Auto merge as its visible press (rulings 9, 17); an idle watch offers Unwatch under the pointer", () => {
+		const ready = rowOf(computeBoard(region([mine(3080, { detail: { approvalsAtHead: 1 } })]), NOW), 3080) as YoursRow;
+		expect(ready.plate).toBe("yours");
+		expect(ready.landing).toEqual({ kind: "ready" });
+		expect(ready.glance.verb).toMatchObject({ kind: "merge", label: "Auto merge", action: "merge" });
+		expect(ready.glance.verbVisible).toBe(true);
+		expect(ready.ctas.map((cta) => cta.label)).toEqual(["Auto merge", "Watch"]);
+		const watched = rowOf(computeBoard(region([mine(3307, { landing: null })], { fixing: { lanes: [], listed: [3307] } }), NOW), 3307) as YoursRow;
+		expect(watched.glance.verb).toMatchObject({ kind: "unwatch" });
+		expect(watched.glance.verbVisible).toBe(false);
+	});
+
+	test("the draft of his is Later, in the drafts fold, with no visible press", () => {
+		const board = computeBoard(region([mine(3600, { pr: { isDraft: true } })]), NOW);
+		expect(board.draftPrs.map((entry) => [entry.pr, entry.plate, "laterGroup" in entry ? entry.laterGroup : null, entry.glance.verbVisible])).toEqual([[3600, "later", "drafts", false]]);
+	});
+
+	test("every Your-call row is Needs you with its press on the row — Post, Answer, Watch again — and a stop still answering offers nothing", () => {
+		const stops = (state: FixLane["state"]) => rowOf(computeBoard(region([mine(3075)], { fixing: { lanes: [lane({ region: "your-call", state, reason: "which policy wins?" })], listed: [3075] } }), NOW), 3075);
+		expect([stops("needs-brian").plate, stops("needs-brian").glance.verb, stops("needs-brian").glance.verbVisible]).toEqual(["needsYou", { kind: "open", label: "Answer" }, true]);
+		expect([stops("stop-unanswered").glance.verb?.kind, stops("stop-unanswered").glance.verbVisible]).toEqual(["fix-again", true]);
+		expect([stops("stopped").glance.verb, stops("stopped").glance.verbVisible]).toEqual([null, false]);
+	});
+
+	test("a stack child whose base is another open PR says where it lands (ruling 13)", () => {
+		const root = mine(3075, { pr: { headRefName: "brian/registry", baseRefName: "main", isCrossRepository: false }, detail: { headRefName: "brian/registry", hasConflict: true } });
+		const child = mine(3131, { pr: { headRefName: "brian/migrations", baseRefName: "brian/registry", isCrossRepository: false }, detail: { headRefName: "brian/migrations", baseRefName: "brian/registry", approvalsAtHead: 1 } });
+		const board = computeBoard(region([root, child]), NOW);
+		const row3131 = rowOf(board, 3131) as YoursRow;
+		expect(row3131.stack?.parentPr).toBe(3075);
+		expect(row3131.glance.word).toBe("ready to merge · lands after #3075");
+		expect((rowOf(board, 3075) as YoursRow).glance.word).toBe("rebase onto main — conflict");
 	});
 });
 

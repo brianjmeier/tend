@@ -1028,7 +1028,9 @@ const landingChecksFrom = (rollup: unknown): CheckSummary | null => {
 	if (summary === undefined || named === undefined) {
 		throw new Error("GitHub returned an invalid landing response.");
 	}
-	return { state: summary.state, failing: named.failing };
+	/* The rollup's verdict, the named read's list and counts (redesign facts
+	   table: "12 of 13 green") — the same read, nothing extra asked. */
+	return { state: summary.state, failing: named.failing, ...(named.total === undefined || named.passed === undefined ? {} : { total: named.total, passed: named.passed }) };
 };
 
 export const landingFactsFrom = (value: unknown, readAt: string): LandingFacts => {

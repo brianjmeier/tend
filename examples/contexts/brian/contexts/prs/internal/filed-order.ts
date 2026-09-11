@@ -39,3 +39,22 @@ export const filedOrder = <T extends {
 	}
 	return ordered;
 };
+
+/** Needs you's order (redesign ruling 3): other people's asks first — a
+ *  market row is a reviewer waiting on Brian — then his own PRs and the
+ *  calls his workers parked on him; each group by wait, longest first, ties
+ *  in the board's order. One flat order by wait was rejected: it put an
+ *  8-day red PR of Brian's above a reviewer who asked yesterday. */
+export const needsYouOrder = <T extends {
+	readonly rowKind: string;
+	readonly head: { readonly waitingHours: number | null };
+}>(rows: readonly T[]): T[] =>
+	rows
+		.map((row, index) => ({ row, index }))
+		.sort(
+			(left, right) =>
+				Number(left.row.rowKind !== "market") - Number(right.row.rowKind !== "market") ||
+				(right.row.head.waitingHours ?? 0) - (left.row.head.waitingHours ?? 0) ||
+				left.index - right.index,
+		)
+		.map(({ row }) => row);
