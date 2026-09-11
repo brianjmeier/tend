@@ -851,6 +851,40 @@ describe("file cards", () => {
     await writer.close()
   })
 
+  /* DK-12: a card may name a file that is not reachable from here, and that
+     is allowed — pointing at a file on another branch or another box is a
+     reasonable thing for a conversation to hold. What must not happen is
+     that nobody is told. The patch applies either way; it just answers. */
+  test("the patch answers which file cards name this conversation's machine", async () => {
+    const { writer, boards, boardsOf } = await world()
+    const patch = (ops: unknown[]) => boards.patch({ session: "sess-plan", board: "plan", ops }, user)
+
+    /* `sess-plan` is on "local"; this card names "devbox". The person
+       cannot open it from here whatever is on disk over there, because a
+       context may only read its own machine. */
+    const away = await patch([{ op: "add", shape: card("ev") }])
+    expect(away).toEqual({ cards: [{ id: "ev", machine: "devbox", onThisMachine: false }] })
+    /* And it still landed: this reports, it does not refuse. */
+    expect(boardsOf("sess-plan")?.plan?.shapes.map((shape) => shape.id)).toEqual(["ev"])
+
+    const here = await patch([
+      { op: "add", shape: { ...card("home", 400), source: { machine: "local", root: "tend", path: "a.ts" } } },
+    ])
+    expect(here).toEqual({ cards: [{ id: "home", machine: "local", onThisMachine: true }] })
+
+    /* A replace is the other way a card's machine arrives whole. */
+    const moved = await patch([
+      { op: "replace", shape: { ...card("home", 400), source: { machine: "elsewhere", root: "tend", path: "a.ts" } } },
+    ])
+    expect(moved).toEqual({ cards: [{ id: "home", machine: "elsewhere", onThisMachine: false }] })
+
+    /* Nothing to say about a patch that drew no cards. `set` is not read:
+       it merges plain fields and cannot carry a source. */
+    expect(await patch([{ op: "add", shape: rect("a") }])).toEqual({})
+    expect(await patch([{ op: "set", id: "a", fields: { x: 10 } }])).toEqual({})
+    await writer.close()
+  })
+
   test("malformed provenance refuses the whole patch by name; a card never stands for a session", async () => {
     const { writer, boards, boardsOf } = await world()
     const attempt = (ops: unknown[]) => boards.patch({ session: "sess-plan", board: "plan", ops }, user)

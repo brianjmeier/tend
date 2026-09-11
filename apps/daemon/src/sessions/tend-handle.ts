@@ -28,6 +28,7 @@ import type { StateDocument } from "../state/state-document"
 import { decodeContextInboxItems } from "./inbox"
 import type { StateWriter } from "../state/state-writer"
 import type {
+  BoardPatchAnswer,
   BoardPatchInput,
   BoardReadAnswer,
   BoardReadInput,
@@ -237,8 +238,9 @@ export type SessionVerbs = {
   transcript: ConversationTranscriptReader
   agentInfo(input: { id: string }): Promise<ConversationAgentInfoAnswer>
   /** `board.patch` in the context's voice — the session is named, never
-   *  implied, since context code holds no conversation of its own. */
-  patchBoard(input: BoardPatchInput): Promise<void>
+   *  implied, since context code holds no conversation of its own. Answers
+   *  what it drew about the file cards in it (DK-12). */
+  patchBoard(input: BoardPatchInput): Promise<BoardPatchAnswer>
   /** `board.read` in the context's voice — the session named, as above. */
   readBoard(input: BoardReadInput): Promise<BoardReadAnswer>
 }
