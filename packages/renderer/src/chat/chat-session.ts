@@ -196,14 +196,15 @@ const entryFromMessage = (
   }
   switch (message.role) {
     case "user": {
-      const mail = deliveredMail(textOf(message.content))
+      const text = textOf(message.content)
+      const mail = deliveredMail(text)
       if (mail !== undefined) {
         return { kind: "mail", key, text: mail, entryId, omitted: omittedOf(message) }
       }
       return {
         kind: "user",
         key,
-        text: textOf(message.content),
+        text,
         imageCount: imageCountOf(message.content),
         local: false,
         entryId,

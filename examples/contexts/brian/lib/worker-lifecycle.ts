@@ -144,7 +144,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 
 	const settle = async (slot: string, retainedReason?: string): Promise<void> => {
 		await roster.patch(slot, (entry) => ({
-			...omit(entry, "wakeFailedAt", "cloneRetention"), archived: true,
+			...omit(entry, "cloneRetention"), archived: true,
 			...(retainedReason === undefined ? {} : { cloneRetention: { at: now(), reason: retainedReason } }),
 		}));
 		await cleanup.mutate((intents) => ({

@@ -7,7 +7,6 @@ import {
 	type WorkerTranscript,
 } from "./worker-diagnostics";
 import { randomUUID } from "node:crypto";
-import { promptSessionContinuation } from "./session-continuation";
 
 import { workerInboxRows, type WorkerInboxRow } from "./worker-inbox";
 import type { Card } from "./card";
@@ -93,7 +92,8 @@ export interface WorkerTend extends ManagedCommandHost {
 		}): Promise<{ id: string }>;
 		draw(id: string, card: Card): Promise<unknown>;
 		revive(id: string): Promise<unknown>;
-		/** A wake is a prompt into the standing conversation. */
+		/** Words into a standing conversation. Delegation does not use it —
+		 *  mail reaches its recipient on its own — but other contexts do. */
 		prompt(input: { id: string; message: string; mode?: "steer" | "followUp" }): Promise<unknown>;
 		/** The one archive path: it runs core's verb and this context's
 		 *  `sessionLifecycle.remove` hook, never a private cleanup route. */
@@ -379,14 +379,7 @@ const isMigrated = (session: WorkerSession): boolean =>
  * Drop every pre-session marker together so a late failure from a retired
  * activation cannot overwrite an already-visible Worker. */
 const withAdoptedSession = (entry: RosterEntry, sessionId: string): RosterEntry => ({
-	...omit(
-		entry,
-		"launch",
-		"launchFailure",
-		"launchFailureMailedAt",
-		"launchFailureWakeFailedAt",
-		"launchFailureWakeCompletedAt",
-	),
+	...omit(entry, "launch", "launchFailure", "launchFailureMailedAt"),
 	...(entry.launch === undefined ? {} : { recipe: entry.launch }),
 	sessionId,
 });
@@ -684,8 +677,8 @@ const legacyWorkerAdmissionPolicy: WorkerAdmissionPolicy = {
 
 /**
  * A background lane still under live supervision: this context sees both the
- * lane and the supervisor it hangs from, and neither has left. Every rest,
- * mail and wake rule below starts from this predicate.
+ * lane and the supervisor it hangs from, and neither has left. Every rest and
+ * mail rule below starts from this predicate.
  */
 const supervisedLane = (
 	entry: RosterEntry,
@@ -768,20 +761,19 @@ export const createWorkerDelegation = ({
 		isolatedWorkspaces: (tend) => workspacesFor(tend, ISOLATED_NAMESPACE),
 	});
 
-	const successfullyWoken = new Set<string>();
-	const wakeKey = (entry: { slot: string; supervisor: string; restNotifiedAt: string }): string =>
-		`${entry.slot}\0${entry.supervisor}\0${entry.restNotifiedAt}`;
-	const withoutRestCycle = (entry: RosterEntry, clearRevision: boolean): RosterEntry => {
+	/** The lane started working again: its rest cycle is over. The revision
+	 *  watermark deliberately stays, so a report mailed in an earlier cycle
+	 *  can never pass for the next one's. */
+	const withoutRestCycle = (entry: RosterEntry): RosterEntry => {
 		const remaining = omit(
 			entry,
 			"restNotifiedAt",
 			"result",
 			"completionReported",
 			"completionMailedAt",
-			"wakeFailedAt",
 		);
 		if (entry.result?.status === "cancelled") delete remaining.cancelRequestedAt;
-		return clearRevision ? omit(remaining, "restNotifiedRevision") : remaining;
+		return remaining;
 	};
 
 	/**
@@ -886,17 +878,19 @@ export const createWorkerDelegation = ({
 	};
 
 	/** A launch that failed before it started: the supervisor is told once by
-	 *  mail, then woken once — or the wake is stamped for the next pass. */
+	 *  mail, and that is the whole of it. Delivery — reviving a stopped
+	 *  supervisor, and bringing a standing one to a turn — belongs to the
+	 *  daemon that committed the message, not to the lane that sent it. */
 	const mailLaunchFailures = async (
 		tend: WorkerTend,
 		sessions: Seen,
 		entries: readonly RosterEntry[],
-	): Promise<{ notifications: Failure[]; wakes: Failure[] }> => {
+	): Promise<Failure[]> => {
 		const notifications: Failure[] = [];
-		const wakes: Failure[] = [];
 		for (const failed of entries) {
 			if (
 				failed.launchFailure === undefined ||
+				failed.launchFailureMailedAt !== undefined ||
 				failed.supervisor === null ||
 				failed.archived === true ||
 				failed.departed === true ||
@@ -904,55 +898,20 @@ export const createWorkerDelegation = ({
 			) {
 				continue;
 			}
-			if (failed.launchFailureMailedAt === undefined) {
-				const body = `Worker delegation "${failed.goal}" (${failed.slot}) failed before it started: ${failed.launchFailure.message}. Failure claim ${failed.launchFailure.at}.`;
-				try {
-					await tend.sessions.send({ id: failed.supervisor, body });
-					await roster.patch(failed.slot, (entry) =>
-						entry.launchFailure?.at === failed.launchFailure!.at &&
-						entry.launchFailureMailedAt === undefined
-							? { ...entry, launchFailureMailedAt: now() }
-							: entry,
-					);
-				} catch (error) {
-					notifications.push({ slot: failed.slot, message: messageOf(error) });
-					continue;
-				}
-			}
-			if (failed.launchFailureWakeCompletedAt !== undefined) continue;
-			const supervisor = sessions.get(failed.supervisor);
-			const woken = (entry: RosterEntry): RosterEntry =>
-				entry.launchFailureMailedAt === undefined ||
-				entry.launchFailureWakeCompletedAt !== undefined
-					? entry
-					: { ...omit(entry, "launchFailureWakeFailedAt"), launchFailureWakeCompletedAt: now() };
-			if (laneWorking(supervisor)) {
-				await roster.patch(failed.slot, woken);
-				continue;
-			}
-			if (!laneAtRest(supervisor)) continue;
+			const body = `Worker delegation "${failed.goal}" (${failed.slot}) failed before it started: ${failed.launchFailure.message}. Failure claim ${failed.launchFailure.at}.`;
 			try {
-				await promptSessionContinuation(tend.sessions, {
-					id: failed.supervisor,
-					revive: supervisor?.alive === false,
-					message: "A background Worker you delegated failed before it started. The reason is in your session mail. Continue your goal.",
-				});
+				await tend.sessions.send({ id: failed.supervisor, body });
 				await roster.patch(failed.slot, (entry) =>
+					entry.launchFailure?.at === failed.launchFailure!.at &&
 					entry.launchFailureMailedAt === undefined
-						? entry
-						: { ...omit(entry, "launchFailureWakeFailedAt"), launchFailureWakeCompletedAt: now() },
-				);
-			} catch (error) {
-				const message = messageOf(error);
-				await roster.patch(failed.slot, (entry) =>
-					entry.launchFailureMailedAt !== undefined
-						? { ...entry, launchFailureWakeFailedAt: now() }
+						? { ...entry, launchFailureMailedAt: now() }
 						: entry,
 				);
-				wakes.push({ slot: failed.slot, message });
+			} catch (error) {
+				notifications.push({ slot: failed.slot, message: messageOf(error) });
 			}
 		}
-		return { notifications, wakes };
+		return notifications;
 	};
 
 	type RestScan = {
@@ -968,13 +927,6 @@ export const createWorkerDelegation = ({
 	type CompletionMail = RestScan & {
 		restNotifiedAt: string;
 		recovery: boolean;
-	};
-	type WakeLane = {
-		slot: string;
-		sessionId: string;
-		supervisor: string;
-		restNotifiedAt: string;
-		completionMailedAt: string;
 	};
 
 	/** Mailbox reads come before the durable claim. They have no side effects,
@@ -1065,39 +1017,16 @@ export const createWorkerDelegation = ({
 		ctx: WorkerContext,
 		sessions: Seen,
 		scans: readonly RestScan[],
-	): Promise<{ mails: CompletionMail[]; observed: string[] }> => {
+	): Promise<CompletionMail[]> => {
 		const scansBySlot = new Map(scans.map((scan) => [scan.slot, scan]));
 		return roster.mutate((current) => {
 			const repaired = reconciledEntries(current, ctx.sessions);
 			const mails: CompletionMail[] = [];
-			const observed: string[] = [];
 			const entries = repaired.map((entry): RosterEntry => {
 				const sessionId = entry.sessionId;
 				const session = sessionId === undefined ? undefined : sessions.get(sessionId);
-				const supervisor = entry.supervisor === null ? undefined : sessions.get(entry.supervisor);
-				if (
-					entry.wakeFailedAt !== undefined &&
-					(!supervisedLane(entry, sessions) || entry.restNotifiedAt === undefined)
-				) {
-					entry = omit(entry, "wakeFailedAt");
-				}
 				if (entry.restNotifiedAt !== undefined && laneWorking(session)) {
-					return withoutRestCycle(entry, false);
-				}
-				if (
-					supervisedLane(entry, sessions) &&
-					laneWorking(supervisor) &&
-					entry.restNotifiedAt !== undefined &&
-					entry.completionMailedAt !== undefined
-				) {
-					observed.push(
-						wakeKey({
-							slot: entry.slot,
-							supervisor: entry.supervisor,
-							restNotifiedAt: entry.restNotifiedAt,
-						}),
-					);
-					if (entry.wakeFailedAt !== undefined) entry = omit(entry, "wakeFailedAt");
+					return withoutRestCycle(entry);
 				}
 				const scan = scansBySlot.get(entry.slot);
 				if (
@@ -1141,12 +1070,13 @@ export const createWorkerDelegation = ({
 				}
 				return entry;
 			});
-			return { entries, result: { mails, observed } };
+			return { entries, result: mails };
 		});
 	};
 
-	/** Every claimed or crash-recovered mail is sent before any supervisor is
-	 *  revived. The claim timestamp is the stable duplicate identifier. */
+	/** Every claimed or crash-recovered rest is told to its supervisor exactly
+	 *  once; the daemon delivers what is sent. The claim timestamp is the
+	 *  stable duplicate identifier. */
 	const mailCompletions = async (
 		tend: WorkerTend,
 		sessions: Seen,
@@ -1175,8 +1105,9 @@ export const createWorkerDelegation = ({
 				claim.result?.status !== "failed" &&
 				claim.result?.status !== "cancelled"
 			) {
-				// The Worker's own durable mail is the success envelope. Recording
-				// that observation unlocks the wake without sending redundant prose.
+				// The Worker's own durable mail is the success envelope — the daemon
+				// already delivered it to the supervisor. Recording that observation
+				// closes the cycle without sending redundant prose after it.
 				try {
 					await roster.patch(claim.slot, (entry) =>
 						entry.restNotifiedAt === claim.restNotifiedAt &&
@@ -1214,7 +1145,6 @@ export const createWorkerDelegation = ({
 								"restNotifiedAt",
 								"restNotifiedRevision",
 								"completionReported",
-								"wakeFailedAt",
 							);
 							return claim.previousRevision === undefined
 								? retryable
@@ -1242,125 +1172,15 @@ export const createWorkerDelegation = ({
 		return failures;
 	};
 
-	/** Re-read and group every still-actionable wake obligation after all mail
-	 *  has been stamped, then wake each supervisor at most once per pass. */
-	const wakeSupervisors = async (
-		tend: WorkerTend,
-		ctx: WorkerContext,
-		sessions: Seen,
-	): Promise<Failure[]> => {
-		const failures: Failure[] = [];
-		const groupedWakes = await roster.mutate((current) => {
-			const repaired = reconciledEntries(current, ctx.sessions);
-			const groups = new Map<string, WakeLane[]>();
-			const observed: string[] = [];
-			const entries = repaired.map((entry): RosterEntry => {
-				if (
-					!supervisedLane(entry, sessions) ||
-					entry.restNotifiedAt === undefined ||
-					entry.completionMailedAt === undefined
-				) {
-					return entry.wakeFailedAt === undefined ? entry : omit(entry, "wakeFailedAt");
-				}
-				const supervisor = sessions.get(entry.supervisor);
-				const lane: WakeLane = {
-					slot: entry.slot,
-					sessionId: entry.sessionId,
-					supervisor: entry.supervisor,
-					restNotifiedAt: entry.restNotifiedAt,
-					completionMailedAt: entry.completionMailedAt,
-				};
-				const key = wakeKey(lane);
-				if (laneWorking(supervisor)) {
-					observed.push(key);
-					return entry.wakeFailedAt === undefined ? entry : omit(entry, "wakeFailedAt");
-				}
-				if (laneAtRest(supervisor) && !successfullyWoken.has(key)) {
-					const group = groups.get(entry.supervisor);
-					if (group === undefined) groups.set(entry.supervisor, [lane]);
-					else group.push(lane);
-				}
-				return entry;
-			});
-			return { entries, result: { groups, observed } };
-		});
-		for (const key of groupedWakes.observed) successfullyWoken.add(key);
-
-		const sameLane = (entry: RosterEntry, candidate: WakeLane): boolean =>
-			candidate.slot === entry.slot &&
-			candidate.supervisor === entry.supervisor &&
-			candidate.sessionId === entry.sessionId &&
-			candidate.restNotifiedAt === entry.restNotifiedAt &&
-			candidate.completionMailedAt === entry.completionMailedAt;
-
-		for (const [supervisor, candidates] of groupedWakes.groups) {
-			const covered = await roster.mutate((current) => ({
-				entries: current,
-				result: candidates.filter((candidate) =>
-					current.some(
-						(entry) =>
-							supervisedLane(entry, sessions) &&
-							sameLane(entry, candidate) &&
-							laneAtRest(sessions.get(candidate.supervisor)) &&
-							!successfullyWoken.has(wakeKey(candidate)),
-					),
-				),
-			}));
-			if (covered.length === 0) continue;
-			try {
-				await promptSessionContinuation(tend.sessions, {
-					id: supervisor,
-					revive: sessions.get(supervisor)?.alive === false,
-					message: "A background Worker you delegated came to rest. Its outcome is in your session mail. Continue your goal.",
-				});
-				for (const lane of covered) successfullyWoken.add(wakeKey(lane));
-				await roster.mutate((current) => ({
-					entries: current.map((entry) => {
-						/* A woken supervisor that is itself a rostered Worker starts a
-						   fresh rest cycle — but the revision watermark stays, so a
-						   report mailed in an earlier cycle can never pass for the
-						   next one's. */
-						if (entry.sessionId === supervisor) return withoutRestCycle(entry, false);
-						const lane = covered.find(
-							(candidate) =>
-								candidate.slot === entry.slot &&
-								candidate.supervisor === entry.supervisor &&
-								candidate.restNotifiedAt === entry.restNotifiedAt &&
-								candidate.completionMailedAt === entry.completionMailedAt,
-						);
-						if (lane === undefined || entry.wakeFailedAt === undefined) return entry;
-						return omit(entry, "wakeFailedAt");
-					}),
-					result: undefined,
-				}));
-			} catch (error) {
-				let message = messageOf(error);
-				const wakeFailedAt = now();
-				try {
-					await roster.mutate((current) => ({
-						entries: current.map((entry) =>
-							supervisedLane(entry, sessions) &&
-							covered.some((candidate) => sameLane(entry, candidate))
-								? { ...entry, wakeFailedAt }
-								: entry,
-						),
-						result: undefined,
-					}));
-				} catch (stampError) {
-					message = `${message}; wake retry stamp failed: ${messageOf(stampError)}`;
-				}
-				for (const lane of covered) failures.push({ slot: lane.slot, message });
-			}
-		}
-		return failures;
-	};
-
 	/**
 	 * Every activation: repair the roster against the sessions this context
-	 * can actually see, resume accepted launches, deliver the mail and the
-	 * wakes each rest owes, drain the cleanup queue, and answer the draw. The
-	 * roster is decoded once at the top and once at the end; the passes between
-	 * write through the roster's own serialized mutations.
+	 * can actually see, resume accepted launches, send the mail each rest and
+	 * failure owes, drain the cleanup queue, and answer the draw. Nothing here
+	 * wakes anybody: a sent message is delivered to its recipient by the
+	 * daemon that committed it, which revives a stopped supervisor and brings
+	 * a standing one to a turn. The roster is decoded once at the top and once
+	 * at the end; the passes between write through the roster's own serialized
+	 * mutations.
 	 */
 	const reconcileOnce = async (
 		tend: WorkerTend,
@@ -1374,12 +1194,10 @@ export const createWorkerDelegation = ({
 			return { entries, result: entries };
 		});
 		resumeLaunches(tend, ctx, repairedAtStart);
-		const launch = await mailLaunchFailures(tend, sessions, repairedAtStart);
+		const launchFailures = await mailLaunchFailures(tend, sessions, repairedAtStart);
 		const scans = await scanRests(tend, sessions, repairedAtStart);
 		const claimed = await claimRests(ctx, sessions, scans);
-		for (const key of claimed.observed) successfullyWoken.add(key);
-		const notificationFailures = await mailCompletions(tend, sessions, claimed.mails);
-		const wakeFailures = await wakeSupervisors(tend, ctx, sessions);
+		const notificationFailures = await mailCompletions(tend, sessions, claimed);
 		const entries = await roster.entries();
 		const cleanupFailures = await lifecycle.reconcileCleanup(tend, ctx.sessions, entries);
 		const namingFailure = await nameOneLane(tend, sessions, entries);
@@ -1390,10 +1208,8 @@ export const createWorkerDelegation = ({
 		);
 		const failures = [
 			...(namingFailure === undefined ? [] : [namingFailure]),
-			...report("Worker launch failure notifications failed", launch.notifications),
-			...report("Worker launch failure wakes failed", launch.wakes),
+			...report("Worker launch failure notifications failed", launchFailures),
 			...report("Worker completion notifications failed", notificationFailures),
-			...report("Worker completion wakes failed", wakeFailures),
 		];
 		if (failures.length > 0) throw new Error(failures.join("; "));
 		return projection;
