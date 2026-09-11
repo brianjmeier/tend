@@ -24,6 +24,7 @@ import type { WorkerRegion } from "./context"
 import type { WorkerCard, WorkerSummary } from "./controller"
 import { NO_FILES } from "./lib/worker-desk"
 import type { DeskReveal } from "./lib/desk-types"
+import { IDLE_DAYS } from "./view-model-rows"
 
 afterEach(cleanup)
 
@@ -151,9 +152,10 @@ describe("the Workers page", () => {
 
   /* By state folds by what a row means to Brian (WK-01), not by whether a
      process is alive: an ask, a run, a finished lane and a lane left for a
-     week stand under four plates, the Idle plate's header archives them all
-     through the context's dismiss, and a Done row's Archive is a row verb. */
-  test("plates by work — Needs you · Working · Done · Idle — Archive all on Idle dismisses each of its slots, and a Done row offers Archive", async () => {
+     week stand under four plates, the Done and Idle plates' headers archive
+     all of theirs, counted, through the context's dismiss (review 2 q4), the
+     Idle plate says its rule (q3), and a Done row's Archive is a row verb. */
+  test("plates by work — Needs you · Working · Done · Idle — Archive all N on Done and Idle dismisses each of its slots, Idle says its rule, a Done row offers Archive", async () => {
     const hours = (count: number) => new Date(Date.now() - count * 3_600_000).toISOString()
     const asks: Session = { ...session("w-asks", "Which schema?"), conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, question: "Which schema should the migration target?" } as Session["conversation"], lastActiveAt: hours(1) }
     const runs: Session = { ...session("w-runs", "Upgrade Bun", "running"), lastActiveAt: hours(1) }
@@ -187,12 +189,59 @@ describe("the Workers page", () => {
     expect(within(doneRow).getByRole("button", { name: "Archive" })).toBeDefined()
     const runsRow = view.getByText("Upgrade Bun").closest("[role=button]") as HTMLElement
     expect(within(runsRow).queryByRole("button", { name: "Archive" })).toBeNull()
-    /* Archive all on the Idle plate dismisses each idle slot, and no other. */
-    fireEvent.click(view.getByRole("button", { name: "Archive all" }))
+    /* The Idle plate states its rule beside its name. */
+    expect(view.getByText(`nothing said for ${IDLE_DAYS}d`)).toBeDefined()
+    /* Archive all carries its count and stands on Done and Idle, nowhere
+       else; the Idle one dismisses each idle slot, and no other. */
+    expect(view.getAllByRole("button", { name: /^Archive all/ }).map((verb) => verb.textContent)).toEqual(["Archive all 1", "Archive all 2"])
+    fireEvent.click(view.getByRole("button", { name: "Archive all 2" }))
     await waitFor(() => expect(d.of("dismiss").map((call) => call.input.slot)).toEqual(["s-w-idle-a", "s-w-idle-b"]))
     /* The Done row's own Archive dismisses its slot. */
     fireEvent.click(within(doneRow).getByRole("button", { name: "Archive" }))
     await waitFor(() => expect(d.of("dismiss").map((call) => call.input.slot)).toEqual(["s-w-idle-a", "s-w-idle-b", "s-w-done"]))
+    /* And the Done plate's Archive all sweeps the same slot. */
+    fireEvent.click(view.getByRole("button", { name: "Archive all 1" }))
+    await waitFor(() => expect(d.of("dismiss").map((call) => call.input.slot)).toEqual(["s-w-idle-a", "s-w-idle-b", "s-w-done", "s-w-done"]))
+  })
+
+  /* Review 2.4 / 2.7: a child's ask bubbles to its parent's row — the
+     parent stands under Needs you, amber, and says the count — and the
+     asking row itself shows Answer without a hover, which opens its desk
+     the way pressing the row does. The parent, amber for its child, has
+     no Answer of its own: the child's row carries it. */
+  test("a background child's ask files its parent under Needs you with the count; Answer stands on the asking row without hover and opens its desk", () => {
+    const hours = (count: number) => new Date(Date.now() - count * 3_600_000).toISOString()
+    const parent: Session = { ...session("w-parent", "Extract sprint grooming"), lastActiveAt: hours(2) }
+    const asks: Session = { ...session("w-child", "deadline worker"), conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, question: "Which deadline counts?" } as Session["conversation"], lastActiveAt: hours(1) }
+    const quiet: Session = { ...session("w-quiet", "spike worker"), lastActiveAt: hours(1) }
+    const head = worker("s-parent", parent.id, parent.displayName, { mode: "isolated", cwd: "/clones/parent", repository: "tend", branch: "main" })
+    const inside = [asks, quiet].map((each): WorkerSummary => ({ ...worker(`s-${each.id}`, each.id, each.displayName, { mode: "isolated", cwd: `/clones/${each.id}`, repository: "tend", branch: "main" }), role: "background", supervisor: parent.id, root: "s-parent", depth: 1 }))
+    const region = draw({
+      groups: [{ head: { kind: "frontline", sessionId: parent.id, slot: "s-parent", goal: parent.displayName }, members: [head, ...inside].map((each) => ({ slot: each.slot, sessionId: each.sessionId, role: each.role, depth: each.depth, status: each.state, goal: each.goal })) }],
+      workers: [head, ...inside],
+      files: {},
+      reveal: {},
+    })
+    const opened: Array<{ readonly key: string; readonly how: string | undefined }> = []
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={region} sessions={[parent, asks, quiet]} frame={null} dispatch={daemon().dispatch} stage={stageOf(opened, [])} />
+      </TendViewProvider>,
+    )
+    /* One plate: Needs you, holding the parent. */
+    expect(view.getAllByRole("button", { expanded: true }).filter((button) => button.textContent?.startsWith("Needs you")).map((plate) => plate.textContent)).toEqual(["Needs you1"])
+    const parentRow = view.getByText("Extract sprint grooming").closest("[role=button]") as HTMLElement
+    expect(within(parentRow).getByText("needs you · 1 of 2")).toBeDefined()
+    expect(within(parentRow).queryByRole("button", { name: "Answer" })).toBeNull()
+    /* The asking child's Answer is drawn without a hover and opens its desk. */
+    const childRow = view.getByText("deadline worker").closest("[role=button]") as HTMLElement
+    const answer = within(childRow).getByRole("button", { name: "Answer" })
+    expect(answer.closest(".opacity-0")).toBeNull()
+    fireEvent.click(answer)
+    expect(opened).toEqual([{ key: sessionKey(asks.id), how: "replace" }])
+    /* The quiet sibling neither asks nor answers. */
+    const quietRow = view.getByText("spike worker").closest("[role=button]") as HTMLElement
+    expect(within(quietRow).queryByRole("button", { name: "Answer" })).toBeNull()
   })
 
   /* WK-03: the ⋯ menu is one right-click away; the row's words are not

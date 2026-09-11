@@ -12,10 +12,12 @@ import type { ScreenSession, WorkerNode, WorkersScreen } from "./view-model";
  * none). Pure over the screen the view-model already builds, so every rule
  * is a test.
  *
- * Two facets, on purpose (WK-01): `life` is the process — the dot and the
- * word beside the name — and `work` is what the row means to Brian: needs
- * him, is working, is done, or was left idle. Nine settled rows all wear
- * the same dot; the plates fold by the second facet.
+ * Two facets, on purpose (WK-01): `life` is the process — the word beside
+ * the name — and `work` is what the row means to Brian: needs him, is
+ * working, is done, or was left idle. Nine settled rows all wear the same
+ * dot; the plates fold by the second facet, and the dot follows it only
+ * where it says needs (`dotOf`). A parent's work and word speak for its
+ * children too (`bubbleOf`).
  */
 
 /** The state language and a session's rule live in `lib/worker-life.ts`,
@@ -140,6 +142,32 @@ export const workOf = (facts: WorkFacts): RowWork => {
 	return facts.lastSpeaker === "user" ? "needs" : "done";
 };
 
+/** A parent speaks for what is inside it (review 2.4): an ask under a
+ *  Done parent is the one case the glance must not lose, so a child that
+ *  needs Brian bubbles — the parent's work becomes needs and its word says
+ *  the count, `needs you · 1 of 3` (children needing · children). A child
+ *  merely working only annotates, `settled · 1 working`: the parent keeps
+ *  its own work and plate. A parent that already needs Brian itself keeps
+ *  its own word — its ask is the one to answer first. The count is over
+ *  the direct children after their own bubbling, so a grandchild's ask
+ *  climbs one level at a time and is never counted twice. `life` stays
+ *  the parent's own process (WK-02: the desk header reads the same); the
+ *  dot follows the work — `dotOf`. */
+export const bubbleOf = (row: WorkerRow): WorkerRow => {
+	if (row.work === "needs" || row.children.length === 0) return row;
+	const needing = row.children.filter((child) => child.work === "needs").length;
+	if (needing > 0) return { ...row, work: "needs", word: `${ROW_WORD.needs} · ${needing} of ${row.children.length}` };
+	const working = row.children.filter((child) => child.work === "working").length;
+	return working === 0 ? row : { ...row, word: `${row.word} · ${working} working` };
+};
+
+/** The state a row's dot wears: its own life, except that a row filed
+ *  under Needs you is amber wherever the need came from — a child's ask
+ *  (`bubbleOf`) or an instruction left unread — so the plate, the dot and
+ *  the sidebar's dot agree. A broken row keeps its red. */
+export const dotOf = (row: Pick<WorkerRow, "life" | "work">): RowLife =>
+	row.work === "needs" && row.life !== "broken" ? "needs" : row.life;
+
 /** The second line's cap: one sentence, read at a glance. */
 export const LINE_CAP = 90;
 
@@ -218,7 +246,7 @@ const rowOf = (
 	const session = node.sessionId === null ? undefined : sessions.get(node.sessionId);
 	const life = worker === undefined ? sessionLife(session) : lifeOf(worker.state, session);
 	const at = worker?.result?.at ?? worker?.outcome?.at ?? worker?.createdAt ?? null;
-	return {
+	return bubbleOf({
 		slot: node.slot,
 		sessionId: node.sessionId,
 		name: node.name,
@@ -242,7 +270,7 @@ const rowOf = (
 		at,
 		machine: session?.machine ?? null,
 		children: node.children.map((child) => rowOf(child, bySlot, sessions, reveal, monitors, now)),
-	};
+	});
 };
 
 /** A session the roster does not place (an arrival, a moved conversation):

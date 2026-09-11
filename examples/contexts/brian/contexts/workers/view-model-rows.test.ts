@@ -13,6 +13,8 @@ import type { ScreenSession } from "./view-model";
 import {
 	ageOf,
 	branchChip,
+	bubbleOf,
+	dotOf,
 	IDLE_DAYS,
 	lineOf,
 	platesOf,
@@ -173,6 +175,44 @@ describe("platesOf by state", () => {
 	});
 });
 
+/* ————— a parent speaks for its children (review 2.4) ————— */
+
+describe("bubbleOf", () => {
+	const child = (slot: string, work: RowWork, life: RowLife = "settled"): WorkerRow => row(slot, work, { life, word: life === "needs" ? "needs you" : life });
+	/* A middle row built the way `rowOf` builds it: bubbled over its own children first. */
+	const middle = bubbleOf(row("c1", "done", { children: [child("g1", "needs", "needs")] }));
+	test.each<[string, WorkerRow, RowWork, string]>([
+		["a childless row is itself", row("p", "done"), "done", "settled"],
+		["settled children leave the parent alone", row("p", "done", { children: [child("c1", "done"), child("c2", "done")] }), "done", "settled"],
+		["one asking child bubbles: the parent needs Brian and says the count", row("p", "done", { children: [child("c1", "needs", "needs"), child("c2", "done"), child("c3", "working", "working")] }), "needs", "needs you · 1 of 3"],
+		["an idle parent is not idle while a child asks", row("p", "idle", { children: [child("c1", "needs", "needs")] }), "needs", "needs you · 1 of 1"],
+		["two asking children count as two", row("p", "done", { children: [child("c1", "needs", "needs"), child("c2", "needs", "needs")] }), "needs", "needs you · 2 of 2"],
+		["a working child only annotates: the parent keeps its work and plate", row("p", "done", { children: [child("c1", "working", "working"), child("c2", "done")] }), "done", "settled · 1 working"],
+		["a returned parent with two working children", row("p", "done", { life: "returned", word: "returned", children: [child("c1", "working", "working"), child("c2", "working", "working")] }), "done", "returned · 2 working"],
+		["a parent that asks itself keeps its own word — its ask comes first", row("p", "needs", { life: "needs", word: "needs you", children: [child("c1", "needs", "needs")] }), "needs", "needs you"],
+		["a grandchild's ask climbs one level at a time and is counted once", row("p", "done", { children: [middle, child("c2", "done")] }), "needs", "needs you · 1 of 2"],
+	])("%s", (_case, input, work, word) => {
+		const out = bubbleOf(input);
+		expect([out.work, out.word]).toEqual([work, word]);
+		/* The parent's own process is not rewritten (WK-02); the dot is `dotOf`'s. */
+		expect(out.life).toBe(input.life);
+	});
+});
+
+describe("dotOf", () => {
+	test.each<[string, RowLife, RowWork, RowLife]>([
+		["a settled row filed under Needs you wears amber", "settled", "needs", "needs"],
+		["a returned parent with an asking child wears amber", "returned", "needs", "needs"],
+		["an ask is amber by its own life", "needs", "needs", "needs"],
+		["a broken row keeps its red", "broken", "needs", "broken"],
+		["a settled row that is done stays green", "settled", "done", "settled"],
+		["a resting row that is idle stays hollow", "resting", "idle", "resting"],
+		["a working row is working", "working", "working", "working"],
+	])("%s", (_case, life, work, dot) => {
+		expect(dotOf({ life, work })).toBe(dot);
+	});
+});
+
 /* ————— the rows, end to end over a screen ————— */
 
 describe("topRowsOf", () => {
@@ -224,6 +264,35 @@ describe("topRowsOf", () => {
 		]);
 		expect(rows[0]!.chips).toEqual(["tend", "brian/the-4932-review-bot-v0-run-review-prompt"]);
 		expect(rows[0]!.branch).toBe("brian/the-4932-review-bot-v0-run-review-prompt");
+	});
+	test("a background child's ask bubbles to its parent's row: the parent is filed under Needs you and says the count, its own life untouched", () => {
+		const parent = session("parent", { lastActiveAt: ago(2) });
+		const asks = session("asks", { lastActiveAt: ago(1), conversation: { status: "waiting", pendingRequests: 1, question: "Ship it?" } });
+		const quiet = session("quiet", { lastActiveAt: ago(1) });
+		const head = worker("w-parent", "parent");
+		const children = [
+			worker("w-asks", "asks", { role: "background", supervisor: "parent", root: "w-parent", depth: 1 }),
+			worker("w-quiet", "quiet", { role: "background", supervisor: "parent", root: "w-parent", depth: 1 }),
+		];
+		const projection = {
+			summary: { live: 0, resting: 0, returned: 0, pending: 0, failed: 0, departed: 0, archived: 0, migratedConversations: 0 },
+			groups: [
+				{
+					head: { kind: "frontline" as const, sessionId: "parent", slot: "w-parent", goal: head.goal },
+					members: [head, ...children].map((each) => ({ slot: each.slot, sessionId: each.sessionId, role: each.role, depth: each.depth, status: each.state, goal: each.goal })),
+				},
+			],
+			workers: [head, ...children],
+			ungrouped: [],
+			cleanupFailures: [],
+		};
+		const rows = topRowsOf(workersScreen(projection, [parent, asks, quiet]), [head, ...children], [parent, asks, quiet], {}, {}, NOW);
+		expect(rows.map((each) => [each.slot, each.life, each.work, each.word])).toEqual([["w-parent", "settled", "needs", "needs you · 1 of 2"]]);
+		expect(rows[0]!.children.map((each) => [each.slot, each.work, each.word])).toEqual([
+			["w-asks", "needs", "needs you"],
+			["w-quiet", "done", "settled"],
+		]);
+		expect(platesOf(rows, "state").map((plate) => plate.label)).toEqual(["Needs you"]);
 	});
 	test("a loose session reads its own clock and its own words", () => {
 		const loose = session("loose", { lastActiveAt: ago(24 * 6), conversation: { status: "waiting", pendingRequests: 1, question: "Merge it?" } });

@@ -4,24 +4,25 @@ import { clip } from "./lib/text";
 import type { ProfileSelection } from "./lib/profile-display";
 import { presentWorkers } from "./presentation";
 import { workersScreen, type ScreenSession } from "./view-model";
-import { ageOf, topRowsOf, WORK_LABEL, type WorkerRow } from "./view-model-rows";
+import { ageOf, dotOf, topRowsOf, type WorkerRow } from "./view-model-rows";
 
 /** How much of a row's hand line ⌘K's sub carries (CK-03). */
 const SEARCH_LINE_LIMIT = 72;
 
 /** A Worker's ⌘K row (CK-03): the same desk its sidebar row opens, with
- *  what the page's row says — its work in Brian's words (`needs you` ·
- *  `working` · `done` · `idle`, WK-01), its hand line clipped, its age —
- *  so the palette's sub reads `line · working · 14m`, never the bare
- *  context name. The chips are keywords: a branch finds its Worker. */
+ *  what the page's row says — the very word the row prints (`settled` ·
+ *  `returned` · `needs you · 1 of 3`, one source, review 2 q5: ⌘K said
+ *  "done" where the row said "settled"), its dot, its hand line clipped,
+ *  its age — so the palette's sub reads `line · working · 14m`, never the
+ *  bare context name. The chips are keywords: a branch finds its Worker. */
 export const workerSearchRow = (row: WorkerRow & { sessionId: string }, now: number): ContextSearchRow => {
 	const age = ageOf(row.at, now);
 	return {
 		id: row.sessionId,
 		sessionId: row.sessionId,
 		title: row.name,
-		state: row.life,
-		word: WORK_LABEL[row.work].toLowerCase(),
+		state: dotOf(row),
+		word: row.word,
 		...(row.hand === null ? {} : { subtitle: clip(row.hand, SEARCH_LINE_LIMIT) }),
 		...(age.length === 0 ? {} : { age }),
 		keywords: [...row.chips, ...(row.branch === null ? [] : [row.branch]), ...(row.machine === null ? [] : [row.machine])],
@@ -86,7 +87,9 @@ export function presentProfileWorkers(
 		subtitle: `${selection.mode === "personal" ? "Personal · This Mac" : "Work · Devbox"} · ${sessions.length} ${sessions.length === 1 ? "worker" : "workers"}`,
 		navigation: {
 			label: "Workers",
-			rows: placed.map((row) => ({ id: row.sessionId, sessionId: row.sessionId, title: row.name, state: row.life, target: { desk: sessionKey(row.sessionId) } })),
+			/* The sidebar's dot is the page's (`dotOf`): a parent amber for a
+			   child's ask is amber in the tree too (review 2.4). */
+			rows: placed.map((row) => ({ id: row.sessionId, sessionId: row.sessionId, title: row.name, state: dotOf(row), target: { desk: sessionKey(row.sessionId) } })),
 		},
 		/* ⌘K's rows say their state and age (CK-03); the sidebar's stay short. */
 		search: [{ label: "Workers", rows: placed.map((row) => workerSearchRow(row, now)) }],
