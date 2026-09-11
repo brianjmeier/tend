@@ -73,10 +73,13 @@ const filingOfGroup = (group: S2MarketGroup): { plate: string; laterGroup: strin
   group === "asked" || group === "re-review" ? { plate: "needsYou", laterGroup: null }
     : group === "volunteers" ? { plate: "volunteers", laterGroup: null }
       : { plate: "later", laterGroup: group }
-/* The row's word never repeats its obligation (review 1.2, ruling 8): the
-   generated words still lead with it, so the fixture drops that clause. */
+/* The row's word leads with its obligation under Needs you alone (ruling 8;
+   ledger 314): the generated words all lead with it, so the fixture keeps
+   the clause on the asked and re-review rows and drops it elsewhere, where
+   the plate or the fold says it. */
 const OBLIGATION_LEAD = /^(asked you|re-review due|needs volunteers|waiting on others|with their author|draft)( · |$)/
-const marketWordOf = (word: string): string => word.replace(OBLIGATION_LEAD, "")
+const marketWordOf = (word: string, group: S2MarketGroup): string =>
+  group === "asked" || group === "re-review" ? word : word.replace(OBLIGATION_LEAD, "")
 const plated = <Row,>(rows: readonly Row[], plate: string): (Row & { plate: string })[] => rows.map((row) => ({ ...row, plate }))
 type S2Tone = "bad" | "warn" | "ok" | "none"
 type S2Step = { readonly id: string; readonly label: string; readonly state: string; readonly tone?: string; readonly facts: readonly { readonly text: string; readonly tone?: string }[]; readonly hand: string | null }
@@ -144,7 +147,7 @@ const s2PrsBoard = {
   yours: s2Draws.prs.yours.map(mineRow),
   market: s2Draws.prs.market.map((row) => {
     const group = marketGroupOfWord(row.glance.word, false)
-    return { ...row, group, ...filingOfGroup(group), glance: { ...row.glance, word: marketWordOf(row.glance.word), verbVisible: group === "asked" || group === "re-review" } }
+    return { ...row, group, alsoAsked: [] as string[], ...filingOfGroup(group), glance: { ...row.glance, word: marketWordOf(row.glance.word, group), verbVisible: group === "asked" || group === "re-review" } }
   }),
   /* Drafts, Brian's and the market's, file under Later's drafts fold (rulings 4, 5). */
   draftPrs: s2Draws.prs.draftPrs.map((row) =>
@@ -161,8 +164,11 @@ const s2PrsBoard = {
 /* One market row per obligation for `state=prs-market` (PR-01): the verb by
    group — Review where asked or wanted, Re-review where Brian's review went
    stale, Open where the PR waits on others or sits with its author. The word
-   is what the view-model prints under a plate (review 1.2): the next fact or
-   nothing, never the plate's own name. */
+   is what the view-model prints under a plate (ruling 8; ledger 314): under
+   Needs you the obligation leads it — `asked you · CI + CodeRabbit at head`,
+   a bare `asked you` — elsewhere the next fact or nothing, never the
+   plate's own name. `alsoAsked` names the other reviewers GitHub asks, for
+   the desk's `@mariana also asked` (ruling 22). */
 const s2MarketRow = (
   pr: number,
   title: string,
@@ -171,6 +177,7 @@ const s2MarketRow = (
   group: S2MarketGroup,
   word: string,
   verb: "review" | "re-review" | "open",
+  alsoAsked: string[] = [],
 ): Record<string, unknown> => {
   const base = s2Draws.prs.market[0]!
   const press = verb === "open" ? { kind: "open", label: "Open" } : { kind: verb, label: verb === "review" ? "Review" : "Re-review", action: verb, input: { pr } }
@@ -183,6 +190,7 @@ const s2MarketRow = (
     glance: { ...base.glance, word, verb: press, verbVisible: group === "asked" || group === "re-review" },
     target: { kind: "sha", sha: `${pr}a1b2c`.slice(0, 7) },
     waitingHours,
+    alsoAsked,
     ctas: verb === "open" ? [{ kind: "review", label: "Review", action: "review", input: { pr } }] : [press],
     group,
     ...filingOfGroup(group),
@@ -192,9 +200,9 @@ const s2MarketBoard = {
   ...s2PrsBoard,
   switches: { reviewing: false, fixing: false },
   market: [
-    s2MarketRow(3473, "feat(ingest): stream CCI fingerprints through the queue", "tiago", 31, "asked", "CI + CodeRabbit at head", "review"),
-    s2MarketRow(3419, "fix(auth): refresh the session before the reset link expires", "alanpog", 9, "asked", "", "review"),
-    s2MarketRow(3394, "refactor(pipeline): one fingerprint per processing unit", "mariana", 52, "re-review", "you reviewed 9f3e2a1 · head moved", "re-review"),
+    s2MarketRow(3473, "feat(ingest): stream CCI fingerprints through the queue", "tiago", 31, "asked", "asked you · CI + CodeRabbit at head", "review", ["mariana"]),
+    s2MarketRow(3419, "fix(auth): refresh the session before the reset link expires", "alanpog", 9, "asked", "asked you", "review"),
+    s2MarketRow(3394, "refactor(pipeline): one fingerprint per processing unit", "mariana", 52, "re-review", "re-review due · you reviewed 9f3e2a1 · head moved", "re-review"),
     s2MarketRow(3303, "feat(devservers): least-privilege sandbox-secret access", "tiago", 21, "volunteers", "CI + CodeRabbit at head", "review"),
     s2MarketRow(3388, "chore(ci): split the e2e matrix by product", "kaio", 14, "volunteers", "", "review"),
     s2MarketRow(3351, "feat(gc): matter intake form v2", "mariana", 40, "waiting", "CI + CodeRabbit at head", "open"),

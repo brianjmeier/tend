@@ -63,7 +63,7 @@ describe("the one stylesheet (slice 6 ratchet)", () => {
       /^@font-face$/,
       /^@theme$/,
       /^@utility [a-z0-9-]+$/,
-      /^@custom-variant (phone|tablet|touch) \(&:is\(/,
+      /^@custom-variant (phone|tablet|touch|dark) \(&:is\(/,
       /^:root\[data-appearance="dark"\]$/,
       /^@layer base$/,
     ]
@@ -87,9 +87,12 @@ describe("the one stylesheet (slice 6 ratchet)", () => {
     expect(stylesheet).not.toContain("!important")
   })
 
-  test("the width variants weigh (0,3,0) through :is(), never :where() (ledger 241)", () => {
+  test("the width variants and the dark variant weigh (0,3,0) through :is(), never :where() (ledger 241)", () => {
     const variants = stylesheet.match(/^@custom-variant .*$/gm) ?? []
-    expect(variants).toHaveLength(3)
+    expect(variants).toHaveLength(4)
+    /* `dark:` reads the appearance mark the token swap reads (PR design
+       ruling 27), never the OS's prefers-color-scheme. */
+    expect(variants).toContain('@custom-variant dark (&:is(:root[data-appearance="dark"] *));')
     for (const variant of variants) {
       expect(variant).toContain(":is(")
       expect(variant).not.toContain(":where(")

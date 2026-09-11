@@ -277,6 +277,18 @@ describe("the kit's switch", () => {
     expect(control.querySelector("[data-loader] svg")).not.toBeNull()
   })
 
+  test("the off knob wears line-strong in dark, paper in light; the on knob is paper on the accent track (PR design ruling 27)", () => {
+    const off = render(<Switch label="Reviewing" on={false} onFlip={() => {}} />)
+    const offKnob = off.getByRole("switch", { name: "Reviewing" }).firstElementChild as HTMLElement
+    expect(offKnob.className).toContain("bg-paper")
+    expect(offKnob.className).toContain("dark:bg-line-strong")
+    cleanup()
+    const on = render(<Switch label="Reviewing" on onFlip={() => {}} />)
+    const onKnob = on.getByRole("switch", { name: "Reviewing" }).firstElementChild as HTMLElement
+    expect(onKnob.className).toContain("bg-paper")
+    expect(onKnob.className).not.toContain("dark:")
+  })
+
   test("wears the mono fact on its word by default, and a caller's voice when given one", () => {
     const plain = render(<Switch label="Reviewing" on onFlip={() => {}} />)
     expect(plain.getByText("Reviewing").className).toBe("type-mono-fact text-muted")
