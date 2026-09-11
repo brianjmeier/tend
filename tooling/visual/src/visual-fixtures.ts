@@ -1604,12 +1604,34 @@ const s2DeskContexts: readonly TendBoardContext[] = s2Contexts.map((entry) => (e
    selection (profile/selection.json), Work since the live sync: every
    session on `local` is hidden, so the sessions keep the devbox the Stage 2
    world pins the context to (`dev-brian`), and the desk stands. */
+
+/** When this fixture's filings were last seen — a stamp, never a clock. */
+const WORKERS_FILED_AT = "2026-09-10T09:00:00.000Z"
 const brianWorkersContext: TendBoardContext = {
   ...s2Contexts[0]!,
   draw: {
     ...(s2Draws.workers as object),
     files: { "w-extract": { root: WORKERS_DESK_ROOT.name, label: WORKERS_DESK_ROOT.label, lsp: { kind: "on" } } },
     reveal: { "w-extract": deskCue },
+    /* The page filed (folders, decided): the context's own record, as its
+       draw carries it — two folders, the Workers in them, and the grouping
+       the sidebar follows. The harness holds these bytes and reads no field
+       of them; the view and the sidebar do. */
+    folders: {
+      grouping: "folder",
+      folders: [
+        { id: "f-deadline", label: "Deadline notifications" },
+        { id: "f-deep", label: "Deep links" },
+        { id: "f-previews", label: "Previews" },
+      ],
+      filed: {
+        "s-extract": { folder: "f-deadline", place: 0, lastSeen: WORKERS_FILED_AT },
+        "s-assess": { folder: "f-deadline", place: 1, lastSeen: WORKERS_FILED_AT },
+        "s-demo": { folder: "f-deep", place: 0, lastSeen: WORKERS_FILED_AT },
+        "s-simplify": { folder: "f-deep", place: 1, lastSeen: WORKERS_FILED_AT },
+      },
+      sort: { "f-deadline": "manual", "f-deep": "manual", "f-previews": "manual" },
+    },
   },
   ...fixtureView("brian-workers"),
 }
