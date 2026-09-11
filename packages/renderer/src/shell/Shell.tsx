@@ -110,7 +110,7 @@ import { ContextCommandCenter } from "./ContextCommandCenter"
 import { ContextPage, restingSessionsOf } from "./ContextPage"
 import { splitWord, washRectOf, type DropTarget } from "./drag-target"
 import { escapesOwnedSurface, ownsLetters, shellCommandOf, type ShellCommand } from "./keys"
-import { closingVerbs, contextMenuItems, sessionMenuItems } from "./menus"
+import { closingVerbs, contextMenuItems, runSessionVerb, sessionMenuItems, type SessionMenuFacts, type SessionMenuVerbs } from "./menus"
 import { BUILDER_CONTEXT_ID, builderInstalled, DOCS_HREF, paletteSections, type PaletteEntry } from "./palette-index"
 import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
 import { goalOfName, shortMachine } from "../sessions/names"
@@ -510,7 +510,10 @@ export function Shell({
     readonly run: () => void
   } | null>(null)
   const commandCenterOpening = useRef(0)
-  const [palette, setPalette] = useState<{ readonly query: string; readonly here?: readonly number[]; readonly mode?: CommandCenterMode; readonly opening?: number } | null>(
+  /* `session`: the board row the ring was on as ⌘K opened (CK-04) — the
+     input takes focus next, so the row is read at the keystroke, not at
+     render. Absent, Verbs act on the focused pane's session. */
+  const [palette, setPalette] = useState<{ readonly query: string; readonly here?: readonly number[]; readonly mode?: CommandCenterMode; readonly opening?: number; readonly session?: string | null } | null>(
     initial?.palette === undefined ? null : { query: initial.palette },
   )
   const [sectionMenu, setSectionMenu] = useState<{
@@ -990,7 +993,15 @@ export function Shell({
   const paletteAt = palette?.here ?? focusedPath
   const focusedIndex = paletteAt === null ? 0 : Math.max(0, panes.findIndex((pane) => isPath(pane.path, paletteAt)))
   const pendingIds = contexts.filter((context) => context.pendingVersion !== null).map((context) => context.id)
-  const paletteWorld = { contexts, panes, focused: focusedIndex, pending: pendingIds.length, homeSaved }
+  /* The facts a session's menu reads — the ⋯, the row's right-click and
+     ⌘K's Verbs all read the same ones (CK-04). */
+  const sessionMenuFacts = (session: TendBoardSession): SessionMenuFacts => ({
+    resting: !session.alive,
+    hasSheet: Object.keys(session.conversation?.boards ?? {}).length > 0,
+    detached: detachedSessionIds.has(session.id),
+    phone,
+  })
+  /* `paletteWorld` stands below, after the tab menus it reads. */
   const runPalette = (entry: PaletteEntry, beside: boolean) => {
     /* A pane's + scopes the palette to that pane: every verb acts there. */
     const here = palette?.here
@@ -1018,11 +1029,30 @@ export function Shell({
         return
       }
       case "action": {
-        /* A bare verb runs; one that needs a form opens the page, where
-           its intake is (ledger 177 — per-action forms are not built). */
-        const { contextId, action, bare } = entry.run
-        if (bare) void client.dispatchAction(contextId, action, {}).catch(refuse)
+        /* A bare verb runs — with the row's input when it is a row's press
+           (CK-04); one that needs a form opens the page, where its intake
+           is (ledger 177 — per-action forms are not built). */
+        const { contextId, action, bare, input } = entry.run
+        if (bare) void client.dispatchAction(contextId, action, input ?? {}).catch(refuse)
         else openTab(pageTab(contextId), beside ? "beside" : "replace", here)
+        return
+      }
+      case "session-verb": {
+        /* The same functions the ⋯ menu runs (CK-04): archive from ⌘K is
+           archive from the row. */
+        const verbs = sessionVerbsFor(entry.run.sessionId)
+        if (verbs !== null) runSessionVerb(verbs, entry.run.verb)
+        return
+      }
+      case "tab-verb": {
+        /* The tab menu's own close block (CK-04): the row picked is the
+           menu item of the same name, on the tab in front of the pane ⌘K
+           acts in — one list, one set of handlers. */
+        const standing = treeRef.current
+        const tile = standing === null || at === null ? null : tileAtPath(standing, at)
+        if (tile === null) return
+        const { label } = entry.run
+        tabCloseItems(tile.active).find((item) => item.label === label)?.onSelect?.()
         return
       }
       case "add-context":
@@ -1065,9 +1095,13 @@ export function Shell({
   const commands = useRef<(command: ShellCommand) => void>(() => {})
   commands.current = (command) => {
     switch (command.kind) {
-      case "palette":
-        setPalette((open) => (open === null ? { query: "" } : null))
+      case "palette": {
+        /* The row under the ring is read now (CK-04): the palette's input
+           takes focus next and the row is forgotten (WK-03). */
+        const session = focusedRowSession()
+        setPalette((open) => (open === null ? { query: "", session } : null))
         return
+      }
       case "sidebar":
         if (fixed === undefined) setRailFolded(preferences.railFolded !== true)
         return
@@ -1634,11 +1668,13 @@ export function Shell({
       closingVerbs(contextVerbs(context), closeMenus),
     )
   }
-  /* A session row's right-click is the session header's ⋯ (h2): the same
-     verbs, opening the session where the header would already be. */
-  const sessionRowMenuItems = (sessionId: string): readonly MenuItem[] => {
+  /* A session's verbs from outside its pane — the row's right-click, the
+     tab's, ⌘K's Verbs (CK-04): one set of functions, each opening the
+     session where the header would already be. Move to… is the row menu's
+     submenu; ⌘K never runs it (menus.ts marks it). */
+  const sessionVerbsFor = (sessionId: string): SessionMenuVerbs | null => {
     const found = sessionsById.get(sessionId)
-    if (found === undefined) return []
+    if (found === undefined) return null
     const { session } = found
     const tabId = sessionDeskTab(found.context.id, sessionId)
     const openSplit = (edge: SplitEdge) => {
@@ -1656,31 +1692,32 @@ export function Shell({
       writeTree(next)
       focusTab(tabId)
     }
-    return sessionMenuItems(
-      {
-        resting: !session.alive,
-        hasSheet: Object.keys(session.conversation?.boards ?? {}).length > 0,
-        detached: detachedSessionIds.has(sessionId),
-        phone,
+    return {
+      rename: () => {
+        openTab(tabId)
+        setRenameRequests((current) => ({ ...current, [sessionId]: (current[sessionId] ?? 0) + 1 }))
       },
-      {
-        rename: closing(() => {
-          openTab(tabId)
-          setRenameRequests((current) => ({ ...current, [sessionId]: (current[sessionId] ?? 0) + 1 }))
-        }),
-        split: (edge) => closing(() => openSplit(edge))(),
-        board: closing(() => {
-          openTab(tabId)
-          if (!sheetOpen(session)) toggleSheet(sessionId)
-        }),
-        move: () => setRowMenu((current) => (current === null ? null : { ...current, move: true })),
-        copyId: closing(() => copyId(sessionId)),
-        archive: closing(() => archiveSession(session)),
-        kill: closing(() => killSession(session)),
-        revive: closing(() => void client.sessions.revive(sessionId).catch(refuse)),
-        openInWindow: closing(() => openInWindow(session)),
+      split: openSplit,
+      board: () => {
+        openTab(tabId)
+        if (!sheetOpen(session)) toggleSheet(sessionId)
       },
-    )
+      move: () => setRowMenu((current) => (current === null ? null : { ...current, move: true })),
+      copyId: () => copyId(sessionId),
+      archive: () => archiveSession(session),
+      kill: () => killSession(session),
+      revive: () => void client.sessions.revive(sessionId).catch(refuse),
+      openInWindow: () => openInWindow(session),
+    }
+  }
+  /* A session row's right-click is the session header's ⋯ (h2): the same
+     verbs, opening the session where the header would already be. */
+  const sessionRowMenuItems = (sessionId: string): readonly MenuItem[] => {
+    const found = sessionsById.get(sessionId)
+    const verbs = sessionVerbsFor(sessionId)
+    if (found === undefined || verbs === null) return []
+    /* Every pick closes the menu but Move to…, which opens its list in it. */
+    return sessionMenuItems(sessionMenuFacts(found.session), { ...closingVerbs(verbs, closeMenus), move: verbs.move })
   }
   const moveMenuItems = (sessionId: string): readonly MenuItem[] => {
     const own = sessionsById.get(sessionId)?.context.id
@@ -1740,6 +1777,29 @@ export function Shell({
     /* Inbox · Home · Archive · Settings · a terminal · a desk that is no
        session's: the close block alone. */
     return tabCloseItems(tabId)
+  }
+
+  /* ————— ⌘K's world (CK-04) ————— */
+  /* Verbs' subject: the row ⌘K opened over, else the session in front of
+     the focused pane; the pane's tab, for an authored row's own presses;
+     and that tab's close block as the menu lists it — label, key, whether
+     it can run — so ⌘K's 'Close to the right' is the tab menu's. */
+  const paletteSessionId = palette?.session ?? (focusedTile === null ? null : sessionOfTab(focusedTile.active))
+  const paletteSession = paletteSessionId === null ? undefined : sessionsById.get(paletteSessionId)?.session
+  const paletteWorld = {
+    contexts,
+    panes,
+    focused: focusedIndex,
+    pending: pendingIds.length,
+    homeSaved,
+    session: paletteSession === undefined ? null : { id: paletteSession.id, menu: sessionMenuFacts(paletteSession) },
+    tab: focusedTile?.active ?? null,
+    tabVerbs: focusedTile === null ? [] : tabCloseItems(focusedTile.active).map(({ label, kbd, disabled, title }) => ({
+      label,
+      ...(kbd === undefined ? {} : { kbd }),
+      ...(disabled === true ? { disabled: true as const } : {}),
+      ...(title === undefined ? {} : { title }),
+    })),
   }
 
   /* ————— the stage's states (h8) ————— */

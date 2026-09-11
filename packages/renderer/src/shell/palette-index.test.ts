@@ -2,7 +2,7 @@ import { presentFixtureContext } from "../../../../tooling/visual/src/presentati
 import { describe, expect, test } from "bun:test"
 
 import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/client"
-import { addVerbOf, BUILDER_CONTEXT_ID, DOCS_HREF, homeLayoutSub, paletteSections, type PaletteWorld } from "./palette-index"
+import { addVerbOf, authoredSub, BUILDER_CONTEXT_ID, DOCS_HREF, homeLayoutSub, paletteSections, type PaletteWorld } from "./palette-index"
 
 const session = (id: string, displayName: string): TendBoardSession => ({
   id,
@@ -199,5 +199,99 @@ describe("context actions off the declaration (ledger 177)", () => {
     expect(byLabel["Stop everything inside"]?.run).toEqual({ kind: "action", contextId: "workers", action: "stop-inside", bare: false })
     expect(byLabel["Refresh pull requests"]?.run).toEqual({ kind: "action", contextId: "prs", action: "refresh", bare: true })
     expect(addVerbOf({ id: "workers", title: "Workers", actions: [{ name: "delegate", title: "New worker…", primary: true, takesInput: true }] })).toBe("New worker…")
+  })
+})
+
+/* CK-03: an authored row's sub says its state and age the way a session
+   row's does — `source · word · age` — off what the row carries. */
+describe("an authored row's sub (CK-03)", () => {
+  const catalog = (rows: readonly Record<string, unknown>[]) => context("reviews", "Reviews", [], {
+    presentation: { search: [{ label: "Pull requests", rows: rows as never }] },
+  })
+  test("subtitle · word · age, the word its own or its state's, and nothing missing prints as a stray dot", () => {
+    const rows = paletteSections("#34", world({ contexts: [catalog([
+      { id: "pr:3467", title: "#3467 test(dashboard,gru)", subtitle: "@brianjmeier", word: "needs volunteers", state: "resting", age: "3h", target: { desk: "3467" } },
+      { id: "pr:3468", title: "#3468 the second", subtitle: "@alan", state: "needs", target: { desk: "3468" } },
+      { id: "pr:3469", title: "#3469 the third", target: { desk: "3469" } },
+      { id: "pr:3470", title: "#3470 the fourth", word: "working", age: "", target: { desk: "3470" } },
+    ])] }))[0]!.rows
+    expect(rows.map((row) => row.sub)).toEqual([
+      "@brianjmeier · needs volunteers · 3h",
+      "@alan · needs you",
+      "Reviews",
+      "Reviews · working",
+    ])
+    expect(rows[0]?.state).toBe("resting")
+    expect(authoredSub({ subtitle: "Workers", word: "done", age: "2d", state: "returned", id: "x", title: "x", target: { desk: "x" } }, "ctx")).toBe("Workers · done · 2d")
+  })
+})
+
+/* CK-04: the verbs of the focused thing, first when a typed word matches
+   one, off the same list its ⋯ menu draws (menus.ts). */
+describe("Verbs (CK-04)", () => {
+  const focused = { id: "w2", menu: { resting: false, hasSheet: false, detached: false } }
+  test("'arch' with a focused worker: Archive first, naming the worker, running the session verb the menu runs", () => {
+    const sections = paletteSections("arch", world({ session: focused }))
+    expect(sections[0]?.label).toBe("Verbs")
+    const [archive] = sections[0]!.rows
+    expect(archive).toMatchObject({ label: "Archive", sub: "Assess Deadline", kbd: "⌘E", state: "settled", run: { kind: "session-verb", sessionId: "w2", verb: "archive" } })
+    /* Restore from archive still answers, under Actions, after. */
+    expect(sections[1]?.label).toBe("Actions")
+    expect(sections[1]?.rows.map((row) => row.label)).toEqual(["Restore from archive"])
+  })
+
+  test("the session's menu is there but Move to… (a submenu); a resting session offers Revive; Kill runs kill", () => {
+    const verbs = (menu: typeof focused.menu) => paletteSections("e", world({ session: { id: "w2", menu } }))
+      .find((section) => section.label === "Verbs")!.rows.filter((row) => row.run.kind === "session-verb").map((row) => row.label)
+    expect(verbs(focused.menu)).toEqual(["Rename", "Open board", "Copy session id", "Archive"])
+    expect(verbs({ ...focused.menu, resting: true })).toEqual(["Rename", "Open board", "Copy session id", "Archive", "Revive"])
+    expect(paletteSections("kill", world({ session: focused }))[0]?.rows[0]?.run).toEqual({ kind: "session-verb", sessionId: "w2", verb: "kill" })
+    expect(paletteSections("move to", world({ session: focused }))[0]?.rows.map((row) => row.label)).toEqual(["Move to pane 2 →"])
+  })
+
+  test("a session's name matches the session, never its verbs", () => {
+    expect(paletteSections("assess", world({ session: focused })).map((section) => section.label)).toEqual(["Sessions"])
+  })
+
+  test("'close': the focused tab's close block as its menu lists it — Close tab (⌘W) · Close others · Close to the right · Close all — each row running the item of its name", () => {
+    const tabVerbs = [
+      { label: "Close tab", kbd: "⌘W" },
+      { label: "Close others", disabled: true as const },
+      { label: "Close to the right", disabled: true as const },
+      { label: "Close all", title: "Every tab in this pane", disabled: true as const },
+    ]
+    const one = paletteSections("close", world({ tabVerbs }))[0]!
+    expect(one.label).toBe("Verbs")
+    expect(one.rows.map((row) => [row.label, row.sub, row.disabled ?? false])).toEqual([
+      ["Close tab", "Workers", false],
+      ["Close others", "Workers", true],
+      ["Close to the right", "Workers", true],
+      ["Close all", "Every tab in this pane", true],
+    ])
+    expect(one.rows[0]).toMatchObject({ kbd: "⌘W", run: { kind: "tab-verb", label: "Close tab" } })
+    expect(one.rows[3]?.run).toEqual({ kind: "tab-verb", label: "Close all" })
+    /* A world without a tab's block (no pane in front) offers none. */
+    expect(paletteSections("close", world())).toEqual([])
+  })
+
+  test("the authored row the focused pane holds offers its own presses: 'Stop fixing' over the PR, dispatching the row's input", () => {
+    const prs = context("reviews", "Reviews", [], {
+      presentation: { search: [{ label: "Pull requests", rows: [
+        { id: "pr:3467", title: "#3467 test(dashboard,gru)", subtitle: "@brianjmeier", word: "✓ green", state: "resting", target: { desk: "3467" },
+          verbs: [{ id: "stop-fixing", label: "Stop fixing", action: "stop-fixing", input: { pr: 3467 } }, { id: "merge", label: "Auto merge", action: "merge", input: { pr: 3467 } }] },
+        { id: "pr:3468", title: "#3468 other", target: { desk: "3468" }, verbs: [{ id: "review", label: "Review", action: "review", input: { pr: 3468 } }] },
+      ] }] },
+    })
+    const here = world({ contexts: [world().contexts[0]!, prs], tab: "d:reviews/3467" })
+    const [stop] = paletteSections("stop", here)[0]!.rows
+    expect(stop).toMatchObject({ label: "Stop fixing", sub: "#3467 test(dashboard,gru)", state: "resting", run: { kind: "action", contextId: "reviews", action: "stop-fixing", bare: true, input: { pr: 3467 } } })
+    /* The other PR's presses are not this pane's. */
+    expect(paletteSections("review", here).find((section) => section.label === "Verbs")).toBeUndefined()
+    /* A pane on a page has no row, so no row verbs. */
+    expect(paletteSections("stop", world({ contexts: [world().contexts[0]!, prs], tab: "reviews" }))).toEqual([])
+  })
+
+  test("at rest, nothing typed, the board's index stands: no Verbs section", () => {
+    expect(paletteSections("", world({ session: focused })).map((section) => section.label)).not.toContain("Verbs")
   })
 })

@@ -784,6 +784,79 @@ describe("the sidebar and the panes", () => {
     await waitFor(() => expect(archived).toEqual(["w1", "w1", "w2"]))
   })
 
+  /* CK-04: ⌘K's Verbs act on the row the ring was on as it opened — the
+     same archive the row's ⌘E and its ⋯ run — else on the pane's session. */
+  test("⌘K's Archive verb archives the focused board row; with no row, the focused pane's session; Close tab is the tab menu's", async () => {
+    const archived: string[] = []
+    leftAs({
+      active: "s:w2",
+      tree: {
+        kind: "split",
+        direction: "row",
+        children: [
+          { node: { kind: "tile", tabs: ["workers"], active: "workers" }, ratio: 1 },
+          { node: { kind: "tile", tabs: ["s:w2", "planner"], active: "s:w2" }, ratio: 1 },
+        ],
+      },
+    })
+    const view = render(
+      <TendApp
+        client={createFakeTendClient(world(), {
+          sessions: {
+            kill: async () => {},
+            revive: async () => {},
+            move: async () => {},
+            archive: async (id) => {
+              archived.push(id)
+            },
+            restore: async () => {},
+            delete: async () => {},
+            deleteArchived: async () => ({ deleted: 0, skipped: 0 }),
+            desk: async () => {},
+            rename: async () => {},
+            send: async () => {},
+            messages: async (_id, afterRevision) => ({ messages: [], nextRevision: afterRevision }),
+            archived: async () => [],
+          },
+        })}
+      />,
+    )
+    fireEvent.keyDown(window, { key: "2", metaKey: true })
+    expect(focusedPane(view)).toBe("1")
+    const page = view.container.querySelector("[data-default-view]") as HTMLElement
+    const row = within(page).getByText("Extract Sprint").closest("[role='button']") as HTMLElement
+    row.focus()
+    fireEvent.keyDown(row, { key: "k", metaKey: true })
+    const field = view.getByRole("combobox", { name: "Jump to" })
+    fireEvent.input(field, { target: { value: "arch" } })
+    /* The verb stands first, naming the row's session; the archive page's
+       row waits under Actions. */
+    const options = view.getAllByRole("option").map((option) => option.textContent)
+    expect(options[0]).toContain("Archive")
+    expect(options[0]).toContain("Extract Sprint")
+    fireEvent.click(view.getByRole("option", { name: /^Archive/ }))
+    await waitFor(() => expect(archived).toEqual(["w1"]))
+    expect(view.queryByRole("dialog", { name: "Jump to" })).toBeNull()
+
+    /* The ring is back on the row as the palette closes; once it moves on,
+       the pane's session is the subject. */
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    fireEvent.keyDown(window, { key: "k", metaKey: true })
+    fireEvent.input(view.getByRole("combobox", { name: "Jump to" }), { target: { value: "arch" } })
+    expect(view.getAllByRole("option")[0]?.textContent).toContain("Assess Deadline")
+    fireEvent.click(view.getByRole("option", { name: /^Archive/ }))
+    await waitFor(() => expect(archived).toEqual(["w1", "w2"]))
+
+    /* Archiving w2 closed its tab; the pane shows Planner. The tab's close
+       block: Close tab on the focused pane closes it, the tab menu's own
+       handler doing the closing. */
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "planner"]))
+    fireEvent.keyDown(window, { key: "k", metaKey: true })
+    fireEvent.input(view.getByRole("combobox", { name: "Jump to" }), { target: { value: "close tab" } })
+    fireEvent.click(view.getByRole("option", { name: /^Close tab/ }))
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers"]))
+  })
+
   test("the daemon lost keeps the last board under one banner with Retry", async () => {
     let retries = 0
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
