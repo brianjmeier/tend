@@ -170,3 +170,44 @@ const rowOfHeight = (): number => {
   node.remove()
   return height
 }
+
+describe("what is not a move", () => {
+  test("a tap on the grip drops nothing — and cannot flip a group's order by accident", () => {
+    const drops: CarryDrop[] = []
+    render(<Board onDrop={(drop) => drops.push(drop)} />)
+    fireEvent.pointerDown(gripOf("a"), { button: 0, clientX: 10, clientY: 10, pointerId: 1, pointerType: "touch" })
+    fireEvent.pointerUp(window, {})
+    expect(drops).toEqual([])
+  })
+
+  test("picking a row up and putting it back where it was is not a move", () => {
+    const drops: CarryDrop[] = []
+    render(<Board onDrop={(drop) => drops.push(drop)} />)
+    fireEvent.keyDown(gripOf("b"), { key: " " })
+    fireEvent.keyDown(gripOf("b"), { key: "Enter" })
+    expect(drops).toEqual([])
+  })
+
+  test("the ends of the list are ends: ⌥↑ in the first group stays there", () => {
+    render(<Board onDrop={() => {}} />)
+    fireEvent.keyDown(gripOf("a"), { key: " " })
+    fireEvent.keyDown(gripOf("a"), { key: "ArrowUp", altKey: true })
+    expect(said()).toBe("Carrying — 1 of 2 in One")
+    fireEvent.keyDown(gripOf("a"), { key: "ArrowDown", altKey: true })
+    fireEvent.keyDown(gripOf("a"), { key: "ArrowDown", altKey: true })
+    fireEvent.keyDown(gripOf("a"), { key: "ArrowDown", altKey: true })
+    expect(said()).toBe("Carrying — 1 of 1 in Empty")
+  })
+
+  test("the press that starts a carry never reaches the row under it", () => {
+    const opened: string[] = []
+    const { container } = render(
+      <div onClick={() => opened.push("row")}>
+        <Board onDrop={() => {}} />
+      </div>,
+    )
+    expect(container).toBeDefined()
+    fireEvent.click(gripOf("a"))
+    expect(opened).toEqual([])
+  })
+})

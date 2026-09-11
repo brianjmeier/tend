@@ -152,7 +152,11 @@ export function useCarry({
     if (hand === null || !hand.carrying || where === null) return
     const places = placesOf(live, where.zone, hand.key)
     const before = places[where.index] ?? null
-    if (where.zone === hand.from && before === null && places.length === 0) return
+    /* Put back where it already was — a tap on the grip, a carry that
+       changed its mind — is not a move, and must not be reported as one:
+       a filing with a place would flip the group's order to manual. */
+    const wasAt = indexOfKey(live, hand.key)
+    if (where.zone === hand.from && wasAt !== null && wasAt.index === where.index) return
     onDrop({ key: hand.key, from: hand.from, to: where.zone, before })
   }, [onDrop])
 
@@ -227,7 +231,11 @@ export function useCarry({
         return
       }
       const at = live.findIndex((zone) => zone.zone === where.zone)
-      const next = live[clamp(at + by, live.length - 1)]
+      /* Past the first or the last group there is nowhere to go: the carry
+         stays where it is rather than turning round. */
+      const to = at + by
+      if (at < 0 || to < 0 || to >= live.length) return
+      const next = live[to]
       if (next === undefined) return
       aim(next.zone, by > 0 ? 0 : placesOf(live, next.zone, hand.key).length)
     },
@@ -344,6 +352,12 @@ export function Grip({ label, held, onPointerDown, onKeyDown, className }: GripP
         FOCUS_RING,
       )}
       onPointerDown={onPointerDown}
+      /* The press that starts a carry never reaches the row under it: a
+         cancelled pointerdown still clicks, and the row's click opens it. */
+      onClick={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+      }}
       onKeyDown={onKeyDown}
     >
       <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden="true" className="block">

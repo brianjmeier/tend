@@ -111,13 +111,14 @@ export const removeFolder = (record: FolderRecord, id: string): FolderRecord => 
 		Object.entries(record.filed).filter(([, filing]) => filing.folder !== id),
 	);
 	const { [id]: _dropped, ...sort } = record.sort;
-	return { folders: record.folders.filter((folder) => folder.id !== id), filed, sort };
+	return { ...record, folders: record.folders.filter((folder) => folder.id !== id), filed, sort };
 };
 
 /** The plates dragged into an order. Unknown ids are ignored; folders the
  *  caller did not name keep their order, after the ones it did. */
 export const orderFolders = (record: FolderRecord, ids: readonly string[]): FolderRecord => {
-	const named = ids.flatMap((id) => record.folders.filter((folder) => folder.id === id));
+	/* An id named twice is still one folder. */
+	const named = [...new Set(ids)].flatMap((id) => record.folders.filter((folder) => folder.id === id));
 	const rest = record.folders.filter((folder) => !named.includes(folder));
 	return { ...record, folders: [...named, ...rest] };
 };
@@ -177,7 +178,13 @@ export const fileWorker = (
 export const groupWorkersBy = (record: FolderRecord, grouping: string): FolderRecord =>
 	record.grouping === grouping ? record : { ...record, grouping };
 
-/** Stamp what the page can see and forget what it has not seen in a month. */
+/** How stale a stamp may get before it is worth rewriting the record: a
+ *  filing's clock only has to be accurate to the month it is pruned by. */
+export const FILING_STAMP_HOURS = 24;
+
+/** Stamp what the page can see and forget what it has not seen in a month.
+ *  A stamp younger than `FILING_STAMP_HOURS` is left alone, so the loop's
+ *  sweep is a no-op on almost every tick. */
 export const prune = (
 	record: FolderRecord,
 	seen: readonly string[],
@@ -186,10 +193,12 @@ export const prune = (
 	const here = new Set(seen);
 	const stamp = now.toISOString();
 	const oldest = now.getTime() - FILING_MEMORY_DAYS * 24 * 60 * 60 * 1000;
+	const fresh = now.getTime() - FILING_STAMP_HOURS * 60 * 60 * 1000;
 	const filed: Record<string, Filing> = {};
 	for (const [slot, filing] of Object.entries(record.filed)) {
 		if (here.has(slot)) {
-			filed[slot] = { ...filing, lastSeen: stamp };
+			const seen = Date.parse(filing.lastSeen);
+			filed[slot] = Number.isNaN(seen) || seen < fresh ? { ...filing, lastSeen: stamp } : filing;
 			continue;
 		}
 		const last = Date.parse(filing.lastSeen);

@@ -157,3 +157,25 @@ describe("the record on disk", () => {
 		}
 	});
 });
+
+describe("what the review found", () => {
+	test("removing a folder keeps everything else the record carries", () => {
+		const { record, deep } = shelf();
+		const grouped = { ...record, grouping: "folder" };
+		expect(removeFolder(grouped, deep).grouping).toBe("folder");
+	});
+
+	test("a folder named twice in an order is still one folder", () => {
+		const { record, deep, notes } = shelf();
+		expect(orderFolders(record, [notes, notes, deep]).folders.map((folder) => folder.id)).toEqual([notes, deep]);
+	});
+
+	test("a sweep restamps at most daily, so the loop rewrites nothing on most ticks", () => {
+		const { record, deep } = shelf();
+		const filed = fileWorker(record, "here", deep);
+		const soon = new Date(Date.parse(filed.filed.here!.lastSeen) + 60 * 60 * 1000);
+		expect(prune(filed, ["here"], soon)).toEqual(filed);
+		const tomorrow = new Date(Date.parse(filed.filed.here!.lastSeen) + 30 * 60 * 60 * 1000);
+		expect(prune(filed, ["here"], tomorrow).filed.here!.lastSeen).toBe(tomorrow.toISOString());
+	});
+});
