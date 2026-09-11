@@ -13,7 +13,10 @@
  * is not, and the questions spread out toward four minutes. Anything that
  * moves — a pull request arriving or leaving, a check that turned — puts the
  * cadence straight back to the top; Brian pressing Babysit or Refresh asks on
- * the very next tick.
+ * the very next tick. Opening a PR's desk does not: it reads its one PR
+ * (`refresh { pr }` in the controller) and leaves this gate alone — when it
+ * quickened too, a desk a minute held the market at the fast step all day
+ * (B2.a, 2026-09-10).
  *
  * The waits are whole numbers of the host's thirty-second tick on purpose.
  */

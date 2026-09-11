@@ -28,13 +28,29 @@ for refreshing its facts; work still requires an explicit action.
 
 `prs` is the one board for the PR market, Brian's authored pull requests,
 review lanes, and deterministic fix folds. The loop reads the visible market
-from GitHub itself (one market search on an adaptive 30-second-to-four-minute
-cadence), repairs detail and landing facts on attention, reconciles visible
-workers, and draws cached state even when the poll is not due or the GitHub
-budget is resting. **Refresh** on the board reads again now; opening or hovering
-cards never rearms the full market poll. GitHub's cheap `updatedAt` fact re-arms the richer
+from GitHub itself (one market search on an adaptive one-to-four-minute
+cadence over the host's 30-second tick), repairs detail and landing facts on
+attention, reconciles visible workers, and draws cached state even when the
+poll is not due or the GitHub budget is resting. **Refresh** on the board
+reads again now and is the one press that re-arms the cadence; opening a PR's
+desk reads that PR alone — one direct row read, plus a market PR's size once
+per head — and never rearms the full market poll. It did until 2026-09-11:
+every desk open put the next search on the very next tick, and on 2026-09-10
+that meant 845 market searches and 1,288 checks queries, the search every
+51–63 s from 16:00 to 23:00Z, and six budget rests during which nothing on the
+board refreshed. GitHub's cheap `updatedAt` fact re-arms the richer
 diagnosis only for watched PRs, so new review comments—including Codex P1/P2
 findings—are acted on without polling every thread on every market row.
+
+What the board draws is dated. A market drawn from the last-good cache during
+a budget rest is stale whatever its age, and every row then carries how many
+minutes old its facts are; a row past the feed's ten-minute window carries the
+same. A fix lane's facts are its diagnosis, frozen at its time: beside a
+fresher row read they wear that diagnosis's age, so a ten-day-old thread count
+never passes for today's. "Dropped from the queue" is said only of a PR the
+merge queue was seen holding — the board remembers that read in `board.json`
+until the PR leaves the market or Brian disarms it himself; a PR with a fix
+lane that was never queued reads its plain landing facts.
 
 Every Tend context shares one GitHub command service. It permits at most one
 `gh` child process at a time, shares identical overlapping reads, and serializes

@@ -20,7 +20,7 @@ import type { FixLane, FixLastReport } from "./internal/fix-runtime";
 import type { PrDetail } from "./internal/pr-detail";
 import type { DigestPr } from "./internal/review-digest";
 import type { LedgerEntry } from "./internal/review-ledger";
-import { computeBoard, elapsedOf, glanceWord, inboxRowsOf, landingStateOf, lineFactsOf, marketVerbFor, nextStepOf, nextStepsOf, readAgeOf, reviewedWord, stepsOf, switchFactsOf, type BoardRowFacts, type Glance, type GlanceFact, type Head, type LandingFacts, type MarketRow, type PrsRegion, type YourCallRow, type YoursRow } from "./view-model";
+import { ageWord, computeBoard, elapsedOf, glanceWord, inboxRowsOf, landingStateOf, lineFactsOf, marketVerbFor, nextStepOf, nextStepsOf, readAgeOf, reviewedWord, staleFactAgeHours, stepsOf, switchFactsOf, type BoardRowFacts, type Glance, type GlanceFact, type Head, type LandingFacts, type MarketRow, type PrsRegion, type YourCallRow, type YoursRow } from "./view-model";
 
 const head: Head = { author: "octocat", initials: "OC", waitingHours: null };
 const glance = (word: string): Glance => ({ dot: "warn", word, tone: "warning", verb: null, verbVisible: false });
@@ -358,7 +358,7 @@ describe("glanceWord", () => {
 		const own = digest(3467, { author: DEV, authorReasons: ["CR pending"] });
 		const ejected: BoardRowFacts = {
 			...row(own),
-			landing: { state: "OPEN", isDraft: false, mergeable: "MERGEABLE", mergeStateStatus: "BLOCKED", autoMerge: false, queue: null, headSha: own.headSha, checks: { state: "passing", failing: [] }, readAt: "2026-09-11T11:59:30Z" },
+			landing: { state: "OPEN", isDraft: false, mergeable: "MERGEABLE", mergeStateStatus: "BLOCKED", autoMerge: false, queue: null, headSha: own.headSha, checks: { state: "passing", failing: [] }, readAt: "2026-09-11T11:59:30Z", sawQueuedAt: "2026-09-11T11:30:00Z" },
 		};
 		const fixing = { lanes: [{ pr: 3467, title: "PR 3467", branch: "fix/3467", listed: true, live: false, region: "yours" as const, state: "failed" as const, reason: "returned without reporting after one relaunch", folds: [] }], listed: [3467] };
 		const board = computeBoard(region([ejected], { fixing }), NOW);
@@ -505,7 +505,9 @@ describe("the step ledger's tones (PR-05)", () => {
 	});
 
 	test("Land: dropped from the queue is bad; queued, armed and ready are ok; nothing set is none", () => {
-		expect(tonesOf(mine(1, { landing: { mergeStateStatus: "BLOCKED" } }), true).land).toBe("bad");
+		expect(tonesOf(mine(1, { landing: { mergeStateStatus: "BLOCKED", sawQueuedAt: "2026-09-11T11:30:00Z" } }), true).land).toBe("bad");
+		/* A lane alone is not an ejection (B2.c): the queue never held this one. */
+		expect(tonesOf(mine(1, { landing: { mergeStateStatus: "BLOCKED" } }), true).land).toBe("none");
 		expect(tonesOf(mine(1, { landing: { queue: { position: 2, enqueuedAt: null } } })).land).toBe("ok");
 		expect(tonesOf(mine(1, { landing: { autoMerge: true } })).land).toBe("ok");
 		expect(tonesOf(mine(1, { detail: { approvalsAtHead: 1 } })).land).toBe("ok");
@@ -666,5 +668,68 @@ describe("the report card's facts (PR-06)", () => {
 		expect(yoursOf(board, 3467).fixReport).toMatchObject({ sha: SHA, verified: false });
 		expect(yoursOf(board, 3468).fixReport).toBeNull();
 		expect(yoursOf(computeBoard(region([mine(3467)], { fixing: { lanes: [], listed: [] } }), NOW), 3467).fixReport).toBeNull();
+	});
+});
+
+/* ————— the board tells the truth about GitHub (B2.b, B2.c) ————— */
+
+describe("landingStateOf: ejected is observed, never assumed (B2.c)", () => {
+	test("a fix lane on a PR the queue never held reads plain — 3402 and 3439 said \"dropped from the queue\" with auto merge never armed", () => {
+		const never = mine(3439, { landing: { mergeStateStatus: "BLOCKED" } });
+		expect(landingStateOf(never, true)).toEqual({ kind: "plain" });
+		expect(factsOf(never, "land")).toEqual(["auto merge off"]);
+		expect(nextStepOf(never, landingStateOf(never, true), NOW)).toBe("needs an approval");
+	});
+
+	test("a PR the queue was seen holding, now neither queued nor armed, is dropped from the queue; queued or armed again, it is not", () => {
+		const seen = { sawQueuedAt: "2026-09-11T11:30:00Z" };
+		expect(landingStateOf(mine(3394, { landing: { mergeStateStatus: "BLOCKED", ...seen } }), true)).toEqual({ kind: "ejected", reason: "BLOCKED" });
+		expect(landingStateOf(mine(3394, { landing: { autoMerge: true, ...seen } }), true).kind).toBe("armed");
+		expect(landingStateOf(mine(3394, { landing: { queue: { position: 1, enqueuedAt: null }, ...seen } }), true).kind).toBe("queued");
+		/* Without a lane the memory changes nothing: ready is ready. */
+		expect(landingStateOf(mine(3394, { detail: { approvalsAtHead: 2 }, landing: seen }), false).kind).toBe("ready");
+	});
+});
+
+describe("a lane's facts wear their diagnosis age beside a fresher row read (B2.b)", () => {
+	const lane = (diagnosedAt?: string) => ({
+		lanes: [{
+			pr: 3075, title: "PR 3075", branch: "brian/the-1", listed: true, live: false, region: "yours" as const, state: "failed" as const,
+			reason: "returned without reporting after one relaunch",
+			folds: [{ id: "f1", kind: "review" as const, label: "Review · @alanpog, @chatgpt-codex-connector · 22 threads", threadIndexes: [], state: "failed" as const, attempt: 2 }],
+			...(diagnosedAt === undefined ? {} : { diagnosedAt }),
+		}],
+		listed: [3075],
+	});
+	const reviewFacts = (diagnosedAt?: string) => {
+		const board = computeBoard(region([mine(3075)], { fixing: lane(diagnosedAt) }), NOW);
+		const yours = board.yours.find((entry) => entry.pr === 3075) as YoursRow;
+		return yours.steps.find((step) => step.id === "review")!.facts.map((fact) => fact.text);
+	};
+
+	test("the 22 threads diagnosed on 09-01 beside a row read two minutes ago say how old they are", () => {
+		expect(reviewFacts("2026-09-01T21:01:37Z")).toEqual(["@alanpog, @chatgpt-codex-connector · 22 threads", "attempt 2", "failed", "10d ago"]);
+	});
+
+	test("a diagnosis inside the feed's window, or one no read has bettered, wears no age; an undated lane never does", () => {
+		expect(reviewFacts("2026-09-11T11:55:00Z")).not.toContain("10d ago");
+		expect(reviewFacts("2026-09-11T11:55:00Z").at(-1)).toBe("failed");
+		expect(reviewFacts("2026-09-11T11:59:30Z").at(-1)).toBe("failed");
+		expect(reviewFacts().at(-1)).toBe("failed");
+	});
+
+	test("staleFactAgeHours is the CI rule generalised: a fresher read beside a fact past the window ages it; nothing else does", () => {
+		const read = "2026-09-11T11:59:00Z";
+		expect(staleFactAgeHours("2026-09-11T09:59:00Z", read, NOW)).toBeCloseTo(2.02, 1);
+		expect(staleFactAgeHours("2026-09-11T11:52:00Z", read, NOW)).toBeUndefined();
+		expect(staleFactAgeHours("2026-09-11T11:59:30Z", read, NOW)).toBeUndefined();
+		expect(staleFactAgeHours(undefined, read, NOW)).toBeUndefined();
+	});
+
+	test("a lane fifteen minutes past its diagnosis says so in minutes, never \"0h ago\"", () => {
+		expect(reviewFacts("2026-09-11T11:45:00Z").at(-1)).toBe("15m ago");
+		expect(ageWord(0.25)).toBe("15m ago");
+		expect(ageWord(1.4)).toBe("1h ago");
+		expect(ageWord(60)).toBe("3d ago");
 	});
 });
