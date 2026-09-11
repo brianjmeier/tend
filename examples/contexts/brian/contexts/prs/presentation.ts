@@ -4,7 +4,7 @@ import { prSearchCatalog, type PrSearchRecord } from "./pr-filters"
 /** One line of the prs context's board (its view-model's PrsBoard, which
  *  the context publishes as its draw): every plate's rows carry the PR
  *  number and, bar a draft your-call, its title. */
-type PrsBoardRow = { readonly pr: number; readonly title?: string; readonly head?: { readonly author: string }; readonly glance?: { readonly word: string }; readonly url?: string; readonly project?: string | null; readonly target?: { readonly branch?: string; readonly sha?: string } }
+type PrsBoardRow = { readonly pr: number; readonly title?: string; readonly head?: { readonly author: string }; readonly glance?: { readonly word: string; readonly dot?: "live" | "warn" | "bad" | null }; readonly url?: string; readonly project?: string | null; readonly target?: { readonly branch?: string; readonly sha?: string } }
 
 type PrsBoardDraw = {
   readonly yourCall?: readonly PrsBoardRow[]
@@ -37,18 +37,31 @@ export const prsBoardOf = (draw: unknown): PrsBoardDraw | null =>
     ? (draw as PrsBoardDraw)
     : null
 
-const prLine = (row: PrsBoardRow, state: LifeState): PrRowFacts => ({
+/** The sidebar dot from the row's glance (PR-07): red where the glance is
+ *  red, amber where it is amber, green where something lives on the PR, and
+ *  the plate's own state where the glance says nothing — so a red PR is
+ *  findable from the sidebar, and every entry no longer wears one hollow
+ *  dot. `stateOf` is the one mapping; ⌘K's authored rows read the same
+ *  `state`. */
+export const stateOf = (dot: "live" | "warn" | "bad" | null | undefined, plate: LifeState): LifeState =>
+  dot === "bad" ? "broken" : dot === "warn" ? "needs" : dot === "live" ? "working" : plate
+
+const prLine = (row: PrsBoardRow, plate: LifeState): PrRowFacts => ({
   number: row.pr,
   title: row.title ?? "",
-  state,
+  state: stateOf(row.glance?.dot, plate),
 })
 
 /** '#id title' — a title-less draft your-call prints its number alone. */
 export const prName = (row: PrRowFacts): string =>
   row.title.length === 0 ? `#${row.number}` : `#${row.number} ${row.title}`
 
-/** The sidebar's PRs (h2): the Needs you · Working · Yours plates in page
- *  order — amber · green · faint hollow. Market and Drafts stay on the page. */
+/** The sidebar's PRs (h2): the Needs you · Working · Yours plates in the
+ *  board's order — Needs you first, then the lanes, then Yours by waiting —
+ *  each row's dot its glance's (PR-07), the plate's state where the glance
+ *  says nothing: amber · green · faint hollow. The shell ranks needs-you
+ *  above the rest and keeps this order among equals. Market and Drafts stay
+ *  on the page. */
 export const prRowsOf = (draw: unknown): readonly PrRowFacts[] | null => {
   const board = prsBoardOf(draw)
   if (board === null) return null

@@ -59,7 +59,8 @@ import { ageWord, lineFactsOf, MARKET_PLATES, MARKET_PRECEDENCE, SEVERITIES } fr
 /* Two readings of one context, both on the Stage 2 kit. The PAGE (h5, page
    1 Contexts): plates Needs you · Working · Yours · the market by obligation
    (Asked you · Re-review due · Needs volunteers · Waiting on others · With
-   their author, PR-01) · Drafts, one PR line each — #id · title · ≤3 facts ·
+   their author, PR-01) · Drafts · Muted (PR-07), one PR line each — #id ·
+   title · ≤3 facts ·
    verb on hover · age — stacks and lanes folded as children; under the
    header a status strip with the two switches and the facts they explain
    (PR-04). The DESK (S1Desk's structure on S2 tokens): crumb · state ·
@@ -77,12 +78,14 @@ const PLATE_LABEL: Readonly<Record<PlateId, string>> = {
 	needsYou: "Needs you",
 	working: "Working",
 	yours: "Yours",
-	...(Object.fromEntries(MARKET_PRECEDENCE.map(({ id, label }) => [id, label])) as Record<Exclude<PlateId, "needsYou" | "working" | "yours">, string>),
+	...(Object.fromEntries(MARKET_PRECEDENCE.map(({ id, label }) => [id, label])) as Record<Exclude<PlateId, "needsYou" | "working" | "yours" | "muted">, string>),
+	muted: "Muted",
 };
-/* Folded until Brian opens them (ruling 1): the drafts, and the market's
+/* Folded until Brian opens them (ruling 1): the drafts, the market's
    catch-all — most of the market sits with its author, and none of it is
-   his to review. */
-const FOLDED_BY_DEFAULT: readonly PlateId[] = ["with-author", "drafts"];
+   his to review — and the PRs he muted (PR-07), out of sight until their
+   head moves. */
+const FOLDED_BY_DEFAULT: readonly PlateId[] = ["with-author", "drafts", "muted"];
 
 /** One control's identity: its kind and the PR it acts on — or, for a
  *  dismiss, the session it ends. */
@@ -91,10 +94,11 @@ const ctaKey = (cta: Cta, pr: number): string =>
 
 /* ——— the plates' fold state, remembered per context (h5) ——— */
 
-/* `.plates` held the five-plate page; the sectioned market starts from its
-   own default so With their author is folded on first sight rather than
-   inheriting an older list that never knew it. */
-const foldKey = (contextId: string): string => `tend.prs.${contextId}.plates.v2`;
+/* `.plates` held the five-plate page and `.plates.v2` the sectioned market;
+   each new plate starts from its own default — With their author, then
+   Muted, folded on first sight rather than open under an older list that
+   never knew it. */
+const foldKey = (contextId: string): string => `tend.prs.${contextId}.plates.v3`;
 
 const readFolds = (contextId: string): ReadonlySet<PlateId> => {
 	try {
@@ -248,6 +252,21 @@ function FoldChip({ count, word, open, onToggle }: { readonly count: number; rea
 	);
 }
 
+/** The market row's second press (PR-07): Mute — "not for me" — files the
+ *  PR under Muted until its head moves; on a muted row the press is Unmute.
+ *  Lives in the hover slot beside the obligation's verb, never in its place:
+ *  the verb stays what Brian owes. */
+function MutePress({ row, controls }: { readonly row: MarketRow; readonly controls: Controls }) {
+	const action = row.muted ? "unmute" : "mute";
+	const key = controlKey(action, String(row.pr));
+	const state = controls.state(key);
+	return (
+		<Press kind="quiet" size="sm" icon="archive" busy={state.busy === true} title={state.failure} onClick={() => controls.run(key, action, { pr: row.pr })}>
+			{row.muted ? "Unmute" : "Mute"}
+		</Press>
+	);
+}
+
 function Line({
 	node,
 	depth,
@@ -304,7 +323,8 @@ function Line({
 					working={workingRow(row)}
 					verb={verb === null ? "Open" : verb.label}
 					verbs={
-						<span onClick={(event) => event.stopPropagation()}>
+						<span className="inline-flex items-center gap-1" onClick={(event) => event.stopPropagation()}>
+							{row.rowKind === "market" ? <MutePress row={row} controls={controls} /> : null}
 							<ExternalLink href={row.url} label={`#${row.pr} on GitHub`} className="inline-flex p-1 text-muted hover:text-ink">
 								<Icon name="external" size={13} />
 							</ExternalLink>
@@ -345,12 +365,15 @@ export const screenOf = (board: PrsBoard, query: string, filters: FilterValue = 
 	// Filter before forming stacks: an unmatched parent must never leak into an author's results.
 	// The market's status facet stays one word; the plate says the obligation.
 	const market = keep(filedOrder(board.market), "Market");
+	/* A muted row leaves its obligation's plate for Muted (PR-07); its group
+	   is still on the row for the day its head moves. */
 	return pullRequestStackScreen<AnyRow>({
 		needsYou: keep(board.yourCall, "Needs you"),
 		working: keep([...board.reviewing, ...board.fixing], "Working"),
 		yours: keep(filedOrder(board.yours), "Yours"),
-		...(Object.fromEntries(MARKET_PLATES.map((group) => [group, market.filter((row) => row.group === group)])) as Record<(typeof MARKET_PLATES)[number], MarketRow[]>),
+		...(Object.fromEntries(MARKET_PLATES.map((group) => [group, market.filter((row) => row.group === group && !row.muted)])) as Record<(typeof MARKET_PLATES)[number], MarketRow[]>),
 		drafts: keep(filedOrder(board.draftPrs), "Drafts"),
+		muted: market.filter((row) => row.muted),
 	});
 };
 

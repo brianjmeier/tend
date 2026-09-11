@@ -5,7 +5,9 @@
  * `kind` (CFG-04) — a silent `pr` row is news, and the Inbox would print
  * "0 need you" under a plate that says otherwise. The market files by
  * obligation (PR-01) — group, verb and the prior review's word per row — and
- * the switch facts ride a strip the switches explain (PR-04).
+ * the switch facts ride a strip the switches explain (PR-04). The glance
+ * prints three facts by rank, never every fact it knows, and a muted market
+ * row says so and un-mutes itself when its head moves (PR-07).
  */
 
 import { describe, expect, test } from "bun:test";
@@ -13,7 +15,7 @@ import { describe, expect, test } from "bun:test";
 import type { FixLane } from "./internal/fix-runtime";
 import type { DigestPr } from "./internal/review-digest";
 import type { LedgerEntry } from "./internal/review-ledger";
-import { computeBoard, elapsedOf, inboxRowsOf, marketVerbFor, pilotLine, reviewedWord, stripFactsOf, type BoardRowFacts, type Glance, type Head, type MarketRow, type PrsRegion, type YourCallRow } from "./view-model";
+import { computeBoard, elapsedOf, glanceWord, inboxRowsOf, lineFactsOf, marketVerbFor, pilotLine, reviewedWord, stripFactsOf, type BoardRowFacts, type Glance, type GlanceFact, type Head, type MarketRow, type PrsRegion, type YourCallRow, type YoursRow } from "./view-model";
 
 const head: Head = { author: "octocat", initials: "OC", waitingHours: null };
 const glance = (word: string): Glance => ({ dot: "warn", word, tone: "warning", verb: null });
@@ -137,6 +139,7 @@ const region = (rows: BoardRowFacts[], over: Partial<PrsRegion> = {}): PrsRegion
 	reports: {},
 	answers: {},
 	hands: {},
+	muted: {},
 	...over,
 });
 
@@ -249,6 +252,69 @@ describe("the status strip (PR-04)", () => {
 		expect(board.strip).toEqual(["3 queued, waiting for the switch", "1 running — your press on #3467", "GitHub read 1m ago"]);
 		expect(board.status).toEqual(["legacy cron parked"]);
 		expect(board.status.join(" ")).not.toContain("Fixing");
+	});
+});
+
+/* ————— the glance: three facts by rank, the ledger keeps the rest (PR-07) ————— */
+
+describe("glanceWord", () => {
+	const say = (rank: GlanceFact["rank"], text: string | null): GlanceFact => ({ rank, text });
+	test.each<[string, GlanceFact[], string]>([
+		["nothing prints as nothing", [], ""],
+		["empty and null facts do not count", [say("green", ""), say("watched", null), say("lead", "with you")], "with you"],
+		[
+			"the salad row: three stand, by rank, whatever order the site said them in",
+			[say("green", "✓ green"), say("waiting", "CR pending"), say("watched", "watched"), say("stopped", "failed"), say("note", "returned without reporting after one relaunch"), say("blocked", "dropped from the queue · BLOCKED")],
+			"dropped from the queue · BLOCKED · failed · CR pending",
+		],
+		[
+			"a change request outranks a conflict outranks a red check",
+			[say("ci-failing", "✕ lint"), say("conflict", "conflict"), say("changes", "changes requested · @tiago"), say("green", "auto merge on")],
+			"changes requested · @tiago · conflict · ✕ lint",
+		],
+		["the row's own state leads whatever else stands", [say("changes", "changes requested · @a"), say("lead", "with you"), say("conflict", "conflict")], "with you · changes requested · @a · conflict"],
+		["equals keep the site's order", [say("note", "attempt 2"), say("note", "posted"), say("lead", "reviewed")], "reviewed · attempt 2 · posted"],
+		["green last, and cut when three outrank it", [say("green", "✓ green"), say("watched", "watched"), say("queued", "queue 2"), say("waiting", "asked · @x")], "asked · @x · watched · queue 2"],
+	])("%s", (_name, facts, word) => {
+		expect(glanceWord(facts)).toBe(word);
+	});
+
+	test("Brian's own row says its three most urgent facts; the desk's steps keep the rest", () => {
+		const own = digest(3467, { author: DEV, authorReasons: ["CR pending"] });
+		const ejected: BoardRowFacts = {
+			...row(own),
+			landing: { state: "OPEN", isDraft: false, mergeable: "MERGEABLE", mergeStateStatus: "BLOCKED", autoMerge: false, queue: null, headSha: own.headSha, checks: { state: "passing", failing: [] }, readAt: "2026-09-11T11:59:30Z" },
+		};
+		const fixing = { lanes: [{ pr: 3467, title: "PR 3467", branch: "fix/3467", listed: true, live: false, region: "yours" as const, state: "failed" as const, reason: "returned without reporting after one relaunch", folds: [] }], listed: [3467] };
+		const board = computeBoard(region([ejected], { fixing }), NOW);
+		const yours = board.yours.find((entry) => entry.pr === 3467) as YoursRow;
+		expect(yours.glance.word).toBe("dropped from the queue · BLOCKED · failed · CR pending");
+		expect(yours.glance.word.split(" · ").length).toBeLessThanOrEqual(4);
+		expect(yours.steps.find((step) => step.id === "land")?.facts.map((fact) => fact.text)).toEqual(["dropped from the queue · BLOCKED"]);
+		expect(yours.steps.find((step) => step.id === "ci")?.facts.map((fact) => fact.text)).toEqual(["✓ green at head"]);
+	});
+
+	test("the line drops the CI glyph and a bare colour word wherever they stand once the mark says it", () => {
+		expect(lineFactsOf("changes requested · @tiago · conflict · ✕ lint", true)).toEqual(["changes requested", "@tiago", "conflict"]);
+		expect(lineFactsOf("watched · ✕ lint · queue 2", true)).toEqual(["watched", "lint", "queue 2"]);
+		expect(lineFactsOf("watched · ✓ green", true)).toEqual(["watched"]);
+		expect(lineFactsOf("◐ running · watched", false)).toEqual(["◐ running", "watched"]);
+	});
+});
+
+/* ————— mute: a folded plate, one head, no GitHub (PR-07) ————— */
+
+describe("a muted market PR", () => {
+	test("muted at its head, the row says so and keeps its group; a moved head un-mutes it; no record, no mute", () => {
+		const muted = marketRow(computeBoard(region([row(asked3473)], { muted: { "3473": asked3473.headSha } }), NOW), 3473);
+		expect(muted.muted).toBe(true);
+		expect(muted.group).toBe("asked");
+		expect(muted.glance.word).toBe("muted · asked you · CI + CodeRabbit at head");
+		expect(muted.glance.verb).toMatchObject({ kind: "review" });
+		const moved = marketRow(computeBoard(region([row(asked3473)], { muted: { "3473": "f".repeat(40) } }), NOW), 3473);
+		expect(moved.muted).toBe(false);
+		expect(moved.glance.word).toBe("asked you · CI + CodeRabbit at head");
+		expect(marketRow(marketBoard(), 3473).muted).toBe(false);
 	});
 });
 

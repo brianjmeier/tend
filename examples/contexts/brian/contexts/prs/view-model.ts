@@ -133,6 +133,10 @@ export type PrsRegion = {
 	answers: Record<string, AnswerRecord[]>;
 	/** Brian's hands: PR → the conversation he opened on it (spawned ones only). */
 	hands: Record<string, HandView>;
+	/** The market PRs Brian muted (PR-07), each at the head he muted: a mute
+	 *  holds one head, and a row whose head moved on files under its
+	 *  obligation again — the board compares on each draw. */
+	muted: Record<string, string>;
 };
 
 /** A hand as the board carries it: the session the desk talks to. */
@@ -424,6 +428,11 @@ export type MarketRow = StackAwareRow & {
 	/** Real detail only — a market row read at digest depth has no CI facts. */
 	ci: CiFacts | null;
 	hand: HandView | null;
+	/** Brian muted this PR at its current head (PR-07): the page files it
+	 *  under the folded Muted plate instead of its obligation's, and the one
+	 *  extra press is Unmute. `group` stays what it is — the mute hides the
+	 *  obligation, it does not change it. */
+	muted: boolean;
 	ctas: (Extract<Cta, { kind: "review" }> | Extract<Cta, { kind: "re-review" }> | Extract<Cta, { kind: "stop-hand" }>)[];
 };
 
@@ -661,18 +670,19 @@ const ciFactsOf = (row: BoardRowFacts, now: number): CiFacts | null => {
 };
 
 /** The facts a PR line prints from the glance word (h5: ≤3 facts): the
- *  compound sentence splits on ' · ', a leading colour word that only
- *  repeats the CI mark ('green', 'red') goes, and the first three stand
- *  (ledger 130 a). */
-export const lineFactsOf = (word: string, marked: boolean): string[] => {
-	const parts = word
+ *  compound sentence splits on ' · ', and beside a CI mark the mark's own
+ *  glyph goes from every part and a bare colour word that only repeats it
+ *  ('green', 'red') goes with it — the ranked glance (PR-07) no longer keeps
+ *  CI first, so the failing check's name may stand third — and the first
+ *  three stand (ledger 130 a). */
+export const lineFactsOf = (word: string, marked: boolean): string[] =>
+	word
 		.split(" · ")
 		.map((part) => part.trim())
-		.filter((part) => part.length > 0);
-	const first = parts[0];
-	const bare = marked && first !== undefined && /^(green|red|running)$/i.test(first) ? parts.slice(1) : parts;
-	return bare.slice(0, 3);
-};
+		.filter((part) => part.length > 0)
+		.map((part) => (marked ? part.replace(/^[✓✕◐] /, "") : part))
+		.filter((part) => !(marked && /^(green|red|running)$/i.test(part)))
+		.slice(0, 3);
 
 /** A stale fact's age, as the ledger prints ages: hours, days past two. */
 export const ageWord = (hours: number): string =>
@@ -785,15 +795,20 @@ const ciWord = (ci: CiFacts | null): string | null => {
 	return ci.ageHours === undefined ? word : `${word} · ${ageWord(ci.ageHours)}`;
 };
 
-/** The line's word for a market row: CI first, then its obligations. A row
- *  with neither still says where it stands — its market group — so no row
- *  prints an empty state line. */
-const marketWord = (ci: CiFacts | null, chips: readonly string[], group: MarketGroupId): string => {
-	const word = joinWords([ciWord(ci), ...chips]);
+/** The line's word for a market row: its facts by rank (PR-07). A row with
+ *  none still says where it stands — its market group — so no row prints an
+ *  empty state line. */
+const marketWord = (facts: readonly GlanceFact[], group: MarketGroupId): string => {
+	const word = glanceWord(facts);
 	if (word !== "") return word;
 	if (group === "drafts") return "draft";
 	return (MARKET_PRECEDENCE.find((entry) => entry.id === group)?.label ?? "").toLowerCase();
 };
+
+/** CI as a ranked glance fact: a red check outranks the watch and the
+ *  queue, a running one sits with the queue, green last. */
+const ciFact = (ci: CiFacts | null): GlanceFact =>
+	fact(ci === null || ci.state === "passing" ? "green" : ci.state === "failing" ? "ci-failing" : "queued", ciWord(ci));
 
 const ciDot = (ci: CiFacts | null): Glance["dot"] =>
 	ci === null ? null : ci.state === "passing" ? "live" : ci.state === "running" ? "warn" : "bad";
@@ -803,35 +818,39 @@ const ciDot = (ci: CiFacts | null): Glance["dot"] =>
  *  watched PR clean while the Review step said changes were requested. */
 const fixAttention = (
 	row: BoardRowFacts,
-): { words: string[]; needsWork: boolean; waiting: boolean } => {
+): { facts: GlanceFact[]; needsWork: boolean; waiting: boolean } => {
 	const detail = row.detail;
-	const words: string[] = [];
+	const facts: GlanceFact[] = [];
 	if (detail?.changesRequestedAtHead.length) {
-		words.push(
-			`changes requested · ${detail.changesRequestedAtHead.map((login) => `@${login}`).join(", ")}`,
+		facts.push(
+			fact("changes", `changes requested · ${detail.changesRequestedAtHead.map((login) => `@${login}`).join(", ")}`),
 		);
 	}
-	if (detail?.hasConflict) words.push("conflict");
+	if (detail?.hasConflict) facts.push(fact("conflict", "conflict"));
 	/* CI, human changes and conflict already have richer local renderings. The
 	   remaining matches still come from the same rule list rather than a
 	   second classifier in the view. Old cached rows fall back to their
-	   authorReasons until the next market read upgrades them. */
+	   authorReasons until the next market read upgrades them. A rule that
+	   waits on someone else ranks as waiting; one that wants work ranks with
+	   the change requests it usually is (PR-07). */
 	const workRules = row.pr.workRules;
-	const extra = workRules === undefined
-		? (row.pr.authorReasons ?? []).filter((reason) => reason.startsWith("CR "))
+	const extra: GlanceFact[] = workRules === undefined
+		? (row.pr.authorReasons ?? [])
+			.filter((reason) => reason.startsWith("CR "))
+			.map((reason) => fact(reason.toLowerCase().includes("pending") ? "waiting" : "changes", reason))
 		: workRules
 			.filter((match) =>
 				!match.id.startsWith("ci-") &&
 				match.id !== "human-changes" &&
 				match.id !== "merge-conflict",
 			)
-			.map((match) => match.label);
-	for (const word of extra) if (!words.includes(word)) words.push(word);
+			.map((match) => fact(match.disposition === "waiting" ? "waiting" : "changes", match.label));
+	for (const entry of extra) if (!facts.some((held) => held.text === entry.text)) facts.push(entry);
 	const legacyNeedsWork =
 		workRules === undefined &&
-		extra.some((word) => !word.toLowerCase().includes("pending"));
+		extra.some((entry) => entry.rank !== "waiting");
 	return {
-		words,
+		facts,
 		needsWork:
 			detail?.hasConflict === true ||
 			(detail?.changesRequestedAtHead.length ?? 0) > 0 ||
@@ -974,6 +993,50 @@ const withFolds = (steps: StepView[], folds: readonly FoldLike[]): StepView[] =>
 const joinWords = (words: readonly (string | null)[]): string =>
 	words.filter((word): word is string => word !== null && word !== "").join(" · ");
 
+/* The glance's facts by rank (PR-07). A line that printed every fact it knew
+   — "✓ green · CR pending · watched · failed · returned without reporting
+   after one relaunch · dropped from the queue · BLOCKED" — was a ledger, not
+   a glance. Every fact names its rank; the word prints the three that rank
+   highest, in rank order, site order among equals. `lead` is the row's own
+   state ("with you", "fixing 2 of 3", "draft") and stands first; `note` is
+   colour — an attempt count, a reason, a prior review — and is the first
+   cut. The desk's step ledger keeps every fact. */
+const GLANCE_RANKS = [
+	"lead",
+	"changes",
+	"conflict",
+	"ci-failing",
+	"blocked",
+	"stopped",
+	"waiting",
+	"watched",
+	"queued",
+	"green",
+	"note",
+] as const;
+export type GlanceRank = (typeof GLANCE_RANKS)[number];
+export type GlanceFact = { rank: GlanceRank; text: string | null };
+/** How many facts a glance prints (h5, PR-07). */
+const GLANCE_CAP = 3;
+const fact = (rank: GlanceRank, text: string | null): GlanceFact => ({ rank, text });
+
+export const glanceWord = (facts: readonly GlanceFact[]): string =>
+	facts
+		.map((entry, index) => ({ ...entry, index }))
+		.filter((entry): entry is GlanceFact & { text: string; index: number } => entry.text !== null && entry.text !== "")
+		.sort((left, right) => GLANCE_RANKS.indexOf(left.rank) - GLANCE_RANKS.indexOf(right.rank) || left.index - right.index)
+		.slice(0, GLANCE_CAP)
+		.map((entry) => entry.text)
+		.join(" · ");
+
+/* A parked fix lane's state on Brian's row: the queue ranks with the queue,
+   a lane that finished is colour, everything else stopped short. */
+const LANE_STATE_RANK: Partial<Record<FixingView["lanes"][number]["state"], GlanceRank>> = {
+	queued: "queued",
+	complete: "note",
+	reported: "note",
+};
+
 /** The board, decided as data. Region membership is a state: a row rises into
  *  a lane when its work starts and falls back when the work is done AND read —
  *  and the Your-call rows are never drawn as in flight, because work parked on
@@ -1032,10 +1095,10 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 			head: headOf(row),
 			glance: glanceOf("draft", {
 				dot: "warn",
-				word: joinWords([
-					"draft",
-					`${standing.length} finding${standing.length === 1 ? "" : "s"}`,
-					verdictForFindings(standing) === "REQUEST_CHANGES" ? "request changes" : "approve",
+				word: glanceWord([
+					fact("lead", "draft"),
+					fact("note", `${standing.length} finding${standing.length === 1 ? "" : "s"}`),
+					fact("note", verdictForFindings(standing) === "REQUEST_CHANGES" ? "request changes" : "approve"),
 				]),
 				verb: { kind: "open", label: "Post" },
 			}),
@@ -1074,7 +1137,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 				head: laneHead,
 				glance: glanceOf("question", {
 					dot: "warn",
-					word: joinWords(["asks you", lane.reason ?? null]),
+					word: glanceWord([fact("lead", "asks you"), fact("note", lane.reason ?? null)]),
 					verb: { kind: "open", label: "Answer" },
 				}),
 				steps: laneSteps,
@@ -1099,7 +1162,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 				head: laneHead,
 				glance: glanceOf("disagreement", {
 					dot: "bad",
-					word: joinWords(["disagrees", lane.reason ?? null]),
+					word: glanceWord([fact("lead", "disagrees"), fact("note", lane.reason ?? null)]),
 					verb: press("fix-again", "Watch again", lane.pr),
 				}),
 				steps: laneSteps,
@@ -1123,7 +1186,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 			head: laneHead,
 			glance: glanceOf("stop", {
 				dot: unanswered ? "bad" : "warn",
-				word: unanswered ? "report unanswered" : joinWords(["stopped", lane.reason ?? null]),
+				word: unanswered ? "report unanswered" : glanceWord([fact("lead", "stopped"), fact("note", lane.reason ?? null)]),
 				verb: unanswered ? press("fix-again", "Watch again", lane.pr) : null,
 			}),
 			steps: laneSteps,
@@ -1189,19 +1252,22 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 			head: headOf(row),
 			glance: glanceOf("review", {
 				dot: live ? "live" : null,
-				word: joinWords([
-					starting
-						? `starting review · ${elapsedOf(view.startedAt, now)}`
-						: live
-						? progress === null
-							? `reviewing · ${elapsedOf(view.startedAt, now)}`
-							: `reviewing ${progress.done} of ${progress.total} · ${elapsedOf(view.startedAt, now)}`
-						: "reviewed",
-					view.attempt > 1 ? `attempt ${view.attempt}` : null,
-					report?.verdict === "posted" ? null : view.stoppedReason ?? null,
-					failed === true && report?.verdict !== "posted" ? "failed" : null,
-					report === null ? null : report.verdict,
-					reviewNotice === undefined ? null : reviewNoticeText(reviewNotice),
+				word: glanceWord([
+					fact(
+						"lead",
+						starting
+							? `starting review · ${elapsedOf(view.startedAt, now)}`
+							: live
+								? progress === null
+									? `reviewing · ${elapsedOf(view.startedAt, now)}`
+									: `reviewing ${progress.done} of ${progress.total} · ${elapsedOf(view.startedAt, now)}`
+								: "reviewed",
+					),
+					fact("note", view.attempt > 1 ? `attempt ${view.attempt}` : null),
+					fact("stopped", report?.verdict === "posted" ? null : view.stoppedReason ?? null),
+					fact("stopped", failed === true && report?.verdict !== "posted" ? "failed" : null),
+					fact("note", report === null ? null : report.verdict),
+					fact("stopped", reviewNotice === undefined ? null : reviewNoticeText(reviewNotice)),
 				]),
 				verb: { kind: "open", label: "Open" },
 			}),
@@ -1236,10 +1302,10 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 			head: headOf(fixRow, region.dev.ghLogin),
 			glance: glanceOf("fix", {
 				dot: "live",
-				word: joinWords([
-					lane.folds.length > 1 ? `fixing ${Math.min(done + 1, lane.folds.length)} of ${lane.folds.length}` : "fixing",
-					lane.attempt !== undefined && lane.attempt > 1 ? `attempt ${lane.attempt}` : null,
-					current?.label ?? null,
+				word: glanceWord([
+					fact("lead", lane.folds.length > 1 ? `fixing ${Math.min(done + 1, lane.folds.length)} of ${lane.folds.length}` : "fixing"),
+					fact("lead", current?.label ?? null),
+					fact("note", lane.attempt !== undefined && lane.attempt > 1 ? `attempt ${lane.attempt}` : null),
 				]),
 				verb: { kind: "open", label: "Open" },
 			}),
@@ -1296,30 +1362,32 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 			}
 			const ci = ciFactsOf(row, now);
 			const attention = fixAttention(row);
-			const attentionWords = attention.words;
 			/* A resting watch means its previous diagnosis found no work, but a
 			   fresher board read can already prove otherwise. Never preserve the
 			   clean conclusion across red CI, change requests, or conflicts. */
 			const attentionNow = ci?.state === "failing" || attention.needsWork || attention.waiting;
-			const chips: string[] = [];
-			if (watchedIdle && !attentionNow) chips.push("watched · nothing to fix");
-			else if (watchedIdle) chips.push("watched");
-			else if (listed.has(row.pr.pr)) chips.push("watched");
+			const chips: GlanceFact[] = [];
+			if (watchedIdle && !attentionNow) chips.push(fact("watched", "watched · nothing to fix"));
+			else if (watchedIdle) chips.push(fact("watched", "watched"));
+			else if (listed.has(row.pr.pr)) chips.push(fact("watched", "watched"));
 			if (fix !== undefined && fix.live !== true) {
-				chips.push(fix.state);
-				if (fix.reason !== undefined) chips.push(fix.reason);
+				chips.push(fact(LANE_STATE_RANK[fix.state] ?? "stopped", fix.state));
+				if (fix.reason !== undefined) chips.push(fact("note", fix.reason));
 			}
-			/* The line's one word: CI first (the failing check's name IS the
-			   state), then current-head work, then what the watch or queue says. */
-			const landingWord =
+			/* The line's word ranks its facts (PR-07): a change request, a
+			   conflict or a red check (the failing check's name IS the state)
+			   before an ejection, before what the watch or queue says, green
+			   last — three at most. The landing fact ranks blocked when the
+			   queue dropped the PR and with the queue otherwise. */
+			const landingFact =
 				landing.kind === "queued"
-					? `queue ${landing.position ?? "–"}`
+					? fact("queued", `queue ${landing.position ?? "–"}`)
 					: landing.kind === "ejected"
-						? `dropped from the queue · ${landing.reason}`
+						? fact("blocked", `dropped from the queue · ${landing.reason}`)
 						: landing.kind === "ready"
-							? "ready to merge"
+							? fact("queued", "ready to merge")
 							: landing.kind === "armed"
-								? "auto merge on"
+								? fact("queued", "auto merge on")
 								: null;
 			const hand = handOf(row.pr.pr);
 			(row.pr.isDraft ? draftPrs : yours).push({
@@ -1339,12 +1407,12 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 								: attention.waiting
 									? "warn"
 									: ciDot(ci),
-					word: joinWords([
-						hand === null ? null : "with you",
-						ciWord(ci),
-						...attentionWords,
+					word: glanceWord([
+						fact("lead", hand === null ? null : "with you"),
+						ciFact(ci),
+						...attention.facts,
 						...chips,
-						landingWord,
+						...(landingFact === null ? [] : [landingFact]),
 					]),
 					verb:
 						hand === null
@@ -1368,16 +1436,25 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 		}
 		const group = marketGroupFor(row, dev);
 		const reviewNotice = region.reviewNotices[String(row.pr.pr)] ?? null;
-		const chips: string[] = [];
-		const obligation = OBLIGATION_CHIPS[group];
-		if (obligation !== undefined) chips.push(obligation);
-		chips.push(...marketReviewableChips(row));
-		if (reviewNotice !== null) chips.push(reviewNoticeText(reviewNotice));
-		/* A prior review is a fact on the row, never a silent change of verb
-		   (PR-01): the SHA it covered, and "head moved" when it no longer holds. */
-		const reviewed = reviewedWord(row.ledger, row.pr.headSha);
-		if (reviewed !== null) chips.push(reviewed);
+		/* A mute holds one head (PR-07): the record names the head Brian muted
+		   at, and a row whose head moved on is not muted, whatever the record
+		   still says — the loop drops the record on its next draw. */
+		const muted = region.muted[String(row.pr.pr)] === row.pr.headSha;
 		const marketCi = ciFactsOf(row, now);
+		/* The row's facts by rank (PR-07): the obligation is what Brian owes,
+		   a retryable refusal stopped short, the reviewable chip is good news,
+		   and a prior review is colour — the SHA it covered, and "head moved"
+		   when it no longer holds, said on the row, never a silent change of
+		   verb (PR-01). */
+		const obligation = OBLIGATION_CHIPS[group];
+		const chips: GlanceFact[] = [
+			fact("lead", muted ? "muted" : null),
+			ciFact(marketCi),
+			fact("waiting", obligation ?? null),
+			...marketReviewableChips(row).map((chip) => fact("green", chip)),
+			fact("stopped", reviewNotice === null ? null : reviewNoticeText(reviewNotice)),
+			fact("note", reviewedWord(row.ledger, row.pr.headSha)),
+		];
 		/* The row leads with its obligation's press; the desk's press keeps the
 		   ledger's word for the pass it would run. Both dispatch the one review. */
 		const verb = marketVerbFor(group, row.pr.pr);
@@ -1398,10 +1475,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 			head: headOf(row),
 			glance: glanceOf("market", {
 				dot: marketHand === null ? ciDot(marketCi) : "live",
-				word:
-					marketHand === null
-						? marketWord(marketCi, chips, group)
-						: joinWords(["with you", marketWord(marketCi, chips, group)]),
+				word: marketWord([fact("lead", marketHand === null ? null : "with you"), ...chips], group),
 				verb: row.pr.isDraft ? null : marketHand === null ? verb : { kind: "open", label: "Open" },
 			}),
 			steps: stepsOf(row, null, {}, now),
@@ -1411,6 +1485,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 			waitingHours: row.pr.waitingHours,
 			ci: marketCi,
 			hand: marketHand,
+			muted,
 			ctas: marketHand === null ? marketCtas : [...marketCtas, endSession(row.pr.pr)],
 		});
 	}

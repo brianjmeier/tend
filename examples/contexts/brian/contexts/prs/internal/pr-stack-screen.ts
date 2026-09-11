@@ -19,7 +19,9 @@ export type PullRequestStackNode<Row extends StackScreenRow> = {
  * between Working and Yours. Individual cards still say their own state. The
  * market is five plates by obligation (PR-01), in the view-model's precedence:
  * a stack whose root sits with its author but whose child asked Brian files
- * under Asked you. Drafts stay last — a draft is the least urgent member. */
+ * under Asked you. Drafts come after the market — a draft is a less urgent
+ * member — and Muted last (PR-07): a PR Brian muted claims nothing, so a
+ * stack with one unmuted member files where that member does. */
 export const SCREEN_PLATES = [
 	"needsYou",
 	"working",
@@ -30,6 +32,7 @@ export const SCREEN_PLATES = [
 	"waiting",
 	"with-author",
 	"drafts",
+	"muted",
 ] as const;
 
 export type ScreenPlate = (typeof SCREEN_PLATES)[number];
