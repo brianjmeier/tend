@@ -5,9 +5,7 @@
  * render the same component tree; what differs is a WIDTH rule read here.
  * `kind`: phone under 700px (one screen at a time, stack navigation, the
  * sheet full screen), tablet 700–1099 (the sidebar as a slide-over, one
- * pane), desktop from 1100 (the sidebar beside N panes). `portrait`: the
- * frame's turn, which is what separates the two iPads — both are `tablet`
- * by width (834 and 1024), and DK-06 gives each its own desk. `compact`: under
+ * pane), desktop from 1100 (the sidebar beside N panes). `compact`: under
  * 1280 the sidebar folds to the rail while a session pane is open (T1: the
  * tablet landscape at 1180) — a desktop window that narrow does the same.
  *
@@ -26,7 +24,6 @@ export const COMPACT_MAX_WIDTH_PX = 1279
 const PHONE_QUERY = `(max-width: ${PHONE_MAX_WIDTH_PX}px)`
 const TABLET_QUERY = `(max-width: ${TABLET_MAX_WIDTH_PX}px)`
 const COMPACT_QUERY = `(max-width: ${COMPACT_MAX_WIDTH_PX}px)`
-const PORTRAIT_QUERY = "(orientation: portrait)"
 
 export type ScreenKind = "desktop" | "phone" | "tablet"
 
@@ -38,10 +35,13 @@ export interface Screen {
   readonly touch: boolean
   /** Under 1280: the sidebar folds while a session pane is open. */
   readonly compact: boolean
-  /** Taller than it is wide. The two iPads are both `tablet` by width —
-   *  834 portrait and 1024 landscape — so the turn is what separates them,
-   *  and DK-06 gives each its own desk: a row at 1024, a column at 834. */
-  readonly portrait: boolean
+  /* There is deliberately no `portrait` here. It existed to tell the two
+     iPads apart so the desk could stand its regions down at 834 and across
+     at 1024 — a media query about the window standing in for the shape of a
+     box. `RegionRow` measures its own box now (DK-11), which is the same
+     answer where the desk IS the screen and the right one where it is not:
+     Split View, Stage Manager, a detached window. Nothing else ever read
+     the turn. */
 }
 
 /** The board companion (the whiteboard on a tablet or a phone): which
@@ -91,7 +91,7 @@ const subscribeTo =
   }
 
 const subscribeScreen = (listener: () => void): (() => void) => {
-  const stops = [PHONE_QUERY, TABLET_QUERY, COMPACT_QUERY, PORTRAIT_QUERY].map((query) => subscribeTo(query)(listener))
+  const stops = [PHONE_QUERY, TABLET_QUERY, COMPACT_QUERY].map((query) => subscribeTo(query)(listener))
   return () => {
     for (const stop of stops) stop()
   }
@@ -103,11 +103,11 @@ const subscribeScreen = (listener: () => void): (() => void) => {
    There is only ever one live answer, so the last one is the whole cache —
    no key to build, no table to grow with the next field. A phone or a
    tablet is always compact; only a desktop window narrows. */
-const DESKTOP: Screen = Object.freeze({ kind: "desktop", touch: false, compact: false, portrait: false })
+const DESKTOP: Screen = Object.freeze({ kind: "desktop", touch: false, compact: false })
 let last: Screen = DESKTOP
-const screenOf = (kind: ScreenKind, compact: boolean, portrait: boolean): Screen => {
-  if (last.kind === kind && last.compact === compact && last.portrait === portrait) return last
-  last = Object.freeze({ kind, touch: kind !== "desktop", compact, portrait })
+const screenOf = (kind: ScreenKind, compact: boolean): Screen => {
+  if (last.kind === kind && last.compact === compact) return last
+  last = Object.freeze({ kind, touch: kind !== "desktop", compact })
   return last
 }
 
@@ -124,12 +124,9 @@ export const subscribeReducedMotion = subscribeTo(REDUCED_MOTION_QUERY)
 
 export const readScreen = (): Screen => {
   const matches = (query: string): boolean => mediaQuery(query)?.matches === true
-  /* The turn is only ever asked of a tablet — it is what separates the two
-     iPads. A phone is portrait by habit and a desktop window's turn says
-     nothing, so neither reads it, and neither re-renders when it changes. */
-  if (matches(PHONE_QUERY)) return screenOf("phone", true, false)
-  if (matches(TABLET_QUERY)) return screenOf("tablet", true, matches(PORTRAIT_QUERY))
-  return screenOf("desktop", matches(COMPACT_QUERY), false)
+  if (matches(PHONE_QUERY)) return screenOf("phone", true)
+  if (matches(TABLET_QUERY)) return screenOf("tablet", true)
+  return screenOf("desktop", matches(COMPACT_QUERY))
 }
 
 export const useScreen = (): Screen =>

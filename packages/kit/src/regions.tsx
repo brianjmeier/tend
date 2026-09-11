@@ -66,9 +66,11 @@ export type DeskRegion = {
   readonly keyLabel?: string
   /** The width below which a drag tucks it instead of shrinking it. */
   readonly min?: number
-  /** The same floor down the column (`axis="column"`, the iPad's portrait
-   *  desk): a height, because the divider between two stacked regions moves
-   *  in the other direction and a width says nothing about it. */
+  /** The same floor down the column: a height, because the divider between
+   *  two stacked regions moves in the other direction and a width says
+   *  nothing about it. The row reads it to decide whether a box too narrow
+   *  to stand its regions across is at least tall enough to stand them
+   *  down (DK-11), and again as the floor a drag tucks past there. */
   readonly minBlock?: number
   /** The stub's live state — a tucked conversation says it has activity. */
   readonly dot?: DotState
@@ -88,16 +90,61 @@ const DEFAULT_MIN = 260
 /** The same, down the column: a region wants fewer pixels of height than of
  *  width before it is better off on the rail. */
 const DEFAULT_MIN_BLOCK = 200
-/** The rail a tucked region stands on: 28px on the desk, 44 on touch (h7).
- *  Whenever the regions run downward — the iPad's column, the phone's
- *  stack — the rail lies along the foot instead, so the same two sizes are
- *  its height. */
-const RAIL = "w-7"
-const TOUCH_RAIL = "w-11"
-const RAIL_BLOCK = "h-7"
-const TOUCH_RAIL_BLOCK = "h-11"
 /** Past this the stub is being dragged out, not pressed. */
 const STUB_SLOP_PX = 7
+
+/** How the row runs. Measured, never told (DK-11):
+ *
+ *  - `across` — the box holds the open regions' width floors side by side.
+ *  - `down` — it does not, but holds their height floors: the same sized
+ *    column, dividers turned on their side, rail at the foot.
+ *  - `stacked` — it holds neither, so the regions scroll and cannot be
+ *    sized. Also the phone's, by product rule rather than by geometry.
+ */
+export type RegionAxis = "across" | "down" | "stacked"
+
+type Point = { readonly clientX: number; readonly clientY: number }
+
+/** Everything that differs between the two directions a *sized* row runs,
+ *  spelled once each instead of at eight `down ?` branches (DK-11, folded
+ *  in from DK-06's review). `stacked` draws no dividers and does no
+ *  dragging, so it borrows `down`'s presentation for the rail and the stub
+ *  names and uses none of the rest.
+ *
+ *  Every class below is a LITERAL. Tailwind's scanner reads source text, so
+ *  a class name that is computed is a class that never ships — which is why
+ *  this is a table of strings and not a template. */
+const AXIS = {
+  across: {
+    /** Which pointer coordinate the row runs along. */
+    point: (point: Point): number => point.clientX,
+    /** The same, of a laid-out box. */
+    along: (rect: DOMRect): number => rect.width,
+    /** A region's floor along that coordinate. */
+    floor: (region: DeskRegion | undefined): number => region?.min ?? DEFAULT_MIN,
+    orientation: "vertical",
+    cursor: "cursor-col-resize",
+    /* Thickness is across the axis the divider moves along: 12px on touch
+       (the design record's §8), a hairline on the desk. */
+    divider: { touch: "w-3", thin: "w-px" },
+    /* The hit zone is wider than the hairline at every size — a 1px target
+       is not a target — and 44px deep on touch. */
+    hit: { touch: "after:inset-y-0 after:-left-4 after:-right-4", thin: "after:inset-y-0 after:-left-1 after:-right-1" },
+    /** The rail: 28px on the desk, 44 on touch (h7), at the right edge. */
+    rail: { touch: "w-11", thin: "w-7" },
+  },
+  down: {
+    point: (point: Point): number => point.clientY,
+    along: (rect: DOMRect): number => rect.height,
+    floor: (region: DeskRegion | undefined): number => region?.minBlock ?? DEFAULT_MIN_BLOCK,
+    orientation: "horizontal",
+    cursor: "cursor-row-resize",
+    divider: { touch: "h-3", thin: "h-px" },
+    hit: { touch: "after:inset-x-0 after:-top-4 after:-bottom-4", thin: "after:inset-x-0 after:-top-1 after:-bottom-1" },
+    /** Along the foot, so the same two sizes are its height. */
+    rail: { touch: "h-11", thin: "h-7" },
+  },
+} as const
 
 const shareOf = (layout: RegionLayout, key: string): number => {
   const held = layout.sizes[key]
@@ -165,7 +212,6 @@ export function RegionRow({
   regions,
   layout: given,
   onLayout,
-  axis = "row",
   touch = false,
   stacked: forceStacked = false,
   label = "Regions",
@@ -175,17 +221,16 @@ export function RegionRow({
   readonly layout?: RegionLayout
   /** The settled layout, on release — never mid-gesture. */
   readonly onLayout?: (layout: RegionLayout) => void
-  /** Which way the peers stand. `"row"` is the desk's: regions side by side,
-   *  the rail at the right edge. `"column"` stands them one above another
-   *  with the same dividers turned on their side and the rail at the foot —
-   *  the iPad's portrait desk (DK-06), where 834px is one code line wide and
-   *  a side-by-side squeeze buys nothing. It is not the phone's `stacked`,
-   *  which scrolls and cannot be sized. */
-  readonly axis?: "row" | "column"
   /** Touch sizing: a wider rail and a 44px divider hit zone (DK-06). */
   readonly touch?: boolean
-  /** Force the stacked column (the phone). The row also stacks itself when
-   *  it is narrower than its open regions' floors together. */
+  /** Force the scrolling stack (the phone). Everything else the row decides
+   *  by measuring itself (DK-11) — which way its regions stand included.
+   *
+   *  This one stays a prop because it is NOT a size rule. A phone is tall
+   *  enough to hold two height floors, so measurement alone would stand its
+   *  regions in a sized column; that a finger gets a scrolling stack instead
+   *  of two draggable dividers is a product decision (DK-01), and the row
+   *  cannot measure it. */
   readonly stacked?: boolean
   readonly label?: string
   readonly className?: string
@@ -205,56 +250,77 @@ export function RegionRow({
   const keys = useMemo(() => regions.map((region) => region.key), [regions])
   const openKeys = keys.filter((key) => !layout.tucked.includes(key))
   const tuckedKeys = keys.filter((key) => layout.tucked.includes(key))
-  const down = axis === "column"
-  /* Which coordinate the row runs along. Both gestures — the divider's drag
-     and a stub dragged off the rail — read the pointer through this, so the
-     axis is spelled once rather than at every `clientX`. */
-  const at = useCallback(
-    (point: { readonly clientX: number; readonly clientY: number }): number => (down ? point.clientY : point.clientX),
-    [down],
-  )
-  const minOf = useCallback(
-    (key: string): number => {
-      const region = regions.find((candidate) => candidate.key === key)
-      return down ? (region?.minBlock ?? DEFAULT_MIN_BLOCK) : (region?.min ?? DEFAULT_MIN)
-    },
-    [regions, down],
-  )
-
   const row = useRef<HTMLDivElement | null>(null)
   /* Which region says "release to tuck" right now: the only state a gesture
      writes, and it changes a handful of times rather than per event. */
   const [yielding, setYielding] = useState<string | null>(null)
 
-  /* The row's own width, so it can stack itself when it is too narrow for
-     its regions' floors — that decision belongs to the row, not to a media
-     query about the window, because a desk is not the screen. A column is
-     already stacked, and measures nothing. */
-  const [width, setWidth] = useState(0)
+  /* The row's OWN box, both ways (DK-11). This primitive's rule has always
+     been that the layout decision "belongs to the row, not to a media query
+     about the window, because a desk is not the screen" — it just used to
+     honour that for stacking and break it for the axis, which arrived as a
+     prop the desk computed from the screen's orientation. In Split View,
+     Stage Manager or a detached window the desk is not the screen, so a
+     narrow column on a landscape iPad laid two regions across a box that
+     could not hold them. Now one measurement answers both. */
+  const [box, setBox] = useState({ width: 0, height: 0 })
   useEffect(() => {
     const element = row.current
-    if (element === null || down || typeof ResizeObserver === "undefined") return
+    if (element === null || typeof ResizeObserver === "undefined") return
     const observer = new ResizeObserver((entries) => {
-      const measured = entries[0]?.contentRect.width
-      if (measured !== undefined) setWidth(measured)
+      const measured = entries[0]?.contentRect
+      if (measured !== undefined) {
+        setBox((was) => (was.width === measured.width && was.height === measured.height ? was : { width: measured.width, height: measured.height }))
+      }
     })
     observer.observe(element)
     return () => observer.disconnect()
-  }, [down])
-  const stacked =
-    forceStacked || (!down && width > 0 && openKeys.length > 1 && width < openKeys.reduce((sum, key) => sum + minOf(key), 0))
-  /* Both of the ways regions can run downward: the iPad's sized column and
-     the phone's scrolling stack. What they share is where the rail goes and
-     which way a stub's name reads. */
+  }, [])
+
+  /* Across where the box holds the width floors, down where it does not but
+     holds the height floors, stacked where it holds neither.
+
+     `>=` throughout, so a box sitting exactly on a floor has one answer and
+     not two. There is no feedback loop to damp: the observed element is
+     sized by its parent, so which way its children stand cannot change what
+     was measured. Before the first measurement it stands across, which is
+     the desk's shape and the one a server render should emit. */
+  const axis: RegionAxis = useMemo(() => {
+    if (forceStacked) return "stacked"
+    const regionOf = (key: string): DeskRegion | undefined => regions.find((candidate) => candidate.key === key)
+    const sum = (of: (region: DeskRegion | undefined) => number): number => openKeys.reduce((total, key) => total + of(regionOf(key)), 0)
+    if (box.width === 0 || openKeys.length <= 1) return "across"
+    if (box.width >= sum(AXIS.across.floor)) return "across"
+    return box.height >= sum(AXIS.down.floor) ? "down" : "stacked"
+  }, [forceStacked, regions, openKeys, box])
+
+  const down = axis === "down"
+  const stacked = axis === "stacked"
+  /* Both of the ways regions can run downward: the sized column and the
+     scrolling stack. What they share is where the rail goes and which way a
+     stub's name reads — so presentation reads this, while the gesture below
+     reads `down`, which is the only one of the two that drags. */
   const downward = down || stacked
+  const runs = down ? AXIS.down : AXIS.across
+
+  /* Which coordinate the row runs along. Both gestures — the divider's drag
+     and a stub dragged off the rail — read the pointer through this, so the
+     axis is spelled once rather than at every `clientX`. */
+  const at = useCallback((point: Point): number => (down ? AXIS.down.point(point) : AXIS.across.point(point)), [down])
+  const minOf = useCallback(
+    (key: string): number => {
+      const region = regions.find((candidate) => candidate.key === key)
+      return down ? AXIS.down.floor(region) : AXIS.across.floor(region)
+    },
+    [regions, down],
+  )
 
   const beginDrag = (index: number) => (event: ReactPointerEvent<HTMLElement>) => {
     if (event.button !== 0 || row.current === null) return
     const sections = openKeys.map((key) => row.current?.querySelector<HTMLElement>(`[data-region="${key}"]`) ?? null)
     /* One gesture, read along whichever axis the row runs: the arithmetic
        below is the same numbers either way. */
-    const along = (rect: DOMRect): number => (down ? rect.height : rect.width)
-    const widths = sections.map((section) => (section === null ? 0 : along(section.getBoundingClientRect())))
+    const widths = sections.map((section) => (section === null ? 0 : runs.along(section.getBoundingClientRect())))
     if (widths.some((one) => one <= 0)) return
     const mins = openKeys.map(minOf)
     const shares = openKeys.map((key) => shareOf(layoutRef.current, key))
@@ -388,23 +454,17 @@ export function RegionRow({
       <span
         key={`divider-${key}`}
         role="separator"
-        aria-orientation={down ? "horizontal" : "vertical"}
+        aria-orientation={runs.orientation}
         aria-label={`Resize ${regions.find((region) => region.key === key)?.name ?? key}`}
         data-region-divider={key}
         onPointerDown={beginDrag(index)}
         onDoubleClick={() => settle(evenLayout(layout, keys))}
         className={cx(
           "relative z-[1] flex-none bg-line hover:bg-accent",
-          down ? "cursor-row-resize" : "cursor-col-resize",
-          /* Drawn 12px on touch (the design record's §8), a hairline on the
-             desk — thickness is across the axis it moves along. */
-          down ? (touch ? "h-3" : "h-px") : touch ? "w-3" : "w-px",
-          /* The hit zone is wider than the hairline at every size: a 1px
-             target is not a target. On touch it is 44px deep. */
+          runs.cursor,
+          touch ? runs.divider.touch : runs.divider.thin,
           "after:absolute after:content-['']",
-          down
-            ? cx("after:inset-x-0", touch ? "after:-top-4 after:-bottom-4" : "after:-top-1 after:-bottom-1")
-            : cx("after:inset-y-0", touch ? "after:-left-4 after:-right-4" : "after:-left-1 after:-right-1"),
+          touch ? runs.hit.touch : runs.hit.thin,
         )}
       />,
     )
@@ -417,7 +477,7 @@ export function RegionRow({
       role="group"
       aria-label={label}
       className={cx("flex min-h-0 min-w-0 flex-1", downward && "flex-col", stacked && "overflow-y-auto", className)}
-      data-region-row={stacked ? "stacked" : axis}
+      data-region-row={axis}
     >
       {placed}
       {tuckedKeys.length === 0 ? null : (
@@ -433,8 +493,12 @@ export function RegionRow({
           className={cx(
             "flex flex-none items-center gap-2 border-line bg-paper-deep",
             downward
-              ? cx("flex-row justify-start border-t px-2", stacked && "sticky bottom-0 z-[2]", touch ? TOUCH_RAIL_BLOCK : RAIL_BLOCK)
-              : cx("flex-col border-l py-2", touch ? TOUCH_RAIL : RAIL),
+              ? cx(
+                  "flex-row justify-start border-t px-2",
+                  stacked && "sticky bottom-0 z-[2]",
+                  touch ? AXIS.down.rail.touch : AXIS.down.rail.thin,
+                )
+              : cx("flex-col border-l py-2", touch ? AXIS.across.rail.touch : AXIS.across.rail.thin),
           )}
         >
           {tuckedKeys.map((key) => {

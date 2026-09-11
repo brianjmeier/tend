@@ -199,6 +199,20 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
      Brian's Workers page by pressing its row. */
   setWorkspaceTree({ ...s2Tile(["d:workers/w-extract"]), history: { entries: ["workers", "d:workers/w-extract"], at: 1 } })
   setWorkspaceActiveContext("d:workers/w-extract")
+} else if (layoutParam === "x2workersplit") {
+  /* The SAME Worker desk as `x1workers`, in half a window (DK-11): the
+     desktop's own Split View. Nothing about the screen changed — only the
+     box the desk stands in — so this is the frame that shows the row
+     choosing its axis by measuring rather than by asking the screen. */
+  setWorkspaceTree({
+    kind: "split",
+    direction: "row",
+    children: [
+      { node: s2Tile(["d:workers/w-extract"]), ratio: 1 },
+      { node: s2Tile(["workers"]), ratio: 1 },
+    ],
+  })
+  setWorkspaceActiveContext("d:workers/w-extract")
 } else if (layoutParam === "g6intake") {
   setWorkspaceTree({ ...s2Tile(["workers"]), history: { entries: ["workers"], at: 0 } })
   setWorkspaceActiveContext("workers")
@@ -301,7 +315,7 @@ if (ui === "context-menu" || ui === "intake" || ui === "new-context" || ui.start
    The selection raises the bubble, whose one verb sends the lines to the
    composer. Both are ordinary presses on the painted desk — the harness
    performs them, the view still refuses to move itself. */
-if (layoutParam === "x1workers") {
+if (layoutParam === "x1workers" || layoutParam === "x2workersplit") {
   const pressOne = (selector: string, then: () => void, attempt = 0) => {
     const button = document.querySelector<HTMLButtonElement>(selector)
     if (button !== null && !button.disabled) {
@@ -315,7 +329,11 @@ if (layoutParam === "x1workers") {
      bubble's verb is pressed too. */
   window.setTimeout(
     () =>
-      pressOne('[data-worker-desk] button[aria-label^="Reveal the agent\'s lines"]', () => {
+      /* Two doors carry the cue, and which one stands depends on whether
+         the file region is open: the path bar's icon once it is, and the
+         desk's own banner while it is not (a Worker opens as a conversation
+         alone, DK-08). Press whichever is there. */
+      pressOne('[data-desk-cue] button:not([aria-label]), [data-worker-desk] button[aria-label^="Reveal the agent\'s lines"]', () => {
         if (ui === "board") pressOne("[data-desk-board-door] button", () => {})
         else if (ui !== "cue") pressOne("[data-file-editor-bubble] button", () => {})
       }),
@@ -323,7 +341,7 @@ if (layoutParam === "x1workers") {
   )
 }
 /* The phone's page layouts stand past its Home screen. */
-const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g1inbox|g2archive|g3settings|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers)$/.test(layoutParam)
+const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g1inbox|g2archive|g3settings|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit)$/.test(layoutParam)
 const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")
   ? { palette: ui.slice("palette".length + 1), ...(pastHome ? { home: false } : {}) }
   : pastHome
