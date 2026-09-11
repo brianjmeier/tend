@@ -330,13 +330,14 @@ match — but a card an AGENT writes carries whatever the agent put in it, and i
 character-identical (`dev-brian` against `brian_theoai_ai@dev-brian`) the read is refused. That is
 exactly the reported case: agent-written cards.
 
-Two answers, and it wants Brian's:
+I offered two answers — refuse clearly, or ignore the card's machine — and **Brian took neither**:
 
-- **Refuse clearly.** Keep the card's machine, and where it differs have the file region say the
-  card names a file on another machine, rather than firing a read that throws. Safe. If the cause
-  is one machine spelled two ways, it leaves the person stuck.
-- **Ignore the card's machine.** Always open with `session.machine`, treating a card as naming a
-  path on this Worker's machine. Unblocks immediately, but a card genuinely naming another machine
-  would silently open the same path on the wrong one.
+> "the tool relies too much on the agent there. We should let the agent decide the machine and we
+> should fix with better tool output that if the agent points to a file that's not on disk it
+> should know that I won't be able to open it."
 
-Not chosen here, because guessing wrong opens the wrong file silently.
+So a card naming something not on disk is a legitimate state rather than an error — pointing at a
+file on another branch is a reasonable thing to do — and the fix is that everyone is told: the
+agent at write time, the person on the card itself. That is
+[DK-12](12-a-card-can-name-what-is-not-there.md), which owns it. Nothing about the machine is
+changed here.
