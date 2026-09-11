@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import {
 	Banner,
 	Confirm,
 	EmptyState,
+	IconButton,
 	IntakeChoice,
 	IntakeField,
 	IntakeGrid,
@@ -16,6 +17,7 @@ import {
 	RegionIntake,
 	type RegionProps,
 	Row,
+	type RowChip,
 	type RowProps,
 	sessionKey,
 	type SessionOpening,
@@ -50,6 +52,8 @@ import {
  * in the header, plates Needs you / Working / Done / Idle (WK-01), one row
  * grammar — dot · name · state word · hand line · repo · branch chips · age
  * · hover verbs (rename · open beside · ⋯; Archive on a Done or Idle row).
+ * Right-click is the ⋯ menu; shift-click / ⇧↓ / ⇧↑ build a selection from the
+ * focused row and a strip over the plates archives or kills it (WK-03).
  * A parent folds its background Workers as indented child rows ('N inside').
  * 'New worker' opens the intake (page 1 NewWorker) and nothing spawns before
  * it is sent. Everything decided lives in `view-model-rows.ts`; this file is
@@ -214,6 +218,47 @@ export default function WorkersView({
 		setClearing(false);
 	};
 	const retainedClones = (draw?.workers ?? []).filter(worker => worker.state === "archived" && worker.cloneRetention !== undefined);
+	/* Why each clone is retained, asked of the controller (WK-03): the
+	   roster's `cloneRetention` records the refusal at archive time, and a
+	   clone refused for a transient reason — git could not be read, the
+	   removal was not proven — may be clean today. The `clones` action
+	   inspects them anew and never deletes; a `clean` verdict is the one word
+	   Reclaim acts on, anything else (or no answer yet) keeps the clone under
+	   Delete with its confirmation. Re-asked when the retained set changes. */
+	const [inventory, setInventory] = useState<ReadonlyMap<string, { readonly status: string; readonly reason: string }>>(new Map());
+	const retainedKey = retainedClones.map(worker => worker.slot).join("\n");
+	/* `dispatch` is a fresh closure per render (RegionView); the effect keys
+	   on the retained set alone and reads the current one. */
+	const dispatchRef = useRef(dispatch);
+	dispatchRef.current = dispatch;
+	useEffect(() => {
+		if (retainedKey.length === 0) return;
+		let stale = false;
+		void dispatchRef.current("clones", {}).then((result) => {
+			if (stale) return;
+			const clones = (result as { clones?: readonly { workerId: string; status: string; reason: string }[] }).clones ?? [];
+			setInventory(new Map(clones.map(clone => [clone.workerId, { status: clone.status, reason: clone.reason }])));
+		}).catch(() => { if (!stale) setInventory(new Map()); });
+		return () => { stale = true; };
+	}, [retainedKey]);
+	const isReclaimable = (worker: WorkerSummary): boolean => inventory.get(worker.slot)?.status === "clean";
+	const reclaimable = retainedClones.filter(isReclaimable);
+	const withEdits = retainedClones.filter(worker => !isReclaimable(worker));
+	const retentionOf = (worker: WorkerSummary): string => inventory.get(worker.slot)?.reason ?? worker.cloneRetention!.reason;
+	const [reclaiming, setReclaiming] = useState(false);
+	/* Reclaim: no dialog — the controller just said there is no local work to
+	   lose. The deletion is the same user-only `deleteClone`, confirmed here
+	   on the controller's word rather than Brian's. */
+	const reclaim = async (workers: readonly WorkerSummary[]) => {
+		setReclaiming(true);
+		const errors: string[] = [];
+		for (const worker of workers.filter(isReclaimable)) {
+			try { await dispatch("deleteClone", { workerId: worker.slot, confirmDelete: true }); }
+			catch (error) { errors.push(`${worker.goal}: ${error instanceof Error ? error.message : String(error)}`); }
+		}
+		setClearError(errors.length ? errors.join("; ") : null);
+		setReclaiming(false);
+	};
 	const askDelete = (workers: readonly WorkerSummary[], bulk: boolean) => {
 		setDeleteError(null);
 		setDeleteSelection({ workers: [...workers].sort((a, b) => Date.parse(b.cloneRetention!.at) - Date.parse(a.cloneRetention!.at)), bulk });
@@ -264,6 +309,99 @@ export default function WorkersView({
 		const slots = which.filter((row) => !isLoose(row)).map((row) => row.slot);
 		if (slots.length > 0) await clearSlots(slots);
 	};
+	/* The selection (WK-03), local to the page: a range between an anchor
+	   and a cursor over the rows as drawn — plates in order, a folded plate's
+	   or a closed parent's rows skipped, a row without a session (a lost
+	   launch) skipped too, since the keyboard cannot reach it. The anchor is
+	   the row the keyboard was on when the first shift arrived (A7a's
+	   focused row, mirrored here by slot); the cursor follows focus while a
+	   range stands, so ⇧↓ / ⇧↑ move it by moving focus. Esc, a plain click
+	   and the verbs themselves end it. */
+	const [focused, setFocused] = useState<string | null>(null);
+	const [range, setRange] = useState<{ readonly anchor: string; readonly cursor: string } | null>(null);
+	const listRef = useRef<HTMLDivElement | null>(null);
+	/* The rows the kit draws as `role=button` divs under one top row, in
+	   the kit's order: the row itself when it opens (a session, not mid-
+	   rename), then its children while it stands open — the same walk the
+	   kit's `inside` makes, so a div's place among a wrapper's is its row. */
+	const drawnUnder = (top: WorkerRow): WorkerRow[] => {
+		const out: WorkerRow[] = [];
+		const walk = (row: WorkerRow) => {
+			if (row.sessionId !== null && renaming?.id !== row.sessionId) out.push(row);
+			if (!closed.has(row.slot)) row.children.forEach(walk);
+		};
+		walk(top);
+		return out;
+	};
+	const order = plates.flatMap((plate) => (folded.has(plate.label ?? "all") ? [] : plate.rows.flatMap(drawnUnder)));
+	const rowOf = (target: EventTarget | null, top: WorkerRow): { readonly row: WorkerRow; readonly element: HTMLElement } | null => {
+		if (!(target instanceof Element)) return null;
+		const element = target.closest<HTMLElement>("div[role='button']");
+		const wrapper = element?.closest<HTMLElement>("[data-rows]");
+		if (element === null || element === undefined || wrapper === null || wrapper === undefined) return null;
+		const row = drawnUnder(top)[[...wrapper.querySelectorAll("div[role='button']")].indexOf(element)];
+		return row === undefined ? null : { row, element };
+	};
+	const selectedRows = ((): readonly WorkerRow[] => {
+		if (range === null) return [];
+		const anchor = order.findIndex((row) => row.slot === range.anchor);
+		const cursor = order.findIndex((row) => row.slot === range.cursor);
+		if (anchor < 0 || cursor < 0) return [];
+		return order.slice(Math.min(anchor, cursor), Math.max(anchor, cursor) + 1);
+	})();
+	const selectedSlots = new Set(selectedRows.map((row) => row.slot));
+	/* The anchor is trusted only while the ring is still in the list: a row
+	   that left the DOM under focus (archived, killed) or a dialog that took
+	   the focus fires no blur the page can count on (the same rule as the
+	   shell's focused row, A7a). */
+	const anchorRow = (): string | null => (focused !== null && listRef.current?.contains(document.activeElement) === true ? focused : null);
+	const extendTo = (slot: string) => {
+		const anchor = anchorRow() ?? slot;
+		setRange((held) => ({ anchor: held?.anchor ?? anchor, cursor: slot }));
+	};
+	const clearSelection = () => setRange(null);
+	const [killing, setKilling] = useState<readonly WorkerRow[] | null>(null);
+	/* Kill is the shell's own verb on each session (the ⋯ menu's Kill,
+	   confirmed there too); the clones are kept, as that dialog says. */
+	const killRows = (which: readonly WorkerRow[]) => {
+		for (const row of which) {
+			const session = row.sessionId === null ? undefined : byId.get(row.sessionId);
+			if (session !== undefined) affordances?.kill(session);
+		}
+		setKilling(null);
+		clearSelection();
+	};
+	/* The keys over the list: ⇧↓ / ⇧↑ extend by moving focus to the next
+	   row as drawn (the rows are the list's `role=button` divs — the plates
+	   and verbs are real buttons); ⌫ / ⌦ archive the selection instead of
+	   the shell's one focused row; Esc lets it go. */
+	const onListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+		if (event.target instanceof HTMLInputElement) return;
+		if (event.shiftKey && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+			const list = listRef.current;
+			const current = event.target instanceof Element ? event.target.closest("div[role='button']") : null;
+			if (list === null || current === null) return;
+			event.preventDefault();
+			const rows = [...list.querySelectorAll<HTMLElement>("div[role='button']")];
+			const next = rows[rows.indexOf(current as HTMLElement) + (event.key === "ArrowDown" ? 1 : -1)];
+			if (next === undefined) return;
+			if (focused !== null) setRange((held) => held ?? { anchor: focused, cursor: focused });
+			next.focus();
+			return;
+		}
+		if (selectedRows.length === 0) return;
+		if (event.key === "Backspace" || event.key === "Delete") {
+			event.preventDefault();
+			event.stopPropagation();
+			const rows = selectedRows;
+			clearSelection();
+			void archiveRows(rows);
+		} else if (event.key === "Escape") {
+			event.preventDefault();
+			event.stopPropagation();
+			clearSelection();
+		}
+	};
 	const machine = intakeProfile.machine;
 	/* Goals sent and not yet standing as rows (h8, ledger 138). */
 	const [starting, setStarting] = useState<readonly string[]>([]);
@@ -296,10 +434,17 @@ export default function WorkersView({
 			age: ageOf(row.at, now),
 			/* The agent's cue is a chip after repo · branch — a background
 			   Worker's cue, never a jump (docs/pairing-on-workers.md) — and
-			   its monitors one chip each after that (docs/worker-monitors.md). */
-			chips: [...row.chips, ...(row.cue === null ? [] : [row.cue]), ...row.monitors.map(monitorChip)],
+			   its monitors one chip each after that (docs/worker-monitors.md).
+			   The branch chip is the branch's tail (WK-04) and its title the
+			   whole branch. */
+			chips: [
+				...row.chips.map((chip): RowChip => (row.branch !== null && chip === branchChip(row.branch) ? { text: chip, title: row.branch } : chip)),
+				...(row.cue === null ? [] : [row.cue]),
+				...row.monitors.map(monitorChip),
+			],
 			/* The row keeps its hover state while its ⋯ menu stands (h5). */
 			...(id !== null && stage.menuFor === id ? { menuOpen: true } : {}),
+			...(selectedSlots.has(row.slot) ? { selected: true } : {}),
 			...(row.hand === null ? {} : { hand: row.hand }),
 			...(child ? { child: true } : {}),
 			...(row.children.length === 0
@@ -336,23 +481,69 @@ export default function WorkersView({
 			onMore: id === null ? undefined : (event: MouseEvent<HTMLButtonElement>) => {
 				stage.sessionMenu?.(id, { x: event.clientX, y: event.clientY });
 			},
+			/* Right-click is the same menu at the pointer (WK-03); the default
+			   prevented, so WebKit's Look Up · Translate never stands in. */
+			onContextMenu: id === null ? undefined : (event: MouseEvent<HTMLDivElement>) => {
+				event.preventDefault();
+				stage.sessionMenu?.(id, { x: event.clientX, y: event.clientY });
+			},
 			/* The shell knows which row the keyboard is on (WK-03): ⌘E / ⌫
-			   archive it without the hover → ⋯ → Archive tour. */
-			...(id === null || stage.focusRow === undefined
+			   archive it without the hover → ⋯ → Archive tour. The page keeps
+			   the same row by slot as the selection's anchor, and moves the
+			   cursor onto it while a range stands. */
+			...(id === null
 				? {}
-				: { onFocus: () => stage.focusRow?.(id), onBlur: () => stage.focusRow?.(null) }),
+				: {
+						onFocus: () => {
+							stage.focusRow?.(id);
+							setFocused(row.slot);
+							setRange((held) => (held === null ? null : { ...held, cursor: row.slot }));
+						},
+						onBlur: () => {
+							stage.focusRow?.(null);
+							setFocused((held) => (held === row.slot ? null : held));
+						},
+					}),
 		};
 	};
-	/* ⌘-click opens the desk as a new tab (h2); the kit row's click carries
-	   no event. */
+	/* ⌘-click opens the desk as a new tab (h2); shift-click extends the
+	   selection to the row instead of opening it (WK-03); a plain click ends
+	   a standing selection on its way to the desk. The kit row's click
+	   carries no event, so both read the capture. A child row's clicks reach
+	   this wrapper too, so its `row` is the pressed row only when the press
+	   is on the parent's own line. */
 	const withMetaClick = (row: WorkerRow, node: ReactNode): ReactNode => (
 		<div
 			key={row.slot}
+			data-rows=""
+			onMouseDownCapture={(event) => {
+				/* Shift on mousedown: the browser's focus move is held back so
+				   the anchor is still the row the keyboard was on, the range is
+				   drawn to the pressed row, and then focus follows it — ⇧↓ goes
+				   on from there. No text gets painted on the way. */
+				if (!event.shiftKey) return;
+				const pressed = rowOf(event.target, row);
+				if (pressed === null) return;
+				event.preventDefault();
+				extendTo(pressed.row.slot);
+				pressed.element.focus();
+			}}
 			onClickCapture={(event) => {
-				if (!event.metaKey || row.sessionId === null) return;
+				const pressed = rowOf(event.target, row)?.row;
+				if (pressed === undefined || pressed.sessionId === null) return;
+				if (event.shiftKey) {
+					event.stopPropagation();
+					event.preventDefault();
+					extendTo(pressed.slot);
+					return;
+				}
+				if (!event.metaKey) {
+					if (range !== null) clearSelection();
+					return;
+				}
 				event.stopPropagation();
 				event.preventDefault();
-				stage.open(sessionKey(row.sessionId), "tab");
+				stage.open(sessionKey(pressed.sessionId), "tab");
 			}}
 		>
 			{node}
@@ -406,10 +597,21 @@ export default function WorkersView({
 					No workers yet
 				</EmptyState>
 			) : (
-				<div className="px-2 pb-2 pt-1">
+				<div ref={listRef} className="px-2 pb-2 pt-1" onKeyDown={onListKeyDown}>
 					{starting.map((goal) => (
 						<StartingRow key={goal} goal={goal} />
 					))}
+					{/* The selection strip (WK-03): over the plates, above their
+					    sticky headers, while a range stands — its count and the two
+					    verbs on the set; Esc or a plain click lets it go. */}
+					{selectedRows.length > 0 ? (
+						<div role="toolbar" aria-label="Selection" className="sticky top-0 z-[2] flex h-7 items-center gap-2 bg-surface px-[10px] text-meta text-muted">
+							<span className="min-w-0 flex-1 truncate">{selectedRows.length} selected</span>
+							<Press kind="ghost" size="sm" icon="archive" disabled={clearing} onClick={() => { const rows = selectedRows; clearSelection(); void archiveRows(rows); }}>Archive</Press>
+							<Press kind="ghost" size="sm" icon="square" onClick={() => setKilling(selectedRows)}>Kill</Press>
+							<IconButton name="x" label="Clear selection" size={13} box={24} onClick={clearSelection} />
+						</div>
+					) : null}
 					{plates.map((plate) => {
 						const key = plate.label ?? "all";
 						const open = !folded.has(key);
@@ -439,24 +641,47 @@ export default function WorkersView({
 				</div>
 			)}
 			{retainedClones.length > 0 ? (
+				/* Retained clones, split by what deleting them costs (WK-03):
+				   the ones the controller finds clean today take a Reclaim with
+				   no dialog — nothing is lost — and the header carries that count;
+				   the ones with local edits keep Delete and its confirmation,
+				   folded under the plate where the scary verb no longer leads. */
 				<div className="px-2 pb-2">
 					<div className="flex items-center gap-2">
 						<Plate label="Retained clones" count={retainedClones.length} open={retainedOpen} onToggle={() => setRetainedOpen(open => !open)} className="min-w-0 flex-1" />
-						<Press kind="ghost" size="sm" disabled={deleting} onClick={() => askDelete(retainedClones, true)}>Delete all clones</Press>
+						{reclaimable.length > 0 ? (
+							<Press kind="ghost" size="sm" icon="refresh" disabled={reclaiming} busy={reclaiming} onClick={() => void reclaim(reclaimable)}>Reclaim {reclaimable.length}</Press>
+						) : null}
 					</div>
-					{retainedOpen ? retainedClones.map(worker => (
-						<div key={worker.slot} className="[&_.font-hand]:font-sans [&_.text-hand]:text-meta [&>div]:grid-cols-[14px_minmax(120px,1fr)_110px_minmax(60px,1fr)_minmax(150px,2fr)_40px_100px] [&_[aria-label=Rename]]:hidden [&_[aria-label='Open_beside']]:hidden [&_[aria-label=More]]:hidden" title={worker.workspace && "cwd" in worker.workspace ? worker.workspace.cwd : worker.goal}>
-							<Row name={worker.goal} state="resting" word="clone retained" age={ageOf(worker.cloneRetention!.at, now)}
-								hand={worker.cloneRetention!.reason}
-								chips={worker.workspace?.mode === "isolated" ? [worker.workspace.repository, branchChip(worker.workspace.branch)] : []}
-								hovered
-								verbs={<Press kind="ghost" size="sm" disabled={deleting} onClick={() => askDelete([worker], false)}>Delete clone</Press>}
-							/>
+					{retainedOpen ? [
+						{ key: "reclaimable", label: "Reclaimable · no local work", clones: reclaimable, verb: (worker: WorkerSummary) => <Press kind="ghost" size="sm" icon="refresh" disabled={reclaiming} onClick={() => void reclaim([worker])}>Reclaim</Press>, all: null },
+						{ key: "edits", label: "With local edits", clones: withEdits, verb: (worker: WorkerSummary) => <Press kind="ghost" size="sm" icon="x" disabled={deleting} onClick={() => askDelete([worker], false)}>Delete clone</Press>, all: <Press kind="ghost" size="sm" icon="x" disabled={deleting} onClick={() => askDelete(withEdits, true)}>Delete all with edits</Press> },
+					].filter(group => group.clones.length > 0).map(group => (
+						<div key={group.key}>
+							<div className="flex h-7 items-center gap-2 pl-[10px] text-meta text-muted">
+								<span className="min-w-0 flex-1 truncate">{group.label} <span className="font-mono text-fact text-faint">{group.clones.length}</span></span>
+								{group.all}
+							</div>
+							{group.clones.map(worker => (
+								<div key={worker.slot} className="[&_.font-hand]:font-sans [&_.text-hand]:text-meta [&>div]:grid-cols-[14px_minmax(120px,1fr)_110px_minmax(60px,1fr)_minmax(150px,2fr)_40px_100px] [&_[aria-label=Rename]]:hidden [&_[aria-label='Open_beside']]:hidden [&_[aria-label=More]]:hidden" title={worker.workspace && "cwd" in worker.workspace ? worker.workspace.cwd : worker.goal}>
+									<Row name={worker.goal} state="resting" word="clone retained" age={ageOf(worker.cloneRetention!.at, now)}
+										hand={retentionOf(worker)}
+										chips={worker.workspace?.mode === "isolated" ? [worker.workspace.repository, { text: branchChip(worker.workspace.branch), title: worker.workspace.branch }] : []}
+										hovered
+										verbs={group.verb(worker)}
+									/>
+								</div>
+							))}
 						</div>
 					)) : null}
 				</div>
 			) : null}
-			{deleteSelection !== null ? <Confirm title={deleteSelection.bulk ? "Delete all retained clones?" : "Delete retained clone?"} verb={deleting ? "Deleting…" : deleteSelection.bulk ? "Delete all permanently" : "Delete permanently"} danger
+			{killing !== null ? (
+				<Confirm title={killing.length === 1 ? `Kill ${killing[0]!.name}?` : `Kill ${killing.length} workers?`} verb="Kill" danger onCancel={() => setKilling(null)} onConfirm={() => killRows(killing)}>
+					<p>{killing.length === 1 ? "The clone is kept." : "The clones are kept."}</p>
+				</Confirm>
+			) : null}
+			{deleteSelection !== null ? <Confirm title={deleteSelection.bulk ? "Delete all clones with local edits?" : "Delete retained clone?"} verb={deleting ? "Deleting…" : deleteSelection.bulk ? "Delete all permanently" : "Delete permanently"} danger
 				onCancel={() => { if (!deleteBusy.current) setDeleteSelection(null); }}
 				onConfirm={() => void deleteSelected()}>
 				<p>This permanently deletes {deleteSelection.bulk ? "the listed clones" : "the clone"}, including local edits and unpushed commits. This cannot be undone.</p>

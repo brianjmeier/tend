@@ -214,6 +214,9 @@ function LaneRow({ child, stage }: { readonly child: LaneChild; readonly stage: 
 				   reaches Tailwind doubled and compiles to a dead selector (ledger 273). */
 				data-menu-open={id !== null && stage.menuFor === id ? "" : undefined}
 				onClick={id === null ? undefined : () => stage.openSession?.(id, "replace")}
+				/* Right-click is the ⋯ menu at the pointer (WK-03), the same as a
+				   Workers row; the default prevented so WebKit's own never shows. */
+				onContextMenu={id === null ? undefined : (event) => { event.preventDefault(); stage.sessionMenu?.(id, { x: event.clientX, y: event.clientY }); }}
 			>
 				<StateDot state={child.state} />
 				<span className="text-row-title text-ink">{child.name}</span>

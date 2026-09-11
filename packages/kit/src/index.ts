@@ -58,6 +58,7 @@ export {
   SubagentCard,
   type InboxKind,
   type PrFact,
+  type RowChip,
   type RowProps,
 } from "./rows"
 export { HeaderState, NavArrows, PageHeader, PaneTab, PaneTabs, SessionHeader, type HeaderStateAction, type HeaderStateProps, type PaneNav, type TabKind } from "./panes"
