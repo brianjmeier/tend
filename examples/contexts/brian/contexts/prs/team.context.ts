@@ -325,6 +325,20 @@ export const createTeamPrsContext = (profile: WorkflowProfile) => {
 			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof switchInput>, ctx: ActionProps) =>
 				controller.setSwitch(tend, ctx, { name: "reviewing", on: input.on }),
 		},
+		mute: {
+			description: "Mute one market pull request at its current head — not for me — until its head moves. GitHub is not touched.",
+			input: prInput,
+			access: "user",
+			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>) =>
+				controller.mute(tend, { pr: input.pr }),
+		},
+		unmute: {
+			description: "Unmute one market pull request: it files under its obligation again.",
+			input: prInput,
+			access: "user",
+			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>) =>
+				controller.unmute(tend, { pr: input.pr }),
+		},
 		"review-publication": {
 			description: "Choose the publication contract snapshotted by future review rounds.",
 			input: reviewPublicationInput,

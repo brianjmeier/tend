@@ -3,8 +3,9 @@
  * opens a desk now (DK-09) — so its `Desk` must tell a key that names a
  * worker from one that names a pull request, and answer the first with that
  * worker's conversation instead of staging a PR that does not exist. The
- * page sections the market by obligation (PR-01) and puts the two switches
- * in a strip under the header with the facts they explain (PR-04).
+ * page sections the market by obligation (PR-01), puts the two switches
+ * in a strip under the header with the facts they explain (PR-04), and files
+ * a muted PR under a folded Muted plate with Unmute as its press (PR-07).
  */
 
 import "./lib/test-dom";
@@ -127,7 +128,7 @@ const region: PrsRegion = {
 	],
 	lanes: [],
 	fixing: { lanes: [fixLane(3300, "running", "fixing"), fixLane(1, "queued", "yours"), fixLane(2, "queued", "yours"), fixLane(3, "queued", "yours")], listed: [3300, 1, 2, 3], capacity: { active: 1, limit: 30 } },
-	drafts: {}, reports: {}, answers: {}, hands: {},
+	drafts: {}, reports: {}, answers: {}, hands: {}, muted: {},
 };
 const board = computeBoard(region, Date.parse("2026-09-11T12:00:00Z"));
 const prsRuntime: TendViewRuntime = { ...runtime, context: { ...runtime.context, draw: board } as unknown as TendViewRuntime["context"] };
@@ -141,9 +142,9 @@ describe("the Pull requests page", () => {
 				<TeamPrsView draw={board} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
 			</TendViewProvider>,
 		);
-		/* The plates read in page order, the market's five between Yours and Drafts. */
+		/* The plates read in page order, the market's five between Yours and Drafts, Muted last (PR-07). */
 		expect([...view.container.querySelectorAll("[data-plate]")].map((plate) => plate.getAttribute("data-plate"))).toEqual([
-			"needsYou", "working", "yours", "asked", "re-review", "volunteers", "waiting", "with-author", "drafts",
+			"needsYou", "working", "yours", "asked", "re-review", "volunteers", "waiting", "with-author", "drafts", "muted",
 		]);
 		const headerOf = (id: string) => within(plateOf(view, id)).getByRole("button", { name: /^\S.*\d$/ });
 		expect(headerOf("asked").textContent).toBe("Asked you3");
@@ -184,5 +185,31 @@ describe("the Pull requests page", () => {
 		await waitFor(() => expect(calls).toEqual([{ action: "fixing", input: { on: true } }, { action: "reviewing", input: { on: true } }]));
 		expect(view.queryByText(/workers active/)).toBeNull();
 		expect(view.queryByRole("status", { name: "Pull request data status" })).toBeNull();
+	});
+
+	test("a muted PR leaves its obligation's plate for Muted, folded until opened, where its press is Unmute; an unmuted row's hover press is Mute (PR-07)", async () => {
+		const calls: Array<{ action: string; input: object }> = [];
+		/* #3473 asked Brian; muted at its head it files under Muted, and Asked you counts one fewer. */
+		const muted = computeBoard({ ...region, muted: { "3473": region.rows[0]!.pr.headSha } }, Date.parse("2026-09-11T12:00:00Z"));
+		const view = render(
+			<TendViewProvider runtime={{ ...runtime, context: { ...runtime.context, draw: muted } as unknown as TendViewRuntime["context"] }}>
+				<TeamPrsView draw={muted} sessions={[]} frame={null} dispatch={async (action, input) => { calls.push({ action, input }); return {}; }} stage={stage} />
+			</TendViewProvider>,
+		);
+		const headerOf = (id: string) => within(plateOf(view, id)).getByRole("button", { name: /^\S.*\d$/ });
+		expect(headerOf("asked").textContent).toBe("Asked you2");
+		expect(plateOf(view, "asked").querySelector('[data-pr="3473"]')).toBeNull();
+		expect(headerOf("muted").textContent).toBe("Muted1");
+		expect(headerOf("muted").getAttribute("aria-expanded")).toBe("false");
+		fireEvent.click(headerOf("muted"));
+		const line = plateOf(view, "muted").querySelector('[data-pr="3473"]') as HTMLElement;
+		expect(line).not.toBeNull();
+		expect(line.textContent).toContain("muted");
+		fireEvent.click(within(line).getByRole("button", { name: "Unmute" }));
+		/* An unmuted market row offers Mute beside its verb, never in its place. */
+		const waiting = plateOf(view, "waiting").querySelector('[data-pr="3220"]') as HTMLElement;
+		fireEvent.click(within(waiting).getByRole("button", { name: "Mute" }));
+		expect(within(waiting).getByRole("button", { name: "Open" })).toBeDefined();
+		await waitFor(() => expect(calls).toEqual([{ action: "unmute", input: { pr: 3473 } }, { action: "mute", input: { pr: 3220 } }]));
 	});
 });

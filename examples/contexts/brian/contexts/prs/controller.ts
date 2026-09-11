@@ -436,6 +436,11 @@ type PrsBoardState = {
 	switches: PrsSwitches;
 	/** Default publication contract for future review rounds. */
 	reviewPublication: ReviewPublicationPolicy;
+	/** The market PRs Brian muted — "not for me" — each at the head he muted
+	 *  (PR-07). A mute holds one head: when the digest shows the PR moved on
+	 *  the record is dropped before the draw and the row files under its
+	 *  obligation again. Boards saved before mutes existed read as {}. */
+	muted: Record<string, string>;
 };
 
 export type PrsSwitches = { reviewing: boolean; fixing: boolean };
@@ -455,7 +460,21 @@ export const emptyBoardState = (): PrsBoardState => ({
 	conversations: {},
 	switches: { reviewing: false, fixing: false },
 	reviewPublication: "agent-choice",
+	muted: {},
 });
+
+/** The mutes that still hold against the market read (PR-07): a record
+ *  whose PR the digest lists at another head is dropped — the PR moved on,
+ *  the mute is spent — as is one whose PR left the market. Nothing is
+ *  dropped without a read to compare against. */
+export const mutesStanding = (
+	muted: Readonly<Record<string, string>>,
+	prs: readonly Pick<DigestPr, "pr" | "headSha">[] | null,
+): Record<string, string> => {
+	if (prs === null) return { ...muted };
+	const headOf = new Map(prs.map((pr) => [String(pr.pr), pr.headSha]));
+	return Object.fromEntries(Object.entries(muted).filter(([pr, headSha]) => headOf.get(pr) === headSha));
+};
 
 
 
@@ -664,7 +683,17 @@ const decodeBoardState = (value: unknown): PrsBoardState => {
 	const reviewPublication = REVIEW_PUBLICATION_POLICIES.includes(value.reviewPublication as never)
 		? value.reviewPublication as ReviewPublicationPolicy
 		: "agent-choice";
-	return { reviews, drafts, reports, answers, clones, workspaces, hands, conversations, switches, reviewPublication };
+	/* Boards saved before mutes existed carry no key and read as none muted
+	   (PR-07); a record that is not PR → head is invalid like any other. */
+	const muted: Record<string, string> = {};
+	if (value.muted !== undefined) {
+		if (!isRecord(value.muted)) throw new Error("The board state is invalid.");
+		for (const [pr, headSha] of Object.entries(value.muted)) {
+			if (!Number.isSafeInteger(Number(pr)) || !isString(headSha)) throw new Error("The board state is invalid.");
+			muted[pr] = headSha;
+		}
+	}
+	return { reviews, drafts, reports, answers, clones, workspaces, hands, conversations, switches, reviewPublication, muted };
 };
 
 /** What a hand is told before Brian's own words: the PR, where it is checked
@@ -2636,7 +2665,19 @@ export const createPrsController = ({
 					hand.sessionId === null ? [] : [[pr, { sessionId: hand.sessionId }]],
 				),
 			),
+			muted: { ...state.muted },
 		};
+	};
+
+	/** The loop compares each mute against the market read on every draw
+	 *  (PR-07): a spent record — its PR moved on or left — is dropped and the
+	 *  board saved, so the row files under its obligation again. */
+	const dropSpentMutes = async (): Promise<void> => {
+		const state = requireBoard();
+		const standing = mutesStanding(state.muted, digestFetch === null ? null : digestFetch.digest.prs);
+		if (Object.keys(standing).length === Object.keys(state.muted).length) return;
+		state.muted = standing;
+		await save();
 	};
 
 	let questionCache: ReturnType<typeof createReportQuestions> | undefined;
@@ -2645,6 +2686,7 @@ export const createPrsController = ({
 		.filter((lane) => lane.state === "needs-brian" && !lane.report?.questions?.length)
 		.map((lane) => ({ pr: lane.pr, title: lane.title, summary: lane.report?.summary ?? lane.reason ?? "", reason: lane.reason, observedAt: lane.report?.observedAt, headSha: lane.report?.headSha }));
 	const draw = async (tend: PrsTend): Promise<PrsRegion> => {
+		await dropSpentMutes();
 		const next = region();
 		const sources = questionSources(next);
 		const drawn = computeBoard(next, seams.now().getTime());
@@ -3808,6 +3850,25 @@ export const createPrsController = ({
 		return draw(tend);
 	};
 
+	/** Mute one market PR at its current head (PR-07) — "not for me", without
+	 *  touching GitHub. The record names the head so a push un-mutes it; a
+	 *  PR the read does not list cannot be muted, there is no head to hold. */
+	const mute = async (tend: PrsTend, input: { pr: number }): Promise<PrsRegion> => {
+		await load();
+		const listed = digestFetch?.digest.prs.find((pr) => pr.pr === input.pr);
+		if (listed === undefined) throw new Error(`PR #${input.pr} is not on the market.`);
+		requireBoard().muted[String(input.pr)] = listed.headSha;
+		await save();
+		return draw(tend);
+	};
+
+	const unmute = async (tend: PrsTend, input: { pr: number }): Promise<PrsRegion> => {
+		await load();
+		delete requireBoard().muted[String(input.pr)];
+		await save();
+		return draw(tend);
+	};
+
 	return {
 		observe,
 		review,
@@ -3816,6 +3877,8 @@ export const createPrsController = ({
 		stop,
 		setSwitch,
 		setReviewPublication,
+		mute,
+		unmute,
 		merge,
 		disarm,
 		post,
