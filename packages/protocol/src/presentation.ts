@@ -68,6 +68,23 @@ export type ContextSearchSection = {
   readonly rows: readonly ContextSearchRow[]
 }
 
+/**
+ * The groups a context files its own sidebar rows under — its page's
+ * grouping, published for the column beside it.
+ *
+ * The shell draws the headers and puts each session under the group that
+ * names it; sessions no group names keep their place after them, and an
+ * empty group is not drawn. What a group MEANS is the context's business:
+ * core never reads these ids, and nothing here is a folder as far as Tend
+ * is concerned (D-01).
+ */
+export type ContextSessionGroup = {
+  readonly id: string
+  readonly label: string
+  /** Session ids, in the order this context keeps them. */
+  readonly sessions: readonly string[]
+}
+
 export type RelatedSession = {
   readonly id: string
   readonly parent: string
@@ -95,6 +112,9 @@ export type ContextPresentation = {
   readonly navigation?: { readonly label: string; readonly rows: readonly ContextNavigationRow[] }
   /** When absent, search falls back to navigation. An empty catalog opts out. */
   readonly search?: readonly ContextSearchSection[]
+  /** How this context's sessions are filed in the sidebar. Absent = the one
+   *  flat list the shell has always drawn. */
+  readonly grouping?: readonly ContextSessionGroup[]
   readonly subtitle?: string
   readonly menu?: readonly ContextMenuAction[]
   readonly relatedSessions?: readonly RelatedSession[]

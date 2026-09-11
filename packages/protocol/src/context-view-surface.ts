@@ -237,6 +237,13 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "Wait",
     "ZoomPill",
     "cx",
+    /* Carrying a row — the gesture behind a view's own filing and
+       reordering (folders, decided). */
+    "CARRY_SLOP_PX",
+    "CarryGhost",
+    "DropLine",
+    "Grip",
+    "useCarry",
     "isHollow",
     "tokenNameOf",
     "useDismiss",

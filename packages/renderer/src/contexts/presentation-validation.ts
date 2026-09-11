@@ -36,6 +36,16 @@ export const validPresentation = (value: unknown): value is ContextPresentation 
     if (!record(navigation) || typeof navigation.label !== "string" || !Array.isArray(navigation.rows)) return false
     if (!navigation.rows.every(navigationRow)) return false
   }
+  if (value.grouping !== undefined) {
+    if (!Array.isArray(value.grouping)) return false
+    const groups = new Set<string>()
+    if (!value.grouping.every((group: unknown) => {
+      if (!record(group) || typeof group.id !== "string" || group.id.length === 0) return false
+      if (typeof group.label !== "string" || groups.has(group.id)) return false
+      groups.add(group.id)
+      return Array.isArray(group.sessions) && group.sessions.every((id: unknown) => typeof id === "string")
+    })) return false
+  }
   if (value.search !== undefined) {
     const ids = new Set<string>()
     if (!Array.isArray(value.search) || !value.search.every((section: unknown) =>

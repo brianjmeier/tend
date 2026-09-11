@@ -42,6 +42,15 @@ export type SidebarRowModel = {
   readonly children?: readonly SidebarRowModel[]
 }
 
+/** A context's own grouping of its rows, as the column draws it: the
+ *  headers a section folds its rows under. Empty groups are not drawn —
+ *  the column is narrow, and a header with nothing under it is noise. */
+export type SidebarGroupModel = {
+  readonly id: string
+  readonly label: string
+  readonly rows: readonly SidebarRowModel[]
+}
+
 export type SidebarSectionModel = {
   readonly contextId: string
   readonly title: string
@@ -49,6 +58,10 @@ export type SidebarSectionModel = {
   readonly machine?: string
   readonly count: number
   readonly rows: readonly SidebarRowModel[]
+  /** The rows filed under the context's own groups, when it publishes
+   *  them (`presentation.grouping`). The flat `rows` above stay the
+   *  section's order and its budget; these are the same rows, grouped. */
+  readonly groups?: readonly SidebarGroupModel[]
   /** Top-level rows past the budget, folded behind '+ N more'. */
   readonly hidden: number
   /** Only a declared primary action provides a +. */
@@ -236,6 +249,37 @@ export const sidebarSections = ({
     const ordered = [...rows].sort((a, b) => STATE_RANK[a.state] - STATE_RANK[b.state])
     const isExpanded = expanded.has(context.id)
     const shown = isExpanded ? ordered : ordered.slice(0, budget)
+    /* The context's own grouping, over the rows this section is showing:
+       the state order still decides INSIDE a group (h2 — what needs you
+       first), and a row no group names keeps its place after them. */
+    const grouping = context.presentation?.grouping
+    const groups: SidebarGroupModel[] | undefined =
+      grouping === undefined
+        ? undefined
+        : (() => {
+            /* The group a session was filed under, by the context. A session
+               named twice belongs to the first group that named it. */
+            const where = new Map<string, string>()
+            for (const group of grouping) {
+              for (const id of group.sessions) if (!where.has(id)) where.set(id, group.id)
+            }
+            const held = new Map(grouping.map((group) => [group.id, [] as SidebarRowModel[]]))
+            const loose: SidebarRowModel[] = []
+            /* The ROWS keep the column's own order (needs you, then live,
+               then resting — h2): the context says where a row is filed, and
+               the sidebar still says what to look at first. */
+            for (const row of shown) {
+              const group = row.sessionId === undefined ? undefined : where.get(row.sessionId)
+              if (group === undefined) loose.push(row)
+              else held.get(group)!.push(row)
+            }
+            return [
+              ...grouping.flatMap((group) =>
+                held.get(group.id)!.length === 0 ? [] : [{ id: group.id, label: group.label, rows: held.get(group.id)! }],
+              ),
+              ...(loose.length === 0 ? [] : [{ id: "", label: "", rows: loose }]),
+            ]
+          })()
     const pin = machinePins.get(context.id)
     return {
       contextId: context.id,
@@ -244,6 +288,7 @@ export const sidebarSections = ({
       ...(pin === undefined ? {} : { machine: pin.pinned }),
       count: rows.length,
       rows: shown,
+      ...(groups === undefined ? {} : { groups }),
       hidden: ordered.length - shown.length,
       /* Only the author declares which action opens the intake. */
       add: primaryActionOf(context) !== undefined,
