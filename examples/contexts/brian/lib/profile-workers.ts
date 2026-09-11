@@ -15,6 +15,7 @@ import {
 	type WorkerDelegation,
 	type WorkerTend,
 } from "./worker-delegation";
+import { createMonitorStore, type MonitorStore } from "./worker-monitors";
 import {
 	createCleanupQueue,
 	createWorkerRoster,
@@ -27,6 +28,8 @@ import type { WorkflowProfile } from "./workflow-profile";
 export type ProfileWorkers = {
 	delegation: WorkerDelegation;
 	roster: WorkerRoster;
+	/** The Workers' monitors, beside the roster in the same root. */
+	monitors: MonitorStore;
 };
 
 export type ProfileWorkersOptions = {
@@ -75,6 +78,7 @@ export const createProfileWorkers = (
 
 	return {
 		roster,
+		monitors: createMonitorStore({ root: rosterRoot }),
 		delegation: createWorkerDelegation({
 			roster,
 			cleanup,

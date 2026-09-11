@@ -149,6 +149,35 @@ The harness state `visual.html?state=desk-workers&layout=x1workers` renders
 this desk from fixtures once `bun run tooling/visual/fixture-views.ts` has
 built `fixture-views/brian-workers.js`.
 
+## Monitors
+
+A Worker may leave a monitor behind (`docs/worker-monitors.md`): the body of
+`async function check(api)` it writes once, which the loop runs every tick on
+this context's machine while the Worker rests, and whose status change
+arrives as mail — and mail wakes a resting Worker. That replaces polling in
+the conversation for CI, a review, a merge, a deploy, a job, a row. `api`
+gives the body `run` (the managed command runner, so `gh` is serialized),
+`fetch`, `previous`, `signal` and `log`; the body returns
+`{ status: "ok" | "alert", summary, data? }`. No imports; source ≤ 8 KiB,
+summary ≤ 240 characters, data ≤ 4 KiB, timeout ≤ 60 s, five monitors per
+Worker.
+
+Monitors are dynamic, never a reload: `addMonitor` compiles the source with
+Bun's transpiler, dry-runs it once, refuses broken code with the error, and
+stores the record in `monitors.json` beside the roster; the loop compiles
+each source once per activation and runs every enabled monitor concurrently,
+each under its own timeout. Three consecutive errors pause a monitor and mail
+its owner once; `setMonitor { enabled: true }` clears the pause;
+`removeMonitor` deletes; `listMonitors` answers the last run (an agent sees
+only its own; the user any Worker's). A dismissed Worker's monitors go with
+it, and the tick collects the monitors of archived and departed slots. The
+draw carries `monitors[sessionId]`; a monitored Worker's row and session card
+wear one `monitor · name · status` chip each. The prepared Pi skill
+(`brian-worker-monitors`) tells a Worker the contract and a worked example.
+
+Tests: `bun test tests/workers/monitors.test.ts` (the runtime's gate and
+bounds, the store, the tick over a fake Tend, the four actions' decisions).
+
 ## Hand-offs from other contexts
 
 `delegate` is served to every context's agents (`access: "all"`), so a lane
@@ -223,9 +252,18 @@ clone cleanup still preserves local work. Any clear error is shown on the page.
 
 Retained clones are collapsed below the Workers list. Expand **Retained clones**
 and choose **Delete clone**, then **Delete permanently** to discard an archived
-clone including local work. The `deleteClone` action is user-only and requires
+clone including local work. **Delete all clones** in the section header opens
+a confirmation listing that section’s retained clones, most recently retained
+first. Confirm deletes only the listed clones; Cancel does nothing. Failed
+deletions remain in the popup with their errors and can be retried without
+repeating successful deletions. The `deleteClone` action is user-only and requires
 `confirmDelete: true`. The Archive page’s permanent Delete and Clear all also
 delete the associated managed clones, including retained local work, through
 the user-only archive deletion verb. Ordinary archive and agent cleanup
 continue to preserve local work. A failed permanent cleanup keeps the archive
 entry available for retry.
+
+Workers keep at most one spare clone total in the isolated workspace root,
+shared across all repository and branch requests. It is replenished after a
+worker claims it. Shared workspaces do not maintain a second spare pool.
+The PR context disables spare cloning entirely.
