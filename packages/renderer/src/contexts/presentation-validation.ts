@@ -11,9 +11,14 @@ const navigationRow = (row: unknown): row is Record<string, unknown> => record(r
   ((typeof row.target.session === "string" && row.target.desk === undefined) ||
     (typeof row.target.desk === "string" && row.target.session === undefined))
 
+/** A row's press (CK-04): the same shape a menu action carries, less its control. */
+const searchVerb = (verb: unknown): boolean => record(verb) && typeof verb.id === "string" &&
+  typeof verb.label === "string" && typeof verb.action === "string" && (verb.input === undefined || record(verb.input))
+
 const searchRow = (row: unknown): boolean => {
-  if (!navigationRow(row) || !optionalString(row.subtitle)) return false
+  if (!navigationRow(row) || !optionalString(row.subtitle) || !optionalString(row.word) || !optionalString(row.age)) return false
   if (row.keywords !== undefined && (!Array.isArray(row.keywords) || !row.keywords.every((word: unknown) => typeof word === "string"))) return false
+  if (row.verbs !== undefined && (!Array.isArray(row.verbs) || !row.verbs.every(searchVerb))) return false
   if (row.preview === undefined) return true
   return record(row.preview) && optionalString(row.preview.summary) && Array.isArray(row.preview.fields) &&
     row.preview.fields.every((field: unknown) => record(field) && typeof field.label === "string" && typeof field.value === "string")
