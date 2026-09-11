@@ -105,6 +105,7 @@ of Effect internals and measure instrumentation overhead separately.
 - [EFF-03 — Migrate context activation and managed work](issues/03-context-lifetimes.md)
 - [EFF-04 — Migrate session, terminal and stream orchestration](issues/04-session-and-stream-lifetimes.md)
 - [EFF-05 — Finish the chosen runtime model and remove transitional machinery](issues/05-complete-runtime-decision.md)
+- [EFF-06 — An Effect-native pi client: the child as an acquired resource](issues/06-effect-native-pi-client.md)
 
 Migration tickets remain needs-triage until the owner inventory and gate define
 their precise boundaries; split further if an owner needs its own delivery
