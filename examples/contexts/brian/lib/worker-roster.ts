@@ -70,10 +70,6 @@ export type RosterEntry = {
 	launchFailure?: { at: string; message: string };
 	/** The terminal failure envelope reached the supervisor's mailbox. */
 	launchFailureMailedAt?: string;
-	/** Mail arrived, but waking the resting supervisor still needs a retry. */
-	launchFailureWakeFailedAt?: string;
-	/** The supervisor was already working or was successfully woken. */
-	launchFailureWakeCompletedAt?: string;
 	sessionId?: string;
 	/**
 	 * When the delegation intent was written. Optional so a roster file from
@@ -103,9 +99,6 @@ export type RosterEntry = {
 	completionReported?: boolean;
 	/** The claimed completion mail was delivered to the supervisor. */
 	completionMailedAt?: string;
-	/** The completion mail arrived but reviving its resting supervisor failed.
-	 *  Kept until a later reconcile successfully wakes that same supervisor. */
-	wakeFailedAt?: string;
 	departed?: boolean;
 	/** The record left the canvas; cloneRetention records any preserved files. The recipe stays so
 	 *  `restore` can reprovision the same managed path before a revive. */
@@ -274,14 +267,20 @@ const exactLaunch = (value: unknown): WorkerLaunch => {
    eighteen `if` blocks that must agree with the optional-keys list. */
 const TEXT_FIELDS = [
 	"launchFailureMailedAt",
-	"launchFailureWakeFailedAt",
-	"launchFailureWakeCompletedAt",
 	"sessionId",
 	"createdAt",
 	"retryOf",
 	"cancelRequestedAt",
 	"restNotifiedAt",
 	"completionMailedAt",
+] as const;
+/* Wake stamps from the builds where the delegating lane woke its own
+   supervisor. The daemon delivers mail now, so nothing writes these — but a
+   roster written before that still carries them, and a decoder that refuses
+   unknown keys would refuse the whole file. Accepted here and dropped. */
+const RETIRED_FIELDS = [
+	"launchFailureWakeFailedAt",
+	"launchFailureWakeCompletedAt",
 	"wakeFailedAt",
 ] as const;
 const COUNT_FIELDS = ["restNotifiedRevision"] as const;
@@ -301,7 +300,7 @@ const exactEntry = (value: unknown): RosterEntry => {
 	const record = exactly(
 		value,
 		["slot", "role", "origin", "supervisor", "root", "goal"],
-		[...NESTED_FIELDS, ...TEXT_FIELDS, ...COUNT_FIELDS, ...FLAG_FIELDS],
+		[...NESTED_FIELDS, ...TEXT_FIELDS, ...COUNT_FIELDS, ...FLAG_FIELDS, ...RETIRED_FIELDS],
 	);
 	if (record.role !== "frontline" && record.role !== "background") return shape();
 	if (record.supervisor !== null && typeof record.supervisor !== "string") return shape();

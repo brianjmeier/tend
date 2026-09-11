@@ -19,13 +19,20 @@
  *
  * Nothing here is a tool the agent must remember to call. Mail arrives.
  *
- * A watermark per session — the highest revision handed over — is what
- * makes that exactly-once-ish: it moves only after delivery succeeds, so a
- * lane that was compacting, or a revive that failed, is spoken to again on
- * a later commit rather than losing the message. It is in memory and seeded
- * from the document this daemon boots on: mail said to a stopped session
- * while no daemon was running is read by that session out of its own
- * mailbox when it stands up, not re-spoken as if it were new.
+ * A watermark per session — the highest revision handed over — is what keeps
+ * one message to one delivery: it moves only after the speaking succeeds, so
+ * a lane that was compacting, or a revive that failed, is spoken to again.
+ * A refusal is retried when that session's own record next moves, not on
+ * every commit the board makes: an adapter is not worth a round trip for a
+ * lane that has not changed since it refused.
+ *
+ * The watermark is in memory, seeded from the document this daemon boots on.
+ * That is a deliberate bound and the one thing this file does not promise:
+ * a message committed by a daemon that died before speaking it is not
+ * re-spoken by its successor — it stays in the mailbox, read only by a
+ * `sessions.messages` that asks for it. A durable `deliveredRevision` beside
+ * the mailbox's own revision would close that window; nothing here pretends
+ * it is closed.
  *
  * A session's own words are not delivered to it. The `to: user` note an
  * agent writes into its own mailbox for the person's Inbox is authored and
@@ -38,9 +45,11 @@ import type {
   MessageAuthor,
   SessionMessage,
 } from "../../../../packages/tend/src/index"
-import type { SessionRecord, StateDocument } from "../state/state-document"
+import type { SessionRecord } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
-import { report as defaultReport, type Report } from "../runtime/report"
+import { admitOperation } from "../runtime/owned-operation"
+import { findLive } from "./session-boards"
+import { reporterOf, type Report } from "../runtime/report"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import { MAIL_DELIVERY_HEADER } from "../../../../packages/protocol/src/conversation-pages"
 
@@ -56,6 +65,9 @@ export type MailDelivery = {
   /** Deliveries running right now — what a test and every exit path await. */
   settled(): Promise<void>
 }
+
+export const MAIL_DELIVERY_CLOSED_MESSAGE =
+  "The Tend daemon is stopping; this message stays in its mailbox."
 
 /** Who said it, in the words the recipient reads. Ids, never inferred
  *  names: the author is wire truth and prints as such. */
@@ -95,17 +107,6 @@ const undelivered = (
       !(message.from.kind === "agent" && message.from.sessionId === session.id),
   )
 
-const findLive = (
-  document: StateDocument,
-  id: string,
-): SessionRecord | undefined => {
-  for (const context of document.contexts) {
-    const session = context.sessions.find((candidate) => candidate.id === id)
-    if (session !== undefined) return session
-  }
-  return undefined
-}
-
 export const createMailDelivery = (options: {
   scope: DaemonScope
   writer: StateWriter
@@ -116,64 +117,68 @@ export const createMailDelivery = (options: {
   report?: Report
 }): MailDelivery => {
   const { writer, port, machineId } = options
-  const report = options.report ?? defaultReport
+  const report = reporterOf(options.report)
   const scope = options.scope.child()
-  /** The highest revision handed to each session, seeded from boot. */
+  /** The highest revision handed to each session. */
   const handed = new Map<string, number>()
+  /** The record a session wore when it last refused. Until it wears another
+   *  one, nothing about that lane has changed and a retry is a wasted
+   *  adapter round trip. */
+  const refused = new Map<string, SessionRecord>()
   const running = new Map<string, Promise<void>>()
 
   const mine = (session: SessionRecord): boolean =>
     session.machine === machineId
 
-  /** Every session on the board and every archived one, so a record that
-   *  comes back from the archive is not re-delivered mail it already had. */
-  const everySession = (document: StateDocument): readonly SessionRecord[] => [
-    ...document.contexts.flatMap((context) => context.sessions),
-    ...document.archived.map((entry) => entry.session),
-  ]
-
-  for (const session of everySession(writer.current())) {
+  /* Seeded from the board AND the archive, so a record that comes back from
+     the archive is not delivered mail it already had. */
+  const atBoot = writer.current()
+  for (const session of [
+    ...atBoot.contexts.flatMap((context) => context.sessions),
+    ...atBoot.archived.map((entry) => entry.session),
+  ]) {
     if (mine(session)) handed.set(session.id, session.mail?.revision ?? 0)
   }
 
-  const deliver = async (id: string): Promise<void> => {
+  /** One pass. True when it moved the watermark — that is, when there is
+   *  reason to look again for mail that landed while it ran. */
+  const deliver = async (id: string): Promise<boolean> => {
     const session = findLive(writer.current(), id)
-    if (session === undefined || !mine(session)) return
+    if (session === undefined || !mine(session)) return false
     const watermark = handed.get(id) ?? 0
     const mailbox = session.mail
-    if (mailbox === undefined || mailbox.revision <= watermark) return
+    if (mailbox === undefined || mailbox.revision <= watermark) return false
     const waiting = undelivered(session, watermark)
     /* Nothing addressed to this lane — only its own words moved the
-       revision. Take the watermark past them so they are never re-read. */
-    if (waiting.length === 0) {
-      handed.set(id, mailbox.revision)
-      return
+       revision — so the watermark goes past them with nothing spoken. */
+    if (waiting.length > 0) {
+      try {
+        if (!session.alive) await port.revive(id)
+        if (session.run?.kind === "conversation") {
+          await port.deliverMail(id, mailDeliveryMessage(waiting))
+        }
+      } catch (error) {
+        refused.set(id, session)
+        throw error
+      }
+      refused.delete(id)
     }
-    const reached = waiting[waiting.length - 1]!.revision
-    if (!session.alive) await port.revive(id)
-    if (session.run?.kind === "conversation") {
-      await port.deliverMail(id, mailDeliveryMessage(waiting))
-    }
-    /* Only now: a refusal above leaves the watermark where it was, and the
-       next committed document — a summary write, a settle, a revive — is
-       this delivery's retry. */
-    handed.set(id, Math.max(handed.get(id) ?? 0, reached))
+    /* Only now: a refusal above left the watermark where it was, and the
+       message is spoken again when this lane next moves. */
+    handed.set(id, waiting[waiting.length - 1]?.revision ?? mailbox.revision)
+    return true
   }
 
-  /** One delivery per session at a time, and one more after it when the
-   *  document moved while it ran: mail committed mid-delivery is never
-   *  stranded waiting for a commit that may not come. */
+  /** One delivery per session at a time, and another after it when the
+   *  watermark moved: mail committed mid-delivery is never stranded waiting
+   *  for a commit that may not come. */
   const schedule = (id: string): void => {
-    if (!scope.accepting) return
-    const standing = running.get(id)
-    if (standing !== undefined) return
-    const started = (async () => {
-      let watermark = -1
-      while (scope.accepting && watermark !== (handed.get(id) ?? 0)) {
-        watermark = handed.get(id) ?? 0
-        await deliver(id)
-      }
-    })()
+    if (running.has(id) || !scope.accepting) return
+    const started = admitOperation(
+      scope,
+      async () => { while (await deliver(id)) continue },
+      MAIL_DELIVERY_CLOSED_MESSAGE,
+    )
       .catch((error: unknown) => {
         report(`[tend] mail could not be delivered to "${id}":`, messageOf(error))
       })
@@ -184,28 +189,34 @@ export const createMailDelivery = (options: {
   }
 
   let unsubscribe = () => {}
-  scope.own(async () => {
-    unsubscribe()
-    await Promise.allSettled([...running.values()])
-  })
+  scope.own(() => unsubscribe())
   unsubscribe = writer.subscribe((document) => {
-    /* Only the board is delivered into. Archive keeps the mailbox whole but
-       takes the session off the board — there is nothing standing to speak
-       to, and its watermark is kept precisely so a restore does not replay
-       what was said before it was shelved. */
+    const onTheBoard = new Set<string>()
     for (const context of document.contexts) {
       for (const session of context.sessions) {
         if (!mine(session)) continue
-        if ((session.mail?.revision ?? 0) > (handed.get(session.id) ?? 0)) {
-          schedule(session.id)
-        }
+        onTheBoard.add(session.id)
+        if ((session.mail?.revision ?? 0) <= (handed.get(session.id) ?? 0)) continue
+        /* The same record that refused refuses again; the commit that moves
+           this lane is the one that carries the retry. */
+        if (refused.get(session.id) === session) continue
+        schedule(session.id)
       }
     }
-    /* A killed session's mailbox went with its record. Nothing is owed to
-       an id that is on neither the board nor the archive. */
-    const known = new Set(everySession(document).map((session) => session.id))
-    for (const id of [...handed.keys()]) {
-      if (!known.has(id) && !running.has(id)) handed.delete(id)
+    /* A killed session's mailbox went with its record. Archive keeps one
+       whole, so the archive is read only when an id has actually left the
+       board — which is rare, and every other commit pays nothing for it. */
+    let departed: string[] | undefined
+    for (const id of handed.keys()) {
+      if (onTheBoard.has(id) || running.has(id)) continue
+      ;(departed ??= []).push(id)
+    }
+    if (departed === undefined) return
+    const shelved = new Set(document.archived.map((entry) => entry.session.id))
+    for (const id of departed) {
+      if (shelved.has(id)) continue
+      handed.delete(id)
+      refused.delete(id)
     }
   })
 

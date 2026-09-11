@@ -362,8 +362,9 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  ends at a durable commit; the daemon then delivers the message to
      *  the recipient on its own — a running agent gets it at the end of its
      *  turn, a settled one takes it as its next turn, and a resting one is
-     *  revived to hear it. Nobody has to poll for it. Mail grants no
-     *  additional authority; human conversation uses sessions.prompt. */
+     *  revived to hear it — so nothing has to poll a mailbox to be reached
+     *  through it. Mail grants no additional authority; human conversation
+     *  uses sessions.prompt. */
     send(input: { id: string; body: string; to?: "user" }): Promise<void>
     /** Read: a mailbox page in revision order. An agent reads only its own
      *  inbox (its `id` is implied and another is refused); the user and

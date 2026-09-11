@@ -150,6 +150,38 @@ const wireSession = (world: World, id: string) =>
 
 const asUser = { kind: "user" } as const
 
+/** Rewrite a spawned session into a conversation record the way the
+ *  conversation host would have left it. The three mail-delivery tests each
+ *  need one; only the glance differs. */
+const becomeConversation = async (
+  world: World,
+  id: string,
+  summary: { status: "idle" | "exited"; revision: number },
+  alive = true,
+) =>
+  world.writer.write((document) => ({
+    ...document,
+    contexts: document.contexts.map((context) => ({
+      ...context,
+      sessions: context.sessions.map((session) =>
+        session.id === id
+          ? {
+              ...session,
+              alive,
+              terminal: "conversation",
+              ...(alive ? {} : { terminalSessionId: null }),
+              run: {
+                kind: "conversation" as const,
+                program: "pi",
+                sessionFile: `/state/conversations/${id}.jsonl`,
+                summary: { ...summary, epoch: 1, pendingRequests: 0 },
+              },
+            }
+          : session,
+      ),
+    })),
+  }))
+
 describe("send", () => {
   test("a message lands in the mailbox and the snapshot carries its summary", async () => {
     const world = await openWorld()
@@ -241,33 +273,7 @@ describe("send", () => {
     const id = await spawn(world)
     world.living.clear()
     await world.host.pollOnce()
-    await world.writer.write((document) => ({
-      ...document,
-      contexts: document.contexts.map((context) => ({
-        ...context,
-        sessions: context.sessions.map((session) =>
-          session.id === id
-            ? {
-                ...session,
-                alive: false,
-                terminal: "conversation",
-                terminalSessionId: null,
-                run: {
-                  kind: "conversation" as const,
-                  program: "pi",
-                  sessionFile: `/state/conversations/${id}.jsonl`,
-                  summary: {
-                    status: "exited" as const,
-                    revision: 0,
-                    epoch: 1,
-                    pendingRequests: 0,
-                  },
-                },
-              }
-            : session,
-        ),
-      })),
-    }))
+    await becomeConversation(world, id, { status: "exited", revision: 0 }, false)
     const wakes: Array<{ id: string; bodies: string[] }> = []
     const spoken: Array<{ id: string; message: string }> = []
     world.host.wireConversations({
@@ -301,31 +307,7 @@ describe("send", () => {
   test("mail to a conversation that never stopped is spoken into it", async () => {
     const world = await openWorld()
     const id = await spawn(world)
-    await world.writer.write((document) => ({
-      ...document,
-      contexts: document.contexts.map((context) => ({
-        ...context,
-        sessions: context.sessions.map((session) =>
-          session.id === id
-            ? {
-                ...session,
-                terminal: "conversation",
-                run: {
-                  kind: "conversation" as const,
-                  program: "pi",
-                  sessionFile: `/state/conversations/${id}.jsonl`,
-                  summary: {
-                    status: "idle" as const,
-                    revision: 4,
-                    epoch: 1,
-                    pendingRequests: 0,
-                  },
-                },
-              }
-            : session,
-        ),
-      })),
-    }))
+    await becomeConversation(world, id, { status: "idle", revision: 4 })
     const revives: string[] = []
     const spoken: string[] = []
     world.host.wireConversations({
@@ -351,31 +333,7 @@ describe("send", () => {
   test("a session's own note to the person is not spoken back to it", async () => {
     const world = await openWorld()
     const id = await spawn(world)
-    await world.writer.write((document) => ({
-      ...document,
-      contexts: document.contexts.map((context) => ({
-        ...context,
-        sessions: context.sessions.map((session) =>
-          session.id === id
-            ? {
-                ...session,
-                terminal: "conversation",
-                run: {
-                  kind: "conversation" as const,
-                  program: "pi",
-                  sessionFile: `/state/conversations/${id}.jsonl`,
-                  summary: {
-                    status: "idle" as const,
-                    revision: 4,
-                    epoch: 1,
-                    pendingRequests: 0,
-                  },
-                },
-              }
-            : session,
-        ),
-      })),
-    }))
+    await becomeConversation(world, id, { status: "idle", revision: 4 })
     const spoken: string[] = []
     world.host.wireConversations({
       revive: async () => {},
