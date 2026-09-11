@@ -647,8 +647,11 @@ export function SettingsPage({
                 <Plate label={group} count={rows.length} />
                 <div className="grid grid-cols-2 gap-x-6 pb-1">
                   {rows.map(([keys, what]) => (
-                    <div key={keys} className="flex h-7 items-center gap-3 px-[10px] text-ui text-ink">
-                      <span className="inline-flex w-[150px] flex-none gap-1">
+                    /* min-h, not h: at the 560px measure a long label ("Archive the focused row") wraps, and a
+                       fixed 28px row let the second line print over the row below (F4). The row grows instead,
+                       and the key column is the widest chip ('Space + drag'), not 150px of air. */
+                    <div key={keys} className="flex min-h-7 items-center gap-3 px-[10px] py-[3px] text-ui text-ink" data-key-row={keys}>
+                      <span className="inline-flex w-[100px] flex-none gap-1">
                         {keys.split(" · ").map((part) => (
                           <Kbd key={part}>{part}</Kbd>
                         ))}
