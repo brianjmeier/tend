@@ -161,8 +161,8 @@ describe("platesOf by state", () => {
 	test("By branch folds on the whole branch, not the chip", () => {
 		const plates = platesOf(
 			[
-				row("a", "done", { branch: "feature/brian/x", chips: ["tend", "brian/x"] }),
-				row("b", "done", { branch: "hotfix/brian/x", chips: ["tend", "brian/x"] }),
+				row("a", "done", { branch: "feature/brian/x", chips: [{ text: "tend" }, { text: "brian/x", title: "feature/brian/x" }] }),
+				row("b", "done", { branch: "hotfix/brian/x", chips: [{ text: "tend" }, { text: "brian/x", title: "hotfix/brian/x" }] }),
 				row("c", "done"),
 			],
 			"branch",
@@ -262,7 +262,7 @@ describe("topRowsOf", () => {
 			["w-spoke", "settled", "done"],
 			["w-quiet", "settled", "idle"],
 		]);
-		expect(rows[0]!.chips).toEqual(["tend", "brian/the-4932-review-bot-v0-run-review-prompt"]);
+		expect(rows[0]!.chips).toEqual([{ text: "tend" }, { text: "brian/the-4932-review-bot-v0-run-review-prompt", title: "brian/the-4932-review-bot-v0-run-review-prompt" }]);
 		expect(rows[0]!.branch).toBe("brian/the-4932-review-bot-v0-run-review-prompt");
 	});
 	test("a background child's ask bubbles to its parent's row: the parent is filed under Needs you and says the count, its own life untouched", () => {

@@ -2,6 +2,7 @@ import type { WorkerState, WorkerSummary } from "./controller";
 import type { MonitorFact, MonitorFacts } from "./lib/monitor-facts";
 import { cueChip, type DeskReveal } from "./lib/desk-types";
 import { slotFromDisplayName } from "./lib/worker-identity";
+import { DAYS_FROM_HOURS } from "./lib/text";
 import { ROW_WORD, sessionLife, type RowLife } from "./lib/worker-life";
 import type { ScreenSession, WorkerNode, WorkersScreen } from "./view-model";
 
@@ -22,7 +23,7 @@ import type { ScreenSession, WorkerNode, WorkersScreen } from "./view-model";
 
 /** The state language and a session's rule live in `lib/worker-life.ts`,
  *  where the desk header reads the same word this row does (WK-02). */
-export { ROW_WORD, type RowLife };
+export type { RowLife };
 
 /** What a row means to Brian, by state: an ask or a quiet lane waiting on
  *  him · running work · finished (returned, or the agent wrote last) · left
@@ -52,10 +53,11 @@ export type WorkerRow = {
 	/** The row's second line: the agent's own hand (`setStatus`), else what
 	 *  it is asking, else its report's first sentence — `lineOf`. */
 	hand: string | null;
-	/** repo · branch (the branch's last two segments — `branchChip`). */
-	chips: string[];
-	/** The whole branch, when the workspace has one: what By branch folds
-	 *  on, and the chip's title once the kit's chips carry one (WK-04). */
+	/** repo · branch, as the kit's row wears them (`workspaceChips`): the
+	 *  branch chip is the branch's last two segments and its title the whole
+	 *  branch (WK-04). */
+	chips: WorkspaceChip[];
+	/** The whole branch, when the workspace has one: what By branch folds on. */
 	branch: string | null;
 	/** `reveal · file · lines` when this Worker's agent has cued the human
 	 *  (docs/pairing-on-workers.md) — a chip on the row, never a jump. */
@@ -88,10 +90,6 @@ export type WorkerPlate = {
 	work: RowWork | null;
 	rows: WorkerRow[];
 };
-
-/** Hours read as hours this long; past it a row says days — '35h' beside
- *  '2d' is a sum, not a glance (PR-07). The prs lane clock mirrors it. */
-export const DAYS_FROM_HOURS = 36;
 
 /** '14m' · '2h' · '2d' — the age a row prints beside its word. */
 export const ageOf = (iso: string | null, now: number): string => {
@@ -217,10 +215,17 @@ export const lifeOf = (state: WorkerState, session: ScreenSession | undefined): 
 	}
 };
 
-const chipsOf = (workspace: WorkerSummary["workspace"] | undefined): string[] =>
+/** A chip as the kit's row takes it: the text, and the whole value it stands
+ *  for as its tooltip when the text is a tail of it. */
+export type WorkspaceChip = { text: string; title?: string };
+
+/** repo · branch for an isolated workspace, the branch chip its tail with
+ *  the whole branch as its title (WK-04); nothing for a workspace in place.
+ *  The rows and the retained-clone list wear the same pair. */
+export const workspaceChips = (workspace: WorkerSummary["workspace"] | undefined): WorkspaceChip[] =>
 	workspace === undefined || workspace.mode !== "isolated"
 		? []
-		: [workspace.repository, branchChip(workspace.branch)];
+		: [{ text: workspace.repository }, { text: branchChip(workspace.branch), title: workspace.branch }];
 
 const branchOf = (workspace: WorkerSummary["workspace"] | undefined): string | null =>
 	workspace === undefined || workspace.mode !== "isolated" ? null : workspace.branch;
@@ -263,7 +268,7 @@ const rowOf = (
 						? "launch failed"
 						: ROW_WORD[life],
 		hand: lineOf(session, worker),
-		chips: chipsOf(worker?.workspace),
+		chips: workspaceChips(worker?.workspace),
 		branch: branchOf(worker?.workspace),
 		cue: cueOf(node.sessionId, reveal),
 		monitors: monitorsOf(node.sessionId, monitors),

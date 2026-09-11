@@ -80,11 +80,8 @@ export type RelatedSession = {
   readonly model?: string
 }
 
-export type ContextMenuAction = {
-  readonly id: string
-  readonly label: string
-  readonly action: string
-  readonly input?: object
+/** A row's verb (CK-04) with, for the ⋯ menu, an optional control. */
+export type ContextMenuAction = ContextSearchVerb & {
   readonly control?: {
     readonly value: boolean | string
     readonly options?: readonly { readonly value: string; readonly label: string }[]

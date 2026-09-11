@@ -53,6 +53,8 @@ import type { ConversationState } from "../conversations/conversation-state"
 import { createConversationStreamSource } from "../conversations/conversation-stream"
 import { createStateSnapshotSource } from "../state/daemon-snapshot-projections"
 import {
+  type FailedLaunch,
+  type FailedLaunchCaller,
   type StoredInvocationAnswer,
   type WireSnapshot,
 } from "../state/state-document"
@@ -92,6 +94,14 @@ const globallyOpenReadProcedures = new Set([
   "sessions.attach",
 ])
 const ACTION_PROCEDURE = /^actions\.[^.]+\.[^.]+$/
+/** A refused ACTION as its invocation record keeps it (ledger 190, PR-03):
+ *  the verb, its input, the instant, and whose hand pressed. */
+const failedLaunchOf = (verb: string, input: unknown, caller: { readonly kind: FailedLaunchCaller }): FailedLaunch => ({
+  verb,
+  input,
+  at: new Date().toISOString(),
+  caller: caller.kind,
+})
 
 /** Invocation metadata validated and removed from procedure input by the
  * generic RPC envelope. It is daemon-internal, never SDK input. */
@@ -904,7 +914,7 @@ export const startDaemonServer = async (options: {
          kept under a minted id, with the caller's kind (PR-03), so the
          inbox lists it with its Retry. */
       if (answer.outcome === "error" && ACTION_PROCEDURE.test(name)) {
-        await storeAnswer(crypto.randomUUID(), { ...answer, failed: { verb: name, input, at: new Date().toISOString(), caller: caller.kind } }, false)
+        await storeAnswer(crypto.randomUUID(), { ...answer, failed: failedLaunchOf(name, input, caller) }, false)
       }
       return answerResponse(answer)
     }
@@ -1012,7 +1022,7 @@ export const startDaemonServer = async (options: {
          (ledger 190, PR-03): the inbox lists it as a failed launch and its
          Retry re-dispatches. */
       if (answer.outcome === "error" && ACTION_PROCEDURE.test(name)) {
-        answer = { ...answer, failed: { verb: name, input, at: new Date().toISOString(), caller: caller.kind } }
+        answer = { ...answer, failed: failedLaunchOf(name, input, caller) }
       }
       if (hasRetainAnswer) {
         const current = writer.current()
