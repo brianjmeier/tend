@@ -52,14 +52,21 @@ export type Pull = {
 
 export type FixState = "running" | "queued" | "failed" | "question" | "stopped" | "unanswered";
 
+export type WorkerState = "running" | "resting" | "failed" | "archived";
+
+/** A worker Tend once put on the PR, and where it left its checkout. */
+export type Session = { id: string; checkout?: string; state: WorkerState; role?: "fix" | "review" | "hand" };
+
 /** What Tend remembers about it. */
 export type Remembered = {
 	muted?: "atHead" | "atOlderHead";
 	isWatched?: boolean;
 	fix?: { state: FixState; reason?: string; question?: string; sessionId?: string };
 	review?: { sessionId?: string };
-	draft?: { event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT"; findings?: number };
+	draft?: { event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT"; findings?: number; head?: string };
 	hand?: string;
+	session?: Session;
+	instruction?: string;
 };
 
 export type WorldPull = Pull & { remembered?: Remembered };
@@ -98,3 +105,23 @@ export type Seen = {
 };
 
 export type InboxSeen = { id: string; what: string; at: string; unresolved: boolean; target: { kind: "desk"; key: string } };
+
+/** What Tend did out in the world: workers started, spoken to and stopped, GitHub written to. */
+export type Happened =
+	| { kind: "started"; pr: number; session: string; checkout: string; goal: string }
+	| { kind: "cloned"; pr: number }
+	| { kind: "spoken"; session: string; words: string; how: "prompt" | "mail" }
+	| { kind: "woken"; session: string }
+	| { kind: "stopped"; session: string }
+	| { kind: "posted"; pr: number; head: string; event: string }
+	| { kind: "autoMerge"; pr: number; on: boolean };
+
+/** What Tend remembers about a PR after the fact, as a person would ask. */
+export type Memory = {
+	session: string | null;
+	checkout: string | null;
+	draft: { head: string; event: string } | null;
+	instructions: string[];
+	isWatched: boolean;
+	isMuted: boolean;
+};

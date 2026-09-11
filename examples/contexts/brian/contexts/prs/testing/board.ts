@@ -18,7 +18,22 @@ import { DEV, headOf, loginOf, ME, NOW, type FixState, type InboxSeen, type Plat
 const READ_AT = "2026-09-11T11:59:00Z";
 const OLDER_HEAD = "f".repeat(40);
 
-const digestOf = (pull: WorldPull, dev: string, repository: string): DigestPr => ({
+/* The detail tier reads Brian's own rows off the market row itself. */
+const detailTierOf = (pull: WorldPull, dev: string): Partial<DigestPr> => ({
+	ciStatus: pull.ci === "failing" ? "failing" : pull.ci === "running" ? "pending" : "green",
+	ciFailures: pull.ci === "failing" ? (pull.failingChecks ?? ["lint"]) : [],
+	hasConflict: pull.hasConflicts ?? false,
+	totalApprovalsAtHead: pull.approvals ?? 0,
+	changesRequestedAtHead: (pull.changesRequestedBy ?? []).map((login) => loginOf(login, dev)),
+	autoMerge: pull.isAutoMergeOn ?? false,
+	mergeQueue: pull.isQueued ? { position: pull.queuePosition ?? null, enqueuedAt: null } : null,
+	mergeable: pull.hasConflicts ? "CONFLICTING" : "MERGEABLE",
+	headRefName: pull.branch ?? `brian/the-${pull.number}`,
+	baseRefName: pull.base ?? "main",
+	isCrossRepository: false,
+});
+
+export const digestOf = (pull: WorldPull, dev: string, repository: string): DigestPr => ({
 	pr: pull.number,
 	title: pull.title ?? `PR ${pull.number}`,
 	url: `https://github.com/${repository}/pull/${pull.number}`,
@@ -39,6 +54,7 @@ const digestOf = (pull: WorldPull, dev: string, repository: string): DigestPr =>
 	mergeState: null,
 	...(pull.branch === undefined ? {} : { headRefName: pull.branch, baseRefName: pull.base ?? "main", isCrossRepository: false }),
 	...(pull.reviewBot === undefined ? {} : { workRules: [BOT_RULES[pull.reviewBot]] }),
+	...(loginOf(pull.author ?? "alanpog", dev) === dev && pull.ci !== "unknown" ? detailTierOf(pull, dev) : {}),
 });
 
 const BOT_RULES: Record<"pending" | "changesRequested", PrWorkRuleMatch> = {
@@ -53,7 +69,7 @@ const checksOf = (pull: WorldPull): PrDetail["checks"] => {
 	return { state: "passing", failing: [] };
 };
 
-const detailOf = (pull: WorldPull, digest: DigestPr, dev: string): PrDetail => ({
+export const detailOf = (pull: WorldPull, digest: DigestPr, dev: string): PrDetail => ({
 	checks: checksOf(pull),
 	hasConflict: pull.hasConflicts ?? false,
 	approvalsAtHead: pull.approvals ?? 0,
@@ -72,7 +88,7 @@ const mergeStateStatusOf = (pull: WorldPull): string => {
 	return "CLEAN";
 };
 
-const landingOf = (pull: WorldPull, digest: DigestPr): LandingFacts => ({
+export const landingOf = (pull: WorldPull, digest: DigestPr): LandingFacts => ({
 	state: pull.isMerged ? "MERGED" : "OPEN",
 	isDraft: pull.isDraft ?? false,
 	mergeable: pull.hasConflicts ? "CONFLICTING" : "MERGEABLE",
@@ -256,10 +272,12 @@ type Node = { row: AnyRow; children: Node[] };
 const flatten = (nodes: Node[]): AnyRow[] => nodes.flatMap((node) => [node.row, ...flatten(node.children)]);
 
 /** Every row on the page, in the order the page draws them. */
-export const seen = (world: World): Seen[] => {
-	const screen = screenOf(boardOf(world), "");
+export const seenOnBoard = (board: PrsBoard): Seen[] => {
+	const screen = screenOf(board, "");
 	return PLATES.flatMap((plate) => flatten(screen[plate] as Node[]).map(seenOf));
 };
+
+export const seen = (world: World): Seen[] => seenOnBoard(boardOf(world));
 
 /** The one row of a PR. */
 export const seenPr = (world: World, number: number): Seen => {

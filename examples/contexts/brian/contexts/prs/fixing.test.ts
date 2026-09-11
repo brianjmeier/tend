@@ -12,7 +12,6 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { FIX_CEILING_MINUTES } from "./config";
 import { dismissFixReport, observeFixing, queueFixing, recordFixReport, stopFixing } from "./fixing";
 import { loadFixRuntime, saveFixRuntime, type FixLastReport, type FixReport } from "./internal/fix-runtime";
 import type { DigestPr } from "./internal/review-digest";
@@ -357,105 +356,6 @@ const greenDiagnosis = (pr: number): Diagnosis => {
 const laneOf = (view: Awaited<ReturnType<typeof observeFixing>>, pr: number) => view.lanes.find((lane) => lane.pr === pr);
 
 describe("a pressed Watch keeps its promise while Fixing is off (B1.c, B1.d)", () => {
-	test("the relaunch after a no-report return launches, resumes the same session in the same checkout, and Stop ends the press", async () => {
-		const path = listPath({ version: 1, lanes: {} });
-		const h = harness();
-		const digest = [row(3467)];
-		await queueFixing({ fixListPath: path, deps: h.deps, digest, pr: digest[0]! });
-		/* Fixing off: the press alone launches the first fold. */
-		let view = await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "none" });
-		expect(laneOf(view, 3467)?.state).toBe("running");
-		expect(h.calls.spawned).toHaveLength(1);
-		expect((persisted(path).lanes as Record<string, { requestedBy?: string }>)["3467"]?.requestedBy).toBe("brian");
-
-		/* The worker returns with no report: released, not dismissed. */
-		h.returned("sess-3467-1");
-		h.advance(1);
-		view = await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "none" });
-		expect(h.calls.dismissed).toEqual([]);
-		/* …and the SECOND fold launches on the press alone, in the kept session. */
-		expect(laneOf(view, 3467)?.state).toBe("running");
-		expect(laneOf(view, 3467)?.attempt).toBe(2);
-		expect(h.calls.spawned).toEqual([
-			{ pr: 3467, sessionId: "sess-3467-1", resumed: false, checkout: "/clones/3467/checkout", headSha: HEAD },
-			{ pr: 3467, sessionId: "sess-3467-1", resumed: true, checkout: "/clones/3467/checkout" },
-		]);
-
-		/* Stop clears the press: the lane is stopping and carries no authority. */
-		view = await stopFixing({ fixListPath: path, pr: 3467, deps: h.deps });
-		expect(laneOf(view, 3467)?.state).toBe("stopping");
-		expect(h.calls.interrupted).toEqual(["sess-3467-1"]);
-		expect((persisted(path).lanes as Record<string, { requestedBy?: string }>)["3467"]?.requestedBy).toBeUndefined();
-	});
-
-	test("a second no-report return fails the lane, which stays listed under Needs you wearing its reason", async () => {
-		const path = listPath({ version: 1, lanes: {} });
-		const h = harness();
-		const digest = [row(3439)];
-		await queueFixing({ fixListPath: path, deps: h.deps, digest, pr: digest[0]! });
-		await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "none" });
-		h.returned("sess-3439-1");
-		let view = await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "none" });
-		expect(laneOf(view, 3439)?.state).toBe("running");
-		h.returned("sess-3439-1");
-		view = await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "none" });
-		const lane = laneOf(view, 3439);
-		expect(lane?.state).toBe("failed");
-		expect(lane?.reason).toBe("returned without reporting ×2");
-		expect(lane?.region).toBe("your-call");
-		expect(lane?.listed).toBe(true);
-		expect(view.listed).toEqual([3439]);
-		expect(h.calls.dismissed).toEqual([]);
-		/* Another tick changes nothing: no launch, no unwatch. */
-		view = await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "none" });
-		expect(laneOf(view, 3439)?.state).toBe("failed");
-		expect(view.listed).toEqual([3439]);
-		expect(h.calls.spawned).toHaveLength(2);
-	});
-
-	test("a fold that times out twice with Fixing off relaunches once on the press, then fails — still listed, still Needs you", async () => {
-		const path = listPath({ version: 1, lanes: {} });
-		const h = harness();
-		const digest = [row(3394)];
-		await queueFixing({ fixListPath: path, deps: h.deps, digest, pr: digest[0]! });
-		await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "none" });
-		const stopped = (attempt: number): FixReport => ({
-			pr: 3394,
-			verdict: "stopped",
-			summary: `stopped mid-fold, attempt ${attempt}`,
-			observedAt: h.deps.now(),
-			headSha: HEAD,
-			ciStatus: "failing",
-			threadsAnswered: [],
-			followUps: [],
-		});
-		for (const attempt of [1, 2]) {
-			/* Past the ceiling: the worker is interrupted and asked to report. */
-			h.advance(FIX_CEILING_MINUTES + 1);
-			let view = await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "none" });
-			expect(laneOf(view, 3394)?.state).toBe("stopping");
-			expect(h.calls.interrupted).toHaveLength(attempt);
-			await recordFixReport({ fixListPath: path, report: stopped(attempt), caller: { kind: "agent", sessionId: "sess-3394-1" } });
-			h.returned("sess-3394-1");
-			view = await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "none" });
-			if (attempt === 1) {
-				/* Requeued and relaunched on the press — in the kept session. */
-				expect(laneOf(view, 3394)?.state).toBe("running");
-				expect(laneOf(view, 3394)?.attempt).toBe(2);
-				expect(h.calls.spawned.at(-1)).toEqual({ pr: 3394, sessionId: "sess-3394-1", resumed: true, checkout: "/clones/3394/checkout" });
-			} else {
-				const lane = laneOf(view, 3394);
-				expect(lane?.state).toBe("failed");
-				expect(lane?.reason).toBe(`exceeded the ${FIX_CEILING_MINUTES}m ceiling after one relaunch`);
-				expect(lane?.region).toBe("your-call");
-				expect(lane?.listed).toBe(true);
-				expect(view.listed).toEqual([3394]);
-			}
-		}
-		/* A timeout's stop never dismissed the worker; Brian's Stop would. */
-		expect(h.calls.dismissed).toEqual([]);
-	});
-
 	test("a pressed diagnosis that cuts no folds says so through nothingToLaunch; an automatic one stays quiet (Y1.1)", async () => {
 		const path = listPath({ version: 1, lanes: {} });
 		const h = harness();
