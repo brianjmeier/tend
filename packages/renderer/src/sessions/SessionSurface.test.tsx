@@ -125,7 +125,7 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; composerLead?: ReactNode } = {}) => {
+const mount = (snapshot: Snapshot, options: { transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0 }
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context(options.draw)] } },
@@ -134,7 +134,7 @@ const mount = (snapshot: Snapshot, options: { transcript?: TendChatPort["transcr
   /* A pinned stamp by default; a test that watches the ages move hands the
      shell's clock instead and lets the surface read its tick. */
   const surface = (
-    <SessionSurface client={client} session={session("s1", options.alive, options.machine)} context={context(options.draw)} sessions={new Map([session("s1", options.alive, options.machine), ...(options.also ?? [])].map((entry) => [entry.id, entry]))} {...(options.clock === undefined ? { now: () => Date.parse("2026-09-03T12:00:00Z") } : {})} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} {...(options.composerLead === undefined ? {} : { composerLead: options.composerLead })} />
+    <SessionSurface client={client} session={session("s1", options.alive, options.machine)} context={context(options.draw)} sessions={new Map([session("s1", options.alive, options.machine), ...(options.also ?? [])].map((entry) => [entry.id, entry]))} {...(options.clock === undefined ? { now: () => Date.parse("2026-09-03T12:00:00Z") } : {})} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} {...(options.head === undefined ? {} : { head: options.head })} {...(options.composerLead === undefined ? {} : { composerLead: options.composerLead })} />
   )
   const view = render(
     options.clock === undefined ? surface : <ClockContext.Provider value={options.clock}>{surface}</ClockContext.Provider>,
@@ -654,6 +654,28 @@ describe("the composer's one live-work indicator", () => {
     pushSnapshot("s1", { status: "idle", revision: 2, messages: [{ role: "compactionSummary", summary: "Earlier context" }, { role: "user", content: "Continue" }], messageEntryIds: [null, "new-request"], pendingRequests: [] })
     await waitFor(() => expect(view.queryByRole("radio", { name: /Compact, then send/ })).toBeNull())
     expect(view.getByText("Continue")).toBeDefined()
+  })
+
+  test("a head stands between the header and the transcript, outside its scroll, and is not drawn unless lent", async () => {
+    const { view } = mount({ status: "idle", revision: 1, messages: [{ role: "user", content: "go" }] }, { head: <div data-strip="">monitor · pr-checks · ok</div> })
+    await ready(view)
+    const strip = view.container.querySelector("[data-strip]")!
+    const transcript = view.container.querySelector("[data-transcript]")!
+    expect(view.container.querySelector("[data-conversation-head]")!.contains(strip)).toBe(true)
+    expect(transcript.contains(strip)).toBe(false)
+    expect(strip.compareDocumentPosition(transcript) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(strip.compareDocumentPosition(field(view)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const bare = mount({ status: "idle", revision: 1, messages: [] })
+    expect(bare.view.container.querySelector("[data-conversation-head]")).toBeNull()
+    cleanup()
+    /* Folded with the words into a closed phone drawer; standing when it opens. */
+    const closed = mount({ status: "idle", revision: 1, messages: [] }, { head: <div data-strip="">monitor</div>, drawer: { open: false, onToggle: () => {} } })
+    await waitFor(() => expect(closed.view.getByRole("button", { name: "Open the transcript" })).toBeDefined())
+    expect(closed.view.container.querySelector("[data-conversation-head]")!.className).toContain("hidden")
+    cleanup()
+    const opened = mount({ status: "idle", revision: 1, messages: [] }, { head: <div data-strip="">monitor</div>, drawer: { open: true, onToggle: () => {} } })
+    await waitFor(() => expect(opened.view.getByRole("button", { name: "Close the transcript" })).toBeDefined())
+    expect(opened.view.container.querySelector("[data-conversation-head]")!.className).not.toContain("hidden")
   })
 
   test("a composer lead stands in the composer's column, directly above the field and outside the transcript", async () => {

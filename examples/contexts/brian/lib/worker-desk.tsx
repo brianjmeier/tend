@@ -124,6 +124,11 @@ export type WorkerDeskProps = Props & {
   readonly reveal: Readonly<Record<string, DeskReveal>>
   /** The line under the session's name: `Pairing · machine` by default. */
   readonly crumb?: (session: DeskSession) => string
+  /** What the owner draws at the head of this session's conversation —
+   *  between its header and the words, above the transcript's scroll. The
+   *  desk hands it to the conversation's `head` place and reads none of
+   *  it; nothing when the owner has nothing to say there. */
+  readonly head?: (session: DeskSession) => ReactNode
   /** Where unsaved buffers are kept — web storage by default. A harness
    *  may hand its own (one that refuses, to prove the refused switch). */
   readonly drafts?: DraftStore
@@ -368,6 +373,7 @@ function SessionDesk({
   files: allFiles,
   reveal: allReveals,
   crumb,
+  head,
   arrangement: givenArrangement,
   onArrangement,
   rememberDesk,
@@ -530,6 +536,10 @@ function SessionDesk({
      the send after. Nothing is consumed or claimed here; the attachment
      stands until Remove or the editor actually opens another file. */
   const attach = useCallback((): string | null => (attachmentRef.current === null ? null : fileBlockOf(session.id, attachmentRef.current)), [session.id])
+  /* The owner's head for this session, asked once per render; an owner
+     with nothing to say there lends nothing, and the conversation draws
+     no place for it. */
+  const headNode = head?.(session)
 
   const [reveal, setReveal] = useState<{ resource: FileEditorResource; range: DeskRange; whole?: boolean; nonce: number } | undefined>(undefined)
   /* Every ranged Reveal is a new request to the editor, which applies each
@@ -1112,6 +1122,7 @@ function SessionDesk({
         <Conversation
           sessionId={session.id}
           attach={attach}
+          {...(headNode === undefined ? {} : { head: headNode })}
           /* The drawing's card: what rides with the next message, directly
              above the composer where the message is written. */
           composerLead={attachment === null ? undefined : (

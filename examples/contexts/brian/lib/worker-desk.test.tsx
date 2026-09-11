@@ -33,7 +33,7 @@ import {
   type DeskArrangement,
 } from "./desk-arrangement"
 
-import { NO_FILES, WorkerDesk, decodeCompleteAnswer, decodeListAnswer, decodeSaveAnswer, fileBlockOf } from "./worker-desk"
+import { NO_FILES, WorkerDesk, decodeCompleteAnswer, decodeListAnswer, decodeSaveAnswer, fileBlockOf, type DeskSession } from "./worker-desk"
 import { EMPTY_DESK_DRAW, TEND_FILE_HEADER, type FilesListEntry, type DeskCard, type DeskDraw, type DeskFiles } from "./desk-types"
 
 afterEach(cleanup)
@@ -139,10 +139,13 @@ function refusingStore(): DraftStore {
  *  way the composer does before each send and prints what it read; a
  *  Refused press that reads it and then fails the send, as a rejected
  *  prompt would after the getter was read. */
-function FakeConversation({ sessionId, attach, composerLead }: { readonly sessionId: string; readonly attach?: () => string | null; readonly composerLead?: ReactNode }) {
+function FakeConversation({ sessionId, attach, head, composerLead }: { readonly sessionId: string; readonly attach?: () => string | null; readonly head?: ReactNode; readonly composerLead?: ReactNode }) {
   const [read, setRead] = useState<string[]>([])
   return (
     <div data-conversation={sessionId}>
+      {/* The real surface draws the head above the transcript, outside its
+          scroll; the fake keeps that order. */}
+      {head === undefined ? null : <div data-conversation-head="">{head}</div>}
       <div data-transcript="">the words so far</div>
       {/* The real surface draws the lead in the composer's column, above the
           field: the fake keeps the same order so the desk's card is proven
@@ -304,8 +307,11 @@ function mountDesk({
   onArrangement,
   rememberDesk,
   boards,
+  head,
 }: {
   readonly daemon: ReturnType<typeof fakeDaemon>
+  /** What the owner draws at the head of a session's conversation. */
+  readonly head?: (session: DeskSession) => ReactNode
   readonly region?: DeskDraw
   readonly staged?: string
   readonly sessions?: Mounted["sessions"]
@@ -346,6 +352,7 @@ function mountDesk({
     ...(arrangement === undefined ? {} : { arrangement }),
     ...(onArrangement === undefined ? {} : { onArrangement }),
     ...(rememberDesk === undefined ? {} : { rememberDesk }),
+    ...(head === undefined ? {} : { head }),
   }
   type Over = Partial<Mounted> & { readonly arrangement?: DeskArrangement }
   const mount = (over: Over) => {
@@ -1871,6 +1878,24 @@ describe("the desk over an owner's per-session facts", () => {
 })
 
 /* ————— the desk remembers what you opened (DK-08) ————— */
+
+describe("what the owner draws at the head of the conversation", () => {
+  test("the desk hands the owner's head to the conversation, per session, above the words — and none when the owner draws none", () => {
+    const daemon = fakeDaemon()
+    const { view, rerender } = mountDesk({ daemon, head: (session) => <div data-strip="">watching for {session.displayName}</div> })
+    const chat = view.getByRole("region", { name: "Conversation" })
+    const strip = within(chat).getByText(`watching for ${pi.displayName}`)
+    expect(chat.querySelector("[data-conversation-head]")!.contains(strip)).toBe(true)
+    expect(strip.compareDocumentPosition(chat.querySelector("[data-transcript]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    /* Another Worker on the stage: its own head, not the first one's. */
+    rerender({ staged: shell.id })
+    expect(within(view.getByRole("region", { name: "Conversation" })).getByText(`watching for ${shell.displayName}`)).toBeDefined()
+    expect(view.queryByText(`watching for ${pi.displayName}`)).toBeNull()
+    view.unmount()
+    const bare = mountDesk({ daemon: fakeDaemon() })
+    expect(bare.view.container.querySelector("[data-conversation-head]")).toBeNull()
+  })
+})
 
 describe("a Worker nobody has opened anything in", () => {
   test("opens as one region — the conversation, filling the desk — with no file region, no board, no rail and nothing asked of the daemon", async () => {

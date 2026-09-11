@@ -71,7 +71,7 @@ class DeskErrorBoundary extends Component<
  *  panel for any session on the board. The session's owning context matters
  *  here — model defaults and other context facts must follow the worker, not
  *  the desk that happens to be showing it. */
-const conversationFor = (
+export const conversationFor = (
   client: TendClientPort,
   contexts: () => readonly TendBoardContext[],
   stage: RegionStage,
@@ -79,7 +79,7 @@ const conversationFor = (
   machinePins: () => ReadonlyMap<string, TendBoardMachinePin> | undefined,
   active: () => boolean,
 ): DeskProps["Conversation"] =>
-  function Conversation({ sessionId, attach, composerLead }) {
+  function Conversation({ sessionId, attach, head, composerLead }) {
     const deskContext = useContextView()
     const owner = deskContext.sessions.some(
       (candidate) => candidate.id === sessionId,
@@ -103,6 +103,7 @@ const conversationFor = (
         {...(sshHost === undefined ? {} : { sshHost })}
         sessions={new Map(all.flatMap((candidate) => candidate.sessions).map((candidate) => [candidate.id, candidate] as const))}
         {...(attach === undefined ? {} : { attach })}
+        {...(head === undefined ? {} : { head })}
         {...(composerLead === undefined ? {} : { composerLead })}
         {...(stage.openSession === undefined ? {} : { onOpenSession: stage.openSession })}
         {...(recents() === undefined ? {} : { recents: recents()! })}

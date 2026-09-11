@@ -228,6 +228,9 @@ export type SessionSurfaceProps = {
   readonly sessions: ReadonlyMap<string, TendBoardSession>
   /** A block to ride the words — a desk's selection. */
   readonly attach?: () => string | null
+  /** Drawn between the header and the transcript, outside its scroll: what
+   *  a context wants read before the words. */
+  readonly head?: ReactNode
   /** Drawn directly above the composer, in its column: what rides the next
    *  message, named where the message is written. */
   readonly composerLead?: ReactNode
@@ -270,6 +273,7 @@ function Connected({
   context,
   sessions,
   attach,
+  head,
   composerLead,
   sshHost,
   onOpenSession,
@@ -1005,6 +1009,10 @@ function Connected({
           </div>
         </div>
       )}
+      {/* Read before the words: with the words folded into a closed
+          drawer, it folds with them, so the sheet the drawer was closed
+          to show is not buried under a strip. */}
+      {head === undefined ? null : <div className={cx("flex-none", drawer !== undefined && !drawer.open && "hidden")} data-conversation-head="">{head}</div>}
       <ContentContext.Provider value={contentPort}>
       <AnnotationContext.Provider value={annotationPort}>
       <div

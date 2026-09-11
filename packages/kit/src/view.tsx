@@ -181,12 +181,17 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
    *  for an id the board does not hold. Fills its flex parent.
    *  `attach` is asked at each send for a block to ride the words — a desk's
    *  selection, under its own `[tend …]` header — the way the board delta
-   *  rides; null attaches nothing. `composerLead` is drawn directly above
-   *  the composer, in its column — where what rides the next message is
-   *  named (the desk's attachment card). */
+   *  rides; null attaches nothing. Two named places take whatever the
+   *  context draws for the conversation: `head` stands between the session's
+   *  header and the words, above the transcript's scroll — what is read
+   *  before the words (a context's own strip: the checks it keeps for this
+   *  session, a cue, a warning); `composerLead` is drawn directly above the
+   *  composer, in its column — where what rides the next message is named
+   *  (the desk's attachment card). Tend draws neither of its own. */
   Conversation: ComponentType<{
     readonly sessionId: string
     readonly attach?: () => string | null
+    readonly head?: ReactNode
     readonly composerLead?: ReactNode
   }>
   /** The shell's whiteboard for any board on the board: a conversation's

@@ -6,7 +6,8 @@ import { cleanup, render, waitFor, within } from "@testing-library/react"
 import type { BoardRecord } from "../../../boards/src/board-geometry"
 import { createFakeTendClient, type TendBoardContext, type TendBoardSession } from "../../../protocol/src/client"
 import type { BoardPatchInput } from "../../../tend/src/index"
-import { boardsFor, DeskStage, DESK_LOADING_WORDS } from "./DeskStage"
+import { boardsFor, conversationFor, DeskStage, DESK_LOADING_WORDS } from "./DeskStage"
+import { TendViewProvider } from "../../../kit/src/index"
 import { noStage } from "../contexts/RegionView"
 
 afterEach(cleanup)
@@ -193,5 +194,37 @@ describe("the desk's board surface", () => {
     const again = render(<Boards address={{ session: "sess-bare" }} />)
     await again.findByRole("img")
     expect(asked).toEqual(["sess-bare", "sess-bare"])
+  })
+})
+
+describe("the desk's conversation surface", () => {
+  test("a context draws into the conversation's two named places — head above the words, composer lead above the field — and nothing else of its own", async () => {
+    const client = createFakeTendClient({ status: "ready" } as never)
+    const Conversation = conversationFor(client, () => [prs], noStage, () => undefined, () => undefined, () => true)
+    const view = render(
+      <TendViewProvider runtime={{ context: prs, titleId: "prs-title" }}>
+        <Conversation sessionId="sess-hand" head={<div data-strip="">2 checks · one alert</div>} composerLead={<div data-lead="">focus.ts · lines 1–2</div>} />
+      </TendViewProvider>,
+    )
+    const transcript = await waitFor(() => view.container.querySelector("[data-transcript]")!)
+    const strip = view.container.querySelector("[data-strip]")!
+    const lead = view.container.querySelector("[data-lead]")!
+    /* Above the scroll, not inside it, and before the words. */
+    expect(view.container.querySelector("[data-conversation-head]")!.contains(strip)).toBe(true)
+    expect(transcript.contains(strip)).toBe(false)
+    expect(strip.compareDocumentPosition(transcript) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    /* In the composer's column, after the words. */
+    expect(view.container.querySelector("[data-composer-column]")!.contains(lead)).toBe(true)
+    expect(transcript.compareDocumentPosition(lead) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    view.unmount()
+    /* Lent neither, the surface draws neither place. */
+    const bare = render(
+      <TendViewProvider runtime={{ context: prs, titleId: "prs-title" }}>
+        <Conversation sessionId="sess-hand" />
+      </TendViewProvider>,
+    )
+    await waitFor(() => bare.container.querySelector("[data-transcript]")!)
+    expect(bare.container.querySelector("[data-conversation-head]")).toBeNull()
+    expect(bare.container.querySelector("[data-composer-lead]")).toBeNull()
   })
 })
