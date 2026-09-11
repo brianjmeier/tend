@@ -23,6 +23,7 @@ import {
   type TendBoardContext,
   type TendBoardSession,
   type TendClientState,
+  type TendSessionVerbsPort,
 } from "../../../protocol/src/client"
 
 afterEach(cleanup)
@@ -97,6 +98,31 @@ const focusedPane = (view: RenderResult) =>
   [...view.container.querySelectorAll<HTMLElement>("[data-pane-path]")].find((pane) =>
     pane.className.includes("inset_0_0_0_1px"),
   )?.dataset.panePath
+/* Right-click a tab and pick one of its menu's verbs; the menu closes on the pick. */
+const pickFromTabMenu = async (view: RenderResult, tab: HTMLElement, verb: string | RegExp) => {
+  fireEvent.contextMenu(tab)
+  const item = view.getByRole("menuitem", { name: verb })
+  fireEvent.pointerDown(item)
+  fireEvent.click(item)
+  await waitFor(() => expect(view.queryByRole("menuitem", { name: verb })).toBeNull())
+}
+/* A session port that records what was archived and answers nothing else. */
+const archivingSessions = (archived: string[]): TendSessionVerbsPort => ({
+  kill: async () => {},
+  revive: async () => {},
+  move: async () => {},
+  archive: async (id) => {
+    archived.push(id)
+  },
+  restore: async () => {},
+  delete: async () => {},
+  deleteArchived: async () => ({ deleted: 0, skipped: 0 }),
+  desk: async () => {},
+  rename: async () => {},
+  send: async () => {},
+  messages: async (_id, afterRevision) => ({ messages: [], nextRevision: afterRevision }),
+  archived: async () => [],
+})
 
 const box = (left: number, top: number, width: number, height: number) =>
   ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect
@@ -384,13 +410,6 @@ describe("the sidebar and the panes", () => {
       tree: { kind: "tile", tabs: ["workers", "d:workers/session:w1", "p:home", "p:inbox"], active: "p:inbox" },
     })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
-    const pick = async (tab: HTMLElement, verb: string | RegExp) => {
-      fireEvent.contextMenu(tab)
-      const item = view.getByRole("menuitem", { name: verb })
-      fireEvent.pointerDown(item)
-      fireEvent.click(item)
-      await waitFor(() => expect(view.queryByRole("menuitem", { name: verb })).toBeNull())
-    }
     const desk = view.getByRole("tab", { name: /Extract Sprint/ })
     expect(desk.getAttribute("aria-selected")).toBe("false")
     fireEvent.contextMenu(desk)
@@ -399,14 +418,14 @@ describe("the sidebar and the panes", () => {
     expect(view.getByRole("menuitem", { name: "Close all" }).getAttribute("title")).toBe("Every tab in this pane")
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" })
 
-    await pick(desk, "Close to the right")
+    await pickFromTabMenu(view, desk, "Close to the right")
     expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"])
     /* The active Inbox went with the right side: the clicked tab is now the
        front, and holds focus. */
     expect(view.getByRole("tab", { name: /Extract Sprint/ }).getAttribute("aria-selected")).toBe("true")
     expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w1")
 
-    await pick(view.getByRole("tab", { name: /Workers/ }), "Close others")
+    await pickFromTabMenu(view, view.getByRole("tab", { name: /Workers/ }), "Close others")
     expect(tabIds(view)).toEqual(["workers"])
     expect(view.getByRole("tab", { name: /Workers/ }).getAttribute("aria-selected")).toBe("true")
 
@@ -431,13 +450,6 @@ describe("the sidebar and the panes", () => {
       },
     })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
-    const pick = async (tab: HTMLElement, verb: string | RegExp) => {
-      fireEvent.contextMenu(tab)
-      const item = view.getByRole("menuitem", { name: verb })
-      fireEvent.pointerDown(item)
-      fireEvent.click(item)
-      await waitFor(() => expect(view.queryByRole("menuitem", { name: verb })).toBeNull())
-    }
     /* A page tab of the shell's own: no session verbs, no context verbs. */
     fireEvent.contextMenu(view.getByRole("tab", { name: /Inbox/ }))
     expect(view.queryByRole("menuitem", { name: /Archive/ })).toBeNull()
@@ -445,12 +457,12 @@ describe("the sidebar and the panes", () => {
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" })
 
     /* Closing an inactive tab from its menu leaves the front where it was. */
-    await pick(view.getByRole("tab", { name: /Inbox/ }), /^Close tab/)
+    await pickFromTabMenu(view, view.getByRole("tab", { name: /Inbox/ }), /^Close tab/)
     expect(tabIds(view)).toEqual(["p:home", "p:archive", "workers"])
     expect(view.getByRole("tab", { name: /Home/ }).getAttribute("aria-selected")).toBe("true")
 
     /* Close all is this pane's tabs, never the neighbour's. */
-    await pick(view.getByRole("tab", { name: /Home/ }), "Close all")
+    await pickFromTabMenu(view, view.getByRole("tab", { name: /Home/ }), "Close all")
     await waitFor(() => expect(panes(view)).toBe(1))
     expect(tabIds(view)).toEqual(["workers"])
     expect(readBoardPreferences().workspace?.active).toBe("workers")
@@ -696,24 +708,7 @@ describe("the sidebar and the panes", () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const view = render(
       <TendApp
-        client={createFakeTendClient(world(), {
-          sessions: {
-            kill: async () => {},
-            revive: async () => {},
-            move: async () => {},
-            archive: async (id) => {
-              archived.push(id)
-            },
-            restore: async () => {},
-            delete: async () => {},
-            deleteArchived: async () => ({ deleted: 0, skipped: 0 }),
-            desk: async () => {},
-            rename: async () => {},
-            send: async () => {},
-            messages: async (_id, afterRevision) => ({ messages: [], nextRevision: afterRevision }),
-            archived: async () => [],
-          },
-        })}
+        client={createFakeTendClient(world(), { sessions: archivingSessions(archived) })}
       />,
     )
 
@@ -739,24 +734,7 @@ describe("the sidebar and the panes", () => {
     })
     const view = render(
       <TendApp
-        client={createFakeTendClient(world(), {
-          sessions: {
-            kill: async () => {},
-            revive: async () => {},
-            move: async () => {},
-            archive: async (id) => {
-              archived.push(id)
-            },
-            restore: async () => {},
-            delete: async () => {},
-            deleteArchived: async () => ({ deleted: 0, skipped: 0 }),
-            desk: async () => {},
-            rename: async () => {},
-            send: async () => {},
-            messages: async (_id, afterRevision) => ({ messages: [], nextRevision: afterRevision }),
-            archived: async () => [],
-          },
-        })}
+        client={createFakeTendClient(world(), { sessions: archivingSessions(archived) })}
       />,
     )
     /* The session pane is the focused one; the row lives in the page beside it. */
@@ -801,24 +779,7 @@ describe("the sidebar and the panes", () => {
     })
     const view = render(
       <TendApp
-        client={createFakeTendClient(world(), {
-          sessions: {
-            kill: async () => {},
-            revive: async () => {},
-            move: async () => {},
-            archive: async (id) => {
-              archived.push(id)
-            },
-            restore: async () => {},
-            delete: async () => {},
-            deleteArchived: async () => ({ deleted: 0, skipped: 0 }),
-            desk: async () => {},
-            rename: async () => {},
-            send: async () => {},
-            messages: async (_id, afterRevision) => ({ messages: [], nextRevision: afterRevision }),
-            archived: async () => [],
-          },
-        })}
+        client={createFakeTendClient(world(), { sessions: archivingSessions(archived) })}
       />,
     )
     fireEvent.keyDown(window, { key: "2", metaKey: true })

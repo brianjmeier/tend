@@ -15,7 +15,7 @@ import { searchScorer } from "./search-match"
 import { goalOfName } from "../sessions/names"
 import { ageOf } from "../sessions/subagents"
 import type { SplitEdge } from "../boards/workspace-layout"
-import { sessionVerbs, type SessionMenuFacts, type SessionVerbId } from "./menus"
+import { sessionVerbs, tabCloseVerbs, type SessionMenuFacts, type SessionVerbId, type TabCloseFacts, type TabCloseVerbId } from "./menus"
 import { addVerbOf, contextIcon, primaryActionOf, sessionState } from "./sidebar-model"
 import {
   ARCHIVE_TAB,
@@ -37,9 +37,9 @@ export type PaletteRun =
   /** One of the session's menu verbs, on the session ⌘K was opened over
    *  (CK-04): the shell runs it through the functions the ⋯ menu runs. */
   | { readonly kind: "session-verb"; readonly sessionId: string; readonly verb: SessionVerbId }
-  /** One of the focused tab's close verbs (CK-04), named as its menu names
-   *  it: the shell runs that menu item. */
-  | { readonly kind: "tab-verb"; readonly label: string }
+  /** One of the focused tab's close verbs (CK-04): the shell runs it as the
+   *  tab menu's item of the same name does. */
+  | { readonly kind: "tab-verb"; readonly verb: TabCloseVerbId }
   /** The one 'New context…' affordance (CB-01, TDA-04 / TDA-18): the
    *  shipped Context builder's page once it is discovered, else Settings ›
    *  Contexts, where installing it is offered — the row names where it
@@ -88,11 +88,12 @@ export type PaletteWorld = {
   /** What Verbs act on (CK-04): the session ⌘K was opened over — the row
    *  under the ring, else the focused pane's — with the facts its menu
    *  reads; the focused pane's tab, whose authored row may carry its own
-   *  presses; and that tab's close block, as its menu lists it (Close tab ·
-   *  Close others · Close to the right · Close all). Absent, no Verbs. */
+   *  presses; and what that tab's close block can do (Close tab · Close
+   *  others · Close to the right · Close all, off menus.ts's one list).
+   *  Absent, no Verbs. */
   readonly session?: { readonly id: string; readonly menu: SessionMenuFacts } | null
   readonly tab?: string | null
-  readonly tabVerbs?: readonly { readonly label: string; readonly kbd?: string; readonly disabled?: true; readonly title?: string }[]
+  readonly tabClose?: TabCloseFacts | null
   /** Contexts with a version waiting to load. */
   readonly pending: number
   /** A Home layout is saved (ledger 51 b): the row says what it restores.
@@ -131,18 +132,24 @@ export const sessionCount = (count: number): string => `${count} ${count === 1 ?
 
 export { addVerbOf }
 
-/** An authored row's sub (CK-03), composed as a session row's is —
- *  `source · state word · age` — from what the row says: its subtitle (the
- *  context's title when it says none), its own `word` (else its state's),
- *  its age. A row that says nothing but a subtitle prints exactly that. */
-export const authoredSub = (row: ContextSearchRow | { readonly subtitle?: undefined; readonly state?: LifeState }, source: string): string =>
-  [
-    "subtitle" in row && typeof row.subtitle === "string" ? row.subtitle : source,
-    "word" in row && typeof row.word === "string" ? row.word : row.state === undefined ? undefined : STATE_WORD[row.state],
-    "age" in row && typeof row.age === "string" && row.age.length > 0 ? row.age : undefined,
-  ]
+/** A row's sub (CK-03), the one grammar for a session row and an authored
+ *  one — `source · state word · age` — from what the row says: its subtitle
+ *  (the context's title when it says none), its own `word` (else its
+ *  state's), its age. A row that says nothing but a subtitle prints exactly
+ *  that. */
+export const authoredSub = (row: Pick<ContextSearchRow, "subtitle" | "word" | "age" | "state">, source: string): string =>
+  [row.subtitle ?? source, row.word ?? (row.state === undefined ? undefined : STATE_WORD[row.state]), row.age || undefined]
     .filter((part) => part !== undefined)
     .join(" · ")
+
+/** The session ⌘K's Verbs act on, wherever it lives. */
+const heldSession = (contexts: readonly TendBoardContext[], sessionId: string): TendBoardContext["sessions"][number] | undefined => {
+  for (const context of contexts) {
+    const session = context.sessions.find((candidate) => candidate.id === sessionId)
+    if (session !== undefined) return session
+  }
+  return undefined
+}
 
 /** The authored row a tab stands for (CK-04): a desk tab's row is the one
  *  whose target is that desk. Only search rows carry verbs; navigation
@@ -175,53 +182,55 @@ export const paletteSections = (
      authored row the focused pane holds, its own presses ('Stop fixing'
      over '#3467 …', decided by the context's view, never invented here);
      then the pane's tabs. Each row names its subject in the sub, so
-     'Archive' is never a bare word. */
-  const focusedSession = world.session ?? null
-  const held = focusedSession === null ? undefined : world.contexts.flatMap((context) =>
-    context.sessions.filter((session) => session.id === focusedSession.id).map((session) => ({ context, session })),
-  )[0]
-  const sessionVerbRows: PaletteEntry[] = held === undefined || focusedSession === null ? [] : sessionVerbs(focusedSession.menu)
-    .filter((verb) => verb.submenu !== true)
-    .map((verb) => ({
-      id: `verb-${verb.verb}`,
-      icon: "leaf" as const,
+     'Archive' is never a bare word. Built only once a word is typed: at
+     rest the section is not drawn (see `ranked`). */
+  const verbsOf = (): PaletteEntry[] => {
+    const focusedSession = world.session ?? null
+    const held = focusedSession === null ? undefined : heldSession(world.contexts, focusedSession.id)
+    const sessionVerbRows: PaletteEntry[] = held === undefined || focusedSession === null ? [] : sessionVerbs(focusedSession.menu)
+      .filter((verb) => verb.submenu !== true)
+      .map((verb) => ({
+        id: `verb-${verb.verb}`,
+        icon: "leaf" as const,
+        label: verb.label,
+        sub: held.displayName.length > 0 ? goalOfName(held.displayName) : held.id,
+        ...(verb.kbd === undefined ? {} : { kbd: verb.kbd }),
+        state: sessionState(held),
+        subjectSub: true as const,
+        run: { kind: "session-verb" as const, sessionId: held.id, verb: verb.verb },
+      }))
+    const focusedTab = world.tab ?? null
+    const rowVerbRows: PaletteEntry[] = focusedTab === null ? [] : world.contexts.flatMap((context) => {
+      const row = authoredRowOfTab(context, focusedTab)
+      if (row === undefined) return []
+      return (row.verbs ?? []).map((verb) => ({
+        id: `verb-${context.id}-${row.id}-${verb.id}`,
+        icon: contextIcon(context),
+        label: verb.label,
+        sub: row.title,
+        ...(row.state === undefined ? {} : { state: row.state }),
+        subjectSub: true as const,
+        run: { kind: "action" as const, contextId: context.id, action: verb.action, bare: true, input: verb.input ?? {} },
+      }))
+    })
+    /* The tab's close block, the menu's list verbatim (a verb it dims stays
+       printed, dimmed — ledger 249); the sub is the tab it acts around, or
+       the item's own title where the menu gives one. */
+    const pane = world.panes[world.focused]
+    const tabClose = world.tabClose ?? null
+    const tabVerbRows: PaletteEntry[] = tabClose === null ? [] : tabCloseVerbs(tabClose).map((verb) => ({
+      id: `tab-${verb.verb}`,
+      icon: "x" as const,
       label: verb.label,
-      sub: held.session.displayName.length > 0 ? goalOfName(held.session.displayName) : held.session.id,
+      sub: verb.title ?? pane?.label ?? "",
       ...(verb.kbd === undefined ? {} : { kbd: verb.kbd }),
-      state: sessionState(held.session),
+      ...(verb.disabled ? { disabled: true } : {}),
+      keywords: ["tab", "pane"],
       subjectSub: true as const,
-      run: { kind: "session-verb" as const, sessionId: held.session.id, verb: verb.verb },
+      run: { kind: "tab-verb" as const, verb: verb.verb },
     }))
-  const focusedTab = world.tab ?? null
-  const rowVerbRows: PaletteEntry[] = focusedTab === null ? [] : world.contexts.flatMap((context) => {
-    const row = authoredRowOfTab(context, focusedTab)
-    if (row === undefined) return []
-    return (row.verbs ?? []).map((verb) => ({
-      id: `verb-${context.id}-${row.id}-${verb.id}`,
-      icon: contextIcon(context),
-      label: verb.label,
-      sub: row.title,
-      ...(row.state === undefined ? {} : { state: row.state }),
-      subjectSub: true as const,
-      run: { kind: "action" as const, contextId: context.id, action: verb.action, bare: true, input: verb.input ?? {} },
-    }))
-  })
-  /* The tab's close block, the menu's list verbatim (a verb it dims stays
-     printed, dimmed — ledger 249); the sub is the tab it acts around, or
-     the item's own title where the menu gives one. */
-  const pane = world.panes[world.focused]
-  const tabVerbRows: PaletteEntry[] = (world.tabVerbs ?? []).map((verb) => ({
-    id: `tab-${verb.label.toLowerCase().replace(/[^a-z]+/g, "-")}`,
-    icon: "x" as const,
-    label: verb.label,
-    sub: verb.title ?? pane?.label ?? "",
-    ...(verb.kbd === undefined ? {} : { kbd: verb.kbd }),
-    ...(verb.disabled === true ? { disabled: true } : {}),
-    keywords: ["tab", "pane"],
-    subjectSub: true as const,
-    run: { kind: "tab-verb" as const, label: verb.label },
-  }))
-  const verbs: PaletteEntry[] = [...sessionVerbRows, ...rowVerbRows, ...tabVerbRows]
+    return [...sessionVerbRows, ...rowVerbRows, ...tabVerbRows]
+  }
   const actions: PaletteEntry[] = [
     { id: "split-right", icon: "split", label: "Split right", sub: "current pane", kbd: "⌘\\", run: { kind: "split", edge: "right" } },
     { id: "split-down", icon: "split", label: "Split down", sub: "current pane", kbd: "⌘⇧\\", run: { kind: "split", edge: "bottom" } },
@@ -281,7 +290,7 @@ export const paletteSections = (
             id: `session-${session.id}`,
             icon: "leaf" as const,
             label: session.displayName.length > 0 ? goalOfName(session.displayName) : session.id,
-            sub: [context.title, STATE_WORD[state], age].filter((part) => part !== undefined).join(" · "),
+            sub: authoredSub({ state, age }, context.title),
             state,
             /* One way in (DK-09): ⌘K lands on the session's desk, the same
                tab its row and its sidebar entry open. */
@@ -328,7 +337,7 @@ export const paletteSections = (
      (the Home page, nothing typed) the index is the board's, not the
      focused thing's menu. */
   const ranked = [
-    ...(query.length === 0 ? [] : [section("Verbs", verbs)]),
+    ...(query.length === 0 ? [] : [section("Verbs", verbsOf())]),
     section("Actions", actions),
     section("Sessions", sessions),
     ...authored.map(({ label, rows }) => section(label, rows)),
