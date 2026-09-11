@@ -1,5 +1,5 @@
 import { FIX_FOLD_KINDS, FIX_FOLD_STATES, type FixFoldKind, type FixFoldState } from "./fix-folds";
-import { boundedProse, isRecord, loadDurableFileSync, saveDurableFileSync } from "../lib/durable-file";
+import { isRecord, loadDurableFileSync, saveDurableFileSync } from "../lib/durable-file";
 import type { FixFold, FixStack } from "./fix-folds";
 import type { FixAlertBookkeeping, FixList } from "./fix-list";
 import type { PullRequest } from "../lib/github";
@@ -7,7 +7,51 @@ import type { PullRequestDiagnosis } from "./pull-request-diagnosis";
 import { decodePrWorkAction, type PrWorkAction } from "./pr-work-rules";
 
 const SHA = /^[0-9a-f]{40}$/i;
-const REPORT_CI = new Set(["passing", "running", "failing", "unknown"]);
+
+/** The fix report's contract, declared once (B1.a). The action schema in
+ *  `team.context.ts` wears the enum and these rule texts as its descriptions,
+ *  the fold brief (`fixGoal`) quotes them with an example, and the decoder
+ *  below enforces them — so the rule a worker reads is the rule that refuses
+ *  it. Before this the schema said `ciStatus: string` and the runtime said
+ *  "must be one of …": 34 accepted against ~62 refused reports on the devbox
+ *  (2026-09-09..11), every fix session needing 2–4 tries, and the ones that
+ *  ran out of turns returned with no report at all. */
+export const FIX_REPORT_CI_STATUSES = ["passing", "running", "failing", "unknown"] as const;
+export const FIX_REPORT_SUMMARY_MAX = 2_000;
+export const FIX_REPORT_ITEM_MAX = 500;
+export const FIX_REPORT_QUESTIONS_MAX = 10;
+const OBSERVED_AT_EXAMPLE = "2026-08-27T18:04:00Z";
+
+export const FIX_REPORT_RULES = {
+	observedAt: `When you observed the head and CI, as an ISO 8601 date-time such as ${OBSERVED_AT_EXAMPLE}. Required for fix verdicts.`,
+	headSha: "The full 40-hex SHA of the branch head you observed (git rev-parse HEAD after your push). Required for fix verdicts.",
+	ciStatus: `CI at that head: exactly one of ${FIX_REPORT_CI_STATUSES.join(", ")} — GitHub's own words (pending, success, in_progress, …) are refused. Required for fix verdicts.`,
+	pushedSha: "The full 40-hex SHA you pushed. Required when the verdict is fixed; omit it otherwise.",
+	summary: `What you did and how you verified it. A fix verdict's summary is 1–${FIX_REPORT_SUMMARY_MAX} characters — longer is refused, move detail into followUps; a review verdict's is 1–4000.`,
+	questions: `For needs-brian fix reports, list each concrete question separately (1–${FIX_REPORT_QUESTIONS_MAX} questions, at most ${FIX_REPORT_ITEM_MAX} characters each). Keep progress and verification details in summary.`,
+	threadsAnswered: `Exactly the assigned review-thread IDs (PRRT_…) you replied to, at most ${FIX_REPORT_ITEM_MAX} characters each; [] when none. Fix verdicts only.`,
+	followUps: `Work left for later, one item each, at most ${FIX_REPORT_ITEM_MAX} characters. Fix verdicts only.`,
+} as const;
+
+/** The brief's statement of the contract: the rules, then one payload that
+ *  the decoder accepts as written. */
+export const fixReportContract = (pr: number): string[] => [
+	"Report contract for actions.prs.report — every field is checked and a refused report names the field:",
+	...Object.entries(FIX_REPORT_RULES).map(([field, rule]) => `- ${field}: ${rule}`),
+	`Example of an accepted fixed report: ${JSON.stringify({
+		pr,
+		verdict: "fixed",
+		summary: "Fixed the failing unit suite (null guard in the parser); bun test packages/parser 48/48 green locally; pushed.",
+		observedAt: OBSERVED_AT_EXAMPLE,
+		headSha: "065990ade9a784b9d6ad769824968379f50a5078",
+		pushedSha: "065990ade9a784b9d6ad769824968379f50a5078",
+		ciStatus: "running",
+		threadsAnswered: [],
+		followUps: [],
+	})}`,
+];
+
+const REPORT_CI = new Set<string>(FIX_REPORT_CI_STATUSES);
 
 /** Every verdict a fix worker may report. The list is the single declaration:
  *  the type is derived from it and `isFixVerdict` tests against it, so a new
@@ -166,28 +210,38 @@ export type FixRuntime = {
 	missingState: Map<number, PullRequest["state"]>;
 };
 
+
 export const timestamp = (value: string, noun: string): string => {
 	if (Number.isNaN(Date.parse(value))) {
 		throw new Error(
-			`The ${noun} timestamp is invalid: got ${JSON.stringify(value)}, expected an ISO 8601 time such as 2026-08-27T18:04:00Z.`,
+			`The ${noun} timestamp is invalid: got ${JSON.stringify(value)}, expected an ISO 8601 time such as ${OBSERVED_AT_EXAMPLE}.`,
 		);
 	}
 	return value;
 };
 
-const stringList = (value: unknown, noun: string): string[] => {
-	if (value === undefined) return [];
-	if (!Array.isArray(value) || !value.every((item) => typeof item === "string")) {
-		throw new Error(`The ${noun} must be a list of strings.`);
-	}
-	return value.map((item) => boundedProse(item, noun, 500));
+/** The received value, short enough to sit inside an error message. */
+const shown = (value: unknown): string => {
+	if (value === undefined) return "nothing";
+	const text = JSON.stringify(value) ?? String(value);
+	return text.length > 120 ? `${text.slice(0, 117)}…` : text;
 };
 
-const shown = (value: unknown): string =>
-	value === undefined ? "nothing" : JSON.stringify(value);
+const isStringList = (value: unknown): value is string[] =>
+	Array.isArray(value) && value.every((item) => typeof item === "string");
 
-/** Every way a fix report can be wrong, named at once: the reporter is a
- *  worker at the end of its pass, and a bare "invalid" sent it guessing. */
+/** A list field's refusal, or nothing: nonempty text items within the bound. */
+const listProblem = (value: unknown, field: string, maximum: number): string | undefined => {
+	if (!isStringList(value)) return `${field} must be a list of strings (got ${shown(value)})`;
+	const bad = value.findIndex((item) => item.trim().length === 0 || item.length > maximum);
+	return bad === -1
+		? undefined
+		: `${field}[${bad}] must be 1–${maximum} characters (got ${value[bad]!.length})`;
+};
+
+/** Every way a fix report can be wrong, named at once with the field and
+ *  what arrived: the reporter is a worker at the end of its pass, and a bare
+ *  "invalid" — or a refusal per field per retry — sent it guessing (B1.a). */
 const fixReportProblems = (report: Record<string, unknown>): string[] => {
 	const problems: string[] = [];
 	if (typeof report.pr !== "number" || !Number.isSafeInteger(report.pr) || report.pr < 1) {
@@ -198,6 +252,23 @@ const fixReportProblems = (report: Record<string, unknown>): string[] => {
 			`verdict must be one of ${FIX_VERDICTS.join(", ")} (got ${shown(report.verdict)})`,
 		);
 	}
+	if (typeof report.summary !== "string" || report.summary.trim().length === 0) {
+		problems.push(`summary must be 1–${FIX_REPORT_SUMMARY_MAX} characters of text (got ${shown(report.summary)})`);
+	} else if (report.summary.trim().length > FIX_REPORT_SUMMARY_MAX) {
+		problems.push(
+			`summary must be at most ${FIX_REPORT_SUMMARY_MAX} characters (got ${report.summary.trim().length}); move detail into followUps`,
+		);
+	}
+	if (
+		typeof report.observedAt !== "string" ||
+		report.observedAt.trim().length === 0 ||
+		report.observedAt.length > 100 ||
+		Number.isNaN(Date.parse(report.observedAt))
+	) {
+		problems.push(
+			`observedAt must be an ISO 8601 date-time such as ${OBSERVED_AT_EXAMPLE} (got ${shown(report.observedAt)})`,
+		);
+	}
 	if (typeof report.headSha !== "string" || !SHA.test(report.headSha)) {
 		problems.push(
 			`headSha must be the full 40-hex SHA of the branch head you observed (got ${shown(report.headSha)})`,
@@ -205,7 +276,7 @@ const fixReportProblems = (report: Record<string, unknown>): string[] => {
 	}
 	if (typeof report.ciStatus !== "string" || !REPORT_CI.has(report.ciStatus.toLowerCase())) {
 		problems.push(
-			`ciStatus must be one of ${[...REPORT_CI].join(", ")} (got ${shown(report.ciStatus)})`,
+			`ciStatus must be one of ${FIX_REPORT_CI_STATUSES.join(", ")} (got ${shown(report.ciStatus)})`,
 		);
 	}
 	if (
@@ -219,11 +290,27 @@ const fixReportProblems = (report: Record<string, unknown>): string[] => {
 	if (report.verdict === "fixed" && report.pushedSha === undefined) {
 		problems.push("a fixed report must name pushedSha for direct verification");
 	}
-	if (report.questions !== undefined && (!Array.isArray(report.questions) || report.questions.length === 0 || report.questions.length > 10 || report.questions.some((question) => typeof question !== "string" || question.trim() === "" || question.length > 500))) {
-		problems.push("questions must contain 1–10 nonempty questions of at most 500 characters each");
+	if (
+		report.questions !== undefined &&
+		(!isStringList(report.questions) ||
+			report.questions.length === 0 ||
+			report.questions.length > FIX_REPORT_QUESTIONS_MAX ||
+			report.questions.some((question) => question.trim() === "" || question.length > FIX_REPORT_ITEM_MAX))
+	) {
+		problems.push(
+			`questions must contain 1–${FIX_REPORT_QUESTIONS_MAX} nonempty questions of at most ${FIX_REPORT_ITEM_MAX} characters each (got ${shown(report.questions)})`,
+		);
+	}
+	for (const field of ["threadsAnswered", "followUps"] as const) {
+		if (report[field] === undefined) continue;
+		const problem = listProblem(report[field], field, FIX_REPORT_ITEM_MAX);
+		if (problem !== undefined) problems.push(problem);
 	}
 	return problems;
 };
+
+const trimmedList = (value: unknown): string[] =>
+	isStringList(value) ? value.map((item) => item.trim()) : [];
 
 export const decodeReport = (value: unknown): FixReport => {
 	if (!isRecord(value)) {
@@ -238,6 +325,8 @@ export const decodeReport = (value: unknown): FixReport => {
 	if (
 		typeof report.pr !== "number" ||
 		!isFixVerdict(report.verdict) ||
+		typeof report.summary !== "string" ||
+		typeof report.observedAt !== "string" ||
 		typeof report.headSha !== "string" ||
 		typeof report.ciStatus !== "string" ||
 		!(report.pushedSha === undefined || typeof report.pushedSha === "string")
@@ -246,18 +335,15 @@ export const decodeReport = (value: unknown): FixReport => {
 	}
 	return {
 		pr: report.pr,
-		verdict: report.verdict as FixVerdict,
-		summary: boundedProse(report.summary, "fix report summary", 2_000),
-		observedAt: timestamp(
-			boundedProse(report.observedAt, "worker observation", 100),
-			"worker observation",
-		),
+		verdict: report.verdict,
+		summary: report.summary.trim(),
+		observedAt: report.observedAt.trim(),
 		headSha: report.headSha.toLowerCase(),
 		ciStatus: report.ciStatus.toLowerCase(),
 		...(report.pushedSha === undefined ? {} : { pushedSha: report.pushedSha.toLowerCase() }),
-		...(report.questions === undefined ? {} : { questions: stringList(report.questions, "questions") }),
-		threadsAnswered: stringList(report.threadsAnswered, "threads answered"),
-		followUps: stringList(report.followUps, "follow ups"),
+		...(report.questions === undefined ? {} : { questions: trimmedList(report.questions) }),
+		threadsAnswered: trimmedList(report.threadsAnswered),
+		followUps: trimmedList(report.followUps),
 	};
 };
 
@@ -272,388 +358,415 @@ type PersistedFixRuntime = {
 const FIX_RUNTIME_STATES = new Set<FixLaneState>(FIX_LANE_STATES);
 const FOLD_STATES = new Set<FixFoldState>(FIX_FOLD_STATES);
 const FOLD_KINDS = new Set<FixFoldKind>(FIX_FOLD_KINDS);
+const STOP_KINDS = new Set<StopRequest["kind"]>(["user", "timeout", "cleanup"]);
 
+/* ---- The runtime decoder ------------------------------------------------
+   Every refusal names where in the file (`lanes.3394.current.foldId`) and
+   why. Until 2026-09-09 it threw the bare "The fix runtime is invalid." —
+   the message PR 3394's worker read nine times in a row while a lane it did
+   not own poisoned the file for every PR (B1.b) — and nobody could say which
+   field. The decoder is one set of typed readers over a `where` path; the
+   predicates are the ones the or-chains used to hold, one per line. */
 
-const onlyKeys = (value: Record<string, unknown>, allowed: readonly string[]): boolean =>
-	Object.keys(value).every((key) => allowed.includes(key));
+/** A named refusal: the path into the runtime and the reason. */
+export class FixRuntimeDecodeError extends Error {
+	constructor(
+		readonly where: string,
+		readonly why: string,
+	) {
+		super(`The fix runtime is invalid at ${where}: ${why}.`);
+		this.name = "FixRuntimeDecodeError";
+	}
+}
 
-const invalidRuntime = (): never => {
-	throw new Error("The fix runtime is invalid.");
+const invalid = (where: string, why: string): never => {
+	throw new FixRuntimeDecodeError(where, why);
 };
 
-const decodeFold = (value: unknown): FixFold => {
-	if (
-		!isRecord(value) ||
-		!onlyKeys(value, [
-			"id",
-			"kind",
-			"label",
-			"reasons",
-			"reviewer",
-			"threadIndexes",
-			"threadIds",
-			"afterFix",
-			"state",
-			"attempt",
-			"summary",
-			"pullRequestStack",
-		]) ||
-		typeof value.id !== "string" ||
-		value.id.length === 0 ||
-		typeof value.kind !== "string" ||
-		!FOLD_KINDS.has(value.kind as FixFold["kind"]) ||
-		typeof value.label !== "string" ||
-		value.label.length === 0 ||
-		!Array.isArray(value.reasons) ||
-		!value.reasons.every((reason) => typeof reason === "string") ||
-		!(value.reviewer === undefined || typeof value.reviewer === "string") ||
-		!Array.isArray(value.threadIndexes) ||
-		!value.threadIndexes.every(
-			(index) => typeof index === "number" && Number.isSafeInteger(index) && index >= 0,
-		) ||
-		!(
-			value.threadIds === undefined ||
-			(Array.isArray(value.threadIds) &&
-				value.threadIds.every(
-					(id) => typeof id === "string" && id.length > 0 && id.length <= 200,
-				))
-		) ||
-		typeof value.state !== "string" ||
-		!FOLD_STATES.has(value.state as FixFold["state"]) ||
-		typeof value.attempt !== "number" ||
-		!Number.isSafeInteger(value.attempt) ||
-		value.attempt < 0 ||
-		!(value.summary === undefined || typeof value.summary === "string")
-	) {
-		return invalidRuntime();
+const record = (value: unknown, where: string, keys: readonly string[]): Record<string, unknown> => {
+	if (!isRecord(value)) return invalid(where, `must be an object (got ${shown(value)})`);
+	const unknown = Object.keys(value).filter((key) => !keys.includes(key));
+	if (unknown.length > 0) {
+		return invalid(where, `carries unknown key${unknown.length === 1 ? "" : "s"} ${unknown.join(", ")}`);
 	}
-	const pullRequestStack = value.pullRequestStack;
-	let afterFix: PrWorkAction[] | undefined;
-	if (value.afterFix !== undefined) {
-		if (!Array.isArray(value.afterFix)) return invalidRuntime();
-		afterFix = value.afterFix.map(decodePrWorkAction).filter((action): action is PrWorkAction => action !== undefined);
-		if (afterFix.length !== value.afterFix.length) return invalidRuntime();
+	return value;
+};
+
+const text = (
+	value: unknown,
+	where: string,
+	bounds: { nonEmpty?: boolean; max?: number } = {},
+): string => {
+	if (typeof value !== "string") return invalid(where, `must be text (got ${shown(value)})`);
+	if (bounds.nonEmpty === true && value.length === 0) return invalid(where, "must not be empty");
+	if (bounds.max !== undefined && value.length > bounds.max) {
+		return invalid(where, `must be at most ${bounds.max} characters (got ${value.length})`);
 	}
-	if (
-		pullRequestStack !== undefined &&
-		(!isRecord(pullRequestStack) ||
-			!onlyKeys(pullRequestStack, ["parentPr", "parentBranch", "position", "level", "size"]) ||
-			typeof pullRequestStack.parentPr !== "number" ||
-			!Number.isSafeInteger(pullRequestStack.parentPr) ||
-			pullRequestStack.parentPr < 1 ||
-			typeof pullRequestStack.parentBranch !== "string" ||
-			pullRequestStack.parentBranch.length === 0 ||
-			typeof pullRequestStack.position !== "number" ||
-			!Number.isSafeInteger(pullRequestStack.position) ||
-			pullRequestStack.position < 2 ||
-			typeof pullRequestStack.level !== "number" ||
-			!Number.isSafeInteger(pullRequestStack.level) ||
-			pullRequestStack.level < 1 ||
-			typeof pullRequestStack.size !== "number" ||
-			!Number.isSafeInteger(pullRequestStack.size) ||
-			pullRequestStack.size < pullRequestStack.position)
-	) {
-		return invalidRuntime();
+	return value;
+};
+
+const optional = <T>(value: unknown, decode: (value: unknown) => T): T | undefined =>
+	value === undefined ? undefined : decode(value);
+
+const oneOf = <T extends string>(value: unknown, members: ReadonlySet<T>, where: string): T => {
+	if (typeof value !== "string" || !members.has(value as T)) {
+		return invalid(where, `must be one of ${[...members].join(", ")} (got ${shown(value)})`);
 	}
-	if ((value.kind === "rebase") !== (pullRequestStack !== undefined)) return invalidRuntime();
+	return value as T;
+};
+
+const isoTime = (value: unknown, where: string): string => {
+	if (typeof value !== "string" || Number.isNaN(Date.parse(value))) {
+		return invalid(where, `must be an ISO 8601 time (got ${shown(value)})`);
+	}
+	return value;
+};
+
+const sha = (value: unknown, where: string): string => {
+	if (typeof value !== "string" || !SHA.test(value)) {
+		return invalid(where, `must be a 40-hex SHA (got ${shown(value)})`);
+	}
+	return value.toLowerCase();
+};
+
+const integer = (value: unknown, where: string, minimum: number): number => {
+	if (typeof value !== "number" || !Number.isSafeInteger(value) || value < minimum) {
+		return invalid(where, `must be an integer of at least ${minimum} (got ${shown(value)})`);
+	}
+	return value;
+};
+
+const bool = (value: unknown, where: string): boolean => {
+	if (typeof value !== "boolean") return invalid(where, `must be true or false (got ${shown(value)})`);
+	return value;
+};
+
+const list = <T>(value: unknown, where: string, item: (entry: unknown, at: string) => T): T[] => {
+	if (!Array.isArray(value)) return invalid(where, `must be a list (got ${shown(value)})`);
+	return value.map((entry, index) => item(entry, `${where}[${index}]`));
+};
+
+const decodeFold = (value: unknown, at: string): FixFold => {
+	const v = record(value, at, [
+		"id",
+		"kind",
+		"label",
+		"reasons",
+		"reviewer",
+		"threadIndexes",
+		"threadIds",
+		"afterFix",
+		"state",
+		"attempt",
+		"summary",
+		"pullRequestStack",
+	]);
+	const id = text(v.id, `${at}.id`, { nonEmpty: true });
+	/* From here the path names the fold, not just its index. */
+	const where = `${at} (${id})`;
+	const kind = oneOf(v.kind, FOLD_KINDS, `${where}.kind`);
+	const label = text(v.label, `${where}.label`, { nonEmpty: true });
+	const reasons = list(v.reasons, `${where}.reasons`, (reason, path) => text(reason, path));
+	const reviewer = optional(v.reviewer, (raw) => text(raw, `${where}.reviewer`));
+	const threadIndexes = list(v.threadIndexes, `${where}.threadIndexes`, (index, path) => integer(index, path, 0));
+	/* Older persisted folds predate durable IDs. Keeping them readable lets
+	 * queued work acquire IDs at launch and gives live legacy work a clear
+	 * recovery message instead of corrupting the whole runtime. */
+	const threadIds =
+		v.threadIds === undefined
+			? []
+			: list(v.threadIds, `${where}.threadIds`, (raw, path) => text(raw, path, { nonEmpty: true, max: 200 }));
+	const afterFix = optional(v.afterFix, (raw) =>
+		list(raw, `${where}.afterFix`, (action, path): PrWorkAction => {
+			const decoded = decodePrWorkAction(action);
+			return decoded === undefined ? invalid(path, `is not a known PR work action (got ${shown(action)})`) : decoded;
+		}),
+	);
+	const state = oneOf(v.state, FOLD_STATES, `${where}.state`);
+	const attempt = integer(v.attempt, `${where}.attempt`, 0);
+	const summary = optional(v.summary, (raw) => text(raw, `${where}.summary`));
+	const pullRequestStack = optional(v.pullRequestStack, (raw) => {
+		const at = `${where}.pullRequestStack`;
+		const s = record(raw, at, ["parentPr", "parentBranch", "position", "level", "size"]);
+		const position = integer(s.position, `${at}.position`, 2);
+		return {
+			parentPr: integer(s.parentPr, `${at}.parentPr`, 1),
+			parentBranch: text(s.parentBranch, `${at}.parentBranch`, { nonEmpty: true }),
+			position,
+			level: integer(s.level, `${at}.level`, 1),
+			size: integer(s.size, `${at}.size`, position),
+		};
+	});
+	if ((kind === "rebase") !== (pullRequestStack !== undefined)) {
+		invalid(
+			`${where}.pullRequestStack`,
+			kind === "rebase" ? "a rebase fold must name its stack position" : `only a rebase fold carries a stack position (kind ${kind})`,
+		);
+	}
 	return {
-		id: value.id,
-		kind: value.kind as FixFold["kind"],
-		label: value.label,
-		reasons: [...value.reasons] as string[],
-		...(value.reviewer === undefined ? {} : { reviewer: value.reviewer }),
-		threadIndexes: [...value.threadIndexes] as number[],
-		/* Older persisted folds predate durable IDs. Keeping them readable lets
-		 * queued work acquire IDs at launch and gives live legacy work a clear
-		 * recovery message instead of corrupting the whole runtime. */
-		threadIds: value.threadIds === undefined ? [] : [...value.threadIds] as string[],
+		id,
+		kind,
+		label,
+		reasons,
+		...(reviewer === undefined ? {} : { reviewer }),
+		threadIndexes,
+		threadIds,
 		...(afterFix === undefined ? {} : { afterFix }),
-		state: value.state as FixFold["state"],
-		attempt: value.attempt,
-		...(value.summary === undefined ? {} : { summary: value.summary }),
-		...(pullRequestStack === undefined
-			? {}
-			: {
-					pullRequestStack: {
-						parentPr: pullRequestStack.parentPr as number,
-						parentBranch: pullRequestStack.parentBranch as string,
-						position: pullRequestStack.position as number,
-						level: pullRequestStack.level as number,
-						size: pullRequestStack.size as number,
-					},
-				}),
+		state,
+		attempt,
+		...(summary === undefined ? {} : { summary }),
+		...(pullRequestStack === undefined ? {} : { pullRequestStack }),
 	};
 };
 
-const decodeStack = (value: unknown): FixStack => {
-	if (!isRecord(value) || !onlyKeys(value, ["folds"]) || !Array.isArray(value.folds)) {
-		return invalidRuntime();
+const decodeStack = (value: unknown, where: string): FixStack => {
+	const v = record(value, where, ["folds"]);
+	const folds = list(v.folds, `${where}.folds`, decodeFold);
+	const seen = new Set<string>();
+	for (const fold of folds) {
+		if (seen.has(fold.id)) invalid(`${where}.folds`, `fold id ${fold.id} appears twice`);
+		seen.add(fold.id);
 	}
-	const folds = value.folds.map(decodeFold);
-	if (
-		new Set(folds.map((fold) => fold.id)).size !== folds.length ||
-		folds.filter((fold) => fold.state === "running").length > 1
-	) {
-		return invalidRuntime();
+	const running = folds.filter((fold) => fold.state === "running");
+	if (running.length > 1) {
+		invalid(`${where}.folds`, `${running.length} folds are running at once (${running.map((fold) => fold.id).join(", ")})`);
 	}
 	return { folds };
 };
 
-const decodeActiveWorker = (value: unknown): ActiveWorker => {
-	if (
-		!isRecord(value) ||
-		!onlyKeys(value, ["sessionId", "slot", "foldId", "startedAt", "lastActivityAt", "missingSince"]) ||
-		typeof value.sessionId !== "string" ||
-		value.sessionId.length === 0 ||
-		typeof value.slot !== "string" ||
-		value.slot.length === 0 ||
-		typeof value.foldId !== "string" ||
-		value.foldId.length === 0 ||
-		typeof value.startedAt !== "string" ||
-		Number.isNaN(Date.parse(value.startedAt)) ||
-		typeof value.lastActivityAt !== "string" ||
-		Number.isNaN(Date.parse(value.lastActivityAt)) ||
-		!(
-			value.missingSince === undefined ||
-			(typeof value.missingSince === "string" && !Number.isNaN(Date.parse(value.missingSince)))
-		)
-	) {
-		return invalidRuntime();
-	}
+const decodeActiveWorker = (value: unknown, where: string): ActiveWorker => {
+	const v = record(value, where, ["sessionId", "slot", "foldId", "startedAt", "lastActivityAt", "missingSince"]);
+	const missingSince = optional(v.missingSince, (raw) => isoTime(raw, `${where}.missingSince`));
 	return {
-		sessionId: value.sessionId,
-		slot: value.slot,
-		foldId: value.foldId,
-		startedAt: value.startedAt,
-		lastActivityAt: value.lastActivityAt,
-		...(value.missingSince === undefined ? {} : { missingSince: value.missingSince }),
+		sessionId: text(v.sessionId, `${where}.sessionId`, { nonEmpty: true }),
+		slot: text(v.slot, `${where}.slot`, { nonEmpty: true }),
+		foldId: text(v.foldId, `${where}.foldId`, { nonEmpty: true }),
+		startedAt: isoTime(v.startedAt, `${where}.startedAt`),
+		lastActivityAt: isoTime(v.lastActivityAt, `${where}.lastActivityAt`),
+		...(missingSince === undefined ? {} : { missingSince }),
 	};
 };
 
-const decodeVerification = (value: unknown): FixVerification => {
-	if (
-		!isRecord(value) ||
-		!onlyKeys(value, ["checkedAt", "headSha", "ciStatus", "threadsAnswered", "agreed", "reason"]) ||
-		typeof value.checkedAt !== "string" ||
-		Number.isNaN(Date.parse(value.checkedAt)) ||
-		typeof value.headSha !== "string" ||
-		!SHA.test(value.headSha) ||
-		!(value.ciStatus === undefined || typeof value.ciStatus === "string") ||
-		!(value.threadsAnswered === undefined || Array.isArray(value.threadsAnswered)) ||
-		(Array.isArray(value.threadsAnswered) &&
-			!value.threadsAnswered.every((thread) => typeof thread === "string")) ||
-		typeof value.agreed !== "boolean" ||
-		!(value.reason === undefined || typeof value.reason === "string")
-	) {
-		return invalidRuntime();
-	}
+const decodeVerification = (value: unknown, where: string): FixVerification => {
+	const v = record(value, where, ["checkedAt", "headSha", "ciStatus", "threadsAnswered", "agreed", "reason"]);
+	const ciStatus = optional(v.ciStatus, (raw) => text(raw, `${where}.ciStatus`));
+	const threadsAnswered = optional(v.threadsAnswered, (raw) =>
+		list(raw, `${where}.threadsAnswered`, (thread, path) => text(thread, path)),
+	);
+	const reason = optional(v.reason, (raw) => text(raw, `${where}.reason`));
 	return {
-		checkedAt: value.checkedAt,
-		headSha: value.headSha.toLowerCase(),
-		...(value.ciStatus === undefined ? {} : { ciStatus: value.ciStatus }),
-		...(value.threadsAnswered === undefined
-			? {}
-			: { threadsAnswered: [...value.threadsAnswered] as string[] }),
-		agreed: value.agreed,
-		...(value.reason === undefined ? {} : { reason: value.reason }),
+		checkedAt: isoTime(v.checkedAt, `${where}.checkedAt`),
+		headSha: sha(v.headSha, `${where}.headSha`),
+		...(ciStatus === undefined ? {} : { ciStatus }),
+		...(threadsAnswered === undefined ? {} : { threadsAnswered }),
+		agreed: bool(v.agreed, `${where}.agreed`),
+		...(reason === undefined ? {} : { reason }),
 	};
 };
 
-const decodeStopRequest = (value: unknown): StopRequest => {
-	if (
-		!isRecord(value) ||
-		!onlyKeys(value, ["kind", "reason"]) ||
-		(value.kind !== "user" && value.kind !== "timeout" && value.kind !== "cleanup") ||
-		typeof value.reason !== "string" ||
-		value.reason.length === 0
-	) {
-		return invalidRuntime();
-	}
-	return { kind: value.kind, reason: value.reason };
-};
-
-const decodePersistedReport = (value: unknown): FixReport => {
-	if (
-		!isRecord(value) ||
-		!onlyKeys(value, [
-			"pr",
-			"verdict",
-			"summary",
-			"observedAt",
-			"headSha",
-			"ciStatus",
-			"pushedSha",
-			"threadsAnswered",
-			"followUps",
-			"questions",
-		])
-	) {
-		return invalidRuntime();
-	}
-	return decodeReport(value);
-};
-
-const decodeAlertRecord = (value: unknown): { at: string; headSha: string } => {
-	if (
-		!isRecord(value) ||
-		!onlyKeys(value, ["at", "headSha"]) ||
-		typeof value.at !== "string" ||
-		Number.isNaN(Date.parse(value.at)) ||
-		typeof value.headSha !== "string" ||
-		!SHA.test(value.headSha)
-	) {
-		return invalidRuntime();
-	}
-	return { at: value.at, headSha: value.headSha.toLowerCase() };
-};
-
-const decodeAlertBookkeeping = (value: unknown): FixAlertBookkeeping => {
-	if (
-		!isRecord(value) ||
-		!onlyKeys(value, ["lastAlert", "producedHead"]) ||
-		(value.lastAlert === undefined && value.producedHead === undefined)
-	) {
-		return invalidRuntime();
-	}
+const decodeStopRequest = (value: unknown, where: string): StopRequest => {
+	const v = record(value, where, ["kind", "reason"]);
 	return {
-		...(value.lastAlert === undefined
-			? {}
-			: { lastAlert: decodeAlertRecord(value.lastAlert) }),
-		...(value.producedHead === undefined
-			? {}
-			: { producedHead: decodeAlertRecord(value.producedHead) }),
+		kind: oneOf(v.kind, STOP_KINDS, `${where}.kind`),
+		reason: text(v.reason, `${where}.reason`, { nonEmpty: true }),
 	};
 };
 
-const decodeLastReport = (value: unknown): FixLastReport => {
-	if (
-		!isRecord(value) ||
-		!onlyKeys(value, ["report", "fold", "sessionId", "verifiedSha"]) ||
-		typeof value.fold !== "string" ||
-		value.fold.length === 0 ||
-		typeof value.sessionId !== "string" ||
-		value.sessionId.length === 0 ||
-		!(value.verifiedSha === undefined || (typeof value.verifiedSha === "string" && SHA.test(value.verifiedSha)))
-	) {
-		return invalidRuntime();
+const decodePersistedReport = (value: unknown, where: string): FixReport => {
+	record(value, where, [
+		"pr",
+		"verdict",
+		"summary",
+		"observedAt",
+		"headSha",
+		"ciStatus",
+		"pushedSha",
+		"threadsAnswered",
+		"followUps",
+		"questions",
+	]);
+	try {
+		return decodeReport(value);
+	} catch (error) {
+		return invalid(where, error instanceof Error ? error.message : String(error));
 	}
+};
+
+const decodeAlertRecord = (value: unknown, where: string): { at: string; headSha: string } => {
+	const v = record(value, where, ["at", "headSha"]);
+	return { at: isoTime(v.at, `${where}.at`), headSha: sha(v.headSha, `${where}.headSha`) };
+};
+
+const decodeAlertBookkeeping = (value: unknown, where: string): FixAlertBookkeeping => {
+	const v = record(value, where, ["lastAlert", "producedHead"]);
+	if (v.lastAlert === undefined && v.producedHead === undefined) {
+		invalid(where, "must carry lastAlert or producedHead");
+	}
+	const lastAlert = optional(v.lastAlert, (raw) => decodeAlertRecord(raw, `${where}.lastAlert`));
+	const producedHead = optional(v.producedHead, (raw) => decodeAlertRecord(raw, `${where}.producedHead`));
 	return {
-		report: decodePersistedReport(value.report),
-		fold: value.fold,
-		sessionId: value.sessionId,
-		...(value.verifiedSha === undefined ? {} : { verifiedSha: value.verifiedSha.toLowerCase() }),
+		...(lastAlert === undefined ? {} : { lastAlert }),
+		...(producedHead === undefined ? {} : { producedHead }),
 	};
 };
 
-const decodeLane = (value: unknown): InternalLane => {
-	if (
-		!isRecord(value) ||
-		!onlyKeys(value, [
-			"pr",
-			"title",
-			"branch",
-			"isCrossRepository",
-			"stack",
-			"state",
-			"reason",
-			"checkout",
-			"current",
-			"report",
-			"verification",
-			"stoppedAtFold",
-			"pass",
-			"requiresPostRewriteDiagnosis",
-			/* Legacy v1 name: conflict used to be the only branch rewrite. */
-			"requiresPostConflictDiagnosis",
-			"stopRequest",
-		]) ||
-		typeof value.pr !== "number" ||
-		!Number.isSafeInteger(value.pr) ||
-		value.pr < 1 ||
-		typeof value.title !== "string" ||
-		typeof value.branch !== "string" ||
-		typeof value.isCrossRepository !== "boolean" ||
-		typeof value.state !== "string" ||
-		!FIX_RUNTIME_STATES.has(value.state as FixLane["state"]) ||
-		!(value.reason === undefined || typeof value.reason === "string") ||
-		!(value.checkout === undefined || typeof value.checkout === "string") ||
-		!(value.stoppedAtFold === undefined || typeof value.stoppedAtFold === "string") ||
-		typeof value.pass !== "number" ||
-		!Number.isSafeInteger(value.pass) ||
-		value.pass < 1 ||
-		!(
-			typeof value.requiresPostRewriteDiagnosis === "boolean" ||
-			(value.requiresPostRewriteDiagnosis === undefined &&
-				typeof value.requiresPostConflictDiagnosis === "boolean")
-		)
-	) {
-		return invalidRuntime();
-	}
-	const stack = decodeStack(value.stack);
-	const current = value.current === undefined ? undefined : decodeActiveWorker(value.current);
+const decodeLastReport = (value: unknown, where: string): FixLastReport => {
+	const v = record(value, where, ["report", "fold", "sessionId", "verifiedSha"]);
+	const verifiedSha = optional(v.verifiedSha, (raw) => sha(raw, `${where}.verifiedSha`));
+	return {
+		report: decodePersistedReport(v.report, `${where}.report`),
+		fold: text(v.fold, `${where}.fold`, { nonEmpty: true }),
+		sessionId: text(v.sessionId, `${where}.sessionId`, { nonEmpty: true }),
+		...(verifiedSha === undefined ? {} : { verifiedSha }),
+	};
+};
+
+const decodeLane = (value: unknown, where: string): InternalLane => {
+	const v = record(value, where, [
+		"pr",
+		"title",
+		"branch",
+		"isCrossRepository",
+		"stack",
+		"state",
+		"reason",
+		"checkout",
+		"current",
+		"report",
+		"verification",
+		"stoppedAtFold",
+		"pass",
+		"requiresPostRewriteDiagnosis",
+		/* Legacy v1 name: conflict used to be the only branch rewrite. */
+		"requiresPostConflictDiagnosis",
+		"stopRequest",
+	]);
+	const pr = integer(v.pr, `${where}.pr`, 1);
+	const title = text(v.title, `${where}.title`);
+	const branch = text(v.branch, `${where}.branch`);
+	const isCrossRepository = bool(v.isCrossRepository, `${where}.isCrossRepository`);
+	const state = oneOf(v.state, FIX_RUNTIME_STATES, `${where}.state`);
+	const reason = optional(v.reason, (raw) => text(raw, `${where}.reason`));
+	const checkout = optional(v.checkout, (raw) => text(raw, `${where}.checkout`));
+	const stoppedAtFold = optional(v.stoppedAtFold, (raw) => text(raw, `${where}.stoppedAtFold`));
+	const pass = integer(v.pass, `${where}.pass`, 1);
+	const requiresPostRewriteDiagnosis =
+		v.requiresPostRewriteDiagnosis === undefined
+			? bool(v.requiresPostConflictDiagnosis, `${where}.requiresPostRewriteDiagnosis`)
+			: bool(v.requiresPostRewriteDiagnosis, `${where}.requiresPostRewriteDiagnosis`);
+	const stack = decodeStack(v.stack, `${where}.stack`);
+	const current = optional(v.current, (raw) => decodeActiveWorker(raw, `${where}.current`));
 	if (current !== undefined) {
 		const owned = stack.folds.find((fold) => fold.id === current.foldId);
-		if (owned === undefined || (owned.state !== "running" && owned.state !== "stopped")) {
-			return invalidRuntime();
+		if (owned === undefined) {
+			invalid(`${where}.current.foldId`, `names fold ${current.foldId}, which is not in the stack`);
+		} else if (owned.state !== "running" && owned.state !== "stopped") {
+			invalid(
+				`${where}.current.foldId`,
+				`names fold ${owned.id} in state ${owned.state}; a worker owns only a running or stopped fold`,
+			);
 		}
-		if (value.checkout === undefined) return invalidRuntime();
-	} else if (stack.folds.some((fold) => fold.state === "running")) {
-		return invalidRuntime();
+		if (checkout === undefined) invalid(`${where}.checkout`, "must name the clone while a worker owns the lane");
+	} else {
+		const running = stack.folds.find((fold) => fold.state === "running");
+		if (running !== undefined) {
+			invalid(`${where}.current`, `fold ${running.id} is running but no worker owns the lane`);
+		}
 	}
-	if (value.state === "running" && current === undefined) return invalidRuntime();
+	if (state === "running" && current === undefined) {
+		invalid(`${where}.current`, "must name the worker while the lane state is running");
+	}
+	const report = optional(v.report, (raw) => decodePersistedReport(raw, `${where}.report`));
+	const verification = optional(v.verification, (raw) => decodeVerification(raw, `${where}.verification`));
+	const stopRequest = optional(v.stopRequest, (raw) => decodeStopRequest(raw, `${where}.stopRequest`));
 	return {
-		pr: value.pr,
-		title: value.title,
-		branch: value.branch,
-		isCrossRepository: value.isCrossRepository,
+		pr,
+		title,
+		branch,
+		isCrossRepository,
 		stack,
-		state: value.state as FixLane["state"],
-		...(value.reason === undefined ? {} : { reason: value.reason }),
-		...(value.checkout === undefined ? {} : { checkout: value.checkout }),
+		state,
+		...(reason === undefined ? {} : { reason }),
+		...(checkout === undefined ? {} : { checkout }),
 		...(current === undefined ? {} : { current }),
-		...(value.report === undefined ? {} : { report: decodePersistedReport(value.report) }),
-		...(value.verification === undefined
-			? {}
-			: { verification: decodeVerification(value.verification) }),
-		...(value.stoppedAtFold === undefined ? {} : { stoppedAtFold: value.stoppedAtFold }),
-		pass: value.pass,
-		requiresPostRewriteDiagnosis:
-			typeof value.requiresPostRewriteDiagnosis === "boolean"
-				? value.requiresPostRewriteDiagnosis
-				: (value.requiresPostConflictDiagnosis as boolean),
-		...(value.stopRequest === undefined
-			? {}
-			: { stopRequest: decodeStopRequest(value.stopRequest) }),
+		...(report === undefined ? {} : { report }),
+		...(verification === undefined ? {} : { verification }),
+		...(stoppedAtFold === undefined ? {} : { stoppedAtFold }),
+		pass,
+		requiresPostRewriteDiagnosis,
+		...(stopRequest === undefined ? {} : { stopRequest }),
 	};
 };
 
-const decodeFixRuntime = (value: unknown): PersistedFixRuntime => {
-	if (
-		!isRecord(value) ||
-		!onlyKeys(value, ["version", "lanes", "alerts", "reports"]) ||
-		value.version !== 1 ||
-		!isRecord(value.lanes) ||
-		!(value.alerts === undefined || isRecord(value.alerts)) ||
-		!(value.reports === undefined || isRecord(value.reports))
-	) {
-		return invalidRuntime();
-	}
+const QUARANTINE_PREFIX = "Tend could not read this lane's saved fix state";
+
+/** One unreadable lane becomes a failed lane that says why, keeping only
+ *  what identifies it (B1.b). It sits in Yours like any other failed lane
+ *  until Brian presses Watch, which diagnoses the PR afresh; every other
+ *  lane's work and every other worker's report go on. Before this, one bad
+ *  lane object refused the whole file — nine "invalid" answers to PR 3394's
+ *  valid report while 3402/3407/3431 waited behind it for two days. */
+const quarantinedLane = (pr: number, raw: unknown, error: unknown): InternalLane => {
+	const v = isRecord(raw) ? raw : {};
+	return {
+		pr,
+		title: typeof v.title === "string" ? v.title : `PR #${pr}`,
+		branch: typeof v.branch === "string" ? v.branch : "",
+		isCrossRepository: v.isCrossRepository === true,
+		stack: { folds: [] },
+		state: "failed",
+		reason: `${QUARANTINE_PREFIX} — ${error instanceof Error ? error.message : String(error)} Press Watch to diagnose the PR afresh.`,
+		...(typeof v.checkout === "string" ? { checkout: v.checkout } : {}),
+		pass: 1,
+		requiresPostRewriteDiagnosis: false,
+	};
+};
+
+/** The whole file. A lane that cannot be read is quarantined and reported
+ *  through `quarantined`; the envelope, the alerts and the kept reports stay
+ *  strict — they are Tend's own bookkeeping, and a refusal there names its
+ *  path. */
+const decodeFixRuntime = (
+	value: unknown,
+	quarantined?: (pr: number, lane: InternalLane) => void,
+): PersistedFixRuntime => {
+	const v = record(value, "runtime", ["version", "lanes", "alerts", "reports"]);
+	if (v.version !== 1) invalid("runtime.version", `must be 1 (got ${shown(v.version)})`);
+	if (!isRecord(v.lanes)) invalid("runtime.lanes", `must be an object keyed by PR (got ${shown(v.lanes)})`);
 	const lanes: Record<string, InternalLane> = {};
-	for (const [key, raw] of Object.entries(value.lanes)) {
-		const lane = decodeLane(raw);
-		if (key !== String(lane.pr)) return invalidRuntime();
-		lanes[key] = lane;
+	for (const [key, raw] of Object.entries(v.lanes as Record<string, unknown>)) {
+		if (!/^\d+$/.test(key)) invalid(`lanes.${key}`, "must be keyed by the PR number");
+		try {
+			const lane = decodeLane(raw, `lanes.${key}`);
+			if (key !== String(lane.pr)) {
+				invalid(`lanes.${key}.pr`, `is ${lane.pr}; the key and the lane must name one PR`);
+			}
+			lanes[key] = lane;
+		} catch (error) {
+			if (!(error instanceof FixRuntimeDecodeError)) throw error;
+			const lane = quarantinedLane(Number(key), raw, error);
+			quarantined?.(lane.pr, lane);
+			lanes[key] = lane;
+		}
 	}
 	const alerts: Record<string, FixAlertBookkeeping> = {};
-	for (const [key, raw] of Object.entries(value.alerts ?? {})) {
-		if (!/^\d+$/.test(key)) return invalidRuntime();
-		alerts[key] = decodeAlertBookkeeping(raw);
+	if (!(v.alerts === undefined || isRecord(v.alerts))) {
+		invalid("runtime.alerts", `must be an object keyed by PR (got ${shown(v.alerts)})`);
+	}
+	for (const [key, raw] of Object.entries((v.alerts ?? {}) as Record<string, unknown>)) {
+		if (!/^\d+$/.test(key)) invalid(`alerts.${key}`, "must be keyed by the PR number");
+		alerts[key] = decodeAlertBookkeeping(raw, `alerts.${key}`);
 	}
 	/* A report's key is the PR it names — one file, one truth (PR-06). */
 	const reports: Record<string, FixLastReport> = {};
-	for (const [key, raw] of Object.entries(value.reports ?? {})) {
-		const kept = decodeLastReport(raw);
-		if (key !== String(kept.report.pr)) return invalidRuntime();
+	if (!(v.reports === undefined || isRecord(v.reports))) {
+		invalid("runtime.reports", `must be an object keyed by PR (got ${shown(v.reports)})`);
+	}
+	for (const [key, raw] of Object.entries((v.reports ?? {}) as Record<string, unknown>)) {
+		const kept = decodeLastReport(raw, `reports.${key}`);
+		if (key !== String(kept.report.pr)) {
+			invalid(`reports.${key}.report.pr`, `is ${kept.report.pr}; the key and the report must name one PR`);
+		}
 		reports[key] = kept;
 	}
 	return {
@@ -664,22 +777,30 @@ const decodeFixRuntime = (value: unknown): PersistedFixRuntime => {
 	};
 };
 
+/** One lane's persisted shape, rehearsed on a copy: the named refusal, or
+ *  nothing. `recordPass` asks before it lets the runtime learn of a report,
+ *  so memory never holds a lane the file would refuse (B1.b). */
+export const laneProblem = (lane: InternalLane): string | undefined => {
+	try {
+		decodeLane(JSON.parse(JSON.stringify(lane)), `lanes.${lane.pr}`);
+		return undefined;
+	} catch (error) {
+		return error instanceof Error ? error.message : String(error);
+	}
+};
+
 const runtimePath = (fixListPath: string): string => `${fixListPath}.runtime.json`;
 
 export const loadFixRuntime = (
 	fixListPath: string,
 ): Pick<FixRuntime, "lanes" | "alerts" | "reports"> => {
 	const loaded = loadDurableFileSync(runtimePath(fixListPath), {
-		decode: decodeFixRuntime,
+		decode: (value) => decodeFixRuntime(value),
 		missing: (): PersistedFixRuntime => ({ version: 1, lanes: {} }),
 	});
-	if (!loaded.ok) {
-		if (loaded.phase === "read") throw loaded.cause;
-		if (loaded.cause instanceof Error && loaded.cause.message === "The fix runtime is invalid.") {
-			throw loaded.cause;
-		}
-		return invalidRuntime();
-	}
+	/* A file that cannot be read or whose envelope is wrong stays a refusal —
+	   naming its path — rather than a silent empty runtime over live lanes. */
+	if (!loaded.ok) throw loaded.cause;
 	return {
 		lanes: new Map(
 			Object.values(loaded.value.lanes).map((lane) => [lane.pr, lane] as const),
@@ -694,6 +815,10 @@ export const loadFixRuntime = (
 	};
 };
 
+/** Write the runtime as the loader will read it. A lane memory holds in a
+ *  shape the file refuses is quarantined on the way out and written back
+ *  into memory, so the two never diverge — the divergence is what kept PR
+ *  3394's report in memory, off disk, and "invalid" to its worker (B1.b). */
 export const saveFixRuntime = (fixListPath: string, runtime: FixRuntime): void => {
 	const lanes = Object.fromEntries(
 		[...runtime.lanes.entries()].map(([pr, lane]) => [String(pr), lane]),
@@ -704,9 +829,12 @@ export const saveFixRuntime = (fixListPath: string, runtime: FixRuntime): void =
 	const reports = Object.fromEntries(
 		[...runtime.reports.entries()].map(([pr, kept]) => [String(pr), kept]),
 	);
-	const decoded = decodeFixRuntime({ version: 1, lanes, alerts, reports });
+	const decoded = decodeFixRuntime({ version: 1, lanes, alerts, reports }, (pr, lane) => {
+		runtime.lanes.set(pr, lane);
+	});
 	saveDurableFileSync(runtimePath(fixListPath), decoded);
 };
+
 
 const LEGACY_THREAD_OWNERSHIP_REASON = "reported thread IDs were not owned by this fold:";
 const displayReason = (reason: string): string =>

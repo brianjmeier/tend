@@ -35,6 +35,8 @@ import {
 import { missingWorkerVerdict } from "./internal/missing-worker";
 import {
 	decodeReport,
+	fixReportContract,
+	laneProblem,
 	loadFixRuntime,
 	saveFixRuntime,
 	timestamp,
@@ -273,6 +275,9 @@ const fixGoal = (
 		`Scope: ${fold.label}.`,
 		`Assigned review-thread IDs (complete list): ${JSON.stringify(fold.threadIds)}. Only these IDs may appear in threadsAnswered; use [] when none were answered. These are thread IDs, not comment or review IDs.`,
 		"If actions.prs.report rejects your thread IDs, inspect the existing GitHub replies, correct the report, and submit it again before ending your turn. Do not duplicate replies or hide out-of-scope work: explain it in summary and answer any remaining assigned threads.",
+		/* The contract, stated where the worker reads it (B1.a): the schema's
+		   descriptions say the same, and the decoder refuses by field. */
+		...fixReportContract(lane.pr),
 		`Current reasons: ${fold.reasons.join("; ")}.`,
 		...(lane.isCrossRepository
 			? [`Fork pull request: ${diagnosis.pullRequest.headRefName} → ${diagnosis.pullRequest.baseRefName}.`]
@@ -1278,24 +1283,31 @@ const recordPass = async (input: {
 			"Inspect existing GitHub replies and use the exact assigned thread IDs, not comment or review IDs. Answer any remaining assigned threads without duplicating replies. Resubmit actions.prs.report with only assigned IDs whose replies you verified (or [] if none); explain any out-of-scope replies or unavailable assignment in summary. Do not end your turn until the corrected report is accepted.",
 		);
 	}
-	lane.report = report;
+	/* The lane the report would leave behind, rehearsed on a copy before the
+	   runtime learns of it (B1.b): a shape the file refuses is refused here,
+	   by name, and memory never diverges from disk — the divergence that kept
+	   PR 3394's report in memory and "invalid" to its worker nine times. */
+	const next: InternalLane = { ...lane, report, reason: report.summary };
+	if (report.verdict === "stopped") {
+		next.state = "stopped";
+		/* An unprompted stop settles its fold here — a prompted one already
+		   did at request time. A running fold with no worker is one shape
+		   the runtime decoder refuses. */
+		if (fold.state === "running") {
+			next.stack = settleFixFold(lane.stack, fold.id, "stopped", report.summary);
+			next.stoppedAtFold = fold.label;
+		}
+	} else {
+		next.state = "reported";
+	}
+	const problem = laneProblem(next);
+	if (problem !== undefined) {
+		throw new Error(`Report not accepted: it would leave PR #${report.pr}'s fix lane unreadable — ${problem}`);
+	}
+	runtime.lanes.set(report.pr, next);
 	/* Kept past the lane (PR-06): the fold it stood in and the worker that
 	   wrote it, verified-at filled in when the return is judged. */
 	runtime.reports.set(report.pr, { report, fold: fold.label, sessionId: current.sessionId });
-	if (report.verdict === "stopped") {
-		lane.state = "stopped";
-		lane.reason = report.summary;
-		/* An unprompted stop settles its fold here — a prompted one already
-		   did at request time. A running fold with no worker is the one shape
-		   the runtime decoder refuses, and every lane shares that file. */
-		if (fold.state === "running") {
-			lane.stack = settleFixFold(lane.stack, fold.id, "stopped", report.summary);
-			lane.stoppedAtFold = fold.label;
-		}
-	} else {
-		lane.state = "reported";
-		lane.reason = report.summary;
-	}
 	saveFixRuntime(input.fixListPath, runtime);
 
 	let list = loadFixList(input.fixListPath);

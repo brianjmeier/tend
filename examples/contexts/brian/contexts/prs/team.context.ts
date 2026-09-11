@@ -16,7 +16,7 @@ import {
 	type PrsBoard,
 } from "./controller";
 import type { WorkerCard } from "./lib/worker-delegation";
-import { FIX_VERDICTS } from "./internal/fix-runtime";
+import { FIX_REPORT_CI_STATUSES, FIX_REPORT_RULES, FIX_VERDICTS } from "./internal/fix-runtime";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 
 export type { PrsBoard } from "./controller";
@@ -105,8 +105,12 @@ const reportInput = {
 			"For a review lane, report drafted or blocked; the PRs context alone produces posted. Fix lanes use their fix verdicts.",
 		enum: [...new Set([...REVIEW_WORKER_VERDICTS, ...FIX_VERDICTS])],
 	},
-	summary: "string",
-	questions: { type: "array", items: "string", optional: true, description: "For needs-brian fix reports, list each concrete question separately (1–10 questions, at most 500 characters each). Keep progress and verification details in summary." },
+	/* The fix half's contract is declared once, in `internal/fix-runtime.ts`
+	   (B1.a): the enum and the rule texts below are the ones the decoder
+	   enforces, so the schema a worker's tool shows refuses `ciStatus:
+	   "pending"` before the context does, and names the field when it does. */
+	summary: { type: "string", description: FIX_REPORT_RULES.summary },
+	questions: { type: "array", items: "string", optional: true, description: FIX_REPORT_RULES.questions },
 	event: {
 		type: "string",
 		enum: ["APPROVE", "REQUEST_CHANGES", "COMMENT"],
@@ -120,18 +124,23 @@ const reportInput = {
 		description:
 			"Required for review verdicts. Use [] when none; a blocked review keeps any verified findings already established. Omit for fix verdicts.",
 	},
-	observedAt: { type: "string", optional: true },
-	headSha: { type: "string", optional: true },
-	ciStatus: { type: "string", optional: true },
-	pushedSha: { type: "string", optional: true },
-	threadsAnswered: { type: "array", items: "string", optional: true },
+	observedAt: { type: "string", optional: true, description: FIX_REPORT_RULES.observedAt },
+	headSha: { type: "string", optional: true, description: FIX_REPORT_RULES.headSha },
+	ciStatus: {
+		type: "string",
+		enum: FIX_REPORT_CI_STATUSES,
+		optional: true,
+		description: FIX_REPORT_RULES.ciStatus,
+	},
+	pushedSha: { type: "string", optional: true, description: FIX_REPORT_RULES.pushedSha },
+	threadsAnswered: { type: "array", items: "string", optional: true, description: FIX_REPORT_RULES.threadsAnswered },
 	publication: {
 		type: "string",
 		enum: ["post", "hold"],
 		optional: true,
 		description: "Required for a drafted review when the run's publication policy is agent-choice.",
 	},
-	followUps: { type: "array", items: "string", optional: true },
+	followUps: { type: "array", items: "string", optional: true, description: FIX_REPORT_RULES.followUps },
 } as const;
 
 const dismissInput = {

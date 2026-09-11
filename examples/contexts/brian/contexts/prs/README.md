@@ -88,6 +88,18 @@ GitHub even after Unwatch removes their watch entry. Merged or closed PRs leave
 the board once any current reporter settles; an absent PR last read as open is
 checked again on the next due observation.
 
+A fix worker reports through `actions.prs.report` under one contract, declared
+once in `internal/fix-runtime.ts` (`FIX_REPORT_RULES`, `FIX_REPORT_CI_STATUSES`):
+the action schema wears it as the enum and field descriptions the worker's tool
+shows, the fold brief quotes it with an example payload, and the decoder
+enforces it — a refused report names every wrong field and the value received,
+in one answer. The fix runtime file (`fix-list.json.runtime.json`) is
+re-validated on every save; a lane in a shape the file refuses is quarantined
+as a failed lane whose reason names the path and field (`lanes.3394.current.foldId …`)
+and written back into memory, so one unreadable lane never refuses another
+PR's report and memory never diverges from disk. Only the file's envelope,
+alert bookkeeping and kept reports still fail closed, each naming its path.
+
 Open same-author PRs form a **PR stack tree** when one row's `baseRefName`
 exactly names another row's `headRefName`. That topology is inferred once in
 `internal/pr-stacks.ts` and shared by the board and fix scheduler; ambiguous
