@@ -178,11 +178,13 @@ function FakeBoards({
   boardId,
   place,
   onOpenCard,
+  reachOf,
 }: {
   readonly address: { readonly session: string } | { readonly context: string }
   readonly boardId?: string
   readonly place?: { readonly card: unknown; readonly nonce: number }
   readonly onOpenCard?: (card: { readonly machine: string; readonly root: string; readonly path: string; readonly range?: { readonly from: number; readonly to: number } }) => void
+  readonly reachOf?: (source: { readonly machine: string; readonly root: string; readonly path: string }) => "here" | "away" | "gone"
 }) {
   useEffect(() => {
     if (place !== undefined) boardPlaced.push(place.card)
@@ -192,6 +194,14 @@ function FakeBoards({
       <button type="button" onClick={() => onOpenCard?.({ machine: "dev-example", root: "monorepo", path: "apps/dashboard/prefetch.ts", range: { from: 2, to: 3 } })}>
         press the card
       </button>
+      {/* A card an agent drew while working somewhere else (DK-12). */}
+      <button type="button" onClick={() => onOpenCard?.({ machine: "far-box", root: "monorepo", path: "apps/dashboard/prefetch.ts" })}>
+        press the card on another machine
+      </button>
+      {/* What the desk tells the board about each card, drawn so a test can
+          read it back without a board to render it. */}
+      <span data-card-reach={reachOf?.({ machine: "far-box", root: "monorepo", path: "apps/dashboard/prefetch.ts" })} />
+      <span data-card-reach-here={reachOf?.({ machine: "dev-example", root: "monorepo", path: "apps/dashboard/prefetch.ts" })} />
     </div>
   )
 }
@@ -265,7 +275,11 @@ const deskFacts = (region: DeskDraw | null, sessions: readonly { readonly id: st
   const drawn = region ?? EMPTY_DESK_DRAW
   const first = drawn.roots[0]
   const entry: DeskFiles | undefined = first === undefined ? undefined : { root: first.name, label: first.label, lsp: drawn.lsp }
-  return { files: entry === undefined ? {} : Object.fromEntries(sessions.map((session) => [session.id, entry])), reveal: drawn.reveal }
+  return {
+    files: entry === undefined ? {} : Object.fromEntries(sessions.map((session) => [session.id, entry])),
+    reveal: drawn.reveal,
+    ...(drawn.treeMoved === undefined ? {} : { treeMoved: drawn.treeMoved }),
+  }
 }
 
 type Mounted = DeskProps<DeskDraw, DeskCard>
@@ -1689,6 +1703,59 @@ describe("carrying a card to the board (DK-04)", () => {
       () => view.container.querySelector('[data-region="files"]') !== null,
     )
     expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined()
+  })
+
+  /* DK-12. Brian, on main: pressing an agent's card raised "The file machine
+     does not match this context's machine (brian_theoai_ai@dev-brian)" — the
+     backend's sentence about machine identity, where the true statement is
+     that the file is not here. The desk says the true one now, and never
+     asks for a read it knows will be refused. */
+  test("a card naming another machine explains itself, and no read is asked for", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon, desk: null })
+    fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
+    await until("the board never stood", () => view.container.querySelector("[data-desk-board]") !== null)
+    const readsBefore = daemon.of("filesRead").length
+
+    fireEvent.click(view.getByRole("button", { name: "press the card on another machine" }))
+    /* The file region still opens — it is where the explanation belongs. */
+    await until("the file region never opened", () => view.container.querySelector('[data-region="files"]') !== null)
+    await waitFor(() => expect(view.getByText(/is on far-box; this Worker is on/)).toBeDefined())
+    /* And nothing was asked of the machine: the desk knows the answer. */
+    expect(daemon.of("filesRead").length).toBe(readsBefore)
+  })
+
+  /* DK-12, the other half of Brian's ask: "The agent can later decide if it
+     need to checkout to put them in disk (and this should hotreload the
+     state of the cards and the file explorer)." Tend watches no filesystem,
+     so the agent's word IS the signal — a value that moves on the draw. */
+  test("an agent saying it moved the tree gives a card that would not open its chance back, and lists the folders again", async () => {
+    const { daemon, state } = transientDaemon()
+    const moved = (at: string) => draw({ treeMoved: { [pi.id]: at } })
+    const { view, rerender } = mountDesk({ daemon, region: moved("t1") })
+    await until("the files region never stood", () => view.container.querySelector('[data-region="files"]') !== null)
+    fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
+    await until("the board never stood", () => view.container.querySelector("[data-desk-board]") !== null)
+
+    /* The card's file will not read, so the desk writes it off — and the
+       board is told, which is what draws it as unopenable. */
+    fireEvent.click(view.getByRole("button", { name: "press the card" }))
+    await until(
+      "the card was never written off",
+      () => view.container.querySelector("[data-card-reach-here]")?.getAttribute("data-card-reach-here") === "gone",
+    )
+    const listsBefore = daemon.of("filesList").length
+
+    /* The agent checks it out and says so. The desk asks the folders again
+       and stops writing the card off — nothing here says WHAT moved. */
+    state.available = true
+    /* `draw` is what `deskFacts` reads; `region` only seeds it at mount. */
+    rerender({ draw: moved("t2") })
+    await until(
+      "the card never got its chance back",
+      () => view.container.querySelector("[data-card-reach-here]")?.getAttribute("data-card-reach-here") === "here",
+    )
+    await waitFor(() => expect(daemon.of("filesList").length).toBeGreaterThan(listsBefore))
   })
 
   test("a card brings the file region back off the rail — the iPad case, where opening the board always tucks it", async () => {

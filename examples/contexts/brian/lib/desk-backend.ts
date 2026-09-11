@@ -104,6 +104,11 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
   let nextDocumentVersion = 0
   const editors = new Map<string, { version: number; text: string; request: symbol; active: number }>()
   const reveals = new Map<string, DeskReveal>()
+  /* When an agent last said it moved a Worker's working tree (DK-12). Kept
+     beside the cues because it is the same kind of fact: something the
+     agent tells the desk, drawn per session, meaningless to Tend core. */
+  const treesMoved = new Map<string, string>()
+  let movedTime = 0
   let cueTime = 0
 
   /** Completion for one root, decided in the order the proofs stack: a
@@ -174,6 +179,12 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
     reveals(sessions: readonly { readonly id: string }[]): Record<string, DeskReveal> {
       for (const id of reveals.keys()) if (!sessions.some((session) => session.id === id)) reveals.delete(id)
       return Object.fromEntries(reveals)
+    },
+    /** When each Worker's tree was last said to have moved (DK-12), for the
+     *  owner's draw. Dropped with the session, like a cue. */
+    treesMoved(sessions: readonly { readonly id: string }[]): Record<string, string> {
+      for (const id of treesMoved.keys()) if (!sessions.some((session) => session.id === id)) treesMoved.delete(id)
+      return Object.fromEntries(treesMoved)
     },
     async list(input: FilesListInput, ctx: ActionProps): Promise<FilesListAnswer> {
       const configured = await authority(input, ctx)
@@ -282,6 +293,26 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
         ...(input.note === undefined ? {} : { note: input.note }),
         ...(input.revision === undefined ? {} : { revision: input.revision }),
       })
+      await configuration.cued?.(ctx)
+      return { sessionId, at }
+    },
+
+    /** The agent says it moved its own working tree (DK-12) — a checkout,
+     *  most often, after a card it drew turned out to name something not on
+     *  disk. Tend watches no filesystem, so this word is the only way the
+     *  desk hears about it: the file tree lists its folders again and the
+     *  cards it had written off are given back their chance.
+     *
+     *  It reads nothing and changes nothing. Only the agent's own session
+     *  can be said to have moved, exactly as only its own can be cued. */
+    async moved(ctx: ActionProps): Promise<{ sessionId: string; at: string }> {
+      if (ctx.caller.kind !== "agent") throw new Error("Only an agent says its own tree moved.")
+      const sessionId = ctx.caller.sessionId
+      /* Strictly increasing, like the cue's: the desk compares this value
+         with the last one it saw, so two moves in one millisecond must
+         still differ or the second would be silent. */
+      const at = new Date((movedTime = Math.max(Date.now(), movedTime + 1))).toISOString()
+      treesMoved.set(sessionId, at)
       await configuration.cued?.(ctx)
       return { sessionId, at }
     },

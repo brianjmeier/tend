@@ -79,6 +79,8 @@ export type WorkersDraw = WorkersProjection & {
 	files?: Readonly<Record<string, DeskFiles>>;
 	reveal?: Readonly<Record<string, DeskReveal>>;
 	monitors?: MonitorFacts;
+	/** When each Worker last said it moved its own tree (DK-12). */
+	treeMoved?: Readonly<Record<string, string>>;
 };
 
 /** The root name a Worker's files are addressed by: its durable slot. */
@@ -117,7 +119,7 @@ export const isForeign = (worker: Pick<WorkerSummary | RosterEntry, "workspace">
 export const withDeskFacts = (
 	projection: WorkersProjection,
 	sessions: readonly { id: string }[],
-	backend: Pick<DeskBackend, "filesEntry" | "reveals">,
+	backend: Pick<DeskBackend, "filesEntry" | "reveals" | "treesMoved">,
 ): WorkersDraw => {
 	const onBoard = new Set(sessions.map((session) => session.id));
 	const files: Record<string, DeskFiles> = {};
@@ -127,5 +129,5 @@ export const withDeskFacts = (
 		const root = workerRoot(worker);
 		if (root !== null) files[worker.sessionId] = backend.filesEntry(root);
 	}
-	return { ...projection, files, reveal: backend.reveals(sessions) };
+	return { ...projection, files, reveal: backend.reveals(sessions), treeMoved: backend.treesMoved(sessions) };
 };

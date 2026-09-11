@@ -124,6 +124,16 @@ export type WorkerDeskProps = Props & {
   readonly files: Readonly<Record<string, DeskFiles>>
   /** Per session: the agent's cue. */
   readonly reveal: Readonly<Record<string, DeskReveal>>
+  /** Per session: when an agent last said it moved that Worker's working
+   *  tree (DK-12). A value that CHANGES is the whole signal — the desk
+   *  lists the folders again and lets its cards be tried again — and
+   *  nothing here says what moved, because the desk would not know what to
+   *  do with that. Absent until an agent says so.
+   *
+   *  This is the agent's word, not a watcher: Tend watches no filesystem,
+   *  so a checkout made in someone's own terminal is not seen until
+   *  something next asks. */
+  readonly treeMoved?: Readonly<Record<string, string>>
   /** The line under the session's name: `Pairing · machine` by default. */
   readonly crumb?: (session: DeskSession) => string
   /** What the owner draws at the head of this session's conversation —
@@ -163,6 +173,10 @@ export const titleOf = (session: DeskSession): string => (session.displayName.le
 /* The kit keeps its own `sameResource` inside file-editor-model, off the
    served catalogue; the three-field compare is restated here once. */
 const sameResource = (a: FileEditorResource, b: FileEditorResource): boolean => a.machine === b.machine && a.root === b.root && a.path === b.path
+/* One string for one file, for the set of what would not read (DK-12). NUL
+   cannot appear in any of the three, so no two files share a key. */
+const resourceKey = (of: { readonly machine: string; readonly root: string; readonly path: string }): string =>
+  `${of.machine}\u0000${of.root}\u0000${of.path}`
 /** The LSP word's tooltip: the draw's reason when off, one sentence when on. */
 export const lspTitle = (lsp: DeskLsp): string => (lsp.kind === "on" ? "Completion is served by the context's language server" : lsp.reason)
 
@@ -392,6 +406,7 @@ export function WorkerDesk(props: WorkerDeskProps) {
 function SessionDesk({
   files: allFiles,
   reveal: allReveals,
+  treeMoved: allTreeMoved,
   crumb,
   head,
   arrangement: givenArrangement,
@@ -612,6 +627,13 @@ function SessionDesk({
     setFind((held) => ({ query: text, nonce: (held?.nonce ?? 0) + 1 }))
   }
 
+  /* Cards the desk has TRIED and could not read (DK-12). A card is drawn as
+     reachable until something has actually looked, so this only grows by a
+     press that failed — a board of cards never makes a read of its own, and
+     the ordinary card costs nothing to draw. An agent saying it moved the
+     tree empties it: what was not there may be now. */
+  const [missing, setMissing] = useState<ReadonlySet<string>>(() => new Set<string>())
+
   const openFile = (next: FileEditorResource) => {
     if (requested !== null && sameResource(requested, next)) {
       /* The file already asked for. Open, it stays as it is — a second press
@@ -648,6 +670,18 @@ function SessionDesk({
       setFound(null)
     }
     setShown(resource)
+    /* What the cards on the board are told (DK-12): a file that would not
+       read is one a card should stop offering, and one that read is one a
+       card may offer again. */
+    setMissing((held) => {
+      const key = resourceKey(resource)
+      const failed = outcome.kind === "failed"
+      if (failed === held.has(key)) return held
+      const next = new Set(held)
+      if (failed) next.add(key)
+      else next.delete(key)
+      return next
+    })
     /* What is remembered is the file the region HOLDS, not the one it was
        asked for: a refused switch (a dirty buffer the store would not keep)
        returns above without ever reaching here, so the desk never writes
@@ -756,6 +790,14 @@ function SessionDesk({
      A Worker opened as a conversation alone lists nothing (DK-08): a desk
      with no file region on it has no tree to draw. */
   const listings = useListings(session.id, root, dispatchRef, opened.includes("files") || browsing)
+  /* An agent says it moved this Worker's tree (DK-12). What was not there
+     may be now, so every card the desk had written off is given back its
+     chance; the folders are listed again down in the tree, which is where
+     the expanded ones are known. */
+  const treeMoved = allTreeMoved?.[session.id]
+  useEffect(() => {
+    setMissing((held) => (held.size === 0 ? held : new Set<string>()))
+  }, [treeMoved])
   const openRegion = (key: string) => {
     setDoors(false)
     /* One settled arrangement carries both the opened region and its
@@ -1030,6 +1072,7 @@ function SessionDesk({
                 onOpen={(path) => {
                   if (root !== null) openFile({ machine: session.machine, root, path })
                 }}
+                {...(treeMoved === undefined ? {} : { moved: treeMoved })}
                 touch={touch}
               />
             </div>
@@ -1112,6 +1155,15 @@ function SessionDesk({
                  a desk — so the board hands the press back here and the file
                  region opens it, at its lines where it has them (DK-04). */
               {...(placed === undefined ? {} : { place: placed })}
+              /* What the board draws on each card, and never works out
+                 itself (DK-12): `here` costs nothing and is the answer for
+                 every card nobody has tried, so a board of cards makes no
+                 reads. The desk knows the other two — another machine is a
+                 comparison, and a path that would not read is remembered
+                 from the press that found out. */
+              reachOf={(source) =>
+                source.machine !== session.machine ? "away" : missing.has(resourceKey(source)) ? "gone" : "here"
+              }
               onOpenCard={(card) => {
                 /* A card is a DOOR, like the cue and like ⌘P's picker: the
                    file region it sends the file to may not be standing, and
@@ -1121,6 +1173,22 @@ function SessionDesk({
                    DK-08 fixed for the agent's reveal, and being the same
                    `openRegion` it is remembered the same way. */
                 openRegion("files")
+                /* A card naming another machine is not a failure to report
+                   as one: the agent meant it, and a file on another box is
+                   a reasonable thing for a conversation to hold (DK-12).
+                   The desk says so in its own words rather than asking for
+                   a read it knows will be refused — a context may only read
+                   its own machine, so the backend's sentence about machine
+                   identity would be the truth told the wrong way round. */
+                if (card.machine !== session.machine) {
+                  setFilesStatus(
+                    said(
+                      `${baseName(card.path)} is on ${card.machine}; this Worker is on ${session.machine}. A desk opens files from its own machine only.`,
+                      true,
+                    ),
+                  )
+                  return
+                }
                 openFile({ machine: card.machine, root: card.root, path: card.path })
                 if (card.range === undefined) return
                 setReveal({
@@ -1447,6 +1515,7 @@ function FileTree({
   current,
   onOpen,
   listings,
+  moved,
   touch,
 }: {
   /** The Worker's own root name, or null while it has no workspace here. */
@@ -1457,12 +1526,19 @@ function FileTree({
   readonly current: string | null
   readonly onOpen: (path: string) => void
   readonly listings: ReturnType<typeof useListings>
+  /** Changes when an agent says it moved the tree (DK-12): the same folders
+   *  are listed again, the open ones included. Undefined until one does. */
+  readonly moved?: string
   /** A finger presses these rows: a phone's or an iPad's (DK-06). */
   readonly touch: boolean
 }) {
   const { listings: folders, list, refresh } = listings
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
   const [filter, setFilter] = useState("")
+  /* Which folds are open, read by the re-list above without making it run
+     again every time one is turned. */
+  const expandedRef = useRef(expanded)
+  expandedRef.current = expanded
 
   /* What the fold below has already followed, and what is listed right now:
      both read from a ref, so following a file never depends on — and never
@@ -1476,6 +1552,20 @@ function FileTree({
     followed.current = null
     setExpanded(new Set())
   }, [root])
+
+  /* An agent moved the tree (DK-12). The folds stand — they are where the
+     person was looking, and a checkout does not change that — but what is
+     IN them is asked for again, the open ones included. `moved` is
+     undefined until an agent first says so, and the effect that runs on
+     mount for that undefined does nothing but list what is already listed. */
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    refresh([...expandedRef.current])
+  }, [moved, refresh])
 
   /* The tree follows the open file: whichever way it was opened — a press
      here, the filter, the cue's Reveal — the folders it lives in unfold, so

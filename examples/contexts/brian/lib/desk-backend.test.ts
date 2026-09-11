@@ -132,6 +132,33 @@ nativeTest("a reveal is the caller's own session's cue: the user is refused, an 
   expect(Object.keys(backend.reveals(ctx.sessions.filter((session) => session.id !== "one")))).toEqual([])
 })
 
+/* DK-12: Tend watches no filesystem, so an agent saying it moved its own
+   tree is the only way the desk hears. It reads nothing and changes
+   nothing — the value moving IS the message. */
+nativeTest("only an agent says its own tree moved, and the value always moves so two in one millisecond still differ", async () => {
+  const { backend, ctx, agent, cued } = fixture()
+  await expect(backend.moved(ctx)).rejects.toThrow("agent")
+  const one = await backend.moved(agent("one"))
+  expect(one.sessionId).toBe("one")
+  /* The owner is told to redraw, exactly as a cue tells it. */
+  expect(cued).toEqual([["one", "two", "foreign", "pending"]])
+  expect(backend.treesMoved(ctx.sessions).one).toBe(one.at)
+  expect(backend.treesMoved(ctx.sessions).two).toBeUndefined()
+
+  /* A second move is a different value even inside the same millisecond —
+     the desk compares with the last it saw, so an equal one would be
+     silent and the folders would never be asked for again. */
+  const two = await backend.moved(agent("one"))
+  expect(two.at > one.at).toBe(true)
+
+  /* A workspace is not needed to say a tree moved: a Worker still being
+     provisioned may check something out before its root is drawn. */
+  await expect(backend.moved(agent("pending"))).resolves.toMatchObject({ sessionId: "pending" })
+
+  /* It leaves with its session, like a cue. */
+  expect(Object.keys(backend.treesMoved(ctx.sessions.filter((session) => session.id !== "one")))).not.toContain("one")
+})
+
 nativeTest("completion is decided per root: off with the owner's reason, off where process-group retirement is unproven, on only where every proof stands", async () => {
   const one = tempRoot("pair-lsp-")
   writeFileSync(join(one, "a.ts"), "const a = 1\n")

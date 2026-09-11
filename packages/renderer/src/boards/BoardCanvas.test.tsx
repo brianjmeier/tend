@@ -1356,6 +1356,41 @@ describe("the Board", () => {
       view.rerender(<BoardCanvas client={it.client} session={session({ plan: empty })} place={{ card: fileCard, nonce: 2 }} />)
       expect(it.patches).toHaveLength(2)
     })
+
+    /* DK-12: a card the desk cannot open is drawn as one. It still names its
+       file and lines — that is the useful half, and pointing at a file on
+       another branch is a fine thing to do — it just stops looking like
+       something that opens. The board works none of this out: it draws the
+       answer the desk gives it, per card. */
+    test("a card the desk cannot open is drawn as one, and says which kind of cannot", () => {
+      const it = world()
+      const drawn: BoardRecord = {
+        revision: 1,
+        shapes: [{ id: "ev", kind: "file", x: 0, y: 0, w: 250, h: 72, source: fileCard.source, range: { from: 12, to: 40 } }],
+      }
+      const view = render(
+        <BoardCanvas client={it.client} session={session({ plan: drawn })} onOpenCard={() => {}} reachOf={() => "gone"} />,
+      )
+      const card = view.container.querySelector('[data-file-card="ev"]')
+      expect(card?.getAttribute("data-file-card-reach")).toBe("gone")
+      /* The reason leads the source line and the source stays after it:
+         which checkout a card meant is still worth reading. */
+      const where = card?.querySelector("[data-file-card-where]")?.textContent ?? ""
+      expect(where).toContain("not on disk")
+      /* And the label says why, for a hand that cannot see the dashes. */
+      expect(view.container.querySelector('[aria-label*="not on disk"]')).not.toBeNull()
+    })
+
+    test("with no answer from the desk a card is drawn as reachable — a board decides nothing and reads nothing", () => {
+      const it = world()
+      const drawn: BoardRecord = {
+        revision: 1,
+        shapes: [{ id: "ev", kind: "file", x: 0, y: 0, w: 250, h: 72, source: fileCard.source }],
+      }
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: drawn })} onOpenCard={() => {}} />)
+      expect(view.container.querySelector('[data-file-card="ev"]')?.getAttribute("data-file-card-reach")).toBeNull()
+      expect(view.container.querySelector('[aria-label^="Open "]')).not.toBeNull()
+    })
   })
 
   describe("a card that points at lines", () => {

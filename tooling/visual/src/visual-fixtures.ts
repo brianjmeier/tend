@@ -1138,6 +1138,21 @@ const evidenceCardContexts: readonly TendBoardContext[] = s2Contexts.map((entry)
                       source: { machine: "dev-brian", root: "dashboard", path: "lib/notification-center/prefetch.ts" },
                     },
                     { id: "a7", kind: "arrow", from: "e1", to: "f1", color: "muted" },
+                    /* DK-12: the same kind of card, naming a machine this
+                       Worker is not on. It is a fair thing to point at —
+                       the agent meant it — and the desk draws it as
+                       something that will not open rather than letting it
+                       fail under the hand. */
+                    {
+                      id: "g1",
+                      kind: "file",
+                      x: 330,
+                      y: 636,
+                      w: 250,
+                      h: 72,
+                      source: { machine: "laptop", root: "dashboard", path: "lib/notification-center/gc-case.ts" },
+                      range: { from: 40, to: 52 },
+                    },
                   ],
                 },
               },
@@ -1599,6 +1614,64 @@ const brianWorkersContext: TendBoardContext = {
   ...fixtureView("brian-workers"),
 }
 const s2WorkersDeskContexts: readonly TendBoardContext[] = [brianWorkersContext, ...s2Contexts.slice(1)]
+
+/* DK-12: the same desk, with cards on its board that the desk CAN open and
+   one it cannot. The Worker is on `local`; the third card names `laptop`,
+   which is a fair thing for an agent to point at — a file on the box it was
+   working from — and the desk draws it as something that will not open
+   rather than letting it fail under the hand. */
+const cardDeskContext: TendBoardContext = {
+  ...brianWorkersContext,
+  sessions: brianWorkersContext.sessions.map((session) =>
+    session.id !== "w-extract" || session.conversation === undefined
+      ? session
+      : {
+          ...session,
+          conversation: {
+            ...session.conversation,
+            boards: {
+              ...(session.conversation.boards ?? {}),
+              proof: {
+                revision: 4,
+                name: "diagram-proof",
+                shapes: [
+                  {
+                    id: "here1",
+                    kind: "file",
+                    x: 40,
+                    y: 40,
+                    w: 250,
+                    h: 72,
+                    source: { machine: "local", root: WORKERS_DESK_ROOT.name, path: "apps/dashboard/lib/notification-center/focus.ts" },
+                    range: { from: 127, to: 130 },
+                  },
+                  {
+                    id: "here2",
+                    kind: "file",
+                    x: 330,
+                    y: 56,
+                    w: 190,
+                    h: 40,
+                    source: { machine: "local", root: WORKERS_DESK_ROOT.name, path: "apps/dashboard/lib/notification-center/prefetch.ts" },
+                  },
+                  {
+                    id: "away1",
+                    kind: "file",
+                    x: 560,
+                    y: 40,
+                    w: 250,
+                    h: 72,
+                    source: { machine: "laptop", root: "dashboard", path: "lib/notification-center/gc-case.ts" },
+                    range: { from: 40, to: 52 },
+                  },
+                ],
+              },
+            },
+          },
+        },
+  ),
+}
+const s2CardDeskContexts: readonly TendBoardContext[] = [cardDeskContext, ...s2Contexts.slice(1)]
 /* The same world with the Extract Worker's desk already written down
    (DK-08): the daemon's opaque bytes on the session record, exactly as
    `sessions.desk` would have left them. The harness holds the string and
@@ -1959,6 +2032,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   /* Pairing on Workers: Brian's Workers desk for the Extract Worker
      (`layout=x1workers`), its page under `s2contexts` and the rest. */
   "desk-workers": ready(s2WorkersDeskContexts, "light", s2Pins, s2Inbox),
+  "desk-cards": ready(s2CardDeskContexts, "light", s2Pins, s2Inbox),
+  "desk-cards-dark": ready(s2CardDeskContexts, "dark", s2Pins, s2Inbox),
   "desk-workers-dark": ready(s2WorkersDeskContexts, "dark", s2Pins, s2Inbox),
   /* The same Worker, reopened from a fresh renderer: nothing but the
      daemon's bytes stands this desk up (DK-08). */
@@ -2145,6 +2220,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "view-crashed-daemon-lost": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("crash") },
   "view-crashed-daemon-lost-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("crash") },
   "desk-workers": workersDeskClientOptions,
+  "desk-cards": workersDeskClientOptions,
+  "desk-cards-dark": workersDeskClientOptions,
   "desk-workers-dark": workersDeskClientOptions,
   "desk-workers-remembered": workersDeskClientOptions,
   "desk-workers-remembered-dark": workersDeskClientOptions,
