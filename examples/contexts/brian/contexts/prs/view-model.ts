@@ -457,6 +457,11 @@ export type PrInboxRow = {
 	what: string;
 	/** ISO — when the call arrived: the draft's drafting, the lane's start. */
 	at: string;
+	/** Always true: a Your-call row exists only while it wants Brian. The
+	 *  daemon reads attention off this fact, never off `kind` (CFG-04) — a
+	 *  `pr` row that stays silent is news, and the Inbox would count
+	 *  "0 need you" under a board plate that says otherwise (PR-02). */
+	unresolved: true;
 	target: { kind: "desk"; key: string };
 };
 
@@ -468,6 +473,7 @@ export const inboxRowsOf = (yourCall: readonly YourCallRow[], laneStartedAt: Rea
 		title: `#${row.pr}`,
 		what: row.glance.word,
 		at: row.rowKind === "draft" ? row.draft.draftedAt : (laneStartedAt.get(row.pr) ?? drawnAt),
+		unresolved: true,
 		target: { kind: "desk", key: String(row.pr) },
 	}));
 
