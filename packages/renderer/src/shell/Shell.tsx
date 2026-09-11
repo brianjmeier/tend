@@ -80,6 +80,7 @@ import {
   activateTab,
   adjustDivider,
   closeOtherTabs,
+  closeTabsRightOf,
   closeTab as closeTreeTab,
   closeTile,
   equalizeSplit,
@@ -1505,8 +1506,10 @@ export function Shell({
       drag.begin(event, { tabId, label: facts.label, ...(facts.state === undefined ? {} : { state: facts.state }) })
     },
     onTabContextMenu: (tabId, event) => {
-      const tabRef = decodeTab(tabId)
-      if (tabRef.kind !== "session" && tabRef.kind !== "page") return
+      /* Every tab has a menu — at least the close verbs (Brian's freebies
+         2026-09-11; DK-09 left a session's desk tab with none). Only the
+         empty pane's placeholder tab has nothing to say. */
+      if (decodeTab(tabId).kind === "empty") return
       event.preventDefault()
       closeMenus()
       setTabMenu({ tabId, at: { x: event.clientX, y: event.clientY } })
@@ -1689,22 +1692,54 @@ export function Shell({
           onSelect: closing(() => void client.sessions.move(sessionId, candidate.id).catch(refuse)),
         }))
   }
+  /** The close verbs every tab's menu ends on (Brian's freebies 2026-09-11:
+   *  "right click > close all and close all to the right"). They act on the
+   *  clicked tab, active or not, and on ITS pane alone — Close all is every
+   *  tab in this pane, never another's. A window of its own holds one tab
+   *  that cannot close, so all four wait there. */
+  const tabCloseItems = (tabId: string): readonly MenuItem[] => {
+    const standing = tree
+    const path = standing === null ? null : tilePathContaining(standing, tabId)
+    const tile = standing === null || path === null ? null : tileAtPath(standing, path)
+    const held = fixed !== undefined || tile === null
+    const alone = tile === null || tile.tabs.length < 2
+    const last = tile === null || tile.tabs[tile.tabs.length - 1] === tabId
+    /* Each verb edits the pane the tab is in as it stands when picked, then
+       hands focus to whatever that pane shows — the clicked tab when the
+       active one was among the closed, else the pane's own front. */
+    const inPane = (edit: (tree: WorkspaceTree, path: readonly number[]) => WorkspaceTree | null) =>
+      closing(() => {
+        const now = treeRef.current
+        const at = now === null ? null : tilePathContaining(now, tabId)
+        if (now === null || at === null) return
+        const next = edit(now, at)
+        if (next === now) return
+        writeTree(next)
+        focusTab((next === null ? null : (tileAtPath(next, at)?.active ?? null)) ?? firstActive(next))
+      })
+    return [
+      { label: "Close tab", kbd: "⌘W", disabled: held, onSelect: closing(() => closeTab(tabId)) },
+      { label: "Close others", disabled: held || alone, onSelect: inPane((now, at) => closeOtherTabs(now, at, tabId)) },
+      { label: "Close to the right", disabled: held || last, onSelect: inPane((now, at) => closeTabsRightOf(now, at, tabId)) },
+      { label: "Close all", title: "Every tab in this pane", disabled: held || alone, onSelect: inPane((now, at) => closeTile(now, at)) },
+    ]
+  }
   const tabMenuItems = (tabId: string): readonly MenuItem[] => {
     const tabRef = decodeTab(tabId)
     const of = sessionOfTab(tabId)
-    if (of !== null) return sessionRowMenuItems(of)
+    /* A session's tab — legacy `s:` or its desk — keeps the row's verbs,
+       then the close block (DK-09 had left the desk tab with no menu). */
+    if (of !== null) return [...sessionRowMenuItems(of), ...tabCloseItems(tabId)]
     if (tabRef.kind === "page") {
       const context = contextsById.get(tabRef.contextId)
-      if (context === undefined) return []
-      /* The sidebar's last slot is Open page; a tab's is Close tab — the
-         drawn menu (S2ContextsMenu); 'Move to new window' is the pane's ⋯
-         alone (ledger 50). */
-      return [
-        ...sectionMenuItems(tabRef.contextId).slice(0, -1),
-        { label: "Close tab", kbd: "⌘W", onSelect: closing(() => closeTab(tabId)) },
-      ]
+      /* The sidebar's last slot is Open page; a tab's is the close block —
+         the drawn menu (S2ContextsMenu) plus Brian's verbs; 'Move to new
+         window' is the pane's ⋯ alone (ledger 50). */
+      return [...(context === undefined ? [] : sectionMenuItems(tabRef.contextId).slice(0, -1)), ...tabCloseItems(tabId)]
     }
-    return []
+    /* Inbox · Home · Archive · Settings · a terminal · a desk that is no
+       session's: the close block alone. */
+    return tabCloseItems(tabId)
   }
 
   /* ————— the stage's states (h8) ————— */

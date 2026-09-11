@@ -189,6 +189,8 @@ export const KEYS: ReadonlyArray<readonly [string, ReadonlyArray<readonly [strin
       ["⌘]", "Forward"],
       ["⌘↵", "Open beside"],
       ["⌘E", "Archive"],
+      /* keys.ts: a bare ⌫ / ⌦ archives the session row that holds focus (WK-03). */
+      ["⌫ · ⌦", "Archive the focused row"],
       ["⌘,", "Settings"],
       ["⌘⇧R", "Reload contexts"],
     ],
