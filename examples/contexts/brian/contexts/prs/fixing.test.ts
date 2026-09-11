@@ -183,6 +183,10 @@ describe("a runtime poisoned by one lane cannot refuse another PR's report (B1.b
 		expect(quarantined?.reason).toContain("pass-1:review");
 		expect(quarantined?.reason).toContain("queued");
 		expect(quarantined?.folds).toEqual([]);
+		/* The lane kept no folds, so it could not keep the worker: the reason
+		   names the session left running so it can be stopped, not lost (Y1.4). */
+		expect(quarantined?.reason).toContain("Its worker worker:3075 may still be running on its own; stop it from Workers.");
+		expect(quarantined?.sessionId).toBeUndefined();
 		/* Memory and disk agree: the file holds the report and the quarantine. */
 		const onDisk = persisted(path) as { lanes: Record<string, { state: string; reason?: string; report?: { verdict: string } }> };
 		expect(onDisk.lanes["3394"]?.report?.verdict).toBe("fixed");
@@ -279,13 +283,17 @@ const harness = (start = Date.parse("2026-09-11T10:00:00Z")) => {
 	let now = start;
 	const sessions = new Map<string, { pr: number; checkout: string; state: "running" | "returned" | "missing" }>();
 	const conversations = new Map<number, { sessionId: string; slot: string; checkout: string }>();
-	const calls = { spawned: [] as { pr: number; sessionId: string; resumed: boolean; checkout: string }[], dismissed: [] as string[], interrupted: [] as string[], continued: [] as string[] };
+	const calls = { spawned: [] as { pr: number; sessionId: string; resumed: boolean; checkout: string; headSha?: string }[], dismissed: [] as string[], interrupted: [] as string[], continued: [] as string[], nothingToLaunch: [] as { pr: number; reason: string }[] };
 	let spawns = 0;
+	let diagnose: (pr: number) => Diagnosis = diagnosis;
 	const deps: Deps = {
 		now: () => new Date(now).toISOString(),
 		workspaceRepo: "monorepo",
 		devLogin: "brian",
-		readDiagnosis: async (pr) => diagnosis(pr),
+		readDiagnosis: async (pr) => diagnose(pr),
+		nothingToLaunch: (pr, reason) => {
+			calls.nothingToLaunch.push({ pr, reason });
+		},
 		readPullRequestState: async () => "OPEN",
 		prepareWorkspace: async (input) => ({ checkout: `/clones/${input.pr}/checkout` }),
 		discardWorkspace: async () => {},
@@ -306,7 +314,7 @@ const harness = (start = Date.parse("2026-09-11T10:00:00Z")) => {
 			const worker = { sessionId: `sess-${input.pr}-${spawns}`, slot: `slot-${input.pr}-${spawns}` };
 			sessions.set(worker.sessionId, { pr: input.pr, checkout: input.checkout, state: "running" });
 			conversations.set(input.pr, { ...worker, checkout: input.checkout });
-			calls.spawned.push({ pr: input.pr, sessionId: worker.sessionId, resumed: false, checkout: input.checkout });
+			calls.spawned.push({ pr: input.pr, sessionId: worker.sessionId, resumed: false, checkout: input.checkout, headSha: input.headSha });
 			return worker;
 		},
 		workerState: async (sessionId) => sessions.get(sessionId)?.state ?? "missing",
@@ -333,7 +341,17 @@ const harness = (start = Date.parse("2026-09-11T10:00:00Z")) => {
 		returned: (sessionId: string) => {
 			sessions.get(sessionId)!.state = "returned";
 		},
+		/** GitHub's answer for every PR from here on. */
+		diagnoseWith: (next: (pr: number) => Diagnosis) => {
+			diagnose = next;
+		},
 	};
+};
+
+/** A green PR: nothing failing, nothing conflicting, nothing asked. */
+const greenDiagnosis = (pr: number): Diagnosis => {
+	const green = diagnosis(pr);
+	return { ...green, pullRequest: { ...green.pullRequest, checks: { state: "passing", failing: [] } } };
 };
 
 const laneOf = (view: Awaited<ReturnType<typeof observeFixing>>, pr: number) => view.lanes.find((lane) => lane.pr === pr);
@@ -359,7 +377,7 @@ describe("a pressed Watch keeps its promise while Fixing is off (B1.c, B1.d)", (
 		expect(laneOf(view, 3467)?.state).toBe("running");
 		expect(laneOf(view, 3467)?.attempt).toBe(2);
 		expect(h.calls.spawned).toEqual([
-			{ pr: 3467, sessionId: "sess-3467-1", resumed: false, checkout: "/clones/3467/checkout" },
+			{ pr: 3467, sessionId: "sess-3467-1", resumed: false, checkout: "/clones/3467/checkout", headSha: HEAD },
 			{ pr: 3467, sessionId: "sess-3467-1", resumed: true, checkout: "/clones/3467/checkout" },
 		]);
 
@@ -436,6 +454,36 @@ describe("a pressed Watch keeps its promise while Fixing is off (B1.c, B1.d)", (
 		}
 		/* A timeout's stop never dismissed the worker; Brian's Stop would. */
 		expect(h.calls.dismissed).toEqual([]);
+	});
+
+	test("a pressed diagnosis that cuts no folds says so through nothingToLaunch; an automatic one stays quiet (Y1.1)", async () => {
+		const path = listPath({ version: 1, lanes: {} });
+		const h = harness();
+		h.diagnoseWith(greenDiagnosis);
+		const digest = [row(3260, { ciStatus: "green" })];
+		/* The press: the forced diagnosis finds nothing, and the pass says so
+		   for that PR — the caller's cue to hand the press's words elsewhere. */
+		await queueFixing({ fixListPath: path, deps: h.deps, digest, pr: digest[0]! });
+		let view = await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "none" });
+		expect(laneOf(view, 3260)).toBeUndefined();
+		expect(view.listed).toEqual([3260]);
+		expect(h.calls.nothingToLaunch).toEqual([{ pr: 3260, reason: "nothing to fix at this head" }]);
+		expect(h.calls.spawned).toEqual([]);
+		/* The next automatic look at the same green PR reports nothing: the
+		   press was consumed, and nothing rode this diagnosis. */
+		h.advance(30);
+		view = await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "any" });
+		expect(laneOf(view, 3260)).toBeUndefined();
+		expect(h.calls.nothingToLaunch).toHaveLength(1);
+	});
+
+	test("a spawned fold carries the head its folds were cut at (Y1.3)", async () => {
+		const path = listPath({ version: 1, lanes: {} });
+		const h = harness();
+		const digest = [row(3467)];
+		await queueFixing({ fixListPath: path, deps: h.deps, digest, pr: digest[0]! });
+		await observeFixing({ fixListPath: path, digest, deps: h.deps, launches: "none" });
+		expect(h.calls.spawned).toEqual([{ pr: 3467, sessionId: "sess-3467-1", resumed: false, checkout: "/clones/3467/checkout", headSha: HEAD }]);
 	});
 
 	test("a stack child waiting on a failed parent says so", async () => {

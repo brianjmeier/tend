@@ -331,6 +331,16 @@ const instructed = (cta: Cta, instruction: string | undefined): object => {
 	return text === "" || !LAUNCHES.has(cta.kind) ? cta.input : { ...cta.input, instruction: text };
 };
 
+/** A press that carries the composer's words: they clear once the daemon
+ *  answered, and stay — the refusal under them — when it refused (Y1.1;
+ *  Brian's rule: typed words land somewhere or the composer keeps them,
+ *  never dropped on a refusal). `answered` is the controls' success hook. */
+const runWithWords = (controls: Controls, key: string, action: string, input: object, onSent: (() => void) | undefined): void =>
+	controls.run(key, action, input, () => {
+		onSent?.();
+		return "";
+	});
+
 /** A press the daemon runs (a Cta), with its glyph; Stop fixing, Unwatch
  *  and Discard are the danger presses (page 2). On the desk the launch
  *  presses take the composer's text along (`instruction`) and say so. */
@@ -344,10 +354,7 @@ function CtaPress({ cta, pr, controls, kind, instruction, onRun }: { readonly ct
 			icon={PRESS_ICON[cta.kind]}
 			busy={state.busy === true}
 			{...(state.failure === undefined ? {} : { title: state.failure })}
-			onClick={() => {
-				controls.run(key, cta.action, instructed(cta, instruction));
-				onRun?.();
-			}}
+			onClick={() => runWithWords(controls, key, cta.action, instructed(cta, instruction), onRun)}
 		>
 			{cta.label}
 		</Press>
@@ -1404,8 +1411,7 @@ function FirstMessage({ pr, controls, draft, onDraft, launch, verb }: { readonly
 	const send = () => {
 		const message = draft.trim();
 		if (message === "" || busy) return;
-		controls.run(key, action, launch === null ? { pr, instruction: message } : instructed(launch, message));
-		onDraft("");
+		runWithWords(controls, key, action, launch === null ? { pr, instruction: message } : instructed(launch, message), () => onDraft(""));
 	};
 	return (
 		<div className="mt-auto flex flex-col gap-[6px] pt-[22px]" data-first-message={pr}>
