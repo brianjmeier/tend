@@ -29,6 +29,7 @@ import type { TendBoardContext } from "../../../protocol/src/client"
 import { FRAME_WORD, frameBusy } from "./ContextPage"
 import { Opening } from "./Opening"
 import type { SidebarRowModel, SidebarSectionModel } from "./sidebar-model"
+import { RAIL_WIDTH } from "./window-chrome"
 
 export type SidebarHandlers = {
   readonly onCollapse: () => void
@@ -141,10 +142,6 @@ function WindowInset({ height }: { readonly height: number }) {
 }
 
 export const SIDEBAR_WIDTH = 244
-/** 84 while collapsed (Brian's rulings 3, page 5 G18-A): the traffic lights
- *  (x 14–74) sit inside it with air, and 40px cells centred in 84 keep the
- *  icon column at x 42 — the open sidebar's column — in both states. */
-export const RAIL_WIDTH = 84
 
 export function Sidebar({
   sections,
@@ -153,6 +150,7 @@ export function Sidebar({
   machines,
   openMenu,
   inset = 0,
+  railWidth = RAIL_WIDTH,
   folded: rail = false,
   phone = false,
   slideOver = false,
@@ -166,6 +164,8 @@ export function Sidebar({
   readonly machines: number
   /** The top inset the window's traffic lights ride, px (0 = none). */
   readonly inset?: number
+  /** The folded rail's width, px (window-chrome.ts). */
+  readonly railWidth?: number
   /** The section whose ⋯ is open. */
   readonly openMenu: string | null
   /** Folded to the 84px icon rail (⌘B, G18-A). ONE element in both states:
@@ -195,7 +195,7 @@ export function Sidebar({
         aria-label="Sidebar"
         data-rail=""
         className="flex flex-none flex-col items-center overflow-hidden border-r border-line bg-paper-deep pb-2 transition-[width] duration-[160ms] ease-out motion-reduce:transition-none"
-        style={{ width: RAIL_WIDTH }}
+        style={{ width: railWidth }}
       >
         <RailBody sections={sections} inbox={inbox} activeTab={activeTab} inset={inset} handlers={h} />
       </aside>

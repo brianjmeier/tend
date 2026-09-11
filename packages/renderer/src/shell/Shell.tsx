@@ -120,7 +120,7 @@ import { back as historyBack, backTarget, EMPTY_HISTORY, forward as historyForwa
 import { SessionPane } from "./SessionPane"
 import { SettingsPage, settingsSectionLabel, type SettingsSection } from "./SettingsPage"
 import { Sidebar } from "./Sidebar"
-import { stripInsetOf, windowInsetOf } from "./window-chrome"
+import { railWidthOf, windowInsetOf } from "./window-chrome"
 import { useNow } from "./clock"
 import { PHONE_SIDEBAR_ROW_BUDGET, sessionState, sidebarSections, type SidebarRowModel } from "./sidebar-model"
 import {
@@ -342,16 +342,16 @@ export function Shell({
   const root = rootRef ?? ownRoot
   const shellKind = typeof document === "undefined" ? undefined : document.documentElement.dataset.shell
   /* The macOS traffic lights ride a top inset of the sidebar / rail
-     (ledger 128): only under the Tauri shell, never in the harness. */
-  const inset = windowInsetOf(shellKind)
+     (ledger 128): only under the Tauri shell, never in the harness, and
+     in physical px under ⌘ zoom (window-chrome.ts). */
+  const zoom = preferences.zoom ?? 1
+  const inset = windowInsetOf(shellKind, zoom)
+  const railWidth = railWidthOf(shellKind, zoom)
   /* Key hints on the tool strip only with a hardware keyboard (h4): a
      coarse pointer (touch) says none. */
   const hardwareKeys = typeof window === "undefined" || typeof window.matchMedia !== "function" ? true : !window.matchMedia("(pointer: coarse)").matches
   /* A finger gets the 36px press (page 5 ppress); a pointer the 28px. */
   const pressSize = hardwareKeys ? "md" : "touch"
-  /* The lights overflow a folded rail: the first strip and the stage's
-     banner open with a gutter (ledger 128). */
-  const stripInset = fixed === undefined ? stripInsetOf(typeof document === "undefined" ? undefined : document.documentElement.dataset.shell, preferences.railFolded === true) : 0
   /* ONE code path (h7, ledger 178): the phone shows one screen at a time —
      the sidebar IS Home, a pane's header IS the bar with ‹ ›; the tablet's
      portrait shows one pane with the sidebar as a slide-over; a compact
@@ -1558,7 +1558,6 @@ export function Shell({
       const next = equalizeSplit(standing, path)
       if (next !== standing) writeTree(next)
     },
-    firstStripInset: stripInset,
   }
 
   /* ————— the sidebar ————— */
@@ -1934,6 +1933,7 @@ export function Shell({
           sections={sections}
           activeTab={active}
           inset={inset}
+          railWidth={railWidth}
           /* ⌘B, or a compact screen with a session pane open (T1). */
           folded={!onePane && (preferences.railFolded === true || (screen.compact && sessionPaneOpen))}
           phone={phone}
@@ -1959,7 +1959,7 @@ export function Shell({
         onPointerDown={onStageEdgeSwipe}
       >
         {slideOver && (snapshot === undefined || tree === null) ? <div className="flex h-10 flex-none items-center border-b border-line px-2">{sidebarToggle}</div> : null}
-        {banner === null ? null : <div style={stripInset > 0 ? { paddingLeft: stripInset } : undefined}>{banner}</div>}
+        {banner}
         <div
           className="contents"
           inert={lost ? true : undefined}

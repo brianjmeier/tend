@@ -292,6 +292,42 @@ describe("the compact desktop (1180px)", () => {
   })
 })
 
+describe("the window's chrome under ⌘ zoom (the Tauri shell)", () => {
+  const stored = (zoom: number) => {
+    window.localStorage.setItem(
+      "tend.board",
+      JSON.stringify({ zoom, rail: "folded", workspace: { active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } } }),
+    )
+    reloadBoardPreferences()
+  }
+  const inset = (view: RenderResult) => (view.container.querySelector("[data-window-inset]") as HTMLElement).style.height
+  const rail = (view: RenderResult) => view.getByRole("complementary", { name: "Sidebar" }).style.width
+
+  test("zoomed out, the lights' strip and the folded rail keep their 38 × 84 physical px", () => {
+    document.documentElement.dataset.shell = "tauri"
+    stored(0.5)
+    const view = mount()
+    /* 76 × 168 CSS px × 0.5 = 38 × 84 physical: the lights sit inside as at 1×. */
+    expect(inset(view)).toBe("76px")
+    expect(rail(view)).toBe("168px")
+  })
+
+  test("zoomed in, the strip shrinks in CSS px to the same physical height and the rail keeps its 84", () => {
+    document.documentElement.dataset.shell = "tauri"
+    stored(2)
+    const view = mount()
+    expect(inset(view)).toBe("19px")
+    expect(rail(view)).toBe("84px")
+  })
+
+  test("the harness reserves nothing at any zoom", () => {
+    stored(0.5)
+    const view = mount()
+    expect(view.container.querySelector("[data-window-inset]")).toBeNull()
+    expect(rail(view)).toBe("84px")
+  })
+})
+
 describe("the pane's trail (G21)", () => {
   test("‹ › in the strip walk what the pane showed; ⌘[ ⌘] too; the trail persists with the tree", () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })

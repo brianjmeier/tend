@@ -45,9 +45,6 @@ export type PaneTreeHandlers = {
   readonly onTabContextMenu: (tabId: string, event: MouseEvent<HTMLElement>) => void
   readonly onAdjust: (path: readonly number[], index: number, deltaRatio: number, minRatio: number) => void
   readonly onEqualize: (path: readonly number[]) => void
-  /** Extra left padding on the FIRST pane's strip (the window's traffic
-   *  lights overflow a folded rail, ledger 149). */
-  readonly firstStripInset?: number
   readonly firstStripLeading?: ReactNode
 }
 
@@ -74,7 +71,7 @@ function Pane({
   readonly path: readonly number[]
   readonly focused: boolean
   readonly menuOpen: boolean
-  /** The first pane in reading order (its strip may take the inset). */
+  /** The first pane in reading order (its strip carries the leading). */
   readonly first: boolean
   readonly h: PaneTreeHandlers
 }) {
@@ -105,7 +102,6 @@ function Pane({
           onSplit={h.onePane ? undefined : () => h.onSplit(path)}
           onMore={(anchor) => h.onMore(path, anchor)}
           moreOpen={menuOpen}
-          {...(first && h.firstStripInset !== undefined && h.firstStripInset > 0 ? { insetLeft: h.firstStripInset } : {})}
           /* ←/→ walk the strip, Home/End its ends (WAI-ARIA tabs). */
           onKeyDown={(event) => {
             const at = tile.tabs.indexOf(active)

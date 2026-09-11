@@ -191,7 +191,6 @@ export function PaneTabs({
   onMore,
   moreOpen,
   onKeyDown,
-  insetLeft,
   className,
 }: {
   /** A shell navigation control anchored before the pane trail. */
@@ -204,8 +203,6 @@ export function PaneTabs({
   readonly onMore?: (anchor: HTMLElement) => void
   readonly moreOpen?: boolean
   readonly onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void
-  /** Extra left padding, px (the window's lights beside a folded rail). */
-  readonly insetLeft?: number
   readonly className?: string
 }) {
   return (
@@ -218,7 +215,6 @@ export function PaneTabs({
         "flex h-10 flex-none items-end border-b border-line bg-paper px-2 pt-2",
         className,
       )}
-      style={insetLeft === undefined ? undefined : { paddingLeft: 8 + insetLeft }}
     >
       {leading === undefined ? null : <span className="mb-[3px] mr-1 inline-flex flex-none">{leading}</span>}
       {nav === undefined ? null : (
