@@ -185,4 +185,21 @@ describe("the Pull requests page", () => {
 		expect(view.queryByText(/workers active/)).toBeNull();
 		expect(view.queryByRole("status", { name: "Pull request data status" })).toBeNull();
 	});
+
+	/* WK-03: a lane row under a PR is a session row too — right-click is its
+	   ⋯ menu at the pointer, WebKit's own held back. */
+	test("right-click on a lane row opens the session menu at the pointer instead of WebKit's own", () => {
+		const menus: Array<{ id: string; at: { x: number; y: number } }> = [];
+		const withLane: PrsRegion = { ...region, fixing: { lanes: [{ ...fixLane(3300, "running", "fixing"), sessionId: lane.id }, ...region.fixing!.lanes.slice(1)], listed: [3300, 1, 2, 3], capacity: { active: 1, limit: 30 } } };
+		const laneBoard = computeBoard(withLane, Date.parse("2026-09-11T12:00:00Z"));
+		type PageSession = Parameters<typeof TeamPrsView>[0]["sessions"][number];
+		const view = render(
+			<TendViewProvider runtime={{ ...prsRuntime, context: { ...prsRuntime.context, draw: laneBoard } as unknown as TendViewRuntime["context"] }}>
+				<TeamPrsView draw={laneBoard} sessions={[lane as unknown as PageSession]} frame={null} dispatch={async () => ({})} stage={{ ...stage, sessionMenu: (id, at) => menus.push({ id, at }) }} />
+			</TendViewProvider>,
+		);
+		const laneRow = view.getByText("fix lane").parentElement as HTMLElement;
+		expect(fireEvent.contextMenu(laneRow, { clientX: 300, clientY: 120 })).toBe(false);
+		expect(menus).toEqual([{ id: lane.id, at: { x: 300, y: 120 } }]);
+	});
 });

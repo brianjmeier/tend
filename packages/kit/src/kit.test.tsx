@@ -429,6 +429,39 @@ describe("rows and tabs", () => {
     expect(view.getByRole("button", { name: "More" })).not.toBeNull()
   })
 
+  /* WK-03: a row's words are not for selecting, its name and its chips
+     carry their whole values as tooltips, right-click is the view's, and a
+     selected row says so. */
+  test("a row is unselectable text with the name and the branch as tooltips, hands right-click to the view, and wears its selection", () => {
+    const menus: Array<[number, number]> = []
+    const view = render(
+      <Row
+        name="Fix the wheel focus ring"
+        state="working"
+        word="working"
+        age="2h"
+        chips={["tend", { text: "brian/the-4932-review-bot", title: "feature/brian/the-4932-review-bot" }]}
+        selected
+        onOpen={() => {}}
+        onContextMenu={(event) => {
+          event.preventDefault()
+          menus.push([event.clientX, event.clientY])
+        }}
+      />,
+    )
+    const row = view.getByRole("button", { name: /Fix the wheel focus ring/ })
+    expect(row.className.split(" ")).toContain("select-none")
+    expect(row.hasAttribute("data-selected")).toBe(true)
+    expect(view.getByText("Fix the wheel focus ring").getAttribute("title")).toBe("Fix the wheel focus ring")
+    expect(view.getByText("tend").getAttribute("title")).toBe("tend")
+    expect(view.getByText("brian/the-4932-review-bot").getAttribute("title")).toBe("feature/brian/the-4932-review-bot")
+    expect(fireEvent.contextMenu(row, { clientX: 40, clientY: 12 })).toBe(false)
+    expect(menus).toEqual([[40, 12]])
+    /* The rename field keeps its text selectable inside the unselectable row. */
+    view.rerender(<Row name="Fix the wheel focus ring" state="working" word="working" age="2h" editing={{ value: "Fix", onInput: () => {}, onCommit: () => {}, onCancel: () => {} }} />)
+    expect(view.getByRole("textbox", { name: "Rename" }).className.split(" ")).toContain("select-text")
+  })
+
   test("a row folds its background workers under it and counts them", () => {
     const view = render(
       <Row
