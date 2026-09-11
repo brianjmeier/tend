@@ -49,7 +49,9 @@ import type { StateWriter } from "../state/state-writer"
 import {
   decodeTendToolInput,
   type ArchivedBoardsAnswer,
+  type BoardCardReach,
   type BoardOp,
+  type BoardPatchAnswer,
   type BoardOwnerRef,
   type BoardReadAnswer,
   type BoardReadBoard,
@@ -70,7 +72,7 @@ export type SessionBoards = {
     input: unknown,
     caller: BoardCaller,
     options?: { assertLive?: () => void },
-  ): Promise<void>
+  ): Promise<BoardPatchAnswer>
   /** Read: the conversation's boards as geometry, or one board as an SVG
    *  image. Changes nothing; scoped like the patch. */
   read(input: unknown, caller: BoardCaller): Promise<BoardReadAnswer>
@@ -662,6 +664,23 @@ export const applyBoardPatch = (
   return boards
 }
 
+/** The file cards a patch writes, judged against the machine the
+ *  conversation is on (DK-12). `set` is not read: it merges plain fields and
+ *  may not carry a source, so a card's machine only ever arrives whole. */
+const cardsOf = (ops: readonly BoardOp[], machine: string): BoardCardReach[] | undefined => {
+  const cards: BoardCardReach[] = []
+  for (const op of ops) {
+    const shape = op.op === "add" || op.op === "replace" ? op.shape : undefined
+    if (shape === undefined || shape.kind !== "file") continue
+    cards.push({
+      id: shape.id,
+      machine: shape.source.machine,
+      onThisMachine: shape.source.machine === machine,
+    })
+  }
+  return cards.length === 0 ? undefined : cards
+}
+
 export const createSessionBoards = (options: {
   writer: StateWriter
 }): SessionBoards => {
@@ -681,6 +700,7 @@ export const createSessionBoards = (options: {
       speakably("board.patch needs the session whose board to draw on.")
     }
     const ops = decodeOps(decoded.ops as unknown[])
+    let answer: BoardPatchAnswer = {}
 
     await writer.write((document: StateDocument) => {
       callOptions?.assertLive?.()
@@ -717,6 +737,14 @@ export const createSessionBoards = (options: {
       }
       const { sessionId, run } = holder
       assertMayDraw(run, sessionId, boardId, caller)
+      /* Judged here, inside the write, because this is where the document —
+         and so the session's machine — is in hand. A retried write simply
+         answers again from the document it was handed. */
+      const on = document.contexts
+        .flatMap((context) => context.sessions)
+        .find((candidate) => candidate.id === sessionId)?.machine
+      const cards = on === undefined ? undefined : cardsOf(ops, on)
+      answer = cards === undefined ? {} : { cards }
       const restore = ops.some((op) => op.op === "restore")
       if (restore && (ops.length !== 1 || ops[0]?.op !== "restore")) {
         speakably("A board restore must be the only op in its patch.")
@@ -798,6 +826,7 @@ export const createSessionBoards = (options: {
         })),
       }
     })
+    return answer
   }
 
   const read: SessionBoards["read"] = async (input, caller) => {

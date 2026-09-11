@@ -304,8 +304,13 @@ export interface Tend<Region = unknown, Card = unknown> {
   board: {
     /** Verb: draw on a conversation's whiteboard — geometry only, ops in
      *  order; an unknown board id creates the board. Context code and the
-     *  user name the session; an agent's own is implied. */
-    patch(input: BoardPatchInput): Promise<void>
+     *  user name the session; an agent's own is implied.
+     *
+     *  Answers what it drew about the file cards in the patch (DK-12): a
+     *  card naming a machine this conversation is not on is one the person
+     *  cannot open, and the hand that drew it is told so at once rather
+     *  than finding out when the press fails. */
+    patch(input: BoardPatchInput): Promise<BoardPatchAnswer>
     /** Read: a conversation's boards as geometry — or one board as an
      *  image. `since` skips a board whose revision has not moved. The same
      *  scope as the patch: an agent reads its own boards and the boards it
@@ -473,6 +478,34 @@ export type BoardReadBoard =
 export type BoardReadAnswer =
   | { boards: Record<string, BoardReadBoard>; owner: BoardOwnerRef }
   | { board: string; revision: number; width: number; height: number; mimeType: "image/png"; data: string }
+
+/** What a file card names, and whether it can be opened from the
+ *  conversation it was drawn on (DK-12).
+ *
+ *  Only the MACHINE is answered, and that is the whole of what Tend honestly
+ *  knows here: reading a workspace file is the context's own action
+ *  (`filesRead`), so whether the path is on disk is for the agent to check
+ *  with the shell it already has. A card naming another machine, though,
+ *  cannot be opened from this conversation whatever is on disk over there —
+ *  a context may only read its own machine — and that is certain without
+ *  asking anyone. */
+export type BoardCardReach = {
+  id: string
+  /** The machine the card names, as it was written. */
+  machine: string
+  /** False when that is not this conversation's machine. */
+  onThisMachine: boolean
+}
+
+/** `board.patch`'s answer. The patch has already applied — nothing here is a
+ *  refusal. It reports, so the hand that drew a card learns at once that it
+ *  is one the person will not be able to open. */
+export type BoardPatchAnswer = {
+  /** One per file card this patch added or replaced. Absent where the patch
+   *  carried none, and for a CONTEXT board, which is not on one machine and
+   *  so has nothing to say about this. */
+  cards?: BoardCardReach[]
+}
 
 /** A spawn's link (Q13): the shape on a board that will stand for the new
  *  session. The one accept writes the session and the link together, so
@@ -899,7 +932,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "board.patch",
     kind: "verb",
     description:
-      "Draw on a conversation's board: shapes at positions, applied in order. Each shape carries kind: rect|ellipse|diamond|text|arrow|line|path|file (the key is `kind`, not `type`) and a unique `id`. Shapes: rect/ellipse/diamond {id, kind, x, y, w, h, text?}; text {id, kind, x, y, text, size?, bold?}; arrow {id, kind, from, to, points?, route?, text?}, where optional points are intermediate {x, y} route points for a smooth curved arrow; line {id, kind, from, to, text?}; from/to is a point {x, y} or another shape's id (a line is an arrow without a head); path {id, kind, points: [{x, y}, …]}; file {id, kind, x, y, w, h, source: {machine, root, path}, range?: {from, to}, revision?} names a file as a card — with a `range` (1-based inclusive lines) it points at those lines, without one at the whole file. `revision` is the sha256 the file read as when those lines were taken, so a reader can be told the file has moved on since; give it only beside a range. A card carries no text, no bytes and no link. Every shape may carry color: ink|accent|green|amber|brick|muted (a name, never a hex; absent is ink). Text size is s|m|l (12/16/24 px; absent is s) and bold is true|false. A box grows to fit its text, so write what you mean and let the box size itself. An arrow between two shapes with no points is routed around the other shapes for you and re-routed whenever they move — give `points` (or `route: \"hand\"`) to route it yourself, `route: \"auto\"` to hand it back. Ops: add {shape, at?} (at = index in the stack, default on top), set {id, fields} (color, size, bold included), replace {shape} (rewrite a shape whole under its id; its link must ride through unchanged), remove {id}, select {ids} (the board records whose hand selected — yours, when you send it), link {id, session}, unlink {id}, clear, rename {name}, drop (close into history), restore (bring the named board back; it must be the only op). An unknown board id creates it unless that id is in history. Example: {\"board\": \"plan\", \"ops\": [{\"op\": \"add\", \"shape\": {\"id\": \"parse\", \"kind\": \"rect\", \"x\": 40, \"y\": 40, \"w\": 160, \"h\": 56, \"text\": \"parse the feed\"}}]}. A board may belong to a context instead of a conversation: {\"context\": \"prs\", \"board\": \"pr:3075\"} draws the prs context's own board for PR #3075 — any session hosted in that context may draw there, and a context board keeps no history (drop deletes it; restore is refused).",
+      "Draw on a conversation's board: shapes at positions, applied in order. Each shape carries kind: rect|ellipse|diamond|text|arrow|line|path|file (the key is `kind`, not `type`) and a unique `id`. Shapes: rect/ellipse/diamond {id, kind, x, y, w, h, text?}; text {id, kind, x, y, text, size?, bold?}; arrow {id, kind, from, to, points?, route?, text?}, where optional points are intermediate {x, y} route points for a smooth curved arrow; line {id, kind, from, to, text?}; from/to is a point {x, y} or another shape's id (a line is an arrow without a head); path {id, kind, points: [{x, y}, …]}; file {id, kind, x, y, w, h, source: {machine, root, path}, range?: {from, to}, revision?} names a file as a card — with a `range` (1-based inclusive lines) it points at those lines, without one at the whole file. `revision` is the sha256 the file read as when those lines were taken, so a reader can be told the file has moved on since; give it only beside a range. A card carries no text, no bytes and no link. Every shape may carry color: ink|accent|green|amber|brick|muted (a name, never a hex; absent is ink). Text size is s|m|l (12/16/24 px; absent is s) and bold is true|false. A box grows to fit its text, so write what you mean and let the box size itself. An arrow between two shapes with no points is routed around the other shapes for you and re-routed whenever they move — give `points` (or `route: \"hand\"`) to route it yourself, `route: \"auto\"` to hand it back. Ops: add {shape, at?} (at = index in the stack, default on top), set {id, fields} (color, size, bold included), replace {shape} (rewrite a shape whole under its id; its link must ride through unchanged), remove {id}, select {ids} (the board records whose hand selected — yours, when you send it), link {id, session}, unlink {id}, clear, rename {name}, drop (close into history), restore (bring the named board back; it must be the only op). An unknown board id creates it unless that id is in history. Example: {\"board\": \"plan\", \"ops\": [{\"op\": \"add\", \"shape\": {\"id\": \"parse\", \"kind\": \"rect\", \"x\": 40, \"y\": 40, \"w\": 160, \"h\": 56, \"text\": \"parse the feed\"}}]}. A board may belong to a context instead of a conversation: {\"context\": \"prs\", \"board\": \"pr:3075\"} draws the prs context's own board for PR #3075 — any session hosted in that context may draw there, and a context board keeps no history (drop deletes it; restore is refused). ANSWERS {cards?: [{id, machine, onThisMachine}]}: one entry per file card this patch added or replaced, saying whether it names the machine this conversation is on. A card that does not CANNOT be opened by the person reading the board, whatever is on disk over there — a context may only read its own machine. This reports; it never refuses, and a card naming somewhere else is allowed: a file on another branch or another box is often exactly what a conversation is about. Tend cannot tell you whether a PATH is on disk — that is your shell's to answer, so look before you point. A context board is not on one machine and answers nothing.",
     input: {
       type: "object",
       additionalProperties: false,

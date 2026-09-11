@@ -66,6 +66,34 @@ you choose — short and meaningful (\`parse\`, \`rank\`, \`deliver\`):
 - \`line\`: \`{id, kind, from, to, text?}\` — the same anchors, without a head
 - \`path\`: \`{id, kind, points: [{x, y}, ...]}\` — the user's freehand; you
   rarely need it
+- \`file\`: \`{id, kind, x, y, w, h, source: {machine, root, path}, range?, revision?}\`
+  — a **file card**: the board's way of pointing at a file. With a
+  \`range\` of \`{from, to}\` (1-based, inclusive lines) it points at those
+  lines; without one, at the whole file. Pressing it opens the file in the
+  person's desk. It carries no text and no bytes — a card is a reference,
+  which is what keeps a board a drawing. \`revision\` is the sha256 the file
+  read as when you took those lines: a FACT TO COMPARE, so a reader can be
+  told the file has moved on, never an address to fetch. Give it only
+  beside a range, and only for bytes you actually read.
+
+## Pointing at a file the person cannot open
+
+A card may name something that is not there, and that is allowed — a file on
+another branch, or on a box you are working from and they are not, is often
+exactly what a conversation is about. What you must not do is point silently
+and let them discover it by pressing.
+
+\`board.patch\` answers \`{cards?: [{id, machine, onThisMachine}]}\`, one entry
+per file card you added or replaced. \`onThisMachine: false\` means the card
+names a machine the conversation is not on, so **the person cannot open it**
+— a context may only read its own machine. Say so in your message when that
+happens, rather than leaving a card that fails under the hand.
+
+Tend cannot tell you whether a PATH exists: reading a workspace file is the
+context's own action, not the board's. Your shell can, so **look before you
+point**. If you decide the file should be there, check it out — then say so,
+and the person's desk picks up the new tree. If it should stay where it is,
+say that instead. Both are good answers; silence is not.
 
 Any shape may carry \`color\`: \`ink\` (absent, the default), \`accent\`,
 \`green\`, \`amber\`, \`brick\` or \`muted\` — a name, never a hex, so it reads
