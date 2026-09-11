@@ -443,20 +443,22 @@ describe("a failed launch (ledger 190)", () => {
         "inv-git": {
           outcome: "error",
           message: "git timed out after 120000ms.\nsecond line",
-          failed: { verb: "actions.toolwrights.send", input: { goal: "Review throwaway A", bench: "tend" }, at: "2026-09-03T11:30:00Z" },
+          failed: { verb: "actions.toolwrights.send", input: { goal: "Review throwaway A", bench: "tend" }, at: "2026-09-03T11:30:00Z", caller: "user" },
         },
         "inv-plain": { outcome: "error", message: "The PR does not exist." },
         "inv-gone": {
           outcome: "error",
           message: "no such context",
-          failed: { verb: "actions.nobody.send", input: {}, at: "2026-09-03T11:31:00Z" },
+          failed: { verb: "actions.nobody.send", input: {}, at: "2026-09-03T11:31:00Z", caller: "agent" },
         },
       },
     }
     const items = liveInboxItemsOf(document)
+    /* The id is the group's — context, action, class of complaint — not
+       the invocation's (PR-03), so the row keeps its id as it grows. */
     expect(items).toEqual([
       {
-        id: "failed:inv-git",
+        id: "failed:toolwrights:send:918dc560",
         kind: "failed",
         title: "Send a Toolwright…",
         what: "launch failed: git timed out after 120000ms.",
@@ -474,7 +476,7 @@ describe("a failed launch (ledger 190)", () => {
     /* The wire item decodes exactly, retry included; a read copy keeps it. */
     expect(decodeWireInbox(JSON.parse(JSON.stringify(wire)), "inbox", (detail) => { throw new Error(detail) })).toEqual(wire)
     const read = markInboxRead(document, wire.items, NOW)!
-    expect(read.inbox?.kept["failed:inv-git"]?.retry).toEqual(wire.items[0]!.retry)
+    expect(read.inbox?.kept["failed:toolwrights:send:918dc560"]?.retry).toEqual(wire.items[0]!.retry)
   })
 
   test("a refused Reply is never a failed row: a launch whose verb and input are a row's reply — the row still published, or read and withdrawn — is not listed; the same action asked another way is (HR-02, D-06)", () => {
@@ -487,21 +489,100 @@ describe("a failed launch (ledger 190)", () => {
       inbox: [{ id: "b", kind: "needs", title: "t", what: "w", at: "2026-09-03T07:00:00Z", reply: { action: "nudge" } }],
     })
     const invocations: StateDocument["invocations"] = {
-      "inv-reply": { outcome: "error", message: "The request was already answered.", failed: { verb: "actions.workers.answer", input: { request: "ask", answer: "yes" }, at } },
-      "inv-bare": { outcome: "error", message: "Nothing to nudge.", failed: { verb: "actions.prs.nudge", input: {}, at } },
-      "inv-other": { outcome: "error", message: "No such request.", failed: { verb: "actions.workers.answer", input: { request: "other", answer: "yes" }, at } },
+      "inv-reply": { outcome: "error", message: "The request was already answered.", failed: { verb: "actions.workers.answer", input: { request: "ask", answer: "yes" }, at, caller: "user" } },
+      "inv-bare": { outcome: "error", message: "Nothing to nudge.", failed: { verb: "actions.prs.nudge", input: {}, at, caller: "user" } },
+      "inv-other": { outcome: "error", message: "No such request.", failed: { verb: "actions.workers.answer", input: { request: "other", answer: "yes" }, at, caller: "user" } },
     }
     const document: StateDocument = { ...documentOf([workers, prs]), invocations }
-    const failedOf = (candidate: StateDocument) => liveInboxItemsOf(candidate).filter((item) => item.kind === "failed").map((item) => item.id)
-    expect(failedOf(document)).toEqual(["failed:inv-other"])
+    const failedOf = (candidate: StateDocument) => liveInboxItemsOf(candidate).filter((item) => item.kind === "failed").map((item) => item.what)
+    expect(failedOf(document)).toEqual(["launch failed: No such request."])
     /* The row read, then withdrawn by its context (answered): the kept copy
        still says what its Reply sent, so the refusal stays a toast. */
     const read = markInboxRead(document, projectInbox(document).items, NOW)!
     const withdrawn: StateDocument = { ...read, contexts: [withItems("workers", "Workers", [], { inbox: [] }), withItems("prs", "Pull requests", [], { inbox: [] })] }
     expect(read.inbox?.kept["ctx:workers:ask"]?.reply).toBeDefined()
-    expect(failedOf(withdrawn)).toEqual(["failed:inv-other"])
+    expect(failedOf(withdrawn)).toEqual(["launch failed: No such request."])
     /* No row ever carried it: the refusal is a failed launch, as before. */
-    expect(failedOf({ ...documentOf([withItems("workers", "Workers", [], { inbox: [] })]), invocations })).toEqual(["failed:inv-reply", "failed:inv-other"])
+    expect(failedOf({ ...documentOf([withItems("workers", "Workers", [], { inbox: [] })]), invocations })).toEqual(["launch failed: The request was already answered.", "launch failed: No such request."])
+  })
+
+  /* PR-03: one evening's Inbox held six rate-limit rows, four "invalid
+     response" rows and their Retries, every one the same launch refused the
+     same way again. */
+  describe("one row per class of complaint (PR-03)", () => {
+    const prs: ContextRecord = {
+      ...context("prs", "Pull requests", []),
+      actions: [{ name: "post", title: "Post the review", takesInput: true }, { name: "review", title: "Review", takesInput: true }],
+    }
+    const refused = (verb: string, input: unknown, at: string, message: string, caller: "user" | "device" | "agent" = "user"): StateDocument["invocations"][string] => ({
+      outcome: "error",
+      message,
+      failed: { verb, input, at, caller },
+    })
+    const rest = (minutes: number, until: string) => `GitHub rate limit hit — resting ${minutes}m, until ${until} UTC.`
+
+    test("the same launch refused the same way three times is one row: ×3, at the newest refusal, one Retry with the newest input; a budget rest carries no Retry", () => {
+      const document: StateDocument = {
+        ...documentOf([prs]),
+        invocations: {
+          "inv-1": refused("actions.prs.post", { pr: 3462 }, "2026-09-10T20:00:56Z", rest(4, "20:04")),
+          "inv-3": refused("actions.prs.post", { pr: 3462 }, "2026-09-10T20:05:14Z", rest(11, "20:15")),
+          "inv-2": refused("actions.prs.post", { pr: 3462 }, "2026-09-10T20:01:23Z", rest(4, "20:04")),
+          /* Another action's rest is its own row; another complaint on the
+             same action is too, and it keeps its Retry — the newest one. */
+          "inv-4": refused("actions.prs.review", { pr: 3459 }, "2026-09-10T20:33:58Z", rest(3, "20:36")),
+          "inv-5": refused("actions.prs.review", { pr: 3445 }, "2026-09-10T15:05:07Z", "GitHub returned an invalid response."),
+          "inv-6": refused("actions.prs.review", { pr: 3462 }, "2026-09-10T19:54:24Z", "GitHub returned an invalid response."),
+          "inv-7": refused("actions.prs.review", { pr: 3445 }, "2026-09-10T15:05:14Z", "GitHub returned an invalid response."),
+        },
+      }
+      const items = liveInboxItemsOf(document).filter((item) => item.kind === "failed")
+      expect(items.map((item) => [item.id, item.what, item.at, item.retry])).toEqual([
+        ["failed:prs:post:b69c603b", "launch failed: GitHub rate limit hit — resting 11m, until 20:15 UTC. · ×3", "2026-09-10T20:05:14Z", undefined],
+        ["failed:prs:review:b69c603b", "launch failed: GitHub rate limit hit — resting 3m, until 20:36 UTC.", "2026-09-10T20:33:58Z", undefined],
+        ["failed:prs:review:dc58e734", "launch failed: GitHub returned an invalid response. · ×3", "2026-09-10T19:54:24Z", { action: "review", input: { pr: 3462 } }],
+      ])
+      expect(items.map((item) => [item.title, item.source])).toEqual([["Post the review", "Pull requests"], ["Review", "Pull requests"], ["Review", "Pull requests"]])
+      /* Every row still crosses the wire and decodes as itself, Retry or none. */
+      const wire = projectSnapshot(document).inbox!
+      expect(decodeWireInbox(JSON.parse(JSON.stringify(wire)), "inbox", (detail) => { throw new Error(detail) })).toEqual(wire)
+    })
+
+    test("a launch refused again after its row was read is news again: the mark goes and the row stands unread at the new refusal", () => {
+      const first: StateDocument = {
+        ...documentOf([prs]),
+        invocations: { "inv-1": refused("actions.prs.review", { pr: 3445 }, "2026-09-10T15:05:07Z", "GitHub returned an invalid response.") },
+      }
+      const readAt = Date.parse("2026-09-10T15:06:00Z")
+      const read = markInboxRead(first, projectInbox(first).items, readAt)!
+      expect(projectInbox(read).unread).toBe(0)
+      expect(reconcileInbox(read, readAt)).toBeUndefined()
+      const again: StateDocument = {
+        ...read,
+        invocations: { ...read.invocations, "inv-2": refused("actions.prs.review", { pr: 3445 }, "2026-09-10T15:07:00Z", "GitHub returned an invalid response.") },
+      }
+      const reconciled = reconcileInbox(again, Date.parse("2026-09-10T15:07:01Z"))!
+      expect(reconciled.inbox?.read).toEqual({})
+      expect(reconciled.inbox?.kept).toEqual({})
+      const inbox = projectInbox(reconciled)
+      expect(inbox.unread).toBe(1)
+      expect(inbox.items[0]).toMatchObject({ id: "failed:prs:review:dc58e734", what: "launch failed: GitHub returned an invalid response. · ×2", at: "2026-09-10T15:07:00Z", read: false })
+      /* A row read after its newest refusal keeps its mark. */
+      const settledAgain = markInboxRead(reconciled, inbox.items, Date.parse("2026-09-10T15:08:00Z"))!
+      expect(reconcileInbox(settledAgain, Date.parse("2026-09-10T15:08:01Z"))).toBeUndefined()
+    })
+
+    test("the hand is recorded but changes nothing: a phone's and an agent's refusals coalesce with the user's", () => {
+      const document: StateDocument = {
+        ...documentOf([prs]),
+        invocations: {
+          "inv-1": refused("actions.prs.review", { pr: 1 }, "2026-09-10T15:05:07Z", "GitHub returned an invalid response.", "user"),
+          "inv-2": refused("actions.prs.review", { pr: 1 }, "2026-09-10T15:05:08Z", "GitHub returned an invalid response.", "device"),
+          "inv-3": refused("actions.prs.review", { pr: 1 }, "2026-09-10T15:05:09Z", "GitHub returned an invalid response.", "agent"),
+        },
+      }
+      expect(liveInboxItemsOf(document).map((item) => item.what)).toEqual(["launch failed: GitHub returned an invalid response. · ×3"])
+    })
   })
 })
 
@@ -741,7 +822,7 @@ describe("the attention migration (CFG-04)", () => {
   const BEFORE: readonly (readonly [string, boolean])[] = [
     ["needs:s-ask:2", true],
     ["mail:m:2", false],
-    ["failed:inv-git", false],
+    ["failed:prs:lane:918dc560", false],
     ["ctx:prs:3090", false],
     ["ctx:prs:3075", true],
     ["ctx:prs:spike", false],

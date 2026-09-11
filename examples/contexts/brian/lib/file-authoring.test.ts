@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { constants, tmpdir } from 'node:os'
 import { join } from 'node:path'
-// Use the same personal import as pairing-backend, from the shared owned helpers.
+// Use the same personal import as desk-backend, through its owned symlink.
 import { isVerifiedPlatform, openRoots } from './file-authoring/rooted-read'
 
 const nativeTest = isVerifiedPlatform() ? test : test.skip

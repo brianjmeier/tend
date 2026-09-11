@@ -110,6 +110,8 @@ import {
   type DeskCapacity,
 } from "./desk-arrangement"
 
+import { ROW_WORD, sessionLife } from "./worker-life"
+
 /** The desk is region-agnostic: whatever the owner draws, its sessions and
  *  dispatch are the kit's own shapes. */
 type Props = DeskProps<unknown, unknown>
@@ -687,8 +689,11 @@ function SessionDesk({
   const fileWord = fileUnread ? "unread" : ""
   const [editorStatus, setEditorStatus] = useState<FileEditorStatus | null>(null)
   const status = requested === null ? null : editorStatus
-  const life = session.alive ? ("working" as const) : ("resting" as const)
-  const stateWord = session.alive ? "running" : "resting"
+  /* The row's word, by the row's rule (WK-02): the desk says of a Worker
+     exactly what its row on the board said — settled, working, needs you,
+     resting — never a second, process-only vocabulary. */
+  const life = sessionLife(session)
+  const stateWord = ROW_WORD[life]
 
   /* A tucked conversation that has moved since it was tucked. The wire has
      no per-conversation unread count — the kit's `unread` dot is scoped to

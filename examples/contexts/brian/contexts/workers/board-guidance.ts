@@ -69,17 +69,19 @@ before editing it, because his editor may hold a newer draft.
 `;
 
 /** Add a prepared skill to the existing launch without replacing its model, shell, or default Tend guidance. */
-export function withBoardGuidance(agent: AgentProgram): AgentProgram {
-	const name = "brian-worker-boards.md";
+export function withSkill(agent: AgentProgram, name: string, text: string): AgentProgram {
 	const guided: AgentProgram = {
 		...agent,
-		files: { ...agent.files, [name]: boardGuidance },
+		files: { ...agent.files, [name]: text },
 		command: (input) => {
 			const path = input.files?.[name];
-			if (!path) throw new Error("Workers board guidance was not prepared for this launch.");
+			if (!path) throw new Error(`Workers guidance ${name} was not prepared for this launch.`);
 			const command = agent.command(input);
 			return { ...command, args: [...command.args, "--skill", path] };
 		},
 	};
 	return guided;
 }
+
+export const withBoardGuidance = (agent: AgentProgram): AgentProgram =>
+	withSkill(agent, "brian-worker-boards.md", boardGuidance);

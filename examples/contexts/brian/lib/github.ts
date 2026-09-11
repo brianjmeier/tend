@@ -24,6 +24,11 @@ export const repository = "example-org/monorepo";
 export type CheckSummary = {
 	state: "passing" | "running" | "failing";
 	failing: string[];
+	/** How many checks were named and how many of them passed — "12 of 13
+	 *  green" beside the failing one. Present only when the read listed every
+	 *  check (`checksFrom`); a rolled-up state carries no counts. */
+	total?: number;
+	passed?: number;
 };
 
 export type PullRequest = {
@@ -218,11 +223,14 @@ export const checksFrom = (value: unknown): CheckSummary | undefined => {
 		.filter(([, state]) => state === "failing")
 		.map(([name]) => name);
 	const running = [...worst.values()].includes("pending");
+	/* One name, one check: the counts are over the worst state per name, the
+	   same reading the failing list is. */
+	const counts = { total: worst.size, passed: [...worst.values()].filter((state) => state === "passing").length };
 	return failing.length > 0
-		? { state: "failing", failing }
+		? { state: "failing", failing, ...counts }
 		: running
-			? { state: "running", failing: [] }
-			: { state: "passing", failing: [] };
+			? { state: "running", failing: [], ...counts }
+			: { state: "passing", failing: [], ...counts };
 };
 
 export const decodePullRequest = (

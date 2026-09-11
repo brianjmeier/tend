@@ -26,7 +26,15 @@ export type ScreenSession = {
 	machine?: string;
 	/** When it was spawned (ISO), off the wire (ledger 18 a). */
 	createdAt?: string;
-	conversation?: { status?: string; pendingRequests?: number; statusLine?: string };
+	/** The conversation's coarse clock (ISO): a run started or settled, an
+	 *  ask raised or answered — never a draft or a heartbeat (ledger 18 a).
+	 *  The rows' idle rule reads it (WK-01). */
+	lastActiveAt?: string;
+	/** The glance's facts (D3): the agent's own hand line, and — while it
+	 *  waits — what it is asking, in its own words (ledger 127). The kit's
+	 *  session type names only the hand; the question rides the same spread
+	 *  off the wire and is read here as optional, never assumed. */
+	conversation?: { status?: string; pendingRequests?: number; statusLine?: string; question?: string };
 };
 
 /** The one press a row can offer: discarding a delegation whose spawn was

@@ -16,7 +16,7 @@ import {
 	type PrsBoard,
 } from "./controller";
 import type { WorkerCard } from "./lib/worker-delegation";
-import { FIX_VERDICTS } from "./internal/fix-runtime";
+import { FIX_REPORT_CI_STATUSES, FIX_REPORT_RULES, FIX_VERDICTS } from "./internal/fix-runtime";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 
 export type { PrsBoard } from "./controller";
@@ -35,6 +35,14 @@ const reviewPublicationInput = {
 
 const prInput = {
 	pr: { type: "number", description: "The pull request number." },
+} as const;
+
+/** The desk composer's words ride the verb press (B4): Fix/Watch keeps them
+ *  on the lane for every fold; Review hands them to the reviewer as its
+ *  focus; on a lane already live they reach the running worker instead. */
+const prPressInput = {
+	...prInput,
+	instruction: { type: "string", optional: true, description: "Brian's words for the worker, from the desk composer." },
 } as const;
 
 const draftPatchInput = {
@@ -105,8 +113,12 @@ const reportInput = {
 			"For a review lane, report drafted or blocked; the PRs context alone produces posted. Fix lanes use their fix verdicts.",
 		enum: [...new Set([...REVIEW_WORKER_VERDICTS, ...FIX_VERDICTS])],
 	},
-	summary: "string",
-	questions: { type: "array", items: "string", optional: true, description: "For needs-brian fix reports, list each concrete question separately (1–10 questions, at most 500 characters each). Keep progress and verification details in summary." },
+	/* The fix half's contract is declared once, in `internal/fix-runtime.ts`
+	   (B1.a): the enum and the rule texts below are the ones the decoder
+	   enforces, so the schema a worker's tool shows refuses `ciStatus:
+	   "pending"` before the context does, and names the field when it does. */
+	summary: { type: "string", description: FIX_REPORT_RULES.summary },
+	questions: { type: "array", items: "string", optional: true, description: FIX_REPORT_RULES.questions },
 	event: {
 		type: "string",
 		enum: ["APPROVE", "REQUEST_CHANGES", "COMMENT"],
@@ -120,18 +132,23 @@ const reportInput = {
 		description:
 			"Required for review verdicts. Use [] when none; a blocked review keeps any verified findings already established. Omit for fix verdicts.",
 	},
-	observedAt: { type: "string", optional: true },
-	headSha: { type: "string", optional: true },
-	ciStatus: { type: "string", optional: true },
-	pushedSha: { type: "string", optional: true },
-	threadsAnswered: { type: "array", items: "string", optional: true },
+	observedAt: { type: "string", optional: true, description: FIX_REPORT_RULES.observedAt },
+	headSha: { type: "string", optional: true, description: FIX_REPORT_RULES.headSha },
+	ciStatus: {
+		type: "string",
+		enum: FIX_REPORT_CI_STATUSES,
+		optional: true,
+		description: FIX_REPORT_RULES.ciStatus,
+	},
+	pushedSha: { type: "string", optional: true, description: FIX_REPORT_RULES.pushedSha },
+	threadsAnswered: { type: "array", items: "string", optional: true, description: FIX_REPORT_RULES.threadsAnswered },
 	publication: {
 		type: "string",
 		enum: ["post", "hold"],
 		optional: true,
 		description: "Required for a drafted review when the run's publication policy is agent-choice.",
 	},
-	followUps: { type: "array", items: "string", optional: true },
+	followUps: { type: "array", items: "string", optional: true, description: FIX_REPORT_RULES.followUps },
 } as const;
 
 const dismissInput = {
@@ -165,6 +182,8 @@ const reportPayload = (input: InferActionInput<typeof reportInput>): unknown => 
 			event: input.event,
 			findings: input.findings,
 			...(input.publication === undefined ? {} : { publication: input.publication }),
+			/* The head the lane reviewed pins its draft (B3.a). */
+			...(input.headSha === undefined ? {} : { headSha: input.headSha }),
 		};
 	}
 	return {
@@ -211,24 +230,31 @@ export const createTeamPrsContext = (profile: WorkflowProfile) => {
 	actions: {
 		review: {
 			description: "Review one unclaimed market pull request in its pinned checkout.",
-			input: prInput,
+			input: prPressInput,
 			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>, ctx: ActionProps) =>
-				controller.review(tend, ctx, { pr: input.pr }),
+			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prPressInput>, ctx: ActionProps) =>
+				controller.review(tend, ctx, { pr: input.pr, ...(input.instruction === undefined ? {} : { instruction: input.instruction }) }),
 		},
 		"re-review": {
-			description: "Re-review one changed market pull request in its pinned checkout.",
-			input: prInput,
+			description: "Re-review one changed market pull request in its pinned checkout — the prior review session resumes when it is still around.",
+			input: prPressInput,
 			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>, ctx: ActionProps) =>
-				controller.review(tend, ctx, { pr: input.pr }),
+			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prPressInput>, ctx: ActionProps) =>
+				controller.review(tend, ctx, { pr: input.pr, ...(input.instruction === undefined ? {} : { instruction: input.instruction }) }),
 		},
 		watch: {
 			description: "Watch one authored pull request through its deterministic fix folds.",
-			input: prInput,
+			input: prPressInput,
 			access: "all",
+			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prPressInput>, ctx: ActionProps) =>
+				controller.fix(tend, ctx, input.pr, input.instruction),
+		},
+		babysit: {
+			description: "After opening your own PR, compact this calling session after this turn and watch the PR using the same session and checkout. Use when the user requested babysitting; otherwise ask once after opening the PR. End your turn after acceptance. Do not call Watch separately or start another worker.",
+			input: prInput,
+			access: "context",
 			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>, ctx: ActionProps) =>
-				controller.fix(tend, ctx, input.pr),
+				controller.babysit(tend, ctx, input.pr, callerOf(ctx.caller)),
 		},
 		"stop-fixing": {
 			description: "Stop the live fix fold and remove the pull request from the durable fix watch.",
@@ -286,6 +312,13 @@ export const createTeamPrsContext = (profile: WorkflowProfile) => {
 			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>, ctx: ActionProps) =>
 				controller.skip(tend, ctx, input.pr),
 		},
+		"dismiss-report": {
+			description: "Dismiss the last fix report kept on one authored pull request's desk; the lane, if any, is untouched.",
+			input: prInput,
+			access: "user",
+			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>) =>
+				controller.dismissReport(tend, input.pr),
+		},
 		report: {
 			description: "Report one bounded review or fix pass for the pull request owned by this context lane.",
 			input: reportInput,
@@ -317,6 +350,20 @@ export const createTeamPrsContext = (profile: WorkflowProfile) => {
 			access: "user",
 			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof switchInput>, ctx: ActionProps) =>
 				controller.setSwitch(tend, ctx, { name: "reviewing", on: input.on }),
+		},
+		mute: {
+			description: "Mute one market pull request at its current head — not for me — until its head moves. GitHub is not touched.",
+			input: prInput,
+			access: "user",
+			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>) =>
+				controller.mute(tend, { pr: input.pr }),
+		},
+		unmute: {
+			description: "Unmute one market pull request: it files under its obligation again.",
+			input: prInput,
+			access: "user",
+			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>) =>
+				controller.unmute(tend, { pr: input.pr }),
 		},
 		"review-publication": {
 			description: "Choose the publication contract snapshotted by future review rounds.",

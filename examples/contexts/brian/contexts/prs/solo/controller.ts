@@ -1,5 +1,6 @@
 import { boundedProse } from "./lib/durable-file";
 import { messageOf } from "./lib/errors";
+import { promptSessionContinuation } from "./lib/session-continuation";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import type {
 	WorkerContext,
@@ -108,7 +109,11 @@ export const createSoloPrController = ({
 						const { outcome: _outcome, ...withoutOutcome } = entry;
 						return withoutOutcome;
 					});
-					await tend.sessions.prompt({ id: existing.sessionId, message: promptFor(profile, pr), mode: "followUp" });
+					await promptSessionContinuation(tend.sessions, {
+						id: existing.sessionId,
+						message: promptFor(profile, pr),
+						revive: ctx.sessions.find((session) => session.id === existing.sessionId)?.alive === false,
+					});
 				}
 				return { slot: existing.slot, ...(existing.sessionId === undefined ? {} : { sessionId: existing.sessionId }), reused: true };
 			}

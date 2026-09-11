@@ -595,6 +595,10 @@ export function Palette({
               aria-autocomplete="list"
               aria-activedescendant={activeId}
               autoFocus
+              autoCorrect="off"
+              autoCapitalize="off"
+              autoComplete="off"
+              spellCheck={false}
               className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-[15px] text-ink outline-none placeholder:text-faint"
               value={query}
               placeholder={placeholder}
@@ -655,6 +659,13 @@ export function Palette({
           aria-autocomplete="list"
           aria-activedescendant={activeId}
           autoFocus={shell}
+          /* A query, not prose (CK-05): the webview's autocorrect bubble and
+             its capitalisation stay off, or "review" becomes "Review" and the
+             matches change under the typist. The phone field above says the same. */
+          autoCorrect="off"
+          autoCapitalize="off"
+          autoComplete="off"
+          spellCheck={false}
           className={cx(
             "min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-ink outline-none placeholder:text-faint",
             shell ? "text-[15px]" : "text-[14px]",

@@ -59,7 +59,7 @@ easy mistake.
 
 | Tier | What | Source | Cost | Freshness |
 | --- | --- | --- | --- | --- |
-| **Market** | Every open PR, seen shallowly | Tend's own GitHub search (since 2026-08-28) | One search + one checks batch for the whole board | Adaptive: 30 seconds after change, up to four minutes while quiet |
+| **Market** | Every open PR, seen shallowly | Tend's own GitHub search (since 2026-08-28) | One search + one checks batch for the whole board | Adaptive: a minute after change, up to four minutes while quiet; the next tick after Brian acts |
 | **Detail** | One PR, the review-side facts | The market row's fields, and nothing else | Free — it is a projection | As fresh as the market read |
 | **Landing** | One PR, the merge-side facts | GitHub, per PR | One call | Read at the moment it is needed |
 

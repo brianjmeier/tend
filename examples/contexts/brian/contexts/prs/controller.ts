@@ -1,7 +1,7 @@
 import { createReportQuestions, extractReportQuestions, type QuestionSource } from "./internal/report-questions";
 import { randomUUID } from "node:crypto";
 import { unlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { boundedProse, loadDurableFile, saveDurableFile } from "./lib/durable-file";
 import { isRecord, isString } from "./lib/decode";
@@ -41,7 +41,7 @@ import {
 	MISSING_WORKER_GRACE_MS,
 	missingWorkerVerdict,
 } from "./internal/missing-worker";
-import { createPrDetailReader, type PrDetail } from "./internal/pr-detail";
+import { createPrDetailReader, createPrSizeCache, readPrSize, type PrDetail, type PrSize } from "./internal/pr-detail";
 import { performPrWorkAction } from "./internal/pr-work-actions";
 import type { PrWorkAction } from "./internal/pr-work-rules";
 import {
@@ -74,6 +74,11 @@ import {
 	verdictOfEvent,
 } from "./internal/review-ledger";
 import { handoffBrief, managedRepositoryNameOf } from "./internal/handoff-brief";
+import { sendSessionContinuation } from "./lib/session-continuation";
+import { createPrBabysitting, type Babysitter } from "./lib/pr-babysitting";
+import { loadFixList } from "./internal/fix-list";
+import { claimOrphanedWorkspaces, finishedRecordPrs, type WorkspacePool } from "./internal/finished-pr-cleanup";
+import { stateRoot } from "./lib/private-state";
 import { MANAGED_REPOSITORIES } from "./lib/managed-workspaces";
 import {
 	activateReview,
@@ -124,6 +129,8 @@ import {
 	type WorkerRoster,
 } from "./lib/worker-roster";
 import {
+	dismissFixReport,
+	retireFixing,
 	observeFixing,
 	queueFixing,
 	queueStopFixing,
@@ -132,7 +139,7 @@ import {
 	stopFixing,
 	type FixingView,
 } from "./fixing";
-import { isFixVerdict } from "./internal/fix-runtime";
+import { isFixVerdict, loadFixRuntime } from "./internal/fix-runtime";
 import {
 	SEVERITIES,
 	standingFindings,
@@ -279,6 +286,8 @@ const reviewAssignment = (input: {
 	headSha: string;
 	headRefName: string | undefined;
 	mode: ReviewMode;
+	/** Brian's words from the desk composer, when the press carried any. */
+	focus?: string;
 }): string => {
 	const delivery = {
 		"agent-choice": "agent decides — do not post directly. Report `publication: \"post\"` for an ordinary review you judge safe to publish now, or `publication: \"hold\"` when Brian should approve it first. The PRs context performs the actual GitHub mutation.",
@@ -296,13 +305,54 @@ const reviewAssignment = (input: {
 		`- Review pass: ${input.type}`,
 		`- Expected head SHA: ${input.headSha}`,
 		`- Delivery: ${delivery}`,
+		...(input.focus === undefined ? [] : ["", `Brian's focus for this pass: ${input.focus}`]),
 		"",
-		"`actions.prs.report` is the completion boundary. Report `drafted` with the review event and findings. If a material clarification prevents a responsible verdict, report `blocked` with event `COMMENT`, put the focused question in the summary, and include any verified findings already established (`findings: []` if none). Do not finish with prose alone.",
+		"`actions.prs.report` is the completion boundary. Report `drafted` with the review event, the findings and `headSha` — the full 40-hex SHA you actually reviewed (read it from GitHub; if the expected head above is stale, review the real head and report that one). If a material clarification prevents a responsible verdict, report `blocked` with event `COMMENT`, put the focused question in the summary, and include any verified findings already established (`findings: []` if none). Do not finish with prose alone.",
 		"",
 		handoffBrief({
 			repository: managedRepositoryNameOf(input.repository, MANAGED_REPOSITORIES),
 			branch: input.headRefName,
 		}),
+	].join("\n");
+};
+
+/** GitHub's compare between two heads, reduced to what a resumed reviewer
+ *  needs to hear. */
+export type ReviewCompare = { commits: { sha: string; message: string }[]; files: string[] };
+
+/** What a resumed review session is told (B5): the same assignment, plus
+ *  what moved since the head it last covered — the commits and the files —
+ *  so it re-verifies only what changed. When the compare read failed the
+ *  lane is told the two SHAs and diffs them itself. */
+export const reviewResumeBrief = (input: {
+	goal: string;
+	previousHead: string | null;
+	headSha: string;
+	changes: ReviewCompare | null;
+}): string => {
+	const since =
+		input.previousHead === null
+			? "Your previous pass on this pull request was not posted (discarded or superseded); review the current head afresh, reusing what you already read where it still holds."
+			: input.previousHead.toLowerCase() === input.headSha.toLowerCase()
+				? `This is a re-review at the same head as your last review (${input.headSha}); nothing moved — re-check only what the request asks, and carry forward what still stands.`
+				: [
+					`This is a re-review: your previous review covered ${input.previousHead}; the head is now ${input.headSha}.`,
+					...(input.changes === null
+						? [`Diff ${input.previousHead.slice(0, 7)}..${input.headSha.slice(0, 7)} yourself (fetch, then diff --stat) and re-verify only what changed.`]
+						: [
+								`${input.changes.commits.length} new commit${input.changes.commits.length === 1 ? "" : "s"}:`,
+								...input.changes.commits.map((commit) => `  - ${commit.sha.slice(0, 7)} ${commit.message.split("\n")[0]}`),
+								`${input.changes.files.length} file${input.changes.files.length === 1 ? "" : "s"} changed:`,
+								...input.changes.files.map((file) => `  - ${file}`),
+								"Re-verify only what changed; carry forward findings that still stand and drop the ones this head resolves.",
+							]),
+				].join("\n");
+	return [
+		"Continue in this PR's existing review session and checkout. Refresh GitHub state first; the assignment below replaces your previous completed assignment and its reporting contract stands (report `drafted` or `blocked` again — a fresh report, not the old one).",
+		"",
+		since,
+		"",
+		input.goal,
 	].join("\n");
 };
 
@@ -373,6 +423,8 @@ export type StoredReviewReport = {
 	event?: "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
 	/** Verified findings survive a blocked handoff with the material question. */
 	findings?: ReviewFinding[];
+	/** The head the lane said it reviewed, when it said. */
+	headSha?: string;
 	reportedAt: string;
 	slot: string;
 };
@@ -383,6 +435,13 @@ export type AnswerRecord = {
 	question: string;
 	answer: string;
 };
+
+/** One thing Brian typed under a PR and sent with the verb press. Dated,
+ *  and bound to the head the PR stood at when he pressed (Y1.3): a fold cut
+ *  at a newer head drops it — his own press re-supplies — and the lane's
+ *  end, Stop, and the merge clear it. Records from before the binding carry
+ *  no head and ride every fold, as they did. */
+export type InstructionRecord = { at: string; text: string; headSha?: string };
 
 /** The review clone for one pull request. Keyed by PR like `active`, because
  *  the workspace slot is a pure function of the PR (`deterministicSlot`), so a
@@ -401,6 +460,20 @@ type HandRecord = {
 	startedAt: string;
 };
 
+/** Conversation continuity survives completion of any one review/fix pass. */
+type PrConversation = { sessionId: string; slot: string; checkout: string; startedAt: string; checkoutOwner?: "workers" };
+
+/** Durable ownership survives conversation replacement and failed cleanup. */
+type PrWorkspace = {
+	pr: number;
+	pool: "review" | "fix";
+	slot: string;
+	checkout: string;
+	startedAt: string;
+	sessions: string[];
+	cleanup?: true;
+};
+
 type PrsBoardState = {
 	/** One run per PR. Its phase is the complete review lifecycle state. */
 	reviews: ReviewRuns;
@@ -408,7 +481,14 @@ type PrsBoardState = {
 	reports: Record<string, StoredReviewReport>;
 	answers: Record<string, AnswerRecord[]>;
 	clones: Record<string, CloneRecord>;
+	workspaces: Record<string, PrWorkspace>;
 	hands: Record<string, HandRecord>;
+	conversations: Record<string, PrConversation>;
+	/** Brian's words from the desk composer, carried by the Fix press (B4):
+	 *  kept per PR so every later fold of that lane — a relaunch after a
+	 *  timeout included — hears them, until the lane settles for good. Boards
+	 *  saved before this key read as none. */
+	instructions: Record<string, InstructionRecord[]>;
 	/** Brian's two switches, kept on the board so they survive a daemon
 	 *  restart: reviewing = the pilot may launch reviews on its own; fixing =
 	 *  the fix list may hand queued folds to workers on its own. Both start
@@ -416,6 +496,19 @@ type PrsBoardState = {
 	switches: PrsSwitches;
 	/** Default publication contract for future review rounds. */
 	reviewPublication: ReviewPublicationPolicy;
+	/** The market PRs Brian muted — "not for me" — each at the head he muted
+	 *  (PR-07). A mute holds one head: when the digest shows the PR moved on
+	 *  the record is dropped before the draw and the row files under its
+	 *  obligation again. Boards saved before mutes existed read as {}. */
+	muted: Record<string, string>;
+	/** Brian's PRs the merge queue was seen holding, each with the read that
+	 *  first saw it (B2.c). "Dropped from the queue" is observed, never
+	 *  assumed: a PR the queue never held reads its plain landing facts, and a
+	 *  restart must not forget what was seen — 3402 and 3439 read "dropped
+	 *  from the queue" on 2026-09-11 though neither had auto merge armed.
+	 *  Dropped when the PR leaves the market or Brian disarms it himself.
+	 *  Boards saved before it read as {}. */
+	sawQueued: Record<string, string>;
 };
 
 export type PrsSwitches = { reviewing: boolean; fixing: boolean };
@@ -430,10 +523,28 @@ export const emptyBoardState = (): PrsBoardState => ({
 	reports: {},
 	answers: {},
 	clones: {},
+	workspaces: {},
 	hands: {},
+	conversations: {},
+	instructions: {},
 	switches: { reviewing: false, fixing: false },
 	reviewPublication: "agent-choice",
+	muted: {},
+	sawQueued: {},
 });
+
+/** The mutes that still hold against the market read (PR-07): a record
+ *  whose PR the digest lists at another head is dropped — the PR moved on,
+ *  the mute is spent — as is one whose PR left the market. Nothing is
+ *  dropped without a read to compare against. */
+export const mutesStanding = (
+	muted: Readonly<Record<string, string>>,
+	prs: readonly Pick<DigestPr, "pr" | "headSha">[] | null,
+): Record<string, string> => {
+	if (prs === null) return { ...muted };
+	const headOf = new Map(prs.map((pr) => [String(pr.pr), pr.headSha]));
+	return Object.fromEntries(Object.entries(muted).filter(([pr, headSha]) => headOf.get(pr) === headSha));
+};
 
 
 
@@ -511,6 +622,9 @@ const decodeDraft = (value: unknown): ReviewDraft => {
 		draftedAt: value.draftedAt,
 		slot: value.slot,
 		attempt: value.attempt,
+		/* The drafting session survives a restart: it is what lets the
+		   returned lane revise or re-report after the run left the active set. */
+		...(isString(value.sessionId) ? { sessionId: value.sessionId } : {}),
 	};
 };
 
@@ -518,7 +632,9 @@ const decodeBoardState = (value: unknown): PrsBoardState => {
 	if (!isRecord(value)) throw new Error("The board state is invalid.");
 	/* Boards saved before hands existed carry no key: an empty record. */
 	const rawHands = value.hands === undefined ? {} : value.hands;
+	const rawConversations = value.conversations === undefined ? {} : value.conversations;
 	if (
+		!isRecord(rawConversations) ||
 		!isRecord(rawHands) ||
 		!isRecord(value.drafts) ||
 		!isRecord(value.reports) ||
@@ -556,6 +672,7 @@ const decodeBoardState = (value: unknown): PrsBoardState => {
 			...(raw.findings === undefined
 				? {}
 				: { findings: raw.findings.map(decodeFinding) }),
+			...(isString(raw.headSha) ? { headSha: raw.headSha } : {}),
 			reportedAt: raw.reportedAt,
 			slot: raw.slot,
 		};
@@ -595,7 +712,29 @@ const decodeBoardState = (value: unknown): PrsBoardState => {
 			startedAt: raw.startedAt,
 		};
 	}
+	const workspaces: Record<string, PrWorkspace> = {};
+	if (value.workspaces !== undefined) {
+		if (!isRecord(value.workspaces)) throw new Error("The workspace inventory is invalid.");
+		for (const [key, raw] of Object.entries(value.workspaces)) {
+			if (!isRecord(raw) || !Number.isSafeInteger(raw.pr) || Number(raw.pr) <= 0 ||
+				(raw.pool !== "review" && raw.pool !== "fix") || !isString(raw.slot) ||
+				!isString(raw.checkout) || !isString(raw.startedAt) || !Number.isFinite(Date.parse(raw.startedAt)) ||
+				!Array.isArray(raw.sessions) || !raw.sessions.every(isString) ||
+				(raw.cleanup !== undefined && raw.cleanup !== true) || key !== `${raw.pool}:${raw.slot}`) {
+				throw new Error("The workspace inventory is invalid.");
+			}
+			workspaces[key] = raw as PrWorkspace;
+		}
+	}
 	const clones: Record<string, CloneRecord> = {};
+	const conversations: Record<string, PrConversation> = {};
+	for (const [pr, raw] of Object.entries(rawConversations)) {
+		if (!isRecord(raw) || !isString(raw.sessionId) || !isString(raw.slot) ||
+			!isString(raw.checkout) || !isString(raw.startedAt) || !(raw.checkoutOwner === undefined || raw.checkoutOwner === "workers")) {
+			throw new Error("The board state is invalid.");
+		}
+		conversations[pr] = { sessionId: raw.sessionId, slot: raw.slot, checkout: raw.checkout, startedAt: raw.startedAt, ...(raw.checkoutOwner === "workers" ? { checkoutOwner: "workers" as const } : {}) };
+	}
 	for (const [pr, raw] of Object.entries(value.clones)) {
 		if (
 			!isRecord(raw) ||
@@ -618,7 +757,40 @@ const decodeBoardState = (value: unknown): PrsBoardState => {
 	const reviewPublication = REVIEW_PUBLICATION_POLICIES.includes(value.reviewPublication as never)
 		? value.reviewPublication as ReviewPublicationPolicy
 		: "agent-choice";
-	return { reviews, drafts, reports, answers, clones, hands, switches, reviewPublication };
+	/* Boards saved before instructions existed carry no key and read as none;
+	   a record that is not { at, text } is invalid like any other. */
+	const instructions: Record<string, InstructionRecord[]> = {};
+	if (value.instructions !== undefined) {
+		if (!isRecord(value.instructions)) throw new Error("The board state is invalid.");
+		for (const [pr, raw] of Object.entries(value.instructions)) {
+			if (!Array.isArray(raw)) throw new Error("The board state is invalid.");
+			instructions[pr] = raw.map((entry): InstructionRecord => {
+				if (!isRecord(entry) || !isString(entry.at) || !isString(entry.text)) throw new Error("The board state is invalid.");
+				if (entry.headSha !== undefined && !isString(entry.headSha)) throw new Error("The board state is invalid.");
+				return { at: entry.at, text: entry.text, ...(entry.headSha === undefined ? {} : { headSha: entry.headSha }) };
+			});
+		}
+	}
+	/* Boards saved before mutes existed carry no key and read as none muted
+	   (PR-07); a record that is not PR → head is invalid like any other. */
+	const muted: Record<string, string> = {};
+	if (value.muted !== undefined) {
+		if (!isRecord(value.muted)) throw new Error("The board state is invalid.");
+		for (const [pr, headSha] of Object.entries(value.muted)) {
+			if (!Number.isSafeInteger(Number(pr)) || !isString(headSha)) throw new Error("The board state is invalid.");
+			muted[pr] = headSha;
+		}
+	}
+	/* PR → the read that first saw it queued (B2.c); absent on older boards. */
+	const sawQueued: Record<string, string> = {};
+	if (value.sawQueued !== undefined) {
+		if (!isRecord(value.sawQueued)) throw new Error("The board state is invalid.");
+		for (const [pr, at] of Object.entries(value.sawQueued)) {
+			if (!Number.isSafeInteger(Number(pr)) || !isString(at) || Number.isNaN(Date.parse(at))) throw new Error("The board state is invalid.");
+			sawQueued[pr] = at;
+		}
+	}
+	return { reviews, drafts, reports, answers, clones, workspaces, hands, conversations, instructions, switches, reviewPublication, muted, sawQueued };
 };
 
 /** What a hand is told before Brian's own words: the PR, where it is checked
@@ -751,7 +923,11 @@ type PrsCaller = { kind: "user" } | { kind: "agent"; sessionId: string };
 export type PrsTend = WorkerTend &
 	ManagedCommandHost & {
 		draw(board: PrsBoard): Promise<unknown>;
-		sessions: WorkerTend["sessions"] & { kill(id: string): Promise<void> };
+		sessions: WorkerTend["sessions"] & {
+			kill(id: string): Promise<void>; delete(id: string): Promise<void>;
+			move(id: string, contextId: string): Promise<void>;
+			configure(input: { id: string; compact: true }): Promise<void>;
+		};
 	};
 
 type PreparedReviewWorkspace = { slot: string; checkout: string };
@@ -764,6 +940,10 @@ type FixVerificationInput = {
 };
 
 export type PrsSeams = {
+	readBabysitter(tend: PrsTend, sessionId: string, pr: DigestPr): Promise<Babysitter>;
+	registerBabysitter(worker: Babysitter, pr: number): Promise<{ sessionId: string; slot: string }>;
+	moveBabysitter(tend: PrsTend, sessionId: string): Promise<void>;
+	compactBabysitter(tend: PrsTend, sessionId: string): Promise<void>;
 	extractQuestions?(tend: PrsTend, source: QuestionSource): Promise<string[]>;
 	now(): Date;
 	cadence: PollCadence;
@@ -776,6 +956,9 @@ export type PrsSeams = {
 	): Promise<FreshReReview | null>;
 	acknowledgeReReview(tend: PrsTend, signal: FreshReReview): Promise<void>;
 	readDetail(tend: PrsTend, pr: DigestPr): Promise<PrDetail>;
+	/** The market desk's one point read (build brief 14): files · additions ·
+	 *  deletions · commits, budgeted. The controller caches it per head. */
+	readSize(tend: PrsTend, pr: DigestPr): Promise<PrSize>;
 	readDirectRow(tend: PrsTend, pr: number): Promise<DigestPr>;
 	readLanding(tend: PrsTend, pr: number): Promise<LandingFacts>;
 	/** The project of every Linear ticket the digest rows name, keyed by
@@ -785,7 +968,7 @@ export type PrsSeams = {
 	readDiagnosis(tend: PrsTend, pr: number): Promise<PullRequestDiagnosis>;
 	readPullRequestState(tend: PrsTend, pr: number): Promise<PullRequest["state"]>;
 	prepareReviewWorkspace(tend: PrsTend, pr: DigestPr, detail: PrDetail): Promise<PreparedReviewWorkspace>;
-	removeReviewWorkspace(tend: PrsTend, slot: string): Promise<void>;
+	removeReviewWorkspace(tend: PrsTend, slot: string, options?: { discardLocalWork: true }): Promise<void>;
 	/** A hand's checkout: the PR's head branch, or fresh main for post-merge work,
 	 *  in its own slot, so a hand and
 	 *  a review on the same PR never share a working tree. Removed through
@@ -807,7 +990,11 @@ export type PrsSeams = {
 			isCrossRepository: boolean;
 		},
 	): Promise<{ checkout: string }>;
-	removeFixWorkspace(tend: PrsTend, slot: string): Promise<void>;
+	removeFixWorkspace(tend: PrsTend, slot: string, options?: { discardLocalWork: true }): Promise<void>;
+	/** The clone directories a pool holds right now, each with the checkout
+	 *  path its lane would have recorded — the inventory's second source of
+	 *  truth beside the board (F1). */
+	listWorkspaces(tend: PrsTend, pool: WorkspacePool): Promise<{ slot: string; checkout: string }[]>;
 	reconcile(tend: PrsTend, ctx: PrsContext): Promise<WorkersProjection>;
 	delegate(
 		tend: PrsTend,
@@ -823,7 +1010,14 @@ export type PrsSeams = {
 	stopTree(tend: PrsTend, ctx: PrsContext, input: { root: string }): Promise<unknown>;
 	kill(tend: PrsTend, sessionId: string): Promise<void>;
 	send(tend: PrsTend, sessionId: string, body: string): Promise<void>;
+	/** A prompt to a LIVE session, queued the way pi requires while it is
+	 *  mid-turn (B4.a/B4.c): mail is read only when the agent looks at its
+	 *  inbox; a follow-up prompt is folded into the conversation when the
+	 *  turn settles. */
+	prompt(tend: PrsTend, sessionId: string, message: string, mode: "followUp"): Promise<void>;
 	revive(tend: PrsTend, sessionId: string): Promise<void>;
+	/** What moved between two heads, for a resumed reviewer (B5). */
+	readCompare(tend: PrsTend, base: string, head: string): Promise<ReviewCompare>;
 	parkCron(tend: PrsTend): Promise<boolean>;
 	findPostedReview(
 		tend: PrsTend,
@@ -905,8 +1099,9 @@ export const prsMachine = (
 	return machine;
 };
 
+const defaultPrsRoster = createWorkerRoster({ root: defaultRosterRoot(process.env, PRS_NAMESPACE) });
 const defaultDelegation = createPrsDelegation({
-	roster: createWorkerRoster({ root: defaultRosterRoot(process.env, PRS_NAMESPACE) }),
+	roster: defaultPrsRoster,
 	cleanup: createCleanupQueue({ root: defaultRosterRoot(process.env, PRS_NAMESPACE) }),
 	workspacesFor: (tend, namespace) =>
 		createManagedWorkspaces({ namespace, runner: createManagedCommandRunner(tend) }),
@@ -940,7 +1135,9 @@ const landingChecksFrom = (rollup: unknown): CheckSummary | null => {
 	if (summary === undefined || named === undefined) {
 		throw new Error("GitHub returned an invalid landing response.");
 	}
-	return { state: summary.state, failing: named.failing };
+	/* The rollup's verdict, the named read's list and counts (redesign facts
+	   table: "12 of 13 green") — the same read, nothing extra asked. */
+	return { state: summary.state, failing: named.failing, ...(named.total === undefined || named.passed === undefined ? {} : { total: named.total, passed: named.passed }) };
 };
 
 export const landingFactsFrom = (value: unknown, readAt: string): LandingFacts => {
@@ -1094,14 +1291,15 @@ export const createDefaultPrsSeams = (
 		detail: { isCrossRepository: boolean; baseRefName: string; headRefName: string },
 		postMergeBranch?: string,
 	): Promise<{ slot: string; checkout: string }> => {
-		// A new post-merge hand must fetch current main without resetting an older hand’s work.
-		const suffix = postMergeBranch === undefined ? "" : `\npost-merge-${randomUUID()}`;
+		// A replacement hand must never reuse a checkout held by a departed session.
+		const suffix = kind === "hand" ? `\nhand-${randomUUID()}` : "";
 		const slot = deterministicSlot(`tend-prs-${kind}\n${config.workspaceRepo}\n${pr.pr}${suffix}`);
 		const prepared = await reviewWorkspaces(tend).prepare({
 			slot,
 			repository: config.workspaceRepo,
 			branch: postMergeBranch ?? workBranchOf(detail),
 			spareBranch: managedDefaultBranch(config.workspaceRepo),
+			warmSpare: false,
 		});
 		return { slot, checkout: prepared.checkout };
 	};
@@ -1119,6 +1317,35 @@ export const createDefaultPrsSeams = (
 
 	return {
 		extractQuestions: (tend, source) => extractReportQuestions(raw(tend), source),
+		readBabysitter: async (tend, sessionId, pr) => {
+			const workers = createWorkerRoster({ root: defaultRosterRoot(process.env, "workers") });
+			const entries = [...await defaultPrsRoster.entries(), ...await workers.entries()];
+			const entry = entries.find((candidate) => candidate.sessionId === sessionId && candidate.archived !== true);
+			if (entry?.workspace === undefined || entry.workspace.mode === "foreign") throw new Error("Babysitting requires a recorded Worker checkout for the calling session.");
+			if (pr.isCrossRepository === true) throw new Error("Babysitting requires a branch in the configured repository.");
+			const checkout = entry.workspace.cwd;
+			const branch = (await runChecked(raw(tend), ["git", "-C", checkout, "branch", "--show-current"])).trim();
+			const remote = (await runChecked(raw(tend), ["git", "-C", checkout, "remote", "get-url", "origin"])).trim()
+				.replace(/^git@github\.com:/, "").replace(/^https:\/\/github\.com\//, "").replace(/^ssh:\/\/git@github\.com\//, "").replace(/\.git$/, "");
+			if (remote.toLowerCase() !== config.repository.toLowerCase() || branch !== pr.headRefName) throw new Error("The calling Worker's checkout must match this PR's repository and head branch.");
+			return { sessionId, slot: entry.slot, checkout };
+		},
+		registerBabysitter: (worker, pr) => defaultPrsRoster.mutate((entries) => {
+			const existing = entries.find((entry) => entry.sessionId === worker.sessionId);
+			const slot = existing?.slot ?? worker.slot;
+			if (existing !== undefined) {
+				if (existing.workspace?.mode === "foreign" || existing.workspace?.cwd !== worker.checkout) throw new Error("The PR session checkout changed during the handoff.");
+				return { entries, result: { sessionId: worker.sessionId, slot } };
+			}
+			if (entries.some((entry) => entry.slot === slot && entry.sessionId !== worker.sessionId)) throw new Error("The PR Worker slot belongs to a different session.");
+			return { entries: [...entries.filter((entry) => entry.slot !== slot), {
+				slot, sessionId: worker.sessionId, role: "frontline", supervisor: null, root: slot,
+				origin: { kind: "context", contextId: PRS_NAMESPACE, goal: `Babysit PR #${pr}` },
+				goal: `Babysit PR #${pr}`, workspace: { mode: "shared", cwd: worker.checkout },
+			}], result: { sessionId: worker.sessionId, slot } };
+		}),
+		moveBabysitter: (tend, sessionId) => tend.sessions.move(sessionId, PRS_NAMESPACE),
+		compactBabysitter: (tend, sessionId) => tend.sessions.configure({ id: sessionId, compact: true }),
 		now: () => new Date(),
 		cadence: createPollCadence(),
 		/* The market is Tend's own read of GitHub (market-feed.ts): the search
@@ -1144,6 +1371,7 @@ export const createDefaultPrsSeams = (
 		/* The detail tier is a projection of the feed row now, so this spends no
 		   GitHub budget; the controller still owns the freshness window. */
 		readDetail: (_tend, pr) => createPrDetailReader().read(pr),
+		readSize: (tend, pr) => readPrSize(budgeted(tend), config.repository, pr.pr),
 		/* The pressed pull request, read through the same fragment and the same
 		   derivations as the market — one row is the feed for one PR. */
 		readDirectRow: (tend, pr) => feed(tend).readOne(pr),
@@ -1197,7 +1425,7 @@ export const createDefaultPrsSeams = (
 		readPullRequestState: async (tend, pr) =>
 			(await pullRequestByNumber(pr, budgeted(tend), config.repository)).state,
 		prepareReviewWorkspace: (tend, pr, detail) => prepareSlotWorkspace(tend, "review", pr, detail),
-		removeReviewWorkspace: (tend, slot) => reviewWorkspaces(tend).remove(slot),
+		removeReviewWorkspace: (tend, slot, options) => reviewWorkspaces(tend).remove(slot, options),
 		prepareHandWorkspace: (tend, pr, detail, postMergeBranch) =>
 			prepareSlotWorkspace(tend, "hand", pr, detail, postMergeBranch),
 		prepareFixWorkspace: async (tend, input) => ({
@@ -1206,12 +1434,25 @@ export const createDefaultPrsSeams = (
 					slot: input.slot,
 					repository: input.repository,
 					branch: input.branch,
+					warmSpare: false,
 					spareBranch: input.spareBranch,
 				})
 			).checkout,
 		}),
-		removeFixWorkspace: (tend, slot) => fixWorkspaces(tend).remove(slot),
-		reconcile: (tend, ctx) => delegation.reconcile(tend, workerContext(ctx)),
+		removeFixWorkspace: (tend, slot, options) => fixWorkspaces(tend).remove(slot, options),
+		listWorkspaces: async (tend, pool) => {
+			/* The same root `createManagedWorkspaces` derives for the namespace,
+			   so the checkout path matches what `prepare` recorded on the lane. */
+			const namespace = pool === "fix" ? PRS_FIXING_NAMESPACE : PRS_REVIEW_NAMESPACE;
+			const root = stateRoot(process.env, namespace, "workspaces");
+			const slots = await (pool === "fix" ? fixWorkspaces(tend) : reviewWorkspaces(tend)).list();
+			return slots.map((slot) => ({ slot, checkout: join(root, slot, "checkout") }));
+		},
+		reconcile: async (tend, ctx) => {
+			await reviewWorkspaces(tend).pruneSpares?.(0);
+			await fixWorkspaces(tend).pruneSpares?.(0);
+			return delegation.reconcile(tend, workerContext(ctx));
+		},
 		delegate: (tend, ctx, input) => delegation.delegate(tend, workerContext(ctx), input),
 		dismiss: (tend, ctx, input) => delegation.dismiss(tend, workerContext(ctx), input),
 		inspect: (tend, ctx, input) => delegation.inspect(tend, workerContext(ctx), input),
@@ -1222,8 +1463,35 @@ export const createDefaultPrsSeams = (
 		send: async (tend, sessionId, body) => {
 			await tend.sessions.send({ id: sessionId, body });
 		},
+		prompt: async (tend, sessionId, message, mode) => {
+			await tend.sessions.prompt({ id: sessionId, message, mode });
+		},
 		revive: async (tend, sessionId) => {
 			await tend.sessions.revive(sessionId);
+		},
+		readCompare: async (tend, base, head) => {
+			const parsed: unknown = JSON.parse(
+				await runChecked(budgeted(tend), [
+					"gh",
+					"api",
+					`repos/${config.repository}/compare/${base}...${head}`,
+					"--jq",
+					"{commits: [.commits[] | {sha, message: .commit.message}], files: [.files[]?.filename]}",
+				], { source: "prs.compare" }),
+			);
+			if (
+				!isRecord(parsed) ||
+				!Array.isArray(parsed.commits) ||
+				!Array.isArray(parsed.files) ||
+				!parsed.files.every(isString) ||
+				!parsed.commits.every((commit) => isRecord(commit) && isString(commit.sha) && isString(commit.message))
+			) {
+				throw new Error("GitHub returned an invalid compare.");
+			}
+			return {
+				commits: parsed.commits.map((commit) => ({ sha: (commit as { sha: string }).sha, message: (commit as { message: string }).message })),
+				files: parsed.files as string[],
+			};
 		},
 		parkCron: async (tend) => {
 			const runner = raw(tend);
@@ -1349,7 +1617,13 @@ type ReviewReportInput = {
 	event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
 	findings: ReviewFinding[];
 	publication?: "post" | "hold";
+	/** The head the lane actually reviewed (B5/B3.a). A lane launched at a
+	 *  stale digest head reads the real head in its checkout; the draft pins
+	 *  to what was reviewed, not to what the launch believed. */
+	headSha?: string;
 };
+
+const FULL_SHA = /^[0-9a-f]{40}$/i;
 
 const exactKeys = (value: Record<string, unknown>, keys: readonly string[]): boolean =>
 	Object.keys(value).sort().join("\0") === [...keys].sort().join("\0");
@@ -1363,10 +1637,13 @@ const decodeReviewReport = (raw: unknown): ReviewReportInput => {
 	if (isRecord(value) && value.verdict === "posted") {
 		throw new Error("The PRs context owns review publication; a review worker reports `drafted`.");
 	}
+	/* `publication` and `headSha` are the two optional keys; the rest is exact. */
 	if (
 		!isRecord(value) ||
-		!(exactKeys(value, ["pr", "verdict", "summary", "event", "findings"]) ||
-			exactKeys(value, ["pr", "verdict", "summary", "event", "findings", "publication"]))
+		!exactKeys(
+			Object.fromEntries(Object.entries(value).filter(([key]) => key !== "publication" && key !== "headSha")),
+			["pr", "verdict", "summary", "event", "findings"],
+		)
 	) {
 		throw new Error("The review report is invalid.");
 	}
@@ -1381,6 +1658,9 @@ const decodeReviewReport = (raw: unknown): ReviewReportInput => {
 		value.findings.length > 100
 	) {
 		throw new Error("The review report is invalid.");
+	}
+	if (value.headSha !== undefined && !(typeof value.headSha === "string" && FULL_SHA.test(value.headSha))) {
+		throw new Error(`The review report is invalid: headSha must be the full 40-hex SHA you reviewed (got ${JSON.stringify(value.headSha)}).`);
 	}
 	const findings = value.findings.map((finding) => {
 		if (
@@ -1405,10 +1685,17 @@ const decodeReviewReport = (raw: unknown): ReviewReportInput => {
 		event: value.event as ReviewReportInput["event"],
 		findings,
 		...(value.publication === undefined ? {} : { publication: value.publication }),
+		...(value.headSha === undefined ? {} : { headSha: value.headSha.toLowerCase() }),
 	};
 };
 
-const digestFingerprint = (digest: ReviewDigest): string =>
+/* What the cadence watches (`poll-cadence.ts`): the facts the board acts on.
+   `updatedAt` is deliberately not one of them — every comment on any of the
+   market's PRs bumps it, and over a busy team's twenty-odd open PRs that is
+   nearly every tick, which held the cadence at thirty seconds all day
+   (2026-09-10: ~1,300 gh calls an hour, the account's GraphQL budget). The
+   probes that key on updatedAt still see it on the next due tick. */
+export const digestFingerprint = (digest: ReviewDigest): string =>
 	JSON.stringify(
 		digest.prs
 			.map((pr) => [
@@ -1417,7 +1704,6 @@ const digestFingerprint = (digest: ReviewDigest): string =>
 				pr.headRefName ?? null,
 				pr.baseRefName ?? null,
 				pr.isCrossRepository ?? null,
-				pr.updatedAt ?? null,
 				pr.bucket,
 				pr.mergeState,
 				/* When the ball last moved, not how long ago: hours tick every minute
@@ -1449,6 +1735,7 @@ export const createPrsController = ({
 	paths?: PrsPaths;
 	seams?: PrsSeams;
 }) => {
+	const babysitting = createPrBabysitting(`${paths.fixList}.handoffs`);
 	let board: PrsBoardState | null = null;
 	let boardError: string | null = null;
 	let ledger: ReviewLedger | null = null;
@@ -1484,9 +1771,11 @@ export const createPrsController = ({
 	let budgetNote: string | null = null;
 	let ledgerSeeded = false;
 	let attentionAll = false;
-	const attentionPrs = new Set<number>();
 	const pressedFixRows = new Map<number, DigestPr>();
 	const rowCache = new Map<number, CachedRow>();
+	/* The market desk's size facts, one read per head (build brief 14); the
+	   desk's `refresh { pr }` fills it, the poll never does. */
+	const sizes = createPrSizeCache();
 	const reviewNotices: Record<string, ReviewNotice> = {};
 	const sessionSlots = new Map<string, string>();
 	const slotSessions = new Map<string, string>();
@@ -1494,6 +1783,15 @@ export const createPrsController = ({
 	/* GitHub's updatedAt as of the last posted-review / re-review probe per PR. */
 	const draftProbedAt = new Map<number, string>();
 	const reReviewProbedAt = new Map<number, string>();
+	/* The cleanup pass's point reads, memoized the same way: a merge, a close
+	   and a review each bump updatedAt, so a retained PR unchanged since the
+	   last probe cannot have finished. Before this, six `pr view`s and three
+	   paginated review lists went out on every due tick. */
+	const cleanupOpenAt = new Map<number, string>();
+	const cleanupReviews = new Map<number, { updatedAt: string; reviews: PostedReview[] }>();
+	/* A PR GitHub answered MERGED/CLOSED for stays so: one read per finished
+	   PR, shared by the workspace cleanup and the records pass (F2). */
+	const finishedPrStates = new Map<number, "MERGED" | "CLOSED">();
 	/** Every caller — button, pilot, or recovery — joins the same PR launch. */
 	const reviewLaunches = new Map<number, Promise<{ sessionId: string; slot: string }>>();
 
@@ -1585,28 +1883,183 @@ export const createPrsController = ({
 		return true;
 	};
 
+	const rememberWorkspace = (pr: number, pool: PrWorkspace["pool"], slot: string, checkout: string, startedAt = nowIso(), renewed = false): void => {
+		const key = `${pool}:${slot}`;
+		const workspaces = requireBoard().workspaces;
+		workspaces[key] ??= { pr, pool, slot, checkout, startedAt, sessions: [] };
+		if (renewed) workspaces[key]!.startedAt = startedAt;
+	};
+
+	const assertWorkspaceReady = (pr: number): void => {
+		if (Object.values(requireBoard().workspaces).some((workspace) => workspace.pr === pr && workspace.cleanup)) {
+			throw new Error("This PR's previous workspace is still being cleaned up.");
+		}
+	};
+
+	const previousConversation = (pr: number): { conversation: PrConversation; worker: WorkerSummary } | undefined => {
+		const state = requireBoard();
+		const key = String(pr);
+		const hand = state.hands[key];
+		if (Object.values(state.workspaces).some((workspace) => workspace.pr === pr && workspace.cleanup)) return undefined;
+		const saved = state.conversations[key] ?? (hand?.worker && hand.sessionId
+			? { ...hand, slot: hand.worker, sessionId: hand.sessionId }
+			: undefined);
+		if (saved === undefined) return undefined;
+		const worker = workerForSlot(saved.slot);
+		/* A session that is still there is a resume candidate whatever it
+		   did last — returned, resting, or failed (B1.d, Y1.2): the relaunch's
+		   reason promises the checkout may hold partial work, so it must open
+		   that checkout, not a replacement clone beside it. Only a session
+		   that is gone (departed, archived) leaves the checkout behind. */
+		if (worker?.sessionId == null || worker.state === "departed" || worker.state === "archived") return undefined;
+		return { conversation: { ...saved, sessionId: worker.sessionId }, worker };
+	};
+
+	const rememberConversation = (pr: number, worker: { sessionId: string; slot: string }, checkout: string, checkoutOwner?: "workers"): void => {
+		const previous = requireBoard().conversations[String(pr)];
+		const owner = checkoutOwner ?? (previous?.checkout === checkout ? previous.checkoutOwner : undefined);
+		requireBoard().conversations[String(pr)] = { ...worker, checkout, startedAt: nowIso(), ...(owner ? { checkoutOwner: owner } : {}) };
+		rememberSession(worker.sessionId, worker.slot);
+		for (const workspace of Object.values(requireBoard().workspaces)) {
+			if (workspace.checkout === checkout && !workspace.sessions.includes(worker.sessionId)) workspace.sessions.push(worker.sessionId);
+		}
+	};
+
+	const fixWorkspaceSlots = new Map<string, string>();
+	const continueWorker = (tend: PrsTend, id: string, body: string, revive: boolean): Promise<void> =>
+		sendSessionContinuation({
+			send: (input) => seams.send(tend, input.id, input.body),
+			revive: (sessionId) => seams.revive(tend, sessionId),
+		}, { id, body, revive });
+
+	/** Brian's words to a worker that already exists (B4): a LIVE one hears
+	 *  them as a follow-up prompt — pi folds it in when the turn settles; mail
+	 *  it would read only on an inbox check — and a resting one is mailed and
+	 *  woken, the proven resume path. */
+	const deliverToWorker = (tend: PrsTend, worker: { sessionId: string; state: WorkerSummary["state"] }, body: string): Promise<void> =>
+		worker.state === "running" || worker.state === "pending"
+			? seams.prompt(tend, worker.sessionId, body, "followUp")
+			: continueWorker(tend, worker.sessionId, body, true);
+
+	/** Brian's words for the fold about to launch at `headSha` (Y1.3): the
+	 *  records bound to that head (or to none — older boards). Records bound
+	 *  to another head are dropped from the board here: the PR moved on since
+	 *  he gave them, and his own press re-supplies. The caller saves. */
+	const instructionsBrief = (pr: number, headSha: string): string | undefined => {
+		const state = requireBoard();
+		const key = String(pr);
+		const records = state.instructions[key] ?? [];
+		const standing = records.filter((record) => record.headSha === undefined || record.headSha.toLowerCase() === headSha.toLowerCase());
+		if (standing.length !== records.length) {
+			if (standing.length === 0) delete state.instructions[key];
+			else state.instructions[key] = standing;
+		}
+		if (standing.length === 0) return undefined;
+		return ["Brian's instructions for this pull request, in his words (they stand for every fold of this lane at this head):", ...standing.map((record) => `- ${record.text}`)].join("\n");
+	};
+
+	const rememberInstruction = (pr: number, text: string, headSha: string): void => {
+		const state = requireBoard();
+		state.instructions[String(pr)] = [...(state.instructions[String(pr)] ?? []), { at: nowIso(), text, headSha }];
+	};
+
+	/** The lane states after which no fold of that lane launches again on its
+	 *  own (Y1.3): Brian's words for it have nothing left to ride. A lane
+	 *  waiting on him — needs-brian, disagreement — is not over: his answer
+	 *  relaunches a fold at the same head, and that fold should hear them. */
+	const SETTLED_LANE_STATES: ReadonlySet<FixingView["lanes"][number]["state"]> = new Set(["complete", "failed", "refused", "stopped", "stop-unanswered"]);
+
+	/** PR → why its pressed diagnosis launched nothing this tick (Y1.1),
+	 *  reported by the fixing pass; settled right after it. */
+	const nothingLaunched = new Map<number, string>();
+
+	/** Where Brian's words go once the fixing pass has run (Y1.1, Y1.3): the
+	 *  words a press stored for a lane that never came — the diagnosis cut no
+	 *  folds — are handed to a conversation on the PR now, the way the
+	 *  composer used to send them, so they land within the tick instead of
+	 *  sitting in board.instructions unheard; and the records of a lane that
+	 *  settled are cleared, so the next automatic lane on that PR does not
+	 *  re-hear them. A lane still running or queued keeps them for its folds.
+	 *  Only records from before the pass began are judged: a press that landed
+	 *  while the pass ran has its diagnosis on the next one, and its words
+	 *  must not be cleared against the lane that press is about to replace. */
+	const settleInstructions = async (tend: PrsTend, ctx: PrsContext, view: FixingView, passStartedAt: string): Promise<void> => {
+		const state = requireBoard();
+		const passStart = Date.parse(passStartedAt);
+		let changed = false;
+		for (const [key, records] of Object.entries(state.instructions)) {
+			const pr = Number(key);
+			const judged = records.filter((record) => Date.parse(record.at) <= passStart);
+			if (judged.length === 0) continue;
+			const settle = (): void => {
+				const kept = records.filter((record) => !judged.includes(record));
+				if (kept.length === 0) delete state.instructions[key];
+				else state.instructions[key] = kept;
+				changed = true;
+			};
+			const reason = nothingLaunched.get(pr);
+			if (reason !== undefined) {
+				try {
+					await talk(tend, ctx, { pr, message: judged.map((record) => record.text).join("\n\n") });
+					settle();
+				} catch (error) {
+					/* The hand refused too: the words stay on the board for his
+					   next Fix press, and the strip says why nothing launched. */
+					fixingError = `PR #${pr}: Fix found ${reason}; its words could not be handed to a conversation either: ${messageOf(error)}`;
+				}
+				continue;
+			}
+			const lane = view.lanes.find((candidate) => candidate.pr === pr);
+			if (lane !== undefined && SETTLED_LANE_STATES.has(lane.state)) settle();
+		}
+		nothingLaunched.clear();
+		if (changed) await save();
+	};
+
 	const fixingDependencies = (tend: PrsTend, ctx: PrsContext) => ({
 		devLogin: config.dev.ghLogin,
 		now: nowIso,
 		workspaceRepo: config.workspaceRepo,
 		readDiagnosis: (pr: number) => seams.readDiagnosis(tend, pr),
 		readPullRequestState: (pr: number) => seams.readPullRequestState(tend, pr),
-		prepareWorkspace: (input: {
+		prepareWorkspace: async (input: {
 			pr: number;
 			slot: string;
 			repository: ManagedRepository;
 			branch: string;
 			spareBranch: string;
 			isCrossRepository: boolean;
-		}) => seams.prepareFixWorkspace(tend, input),
-		discardWorkspace: (slot: string) => seams.removeFixWorkspace(tend, slot),
+		}) => {
+			assertWorkspaceReady(input.pr);
+			const previous = previousConversation(input.pr);
+			if (previous !== undefined) return Promise.resolve({ checkout: previous.conversation.checkout });
+			const saved = requireBoard().conversations[String(input.pr)];
+			const slot = saved === undefined ? input.slot : deterministicSlot(`${input.slot}\nreplacement-for\n${saved.sessionId}`);
+			fixWorkspaceSlots.set(input.slot, slot);
+			const workspace = await seams.prepareFixWorkspace(tend, { ...input, slot });
+			rememberWorkspace(input.pr, "fix", slot, workspace.checkout, nowIso(), true);
+			await save();
+			return workspace;
+		},
+		canReuseCheckout: (pr: number, checkout: string) => previousConversation(pr)?.conversation.checkout === checkout,
+		nothingToLaunch: (pr: number, reason: string) => {
+			nothingLaunched.set(pr, reason);
+		},
+		workerAvailable: (pr: number) => {
+			if (babysitting.reserved(pr)) return false;
+			const previous = previousConversation(pr);
+			return previous === undefined || (previous.worker.state !== "running" && previous.worker.state !== "pending");
+		},
+		discardWorkspace: (slot: string) => seams.removeFixWorkspace(tend, fixWorkspaceSlots.get(slot) ?? slot),
 		spawnWorker: async (input: {
+			beforeResume(worker: { sessionId: string; slot: string }): void;
 			pr: number;
 			role: "background";
 			goal: string;
 			workspace: { mode: "attached"; cwd: string };
 			model: string;
 			origin: { kind: "context"; contextId: "prs"; goal: string };
+			headSha: string;
 		}) => {
 			const pending = pendingFixContext.get(input.pr);
 			const records = requireBoard().answers[String(input.pr)] ?? [];
@@ -1616,8 +2069,28 @@ export const createPrsController = ({
 						`${record.kind === "answer" ? "Brian answered" : "Brian skipped"} ${JSON.stringify(record.question)}: ${record.answer}`,
 				)
 				.join("\n");
-			const appendix = [durable, pending].filter((part): part is string => part !== undefined && part !== "").join("\n\n");
+			/* Brian's own words ride every fold of the lane at the head he gave
+			   them (B4, Y1.3): the press that carried them, and each relaunch
+			   after; a fold at a newer head drops them. */
+			const instructions = instructionsBrief(input.pr, input.headSha);
+			const appendix = [instructions, durable, pending].filter((part): part is string => part !== undefined && part !== "").join("\n\n");
 			const goal = appendix === "" ? input.goal : `${input.goal}\n\n${appendix}`;
+			const previous = previousConversation(input.pr);
+			if (previous !== undefined) {
+				if (previous.worker.state === "running" || previous.worker.state === "pending") {
+					throw new Error("This PR's session is already working.");
+				}
+				if (previous.conversation.checkout !== input.workspace.cwd) {
+					throw new Error("This PR's session checkout changed before continuation.");
+				}
+				const resumed = { sessionId: previous.conversation.sessionId, slot: previous.conversation.slot };
+				input.beforeResume(resumed);
+				rememberConversation(input.pr, resumed, input.workspace.cwd);
+				await save();
+				await continueWorker(tend, resumed.sessionId, `Continue this PR in the existing checkout. Refresh GitHub state; the assignment below replaces your previous completed assignment.\n\n${goal}`, true);
+				pendingFixContext.delete(input.pr);
+				return resumed;
+			}
 			const delegated = await seams.delegate(tend, ctx, {
 				role: input.role,
 				goal,
@@ -1626,12 +2099,13 @@ export const createPrsController = ({
 				origin: input.origin,
 			});
 			pendingFixContext.delete(input.pr);
-			rememberSession(delegated.sessionId, delegated.slot);
+			rememberConversation(input.pr, delegated, input.workspace.cwd);
+			await save();
 			return delegated;
 		},
 		workerState: async (sessionId: string): Promise<"running" | "returned" | "missing"> => {
 			const worker = workerForSession(sessionId);
-			if (worker === undefined) return "missing";
+			if (worker === undefined || worker.state === "departed" || worker.state === "archived") return "missing";
 			return worker.state === "running" || worker.state === "pending" ? "running" : "returned";
 		},
 		workerActivityAt: (slot: string, since: string) => seams.workerActivityAt(slot, since),
@@ -1642,8 +2116,7 @@ export const createPrsController = ({
 		performAction: (input: { pr: number; headSha: string; action: PrWorkAction }) =>
 			seams.performFixAction(tend, input),
 		interruptWorker: (sessionId: string) => seams.kill(tend, sessionId),
-		sendToWorker: (sessionId: string, body: string) => seams.send(tend, sessionId, body),
-		reviveWorker: (sessionId: string) => seams.revive(tend, sessionId),
+		continueWorker: (sessionId: string, body: string) => continueWorker(tend, sessionId, body, true),
 	});
 
 	const reviewPr = (pr: number): DigestPr => {
@@ -1753,6 +2226,9 @@ export const createPrsController = ({
 		launch: DelegatingReview,
 		worker: { slot: string; sessionId: string | null },
 		publish: boolean,
+		/** The attempt already spent its slot: a fresh delegate replacing a
+		 *  resumed session whose wake was refused (Y1.4). */
+		spent = false,
 	): Promise<void> => {
 		const state = requireBoard();
 		activateReview(state.reviews, pr, launch, worker.slot);
@@ -1760,8 +2236,8 @@ export const createPrsController = ({
 			workspace: launch.workspace,
 			checkout: launch.checkout,
 		};
-		if (worker.sessionId !== null) rememberSession(worker.sessionId, worker.slot);
-		countAttemptSpend(launch.type, launch.startedAt);
+		if (worker.sessionId !== null) rememberConversation(pr, { sessionId: worker.sessionId, slot: worker.slot }, launch.checkout);
+		if (!spent) countAttemptSpend(launch.type, launch.startedAt);
 		if (ledger !== null) delete ledger.backoff[String(pr)];
 		await save();
 		if (publish) await draw(tend);
@@ -1778,12 +2254,15 @@ export const createPrsController = ({
 			automatic?: boolean;
 			readCurrentHead?: boolean;
 			stoppedReason?: string;
+			/** Brian's words from the desk composer, when the press carried any. */
+			focus?: string;
 		},
 	): Promise<{ sessionId: string; slot: string }> => {
 		/* Callers vet the row: the pilot and the requeue assert feed freshness
 		   (autonomy stays hard-gated), a user press arrives via prForPress. */
 		if (ledger === null) throw new Error(ledgerError ?? "The review ledger is unavailable.");
 		const state = requireBoard();
+		assertWorkspaceReady(input.pr.pr);
 		if (input.automatic === true) {
 			const need = await seams.readReviewNeed(tend, input.pr.pr, input.type);
 			if (!need.needs) {
@@ -1805,6 +2284,8 @@ export const createPrsController = ({
 		let workspace: PreparedReviewWorkspace | undefined;
 		let launch: StartingReview | DelegatingReview = starting;
 		let delegationStarted = false;
+		/* A resumed session whose wake was refused already spent the attempt. */
+		let spent = false;
 		try {
 			await saveBoard();
 			await draw(tend);
@@ -1820,6 +2301,7 @@ export const createPrsController = ({
 			delete reviewNotices[String(input.pr.pr)];
 			const detail = await detailForAction(tend, pullRequest);
 			workspace = await seams.prepareReviewWorkspace(tend, pullRequest, detail);
+			rememberWorkspace(input.pr.pr, "review", workspace.slot, workspace.checkout, starting.startedAt, true);
 			launch = prepareReview(state.reviews, input.pr.pr, starting, workspace);
 			await saveBoard();
 			const goal = reviewAssignment({
@@ -1829,7 +2311,47 @@ export const createPrsController = ({
 				headSha: pullRequest.headSha,
 				headRefName: detail.headRefName ?? pullRequest.headRefName,
 				mode: input.mode,
+				...(input.focus === undefined ? {} : { focus: input.focus }),
 			});
+			/* Re-review resumes the session that already read the PR (B5) —
+			   the fixing side's dance (spawnWorker): the PR's remembered
+			   conversation, in this same checkout, not working right now. Its
+			   slot becomes the lane's worker; the wake carries what moved since
+			   the head it last covered. An archived, departed or foreign
+			   (hand-checkout) session falls through to a fresh delegate. */
+			const previous = previousConversation(input.pr.pr);
+			if (
+				previous !== undefined &&
+				previous.conversation.checkout === workspace.checkout &&
+				previous.worker.state !== "running" &&
+				previous.worker.state !== "pending"
+			) {
+				const previousHead = ledger.reviews[String(input.pr.pr)]?.lastReviewedSha ?? null;
+				const changes =
+					previousHead === null || previousHead === pullRequest.headSha
+						? null
+						: await seams.readCompare(tend, previousHead, pullRequest.headSha).catch(() => null);
+				const resumed = { sessionId: previous.conversation.sessionId, slot: previous.conversation.slot };
+				delegationStarted = true;
+				await adoptLaunchingReview(tend, input.pr.pr, launch, resumed, true);
+				try {
+					await continueWorker(
+						tend,
+						resumed.sessionId,
+						reviewResumeBrief({ goal, previousHead, headSha: pullRequest.headSha, changes }),
+						true,
+					);
+					return resumed;
+				} catch (error) {
+					/* The wake was refused (Y1.4) — the session is gone or pi would
+					   not revive it. The lane returns to its delegating phase and a
+					   fresh reviewer takes it in the same checkout; the refused
+					   session keeps its mail, and the attempt is spent once. */
+					reviewNotices[String(input.pr.pr)] = { kind: "retryable", reason: `The prior review session could not be woken (${messageOf(error)}); a fresh reviewer took the lane.` };
+					state.reviews[String(input.pr.pr)] = launch;
+					spent = true;
+				}
+			}
 			delegationStarted = true;
 			const delegated = await seams.delegate(tend, ctx, {
 				role: "background",
@@ -1838,7 +2360,7 @@ export const createPrsController = ({
 				origin: { kind: "context", contextId: PRS_NAMESPACE, goal: `PR #${input.pr.pr}` },
 				workspace: { mode: "attached", cwd: workspace.checkout },
 			});
-			await adoptLaunchingReview(tend, input.pr.pr, launch, delegated, true);
+			await adoptLaunchingReview(tend, input.pr.pr, launch, delegated, true, spent);
 			return delegated;
 		} catch (error) {
 			const reason = messageOf(error);
@@ -1899,6 +2421,9 @@ export const createPrsController = ({
 		const sessionId = sessionForSlot(review.worker);
 		if (sessionId !== null) await seams.dismiss(tend, ctx, { sessionId });
 		else await seams.dismiss(tend, ctx, { slot: review.worker });
+		for (const [pr, conversation] of Object.entries(requireBoard().conversations)) {
+			if (conversation.slot === review.worker) delete requireBoard().conversations[pr];
+		}
 	};
 
 	const markFailed = async (
@@ -2046,16 +2571,16 @@ export const createPrsController = ({
 		const draft = state.drafts[String(pr)];
 
 		if (review.mode !== "auto-post") {
+			/* The run's identity is slot · attempt · startedAt — not the head:
+			   the draft pins the head the lane reviewed, which a stale launch
+			   head need not equal (B3.a). */
 			if (
 				draft !== undefined &&
 				draft.slot === review.worker &&
-				draft.headSha === review.headSha &&
 				draft.attempt === review.attempt &&
 				draft.startedAt === review.startedAt
 			) {
-				/* A returned draft is success, not a missing-banner crash. The lane is
-				   archived now; Post or Discard settles the draft. */
-				await dismissReviewWorker(tend, ctx, review);
+				/* Retain the returned conversation; Post or Discard settles the draft. */
 				/* Nothing is settled yet, so the ledger records nothing: the draft
 				   in `board.drafts` IS the awaiting-decision state, and Post or
 				   Discard is what settles it. */
@@ -2064,7 +2589,6 @@ export const createPrsController = ({
 				return;
 			}
 			if (ledger?.reviews[String(pr)]?.status === "done") {
-				await dismissReviewWorker(tend, ctx, review);
 				clearReviewRun(pr, review);
 				await cleanupReviewClone(tend, pr);
 				await save();
@@ -2087,7 +2611,6 @@ export const createPrsController = ({
 			ledger?.reviews[String(pr)]?.status === "done" &&
 			report?.verdict === "posted"
 		) {
-			await dismissReviewWorker(tend, ctx, review);
 			clearReviewRun(pr, review);
 			await cleanupReviewClone(tend, pr);
 			await save();
@@ -2234,6 +2757,7 @@ export const createPrsController = ({
 		let activeStateChanged = false;
 		for (const [key, review] of activeReviewEntries({ ...state.reviews })) {
 			const pr = Number(key);
+			if (Object.values(state.workspaces).some((workspace) => workspace.pr === pr && workspace.cleanup)) continue;
 			const worker = workerForSlot(review.worker);
 			const presence = missingWorkerVerdict(worker !== undefined, review.missingSince, now);
 			if (presence.kind === "missing") {
@@ -2296,33 +2820,51 @@ export const createPrsController = ({
 		if (activeStateChanged) await save();
 	};
 
+	/* The rows whose detail tier is read: Brian's, the ones under a review or
+	   a watch, and the market's ready ones — the tick's rule and the desk's. */
+	const needsDetail = (pr: DigestPr): boolean =>
+		mine(pr.author) ||
+		requireBoard().reviews[String(pr.pr)] !== undefined ||
+		(fixing?.listed ?? []).includes(pr.pr) ||
+		pr.bucket === "ready";
+
+	/* The queue's memory (B2.c): the board keeps the first read that saw one
+	   of Brian's PRs queued, durably, and the landing facts carry it so
+	   `landingStateOf` may say "dropped from the queue" only of a PR the
+	   queue actually held. Never assumed from a fix lane alone. */
+	const rememberQueue = (pr: number, landing: LandingFacts | null): LandingFacts | null => {
+		if (landing === null) return null;
+		const seen = requireBoard().sawQueued;
+		const key = String(pr);
+		if (landing.queue !== null) seen[key] ??= landing.readAt;
+		const at = seen[key];
+		return at === undefined ? landing : { ...landing, sawQueuedAt: at };
+	};
+
 	const refreshFacts = async (tend: PrsTend): Promise<void> => {
 		if (digestFetch === null) return;
 		const now = seams.now().getTime();
-		const reviews = requireBoard().reviews;
-		const listed = new Set(fixing?.listed ?? []);
 		const current = new Set(digestFetch.digest.prs.map((pr) => pr.pr));
 		for (const cachedPr of rowCache.keys()) {
 			if (!current.has(cachedPr)) rowCache.delete(cachedPr);
 		}
+		/* A PR that left the market takes its queue memory with it. */
+		for (const key of Object.keys(requireBoard().sawQueued)) {
+			if (!current.has(Number(key))) delete requireBoard().sawQueued[key];
+		}
+		sizes.prune(digestFetch.digest.prs.map((pr) => pr.headSha));
 		for (const pr of digestFetch.digest.prs) {
 			const cached = rowCache.get(pr.pr);
 			const sameHead = cached?.row.pr.headSha === pr.headSha;
-			const forced = attentionAll || attentionPrs.has(pr.pr);
-			const needsDetail =
-				mine(pr.author) ||
-				reviews[String(pr.pr)] !== undefined ||
-				listed.has(pr.pr) ||
-				pr.bucket === "ready";
 			let detail = sameHead ? (cached?.row.detail ?? null) : null;
 			let landing = sameHead ? (cached?.row.landing ?? null) : null;
 			let detailAt = sameHead ? (cached?.detailAt ?? 0) : 0;
 			let landingAt = sameHead ? (cached?.landingAt ?? 0) : 0;
 
 			if (
-				needsDetail &&
+				needsDetail(pr) &&
 				!digestFetch.fromCache &&
-				(forced || detail === null || now - detailAt >= DETAIL_FRESHNESS_MS)
+				(attentionAll || detail === null || now - detailAt >= DETAIL_FRESHNESS_MS)
 			) {
 				try {
 					detail = await seams.readDetail(tend, pr);
@@ -2332,7 +2874,7 @@ export const createPrsController = ({
 				}
 			}
 			if (mine(pr.author) && !digestFetch.fromCache) {
-				landing = landingFactsFromDigest(pr, digestFetch.digest.generatedAt);
+				landing = rememberQueue(pr.pr, landingFactsFromDigest(pr, digestFetch.digest.generatedAt));
 				landingAt = landing === null ? 0 : Date.parse(landing.readAt);
 			}
 			rowCache.set(pr.pr, {
@@ -2352,7 +2894,52 @@ export const createPrsController = ({
 			});
 		}
 		attentionAll = false;
-		attentionPrs.clear();
+	};
+
+	/* One desk open, one PR's reads (B2.a): the pressed row is read from
+	   GitHub directly — the same fragment and derivations as the market, one
+	   row — and its detail and landing facts are rebuilt from that read, so
+	   the desk shows what GitHub says now. The market read itself is not
+	   touched: it comes back on the cadence's own tick. A budget rest or a
+	   dead network leaves the row as it was and says so in the strip. */
+	const repairRow = async (tend: PrsTend, prNumber: number): Promise<void> => {
+		if (digestFetch === null || !digestFetch.digest.prs.some((row) => row.pr === prNumber)) return;
+		let fresh: DigestPr;
+		try {
+			fresh = await seams.readDirectRow(tend, prNumber);
+		} catch (error) {
+			budgetNote = messageOf(error);
+			return;
+		}
+		const now = seams.now().getTime();
+		const at = new Date(now).toISOString();
+		digestFetch = {
+			...digestFetch,
+			digest: { ...digestFetch.digest, prs: digestFetch.digest.prs.map((row) => (row.pr === prNumber ? fresh : row)) },
+		};
+		let detail: PrDetail | null = null;
+		if (needsDetail(fresh)) {
+			try {
+				detail = await seams.readDetail(tend, fresh);
+			} catch (error) {
+				budgetNote = messageOf(error);
+			}
+		}
+		const landing = mine(fresh.author) ? rememberQueue(prNumber, landingFactsFromDigest(fresh, at)) : null;
+		rowCache.set(prNumber, {
+			row: {
+				pr: fresh,
+				detail,
+				landing,
+				ledger: ledger?.reviews[String(prNumber)] ?? null,
+				observedAt: at,
+				/* The row was produced by this read, so its facts weigh from now. */
+				digestAt: at,
+				ticket: ticketOf(fresh),
+			},
+			detailAt: detail === null ? 0 : now,
+			landingAt: landing === null ? 0 : now,
+		});
 	};
 
 	const reviewLaneViews = (): ReviewLaneView[] => {
@@ -2399,14 +2986,27 @@ export const createPrsController = ({
 				: {
 						generatedAt: digestFetch.digest.generatedAt,
 						fromCache: digestFetch.fromCache,
-						stale: digestAgeMs(digestFetch.digest, now) > STALE_FEED_MS,
+						/* A cached market IS a stale one (B2.a): during a budget rest
+						   GitHub has not answered since the cache was cut, however
+						   recently that was, and the rows freeze until it does. */
+						stale: digestFetch.fromCache || digestAgeMs(digestFetch.digest, now) > STALE_FEED_MS,
 						ageMinutes: Math.round(digestAgeMs(digestFetch.digest, now) / 60_000),
 					};
+		/* A row's facts wear their read age when the market is resting or the
+		   row is past the feed's window — a fact nobody has confirmed since is
+		   a memory (B2.a); a current row wears none. */
+		const factsAgeOf = (observedAt: string): { factsAge: number } | Record<string, never> => {
+			const ageMs = Math.max(0, now - Date.parse(observedAt));
+			return digestFetch!.fromCache || ageMs > STALE_FEED_MS ? { factsAge: Math.round(ageMs / 60_000) } : {};
+		};
 		const rows =
 			digestFetch === null
 				? []
 				: digestFetch.digest.prs.flatMap((pr) => {
 						const cached = rowCache.get(pr.pr);
+						/* The desk's size read rides the row at the head it was read
+						   at; a push leaves it behind until the desk opens again. */
+						const size = sizes.cached(pr.headSha);
 						if (cached === undefined) {
 							return [
 								{
@@ -2417,6 +3017,8 @@ export const createPrsController = ({
 									observedAt: digestFetch!.fetchedAt,
 									digestAt: digestFetch!.digest.generatedAt,
 									ticket: ticketOf(pr),
+									...(size === undefined ? {} : { size }),
+									...factsAgeOf(digestFetch!.fetchedAt),
 								} satisfies BoardRowFacts,
 							];
 						}
@@ -2424,6 +3026,8 @@ export const createPrsController = ({
 							...cached.row,
 							pr,
 							ledger: ledger?.reviews[String(pr.pr)] ?? null,
+							...(size === undefined ? {} : { size }),
+							...factsAgeOf(cached.row.observedAt),
 						};
 						return row.landing?.state === "MERGED" ? [] : [row];
 					});
@@ -2454,7 +3058,21 @@ export const createPrsController = ({
 					hand.sessionId === null ? [] : [[pr, { sessionId: hand.sessionId }]],
 				),
 			),
+			muted: { ...state.muted },
 		};
+	};
+
+	/** The loop compares each mute against the market read on every draw
+	 *  (PR-07): a spent record — its PR moved on or left — is dropped and the
+	 *  board saved, so the row files under its obligation again. */
+	const dropSpentMutes = async (): Promise<void> => {
+		const state = requireBoard();
+		/* Nothing muted, nothing to compare — the common draw. */
+		if (Object.keys(state.muted).length === 0) return;
+		const standing = mutesStanding(state.muted, digestFetch === null ? null : digestFetch.digest.prs);
+		if (Object.keys(standing).length === Object.keys(state.muted).length) return;
+		state.muted = standing;
+		await save();
 	};
 
 	let questionCache: ReturnType<typeof createReportQuestions> | undefined;
@@ -2463,6 +3081,7 @@ export const createPrsController = ({
 		.filter((lane) => lane.state === "needs-brian" && !lane.report?.questions?.length)
 		.map((lane) => ({ pr: lane.pr, title: lane.title, summary: lane.report?.summary ?? lane.reason ?? "", reason: lane.reason, observedAt: lane.report?.observedAt, headSha: lane.report?.headSha }));
 	const draw = async (tend: PrsTend): Promise<PrsRegion> => {
+		await dropSpentMutes();
 		const next = region();
 		const sources = questionSources(next);
 		const drawn = computeBoard(next, seams.now().getTime());
@@ -2530,23 +3149,27 @@ export const createPrsController = ({
 		await load();
 		const message = input.message.trim();
 		if (message === "") throw new Error("Say what you want done — the message is empty.");
+		adoptProjection(await seams.reconcile(tend, ctx));
 		await reconcileHands(ctx);
 		const state = requireBoard();
 		const key = String(input.pr);
-		if (state.hands[key] !== undefined) {
-			throw new Error(`#${input.pr} already has a session — continue there.`);
-		}
+		if (handWaits.has(key)) throw new Error(`#${input.pr}'s conversation is already being started.`);
+		assertWorkspaceReady(input.pr);
 		const prState = await seams.readPullRequestState(tend, input.pr);
 		if (prState === "CLOSED") throw new Error(closedPrReason(input.pr, prState)!);
 		const postMergeBranch = prState === "MERGED" ? "main" : undefined;
 		const pr = await prForPress(tend, input.pr);
 		const detail = await detailForAction(tend, pr);
-		const workspace = await seams.prepareHandWorkspace(tend, pr, detail, postMergeBranch);
+		const previous = prState === "OPEN" ? previousConversation(input.pr) : undefined;
+		const workspace = previous === undefined
+			? await seams.prepareHandWorkspace(tend, pr, detail, postMergeBranch)
+			: { slot: previous.conversation.slot, checkout: previous.conversation.checkout };
+		if (previous === undefined) rememberWorkspace(input.pr, "review", workspace.slot, workspace.checkout, nowIso(), true);
 		/* Durable intent before the side effect. */
 		state.hands[key] = {
-			sessionId: null,
+			sessionId: previous?.conversation.sessionId ?? null,
 			slot: workspace.slot,
-			worker: null,
+			worker: previous?.conversation.slot ?? null,
 			checkout: workspace.checkout,
 			startedAt: nowIso(),
 		};
@@ -2571,6 +3194,21 @@ export const createPrsController = ({
 				message,
 				repository: managedRepositoryNameOf(config.repository, MANAGED_REPOSITORIES),
 			});
+			if (previous !== undefined) {
+				const { sessionId, slot } = previous.conversation;
+				rememberConversation(input.pr, { sessionId, slot }, workspace.checkout);
+				await save();
+				const active = previous.worker.state === "running" || previous.worker.state === "pending";
+				const body = active
+					? `Brian has a follow-up for this PR: ${message}\nKeep your current assignment and reporting contract; incorporate this request into the ongoing work.`
+					: `Continue in this PR's existing session. Refresh GitHub state and inspect git status before changing anything. Your previous assignment is complete; this is Brian's next request. Do not submit the old review/fix report again.\n\n${goal}`;
+				/* A working lane hears the words as a follow-up prompt (B4.c) —
+				   mail waits for an inbox check it may never make mid-turn. */
+				await deliverToWorker(tend, { sessionId, state: previous.worker.state }, body);
+				seams.cadence.quicken();
+				await draw(tend);
+				return { sessionId, slot };
+			}
 			const spawned = await seams.delegate(tend, ctx, {
 				role: "background",
 				goal,
@@ -2582,7 +3220,7 @@ export const createPrsController = ({
 					goal: `Work with Brian on PR #${pr.pr}: ${pr.title}`,
 				},
 			});
-			rememberSession(spawned.sessionId, spawned.slot);
+			rememberConversation(input.pr, spawned, workspace.checkout);
 			state.hands[key] = {
 				...state.hands[key]!,
 				sessionId: spawned.sessionId,
@@ -2607,16 +3245,239 @@ export const createPrsController = ({
 		const key = String(prNumber);
 		const hand = state.hands[key];
 		if (hand === undefined) throw new Error(`#${prNumber} has no session to end.`);
+		const fixLane = fixing?.lanes.find((lane) => lane.pr === prNumber && lane.live);
+		if (fixLane?.sessionId === hand.sessionId) {
+			fixing = await seams.stopFixing({ fixListPath: paths.fixList, pr: prNumber, deps: fixingDependencies(tend, ctx) });
+			delete state.hands[key];
+			delete state.conversations[key];
+			await save();
+			await draw(tend);
+			return;
+		}
 		if (hand.worker !== null) {
 			await seams.stopTree(tend, ctx, { root: hand.worker });
 		} else if (hand.sessionId !== null && ctx.sessions.some((session) => session.id === hand.sessionId)) {
 			await seams.kill(tend, hand.sessionId);
 		}
 		delete state.hands[key];
+		if (state.conversations[key]?.sessionId === hand.sessionId) delete state.conversations[key];
 		await save();
 		await seams.removeReviewWorkspace(tend, hand.slot);
 		seams.cadence.quicken();
 		await draw(tend);
+	};
+
+	/** Only tracked PR workspaces are eligible; observing never prepares a clone. */
+	const cleanupFinishedPrs = async (tend: PrsTend, due: boolean): Promise<Set<number>> => {
+		const state = requireBoard();
+		const borrowed = (checkout: string) => Object.values(state.conversations).some((conversation) => conversation.checkout === checkout && conversation.checkoutOwner === "workers");
+		// Adopt older board files before removing any of their ownership records.
+		for (const [key, clone] of Object.entries(state.clones)) {
+			rememberWorkspace(Number(key), "review", clone.workspace, clone.checkout,
+				state.conversations[key]?.startedAt ?? state.reviews[key]?.startedAt ?? "1970-01-01T00:00:00.000Z");
+		}
+		for (const [key, launch] of launchingReviewEntries(state.reviews)) {
+			if (launch.phase === "delegating") rememberWorkspace(Number(key), "review", launch.workspace, launch.checkout, launch.startedAt);
+		}
+		for (const [key, hand] of Object.entries(state.hands)) {
+			if (!borrowed(hand.checkout) && !Object.values(state.workspaces).some((workspace) => workspace.checkout === hand.checkout)) {
+				rememberWorkspace(Number(key), "review", hand.slot, hand.checkout, hand.startedAt);
+			}
+		}
+		try {
+			for (const lane of loadFixRuntime(paths.fixList).lanes.values()) {
+				if (lane.checkout === undefined || borrowed(lane.checkout) || Object.values(state.workspaces).some((workspace) => workspace.checkout === lane.checkout)) continue;
+				const slot = basename(lane.checkout) === "checkout"
+					? basename(dirname(lane.checkout))
+					: deterministicSlot(`tend-prs-fixing\n${config.workspaceRepo}\n${lane.pr}`);
+				rememberWorkspace(lane.pr, "fix", slot, lane.checkout, lane.current?.startedAt ?? "1970-01-01T00:00:00.000Z");
+				if (lane.current !== undefined) state.workspaces[`fix:${slot}`]!.sessions.push(lane.current.sessionId);
+			}
+		} catch (error) {
+			fixingError = `fix workspace inventory unavailable: ${messageOf(error)}`;
+		}
+		for (const [key, conversation] of Object.entries(state.conversations)) {
+			if (!borrowed(conversation.checkout) && !Object.values(state.workspaces).some((workspace) => workspace.checkout === conversation.checkout) &&
+				basename(conversation.checkout) === "checkout") {
+				// Managed fix checkouts are <slot>/checkout; removal still validates ownership metadata.
+				rememberWorkspace(Number(key), "fix", basename(dirname(conversation.checkout)), conversation.checkout, conversation.startedAt);
+			}
+		}
+		/* F1: everything above adopts from records a lane, a hand or a
+		   conversation left. A PR whose lane was forgotten and whose
+		   conversation was replaced before the inventory existed left its
+		   sessions on the roster and its clone on disk for good (six merged
+		   PRs, 16 prs-fixing directories the board knew 7 of, 2026-09-11). The
+		   roster and the directory listings are the inventory's other sources;
+		   the planner ties each to its PR and the loop below decides and acts.
+		   A directory nothing names is not claimed — no PR, no MERGED to read. */
+		try {
+			const listed = due
+				? { fix: await seams.listWorkspaces(tend, "fix"), review: await seams.listWorkspaces(tend, "review") }
+				: { fix: [], review: [] };
+			const plan = claimOrphanedWorkspaces({
+				inventory: new Set(Object.keys(state.workspaces)),
+				workers: projection.workers,
+				listed,
+				namedPrs: [
+					...Object.keys(ledger?.reviews ?? {}),
+					...Object.keys(state.reports),
+					...Object.keys(state.conversations),
+					...Object.keys(loadFixList(paths.fixList).entries),
+				].map(Number),
+				workspaceRepo: config.workspaceRepo,
+			});
+			for (const claim of plan.claims) {
+				rememberWorkspace(claim.pr, claim.pool, claim.slot, claim.checkout, claim.startedAt ?? "1970-01-01T00:00:00.000Z");
+				const workspace = state.workspaces[`${claim.pool}:${claim.slot}`]!;
+				for (const sessionId of claim.sessions) {
+					if (!workspace.sessions.includes(sessionId)) workspace.sessions.push(sessionId);
+				}
+			}
+		} catch (error) {
+			fixingError = `orphaned workspace inventory unavailable: ${messageOf(error)}`;
+		}
+		for (const workspace of Object.values(state.workspaces)) {
+			const conversation = state.conversations[String(workspace.pr)];
+			const hand = state.hands[String(workspace.pr)];
+			const sessions = [
+				...(conversation?.checkout === workspace.checkout ? [conversation.sessionId] : []),
+				...(hand?.checkout === workspace.checkout && hand.sessionId ? [hand.sessionId] : []),
+				...projection.workers.filter((worker) => worker.workspace !== undefined && "cwd" in worker.workspace && worker.workspace.cwd === workspace.checkout)
+					.flatMap((worker) => worker.sessionId === null ? [] : [worker.sessionId]),
+			];
+			workspace.sessions = [...new Set([...workspace.sessions, ...sessions])];
+		}
+		const retired = new Set<number>();
+		for (const pr of new Set(Object.values(state.workspaces).map((workspace) => workspace.pr))) {
+			// A launch owns the preparation/delegation transaction until it returns.
+			if (handWaits.has(String(pr)) || reviewLaunches.has(pr)) continue;
+			const workspaces = Object.values(state.workspaces).filter((workspace) => workspace.pr === pr);
+			try {
+				if (due && !workspaces.every((workspace) => workspace.cleanup)) {
+					const listed = digestFetch?.digest.prs.find((row) => row.pr === pr);
+					const prState =
+						listed?.updatedAt !== undefined && cleanupOpenAt.get(pr) === listed.updatedAt
+							? "OPEN"
+							: await seams.readPullRequestState(tend, pr);
+					if (prState === "MERGED" || prState === "CLOSED") {
+						finishedPrStates.set(pr, prState);
+						for (const workspace of workspaces) workspace.cleanup = true;
+					} else {
+						if (listed?.updatedAt !== undefined) cleanupOpenAt.set(pr, listed.updatedAt);
+						const row = listed ?? await seams.readDirectRow(tend, pr);
+						if (!mine(row.author)) {
+							const held = cleanupReviews.get(pr);
+							const reviews =
+								row.updatedAt !== undefined && held?.updatedAt === row.updatedAt
+									? held.reviews
+									: await seams.listReviews(tend, pr);
+							if (row.updatedAt !== undefined) cleanupReviews.set(pr, { updatedAt: row.updatedAt, reviews });
+							const decision = reviews
+								.filter((review) => isLogin(review.author, config.dev.ghLogin) &&
+									["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(review.state))
+								.sort((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt))[0];
+							if (decision?.state === "APPROVED") {
+								const review = state.reviews[String(pr)] ?? state.drafts[String(pr)];
+								if (review !== undefined && Date.parse(decision.submittedAt) >= Math.floor(Date.parse(review.startedAt) / 1_000) * 1_000) {
+									settleReview(pr, review, "done", decision.commitId ?? review.headSha, "APPROVED");
+								}
+								for (const workspace of workspaces) {
+									// A requested re-review can acquire a fresh clone after an earlier approval.
+									if (Date.parse(decision.submittedAt) >= Math.floor(Date.parse(workspace.startedAt) / 1_000) * 1_000) workspace.cleanup = true;
+								}
+							}
+						}
+					}
+				}
+				if (!workspaces.some((workspace) => workspace.cleanup)) continue;
+				retired.add(pr);
+				await save(); // Persist deletion intent before archiving or touching the filesystem.
+				const archived = new Set<string>();
+				for (const workspace of workspaces.filter((workspace) => workspace.cleanup)) {
+					for (const sessionId of workspace.sessions) {
+						if (archived.has(sessionId)) continue;
+						try {
+							await tend.sessions.archive(sessionId);
+						} catch (error) {
+							// Core refuses an already archived/deleted ID; a restart may land between the verbs.
+							if (messageOf(error) !== `The session "${sessionId}" does not exist.`) throw error;
+						}
+						try {
+							await tend.sessions.delete(sessionId);
+						} catch (error) {
+							if (messageOf(error) !== `The session "${sessionId}" is not in the archive.`) throw error;
+						}
+						archived.add(sessionId);
+					}
+				}
+				if (workspaces.every((workspace) => workspace.cleanup)) {
+					delete state.reviews[String(pr)];
+					delete state.drafts[String(pr)];
+					/* F2: a merged or closed PR takes its review report and Brian's
+					   answers with it — the merge is what removes them from the desk
+					   (Brian's ruling, 2026-09-11). An approval-time cleanup of an
+					   open PR keeps them: the report is still that review's account. */
+					if (finishedPrStates.has(pr)) {
+						delete state.reports[String(pr)];
+						delete state.answers[String(pr)];
+						delete state.instructions[String(pr)];
+					}
+					fixing = await retireFixing({ fixListPath: paths.fixList, pr });
+					await save();
+				}
+				for (const workspace of workspaces.filter((workspace) => workspace.cleanup)) {
+					// The PR has finished: discard even generated/untracked files in its owned clone.
+					await (workspace.pool === "fix" ? seams.removeFixWorkspace : seams.removeReviewWorkspace)(
+						tend, workspace.slot, { discardLocalWork: true });
+					delete state.workspaces[`${workspace.pool}:${workspace.slot}`];
+					if (state.clones[String(pr)]?.checkout === workspace.checkout) delete state.clones[String(pr)];
+					if (state.hands[String(pr)]?.checkout === workspace.checkout) delete state.hands[String(pr)];
+					if (state.conversations[String(pr)]?.checkout === workspace.checkout) delete state.conversations[String(pr)];
+					await save();
+				}
+				delete reviewNotices[String(pr)];
+				await save();
+			} catch (error) {
+				reviewNotices[String(pr)] = { kind: "retryable", reason: `PR cleanup will retry: ${messageOf(error)}` };
+			}
+		}
+		/* F2: the records of PRs that finished with no workspace to take them —
+		   3280's report and ledger row since 08-31, five more since 09-08. A
+		   record older than the grace whose PR the market no longer lists is
+		   confirmed finished by one direct read (absence from the search is
+		   not proof; its membership lags), then the report, the answers and
+		   the ledger row go together. */
+		if (due && digestFetch !== null) {
+			const open = new Set(digestFetch.digest.prs.map((row) => row.pr));
+			const held = new Set(Object.values(state.workspaces).map((workspace) => workspace.pr));
+			const records = [
+				...Object.values(state.reports).map((report) => ({ pr: report.pr, at: report.reportedAt })),
+				...Object.entries(state.answers).flatMap(([pr, answers]) => answers.map((answer) => ({ pr: Number(pr), at: answer.at }))),
+				...Object.entries(state.instructions).flatMap(([pr, instructions]) => instructions.map((instruction) => ({ pr: Number(pr), at: instruction.at }))),
+				...Object.entries(ledger?.reviews ?? {}).map(([pr, row]) => ({ pr: Number(pr), at: row.closedAt ?? row.startedAt })),
+			].filter((record) => !open.has(record.pr) && !held.has(record.pr));
+			const now = seams.now().getTime();
+			for (const pr of finishedRecordPrs({ records, finished: () => true, now })) {
+				if (finishedPrStates.has(pr)) continue;
+				try {
+					const prState = await seams.readPullRequestState(tend, pr);
+					if (prState === "MERGED" || prState === "CLOSED") finishedPrStates.set(pr, prState);
+				} catch (error) {
+					reviewNotices[String(pr)] = { kind: "retryable", reason: `finished-PR record cleanup will retry: ${messageOf(error)}` };
+				}
+			}
+			for (const pr of finishedRecordPrs({ records, finished: (candidate) => finishedPrStates.has(candidate), now })) {
+				const key = String(pr);
+				delete state.reports[key];
+				delete state.answers[key];
+				delete state.instructions[key];
+				if (ledger !== null) delete ledger.reviews[key];
+				delete reviewNotices[key];
+			}
+			await save();
+		}
+		return retired;
 	};
 
 	const observe = async (tend: PrsTend, ctx: PrsContext): Promise<PrsRegion> => {
@@ -2648,6 +3509,25 @@ export const createPrsController = ({
 		for (const worker of projection.workers) {
 			if (worker.sessionId !== null) rememberSession(worker.sessionId, worker.slot);
 		}
+		const handoffErrors = await babysitting.advance({
+			contextId: PRS_NAMESPACE, destination: PRS_NAMESPACE, sessions: ctx.sessions,
+			move: (sessionId) => seams.moveBabysitter(tend, sessionId),
+			compact: (sessionId) => seams.compactBabysitter(tend, sessionId),
+			revive: (sessionId) => seams.revive(tend, sessionId),
+			watch: async (item) => {
+				await assertOpenForWork(tend, item.pr);
+				const owned = requireBoard().conversations[String(item.pr)];
+				if (owned !== undefined && owned.sessionId !== item.sessionId) throw new Error("This PR acquired another session during the handoff.");
+				if (requireBoard().reviews[String(item.pr)] !== undefined) throw new Error("Wait for the current review assignment before binding this session.");
+				const worker = await seams.registerBabysitter(item, item.pr);
+				rememberConversation(item.pr, worker, item.checkout, item.checkoutOwner);
+				await save();
+				adoptProjection(await seams.reconcile(tend, ctx));
+				if (loadFixList(paths.fixList).entries[String(item.pr)] === undefined) await fix(tend, ctx, item.pr);
+				delete reviewNotices[String(item.pr)];
+			},
+		});
+		for (const item of handoffErrors) reviewNotices[String(item.pr)] = { kind: "retryable", reason: `Babysitting handoff will retry: ${item.error}` };
 
 		/* Reviewing on means the old scheduler stays parked on every activation,
 		   not merely when GitHub polling happens to be due. A sync can restore
@@ -2663,6 +3543,7 @@ export const createPrsController = ({
 			}
 		}
 
+		const retiredPrs = await cleanupFinishedPrs(tend, due);
 		await reconcileLaunchingReviews(tend, ctx);
 		await monitorReviews(tend, ctx, due);
 		if (due) await reconcilePostedDrafts(tend);
@@ -2702,9 +3583,10 @@ export const createPrsController = ({
 			if (fresh) {
 				try {
 					const fixDigest = [
-						...digestFetch.digest.prs.filter((pr) => !pressedFixRows.has(pr.pr)),
+						...digestFetch.digest.prs.filter((pr) => !pressedFixRows.has(pr.pr) && !retiredPrs.has(pr.pr)),
 						...pressedFixRows.values(),
 					];
+					const passStartedAt = nowIso();
 					fixing = await seams.observeFixing({
 						fixListPath: paths.fixList,
 						digest: fixDigest,
@@ -2714,6 +3596,7 @@ export const createPrsController = ({
 					pressedFixRows.clear();
 					// Retrying each fresh tick lets a repaired store resume without a daemon bounce.
 					fixingError = null;
+					await settleInstructions(tend, ctx, fixing, passStartedAt);
 				} catch (error) {
 					fixingError = `fixing observation failed: ${messageOf(error)}`;
 				}
@@ -2784,6 +3667,7 @@ export const createPrsController = ({
 				: outcome.decisions.map((decision) => ({ pr: decision.pr, type: decision.type }));
 			if (switches.reviewing && cronParkingRefusal === null && pilotRefusal === null) {
 				for (const decision of outcome.decisions) {
+					if (retiredPrs.has(decision.pr)) continue;
 					try {
 						const row = reviewPr(decision.pr);
 						assertFresh();
@@ -2820,27 +3704,46 @@ export const createPrsController = ({
 	const review = (
 		tend: PrsTend,
 		ctx: PrsContext,
-		input: { pr: number },
+		input: { pr: number; instruction?: string },
 	): Promise<{ sessionId: string; slot: string }> =>
 		joinReviewLaunch(input.pr, async () => {
 			await load();
+			const focus = input.instruction?.trim() || undefined;
 			const pr = await prForPress(tend, input.pr);
-			if (mine(pr.author)) {
-				throw new Error("Review is only available on the Market.");
-			}
-			if (pr.isDraft) throw new Error("A draft pull request cannot be reviewed yet.");
+			/* A press that cannot start a lane but carries Brian's words hands
+			   them to a conversation on the PR instead (Y1.1) — what the composer
+			   did before it dispatched the verb — and the row says why no review
+			   started. Words are never refused into nowhere; a bare press still
+			   refuses by name. */
+			const handInstead = async (reason: string): Promise<{ sessionId: string; slot: string }> => {
+				if (focus === undefined) throw new Error(reason);
+				const hand = await talk(tend, ctx, { pr: pr.pr, message: focus });
+				reviewNotices[String(pr.pr)] = { kind: "retryable", reason: `${reason.replace(/\.$/, "")} — your words went to a conversation on the PR.` };
+				return hand;
+			};
+			if (mine(pr.author)) return handInstead("Review is only available on the Market.");
+			if (pr.isDraft) return handInstead("A draft pull request cannot be reviewed yet.");
 			const existing = requireBoard().reviews[String(pr.pr)];
 			if (existing !== undefined) {
 				if (isActiveReview(existing)) {
 					const sessionId = sessionForSlot(existing.worker);
-					if (sessionId !== null) return { sessionId, slot: existing.worker };
-					throw new Error(`Pull request #${pr.pr} is already in Working.`);
+					if (sessionId === null) throw new Error(`Pull request #${pr.pr} is already in Working.`);
+					/* The press with words on a live lane is a message to the
+					   reviewer, not a relaunch (B4). */
+					if (focus !== undefined) {
+						const worker = workerForSession(sessionId);
+						await deliverToWorker(tend, { sessionId, state: worker?.state ?? "running" }, `Brian has a note for this review: ${focus}\nKeep your assignment and reporting contract; take it into account.`);
+					}
+					return { sessionId, slot: existing.worker };
 				}
 				throw new Error(`Pull request #${pr.pr} is starting and will appear in Working.`);
 			}
 			const reviewType = reviewTypeFor(ledger?.reviews[String(pr.pr)]);
 			const live = await seams.readReviewNeed(tend, pr.pr, "re-review");
-			if (!live.needs) throw new Error(`Review not started: ${live.reason}.`);
+			if (!live.needs) return handInstead(`Review not started: ${live.reason}.`);
+			/* A press arrives between ticks: the roster is re-read so the launch
+			   sees the PR's prior review session as it stands (B5), as talk does. */
+			adoptProjection(await seams.reconcile(tend, ctx));
 			seams.cadence.quicken();
 			return launchReviewAttempt(tend, ctx, {
 				pr,
@@ -2848,10 +3751,33 @@ export const createPrsController = ({
 				mode: requireBoard().reviewPublication,
 				attempt: 1,
 				readCurrentHead: true,
+				...(focus === undefined ? {} : { focus }),
 			});
 		});
 
-	const fix = async (tend: PrsTend, ctx: PrsContext, prNumber: number): Promise<FixingView> => {
+	const babysit = async (tend: PrsTend, ctx: PrsContext, prNumber: number, caller: PrsCaller) => {
+		await load();
+		if (caller.kind !== "agent") throw new Error("Babysit transfers the calling Worker's session; use Watch for a user-only watch.");
+		if (!Number.isSafeInteger(prNumber) || prNumber < 1) throw new Error("Supply a positive PR number.");
+		if (!ctx.sessions.some((session) => session.id === caller.sessionId)) throw new Error("The calling session must belong to PRs; use Workers babysit from Workers.");
+		const result = await babysitting.request({
+			pr: prNumber, sessionId: caller.sessionId, source: PRS_NAMESPACE,
+			prepare: async () => {
+				const pr = await seams.readDirectRow(tend, prNumber);
+				if (pr.author.toLowerCase() !== config.dev.ghLogin.toLowerCase()) throw new Error("Babysit is only available for your authored PRs.");
+				await assertOpenForWork(tend, prNumber);
+				const worker = await seams.readBabysitter(tend, caller.sessionId, pr);
+				const owned = requireBoard().conversations[String(prNumber)];
+				if (owned !== undefined && owned.sessionId !== caller.sessionId) throw new Error("This PR already belongs to another session; continue that session instead.");
+				if (fixing?.lanes.some((lane) => lane.pr === prNumber && (lane.live || lane.state === "queued")) || requireBoard().reviews[String(prNumber)] !== undefined) throw new Error("Wait for this PR's current assignment to finish before transferring a session.");
+				return worker;
+			},
+		});
+		seams.cadence.quicken();
+		return result;
+	};
+
+	const fix = async (tend: PrsTend, ctx: PrsContext, prNumber: number, instruction?: string): Promise<FixingView> => {
 		await load();
 		/* The pressed row, from the feed when it has it and from GitHub when
 		   it does not — Watch is a press like Merge, not a digest lookup. */
@@ -2860,6 +3786,22 @@ export const createPrsController = ({
 			throw new Error("Watch is only available on your pull requests.");
 		}
 		await assertOpenForWork(tend, prNumber);
+		const words = instruction?.trim() || undefined;
+		if (words !== undefined) {
+			/* The press carried Brian's words (B4). A live fold hears them now
+			   and keeps working — the press is a message, not a relaunch; any
+			   other lane state keeps them on the board for the fold that
+			   launches next and every relaunch after it. */
+			const live = fixing?.lanes.find((lane) => lane.pr === prNumber && lane.live && lane.sessionId !== undefined);
+			if (live?.sessionId !== undefined) {
+				const state = workerForSession(live.sessionId)?.state ?? "running";
+				await deliverToWorker(tend, { sessionId: live.sessionId, state }, `Brian has a follow-up for this PR: ${words}\nKeep your current assignment and reporting contract; incorporate this request into the ongoing work.`);
+				seams.cadence.quicken();
+				return fixing!;
+			}
+			rememberInstruction(prNumber, words, pr.headSha);
+			await save();
+		}
 		seams.cadence.quicken();
 		pressedFixRows.set(pr.pr, pr);
 		fixing = await seams.queueFixing({
@@ -2884,11 +3826,17 @@ export const createPrsController = ({
 		/* The kill switch is the one action that must outlive its facts: a
 		   stale feed, or a PR that fell off it entirely, cannot hold a lane
 		   hostage. stopFixing is idempotent for an unknown PR. */
+		await babysitting.cancel(prNumber);
 		fixing = await seams.queueStopFixing({
 			fixListPath: paths.fixList,
 			pr: prNumber,
 			deps: fixingDependencies(tend, ctx),
 		});
+		/* Stop ends the lane for good; Brian's words for it go with it (B4). */
+		if (board !== null && board.instructions[String(prNumber)] !== undefined) {
+			delete board.instructions[String(prNumber)];
+			await save();
+		}
 		seams.cadence.quicken();
 		await draw(tend);
 		return fixing;
@@ -2942,6 +3890,8 @@ export const createPrsController = ({
 			throw new Error(`Auto merge on pull request #${prNumber} is not on, or the merge queue already owns it.`);
 		}
 		await seams.disarmMerge(tend, prNumber);
+		/* His own Off is not the queue dropping him: the memory goes with it. */
+		delete requireBoard().sawQueued[String(prNumber)];
 		const cached = rowCache.get(prNumber);
 		if (cached !== undefined) {
 			rowCache.set(prNumber, {
@@ -2964,6 +3914,7 @@ export const createPrsController = ({
 		}
 		const clone = state.clones[String(pr)];
 		if (clone === undefined) return;
+		if (state.conversations[String(pr)]?.checkout === clone.checkout) return;
 		try {
 			await seams.removeReviewWorkspace(tend, clone.workspace);
 			delete state.clones[String(pr)];
@@ -3004,6 +3955,12 @@ export const createPrsController = ({
 			reportedAt: nowIso(),
 			slot: draft.slot,
 		};
+		if (event === "APPROVE") {
+			for (const workspace of Object.values(state.workspaces)) {
+				if (workspace.pr === draft.pr) workspace.cleanup = true;
+			}
+			seams.cadence.quicken();
+		}
 		await cleanupReviewClone(tend, draft.pr);
 		await save();
 		return event;
@@ -3025,7 +3982,7 @@ export const createPrsController = ({
 		const currentHead = await seams.readHead(tend, draft.pr);
 		if (currentHead !== draft.headSha) {
 			throw new Error(
-				`Pull request #${draft.pr} cannot be ${verb} because its head moved from ${draft.headSha.slice(0, 7)} to ${currentHead.slice(0, 7)}. Press Review for a fresh review at the new head, or Discard the draft.`,
+				`Pull request #${draft.pr} cannot be ${verb}: the draft reviewed ${draft.headSha.slice(0, 7)} and GitHub's head is ${currentHead.slice(0, 7)}. Press Re-review for a pass at the new head, or Discard the draft.`,
 			);
 		}
 	};
@@ -3100,6 +4057,7 @@ export const createPrsController = ({
 		input: { pr: number },
 	): Promise<{ kind: "posted"; event: ReviewDraft["event"] }> => {
 		await load();
+		assertWorkspaceReady(input.pr);
 		const draft = requireDraft(input.pr);
 		/* Post consents to a draft that already exists; its protection is the
 		   draft-head check, GitHub-direct. */
@@ -3204,49 +4162,104 @@ export const createPrsController = ({
 		return fixing;
 	};
 
+	/** Brian dismisses a kept fix report from the desk (PR-06). No lane is
+	 *  touched: the report outlived it and leaves on its own. */
+	const dismissReport = async (tend: PrsTend, prNumber: number): Promise<FixingView> => {
+		await load();
+		fixing = await dismissFixReport({ fixListPath: paths.fixList, pr: prNumber });
+		await draw(tend);
+		return fixing;
+	};
+
+	/** The run a report belongs to. An active lane owns its PR outright; once
+	 *  the lane has returned (the draft stored, the run cleared — B3.b) the
+	 *  PR's last review session keeps the right to hand in a revised verdict
+	 *  until another lane claims the PR: the draft's session, or the session
+	 *  the board remembers as the PR's conversation. Anything else is a
+	 *  stranger. */
+	const reviewRunForReport = (
+		pr: number,
+		caller: Extract<PrsCaller, { kind: "agent" }>,
+	): { review: ActiveReview | null; identity: Pick<ReviewDraft, "headSha" | "type" | "startedAt" | "slot" | "attempt">; mode: ReviewMode } => {
+		const state = requireBoard();
+		const slot = slotForSession(caller.sessionId);
+		const review = state.reviews[String(pr)];
+		if (review !== undefined) {
+			if (!isActiveReview(review) || review.worker !== slot) {
+				throw new Error(`That lane does not own pull request #${pr}.`);
+			}
+			return { review, identity: { ...review, slot: review.worker }, mode: review.mode };
+		}
+		const draft = state.drafts[String(pr)];
+		const conversation = state.conversations[String(pr)];
+		const holds = (record: { sessionId?: string; slot: string } | undefined): boolean =>
+			record !== undefined && (record.sessionId === caller.sessionId || (slot !== undefined && record.slot === slot));
+		/* The session is the identity; the roster's slot is a convenience that a
+		   restart may not have re-read yet. */
+		const owner = holds(draft) ? draft!.slot : holds(conversation) ? conversation!.slot : undefined;
+		if (owner === undefined) {
+			throw new Error(`That lane does not own pull request #${pr}.`);
+		}
+		const entry = ledger?.reviews[String(pr)];
+		return {
+			review: null,
+			identity: draft ?? {
+				headSha: entry?.headSha ?? "",
+				type: entry?.type ?? "review",
+				startedAt: entry?.startedAt ?? nowIso(),
+				slot: owner,
+				attempt: entry?.attempt ?? 1,
+			},
+			mode: state.reviewPublication,
+		};
+	};
+
 	const recordReviewReport = async (
 		tend: PrsTend,
 		report: ReviewReportInput,
 		caller: Extract<PrsCaller, { kind: "agent" }>,
 	): Promise<StoredReviewReport> => {
+		assertWorkspaceReady(report.pr);
 		const state = requireBoard();
-		const slot =
-			slotForSession(caller.sessionId);
-		const review = state.reviews[String(report.pr)];
-		if (review === undefined || !isActiveReview(review) || review.worker !== slot) {
-			throw new Error(`That lane does not own pull request #${report.pr}.`);
-		}
-		if (report.verdict === "drafted" && review.mode === "agent-choice" && report.publication === undefined) {
+		const { review, identity, mode } = reviewRunForReport(report.pr, caller);
+		if (report.verdict === "drafted" && mode === "agent-choice" && report.publication === undefined) {
 			throw new Error("An agent-choice review report must decide whether to `post` or `hold`.");
 		}
+		/* The draft pins the head the lane REVIEWED (B3.a): a lane launched at
+		   a stale digest head that checked out the real one reports that one,
+		   and Post compares GitHub against it. A lane that says nothing keeps
+		   the launch head, as before. */
+		const headSha = report.headSha ?? identity.headSha;
+		if (headSha === "") throw new Error(`A review report for #${report.pr} names the head it reviewed (headSha).`);
 		const stored: StoredReviewReport = {
 			pr: report.pr,
 			verdict: report.verdict,
 			summary: report.summary,
 			event: report.event,
 			...(report.verdict === "blocked" ? { findings: report.findings } : {}),
+			...(report.headSha === undefined ? {} : { headSha: report.headSha }),
 			reportedAt: nowIso(),
-			slot: review.worker,
+			slot: identity.slot,
 		};
 		state.reports[String(report.pr)] = stored;
 
 		if (report.verdict === "drafted") {
 			state.drafts[String(report.pr)] = {
 				pr: report.pr,
-				headSha: review.headSha,
-				type: review.type,
+				headSha,
+				type: identity.type,
 				banner: bannerFor(config.dev.ghLogin),
 				event: report.event,
 				summary: report.summary,
 				findings: report.findings,
-				startedAt: review.startedAt,
+				startedAt: identity.startedAt,
 				draftedAt: nowIso(),
-				slot: review.worker,
-				attempt: review.attempt,
+				slot: identity.slot,
+				attempt: identity.attempt,
 				sessionId: caller.sessionId,
 			};
 		}
-		if (report.verdict === "blocked") settleReview(report.pr, review, "failed");
+		if (report.verdict === "blocked" && review !== null) settleReview(report.pr, review, "failed");
 		await save();
 		return state.reports[String(report.pr)]!;
 	};
@@ -3276,10 +4289,13 @@ export const createPrsController = ({
 		}
 		const stored = await recordReviewReport(tend, decodeReviewReport(value), caller);
 		const review = requireBoard().reviews[String(stored.pr)];
+		/* A returned lane's revised draft (B3.b) has no run to read the policy
+		   from; the board's standing policy decides its publication. */
+		const mode = review?.mode ?? requireBoard().reviewPublication;
 		const shouldPost =
 			stored.verdict === "drafted" &&
-			(review?.mode === "auto-post" ||
-				(review?.mode === "agent-choice" && isRecord(value) && value.publication === "post"));
+			(mode === "auto-post" ||
+				(mode === "agent-choice" && isRecord(value) && value.publication === "post"));
 		if (shouldPost) {
 			await post(tend, { pr: stored.pr });
 			return requireBoard().reports[String(stored.pr)]!;
@@ -3322,6 +4338,10 @@ export const createPrsController = ({
 			workspace: { mode: "attached", cwd: checkout },
 		});
 		rememberSession(delegated.sessionId, delegated.slot);
+		for (const workspace of Object.values(requireBoard().workspaces)) {
+			if (workspace.checkout === checkout && !workspace.sessions.includes(delegated.sessionId)) workspace.sessions.push(delegated.sessionId);
+		}
+		await save();
 		return delegated;
 	};
 
@@ -3375,11 +4395,28 @@ export const createPrsController = ({
 			seams.cadence.quicken();
 			return observe(tend, ctx);
 		}
-		/* A row hint enriches the next scheduled GitHub observation — sooner,
-		   but never now: opening a desk must not run a whole tick. */
-		attentionPrs.add(pr);
-		seams.cadence.quicken();
+		/* A row hint repairs that row now and touches nothing else: opening a
+		   desk must not run a whole tick, and it must not re-arm the market
+		   poll either. It did (B2.a): `quicken()` here put the next search on
+		   the very next tick, and with a desk opening every minute the cadence
+		   never left its fast step — 2026-09-10 saw 845 market searches and
+		   1,288 checks queries, the search every 51–63 s from 16:00 to 23:00Z,
+		   six budget rests during which nothing on the board refreshed. The
+		   board's Refresh press is the one thing that re-arms. */
 		await load();
+		await repairRow(tend, pr);
+		await save();
+		/* The other read a desk open spends (build brief 14): a market PR's
+		   size — files · additions · deletions · commits — once per head, so
+		   a re-open at the same head costs nothing and a push asks again.
+		   Brian's own PRs carry a diff he knows; the market's are the ones he
+		   is sizing up. Budgeted like every GitHub read; a refusal leaves the
+		   size unread and this action whole — a throw here is a failed launch
+		   on the Inbox (team.context.test.ts). */
+		const listed = digestFetch?.digest.prs.find((row) => row.pr === pr);
+		if (listed !== undefined && !mine(listed.author)) {
+			await sizes.ensure(listed, () => seams.readSize(tend, listed));
+		}
 		return draw(tend);
 	};
 
@@ -3408,13 +4445,35 @@ export const createPrsController = ({
 		return draw(tend);
 	};
 
+	/** Mute one market PR at its current head (PR-07) — "not for me", without
+	 *  touching GitHub. The record names the head so a push un-mutes it; a
+	 *  PR the read does not list cannot be muted, there is no head to hold. */
+	const mute = async (tend: PrsTend, input: { pr: number }): Promise<PrsRegion> => {
+		await load();
+		const listed = digestFetch?.digest.prs.find((pr) => pr.pr === input.pr);
+		if (listed === undefined) throw new Error(`PR #${input.pr} is not on the market.`);
+		requireBoard().muted[String(input.pr)] = listed.headSha;
+		await save();
+		return draw(tend);
+	};
+
+	const unmute = async (tend: PrsTend, input: { pr: number }): Promise<PrsRegion> => {
+		await load();
+		delete requireBoard().muted[String(input.pr)];
+		await save();
+		return draw(tend);
+	};
+
 	return {
 		observe,
 		review,
 		fix,
+		babysit,
 		stop,
 		setSwitch,
 		setReviewPublication,
+		mute,
+		unmute,
 		merge,
 		disarm,
 		post,
@@ -3422,6 +4481,7 @@ export const createPrsController = ({
 		discard,
 		answer,
 		skip,
+		dismissReport,
 		report,
 		delegate,
 		dismiss,
@@ -3442,3 +4502,34 @@ export const removePrsWorker = (
 export const restorePrsWorker = (
 	...input: Parameters<WorkerDelegation["restore"]>
 ): ReturnType<WorkerDelegation["restore"]> => defaultDelegation.restore(...input);
+
+/** Workers only accepts the handoff here. Its own loop must perform session
+ * verbs; the PRs context cannot compact or move a Workers-owned session. */
+export const requestWorkerPrBabysitting = async (
+	tend: PrsTend, ctx: PrsContext, prNumber: number, caller: PrsCaller,
+	options: { config?: PrsConfig; paths?: PrsPaths; seams?: PrsSeams } = {},
+) => {
+	if (caller.kind !== "agent") throw new Error("Babysit requires the calling Worker session.");
+	if (!ctx.sessions.some((session) => session.id === caller.sessionId)) throw new Error("The calling session must belong to Workers.");
+	const config = options.config ?? prsConfigFromEnvironment();
+	const seams = options.seams ?? createDefaultPrsSeams(defaultDelegation, config);
+	const paths = options.paths ?? prsPaths();
+	return createPrBabysitting(`${paths.fixList}.handoffs`).request({
+		pr: prNumber, sessionId: caller.sessionId, source: "workers",
+		prepare: async () => {
+			const pr = await seams.readDirectRow(tend, prNumber);
+			if (pr.author.toLowerCase() !== config.dev.ghLogin.toLowerCase()) throw new Error("Babysit is only available for your authored PRs.");
+			const reason = closedPrReason(prNumber, await seams.readPullRequestState(tend, prNumber));
+			if (reason !== null) throw new Error(reason);
+			const loaded = await loadBoardState(paths.board);
+			if (!loaded.ok) throw new Error(loaded.error);
+			const board = loaded.state;
+			const owned = board.conversations[String(prNumber)];
+			if (owned !== undefined && owned.sessionId !== caller.sessionId) throw new Error("This PR already belongs to another session; continue that session instead.");
+			if (board.reviews[String(prNumber)] !== undefined || loadFixList(paths.fixList).entries[String(prNumber)] !== undefined) throw new Error("Stop this PR's existing watch or assignment before transferring a session.");
+			return { ...await seams.readBabysitter(tend, caller.sessionId, pr), checkoutOwner: "workers" };
+		},
+	});
+};
+
+export const workerPrBabysitting = () => createPrBabysitting(`${prsPaths().fixList}.handoffs`);

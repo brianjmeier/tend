@@ -1,4 +1,6 @@
+import { isRecord } from "../lib/decode";
 import type { CheckSummary } from "../lib/github";
+import { runChecked, type ManagedCommandRunner } from "../lib/managed-command";
 import type { DigestPr } from "./review-digest";
 
 /**
@@ -84,3 +86,109 @@ export const detailFromDigest = (pr: DigestPr): PrDetail => ({
 export const createPrDetailReader = (): PrDetailReader => ({
 	read: async (pr) => detailFromDigest(pr),
 });
+
+/**
+ * The size tier: how much a pull request is — files changed, lines added and
+ * removed, commits — for the market desk's facts line under the ledger
+ * ("N files · +A −D · C commits", PRs-reimagined build brief 14).
+ *
+ * The market read does not carry these (the GraphQL fragment would pay for
+ * them on every row of every tick), and the desk is the only place that
+ * prints them, so they are the ONE point read the redesign adds: on desk
+ * open of a market PR, through the shared budgeted runner, once per head.
+ * Never on the poll, never for the whole board.
+ */
+
+export type PrSize = {
+	files: number;
+	additions: number;
+	deletions: number;
+	commits: number;
+};
+
+const SIZE_FIELDS = "changedFiles,additions,deletions,commits";
+
+const count = (value: unknown): number | undefined =>
+	typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+
+/** `gh pr view --json changedFiles,additions,deletions,commits`, decoded;
+ *  undefined when the answer is not the shape asked for. Pure. */
+export const decodePrSize = (value: unknown): PrSize | undefined => {
+	if (!isRecord(value)) return undefined;
+	const files = count(value.changedFiles);
+	const additions = count(value.additions);
+	const deletions = count(value.deletions);
+	/* gh lists the commits rather than counting them. */
+	const commits = Array.isArray(value.commits) ? value.commits.length : undefined;
+	if (files === undefined || additions === undefined || deletions === undefined || commits === undefined) {
+		return undefined;
+	}
+	return { files, additions, deletions, commits };
+};
+
+/** One pull request's size, read now through the runner handed in — the
+ *  BUDGETED one, so a resting budget is a thrown clock and never a spawned
+ *  gh. Throws on every failure; the cache below decides what a failure means. */
+export const readPrSize = async (
+	runner: ManagedCommandRunner,
+	repository: string,
+	pr: number,
+): Promise<PrSize> => {
+	const stdout = await runChecked(
+		runner,
+		["gh", "pr", "view", String(pr), "--repo", repository, "--json", SIZE_FIELDS],
+		{ source: "prs.desk.size" },
+	);
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(stdout);
+	} catch {
+		throw new Error(`gh pr view #${pr} returned an invalid response.`);
+	}
+	const size = decodePrSize(parsed);
+	if (size === undefined) throw new Error(`gh pr view #${pr} returned an invalid response.`);
+	return size;
+};
+
+export type PrSizeCache = {
+	/** The size read at this head, when the desk has read it. */
+	cached(headSha: string): PrSize | undefined;
+	/** Read the size at the row's head unless it is already held: one read
+	 *  per head, none on a re-open at the same head. A refused or failed
+	 *  read leaves the head unread — the next open asks again — and is
+	 *  swallowed here: the facts line is colour, and a `refresh` that threw
+	 *  would land a failed launch on the Inbox for a fact Brian did not ask
+	 *  for. A resting budget is already on the frame as the tick's note. */
+	ensure(pr: { headSha: string }, read: () => Promise<PrSize>): Promise<PrSize | undefined>;
+	/** Drop the heads no longer on the market so the map tracks the board. */
+	prune(liveHeads: Iterable<string>): void;
+};
+
+export const createPrSizeCache = (): PrSizeCache => {
+	const sizes = new Map<string, PrSize>();
+	const inFlight = new Map<string, Promise<PrSize | undefined>>();
+	return {
+		cached: (headSha) => sizes.get(headSha),
+		ensure: (pr, read) => {
+			const held = sizes.get(pr.headSha);
+			if (held !== undefined) return Promise.resolve(held);
+			/* Two desks opening on the same head share the one read. */
+			const standing = inFlight.get(pr.headSha);
+			if (standing !== undefined) return standing;
+			const reading = Promise.resolve()
+				.then(read)
+				.then((size) => {
+					sizes.set(pr.headSha, size);
+					return size;
+				})
+				.catch(() => undefined)
+				.finally(() => inFlight.delete(pr.headSha));
+			inFlight.set(pr.headSha, reading);
+			return reading;
+		},
+		prune: (liveHeads) => {
+			const live = new Set(liveHeads);
+			for (const head of sizes.keys()) if (!live.has(head)) sizes.delete(head);
+		},
+	};
+};

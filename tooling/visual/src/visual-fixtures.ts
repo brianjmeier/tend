@@ -50,6 +50,194 @@ const slidTimes = <T,>(value: T, delta: number): T => {
 }
 const s2Draws = slidTimes(S2_DRAWS, Date.now() - S2_DRAWS_AT)
 
+/* The prs board as the view-model publishes it since PR-01 and the redesign
+   (rulings 1, 4, 7, 9, 12, 14, 15): every row carries the plate it files
+   under, a market row its obligation (`group`) and Later rows their fold,
+   Brian's rows their Next (the row's word), the gates' tones and whether
+   the press stands visible, the switches their own facts and the read its
+   age. The generated draw predates those fields (its generator lives in
+   the ai-sharing setup); until it is regenerated the fixture lays them
+   over it — the group read back off the row's own word, which is the same
+   precedence the view-model ranks by, the plate from the group as
+   `PLATE_OF_GROUP`, and Brian's rows by hand from the facts the generated
+   steps already print (build brief 17). */
+type S2MarketGroup = "asked" | "re-review" | "volunteers" | "waiting" | "with-author" | "drafts"
+const marketGroupOfWord = (word: string, draft: boolean): S2MarketGroup =>
+  draft ? "drafts"
+    : word.startsWith("asked you") ? "asked"
+      : word.startsWith("re-review due") ? "re-review"
+        : word.startsWith("needs volunteers") ? "volunteers"
+          : word.startsWith("waiting on") ? "waiting"
+            : "with-author"
+const filingOfGroup = (group: S2MarketGroup): { plate: string; laterGroup: string | null } =>
+  group === "asked" || group === "re-review" ? { plate: "needsYou", laterGroup: null }
+    : group === "volunteers" ? { plate: "volunteers", laterGroup: null }
+      : { plate: "later", laterGroup: group }
+/* The row's word leads with its obligation under Needs you alone (ruling 8;
+   ledger 314): the generated words all lead with it, so the fixture keeps
+   the clause on the asked and re-review rows and drops it elsewhere, where
+   the plate or the fold says it. */
+const OBLIGATION_LEAD = /^(asked you|re-review due|needs volunteers|waiting on others|with their author|draft)( · |$)/
+const marketWordOf = (word: string, group: S2MarketGroup): string =>
+  group === "asked" || group === "re-review" ? word : word.replace(OBLIGATION_LEAD, "")
+const plated = <Row,>(rows: readonly Row[], plate: string): (Row & { plate: string })[] => rows.map((row) => ({ ...row, plate }))
+type S2Tone = "bad" | "warn" | "ok" | "none"
+type S2Step = { readonly id: string; readonly label: string; readonly state: string; readonly tone?: string; readonly facts: readonly { readonly text: string; readonly tone?: string }[]; readonly hand: string | null }
+/* The four gates' tones in landing order laid over the generated steps
+   (the generator wrote none); a hand on the moving step where one is given. */
+const toned = (steps: readonly S2Step[], tones: readonly S2Tone[], hand: { readonly step: string; readonly line: string } | null = null): S2Step[] =>
+  steps.map((step, index) => ({ ...step, tone: tones[index] ?? "none", hand: hand !== null && hand.step === step.id ? hand.line : step.hand }))
+/* Brian's rows as the view-model files them (rulings 2, 7, 9): the plate,
+   the Next as the word in its tone, the rest of the failing gates, the
+   press — Fix where work is owed, Auto merge where the PR is ready — and
+   whether it stands visible. */
+type S2Mine = {
+  plate: "needsYou" | "yours" | "later"
+  next: string | null
+  nextThen?: string[]
+  tones: S2Tone[]
+  tone?: "critical" | "warning" | "positive" | null
+  press?: { kind: "fix" | "merge"; label: string; action: string } | null
+  visible?: boolean
+  laterGroup?: string | null
+  word?: string
+}
+const S2_MINE: Readonly<Record<number, S2Mine>> = {
+  3119: { plate: "needsYou", next: "fix CI — ADR Approval Gate", tones: ["bad", "none", "ok", "warn"], tone: "critical", press: { kind: "fix", label: "Fix", action: "watch" }, visible: true },
+  3075: { plate: "needsYou", next: "rebase onto main — conflict", nextThen: ["answer @alanpog's change request", "fix CI — ADR Approval Gate"], tones: ["bad", "bad", "bad", "none"], tone: "critical", press: { kind: "fix", label: "Fix", action: "watch" }, visible: true },
+  3131: { plate: "yours", next: "ready to merge", tones: ["ok", "none", "ok", "warn"], tone: null, press: null, visible: false, word: "ready · lands after #3075" },
+  3080: { plate: "yours", next: "ready to merge", tones: ["ok", "ok", "ok", "none"], tone: null, press: { kind: "merge", label: "Auto merge", action: "merge" }, visible: true },
+  3307: { plate: "yours", next: "ready to merge", tones: ["ok", "ok", "ok", "none"], tone: null, press: { kind: "merge", label: "Auto merge", action: "merge" }, visible: true },
+  3311: { plate: "later", laterGroup: "drafts", next: null, tones: ["none", "none", "none", "none"], tone: null, press: null, visible: false, word: "draft" },
+  3310: { plate: "later", laterGroup: "drafts", next: null, tones: ["none", "none", "none", "none"], tone: null, press: null, visible: false, word: "draft" },
+}
+const mineRow = <Row extends { readonly pr: number; readonly glance: { readonly verb?: unknown }; readonly steps: readonly S2Step[]; readonly ctas?: readonly { readonly kind: string }[] }>(row: Row): Row => {
+  const mine = S2_MINE[row.pr]
+  if (mine === undefined) return { ...row, plate: "yours", laterGroup: null, nextThen: [] as string[] }
+  const press = mine.press === null || mine.press === undefined ? null : { ...mine.press, input: { pr: row.pr } }
+  return {
+    ...row,
+    plate: mine.plate,
+    laterGroup: mine.laterGroup ?? null,
+    next: mine.next,
+    nextThen: mine.nextThen ?? [],
+    steps: toned(row.steps, mine.tones),
+    glance: { ...row.glance, word: mine.word ?? mine.next ?? "", tone: mine.tone ?? null, verb: press ?? row.glance.verb ?? null, verbVisible: mine.visible === true },
+    /* The row's presses carry the redesign's labels (rulings 9, 17). */
+    ctas: (row.ctas ?? []).map((cta) => (cta.kind === "fix" ? { ...cta, label: mine.plate === "needsYou" ? "Fix" : "Watch" } : cta.kind === "merge" ? { ...cta, label: "Auto merge" } : cta)),
+  }
+}
+/* The one lane the generated draw runs (#3268): its gates' tones, the
+   worker's own line in the hand on the step it moves through (ruling 26),
+   and the lane's word. */
+const S2_FIX_HAND = { step: "rebase", line: "rebasing onto main, one conflict left in registry.sql" }
+const s2PrsBoard = {
+  ...s2Draws.prs,
+  errors: [] as string[],
+  yourCall: plated(s2Draws.prs.yourCall, "needsYou"),
+  reviewing: plated(s2Draws.prs.reviewing, "working"),
+  fixing: s2Draws.prs.fixing.map((row) => ({
+    ...row,
+    plate: "working",
+    next: "rebase onto main — conflict",
+    nextThen: [] as string[],
+    steps: toned(row.steps, ["ok", "ok", "bad", "none"], S2_FIX_HAND),
+    glance: { ...row.glance, word: "fixing · conflict fold 2 of 3", verbVisible: false },
+  })),
+  yours: s2Draws.prs.yours.map(mineRow),
+  market: s2Draws.prs.market.map((row) => {
+    const group = marketGroupOfWord(row.glance.word, false)
+    return { ...row, group, alsoAsked: [] as string[], ...filingOfGroup(group), glance: { ...row.glance, word: marketWordOf(row.glance.word, group), verbVisible: group === "asked" || group === "re-review" } }
+  }),
+  /* Drafts, Brian's and the market's, file under Later's drafts fold (rulings 4, 5). */
+  draftPrs: s2Draws.prs.draftPrs.map((row) =>
+    row.rowKind === "yours"
+      ? mineRow(row as Parameters<typeof mineRow>[0])
+      : { ...row, group: "drafts", plate: "later", laterGroup: "drafts", glance: { ...row.glance, word: "draft", verbVisible: false } },
+  ),
+  switchFacts: { reviewing: { on: false, wouldStart: [] as number[] }, fixing: { on: true, queued: 2, running: [3268] } },
+  readAge: "2m ago" as string | null,
+  readStale: false,
+  status: [] as string[],
+}
+
+/* One market row per obligation for `state=prs-market` (PR-01): the verb by
+   group — Review where asked or wanted, Re-review where Brian's review went
+   stale, Open where the PR waits on others or sits with its author. The word
+   is what the view-model prints under a plate (ruling 8; ledger 314): under
+   Needs you the obligation leads it — `asked you · CI + CodeRabbit at head`,
+   a bare `asked you` — elsewhere the next fact or nothing, never the
+   plate's own name. `alsoAsked` names the other reviewers GitHub asks, for
+   the desk's `@mariana also asked` (ruling 22). */
+const s2MarketRow = (
+  pr: number,
+  title: string,
+  author: string,
+  waitingHours: number,
+  group: S2MarketGroup,
+  word: string,
+  verb: "review" | "re-review" | "open",
+  alsoAsked: string[] = [],
+): Record<string, unknown> => {
+  const base = s2Draws.prs.market[0]!
+  const press = verb === "open" ? { kind: "open", label: "Open" } : { kind: verb, label: verb === "review" ? "Review" : "Re-review", action: verb, input: { pr } }
+  return {
+    ...base,
+    pr,
+    url: `https://github.com/get-theo-ai/monorepo/pull/${pr}`,
+    title,
+    head: { author, initials: author.slice(0, 2).toUpperCase(), waitingHours },
+    glance: { ...base.glance, word, verb: press, verbVisible: group === "asked" || group === "re-review" },
+    target: { kind: "sha", sha: `${pr}a1b2c`.slice(0, 7) },
+    waitingHours,
+    alsoAsked,
+    ctas: verb === "open" ? [{ kind: "review", label: "Review", action: "review", input: { pr } }] : [press],
+    group,
+    ...filingOfGroup(group),
+  }
+}
+const s2MarketBoard = {
+  ...s2PrsBoard,
+  switches: { reviewing: false, fixing: false },
+  market: [
+    s2MarketRow(3473, "feat(ingest): stream CCI fingerprints through the queue", "tiago", 31, "asked", "asked you · CI + CodeRabbit at head", "review", ["mariana"]),
+    s2MarketRow(3419, "fix(auth): refresh the session before the reset link expires", "alanpog", 9, "asked", "asked you", "review"),
+    s2MarketRow(3394, "refactor(pipeline): one fingerprint per processing unit", "mariana", 52, "re-review", "re-review due · you reviewed 9f3e2a1 · head moved", "re-review"),
+    s2MarketRow(3303, "feat(devservers): least-privilege sandbox-secret access", "tiago", 21, "volunteers", "CI + CodeRabbit at head", "review"),
+    s2MarketRow(3388, "chore(ci): split the e2e matrix by product", "kaio", 14, "volunteers", "", "review"),
+    s2MarketRow(3351, "feat(gc): matter intake form v2", "mariana", 40, "waiting", "CI + CodeRabbit at head", "open"),
+    s2MarketRow(3220, "feat(auth): add reset-email deliverability diagnostics", "alanpog", 47, "with-author", "", "open"),
+    s2MarketRow(3341, "fix(pl): bellwether export loses the plaintiff's county", "kaio", 26, "with-author", "", "open"),
+    s2MarketRow(3402, "docs(adr): workspace scoping for the GC portfolio", "tiago", 5, "with-author", "you reviewed 4c1d0e7", "open"),
+  ],
+  /* The pills' facts (ruling 14): Reviewing off would start three (the
+     artboard's), Fixing off holds three queued — nothing running while the
+     switch is off but the one lane Brian pressed himself. */
+  switchFacts: { reviewing: { on: false, wouldStart: [3473, 3394, 3419] }, fixing: { on: false, queued: 3, running: [] as number[] } },
+}
+/* state=prs-desk-3473; layout=g4desk3473 opens the market PR's desk (ruling
+   22, build brief 14): the obligation card, a read-only ledger with the CI
+   and Review facts the market read holds, and the size line under it —
+   the one fact the desk reads on its own, laid here as if read. */
+const s2MarketDeskBoard = {
+  ...s2MarketBoard,
+  market: s2MarketBoard.market.map((row) =>
+    row.pr === 3473
+      ? {
+          ...row,
+          ci: { state: "passing", failing: [] },
+          steps: [
+            { id: "ci", label: "CI", state: "hollow", tone: "ok", facts: [{ text: "✓ green", tone: "positive" }, { text: "13 checks" }], hand: null },
+            { id: "review", label: "Review", state: "hollow", tone: "warn", facts: [{ text: "asked · @brianjmeier, @mariana" }, { text: "CodeRabbit approved" }], hand: null },
+            { id: "rebase", label: "Rebase", state: "hollow", tone: "none", facts: [{ text: "tiago/cci-stream-queue → main" }], hand: null },
+            { id: "land", label: "Land", state: "hollow", tone: "none", facts: [], hand: null },
+          ],
+          size: { files: 14, additions: 412, deletions: 88, commits: 3 },
+        }
+      : row,
+  ),
+}
+
 const settings = (appearance: TendSettings["appearance"]): TendSettings => ({
   appearance,
   contextsDirectory: "/Users/sample/.config/tend/contexts",
@@ -634,7 +822,7 @@ const s2Contexts: readonly TendBoardContext[] = [
     ...context("prs", "Pull requests", [s2Session("lane-3268", "fix lane · round 3", "running", since(22))]),
     ...fixtureView("prs"),
     /* The prs view-model's board, as the context publishes it (s2-draws.generated.ts). */
-    draw: s2Draws.prs,
+    draw: s2PrsBoard,
   },
   { ...context("planner", "Planner", []), ...fixtureView("planner") },
   { ...context("shells", "Shells", []), ...fixtureView("shells") },
@@ -1342,6 +1530,52 @@ const deskCue: DeskReveal = {
   by: "agent",
 }
 
+/* ————— the PR desk: Brian's Pull requests view (examples/contexts/brian) ————— */
+
+/* state=prs-desk; layout=g4desk opens #3075's desk (PR-05, PR-06). The
+   generated draw predates the desk's Next line, the step tones and the kept
+   report, so the fixture lays them over Brian's row for #3075 the way the
+   view-model reads them from these facts: CI failing on the ADR gate, three
+   approvals at head, a conflict with main, auto merge armed. The Next is the
+   first failing predicate (nextStepOf: the conflict, before CI), each hollow
+   mark wears its gate's tone (armed Land reads ok — the gates above say why
+   it has not landed), and the last fold's needs-brian report stands as the
+   first card after the ledger, the conversation folded under it. */
+const S2_DESK_BRANCH = "brian/the-4289-foundation-workspace-document-registry"
+const S2_DESK_SHA = "d5965a5f0c3b8e2a41d7f9c6b0e1a2d3c4f5a6b7"
+const s2DeskRow3075 = {
+  plate: "needsYou",
+  glance: { dot: "bad", word: "rebase onto main — conflict", verb: { kind: "fix", label: "Fix", action: "watch", input: { pr: 3075 } }, tone: "critical", verbVisible: true },
+  steps: [
+    { id: "ci", label: "CI", state: "hollow", tone: "bad", facts: [{ text: "✕ ADR Approval Gate", tone: "error" }, { text: "12 of 13 green" }, { text: "2h ago" }], hand: null },
+    { id: "review", label: "Review", state: "hollow", tone: "bad", facts: [{ text: "changes requested · @alanpog", tone: "error" }, { text: "CodeRabbit approved" }, { text: "approved ×1" }], hand: null },
+    { id: "rebase", label: "Rebase", state: "hollow", tone: "bad", facts: [{ text: `${S2_DESK_BRANCH} → main` }, { text: "conflict", tone: "error" }], hand: null },
+    { id: "land", label: "Land", state: "hollow", tone: "none", facts: [{ text: "auto merge off" }], hand: null },
+  ],
+  ci: { state: "failing", failing: ["ADR Approval Gate"], ageHours: 2, total: 13, passed: 12 },
+  landing: { kind: "plain" },
+  next: "rebase onto main — conflict",
+  nextThen: ["answer @alanpog's change request", "fix CI — ADR Approval Gate"],
+  fixReport: {
+    verdict: "needs-brian",
+    summary: "Rebased onto main; two of the three conflicts in registry.sql were mechanical and are resolved. The third is the workspace_documents RLS policy — main rewrote it in #3040 and #3131 rewrites it again on top of this branch. I kept the branch unpushed until you say which policy wins.",
+    questions: ["Keep this PR's workspace_documents policy, or take #3131's and let it land first?"],
+    fold: "conflict fold · attempt 1",
+    sha: S2_DESK_SHA,
+    verified: true,
+    at: new Date(FIXTURE_NOW - 3 * 3_600_000).toISOString(),
+    sessionId: "lane-3075",
+  },
+  ctas: [
+    { kind: "fix", label: "Fix", action: "watch", input: { pr: 3075 } },
+  ],
+}
+const s2DeskBoard = {
+  ...s2PrsBoard,
+  yours: s2PrsBoard.yours.map((row) => (row.pr === 3075 ? { ...row, ...s2DeskRow3075 } : row)),
+}
+const s2DeskContexts: readonly TendBoardContext[] = s2Contexts.map((entry) => (entry.id === "prs" ? { ...entry, draw: s2DeskBoard } : entry))
+
 /* ————— the Worker desk: Brian's Workers view (examples/contexts/brian) ————— */
 
 /* state=desk-workers; layout=x1workers opens the Extract Worker's desk: the
@@ -1351,11 +1585,12 @@ const deskCue: DeskReveal = {
    the roster's projection plus the desk facts that context folds in
    (docs/pairing-on-workers.md): one `files` entry for the Extract Worker —
    its managed clone standing as the drawn tree, the LSP on — and the
-   agent's cue on it. Brian's view scopes its rows by the Personal
-   selection, so the sessions stand on `local` here. */
+   agent's cue on it. Brian's view scopes its rows by the example's profile
+   selection (profile/selection.json), Work since the live sync: every
+   session on `local` is hidden, so the sessions keep the devbox the Stage 2
+   world pins the context to (`dev-brian`), and the desk stands. */
 const brianWorkersContext: TendBoardContext = {
   ...s2Contexts[0]!,
-  sessions: s2Contexts[0]!.sessions.map((session) => ({ ...session, machine: "local" })),
   draw: {
     ...(s2Draws.workers as object),
     files: { "w-extract": { root: WORKERS_DESK_ROOT.name, label: WORKERS_DESK_ROOT.label, lsp: { kind: "on" } } },
@@ -1392,7 +1627,21 @@ const lostWorkersContext: TendBoardContext = {
   ),
 }
 const s2LostDeskContexts: readonly TendBoardContext[] = [lostWorkersContext, ...s2Contexts.slice(1)]
-const s2WorkersDeskPins: readonly TendBoardMachinePin[] = s2Pins.map((pin) => (pin.contextId === "workers" ? { ...pin, pinned: "local", declared: "local" } : pin))
+/* state=workers-mixed; layout=g6intake: the same page with one row under
+   each of By state's plates (WK-01) — the ask (Needs you), the run
+   (Working), the settled lanes the assistant closed (Done), and two lanes
+   nobody has spoken to for a week (Idle): `since` slides every clock to
+   within three minutes, so these two are slid back past IDLE_DAYS. */
+const daysAgo = (days: number): string => new Date(Date.now() - days * 86_400_000).toISOString()
+const IDLE_SLID: Readonly<Record<string, number>> = { "w-invest": 8, "w-demo": 6 }
+const mixedWorkersContext: TendBoardContext = {
+  ...brianWorkersContext,
+  sessions: brianWorkersContext.sessions.map((session) => ({
+    ...session,
+    ...(session.id in IDLE_SLID ? { createdAt: daysAgo(IDLE_SLID[session.id]! + 1), lastActiveAt: daysAgo(IDLE_SLID[session.id]!) } : {}),
+  })),
+}
+const s2MixedWorkersContexts: readonly TendBoardContext[] = [mixedWorkersContext, ...s2Contexts.slice(1)]
 /* HR-02 (D-06): the three states a request row takes apart from unread —
    read but still open (it stays in Needs you and says 'read'); settled by
    its context (the word, no Reply); still open while its target left the
@@ -1650,8 +1899,19 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   kit: ready([]),
   "kit-dark": ready([], "dark"),
   /* The Stage 2 shell (page 1): `layout=s2main` / `s2contexts`, `ui=…`. */
-  "smart-search": ready([{ ...s2Contexts[1]!, draw: { ...s2Draws.prs, errors: [], status: [] } }]),
-  "smart-search-dark": ready([{ ...s2Contexts[1]!, draw: { ...s2Draws.prs, errors: [], status: [] } }], "dark"),
+  "smart-search": ready([{ ...s2Contexts[1]!, draw: s2PrsBoard }]),
+  "smart-search-dark": ready([{ ...s2Contexts[1]!, draw: s2PrsBoard }], "dark"),
+  /* PR-01 / PR-04: the market by obligation, all five plates populated, the
+     switches off in the strip with the queue waiting on them; `layout=single`. */
+  "prs-market": ready([{ ...s2Contexts[1]!, draw: s2MarketBoard }], "light", s2Pins, s2Inbox),
+  "prs-market-dark": ready([{ ...s2Contexts[1]!, draw: s2MarketBoard }], "dark", s2Pins, s2Inbox),
+  /* PR-05 / PR-06: #3075's desk with its Next line, toned marks and kept
+     report; `layout=g4desk`. */
+  "prs-desk": ready(s2DeskContexts, "light", s2Pins, s2Inbox),
+  "prs-desk-dark": ready(s2DeskContexts, "dark", s2Pins, s2Inbox),
+  /* Ruling 22: a market PR's desk — the obligation card, the read-only
+     ledger, the size line; `layout=g4desk3473`. */
+  "prs-desk-3473": ready([{ ...s2Contexts[1]!, draw: s2MarketDeskBoard }], "light", s2Pins, s2Inbox),
   shell: ready(s2Contexts, "light", s2Pins, s2Inbox),
   "shell-dark": ready(s2Contexts, "dark", s2Pins, s2Inbox),
   /* Page 1 Subagents: `layout=s2subagents`. */
@@ -1698,16 +1958,20 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "view-crashed-daemon-lost-dark": unavailable("dark", ready(viewFailureContexts.crash, "dark", s2Pins, s2Inbox).snapshot),
   /* Pairing on Workers: Brian's Workers desk for the Extract Worker
      (`layout=x1workers`), its page under `s2contexts` and the rest. */
-  "desk-workers": ready(s2WorkersDeskContexts, "light", s2WorkersDeskPins, s2Inbox),
-  "desk-workers-dark": ready(s2WorkersDeskContexts, "dark", s2WorkersDeskPins, s2Inbox),
+  "desk-workers": ready(s2WorkersDeskContexts, "light", s2Pins, s2Inbox),
+  "desk-workers-dark": ready(s2WorkersDeskContexts, "dark", s2Pins, s2Inbox),
   /* The same Worker, reopened from a fresh renderer: nothing but the
      daemon's bytes stands this desk up (DK-08). */
-  "desk-workers-remembered": ready(s2RememberedDeskContexts, "light", s2WorkersDeskPins, s2Inbox),
-  "desk-workers-remembered-dark": ready(s2RememberedDeskContexts, "dark", s2WorkersDeskPins, s2Inbox),
+  "desk-workers-remembered": ready(s2RememberedDeskContexts, "light", s2Pins, s2Inbox),
+  "desk-workers-remembered-dark": ready(s2RememberedDeskContexts, "dark", s2Pins, s2Inbox),
   /* A remembered desk this one cannot stand up whole: it opens on the rest
      and says what it dropped. */
-  "desk-workers-dropped": ready(s2LostDeskContexts, "light", s2WorkersDeskPins, s2Inbox),
-  "desk-workers-dropped-dark": ready(s2LostDeskContexts, "dark", s2WorkersDeskPins, s2Inbox),
+  "desk-workers-dropped": ready(s2LostDeskContexts, "light", s2Pins, s2Inbox),
+  "desk-workers-dropped-dark": ready(s2LostDeskContexts, "dark", s2Pins, s2Inbox),
+  /* Brian's Workers page with a row under each By-state plate (WK-01):
+     `layout=g6intake` stands the page up. */
+  "workers-mixed": ready(s2MixedWorkersContexts, "light", s2Pins, s2Inbox),
+  "workers-mixed-dark": ready(s2MixedWorkersContexts, "dark", s2Pins, s2Inbox),
 }
 
 export const visualStateNames: readonly string[] = Object.keys(visualStates)
@@ -1831,6 +2095,11 @@ const workersDeskClientOptions: FakeTendClientOptions = {
 const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "smart-search": { fetchViewBundle: fetchFixtureView },
   "smart-search-dark": { fetchViewBundle: fetchFixtureView },
+  "prs-market": { fetchViewBundle: fetchFixtureView },
+  "prs-market-dark": { fetchViewBundle: fetchFixtureView },
+  "prs-desk": { fetchViewBundle: fetchFixtureView },
+  "prs-desk-dark": { fetchViewBundle: fetchFixtureView },
+  "prs-desk-3473": { fetchViewBundle: fetchFixtureView },
   shell: { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   archived: { sessions: archivedSessionVerbs },
   "archived-dark": { sessions: archivedSessionVerbs },
@@ -1881,6 +2150,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "desk-workers-remembered-dark": workersDeskClientOptions,
   "desk-workers-dropped": workersDeskClientOptions,
   "desk-workers-dropped-dark": workersDeskClientOptions,
+  "workers-mixed": workersDeskClientOptions,
+  "workers-mixed-dark": workersDeskClientOptions,
 }
 
 /* The harness's client, wired once it exists, for the fixtures that

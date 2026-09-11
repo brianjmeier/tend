@@ -1,9 +1,7 @@
 /**
  * The Worker desk's shapes — declared once in the shared lib, imported
  * type-only by both halves (a context draws them, a view renders them), so
- * the compiler checks the contract Tend refuses to know (§5, §8). The file
- * keeps its `pairing-` name for now (DK-07 renamed the desk, not its
- * supporting modules).
+ * the compiler checks the contract Tend refuses to know (§5, §8).
  *
  * Positions follow the file-authoring precedent: lines 1-based, columns
  * 0-based UTF-16 code units excluding the terminator, ranges start-inclusive

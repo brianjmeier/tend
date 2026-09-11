@@ -35,6 +35,8 @@ import {
 import { missingWorkerVerdict } from "./internal/missing-worker";
 import {
 	decodeReport,
+	fixReportContract,
+	laneProblem,
 	loadFixRuntime,
 	saveFixRuntime,
 	timestamp,
@@ -66,7 +68,7 @@ import {
 } from "./internal/pr-stacks";
 import type { PrWorkAction } from "./internal/pr-work-rules";
 
-export type { FixLane, FixingView } from "./internal/fix-runtime";
+export type { FixLane, FixLastReport, FixingView } from "./internal/fix-runtime";
 
 const runtimes = new Map<string, FixRuntime>();
 
@@ -94,6 +96,7 @@ const runtimeFor = (path: string): FixRuntime => {
 	const created: FixRuntime = {
 		lanes: persisted.lanes,
 		alerts: persisted.alerts,
+		reports: persisted.reports,
 		diagnoses: new Map(),
 		missingState: new Map(),
 	};
@@ -120,6 +123,8 @@ const viewOf = (
 type PreparedFixWorkspace = { checkout: string };
 
 type SpawnFixWorkerInput = {
+	/** A resumed session must own the new assignment durably before it wakes. */
+	beforeResume(worker: { sessionId: string; slot: string }): void;
 	pr: number;
 	title: string;
 	role: "background";
@@ -129,6 +134,9 @@ type SpawnFixWorkerInput = {
 	model: string;
 	origin: { kind: "context"; contextId: "prs"; goal: string };
 	fold: Pick<FixFold, "id" | "kind" | "label">;
+	/** The head the fold was cut at — what Brian's instructions are bound to
+	 *  (Y1.3): words given at an older head do not ride a fold at this one. */
+	headSha: string;
 };
 
 type FixingDependencies = {
@@ -151,6 +159,12 @@ type FixingDependencies = {
 	 * retract temporaries; this additionally makes the ownership promise
 	 * explicit at the context seam. */
 	discardWorkspace(slot: string): Promise<void>;
+	workerAvailable?(pr: number): boolean;
+	canReuseCheckout?(pr: number, checkout: string): boolean;
+	/** A pressed diagnosis that cut no folds (Y1.1): the press has nothing to
+	 *  launch, so words that rode it need another home — the caller's. Named
+	 *  reason: what the diagnosis found, or why the cut refused. */
+	nothingToLaunch?(pr: number, reason: string): void;
 	spawnWorker(input: SpawnFixWorkerInput): Promise<{ sessionId: string; slot: string }>;
 	workerState(sessionId: string): Promise<"running" | "returned" | "missing">;
 	workerActivityAt(slot: string, since: string): Promise<number>;
@@ -163,8 +177,8 @@ type FixingDependencies = {
 	}): Promise<{ headSha: string; ciStatus?: string; threadsAnswered?: string[] }>;
 	performAction(input: { pr: number; headSha: string; action: PrWorkAction }): Promise<void>;
 	interruptWorker(sessionId: string): Promise<void>;
-	sendToWorker(sessionId: string, body: string): Promise<void>;
-	reviveWorker(sessionId: string): Promise<void>;
+	/** Deliver the report request, then wake this same stopped session. */
+	continueWorker(sessionId: string, body: string): Promise<void>;
 };
 
 /** Which queued lanes a pass may hand to a worker. "any" is the switch on;
@@ -266,6 +280,11 @@ const fixGoal = (
 		`Fold position: ${finalFold ? "final — run the skill's final-fold hygiene" : "not final — leave final-fold hygiene to Tend's later fold"}.`,
 		"When reporting needs-brian, include questions: an array of concise, direct questions for Brian, one decision per item. Include enough context to answer each. Keep completed work and verification in summary; never use the summary as the question.",
 		`Scope: ${fold.label}.`,
+		`Assigned review-thread IDs (complete list): ${JSON.stringify(fold.threadIds)}. Only these IDs may appear in threadsAnswered; use [] when none were answered. These are thread IDs, not comment or review IDs.`,
+		"If actions.prs.report rejects your thread IDs, inspect the existing GitHub replies, correct the report, and submit it again before ending your turn. Do not duplicate replies or hide out-of-scope work: explain it in summary and answer any remaining assigned threads.",
+		/* The contract, stated where the worker reads it (B1.a): the schema's
+		   descriptions say the same, and the decoder refuses by field. */
+		...fixReportContract(lane.pr),
 		`Current reasons: ${fold.reasons.join("; ")}.`,
 		...(lane.isCrossRepository
 			? [`Fork pull request: ${diagnosis.pullRequest.headRefName} → ${diagnosis.pullRequest.baseRefName}.`]
@@ -345,6 +364,13 @@ const settleLane = (
 	lane.state = state;
 	lane.reason = reason;
 	lane.stoppedAtFold = fold.label;
+	settlePress(lane);
+};
+
+/** The lane has settled: Brian's press has nothing left to launch. The lane
+ *  itself stays — listed, under Needs you — until he acts or the PR merges. */
+const settlePress = (lane: InternalLane): void => {
+	delete lane.requestedBy;
 };
 
 /** How each worker verdict settles the fold and the lane. */
@@ -365,6 +391,9 @@ const requestLaneStop = async (
 	if (current === undefined || lane.state !== "running") return;
 	const fold = foldAt(lane, current.foldId);
 	lane.stopRequest = request;
+	/* Stop is the press that ends the press; a timeout's stop is not, so the
+	   relaunch it earns still launches while Fixing is off (B1.c). */
+	if (request.kind === "user") settlePress(lane);
 	try {
 		await deps.interruptWorker(current.sessionId);
 		lane.stack = settleFixFold(lane.stack, fold.id, "stopped", request.reason);
@@ -374,8 +403,7 @@ const requestLaneStop = async (
 		/* Ownership and the stopped stack land before the revived conversation
 		   gets another chance to report or the daemon gets another chance to die. */
 		saveFixRuntime(fixListPath, runtime);
-		await deps.sendToWorker(current.sessionId, STOP_REPORT_REQUEST);
-		await deps.reviveWorker(current.sessionId);
+		await deps.continueWorker(current.sessionId, STOP_REPORT_REQUEST);
 	} catch (error) {
 		lane.stack = cancelQueued(lane.stack);
 		if (foldAt(lane, fold.id).state === "running") {
@@ -401,9 +429,8 @@ const settleReturnedLane = async (
 	const current = lane.current;
 	if (current === undefined) return;
 	const fold = foldAt(lane, current.foldId);
-	/* The returned worker is dismissed and the lane lets go of it. */
+	/* Release assignment ownership, retaining the conversation for follow-ups. */
 	const releaseWorker = async (): Promise<void> => {
-		await dismissReturnedWorker(deps, current.sessionId);
 		lane.current = undefined;
 	};
 
@@ -414,7 +441,12 @@ const settleReturnedLane = async (
 		lane.state === "stop-unanswered"
 	) {
 		const request = lane.stopRequest;
-		await dismissReturnedWorker(deps, current.sessionId);
+		/* Brian's Stop and a cleanup let the worker go. A timeout's stop keeps
+		   it (B1.d): the relaunch — and a later Watch — resume this session in
+		   its checkout instead of cloning a replacement beside the partial work. */
+		if (request?.kind === "user" || request?.kind === "cleanup") {
+			await dismissReturnedWorker(deps, current.sessionId);
+		}
 		lane.current = undefined;
 		if (request?.kind === "timeout" && lane.report?.verdict === "stopped") {
 			if (fold.attempt < 2) {
@@ -432,6 +464,7 @@ const settleReturnedLane = async (
 			lane.reason = summary;
 			lane.stoppedAtFold = fold.label;
 			lane.stopRequest = undefined;
+			settlePress(lane);
 			return;
 		}
 		if (lane.report?.verdict === "stopped") {
@@ -445,14 +478,20 @@ const settleReturnedLane = async (
 	}
 
 	if (lane.report === undefined) {
+		/* The worker is released, not dismissed (B1.d): the retry below resumes
+		   this same session in this same checkout through `spawnWorker`'s
+		   previous-conversation path. Dismissing it here archived the session,
+		   and the retry cloned a replacement slot beside the "partial work" the
+		   reason advertised (#3467's two fix clones, 2026-09-11). Nothing timed
+		   out here either — that wording belongs to the timeout stop above. */
 		await releaseWorker();
 		if (fold.attempt < 2) {
 			lane.stack = requeueRunningFixFold(lane.stack, fold.id);
 			lane.state = "queued";
-			lane.reason = "Prior attempt timed out; the checkout may contain partial work.";
+			lane.reason = "returned without a report; retrying once — the checkout may contain partial work";
 			return;
 		}
-		settleLane(lane, fold, "failed", "failed", "returned without reporting after one relaunch");
+		settleLane(lane, fold, "failed", "failed", "returned without reporting ×2");
 		return;
 	}
 
@@ -492,7 +531,6 @@ const settleReturnedLane = async (
 	} catch (error) {
 		const message = messageOf(error);
 		settleLane(lane, fold, "failed", "disagreement", `the report could not be verified: ${message}`);
-		lane.stack = settleFixFold(lane.stack, fold.id, "failed", `verification failed: ${message}`);
 		await releaseWorker();
 		return;
 	}
@@ -509,6 +547,12 @@ const settleReturnedLane = async (
 		agreed: disagreement === undefined,
 		...(disagreement === undefined ? {} : { reason: disagreement }),
 	};
+	/* The kept report wears the head it was checked at (PR-06) — the desk
+	   prints "verified at <sha>", and a later fold's report replaces it. */
+	const kept = runtime.reports.get(lane.pr);
+	if (kept !== undefined && kept.report.observedAt === report.observedAt) {
+		kept.verifiedSha = verified.headSha.toLowerCase();
+	}
 	await releaseWorker();
 
 	if (disagreement !== undefined) {
@@ -558,6 +602,7 @@ const settleReturnedLane = async (
 		return;
 	}
 	lane.state = "complete";
+	settlePress(lane);
 };
 
 const prepareLane = async (
@@ -573,7 +618,7 @@ const prepareLane = async (
 		lane.stack = cancelQueued(lane.stack);
 		return false;
 	}
-	if (lane.checkout !== undefined) return true;
+	if (lane.checkout !== undefined && (deps.canReuseCheckout?.(lane.pr, lane.checkout) ?? true)) return true;
 	const slot = deterministicSlot(`tend-prs-fixing\n${deps.workspaceRepo}\n${lane.pr}`);
 	const branch = workBranchOf(diagnosis.pullRequest);
 	try {
@@ -608,9 +653,13 @@ const spawnNext = async (
 	diagnosis: PullRequestDiagnosis,
 	deps: FixingDependencies,
 ): Promise<boolean> => {
-	if (!(await prepareLane(lane, diagnosis, deps))) return false;
+	if (deps.workerAvailable?.(lane.pr) === false) {
+		lane.reason = "waiting for this PR's existing session to finish";
+		return false;
+	}
 	const begun = beginNextFixFold(lane.stack);
 	if (begun.fold === null) return false;
+	if (!(await prepareLane(lane, diagnosis, deps))) return false;
 	lane.stack = begun.stack;
 	const fold = begun.fold;
 	/* A queued fold persisted by the pre-ID runtime can still acquire stable
@@ -623,7 +672,7 @@ const spawnNext = async (
 		});
 	}
 	const relaunch = fold.attempt > 1
-		? "\n\nPrior attempt timed out; the checkout may contain partial work."
+		? "\n\nPrior attempt did not finish; the checkout may contain partial work."
 		: "";
 	const goal = `${fixGoal(lane, fold, diagnosis, deps.workspaceRepo)}${relaunch}`;
 	const startedAt = timestamp(deps.now(), "fix worker start");
@@ -631,6 +680,14 @@ const spawnNext = async (
 	try {
 		const originGoal = `Fix PR #${lane.pr} · ${fold.label}`;
 		worker = await deps.spawnWorker({
+			beforeResume: (resumed) => {
+				lane.current = { ...resumed, foldId: fold.id, startedAt, lastActivityAt: startedAt };
+				lane.report = undefined;
+				lane.verification = undefined;
+				lane.state = "running";
+				lane.stopRequest = undefined;
+				saveFixRuntime(fixListPath, runtime);
+			},
 			pr: lane.pr,
 			title: lane.title,
 			role: "background",
@@ -640,8 +697,16 @@ const spawnNext = async (
 			model: KIMI_K3,
 			origin: { kind: "context", contextId: "prs", goal: originGoal },
 			fold: { id: fold.id, kind: fold.kind, label: fold.label },
+			headSha: diagnosis.headRefOid,
 		});
 	} catch (error) {
+		if (lane.current !== undefined) {
+			/* Sending may have succeeded even if wake failed. Keep ownership and
+			 * let normal worker observation settle it; never start a second writer. */
+			lane.reason = `session continuation could not be confirmed: ${messageOf(error)}`;
+			saveFixRuntime(fixListPath, runtime);
+			return true;
+		}
 		lane.stack = settleFixFold(
 			lane.stack,
 			fold.id,
@@ -774,8 +839,13 @@ const observePass = async (input: ObserveInput): Promise<FixingView> => {
 	const launches = input.launches ?? "any";
 	const pressedStack =
 		typeof launches === "object" ? pullRequestStacks.byPr.get(launches.pr) : undefined;
+	/* A lane Brian pressed into being launches every fold — the relaunch after
+	   a no-report return or a timeout included — until it settles or he
+	   presses Stop (B1.c): the fix-list marker is consumed by the first
+	   diagnosis, so the lane carries the press durably. */
 	const mayLaunch = (pr: number): boolean =>
 		forcedLaunches.has(pr) ||
+		runtime.lanes.get(pr)?.requestedBy === "brian" ||
 		(launches === "any"
 			? true
 			: launches === "none"
@@ -797,6 +867,8 @@ const observePass = async (input: ObserveInput): Promise<FixingView> => {
 	const trackedPrs = new Set([
 		...Object.values(list.entries).map((entry) => entry.pr),
 		...runtime.lanes.keys(),
+		/* A kept report is tracked the same way: it goes when the PR does. */
+		...runtime.reports.keys(),
 	]);
 	for (const pr of trackedPrs) {
 		if (byPr.has(pr)) {
@@ -811,6 +883,7 @@ const observePass = async (input: ObserveInput): Promise<FixingView> => {
 		if (state === "MERGED" || state === "CLOSED") {
 			list = removeFromFixList(list, pr);
 			if (runtime.lanes.get(pr)?.current === undefined) forgetLane(runtime, pr);
+			runtime.reports.delete(pr);
 		}
 	}
 
@@ -986,6 +1059,7 @@ const observePass = async (input: ObserveInput): Promise<FixingView> => {
 		   its current GitHub snapshot has no red CI or review work. */
 		if (assessment.actionable.length === 0 && pullRequestStack === undefined) {
 			if (mayLaunch(entry.pr)) await performDeterministicRules(diagnosis, input.deps);
+			if (cause === "forced") input.deps.nothingToLaunch?.(entry.pr, "nothing to fix at this head");
 			continue;
 		}
 		/* The richer read confirmed that the new GitHub activity is ours to act
@@ -1010,9 +1084,16 @@ const observePass = async (input: ObserveInput): Promise<FixingView> => {
 				pass: 1,
 				requiresPostRewriteDiagnosis: false,
 			});
+			if (cause === "forced") input.deps.nothingToLaunch?.(entry.pr, `the fix was refused: ${messageOf(error)}`);
 			continue;
 		}
-		if (folds.length === 0) continue;
+		if (folds.length === 0) {
+			if (cause === "forced") input.deps.nothingToLaunch?.(entry.pr, "no fold to cut at this head");
+			continue;
+		}
+		/* Diagnosed under Brian's authority — the Watch marker, or the pressed
+		   PR/stack of a Fix with the switch off — the lane keeps that authority. */
+		const pressed = cause === "forced" || (launches !== "any" && mayLaunch(entry.pr));
 		runtime.lanes.set(entry.pr, {
 			pr: entry.pr,
 			title: entry.title,
@@ -1022,6 +1103,7 @@ const observePass = async (input: ObserveInput): Promise<FixingView> => {
 			state: "queued",
 			pass: 1,
 			requiresPostRewriteDiagnosis: false,
+			...(pressed ? { requestedBy: "brian" as const } : {}),
 		});
 	}
 
@@ -1060,7 +1142,11 @@ const observePass = async (input: ObserveInput): Promise<FixingView> => {
 				.map((pr) => runtime.lanes.get(pr))
 				.find((candidate) => candidate !== undefined && candidate.state !== "complete");
 			if (predecessor !== undefined) {
-				lane.reason = `waiting for PR #${predecessor.pr} earlier in this stack`;
+				/* Stacks go in order (Brian's ruling, 2026-09-11): a child waits on
+				   a failed parent as on a running one, but says so — "waiting for
+				   #3394 (failed)" is a stall Brian can read, not a silent one. */
+				const live = predecessor.state === "queued" || predecessor.state === "running" || predecessor.state === "reported";
+				lane.reason = `waiting for PR #${predecessor.pr} earlier in this stack${live ? "" : ` (${predecessor.state})`}`;
 				continue;
 			}
 			if (activeStacks.has(stack.id)) {
@@ -1227,22 +1313,49 @@ const recordPass = async (input: {
 	if (lane === undefined || current === undefined || current.sessionId !== input.caller.sessionId) {
 		throw new Error(`That lane does not own pull request #${report.pr}.`);
 	}
-	lane.report = report;
+	/* Reject while the caller can still repair its report, before accepting
+	 * completion or publishing the observation to the durable watch. */
+	const fold = foldAt(lane, current.foldId);
+	const diagnosis = runtime.diagnoses.get(lane.pr)?.diagnosis;
+	const ownedThreadIds = fold.threadIds.length > 0
+		? fold.threadIds
+		: fold.threadIndexes.flatMap((index) => {
+			const id = diagnosis?.unresolvedThreads[index]?.id;
+			return id === undefined ? [] : [id];
+		});
+	const foreignThreadIds = report.threadsAnswered.filter((id) => !ownedThreadIds.includes(id));
+	if (foreignThreadIds.length > 0) {
+		throw new Error(
+			`Report not accepted: threadsAnswered contains IDs outside this repair's saved assignment: ${JSON.stringify(foreignThreadIds)}. ` +
+			`Assigned review-thread IDs: ${JSON.stringify(ownedThreadIds)}. ` +
+			"Inspect existing GitHub replies and use the exact assigned thread IDs, not comment or review IDs. Answer any remaining assigned threads without duplicating replies. Resubmit actions.prs.report with only assigned IDs whose replies you verified (or [] if none); explain any out-of-scope replies or unavailable assignment in summary. Do not end your turn until the corrected report is accepted.",
+		);
+	}
+	/* The lane the report would leave behind, rehearsed on a copy before the
+	   runtime learns of it (B1.b): a shape the file refuses is refused here,
+	   by name, and memory never diverges from disk — the divergence that kept
+	   PR 3394's report in memory and "invalid" to its worker nine times. */
+	const next: InternalLane = { ...lane, report, reason: report.summary };
 	if (report.verdict === "stopped") {
-		lane.state = "stopped";
-		lane.reason = report.summary;
+		next.state = "stopped";
 		/* An unprompted stop settles its fold here — a prompted one already
-		   did at request time. A running fold with no worker is the one shape
-		   the runtime decoder refuses, and every lane shares that file. */
-		const fold = foldAt(lane, current.foldId);
+		   did at request time. A running fold with no worker is one shape
+		   the runtime decoder refuses. */
 		if (fold.state === "running") {
-			lane.stack = settleFixFold(lane.stack, fold.id, "stopped", report.summary);
-			lane.stoppedAtFold = fold.label;
+			next.stack = settleFixFold(lane.stack, fold.id, "stopped", report.summary);
+			next.stoppedAtFold = fold.label;
 		}
 	} else {
-		lane.state = "reported";
-		lane.reason = report.summary;
+		next.state = "reported";
 	}
+	const problem = laneProblem(next);
+	if (problem !== undefined) {
+		throw new Error(`Report not accepted: it would leave PR #${report.pr}'s fix lane unreadable — ${problem}`);
+	}
+	runtime.lanes.set(report.pr, next);
+	/* Kept past the lane (PR-06): the fold it stood in and the worker that
+	   wrote it, verified-at filled in when the return is judged. */
+	runtime.reports.set(report.pr, { report, fold: fold.label, sessionId: current.sessionId });
 	saveFixRuntime(input.fixListPath, runtime);
 
 	let list = loadFixList(input.fixListPath);
@@ -1277,3 +1390,24 @@ export const queueStopFixing = (input: Parameters<typeof queueStopPass>[0]): Pro
 	onePassAtATime(input.fixListPath, () => queueStopPass(input));
 export const recordFixReport = (input: Parameters<typeof recordPass>[0]): Promise<FixingView> =>
 	onePassAtATime(input.fixListPath, () => recordPass(input));
+
+/** Finished PRs have no reporting continuation or future launch authority. */
+export const retireFixing = (input: { fixListPath: string; pr: number }): Promise<FixingView> =>
+	onePassAtATime(input.fixListPath, async () => {
+		const runtime = runtimeFor(input.fixListPath);
+		const list = removeFromFixList(loadFixList(input.fixListPath), input.pr);
+		forgetLane(runtime, input.pr);
+		runtime.reports.delete(input.pr);
+		saveFixList(input.fixListPath, list);
+		saveFixRuntime(input.fixListPath, runtime);
+		return viewOf(runtime, list);
+	});
+
+/** Brian's dismissal of a kept report (PR-06): the one way it leaves the
+ *  desk short of the PR merging. The lane, if any, is untouched. */
+export const dismissFixReport = (input: { fixListPath: string; pr: number }): Promise<FixingView> =>
+	onePassAtATime(input.fixListPath, async () => {
+		const runtime = runtimeFor(input.fixListPath);
+		if (runtime.reports.delete(input.pr)) saveFixRuntime(input.fixListPath, runtime);
+		return viewOf(runtime, loadFixList(input.fixListPath));
+	});

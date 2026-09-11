@@ -1,7 +1,7 @@
 /**
- * One row grammar — dot · name · word · hand line · chips · age · hover
- * verbs — for lists, the sidebar, children, subagents, inbox rows and board
- * cards (h1). Values from gen_s2.py worker_row / sidebar / subagent,
+ * One row grammar — dot · name · word · chips · hover verbs · age, the hand
+ * line under it — for lists, the sidebar, children, subagents, inbox rows
+ * and board cards (h1). Values from gen_s2.py worker_row / sidebar / subagent,
  * gen_s2kit.py pr_row, gen_inbox.py inbox_row, gen_links.py linked_card.
  */
 
@@ -33,8 +33,44 @@ const HOVER_VERBS =
 /** The trailing verbs never open the row they sit on. */
 const keep = (event: { stopPropagation: () => void }) => event.stopPropagation()
 
-/** A row's age: mono, faint. */
-const AGE = "font-mono text-fact text-faint"
+/** The age's tone (PR design ruling 11): plain on most rows; on a row that
+ *  waits on Brian, warm (amber) from 24h and hot (red) from 72h — the view
+ *  judges the wait, the row wears it. */
+export type AgeTone = "plain" | "warm" | "hot"
+
+const AGE_TONE: Readonly<Record<AgeTone, string>> = {
+  plain: "text-faint",
+  warm: "text-amber",
+  hot: "text-red",
+}
+
+/** A row's age: mono, tabular, in its tone. */
+const ageClass = (tone: AgeTone = "plain"): string => cx("font-mono text-fact tabular-nums", AGE_TONE[tone])
+
+/** A line's right end (PR design ruling 10): the lead press stands IN FLOW,
+ *  its width reserved, so nothing to its right — the fixed age column — ever
+ *  moves; the hover verbs overlay to its left, out of flow, and so widen
+ *  nothing when they arrive. Hidden by opacity, not display: focus-within
+ *  reaches them (WK-03) and the row's shape never changes. */
+function PressTrack({
+  lead,
+  hovered,
+  children,
+}: {
+  readonly lead?: ReactNode
+  readonly hovered: boolean
+  /** The hover verbs — the row's own, then the shell's. */
+  readonly children: ReactNode
+}) {
+  return (
+    <span data-press="" className="relative flex shrink-0 items-center" onClick={keep}>
+      <span className={cx("absolute right-full top-1/2 mr-1 flex -translate-y-1/2 items-center gap-px", !hovered && HOVER_VERBS)}>
+        {children}
+      </span>
+      {lead === undefined ? null : <span data-lead="">{lead}</span>}
+    </span>
+  )
+}
 
 /** The chevron a section or a subagent folds by. */
 function Fold({
@@ -70,12 +106,17 @@ function Fold({
 export function Plate({
   label,
   count,
+  facts,
   open = true,
   onToggle,
   className,
 }: {
   readonly label: string
   readonly count?: number
+  /** Sub-counts inline after the count (PR design ruling 4): Later's
+   *  `waiting 1 · with their author 3 · drafts 3` — mono, the words faint
+   *  and the numbers muted, one line whether the plate is open or folded. */
+  readonly facts?: readonly { readonly word: string; readonly count: number }[]
   readonly open?: boolean
   readonly onToggle?: () => void
   readonly className?: string
@@ -102,21 +143,44 @@ export function Plate({
       {count === undefined ? null : (
         <span className="font-mono text-fact font-normal text-faint phone:text-[11px] phone:normal-case phone:tracking-normal">{count}</span>
       )}
+      {facts === undefined || facts.length === 0 ? null : (
+        <span data-plate-facts="" className="ml-[6px] truncate font-mono text-fact font-normal text-faint phone:hidden">
+          {facts.map((fact, index) => (
+            <span key={fact.word}>
+              {index === 0 ? "" : " · "}
+              {fact.word} <span className="text-muted">{fact.count}</span>
+            </span>
+          ))}
+        </span>
+      )}
     </button>
   )
 }
 
 /* ——— list rows ——— */
 
+/** A chip on a row: the text alone, or the text with the whole value it
+ *  stands for as its tooltip — a branch chip is the branch's tail (WK-04)
+ *  and its title the branch itself. */
+export type RowChip = string | { readonly text: string; readonly title?: string }
+
+const chipText = (chip: RowChip): string => (typeof chip === "string" ? chip : chip.text)
+const chipTitle = (chip: RowChip): string => (typeof chip === "string" ? chip : chip.title ?? chip.text)
+
 export type RowProps = {
   readonly name: string
   readonly state: LifeState
   readonly word: string
   readonly age: string
-  readonly chips?: readonly string[]
+  /** The age's colour: warm / hot when the row waits on Brian (ruling 11). */
+  readonly ageTone?: AgeTone
+  readonly chips?: readonly RowChip[]
   readonly hand?: string
   /** Draws the hover state (the verbs shown) without a pointer. */
   readonly hovered?: boolean
+  /** The row stands in a selection (WK-03): a shift-click or ⇧↓ / ⇧↑ range
+   *  the view keeps; drawn as the selected wash, said as `data-selected`. */
+  readonly selected?: boolean
   /** The row's ⋯ menu (or a popover of its own) is open: the row keeps the
    *  hover state and the ⋯ reads pressed (ledger 270). */
   readonly menuOpen?: boolean
@@ -129,6 +193,17 @@ export type RowProps = {
   /** More verbs for the hover slot, before ⋯ — the same verbs the ⋯ menu
    *  offers, so touch (no hover) loses nothing. */
   readonly verbs?: ReactNode
+  /** The row's lead verb (review 2.7, PR design ruling 9): the act that is
+   *  Brian's next press — Answer on an asking row, Clear on a lost
+   *  delegation — drawn AT REST at the line's right end, its width reserved
+   *  (ruling 10), with neither the hover wash nor the maintenance verbs;
+   *  those overlay to its left on hover. Not `hovered` + `verbs`, which
+   *  paints the wash and ✎ ⫿ ⋯ for good. The phone's row has no verb in the
+   *  line (h7); its tap opens. */
+  readonly lead?: ReactNode
+  /** A slot at the line's end before the age — the landing bar on a PR row;
+   *  a worker row has none yet. Never covered by the hover verbs. */
+  readonly trailing?: ReactNode
   /** The name cell as an inline rename (Enter saves, Esc cancels — h3). */
   readonly editing?: {
     readonly value: string
@@ -143,6 +218,16 @@ export type RowProps = {
    *  row has no ⋯ — a long press on the row is the same press (h7,
    *  ledger 268 a). */
   readonly onMore?: (event: MorePress) => void
+  /** Right-click on the row (WK-03): the same menu the ⋯ opens, at the
+   *  pointer — the view prevents the default so WebKit's own menu (Look Up ·
+   *  Translate) never stands in for it. */
+  readonly onContextMenu?: (event: MouseEvent<HTMLDivElement>) => void
+  /** Keyboard focus arrives in the row or leaves it (WK-03) — focus-within,
+   *  the same reach as the hover verbs: a focused ⋯ or rename field is still
+   *  this row. A view hands the shell the row's session on the way in
+   *  (`stage.focusRow`) so ⌘E / ⌫ act on it, and null on the way out. */
+  readonly onFocus?: () => void
+  readonly onBlur?: () => void
 }
 
 /** Where a row's ⋯ was pressed — the point a menu hangs at: the desktop's
@@ -151,26 +236,34 @@ export type RowProps = {
  *  `event.clientY`) keeps compiling and working unchanged. */
 export type MorePress = MouseEvent<HTMLButtonElement>
 
-/** A worker row: dot · name · word · hand line · chips · age · hover verbs. */
+/** A worker row: dot · name · word · [N inside] · chips · hover verbs · age,
+ *  and the hand line as its own second line when the row carries one. */
 export function Row({
   name,
   state,
   word,
   age,
+  ageTone,
   chips = [],
   hand,
   hovered: hoveredProp,
+  selected,
   menuOpen,
   inside,
   open = true,
   onToggle,
   child,
   verbs,
+  lead,
+  trailing,
   editing,
   onOpen,
   onRename,
   onOpenBeside,
   onMore,
+  onContextMenu,
+  onFocus,
+  onBlur,
 }: RowProps) {
   const hovered = hoveredProp === true || menuOpen === true
   /* The phone's row (h7, TDA-07, ledger 268 a) is four items in four
@@ -182,35 +275,119 @@ export function Row({
   /* The phone's long press is a pointer event on the row — a mouse event
      at runtime, handed to the view as the ⋯ click's shape. */
   const press = useLongPress(phone && editing === undefined && onMore !== undefined ? (event) => onMore(event as unknown as MorePress) : undefined)
+  /* The hand is the row's second line (visual review 2.2): full width under
+     the name, one line, its ellipsis only past the whole row. The phone's
+     one line has no room for it (TDA-07). */
+  const twoLines = !phone && hand !== undefined && hand.length > 0
+  /* The name: the whole goal as its tooltip, so a truncated one reads
+     without opening the desk (WK-03); or the rename field (h3). */
+  const nameCell = (
+    <span
+      className={cx(
+        "flex min-w-0 items-center text-row-title",
+        /* The name takes the width it needs and yields first (visual review
+           2.1): it shrinks before the word or the chips; the rename field
+           alone takes the whole line. */
+        editing === undefined ? "shrink" : "flex-1",
+        child ? "font-normal" : "font-medium",
+        isQuiet(state) ? "text-muted" : "text-ink",
+      )}
+    >
+      {editing === undefined ? (
+        <span className="truncate" title={name}>{name}</span>
+      ) : (
+        <input
+          aria-label="Rename"
+          autoFocus
+          className="min-w-0 flex-1 select-text border-0 bg-transparent p-0 font-sans text-row-title font-medium text-ink outline-none"
+          value={editing.value}
+          onInput={(event) => editing.onInput((event.target as HTMLInputElement).value)}
+          onClick={keep}
+          onKeyDownCapture={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault()
+              editing.onCommit()
+            } else if (event.key === "Escape") {
+              event.preventDefault()
+              event.stopPropagation()
+              editing.onCancel()
+            }
+          }}
+          onBlur={editing.onCancel}
+        />
+      )}
+    </span>
+  )
+  /* The state word; on the phone 'settled · 2h' (TDA-07), the dot only
+     when there is an age to follow it. */
+  const wordCell = (
+    <span className="flex shrink-0 items-center gap-[6px] whitespace-nowrap text-meta text-muted">
+      {state === "returned" ? (
+        <Icon name="check" size={12} stroke={2.2} className="text-green" />
+      ) : null}
+      {word}
+      {phone && age.length > 0 ? (
+        <>
+          <span className="text-faint">·</span>
+          <span className={ageClass(ageTone)}>{age}</span>
+        </>
+      ) : null}
+    </span>
+  )
+  /* The 'N inside' fold: after the word, before the chips (F1). */
+  const foldCell =
+    inside !== undefined && inside.length > 0 ? (
+      <button
+        type="button"
+        aria-expanded={open}
+        className={cx(
+          "inline-flex flex-none cursor-pointer items-center gap-1 whitespace-nowrap rounded-chip border-0 bg-transparent p-0 font-mono text-fact font-normal text-muted hover:bg-hover",
+          FOCUS_RING,
+        )}
+        onClick={(event) => {
+          keep(event)
+          onToggle?.()
+        }}
+      >
+        <Icon name={open ? "chevron_d" : "chevron_r"} size={11} />
+        {inside.length} inside
+      </button>
+    ) : null
   return (
     <>
       <div
         {...press.handlers}
         className={cx(
-          "group relative grid h-[38px] items-center gap-3 rounded-press border-b border-line pr-2 hover:bg-hover",
+          /* The row's words are not for selecting (WK-03): a right-click or
+             a shift-click must not paint the word under the pointer — the
+             rename field alone keeps its text selectable. */
+          "group relative grid select-none items-center gap-x-3 rounded-press border-b border-line pr-2 hover:bg-hover",
           phone
-            ? "grid-cols-[14px_minmax(0,1fr)_auto_14px]"
-            : /* ALIGNED columns (Brian, notes 3): dot · name · word · hand ·
-                 chips · age · verbs stand in the same tracks on every row. The
-                 branch track keeps a 150px floor and absorbs more of the spare
-                 width; a long branch still truncates inside it with the full
-                 value as title. The name and the hand share the rest (ledger
-                 136 a). The trailing track is RESERVED, not borrowed (DK-05):
-                 the shell's three glyphs are 24px each, and a row carrying a
-                 verb of its own (Clear) widens that track out of the flexible
-                 ones rather than spilling over the age beside it. */
-              "grid-cols-[14px_minmax(120px,1fr)_110px_minmax(60px,1fr)_minmax(150px,2fr)_40px_minmax(74px,auto)]",
-          /* Touch (h7): 44px rows, the long press stands in for the hover
-             verbs and the ⋯. */
-          "phone:h-11 phone:select-none phone:gap-2 phone:rounded-none phone:pr-3",
+            ? "h-11 grid-cols-[14px_minmax(0,1fr)_auto_14px] gap-x-2 rounded-none pr-3"
+            : /* Three tracks on every row (visual review 2.1 / 2.3): dot ·
+                 the line · age. The line is a flex run — name · word · fold
+                 · chips, then the hover verbs at its right end — so the name
+                 takes the width and truncates only when the run overflows.
+                 The age is a FIXED 40px track at the right edge, tabular,
+                 so it stands in one column across every plate; the verbs
+                 are reserved room inside the line, never a track of their
+                 own (`auto` per row is what broke the column) and never over
+                 the age (DK-05). */
+              "grid-cols-[14px_minmax(0,1fr)_40px]",
+          /* One line: 38px. Two: the hand under the line in its own grid
+             row, the row still compact (46px). */
+          twoLines ? "grid-rows-[22px_auto] py-1" : "h-[38px]",
           child ? "pl-[34px]" : "pl-3",
           hovered && "bg-hover",
+          selected === true && "bg-selected",
           onOpen !== undefined && editing === undefined && "cursor-pointer",
           onOpen !== undefined && editing === undefined && FOCUS_RING,
         )}
         /* A row that opens is a button for the keyboard too (codex #10):
            Enter / Space open it; its own verbs keep their keys. */
         {...(onOpen !== undefined && editing === undefined ? { role: "button", tabIndex: 0 } : {})}
+        data-selected={selected === true ? "" : undefined}
+        onContextMenu={onContextMenu}
         onClick={
           editing === undefined && onOpen !== undefined
             ? () => {
@@ -226,104 +403,86 @@ export function Row({
             onOpen()
           }
         }}
+        /* Focus-within: a move between the row and its own verbs is no
+           leave. Focus events bubble in React, so the row hears its
+           children's. */
+        onFocus={(event) => {
+          if (onFocus === undefined) return
+          const from = event.relatedTarget
+          if (from instanceof Node && event.currentTarget.contains(from)) return
+          onFocus()
+        }}
+        onBlur={(event) => {
+          if (onBlur === undefined) return
+          const to = event.relatedTarget
+          if (to instanceof Node && event.currentTarget.contains(to)) return
+          onBlur()
+        }}
       >
         {child ? (
+          /* The elbow ends at the first line's middle: a two-line row's
+             line sits higher than a 38px row's centre. */
           <span
             aria-hidden="true"
-            className="absolute left-4 -top-[6px] h-6 w-[10px] rounded-bl-[6px] border-b-[1.5px] border-l-[1.5px] border-line-strong"
+            className={cx(
+              "absolute left-4 -top-[6px] w-[10px] rounded-bl-[6px] border-b-[1.5px] border-l-[1.5px] border-line-strong",
+              twoLines ? "h-[21px]" : "h-6",
+            )}
           />
         ) : null}
         <StateDot state={state} />
-        <span
-          className={cx(
-            "flex min-w-0 items-center text-row-title",
-            child ? "font-normal" : "font-medium",
-            isQuiet(state) ? "text-muted" : "text-ink",
-          )}
-        >
-          {editing === undefined ? (
-            <span className="truncate">{name}</span>
-          ) : (
-            <input
-              aria-label="Rename"
-              autoFocus
-              className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-row-title font-medium text-ink outline-none"
-              value={editing.value}
-              onInput={(event) => editing.onInput((event.target as HTMLInputElement).value)}
-              onClick={keep}
-              onKeyDownCapture={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault()
-                  editing.onCommit()
-                } else if (event.key === "Escape") {
-                  event.preventDefault()
-                  event.stopPropagation()
-                  editing.onCancel()
-                }
-              }}
-              onBlur={editing.onCancel}
-            />
-          )}
-          {inside !== undefined && inside.length > 0 ? (
-
-            <button
-              type="button"
-              aria-expanded={open}
-              className={cx(
-                "ml-2 inline-flex flex-none cursor-pointer items-center gap-1 whitespace-nowrap rounded-chip border-0 bg-transparent p-0 font-mono text-fact font-normal text-muted hover:bg-hover",
-                FOCUS_RING,
-              )}
-              onClick={(event) => {
-                keep(event)
-                onToggle?.()
-              }}
-            >
-              <Icon name={open ? "chevron_d" : "chevron_r"} size={11} />
-              {inside.length} inside
-            </button>
-          ) : null}
-        </span>
-        <span className="flex items-center gap-[6px] text-meta text-muted">
-          {state === "returned" ? (
-            <Icon name="check" size={12} stroke={2.2} className="text-green" />
-          ) : null}
-          {word}
-          {/* The phone's one line: 'settled · 2h' (TDA-07), the dot only
-              when there is an age to follow it. */}
-          {phone && age.length > 0 ? (
-            <>
-              <span className="text-faint">·</span>
-              <span className={AGE}>{age}</span>
-            </>
-          ) : null}
-        </span>
-        {phone ? null : (
-          <>
-            <span className="truncate font-hand text-hand text-muted">{hand}</span>
-            <span className="flex min-w-0 gap-1">
-              {/* The first chip (the repo) keeps its word up to 12ch; the ones
-                  after it (the branch) absorb the truncation (ledger 270). */}
-              {chips.map((chip, index) => (
-                <Chip key={chip} className={index === 0 ? "max-w-[12ch] shrink-0" : "min-w-0 max-w-full"} title={chip}>
-                  {chip}
-                </Chip>
-              ))}
-            </span>
-            <span className={cx("text-right", AGE)}>{age}</span>
-          </>
-        )}
         {phone ? (
-          /* The chevron says 'opens' (M2); the verbs are the long press. */
-          <span className="text-faint">
-            <Icon name="chevron_r" size={14} />
-          </span>
+          <>
+            {nameCell}
+            {wordCell}
+            {/* The chevron says 'opens' (M2); the verbs are the long press. */}
+            <span className="text-faint">
+              <Icon name="chevron_r" size={14} />
+            </span>
+          </>
         ) : (
-          <span className={cx("flex justify-end gap-px", !hovered && HOVER_VERBS)} onClick={keep}>
-            {verbs}
-            <IconButton name="pencil" label="Rename" size={13} box={24} onClick={onRename} />
-            <IconButton name="split" label="Open beside" size={13} box={24} onClick={onOpenBeside} />
-            <IconButton name="dots" label="More" size={13} box={24} active={menuOpen === true} onClick={onMore} />
-          </span>
+          <>
+            <span className="flex min-w-0 items-center gap-3">
+              {nameCell}
+              {wordCell}
+              {foldCell}
+              {chips.length > 0 ? (
+                /* Chips keep to two fifths of the line so a long branch never
+                   starves the name; the first chip (the repo) keeps its word
+                   up to 12ch, the ones after it absorb the truncation
+                   (ledger 270). */
+                <span className="flex min-w-0 max-w-[40%] shrink-0 gap-1">
+                  {chips.map((chip, index) => (
+                    <Chip key={chipText(chip)} className={index === 0 ? "max-w-[12ch] shrink-0" : "min-w-0 max-w-full"} title={chipTitle(chip)}>
+                      {chipText(chip)}
+                    </Chip>
+                  ))}
+                </span>
+              ) : null}
+              {/* The line's right end: the lead press (reserved), the hover
+                  verbs — the row's own, then rename · open beside · ⋯ —
+                  overlaying to its left, then the trailing slot; the age is
+                  the grid's own fixed column after them, never borrowed
+                  (DK-05). A worker row has no line two on every row, so its
+                  press rides line one; a PR row's rides line two. */}
+              <span className="ml-auto flex shrink-0 items-center gap-3">
+                <PressTrack lead={lead} hovered={hovered}>
+                  {verbs}
+                  <IconButton name="pencil" label="Rename" size={13} box={24} onClick={onRename} />
+                  <IconButton name="split" label="Open beside" size={13} box={24} onClick={onOpenBeside} />
+                  <IconButton name="dots" label="More" size={13} box={24} active={menuOpen === true} onClick={onMore} />
+                </PressTrack>
+                {trailing}
+              </span>
+            </span>
+            <span className={cx("text-right", ageClass(ageTone))}>{age}</span>
+            {twoLines ? (
+              /* `pe-1` inside the clip box: the script face's last glyph
+                 overhangs its advance width, and `truncate` (overflow hidden)
+                 cut its tail mid-word (visual review 2, 1.1). */
+              <span data-hand="" className="col-[2/-1] min-w-0 truncate pe-1 font-hand text-hand leading-4 text-muted">{hand}</span>
+            ) : null}
+          </>
         )}
       </div>
       {open ? inside?.map((row) => <Row key={row.name} {...row} child />) : null}
@@ -333,25 +492,36 @@ export function Row({
 
 export type PrFact = {
   readonly text: ReactNode
-  /** Amber only when it is why the PR sits in Needs you; green for a live
-   *  Tend verb; muted otherwise (h5). */
-  readonly tone?: "green" | "amber" | "muted"
+  /** The word's tone (PR design ruling 7): red for work Brian owes, amber
+   *  for a wait, green for a live lane or a ready PR, muted otherwise. */
+  readonly tone?: "green" | "amber" | "red" | "muted"
 }
 
 const FACT_TONE: Readonly<Record<NonNullable<PrFact["tone"]>, string>> = {
   green: "text-green",
   amber: "text-amber",
+  red: "text-red",
   muted: "text-muted",
 }
 
-/** A PR line: #id · title · ≤3 facts · verb on hover · age. */
+/** A PR line, two lines (PR design ruling 6): `dot · #id · title · [fold]
+ *  · … · trailing (the landing bar) · age` over `byline · facts · … · the
+ *  press`. The age is a fixed 44px cell at the line's end, so it stands in
+ *  one column on every row; the visible press reserves its width on line
+ *  two and the hover verbs overlay to its left (ruling 10) — hover moves
+ *  nothing. */
 export function PrRow({
   number,
   title,
   age,
+  ageTone,
+  ageTitle,
   facts,
   byline,
   chip,
+  state,
+  trailing,
+  lead,
   working,
   hovered: hoveredProp,
   menuOpen,
@@ -364,17 +534,34 @@ export function PrRow({
   readonly number: number
   readonly title: string
   readonly age: string
+  /** Warm from 24h and hot from 72h on a row that waits on Brian (ruling 11). */
+  readonly ageTone?: AgeTone
+  /** The age cell's tooltip: how old the row's facts are while the read is
+   *  stale (`facts 14m old`), so a resting board is honest without a fact
+   *  on every line. */
+  readonly ageTitle?: string
   readonly facts: readonly PrFact[]
   /** Authored identity or other leading metadata; the row does not interpret it. */
   readonly byline?: ReactNode
   /** The fold chip ('1 stacked' · 'N inside'): after the title, never in
    *  the truncating facts line, never under the hover verb (ledger 144 a). */
   readonly chip?: ReactNode
+  /** The state dot before the id (ruling 6); none drawn when absent. */
+  readonly state?: LifeState
+  /** Line one's slot before the age: the landing bar on Brian's rows
+   *  (ruling 12); market rows carry none. */
+  readonly trailing?: ReactNode
+  /** The visible press (ruling 9): Review · Re-review · Fix · Answer · Post ·
+   *  Auto merge — present iff the row's next move is Brian's. Reserved on
+   *  line two; the hover verbs overlay to its left. */
+  readonly lead?: ReactNode
   /** A live Tend lane on it: the 2px green left rail. */
   readonly working?: boolean
   readonly hovered?: boolean
   /** A menu of the line's is open: the line keeps the hover state. */
   readonly menuOpen?: boolean
+  /** The hover press (Watch · Unwatch · Stop fixing): in the hover cluster,
+   *  after `verbs`. R3 folds it into `verbs`; kept so the view compiles. */
   readonly verb?: string
   /** The verb is running: the quiet press carries the XS leaf (TDA-28). */
   readonly verbBusy?: boolean
@@ -387,22 +574,35 @@ export function PrRow({
   return (
     <div
       className={cx(
-        "group flex h-[42px] items-center gap-[10px] rounded-press border-l-2 pl-[10px] pr-2 hover:bg-hover",
+        "group flex items-start gap-[10px] rounded-press border-l-2 py-[6px] pl-[10px] pr-2 hover:bg-hover",
         /* The phone's PR line (page 3 M3): 56px, the chevron says 'opens'. */
-        "phone:h-auto phone:min-h-14 phone:rounded-none phone:py-[6px] phone:pl-[14px] phone:pr-4",
+        "phone:min-h-14 phone:rounded-none phone:pl-[14px] phone:pr-4",
         working ? "border-green" : "border-transparent",
         hovered && "bg-hover",
       )}
       onClick={onOpen}
     >
-      <span className="w-[42px] font-mono text-fact text-faint phone:hidden">{`#${number}`}</span>
+      {state === undefined ? null : (
+        <span className="flex h-5 items-center">
+          <StateDot state={state} />
+        </span>
+      )}
+      <span className="flex h-5 w-[42px] items-center font-mono text-fact text-faint phone:hidden">{`#${number}`}</span>
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center phone:items-baseline phone:gap-2">
+        <div className="flex h-5 min-w-0 items-center gap-2 phone:items-baseline">
           <span className="hidden font-mono text-fact text-faint phone:inline">{`#${number}`}</span>
           <span className="truncate text-row-title font-medium text-ink phone:text-[14.5px]">{title}</span>
           {chip === undefined ? null : <span className="flex-none">{chip}</span>}
+          {/* The line's end: the trailing slot, then the age in a FIXED 44px
+              cell — one column on every row (ruling 10). */}
+          <span className="ml-auto flex shrink-0 items-center gap-3">
+            {trailing}
+            <span className={cx("w-11 text-right", ageClass(ageTone))} title={ageTitle}>{age}</span>
+          </span>
         </div>
-        <div className="flex items-center gap-2 text-meta phone:text-[12px]">
+        {/* Line two keeps 24px whether or not a press stands on it, so rows
+            with and without one are the same height. */}
+        <div className="flex min-h-6 min-w-0 items-center gap-2 text-meta phone:text-[12px]">
           {byline}
           <span className="truncate">
           {facts.map((fact, index) => (
@@ -414,25 +614,87 @@ export function PrRow({
             </span>
           ))}
           </span>
+          <span className="ml-auto flex shrink-0 items-center phone:hidden">
+            <PressTrack lead={lead} hovered={hovered}>
+              {verbs}
+              {onVerb === undefined ? null : (
+                <Press kind="quiet" size="sm" busy={verbBusy === true} onClick={onVerb}>
+                  {verb}
+                </Press>
+              )}
+            </PressTrack>
+          </span>
         </div>
       </div>
-      <span
-        className={cx(
-          "flex items-center gap-1 phone:hidden",
-          hovered ? "" : "hidden group-hover:flex group-focus-within:flex",
-        )}
-        onClick={keep}
-      >
-        {verbs}
-        <Press kind="quiet" size="sm" busy={verbBusy === true} onClick={onVerb}>
-          {verb}
-        </Press>
-      </span>
-      <span className="font-mono text-fact text-faint">{age}</span>
-      <span className="hidden text-faint phone:inline-flex">
+      <span className="hidden self-center text-faint phone:inline-flex">
         <Icon name="chevron_r" size={14} />
       </span>
     </div>
+  )
+}
+
+/* ——— the landing bar ——— */
+
+/** A gate's tone on the landing bar (PR design idea 1): red = work for
+ *  Brian, amber = waiting on someone, green = passed, none = not judged
+ *  yet (hollow). */
+export type StepTone = "bad" | "warn" | "ok" | "none"
+
+/** The four gates, in landing order. */
+export const LANDING_STEPS = ["CI", "Review", "Rebase", "Land"] as const
+
+const STEP_FILL: Readonly<Record<StepTone, string>> = {
+  bad: "bg-red",
+  warn: "bg-amber",
+  ok: "bg-green",
+  /* Hollow: the strong line, so it stays visible on the dark paper
+     (ruling 27). */
+  none: "border border-line-strong bg-transparent",
+}
+
+const STEP_WORD: Readonly<Record<StepTone, string>> = {
+  bad: "needs work",
+  warn: "waiting",
+  ok: "passed",
+  none: "not yet",
+}
+
+/** The landing bar (PR design idea 1): four segments — CI · Review ·
+ *  Rebase · Land — each in its gate's tone, on every row of Brian's (`sm`,
+ *  11×3), enlarged on the desk's Next card and the ⌘K fact card (`lg`,
+ *  22×4). Its title names the four gates and their states, so the bar
+ *  reads without colour; pass `title` to say it another way. */
+export function LandingBar({
+  steps,
+  size = "sm",
+  title,
+  className,
+}: {
+  /** One tone per gate, in landing order; a missing gate is `none`. */
+  readonly steps: readonly StepTone[]
+  readonly size?: "sm" | "lg"
+  readonly title?: string
+  readonly className?: string
+}) {
+  const tones = LANDING_STEPS.map((_, index) => steps[index] ?? "none")
+  const label = title ?? LANDING_STEPS.map((step, index) => `${step} ${STEP_WORD[tones[index]!]}`).join(" · ")
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      data-landing={tones.join(" ")}
+      className={cx("inline-flex shrink-0 items-center", size === "lg" ? "gap-[3px]" : "gap-[2px]", className)}
+    >
+      {tones.map((tone, index) => (
+        <span
+          key={LANDING_STEPS[index]}
+          data-step={LANDING_STEPS[index]}
+          data-tone={tone}
+          className={cx("box-border rounded-[1px]", size === "lg" ? "h-1 w-[22px]" : "h-[3px] w-[11px]", STEP_FILL[tone])}
+        />
+      ))}
+    </span>
   )
 }
 
@@ -1106,7 +1368,7 @@ export function LinkedCard({
         )}
       </div>
       {hand === undefined ? null : (
-        <div className="mt-1 truncate font-hand text-[14px] text-muted">{hand}</div>
+        <div className="mt-1 truncate pe-1 font-hand text-[14px] text-muted">{hand}</div>
       )}
     </div>
   )

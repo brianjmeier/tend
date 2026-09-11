@@ -1,44 +1,70 @@
 import type { WorkerState, WorkerSummary } from "./controller";
+import type { MonitorFact, MonitorFacts } from "./lib/monitor-facts";
 import { cueChip, type DeskReveal } from "./lib/desk-types";
 import { slotFromDisplayName } from "./lib/worker-identity";
+import { DAYS_FROM_HOURS } from "./lib/text";
+import { ROW_WORD, sessionLife, type RowLife } from "./lib/worker-life";
 import type { ScreenSession, WorkerNode, WorkersScreen } from "./view-model";
 
 /**
  * The Workers page's rows, decided (h5): one row grammar — dot · name ·
  * state word · hand line · chips · age — and the plates a grouping folds
- * them under (By state: Live / Resting; branch; machine; none). Pure over
- * the screen the view-model already builds, so every rule is a test.
+ * them under (By state: Needs you / Working / Done / Idle; branch; machine;
+ * none). Pure over the screen the view-model already builds, so every rule
+ * is a test.
+ *
+ * Two facets, on purpose (WK-01): `life` is the process — the word beside
+ * the name — and `work` is what the row means to Brian: needs him, is
+ * working, is done, or was left idle. Nine settled rows all wear the same
+ * dot; the plates fold by the second facet, and the dot follows it only
+ * where it says needs (`dotOf`). A parent's work and word speak for its
+ * children too (`bubbleOf`).
  */
 
-/** The kit's one state language (h1), spelled here so the view-model stays
- *  free of the kit at runtime (a type-only twin of `tend/kit`'s LifeState). */
-export type RowLife =
-	"working" | "settled" | "queued" | "needs" | "returned" | "resting" | "gone" | "broken";
+/** The state language and a session's rule live in `lib/worker-life.ts`,
+ *  where the desk header reads the same word this row does (WK-02). */
+export type { RowLife };
 
-export const ROW_WORD: Readonly<Record<RowLife, string>> = {
-	working: "working",
-	settled: "settled",
-	queued: "queued",
-	needs: "needs you",
-	returned: "returned",
-	resting: "resting",
-	gone: "gone",
-	broken: "failed",
+/** What a row means to Brian, by state: an ask or a quiet lane waiting on
+ *  him · running work · finished (returned, or the agent wrote last) · left
+ *  ≥ IDLE_DAYS without a turn (WK-01). */
+export type RowWork = "needs" | "working" | "done" | "idle";
+
+/** The plates By state folds under, in the order they stand. */
+export const WORK_LABEL: Readonly<Record<RowWork, string>> = {
+	needs: "Needs you",
+	working: "Working",
+	done: "Done",
+	idle: "Idle",
 };
+const WORK_ORDER: readonly RowWork[] = ["needs", "working", "done", "idle"];
+
+/** A lane nobody has spoken to for this long is Idle, whatever it was
+ *  doing before (WK-01 ruling; the plan's default). */
+export const IDLE_DAYS = 5;
 
 export type WorkerRow = {
 	slot: string;
 	sessionId: string | null;
 	name: string;
 	life: RowLife;
+	work: RowWork;
 	word: string;
-	/** The agent's own line (its `setStatus` hand), when it wrote one. */
+	/** The row's second line: the agent's own hand (`setStatus`), else what
+	 *  it is asking, else its report's first sentence — `lineOf`. */
 	hand: string | null;
-	/** repo · branch, neutral mono. */
-	chips: string[];
+	/** repo · branch, as the kit's row wears them (`workspaceChips`): the
+	 *  branch chip is the branch's last two segments and its title the whole
+	 *  branch (WK-04). */
+	chips: WorkspaceChip[];
+	/** The whole branch, when the workspace has one: what By branch folds on. */
+	branch: string | null;
 	/** `reveal · file · lines` when this Worker's agent has cued the human
 	 *  (docs/pairing-on-workers.md) — a chip on the row, never a jump. */
 	cue: string | null;
+	/** This Worker's monitors, as the loop last saw them
+	 *  (docs/worker-monitors.md) — one chip each after the cue. */
+	monitors: MonitorFact[];
 	/** When the row's fact happened: the report for a returned Worker, the
 	 *  delegation otherwise; null when the roster never carried it. */
 	at: string | null;
@@ -59,10 +85,13 @@ export const GROUP_LABEL: Readonly<Record<GroupBy, string>> = {
 export type WorkerPlate = {
 	/** Null for the one unlabelled list `none` draws. */
 	label: string | null;
+	/** The work this plate folds, under By state; null for the others. The
+	 *  Idle plate's header carries Archive all (WK-01). */
+	work: RowWork | null;
 	rows: WorkerRow[];
 };
 
-/** '14m' · '2h' · '3d' — the age a row prints beside its word. */
+/** '14m' · '2h' · '2d' — the age a row prints beside its word. */
 export const ageOf = (iso: string | null, now: number): string => {
 	if (iso === null) return "";
 	const then = Date.parse(iso);
@@ -70,21 +99,101 @@ export const ageOf = (iso: string | null, now: number): string => {
 	const minutes = Math.max(0, Math.round((now - then) / 60_000));
 	if (minutes < 60) return `${minutes}m`;
 	const hours = Math.round(minutes / 60);
-	if (hours < 48) return `${hours}h`;
-	return `${Math.round(hours / 24)}d`;
+	if (hours < DAYS_FROM_HOURS) return `${hours}h`;
+	return `${Math.max(1, Math.round(hours / 24))}d`;
 };
 
-/** The state a session's glance says, when a Worker is running. */
-const sessionLife = (session: ScreenSession | undefined): RowLife => {
-	if (session === undefined) return "working";
-	if (session.alive === false) return "resting";
-	const conversation = session.conversation;
-	if (conversation === undefined) return "settled";
-	if ((conversation.pendingRequests ?? 0) > 0 || conversation.status === "waiting") return "needs";
-	if (conversation.status === "running" || conversation.status === "compacting") return "working";
-	if (conversation.status === "exited") return "resting";
-	return "settled";
+/** The facts the work rule reads: the row's life (the process, already
+ *  folded with the roster's state), the roster's state, the lane's coarse
+ *  clock, and who spoke last when the caller knows it. */
+export type WorkFacts = {
+	life: RowLife;
+	state?: WorkerState;
+	/** The conversation's last coarse turn (ISO), else the row's own stamp;
+	 *  null when nothing carries a clock. */
+	lastActiveAt: string | null;
+	/** Whose message ends the conversation, when the facts say. The wire's
+	 *  glance carries no transcript (D3), so the screen leaves this unset:
+	 *  the daemon starts a run on the user's message and settles it on the
+	 *  assistant's, so a settled lane's tail is the assistant's. */
+	lastSpeaker?: "assistant" | "user";
+	now: number;
 };
+
+const daysSince = (iso: string | null, now: number): number => {
+	if (iso === null) return 0;
+	const then = Date.parse(iso);
+	return Number.isNaN(then) ? 0 : (now - then) / 86_400_000;
+};
+
+/** The one rule for the work facet (WK-01), first match wins: an ask, or a
+ *  launch that failed, needs Brian · anything running or queued is working
+ *  · nothing said for IDLE_DAYS is idle, however it was left · a returned
+ *  Worker, a departed one, or a quiet lane the assistant closed is done ·
+ *  a quiet lane the user wrote last in is needs, so an instruction the
+ *  agent never picked up is not lost among the done. */
+export const workOf = (facts: WorkFacts): RowWork => {
+	if (facts.life === "needs" || facts.life === "broken") return "needs";
+	if (facts.life === "working" || facts.life === "queued") return "working";
+	if (daysSince(facts.lastActiveAt, facts.now) >= IDLE_DAYS) return "idle";
+	if (facts.state === "returned" || facts.life === "returned" || facts.life === "gone") return "done";
+	return facts.lastSpeaker === "user" ? "needs" : "done";
+};
+
+/** A parent speaks for what is inside it (review 2.4): an ask under a
+ *  Done parent is the one case the glance must not lose, so a child that
+ *  needs Brian bubbles — the parent's work becomes needs and its word says
+ *  the count, `needs you · 1 of 3` (children needing · children). A child
+ *  merely working only annotates, `settled · 1 working`: the parent keeps
+ *  its own work and plate. A parent that already needs Brian itself keeps
+ *  its own word — its ask is the one to answer first. The count is over
+ *  the direct children after their own bubbling, so a grandchild's ask
+ *  climbs one level at a time and is never counted twice. `life` stays
+ *  the parent's own process (WK-02: the desk header reads the same); the
+ *  dot follows the work — `dotOf`. */
+export const bubbleOf = (row: WorkerRow): WorkerRow => {
+	if (row.work === "needs" || row.children.length === 0) return row;
+	const needing = row.children.filter((child) => child.work === "needs").length;
+	if (needing > 0) return { ...row, work: "needs", word: `${ROW_WORD.needs} · ${needing} of ${row.children.length}` };
+	const working = row.children.filter((child) => child.work === "working").length;
+	return working === 0 ? row : { ...row, word: `${row.word} · ${working} working` };
+};
+
+/** The state a row's dot wears: its own life, except that a row filed
+ *  under Needs you is amber wherever the need came from — a child's ask
+ *  (`bubbleOf`) or an instruction left unread — so the plate, the dot and
+ *  the sidebar's dot agree. A broken row keeps its red. */
+export const dotOf = (row: Pick<WorkerRow, "life" | "work">): RowLife =>
+	row.work === "needs" && row.life !== "broken" ? "needs" : row.life;
+
+/** The second line's cap: one sentence, read at a glance. */
+export const LINE_CAP = 90;
+
+const firstSentence = (text: string): string => {
+	const line = text.trim().split("\n")[0] ?? "";
+	const end = line.search(/[.!?](\s|$)/);
+	const sentence = end === -1 ? line : line.slice(0, end + 1);
+	return sentence.length > LINE_CAP ? `${sentence.slice(0, LINE_CAP - 1).trimEnd()}…` : sentence;
+};
+
+/** The row's second line (WK-01): the agent's own hand, else what it is
+ *  asking (while it waits, ledger 127), else the first sentence of its
+ *  report — every one the agent's words, none Tend's (D3). Null when it
+ *  has said nothing the glance carries: the transcript's last message is
+ *  not on the wire, so it is not read here. */
+export const lineOf = (session: ScreenSession | undefined, worker: WorkerSummary | undefined): string | null => {
+	const said = (text: string | undefined): string | null => (text === undefined || text.trim() === "" ? null : text.trim());
+	/* The hand and the question are already one line each (the daemon
+	   clamps both); a report is prose, so only its first sentence stands. */
+	const report = said(worker?.outcome?.summary);
+	return said(session?.conversation?.statusLine) ?? said(session?.conversation?.question) ?? (report === null ? null : firstSentence(report));
+};
+
+/** The branch chip: its last two path segments, so four Review-Bot lanes on
+ *  one long `brian/the-4932-…` branch stop repeating the prefix (WK-04);
+ *  the whole branch stays on the row as `branch`. */
+export const branchChip = (branch: string): string =>
+	branch.split("/").filter((part) => part !== "").slice(-2).join("/") || branch;
 
 export const lifeOf = (state: WorkerState, session: ScreenSession | undefined): RowLife => {
 	switch (state) {
@@ -106,15 +215,20 @@ export const lifeOf = (state: WorkerState, session: ScreenSession | undefined): 
 	}
 };
 
-const chipsOf = (workspace: WorkerSummary["workspace"] | undefined): string[] =>
+/** A chip as the kit's row takes it: the text, and the whole value it stands
+ *  for as its tooltip when the text is a tail of it. */
+export type WorkspaceChip = { text: string; title?: string };
+
+/** repo · branch for an isolated workspace, the branch chip its tail with
+ *  the whole branch as its title (WK-04); nothing for a workspace in place.
+ *  The rows and the retained-clone list wear the same pair. */
+export const workspaceChips = (workspace: WorkerSummary["workspace"] | undefined): WorkspaceChip[] =>
 	workspace === undefined || workspace.mode !== "isolated"
 		? []
-		: [workspace.repository, workspace.branch];
+		: [{ text: workspace.repository }, { text: branchChip(workspace.branch), title: workspace.branch }];
 
-const handOf = (session: ScreenSession | undefined): string | null => {
-	const line = session?.conversation?.statusLine;
-	return line === undefined || line.trim() === "" ? null : line;
-};
+const branchOf = (workspace: WorkerSummary["workspace"] | undefined): string | null =>
+	workspace === undefined || workspace.mode !== "isolated" ? null : workspace.branch;
 
 /** The cue chip a session's row wears, when its agent has cued. */
 const cueOf = (sessionId: string | null, reveal: Readonly<Record<string, DeskReveal>>): string | null => {
@@ -122,20 +236,29 @@ const cueOf = (sessionId: string | null, reveal: Readonly<Record<string, DeskRev
 	return cue === undefined ? null : cueChip(cue);
 };
 
+const monitorsOf = (sessionId: string | null, monitors: MonitorFacts): MonitorFact[] =>
+	sessionId === null ? [] : (monitors[sessionId] ?? []);
+
 const rowOf = (
 	node: WorkerNode,
 	bySlot: ReadonlyMap<string, WorkerSummary>,
 	sessions: ReadonlyMap<string, ScreenSession>,
 	reveal: Readonly<Record<string, DeskReveal>>,
+	monitors: MonitorFacts,
+	now: number,
 ): WorkerRow => {
 	const worker = bySlot.get(node.slot);
 	const session = node.sessionId === null ? undefined : sessions.get(node.sessionId);
 	const life = worker === undefined ? sessionLife(session) : lifeOf(worker.state, session);
-	return {
+	const at = worker?.result?.at ?? worker?.outcome?.at ?? worker?.createdAt ?? null;
+	return bubbleOf({
 		slot: node.slot,
 		sessionId: node.sessionId,
 		name: node.name,
 		life,
+		/* The lane's own clock first: a Worker delegated a week ago that spoke
+		   this morning is not idle. */
+		work: workOf({ life, ...(worker === undefined ? {} : { state: worker.state }), lastActiveAt: session?.lastActiveAt ?? at, now }),
 		word:
 			worker?.state === "returned" && worker.result?.status === "failed"
 				? "failed"
@@ -144,18 +267,20 @@ const rowOf = (
 					: worker?.state === "failed" && worker.failure !== undefined
 						? "launch failed"
 						: ROW_WORD[life],
-		hand: handOf(session),
-		chips: chipsOf(worker?.workspace),
+		hand: lineOf(session, worker),
+		chips: workspaceChips(worker?.workspace),
+		branch: branchOf(worker?.workspace),
 		cue: cueOf(node.sessionId, reveal),
-		at: worker?.result?.at ?? worker?.outcome?.at ?? worker?.createdAt ?? null,
+		monitors: monitorsOf(node.sessionId, monitors),
+		at,
 		machine: session?.machine ?? null,
-		children: node.children.map((child) => rowOf(child, bySlot, sessions, reveal)),
-	};
+		children: node.children.map((child) => rowOf(child, bySlot, sessions, reveal, monitors, now)),
+	});
 };
 
 /** A session the roster does not place (an arrival, a moved conversation):
  *  a plain row, its name the goal once named. */
-const looseRowOf = (session: ScreenSession, reveal: Readonly<Record<string, DeskReveal>>): WorkerRow => {
+const looseRowOf = (session: ScreenSession, reveal: Readonly<Record<string, DeskReveal>>, now: number): WorkerRow => {
 	const displayName = session.displayName ?? session.id;
 	const life = sessionLife(session);
 	return {
@@ -166,10 +291,13 @@ const looseRowOf = (session: ScreenSession, reveal: Readonly<Record<string, Desk
 				? displayName
 				: displayName.slice(displayName.indexOf(" · ") + 3),
 		life,
+		work: workOf({ life, lastActiveAt: session.lastActiveAt ?? session.createdAt ?? null, now }),
 		word: ROW_WORD[life],
-		hand: handOf(session),
+		hand: lineOf(session, undefined),
 		chips: [],
+		branch: null,
 		cue: cueOf(session.id, reveal),
+		monitors: [],
 		/* A loose session ages by its own clock (ledger 18 a). */
 		at: session.createdAt ?? null,
 		machine: session.machine ?? null,
@@ -179,42 +307,43 @@ const looseRowOf = (session: ScreenSession, reveal: Readonly<Record<string, Desk
 
 /** Every top-level row of the page, in the screen's order (newest first),
  *  loose sessions after the roster's. `reveal` is the draw's per-session
- *  cue map; absent, no row wears a cue. */
+ *  cue map and `monitors` its per-session monitor facts; absent, no row
+ *  wears a cue or a monitor. `now` is the idle rule's clock. */
 export const topRowsOf = (
 	screen: WorkersScreen,
 	workers: readonly WorkerSummary[],
 	sessions: readonly ScreenSession[],
 	reveal: Readonly<Record<string, DeskReveal>> = {},
+	monitors: MonitorFacts = {},
+	now: number = Date.now(),
 ): WorkerRow[] => {
 	const bySlot = new Map(workers.map((worker) => [worker.slot, worker]));
 	const byId = new Map(sessions.map((session) => [session.id, session]));
 	const rostered = screen.tops.flatMap((top) =>
-		(top.kind === "worker" ? [top.node] : top.nodes).map((node) => rowOf(node, bySlot, byId, reveal)),
+		(top.kind === "worker" ? [top.node] : top.nodes).map((node) => rowOf(node, bySlot, byId, reveal, monitors, now)),
 	);
 	const loose = screen.loose.flatMap((id) => {
 		const session = byId.get(id);
-		return session === undefined ? [] : [looseRowOf(session, reveal)];
+		return session === undefined ? [] : [looseRowOf(session, reveal, now)];
 	});
 	return [...rostered, ...loose];
 };
 
-const isResting = (row: WorkerRow): boolean => row.life === "resting" || row.life === "gone";
-
-/** The plates a grouping folds the rows under. State = Live / Resting (the
- *  drawing); branch and machine = one plate per value, unknown last; none =
- *  one unlabelled list. Empty plates are not drawn. */
+/** The plates a grouping folds the rows under. State = by work — Needs you
+ *  · Working · Done · Idle, in that order (WK-01); branch and machine = one
+ *  plate per value, unknown last; none = one unlabelled list. Empty plates
+ *  are not drawn. */
 export const platesOf = (rows: readonly WorkerRow[], groupBy: GroupBy): WorkerPlate[] => {
-	if (groupBy === "none") return [{ label: null, rows: [...rows] }];
+	if (groupBy === "none") return [{ label: null, work: null, rows: [...rows] }];
 	if (groupBy === "state") {
-		const live = rows.filter((row) => !isResting(row));
-		const resting = rows.filter(isResting);
-		return [
-			...(live.length === 0 ? [] : [{ label: "Live", rows: live }]),
-			...(resting.length === 0 ? [] : [{ label: "Resting", rows: resting }]),
-		];
+		return WORK_ORDER.flatMap((work) => {
+			const plateRows = rows.filter((row) => row.work === work);
+			return plateRows.length === 0 ? [] : [{ label: WORK_LABEL[work], work, rows: plateRows }];
+		});
 	}
+	/* By branch folds on the whole branch, never the chip's tail (WK-04). */
 	const keyOf = (row: WorkerRow): string | null =>
-		groupBy === "branch" ? (row.chips[1] ?? null) : row.machine;
+		groupBy === "branch" ? row.branch : row.machine;
 	const plates = new Map<string, WorkerRow[]>();
 	const unknown: WorkerRow[] = [];
 	for (const row of rows) {
@@ -223,9 +352,9 @@ export const platesOf = (rows: readonly WorkerRow[], groupBy: GroupBy): WorkerPl
 		else plates.set(key, [...(plates.get(key) ?? []), row]);
 	}
 	return [
-		...[...plates].map(([label, plateRows]) => ({ label, rows: plateRows })),
+		...[...plates].map(([label, plateRows]) => ({ label, work: null, rows: plateRows })),
 		...(unknown.length === 0
 			? []
-			: [{ label: groupBy === "branch" ? "No branch" : "No machine", rows: unknown }]),
+			: [{ label: groupBy === "branch" ? "No branch" : "No machine", work: null, rows: unknown }]),
 	];
 };

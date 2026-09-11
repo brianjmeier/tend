@@ -14,32 +14,28 @@ export type PullRequestStackNode<Row extends StackScreenRow> = {
 	contains: number;
 };
 
-type PullRequestStackScreen<Row extends StackScreenRow> = {
-	needsYou: PullRequestStackNode<Row>[];
-	working: PullRequestStackNode<Row>[];
-	yours: PullRequestStackNode<Row>[];
-	market: PullRequestStackNode<Row>[];
-	drafts: PullRequestStackNode<Row>[];
-};
-
-type ScreenInput<Row extends StackScreenRow> = {
-	needsYou: readonly Row[];
-	working: readonly Row[];
-	yours: readonly Row[];
-	market: readonly Row[];
-	drafts: readonly Row[];
-};
-
-type Plate = keyof PullRequestStackScreen<StackScreenRow>;
-
 /* A tree is filed by its most urgent member. This is what keeps an active base
  * and its queued descendants in one folder instead of splitting the stack
- * between Working and Yours. Individual cards still say their own state. */
-const PLATES: readonly Plate[] = ["needsYou", "working", "yours", "market", "drafts"];
+ * between Working and Yours. Individual cards still say their own state. The
+ * page is five plates (redesign ruling 1): Needs you · Working · Yours ·
+ * Volunteers · Later — Later one folded plate for waiting-on-others, with
+ * their author, drafts and muted (ruling 5), each row naming its fold in
+ * `laterGroup` for the plate's inline counts (ruling 4). A stack whose root
+ * sits with its author but whose child asked Brian files under Needs you;
+ * a PR Brian muted claims nothing, so a stack with one unmuted member files
+ * where that member does (PR-07). Ten plates by obligation were rejected:
+ * a taxonomy, and most printed 0. */
+export const SCREEN_PLATES = ["needsYou", "working", "yours", "volunteers", "later"] as const;
+
+export type ScreenPlate = (typeof SCREEN_PLATES)[number];
+
+type PullRequestStackScreen<Row extends StackScreenRow> = Record<ScreenPlate, PullRequestStackNode<Row>[]>;
+
+type ScreenInput<Row extends StackScreenRow> = Record<ScreenPlate, readonly Row[]>;
 
 type Located<Row extends StackScreenRow> = {
 	row: Row;
-	plate: Plate;
+	plate: ScreenPlate;
 	order: number;
 };
 
@@ -56,17 +52,11 @@ const rowOrder = (located: Located<StackScreenRow>): number =>
 export const pullRequestStackScreen = <Row extends StackScreenRow>(
 	input: ScreenInput<Row>,
 ): PullRequestStackScreen<Row> => {
-	const screen: PullRequestStackScreen<Row> = {
-		needsYou: [],
-		working: [],
-		yours: [],
-		market: [],
-		drafts: [],
-	};
+	const screen = Object.fromEntries(SCREEN_PLATES.map((plate) => [plate, [] as PullRequestStackNode<Row>[]])) as PullRequestStackScreen<Row>;
 	const located: Located<Row>[] = [];
 	const placed = new Set<number>();
 	let order = 0;
-	for (const plate of PLATES) {
+	for (const plate of SCREEN_PLATES) {
 		for (const row of input[plate]) {
 			/* The board should already be disjoint. Remaining defensive here makes
 			 * a stale hot-reload projection display one card, never two. */
@@ -83,7 +73,7 @@ export const pullRequestStackScreen = <Row extends StackScreenRow>(
 	}
 
 	for (const members of groups.values()) {
-		const destination = PLATES.find((plate) => members.some((member) => member.plate === plate))!;
+		const destination = SCREEN_PLATES.find((plate) => members.some((member) => member.plate === plate))!;
 		const nodes = new Map<number, PullRequestStackNode<Row>>();
 		for (const member of members) {
 			nodes.set(member.row.pr, { row: member.row, children: [], contains: 0 });
@@ -117,6 +107,17 @@ export const pullRequestStackScreen = <Row extends StackScreenRow>(
 export const stackNodeCount = <Row extends StackScreenRow>(
 	roots: readonly PullRequestStackNode<Row>[],
 ): number => roots.reduce((total, root) => total + 1 + root.contains, 0);
+
+/** The plate's own count (ledger 315): the nodes — roots and descendants —
+ *  whose row `keep` accepts, i.e. the rows filed here on their own account.
+ *  A folder rides to its most urgent member's plate whole, so its other
+ *  members stand inside but are not the plate's: `Needs you 5`, not 6, when
+ *  the green #3131 nests under the red #3075. */
+export const stackNodeCountWhere = <Row extends StackScreenRow>(
+	roots: readonly PullRequestStackNode<Row>[],
+	keep: (row: Row) => boolean,
+): number =>
+	roots.reduce((total, node) => total + (keep(node.row) ? 1 : 0) + stackNodeCountWhere(node.children, keep), 0);
 
 /** Keep a whole tree when any card inside matches. Search stays useful without
  * stripping the ancestry that explains where the matching PR sits. */

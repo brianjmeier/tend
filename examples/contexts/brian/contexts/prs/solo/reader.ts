@@ -12,6 +12,8 @@ import type { ManagedCommandRunner } from "./lib/managed-command";
 export interface SoloPullRequest {
 	number: number;
 	title: string;
+	/** GitHub actor login; absent in older persisted draws. */
+	author?: string;
 	url: string;
 	state: "OPEN" | "CLOSED" | "MERGED";
 	headRefName: string;
@@ -29,6 +31,7 @@ export interface SoloPrReader {
 
 const PULL_REQUEST_FIELDS = `
   number title url state headRefName baseRefName headRefOid isCrossRepository isDraft
+  author { login }
   statusCheckRollup { state }
 `;
 
@@ -76,6 +79,7 @@ const decodePullRequest = (value: unknown, repository: string): SoloPullRequest 
 	return {
 		number: value.number,
 		title: value.title,
+		author: isRecord(value.author) && boundedLine(value.author.login, 100) ? value.author.login : "",
 		url: value.url,
 		state: value.state,
 		headRefName: value.headRefName,

@@ -5,8 +5,8 @@
 > desk and it is the Worker's. `lib/pairing-desk.tsx` is now `lib/worker-desk.tsx` exporting
 > `WorkerDesk`; the shipped example kept only its backend half and is `examples/contexts/files`.
 > Everything below describing `contexts/pairing/*` is history — the plan by which the desk became
-> shared, not the tree as it stands. `lib/desk-types.ts` and `lib/desk-backend.ts` keep their
-> names for now.
+> shared, not the tree as it stands. The supporting types and backend are now
+> `lib/desk-types.ts` and `lib/desk-backend.ts`. See [the current integration](desk-upgrade-2026-09-11.md).
 
 Written 2026-09-09 against this snapshot, after the pairing desk redesign
 (Tend `examples/contexts/pairing`, PR to follow). The goal Brian named: the
@@ -151,6 +151,28 @@ tool, the PR lanes. A Worker with no workspace yet simply has no Files.
   `tend/testing`), over a copy-owned `lib/test-dom.ts`. Harness state
   `desk-workers` (+dark) with `layout=x1workers`, the view built as
   `fixture-views/brian-workers.js`; shot at 1440 light/dark and 390.
+
+## What a Worker says about itself (WK-01)
+
+A Workers row has two facets: the dot and the word are the process (`life`:
+working, settled, needs you, resting…), and the plate it stands under is what
+it means to Brian (`work`: **Needs you · Working · Done · Idle**, decided by
+`workOf` in `view-model-rows.ts` — an ask or a failed launch needs him,
+anything running is working, a lane nobody has spoken to for `IDLE_DAYS` = 5
+is idle, a returned or assistant-closed lane is done). Its second line is
+the agent's own words, never Tend's (D3), in this order: the **hand** (the
+`setStatus` line under the `hand` key), else the **question** it is asking,
+else the first sentence of its **report**. The hand is the one line the agent
+controls at every moment, so a Worker should keep it current: at the end of
+every turn, set a one-line *what I'm doing* while work is in flight ("reviewing
+PR #3457 · 2 findings so far") and *what I did* when it comes to rest
+("upgraded Bun to 1.4.2; two lockfile diffs attached"), replacing the previous
+line rather than appending — the row prints one sentence and the desk header
+the same one. A name freezes the first goal ("Inspect Inngest Production
+Trace" was reviewing PR #3457 an hour later); the hand is where the current
+one lives. *Today the `hand` key is written by extensions (`ctx.ui.setStatus`),
+not by the model — an agent-callable way to set it (an action or a pi tool) is
+a follow-up; until it lands, the question and the report carry the line.*
 
 ## Adoption steps for Brian's live setup
 

@@ -1,7 +1,7 @@
 # Brian's Tend setup — reference snapshot
 
 A sanitized source snapshot of Brian's current setup, copied from ai-sharing on
-2026-09-09. It lets an agent with only this repository understand the authored
+2026-09-10. It lets an agent with only this repository understand the authored
 workflow. This is an independent copy, not a live connection to Brian's setup.
 The original setup and installed configuration are unchanged.
 
@@ -13,7 +13,7 @@ The original setup and installed configuration are unchanged.
 - `contexts/shells/`: shell sessions using the selected profile.
 - `contexts/tunnels/` and `contexts/tunnel-requests/`: local forwarding and remote requests.
 - `lib/`: shared workflow policy, process management, GitHub access, and durable state.
-- `configuration/selection.json`: the selection at copy time (Personal / Tend).
+- `configuration/selection.json`: the selection at copy time (Work / Tend).
 - `docs/`: selected workflow and board reference notes.
 
 Context entries and views own the workflow; the shared libraries show how they
