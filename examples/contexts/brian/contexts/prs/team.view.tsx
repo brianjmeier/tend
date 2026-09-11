@@ -1220,6 +1220,7 @@ export function Desk(props: DeskProps<PrsBoard, WorkerCard>) {
 
 function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsBoard, WorkerCard>) {
 	const controls = useControls(dispatch);
+	const onBoard = useContextView().sessions;
 	const pr = Number(staged);
 	const dispatchRef = useRef(dispatch);
 	dispatchRef.current = dispatch;
@@ -1266,10 +1267,15 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsBo
 	const next = "next" in row ? row.next : null;
 	const nextThen = "nextThen" in row ? row.nextThen : [];
 	const report = "fixReport" in row && row.rowKind !== "question" ? row.fixReport : null;
-	/* With a report standing, the conversation folds under it — the outcome
-	   first, the wall of tool calls on request. A live fix is the exception:
-	   its transcript is the work, the report a prior fold's. */
-	const folded = report !== null && row.rowKind !== "fix";
+	/* The conversation the desk talks to: the lane's or Brian's hand, else
+	   the transcript of the worker that wrote the kept report while it is
+	   still on the board. With a report standing it folds under the card
+	   (ruling 21) — the outcome first, the wall of tool calls on request —
+	   and the composer stands regardless, since what Brian types there is
+	   the launch's instruction. A live fix is the exception: its transcript
+	   is the work, the report a prior fold's. */
+	const talk = conversationId ?? (report !== null && onBoard.some((session) => session.id === report.sessionId) ? report.sessionId : null);
+	const folded = report !== null && row.rowKind !== "fix" && talk !== null;
 	const askedBlock = (): string | null =>
 		asked === null ? null : `[tend selection]\n#${row.pr} question ${asked.index + 1} — ${asked.text}`;
 	const ask = (question: string) => {
@@ -1362,15 +1368,15 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsBo
 							{report === null ? null : <ReportCard report={report} pr={row.pr} controls={controls} onAsk={ask} />}
 							{row.rowKind === "draft" ? <DraftWork row={row} controls={controls} Conversation={Conversation} conversationId={conversationId} /> : null}
 							{folded ? <Plate label="Conversation" open={talkOpen} onToggle={() => setTalkOpen((held) => !held)} className="mt-[22px] px-0" /> : null}
-							{folded && !talkOpen ? null : row.rowKind === "review" && conversationId === null ? (
+							{row.rowKind === "review" && talk === null ? (
 								<div role="status" className="mt-[22px] text-note text-muted">
 									{row.phase === "running" ? "Connecting to the reviewer…" : "Starting the reviewer…"}
 								</div>
-							) : row.rowKind === "draft" || row.rowKind === "question" ? null : conversationId === null ? (
+							) : row.rowKind === "draft" || row.rowKind === "question" ? null : talk === null || (folded && !talkOpen) ? (
 								<FirstMessage pr={row.pr} controls={controls} draft={draft} onDraft={setDraft} launch={launch} verb={row.rowKind === "market" ? "Review" : "Fix"} />
 							) : (
 								<div className="mt-[22px] flex min-h-0 flex-1 flex-col">
-									<Conversation key={conversationId} sessionId={conversationId} attach={askedBlock} {...(askedLead === null ? {} : { composerLead: askedLead })} />
+									<Conversation key={talk} sessionId={talk} attach={askedBlock} {...(askedLead === null ? {} : { composerLead: askedLead })} />
 								</div>
 							)}
 						</>

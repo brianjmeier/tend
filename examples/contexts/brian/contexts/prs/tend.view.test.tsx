@@ -339,10 +339,12 @@ const mine3260 = (): BoardRowFacts => ({
 	detail: { checks: { state: "failing", failing: ["ADR Approval Gate"] }, hasConflict: true, approvalsAtHead: 3, changesRequestedAtHead: [], mergeQueueEntry: null, headRefName: "brian/the-2584", baseRefName: "main", isCrossRepository: false, headSha: SHA },
 	landing: { state: "OPEN", isDraft: false, mergeable: "CONFLICTING", mergeStateStatus: "DIRTY", autoMerge: true, queue: null, headSha: SHA, checks: null, readAt: "2026-09-11T11:58:00Z" },
 });
+/* The report's writer is the lane still on the board (`lane`), so its
+   transcript is the folded conversation (ruling 21). */
 const kept = {
 	report: { pr: 3260, verdict: "needs-brian" as const, summary: "Rebased onto main; the ADR gate wants a sign-off I cannot give.", questions: ["Approve the ADR yourself, or ask @alanpog?", "Keep the fallback route?"], observedAt: "2026-09-11T10:00:00Z", headSha: SHA, ciStatus: "failing", threadsAnswered: [], followUps: [] },
 	fold: "Rebase · conflict",
-	sessionId: "worker:3260",
+	sessionId: lane.id,
 	verifiedSha: "a".repeat(40),
 };
 const deskBoard = (withReport: boolean) =>
@@ -426,20 +428,40 @@ describe("the Pull requests desk keeps the report (PR-06)", () => {
 			"1Approve the ADR yourself, or ask @alanpog?Answer",
 			"2Keep the fallback route?Answer",
 		]);
+		/* Folded, the composer still stands (the artboard; what Brian types is
+		   the launch's instruction); unfolded, the writer's transcript takes
+		   its place — the shell's Conversation carries its own composer. */
 		const fold = view.getByRole("button", { name: /^Conversation/ });
 		expect(fold.getAttribute("aria-expanded")).toBe("false");
-		expect(view.container.querySelector("[data-first-message]")).toBeNull();
+		expect(view.container.querySelector("[data-first-message]")).not.toBeNull();
+		expect(view.container.querySelector("[data-conversation]")).toBeNull();
 		fireEvent.click(fold);
 		expect(fold.getAttribute("aria-expanded")).toBe("true");
+		expect(view.container.querySelector("[data-conversation]")?.getAttribute("data-conversation")).toBe(lane.id);
+		expect(view.container.querySelector("[data-first-message]")).toBeNull();
+	});
+
+	test("a kept report whose writer left the board folds nothing: no Conversation line, the composer alone", () => {
+		const gone = computeBoard({ ...region, rows: [mine3260()], fixing: { lanes: [], listed: [], reports: { "3260": { ...kept, sessionId: "worker:gone" } } } }, Date.parse("2026-09-11T12:00:00Z"));
+		const view = deskOf(gone);
+		expect(view.container.querySelector('[data-report="3260"]')).not.toBeNull();
+		expect(view.queryByRole("button", { name: /^Conversation/ })).toBeNull();
 		expect(view.container.querySelector("[data-first-message]")).not.toBeNull();
 	});
 
-	test("a question's press opens the composer with the question as its first lines; Dismiss dispatches the PR", async () => {
+	test("a question's press seeds the composer with the question when no transcript stands, and unfolds the writer's conversation with the question as its lead when one does; Dismiss dispatches the PR", async () => {
 		const calls: Array<{ action: string; input: unknown }> = [];
+		/* The writer gone: the question becomes the composer's first lines. */
+		const gone = computeBoard({ ...region, rows: [mine3260()], fixing: { lanes: [], listed: [], reports: { "3260": { ...kept, sessionId: "worker:gone" } } } }, Date.parse("2026-09-11T12:00:00Z"));
+		const alone = deskOf(gone);
+		fireEvent.click(alone.getByRole("button", { name: "Answer question 2" }));
+		expect((alone.container.querySelector("[data-first-message] textarea") as HTMLTextAreaElement).value).toBe("> Keep the fallback route?\n\n");
+		cleanup();
+		/* The writer on the board: its transcript unfolds, the question rides as the lead. */
 		const view = deskOf(deskBoard(true), async (action, input) => { calls.push({ action, input }); return {}; });
 		fireEvent.click(view.getByRole("button", { name: "Answer question 2" }));
-		const composer = view.container.querySelector("[data-first-message] textarea") as HTMLTextAreaElement;
-		expect(composer.value).toBe("> Keep the fallback route?\n\n");
+		expect(view.container.querySelector("[data-conversation]")?.getAttribute("data-conversation")).toBe(lane.id);
+		expect(view.getByRole("button", { name: /^Conversation/ }).getAttribute("aria-expanded")).toBe("true");
 		fireEvent.click(view.getByRole("button", { name: "Dismiss" }));
 		await waitFor(() => expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "dismiss-report", input: { pr: 3260 } }]));
 	});
