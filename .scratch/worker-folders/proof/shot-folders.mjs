@@ -1,6 +1,6 @@
 import { chromium } from 'playwright'
-const base = 'http://127.0.0.1:5191'
-const out = '.scratch/worker-folders/proof'
+const base = 'http://127.0.0.1:5192'
+const out = new URL('.', import.meta.url).pathname
 const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium-1194/chrome-linux/chrome' })
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
 const page = await context.newPage()
