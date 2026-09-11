@@ -201,6 +201,27 @@ describe("a context's own window", () => {
     fireEvent.click(view.getByRole("button", { name: "Return to the board" }))
     expect(shell.closedThis()).toBe(1)
   })
+
+  test("under the Tauri shell its strip makes room for the traffic lights, in physical px under ⌘ zoom", () => {
+    document.documentElement.dataset.shell = "tauri"
+    try {
+      const shell = aWindowShell()
+      installDetachedWindowPort(shell.port)
+      gathered(["reviewers"], { zoom: 0.5 })
+      const view = render(
+        <TendApp
+          client={createFakeTendClient(threeContexts())}
+          detached={{ kind: "context", contextId: "reviewers" }}
+        />,
+      )
+      const strip = view.getByRole("button", { name: "Return to the board" }).parentElement as HTMLElement
+      /* 76 × 168 CSS px × 0.5 = the lights' 38 × 84 physical px. */
+      expect(strip.style.height).toBe("76px")
+      expect(strip.style.paddingLeft).toBe("168px")
+    } finally {
+      delete document.documentElement.dataset.shell
+    }
+  })
 })
 
 describe("carrying a tab out", () => {

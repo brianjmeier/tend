@@ -141,6 +141,25 @@ describe("the detached window", () => {
     expect(view.container.textContent).not.toMatch(/detach/i)
   })
 
+  test("under the Tauri shell its strip makes room for the traffic lights, at the remembered zoom", () => {
+    document.documentElement.dataset.shell = "tauri"
+    try {
+      const shell = aPort()
+      installDetachedWindowPort(shell.port)
+      window.localStorage.setItem(
+        "tend.board",
+        JSON.stringify({ collapsed: [], orders: {}, zoom: 0.5, detached: [{ subject: { kind: "boards", id: "w1", boards: [{ sessionId: "ses_1", boardId: "b1" }] }, frame: { x: 0, y: 0, width: 1000, height: 680 } }] }),
+      )
+      reloadBoardPreferences()
+      const view = render(<DetachedBoardWindow client={createFakeTendClient(ready([worker(), other()]))} windowId="w1" />)
+      const strip = view.getByRole("button", { name: "Bring back" }).parentElement as HTMLElement
+      expect(strip.style.height).toBe("76px")
+      expect(strip.style.paddingLeft).toBe("168px")
+    } finally {
+      delete document.documentElement.dataset.shell
+    }
+  })
+
   test("a linked card's click opens the session in the MAIN window", () => {
     const shell = aPort()
     installDetachedWindowPort(shell.port)

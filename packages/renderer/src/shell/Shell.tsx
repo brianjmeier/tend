@@ -120,7 +120,7 @@ import { back as historyBack, backTarget, EMPTY_HISTORY, forward as historyForwa
 import { SessionPane } from "./SessionPane"
 import { SettingsPage, settingsSectionLabel, type SettingsSection } from "./SettingsPage"
 import { Sidebar } from "./Sidebar"
-import { railWidthOf, windowInsetOf } from "./window-chrome"
+import { railWidthOf, shellKindOf, windowInsetOf } from "./window-chrome"
 import { useNow } from "./clock"
 import { PHONE_SIDEBAR_ROW_BUDGET, sessionState, sidebarSections, type SidebarRowModel } from "./sidebar-model"
 import {
@@ -340,7 +340,7 @@ export function Shell({
   const unread = snapshot?.inbox?.unread ?? 0
   const ownRoot = useRef<HTMLDivElement | null>(null)
   const root = rootRef ?? ownRoot
-  const shellKind = typeof document === "undefined" ? undefined : document.documentElement.dataset.shell
+  const shellKind = shellKindOf()
   /* The macOS traffic lights ride a top inset of the sidebar / rail
      (ledger 128): only under the Tauri shell, never in the harness, and
      in physical px under ⌘ zoom (window-chrome.ts). */
