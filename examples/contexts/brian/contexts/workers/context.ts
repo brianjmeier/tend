@@ -337,9 +337,16 @@ export const createWorkersContext = (
 			backend = createDeskBackend(tend, {
 				rootFor,
 				typescriptFor: (root) => workspaceTypeScript(profile, root),
+				/* A cue redraws the whole region, so it carries everything a
+				   draw carries — the folders included, or a cue would quietly
+				   un-group the page until the next loop. */
 				cued: async (ctx) => {
 					const projection = standing ?? projectWorkers(await roster.entries(), ctx.sessions);
-					await tend.draw({ ...withDeskFacts(projection, ctx.sessions, backend!), monitors: standingMonitors });
+					await tend.draw({
+						...withDeskFacts(projection, ctx.sessions, backend!),
+						monitors: standingMonitors,
+						folders: await folders.read(),
+					});
 				},
 			});
 			backends.set(tend, backend);
@@ -388,10 +395,13 @@ export const createWorkersContext = (
 	 *  for a month forgotten. Written only when it would change, so a loop
 	 *  every 30s does not rewrite the record forever. */
 	const sweep = async (): Promise<void> => {
-		const record = await folders.read();
 		const seen = (await filingWorkers()).map((worker) => worker.slot);
-		const swept = prune(record, seen);
-		if (JSON.stringify(swept.filed) !== JSON.stringify(record.filed)) await folders.update(() => swept);
+		const record = await folders.read();
+		if (JSON.stringify(prune(record, seen).filed) === JSON.stringify(record.filed)) return;
+		/* The read above only decides whether to write; the write itself
+		   prunes the record the store hands it, so a filing that landed in
+		   between is not overwritten. */
+		await folders.update((held) => prune(held, seen));
 	};
 
 	/** A folder change, drawn the moment it lands so the page never waits for

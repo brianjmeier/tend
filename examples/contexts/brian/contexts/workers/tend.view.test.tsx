@@ -644,3 +644,31 @@ describe("what the sidebar is told", () => {
     ])
   })
 })
+
+describe("the way back out of a folder", () => {
+  test("Unfiled stands as a place to drop while something is carried, even with nothing in it", () => {
+    const d = daemon()
+    const everyoneFiled = {
+      ...folders,
+      filed: {
+        "s-fix": { folder: "f-deep", place: 0, lastSeen: "2026-09-10T00:00:00.000Z" },
+        "s-bare": { folder: "f-deep", place: 1, lastSeen: "2026-09-10T00:00:00.000Z" },
+      },
+      grouping: "folder",
+    }
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={draw({ folders: everyoneFiled })} sessions={[fix, bare]} frame={null} dispatch={d.dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    /* At rest there is nothing unfiled, so no plate stands for it. */
+    expect(view.container.querySelector("[data-folder='unfiled']")).toBeNull()
+    const grip = view.getByRole("button", { name: "Carry Fix the wheel focus ring" })
+    fireEvent.keyDown(grip, { key: " " })
+    expect(view.container.querySelector("[data-folder='unfiled']")).not.toBeNull()
+    fireEvent.keyDown(grip, { key: "ArrowDown", altKey: true })
+    fireEvent.keyDown(grip, { key: "ArrowDown", altKey: true })
+    fireEvent.keyDown(grip, { key: "Enter" })
+    expect(d.of("fileWorker")[0]!.input).toEqual({ workerId: "s-fix" })
+  })
+})
