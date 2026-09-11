@@ -1,4 +1,4 @@
-import type { PrDetail } from "./internal/pr-detail";
+import type { PrDetail, PrSize } from "./internal/pr-detail";
 import type { DigestPr } from "./internal/review-digest";
 import {
 	buildPullRequestStacks,
@@ -63,6 +63,9 @@ export type BoardRowFacts = {
 	/** Detail-tier facts — present for the rows the on-demand rule covers
 	 *  (Brian's own), absent for market rows. */
 	detail: PrDetail | null;
+	/** The market desk's size facts (build brief 14), read at this head the
+	 *  first time its desk opened; absent until then. */
+	size?: PrSize;
 	landing: LandingFacts | null;
 	ledger: LedgerEntry | null;
 	/** The instant this record was last observed — the freshness contract:
@@ -476,6 +479,9 @@ export type MarketRow = StackAwareRow & {
 	 *  extra press is Unmute. `group` stays what it is — the mute hides the
 	 *  obligation, it does not change it. */
 	muted: boolean;
+	/** `N files · +A −D · C commits` for the desk's facts line under the
+	 *  ledger (build brief 14); null until the desk's one read at this head. */
+	size: PrSize | null;
 	ctas: (Extract<Cta, { kind: "review" }> | Extract<Cta, { kind: "re-review" }> | Extract<Cta, { kind: "stop-hand" }>)[];
 };
 
@@ -1657,6 +1663,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 			ci: marketCi,
 			hand: marketHand,
 			muted,
+			size: row.size ?? null,
 			ctas: marketHand === null ? marketCtas : [...marketCtas, endSession(row.pr.pr)],
 		});
 	}
