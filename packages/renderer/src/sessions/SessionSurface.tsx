@@ -3,9 +3,11 @@
  * print line, composed from the kit; the rules — keys, placeholder, option
  * cards, subagents, print line, stash, attachments — are the pure files
  * beside it, and the stream is `chat-session.ts`. A resting session shows
- * its transcript read-only under a Revive press where the composer was
- * (h8). Refusals print as a toast (4s). Esc follows focus: a menu closes
- * first, then a live run aborts; it never leaves the pane.
+ * its transcript under a Revive press AND the composer (prs audit B4.b):
+ * words sent to a resting session wake it and are delivered once it is up —
+ * the press is the explicit verb, never the only way to say something.
+ * Refusals print as a toast (4s). Esc follows focus: a menu closes first,
+ * then a live run aborts; it never leaves the pane.
  */
 
 import {
@@ -482,6 +484,24 @@ function Connected({
       const prepared = mode === "follow-up"
         ? { spoken: words, remember: () => {} }
         : speakWithBoards(boardsSeen, sessionId, session.conversation?.boards, withPromptBlock(words, attach?.() ?? null))
+      if (!alive) {
+        /* Wake-on-send (B4.b): the words wait on the revive, then go as an
+           ordinary prompt into the woken conversation; a refused wake hands
+           them back to the composer. */
+        setWaking(true)
+        setDraft("")
+        setAttachments([])
+        void client.sessions
+          .revive(sessionId)
+          .then(() => controller.prompt(prepared.spoken, attachments.length > 0 ? [...attachments] : undefined))
+          .then(prepared.remember)
+          .catch((error: unknown) => {
+            setWaking(false)
+            setDraft((held) => (held === "" ? words : held))
+            toast(reasonOf(error, "Tend could not wake this session."))
+          })
+        return
+      }
       // One admission consumes this edit and publishes its outgoing message.
       // Dialog steering remains the same ordinary prompt mode.
       const sending = controller.submit({
@@ -1081,12 +1101,13 @@ function Connected({
       </AnnotationContext.Provider>
       </ContentContext.Provider>
       {!alive ? (
-        <div className="mt-auto flex justify-center px-4 pb-4 pt-2">
+        <div className="mt-auto flex justify-center px-4 pb-1 pt-2">
           <Press kind="primary" size="md" icon="play" disabled={waking} onClick={revive}>
             {waking ? "Reviving…" : "Revive"}
           </Press>
         </div>
-      ) : (
+      ) : null}
+      {(
         <>
           <input
             ref={fileInput}

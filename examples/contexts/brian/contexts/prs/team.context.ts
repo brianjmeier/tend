@@ -37,6 +37,14 @@ const prInput = {
 	pr: { type: "number", description: "The pull request number." },
 } as const;
 
+/** The desk composer's words ride the verb press (B4): Fix/Watch keeps them
+ *  on the lane for every fold; Review hands them to the reviewer as its
+ *  focus; on a lane already live they reach the running worker instead. */
+const prPressInput = {
+	...prInput,
+	instruction: { type: "string", optional: true, description: "Brian's words for the worker, from the desk composer." },
+} as const;
+
 const draftPatchInput = {
 	...prInput,
 	ops: {
@@ -174,6 +182,8 @@ const reportPayload = (input: InferActionInput<typeof reportInput>): unknown => 
 			event: input.event,
 			findings: input.findings,
 			...(input.publication === undefined ? {} : { publication: input.publication }),
+			/* The head the lane reviewed pins its draft (B3.a). */
+			...(input.headSha === undefined ? {} : { headSha: input.headSha }),
 		};
 	}
 	return {
@@ -220,24 +230,24 @@ export const createTeamPrsContext = (profile: WorkflowProfile) => {
 	actions: {
 		review: {
 			description: "Review one unclaimed market pull request in its pinned checkout.",
-			input: prInput,
+			input: prPressInput,
 			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>, ctx: ActionProps) =>
-				controller.review(tend, ctx, { pr: input.pr }),
+			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prPressInput>, ctx: ActionProps) =>
+				controller.review(tend, ctx, { pr: input.pr, ...(input.instruction === undefined ? {} : { instruction: input.instruction }) }),
 		},
 		"re-review": {
-			description: "Re-review one changed market pull request in its pinned checkout.",
-			input: prInput,
+			description: "Re-review one changed market pull request in its pinned checkout — the prior review session resumes when it is still around.",
+			input: prPressInput,
 			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>, ctx: ActionProps) =>
-				controller.review(tend, ctx, { pr: input.pr }),
+			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prPressInput>, ctx: ActionProps) =>
+				controller.review(tend, ctx, { pr: input.pr, ...(input.instruction === undefined ? {} : { instruction: input.instruction }) }),
 		},
 		watch: {
 			description: "Watch one authored pull request through its deterministic fix folds.",
-			input: prInput,
+			input: prPressInput,
 			access: "all",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>, ctx: ActionProps) =>
-				controller.fix(tend, ctx, input.pr),
+			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prPressInput>, ctx: ActionProps) =>
+				controller.fix(tend, ctx, input.pr, input.instruction),
 		},
 		babysit: {
 			description: "After opening your own PR, compact this calling session after this turn and watch the PR using the same session and checkout. Use when the user requested babysitting; otherwise ask once after opening the PR. End your turn after acceptance. Do not call Watch separately or start another worker.",

@@ -284,6 +284,8 @@ const reviewAssignment = (input: {
 	headSha: string;
 	headRefName: string | undefined;
 	mode: ReviewMode;
+	/** Brian's words from the desk composer, when the press carried any. */
+	focus?: string;
 }): string => {
 	const delivery = {
 		"agent-choice": "agent decides — do not post directly. Report `publication: \"post\"` for an ordinary review you judge safe to publish now, or `publication: \"hold\"` when Brian should approve it first. The PRs context performs the actual GitHub mutation.",
@@ -301,13 +303,52 @@ const reviewAssignment = (input: {
 		`- Review pass: ${input.type}`,
 		`- Expected head SHA: ${input.headSha}`,
 		`- Delivery: ${delivery}`,
+		...(input.focus === undefined ? [] : ["", `Brian's focus for this pass: ${input.focus}`]),
 		"",
-		"`actions.prs.report` is the completion boundary. Report `drafted` with the review event and findings. If a material clarification prevents a responsible verdict, report `blocked` with event `COMMENT`, put the focused question in the summary, and include any verified findings already established (`findings: []` if none). Do not finish with prose alone.",
+		"`actions.prs.report` is the completion boundary. Report `drafted` with the review event, the findings and `headSha` — the full 40-hex SHA you actually reviewed (read it from GitHub; if the expected head above is stale, review the real head and report that one). If a material clarification prevents a responsible verdict, report `blocked` with event `COMMENT`, put the focused question in the summary, and include any verified findings already established (`findings: []` if none). Do not finish with prose alone.",
 		"",
 		handoffBrief({
 			repository: managedRepositoryNameOf(input.repository, MANAGED_REPOSITORIES),
 			branch: input.headRefName,
 		}),
+	].join("\n");
+};
+
+/** GitHub's compare between two heads, reduced to what a resumed reviewer
+ *  needs to hear. */
+export type ReviewCompare = { commits: { sha: string; message: string }[]; files: string[] };
+
+/** What a resumed review session is told (B5): the same assignment, plus
+ *  what moved since the head it last covered — the commits and the files —
+ *  so it re-verifies only what changed. When the compare read failed the
+ *  lane is told the two SHAs and diffs them itself. */
+export const reviewResumeBrief = (input: {
+	goal: string;
+	previousHead: string | null;
+	headSha: string;
+	changes: ReviewCompare | null;
+}): string => {
+	const since =
+		input.previousHead === null
+			? "Your previous pass on this pull request was not posted (discarded or superseded); review the current head afresh, reusing what you already read where it still holds."
+			: [
+					`This is a re-review: your previous review covered ${input.previousHead}; the head is now ${input.headSha}.`,
+					...(input.changes === null
+						? [`Diff ${input.previousHead.slice(0, 7)}..${input.headSha.slice(0, 7)} yourself (fetch, then diff --stat) and re-verify only what changed.`]
+						: [
+								`${input.changes.commits.length} new commit${input.changes.commits.length === 1 ? "" : "s"}:`,
+								...input.changes.commits.map((commit) => `  - ${commit.sha.slice(0, 7)} ${commit.message.split("\n")[0]}`),
+								`${input.changes.files.length} file${input.changes.files.length === 1 ? "" : "s"} changed:`,
+								...input.changes.files.map((file) => `  - ${file}`),
+								"Re-verify only what changed; carry forward findings that still stand and drop the ones this head resolves.",
+							]),
+				].join("\n");
+	return [
+		"Continue in this PR's existing review session and checkout. Refresh GitHub state first; the assignment below replaces your previous completed assignment and its reporting contract stands (report `drafted` or `blocked` again — a fresh report, not the old one).",
+		"",
+		since,
+		"",
+		input.goal,
 	].join("\n");
 };
 
@@ -378,6 +419,8 @@ export type StoredReviewReport = {
 	event?: "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
 	/** Verified findings survive a blocked handoff with the material question. */
 	findings?: ReviewFinding[];
+	/** The head the lane said it reviewed, when it said. */
+	headSha?: string;
 	reportedAt: string;
 	slot: string;
 };
@@ -388,6 +431,9 @@ export type AnswerRecord = {
 	question: string;
 	answer: string;
 };
+
+/** One thing Brian typed under a PR and sent with the verb press. */
+export type InstructionRecord = { at: string; text: string };
 
 /** The review clone for one pull request. Keyed by PR like `active`, because
  *  the workspace slot is a pure function of the PR (`deterministicSlot`), so a
@@ -430,6 +476,11 @@ type PrsBoardState = {
 	workspaces: Record<string, PrWorkspace>;
 	hands: Record<string, HandRecord>;
 	conversations: Record<string, PrConversation>;
+	/** Brian's words from the desk composer, carried by the Fix press (B4):
+	 *  kept per PR so every later fold of that lane — a relaunch after a
+	 *  timeout included — hears them, until the lane settles for good. Boards
+	 *  saved before this key read as none. */
+	instructions: Record<string, InstructionRecord[]>;
 	/** Brian's two switches, kept on the board so they survive a daemon
 	 *  restart: reviewing = the pilot may launch reviews on its own; fixing =
 	 *  the fix list may hand queued folds to workers on its own. Both start
@@ -467,6 +518,7 @@ export const emptyBoardState = (): PrsBoardState => ({
 	workspaces: {},
 	hands: {},
 	conversations: {},
+	instructions: {},
 	switches: { reviewing: false, fixing: false },
 	reviewPublication: "agent-choice",
 	muted: {},
@@ -562,6 +614,9 @@ const decodeDraft = (value: unknown): ReviewDraft => {
 		draftedAt: value.draftedAt,
 		slot: value.slot,
 		attempt: value.attempt,
+		/* The drafting session survives a restart: it is what lets the
+		   returned lane revise or re-report after the run left the active set. */
+		...(isString(value.sessionId) ? { sessionId: value.sessionId } : {}),
 	};
 };
 
@@ -609,6 +664,7 @@ const decodeBoardState = (value: unknown): PrsBoardState => {
 			...(raw.findings === undefined
 				? {}
 				: { findings: raw.findings.map(decodeFinding) }),
+			...(isString(raw.headSha) ? { headSha: raw.headSha } : {}),
 			reportedAt: raw.reportedAt,
 			slot: raw.slot,
 		};
@@ -693,6 +749,19 @@ const decodeBoardState = (value: unknown): PrsBoardState => {
 	const reviewPublication = REVIEW_PUBLICATION_POLICIES.includes(value.reviewPublication as never)
 		? value.reviewPublication as ReviewPublicationPolicy
 		: "agent-choice";
+	/* Boards saved before instructions existed carry no key and read as none;
+	   a record that is not { at, text } is invalid like any other. */
+	const instructions: Record<string, InstructionRecord[]> = {};
+	if (value.instructions !== undefined) {
+		if (!isRecord(value.instructions)) throw new Error("The board state is invalid.");
+		for (const [pr, raw] of Object.entries(value.instructions)) {
+			if (!Array.isArray(raw)) throw new Error("The board state is invalid.");
+			instructions[pr] = raw.map((entry): InstructionRecord => {
+				if (!isRecord(entry) || !isString(entry.at) || !isString(entry.text)) throw new Error("The board state is invalid.");
+				return { at: entry.at, text: entry.text };
+			});
+		}
+	}
 	/* Boards saved before mutes existed carry no key and read as none muted
 	   (PR-07); a record that is not PR → head is invalid like any other. */
 	const muted: Record<string, string> = {};
@@ -712,7 +781,7 @@ const decodeBoardState = (value: unknown): PrsBoardState => {
 			sawQueued[pr] = at;
 		}
 	}
-	return { reviews, drafts, reports, answers, clones, workspaces, hands, conversations, switches, reviewPublication, muted, sawQueued };
+	return { reviews, drafts, reports, answers, clones, workspaces, hands, conversations, instructions, switches, reviewPublication, muted, sawQueued };
 };
 
 /** What a hand is told before Brian's own words: the PR, where it is checked
@@ -928,7 +997,14 @@ export type PrsSeams = {
 	stopTree(tend: PrsTend, ctx: PrsContext, input: { root: string }): Promise<unknown>;
 	kill(tend: PrsTend, sessionId: string): Promise<void>;
 	send(tend: PrsTend, sessionId: string, body: string): Promise<void>;
+	/** A prompt to a LIVE session, queued the way pi requires while it is
+	 *  mid-turn (B4.a/B4.c): mail is read only when the agent looks at its
+	 *  inbox; a follow-up prompt is folded into the conversation when the
+	 *  turn settles. */
+	prompt(tend: PrsTend, sessionId: string, message: string, mode: "followUp"): Promise<void>;
 	revive(tend: PrsTend, sessionId: string): Promise<void>;
+	/** What moved between two heads, for a resumed reviewer (B5). */
+	readCompare(tend: PrsTend, base: string, head: string): Promise<ReviewCompare>;
 	parkCron(tend: PrsTend): Promise<boolean>;
 	findPostedReview(
 		tend: PrsTend,
@@ -1366,8 +1442,35 @@ export const createDefaultPrsSeams = (
 		send: async (tend, sessionId, body) => {
 			await tend.sessions.send({ id: sessionId, body });
 		},
+		prompt: async (tend, sessionId, message, mode) => {
+			await tend.sessions.prompt({ id: sessionId, message, mode });
+		},
 		revive: async (tend, sessionId) => {
 			await tend.sessions.revive(sessionId);
+		},
+		readCompare: async (tend, base, head) => {
+			const parsed: unknown = JSON.parse(
+				await runChecked(budgeted(tend), [
+					"gh",
+					"api",
+					`repos/${config.repository}/compare/${base}...${head}`,
+					"--jq",
+					"{commits: [.commits[] | {sha, message: .commit.message}], files: [.files[]?.filename]}",
+				], { source: "prs.compare" }),
+			);
+			if (
+				!isRecord(parsed) ||
+				!Array.isArray(parsed.commits) ||
+				!Array.isArray(parsed.files) ||
+				!parsed.files.every(isString) ||
+				!parsed.commits.every((commit) => isRecord(commit) && isString(commit.sha) && isString(commit.message))
+			) {
+				throw new Error("GitHub returned an invalid compare.");
+			}
+			return {
+				commits: parsed.commits.map((commit) => ({ sha: (commit as { sha: string }).sha, message: (commit as { message: string }).message })),
+				files: parsed.files as string[],
+			};
 		},
 		parkCron: async (tend) => {
 			const runner = raw(tend);
@@ -1493,7 +1596,13 @@ type ReviewReportInput = {
 	event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
 	findings: ReviewFinding[];
 	publication?: "post" | "hold";
+	/** The head the lane actually reviewed (B5/B3.a). A lane launched at a
+	 *  stale digest head reads the real head in its checkout; the draft pins
+	 *  to what was reviewed, not to what the launch believed. */
+	headSha?: string;
 };
+
+const FULL_SHA = /^[0-9a-f]{40}$/i;
 
 const exactKeys = (value: Record<string, unknown>, keys: readonly string[]): boolean =>
 	Object.keys(value).sort().join("\0") === [...keys].sort().join("\0");
@@ -1507,10 +1616,13 @@ const decodeReviewReport = (raw: unknown): ReviewReportInput => {
 	if (isRecord(value) && value.verdict === "posted") {
 		throw new Error("The PRs context owns review publication; a review worker reports `drafted`.");
 	}
+	/* `publication` and `headSha` are the two optional keys; the rest is exact. */
 	if (
 		!isRecord(value) ||
-		!(exactKeys(value, ["pr", "verdict", "summary", "event", "findings"]) ||
-			exactKeys(value, ["pr", "verdict", "summary", "event", "findings", "publication"]))
+		!exactKeys(
+			Object.fromEntries(Object.entries(value).filter(([key]) => key !== "publication" && key !== "headSha")),
+			["pr", "verdict", "summary", "event", "findings"],
+		)
 	) {
 		throw new Error("The review report is invalid.");
 	}
@@ -1525,6 +1637,9 @@ const decodeReviewReport = (raw: unknown): ReviewReportInput => {
 		value.findings.length > 100
 	) {
 		throw new Error("The review report is invalid.");
+	}
+	if (value.headSha !== undefined && !(typeof value.headSha === "string" && FULL_SHA.test(value.headSha))) {
+		throw new Error(`The review report is invalid: headSha must be the full 40-hex SHA you reviewed (got ${JSON.stringify(value.headSha)}).`);
 	}
 	const findings = value.findings.map((finding) => {
 		if (
@@ -1549,6 +1664,7 @@ const decodeReviewReport = (raw: unknown): ReviewReportInput => {
 		event: value.event as ReviewReportInput["event"],
 		findings,
 		...(value.publication === undefined ? {} : { publication: value.publication }),
+		...(value.headSha === undefined ? {} : { headSha: value.headSha.toLowerCase() }),
 	};
 };
 
@@ -1787,6 +1903,26 @@ export const createPrsController = ({
 			revive: (sessionId) => seams.revive(tend, sessionId),
 		}, { id, body, revive });
 
+	/** Brian's words to a worker that already exists (B4): a LIVE one hears
+	 *  them as a follow-up prompt — pi folds it in when the turn settles; mail
+	 *  it would read only on an inbox check — and a resting one is mailed and
+	 *  woken, the proven resume path. */
+	const deliverToWorker = (tend: PrsTend, worker: { sessionId: string; state: WorkerSummary["state"] }, body: string): Promise<void> =>
+		worker.state === "running" || worker.state === "pending"
+			? seams.prompt(tend, worker.sessionId, body, "followUp")
+			: continueWorker(tend, worker.sessionId, body, true);
+
+	const instructionsBrief = (pr: number): string | undefined => {
+		const records = requireBoard().instructions[String(pr)] ?? [];
+		if (records.length === 0) return undefined;
+		return ["Brian's instructions for this pull request, in his words (they stand for every fold of this lane):", ...records.map((record) => `- ${record.text}`)].join("\n");
+	};
+
+	const rememberInstruction = (pr: number, text: string): void => {
+		const state = requireBoard();
+		state.instructions[String(pr)] = [...(state.instructions[String(pr)] ?? []), { at: nowIso(), text }];
+	};
+
 	const fixingDependencies = (tend: PrsTend, ctx: PrsContext) => ({
 		devLogin: config.dev.ghLogin,
 		now: nowIso,
@@ -1836,7 +1972,10 @@ export const createPrsController = ({
 						`${record.kind === "answer" ? "Brian answered" : "Brian skipped"} ${JSON.stringify(record.question)}: ${record.answer}`,
 				)
 				.join("\n");
-			const appendix = [durable, pending].filter((part): part is string => part !== undefined && part !== "").join("\n\n");
+			/* Brian's own words ride every fold of the lane (B4): the press that
+			   carried them, and each relaunch after. */
+			const instructions = instructionsBrief(input.pr);
+			const appendix = [instructions, durable, pending].filter((part): part is string => part !== undefined && part !== "").join("\n\n");
 			const goal = appendix === "" ? input.goal : `${input.goal}\n\n${appendix}`;
 			const previous = previousConversation(input.pr);
 			if (previous !== undefined) {
@@ -2014,6 +2153,8 @@ export const createPrsController = ({
 			automatic?: boolean;
 			readCurrentHead?: boolean;
 			stoppedReason?: string;
+			/** Brian's words from the desk composer, when the press carried any. */
+			focus?: string;
 		},
 	): Promise<{ sessionId: string; slot: string }> => {
 		/* Callers vet the row: the pilot and the requeue assert feed freshness
@@ -2067,7 +2208,37 @@ export const createPrsController = ({
 				headSha: pullRequest.headSha,
 				headRefName: detail.headRefName ?? pullRequest.headRefName,
 				mode: input.mode,
+				...(input.focus === undefined ? {} : { focus: input.focus }),
 			});
+			/* Re-review resumes the session that already read the PR (B5) —
+			   the fixing side's dance (spawnWorker): the PR's remembered
+			   conversation, in this same checkout, not working right now. Its
+			   slot becomes the lane's worker; the wake carries what moved since
+			   the head it last covered. An archived, departed or foreign
+			   (hand-checkout) session falls through to a fresh delegate. */
+			const previous = previousConversation(input.pr.pr);
+			if (
+				previous !== undefined &&
+				previous.conversation.checkout === workspace.checkout &&
+				previous.worker.state !== "running" &&
+				previous.worker.state !== "pending"
+			) {
+				const previousHead = ledger.reviews[String(input.pr.pr)]?.lastReviewedSha ?? null;
+				const changes =
+					previousHead === null || previousHead === pullRequest.headSha
+						? null
+						: await seams.readCompare(tend, previousHead, pullRequest.headSha).catch(() => null);
+				const resumed = { sessionId: previous.conversation.sessionId, slot: previous.conversation.slot };
+				delegationStarted = true;
+				await adoptLaunchingReview(tend, input.pr.pr, launch, resumed, true);
+				await continueWorker(
+					tend,
+					resumed.sessionId,
+					reviewResumeBrief({ goal, previousHead, headSha: pullRequest.headSha, changes }),
+					true,
+				);
+				return resumed;
+			}
 			delegationStarted = true;
 			const delegated = await seams.delegate(tend, ctx, {
 				role: "background",
@@ -2287,10 +2458,12 @@ export const createPrsController = ({
 		const draft = state.drafts[String(pr)];
 
 		if (review.mode !== "auto-post") {
+			/* The run's identity is slot · attempt · startedAt — not the head:
+			   the draft pins the head the lane reviewed, which a stale launch
+			   head need not equal (B3.a). */
 			if (
 				draft !== undefined &&
 				draft.slot === review.worker &&
-				draft.headSha === review.headSha &&
 				draft.attempt === review.attempt &&
 				draft.startedAt === review.startedAt
 			) {
@@ -2916,7 +3089,9 @@ export const createPrsController = ({
 				const body = active
 					? `Brian has a follow-up for this PR: ${message}\nKeep your current assignment and reporting contract; incorporate this request into the ongoing work.`
 					: `Continue in this PR's existing session. Refresh GitHub state and inspect git status before changing anything. Your previous assignment is complete; this is Brian's next request. Do not submit the old review/fix report again.\n\n${goal}`;
-				await continueWorker(tend, sessionId, body, !active);
+				/* A working lane hears the words as a follow-up prompt (B4.c) —
+				   mail waits for an inbox check it may never make mid-turn. */
+				await deliverToWorker(tend, { sessionId, state: previous.worker.state }, body);
 				seams.cadence.quicken();
 				await draw(tend);
 				return { sessionId, slot };
@@ -3335,10 +3510,11 @@ export const createPrsController = ({
 	const review = (
 		tend: PrsTend,
 		ctx: PrsContext,
-		input: { pr: number },
+		input: { pr: number; instruction?: string },
 	): Promise<{ sessionId: string; slot: string }> =>
 		joinReviewLaunch(input.pr, async () => {
 			await load();
+			const focus = input.instruction?.trim() || undefined;
 			const pr = await prForPress(tend, input.pr);
 			if (mine(pr.author)) {
 				throw new Error("Review is only available on the Market.");
@@ -3348,14 +3524,23 @@ export const createPrsController = ({
 			if (existing !== undefined) {
 				if (isActiveReview(existing)) {
 					const sessionId = sessionForSlot(existing.worker);
-					if (sessionId !== null) return { sessionId, slot: existing.worker };
-					throw new Error(`Pull request #${pr.pr} is already in Working.`);
+					if (sessionId === null) throw new Error(`Pull request #${pr.pr} is already in Working.`);
+					/* The press with words on a live lane is a message to the
+					   reviewer, not a relaunch (B4). */
+					if (focus !== undefined) {
+						const worker = workerForSession(sessionId);
+						await deliverToWorker(tend, { sessionId, state: worker?.state ?? "running" }, `Brian has a note for this review: ${focus}\nKeep your assignment and reporting contract; take it into account.`);
+					}
+					return { sessionId, slot: existing.worker };
 				}
 				throw new Error(`Pull request #${pr.pr} is starting and will appear in Working.`);
 			}
 			const reviewType = reviewTypeFor(ledger?.reviews[String(pr.pr)]);
 			const live = await seams.readReviewNeed(tend, pr.pr, "re-review");
 			if (!live.needs) throw new Error(`Review not started: ${live.reason}.`);
+			/* A press arrives between ticks: the roster is re-read so the launch
+			   sees the PR's prior review session as it stands (B5), as talk does. */
+			adoptProjection(await seams.reconcile(tend, ctx));
 			seams.cadence.quicken();
 			return launchReviewAttempt(tend, ctx, {
 				pr,
@@ -3363,6 +3548,7 @@ export const createPrsController = ({
 				mode: requireBoard().reviewPublication,
 				attempt: 1,
 				readCurrentHead: true,
+				...(focus === undefined ? {} : { focus }),
 			});
 		});
 
@@ -3388,7 +3574,7 @@ export const createPrsController = ({
 		return result;
 	};
 
-	const fix = async (tend: PrsTend, ctx: PrsContext, prNumber: number): Promise<FixingView> => {
+	const fix = async (tend: PrsTend, ctx: PrsContext, prNumber: number, instruction?: string): Promise<FixingView> => {
 		await load();
 		/* The pressed row, from the feed when it has it and from GitHub when
 		   it does not — Watch is a press like Merge, not a digest lookup. */
@@ -3397,6 +3583,22 @@ export const createPrsController = ({
 			throw new Error("Watch is only available on your pull requests.");
 		}
 		await assertOpenForWork(tend, prNumber);
+		const words = instruction?.trim() || undefined;
+		if (words !== undefined) {
+			/* The press carried Brian's words (B4). A live fold hears them now
+			   and keeps working — the press is a message, not a relaunch; any
+			   other lane state keeps them on the board for the fold that
+			   launches next and every relaunch after it. */
+			const live = fixing?.lanes.find((lane) => lane.pr === prNumber && lane.live && lane.sessionId !== undefined);
+			if (live?.sessionId !== undefined) {
+				const state = workerForSession(live.sessionId)?.state ?? "running";
+				await deliverToWorker(tend, { sessionId: live.sessionId, state }, `Brian has a follow-up for this PR: ${words}\nKeep your current assignment and reporting contract; incorporate this request into the ongoing work.`);
+				seams.cadence.quicken();
+				return fixing!;
+			}
+			rememberInstruction(prNumber, words);
+			await save();
+		}
 		seams.cadence.quicken();
 		pressedFixRows.set(pr.pr, pr);
 		fixing = await seams.queueFixing({
@@ -3427,6 +3629,11 @@ export const createPrsController = ({
 			pr: prNumber,
 			deps: fixingDependencies(tend, ctx),
 		});
+		/* Stop ends the lane for good; Brian's words for it go with it (B4). */
+		if (board !== null && board.instructions[String(prNumber)] !== undefined) {
+			delete board.instructions[String(prNumber)];
+			await save();
+		}
 		seams.cadence.quicken();
 		await draw(tend);
 		return fixing;
@@ -3572,7 +3779,7 @@ export const createPrsController = ({
 		const currentHead = await seams.readHead(tend, draft.pr);
 		if (currentHead !== draft.headSha) {
 			throw new Error(
-				`Pull request #${draft.pr} cannot be ${verb} because its head moved from ${draft.headSha.slice(0, 7)} to ${currentHead.slice(0, 7)}. Press Review for a fresh review at the new head, or Discard the draft.`,
+				`Pull request #${draft.pr} cannot be ${verb}: the draft reviewed ${draft.headSha.slice(0, 7)} and GitHub's head is ${currentHead.slice(0, 7)}. Press Re-review for a pass at the new head, or Discard the draft.`,
 			);
 		}
 	};
@@ -3761,6 +3968,49 @@ export const createPrsController = ({
 		return fixing;
 	};
 
+	/** The run a report belongs to. An active lane owns its PR outright; once
+	 *  the lane has returned (the draft stored, the run cleared — B3.b) the
+	 *  PR's last review session keeps the right to hand in a revised verdict
+	 *  until another lane claims the PR: the draft's session, or the session
+	 *  the board remembers as the PR's conversation. Anything else is a
+	 *  stranger. */
+	const reviewRunForReport = (
+		pr: number,
+		caller: Extract<PrsCaller, { kind: "agent" }>,
+	): { review: ActiveReview | null; identity: Pick<ReviewDraft, "headSha" | "type" | "startedAt" | "slot" | "attempt">; mode: ReviewMode } => {
+		const state = requireBoard();
+		const slot = slotForSession(caller.sessionId);
+		const review = state.reviews[String(pr)];
+		if (review !== undefined) {
+			if (!isActiveReview(review) || review.worker !== slot) {
+				throw new Error(`That lane does not own pull request #${pr}.`);
+			}
+			return { review, identity: { ...review, slot: review.worker }, mode: review.mode };
+		}
+		const draft = state.drafts[String(pr)];
+		const conversation = state.conversations[String(pr)];
+		const holds = (record: { sessionId?: string; slot: string } | undefined): boolean =>
+			record !== undefined && (record.sessionId === caller.sessionId || (slot !== undefined && record.slot === slot));
+		/* The session is the identity; the roster's slot is a convenience that a
+		   restart may not have re-read yet. */
+		const owner = holds(draft) ? draft!.slot : holds(conversation) ? conversation!.slot : undefined;
+		if (owner === undefined) {
+			throw new Error(`That lane does not own pull request #${pr}.`);
+		}
+		const entry = ledger?.reviews[String(pr)];
+		return {
+			review: null,
+			identity: draft ?? {
+				headSha: entry?.headSha ?? "",
+				type: entry?.type ?? "review",
+				startedAt: entry?.startedAt ?? nowIso(),
+				slot: owner,
+				attempt: entry?.attempt ?? 1,
+			},
+			mode: state.reviewPublication,
+		};
+	};
+
 	const recordReviewReport = async (
 		tend: PrsTend,
 		report: ReviewReportInput,
@@ -3768,43 +4018,45 @@ export const createPrsController = ({
 	): Promise<StoredReviewReport> => {
 		assertWorkspaceReady(report.pr);
 		const state = requireBoard();
-		const slot =
-			slotForSession(caller.sessionId);
-		const review = state.reviews[String(report.pr)];
-		if (review === undefined || !isActiveReview(review) || review.worker !== slot) {
-			throw new Error(`That lane does not own pull request #${report.pr}.`);
-		}
-		if (report.verdict === "drafted" && review.mode === "agent-choice" && report.publication === undefined) {
+		const { review, identity, mode } = reviewRunForReport(report.pr, caller);
+		if (report.verdict === "drafted" && mode === "agent-choice" && report.publication === undefined) {
 			throw new Error("An agent-choice review report must decide whether to `post` or `hold`.");
 		}
+		/* The draft pins the head the lane REVIEWED (B3.a): a lane launched at
+		   a stale digest head that checked out the real one reports that one,
+		   and Post compares GitHub against it. A lane that says nothing keeps
+		   the launch head, as before. */
+		const headSha = report.headSha ?? identity.headSha;
+		if (headSha === "") throw new Error(`A review report for #${report.pr} names the head it reviewed (headSha).`);
 		const stored: StoredReviewReport = {
 			pr: report.pr,
 			verdict: report.verdict,
 			summary: report.summary,
 			event: report.event,
 			...(report.verdict === "blocked" ? { findings: report.findings } : {}),
+			...(report.headSha === undefined ? {} : { headSha: report.headSha }),
 			reportedAt: nowIso(),
-			slot: review.worker,
+			slot: identity.slot,
 		};
 		state.reports[String(report.pr)] = stored;
 
 		if (report.verdict === "drafted") {
 			state.drafts[String(report.pr)] = {
 				pr: report.pr,
-				headSha: review.headSha,
-				type: review.type,
+				headSha,
+				type: identity.type,
 				banner: bannerFor(config.dev.ghLogin),
 				event: report.event,
 				summary: report.summary,
 				findings: report.findings,
-				startedAt: review.startedAt,
+				startedAt: identity.startedAt,
 				draftedAt: nowIso(),
-				slot: review.worker,
-				attempt: review.attempt,
+				slot: identity.slot,
+				attempt: identity.attempt,
 				sessionId: caller.sessionId,
 			};
 		}
-		if (report.verdict === "blocked") settleReview(report.pr, review, "failed");
+		if (report.verdict === "blocked" && review !== null) settleReview(report.pr, review, "failed");
 		await save();
 		return state.reports[String(report.pr)]!;
 	};
@@ -3834,10 +4086,13 @@ export const createPrsController = ({
 		}
 		const stored = await recordReviewReport(tend, decodeReviewReport(value), caller);
 		const review = requireBoard().reviews[String(stored.pr)];
+		/* A returned lane's revised draft (B3.b) has no run to read the policy
+		   from; the board's standing policy decides its publication. */
+		const mode = review?.mode ?? requireBoard().reviewPublication;
 		const shouldPost =
 			stored.verdict === "drafted" &&
-			(review?.mode === "auto-post" ||
-				(review?.mode === "agent-choice" && isRecord(value) && value.publication === "post"));
+			(mode === "auto-post" ||
+				(mode === "agent-choice" && isRecord(value) && value.publication === "post"));
 		if (shouldPost) {
 			await post(tend, { pr: stored.pr });
 			return requireBoard().reports[String(stored.pr)]!;
