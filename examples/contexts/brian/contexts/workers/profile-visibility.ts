@@ -1,9 +1,33 @@
-import { sessionKey, type ContextPresenter } from "tend/kit";
+import { sessionKey, type ContextPresenter, type ContextSearchRow } from "tend/kit";
 import type { WorkersProjection } from "./controller";
+import { clip } from "./lib/text";
 import type { ProfileSelection } from "./lib/profile-display";
 import { presentWorkers } from "./presentation";
 import { workersScreen, type ScreenSession } from "./view-model";
-import { topRowsOf, type WorkerRow } from "./view-model-rows";
+import { ageOf, topRowsOf, WORK_LABEL, type WorkerRow } from "./view-model-rows";
+
+/** How much of a row's hand line ⌘K's sub carries (CK-03). */
+const SEARCH_LINE_LIMIT = 72;
+
+/** A Worker's ⌘K row (CK-03): the same desk its sidebar row opens, with
+ *  what the page's row says — its work in Brian's words (`needs you` ·
+ *  `working` · `done` · `idle`, WK-01), its hand line clipped, its age —
+ *  so the palette's sub reads `line · working · 14m`, never the bare
+ *  context name. The chips are keywords: a branch finds its Worker. */
+export const workerSearchRow = (row: WorkerRow & { sessionId: string }, now: number): ContextSearchRow => {
+	const age = ageOf(row.at, now);
+	return {
+		id: row.sessionId,
+		sessionId: row.sessionId,
+		title: row.name,
+		state: row.life,
+		word: WORK_LABEL[row.work].toLowerCase(),
+		...(row.hand === null ? {} : { subtitle: clip(row.hand, SEARCH_LINE_LIMIT) }),
+		...(age.length === 0 ? {} : { age }),
+		keywords: [...row.chips, ...(row.branch === null ? [] : [row.branch]), ...(row.machine === null ? [] : [row.machine])],
+		target: { desk: sessionKey(row.sessionId) },
+	};
+};
 
 /** The context keeps custody of both profiles' sessions. Only its active
  * profile is listed; switching never archives, kills, or moves a session. */
@@ -49,18 +73,22 @@ export function presentProfileWorkers(
 	selection: ProfileSelection,
 ): ReturnType<ContextPresenter> {
 	const { draw, sessions } = scopeProfileWorkers(props.draw, props.sessions, selection);
-	const rows = flatten(topRowsOf(workersScreen(draw, sessions), draw?.workers ?? [], sessions));
+	const now = Date.now();
+	const rows = flatten(topRowsOf(workersScreen(draw, sessions), draw?.workers ?? [], sessions, {}, {}, now));
 	const seen = new Set<string>();
+	const placed = rows.flatMap((row): (WorkerRow & { sessionId: string })[] => {
+		if (row.sessionId === null || seen.has(row.sessionId)) return [];
+		seen.add(row.sessionId);
+		return [{ ...row, sessionId: row.sessionId }];
+	});
 	return {
 		...presentWorkers({ draw, sessions }),
 		subtitle: `${selection.mode === "personal" ? "Personal · This Mac" : "Work · Devbox"} · ${sessions.length} ${sessions.length === 1 ? "worker" : "workers"}`,
 		navigation: {
 			label: "Workers",
-			rows: rows.flatMap((row) => {
-				if (row.sessionId === null || seen.has(row.sessionId)) return [];
-				seen.add(row.sessionId);
-				return [{ id: row.sessionId, sessionId: row.sessionId, title: row.name, state: row.life, target: { desk: sessionKey(row.sessionId) } }];
-			}),
+			rows: placed.map((row) => ({ id: row.sessionId, sessionId: row.sessionId, title: row.name, state: row.life, target: { desk: sessionKey(row.sessionId) } })),
 		},
+		/* ⌘K's rows say their state and age (CK-03); the sidebar's stay short. */
+		search: [{ label: "Workers", rows: placed.map((row) => workerSearchRow(row, now)) }],
 	};
 }

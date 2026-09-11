@@ -178,4 +178,4 @@ export {
   type S2ColourName,
 } from "./tokens"
 
-export type { ContextPresenter, ContextPresentation, ContextNavigationRow, ContextSearchRow, ContextSearchSection, ContextSearchPreview, ContextMenuAction, RelatedSession } from "../../protocol/src/presentation"
+export type { ContextPresenter, ContextPresentation, ContextNavigationRow, ContextSearchRow, ContextSearchSection, ContextSearchPreview, ContextSearchVerb, ContextMenuAction, RelatedSession } from "../../protocol/src/presentation"

@@ -550,7 +550,7 @@ const initialsOf = (login: string): string => {
 
 /** Hours read as hours this long; past it the lane says days — the same
  *  switch the Workers rows make (PR-07, `workers/view-model-rows.ts`). */
-const DAYS_FROM_HOURS = 36;
+export const DAYS_FROM_HOURS = 36;
 
 /** '14m' · '2h' · '2h5m' · '2d' — how long a lane has run. */
 export const elapsedOf = (sinceIso: string, now: number): string => {
