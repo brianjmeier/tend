@@ -48,7 +48,16 @@ export function CommandPalette<Entry extends PaletteItem>({
   const flatRef = useRef(flat)
   flatRef.current = flat
   const selected = flat.length === 0 ? -1 : Math.min(cursor, flat.length - 1)
+  /* The keyboard owns the selection until the mouse actually moves (CK-06;
+     Spotlight, Raycast). Revealing the selected row scrolls the list under
+     a resting pointer, and the webview answers with a pointermove on
+     whichever row lands there — which pulled ↑ from the first row back to
+     the row under the mouse instead of the last. Every key in the field
+     disarms hover; the first move over the palette re-arms it, after the
+     row under it has already seen that same event and let it pass. */
+  const pointerArmed = useRef(false)
   const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    pointerArmed.current = false
     if (event.key === "Escape") {
       event.preventDefault()
       event.stopPropagation()
@@ -93,6 +102,9 @@ export function CommandPalette<Entry extends PaletteItem>({
 
       const row = document.getElementById(`palette-${entry.id}`)
       if (row === null) return
+      /* A chord is a key in the field too: its reveal-scroll must not hand
+         the selected frame to the row under the mouse. */
+      pointerArmed.current = false
       setCursor(index)
       row.scrollIntoView?.({ block: "nearest" })
       activationFrame.current = window.requestAnimationFrame(() => {
@@ -135,10 +147,17 @@ export function CommandPalette<Entry extends PaletteItem>({
         checked: entry.checked,
         selected: index === selected,
         onSelect: () => onRun(entry, false),
-        onHover: () => setCursor(index),
+        onHover: () => {
+          if (pointerArmed.current) setCursor(index)
+        },
       }
     }),
   }))
+  /* React bubbles a row's onPointerMove before this one, so the move that
+     arms the pointer never selects — only the moves after it do. */
+  const armPointer = () => {
+    pointerArmed.current = true
+  }
   const changeQuery = (next: string) => {
     setCursor(0)
     onQuery(next)
@@ -162,7 +181,7 @@ export function CommandPalette<Entry extends PaletteItem>({
   /* The phone (page 3 M6): the search fills the screen, Cancel in the bar. */
   if (phone) {
     return (
-      <div className="absolute inset-0 z-[var(--z-dialog)]" data-palette="">
+      <div className="absolute inset-0 z-[var(--z-dialog)]" data-palette="" onPointerMove={armPointer}>
         <Palette
           size="phone"
           title={title}
@@ -184,6 +203,7 @@ export function CommandPalette<Entry extends PaletteItem>({
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
+      onPointerMove={armPointer}
     >
       <div className="absolute left-1/2 top-[120px] -ml-[310px]">
         <Palette

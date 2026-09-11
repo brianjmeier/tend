@@ -30,6 +30,37 @@ test("Enter never activates a disabled command", () => {
   expect(ran).toEqual([])
 })
 
+describe("the keyboard owns the selection until the mouse moves (CK-06)", () => {
+  const selectedId = () => document.querySelector('[role="option"][aria-selected="true"]')?.id
+
+  test("a row's pointermove after a key in the field leaves the selection alone, and ↑ from the first row wraps to the last", () => {
+    const view = render(<PaletteHarness ran={[]} />)
+    const input = view.getByRole("combobox", { name: "Jump to" })
+    const list = view.getByRole("listbox")
+    /* The mouse had moved over the list earlier; typing takes the selection back. */
+    fireEvent.pointerMove(list, { clientX: 300, clientY: 200 })
+    fireEvent.keyDown(input, { key: "r" })
+    /* The scroll-induced move on the row under the resting pointer. */
+    fireEvent.pointerMove(document.getElementById("palette-filler-3")!, { clientX: 300, clientY: 200 })
+    expect(selectedId()).toBe("palette-split-right")
+
+    fireEvent.keyDown(input, { key: "ArrowUp" })
+    fireEvent.pointerMove(document.getElementById("palette-filler-3")!, { clientX: 300, clientY: 200 })
+    expect(selectedId()).toBe("palette-settings")
+  })
+
+  test("once the mouse actually moves, the row under it is selected", () => {
+    const view = render(<PaletteHarness ran={[]} />)
+    fireEvent.keyDown(view.getByRole("combobox", { name: "Jump to" }), { key: "ArrowDown" })
+    expect(selectedId()).toBe("palette-split-down")
+    const row = document.getElementById("palette-filler-3")!
+    fireEvent.pointerMove(row, { clientX: 300, clientY: 200 })
+    expect(selectedId()).toBe("palette-split-down")
+    fireEvent.pointerMove(row, { clientX: 302, clientY: 204 })
+    expect(selectedId()).toBe("palette-filler-3")
+  })
+})
+
 const entry = (id: string, label: string, kbd?: string): PaletteEntry => ({
   id,
   icon: "split",
