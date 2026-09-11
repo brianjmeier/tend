@@ -5,8 +5,9 @@
  * · Mark all read; no ⋯. Rows = kit InboxRow under Today / Earlier plates.
  * Click = open the target in the focused pane and mark read; hover = mark
  * read · open beside (a failed launch: Retry · mark read; an open authored
- * row that carries one: Reply). Each row prints its kind word and the quiet
- * facts (read · unavailable) — D-06: read is not resolved.
+ * row that carries one: Reply). Each row prints ONE state word (needs you ·
+ * returned · gone · …) and the sentence; read is the dot and the weight,
+ * never a word — D-06: read is not resolved.
  */
 
 import { useMemo, useState } from "react"
@@ -20,9 +21,9 @@ import {
   inboxAvailable,
   inboxBuckets,
   inboxEmptyLine,
-  inboxFacts,
   inboxFiltered,
   inboxSubtitle,
+  inboxWhat,
   inboxWord,
   type InboxFilter,
   type InboxWorldContext,
@@ -113,9 +114,8 @@ export function InboxPage({
                 menuOpen={menuFor === item.id}
                 kind={item.kind}
                 title={item.title}
-                word={inboxWord(item)}
-                facts={inboxFacts(item, inboxAvailable(item, contexts))}
-                what={item.what}
+                word={inboxWord(item, inboxAvailable(item, contexts))}
+                what={inboxWhat(item)}
                 source={item.source}
                 age={inboxAge(item.at, now)}
                 unread={!item.read}

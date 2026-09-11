@@ -19,7 +19,7 @@ import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/re
 import { createFakeTendClient, type TendBoardContext, type TendBoardMachinePin, type TendBoardSession, type TendContextLoadReceipt, type TendContextLoadRequest, type TendSettings } from "../../../protocol/src/client"
 import { BUILDER_CONTEXT_ID, DOCS_HREF } from "./palette-index"
 import { NEW_CONTEXT_CAPACITY, NEW_CONTEXT_STORE_KEY, readNewContextRecord, unresolvedNewContextAttempts } from "./new-context-request"
-import { BUILDER_INSTALLED, contextStanding, machineRows, NEW_CONTEXT_ABSOLUTE, NEW_CONTEXT_AT_CAPACITY, NEW_CONTEXT_PENDING, NEW_CONTEXT_TEMPLATE, NEW_CONTEXT_UNRECORDED, newContextOffer, releaseSentence, SettingsPage } from "./SettingsPage"
+import { BUILDER_INSTALLED, contextStanding, KEYS, machineRows, NEW_CONTEXT_ABSOLUTE, NEW_CONTEXT_AT_CAPACITY, NEW_CONTEXT_PENDING, NEW_CONTEXT_TEMPLATE, NEW_CONTEXT_UNRECORDED, newContextOffer, releaseSentence, SettingsPage } from "./SettingsPage"
 
 afterEach(() => {
   cleanup()
@@ -278,6 +278,19 @@ describe("Keyboard", () => {
     const focused = row("Archive the focused row")
     expect(within(focused).getByText("⌫")).toBeDefined()
     expect(within(focused).getByText("⌦")).toBeDefined()
+  })
+
+  test("a long label grows its row instead of printing over the next one — min-height, never a fixed height (F4)", () => {
+    const { view } = mount("keyboard")
+    const rows = [...view.container.querySelectorAll<HTMLElement>("[data-key-row]")]
+    expect(rows).toHaveLength(KEYS.reduce((n, [, pairs]) => n + pairs.length, 0))
+    for (const row of rows) {
+      expect(row.classList.contains("min-h-7")).toBe(true)
+      expect(row.classList.contains("h-7")).toBe(false)
+    }
+    /* The label itself is free to wrap: no truncate, no nowrap, no clamp. */
+    const label = view.getByText("Archive the focused row")
+    expect([...label.classList].some((name) => /truncate|nowrap|line-clamp/.test(name))).toBe(false)
   })
 })
 
