@@ -282,15 +282,31 @@ export type ContextRecord = {
   boards?: BoardsRecord
 }
 
+/** Whose hand a refused action was: the wire caller's kind, never its
+ *  session, device or credential. The desktop and the CLI are the user; a
+ *  paired phone is a device; a session credential — local or forwarded —
+ *  is an agent. No context dispatches an action over the wire (a loop
+ *  calls its own controller in-process), so the record names only the
+ *  three hands the door admits (PR-03). */
+export type FailedLaunchCaller = "user" | "device" | "agent"
+
+const FAILED_LAUNCH_CALLERS: readonly unknown[] = ["user", "device", "agent"] satisfies FailedLaunchCaller[]
+
+export const isFailedLaunchCaller = (value: unknown): value is FailedLaunchCaller =>
+  FAILED_LAUNCH_CALLERS.includes(value)
+
+/** A refused ACTION as its invocation record keeps it (ledger 190). */
+export type FailedLaunch = { verb: string; input: unknown; at: string; caller: FailedLaunchCaller }
+
 export type StoredInvocationAnswer =
   | { outcome: "result"; result: unknown }
   | {
       outcome: "error"
       message: string
-      /** A refused ACTION keeps what was asked and when (ledger 190): the
-       *  inbox lists it as a failed launch and Retry re-dispatches it.
-       *  Absent on every other refusal. */
-      failed?: { verb: string; input: unknown; at: string }
+      /** A refused ACTION keeps what was asked, when, and by whose hand
+       *  (ledger 190, PR-03): the inbox lists it as a failed launch and
+       *  Retry re-dispatches it. Absent on every other refusal. */
+      failed?: FailedLaunch
     }
 
 /** An archived session: off the board, record kept whole, owner named. */
@@ -1153,14 +1169,18 @@ const decodeInvocation = (
   }
   if (record.outcome === "error") {
     expectKeys(record, ["outcome", "message"], ["failed"], where)
-    let failed: { verb: string; input: unknown; at: string } | undefined
+    let failed: FailedLaunch | undefined
     if (Object.hasOwn(record, "failed")) {
       if (!isRecord(record.failed)) refuse(`${where}.failed must be an object`)
-      expectExactKeys(record.failed, ["verb", "input", "at"], `${where}.failed`)
+      expectExactKeys(record.failed, ["verb", "input", "at", "caller"], `${where}.failed`)
+      if (!isFailedLaunchCaller(record.failed.caller)) {
+        refuse(`${where}.failed.caller must be "user", "device", or "agent"`)
+      }
       failed = {
         verb: expectString(record.failed.verb, `${where}.failed.verb`),
         input: record.failed.input,
         at: expectStamp(record.failed.at, `${where}.failed.at`),
+        caller: record.failed.caller,
       }
     }
     return {
