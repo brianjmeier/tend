@@ -21,6 +21,27 @@
 //  `patchApple` (tooling/build/mobile-project.ts), which is where the Xcode
 //  project's sources are edited idempotently.
 
+//  ---------------------------------------------------------------------
+//  NOT VERIFIED ON A DEVICE. Accepted unverified by Brian, 2026-09-11.
+//
+//  No line of this file has ever been compiled. It was written in a Linux
+//  container with no macOS, no Xcode and no iOS SDK, so there is no build
+//  of it, let alone a run. The web half is covered by tests; this half is
+//  covered by reading. Treat every claim in the header above as intent.
+//
+//  Two DK-06 acceptance criteria stand open on that basis
+//  (backlog/desk/issues/06-ipad.md). Whoever next has a Mac should check,
+//  in a Worker desk's file region:
+//    1. our two verbs sit at the head of UIKit's menu, Copy link greyed
+//       when there is no link to copy, and no bubble of ours is drawn;
+//    2. a selection near the pane edge and near the screen edge, where
+//       UIKit — not we — decides where the menu goes;
+//    3. that presenting the menu does not move DOM focus out of the
+//       editor. The web half withdraws our verbs when the editor loses
+//       focus, so if UIKit does move focus, the menu comes up empty.
+//       That one is reasoning about the platform, not a measurement.
+//  ---------------------------------------------------------------------
+
 import ObjectiveC
 import UIKit
 import WebKit

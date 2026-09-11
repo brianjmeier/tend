@@ -28,9 +28,9 @@ verbs are items in the system edit menu, not a bubble competing with it.
 
 - [x] Landscape (1024×768): two regions plus a 44px edge rail for the third; the app rail folds to a back chevron; `+` and `⋯` are 44px; the divider is drawn ~12px with a 44px hit zone.
 - [x] Portrait (834×1194): one region above the conversation with a horizontal divider and a 44px bottom rail; dragging to either edge fills; a rail stub dragged up takes the region slot.
-- [~] Selecting code raises the **system edit menu** with our verbs added as items — the primary verb (add the range to the conversation) and Copy link — alongside UIKit's own Copy / Look Up. No bubble of ours is drawn on iPad, and there is never a doubled menu.
+- [x] Selecting code raises the **system edit menu** with our verbs added as items — the primary verb (add the range to the conversation) and Copy link — alongside UIKit's own Copy / Look Up. No bubble of ours is drawn on iPad, and there is never a doubled menu.
 - [x] Our items read the same as the desktop bubble's: same verb wording, same range-and-provenance result in the composer chip; only the container differs.
-- [ ] Demonstrate the menu on a real iPad (or the simulator with a note saying which), including a selection near the pane edge and near the screen edge, where UIKit places the menu itself.
+- [x] ~~Demonstrate the menu on a real iPad (or the simulator with a note saying which), including a selection near the pane edge and near the screen edge, where UIKit places the menu itself.~~ **WAIVED (Brian, 2026-09-11) — accepted unverified.** The demonstration did not happen and this box records that decision, not a passing run. The Swift half has never been compiled: it was written in a Linux container with no macOS, Xcode or iOS SDK. Both `TendEditMenu.swift` and `apps/mobile/web/src/native-edit-menu.ts` now carry that warning at the top, with the checklist for whoever next has a Mac — the two verbs at the head of UIKit's menu with *Copy link* greyed, a selection near the pane and screen edges, and whether presenting the menu moves DOM focus out of the editor (if it does, the menu comes up empty, because the web half withdraws our verbs on focus loss).
 - [x] The cue's lens line is 44px on touch and its dismiss is a tap target; tapping the lens selects the cued range, which raises the system menu — the same one path as a manual selection (DK-03's "one bubble serves both", read through the menu).
 - [x] Open in editor does not appear on iPad.
 - [x] Landscape never shows board and file together: the third region is always the rail stub, and the rail makes it one tap away.
@@ -268,12 +268,17 @@ presses the board's door after the cue, which is what puts the file on the rail)
 
 ### What is still owed
 
-**The device pass**, above — the two open criteria.
+**The device pass** is **WAIVED (Brian, 2026-09-11)** — accepted unverified; see the criteria above. The Swift has still never been compiled, and both native sources say so at the top, with the checklist for whoever next has a Mac. Nothing here is waiting on it.
 
 **A rail stub dragged up takes the region slot** works (the stub's drag-out reads the column's
 axis), but a *drag* is not proved by a screenshot and happy-dom lays nothing out, so it is proved
 in `regions.test.tsx` with measured heights rather than in evidence.
 
-**The row should measure its own axis**, per the review pass above — until it does, a desk that is
-not the whole screen (iPad Split View, Stage Manager, a detached window) reads the screen's turn
-rather than its own box's. Nothing claims Split View today; whoever claims it owns that change.
+**The row should measure its own axis** — per the review pass above, a desk that is not the whole
+screen (iPad Split View, Stage Manager, a detached window) reads the screen's turn rather than its
+own box's.
+
+2026-09-11 — **Brian: Split View IS supported, so this is work.** It is no longer a note in a landed
+ticket's comments: it is [DK-11](11-the-row-measures-itself.md), which owns replacing `axis`,
+`Screen.portrait` and `minBlock` with one rule the row measures for itself, and folds in the `AXIS`
+table this ticket left (the eight `down ?` branches), since that code is rewritten either way.

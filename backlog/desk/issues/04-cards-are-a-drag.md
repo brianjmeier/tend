@@ -53,9 +53,9 @@ word "pin" appears nowhere.
 
 ## Acceptance criteria
 
-- [~] Dragging a selection onto the board creates a WB-04 evidence card carrying path, range, revision and the frozen excerpt.
+- [x] Dragging a selection onto the board creates a WB-04 evidence card carrying path, range and revision. **The frozen excerpt is not part of it (Brian, 2026-09-10): `retained` is deleted.** A `revision` is sha256 of the file's bytes — a fact to compare, not an address to fetch — so frozen bytes could only come from a store nobody has built. A selection that is unsaved therefore carries *no* revision at all rather than the saved file's: the card still points at the file and the lines, and promises nothing about what they said.
 - [x] Dragging the file (its path bar / tab, not a selection) onto the board creates a **file card**: a tab-shaped box carrying the file's name, and its path when the name alone does not identify it. No range, no excerpt.
-- [x] Clicking a card opens what it names — the file, at its range where it has one — in the desk's file region.
+- [x] Clicking a card opens what it names — the file, at its range where it has one — in the desk's file region. **On a DETACHED board it opens the desk, not the file (Brian, 2026-09-11)**: a press brings the owning Worker's desk forward in the main window and stops there. See the review round below — the channel that would carry the file across is a shell↔desk contract nobody has built, and the decision is not to build one.
 - [x] Both cards are ordinary shapes: placed, moved, connected by arrows, and surviving board reload, per WB-04.
 - [x] The drag is legible mid-gesture for both: the lifted card under the cursor, a drop footprint on the board, and a "release to add" affordance. Never the word "pin".
 - [x] Both are available **only when the desk has a board** (open or tucked). Neither creates one.
@@ -275,10 +275,17 @@ and open the file; only the desk's own `boardsFor` was wired, so pressing a card
 did neither. Half of it is fixed: a press now brings the Worker's desk forward in the main window,
 through the port a linked card already uses.
 
-**The other half is a decision, and it is open.** Opening the *file* there needs the shell to ask a
-desk to open one, and no such channel exists — `DeskProps` has no input for it, and DK-08's memory
-and DK-09's session desks each added their own. Building one is a shell↔desk contract, not a review
-fix. Named here rather than left implied.
+**The other half is a decision, and it is now CLOSED.** Opening the *file* there needs the shell to
+ask a desk to open one, and no such channel exists — `DeskProps` has no input for it, and DK-08's
+memory and DK-09's session desks each added their own. Building one is a shell↔desk contract, not a
+review fix.
+
+2026-09-11 — **Brian: desk-forward is enough.** No channel is added, and this is not deferred work:
+a card pressed on a detached board brings the Worker's desk forward and stops there. Criterion 3
+above ("clicking a card opens what it names … in the desk's file region") is met on a desk's own
+board and is met *to the desk* on a detached one; that is the whole of what it claims now. A person
+who presses a card in a detached window lands on the desk holding the file rather than on the file,
+which is one press short and no longer counted as owed.
 
 **Also: I pushed unresolved conflict markers** in this file at `b721e48` — `git add -A` staged a
 document I had only partly resolved after a merge. Caught by the reviewer's `git diff --check`, not
