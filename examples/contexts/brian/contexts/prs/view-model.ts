@@ -626,8 +626,9 @@ export const assembleReviewBody = (
 // market precedence — total and disjoint, obligations first, ambient market
 // last. The obligation sections the market again (PR-01): one plate per
 // group, in this order, each with its count — a flat list sorted by waiting
-// hours could not tell Brian which PRs he owes a review. The chip still rides
-// the row so the signal survives search and the desk, where no plate stands.
+// hours could not tell Brian which PRs he owes a review. The plate says the
+// obligation, the row does not repeat it (review 1.2); the chip rides the row
+// only under Muted, and ⌘K reads the group off the row where no plate stands.
 // ---------------------------------------------------------------------------
 
 export const MARKET_PRECEDENCE: { id: MarketGroupId; label: string }[] = [
@@ -643,8 +644,9 @@ export const MARKET_PRECEDENCE: { id: MarketGroupId; label: string }[] = [
  *  files under the Drafts plate whoever opened it. */
 export const MARKET_PLATES: readonly Exclude<MarketGroupId, "drafts">[] = ["asked", "re-review", "volunteers", "waiting", "with-author"];
 
-/* The obligations worth a chip. "Drafts" already draws its Draft chip, and the
-   catch-all would put "With their author" on most of the market — noise. */
+/* The obligations worth a chip on a muted row, whose own plate is out of view.
+   "Drafts" already draws its Draft chip, and the catch-all would put "With
+   their author" on most of the market — noise. */
 const OBLIGATION_CHIPS: Partial<Record<MarketGroupId, string>> = Object.fromEntries(
 	MARKET_PRECEDENCE.filter(
 		({ id }) => id !== "drafts" && id !== "with-author",
@@ -762,36 +764,32 @@ export const marketVerbFor = (
 };
 
 /** The pilot's plan as one line (ruling 3): the PRs it would spawn, in its
- *  order, first one "next up" — drawn under the Needs volunteers plate while
- *  Reviewing is off. Null when it would spawn nothing. */
+ *  order — "#3473 next, then #3394" — a plate sub-line under Needs
+ *  volunteers while Reviewing is off. A fact, not the process narrating
+ *  (review 1.3): no "pilot:" prefix, no pass type — the PR's own plate says
+ *  whether it is a review or a re-review. Null when it would spawn nothing. */
 export const pilotLine = (wouldReview: readonly { pr: number; type: ReviewType }[]): string | null => {
 	if (wouldReview.length === 0) return null;
-	const name = (decision: { pr: number; type: ReviewType }): string =>
-		`#${decision.pr}${decision.type === "re-review" ? " (re-review)" : ""}`;
 	const [first, ...rest] = wouldReview;
-	return `pilot: next up ${name(first!)}${rest.length === 0 ? "" : `, then ${rest.map(name).join(", ")}`}`;
+	return `#${first!.pr} next${rest.length === 0 ? "" : `, then ${rest.map((decision) => `#${decision.pr}`).join(", ")}`}`;
 };
 
-/** The status strip's facts (PR-04), each a sentence the switch beside it
- *  explains: with Fixing off the queue waits for the switch and every live
- *  lane is Brian's own press (fixing.ts: `{ pr }` launches); with it on the
- *  queue is simply queued. Then the GitHub read's age, the budget note and
- *  the pilot's refusal — the facts the footer used to print unexplained. */
+/** The status strip's facts (PR-04), each a fact the switch beside it
+ *  explains, in the fact voice rather than a sentence (review 1.4): with
+ *  Fixing off the queue is "3 queued · switch off" and every live lane is
+ *  Brian's own press (fixing.ts: `{ pr }` launches) — "1 running (yours)",
+ *  the PR itself is on its Working row; with it on the queue is simply
+ *  queued. Then the GitHub read's age, the budget note and the pilot's
+ *  refusal — the facts the footer used to print unexplained. */
 export const stripFactsOf = (
 	region: Pick<PrsRegion, "switches" | "fixing" | "feed" | "budgetNote" | "pilotRefusal">,
 ): string[] => {
 	const facts: string[] = [];
 	const lanes = region.fixing?.lanes ?? [];
 	const queued = lanes.filter((lane) => lane.state === "queued").length;
-	if (queued > 0) facts.push(`${queued} queued${region.switches.fixing ? "" : ", waiting for the switch"}`);
-	const running = lanes.filter((lane) => lane.region === "fixing").map((lane) => lane.pr);
-	if (running.length > 0) {
-		facts.push(
-			region.switches.fixing
-				? `${running.length} running`
-				: `${running.length} running — your press${running.length === 1 ? "" : "es"} on ${running.map((pr) => `#${pr}`).join(", ")}`,
-		);
-	}
+	if (queued > 0) facts.push(`${queued} queued${region.switches.fixing ? "" : " · switch off"}`);
+	const running = lanes.filter((lane) => lane.region === "fixing").length;
+	if (running > 0) facts.push(`${running} running${region.switches.fixing ? "" : " (yours)"}`);
 	if (region.feed !== null) {
 		const age = region.feed.ageMinutes === 0 ? "just now" : `${region.feed.ageMinutes}m ago`;
 		facts.push(`GitHub read ${age}${region.feed.stale ? " · may be stale" : ""}`);
@@ -837,15 +835,15 @@ const ciWord = (ci: CiFacts | null): string | null => {
 	return ci.ageHours === undefined ? word : `${word} · ${ageWord(ci.ageHours)}`;
 };
 
-/** The line's word for a market row: its facts by rank (PR-07). A row with
- *  none still says where it stands — its market group — so no row prints an
- *  empty state line. */
-const marketWord = (facts: readonly GlanceFact[], group: MarketGroupId): string => {
-	const word = glanceWord(facts);
-	if (word !== "") return word;
-	if (group === "drafts") return "draft";
-	return (MARKET_PRECEDENCE.find((entry) => entry.id === group)?.label ?? "").toLowerCase();
-};
+/** The line's word for a market row: its facts by rank (PR-07), and only
+ *  what the plate does not already say (review 1.2). The row sits under its
+ *  obligation's plate, so the word is the next fact — CI, "you reviewed
+ *  9f3e2a1 · head moved", the reviewable chip — or empty; it no longer falls
+ *  back to the group's label, which printed "asked you" under Asked you and
+ *  "with their author" under With their author. The obligation rides the
+ *  word only where its plate is not in view: a muted row (under Muted), and
+ *  ⌘K reads the group off the row itself (`prStateWord`). */
+const marketWord = (facts: readonly GlanceFact[]): string => glanceWord(facts);
 
 /** CI as a ranked glance fact: a red check outranks the watch and the
  *  queue, a running one sits with the queue, green last. */
@@ -1608,12 +1606,13 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 		   still says — the loop drops the record on its next draw. */
 		const muted = region.muted[String(row.pr.pr)] === row.pr.headSha;
 		const marketCi = ciFactsOf(row, now);
-		/* The row's facts by rank (PR-07): the obligation is what Brian owes,
-		   a retryable refusal stopped short, the reviewable chip is good news,
-		   and a prior review is colour — the SHA it covered, and "head moved"
-		   when it no longer holds, said on the row, never a silent change of
-		   verb (PR-01). */
-		const obligation = OBLIGATION_CHIPS[group];
+		/* The row's facts by rank (PR-07): the obligation is what Brian owes —
+		   the plate says it, so the row says it only once it has left that
+		   plate for Muted (review 1.2) — a retryable refusal stopped short, the
+		   reviewable chip is good news, and a prior review is colour — the SHA
+		   it covered, and "head moved" when it no longer holds, said on the
+		   row, never a silent change of verb (PR-01). */
+		const obligation = muted ? OBLIGATION_CHIPS[group] : undefined;
 		const chips: GlanceFact[] = [
 			fact("lead", muted ? "muted" : null),
 			ciFact(marketCi),
@@ -1642,7 +1641,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 			head: headOf(row),
 			glance: glanceOf("market", {
 				dot: marketHand === null ? ciDot(marketCi) : "live",
-				word: marketWord([fact("lead", marketHand === null ? null : "with you"), ...chips], group),
+				word: marketWord([fact("lead", marketHand === null ? null : "with you"), ...chips]),
 				verb: row.pr.isDraft ? null : marketHand === null ? verb : { kind: "open", label: "Open" },
 			}),
 			steps: stepsOf(row, null, {}, now),

@@ -17,7 +17,7 @@ import { sessionKey, TendViewProvider, type RegionStage, type TendViewRuntime } 
 
 import type { FixLane } from "./internal/fix-runtime";
 import type { DigestPr } from "./internal/review-digest";
-import TeamPrsView from "./team.view";
+import TeamPrsView, { screenOf } from "./team.view";
 import { Desk } from "./tend.view";
 import { computeBoard, type BoardRowFacts, type PrsBoard, type PrsRegion } from "./view-model";
 
@@ -136,17 +136,22 @@ const prsRuntime: TendViewRuntime = { ...runtime, context: { ...runtime.context,
 const plateOf = (view: ReturnType<typeof render>, id: string): HTMLElement => view.container.querySelector(`[data-plate="${id}"]`) as HTMLElement;
 
 describe("the Pull requests page", () => {
-	test("the market is five plates by obligation, each counted, With their author folded until opened; the stack files under Asked you", () => {
+	test("the market is five plates by obligation, each counted, With their author folded until opened; the stack files under Asked you; no plate stands at 0", () => {
 		const view = render(
 			<TendViewProvider runtime={prsRuntime}>
 				<TeamPrsView draw={board} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
 			</TendViewProvider>,
 		);
-		/* The plates read in page order, the market's five between Yours and Drafts, Muted last (PR-07). */
+		/* The plates read in page order, the market's five after Working, Muted
+		   last (PR-07) — and only the plates that hold something (review 1.1):
+		   nothing needs Brian, nothing is his, no drafts, nothing muted, so
+		   none of those four prints a "0" over an open chevron. */
 		expect([...view.container.querySelectorAll("[data-plate]")].map((plate) => plate.getAttribute("data-plate"))).toEqual([
-			"needsYou", "working", "yours", "asked", "re-review", "volunteers", "waiting", "with-author", "drafts", "muted",
+			"working", "asked", "re-review", "volunteers", "waiting", "with-author",
 		]);
+		expect(view.queryByText("Needs you")).toBeNull();
 		const headerOf = (id: string) => within(plateOf(view, id)).getByRole("button", { name: /^\S.*\d$/ });
+		for (const id of ["working", "asked", "re-review", "volunteers", "waiting", "with-author"]) expect(headerOf(id).textContent).not.toMatch(/0$/);
 		expect(headerOf("asked").textContent).toBe("Asked you3");
 		expect(headerOf("re-review").textContent).toBe("Re-review due1");
 		expect(headerOf("volunteers").textContent).toBe("Needs volunteers1");
@@ -162,9 +167,29 @@ describe("the Pull requests page", () => {
 		expect(headerOf("asked").getAttribute("aria-expanded")).toBe("true");
 		fireEvent.click(headerOf("with-author"));
 		expect(plateOf(view, "with-author").querySelector('[data-pr="3467"]')).not.toBeNull();
-		/* The pilot's plan is one line under Needs volunteers (ruling 3), not a chip per row. */
-		expect(plateOf(view, "volunteers").querySelector("[data-pilot]")?.textContent).toBe("pilot: next up #3473, then #3394 (re-review)");
+		/* The pilot's plan is one sub-line under Needs volunteers (ruling 3), a
+		   fact without the "pilot:" prefix (review 1.3), not a chip per row. */
+		expect(plateOf(view, "volunteers").querySelector("[data-pilot]")?.textContent).toBe("#3473 next, then #3394");
 		expect(view.queryByText(/would review/)).toBeNull();
+		expect(view.queryByText(/pilot:/)).toBeNull();
+		/* No row repeats its plate (review 1.2): under Asked you the word is
+		   the next fact or nothing, never "asked you". */
+		const lineOf = (plate: string, pr: number) => (plateOf(view, plate).querySelector(`[data-pr="${pr}"]`) as HTMLElement).textContent ?? "";
+		expect(lineOf("asked", 3473)).toContain("CI + CodeRabbit at head");
+		expect(lineOf("asked", 3473)).not.toContain("asked you");
+		expect(lineOf("asked", 11)).not.toContain("asked you");
+		expect(lineOf("re-review", 3394)).toContain("you reviewed aaaaaaa");
+		expect(lineOf("re-review", 3394)).not.toContain("re-review due");
+		expect(lineOf("volunteers", 3303)).not.toContain("needs volunteers");
+		expect(lineOf("waiting", 3220)).not.toContain("waiting on others");
+		expect(lineOf("with-author", 3467)).not.toContain("with their author");
+	});
+
+	test("the plate's name stays a Filters search term though the row no longer prints it", () => {
+		const asked = screenOf(board, "asked").asked.map((node) => node.row.pr);
+		expect(asked).toEqual([3473, 11]);
+		expect(screenOf(board, "asked").waiting).toEqual([]);
+		expect(screenOf(board, "volunteers").volunteers.map((node) => node.row.pr)).toEqual([3303]);
 	});
 
 	test("the strip under the header holds the two switches, each flipping its action, and the facts the switches explain; the footer's Fixing sentence is gone", async () => {
@@ -177,8 +202,9 @@ describe("the Pull requests page", () => {
 		const strip = view.getByRole("status", { name: "Pull request status" });
 		expect(within(strip).getByRole("switch", { name: "Reviewing" }).getAttribute("aria-checked")).toBe("false");
 		expect(within(strip).getByRole("switch", { name: "Fixing" }).getAttribute("aria-checked")).toBe("false");
-		expect(strip.textContent).toContain("3 queued, waiting for the switch");
-		expect(strip.textContent).toContain("1 running — your press on #3300");
+		expect(strip.textContent).toContain("3 queued · switch off");
+		expect(strip.textContent).toContain("1 running (yours)");
+		expect(strip.textContent).not.toContain("#3300");
 		expect(strip.textContent).toContain("GitHub read 1m ago");
 		fireEvent.click(within(strip).getByRole("switch", { name: "Fixing" }));
 		fireEvent.click(within(strip).getByRole("switch", { name: "Reviewing" }));
