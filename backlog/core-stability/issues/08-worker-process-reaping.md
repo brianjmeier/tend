@@ -73,7 +73,8 @@ longer exist.
   promise resolvers and runs the retirement from the drain callback. An
   `acquireRelease` bracket around the spawn would make "spawned ⇒ retired" a
   property of the code's shape rather than of the `beforeDrain` convention;
-  that is a rewrite of a 27-test file and its own ticket.
+  that is a rewrite of a 27-test file — filed as
+  [EFF-06](../../effect-runtime/issues/06-effect-native-pi-client.md).
 - **The shell's attachments.** `native/tend-shell/src/desktop/attachment.rs`
   kills only the direct child of a PTY attachment; the PTY hangup reaches the
   foreground group, but a backgrounded, re-sessioned process is the same
