@@ -799,8 +799,9 @@ describe("a context's desk", () => {
     )
 
   test("two settles in flight cannot land out of order: the desk written last is the desk that is kept", async () => {
-    gatheredTreeLeftAs(["d:reviews/#7"])
+    gatheredTreeLeftAs(["d:reviews/session:sess-c1"])
     const written: Array<string | null> = []
+    const addressed: string[] = []
     const held: Array<() => void> = []
     const view = renderBoard(
       createFakeTendClient(
@@ -816,7 +817,8 @@ describe("a context's desk", () => {
           chat,
           fetchViewBundle: async () => rememberingSource,
           sessions: sessionVerbs({
-            desk: async (_id: string, desk: string | null) => {
+            desk: async (id: string, desk: string | null) => {
+              addressed.push(id)
               written.push(desk)
               /* The first write is held open; the second must wait for it
                  rather than racing it to the daemon. */
@@ -840,6 +842,7 @@ describe("a context's desk", () => {
     /* The last write to reach the daemon is the newer arrangement, not the
        older one arriving late over the top of it. */
     await waitFor(() => expect(written.at(-1)).toBe("newer"))
+    expect(addressed).toEqual(["sess-c1", "sess-c1"])
   })
 
   test("closing the desk and reopening it does not start a second queue: an older write still in flight cannot land over the newer one", async () => {

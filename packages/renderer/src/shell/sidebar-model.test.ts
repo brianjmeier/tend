@@ -364,6 +364,6 @@ for (const targetKind of ["session", "desk"] as const) {
     expect(section?.count).toBe(1)
     expect(section?.hidden).toBe(0)
     expect(section?.rows[0]?.children?.[0]?.children?.[0]?.name).toBe("Grandchild")
-    expect(section?.rows[0]?.children?.[0]?.tab).toBe(targetKind === "desk" ? "d:custom/files-c" : "s:c")
+    expect(section?.rows[0]?.children?.[0]?.tab).toBe(targetKind === "desk" ? "d:custom/files-c" : "d:custom/session:c")
   })
 }
