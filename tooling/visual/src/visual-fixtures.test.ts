@@ -206,16 +206,23 @@ describe("the states themselves", () => {
     ])
   })
 
-  test("desk-workers stages Brian's Workers view over the roster draw with the Extract Worker's files entry and cue, its sessions on this machine", () => {
+  test("desk-workers stages Brian's Workers view over the roster draw with the Extract Worker's files entry and cue, its sessions on the pinned devbox", () => {
     const state = getVisualState("desk-workers")
     const contexts = state.snapshot?.contexts ?? []
     const workers = contexts.find((entry) => entry.id === "workers")
 
-    /* The Stage 2 world, the Workers context wearing Brian's own view and pinned local. */
+    /* The Stage 2 world, the Workers context wearing Brian's own view and
+       pinned to the devbox. The view scopes by the example's profile
+       selection — Work since the live sync — which hides every `local`
+       session; the desk only stands while no session is on `local`. */
     expect(contexts.map((entry) => entry.id)).toEqual(["workers", "prs", "planner", "shells", "toolwrights"])
-    expect(state.snapshot?.machinePins?.find((pin) => pin.contextId === "workers")).toEqual({ contextId: "workers", pinned: "local", declared: "local" })
+    expect(state.snapshot?.machinePins?.find((pin) => pin.contextId === "workers")).toEqual({ contextId: "workers", pinned: "dev-brian", declared: "dev-brian" })
     expect(workers?.view?.href).toBe("/fixture-views/brian-workers.js")
-    expect(new Set(workers?.sessions.map((session) => session.machine))).toEqual(new Set(["local"]))
+    for (const name of ["desk-workers", "desk-workers-remembered", "desk-workers-dropped", "workers-mixed"]) {
+      const sessions = getVisualState(name).snapshot?.contexts.find((entry) => entry.id === "workers")?.sessions ?? []
+      expect(sessions.length).toBeGreaterThan(0)
+      expect(new Set(sessions.map((session) => session.machine))).toEqual(new Set(["dev-brian"]))
+    }
     expect(workers?.sessions.find((session) => session.id === "w-extract")?.displayName).toBe("Extract Sprint Grooming Action Items")
 
     const draw = workers?.draw as {
@@ -227,6 +234,36 @@ describe("the states themselves", () => {
     expect(draw.workers.find((worker) => worker.sessionId === "w-extract")?.workspace).toMatchObject({ mode: "isolated", cwd: "/home/brian/tend/s-extract" })
     expect(draw.files).toEqual({ "w-extract": { root: "worker:s-extract", label: "monorepo · main", lsp: { kind: "on" } } })
     expect(draw.reveal["w-extract"]).toMatchObject({ root: "worker:s-extract", path: "apps/dashboard/lib/notification-center/focus.ts", note: "this is the race", by: "agent" })
+  })
+
+  test("prs-desk lays the desk's facts over Brian's #3075 — the Next line, a tone on every hollow mark, auto merge armed and the kept report — and leaves the other rows as the draw published them", () => {
+    const state = getVisualState("prs-desk")
+    const board = state.snapshot?.contexts.find((entry) => entry.id === "prs")?.draw as {
+      yours: { pr: number; next?: string; landing: { kind: string }; steps: { id: string; state: string; tone?: string; facts: { text: string; tone?: string }[] }[]; fixReport?: { verdict: string; fold: string; questions: string[]; verified: boolean; sha: string } | null }[]
+    }
+    const desk = board.yours.find((row) => row.pr === 3075)!
+    /* PR-05: the first failing predicate, the conflict before CI; each step's mark wears its gate's tone. */
+    expect(desk.next).toBe("rebase onto main — conflict")
+    expect(desk.steps.map((step) => [step.id, step.state, step.tone])).toEqual([
+      ["ci", "hollow", "bad"],
+      ["review", "hollow", "ok"],
+      ["rebase", "hollow", "bad"],
+      ["land", "hollow", "ok"],
+    ])
+    expect(desk.steps.find((step) => step.id === "ci")?.facts[0]).toEqual({ text: "✕ ADR Approval Gate", tone: "error" })
+    expect(desk.steps.find((step) => step.id === "review")?.facts).toEqual([{ text: "approved ×3", tone: "positive" }])
+    expect(desk.landing).toEqual({ kind: "armed" })
+    /* PR-06: the kept report, verified at its head, with the worker's questions. */
+    expect(desk.fixReport).toMatchObject({ verdict: "needs-brian", fold: "Rebase · conflict", verified: true })
+    expect(desk.fixReport?.questions).toHaveLength(2)
+    expect(desk.fixReport?.sha).toHaveLength(40)
+    /* The stack sibling keeps the generated draw's shape: no overlay leaks onto it. */
+    const sibling = board.yours.find((row) => row.pr === 3131)!
+    expect(sibling.next).toBeUndefined()
+    expect(sibling.fixReport).toBeUndefined()
+    /* The world around the desk is the Stage 2 shell's, its Workers on their devbox. */
+    expect(state.snapshot?.contexts.map((entry) => entry.id)).toEqual(["workers", "prs", "planner", "shells", "toolwrights"])
+    expect(getVisualClientOptions("prs-desk")?.fetchViewBundle).toBeDefined()
   })
 })
 
