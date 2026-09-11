@@ -8,6 +8,7 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
+import { DropLine } from "./carry"
 import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
 import { useScreen } from "./screen"
@@ -110,7 +111,11 @@ export function Plate({
   facts,
   open = true,
   onToggle,
+  dropping,
+  verbs,
+  editing,
   className,
+  ...carried
 }: {
   readonly label: string
   readonly count?: number
@@ -120,27 +125,46 @@ export function Plate({
   readonly facts?: readonly { readonly word: string; readonly count: number }[]
   readonly open?: boolean
   readonly onToggle?: () => void
+  /** A carried row would land in this group: it wears the accent edge until
+   *  the hand lets go (folders, decided). */
+  readonly dropping?: boolean
+  /** The group's own verbs, in the trailing slot — drawn under the pointer.
+   *  They stand BESIDE the fold, never inside it: a button in a button is
+   *  no button at all. */
+  readonly verbs?: ReactNode
+  /** The label as an inline rename (Enter saves, Esc cancels) — the row's
+   *  own rename, on a group. */
+  readonly editing?: {
+    readonly value: string
+    readonly onInput: (value: string) => void
+    readonly onCommit: () => void
+    readonly onCancel: () => void
+  }
   readonly className?: string
+  readonly onPointerEnter?: (event: PointerEvent<HTMLElement>) => void
+  readonly "data-carry-zone"?: string
 }) {
-  return (
+  const alone = verbs === undefined && editing === undefined
+  const wash = dropping === true && "bg-accent-wash text-accent-text shadow-[inset_3px_0_0_var(--color-accent)]"
+  const fold = (
     <button
       type="button"
       aria-expanded={open}
       className={cx(
-        "mt-2 flex h-7 w-full cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent px-[10px] py-0 text-left text-meta font-medium text-muted hover:bg-hover",
+        "flex h-7 min-w-0 cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent px-[10px] py-0 text-left text-meta font-medium text-inherit hover:bg-hover",
         /* At touch height (page 5 g-q1 lean; M3): 36px, 16px sides, 6px
            above, the label an uppercase 12/600 eyebrow, the chevron only
            while folded. */
-        "phone:mt-[6px] phone:h-9 phone:rounded-none phone:px-4 phone:text-[12px] phone:font-semibold phone:uppercase phone:tracking-[0.04em]",
+        "phone:h-9 phone:rounded-none phone:px-4 phone:text-[12px] phone:font-semibold phone:uppercase phone:tracking-[0.04em]",
+        alone && cx("mt-2 w-full text-muted phone:mt-[6px]", wash, className),
         FOCUS_RING,
-        className,
       )}
       onClick={onToggle}
     >
       <span className={cx("text-faint", open && "phone:hidden")}>
         <Icon name={open ? "chevron_d" : "chevron_r"} size={12} />
       </span>
-      {label}
+      {editing === undefined ? <span className="truncate">{label}</span> : null}
       {count === undefined ? null : (
         <span className="font-mono text-fact font-normal text-faint phone:text-[11px] phone:normal-case phone:tracking-normal">{count}</span>
       )}
@@ -155,6 +179,46 @@ export function Plate({
         </span>
       )}
     </button>
+  )
+  /* The plain plate is one press, the way it has always been. */
+  if (alone) return Object.keys(carried).length === 0 ? fold : <span {...carried}>{fold}</span>
+  return (
+    <div
+      {...carried}
+      className={cx(
+        "group/plate mt-2 flex h-7 items-center gap-2 rounded-press text-left text-meta font-medium text-muted",
+        "phone:mt-[6px] phone:h-9 phone:rounded-none",
+        wash,
+        className,
+      )}
+    >
+      {fold}
+      {editing === undefined ? null : (
+        <input
+          aria-label="Rename folder"
+          autoFocus
+          className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-meta font-medium text-ink outline-none"
+          value={editing.value}
+          onInput={(event) => editing.onInput((event.target as HTMLInputElement).value)}
+          onKeyDownCapture={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault()
+              editing.onCommit()
+            } else if (event.key === "Escape") {
+              event.preventDefault()
+              event.stopPropagation()
+              editing.onCancel()
+            }
+          }}
+          onBlur={editing.onCancel}
+        />
+      )}
+      {verbs === undefined ? null : (
+        <span className="ml-auto flex items-center gap-px pr-1 opacity-0 group-hover/plate:opacity-100 group-focus-within/plate:opacity-100 touch:opacity-100">
+          {verbs}
+        </span>
+      )}
+    </div>
   )
 }
 
@@ -229,6 +293,18 @@ export type RowProps = {
    *  (`stage.focusRow`) so ⌘E / ⌫ act on it, and null on the way out. */
   readonly onFocus?: () => void
   readonly onBlur?: () => void
+  /** The handle this row is carried by (kit `Grip`), in a 12px gutter the
+   *  row keeps ahead of its dot. Absent = the row cannot be carried and no
+   *  gutter is drawn (folders, decided). */
+  readonly grip?: ReactNode
+  /** This row is in the hand right now: it lifts off the page. */
+  readonly lifted?: boolean
+  /** A carried row would land above this one: the line is drawn over it. */
+  readonly insertBefore?: boolean
+  readonly onPointerEnter?: (event: PointerEvent<HTMLDivElement>) => void
+  readonly onPointerMove?: (event: PointerEvent<HTMLDivElement>) => void
+  /** The key this row answers to while something is being carried. */
+  readonly "data-carry-key"?: string
 }
 
 /** Where a row's ⋯ was pressed — the point a menu hangs at: the desktop's
@@ -265,6 +341,12 @@ export function Row({
   onContextMenu,
   onFocus,
   onBlur,
+  grip,
+  lifted,
+  insertBefore,
+  onPointerEnter,
+  onPointerMove,
+  ...carried
 }: RowProps) {
   const hovered = hoveredProp === true || menuOpen === true
   /* The phone's row (h7, TDA-07, ledger 268 a) is four items in four
@@ -356,15 +438,22 @@ export function Row({
     ) : null
   return (
     <>
+      {insertBefore === true ? <DropLine /> : null}
       <div
         {...press.handlers}
+        {...carried}
+        {...(onPointerEnter === undefined ? {} : { onPointerEnter })}
+        {...(onPointerMove === undefined ? {} : { onPointerMove })}
         className={cx(
           /* The row's words are not for selecting (WK-03): a right-click or
              a shift-click must not paint the word under the pointer — the
              rename field alone keeps its text selectable. */
           "group relative grid select-none items-center gap-x-3 rounded-press border-b border-line pr-2 hover:bg-hover",
+          /* In the hand (folders, decided): off the page, and the row it
+             left keeps its place — the page never jumps under a carry. */
+          lifted === true && "z-[var(--z-drag)] bg-surface shadow-pop",
           phone
-            ? "h-11 grid-cols-[14px_minmax(0,1fr)_auto_14px] gap-x-2 rounded-none pr-3"
+            ? cx("h-11 gap-x-2 rounded-none pr-3", grip === undefined ? "grid-cols-[14px_minmax(0,1fr)_auto_14px]" : "grid-cols-[12px_14px_minmax(0,1fr)_auto_14px]")
             : /* Three tracks on every row (visual review 2.1 / 2.3): dot ·
                  the line · age. The line is a flex run — name · word · fold
                  · chips, then the hover verbs at its right end — so the name
@@ -374,11 +463,14 @@ export function Row({
                  are reserved room inside the line, never a track of their
                  own (`auto` per row is what broke the column) and never over
                  the age (DK-05). */
-              "grid-cols-[14px_minmax(0,1fr)_40px]",
+              /* A row that can be carried keeps a 12px gutter ahead of its
+                 dot for the handle — empty until the pointer or the
+                 keyboard is on the row. */
+              grip === undefined ? "grid-cols-[14px_minmax(0,1fr)_40px]" : "grid-cols-[12px_14px_minmax(0,1fr)_40px]",
           /* One line: 38px. Two: the hand under the line in its own grid
              row, the row still compact (46px). */
           twoLines ? "grid-rows-[22px_auto] py-1" : "h-[38px]",
-          child ? "pl-[34px]" : "pl-3",
+          child ? "pl-[34px]" : grip === undefined ? "pl-3" : "pl-2",
           hovered && "bg-hover",
           selected === true && "bg-selected",
           onOpen !== undefined && editing === undefined && "cursor-pointer",
@@ -431,6 +523,7 @@ export function Row({
             )}
           />
         ) : null}
+        {grip === undefined ? null : grip}
         <StateDot state={state} />
         {phone ? (
           <>

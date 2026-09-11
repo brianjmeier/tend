@@ -68,6 +68,10 @@ export type BoardPreferences = {
   /** The chat's column width, in px, beside a whiteboard — where the hand
    *  left the separator (the phone's split). Absent is the default split. */
   readonly chatColumn?: number
+  /** The width the hand pinned the sidebar to, in px — absent at the
+   *  drawn 244. A drawing preference like a column's width, so it lives
+   *  here and never rides the wire. */
+  readonly sidebarWidth?: number
   /** The sheet's share of its pane along the divider's axis (h4) — where
    *  the hand left the divider, 0–1. Absent is the drawn split. */
   readonly sheetShare?: number
@@ -377,6 +381,7 @@ const load = (): BoardPreferences => {
     rail,
     workers,
     chatColumn,
+    sidebarWidth,
     sheetShare,
     focus,
     detached,
@@ -391,6 +396,7 @@ const load = (): BoardPreferences => {
       readonly rail?: unknown
       readonly workers?: unknown
       readonly chatColumn?: unknown
+      readonly sidebarWidth?: unknown
       readonly sheetShare?: unknown
       readonly focus?: unknown
       readonly detached?: unknown
@@ -421,6 +427,7 @@ const load = (): BoardPreferences => {
     ...(rail === "folded" ? { railFolded: true as const } : {}),
     ...(workers === "folded" ? { workersFolded: true as const } : {}),
     ...(typeof chatColumn === "number" && chatColumnStands(chatColumn) ? { chatColumn } : {}),
+    ...(typeof sidebarWidth === "number" && sidebarWidthStands(sidebarWidth) ? { sidebarWidth } : {}),
     ...(typeof sheetShare === "number" && sheetShareStands(sheetShare) ? { sheetShare } : {}),
     ...(workspaceSlice === undefined || workspaceIsDefault(workspaceSlice)
       ? {}
@@ -442,6 +449,7 @@ const serialize = (preferences: BoardPreferences): string =>
     ...(preferences.railFolded === true ? { rail: "folded" } : {}),
     ...(preferences.workersFolded === true ? { workers: "folded" } : {}),
     ...(preferences.chatColumn === undefined ? {} : { chatColumn: preferences.chatColumn }),
+    ...(preferences.sidebarWidth === undefined ? {} : { sidebarWidth: preferences.sidebarWidth }),
     ...(preferences.sheetShare === undefined ? {} : { sheetShare: preferences.sheetShare }),
     ...(preferences.workspace === undefined ||
     workspaceIsDefault(preferences.workspace)
@@ -595,6 +603,25 @@ export const setChatColumn = (width: number | null): void =>
     const rounded = Math.round(width)
     if (!chatColumnStands(rounded)) return current
     return current.chatColumn === rounded ? current : { ...current, chatColumn: rounded }
+  })
+
+/** The sidebar's bounds, in px: narrower than this is the rail's job (the
+ *  divider snaps to it), wider is a column nobody asked for. */
+export const SIDEBAR_BOUNDS = { minimum: 180, maximum: 420 } as const
+const sidebarWidthStands = (width: number): boolean =>
+  Number.isFinite(width) && width >= SIDEBAR_BOUNDS.minimum && width <= SIDEBAR_BOUNDS.maximum
+
+/** Where the hand left the sidebar's edge; `null` returns to the drawn 244. */
+export const setSidebarWidth = (width: number | null): void =>
+  commit((current) => {
+    if (width === null) {
+      if (current.sidebarWidth === undefined) return current
+      const { sidebarWidth: _, ...rest } = current
+      return rest
+    }
+    const rounded = Math.round(width)
+    if (!sidebarWidthStands(rounded)) return current
+    return current.sidebarWidth === rounded ? current : { ...current, sidebarWidth: rounded }
   })
 
 const sheetShareStands = (share: number): boolean => Number.isFinite(share) && share > 0 && share <= 1

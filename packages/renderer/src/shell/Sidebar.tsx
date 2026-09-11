@@ -10,7 +10,7 @@
  * every press is the shell's.
  */
 
-import { useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
+import { useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 
 import {
   Chip,
@@ -55,6 +55,27 @@ export type SidebarHandlers = {
   readonly onSectionMore: (contextId: string, anchor: HTMLElement) => void
   readonly onSectionMenu: (contextId: string, event: MouseEvent<HTMLElement>) => void
   readonly onRetryFrame: (contextId: string) => void
+}
+
+/**
+ * A context's own group inside its section (folders, decided): quieter than
+ * the section above it and aligned with the rows under it, so the column
+ * reads section › group › row. The shell draws the words the context
+ * published and reads nothing else out of them.
+ */
+function GroupHeader({ label, count, phone }: { readonly label: string; readonly count: number; readonly phone: boolean }) {
+  return (
+    <div
+      data-sidebar-group-header={label}
+      className={cx(
+        "flex items-center gap-[6px] text-faint",
+        phone ? "h-9 px-4 pt-[6px] text-[12px] font-semibold uppercase tracking-[0.04em]" : "mt-[2px] h-6 pl-[22px] pr-2 text-meta",
+      )}
+    >
+      <span className="min-w-0 flex-1 truncate text-muted">{label}</span>
+      <span className="font-mono text-[10.5px] font-normal">{count}</span>
+    </div>
+  )
 }
 
 /** h8: provisioning / reconnecting / unreachable print as ONE row under
@@ -142,6 +163,104 @@ function WindowInset({ height }: { readonly height: number }) {
 }
 
 export const SIDEBAR_WIDTH = 244
+/** How far the hand may take the edge before the sidebar folds to the rail
+ *  (the sheet's own rule: drag to the edge and the column goes away). */
+export const SIDEBAR_MIN = 180
+export const SIDEBAR_MAX = 420
+/** ← → step; with Shift they step further (the sheet divider's grammar). */
+const WIDTH_STEP = 8
+const WIDTH_LEAP = 32
+
+/**
+ * The sidebar's own edge (folders, decided): the divider the sheet already
+ * has, at the column's right. Drag it, double-click to come back to 244,
+ * ← → to step, End to fold to the rail — and the width is this person's,
+ * kept beside the column widths and never on the wire.
+ */
+function SidebarEdge({
+  width,
+  onWidth,
+  onFold,
+  touch,
+}: {
+  readonly width: number
+  readonly onWidth: (width: number) => void
+  readonly onFold: () => void
+  readonly touch: boolean
+}) {
+  const held = useRef<{ readonly start: number; readonly width: number } | null>(null)
+  const settle = (next: number) => {
+    if (next < SIDEBAR_MIN) {
+      onFold()
+      return
+    }
+    onWidth(Math.min(SIDEBAR_MAX, next))
+  }
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Sidebar divider"
+      aria-valuenow={width}
+      aria-valuemin={SIDEBAR_MIN}
+      aria-valuemax={SIDEBAR_MAX}
+      title="Drag to the edge for the rail · Double-click to reset"
+      tabIndex={0}
+      data-sidebar-divider=""
+      className={cx(
+        /* The bar is thin; its hit zone is not — 44px of it on a finger
+           (DK-06), which is what makes this usable on the iPad. */
+        "relative z-[2] flex-none cursor-col-resize touch-none bg-transparent after:absolute after:inset-y-0",
+        touch ? "w-2 after:-inset-x-5" : "w-1 after:-inset-x-2",
+        "hover:bg-line-strong",
+        FOCUS_RING,
+      )}
+      onDoubleClick={() => onWidth(SIDEBAR_WIDTH)}
+      onKeyDown={(event) => {
+        if (event.key === "End") {
+          event.preventDefault()
+          onFold()
+          return
+        }
+        if (event.key === "Home" || event.key === "Enter") {
+          event.preventDefault()
+          onWidth(SIDEBAR_WIDTH)
+          return
+        }
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+        event.preventDefault()
+        const step = event.shiftKey ? WIDTH_LEAP : WIDTH_STEP
+        settle(width + (event.key === "ArrowRight" ? step : -step))
+      }}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return
+        event.preventDefault()
+        held.current = { start: event.clientX, width }
+        event.currentTarget.setPointerCapture?.(event.pointerId)
+      }}
+      onPointerMove={(event) => {
+        const hand = held.current
+        if (hand === null) return
+        const next = hand.width + (event.clientX - hand.start)
+        /* The fold only happens on release: dragging past the floor keeps
+           the column at its floor and says so by not following. */
+        onWidth(Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, next)))
+      }}
+      onPointerUp={(event) => {
+        const hand = held.current
+        held.current = null
+        if (hand === null) return
+        settle(hand.width + (event.clientX - hand.start))
+      }}
+      onPointerCancel={() => {
+        held.current = null
+      }}
+      onLostPointerCapture={() => {
+        held.current = null
+      }}
+    />
+  )
+}
 
 export function Sidebar({
   sections,
@@ -155,6 +274,9 @@ export function Sidebar({
   phone = false,
   slideOver = false,
   opening = false,
+  width,
+  touch = false,
+  onWidth,
   handlers: h,
 }: {
   readonly sections: readonly SidebarSectionModel[]
@@ -178,8 +300,18 @@ export function Sidebar({
   readonly slideOver?: boolean
   /** The phone's Home while the daemon connects: the wait under the bar. */
   readonly opening?: boolean
+  /** The width this person pinned the column to; absent is the drawn 244. */
+  readonly width?: number
+  /** Touch sizing for the edge's hit zone (DK-06, the iPad). */
+  readonly touch?: boolean
+  /** Where the hand left the edge. Absent = no edge is drawn (the phone's
+   *  Home, a slide-over drawer: neither is a column beside anything). */
+  readonly onWidth?: (width: number) => void
   readonly handlers: SidebarHandlers
 }) {
+  /* The column's own width, bounded: a document written by an older build
+     (or by hand) never draws a column nobody can use. */
+  const standing = Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, width ?? SIDEBAR_WIDTH))
   /* Parents folded by hand (h2: a session with children folds them). */
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
   const toggleFold = (tab: string) =>
@@ -253,7 +385,14 @@ export function Sidebar({
             <FrameRow frame={section.frame} phone={phone} onRetry={() => h.onRetryFrame(section.contextId)} />
           )}
           {section.open
-            ? section.rows.map(row => branchOf(row))
+            ? section.groups === undefined
+              ? section.rows.map(row => branchOf(row))
+              : section.groups.map((group) => (
+                  <div key={group.id} data-sidebar-group={group.id}>
+                    {group.label.length === 0 ? null : <GroupHeader label={group.label} count={group.rows.length} phone={phone} />}
+                    {group.rows.map(row => branchOf(row))}
+                  </div>
+                ))
             : null}
           {section.open && (section.hidden > 0 || section.expanded) ? (
             <button
@@ -319,6 +458,7 @@ export function Sidebar({
     )
   }
   return (
+    <>
     <aside
       aria-label="Sidebar"
       data-slide-over={slideOver ? "" : undefined}
@@ -326,7 +466,7 @@ export function Sidebar({
         "flex flex-none flex-col overflow-hidden border-r border-line bg-paper-deep px-2 pb-2 transition-[width] duration-[160ms] ease-out motion-reduce:transition-none",
         slideOver && "fixed bottom-0 left-0 top-[env(safe-area-inset-top)] z-[var(--z-menu)] shadow-pop",
       )}
-      style={{ width: SIDEBAR_WIDTH }}
+      style={{ width: standing }}
     >
       <WindowInset height={inset} />
       <div className="flex h-11 flex-none items-center gap-2 pl-[10px] pr-1" data-tauri-drag-region="">
@@ -363,7 +503,11 @@ export function Sidebar({
           {machines} {machines === 1 ? "machine" : "machines"}
         </button>
       </div>
-    </aside>
+      </aside>
+      {onWidth === undefined ? null : (
+        <SidebarEdge width={standing} touch={touch} onWidth={onWidth} onFold={h.onCollapse} />
+      )}
+    </>
   )
 }
 

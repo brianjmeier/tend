@@ -493,3 +493,154 @@ describe("the Workers desk", () => {
     expect(opened).toEqual([{ key: "(closed)", how: undefined }])
   })
 })
+
+/* ————— folders (the page's fifth grouping) ————— */
+
+const folders = {
+  folders: [
+    { id: "f-deep", label: "Deep links" },
+    { id: "f-empty", label: "Notifications" },
+  ],
+  filed: { "s-fix": { folder: "f-deep", place: 0, lastSeen: "2026-09-10T00:00:00.000Z" } },
+  sort: { "f-deep": "manual" as const, "f-empty": "manual" as const },
+}
+
+/** The page's verbs live in the shell's title slot, so the harness lends
+ *  one — `RegionActions` renders nothing without it. */
+const foldered = (d: ReturnType<typeof daemon>) => {
+  const titleActions = document.createElement("span")
+  document.body.append(titleActions)
+  const view = render(
+    <TendViewProvider runtime={{ ...runtime, titleActions }}>
+      <WorkersView draw={draw({ folders })} sessions={[fix, bare]} frame={null} dispatch={d.dispatch} stage={stageOf([], [])} />
+    </TendViewProvider>,
+  )
+  /* The page starts By state; folders are the grouping the person chooses. */
+  fireEvent.click(within(titleActions).getByRole("button", { name: /By state/ }))
+  fireEvent.click(within(titleActions).getByRole("menuitem", { name: "By folder" }))
+  return { view, verbs: within(titleActions) }
+}
+
+describe("the Workers page, by folder", () => {
+  test("the folders are the plates — an empty one included — and what nobody filed falls to Unfiled", () => {
+    const { view } = foldered(daemon())
+    const plates = [...view.container.querySelectorAll("[data-folder]")].map((node) => node.getAttribute("data-folder"))
+    expect(plates).toEqual(["f-deep", "f-empty", "unfiled"])
+    /* A folder you just made is a place to drop into, so it is drawn empty. */
+    expect(view.getByText("Notifications")).toBeDefined()
+    const deep = view.container.querySelector("[data-folder='f-deep']") as HTMLElement
+    expect(within(deep).getByText("Fix the wheel focus ring")).toBeDefined()
+    const unfiled = view.container.querySelector("[data-folder='unfiled']") as HTMLElement
+    expect(within(unfiled).getByText("Dragged in from elsewhere")).toBeDefined()
+  })
+
+  test("carrying a row into a folder files it there, above the row it was dropped on", () => {
+    const d = daemon()
+    const { view } = foldered(d)
+    const grip = view.getByRole("button", { name: "Carry Dragged in from elsewhere" })
+    fireEvent.pointerDown(grip, { button: 0, clientX: 4, clientY: 4, pointerId: 1 })
+    fireEvent.pointerMove(window, { clientX: 4, clientY: 40 })
+    fireEvent.pointerEnter(view.container.querySelector("[data-carry-key='s-fix']")!, { clientX: 4, clientY: 40 })
+    fireEvent.pointerUp(window, {})
+    expect(d.of("fileWorker")[0]!.input).toEqual({ workerId: "s-bare", folder: "f-deep", before: "s-fix" })
+  })
+
+  test("the keyboard carries it too: ⌥↓ crosses into the next folder, Enter drops", () => {
+    const d = daemon()
+    const { view } = foldered(d)
+    const grip = view.getByRole("button", { name: "Carry Fix the wheel focus ring" })
+    fireEvent.keyDown(grip, { key: " " })
+    fireEvent.keyDown(grip, { key: "ArrowDown", altKey: true })
+    fireEvent.keyDown(grip, { key: "Enter" })
+    expect(d.of("fileWorker")[0]!.input).toEqual({ workerId: "s-fix", folder: "f-empty" })
+  })
+
+  test("a drop on Unfiled takes the Worker out of its folder", () => {
+    const d = daemon()
+    const { view } = foldered(d)
+    const grip = view.getByRole("button", { name: "Carry Fix the wheel focus ring" })
+    fireEvent.keyDown(grip, { key: " " })
+    fireEvent.keyDown(grip, { key: "ArrowDown", altKey: true })
+    fireEvent.keyDown(grip, { key: "ArrowDown", altKey: true })
+    fireEvent.keyDown(grip, { key: "Enter" })
+    expect(d.of("fileWorker")[0]!.input).toEqual({ workerId: "s-fix", before: "s-bare" })
+  })
+
+  test("Esc puts a carried row back and files nothing", () => {
+    const d = daemon()
+    const { view } = foldered(d)
+    const grip = view.getByRole("button", { name: "Carry Fix the wheel focus ring" })
+    fireEvent.keyDown(grip, { key: " " })
+    fireEvent.keyDown(grip, { key: "ArrowDown", altKey: true })
+    fireEvent.keyDown(grip, { key: "Escape" })
+    expect(d.of("fileWorker")).toEqual([])
+  })
+
+  test("a folder's own verbs are the person's: rename in place, remove — and the sort speaks for every folder", () => {
+    const d = daemon()
+    const { view, verbs } = foldered(d)
+    fireEvent.click(view.getByRole("button", { name: "Deep links folder" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Rename folder…" }))
+    const field = view.getByRole("textbox", { name: "Rename folder" }) as HTMLInputElement
+    fireEvent.input(field, { target: { value: "Deep links v2" } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(d.of("renameFolder")[0]!.input).toEqual({ folder: "f-deep", label: "Deep links v2" })
+
+    fireEvent.click(verbs.getByRole("button", { name: /^Manual/ }))
+    fireEvent.click(verbs.getByRole("menuitem", { name: "Newest" }))
+    expect(d.of("sortFolder")[0]!.input).toEqual({ by: "newest" })
+  })
+
+  test("a refusal is the context's own words, on the page", async () => {
+    const d = daemon()
+    d.dispatch = async (action: string) => {
+      if (action === "fileWorker") throw new Error("A Worker files itself and the Workers it delegated — TEN-9 is neither.")
+      return {}
+    }
+    const { view } = foldered(d)
+    const grip = view.getByRole("button", { name: "Carry Fix the wheel focus ring" })
+    fireEvent.keyDown(grip, { key: " " })
+    fireEvent.keyDown(grip, { key: "ArrowDown", altKey: true })
+    fireEvent.keyDown(grip, { key: "Enter" })
+    await waitFor(() => expect(view.getByText(/TEN-9 is neither/)).toBeDefined())
+  })
+
+  test("no grip stands while the page is grouped by anything else", () => {
+    const { view, verbs } = foldered(daemon())
+    expect(view.queryAllByRole("button", { name: /^Carry / })).toHaveLength(2)
+    fireEvent.click(verbs.getByRole("button", { name: /By folder/ }))
+    fireEvent.click(verbs.getByRole("menuitem", { name: "By state" }))
+    expect(view.queryAllByRole("button", { name: /^Carry / })).toHaveLength(0)
+  })
+})
+
+describe("the grouping the sidebar follows", () => {
+  test("the page opens the way the context last published, and choosing tells it", () => {
+    const d = daemon()
+    const titleActions = document.createElement("span")
+    document.body.append(titleActions)
+    const view = render(
+      <TendViewProvider runtime={{ ...runtime, titleActions }}>
+        <WorkersView draw={draw({ folders: { ...folders, grouping: "folder" } })} sessions={[fix, bare]} frame={null} dispatch={d.dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    /* Published as folders: the page is already foldered, no press needed. */
+    expect(view.container.querySelector("[data-folder='f-deep']")).not.toBeNull()
+    fireEvent.click(within(titleActions).getByRole("button", { name: /By folder/ }))
+    fireEvent.click(within(titleActions).getByRole("menuitem", { name: "By branch" }))
+    expect(d.of("groupWorkers")[0]!.input).toEqual({ by: "branch" })
+    /* The choice stands while the draw catches up. */
+    expect(view.container.querySelector("[data-folder='f-deep']")).toBeNull()
+  })
+})
+
+describe("what the sidebar is told", () => {
+  test("only a foldered page publishes groups, and they carry sessions in the folder's order", () => {
+    expect(present({ draw: draw({ folders }), sessions: [] }).grouping).toBeUndefined()
+    const grouped = present({ draw: draw({ folders: { ...folders, grouping: "folder" } }), sessions: [] }).grouping
+    expect(grouped).toEqual([
+      { id: "f-deep", label: "Deep links", sessions: [fix.id] },
+      { id: "f-empty", label: "Notifications", sessions: [] },
+    ])
+  })
+})

@@ -19,8 +19,28 @@ import { boardActions } from "./board-actions";
 import { withBoardGuidance } from "./board-guidance";
 import { withMonitorGuidance } from "./monitor-guidance";
 
-/** The draw: the roster's projection with its pairing facts (files, reveal) and its monitors. */
-export type WorkerRegion = WorkersDraw;
+import { mayFile, mayShape, refuse, type FilingWorker, type StewardRule } from "./lib/folder-access";
+import {
+	addFolder,
+	createFolderStore,
+	groupWorkersBy,
+	fileWorker,
+	FOLDER_SORTS,
+	orderFolders,
+	prune,
+	removeFolder,
+	renameFolder,
+	slotsIn,
+	sortFolder,
+	type FolderRecord,
+	type FolderSort,
+} from "./lib/worker-folders";
+
+/** The draw: the roster's projection with its pairing facts (files,
+ *  reveal), its monitors, and the folders its Workers are filed in.
+ *  Folders are this context's own record — Tend core never reads a field
+ *  of them (concepts.md). */
+export type WorkerRegion = WorkersDraw & { folders?: FolderRecord };
 
 /** The one refusal with words of its own: a foreign checkout has no Files here. */
 export const FOREIGN_WORKSPACE =
@@ -163,6 +183,53 @@ const cleanupClonesInput = {
 	workerIds: { type: "array", items: { type: "string" }, optional: true, description: "Worker ids to retry. Omit to check all removed Workers." },
 } as const;
 
+const folderInput = { folder: { type: "string", description: "The folder's id, as the folders read answers it." } } as const;
+
+const fileWorkerInput = {
+	workerId: {
+		type: "string",
+		description: "The Worker to file: its roster slot, or its Tend session id.",
+	},
+	folder: {
+		type: "string",
+		optional: true,
+		description:
+			"The folder's id. Omit (or send null) to take the Worker back to Unfiled.",
+	},
+	before: {
+		type: "string",
+		optional: true,
+		description:
+			"Put it above this Worker inside the folder; omit for no particular place. Naming a place puts the folder on Manual order.",
+	},
+} as const;
+
+const groupWorkersInput = {
+	by: {
+		type: "string",
+		description: "How the page groups its Workers — its own vocabulary (state, folder, branch, machine, none). The sidebar follows it.",
+	},
+} as const;
+
+const newFolderInput = {
+	label: { type: "string", description: "What the folder is called. An existing folder of that name is answered instead of a second one." },
+} as const;
+
+const renameFolderInput = { ...folderInput, label: { type: "string" } } as const;
+
+const orderFoldersInput = {
+	folders: { type: "array", items: { type: "string" }, description: "Folder ids, in the order their plates should stand." },
+} as const;
+
+const sortFolderInput = {
+	folder: {
+		type: "string",
+		optional: true,
+		description: "The folder's id. Omit to set the order every folder keeps.",
+	},
+	by: { type: "string", enum: [...FOLDER_SORTS], description: "The order a folder keeps." },
+} as const;
+
 const stopTreeInput = {
 	root: {
 		type: "string",
@@ -205,10 +272,18 @@ const workspaceChoice = (
 				...opt("branch", workspace.branch),
 			};
 
-export const createWorkersContext = (profile: WorkflowProfile) => {
+export const createWorkersContext = (
+	profile: WorkflowProfile,
+	/** A Worker this context trusts to file anyone — its own decision, in
+	 *  its own source. None by default: a Worker files itself and what it
+	 *  delegated (folders, decided). */
+	steward: StewardRule = () => false,
+) => {
 	const { delegation: workerController, roster, monitors: monitorStore } = createProfileWorkers(profile);
 	const babysitting = profile.prs.kind === "team" ? workerPrBabysitting() : undefined;
 	const baseMachine = profile.execution.machine();
+	/* The folders, beside the roster in this context's private state. */
+	const folders = createFolderStore({ namespace: profile.state.namespace("workers") });
 
 	/* ————— monitors (docs/worker-monitors.md) ————— */
 
@@ -274,7 +349,62 @@ export const createWorkersContext = (profile: WorkflowProfile) => {
 	/** Every draw of the region carries the pairing facts and the monitors. */
 	const publish = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps, projection: WorkersProjection) => {
 		standing = projection;
-		await tend.draw({ ...withDeskFacts(projection, ctx.sessions, pairing(tend)), monitors: standingMonitors });
+		await tend.draw({
+			...withDeskFacts(projection, ctx.sessions, pairing(tend)),
+			monitors: standingMonitors,
+			folders: await folders.read(),
+		});
+	};
+
+	/* ————— folders (the page's fifth grouping) ————— */
+
+	/** The Workers the filing rules read: slot, session, and who delegated it.
+	 *  The roster records a supervisor by SESSION (the forest reads it that
+	 *  way too), and the rules speak in slots — so it is resolved here, once. */
+	const filingWorkers = async (): Promise<readonly FilingWorker[]> => {
+		const entries = await roster.entries();
+		const slotBySession = new Map(
+			entries.flatMap((entry) => (entry.sessionId === undefined ? [] : [[entry.sessionId, entry.slot] as const])),
+		);
+		return entries.map((entry) => ({
+			slot: entry.slot,
+			sessionId: entry.sessionId ?? null,
+			supervisor: entry.supervisor === null ? null : (slotBySession.get(entry.supervisor) ?? null),
+			goal: entry.goal,
+		}));
+	};
+
+	/** A Worker named by slot or by session id — an agent holds its session
+	 *  id and nothing else, so both are answers. */
+	const slotOf = (workers: readonly FilingWorker[], workerId: string): string => {
+		const found =
+			workers.find((worker) => worker.slot === workerId) ??
+			workers.find((worker) => worker.sessionId === workerId);
+		if (found === undefined) throw new Error("No Worker here answers to that id.");
+		return found.slot;
+	};
+
+	/** What the page can still see, stamped — and a filing nobody has seen
+	 *  for a month forgotten. Written only when it would change, so a loop
+	 *  every 30s does not rewrite the record forever. */
+	const sweep = async (): Promise<void> => {
+		const record = await folders.read();
+		const seen = (await filingWorkers()).map((worker) => worker.slot);
+		const swept = prune(record, seen);
+		if (JSON.stringify(swept.filed) !== JSON.stringify(record.filed)) await folders.update(() => swept);
+	};
+
+	/** A folder change, drawn the moment it lands so the page never waits for
+	 *  the loop. The shelf's own verbs are the person's and a steward's. */
+	const reshelve = async (
+		tend: Tend<WorkerRegion, WorkerCard>,
+		ctx: ActionProps,
+		change: (record: FolderRecord) => FolderRecord,
+	): Promise<FolderRecord> => {
+		refuse(mayShape({ caller: ctx.caller, workers: await filingWorkers(), steward }));
+		const record = await folders.update(change);
+		await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
+		return record;
 	};
 	const guided = (agent: NonNullable<typeof baseMachine.agent>) => withMonitorGuidance(withBoardGuidance(agent));
 	const machine = !baseMachine.agent ? baseMachine : baseMachine.transport === "local"
@@ -299,6 +429,7 @@ export const createWorkersContext = (profile: WorkflowProfile) => {
 					watch: async () => { throw new Error("Only PRs can bind the watch."); },
 				});
 				const projection = await workerController.reconcile(tend, ctx);
+				await sweep();
 				/* The monitors' pass never fails the loop: an unreadable store
 				   reads as no monitors this tick. */
 				standingMonitors = (await quietly(monitorRunner.tick(tend))) ?? {};
@@ -374,6 +505,110 @@ export const createWorkersContext = (profile: WorkflowProfile) => {
 						...opt("link", input.link),
 					});
 				},
+			},
+			folders: {
+				description:
+					"The folders this context's Workers are filed in: each folder's id, name, the Workers in it in order, and the order it keeps — plus the unfiled. Read this before filing so you name a folder that exists.",
+				input: {},
+				title: "Folders",
+				run: async (tend: Tend<WorkerRegion, WorkerCard>) => {
+					const record = await folders.read();
+					return {
+						folders: record.folders.map((folder) => ({
+							...folder,
+							sort: record.sort[folder.id] ?? "newest",
+							workers: slotsIn(record, folder.id),
+						})),
+						unfiled: (await filingWorkers())
+							.filter((worker) => record.filed[worker.slot] === undefined)
+							.map((worker) => worker.slot),
+					};
+				},
+			},
+			groupWorkers: {
+				description:
+					"Choose how the Workers page groups its rows. The sidebar files its rows the same way, so this is one choice for both.",
+				input: groupWorkersInput,
+				access: "context",
+				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof groupWorkersInput>, ctx: ActionProps) =>
+					reshelve(tend, ctx, (held) => groupWorkersBy(held, input.by)).then(() => ({ by: input.by })),
+			},
+			fileWorker: {
+				description:
+					"File a Worker in a folder — the page's grouping, and the sidebar's. Keep house: put each Worker you delegate in the folder for the work it belongs to, and put yourself where you belong. You may file yourself and any Worker you delegated; the folders themselves are the person's. Naming `before` places it above that Worker and puts the folder on Manual order.",
+				input: fileWorkerInput,
+				access: "context",
+				run: async (
+					tend: Tend<WorkerRegion, WorkerCard>,
+					input: InferActionInput<typeof fileWorkerInput>,
+					ctx: ActionProps,
+				) => {
+					const workers = await filingWorkers();
+					const slot = slotOf(workers, input.workerId);
+					refuse(mayFile({ caller: ctx.caller, slot, workers, steward }));
+					const record = await folders.update((held) =>
+						fileWorker(held, slot, input.folder ?? null, ...(input.before === undefined ? [] : [slotOf(workers, input.before)])),
+					);
+					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
+					return { folder: record.filed[slot]?.folder ?? null, place: record.filed[slot]?.place ?? null };
+				},
+			},
+			newFolder: {
+				description:
+					"Make a folder to file Workers in, or answer the one that already wears that name. Anyone here may make a folder; renaming, removing and reordering them is the person's.",
+				input: newFolderInput,
+				title: "New folder…",
+				access: "context",
+				run: async (
+					tend: Tend<WorkerRegion, WorkerCard>,
+					input: InferActionInput<typeof newFolderInput>,
+					ctx: ActionProps,
+				) => {
+					let made: { id: string; label: string } | undefined;
+					await folders.update((held) => {
+						const next = addFolder(held, input.label);
+						made = next.folder;
+						return next.record;
+					});
+					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
+					return made!;
+				},
+			},
+			renameFolder: {
+				description: "Rename a folder.",
+				input: renameFolderInput,
+				access: "context",
+				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof renameFolderInput>, ctx: ActionProps) =>
+					reshelve(tend, ctx, (held) => renameFolder(held, input.folder, input.label)).then(() => ({ folder: input.folder })),
+			},
+			removeFolder: {
+				description:
+					"Remove a folder. The Workers in it come back to Unfiled — removing a folder never archives, kills or touches a Worker.",
+				input: folderInput,
+				access: "context",
+				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof folderInput>, ctx: ActionProps) =>
+					reshelve(tend, ctx, (held) => removeFolder(held, input.folder)).then(() => ({ removed: input.folder })),
+			},
+			orderFolders: {
+				description: "Put the folders' plates in an order.",
+				input: orderFoldersInput,
+				access: "context",
+				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof orderFoldersInput>, ctx: ActionProps) =>
+					reshelve(tend, ctx, (held) => orderFolders(held, input.folders)).then((record) => ({
+						folders: record.folders.map((folder) => folder.id),
+					})),
+			},
+			sortFolder: {
+				description: "Choose the order a folder keeps: manual, name, newest, active or state.",
+				input: sortFolderInput,
+				access: "context",
+				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof sortFolderInput>, ctx: ActionProps) =>
+					reshelve(tend, ctx, (held) =>
+						(input.folder === undefined ? held.folders.map((folder) => folder.id) : [input.folder]).reduce(
+							(record, id) => sortFolder(record, id, input.by as FolderSort),
+							held,
+						),
+					).then(() => ({ folder: input.folder ?? null, by: input.by })),
 			},
 			inspect: {
 				description:

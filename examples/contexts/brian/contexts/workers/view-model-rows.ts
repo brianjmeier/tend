@@ -1,5 +1,12 @@
 import type { WorkerState, WorkerSummary } from "./controller";
 import type { MonitorFact, MonitorFacts } from "./lib/monitor-facts";
+import {
+	folderSort,
+	slotsIn,
+	NO_FOLDERS,
+	type FolderRecord,
+	type FolderSort,
+} from "./lib/worker-folders";
 import { cueChip, type DeskReveal } from "./lib/desk-types";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import { DAYS_FROM_HOURS } from "./lib/text";
@@ -68,15 +75,18 @@ export type WorkerRow = {
 	/** When the row's fact happened: the report for a returned Worker, the
 	 *  delegation otherwise; null when the roster never carried it. */
 	at: string | null;
+	/** When its session last moved — what "Last active" sorts a folder by. */
+	lastActiveAt: string | null;
 	machine: string | null;
 	/** Background Workers under this one. */
 	children: WorkerRow[];
 };
 
-export type GroupBy = "state" | "branch" | "machine" | "none";
+export type GroupBy = "state" | "folder" | "branch" | "machine" | "none";
 
 export const GROUP_LABEL: Readonly<Record<GroupBy, string>> = {
 	state: "By state",
+	folder: "By folder",
 	branch: "By branch",
 	machine: "By machine",
 	none: "No grouping",
@@ -89,7 +99,17 @@ export type WorkerPlate = {
 	 *  Idle plate's header carries Archive all (WK-01). */
 	work: RowWork | null;
 	rows: WorkerRow[];
+	/** The folder this plate IS, under By folder — the carry's zone and the
+	 *  subject of its own verbs; absent for every other grouping. */
+	id?: string;
+	sort?: FolderSort;
+	/** The plate every unfiled Worker falls to: it takes a drop, but it is
+	 *  not a folder and has no verbs of its own. */
+	unfiled?: boolean;
 };
+
+/** The one place a Worker sits when it has been filed nowhere. */
+export const UNFILED = "unfiled";
 
 /** '14m' · '2h' · '2d' — the age a row prints beside its word. */
 export const ageOf = (iso: string | null, now: number): string => {
@@ -273,6 +293,7 @@ const rowOf = (
 		cue: cueOf(node.sessionId, reveal),
 		monitors: monitorsOf(node.sessionId, monitors),
 		at,
+		lastActiveAt: session?.lastActiveAt ?? null,
 		machine: session?.machine ?? null,
 		children: node.children.map((child) => rowOf(child, bySlot, sessions, reveal, monitors, now)),
 	});
@@ -300,6 +321,7 @@ const looseRowOf = (session: ScreenSession, reveal: Readonly<Record<string, Desk
 		monitors: [],
 		/* A loose session ages by its own clock (ledger 18 a). */
 		at: session.createdAt ?? null,
+		lastActiveAt: session.lastActiveAt ?? null,
 		machine: session.machine ?? null,
 		children: [],
 	};
@@ -333,8 +355,13 @@ export const topRowsOf = (
  *  · Working · Done · Idle, in that order (WK-01); branch and machine = one
  *  plate per value, unknown last; none = one unlabelled list. Empty plates
  *  are not drawn. */
-export const platesOf = (rows: readonly WorkerRow[], groupBy: GroupBy): WorkerPlate[] => {
+export const platesOf = (
+	rows: readonly WorkerRow[],
+	groupBy: GroupBy,
+	folders: FolderRecord = NO_FOLDERS,
+): WorkerPlate[] => {
 	if (groupBy === "none") return [{ label: null, work: null, rows: [...rows] }];
+	if (groupBy === "folder") return folderPlatesOf(rows, folders);
 	if (groupBy === "state") {
 		return WORK_ORDER.flatMap((work) => {
 			const plateRows = rows.filter((row) => row.work === work);
@@ -356,5 +383,62 @@ export const platesOf = (rows: readonly WorkerRow[], groupBy: GroupBy): WorkerPl
 		...(unknown.length === 0
 			? []
 			: [{ label: groupBy === "branch" ? "No branch" : "No machine", work: null, rows: unknown }]),
+	];
+};
+
+const byTime = (left: string | null, right: string | null): number =>
+	(right === null ? 0 : Date.parse(right) || 0) - (left === null ? 0 : Date.parse(left) || 0);
+
+/**
+ * A folder's rows in the order it keeps. `manual` is the arrangement the
+ * record holds — a Worker the record has not placed follows, in the screen's
+ * own order — and every other sort is computed here. `state` sorts by the
+ * page's own reading of what needs Brian (WK-01), not by the process word.
+ */
+export const sortedRows = (
+	rows: readonly WorkerRow[],
+	by: FolderSort,
+	order: readonly string[] = [],
+): WorkerRow[] => {
+	const held = [...rows];
+	switch (by) {
+		case "manual": {
+			const place = new Map(order.map((slot, at) => [slot, at]));
+			return held.sort(
+				(left, right) =>
+					(place.get(left.slot) ?? Number.MAX_SAFE_INTEGER) - (place.get(right.slot) ?? Number.MAX_SAFE_INTEGER),
+			);
+		}
+		case "name":
+			return held.sort((left, right) => left.name.localeCompare(right.name));
+		case "newest":
+			return held.sort((left, right) => byTime(left.at, right.at));
+		case "active":
+			return held.sort((left, right) => byTime(left.lastActiveAt ?? left.at, right.lastActiveAt ?? right.at));
+		case "state":
+			return held.sort((left, right) => WORK_ORDER.indexOf(left.work) - WORK_ORDER.indexOf(right.work));
+	}
+};
+
+/** The folders as plates: the record decides which rows and in what order,
+ *  and a row the record does not place falls to Unfiled. An EMPTY folder is
+ *  still drawn — a folder you just made is a place to drop into. */
+const folderPlatesOf = (rows: readonly WorkerRow[], folders: FolderRecord): WorkerPlate[] => {
+	const left = new Map(rows.map((row) => [row.slot, row]));
+	const plates: WorkerPlate[] = folders.folders.map((folder) => {
+		const order = slotsIn(folders, folder.id);
+		const held = order.flatMap((slot) => {
+			const row = left.get(slot);
+			if (row === undefined) return [];
+			left.delete(slot);
+			return [row];
+		});
+		const by = folderSort(folders, folder.id);
+		return { label: folder.label, work: null, id: folder.id, sort: by, rows: sortedRows(held, by, order) };
+	});
+	const loose = rows.filter((row) => left.has(row.slot));
+	return [
+		...plates,
+		...(loose.length === 0 ? [] : [{ label: "Unfiled", work: null, id: UNFILED, unfiled: true, rows: loose }]),
 	];
 };

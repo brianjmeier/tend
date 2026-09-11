@@ -367,3 +367,50 @@ for (const targetKind of ["session", "desk"] as const) {
     expect(section?.rows[0]?.children?.[0]?.tab).toBe(targetKind === "desk" ? "d:custom/files-c" : "d:custom/session:c")
   })
 }
+
+/* ————— a context's own grouping in the column (folders, decided) ————— */
+
+describe("the groups a context files its rows under", () => {
+  const filed = (groups: unknown) =>
+    sidebarSections({
+      contexts: [
+        {
+          ...context("workers", "Workers", [
+            session("w-1", "Ship worker folders", { conversation: glance("running") }),
+            session("w-2", "Trace the reconnect", { alive: false }),
+            session("w-3", "Nobody filed me"),
+          ]),
+          presentation: { grouping: groups } as TendBoardContext["presentation"],
+        },
+      ],
+      machinePins: new Map(),
+      folded: new Set(),
+      expanded: new Set(),
+    })[0]!
+
+  test("each group holds the rows it names, and a row no group names keeps its place after them", () => {
+    const section = filed([
+      { id: "f-deep", label: "Deep links", sessions: ["w-2", "w-1"] },
+    ])
+    expect(section.groups?.map((group) => [group.label, group.rows.map((row) => row.name)])).toEqual([
+      /* Inside a folder the sidebar's own order still decides: what is live
+         before what rests (h2). */
+      ["Deep links", ["Ship worker folders", "Trace the reconnect"]],
+      ["", ["Nobody filed me"]],
+    ])
+    /* The flat list is unchanged: the section's order and its budget. */
+    expect(section.rows).toHaveLength(3)
+  })
+
+  test("an empty group is not drawn — the column is narrow", () => {
+    const section = filed([
+      { id: "f-deep", label: "Deep links", sessions: ["w-1"] },
+      { id: "f-none", label: "Notifications", sessions: [] },
+    ])
+    expect(section.groups?.map((group) => group.label)).toEqual(["Deep links", ""])
+  })
+
+  test("a context that publishes no grouping keeps the one flat list", () => {
+    expect(filed(undefined).groups).toBeUndefined()
+  })
+})

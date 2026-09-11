@@ -138,6 +138,7 @@ const row = (slot: string, work: RowWork, over: Partial<WorkerRow> = {}): Worker
 	life: "settled",
 	work,
 	word: "settled",
+	lastActiveAt: null,
 	hand: null,
 	chips: [],
 	branch: null,

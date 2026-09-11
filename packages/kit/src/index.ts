@@ -6,6 +6,18 @@
  */
 
 export { cx } from "./cx"
+export {
+  CARRY_SLOP_PX,
+  CarryGhost,
+  DropLine,
+  Grip,
+  useCarry,
+  type Carry,
+  type CarryDrop,
+  type CarryTarget,
+  type CarryZone,
+  type GripProps,
+} from "./carry"
 export { Icon, ICON_NAMES, ICONS, ToolGlyph, type IconName, type ToolName } from "./icons"
 export { ageOf } from "./age"
 export { readScreen, useScreen, type Screen, type ScreenKind } from "./screen"
@@ -184,4 +196,4 @@ export {
   type S2ColourName,
 } from "./tokens"
 
-export type { ContextPresenter, ContextPresentation, ContextNavigationRow, ContextSearchRow, ContextSearchSection, ContextSearchPreview, ContextSearchVerb, ContextMenuAction, RelatedSession } from "../../protocol/src/presentation"
+export type { ContextPresenter, ContextPresentation, ContextNavigationRow, ContextSessionGroup, ContextSearchRow, ContextSearchSection, ContextSearchPreview, ContextSearchVerb, ContextMenuAction, RelatedSession } from "../../protocol/src/presentation"

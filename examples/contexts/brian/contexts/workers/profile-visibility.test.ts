@@ -22,6 +22,7 @@ const row = (over: Partial<Omit<WorkerRow, "sessionId">> = {}): WorkerRow & { se
 	name: "Assess Bun 1.4.2 Upgrade Risks",
 	life: "working",
 	work: "working",
+	lastActiveAt: null,
 	word: "working",
 	hand: "Reading the changelog for breaking changes in the test runner",
 	chips: [{ text: "tend" }, { text: "brian/the-4932", title: "brian/the-4932" }],

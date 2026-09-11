@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import {
 	Banner,
+	CarryGhost,
+	DropLine,
+	Grip,
 	Confirm,
 	EmptyState,
 	IconButton,
@@ -22,6 +25,8 @@ import {
 	type SessionOpening,
 	StateDot,
 	type DeskProps,
+	useCarry,
+	type CarryZone,
 	useContextView,
 	useSessionAffordances,
 } from "tend/kit";
@@ -44,9 +49,12 @@ import {
 	IDLE_DAYS,
 	platesOf,
 	topRowsOf,
+	UNFILED,
 	type GroupBy,
+	type WorkerPlate,
 	type WorkerRow,
 } from "./view-model-rows";
+import { FOLDER_SORTS, SORT_LABEL, type FolderSort } from "./lib/worker-folders";
 
 /**
  * The Workers page on the Stage 2 kit (h5, page 1 Contexts): 'By state ▾'
@@ -67,7 +75,22 @@ const intakeProfile = workerIntakeProfile(profileSelectionOf(selection));
 const REPOSITORIES = intakeProfile.repositories;
 const defaultRepository = intakeProfile.repository;
 
-const GROUPINGS: readonly GroupBy[] = ["state", "branch", "machine", "none"];
+const GROUPINGS: readonly GroupBy[] = ["state", "folder", "branch", "machine", "none"];
+
+/** What letting go over a plate does, in the words the ink label prints. */
+const intentOf = (plates: readonly WorkerPlate[], zone: string | undefined): string | undefined => {
+	if (zone === undefined) return undefined;
+	const plate = plates.find((candidate) => (candidate.id ?? UNFILED) === zone);
+	if (plate === undefined) return undefined;
+	return plate.unfiled === true ? "Take out of its folder" : `Move to ${plate.label}`;
+};
+
+/** The one order press: the sort every folder keeps, or "Mixed" once a drop
+ *  has put one of them on Manual of its own. */
+const sharedSort = (plates: readonly WorkerPlate[]): FolderSort | null => {
+	const sorts = [...new Set(plates.flatMap((plate) => (plate.sort === undefined ? [] : [plate.sort])))];
+	return sorts.length === 1 ? sorts[0]! : null;
+};
 
 /** Three pulsing rows while the roster is being read (h8 — no SkeletonRow
  *  in the kit yet, ledger). */
@@ -284,7 +307,16 @@ export default function WorkersView({
 		setDeleting(false);
 	};
 	const failedSlots = (draw?.workers ?? []).filter(worker => worker.state === "failed" && worker.sessionId === null).map(worker => worker.slot);
-	const [groupBy, setGroupBy] = useState<GroupBy>("state");
+	/* How the page is grouped is the context's answer, not the view's: the
+	   sidebar files its rows the same way (folders, decided), and it can only
+	   do that from what the context publishes. The choice stands here until
+	   the draw carries it back, so the press never waits on a round trip. */
+	const published = GROUPINGS.find((choice) => choice === draw?.folders?.grouping) ?? "state";
+	const [chosen, setChosen] = useState<GroupBy | null>(null);
+	const groupBy = chosen ?? published;
+	useEffect(() => {
+		setChosen((held) => (held === published ? null : held));
+	}, [published]);
 	const [groupMenu, setGroupMenu] = useState(false);
 	const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
 	const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
@@ -295,7 +327,59 @@ export default function WorkersView({
 	   rows and plates it had (the memos below key on it). */
 	const now = Math.floor(Date.now() / 60_000) * 60_000;
 	const rows = useMemo(() => topRowsOf(screen, draw?.workers ?? [], sessions, draw?.reveal ?? {}, draw?.monitors ?? {}, now), [screen, draw, sessions, now]);
-	const plates = useMemo(() => platesOf(rows, groupBy), [rows, groupBy]);
+	const plates = useMemo(() => platesOf(rows, groupBy, draw?.folders), [rows, groupBy, draw?.folders]);
+	/* ————— folders (the page's fifth grouping) ————— */
+	const [renamingFolder, setRenamingFolder] = useState<{ readonly id: string; readonly value: string } | null>(null);
+	const [sortMenu, setSortMenu] = useState(false);
+	const [folderMenu, setFolderMenu] = useState<{ readonly id: string; readonly x: number; readonly y: number } | null>(null);
+	const [folderError, setFolderError] = useState<string | null>(null);
+	const foldered = groupBy === "folder";
+	const zones: readonly CarryZone[] = useMemo(() => {
+		if (!foldered) return [];
+		const drawn = plates.map((plate) => ({ zone: plate.id ?? UNFILED, label: plate.label ?? "Unfiled", keys: plate.rows.map((row) => row.slot) }));
+		/* Unfiled is where a Worker comes OUT of a folder, so it is a place
+		   to drop even when nothing is standing in it. */
+		return drawn.some((zone) => zone.zone === UNFILED) ? drawn : [...drawn, { zone: UNFILED, label: "Unfiled", keys: [] }];
+	}, [foldered, plates]);
+	const onFolderRefusal = (error: unknown) =>
+		setFolderError(error instanceof Error ? error.message : String(error));
+	const carry = useCarry({
+		zones,
+		enabled: foldered,
+		onDrop: ({ key, to, before }) => {
+			void dispatch("fileWorker", {
+				workerId: key,
+				...(to === UNFILED ? {} : { folder: to }),
+				...(before === null ? {} : { before }),
+			}).then(() => setFolderError(null), onFolderRefusal);
+		},
+	});
+	/* While something is in the hand, the empty Unfiled plate stands as the
+	   way back out of a folder; at rest it would be noise. */
+	const drawnPlates = useMemo(
+		() =>
+			carry.carried === null || !foldered || plates.some((plate) => plate.unfiled === true)
+				? plates
+				: [...plates, { label: "Unfiled", work: null, id: UNFILED, unfiled: true, rows: [] }],
+		[carry.carried, foldered, plates],
+	);
+	/** A new folder arrives named and waiting to be named: the plate opens as
+	 *  a field, the way a new Worker's row does. */
+	const newFolder = async () => {
+		try {
+			const made = (await dispatch("newFolder", { label: "New folder" })) as { id?: string; label?: string };
+			if (typeof made.id === "string") setRenamingFolder({ id: made.id, value: made.label ?? "New folder" });
+			setFolderError(null);
+		} catch (error) {
+			onFolderRefusal(error);
+		}
+	};
+	/** The plate's field, saved: an empty name is no name. */
+	const commitFolderRename = (id: string) => {
+		const label = renamingFolder?.value.trim() ?? "";
+		setRenamingFolder(null);
+		if (label.length > 0) void dispatch("renameFolder", { folder: id, label }).catch(onFolderRefusal);
+	};
 	const byId = useMemo(() => new Map(sessions.map((session) => [session.id, session])), [sessions]);
 	/* Archive a row (WK-01): a rostered Worker through its slot — the
 	   context's dismiss, which archives the session and reclaims the clone —
@@ -424,13 +508,16 @@ export default function WorkersView({
 		void affordances.rename(session, name).catch(() => {});
 	};
 	/* The row grammar, recursively: a child row is the same row, indented. */
-	const rowProps = (row: WorkerRow, child: boolean): RowProps => {
+	const rowProps = (row: WorkerRow, child: boolean, zone?: string): RowProps => {
 		const id = row.sessionId;
 		/* The Worker's one destination, in whichever placement is asked for.
 		   The key is the session, spelled the way every entry point spells it
 		   (DK-09), so ⌘K and the sidebar land on this very tab. */
 		const openDesk = id === null ? undefined : (how: SessionOpening) => stage.open(sessionKey(id), how);
 		return {
+			...(zone === undefined || !foldered
+				? {}
+				: { grip: <Grip {...carry.grip(zone, row.slot, row.name)} />, ...carry.rowProps(zone, row.slot) }),
 			name: row.name,
 			/* The dot is amber wherever the row is filed under Needs you — a
 			   child's ask bubbled to this parent included (review 2.4). */
@@ -562,6 +649,31 @@ export default function WorkersView({
 		<>
 			<RegionActions>
 				{failedSlots.length > 0 ? <Press kind="ghost" size="sm" disabled={clearing} onClick={() => void clearSlots(failedSlots)}>Clear failed ({failedSlots.length})</Press> : null}
+				{foldered ? (
+					<>
+						<Press kind="ghost" size="sm" icon="plus" onClick={() => void newFolder()}>
+							New folder
+						</Press>
+						<span className="relative">
+							<Press kind="ghost" size="sm" icon="chevron_d" onClick={() => setSortMenu((held) => !held)}>
+								{sharedSort(plates) === null ? "Mixed" : SORT_LABEL[sharedSort(plates)!]}
+							</Press>
+							{sortMenu ? (
+								<span className="absolute right-0 top-7 z-[3]">
+									<Menu
+										items={FOLDER_SORTS.map((by) => ({
+											label: SORT_LABEL[by],
+											onSelect: () => {
+												setSortMenu(false);
+												void dispatch("sortFolder", { by }).catch(onFolderRefusal);
+											},
+										}))}
+									/>
+								</span>
+							) : null}
+						</span>
+					</>
+				) : null}
 				<span className="relative">
 					<Press kind="ghost" size="sm" icon="chevron_d" onClick={() => setGroupMenu((held) => !held)}>
 						{GROUP_LABEL[groupBy]}
@@ -572,8 +684,9 @@ export default function WorkersView({
 								items={GROUPINGS.map((choice) => ({
 									label: GROUP_LABEL[choice],
 									onSelect: () => {
-										setGroupBy(choice);
+										setChosen(choice);
 										setGroupMenu(false);
+										void dispatch("groupWorkers", { by: choice }).catch(onFolderRefusal);
 									},
 								}))}
 							/>
@@ -582,6 +695,47 @@ export default function WorkersView({
 				</span>
 			</RegionActions>
 			{clearError ? <Banner tone="lost">{clearError}</Banner> : null}
+			{folderError ? <Banner tone="lost">{folderError}</Banner> : null}
+			{/* What the hand is holding, under the hand — and what letting go
+			    here will do (the drag language the app already speaks). */}
+			{carry.carried === null ? null : (
+				<CarryGhost at={carry.at} intent={intentOf(drawnPlates, carry.target?.zone)}>
+					<StateDot state={rows.find((row) => row.slot === carry.carried!.key)?.life ?? "working"} />
+					{rows.find((row) => row.slot === carry.carried!.key)?.name ?? ""}
+				</CarryGhost>
+			)}
+			{/* What the hand is doing, in words — a keyboard carry has nothing
+			    else to show for itself. */}
+			{carry.announcement === "" ? null : (
+				<p role="status" className="flex items-center gap-2 px-4 pt-2 text-meta text-muted">
+					<StateDot state="unread" />
+					{carry.announcement}
+				</p>
+			)}
+			{folderMenu === null ? null : (
+				<span className="fixed z-[var(--z-menu)]" style={{ left: folderMenu.x, top: folderMenu.y }}>
+					<Menu
+						items={[
+							{
+								label: "Rename folder…",
+								onSelect: () => {
+									const folder = plates.find((candidate) => candidate.id === folderMenu.id);
+									setRenamingFolder({ id: folderMenu.id, value: folder?.label ?? "" });
+									setFolderMenu(null);
+								},
+							},
+							{
+								label: "Remove folder",
+								danger: true,
+								onSelect: () => {
+									setFolderMenu(null);
+									void dispatch("removeFolder", { folder: folderMenu.id }).catch(onFolderRefusal);
+								},
+							},
+						]}
+					/>
+				</span>
+			)}
 			<NewWorker dispatch={dispatch} machine={machine} openRequest={openRequest} onSent={(goal) => setStarting((held) => [...held, goal])} />
 			{/* A cleanup that could not finish: one banner row, Retry = dismiss
 			    the slot again (h8; ledger 139 a). */}
@@ -620,11 +774,15 @@ export default function WorkersView({
 							<IconButton name="x" label="Clear selection" size={13} box={24} onClick={clearSelection} />
 						</div>
 					) : null}
-					{plates.map((plate) => {
-						const key = plate.label ?? "all";
+					{drawnPlates.map((plate) => {
+						const key = plate.id ?? plate.label ?? "all";
 						const open = !folded.has(key);
+						/* Under By folder the plate is a place a Worker can be
+						   dropped, and a folder of its own has verbs. */
+						const zone = foldered ? (plate.id ?? UNFILED) : undefined;
+						const own = plate.id !== undefined && plate.unfiled !== true;
 						return (
-							<div key={key}>
+							<div key={key} data-folder={plate.id}>
 								{plate.label === null ? null : (
 									/* The Done and Idle plates' headers carry Archive all with
 									   its count (WK-01, review 2 q4): Done is what Brian sweeps,
@@ -638,6 +796,30 @@ export default function WorkersView({
 											open={open}
 											onToggle={() => setFolded((held) => toggled(held, key))}
 											className="min-w-0 flex-1"
+											{...(zone === undefined ? {} : { ...carry.zoneProps(zone), dropping: carry.target?.zone === zone })}
+											{...(own && renaming === null && renamingFolder !== null && renamingFolder.id === plate.id
+												? {
+														editing: {
+															value: renamingFolder.value,
+															onInput: (value: string) => setRenamingFolder({ id: plate.id!, value }),
+															onCommit: () => commitFolderRename(plate.id!),
+															onCancel: () => setRenamingFolder(null),
+														},
+													}
+												: {})}
+											{...(own
+												? {
+														verbs: (
+															<IconButton
+																name="dots"
+																label={`${plate.label} folder`}
+																size={13}
+																box={24}
+																onClick={(event) => setFolderMenu({ id: plate.id!, x: event.clientX, y: event.clientY })}
+															/>
+														),
+													}
+												: {})}
 										/>
 										{plate.work === "idle" ? <span className="shrink-0 text-meta text-faint">nothing said for {IDLE_DAYS}d</span> : null}
 										{plate.work === "done" || plate.work === "idle" ? (
@@ -645,7 +827,10 @@ export default function WorkersView({
 										) : null}
 									</div>
 								)}
-								{open ? plate.rows.map((row) => withMetaClick(row, <Row {...rowProps(row, false)} />)) : null}
+								{open ? plate.rows.map((row) => withMetaClick(row, <Row {...rowProps(row, false, zone)} />)) : null}
+								{/* The end of a folder is a place too: the line stands there
+								    when the hand is past the last row. */}
+								{open && zone !== undefined && carry.insertAtEnd(zone) ? <DropLine /> : null}
 							</div>
 						);
 					})}

@@ -37,6 +37,7 @@ import {
   setRailFolded,
   setWorkspaceActiveContext,
   setWorkspaceTree,
+  setSidebarWidth,
   subscribeBoardPreferences,
 } from "../boards/board-preferences"
 import { startBoard } from "../boards/board-commands"
@@ -1944,6 +1945,11 @@ export function Shell({
           machines={machines}
           {...(unread === 0 ? {} : { inbox: unread })}
           openMenu={sectionMenu?.contextId ?? null}
+          /* The column's width is this person's hand (folders, decided):
+             kept beside the other widths, never on the wire. The phone's
+             Home and a slide-over drawer have no edge to pull. */
+          {...(preferences.sidebarWidth === undefined ? {} : { width: preferences.sidebarWidth })}
+          {...(phone || slideOver ? {} : { touch: screen.kind === "tablet", onWidth: setSidebarWidth })}
           handlers={sidebarHandlers}
         />
       )}
