@@ -20,10 +20,14 @@ Reproduce:
 
 ```sh
 bun run tooling/visual/fixture-views.ts examples/contexts
-TEND_LIVE_SOCKET=/tmp/tend-folders-unused.sock bun run dev --host 127.0.0.1 --port 5191 --strictPort
+TEND_LIVE_SOCKET=/tmp/tend-folders-unused.sock bun run dev --host 127.0.0.1 --port 5192 --strictPort
 node .scratch/worker-folders/proof/shot-folders.mjs
 node .scratch/worker-folders/proof/shot-carry.mjs
 ```
+
+Re-shot on the rebase onto `main` after the attention pass (#153), so the
+carry stands inside that pass's own row grammar — two lines, the lead verb,
+the folded children — with nothing of the folders' own moved.
 
 The two scripts launch the container's own Chromium
 (`/opt/pw-browsers/chromium-1194`), because the checked-in Playwright pins a
