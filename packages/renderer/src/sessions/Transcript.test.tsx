@@ -72,6 +72,34 @@ describe("an aborted turn (ledger 191, h8)", () => {
   })
 })
 
+/* WC-04: mail is agent-to-agent coordination. It rides the transcript as
+   words because words are how an agent hears anything, but a reader must
+   never take it for the person in this conversation speaking. */
+describe("delivered mail prints as mail, not as the person's turn", () => {
+  test("it wears the mail voice and not the user's own block", () => {
+    const view = render(
+      <Entry
+        entry={{
+          kind: "mail",
+          key: "m1",
+          text: "from session sess-judge · message 3\nlane one is green",
+          entryId: null,
+        }}
+      />,
+    )
+
+    const mail = view.container.querySelector('[data-turn="mail"]')
+    expect(mail).not.toBeNull()
+    expect(mail!.textContent).toContain("mail")
+    expect(mail!.textContent).toContain("from session sess-judge")
+    expect(mail!.textContent).toContain("lane one is green")
+    /* The person's turn is the right-aligned block; mail is not it, and
+       carries no fork pencil, because it is nobody's turn to fork from. */
+    expect(view.container.querySelector('[data-turn="user"]')).toBeNull()
+    expect(view.queryByRole("button", { name: "Fork from here" })).toBeNull()
+  })
+})
+
 /* A person pastes an address as often as a model writes one, and the user
    turn is deliberately not Markdown — its words stay verbatim. The address
    inside them is still an address. */

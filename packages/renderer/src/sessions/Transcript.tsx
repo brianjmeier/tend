@@ -17,7 +17,7 @@ import type { ConversationContentRef } from "../../../protocol/src/conversation-
 import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/chat-session"
 import { AnnotatableDiff, numberDiffLines, type NumberedDiffLine } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, type PromptBlock } from "../chat/prompt-blocks"
-import { cx, FOCUS_RING, Icon, Loader, OptionCard, StateDot, Trace, UserTurn, type TraceKind } from "../../../kit/src/index"
+import { cx, FOCUS_RING, Icon, Loader, MailTurn, OptionCard, StateDot, Trace, UserTurn, type TraceKind } from "../../../kit/src/index"
 import { askOf, nextCardOf, type AskFacts } from "./option-cards"
 
 /* ————— traces: one folded row per step of the agent's process ————— */
@@ -391,6 +391,14 @@ function EntryRow({ entry, onFork, hostsAsk, onCheckDelivery, checkingDelivery }
         >
           <UserWords text={entry.text} imageCount={entry.imageCount} attachmentNames={entry.attachmentNames} />
         </UserTurn>
+      )
+    case "mail":
+      /* Mail prints as mail (WC-04): the sender's own words, in the mail
+         voice, never in the person's turn. */
+      return (
+        <MailTurn>
+          <Markdown text={entry.text} />
+        </MailTurn>
       )
     case "assistant":
       return (

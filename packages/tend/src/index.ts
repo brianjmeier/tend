@@ -358,8 +358,11 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: rename a session — the display name, validated like spawn's. */
     rename(id: string, displayName: string): Promise<void>
     /** Verb: send a coordination message to a session's mailbox. The author
-     *  is stamped from the caller's credential, never from input. After the
-     *  message commits, a resting recipient is revived. Mail grants no
+     *  is stamped from the caller's credential, never from input. The send
+     *  ends at a durable commit; the daemon then delivers the message to
+     *  the recipient on its own — a running agent gets it at the end of its
+     *  turn, a settled one takes it as its next turn, and a resting one is
+     *  revived to hear it. Nobody has to poll for it. Mail grants no
      *  additional authority; human conversation uses sessions.prompt. */
     send(input: { id: string; body: string; to?: "user" }): Promise<void>
     /** Read: a mailbox page in revision order. An agent reads only its own
@@ -758,7 +761,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.send",
     kind: "verb",
     description:
-      "Send a durable message to a session's mailbox. The author is stamped from your credential. After the message is committed, a resting recipient is revived.",
+      "Send a durable message to a session's mailbox. The author is stamped from your credential. Once it is committed the daemon delivers it to the recipient itself: a running agent is handed it at the end of its turn, a settled one takes it as its next turn, and a resting recipient is revived to hear it.",
     input: {
       type: "object",
       additionalProperties: false,

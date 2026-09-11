@@ -91,7 +91,7 @@ export {
   type SaveOutcome,
   type SavedFile,
 } from "./file-editor-model"
-export { Composer, OptionCard, Prose, Trace, UserTurn, type TraceKind } from "./chat"
+export { Composer, MailTurn, OptionCard, Prose, Trace, UserTurn, type TraceKind } from "./chat"
 export {
   Banner,
   Confirm,

@@ -142,6 +142,11 @@ test("mail's direct reach is served to agents with nothing implied away", () => 
     expect("agent" in entry && entry.agent.omit).toEqual([])
   }
 
+  /* Delivery is the daemon's, and it reaches a recipient that never
+     stopped as well as one that did — a mailbox nobody is made to poll. */
+  expect(mailEntries[0]!.description).toContain(
+    "the daemon delivers it to the recipient itself",
+  )
   expect(mailEntries[0]!.description).toContain(
     "a resting recipient is revived",
   )

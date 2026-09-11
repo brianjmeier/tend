@@ -226,6 +226,8 @@ describe("send", () => {
     const terminalSessionId = sessionRecord(world, id)!.terminalSessionId
 
     await world.host.mail.send({ id, body: "wake up and read this" }, asUser)
+    /* The send ends at the commit; delivery is the daemon's own errand. */
+    await world.host.mailDelivery.settled()
 
     const session = sessionRecord(world, id)!
     expect(session.alive).toBe(true)
@@ -267,6 +269,7 @@ describe("send", () => {
       })),
     }))
     const wakes: Array<{ id: string; bodies: string[] }> = []
+    const spoken: Array<{ id: string; message: string }> = []
     world.host.wireConversations({
       revive: async (recipientId: string) => {
         wakes.push({
@@ -276,11 +279,125 @@ describe("send", () => {
           ),
         })
       },
+      deliverMail: async (recipientId: string, message: string) => {
+        spoken.push({ id: recipientId, message })
+      },
     } as never)
 
     await world.host.mail.send({ id, body: "resume this" }, asUser)
+    await world.host.mailDelivery.settled()
 
+    /* The record must already carry the message when the child stands: a
+       revive that outran the commit would resume beside an empty mailbox. */
     expect(wakes).toEqual([{ id, bodies: ["resume this"] }])
+    /* And standing it up is only half the errand — a revived pi resumes its
+       session file with no prompt, so the words are spoken into it too. */
+    expect(spoken).toHaveLength(1)
+    expect(spoken[0]!.id).toBe(id)
+    expect(spoken[0]!.message).toContain("resume this")
+    expect(spoken[0]!.message).toContain("from the user")
+  })
+
+  test("mail to a conversation that never stopped is spoken into it", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await world.writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: context.sessions.map((session) =>
+          session.id === id
+            ? {
+                ...session,
+                terminal: "conversation",
+                run: {
+                  kind: "conversation" as const,
+                  program: "pi",
+                  sessionFile: `/state/conversations/${id}.jsonl`,
+                  summary: {
+                    status: "idle" as const,
+                    revision: 4,
+                    epoch: 1,
+                    pendingRequests: 0,
+                  },
+                },
+              }
+            : session,
+        ),
+      })),
+    }))
+    const revives: string[] = []
+    const spoken: string[] = []
+    world.host.wireConversations({
+      revive: async (recipientId: string) => { revives.push(recipientId) },
+      deliverMail: async (_id: string, message: string) => { spoken.push(message) },
+    } as never)
+
+    /* The bug this file now refuses: a lane that finished its goal is alive
+       and idle, so revive is a no-op — and mail that only revives is mail
+       nothing ever consumes. */
+    await world.host.mail.send({ id, body: "start wave 0" }, {
+      kind: "agent",
+      sessionId: "sess-supervisor",
+    })
+    await world.host.mailDelivery.settled()
+
+    expect(revives).toEqual([])
+    expect(spoken).toHaveLength(1)
+    expect(spoken[0]).toContain("start wave 0")
+    expect(spoken[0]).toContain("from session sess-supervisor")
+  })
+
+  test("a session's own note to the person is not spoken back to it", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await world.writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: context.sessions.map((session) =>
+          session.id === id
+            ? {
+                ...session,
+                terminal: "conversation",
+                run: {
+                  kind: "conversation" as const,
+                  program: "pi",
+                  sessionFile: `/state/conversations/${id}.jsonl`,
+                  summary: {
+                    status: "idle" as const,
+                    revision: 4,
+                    epoch: 1,
+                    pendingRequests: 0,
+                  },
+                },
+              }
+            : session,
+        ),
+      })),
+    }))
+    const spoken: string[] = []
+    world.host.wireConversations({
+      revive: async () => {},
+      deliverMail: async (_id: string, message: string) => { spoken.push(message) },
+    } as never)
+
+    await world.host.mail.send({ id, body: "a note for you", to: "user" }, {
+      kind: "agent",
+      sessionId: id,
+    })
+    await world.host.mailDelivery.settled()
+
+    expect(sessionRecord(world, id)!.mail!.messages).toHaveLength(1)
+    expect(spoken).toEqual([])
+
+    /* The watermark still moved past it: a later message is delivered on
+       its own, without the lane's own words riding along. */
+    await world.host.mail.send({ id, body: "from outside" }, asUser)
+    await world.host.mailDelivery.settled()
+    expect(spoken).toHaveLength(1)
+    expect(spoken[0]).not.toContain("a note for you")
+    expect(spoken[0]).toContain("from outside")
   })
 
   test("concurrent mail shares one wake of a resting session", async () => {
@@ -293,6 +410,7 @@ describe("send", () => {
       world.host.mail.send({ id, body: "one" }, asUser),
       world.host.mail.send({ id, body: "two" }, asUser),
     ])
+    await world.host.mailDelivery.settled()
 
     const session = sessionRecord(world, id)!
     expect(session.alive).toBe(true)
@@ -303,7 +421,7 @@ describe("send", () => {
     expect(world.living).toEqual(new Set([session.terminalSessionId!]))
   })
 
-  test("a failed wake refuses the send but keeps its message durable", async () => {
+  test("a failed wake keeps the message durable and does not refuse the send", async () => {
     const world = await openWorld()
     const id = await spawn(world)
     world.living.clear()
@@ -311,15 +429,24 @@ describe("send", () => {
     world.terminal.spawn = () =>
       fakeTerminalSpawn(Promise.reject(new Error("wake failed")))
 
-    await expect(
-      world.host.mail.send({ id, body: "keep this" }, asUser),
-    ).rejects.toThrow("wake failed")
+    /* Speech is said the moment it commits. A recipient this daemon cannot
+       stand up right now is the daemon's problem to retry, never a reason
+       to tell the sender its durable message did not happen. */
+    await world.host.mail.send({ id, body: "keep this" }, asUser)
+    await world.host.mailDelivery.settled()
 
     const session = sessionRecord(world, id)!
     expect(session.alive).toBe(false)
     expect(session.mail!.messages.map(({ body }) => body)).toEqual([
       "keep this",
     ])
+
+    /* And the watermark stayed back: the next commit tries again, and this
+       time the session stands. */
+    world.terminal.spawn = fakeTerminal().terminal.spawn
+    await world.host.mail.send({ id, body: "and this" }, asUser)
+    await world.host.mailDelivery.settled()
+    expect(sessionRecord(world, id)!.alive).toBe(true)
   })
 
   test("a body over 16 KiB is refused, in bytes", async () => {

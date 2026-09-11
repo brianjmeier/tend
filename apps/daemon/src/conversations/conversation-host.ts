@@ -418,6 +418,10 @@ export type ConversationHost = {
       mode?: "steer" | "followUp"
     },
   ): Promise<void>
+  /** Speak committed mail into a standing lane: a turn of its own when the
+   *  agent has settled, a queued follow-up when one is already running.
+   *  Refuses when no child is standing — revive first. */
+  deliverMail(id: string, message: string): Promise<void>
   /** Replace the durable unsent composer words. Works while resting too;
    *  the next revive seeds them into the conversation stream. */
   draft(id: string, draft: string): Promise<void>
@@ -1470,6 +1474,29 @@ export const createConversationHost = (options: {
     requireAnswer(await entry.client.request(command))
   }
 
+  /** Mail delivery (§5). Committed mail is spoken into the lane by the
+   *  daemon itself, never by whoever sent it: a settled agent takes it as
+   *  its next turn, and one mid-turn takes it as a follow-up, which runs
+   *  the moment that turn ends. The glance can go stale between the look
+   *  and the word — a turn that started meanwhile refuses a plain prompt —
+   *  so a refusal retries as the follow-up it should have been.
+   *
+   *  It refuses rather than swallows: a child that is not standing, or one
+   *  mid-compaction (pi takes no words then), leaves the message
+   *  undelivered, and mail-delivery.ts keeps its watermark back and speaks
+   *  it again on a later commit. */
+  const deliverMail = async (id: string, message: string): Promise<void> => {
+    const entry = requireRunning(id)
+    const words = { type: "prompt" as const, message }
+    if (entry.state.status !== "running") {
+      const answer = await entry.client.request(words)
+      if (answer.success) return
+    }
+    requireAnswer(
+      await entry.client.request({ ...words, streamingBehavior: "followUp" }),
+    )
+  }
+
   const draft = async (id: string, nextDraft: string): Promise<void> =>
     withGate(id, async () => {
       requireConversation(id)
@@ -1948,6 +1975,7 @@ export const createConversationHost = (options: {
     rest: admitted(rest),
     deleteArchived: admitted(deleteArchived),
     prompt: admitted(prompt),
+    deliverMail: admitted(deliverMail),
     draft: admitted(draft),
     fork: admitted(fork),
     readRestingTranscript: admitted(readRestingTranscript),

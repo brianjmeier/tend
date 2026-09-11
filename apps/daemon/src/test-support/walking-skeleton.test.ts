@@ -25,7 +25,7 @@ import {
   TEND_TOOL_NAME,
   type PiToolDefinition,
 } from "../agents/pi-extension"
-import { createSessionHost } from "../sessions/session-host"
+import { createSessionHost, type SessionHost } from "../sessions/session-host"
 import { projectSnapshot } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 
@@ -53,6 +53,7 @@ type World = {
   contextsRoot: string
   writer: StateWriter
   host: ContextHost
+  sessions: SessionHost
   server: DaemonServer
   socketPath: string
 }
@@ -239,7 +240,7 @@ const openWorld = async (): Promise<World> => {
     resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
     resolveProcedure: makeActionProcedureResolver(host.invokeAction),
   })
-  const world = { contextsRoot, writer, host, server, socketPath }
+  const world = { contextsRoot, writer, host, sessions, server, socketPath }
   running.push(world)
   return world
 }
@@ -1733,6 +1734,9 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
     })
 
     expect(sent).toEqual({ status: 200, body: {} })
+    /* The send ends at the commit; standing the listener back up is the
+       daemon's own errand behind it (mail-delivery.ts). */
+    await world.sessions.mailDelivery.settled()
     const revived = world.writer.current().contexts[0]!.sessions.find(
       (session) => session.id === listener.id,
     )!
