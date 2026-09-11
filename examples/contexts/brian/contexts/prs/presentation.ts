@@ -100,7 +100,9 @@ export const presentPullRequests: ContextPresenter = ({ draw }) => {
   return {
     search: prSearchCatalog(prSearchRecords(board), board.repository),
     navigation: { label: "Pull requests", rows: rows.map((row) => ({ id: String(row.number), title: prName(row), state: row.state, target: { desk: String(row.number) } })) },
-    subtitle: [board.repository, `${prOpenCount(draw)} open`, board.switches === undefined ? undefined : `fixing ${board.switches.fixing ? "on" : "off"}`, board.switches === undefined ? undefined : `reviewing ${board.switches.reviewing ? "on" : "off"}`].filter((part) => part !== undefined).join(" · "),
+    /* The switches left the subtitle for the page's status strip, where they
+       are switches and their facts stand beside them (PR-04). */
+    subtitle: [board.repository, `${prOpenCount(draw)} open`].join(" · "),
     menu: board.switches === undefined ? [] : [
       ...(["reviewing", "fixing"] as const).map((action) => ({ id: action, label: action === "reviewing" ? "Reviewing" : "Fixing", action, control: { value: board.switches![action], input: toggleInput } })),
       { id: "publication", label: "Post review", action: "review-publication", control: { value: policy, options, input: policyInput } },

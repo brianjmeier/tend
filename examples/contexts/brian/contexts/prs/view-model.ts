@@ -396,7 +396,7 @@ export type YoursRow = StackAwareRow & {
 	)[];
 };
 
-type MarketGroupId =
+export type MarketGroupId =
 	| "asked"
 	| "re-review"
 	| "volunteers"
@@ -417,6 +417,9 @@ export type MarketRow = StackAwareRow & {
 	target: { kind: "sha"; sha: string };
 	/** The Linear project this PR's ticket files under, like YoursRow.project. */
 	project: string | null;
+	/** The obligation this row files under (PR-01): the plate the page
+	 *  sections the market by, decided once here so the view never re-ranks. */
+	group: MarketGroupId;
 	waitingHours: number;
 	/** Real detail only — a market row read at digest depth has no CI facts. */
 	ci: CiFacts | null;
@@ -436,6 +439,16 @@ export type PrsBoard = {
 	 *  draft is not up for review and not up for landing, so it never sits
 	 *  between the rows that are. Drawn by its rowKind. */
 	draftPrs: (YoursRow | MarketRow)[];
+	/** The pilot's plan while Reviewing is off — one line under the Needs
+	 *  volunteers plate ("pilot: next up #3473, then #3394"), never a chip per
+	 *  row (PR-01). Null when the pilot would spawn nothing or is on. */
+	pilot: string | null;
+	/** The status strip's facts (PR-04), drawn beside the two switches right
+	 *  under the header: what the fix queue waits for, what runs and why, how
+	 *  old the GitHub read is, the budget and the pilot's refusal. */
+	strip: string[];
+	/** What is left for the footer once the strip has the switch facts: the
+	 *  legacy cron's parking. */
 	status: string[];
 	/** What failed — the feed, the board read, the fixing lane — each a
 	 *  sentence for the page's banner (h8), never a fact line (ledger 279). */
@@ -554,18 +567,24 @@ export const assembleReviewBody = (
 
 // ---------------------------------------------------------------------------
 // market precedence — total and disjoint, obligations first, ambient market
-// last. The obligation no longer sections the board (projects do); it rides
-// the row as a chip so the signal survives the regrouping.
+// last. The obligation sections the market again (PR-01): one plate per
+// group, in this order, each with its count — a flat list sorted by waiting
+// hours could not tell Brian which PRs he owes a review. The chip still rides
+// the row so the signal survives search and the desk, where no plate stands.
 // ---------------------------------------------------------------------------
 
-const MARKET_PRECEDENCE: { id: MarketGroupId; label: string }[] = [
+export const MARKET_PRECEDENCE: { id: MarketGroupId; label: string }[] = [
 	{ id: "asked", label: "Asked you" },
 	{ id: "re-review", label: "Re-review due" },
 	{ id: "volunteers", label: "Needs volunteers" },
-	{ id: "waiting", label: "Waiting on specific people" },
+	{ id: "waiting", label: "Waiting on others" },
 	{ id: "drafts", label: "Drafts" },
 	{ id: "with-author", label: "With their author" },
 ];
+
+/** The market's plates, in page order: the five non-draft groups — a draft
+ *  files under the Drafts plate whoever opened it. */
+export const MARKET_PLATES: readonly Exclude<MarketGroupId, "drafts">[] = ["asked", "re-review", "volunteers", "waiting", "with-author"];
 
 /* The obligations worth a chip. "Drafts" already draws its Draft chip, and the
    catch-all would put "With their author" on most of the market — noise. */
@@ -655,9 +674,74 @@ export const ageWord = (hours: number): string =>
 
 /** Honest reviewable wording [F9]: the digest's `reviewable` conflates
  *  CI-green AND CodeRabbit-approved-at-head, so it is never a plain "CI"
- *  fact — a chip that says exactly what it is, and only at digest depth. */
+ *  fact — a chip that says exactly what it is. The fact is the PR's, from
+ *  the market read alone; whether a detail read is cached beside it changes
+ *  nothing about the PR (PR-01), so the chip no longer keys on `detail`. */
 const marketReviewableChips = (row: BoardRowFacts): string[] =>
-	row.detail === null && row.pr.reviewable ? ["CI + CodeRabbit at head"] : [];
+	row.pr.reviewable ? ["CI + CodeRabbit at head"] : [];
+
+/** What the ledger knows about Brian's last posted review on a market PR,
+ *  said on the row rather than folded into the verb (PR-01): the SHA it
+ *  covered and whether the head has moved since. A row without a posted
+ *  review says nothing. */
+export const reviewedWord = (entry: LedgerEntry | null | undefined, headSha: string): string | null =>
+	entry == null || entry.lastReviewedSha === null
+		? null
+		: joinWords([`you reviewed ${shortSha(entry.lastReviewedSha)}`, entry.lastReviewedSha === headSha ? null : "head moved"]);
+
+/** The press a market row leads with, by obligation, never by history: Review
+ *  where Brian is asked or the PR wants volunteers, Re-review where his review
+ *  went stale, and the door onto the desk elsewhere — the verb on a PR that
+ *  waits on other people or sits with its author is Open; Review stays one
+ *  keystroke away on the desk (ruling 2). */
+export const marketVerbFor = (
+	group: MarketGroupId,
+	pr: number,
+): Extract<Cta, { kind: "review" | "re-review" }> | Extract<Verb, { kind: "open" }> => {
+	if (group === "asked" || group === "volunteers") return press("review", "Review", pr);
+	if (group === "re-review") return press("re-review", "Re-review", pr);
+	return { kind: "open", label: "Open" };
+};
+
+/** The pilot's plan as one line (ruling 3): the PRs it would spawn, in its
+ *  order, first one "next up" — drawn under the Needs volunteers plate while
+ *  Reviewing is off. Null when it would spawn nothing. */
+export const pilotLine = (wouldReview: readonly { pr: number; type: ReviewType }[]): string | null => {
+	if (wouldReview.length === 0) return null;
+	const name = (decision: { pr: number; type: ReviewType }): string =>
+		`#${decision.pr}${decision.type === "re-review" ? " (re-review)" : ""}`;
+	const [first, ...rest] = wouldReview;
+	return `pilot: next up ${name(first!)}${rest.length === 0 ? "" : `, then ${rest.map(name).join(", ")}`}`;
+};
+
+/** The status strip's facts (PR-04), each a sentence the switch beside it
+ *  explains: with Fixing off the queue waits for the switch and every live
+ *  lane is Brian's own press (fixing.ts: `{ pr }` launches); with it on the
+ *  queue is simply queued. Then the GitHub read's age, the budget note and
+ *  the pilot's refusal — the facts the footer used to print unexplained. */
+export const stripFactsOf = (
+	region: Pick<PrsRegion, "switches" | "fixing" | "feed" | "budgetNote" | "pilotRefusal">,
+): string[] => {
+	const facts: string[] = [];
+	const lanes = region.fixing?.lanes ?? [];
+	const queued = lanes.filter((lane) => lane.state === "queued").length;
+	if (queued > 0) facts.push(`${queued} queued${region.switches.fixing ? "" : ", waiting for the switch"}`);
+	const running = lanes.filter((lane) => lane.region === "fixing").map((lane) => lane.pr);
+	if (running.length > 0) {
+		facts.push(
+			region.switches.fixing
+				? `${running.length} running`
+				: `${running.length} running — your press${running.length === 1 ? "" : "es"} on ${running.map((pr) => `#${pr}`).join(", ")}`,
+		);
+	}
+	if (region.feed !== null) {
+		const age = region.feed.ageMinutes === 0 ? "just now" : `${region.feed.ageMinutes}m ago`;
+		facts.push(`GitHub read ${age}${region.feed.stale ? " · may be stale" : ""}`);
+	}
+	if (region.budgetNote !== null) facts.push(region.budgetNote);
+	if (region.pilotRefusal !== null) facts.push(region.pilotRefusal);
+	return facts;
+};
 
 const laneChildren = (
 	lane: ReviewLaneView,
@@ -1283,20 +1367,20 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 		if (obligation !== undefined) chips.push(obligation);
 		chips.push(...marketReviewableChips(row));
 		if (reviewNotice !== null) chips.push(reviewNoticeText(reviewNotice));
-		const would = region.wouldReview.find((decision) => decision.pr === row.pr.pr);
-		if (would !== undefined) {
-			chips.push(would.type === "re-review" ? "would re-review" : "would review");
-		}
-		const reviewType = reviewTypeFor(row.ledger);
+		/* A prior review is a fact on the row, never a silent change of verb
+		   (PR-01): the SHA it covered, and "head moved" when it no longer holds. */
+		const reviewed = reviewedWord(row.ledger, row.pr.headSha);
+		if (reviewed !== null) chips.push(reviewed);
 		const marketCi = ciFactsOf(row, now);
+		/* The row leads with its obligation's press; the desk's press keeps the
+		   ledger's word for the pass it would run. Both dispatch the one review. */
+		const verb = marketVerbFor(group, row.pr.pr);
 		const marketCtas: MarketRow["ctas"] =
-			!row.pr.isDraft
-				? [
-						reviewType === "re-review"
-							? press("re-review", "Re-review", row.pr.pr)
-							: press("review", "Review", row.pr.pr),
-					]
-				: [];
+			row.pr.isDraft
+				? []
+				: verb.kind === "open"
+					? [reviewTypeFor(row.ledger) === "re-review" ? press("re-review", "Re-review", row.pr.pr) : press("review", "Review", row.pr.pr)]
+					: [verb];
 		const marketHand = handOf(row.pr.pr);
 		(row.pr.isDraft ? draftPrs : marketRows).push({
 			stack: stackOf(row.pr.pr),
@@ -1312,11 +1396,12 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 					marketHand === null
 						? marketWord(marketCi, chips, group)
 						: joinWords(["with you", marketWord(marketCi, chips, group)]),
-				verb: marketHand === null ? (marketCtas[0] ?? null) : { kind: "open", label: "Open" },
+				verb: row.pr.isDraft ? null : marketHand === null ? verb : { kind: "open", label: "Open" },
 			}),
 			steps: stepsOf(row, null, {}, now),
 			target: { kind: "sha", sha: row.pr.headSha.slice(0, 7) },
 			project: projectFor(row),
+			group,
 			waitingHours: row.pr.waitingHours,
 			ci: marketCi,
 			hand: marketHand,
@@ -1331,28 +1416,11 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 	draftPrs.splice(0, draftPrs.length, ...stackOrder(draftPrs, pullRequestStacks));
 	const market = marketRows;
 
+	/* The switch facts moved up into the strip beside the switches that
+	   explain them (PR-04); the footer keeps only the cron's parking. */
 	const status: string[] = [];
-	if (region.fixing !== null) {
-		const queuedFixes = region.fixing.lanes.filter((lane) => lane.state === "queued").length;
-		const capacity = region.fixing.capacity;
-		if (capacity !== undefined && queuedFixes > 0) {
-			status.push(
-				`${capacity.active >= capacity.limit ? "Fixing at limit" : "Fixing"} · ${capacity.active}/${capacity.limit} workers active · ${queuedFixes} queued`,
-			);
-		}
-	}
 	if (region.cronParked === true) status.push("legacy cron parked");
 	if (region.cronParked === false) status.push("legacy cron NOT parked");
-	if (region.feed !== null) {
-		const updated = region.feed.ageMinutes === 0 ? "just now" : `${region.feed.ageMinutes}m ago`;
-		status.push(
-			region.feed.stale
-				? `PR data may be stale · updated ${updated}`
-				: `PR data updated ${updated}`,
-		);
-	}
-	if (region.budgetNote !== null) status.push(region.budgetNote);
-	if (region.pilotRefusal !== null) status.push(region.pilotRefusal);
 	const errors = [region.feedError, region.boardError, region.fixingError].filter((error): error is string => error !== null);
 	return {
 		errors,
@@ -1362,6 +1430,8 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 		yours,
 		market,
 		draftPrs,
+		pilot: pilotLine(region.wouldReview),
+		strip: stripFactsOf(region),
 		status,
 		switches: { ...region.switches },
 		reviewPublication: region.reviewPublication,

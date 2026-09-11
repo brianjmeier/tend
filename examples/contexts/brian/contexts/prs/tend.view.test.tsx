@@ -2,17 +2,23 @@
  * This context's desks are keyed by PR number, and every way into a session
  * opens a desk now (DK-09) — so its `Desk` must tell a key that names a
  * worker from one that names a pull request, and answer the first with that
- * worker's conversation instead of staging a PR that does not exist.
+ * worker's conversation instead of staging a PR that does not exist. The
+ * page sections the market by obligation (PR-01) and puts the two switches
+ * in a strip under the header with the facts they explain (PR-04).
  */
 
 import "./lib/test-dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 
 import { sessionKey, TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/kit";
 
+import type { FixLane } from "./internal/fix-runtime";
+import type { DigestPr } from "./internal/review-digest";
+import TeamPrsView from "./team.view";
 import { Desk } from "./tend.view";
+import { computeBoard, type BoardRowFacts, type PrsRegion } from "./view-model";
 
 afterEach(cleanup);
 
@@ -90,4 +96,93 @@ test("a Personal PR session opens its conversation without treating the session 
   const view = render(<TendViewProvider runtime={runtime}><Desk {...deskProps(sessionKey(lane.id))} draw={solo} /></TendViewProvider>);
   expect(view.container.querySelector("[data-conversation]")?.getAttribute("data-conversation")).toBe(lane.id);
   expect(view.queryByText("This pull request is no longer on the board")).toBeNull();
+});
+
+/* ————— the page: the market by obligation, the strip by switch (PR-01, PR-04) ————— */
+
+const digest = (pr: number, over: Partial<DigestPr> = {}): DigestPr => ({
+	pr, title: `PR ${pr}`, url: `https://github.com/acme/repo/pull/${pr}`, author: "alanpog", isDraft: false, isAdr: false,
+	headSha: `${pr}deadbeef`.padEnd(40, "0"), bucket: "first", waitingHours: pr, reviewable: false, needsVolunteer: false, waitingOnSpecific: false,
+	named: [], requestedReviewers: [], staleApprovers: [], humansAtHead: [], engagedAtHead: [], mergeState: null, ...over,
+});
+const facts = (pr: DigestPr, ledger: BoardRowFacts["ledger"] = null): BoardRowFacts => ({
+	pr, detail: null, landing: null, ledger, observedAt: "2026-09-11T11:59:00Z", digestAt: "2026-09-11T11:59:00Z", ticket: null,
+});
+const stale: BoardRowFacts["ledger"] = { lastReviewedSha: "a".repeat(40), headSha: "a".repeat(40), attempt: 1, status: "done", type: "review", slot: null, startedAt: "2026-09-10T12:00:00Z" };
+const fixLane = (pr: number, state: FixLane["state"], laneRegion: FixLane["region"]): FixLane => ({ pr, title: `PR ${pr}`, branch: `fix/${pr}`, listed: true, live: laneRegion === "fixing", region: laneRegion, state, folds: [] });
+/* One PR per market plate, a with-author stack whose child asked Brian, three
+   queued fixes and one running with Fixing off, and the pilot's plan. */
+const region: PrsRegion = {
+	drawnAt: "2026-09-11T12:00:00Z", switches: { reviewing: false, fixing: false }, reviewPublication: "agent-choice", dev: { ghLogin: "brian" }, repository: "acme/repo",
+	feed: { generatedAt: "2026-09-11T11:59:00Z", fromCache: false, stale: false, ageMinutes: 1 }, feedError: null, budgetNote: null, boardError: null, fixingError: null, cronParked: null,
+	wouldReview: [{ pr: 3473, type: "review" }, { pr: 3394, type: "re-review" }], pilotRefusal: null, reviewNotices: {}, projects: {},
+	rows: [
+		facts(digest(3473, { requestedReviewers: ["brian"], reviewable: true })),
+		facts(digest(3394, { staleApprovers: ["brian"], headSha: "b".repeat(40) }), stale),
+		facts(digest(3303, { needsVolunteer: true, reviewable: true })),
+		facts(digest(3220, { waitingOnSpecific: true })),
+		facts(digest(3467)),
+		facts(digest(10, { author: "tiago", headRefName: "feat/a", baseRefName: "main", isCrossRepository: false })),
+		facts(digest(11, { author: "tiago", headRefName: "feat/b", baseRefName: "feat/a", isCrossRepository: false, requestedReviewers: ["brian"] })),
+	],
+	lanes: [],
+	fixing: { lanes: [fixLane(3300, "running", "fixing"), fixLane(1, "queued", "yours"), fixLane(2, "queued", "yours"), fixLane(3, "queued", "yours")], listed: [3300, 1, 2, 3], capacity: { active: 1, limit: 30 } },
+	drafts: {}, reports: {}, answers: {}, hands: {},
+};
+const board = computeBoard(region, Date.parse("2026-09-11T12:00:00Z"));
+const prsRuntime: TendViewRuntime = { ...runtime, context: { ...runtime.context, draw: board } as unknown as TendViewRuntime["context"] };
+
+const plateOf = (view: ReturnType<typeof render>, id: string): HTMLElement => view.container.querySelector(`[data-plate="${id}"]`) as HTMLElement;
+
+describe("the Pull requests page", () => {
+	test("the market is five plates by obligation, each counted, With their author folded until opened; the stack files under Asked you", () => {
+		const view = render(
+			<TendViewProvider runtime={prsRuntime}>
+				<TeamPrsView draw={board} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
+			</TendViewProvider>,
+		);
+		/* The plates read in page order, the market's five between Yours and Drafts. */
+		expect([...view.container.querySelectorAll("[data-plate]")].map((plate) => plate.getAttribute("data-plate"))).toEqual([
+			"needsYou", "working", "yours", "asked", "re-review", "volunteers", "waiting", "with-author", "drafts",
+		]);
+		const headerOf = (id: string) => within(plateOf(view, id)).getByRole("button", { name: /^\S.*\d$/ });
+		expect(headerOf("asked").textContent).toBe("Asked you3");
+		expect(headerOf("re-review").textContent).toBe("Re-review due1");
+		expect(headerOf("volunteers").textContent).toBe("Needs volunteers1");
+		expect(headerOf("waiting").textContent).toBe("Waiting on others1");
+		expect(headerOf("with-author").textContent).toBe("With their author1");
+		expect(view.container.querySelector('[data-plate="market"]')).toBeNull();
+		/* The stack: #10 sits with its author, #11 asked Brian — the tree is under Asked you, #11 nested under its root, after the longer-waiting #3473. */
+		expect([...plateOf(view, "asked").querySelectorAll("[data-pr]")].map((line) => line.getAttribute("data-pr"))).toEqual(["3473", "10", "11"]);
+		expect(plateOf(view, "asked").querySelector('[data-pr="10"] [data-pr="11"]')).not.toBeNull();
+		/* With their author is folded by default (ruling 1); a press opens it. */
+		expect(headerOf("with-author").getAttribute("aria-expanded")).toBe("false");
+		expect(plateOf(view, "with-author").querySelector("[data-pr]")).toBeNull();
+		expect(headerOf("asked").getAttribute("aria-expanded")).toBe("true");
+		fireEvent.click(headerOf("with-author"));
+		expect(plateOf(view, "with-author").querySelector('[data-pr="3467"]')).not.toBeNull();
+		/* The pilot's plan is one line under Needs volunteers (ruling 3), not a chip per row. */
+		expect(plateOf(view, "volunteers").querySelector("[data-pilot]")?.textContent).toBe("pilot: next up #3473, then #3394 (re-review)");
+		expect(view.queryByText(/would review/)).toBeNull();
+	});
+
+	test("the strip under the header holds the two switches, each flipping its action, and the facts the switches explain; the footer's Fixing sentence is gone", async () => {
+		const calls: Array<{ action: string; input: object }> = [];
+		const view = render(
+			<TendViewProvider runtime={prsRuntime}>
+				<TeamPrsView draw={board} sessions={[]} frame={null} dispatch={async (action, input) => { calls.push({ action, input }); return {}; }} stage={stage} />
+			</TendViewProvider>,
+		);
+		const strip = view.getByRole("status", { name: "Pull request status" });
+		expect(within(strip).getByRole("switch", { name: "Reviewing" }).getAttribute("aria-checked")).toBe("false");
+		expect(within(strip).getByRole("switch", { name: "Fixing" }).getAttribute("aria-checked")).toBe("false");
+		expect(strip.textContent).toContain("3 queued, waiting for the switch");
+		expect(strip.textContent).toContain("1 running — your press on #3300");
+		expect(strip.textContent).toContain("GitHub read 1m ago");
+		fireEvent.click(within(strip).getByRole("switch", { name: "Fixing" }));
+		fireEvent.click(within(strip).getByRole("switch", { name: "Reviewing" }));
+		await waitFor(() => expect(calls).toEqual([{ action: "fixing", input: { on: true } }, { action: "reviewing", input: { on: true } }]));
+		expect(view.queryByText(/workers active/)).toBeNull();
+		expect(view.queryByRole("status", { name: "Pull request data status" })).toBeNull();
+	});
 });
