@@ -409,7 +409,7 @@ describe("the desk", () => {
     expect(view.container.querySelector("[data-boards]")!.getAttribute("data-boards")).toBe(JSON.stringify({ session: pi.id }))
     expect(view.container.querySelector("[data-conversation]")!.getAttribute("data-conversation")).toBe(pi.id)
     expect(view.getByText("Extract")).toBeDefined()
-    expect(view.getByText("running")).toBeDefined()
+    expect(view.getByText("settled")).toBeDefined()
     /* One root: the tree's eyebrow, as the reference draws it. */
     expect(view.container.querySelector("[data-desk-root]")!.textContent).toBe("Monorepo")
     expect(view.container.querySelector("[data-desk-root]")!.className).toContain("uppercase")
@@ -652,7 +652,7 @@ describe("the desk", () => {
     /* The phone's screen bar already carries the name: the title block hides
        by a class there, and the verbs take the row. */
     expect(title.className).toContain("phone:hidden")
-    expect(within(header).getByText("running")).toBeDefined()
+    expect(within(header).getByText("settled")).toBeDefined()
     /* No Layout control: the row is sized by its dividers now (DK-01). */
     expect(within(header).queryByRole("radiogroup", { name: "Layout" })).toBeNull()
     expect(within(header).getByRole("button", { name: "Back to the board" })).toBeDefined()
@@ -660,6 +660,32 @@ describe("the desk", () => {
        completion happens — never restated in the header. */
     expect(view.container.querySelector("[data-desk-lsp]")).toBeNull()
     expect(within(header).queryByText(/^LSP/)).toBeNull()
+  })
+
+  test("says the row's word, by the row's rule (WK-02): an idle conversation is settled, a running one working, an exited one resting — never 'running' for a process that merely lives", () => {
+    const daemon = fakeDaemon()
+    /* The row's dot and word come from one rule (`sessionLife`), so the
+       header's dot tone must move with the word: settled is a lit dot,
+       resting a hollow one. */
+    const said = (view: ReturnType<typeof render>) => {
+      const header = view.container.querySelector("[data-page-header]") as HTMLElement
+      const dot = header.querySelector("[data-state]") as HTMLElement
+      return { word: dot.parentElement!.textContent, dot: dot.getAttribute("data-state") }
+    }
+    const idle = pi
+    const working = { ...pi, conversation: { ...pi.conversation, status: "running" as const } }
+    const exited = { ...pi, conversation: { ...pi.conversation, status: "exited" as const } }
+    const { view, rerender } = mountDesk({ daemon, sessions: [idle, shell] })
+    expect(said(view)).toEqual({ word: "settled", dot: "settled" })
+    expect(view.queryByText("running")).toBeNull()
+    rerender({ sessions: [working, shell] })
+    expect(said(view)).toEqual({ word: "working", dot: "working" })
+    rerender({ sessions: [exited, shell] })
+    expect(said(view)).toEqual({ word: "resting", dot: "resting" })
+    /* A session whose process has gone is resting whatever its conversation
+       last said — the row's rule, unchanged. */
+    rerender({ sessions: [{ ...working, alive: false }, shell] })
+    expect(said(view)).toEqual({ word: "resting", dot: "resting" })
   })
 
   test("a staged session that left the board is said plainly, with the fold", () => {
