@@ -148,6 +148,52 @@ describe("the Workers page", () => {
     /* Nothing was asked of the daemon for the page. */
     expect(d.calls).toEqual([])
   })
+
+  /* By state folds by what a row means to Brian (WK-01), not by whether a
+     process is alive: an ask, a run, a finished lane and a lane left for a
+     week stand under four plates, the Idle plate's header archives them all
+     through the context's dismiss, and a Done row's Archive is a row verb. */
+  test("plates by work — Needs you · Working · Done · Idle — Archive all on Idle dismisses each of its slots, and a Done row offers Archive", async () => {
+    const hours = (count: number) => new Date(Date.now() - count * 3_600_000).toISOString()
+    const asks: Session = { ...session("w-asks", "Which schema?"), conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, question: "Which schema should the migration target?" } as Session["conversation"], lastActiveAt: hours(1) }
+    const runs: Session = { ...session("w-runs", "Upgrade Bun", "running"), lastActiveAt: hours(1) }
+    const done: Session = { ...session("w-done", "Inspect the trace"), lastActiveAt: hours(13) }
+    const idleA: Session = { ...session("w-idle-a", "Old brief A"), lastActiveAt: hours(24 * 6) }
+    const idleB: Session = { ...session("w-idle-b", "Old brief B"), lastActiveAt: hours(24 * 8) }
+    const all = [asks, runs, done, idleA, idleB]
+    const workers = all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "isolated", cwd: `/clones/${each.id}`, repository: "tend", branch: "feature/brian/the-4932-review-bot" }))
+    const region = draw({
+      groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
+      workers,
+      files: {},
+      reveal: {},
+    })
+    const d = daemon()
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={region} sessions={all} frame={null} dispatch={async (action, input) => (action === "dismiss" ? (d.calls.push({ action, input: input as Record<string, unknown> }), {}) : d.dispatch(action, input))} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    /* The plates, in order, each counting its rows. */
+    const plates = view.getAllByRole("button", { expanded: true }).map((plate) => plate.textContent)
+    expect(plates).toEqual(["Needs you1", "Working1", "Done1", "Idle2"])
+    /* The asking row's second line is the question itself (ledger 127). */
+    const asksRow = view.getByText("Which schema?").closest("[role=button]") as HTMLElement
+    expect(within(asksRow).getByText("Which schema should the migration target?")).toBeDefined()
+    /* The branch chip is the branch's tail, not the whole path (WK-04). */
+    expect(within(asksRow).getByText("brian/the-4932-review-bot")).toBeDefined()
+    /* A Done row carries Archive in its verb slot; a Working row does not. */
+    const doneRow = view.getByText("Inspect the trace").closest("[role=button]") as HTMLElement
+    expect(within(doneRow).getByRole("button", { name: "Archive" })).toBeDefined()
+    const runsRow = view.getByText("Upgrade Bun").closest("[role=button]") as HTMLElement
+    expect(within(runsRow).queryByRole("button", { name: "Archive" })).toBeNull()
+    /* Archive all on the Idle plate dismisses each idle slot, and no other. */
+    fireEvent.click(view.getByRole("button", { name: "Archive all" }))
+    await waitFor(() => expect(d.of("dismiss").map((call) => call.input.slot)).toEqual(["s-w-idle-a", "s-w-idle-b"]))
+    /* The Done row's own Archive dismisses its slot. */
+    fireEvent.click(within(doneRow).getByRole("button", { name: "Archive" }))
+    await waitFor(() => expect(d.of("dismiss").map((call) => call.input.slot)).toEqual(["s-w-idle-a", "s-w-idle-b", "s-w-done"]))
+  })
 })
 
 /* ————— what the shell may print about this context ————— */

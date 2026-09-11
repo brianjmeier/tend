@@ -13,7 +13,7 @@ import { describe, expect, test } from "bun:test";
 import type { FixLane } from "./internal/fix-runtime";
 import type { DigestPr } from "./internal/review-digest";
 import type { LedgerEntry } from "./internal/review-ledger";
-import { computeBoard, inboxRowsOf, marketVerbFor, pilotLine, reviewedWord, stripFactsOf, type BoardRowFacts, type Glance, type Head, type MarketRow, type PrsRegion, type YourCallRow } from "./view-model";
+import { computeBoard, elapsedOf, inboxRowsOf, marketVerbFor, pilotLine, reviewedWord, stripFactsOf, type BoardRowFacts, type Glance, type Head, type MarketRow, type PrsRegion, type YourCallRow } from "./view-model";
 
 const head: Head = { author: "octocat", initials: "OC", waitingHours: null };
 const glance = (word: string): Glance => ({ dot: "warn", word, tone: "warning", verb: null });
@@ -249,5 +249,23 @@ describe("the status strip (PR-04)", () => {
 		expect(board.strip).toEqual(["3 queued, waiting for the switch", "1 running — your press on #3467", "GitHub read 1m ago"]);
 		expect(board.status).toEqual(["legacy cron parked"]);
 		expect(board.status.join(" ")).not.toContain("Fixing");
+	});
+});
+
+/* A lane's clock says days from 36 hours, as the Workers rows do (PR-07):
+   '37h' beside '2d' was a sum, not a glance. */
+describe("elapsedOf", () => {
+	const now = Date.parse("2026-09-11T12:00:00Z");
+	const since = (minutes: number): string => new Date(now - minutes * 60_000).toISOString();
+	test.each([
+		[14, "14m"],
+		[120, "2h"],
+		[125, "2h5m"],
+		[35 * 60 + 30, "35h30m"],
+		[36 * 60, "2d"],
+		[37 * 60 + 12, "2d"],
+		[8 * 24 * 60, "8d"],
+	])("%s minutes prints %s", (minutes, printed) => {
+		expect(elapsedOf(since(minutes), now)).toBe(printed);
 	});
 });

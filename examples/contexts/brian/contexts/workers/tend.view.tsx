@@ -37,6 +37,7 @@ import type { WorkerRegion } from "./context";
 import { workersScreen } from "./view-model";
 import {
 	ageOf,
+	branchChip,
 	GROUP_LABEL,
 	platesOf,
 	topRowsOf,
@@ -46,12 +47,13 @@ import {
 
 /**
  * The Workers page on the Stage 2 kit (h5, page 1 Contexts): 'By state ▾'
- * in the header, plates Live / Resting, one row grammar — dot · name ·
- * state word · hand line · repo · branch chips · age · hover verbs (rename ·
- * open beside · ⋯). A parent folds its background Workers as indented
- * child rows ('N inside'). 'New worker' opens the intake (page 1 NewWorker)
- * and nothing spawns before it is sent. Everything decided lives in
- * `view-model-rows.ts`; this file is kit pieces over it.
+ * in the header, plates Needs you / Working / Done / Idle (WK-01), one row
+ * grammar — dot · name · state word · hand line · repo · branch chips · age
+ * · hover verbs (rename · open beside · ⋯; Archive on a Done or Idle row).
+ * A parent folds its background Workers as indented child rows ('N inside').
+ * 'New worker' opens the intake (page 1 NewWorker) and nothing spawns before
+ * it is sent. Everything decided lives in `view-model-rows.ts`; this file is
+ * kit pieces over it.
  */
 
 /** The repositories the delegate action accepts (its schema's enum; the
@@ -242,10 +244,26 @@ export default function WorkersView({
 	const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
 	const [renaming, setRenaming] = useState<{ readonly id: string; readonly value: string } | null>(null);
 	const screen = useMemo(() => workersScreen(draw, sessions), [draw, sessions]);
-	const rows = useMemo(() => topRowsOf(screen, draw?.workers ?? [], sessions, draw?.reveal ?? {}, draw?.monitors ?? {}), [screen, draw, sessions]);
+	/* The page's clock, to the minute: the ages print minutes at finest and
+	   the idle rule reads days, so a render inside the same minute keeps the
+	   rows and plates it had (the memos below key on it). */
+	const now = Math.floor(Date.now() / 60_000) * 60_000;
+	const rows = useMemo(() => topRowsOf(screen, draw?.workers ?? [], sessions, draw?.reveal ?? {}, draw?.monitors ?? {}, now), [screen, draw, sessions, now]);
 	const plates = useMemo(() => platesOf(rows, groupBy), [rows, groupBy]);
 	const byId = useMemo(() => new Map(sessions.map((session) => [session.id, session])), [sessions]);
-	const now = Date.now();
+	/* Archive a row (WK-01): a rostered Worker through its slot — the
+	   context's dismiss, which archives the session and reclaims the clone —
+	   and a loose session, which the roster cannot name, through the shell's
+	   own Archive. The Idle plate's Archive all is the same over its rows. */
+	const isLoose = (row: WorkerRow): boolean => row.slot.startsWith("session:");
+	const archiveRows = async (which: readonly WorkerRow[]) => {
+		for (const row of which.filter(isLoose)) {
+			const session = row.sessionId === null ? undefined : byId.get(row.sessionId);
+			if (session !== undefined) affordances?.archive(session);
+		}
+		const slots = which.filter((row) => !isLoose(row)).map((row) => row.slot);
+		if (slots.length > 0) await clearSlots(slots);
+	};
 	const machine = intakeProfile.machine;
 	/* Goals sent and not yet standing as rows (h8, ledger 138). */
 	const [starting, setStarting] = useState<readonly string[]>([]);
@@ -305,11 +323,14 @@ export default function WorkersView({
 			   the whole of it — the row here, ▣ beside, ⌘-click as a tab, and
 			   the ⋯ menu's own splits, which land on the same desk (DK-09). */
 			...(openDesk === undefined ? {} : { onOpen: () => openDesk("replace") }),
-			/* Clear is the one row verb left: a delegation whose spawn was lost
-			   has no session to open, so its row says what it can do instead. */
+			/* Clear: a delegation whose spawn was lost has no session to open,
+			   so its row says what it can do instead. Archive: a Done or Idle
+			   row's verb stands in the hover slot, not only under ⋯ (WK-01). */
 			...(id === null
 				? { hovered: true, verbs: <Press kind="ghost" size="sm" disabled={clearing} onClick={() => void clearSlots([row.slot])}>Clear</Press> }
-				: {}),
+				: row.work === "done" || row.work === "idle"
+					? { verbs: <Press kind="ghost" size="sm" icon="archive" disabled={clearing} onClick={() => void archiveRows([row])}>Archive</Press> }
+					: {}),
 			onRename: id === null ? undefined : () => setRenaming({ id, value: row.name }),
 			onOpenBeside: openDesk === undefined ? undefined : () => openDesk("beside"),
 			onMore: id === null ? undefined : (event: MouseEvent<HTMLButtonElement>) => {
@@ -395,13 +416,21 @@ export default function WorkersView({
 						return (
 							<div key={key}>
 								{plate.label === null ? null : (
-									<Plate
-										label={plate.label}
-										count={plate.rows.length}
-										open={open}
-										onToggle={() => setFolded((held) => toggled(held, key))}
-										className="sticky top-0 z-[1] bg-surface"
-									/>
+									/* The Idle plate's header carries Archive all (WK-01): a
+									   week-old lane nobody spoke to is not lost, but it need
+									   not stand among the live. */
+									<div className="sticky top-0 z-[1] flex items-center gap-2 bg-surface">
+										<Plate
+											label={plate.label}
+											count={plate.rows.length}
+											open={open}
+											onToggle={() => setFolded((held) => toggled(held, key))}
+											className="min-w-0 flex-1"
+										/>
+										{plate.work === "idle" ? (
+											<Press kind="ghost" size="sm" icon="archive" disabled={clearing} onClick={() => void archiveRows(plate.rows)}>Archive all</Press>
+										) : null}
+									</div>
 								)}
 								{open ? plate.rows.map((row) => withMetaClick(row, <Row {...rowProps(row, false)} />)) : null}
 							</div>
@@ -419,7 +448,7 @@ export default function WorkersView({
 						<div key={worker.slot} className="[&_.font-hand]:font-sans [&_.text-hand]:text-meta [&>div]:grid-cols-[14px_minmax(120px,1fr)_110px_minmax(60px,1fr)_minmax(150px,2fr)_40px_100px] [&_[aria-label=Rename]]:hidden [&_[aria-label='Open_beside']]:hidden [&_[aria-label=More]]:hidden" title={worker.workspace && "cwd" in worker.workspace ? worker.workspace.cwd : worker.goal}>
 							<Row name={worker.goal} state="resting" word="clone retained" age={ageOf(worker.cloneRetention!.at, now)}
 								hand={worker.cloneRetention!.reason}
-								chips={worker.workspace?.mode === "isolated" ? [worker.workspace.repository, worker.workspace.branch] : []}
+								chips={worker.workspace?.mode === "isolated" ? [worker.workspace.repository, branchChip(worker.workspace.branch)] : []}
 								hovered
 								verbs={<Press kind="ghost" size="sm" disabled={deleting} onClick={() => askDelete([worker], false)}>Delete clone</Press>}
 							/>
