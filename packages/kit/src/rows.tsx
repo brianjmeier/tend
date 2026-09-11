@@ -1149,6 +1149,72 @@ export function SubagentCard({
   )
 }
 
+/**
+ * The deck the subagent cards ride in (Brian 2026-09-11). Two facts about
+ * a busy delegation: the cards are the transcript's LAST rows — a live
+ * trace or a queued turn never prints under them — and six of them must
+ * not cost a screen. So the deck FOLDS (the header keeps the glance: one
+ * state chip per state, counted) and, open, lays the cards out in as many
+ * columns as its OWN width allows — a `@container`, so a narrow split pane
+ * stacks them and a wide one sits them side by side.
+ */
+export function SubagentDeck({
+  label = "Workers",
+  count,
+  states = [],
+  open = true,
+  onToggle,
+  children,
+}: {
+  readonly label?: string
+  readonly count: number
+  /** The fold's glance: every state present, with how many wear it. */
+  readonly states?: readonly { readonly state: LifeState; readonly word: string; readonly count: number }[]
+  readonly open?: boolean
+  readonly onToggle?: () => void
+  readonly children?: ReactNode
+}) {
+  return (
+    <section className="@container my-2" data-subagent-deck="" data-open={open ? "" : undefined}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-expanded={open}
+        className={cx(
+          "flex h-7 w-full cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent px-[6px] py-0 text-left text-meta font-medium text-muted hover:bg-hover",
+          FOCUS_RING,
+        )}
+        onClick={onToggle}
+      >
+        <span className="flex-none text-faint">
+          <Icon name={open ? "chevron_d" : "chevron_r"} size={12} />
+        </span>
+        <span className="flex-none">{label}</span>
+        <span className={cx("flex-none font-normal", ageClass())}>{count}</span>
+        {open ? null : (
+          /* Folded, the states stay readable at a glance — never a bare
+             'Workers 6' that hides a child asking for you. */
+          <span className="flex min-w-0 flex-wrap items-center gap-1" data-deck-glance="">
+            {states.map((group) => (
+              <StateChip key={group.state} state={group.state}>
+                {group.count} {group.word}
+              </StateChip>
+            ))}
+          </span>
+        )}
+      </button>
+      {open ? (
+        <div
+          className="grid grid-cols-1 gap-x-2 @[560px]:grid-cols-2 @[900px]:grid-cols-3"
+          data-deck-cards=""
+        >
+          {children}
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
 /* ——— the inbox ——— */
 
 export type InboxKind = "needs" | "pr" | "returned" | "mail" | "failed"

@@ -3,7 +3,8 @@ import { describe, expect, test } from "bun:test"
 
 import type { ChatEntry } from "../chat/chat-session"
 import type { TendBoardSession } from "../../../protocol/src/client"
-import { ageOf, childrenOf, placeChildren, relatedChildrenOf } from "./subagents"
+import { ageOf, childrenOf, glanceOf, placeChildren, relatedChildrenOf, type SubagentFacts } from "./subagents"
+import type { LifeState } from "../../../kit/src/index"
 
 const NOW = Date.parse("2026-09-03T12:00:00Z")
 
@@ -174,4 +175,28 @@ test("wire parentId takes precedence over an outdated authored relationship", ()
   const sessions = new Map([[child.id, child]])
   expect(childrenOf(presentation, "p", sessions, NOW).some((row) => row.sessionId === child.id)).toBe(false)
   expect(childrenOf(presentation, "new-parent", sessions, NOW).map((row) => row.sessionId)).toEqual([child.id])
+})
+
+describe("the deck's folded glance", () => {
+  const fact = (slot: string, state: LifeState, word: string): SubagentFacts => ({ slot, sessionId: slot, name: slot, state, word, age: "1m" })
+
+  test("counts every state present, a child asking for you first", () => {
+    expect(
+      glanceOf([
+        fact("a", "working", "working"),
+        fact("b", "returned", "returned"),
+        fact("c", "needs", "needs you"),
+        fact("d", "working", "working"),
+        fact("e", "returned", "returned"),
+      ]),
+    ).toEqual([
+      { state: "needs", word: "needs you", count: 1 },
+      { state: "working", word: "working", count: 2 },
+      { state: "returned", word: "returned", count: 2 },
+    ])
+  })
+
+  test("no children, no glance", () => {
+    expect(glanceOf([])).toEqual([])
+  })
 })
