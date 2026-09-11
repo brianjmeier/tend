@@ -365,6 +365,11 @@
 @custom-variant phone (&:is(:root[data-phone] *));
 @custom-variant tablet (&:is(:root[data-tablet] *));
 @custom-variant touch (&:is(:root[data-phone] *, :root[data-tablet] *));
+/* Dark is the token swap; `dark:` is for the one place the PR design's
+   ruling 27 picks a different ROLE in dark — the off-switch knob wears
+   line-strong — and reads the same appearance mark the swap does, never
+   prefers-color-scheme. */
+@custom-variant dark (&:is(:root[data-appearance="dark"] *));
 
 /* ——— the base: the document's own resets, nothing a screen composes ——— */
 @layer base {
