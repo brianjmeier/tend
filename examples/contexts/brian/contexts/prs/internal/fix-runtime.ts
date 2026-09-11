@@ -92,11 +92,30 @@ export type FixLane = {
 	verification?: FixVerification;
 };
 
+/** The last report a fix worker made on a PR, kept past the lane that made
+ *  it (PR-06): a lane is forgotten when Brian stops an idle watch, retired
+ *  when new activity lands on a completed head, and its `report` is cleared
+ *  when the next fold spawns — each of those took the desk's only account of
+ *  what the worker did with it. The report is a fact about the PR, so it
+ *  lives beside the lanes, keyed by PR, until the PR merges or closes or
+ *  Brian dismisses it. */
+export type FixLastReport = {
+	report: FixReport;
+	/** The fold the worker stood in when it reported — its label. */
+	fold: string;
+	/** The worker that reported: the desk's way back to its transcript. */
+	sessionId: string;
+	/** The head Tend verified the report at — absent until verification. */
+	verifiedSha?: string;
+};
+
 export type FixingView = {
 	lanes: FixLane[];
 	listed: number[];
 	/** Live scheduler pressure. Optional only for older persisted/test draws. */
 	capacity?: { active: number; limit: number };
+	/** PR → its last fix report (PR-06). Optional only for older draws. */
+	reports?: Record<string, FixLastReport>;
 };
 
 export type ActiveWorker = {
@@ -140,6 +159,8 @@ type CachedDiagnosis = {
 export type FixRuntime = {
 	lanes: Map<number, InternalLane>;
 	alerts: Map<number, FixAlertBookkeeping>;
+	/** PR → its last report, outliving the lane (PR-06). */
+	reports: Map<number, FixLastReport>;
 	diagnoses: Map<number, CachedDiagnosis>;
 	/** A disappeared-but-open PR is read once until it reappears. */
 	missingState: Map<number, PullRequest["state"]>;
@@ -244,6 +265,8 @@ type PersistedFixRuntime = {
 	version: 1;
 	lanes: Record<string, InternalLane>;
 	alerts?: Record<string, FixAlertBookkeeping>;
+	/** Absent in files written before PR-06: no report is remembered. */
+	reports?: Record<string, FixLastReport>;
 };
 
 const FIX_RUNTIME_STATES = new Set<FixLaneState>(FIX_LANE_STATES);
@@ -502,6 +525,26 @@ const decodeAlertBookkeeping = (value: unknown): FixAlertBookkeeping => {
 	};
 };
 
+const decodeLastReport = (value: unknown): FixLastReport => {
+	if (
+		!isRecord(value) ||
+		!onlyKeys(value, ["report", "fold", "sessionId", "verifiedSha"]) ||
+		typeof value.fold !== "string" ||
+		value.fold.length === 0 ||
+		typeof value.sessionId !== "string" ||
+		value.sessionId.length === 0 ||
+		!(value.verifiedSha === undefined || (typeof value.verifiedSha === "string" && SHA.test(value.verifiedSha)))
+	) {
+		return invalidRuntime();
+	}
+	return {
+		report: decodePersistedReport(value.report),
+		fold: value.fold,
+		sessionId: value.sessionId,
+		...(value.verifiedSha === undefined ? {} : { verifiedSha: value.verifiedSha.toLowerCase() }),
+	};
+};
+
 const decodeLane = (value: unknown): InternalLane => {
 	if (
 		!isRecord(value) ||
@@ -587,10 +630,11 @@ const decodeLane = (value: unknown): InternalLane => {
 const decodeFixRuntime = (value: unknown): PersistedFixRuntime => {
 	if (
 		!isRecord(value) ||
-		!onlyKeys(value, ["version", "lanes", "alerts"]) ||
+		!onlyKeys(value, ["version", "lanes", "alerts", "reports"]) ||
 		value.version !== 1 ||
 		!isRecord(value.lanes) ||
-		!(value.alerts === undefined || isRecord(value.alerts))
+		!(value.alerts === undefined || isRecord(value.alerts)) ||
+		!(value.reports === undefined || isRecord(value.reports))
 	) {
 		return invalidRuntime();
 	}
@@ -605,10 +649,18 @@ const decodeFixRuntime = (value: unknown): PersistedFixRuntime => {
 		if (!/^\d+$/.test(key)) return invalidRuntime();
 		alerts[key] = decodeAlertBookkeeping(raw);
 	}
+	/* A report's key is the PR it names — one file, one truth (PR-06). */
+	const reports: Record<string, FixLastReport> = {};
+	for (const [key, raw] of Object.entries(value.reports ?? {})) {
+		const kept = decodeLastReport(raw);
+		if (key !== String(kept.report.pr)) return invalidRuntime();
+		reports[key] = kept;
+	}
 	return {
 		version: 1,
 		lanes,
 		...(Object.keys(alerts).length === 0 ? {} : { alerts }),
+		...(Object.keys(reports).length === 0 ? {} : { reports }),
 	};
 };
 
@@ -616,7 +668,7 @@ const runtimePath = (fixListPath: string): string => `${fixListPath}.runtime.jso
 
 export const loadFixRuntime = (
 	fixListPath: string,
-): Pick<FixRuntime, "lanes" | "alerts"> => {
+): Pick<FixRuntime, "lanes" | "alerts" | "reports"> => {
 	const loaded = loadDurableFileSync(runtimePath(fixListPath), {
 		decode: decodeFixRuntime,
 		missing: (): PersistedFixRuntime => ({ version: 1, lanes: {} }),
@@ -635,6 +687,10 @@ export const loadFixRuntime = (
 		alerts: new Map(
 			Object.entries(loaded.value.alerts ?? {}).map(([pr, alert]) => [Number(pr), alert]),
 		),
+		/* Absent → none: a file from before PR-06 remembers no report. */
+		reports: new Map(
+			Object.entries(loaded.value.reports ?? {}).map(([pr, kept]) => [Number(pr), kept]),
+		),
 	};
 };
 
@@ -645,7 +701,10 @@ export const saveFixRuntime = (fixListPath: string, runtime: FixRuntime): void =
 	const alerts = Object.fromEntries(
 		[...runtime.alerts.entries()].map(([pr, alert]) => [String(pr), alert]),
 	);
-	const decoded = decodeFixRuntime({ version: 1, lanes, alerts });
+	const reports = Object.fromEntries(
+		[...runtime.reports.entries()].map(([pr, kept]) => [String(pr), kept]),
+	);
+	const decoded = decodeFixRuntime({ version: 1, lanes, alerts, reports });
 	saveDurableFileSync(runtimePath(fixListPath), decoded);
 };
 
@@ -715,5 +774,10 @@ export const viewOf = (runtime: FixRuntime, list: FixList): FixingView => {
 				? {}
 				: { verification: structuredClone(lane.verification) }),
 		}));
-	return { lanes, listed };
+	const reports = Object.fromEntries(
+		[...runtime.reports.entries()]
+			.sort(([left], [right]) => left - right)
+			.map(([pr, kept]) => [String(pr), structuredClone(kept)]),
+	);
+	return { lanes, listed, reports };
 };

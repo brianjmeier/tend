@@ -9,7 +9,7 @@ import { REVIEW_AGENT, REVIEW_AGENT_CONFIG, STALE_FEED_MS } from "./config";
 import type { LedgerEntry, ReviewType } from "./internal/review-ledger";
 import type { CheckSummary } from "./lib/github";
 import type { WorkerState } from "./lib/worker-delegation";
-import type { FixingView } from "./fixing";
+import type { FixLastReport, FixingView } from "./fixing";
 import type { ReviewRun } from "./internal/review-lifecycle";
 import type {
 	AnswerRecord,
@@ -232,15 +232,40 @@ const glanceOf = (rowKind: string, glance: Omit<Glance, "tone">): Glance => ({
 
 type StepFact = { text: string; tone?: "positive" | "warning" | "error" };
 
+/** The temperature of a step, from the same facts the row's glance dot reads
+ *  (PR-05): bad is work Brian or a worker owes, warn is a wait, ok is a gate
+ *  passed, none is a gate GitHub said nothing about. */
+export type StepTone = "bad" | "warn" | "ok" | "none";
+
 /** One step of the desk's ledger — CI, Review, Rebase, Land — the facts
  *  GitHub holds about it and, when a worker moves through it, its state and
- *  the worker's own line. Hollow when nothing moves. */
+ *  the worker's own line. Hollow when nothing moves; the tone paints the
+ *  hollow mark so four identical circles never stand over a red CI, a
+ *  conflict and three approvals (PR-05). */
 export type StepView = {
 	id: "ci" | "review" | "rebase" | "land";
 	label: string;
 	state: "hollow" | "done" | "running";
+	tone: StepTone;
 	facts: StepFact[];
 	hand: string | null;
+};
+
+/** The last fix report on one of Brian's PRs, as the desk's first card after
+ *  the ledger (PR-06): what the worker concluded, what it asks, the head it
+ *  was checked at and the fold it stood in — kept past the lane. */
+export type FixReportView = {
+	verdict: FixLastReport["report"]["verdict"];
+	summary: string;
+	questions: string[];
+	fold: string;
+	/** The head the report is good for: Tend's verified read when it has one,
+	 *  else the worker's own word — `verified` says which. */
+	sha: string;
+	verified: boolean;
+	at: string;
+	/** The worker that wrote it — the transcript folded under the card. */
+	sessionId: string;
 };
 
 /** What every row carries for the desk's head: who opened it and how long it
@@ -302,6 +327,8 @@ export type CallQuestionRow = StackAwareRow & {
 	 *  decision and delegates a fresh fold. */
 	sessionId: string | null;
 	hand: HandView | null;
+	next: string | null;
+	fixReport: FixReportView | null;
 	ctas: (Extract<Cta, { kind: "answer" }> | Extract<Cta, { kind: "skip" }>)[];
 };
 
@@ -319,6 +346,8 @@ type CallDisagreementRow = StackAwareRow & {
 	state: string;
 	reason: string;
 	sessionId: string | null;
+	next: string | null;
+	fixReport: FixReportView | null;
 	ctas: Extract<Cta, { kind: "fix-again" }>[];
 };
 
@@ -334,6 +363,8 @@ type CallStopRow = StackAwareRow & {
 	branch: string;
 	reason: string;
 	sessionId: string | null;
+	next: string | null;
+	fixReport: FixReportView | null;
 	ctas: Extract<Cta, { kind: "fix-again" }>[];
 };
 
@@ -367,6 +398,11 @@ export type FixingRow = StackAwareRow & {
 	/** The worker standing in this lane; the view draws its session card so
 	 *  the title is the way in, exactly as a Worker's is. */
 	sessionId: string | null;
+	/** What to do next, from GitHub's facts (PR-05); null when the feed no
+	 *  longer lists the PR. */
+	next: string | null;
+	/** The last report on this PR — a prior fold's while this one runs. */
+	fixReport: FixReportView | null;
 	ctas: Extract<Cta, { kind: "stop-fixing" }>[];
 };
 
@@ -390,6 +426,12 @@ export type YoursRow = StackAwareRow & {
 	landing: LandingState;
 	/** Brian's own conversation on this PR, when he opened one from the desk. */
 	hand: HandView | null;
+	/** The desk's one line above the ledger: the first failing predicate as
+	 *  the action it asks for (PR-05). */
+	next: string | null;
+	/** The last fix report kept on this PR (PR-06); null when none, or once
+	 *  Brian dismissed it. */
+	fixReport: FixReportView | null;
 	ctas: (
 		| Extract<Cta, { kind: "fix" }>
 		| Extract<Cta, { kind: "stop-fixing" }>
@@ -908,8 +950,64 @@ const headOf = (row: BoardRowFacts | undefined, author = ""): Head => {
 	return { author: login, initials: initialsOf(login), waitingHours: Math.round(hours) > 0 ? hours : null };
 };
 
-/** The desk's four steps from GitHub's facts alone — every mark hollow; a
- *  worker's folds fill the marks in (`withFolds`). */
+/* ——— the four gates as facts, read once for the steps, the glance and the
+   Next line (PR-05): one reading of GitHub, never three. ——— */
+
+/** The CodeRabbit words a row carries: the work-rule labels, or the older
+ *  cached row's `CR …` reasons until the next market read upgrades it. */
+const codeRabbitFactsOf = (row: BoardRowFacts): string[] => {
+	const rules = row.pr.workRules;
+	return rules === undefined
+		? (row.pr.authorReasons ?? []).filter((reason) => reason.startsWith("CR "))
+		: rules.filter((match) => match.id.startsWith("coderabbit-")).map((match) => match.label);
+};
+
+const CR_CHANGES = "CR requested changes";
+
+/** GitHub's merge-state words as the row carries them: the landing read's
+ *  when Brian's row has one, the market read's otherwise. */
+const mergeWordsOf = (row: BoardRowFacts): { mergeable: string | null; mergeState: string | null } => ({
+	mergeable: row.landing?.mergeable ?? row.pr.mergeable ?? null,
+	mergeState: row.landing?.mergeStateStatus ?? row.pr.mergeState ?? null,
+});
+
+const hasConflict = (row: BoardRowFacts): boolean =>
+	row.detail?.hasConflict === true || mergeWordsOf(row).mergeable === "CONFLICTING";
+
+const isBehind = (row: BoardRowFacts): boolean => mergeWordsOf(row).mergeState === "BEHIND";
+
+const ciTone = (ci: CiFacts | null): StepTone =>
+	ci === null ? "none" : ci.state === "failing" ? "bad" : ci.state === "running" ? "warn" : "ok";
+
+/** Review: a change request is work (bad), an open ask or a pending bot pass
+ *  is a wait (warn), an approval with nothing outstanding is a gate passed. */
+const reviewTone = (row: BoardRowFacts | undefined): StepTone => {
+	if (row === undefined) return "none";
+	const detail = row.detail;
+	const codeRabbit = codeRabbitFactsOf(row);
+	if ((detail?.changesRequestedAtHead.length ?? 0) > 0 || codeRabbit.includes(CR_CHANGES)) return "bad";
+	if (row.pr.requestedReviewers.length > 0 || codeRabbit.length > 0) return "warn";
+	if ((detail?.approvalsAtHead ?? 0) > 0) return "ok";
+	return "none";
+};
+
+/** Rebase: a conflict is work, behind the base is a wait for a rebase, a
+ *  mergeable branch is clean; a row GitHub has not judged says nothing. */
+const rebaseTone = (row: BoardRowFacts | undefined): StepTone => {
+	if (row === undefined) return "none";
+	if (hasConflict(row)) return "bad";
+	if (isBehind(row)) return "warn";
+	return mergeWordsOf(row).mergeable === "MERGEABLE" ? "ok" : "none";
+};
+
+/** Land: the queue dropped it (bad); it is queued, armed, ready or merged
+ *  (ok); nothing is set (none). Armed reads ok: the gates above say why it
+ *  has not landed. */
+const landTone = (landing: LandingState | null): StepTone =>
+	landing === null || landing.kind === "plain" ? "none" : landing.kind === "ejected" ? "bad" : "ok";
+
+/** The desk's four steps from GitHub's facts alone — every mark hollow, each
+ *  wearing its tone; a worker's folds fill the marks in (`withFolds`). */
 export const stepsOf = (
 	row: BoardRowFacts | undefined,
 	landing: LandingState | null,
@@ -926,12 +1024,8 @@ export const stepsOf = (
 		});
 	}
 	if (row !== undefined) {
-		const rules = row.pr.workRules;
-		const codeRabbitFacts = rules === undefined
-			? (row.pr.authorReasons ?? []).filter((reason) => reason.startsWith("CR "))
-			: rules.filter((match) => match.id.startsWith("coderabbit-")).map((match) => match.label);
-		for (const text of codeRabbitFacts) {
-			review.push({ text, ...(text === "CR requested changes" ? { tone: "error" as const } : {}) });
+		for (const text of codeRabbitFactsOf(row)) {
+			review.push({ text, ...(text === CR_CHANGES ? { tone: "error" as const } : {}) });
 		}
 	}
 	if (detail !== null && detail.approvalsAtHead > 0) {
@@ -947,14 +1041,73 @@ export const stepsOf = (
 	const head = detail?.headRefName ?? row?.pr.headRefName ?? extra.branch ?? "";
 	const base = detail?.baseRefName ?? "";
 	const rebase: StepFact[] = head === "" ? [] : [{ text: base === "" ? head : `${head} → ${base}` }];
-	if (detail?.hasConflict === true) rebase.push({ text: "conflict", tone: "error" });
+	if (row !== undefined && hasConflict(row)) rebase.push({ text: "conflict", tone: "error" });
+	/* An amber mark needs its word: behind the base is a fact of its own. */
+	else if (row !== undefined && isBehind(row)) rebase.push({ text: `behind ${base === "" ? "base" : base}`, tone: "warning" });
+	const ci = row === undefined ? null : ciFactsOf(row, now);
 	return [
-		{ id: "ci", label: "CI", state: "hollow", facts: ciStepFacts(row === undefined ? null : ciFactsOf(row, now)), hand: null },
-		{ id: "review", label: "Review", state: "hollow", facts: review, hand: null },
-		{ id: "rebase", label: "Rebase", state: "hollow", facts: rebase, hand: null },
-		{ id: "land", label: "Land", state: "hollow", facts: landingStepFacts(landing), hand: null },
+		{ id: "ci", label: "CI", state: "hollow", tone: ciTone(ci), facts: ciStepFacts(ci), hand: null },
+		{ id: "review", label: "Review", state: "hollow", tone: reviewTone(row), facts: review, hand: null },
+		{ id: "rebase", label: "Rebase", state: "hollow", tone: rebaseTone(row), facts: rebase, hand: null },
+		{ id: "land", label: "Land", state: "hollow", tone: landTone(landing), facts: landingStepFacts(landing), hand: null },
 	];
 };
+
+/** The desk's one line above the ledger (PR-05): the first failing predicate,
+ *  in the fixed order draft → conflict → behind → CI → change requests →
+ *  approvals → the landing, phrased as the action it asks for. Null when
+ *  nothing is left to say — the PR is merged, or GitHub has not judged it.
+ *  Pure; only Brian's rows draw it (a market PR is not his to move). */
+export const nextStepOf = (
+	row: BoardRowFacts,
+	landing: LandingState,
+	now: number = Date.now(),
+): string | null => {
+	const detail = row.detail;
+	const base = detail?.baseRefName ?? row.pr.baseRefName ?? "main";
+	if (row.pr.isDraft || row.landing?.isDraft === true) return "mark it ready for review — draft";
+	if (hasConflict(row)) return `rebase onto ${base} — conflict`;
+	if (isBehind(row)) return `rebase onto ${base} — behind`;
+	const ci = ciFactsOf(row, now);
+	if (ci?.state === "failing") {
+		const [first, ...rest] = ci.failing;
+		return `fix CI — ${first ?? "failing"}${rest.length === 0 ? "" : ` +${rest.length}`}`;
+	}
+	if (ci?.state === "running") return "wait for CI — running";
+	const requesters = detail?.changesRequestedAtHead ?? [];
+	if (requesters.length > 0) {
+		return `answer ${requesters.map((login) => `@${login}`).join(", ")}'s change request${requesters.length === 1 ? "" : "s"}`;
+	}
+	if (codeRabbitFactsOf(row).includes(CR_CHANGES)) return "answer CodeRabbit's change request";
+	/* BLOCKED with green CI, no conflict and no change request is branch
+	   protection short of approvals; GitHub does not say how many it wants. */
+	if (mergeWordsOf(row).mergeState === "BLOCKED") {
+		const approvals = detail?.approvalsAtHead ?? 0;
+		return approvals === 0 ? "needs an approval" : `needs another approval — approved ×${approvals}`;
+	}
+	if (landing.kind === "ready") return "ready — press On";
+	if (landing.kind === "armed") return "auto merge on — lands when the gates pass";
+	if (landing.kind === "queued") return `in the merge queue${landing.position === null ? "" : ` · ${landing.position}`}`;
+	/* A lane on the PR reads as ejected whether or not the queue ever held it
+	   (`landingStateOf`); the facts still say when it could land now. */
+	if (isReadyToMerge(row)) return "ready to merge";
+	return null;
+};
+
+/** The kept report as the desk draws it (PR-06). */
+const fixReportOf = (kept: FixLastReport | undefined): FixReportView | null =>
+	kept === undefined
+		? null
+		: {
+				verdict: kept.report.verdict,
+				summary: kept.report.summary,
+				questions: kept.report.questions ?? [],
+				fold: kept.fold,
+				sha: kept.verifiedSha ?? kept.report.headSha,
+				verified: kept.verifiedSha !== undefined,
+				at: kept.report.observedAt,
+				sessionId: kept.sessionId,
+			};
 
 type FoldLike = { kind: "rebase" | "conflict" | "ci" | "review"; label: string; state: string; attempt: number; summary?: string };
 
@@ -1072,6 +1225,12 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 		rowsByPr.get(pr)?.pr.url ?? `https://github.com/${region.repository}/pull/${pr}`;
 	const fixByPr = new Map((region.fixing?.lanes ?? []).map((lane) => [lane.pr, lane]));
 	const listed = new Set(region.fixing?.listed ?? []);
+	/* The desk's Next line and report card (PR-05, PR-06), for Brian's rows
+	   only: a lane that outlived its listing has no facts to read a Next
+	   from; the kept report is keyed by PR and outlives the lane. */
+	const nextOf = (facts: BoardRowFacts | undefined, landing: LandingState | null): string | null =>
+		facts === undefined || landing === null ? null : nextStepOf(facts, landing, now);
+	const keptReportOf = (pr: number): FixReportView | null => fixReportOf(region.fixing?.reports?.[String(pr)]);
 	/* The project a PR files under: its ticket's project, from the title first
 	   and the branch second — the same extraction the review brief uses. */
 	const projectFor = (row: BoardRowFacts): string | null =>
@@ -1122,10 +1281,10 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 		claimed.add(lane.pr);
 		const laneRow = rowsByPr.get(lane.pr);
 		const laneHead = headOf(laneRow, region.dev.ghLogin);
-		const laneSteps = withFolds(
-			stepsOf(laneRow, laneRow === undefined ? null : landingStateOf(laneRow, true), { branch: lane.branch }, now),
-			lane.folds,
-		);
+		const laneLanding = laneRow === undefined ? null : landingStateOf(laneRow, true);
+		const laneSteps = withFolds(stepsOf(laneRow, laneLanding, { branch: lane.branch }, now), lane.folds);
+		const laneNext = nextOf(laneRow, laneLanding);
+		const laneReport = keptReportOf(lane.pr);
 		if (lane.state === "needs-brian") {
 			yourCall.push({
 				stack: stackOf(lane.pr),
@@ -1146,6 +1305,8 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 				questions: lane.report?.questions ?? [],
 				sessionId: lane.sessionId ?? null,
 				hand: handOf(lane.pr),
+				next: laneNext,
+				fixReport: laneReport,
 				ctas: [press("answer", "Answer", lane.pr), press("skip", "Skip", lane.pr)],
 			});
 			continue;
@@ -1171,6 +1332,8 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 				state: lane.reason ?? "",
 				reason: lane.reason ?? "",
 				sessionId: lane.sessionId ?? null,
+				next: laneNext,
+				fixReport: laneReport,
 				ctas: [press("fix-again", "Watch again", lane.pr)],
 			});
 			continue;
@@ -1193,6 +1356,8 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 			branch: lane.branch,
 			reason: lane.reason ?? "",
 			sessionId: lane.sessionId ?? null,
+			next: laneNext,
+			fixReport: laneReport,
 			/* A lane still answering its stop offers nothing — the reason says
 			   what it waits for; an unanswered one can be run again. */
 			ctas: lane.state === "stop-unanswered" ? [press("fix-again", "Watch again", lane.pr)] : [],
@@ -1291,6 +1456,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 		if (lane.startedAt !== undefined) fixStartedAt.set(lane.pr, lane.startedAt);
 		const done = lane.folds.filter((fold) => fold.state === "done").length;
 		const fixRow = rowsByPr.get(lane.pr);
+		const fixLanding = fixRow === undefined ? null : landingStateOf(fixRow, true);
 		const current = lane.folds.find((fold) => fold.state === "running") ?? lane.folds.find((fold) => fold.state !== "done");
 		fixing.push({
 			stack: stackOf(lane.pr),
@@ -1309,11 +1475,10 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 				]),
 				verb: { kind: "open", label: "Open" },
 			}),
-			steps: withFolds(
-				stepsOf(fixRow, fixRow === undefined ? null : landingStateOf(fixRow, true), { branch: lane.branch }, now),
-				lane.folds,
-			),
+			steps: withFolds(stepsOf(fixRow, fixLanding, { branch: lane.branch }, now), lane.folds),
 			sessionId: lane.sessionId ?? null,
+			next: nextOf(fixRow, fixLanding),
+			fixReport: keptReportOf(lane.pr),
 			ctas: [press("stop-fixing", "Stop fixing", lane.pr)],
 		});
 	}
@@ -1430,6 +1595,8 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 				listed: listed.has(row.pr.pr),
 				landing,
 				hand,
+				next: nextStepOf(row, landing, now),
+				fixReport: keptReportOf(row.pr.pr),
 				ctas: hand === null ? ctas : [...ctas, endSession(row.pr.pr)],
 			});
 			continue;

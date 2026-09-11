@@ -66,7 +66,7 @@ import {
 } from "./internal/pr-stacks";
 import type { PrWorkAction } from "./internal/pr-work-rules";
 
-export type { FixLane, FixingView } from "./internal/fix-runtime";
+export type { FixLane, FixLastReport, FixingView } from "./internal/fix-runtime";
 
 const runtimes = new Map<string, FixRuntime>();
 
@@ -94,6 +94,7 @@ const runtimeFor = (path: string): FixRuntime => {
 	const created: FixRuntime = {
 		lanes: persisted.lanes,
 		alerts: persisted.alerts,
+		reports: persisted.reports,
 		diagnoses: new Map(),
 		missingState: new Map(),
 	};
@@ -513,6 +514,12 @@ const settleReturnedLane = async (
 		agreed: disagreement === undefined,
 		...(disagreement === undefined ? {} : { reason: disagreement }),
 	};
+	/* The kept report wears the head it was checked at (PR-06) — the desk
+	   prints "verified at <sha>", and a later fold's report replaces it. */
+	const kept = runtime.reports.get(lane.pr);
+	if (kept !== undefined && kept.report.observedAt === report.observedAt) {
+		kept.verifiedSha = verified.headSha.toLowerCase();
+	}
 	await releaseWorker();
 
 	if (disagreement !== undefined) {
@@ -820,6 +827,8 @@ const observePass = async (input: ObserveInput): Promise<FixingView> => {
 	const trackedPrs = new Set([
 		...Object.values(list.entries).map((entry) => entry.pr),
 		...runtime.lanes.keys(),
+		/* A kept report is tracked the same way: it goes when the PR does. */
+		...runtime.reports.keys(),
 	]);
 	for (const pr of trackedPrs) {
 		if (byPr.has(pr)) {
@@ -834,6 +843,7 @@ const observePass = async (input: ObserveInput): Promise<FixingView> => {
 		if (state === "MERGED" || state === "CLOSED") {
 			list = removeFromFixList(list, pr);
 			if (runtime.lanes.get(pr)?.current === undefined) forgetLane(runtime, pr);
+			runtime.reports.delete(pr);
 		}
 	}
 
@@ -1269,13 +1279,15 @@ const recordPass = async (input: {
 		);
 	}
 	lane.report = report;
+	/* Kept past the lane (PR-06): the fold it stood in and the worker that
+	   wrote it, verified-at filled in when the return is judged. */
+	runtime.reports.set(report.pr, { report, fold: fold.label, sessionId: current.sessionId });
 	if (report.verdict === "stopped") {
 		lane.state = "stopped";
 		lane.reason = report.summary;
 		/* An unprompted stop settles its fold here — a prompted one already
 		   did at request time. A running fold with no worker is the one shape
 		   the runtime decoder refuses, and every lane shares that file. */
-		const fold = foldAt(lane, current.foldId);
 		if (fold.state === "running") {
 			lane.stack = settleFixFold(lane.stack, fold.id, "stopped", report.summary);
 			lane.stoppedAtFold = fold.label;
@@ -1325,7 +1337,17 @@ export const retireFixing = (input: { fixListPath: string; pr: number }): Promis
 		const runtime = runtimeFor(input.fixListPath);
 		const list = removeFromFixList(loadFixList(input.fixListPath), input.pr);
 		forgetLane(runtime, input.pr);
+		runtime.reports.delete(input.pr);
 		saveFixList(input.fixListPath, list);
 		saveFixRuntime(input.fixListPath, runtime);
 		return viewOf(runtime, list);
+	});
+
+/** Brian's dismissal of a kept report (PR-06): the one way it leaves the
+ *  desk short of the PR merging. The lane, if any, is untouched. */
+export const dismissFixReport = (input: { fixListPath: string; pr: number }): Promise<FixingView> =>
+	onePassAtATime(input.fixListPath, async () => {
+		const runtime = runtimeFor(input.fixListPath);
+		if (runtime.reports.delete(input.pr)) saveFixRuntime(input.fixListPath, runtime);
+		return viewOf(runtime, loadFixList(input.fixListPath));
 	});

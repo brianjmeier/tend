@@ -12,10 +12,11 @@
 
 import { describe, expect, test } from "bun:test";
 
-import type { FixLane } from "./internal/fix-runtime";
+import type { FixLane, FixLastReport } from "./internal/fix-runtime";
+import type { PrDetail } from "./internal/pr-detail";
 import type { DigestPr } from "./internal/review-digest";
 import type { LedgerEntry } from "./internal/review-ledger";
-import { computeBoard, elapsedOf, glanceWord, inboxRowsOf, lineFactsOf, marketVerbFor, pilotLine, reviewedWord, stripFactsOf, type BoardRowFacts, type Glance, type GlanceFact, type Head, type MarketRow, type PrsRegion, type YourCallRow, type YoursRow } from "./view-model";
+import { computeBoard, elapsedOf, glanceWord, inboxRowsOf, landingStateOf, lineFactsOf, marketVerbFor, nextStepOf, pilotLine, reviewedWord, stepsOf, stripFactsOf, type BoardRowFacts, type Glance, type GlanceFact, type Head, type LandingFacts, type MarketRow, type PrsRegion, type YourCallRow, type YoursRow } from "./view-model";
 
 const head: Head = { author: "octocat", initials: "OC", waitingHours: null };
 const glance = (word: string): Glance => ({ dot: "warn", word, tone: "warning", verb: null });
@@ -35,6 +36,8 @@ const stopped: YourCallRow = {
 	branch: "fix/3467",
 	reason: "the worker stopped without a report",
 	sessionId: null,
+	next: null,
+	fixReport: null,
 	ctas: [],
 };
 const asked: YourCallRow = {
@@ -51,6 +54,8 @@ const asked: YourCallRow = {
 	question: "keep both columns?",
 	sessionId: "worker:1",
 	hand: { sessionId: "worker:1" },
+	next: null,
+	fixReport: null,
 	ctas: [],
 };
 
@@ -333,5 +338,160 @@ describe("elapsedOf", () => {
 		[8 * 24 * 60, "8d"],
 	])("%s minutes prints %s", (minutes, printed) => {
 		expect(elapsedOf(since(minutes), now)).toBe(printed);
+	});
+});
+
+/* ————— the desk says what to do next (PR-05) and keeps the report (PR-06) ————— */
+
+const SHA = "f".repeat(40);
+const detail = (over: Partial<PrDetail> = {}): PrDetail => ({
+	checks: { state: "passing", failing: [] },
+	hasConflict: false,
+	approvalsAtHead: 0,
+	changesRequestedAtHead: [],
+	mergeQueueEntry: null,
+	headRefName: "brian/the-1",
+	baseRefName: "main",
+	isCrossRepository: false,
+	headSha: SHA,
+	...over,
+});
+const landingFacts = (over: Partial<LandingFacts> = {}): LandingFacts => ({
+	state: "OPEN",
+	isDraft: false,
+	mergeable: "MERGEABLE",
+	mergeStateStatus: "CLEAN",
+	autoMerge: false,
+	queue: null,
+	headSha: SHA,
+	checks: null,
+	readAt: "2026-09-11T11:58:00Z",
+	...over,
+});
+/** One of Brian's PRs: the digest row, its detail and its landing read. */
+const mine = (pr: number, over: { pr?: Partial<DigestPr>; detail?: Partial<PrDetail>; landing?: Partial<LandingFacts> | null } = {}): BoardRowFacts => ({
+	...row(digest(pr, { author: DEV, headSha: SHA, headRefName: "brian/the-1", baseRefName: "main", ...over.pr })),
+	detail: detail(over.detail),
+	landing: over.landing === null ? null : landingFacts(over.landing),
+});
+const tonesOf = (facts: BoardRowFacts, hasLane = false) => Object.fromEntries(stepsOf(facts, landingStateOf(facts, hasLane), {}, NOW).map((step) => [step.id, step.tone]));
+const factsOf = (facts: BoardRowFacts, id: "ci" | "review" | "rebase" | "land") => stepsOf(facts, landingStateOf(facts, false), {}, NOW).find((step) => step.id === id)!.facts.map((fact) => fact.text);
+
+describe("the step ledger's tones (PR-05)", () => {
+	test("Brian's #3260: red CI, three approvals, a conflict and auto merge on are four different marks, not four hollow circles", () => {
+		const facts = mine(3260, {
+			detail: { checks: { state: "failing", failing: ["ADR Approval Gate"] }, approvalsAtHead: 3, hasConflict: true },
+			landing: { mergeable: "CONFLICTING", mergeStateStatus: "DIRTY", autoMerge: true },
+		});
+		expect(tonesOf(facts)).toEqual({ ci: "bad", review: "ok", rebase: "bad", land: "ok" });
+	});
+
+	test.each([
+		["failing", "bad"],
+		["running", "warn"],
+		["passing", "ok"],
+	] as const)("CI %s is %s", (state, tone) => {
+		expect(tonesOf(mine(1, { detail: { checks: { state, failing: state === "failing" ? ["lint"] : [] } } })).ci).toBe(tone);
+	});
+
+	test("CI GitHub said nothing about is none", () => {
+		const facts = { ...row(digest(2, { author: DEV })), detail: null, landing: null };
+		expect(tonesOf(facts)).toEqual({ ci: "none", review: "none", rebase: "none", land: "none" });
+	});
+
+	test("Review: a change request is bad even beside approvals; an open ask or a pending CodeRabbit pass is warn; approvals alone are ok", () => {
+		expect(tonesOf(mine(1, { detail: { changesRequestedAtHead: ["alanpog"], approvalsAtHead: 2 } })).review).toBe("bad");
+		expect(tonesOf(mine(1, { pr: { workRules: [{ id: "coderabbit-changes", label: "CR requested changes", disposition: "worker" }] } })).review).toBe("bad");
+		expect(tonesOf(mine(1, { pr: { requestedReviewers: ["tiago"] }, detail: { approvalsAtHead: 1 } })).review).toBe("warn");
+		expect(tonesOf(mine(1, { pr: { workRules: [{ id: "coderabbit-pending", label: "CR pending", disposition: "waiting" }] } })).review).toBe("warn");
+		expect(tonesOf(mine(1, { detail: { approvalsAtHead: 1 } })).review).toBe("ok");
+		expect(tonesOf(mine(1)).review).toBe("none");
+	});
+
+	test("Rebase: a conflict is bad, behind the base is warn with its own word, mergeable is ok", () => {
+		expect(tonesOf(mine(1, { detail: { hasConflict: true } })).rebase).toBe("bad");
+		const behind = mine(1, { landing: { mergeStateStatus: "BEHIND" } });
+		expect(tonesOf(behind).rebase).toBe("warn");
+		expect(factsOf(behind, "rebase")).toEqual(["brian/the-1 → main", "behind main"]);
+		expect(tonesOf(mine(1)).rebase).toBe("ok");
+		expect(tonesOf(mine(1, { landing: { mergeable: "UNKNOWN" } })).rebase).toBe("none");
+	});
+
+	test("Land: dropped from the queue is bad; queued, armed and ready are ok; nothing set is none", () => {
+		expect(tonesOf(mine(1, { landing: { mergeStateStatus: "BLOCKED" } }), true).land).toBe("bad");
+		expect(tonesOf(mine(1, { landing: { queue: { position: 2, enqueuedAt: null } } })).land).toBe("ok");
+		expect(tonesOf(mine(1, { landing: { autoMerge: true } })).land).toBe("ok");
+		expect(tonesOf(mine(1, { detail: { approvalsAtHead: 1 } })).land).toBe("ok");
+		expect(tonesOf(mine(1, { landing: { mergeStateStatus: "BLOCKED" } })).land).toBe("none");
+	});
+});
+
+describe("the Next line (PR-05): the first failing predicate, as the action", () => {
+	const nextOf = (facts: BoardRowFacts, hasLane = false) => nextStepOf(facts, landingStateOf(facts, hasLane), NOW);
+	test.each([
+		["a draft", mine(1, { pr: { isDraft: true } }), "mark it ready for review — draft"],
+		["a conflict, before anything else", mine(1, { detail: { hasConflict: true, checks: { state: "failing", failing: ["lint"] }, changesRequestedAtHead: ["alanpog"] } }), "rebase onto main — conflict"],
+		["behind the base", mine(1, { landing: { mergeStateStatus: "BEHIND" } }), "rebase onto main — behind"],
+		["CI failing, the first check named and the rest counted", mine(1, { detail: { checks: { state: "failing", failing: ["ADR Approval Gate", "typecheck", "unit"] } } }), "fix CI — ADR Approval Gate +2"],
+		["CI running", mine(1, { detail: { checks: { state: "running", failing: [] } } }), "wait for CI — running"],
+		["a change request", mine(1, { detail: { changesRequestedAtHead: ["alanpog"] } }), "answer @alanpog's change request"],
+		["two change requests", mine(1, { detail: { changesRequestedAtHead: ["alanpog", "tiago"] } }), "answer @alanpog, @tiago's change requests"],
+		["CodeRabbit's change request", mine(1, { pr: { workRules: [{ id: "coderabbit-changes", label: "CR requested changes", disposition: "worker" }] }, landing: { mergeStateStatus: "BLOCKED" } }), "answer CodeRabbit's change request"],
+		["blocked with no approval", mine(1, { landing: { mergeStateStatus: "BLOCKED" } }), "needs an approval"],
+		["blocked with one approval", mine(1, { detail: { approvalsAtHead: 1 }, landing: { mergeStateStatus: "BLOCKED" } }), "needs another approval — approved ×1"],
+		["ready, auto merge off", mine(1, { detail: { approvalsAtHead: 1 } }), "ready — press On"],
+		["armed", mine(1, { landing: { autoMerge: true } }), "auto merge on — lands when the gates pass"],
+		["queued", mine(1, { landing: { queue: { position: 3, enqueuedAt: null } } }), "in the merge queue · 3"],
+	])("%s", (_name, facts, line) => {
+		expect(nextOf(facts)).toBe(line);
+	});
+
+	test("a lane on a PR that could land now says so without offering a press it does not have; nothing judged says nothing", () => {
+		expect(nextOf(mine(1, { detail: { approvalsAtHead: 1 } }), true)).toBe("ready to merge");
+		expect(nextOf(mine(1, { landing: null }))).toBeNull();
+		expect(nextOf(mine(1, { landing: { state: "MERGED" } }))).toBeNull();
+	});
+
+	test("the board draws it on Brian's rows only: a market row has no Next", () => {
+		const board = computeBoard(region([mine(3260, { detail: { checks: { state: "failing", failing: ["ADR Approval Gate"] }, approvalsAtHead: 3, hasConflict: true }, landing: { autoMerge: true } }), row(asked3473)]), NOW);
+		expect(board.yours.map((entry) => [entry.pr, entry.next])).toEqual([[3260, "rebase onto main — conflict"]]);
+		expect("next" in marketRow(board, 3473)).toBe(false);
+	});
+});
+
+describe("the report card's facts (PR-06)", () => {
+	const report: FixLastReport = {
+		report: { pr: 3467, verdict: "already-fixed", summary: "PR #3467 CI is fully green (44/44).", questions: ["Keep the fallback?"], observedAt: "2026-09-11T10:00:00Z", headSha: SHA, ciStatus: "passing", threadsAnswered: [], followUps: [] },
+		fold: "CI · 2 failing suites",
+		sessionId: "worker:3467",
+		verifiedSha: "a".repeat(40),
+	};
+	const yoursOf = (board: ReturnType<typeof computeBoard>, pr: number): YoursRow => board.yours.find((entry) => entry.pr === pr)!;
+
+	test("a kept report rides Brian's row keyed by PR — with no lane left, and while a lane runs", () => {
+		const fixing = { lanes: [], listed: [], reports: { "3467": report } };
+		const kept = yoursOf(computeBoard(region([mine(3467)], { fixing }), NOW), 3467).fixReport;
+		expect(kept).toEqual({
+			verdict: "already-fixed",
+			summary: "PR #3467 CI is fully green (44/44).",
+			questions: ["Keep the fallback?"],
+			fold: "CI · 2 failing suites",
+			sha: "a".repeat(40),
+			verified: true,
+			at: "2026-09-11T10:00:00Z",
+			sessionId: "worker:3467",
+		});
+		const lane: FixLane = { pr: 3467, title: "PR 3467", branch: "brian/the-1", listed: true, live: true, region: "fixing", state: "running", sessionId: "worker:next", folds: [] };
+		const live = computeBoard(region([mine(3467)], { fixing: { lanes: [lane], listed: [3467], reports: { "3467": report } } }), NOW);
+		expect(live.fixing[0]?.fixReport?.fold).toBe("CI · 2 failing suites");
+	});
+
+	test("an unverified report wears the worker's own head; no report, no card; a draw from before PR-06 has none", () => {
+		const { verifiedSha, ...unverified } = report;
+		void verifiedSha;
+		const board = computeBoard(region([mine(3467), mine(3468)], { fixing: { lanes: [], listed: [], reports: { "3467": unverified } } }), NOW);
+		expect(yoursOf(board, 3467).fixReport).toMatchObject({ sha: SHA, verified: false });
+		expect(yoursOf(board, 3468).fixReport).toBeNull();
+		expect(yoursOf(computeBoard(region([mine(3467)], { fixing: { lanes: [], listed: [] } }), NOW), 3467).fixReport).toBeNull();
 	});
 });

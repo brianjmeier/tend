@@ -155,6 +155,17 @@ Review and fix lanes use that same conversation surface: opening a PR whose
 Worker is running streams its live session in the desk, with no background-only
 rendering path.
 
+The desk of one of Brian's PRs leads with **Next** — the first failing gate,
+phrased as the action (draft → conflict → behind → CI → change requests →
+approvals → the landing) — over the four-step ledger, whose marks wear the
+gate's tone (red work, amber wait, green passed, hollow unjudged). A fix
+worker's last report is the first card after the ledger: verdict, fold,
+summary, its questions (each a press that seeds the composer) and the head it
+was verified at. The report is kept beside the lanes, keyed by PR, so it
+survives Stop fixing, a retired lane and a fresh fold; it leaves when the PR
+merges or closes, or when Brian presses **Dismiss** (`dismiss-report`). While
+a report stands, the conversation folds under it unless the fix is live.
+
 User actions remain live in every switch state. A market read older than ten
 minutes refuses autonomy, never a press: a pressed pull request is read from
 GitHub directly. **Merge** only arms GitHub auto-merge after a fresh readiness

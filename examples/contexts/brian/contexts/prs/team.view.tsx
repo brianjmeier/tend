@@ -34,9 +34,11 @@ import type {
 	CallQuestionRow,
 	Cta,
 	FixingRow,
+	FixReportView,
 	MarketRow,
 	PrsBoard,
 	ReviewingRow,
+	StepTone,
 	StepView,
 	Verb,
 	YourCallRow,
@@ -557,11 +559,25 @@ const headPresses = (row: AnyRow): Cta[] =>
 			? row.ctas.filter((cta) => cta.kind !== "merge" && cta.kind !== "disarm")
 			: row.ctas;
 
-const STEP_DOT: Readonly<Record<StepView["state"], string>> = {
+/* A fold moving through the step is the mark's first word: done is the kit's
+   settled green, running its pulsing working mark in amber. */
+const STEP_DOT: Readonly<Record<Exclude<StepView["state"], "hollow">, string>> = {
 	done: "border-green bg-green",
-	running: "border-amber bg-amber",
-	hollow: "border-faint bg-transparent",
+	running: "border-amber bg-amber animate-working",
 };
+
+/* A hollow step wears its gate's temperature in the kit's tone colours — the
+   row dot's own (StateDot: needs = amber, broken = red, settled = green) —
+   so four identical circles never stand over a red CI, a conflict and three
+   approvals (PR-05). None stays the faint hollow ring. */
+const TONE_DOT: Readonly<Record<StepTone, string>> = {
+	bad: "border-red bg-red",
+	warn: "border-amber bg-amber",
+	ok: "border-green bg-green",
+	none: "border-faint bg-transparent",
+};
+
+const stepDot = (step: StepView): string => (step.state === "hollow" ? TONE_DOT[step.tone] : STEP_DOT[step.state]);
 
 const STEP_FACT: Readonly<Record<NonNullable<StepView["facts"][number]["tone"]>, string>> = {
 	positive: "text-green",
@@ -575,8 +591,8 @@ function Steps({ steps, land }: { readonly steps: readonly StepView[]; readonly 
 	return (
 		<div className="mt-[22px]">
 			{steps.map((step) => (
-				<div key={step.id} data-step={step.id} data-state={step.state} className="flex items-baseline gap-3 border-b border-line py-[7px]">
-					<span className={cx("relative top-px inline-block size-[9px] flex-none rounded-full border-[1.5px]", STEP_DOT[step.state])} />
+				<div key={step.id} data-step={step.id} data-state={step.state} data-tone={step.tone} className="flex items-baseline gap-3 border-b border-line py-[7px]">
+					<span className={cx("relative top-px inline-block size-[9px] flex-none rounded-full border-[1.5px]", stepDot(step))} />
 					<span className="w-16 flex-none text-row-title font-semibold text-ink">{step.label}</span>
 					<span className="flex min-w-0 flex-1 flex-col gap-1">
 						<span className="text-ui leading-[1.4] text-muted">
@@ -593,6 +609,83 @@ function Steps({ steps, land }: { readonly steps: readonly StepView[]; readonly 
 				</div>
 			))}
 		</div>
+	);
+}
+
+/** The desk's one line above the ledger (PR-05): what to do next, from the
+ *  first failing gate — the ledger under it is the evidence. Brian's rows
+ *  only; a market PR is not his to move. */
+function NextLine({ next }: { readonly next: string | null }) {
+	return next === null ? null : (
+		<div data-next className="mt-[22px] flex items-baseline gap-2 text-ui text-ink">
+			<span className="text-faint">Next</span>
+			<span>{next}</span>
+		</div>
+	);
+}
+
+const VERDICT_TONE: Readonly<Record<FixReportView["verdict"], "green" | "amber" | "red" | "neutral">> = {
+	fixed: "green",
+	"already-fixed": "green",
+	skipped: "neutral",
+	"needs-brian": "amber",
+	blocked: "red",
+	stopped: "neutral",
+};
+
+/** The report card (PR-06): the last fix report, the first card after the
+ *  ledger — the verdict and the fold as its head, the worker's summary as
+ *  prose, each question a row whose press seeds the composer under it, and
+ *  the head it was checked at in the foot. Kept past the lane; Dismiss is
+ *  the one way it leaves before the PR merges. */
+function ReportCard({
+	report,
+	pr,
+	controls,
+	onAsk,
+}: {
+	readonly report: FixReportView;
+	readonly pr: number;
+	readonly controls: Controls;
+	readonly onAsk: (question: string) => void;
+}) {
+	const key = `dismiss-report:${pr}`;
+	const state = controls.state(key);
+	return (
+		<section data-report={pr} aria-label={`Fix report for PR ${pr}`} className="mt-[22px] grid gap-2 rounded-card border border-line-strong bg-card px-4 py-3">
+			<div className="flex flex-wrap items-center gap-2">
+				<span className="text-row-title font-semibold text-ink">Report</span>
+				<Chip tone={VERDICT_TONE[report.verdict]} mono={false}>
+					{report.verdict}
+				</Chip>
+				<span className="font-mono text-fact text-muted">{report.fold}</span>
+				<span className="flex-1" />
+				<Press kind="ghost" size="sm" icon="x" disabled={state.busy === true} {...(state.failure === undefined ? {} : { title: state.failure })} onClick={() => controls.run(key, "dismiss-report", { pr })}>
+					{state.busy === true ? "Dismiss…" : "Dismiss"}
+				</Press>
+			</div>
+			<p className="whitespace-pre-wrap text-prose leading-[1.45] text-ink">{report.summary}</p>
+			{report.questions.length === 0 ? null : (
+				<ol aria-label="Questions from the worker" className="grid">
+					{report.questions.map((question, index) => (
+						<li key={index} data-question={index} className="flex items-baseline gap-2 border-t border-line py-2">
+							<span className="w-4 flex-none font-mono text-fact text-faint">{index + 1}</span>
+							<span className="min-w-0 flex-1 whitespace-pre-wrap text-prose text-ink">{question}</span>
+							<Press kind="ghost" size="sm" icon="chevron_d" label={`Answer question ${index + 1}`} onClick={() => onAsk(question)}>
+								Answer
+							</Press>
+						</li>
+					))}
+				</ol>
+			)}
+			<div className="flex flex-wrap items-center gap-x-2 font-mono text-fact text-muted">
+				<span>
+					{report.verified ? "verified at" : "reported at"} {report.sha.slice(0, 7)}
+				</span>
+				<span>· {clock(report.at)}</span>
+				{state.failure === undefined ? null : <span className="text-red">{state.failure}</span>}
+			</div>
+		</section>
 	);
 }
 
@@ -945,9 +1038,17 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsBo
 	const dispatchRef = useRef(dispatch);
 	dispatchRef.current = dispatch;
 	const [menu, setMenu] = useState(false);
-	/* The desk asks for its own PR's facts once, as it opens. */
+	/* The conversation's fold under the report card (PR-06), and the report
+	   question Brian picked to answer through the composer — both this PR's. */
+	const [talkOpen, setTalkOpen] = useState(false);
+	const [asked, setAsked] = useState<{ readonly index: number; readonly text: string } | null>(null);
+	/* The desk asks for its own PR's facts once, as it opens: `refresh` takes
+	   the PR as its row hint (team.context.ts `refreshInput`), so the next
+	   observation reads this PR sooner without running a whole tick. */
 	useEffect(() => {
 		if (Number.isFinite(pr)) void dispatchRef.current("refresh", { pr }).catch(() => {});
+		setTalkOpen(false);
+		setAsked(null);
 	}, [pr]);
 	const row = useMemo(() => (draw === null ? undefined : rowFor(draw, pr)), [draw, pr]);
 	if (draw === null) return null;
@@ -964,6 +1065,28 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsBo
 		{ label: "Close", onSelect: () => stage.close() },
 	];
 	const branch = branchOf(row);
+	/* Brian's rows carry a Next line (PR-05) and, when a worker reported on
+	   the PR, its report (PR-06). A question row's report IS its answer form
+	   (QuestionWork), so the card does not repeat it there. */
+	const next = "next" in row ? row.next : null;
+	const report = "fixReport" in row && row.rowKind !== "question" ? row.fixReport : null;
+	/* With a report standing, the conversation folds under it — the outcome
+	   first, the wall of tool calls on request. A live fix is the exception:
+	   its transcript is the work, the report a prior fold's. */
+	const folded = report !== null && row.rowKind !== "fix";
+	const askedBlock = (): string | null =>
+		asked === null ? null : `[tend selection]\n#${row.pr} question ${asked.index + 1} — ${asked.text}`;
+	const ask = (question: string) => {
+		setAsked({ index: report?.questions.indexOf(question) ?? 0, text: question });
+		setTalkOpen(true);
+	};
+	const askedLead =
+		asked === null ? null : (
+			<div data-asked className="flex items-center gap-2 pb-1 font-mono text-fact text-muted">
+				<span>answering question {asked.index + 1}</span>
+				<IconButton name="x" label="Drop the question" size={12} box={20} onClick={() => setAsked(null)} />
+			</div>
+		);
 	return (
 		<div data-desk={row.pr} aria-busy={watchStarting || undefined} className="flex min-h-0 flex-1 flex-col">
 			<div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3">
@@ -1017,17 +1140,20 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsBo
 					) : (
 						<>
 							{row.rowKind === "question" ? <QuestionWork key={`${row.pr}:${row.question}`} row={row} controls={controls} /> : null}
+							<NextLine next={next} />
 							<Steps steps={row.rowKind === "question" ? row.steps.map((step) => ({ ...step, hand: null })) : row.steps} {...(row.rowKind === "yours" ? { land: <AutoMergeSwitch row={row} controls={controls} /> } : {})} />
+							{report === null ? null : <ReportCard report={report} pr={row.pr} controls={controls} onAsk={ask} />}
 							{row.rowKind === "draft" ? <DraftWork row={row} controls={controls} Conversation={Conversation} conversationId={conversationId} /> : null}
-							{row.rowKind === "review" && conversationId === null ? (
+							{folded ? <Plate label="Conversation" open={talkOpen} onToggle={() => setTalkOpen((held) => !held)} className="mt-[22px] px-0" /> : null}
+							{folded && !talkOpen ? null : row.rowKind === "review" && conversationId === null ? (
 								<div role="status" className="mt-[22px] text-note text-muted">
 									{row.phase === "running" ? "Connecting to the reviewer…" : "Starting the reviewer…"}
 								</div>
 							) : row.rowKind === "draft" || row.rowKind === "question" ? null : conversationId === null ? (
-								<FirstMessage pr={row.pr} controls={controls} verb={row.rowKind === "market" ? "Review" : "Fix"} />
+								<FirstMessage key={asked?.index ?? "blank"} pr={row.pr} controls={controls} verb={row.rowKind === "market" ? "Review" : "Fix"} {...(asked === null ? {} : { seed: `> ${asked.text}\n\n` })} />
 							) : (
 								<div className="mt-[22px] flex min-h-0 flex-1 flex-col">
-									<Conversation key={conversationId} sessionId={conversationId} />
+									<Conversation key={conversationId} sessionId={conversationId} attach={askedBlock} {...(askedLead === null ? {} : { composerLead: askedLead })} />
 								</div>
 							)}
 						</>
@@ -1042,8 +1168,9 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsBo
  *  card whose primary press is the verb — the placeholder says what you
  *  write, the press says what happens. The first message opens Brian's
  *  hand on the PR (`talk`); Enter sends, ⇧Enter breaks the line. */
-function FirstMessage({ pr, controls, verb }: { readonly pr: number; readonly controls: Controls; readonly verb: string }) {
-	const [draft, setDraft] = useState("");
+function FirstMessage({ pr, controls, verb, seed = "" }: { readonly pr: number; readonly controls: Controls; readonly verb: string; readonly seed?: string }) {
+	/* A report question Brian picked arrives as the draft's first lines (PR-06). */
+	const [draft, setDraft] = useState(seed);
 	const key = `talk:${pr}`;
 	const state = controls.state(key);
 	const busy = state.busy === true;
