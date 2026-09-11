@@ -23,6 +23,7 @@ import {
 	PrRow,
 	type RegionProps,
 	StateDot,
+	Switch,
 	useContextView,
 	useControls,
 	useSelection,
@@ -47,33 +48,41 @@ import { PrAuthor, PrFilters } from "./PrFilters";
 import { matchesPrFilters, NO_PR_FILTERS, prFilterKey, prFiltersFromKey, type PrFilters as FilterValue } from "./pr-filters";
 import {
 	pullRequestStackScreen,
+	SCREEN_PLATES,
 	stackNodeCount,
 	type PullRequestStackNode,
+	type ScreenPlate,
 } from "./internal/pr-stack-screen";
 import type { WorkerCard } from "./lib/worker-delegation";
-import { ageWord, lineFactsOf, SEVERITIES } from "./view-model";
+import { ageWord, lineFactsOf, MARKET_PLATES, MARKET_PRECEDENCE, SEVERITIES } from "./view-model";
 
 /* Two readings of one context, both on the Stage 2 kit. The PAGE (h5, page
-   1 Contexts): plates Needs you · Working · Yours · Market · Drafts, one PR
-   line each — #id · title · ≤3 facts · verb on hover · age — stacks and
-   lanes folded as children. The DESK (S1Desk's structure on S2 tokens):
-   crumb · state · GitHub ↗ · the row's presses; fact chips · title · author ·
-   the step ledger CI / Review / Rebase / Land · findings with one selection ·
-   the lane's conversation or the composer whose press is the verb. The
+   1 Contexts): plates Needs you · Working · Yours · the market by obligation
+   (Asked you · Re-review due · Needs volunteers · Waiting on others · With
+   their author, PR-01) · Drafts, one PR line each — #id · title · ≤3 facts ·
+   verb on hover · age — stacks and lanes folded as children; under the
+   header a status strip with the two switches and the facts they explain
+   (PR-04). The DESK (S1Desk's structure on S2 tokens): crumb · state ·
+   GitHub ↗ · the row's presses; fact chips · title · author · the step
+   ledger CI / Review / Rebase / Land · findings with one selection · the
+   lane's conversation or the composer whose press is the verb. The
    view-model decides; this file is kit pieces over it. */
 
 type AnyRow = YourCallRow | ReviewingRow | FixingRow | YoursRow | MarketRow;
 type Stage = RegionProps["stage"];
 
-const PLATES = ["needsYou", "working", "yours", "market", "drafts"] as const;
-type PlateId = (typeof PLATES)[number];
+const PLATES = SCREEN_PLATES;
+type PlateId = ScreenPlate;
 const PLATE_LABEL: Readonly<Record<PlateId, string>> = {
 	needsYou: "Needs you",
 	working: "Working",
 	yours: "Yours",
-	market: "Market",
-	drafts: "Drafts",
+	...(Object.fromEntries(MARKET_PRECEDENCE.map(({ id, label }) => [id, label])) as Record<Exclude<PlateId, "needsYou" | "working" | "yours">, string>),
 };
+/* Folded until Brian opens them (ruling 1): the drafts, and the market's
+   catch-all — most of the market sits with its author, and none of it is
+   his to review. */
+const FOLDED_BY_DEFAULT: readonly PlateId[] = ["with-author", "drafts"];
 
 /** One control's identity: its kind and the PR it acts on — or, for a
  *  dismiss, the session it ends. */
@@ -82,17 +91,20 @@ const ctaKey = (cta: Cta, pr: number): string =>
 
 /* ——— the plates' fold state, remembered per context (h5) ——— */
 
-const foldKey = (contextId: string): string => `tend.prs.${contextId}.plates`;
+/* `.plates` held the five-plate page; the sectioned market starts from its
+   own default so With their author is folded on first sight rather than
+   inheriting an older list that never knew it. */
+const foldKey = (contextId: string): string => `tend.prs.${contextId}.plates.v2`;
 
 const readFolds = (contextId: string): ReadonlySet<PlateId> => {
 	try {
 		const raw = globalThis.localStorage?.getItem(foldKey(contextId));
 		const parsed: unknown = raw === null || raw === undefined ? null : JSON.parse(raw);
 		return new Set(
-			Array.isArray(parsed) ? parsed.filter((id): id is PlateId => (PLATES as readonly string[]).includes(String(id))) : ["drafts"],
+			Array.isArray(parsed) ? parsed.filter((id): id is PlateId => (PLATES as readonly string[]).includes(String(id))) : FOLDED_BY_DEFAULT,
 		);
 	} catch {
-		return new Set(["drafts"]);
+		return new Set(FOLDED_BY_DEFAULT);
 	}
 };
 
@@ -331,14 +343,41 @@ export const screenOf = (board: PrsBoard, query: string, filters: FilterValue = 
 		],
 	}, filters, query));
 	// Filter before forming stacks: an unmatched parent must never leak into an author's results.
+	// The market's status facet stays one word; the plate says the obligation.
+	const market = keep(filedOrder(board.market), "Market");
 	return pullRequestStackScreen<AnyRow>({
 		needsYou: keep(board.yourCall, "Needs you"),
 		working: keep([...board.reviewing, ...board.fixing], "Working"),
 		yours: keep(filedOrder(board.yours), "Yours"),
-		market: keep(filedOrder(board.market), "Market"),
+		...(Object.fromEntries(MARKET_PLATES.map((group) => [group, market.filter((row) => row.group === group)])) as Record<(typeof MARKET_PLATES)[number], MarketRow[]>),
 		drafts: keep(filedOrder(board.draftPrs), "Drafts"),
 	});
 };
+
+/** The status strip (PR-04), right under the header: Reviewing and Fixing as
+ *  the switches they are — each flip dispatches the context's own action —
+ *  then the facts the switches explain, in the mono fact voice. */
+function StatusStrip({ board, controls }: { readonly board: PrsBoard; readonly controls: Controls }) {
+	const flip = (name: "reviewing" | "fixing") => {
+		const key = `switch:${name}`;
+		const state = controls.state(key);
+		return (
+			<span className="inline-flex items-center gap-2">
+				<Switch label={name === "reviewing" ? "Reviewing" : "Fixing"} on={board.switches[name]} busy={state.busy === true} onFlip={(on) => controls.run(key, name, { on })} />
+				{state.failure === undefined ? null : <span className="text-note text-red">{state.failure}</span>}
+			</span>
+		);
+	};
+	return (
+		<div role="status" aria-label="Pull request status" data-strip className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-3 py-[6px] font-mono text-fact text-faint">
+			{flip("reviewing")}
+			{flip("fixing")}
+			{board.strip.map((fact) => (
+				<span key={fact}>{fact}</span>
+			))}
+		</div>
+	);
+}
 
 export default function PrsView({ draw, dispatch, stage, filters: initialFilters = NO_PR_FILTERS }: RegionProps<PrsBoard, WorkerCard> & { readonly filters?: FilterValue }) {
 	const [filters, setFilters] = useState(initialFilters);
@@ -380,6 +419,7 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 					onClick={() => controls.run("refresh", "refresh", {})}
 				/>
 			</div>
+			{draw === null ? null : <StatusStrip board={draw} controls={controls} />}
 			{draw === null || screen === null ? (
 				<div aria-busy="true" className="flex flex-col gap-1 px-2 pt-3">
 					{[260, 340, 300].map((width) => (
@@ -409,6 +449,12 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 						return (
 							<div key={id} data-plate={id}>
 								<Plate label={PLATE_LABEL[id]} count={stackNodeCount(nodes)} open={open} onToggle={() => togglePlate(id)} className="sticky top-0 z-[1] bg-surface" />
+								{/* The pilot's plan, one line under Needs volunteers (ruling 3). */}
+								{id === "volunteers" && open && draw.pilot !== null ? (
+									<div data-pilot className="px-[10px] pb-1 font-mono text-fact text-faint">
+										{draw.pilot}
+									</div>
+								) : null}
 								{open
 									? nodes.map((node) => (
 											<Line key={node.row.pr} node={node} depth={0} controls={controls} stage={stage} folds={filtering ? new Set() : rowFolds} onFold={toggleRow} />
@@ -527,30 +573,9 @@ function Steps({ steps, land }: { readonly steps: readonly StepView[]; readonly 
 	);
 }
 
-/** A switch from utilities: the word, an accent track, a paper knob. */
-function Switch({ label, on, busy, onFlip }: { readonly label: string; readonly on: boolean; readonly busy?: boolean; readonly onFlip?: (on: boolean) => void }) {
-	const inert = onFlip === undefined || busy === true;
-	return (
-		<span className={cx("inline-flex items-center gap-2", onFlip === undefined && "opacity-40")}>
-			<span className="font-mono text-fact text-muted">{label}</span>
-			<button
-				type="button"
-				role="switch"
-				aria-checked={on}
-				aria-busy={busy === true}
-				aria-label={label}
-				disabled={inert}
-				onClick={() => onFlip?.(!on)}
-				className={cx("relative h-4 w-[30px] flex-none rounded-full border-0 p-0", inert ? "cursor-default" : "cursor-pointer", on ? "bg-accent" : "bg-line-strong")}
-			>
-				<span aria-hidden="true" className={cx("absolute left-0.5 top-0.5 size-3 rounded-full bg-paper transition-transform", on ? "translate-x-3.5" : "translate-x-0")} />
-			</button>
-		</span>
-	);
-}
-
 /* Auto merge is live only when the board offers it — on needs a PR that is
-   ready now, off a PR the queue does not yet own. */
+   ready now, off a PR the queue does not yet own. The switch is the kit's
+   `Switch`, the one the status strip flips Reviewing and Fixing with. */
 function AutoMergeSwitch({ row, controls }: { readonly row: YoursRow; readonly controls: Controls }) {
 	const on = row.landing.kind === "armed" || row.landing.kind === "queued";
 	const flip = row.ctas.find((cta) => cta.kind === (on ? "disarm" : "merge"));

@@ -14,28 +14,33 @@ export type PullRequestStackNode<Row extends StackScreenRow> = {
 	contains: number;
 };
 
-type PullRequestStackScreen<Row extends StackScreenRow> = {
-	needsYou: PullRequestStackNode<Row>[];
-	working: PullRequestStackNode<Row>[];
-	yours: PullRequestStackNode<Row>[];
-	market: PullRequestStackNode<Row>[];
-	drafts: PullRequestStackNode<Row>[];
-};
-
-type ScreenInput<Row extends StackScreenRow> = {
-	needsYou: readonly Row[];
-	working: readonly Row[];
-	yours: readonly Row[];
-	market: readonly Row[];
-	drafts: readonly Row[];
-};
-
-type Plate = keyof PullRequestStackScreen<StackScreenRow>;
-
 /* A tree is filed by its most urgent member. This is what keeps an active base
  * and its queued descendants in one folder instead of splitting the stack
- * between Working and Yours. Individual cards still say their own state. */
-const PLATES: readonly Plate[] = ["needsYou", "working", "yours", "market", "drafts"];
+ * between Working and Yours. Individual cards still say their own state. The
+ * market is five plates by obligation (PR-01), in the view-model's precedence:
+ * a stack whose root sits with its author but whose child asked Brian files
+ * under Asked you. Drafts stay last — a draft is the least urgent member. */
+export const SCREEN_PLATES = [
+	"needsYou",
+	"working",
+	"yours",
+	"asked",
+	"re-review",
+	"volunteers",
+	"waiting",
+	"with-author",
+	"drafts",
+] as const;
+
+export type ScreenPlate = (typeof SCREEN_PLATES)[number];
+
+type PullRequestStackScreen<Row extends StackScreenRow> = Record<ScreenPlate, PullRequestStackNode<Row>[]>;
+
+type ScreenInput<Row extends StackScreenRow> = Record<ScreenPlate, readonly Row[]>;
+
+type Plate = ScreenPlate;
+
+const PLATES: readonly Plate[] = SCREEN_PLATES;
 
 type Located<Row extends StackScreenRow> = {
 	row: Row;
@@ -56,13 +61,7 @@ const rowOrder = (located: Located<StackScreenRow>): number =>
 export const pullRequestStackScreen = <Row extends StackScreenRow>(
 	input: ScreenInput<Row>,
 ): PullRequestStackScreen<Row> => {
-	const screen: PullRequestStackScreen<Row> = {
-		needsYou: [],
-		working: [],
-		yours: [],
-		market: [],
-		drafts: [],
-	};
+	const screen = Object.fromEntries(PLATES.map((plate) => [plate, [] as PullRequestStackNode<Row>[]])) as PullRequestStackScreen<Row>;
 	const located: Located<Row>[] = [];
 	const placed = new Set<number>();
 	let order = 0;

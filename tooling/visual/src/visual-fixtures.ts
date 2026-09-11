@@ -50,6 +50,73 @@ const slidTimes = <T,>(value: T, delta: number): T => {
 }
 const s2Draws = slidTimes(S2_DRAWS, Date.now() - S2_DRAWS_AT)
 
+/* The prs board as the view-model publishes it since PR-01 / PR-04: every
+   market row files under an obligation (`group`), the pilot's plan is one
+   line, and the switch facts ride a `strip`. The generated draw predates
+   those fields (its generator lives in the ai-sharing setup); until it is
+   regenerated the fixture lays them over it — the group read back off the
+   row's own word, which is the same precedence the view-model ranks by. */
+type S2MarketGroup = "asked" | "re-review" | "volunteers" | "waiting" | "with-author"
+const marketGroupOfWord = (word: string): S2MarketGroup =>
+  word.startsWith("asked you") ? "asked"
+    : word.startsWith("re-review due") ? "re-review"
+      : word.startsWith("needs volunteers") ? "volunteers"
+        : word.startsWith("waiting on") ? "waiting"
+          : "with-author"
+const s2PrsBoard = {
+  ...s2Draws.prs,
+  errors: [] as string[],
+  market: s2Draws.prs.market.map((row) => ({ ...row, group: marketGroupOfWord(row.glance.word) })),
+  pilot: null as string | null,
+  strip: ["2 queued", "1 running", "GitHub read 2m ago"],
+  status: [] as string[],
+}
+
+/* One market row per obligation for `state=prs-market` (PR-01): the verb by
+   group — Review where asked or wanted, Re-review where Brian's review went
+   stale, Open where the PR waits on others or sits with its author. */
+const s2MarketRow = (
+  pr: number,
+  title: string,
+  author: string,
+  waitingHours: number,
+  group: S2MarketGroup,
+  word: string,
+  verb: "review" | "re-review" | "open",
+): Record<string, unknown> => {
+  const base = s2Draws.prs.market[0]!
+  const press = verb === "open" ? { kind: "open", label: "Open" } : { kind: verb, label: verb === "review" ? "Review" : "Re-review", action: verb, input: { pr } }
+  return {
+    ...base,
+    pr,
+    url: `https://github.com/get-theo-ai/monorepo/pull/${pr}`,
+    title,
+    head: { author, initials: author.slice(0, 2).toUpperCase(), waitingHours },
+    glance: { ...base.glance, word, verb: press },
+    target: { kind: "sha", sha: `${pr}a1b2c`.slice(0, 7) },
+    waitingHours,
+    ctas: verb === "open" ? [{ kind: "review", label: "Review", action: "review", input: { pr } }] : [press],
+    group,
+  }
+}
+const s2MarketBoard = {
+  ...s2PrsBoard,
+  switches: { reviewing: false, fixing: false },
+  market: [
+    s2MarketRow(3473, "feat(ingest): stream CCI fingerprints through the queue", "tiago", 31, "asked", "asked you · CI + CodeRabbit at head", "review"),
+    s2MarketRow(3419, "fix(auth): refresh the session before the reset link expires", "alanpog", 9, "asked", "asked you", "review"),
+    s2MarketRow(3394, "refactor(pipeline): one fingerprint per processing unit", "mariana", 52, "re-review", "re-review due · you reviewed 9f3e2a1 · head moved", "re-review"),
+    s2MarketRow(3303, "feat(devservers): least-privilege sandbox-secret access", "tiago", 21, "volunteers", "needs volunteers · CI + CodeRabbit at head", "review"),
+    s2MarketRow(3388, "chore(ci): split the e2e matrix by product", "kaio", 14, "volunteers", "needs volunteers", "review"),
+    s2MarketRow(3351, "feat(gc): matter intake form v2", "mariana", 40, "waiting", "waiting on others · CI + CodeRabbit at head", "open"),
+    s2MarketRow(3220, "feat(auth): add reset-email deliverability diagnostics", "alanpog", 47, "with-author", "with their author", "open"),
+    s2MarketRow(3341, "fix(pl): bellwether export loses the plaintiff's county", "kaio", 26, "with-author", "with their author", "open"),
+    s2MarketRow(3402, "docs(adr): workspace scoping for the GC portfolio", "tiago", 5, "with-author", "with their author · you reviewed 4c1d0e7", "open"),
+  ],
+  pilot: "pilot: next up #3473, then #3394 (re-review)",
+  strip: ["3 queued, waiting for the switch", "1 running — your press on #3268", "GitHub read 2m ago"],
+}
+
 const settings = (appearance: TendSettings["appearance"]): TendSettings => ({
   appearance,
   contextsDirectory: "/Users/sample/.config/tend/contexts",
@@ -634,7 +701,7 @@ const s2Contexts: readonly TendBoardContext[] = [
     ...context("prs", "Pull requests", [s2Session("lane-3268", "fix lane · round 3", "running", since(22))]),
     ...fixtureView("prs"),
     /* The prs view-model's board, as the context publishes it (s2-draws.generated.ts). */
-    draw: s2Draws.prs,
+    draw: s2PrsBoard,
   },
   { ...context("planner", "Planner", []), ...fixtureView("planner") },
   { ...context("shells", "Shells", []), ...fixtureView("shells") },
@@ -1650,8 +1717,12 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   kit: ready([]),
   "kit-dark": ready([], "dark"),
   /* The Stage 2 shell (page 1): `layout=s2main` / `s2contexts`, `ui=…`. */
-  "smart-search": ready([{ ...s2Contexts[1]!, draw: { ...s2Draws.prs, errors: [], status: [] } }]),
-  "smart-search-dark": ready([{ ...s2Contexts[1]!, draw: { ...s2Draws.prs, errors: [], status: [] } }], "dark"),
+  "smart-search": ready([{ ...s2Contexts[1]!, draw: s2PrsBoard }]),
+  "smart-search-dark": ready([{ ...s2Contexts[1]!, draw: s2PrsBoard }], "dark"),
+  /* PR-01 / PR-04: the market by obligation, all five plates populated, the
+     switches off in the strip with the queue waiting on them; `layout=single`. */
+  "prs-market": ready([{ ...s2Contexts[1]!, draw: s2MarketBoard }], "light", s2Pins, s2Inbox),
+  "prs-market-dark": ready([{ ...s2Contexts[1]!, draw: s2MarketBoard }], "dark", s2Pins, s2Inbox),
   shell: ready(s2Contexts, "light", s2Pins, s2Inbox),
   "shell-dark": ready(s2Contexts, "dark", s2Pins, s2Inbox),
   /* Page 1 Subagents: `layout=s2subagents`. */
@@ -1831,6 +1902,8 @@ const workersDeskClientOptions: FakeTendClientOptions = {
 const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "smart-search": { fetchViewBundle: fetchFixtureView },
   "smart-search-dark": { fetchViewBundle: fetchFixtureView },
+  "prs-market": { fetchViewBundle: fetchFixtureView },
+  "prs-market-dark": { fetchViewBundle: fetchFixtureView },
   shell: { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   archived: { sessions: archivedSessionVerbs },
   "archived-dark": { sessions: archivedSessionVerbs },
