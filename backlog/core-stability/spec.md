@@ -40,3 +40,4 @@ configurable capture; CS-01 supplies the log file it exports.
 | [CS-05 — Version and quarantine the state document](issues/05-state-document-versioning.md) | task | ready-for-agent |
 | [CS-06 — Consolidate the stability idioms into shared modules](issues/06-consolidate-idioms.md) | task | ready-for-agent |
 | [CS-07 — Fault-injection harness for reconnect and restart](issues/07-fault-harness.md) | task | ready-for-agent |
+| [CS-08 — Reap the processes a worker leaves behind](issues/08-worker-process-reaping.md) | bug | ready-for-agent |
