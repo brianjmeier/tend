@@ -10,6 +10,7 @@ import {
 	type WorkerTend,
 } from "./lib/worker-delegation";
 import type { ManagedWorkspaces } from "./lib/managed-workspaces";
+import type { MonitorFacts } from "./lib/monitor-facts";
 import type { DeskBackend, DeskRoot } from "./lib/desk-backend";
 import type { DeskFiles, DeskReveal } from "./lib/desk-types";
 import {
@@ -69,13 +70,15 @@ export const workerController = workerDelegation;
 
 /**
  * The draw the Workers region and desk read: the roster's projection plus
- * two plain facts per session — where its Files stand (`files`) and what
- * its agent is pointing at (`reveal`). Absent on a projection built by
+ * three plain facts per session — where its Files stand (`files`), what
+ * its agent is pointing at (`reveal`) and what its monitors last said
+ * (`monitors`, docs/worker-monitors.md). Absent on a projection built by
  * hand, so every reader treats them as optional.
  */
 export type WorkersDraw = WorkersProjection & {
 	files?: Readonly<Record<string, DeskFiles>>;
 	reveal?: Readonly<Record<string, DeskReveal>>;
+	monitors?: MonitorFacts;
 };
 
 /** The root name a Worker's files are addressed by: its durable slot. */

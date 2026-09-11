@@ -17,6 +17,8 @@ import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/re
 
 import { sessionKey, TendViewProvider, type DeskProps, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"
 
+import selection from "./profile/selection.json"
+
 import WorkersView, { Desk, present } from "./tend.view"
 import type { WorkerRegion } from "./context"
 import type { WorkerCard, WorkerSummary } from "./controller"
@@ -25,14 +27,15 @@ import type { DeskReveal } from "./lib/desk-types"
 
 afterEach(cleanup)
 
-/* ————— the world: two Workers on this Mac (selection.json is Personal) ————— */
+/* Two Workers on the selected profile, without changing its selection. */
+const machine = selection.mode === "work" ? "brian@dev.internal" : "local"
 
 type Session = RegionProps<WorkerRegion, WorkerCard>["sessions"][number]
 const session = (id: string, displayName: string, status: "idle" | "running" = "idle"): Session => ({
   id,
   displayName,
   alive: true,
-  machine: "local",
+  machine,
   terminal: "zellij",
   mail: { revision: 0, count: 0 },
   card: { context: null, agent: null },
@@ -60,7 +63,7 @@ const draw = (over: Partial<WorkerRegion> = {}): WorkerRegion => ({
     { head: { kind: "frontline", sessionId: bare.id, slot: "s-bare", goal: "Dragged in from elsewhere" }, members: [{ slot: "s-bare", sessionId: bare.id, role: "frontline", depth: 0, status: "running", goal: "Dragged in from elsewhere" }] },
   ],
   workers: [
-    worker("s-fix", fix.id, "Fix the wheel focus ring", { mode: "isolated", cwd: "/home/brian/tend/s-fix", repository: "tend", branch: "main" }),
+    worker("s-fix", fix.id, "Fix the wheel focus ring", { mode: "isolated", cwd: "/home/example-user/tend/s-fix", repository: "tend", branch: "main" }),
     worker("s-bare", bare.id, "Dragged in from elsewhere", { mode: "foreign" }),
   ],
   ungrouped: [],
@@ -203,7 +206,7 @@ describe("the Workers desk", () => {
     const view = render(<Desk {...rememberingFiles(deskProps(fix.id, d))} />)
     expect(view.container.querySelector(`[data-worker-desk="${fix.id}"]`)).not.toBeNull()
     expect(view.getByText("Fix the wheel focus ring")).toBeDefined()
-    expect(view.getByText("Worker · local · tend · main")).toBeDefined()
+    expect(view.getByText(`Worker · ${machine} · tend · main`)).toBeDefined()
     expect(view.container.querySelector("[data-desk-root]")!.textContent).toBe("tend · main")
     fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
     expect(view.getByRole("region", { name: "Board" }).querySelector("[data-boards]")!.getAttribute("data-boards")).toBe(JSON.stringify({ session: fix.id }))
@@ -218,14 +221,14 @@ describe("the Workers desk", () => {
     expect(d.of("filesRead")).toEqual([])
     /* Opening a file reads it with the whole identity: session, machine, the Worker's root, path. */
     fireEvent.click(view.getByRole("button", { name: "a.ts" }))
-    await waitFor(() => expect(d.of("filesRead").map((call) => [call.input.sessionId, call.input.machine, call.input.root, call.input.path])).toEqual([[fix.id, "local", "worker:s-fix", "a.ts"]]))
+    await waitFor(() => expect(d.of("filesRead").map((call) => [call.input.sessionId, call.input.machine, call.input.root, call.input.path])).toEqual([[fix.id, machine, "worker:s-fix", "a.ts"]]))
   })
 
   test("a foreign Worker's remembered Files region explains the missing workspace without daemon calls", async () => {
     const d = daemon()
     const view = render(<Desk {...rememberingFiles(deskProps(bare.id, d))} />)
     expect(view.container.querySelector(`[data-worker-desk="${bare.id}"]`)).not.toBeNull()
-    expect(view.getByText("Worker · local")).toBeDefined()
+    expect(view.getByText(`Worker · ${machine}`)).toBeDefined()
     expect(within(view.getByRole("region", { name: "Files" })).getByText(NO_FILES)).toBeDefined()
     fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
     expect(view.getByRole("region", { name: "Board" }).querySelector("[data-boards]")).not.toBeNull()

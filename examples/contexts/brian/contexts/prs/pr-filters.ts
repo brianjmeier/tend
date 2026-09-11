@@ -1,0 +1,91 @@
+import type { ContextSearchSection } from "tend/kit";
+import { matchSearchFields, type SearchField } from "./lib/search-fields";
+import { prSearchText } from "./internal/pr-search";
+
+export type PrFilters = { readonly authors: readonly string[]; readonly statuses: readonly string[]; readonly prs?: readonly number[] };
+export const NO_PR_FILTERS: PrFilters = { authors: [], statuses: [] };
+
+export type PrSearchRecord = {
+	readonly number: number;
+	readonly title: string;
+	readonly author: string;
+	readonly status: string;
+	readonly summary?: string;
+	readonly keywords?: readonly string[];
+	readonly fields?: readonly SearchField[];
+};
+
+/** The context names the fields; matching and category discovery stay generic. */
+export const prSearchFields = (row: PrSearchRecord): readonly SearchField[] => [
+	{ label: "PR number", value: String(row.number) },
+	{ label: "Title", value: row.title },
+	{ label: "Author", value: row.author },
+	{ label: "Status", value: row.status },
+	...(row.summary ? [{ label: "Review", value: row.summary }] : []),
+	...(row.fields ?? []),
+	...(row.keywords ?? []).map(value => ({ label: "Details", value })),
+];
+
+const unique = (values: readonly string[]): string[] => [...new Set(values)].sort();
+
+/** These destinations belong to the PR view. Core treats the key as opaque. */
+export const prFilterKey = (filters: PrFilters): string => {
+	const params = new URLSearchParams();
+	for (const author of unique(filters.authors)) params.append("author", author);
+	for (const status of unique(filters.statuses)) params.append("status", status);
+	for (const number of [...new Set(filters.prs ?? [])].sort((a, b) => a - b)) params.append("pr", String(number));
+	return params.size === 0 ? "filters" : `filters?${params}`;
+};
+
+export const prFiltersFromKey = (key: string): PrFilters | null => {
+	if (key !== "filters" && !key.startsWith("filters?")) return null;
+	const params = new URLSearchParams(key.slice("filters?".length));
+	const prs = [...new Set(params.getAll("pr").filter(value => /^[1-9]\d*$/.test(value)).map(Number).filter(Number.isSafeInteger))].sort((a, b) => a - b);
+	return { ...(prs.length ? { prs } : {}), authors: unique(params.getAll("author").filter(Boolean)), statuses: unique(params.getAll("status").filter(Boolean)) };
+};
+
+/** OR within a facet, AND between facets; names are compared exactly. */
+export const matchesPrFilters = (row: PrSearchRecord, filters: PrFilters, query = ""): boolean => {
+	if (filters.prs?.length && !filters.prs.includes(row.number)) return false;
+	if (filters.authors.length > 0 && !filters.authors.some((author) => prSearchText(author) === prSearchText(row.author))) return false;
+	if (filters.statuses.length > 0 && !filters.statuses.includes(row.status)) return false;
+	return matchSearchFields(prSearchFields(row), query) !== null;
+};
+
+/** Complete search inventory, separate from the intentionally short sidebar. */
+export const prSearchCatalog = (records: readonly PrSearchRecord[], repository?: string): readonly ContextSearchSection[] => {
+	const rows = [...new Map(records.map((row) => [row.number, row])).values()];
+	const authorCounts = new Map<string, number>();
+	for (const row of rows) {
+		if (row.author) authorCounts.set(row.author, (authorCounts.get(row.author) ?? 0) + 1);
+	}
+	const authors = [...authorCounts.keys()].sort();
+	const statuses = unique(rows.map((row) => row.status));
+	return [
+		{ label: "Pull requests", rows: rows.map((row) => ({
+			id: `pr:${row.number}`, title: `#${row.number} ${row.title}`,
+			subtitle: [row.author ? `@${row.author}` : "Unknown author", row.status].join(" · "),
+			keywords: [row.author, "PR", "PRs", "pull requests", repository ?? "", ...(row.keywords ?? []), ...(row.fields ?? []).map(field => field.value)],
+			target: { desk: String(row.number) },
+			preview: { fields: [
+				{ label: "Author", value: row.author ? `@${row.author}` : "Unknown author" },
+				{ label: "Status", value: row.status },
+				...(repository ? [{ label: "Repository", value: repository }] : []),
+				...(row.summary ? [{ label: "Review", value: row.summary }] : []),
+			] },
+		})) },
+		{ label: "PR filters", rows: [
+			{ id: "filters", title: "Filter pull requests…", keywords: ["PRs", "author", "status", "number", "title", "URL", "branch", "project"], target: { desk: "filters" } },
+			...rows.map((row) => ({
+				id: `filter-pr:${row.number}`, title: `Filter to #${row.number} ${row.title}`,
+				subtitle: "Filter by pull request", keywords: [row.author, repository ?? "", ...(row.keywords ?? []), ...(row.fields ?? []).map(field => field.value)],
+				target: { desk: prFilterKey({ ...NO_PR_FILTERS, prs: [row.number] }) },
+			})),
+			...authors.map((author) => ({
+				id: `author:${author}`, title: `PRs by @${author}`, subtitle: `${authorCounts.get(author)} ${authorCounts.get(author) === 1 ? "pull request" : "pull requests"} · Filter by author`,
+				keywords: [author, "author", "pull requests"], target: { desk: prFilterKey({ authors: [author], statuses: [] }) },
+			})),
+			...statuses.map((status) => ({ id: `status:${status}`, title: `${status} PRs`, subtitle: "Filter by status", keywords: ["pull requests"], target: { desk: prFilterKey({ authors: [], statuses: [status] }) } })),
+		] },
+	];
+};

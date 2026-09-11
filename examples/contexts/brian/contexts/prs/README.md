@@ -1,5 +1,26 @@
 # Pull Requests
 
+## Author search and filters
+
+Cmd K searches all PRs on the current board, including Market and Drafts.
+Typing a GitHub login (for example `alan`) returns matching PRs with author
+and status, plus `PRs by @reviewer-alpha…` to open an author-filtered list. Result
+previews show review facts without treating reviewer mentions as authors.
+
+The list and each PR detail show the author explicitly; clicking the author
+opens that same filter. **Filters** combines authors and board statuses (OR
+within each group, AND between groups). Chips remove individual filters;
+**Clear filters** resets them. Filtering retains matching stack children
+without displaying nonmatching parents, and reveals matching drafts.
+
+`present().search` is separate from sidebar navigation. It requires the Tend
+core search-catalog extension documented in `docs/context-search.md` in the
+Tend repository. Older core versions ignore the catalog. Filter destinations
+are ordinary context-owned desk keys, and opening a PR is read-only except
+for refreshing its facts; work still requires an explicit action.
+
+## Board behavior
+
 `prs` is the one board for the PR market, Brian's authored pull requests,
 review lanes, and deterministic fix folds. The loop reads the visible market
 from GitHub itself (one market search on an adaptive 30-second-to-four-minute
@@ -114,8 +135,17 @@ writes at once. `A` failing blocks `A1`; it does not block `B`, because `B`'s
 only ancestor is the completed `base`.
 
 **Talk** creates a normal context-origin Worker in the PR checkout. Returned
-PR conversations remain rostered and can be restored or woken from Workers;
-they no longer disappear merely because their session left the context view.
+PR conversations remain rostered while the PR needs work. On the next
+observation after Brian approves someone else's PR, or any tracked PR merges
+or closes, Tend archives and permanently deletes its sessions and removes all
+of its owned review, fix, and Talk clones, including local scratch files.
+Approvals posted directly on GitHub are detected on due polls. Cleanup intent
+survives a restart and failures are retried. A requested re-review may create
+a fresh clone after an earlier approval.
+
+Clones are prepared only when a review, fix fold, or Talk session actually
+starts. Polling, queued work, and browsing never clone in advance, and PR
+workspaces never replenish background spare clones.
 Review and fix lanes use that same conversation surface: opening a PR whose
 Worker is running streams its live session in the desk, with no background-only
 rendering path.
@@ -137,3 +167,17 @@ repository at the PR's head branch). The new Worker is a peer in Workers, not
 the lane's child. A hand dragged to Workers on the Board is forgotten by this
 context on the next tick (its checkout is left alone — the moved session is
 still working in it), and Talk opens a fresh hand on the PR.
+
+## Search and filters
+
+Cmd K searches PRs and authors through the global search catalog. The **Filters**
+CTA opens a PR-owned mode in that same command center: search author/status
+choices, toggle multiple values, open a matching PR, or choose **Show matching
+PRs** to apply the typed query to the list. **Clear filters** resets facets and
+text. The list shows a readout of applied filters, with no inline search input
+or separate filter popover. Both team and personal views use this mode.
+
+The mode uses the generic renderer-local `stage.openCommandCenter` port from
+`tend/kit`. PR vocabulary, matching, facet composition, and state stay in this
+context's `pr-command-center.ts`; the shell only hosts it. A runtime with this
+port is required for the Filters launcher.

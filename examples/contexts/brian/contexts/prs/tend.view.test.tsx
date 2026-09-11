@@ -5,7 +5,7 @@
  * worker's conversation instead of staging a PR that does not exist.
  */
 
-import "../../lib/test-dom";
+import "./lib/test-dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, render } from "@testing-library/react";
@@ -21,7 +21,7 @@ const lane: Session = {
 	id: "w-lane",
 	displayName: "#3075 · fixing the registry",
 	alive: true,
-	machine: "dev-brian",
+	machine: "dev-example",
 	terminal: "zellij",
 	mail: { revision: 0, count: 0 },
 	card: { context: null, agent: null },
@@ -71,4 +71,23 @@ describe("the Pull requests desk", () => {
 		expect(view.getByText("This worker is no longer on the board")).toBeDefined();
 		expect(view.container.querySelector("[data-conversation]")).toBeNull();
 	});
+});
+
+const solo = {
+  kind: "solo", profile: { id: "personal", label: "Personal" }, repository: "example-user/tend",
+  prs: [{ number: 3075, title: "Preserve the solo desk", author: "example-user", state: "OPEN", isDraft: false, checks: { state: "passing", failing: [] }, headRefName: "fix", baseRefName: "main", url: "https://github.com/example-user/tend/pull/3075" }],
+  workers: { workers: [] },
+} as unknown as Extract<DeskArgs["draw"], { kind: "solo" }>;
+
+test("a Personal PR number keeps the existing solo detail desk and explicit work action", () => {
+  const view = render(<TendViewProvider runtime={runtime}><Desk {...deskProps("3075")} draw={solo} /></TendViewProvider>);
+  expect(view.getByRole("heading", { name: "#3075 Preserve the solo desk" })).toBeDefined();
+  expect(view.getByRole("button", { name: "Review & fix" })).toBeDefined();
+  expect(view.container.querySelector("[data-conversation]")).toBeNull();
+});
+
+test("a Personal PR session opens its conversation without treating the session key as a PR number", () => {
+  const view = render(<TendViewProvider runtime={runtime}><Desk {...deskProps(sessionKey(lane.id))} draw={solo} /></TendViewProvider>);
+  expect(view.container.querySelector("[data-conversation]")?.getAttribute("data-conversation")).toBe(lane.id);
+  expect(view.queryByText("This pull request is no longer on the board")).toBeNull();
 });

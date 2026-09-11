@@ -1,7 +1,7 @@
 import { createReportQuestions, extractReportQuestions, type QuestionSource } from "./internal/report-questions";
 import { randomUUID } from "node:crypto";
 import { unlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { boundedProse, loadDurableFile, saveDurableFile } from "./lib/durable-file";
 import { isRecord, isString } from "./lib/decode";
@@ -74,6 +74,9 @@ import {
 	verdictOfEvent,
 } from "./internal/review-ledger";
 import { handoffBrief, managedRepositoryNameOf } from "./internal/handoff-brief";
+import { sendSessionContinuation } from "./lib/session-continuation";
+import { createPrBabysitting, type Babysitter } from "./lib/pr-babysitting";
+import { loadFixList } from "./internal/fix-list";
 import { MANAGED_REPOSITORIES } from "./lib/managed-workspaces";
 import {
 	activateReview,
@@ -124,6 +127,7 @@ import {
 	type WorkerRoster,
 } from "./lib/worker-roster";
 import {
+	retireFixing,
 	observeFixing,
 	queueFixing,
 	queueStopFixing,
@@ -132,7 +136,7 @@ import {
 	stopFixing,
 	type FixingView,
 } from "./fixing";
-import { isFixVerdict } from "./internal/fix-runtime";
+import { isFixVerdict, loadFixRuntime } from "./internal/fix-runtime";
 import {
 	SEVERITIES,
 	standingFindings,
@@ -401,6 +405,20 @@ type HandRecord = {
 	startedAt: string;
 };
 
+/** Conversation continuity survives completion of any one review/fix pass. */
+type PrConversation = { sessionId: string; slot: string; checkout: string; startedAt: string; checkoutOwner?: "workers" };
+
+/** Durable ownership survives conversation replacement and failed cleanup. */
+type PrWorkspace = {
+	pr: number;
+	pool: "review" | "fix";
+	slot: string;
+	checkout: string;
+	startedAt: string;
+	sessions: string[];
+	cleanup?: true;
+};
+
 type PrsBoardState = {
 	/** One run per PR. Its phase is the complete review lifecycle state. */
 	reviews: ReviewRuns;
@@ -408,7 +426,9 @@ type PrsBoardState = {
 	reports: Record<string, StoredReviewReport>;
 	answers: Record<string, AnswerRecord[]>;
 	clones: Record<string, CloneRecord>;
+	workspaces: Record<string, PrWorkspace>;
 	hands: Record<string, HandRecord>;
+	conversations: Record<string, PrConversation>;
 	/** Brian's two switches, kept on the board so they survive a daemon
 	 *  restart: reviewing = the pilot may launch reviews on its own; fixing =
 	 *  the fix list may hand queued folds to workers on its own. Both start
@@ -430,7 +450,9 @@ export const emptyBoardState = (): PrsBoardState => ({
 	reports: {},
 	answers: {},
 	clones: {},
+	workspaces: {},
 	hands: {},
+	conversations: {},
 	switches: { reviewing: false, fixing: false },
 	reviewPublication: "agent-choice",
 });
@@ -518,7 +540,9 @@ const decodeBoardState = (value: unknown): PrsBoardState => {
 	if (!isRecord(value)) throw new Error("The board state is invalid.");
 	/* Boards saved before hands existed carry no key: an empty record. */
 	const rawHands = value.hands === undefined ? {} : value.hands;
+	const rawConversations = value.conversations === undefined ? {} : value.conversations;
 	if (
+		!isRecord(rawConversations) ||
 		!isRecord(rawHands) ||
 		!isRecord(value.drafts) ||
 		!isRecord(value.reports) ||
@@ -595,7 +619,29 @@ const decodeBoardState = (value: unknown): PrsBoardState => {
 			startedAt: raw.startedAt,
 		};
 	}
+	const workspaces: Record<string, PrWorkspace> = {};
+	if (value.workspaces !== undefined) {
+		if (!isRecord(value.workspaces)) throw new Error("The workspace inventory is invalid.");
+		for (const [key, raw] of Object.entries(value.workspaces)) {
+			if (!isRecord(raw) || !Number.isSafeInteger(raw.pr) || Number(raw.pr) <= 0 ||
+				(raw.pool !== "review" && raw.pool !== "fix") || !isString(raw.slot) ||
+				!isString(raw.checkout) || !isString(raw.startedAt) || !Number.isFinite(Date.parse(raw.startedAt)) ||
+				!Array.isArray(raw.sessions) || !raw.sessions.every(isString) ||
+				(raw.cleanup !== undefined && raw.cleanup !== true) || key !== `${raw.pool}:${raw.slot}`) {
+				throw new Error("The workspace inventory is invalid.");
+			}
+			workspaces[key] = raw as PrWorkspace;
+		}
+	}
 	const clones: Record<string, CloneRecord> = {};
+	const conversations: Record<string, PrConversation> = {};
+	for (const [pr, raw] of Object.entries(rawConversations)) {
+		if (!isRecord(raw) || !isString(raw.sessionId) || !isString(raw.slot) ||
+			!isString(raw.checkout) || !isString(raw.startedAt) || !(raw.checkoutOwner === undefined || raw.checkoutOwner === "workers")) {
+			throw new Error("The board state is invalid.");
+		}
+		conversations[pr] = { sessionId: raw.sessionId, slot: raw.slot, checkout: raw.checkout, startedAt: raw.startedAt, ...(raw.checkoutOwner === "workers" ? { checkoutOwner: "workers" as const } : {}) };
+	}
 	for (const [pr, raw] of Object.entries(value.clones)) {
 		if (
 			!isRecord(raw) ||
@@ -618,7 +664,7 @@ const decodeBoardState = (value: unknown): PrsBoardState => {
 	const reviewPublication = REVIEW_PUBLICATION_POLICIES.includes(value.reviewPublication as never)
 		? value.reviewPublication as ReviewPublicationPolicy
 		: "agent-choice";
-	return { reviews, drafts, reports, answers, clones, hands, switches, reviewPublication };
+	return { reviews, drafts, reports, answers, clones, workspaces, hands, conversations, switches, reviewPublication };
 };
 
 /** What a hand is told before Brian's own words: the PR, where it is checked
@@ -751,7 +797,11 @@ type PrsCaller = { kind: "user" } | { kind: "agent"; sessionId: string };
 export type PrsTend = WorkerTend &
 	ManagedCommandHost & {
 		draw(board: PrsBoard): Promise<unknown>;
-		sessions: WorkerTend["sessions"] & { kill(id: string): Promise<void> };
+		sessions: WorkerTend["sessions"] & {
+			kill(id: string): Promise<void>; delete(id: string): Promise<void>;
+			move(id: string, contextId: string): Promise<void>;
+			configure(input: { id: string; compact: true }): Promise<void>;
+		};
 	};
 
 type PreparedReviewWorkspace = { slot: string; checkout: string };
@@ -764,6 +814,10 @@ type FixVerificationInput = {
 };
 
 export type PrsSeams = {
+	readBabysitter(tend: PrsTend, sessionId: string, pr: DigestPr): Promise<Babysitter>;
+	registerBabysitter(worker: Babysitter, pr: number): Promise<{ sessionId: string; slot: string }>;
+	moveBabysitter(tend: PrsTend, sessionId: string): Promise<void>;
+	compactBabysitter(tend: PrsTend, sessionId: string): Promise<void>;
 	extractQuestions?(tend: PrsTend, source: QuestionSource): Promise<string[]>;
 	now(): Date;
 	cadence: PollCadence;
@@ -785,7 +839,7 @@ export type PrsSeams = {
 	readDiagnosis(tend: PrsTend, pr: number): Promise<PullRequestDiagnosis>;
 	readPullRequestState(tend: PrsTend, pr: number): Promise<PullRequest["state"]>;
 	prepareReviewWorkspace(tend: PrsTend, pr: DigestPr, detail: PrDetail): Promise<PreparedReviewWorkspace>;
-	removeReviewWorkspace(tend: PrsTend, slot: string): Promise<void>;
+	removeReviewWorkspace(tend: PrsTend, slot: string, options?: { discardLocalWork: true }): Promise<void>;
 	/** A hand's checkout: the PR's head branch, or fresh main for post-merge work,
 	 *  in its own slot, so a hand and
 	 *  a review on the same PR never share a working tree. Removed through
@@ -807,7 +861,7 @@ export type PrsSeams = {
 			isCrossRepository: boolean;
 		},
 	): Promise<{ checkout: string }>;
-	removeFixWorkspace(tend: PrsTend, slot: string): Promise<void>;
+	removeFixWorkspace(tend: PrsTend, slot: string, options?: { discardLocalWork: true }): Promise<void>;
 	reconcile(tend: PrsTend, ctx: PrsContext): Promise<WorkersProjection>;
 	delegate(
 		tend: PrsTend,
@@ -905,8 +959,9 @@ export const prsMachine = (
 	return machine;
 };
 
+const defaultPrsRoster = createWorkerRoster({ root: defaultRosterRoot(process.env, PRS_NAMESPACE) });
 const defaultDelegation = createPrsDelegation({
-	roster: createWorkerRoster({ root: defaultRosterRoot(process.env, PRS_NAMESPACE) }),
+	roster: defaultPrsRoster,
 	cleanup: createCleanupQueue({ root: defaultRosterRoot(process.env, PRS_NAMESPACE) }),
 	workspacesFor: (tend, namespace) =>
 		createManagedWorkspaces({ namespace, runner: createManagedCommandRunner(tend) }),
@@ -1094,14 +1149,15 @@ export const createDefaultPrsSeams = (
 		detail: { isCrossRepository: boolean; baseRefName: string; headRefName: string },
 		postMergeBranch?: string,
 	): Promise<{ slot: string; checkout: string }> => {
-		// A new post-merge hand must fetch current main without resetting an older hand’s work.
-		const suffix = postMergeBranch === undefined ? "" : `\npost-merge-${randomUUID()}`;
+		// A replacement hand must never reuse a checkout held by a departed session.
+		const suffix = kind === "hand" ? `\nhand-${randomUUID()}` : "";
 		const slot = deterministicSlot(`tend-prs-${kind}\n${config.workspaceRepo}\n${pr.pr}${suffix}`);
 		const prepared = await reviewWorkspaces(tend).prepare({
 			slot,
 			repository: config.workspaceRepo,
 			branch: postMergeBranch ?? workBranchOf(detail),
 			spareBranch: managedDefaultBranch(config.workspaceRepo),
+			warmSpare: false,
 		});
 		return { slot, checkout: prepared.checkout };
 	};
@@ -1119,6 +1175,35 @@ export const createDefaultPrsSeams = (
 
 	return {
 		extractQuestions: (tend, source) => extractReportQuestions(raw(tend), source),
+		readBabysitter: async (tend, sessionId, pr) => {
+			const workers = createWorkerRoster({ root: defaultRosterRoot(process.env, "workers") });
+			const entries = [...await defaultPrsRoster.entries(), ...await workers.entries()];
+			const entry = entries.find((candidate) => candidate.sessionId === sessionId && candidate.archived !== true);
+			if (entry?.workspace === undefined || entry.workspace.mode === "foreign") throw new Error("Babysitting requires a recorded Worker checkout for the calling session.");
+			if (pr.isCrossRepository === true) throw new Error("Babysitting requires a branch in the configured repository.");
+			const checkout = entry.workspace.cwd;
+			const branch = (await runChecked(raw(tend), ["git", "-C", checkout, "branch", "--show-current"])).trim();
+			const remote = (await runChecked(raw(tend), ["git", "-C", checkout, "remote", "get-url", "origin"])).trim()
+				.replace(/^git@github\.com:/, "").replace(/^https:\/\/github\.com\//, "").replace(/^ssh:\/\/git@github\.com\//, "").replace(/\.git$/, "");
+			if (remote.toLowerCase() !== config.repository.toLowerCase() || branch !== pr.headRefName) throw new Error("The calling Worker's checkout must match this PR's repository and head branch.");
+			return { sessionId, slot: entry.slot, checkout };
+		},
+		registerBabysitter: (worker, pr) => defaultPrsRoster.mutate((entries) => {
+			const existing = entries.find((entry) => entry.sessionId === worker.sessionId);
+			const slot = existing?.slot ?? worker.slot;
+			if (existing !== undefined) {
+				if (existing.workspace?.mode === "foreign" || existing.workspace?.cwd !== worker.checkout) throw new Error("The PR session checkout changed during the handoff.");
+				return { entries, result: { sessionId: worker.sessionId, slot } };
+			}
+			if (entries.some((entry) => entry.slot === slot && entry.sessionId !== worker.sessionId)) throw new Error("The PR Worker slot belongs to a different session.");
+			return { entries: [...entries.filter((entry) => entry.slot !== slot), {
+				slot, sessionId: worker.sessionId, role: "frontline", supervisor: null, root: slot,
+				origin: { kind: "context", contextId: PRS_NAMESPACE, goal: `Babysit PR #${pr}` },
+				goal: `Babysit PR #${pr}`, workspace: { mode: "shared", cwd: worker.checkout },
+			}], result: { sessionId: worker.sessionId, slot } };
+		}),
+		moveBabysitter: (tend, sessionId) => tend.sessions.move(sessionId, PRS_NAMESPACE),
+		compactBabysitter: (tend, sessionId) => tend.sessions.configure({ id: sessionId, compact: true }),
 		now: () => new Date(),
 		cadence: createPollCadence(),
 		/* The market is Tend's own read of GitHub (market-feed.ts): the search
@@ -1197,7 +1282,7 @@ export const createDefaultPrsSeams = (
 		readPullRequestState: async (tend, pr) =>
 			(await pullRequestByNumber(pr, budgeted(tend), config.repository)).state,
 		prepareReviewWorkspace: (tend, pr, detail) => prepareSlotWorkspace(tend, "review", pr, detail),
-		removeReviewWorkspace: (tend, slot) => reviewWorkspaces(tend).remove(slot),
+		removeReviewWorkspace: (tend, slot, options) => reviewWorkspaces(tend).remove(slot, options),
 		prepareHandWorkspace: (tend, pr, detail, postMergeBranch) =>
 			prepareSlotWorkspace(tend, "hand", pr, detail, postMergeBranch),
 		prepareFixWorkspace: async (tend, input) => ({
@@ -1206,12 +1291,17 @@ export const createDefaultPrsSeams = (
 					slot: input.slot,
 					repository: input.repository,
 					branch: input.branch,
+					warmSpare: false,
 					spareBranch: input.spareBranch,
 				})
 			).checkout,
 		}),
-		removeFixWorkspace: (tend, slot) => fixWorkspaces(tend).remove(slot),
-		reconcile: (tend, ctx) => delegation.reconcile(tend, workerContext(ctx)),
+		removeFixWorkspace: (tend, slot, options) => fixWorkspaces(tend).remove(slot, options),
+		reconcile: async (tend, ctx) => {
+			await reviewWorkspaces(tend).pruneSpares?.(0);
+			await fixWorkspaces(tend).pruneSpares?.(0);
+			return delegation.reconcile(tend, workerContext(ctx));
+		},
 		delegate: (tend, ctx, input) => delegation.delegate(tend, workerContext(ctx), input),
 		dismiss: (tend, ctx, input) => delegation.dismiss(tend, workerContext(ctx), input),
 		inspect: (tend, ctx, input) => delegation.inspect(tend, workerContext(ctx), input),
@@ -1408,7 +1498,13 @@ const decodeReviewReport = (raw: unknown): ReviewReportInput => {
 	};
 };
 
-const digestFingerprint = (digest: ReviewDigest): string =>
+/* What the cadence watches (`poll-cadence.ts`): the facts the board acts on.
+   `updatedAt` is deliberately not one of them — every comment on any of the
+   market's PRs bumps it, and over a busy team's twenty-odd open PRs that is
+   nearly every tick, which held the cadence at thirty seconds all day
+   (2026-09-10: ~1,300 gh calls an hour, the account's GraphQL budget). The
+   probes that key on updatedAt still see it on the next due tick. */
+export const digestFingerprint = (digest: ReviewDigest): string =>
 	JSON.stringify(
 		digest.prs
 			.map((pr) => [
@@ -1417,7 +1513,6 @@ const digestFingerprint = (digest: ReviewDigest): string =>
 				pr.headRefName ?? null,
 				pr.baseRefName ?? null,
 				pr.isCrossRepository ?? null,
-				pr.updatedAt ?? null,
 				pr.bucket,
 				pr.mergeState,
 				/* When the ball last moved, not how long ago: hours tick every minute
@@ -1449,6 +1544,7 @@ export const createPrsController = ({
 	paths?: PrsPaths;
 	seams?: PrsSeams;
 }) => {
+	const babysitting = createPrBabysitting(`${paths.fixList}.handoffs`);
 	let board: PrsBoardState | null = null;
 	let boardError: string | null = null;
 	let ledger: ReviewLedger | null = null;
@@ -1494,6 +1590,12 @@ export const createPrsController = ({
 	/* GitHub's updatedAt as of the last posted-review / re-review probe per PR. */
 	const draftProbedAt = new Map<number, string>();
 	const reReviewProbedAt = new Map<number, string>();
+	/* The cleanup pass's point reads, memoized the same way: a merge, a close
+	   and a review each bump updatedAt, so a retained PR unchanged since the
+	   last probe cannot have finished. Before this, six `pr view`s and three
+	   paginated review lists went out on every due tick. */
+	const cleanupOpenAt = new Map<number, string>();
+	const cleanupReviews = new Map<number, { updatedAt: string; reviews: PostedReview[] }>();
 	/** Every caller — button, pilot, or recovery — joins the same PR launch. */
 	const reviewLaunches = new Map<number, Promise<{ sessionId: string; slot: string }>>();
 
@@ -1585,22 +1687,84 @@ export const createPrsController = ({
 		return true;
 	};
 
+	const rememberWorkspace = (pr: number, pool: PrWorkspace["pool"], slot: string, checkout: string, startedAt = nowIso(), renewed = false): void => {
+		const key = `${pool}:${slot}`;
+		const workspaces = requireBoard().workspaces;
+		workspaces[key] ??= { pr, pool, slot, checkout, startedAt, sessions: [] };
+		if (renewed) workspaces[key]!.startedAt = startedAt;
+	};
+
+	const assertWorkspaceReady = (pr: number): void => {
+		if (Object.values(requireBoard().workspaces).some((workspace) => workspace.pr === pr && workspace.cleanup)) {
+			throw new Error("This PR's previous workspace is still being cleaned up.");
+		}
+	};
+
+	const previousConversation = (pr: number): { conversation: PrConversation; worker: WorkerSummary } | undefined => {
+		const state = requireBoard();
+		const key = String(pr);
+		const hand = state.hands[key];
+		if (Object.values(state.workspaces).some((workspace) => workspace.pr === pr && workspace.cleanup)) return undefined;
+		const saved = state.conversations[key] ?? (hand?.worker && hand.sessionId
+			? { ...hand, slot: hand.worker, sessionId: hand.sessionId }
+			: undefined);
+		if (saved === undefined) return undefined;
+		const worker = workerForSlot(saved.slot);
+		if (worker?.sessionId == null || worker.state === "departed" || worker.state === "archived" || worker.state === "failed") return undefined;
+		return { conversation: { ...saved, sessionId: worker.sessionId }, worker };
+	};
+
+	const rememberConversation = (pr: number, worker: { sessionId: string; slot: string }, checkout: string, checkoutOwner?: "workers"): void => {
+		const previous = requireBoard().conversations[String(pr)];
+		const owner = checkoutOwner ?? (previous?.checkout === checkout ? previous.checkoutOwner : undefined);
+		requireBoard().conversations[String(pr)] = { ...worker, checkout, startedAt: nowIso(), ...(owner ? { checkoutOwner: owner } : {}) };
+		rememberSession(worker.sessionId, worker.slot);
+		for (const workspace of Object.values(requireBoard().workspaces)) {
+			if (workspace.checkout === checkout && !workspace.sessions.includes(worker.sessionId)) workspace.sessions.push(worker.sessionId);
+		}
+	};
+
+	const fixWorkspaceSlots = new Map<string, string>();
+	const continueWorker = (tend: PrsTend, id: string, body: string, revive: boolean): Promise<void> =>
+		sendSessionContinuation({
+			send: (input) => seams.send(tend, input.id, input.body),
+			revive: (sessionId) => seams.revive(tend, sessionId),
+		}, { id, body, revive });
+
 	const fixingDependencies = (tend: PrsTend, ctx: PrsContext) => ({
 		devLogin: config.dev.ghLogin,
 		now: nowIso,
 		workspaceRepo: config.workspaceRepo,
 		readDiagnosis: (pr: number) => seams.readDiagnosis(tend, pr),
 		readPullRequestState: (pr: number) => seams.readPullRequestState(tend, pr),
-		prepareWorkspace: (input: {
+		prepareWorkspace: async (input: {
 			pr: number;
 			slot: string;
 			repository: ManagedRepository;
 			branch: string;
 			spareBranch: string;
 			isCrossRepository: boolean;
-		}) => seams.prepareFixWorkspace(tend, input),
-		discardWorkspace: (slot: string) => seams.removeFixWorkspace(tend, slot),
+		}) => {
+			assertWorkspaceReady(input.pr);
+			const previous = previousConversation(input.pr);
+			if (previous !== undefined) return Promise.resolve({ checkout: previous.conversation.checkout });
+			const saved = requireBoard().conversations[String(input.pr)];
+			const slot = saved === undefined ? input.slot : deterministicSlot(`${input.slot}\nreplacement-for\n${saved.sessionId}`);
+			fixWorkspaceSlots.set(input.slot, slot);
+			const workspace = await seams.prepareFixWorkspace(tend, { ...input, slot });
+			rememberWorkspace(input.pr, "fix", slot, workspace.checkout, nowIso(), true);
+			await save();
+			return workspace;
+		},
+		canReuseCheckout: (pr: number, checkout: string) => previousConversation(pr)?.conversation.checkout === checkout,
+		workerAvailable: (pr: number) => {
+			if (babysitting.reserved(pr)) return false;
+			const previous = previousConversation(pr);
+			return previous === undefined || (previous.worker.state !== "running" && previous.worker.state !== "pending");
+		},
+		discardWorkspace: (slot: string) => seams.removeFixWorkspace(tend, fixWorkspaceSlots.get(slot) ?? slot),
 		spawnWorker: async (input: {
+			beforeResume(worker: { sessionId: string; slot: string }): void;
 			pr: number;
 			role: "background";
 			goal: string;
@@ -1618,6 +1782,22 @@ export const createPrsController = ({
 				.join("\n");
 			const appendix = [durable, pending].filter((part): part is string => part !== undefined && part !== "").join("\n\n");
 			const goal = appendix === "" ? input.goal : `${input.goal}\n\n${appendix}`;
+			const previous = previousConversation(input.pr);
+			if (previous !== undefined) {
+				if (previous.worker.state === "running" || previous.worker.state === "pending") {
+					throw new Error("This PR's session is already working.");
+				}
+				if (previous.conversation.checkout !== input.workspace.cwd) {
+					throw new Error("This PR's session checkout changed before continuation.");
+				}
+				const resumed = { sessionId: previous.conversation.sessionId, slot: previous.conversation.slot };
+				input.beforeResume(resumed);
+				rememberConversation(input.pr, resumed, input.workspace.cwd);
+				await save();
+				await continueWorker(tend, resumed.sessionId, `Continue this PR in the existing checkout. Refresh GitHub state; the assignment below replaces your previous completed assignment.\n\n${goal}`, true);
+				pendingFixContext.delete(input.pr);
+				return resumed;
+			}
 			const delegated = await seams.delegate(tend, ctx, {
 				role: input.role,
 				goal,
@@ -1626,12 +1806,13 @@ export const createPrsController = ({
 				origin: input.origin,
 			});
 			pendingFixContext.delete(input.pr);
-			rememberSession(delegated.sessionId, delegated.slot);
+			rememberConversation(input.pr, delegated, input.workspace.cwd);
+			await save();
 			return delegated;
 		},
 		workerState: async (sessionId: string): Promise<"running" | "returned" | "missing"> => {
 			const worker = workerForSession(sessionId);
-			if (worker === undefined) return "missing";
+			if (worker === undefined || worker.state === "departed" || worker.state === "archived") return "missing";
 			return worker.state === "running" || worker.state === "pending" ? "running" : "returned";
 		},
 		workerActivityAt: (slot: string, since: string) => seams.workerActivityAt(slot, since),
@@ -1642,8 +1823,7 @@ export const createPrsController = ({
 		performAction: (input: { pr: number; headSha: string; action: PrWorkAction }) =>
 			seams.performFixAction(tend, input),
 		interruptWorker: (sessionId: string) => seams.kill(tend, sessionId),
-		sendToWorker: (sessionId: string, body: string) => seams.send(tend, sessionId, body),
-		reviveWorker: (sessionId: string) => seams.revive(tend, sessionId),
+		continueWorker: (sessionId: string, body: string) => continueWorker(tend, sessionId, body, true),
 	});
 
 	const reviewPr = (pr: number): DigestPr => {
@@ -1760,7 +1940,7 @@ export const createPrsController = ({
 			workspace: launch.workspace,
 			checkout: launch.checkout,
 		};
-		if (worker.sessionId !== null) rememberSession(worker.sessionId, worker.slot);
+		if (worker.sessionId !== null) rememberConversation(pr, { sessionId: worker.sessionId, slot: worker.slot }, launch.checkout);
 		countAttemptSpend(launch.type, launch.startedAt);
 		if (ledger !== null) delete ledger.backoff[String(pr)];
 		await save();
@@ -1784,6 +1964,7 @@ export const createPrsController = ({
 		   (autonomy stays hard-gated), a user press arrives via prForPress. */
 		if (ledger === null) throw new Error(ledgerError ?? "The review ledger is unavailable.");
 		const state = requireBoard();
+		assertWorkspaceReady(input.pr.pr);
 		if (input.automatic === true) {
 			const need = await seams.readReviewNeed(tend, input.pr.pr, input.type);
 			if (!need.needs) {
@@ -1820,6 +2001,7 @@ export const createPrsController = ({
 			delete reviewNotices[String(input.pr.pr)];
 			const detail = await detailForAction(tend, pullRequest);
 			workspace = await seams.prepareReviewWorkspace(tend, pullRequest, detail);
+			rememberWorkspace(input.pr.pr, "review", workspace.slot, workspace.checkout, starting.startedAt, true);
 			launch = prepareReview(state.reviews, input.pr.pr, starting, workspace);
 			await saveBoard();
 			const goal = reviewAssignment({
@@ -1899,6 +2081,9 @@ export const createPrsController = ({
 		const sessionId = sessionForSlot(review.worker);
 		if (sessionId !== null) await seams.dismiss(tend, ctx, { sessionId });
 		else await seams.dismiss(tend, ctx, { slot: review.worker });
+		for (const [pr, conversation] of Object.entries(requireBoard().conversations)) {
+			if (conversation.slot === review.worker) delete requireBoard().conversations[pr];
+		}
 	};
 
 	const markFailed = async (
@@ -2053,9 +2238,7 @@ export const createPrsController = ({
 				draft.attempt === review.attempt &&
 				draft.startedAt === review.startedAt
 			) {
-				/* A returned draft is success, not a missing-banner crash. The lane is
-				   archived now; Post or Discard settles the draft. */
-				await dismissReviewWorker(tend, ctx, review);
+				/* Retain the returned conversation; Post or Discard settles the draft. */
 				/* Nothing is settled yet, so the ledger records nothing: the draft
 				   in `board.drafts` IS the awaiting-decision state, and Post or
 				   Discard is what settles it. */
@@ -2064,7 +2247,6 @@ export const createPrsController = ({
 				return;
 			}
 			if (ledger?.reviews[String(pr)]?.status === "done") {
-				await dismissReviewWorker(tend, ctx, review);
 				clearReviewRun(pr, review);
 				await cleanupReviewClone(tend, pr);
 				await save();
@@ -2087,7 +2269,6 @@ export const createPrsController = ({
 			ledger?.reviews[String(pr)]?.status === "done" &&
 			report?.verdict === "posted"
 		) {
-			await dismissReviewWorker(tend, ctx, review);
 			clearReviewRun(pr, review);
 			await cleanupReviewClone(tend, pr);
 			await save();
@@ -2234,6 +2415,7 @@ export const createPrsController = ({
 		let activeStateChanged = false;
 		for (const [key, review] of activeReviewEntries({ ...state.reviews })) {
 			const pr = Number(key);
+			if (Object.values(state.workspaces).some((workspace) => workspace.pr === pr && workspace.cleanup)) continue;
 			const worker = workerForSlot(review.worker);
 			const presence = missingWorkerVerdict(worker !== undefined, review.missingSince, now);
 			if (presence.kind === "missing") {
@@ -2530,23 +2712,27 @@ export const createPrsController = ({
 		await load();
 		const message = input.message.trim();
 		if (message === "") throw new Error("Say what you want done — the message is empty.");
+		adoptProjection(await seams.reconcile(tend, ctx));
 		await reconcileHands(ctx);
 		const state = requireBoard();
 		const key = String(input.pr);
-		if (state.hands[key] !== undefined) {
-			throw new Error(`#${input.pr} already has a session — continue there.`);
-		}
+		if (handWaits.has(key)) throw new Error(`#${input.pr}'s conversation is already being started.`);
+		assertWorkspaceReady(input.pr);
 		const prState = await seams.readPullRequestState(tend, input.pr);
 		if (prState === "CLOSED") throw new Error(closedPrReason(input.pr, prState)!);
 		const postMergeBranch = prState === "MERGED" ? "main" : undefined;
 		const pr = await prForPress(tend, input.pr);
 		const detail = await detailForAction(tend, pr);
-		const workspace = await seams.prepareHandWorkspace(tend, pr, detail, postMergeBranch);
+		const previous = prState === "OPEN" ? previousConversation(input.pr) : undefined;
+		const workspace = previous === undefined
+			? await seams.prepareHandWorkspace(tend, pr, detail, postMergeBranch)
+			: { slot: previous.conversation.slot, checkout: previous.conversation.checkout };
+		if (previous === undefined) rememberWorkspace(input.pr, "review", workspace.slot, workspace.checkout, nowIso(), true);
 		/* Durable intent before the side effect. */
 		state.hands[key] = {
-			sessionId: null,
+			sessionId: previous?.conversation.sessionId ?? null,
 			slot: workspace.slot,
-			worker: null,
+			worker: previous?.conversation.slot ?? null,
 			checkout: workspace.checkout,
 			startedAt: nowIso(),
 		};
@@ -2571,6 +2757,19 @@ export const createPrsController = ({
 				message,
 				repository: managedRepositoryNameOf(config.repository, MANAGED_REPOSITORIES),
 			});
+			if (previous !== undefined) {
+				const { sessionId, slot } = previous.conversation;
+				rememberConversation(input.pr, { sessionId, slot }, workspace.checkout);
+				await save();
+				const active = previous.worker.state === "running" || previous.worker.state === "pending";
+				const body = active
+					? `Brian has a follow-up for this PR: ${message}\nKeep your current assignment and reporting contract; incorporate this request into the ongoing work.`
+					: `Continue in this PR's existing session. Refresh GitHub state and inspect git status before changing anything. Your previous assignment is complete; this is Brian's next request. Do not submit the old review/fix report again.\n\n${goal}`;
+				await continueWorker(tend, sessionId, body, !active);
+				seams.cadence.quicken();
+				await draw(tend);
+				return { sessionId, slot };
+			}
 			const spawned = await seams.delegate(tend, ctx, {
 				role: "background",
 				goal,
@@ -2582,7 +2781,7 @@ export const createPrsController = ({
 					goal: `Work with Brian on PR #${pr.pr}: ${pr.title}`,
 				},
 			});
-			rememberSession(spawned.sessionId, spawned.slot);
+			rememberConversation(input.pr, spawned, workspace.checkout);
 			state.hands[key] = {
 				...state.hands[key]!,
 				sessionId: spawned.sessionId,
@@ -2607,16 +2806,160 @@ export const createPrsController = ({
 		const key = String(prNumber);
 		const hand = state.hands[key];
 		if (hand === undefined) throw new Error(`#${prNumber} has no session to end.`);
+		const fixLane = fixing?.lanes.find((lane) => lane.pr === prNumber && lane.live);
+		if (fixLane?.sessionId === hand.sessionId) {
+			fixing = await seams.stopFixing({ fixListPath: paths.fixList, pr: prNumber, deps: fixingDependencies(tend, ctx) });
+			delete state.hands[key];
+			delete state.conversations[key];
+			await save();
+			await draw(tend);
+			return;
+		}
 		if (hand.worker !== null) {
 			await seams.stopTree(tend, ctx, { root: hand.worker });
 		} else if (hand.sessionId !== null && ctx.sessions.some((session) => session.id === hand.sessionId)) {
 			await seams.kill(tend, hand.sessionId);
 		}
 		delete state.hands[key];
+		if (state.conversations[key]?.sessionId === hand.sessionId) delete state.conversations[key];
 		await save();
 		await seams.removeReviewWorkspace(tend, hand.slot);
 		seams.cadence.quicken();
 		await draw(tend);
+	};
+
+	/** Only tracked PR workspaces are eligible; observing never prepares a clone. */
+	const cleanupFinishedPrs = async (tend: PrsTend, due: boolean): Promise<Set<number>> => {
+		const state = requireBoard();
+		const borrowed = (checkout: string) => Object.values(state.conversations).some((conversation) => conversation.checkout === checkout && conversation.checkoutOwner === "workers");
+		// Adopt older board files before removing any of their ownership records.
+		for (const [key, clone] of Object.entries(state.clones)) {
+			rememberWorkspace(Number(key), "review", clone.workspace, clone.checkout,
+				state.conversations[key]?.startedAt ?? state.reviews[key]?.startedAt ?? "1970-01-01T00:00:00.000Z");
+		}
+		for (const [key, launch] of launchingReviewEntries(state.reviews)) {
+			if (launch.phase === "delegating") rememberWorkspace(Number(key), "review", launch.workspace, launch.checkout, launch.startedAt);
+		}
+		for (const [key, hand] of Object.entries(state.hands)) {
+			if (!borrowed(hand.checkout) && !Object.values(state.workspaces).some((workspace) => workspace.checkout === hand.checkout)) {
+				rememberWorkspace(Number(key), "review", hand.slot, hand.checkout, hand.startedAt);
+			}
+		}
+		try {
+			for (const lane of loadFixRuntime(paths.fixList).lanes.values()) {
+				if (lane.checkout === undefined || borrowed(lane.checkout) || Object.values(state.workspaces).some((workspace) => workspace.checkout === lane.checkout)) continue;
+				const slot = basename(lane.checkout) === "checkout"
+					? basename(dirname(lane.checkout))
+					: deterministicSlot(`tend-prs-fixing\n${config.workspaceRepo}\n${lane.pr}`);
+				rememberWorkspace(lane.pr, "fix", slot, lane.checkout, lane.current?.startedAt ?? "1970-01-01T00:00:00.000Z");
+				if (lane.current !== undefined) state.workspaces[`fix:${slot}`]!.sessions.push(lane.current.sessionId);
+			}
+		} catch (error) {
+			fixingError = `fix workspace inventory unavailable: ${messageOf(error)}`;
+		}
+		for (const [key, conversation] of Object.entries(state.conversations)) {
+			if (!borrowed(conversation.checkout) && !Object.values(state.workspaces).some((workspace) => workspace.checkout === conversation.checkout) &&
+				basename(conversation.checkout) === "checkout") {
+				// Managed fix checkouts are <slot>/checkout; removal still validates ownership metadata.
+				rememberWorkspace(Number(key), "fix", basename(dirname(conversation.checkout)), conversation.checkout, conversation.startedAt);
+			}
+		}
+		for (const workspace of Object.values(state.workspaces)) {
+			const conversation = state.conversations[String(workspace.pr)];
+			const hand = state.hands[String(workspace.pr)];
+			const sessions = [
+				...(conversation?.checkout === workspace.checkout ? [conversation.sessionId] : []),
+				...(hand?.checkout === workspace.checkout && hand.sessionId ? [hand.sessionId] : []),
+				...projection.workers.filter((worker) => worker.workspace !== undefined && "cwd" in worker.workspace && worker.workspace.cwd === workspace.checkout)
+					.flatMap((worker) => worker.sessionId === null ? [] : [worker.sessionId]),
+			];
+			workspace.sessions = [...new Set([...workspace.sessions, ...sessions])];
+		}
+		const retired = new Set<number>();
+		for (const pr of new Set(Object.values(state.workspaces).map((workspace) => workspace.pr))) {
+			// A launch owns the preparation/delegation transaction until it returns.
+			if (handWaits.has(String(pr)) || reviewLaunches.has(pr)) continue;
+			const workspaces = Object.values(state.workspaces).filter((workspace) => workspace.pr === pr);
+			try {
+				if (due && !workspaces.every((workspace) => workspace.cleanup)) {
+					const listed = digestFetch?.digest.prs.find((row) => row.pr === pr);
+					const prState =
+						listed?.updatedAt !== undefined && cleanupOpenAt.get(pr) === listed.updatedAt
+							? "OPEN"
+							: await seams.readPullRequestState(tend, pr);
+					if (prState === "MERGED" || prState === "CLOSED") {
+						for (const workspace of workspaces) workspace.cleanup = true;
+					} else {
+						if (listed?.updatedAt !== undefined) cleanupOpenAt.set(pr, listed.updatedAt);
+						const row = listed ?? await seams.readDirectRow(tend, pr);
+						if (!mine(row.author)) {
+							const held = cleanupReviews.get(pr);
+							const reviews =
+								row.updatedAt !== undefined && held?.updatedAt === row.updatedAt
+									? held.reviews
+									: await seams.listReviews(tend, pr);
+							if (row.updatedAt !== undefined) cleanupReviews.set(pr, { updatedAt: row.updatedAt, reviews });
+							const decision = reviews
+								.filter((review) => isLogin(review.author, config.dev.ghLogin) &&
+									["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(review.state))
+								.sort((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt))[0];
+							if (decision?.state === "APPROVED") {
+								const review = state.reviews[String(pr)] ?? state.drafts[String(pr)];
+								if (review !== undefined && Date.parse(decision.submittedAt) >= Math.floor(Date.parse(review.startedAt) / 1_000) * 1_000) {
+									settleReview(pr, review, "done", decision.commitId ?? review.headSha, "APPROVED");
+								}
+								for (const workspace of workspaces) {
+									// A requested re-review can acquire a fresh clone after an earlier approval.
+									if (Date.parse(decision.submittedAt) >= Math.floor(Date.parse(workspace.startedAt) / 1_000) * 1_000) workspace.cleanup = true;
+								}
+							}
+						}
+					}
+				}
+				if (!workspaces.some((workspace) => workspace.cleanup)) continue;
+				retired.add(pr);
+				await save(); // Persist deletion intent before archiving or touching the filesystem.
+				const archived = new Set<string>();
+				for (const workspace of workspaces.filter((workspace) => workspace.cleanup)) {
+					for (const sessionId of workspace.sessions) {
+						if (archived.has(sessionId)) continue;
+						try {
+							await tend.sessions.archive(sessionId);
+						} catch (error) {
+							// Core refuses an already archived/deleted ID; a restart may land between the verbs.
+							if (messageOf(error) !== `The session "${sessionId}" does not exist.`) throw error;
+						}
+						try {
+							await tend.sessions.delete(sessionId);
+						} catch (error) {
+							if (messageOf(error) !== `The session "${sessionId}" is not in the archive.`) throw error;
+						}
+						archived.add(sessionId);
+					}
+				}
+				if (workspaces.every((workspace) => workspace.cleanup)) {
+					delete state.reviews[String(pr)];
+					delete state.drafts[String(pr)];
+					fixing = await retireFixing({ fixListPath: paths.fixList, pr });
+					await save();
+				}
+				for (const workspace of workspaces.filter((workspace) => workspace.cleanup)) {
+					// The PR has finished: discard even generated/untracked files in its owned clone.
+					await (workspace.pool === "fix" ? seams.removeFixWorkspace : seams.removeReviewWorkspace)(
+						tend, workspace.slot, { discardLocalWork: true });
+					delete state.workspaces[`${workspace.pool}:${workspace.slot}`];
+					if (state.clones[String(pr)]?.checkout === workspace.checkout) delete state.clones[String(pr)];
+					if (state.hands[String(pr)]?.checkout === workspace.checkout) delete state.hands[String(pr)];
+					if (state.conversations[String(pr)]?.checkout === workspace.checkout) delete state.conversations[String(pr)];
+					await save();
+				}
+				delete reviewNotices[String(pr)];
+				await save();
+			} catch (error) {
+				reviewNotices[String(pr)] = { kind: "retryable", reason: `PR cleanup will retry: ${messageOf(error)}` };
+			}
+		}
+		return retired;
 	};
 
 	const observe = async (tend: PrsTend, ctx: PrsContext): Promise<PrsRegion> => {
@@ -2648,6 +2991,25 @@ export const createPrsController = ({
 		for (const worker of projection.workers) {
 			if (worker.sessionId !== null) rememberSession(worker.sessionId, worker.slot);
 		}
+		const handoffErrors = await babysitting.advance({
+			contextId: PRS_NAMESPACE, destination: PRS_NAMESPACE, sessions: ctx.sessions,
+			move: (sessionId) => seams.moveBabysitter(tend, sessionId),
+			compact: (sessionId) => seams.compactBabysitter(tend, sessionId),
+			revive: (sessionId) => seams.revive(tend, sessionId),
+			watch: async (item) => {
+				await assertOpenForWork(tend, item.pr);
+				const owned = requireBoard().conversations[String(item.pr)];
+				if (owned !== undefined && owned.sessionId !== item.sessionId) throw new Error("This PR acquired another session during the handoff.");
+				if (requireBoard().reviews[String(item.pr)] !== undefined) throw new Error("Wait for the current review assignment before binding this session.");
+				const worker = await seams.registerBabysitter(item, item.pr);
+				rememberConversation(item.pr, worker, item.checkout, item.checkoutOwner);
+				await save();
+				adoptProjection(await seams.reconcile(tend, ctx));
+				if (loadFixList(paths.fixList).entries[String(item.pr)] === undefined) await fix(tend, ctx, item.pr);
+				delete reviewNotices[String(item.pr)];
+			},
+		});
+		for (const item of handoffErrors) reviewNotices[String(item.pr)] = { kind: "retryable", reason: `Babysitting handoff will retry: ${item.error}` };
 
 		/* Reviewing on means the old scheduler stays parked on every activation,
 		   not merely when GitHub polling happens to be due. A sync can restore
@@ -2663,6 +3025,7 @@ export const createPrsController = ({
 			}
 		}
 
+		const retiredPrs = await cleanupFinishedPrs(tend, due);
 		await reconcileLaunchingReviews(tend, ctx);
 		await monitorReviews(tend, ctx, due);
 		if (due) await reconcilePostedDrafts(tend);
@@ -2702,7 +3065,7 @@ export const createPrsController = ({
 			if (fresh) {
 				try {
 					const fixDigest = [
-						...digestFetch.digest.prs.filter((pr) => !pressedFixRows.has(pr.pr)),
+						...digestFetch.digest.prs.filter((pr) => !pressedFixRows.has(pr.pr) && !retiredPrs.has(pr.pr)),
 						...pressedFixRows.values(),
 					];
 					fixing = await seams.observeFixing({
@@ -2784,6 +3147,7 @@ export const createPrsController = ({
 				: outcome.decisions.map((decision) => ({ pr: decision.pr, type: decision.type }));
 			if (switches.reviewing && cronParkingRefusal === null && pilotRefusal === null) {
 				for (const decision of outcome.decisions) {
+					if (retiredPrs.has(decision.pr)) continue;
 					try {
 						const row = reviewPr(decision.pr);
 						assertFresh();
@@ -2851,6 +3215,28 @@ export const createPrsController = ({
 			});
 		});
 
+	const babysit = async (tend: PrsTend, ctx: PrsContext, prNumber: number, caller: PrsCaller) => {
+		await load();
+		if (caller.kind !== "agent") throw new Error("Babysit transfers the calling Worker's session; use Watch for a user-only watch.");
+		if (!Number.isSafeInteger(prNumber) || prNumber < 1) throw new Error("Supply a positive PR number.");
+		if (!ctx.sessions.some((session) => session.id === caller.sessionId)) throw new Error("The calling session must belong to PRs; use Workers babysit from Workers.");
+		const result = await babysitting.request({
+			pr: prNumber, sessionId: caller.sessionId, source: PRS_NAMESPACE,
+			prepare: async () => {
+				const pr = await seams.readDirectRow(tend, prNumber);
+				if (pr.author.toLowerCase() !== config.dev.ghLogin.toLowerCase()) throw new Error("Babysit is only available for your authored PRs.");
+				await assertOpenForWork(tend, prNumber);
+				const worker = await seams.readBabysitter(tend, caller.sessionId, pr);
+				const owned = requireBoard().conversations[String(prNumber)];
+				if (owned !== undefined && owned.sessionId !== caller.sessionId) throw new Error("This PR already belongs to another session; continue that session instead.");
+				if (fixing?.lanes.some((lane) => lane.pr === prNumber && (lane.live || lane.state === "queued")) || requireBoard().reviews[String(prNumber)] !== undefined) throw new Error("Wait for this PR's current assignment to finish before transferring a session.");
+				return worker;
+			},
+		});
+		seams.cadence.quicken();
+		return result;
+	};
+
 	const fix = async (tend: PrsTend, ctx: PrsContext, prNumber: number): Promise<FixingView> => {
 		await load();
 		/* The pressed row, from the feed when it has it and from GitHub when
@@ -2884,6 +3270,7 @@ export const createPrsController = ({
 		/* The kill switch is the one action that must outlive its facts: a
 		   stale feed, or a PR that fell off it entirely, cannot hold a lane
 		   hostage. stopFixing is idempotent for an unknown PR. */
+		await babysitting.cancel(prNumber);
 		fixing = await seams.queueStopFixing({
 			fixListPath: paths.fixList,
 			pr: prNumber,
@@ -2964,6 +3351,7 @@ export const createPrsController = ({
 		}
 		const clone = state.clones[String(pr)];
 		if (clone === undefined) return;
+		if (state.conversations[String(pr)]?.checkout === clone.checkout) return;
 		try {
 			await seams.removeReviewWorkspace(tend, clone.workspace);
 			delete state.clones[String(pr)];
@@ -3004,6 +3392,12 @@ export const createPrsController = ({
 			reportedAt: nowIso(),
 			slot: draft.slot,
 		};
+		if (event === "APPROVE") {
+			for (const workspace of Object.values(state.workspaces)) {
+				if (workspace.pr === draft.pr) workspace.cleanup = true;
+			}
+			seams.cadence.quicken();
+		}
 		await cleanupReviewClone(tend, draft.pr);
 		await save();
 		return event;
@@ -3100,6 +3494,7 @@ export const createPrsController = ({
 		input: { pr: number },
 	): Promise<{ kind: "posted"; event: ReviewDraft["event"] }> => {
 		await load();
+		assertWorkspaceReady(input.pr);
 		const draft = requireDraft(input.pr);
 		/* Post consents to a draft that already exists; its protection is the
 		   draft-head check, GitHub-direct. */
@@ -3209,6 +3604,7 @@ export const createPrsController = ({
 		report: ReviewReportInput,
 		caller: Extract<PrsCaller, { kind: "agent" }>,
 	): Promise<StoredReviewReport> => {
+		assertWorkspaceReady(report.pr);
 		const state = requireBoard();
 		const slot =
 			slotForSession(caller.sessionId);
@@ -3322,6 +3718,10 @@ export const createPrsController = ({
 			workspace: { mode: "attached", cwd: checkout },
 		});
 		rememberSession(delegated.sessionId, delegated.slot);
+		for (const workspace of Object.values(requireBoard().workspaces)) {
+			if (workspace.checkout === checkout && !workspace.sessions.includes(delegated.sessionId)) workspace.sessions.push(delegated.sessionId);
+		}
+		await save();
 		return delegated;
 	};
 
@@ -3412,6 +3812,7 @@ export const createPrsController = ({
 		observe,
 		review,
 		fix,
+		babysit,
 		stop,
 		setSwitch,
 		setReviewPublication,
@@ -3442,3 +3843,34 @@ export const removePrsWorker = (
 export const restorePrsWorker = (
 	...input: Parameters<WorkerDelegation["restore"]>
 ): ReturnType<WorkerDelegation["restore"]> => defaultDelegation.restore(...input);
+
+/** Workers only accepts the handoff here. Its own loop must perform session
+ * verbs; the PRs context cannot compact or move a Workers-owned session. */
+export const requestWorkerPrBabysitting = async (
+	tend: PrsTend, ctx: PrsContext, prNumber: number, caller: PrsCaller,
+	options: { config?: PrsConfig; paths?: PrsPaths; seams?: PrsSeams } = {},
+) => {
+	if (caller.kind !== "agent") throw new Error("Babysit requires the calling Worker session.");
+	if (!ctx.sessions.some((session) => session.id === caller.sessionId)) throw new Error("The calling session must belong to Workers.");
+	const config = options.config ?? prsConfigFromEnvironment();
+	const seams = options.seams ?? createDefaultPrsSeams(defaultDelegation, config);
+	const paths = options.paths ?? prsPaths();
+	return createPrBabysitting(`${paths.fixList}.handoffs`).request({
+		pr: prNumber, sessionId: caller.sessionId, source: "workers",
+		prepare: async () => {
+			const pr = await seams.readDirectRow(tend, prNumber);
+			if (pr.author.toLowerCase() !== config.dev.ghLogin.toLowerCase()) throw new Error("Babysit is only available for your authored PRs.");
+			const reason = closedPrReason(prNumber, await seams.readPullRequestState(tend, prNumber));
+			if (reason !== null) throw new Error(reason);
+			const loaded = await loadBoardState(paths.board);
+			if (!loaded.ok) throw new Error(loaded.error);
+			const board = loaded.state;
+			const owned = board.conversations[String(prNumber)];
+			if (owned !== undefined && owned.sessionId !== caller.sessionId) throw new Error("This PR already belongs to another session; continue that session instead.");
+			if (board.reviews[String(prNumber)] !== undefined || loadFixList(paths.fixList).entries[String(prNumber)] !== undefined) throw new Error("Stop this PR's existing watch or assignment before transferring a session.");
+			return { ...await seams.readBabysitter(tend, caller.sessionId, pr), checkoutOwner: "workers" };
+		},
+	});
+};
+
+export const workerPrBabysitting = () => createPrBabysitting(`${prsPaths().fixList}.handoffs`);

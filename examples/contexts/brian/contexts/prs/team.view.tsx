@@ -21,7 +21,6 @@ import {
 	Press,
 	type PrFact,
 	PrRow,
-	RegionActions,
 	type RegionProps,
 	StateDot,
 	useContextView,
@@ -43,9 +42,12 @@ import type {
 	YoursRow,
 } from "./controller";
 import { filedOrder } from "./internal/filed-order";
-import { filterPrRows } from "./internal/pr-search";
+import { prSearchRecords } from "./presentation";
+import { PrAuthor, PrFilters } from "./PrFilters";
+import { matchesPrFilters, NO_PR_FILTERS, prFilterKey, prFiltersFromKey, type PrFilters as FilterValue } from "./pr-filters";
 import {
 	pullRequestStackScreen,
+	stackNodeCount,
 	type PullRequestStackNode,
 } from "./internal/pr-stack-screen";
 import type { WorkerCard } from "./lib/worker-delegation";
@@ -284,6 +286,7 @@ function Line({
 					number={row.pr}
 					title={row.title}
 					age={ageOf(row)}
+					byline={<PrAuthor author={row.head.author} onSelect={() => stage.open(prFilterKey({ authors: [row.head.author], statuses: [] }))} />}
 					facts={facts}
 					{...(chip === undefined ? {} : { chip })}
 					working={workingRow(row)}
@@ -318,47 +321,36 @@ function Line({
 	);
 }
 
-/** The page's filing: every plate's rows as stack trees, filtered by the
- *  header's Filter (every plate, the way one search reads one page). */
-const screenOf = (board: PrsBoard, query: string) => {
-	const stackScreen = pullRequestStackScreen<AnyRow>({
-		needsYou: board.yourCall,
-		working: [...board.reviewing, ...board.fixing],
-		yours: filedOrder(board.yours),
-		market: filedOrder(board.market),
-		drafts: filedOrder(board.draftPrs),
+export const screenOf = (board: PrsBoard, query: string, filters: FilterValue = NO_PR_FILTERS) => {
+	const keep = <T extends AnyRow>(rows: readonly T[], status: string): T[] => rows.filter((row) => matchesPrFilters({
+		number: row.pr, title: row.title, author: row.head.author, status, summary: row.glance.word,
+		fields: [
+			{ label: "URL", value: row.url },
+			{ label: "Project", value: "project" in row ? row.project ?? "No project" : "No project" },
+			...("target" in row ? [{ label: row.target.kind === "branch" ? "Branch" : "Commit", value: row.target.kind === "branch" ? row.target.branch : row.target.sha }] : []),
+		],
+	}, filters, query));
+	// Filter before forming stacks: an unmatched parent must never leak into an author's results.
+	return pullRequestStackScreen<AnyRow>({
+		needsYou: keep(board.yourCall, "Needs you"),
+		working: keep([...board.reviewing, ...board.fixing], "Working"),
+		yours: keep(filedOrder(board.yours), "Yours"),
+		market: keep(filedOrder(board.market), "Market"),
+		drafts: keep(filedOrder(board.draftPrs), "Drafts"),
 	});
-	if (query.trim() === "") return stackScreen;
-	const kept = new Set([
-		...filterPrRows(board.yours, query).map((row) => row.pr),
-		...filterPrRows(board.market, query).map((row) => row.pr),
-		...filterPrRows(board.draftPrs, query).map((row) => row.pr),
-	]);
-	const needle = query.trim().toLowerCase();
-	const matches = (row: AnyRow): boolean =>
-		kept.has(row.pr) || `#${row.pr} ${row.title}`.toLowerCase().includes(needle);
-	const prune = (nodes: readonly PullRequestStackNode<AnyRow>[]): PullRequestStackNode<AnyRow>[] =>
-		nodes.flatMap((node) => {
-			const children = prune(node.children);
-			return matches(node.row) || children.length > 0 ? [{ ...node, children }] : [];
-		});
-	return {
-		needsYou: prune(stackScreen.needsYou),
-		working: prune(stackScreen.working),
-		yours: prune(stackScreen.yours),
-		market: prune(stackScreen.market),
-		drafts: prune(stackScreen.drafts),
-	};
 };
 
-export default function PrsView({ draw, dispatch, stage }: RegionProps<PrsBoard, WorkerCard>) {
+export default function PrsView({ draw, dispatch, stage, filters: initialFilters = NO_PR_FILTERS }: RegionProps<PrsBoard, WorkerCard> & { readonly filters?: FilterValue }) {
+	const [filters, setFilters] = useState(initialFilters);
 	const context = useContextView();
 	const controls = useControls(dispatch);
 	const [query, setQuery] = useState("");
 	const [folded, setFolded] = useState<ReadonlySet<PlateId>>(() => readFolds(context.id));
 	const [rowFolds, setRowFolds] = useState<ReadonlySet<number>>(new Set());
-	const screen = useMemo(() => (draw === null ? null : screenOf(draw, query)), [draw, query]);
+	const screen = useMemo(() => (draw === null ? null : screenOf(draw, query, filters)), [draw, query, filters]);
 	const refresh = controls.state("refresh");
+	const filtering = query.trim() !== "" || filters.authors.length > 0 || filters.statuses.length > 0;
+	const records = useMemo(() => draw === null ? [] : prSearchRecords(draw), [draw]);
 	const togglePlate = (id: PlateId) =>
 		setFolded((held) => {
 			const next = new Set(held);
@@ -376,24 +368,10 @@ export default function PrsView({ draw, dispatch, stage }: RegionProps<PrsBoard,
 		});
 	return (
 		<>
-			<RegionActions>
-				<label className="flex h-7 w-[180px] items-center gap-[6px] rounded-press border border-line px-2 text-note text-faint phone:h-9 phone:w-auto phone:flex-1 phone:gap-2 phone:rounded-[8px] phone:px-[10px] phone:text-[14px]">
-					<Icon name="search" size={13} className="phone:size-[14px]" />
-					<input
-						aria-label="Filter pull requests"
-						className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-note text-ink outline-none placeholder:text-faint phone:text-[14px]"
-						placeholder="Filter"
-						value={query}
-						onInput={(event) => setQuery((event.target as HTMLInputElement).value)}
-						onKeyDown={(event) => {
-							if (event.key === "Escape" && query !== "") {
-								event.preventDefault();
-								event.stopPropagation();
-								setQuery("");
-							}
-						}}
-					/>
-				</label>
+			{stage.key?.startsWith("filters") ? <div className="flex items-center gap-2 border-b border-line px-4 py-3 text-note"><button type="button" className="cursor-pointer border-0 bg-transparent text-muted hover:text-ink" onClick={() => stage.close()}>Pull requests</button><span className="text-faint">/ Filtered view</span></div> : null}
+			<div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
+				{draw === null ? null : <PrFilters value={filters} query={query} records={records} stage={stage} onChange={(next, text) => { setFilters(next); setQuery(text); }} initiallyOpen={stage.key === "filters"} />}
+				<span className="flex-1" />
 				<IconButton
 					name="refresh"
 					label="Refresh"
@@ -401,7 +379,7 @@ export default function PrsView({ draw, dispatch, stage }: RegionProps<PrsBoard,
 					disabled={refresh.busy === true}
 					onClick={() => controls.run("refresh", "refresh", {})}
 				/>
-			</RegionActions>
+			</div>
 			{draw === null || screen === null ? (
 				<div aria-busy="true" className="flex flex-col gap-1 px-2 pt-3">
 					{[260, 340, 300].map((width) => (
@@ -426,19 +404,20 @@ export default function PrsView({ draw, dispatch, stage }: RegionProps<PrsBoard,
 					)}
 					{PLATES.map((id) => {
 						const nodes = screen[id];
-						const open = !folded.has(id);
+						if (filtering && nodes.length === 0) return null;
+						const open = filtering || !folded.has(id);
 						return (
 							<div key={id} data-plate={id}>
-								<Plate label={PLATE_LABEL[id]} count={nodes.length} open={open} onToggle={() => togglePlate(id)} className="sticky top-0 z-[1] bg-surface" />
+								<Plate label={PLATE_LABEL[id]} count={stackNodeCount(nodes)} open={open} onToggle={() => togglePlate(id)} className="sticky top-0 z-[1] bg-surface" />
 								{open
 									? nodes.map((node) => (
-											<Line key={node.row.pr} node={node} depth={0} controls={controls} stage={stage} folds={rowFolds} onFold={toggleRow} />
+											<Line key={node.row.pr} node={node} depth={0} controls={controls} stage={stage} folds={filtering ? new Set() : rowFolds} onFold={toggleRow} />
 										))
 									: null}
 							</div>
 						);
 					})}
-					{PLATES.every((id) => screen[id].length === 0) ? <EmptyState icon="git">No pull requests</EmptyState> : null}
+					{PLATES.every((id) => screen[id].length === 0) ? <EmptyState icon="git">{filtering ? "No pull requests match these filters" : "No pull requests"}</EmptyState> : null}
 					{draw.status.length === 0 ? null : (
 						<div role="status" aria-label="Pull request data status" className="px-[10px] pt-2 font-mono text-fact text-faint phone:hidden">
 							{draw.status.join(" · ")}
@@ -883,14 +862,6 @@ function QuestionWork({ row, controls }: { readonly row: CallQuestionRow; readon
 	);
 }
 
-function Face({ initials }: { readonly initials: string }) {
-	return (
-		<span aria-hidden="true" className="inline-grid size-5 place-items-center rounded-full bg-paper-deep font-mono text-[9px] text-muted">
-			{initials}
-		</span>
-	);
-}
-
 /** The desk's fact chips (S1Desk): yours · changes requested · conflict ·
  *  N stacked — from the row's facts, never a sentence. */
 const deskChips = (row: AnyRow): { readonly text: string; readonly tone: "neutral" | "amber" | "red" }[] => {
@@ -915,7 +886,12 @@ const branchOf = (row: AnyRow): string | null => {
 	return null;
 };
 
-export function Desk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsBoard, WorkerCard>) {
+export function Desk(props: DeskProps<PrsBoard, WorkerCard>) {
+	const filters = prFiltersFromKey(props.staged);
+	return filters === null ? <PrDesk {...props} /> : <PrsView {...props} filters={filters} />;
+}
+
+function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsBoard, WorkerCard>) {
 	const controls = useControls(dispatch);
 	const pr = Number(staged);
 	const dispatchRef = useRef(dispatch);
@@ -931,7 +907,6 @@ export function Desk({ draw, dispatch, staged, stage, Conversation }: DeskProps<
 	const watchCta = row.ctas.find((cta) => cta.action === "watch");
 	const watchStarting = watchCta !== undefined && controls.state(ctaKey(watchCta, row.pr)).busy === true;
 	const conversationId = sessionOf(row);
-	const mine = row.rowKind === "yours";
 	const { state, word } = deskStateOf(row);
 	const presses = headPresses(row);
 	const [primary, ...more] = presses;
@@ -980,9 +955,9 @@ export function Desk({ draw, dispatch, staged, stage, Conversation }: DeskProps<
 						{row.title}
 					</h1>
 					<div className="flex items-center gap-2 text-note text-muted">
-						<Face initials={row.head.initials} />
+						<span className="text-faint">Author</span>
+						<PrAuthor author={row.head.author} onSelect={() => stage.open(prFilterKey({ authors: [row.head.author], statuses: [] }))} />
 						<span>
-							{mine ? "you" : row.head.author}
 							{row.head.waitingHours === null ? "" : ` · ${ageOf(row)}`}
 							{branch === null ? "" : ` · ${branch} → main`}
 						</span>

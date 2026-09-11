@@ -120,6 +120,8 @@ const viewOf = (
 type PreparedFixWorkspace = { checkout: string };
 
 type SpawnFixWorkerInput = {
+	/** A resumed session must own the new assignment durably before it wakes. */
+	beforeResume(worker: { sessionId: string; slot: string }): void;
 	pr: number;
 	title: string;
 	role: "background";
@@ -151,6 +153,8 @@ type FixingDependencies = {
 	 * retract temporaries; this additionally makes the ownership promise
 	 * explicit at the context seam. */
 	discardWorkspace(slot: string): Promise<void>;
+	workerAvailable?(pr: number): boolean;
+	canReuseCheckout?(pr: number, checkout: string): boolean;
 	spawnWorker(input: SpawnFixWorkerInput): Promise<{ sessionId: string; slot: string }>;
 	workerState(sessionId: string): Promise<"running" | "returned" | "missing">;
 	workerActivityAt(slot: string, since: string): Promise<number>;
@@ -163,8 +167,8 @@ type FixingDependencies = {
 	}): Promise<{ headSha: string; ciStatus?: string; threadsAnswered?: string[] }>;
 	performAction(input: { pr: number; headSha: string; action: PrWorkAction }): Promise<void>;
 	interruptWorker(sessionId: string): Promise<void>;
-	sendToWorker(sessionId: string, body: string): Promise<void>;
-	reviveWorker(sessionId: string): Promise<void>;
+	/** Deliver the report request, then wake this same stopped session. */
+	continueWorker(sessionId: string, body: string): Promise<void>;
 };
 
 /** Which queued lanes a pass may hand to a worker. "any" is the switch on;
@@ -266,6 +270,8 @@ const fixGoal = (
 		`Fold position: ${finalFold ? "final — run the skill's final-fold hygiene" : "not final — leave final-fold hygiene to Tend's later fold"}.`,
 		"When reporting needs-brian, include questions: an array of concise, direct questions for Brian, one decision per item. Include enough context to answer each. Keep completed work and verification in summary; never use the summary as the question.",
 		`Scope: ${fold.label}.`,
+		`Assigned review-thread IDs (complete list): ${JSON.stringify(fold.threadIds)}. Only these IDs may appear in threadsAnswered; use [] when none were answered. These are thread IDs, not comment or review IDs.`,
+		"If actions.prs.report rejects your thread IDs, inspect the existing GitHub replies, correct the report, and submit it again before ending your turn. Do not duplicate replies or hide out-of-scope work: explain it in summary and answer any remaining assigned threads.",
 		`Current reasons: ${fold.reasons.join("; ")}.`,
 		...(lane.isCrossRepository
 			? [`Fork pull request: ${diagnosis.pullRequest.headRefName} → ${diagnosis.pullRequest.baseRefName}.`]
@@ -374,8 +380,7 @@ const requestLaneStop = async (
 		/* Ownership and the stopped stack land before the revived conversation
 		   gets another chance to report or the daemon gets another chance to die. */
 		saveFixRuntime(fixListPath, runtime);
-		await deps.sendToWorker(current.sessionId, STOP_REPORT_REQUEST);
-		await deps.reviveWorker(current.sessionId);
+		await deps.continueWorker(current.sessionId, STOP_REPORT_REQUEST);
 	} catch (error) {
 		lane.stack = cancelQueued(lane.stack);
 		if (foldAt(lane, fold.id).state === "running") {
@@ -401,9 +406,8 @@ const settleReturnedLane = async (
 	const current = lane.current;
 	if (current === undefined) return;
 	const fold = foldAt(lane, current.foldId);
-	/* The returned worker is dismissed and the lane lets go of it. */
+	/* Release assignment ownership, retaining the conversation for follow-ups. */
 	const releaseWorker = async (): Promise<void> => {
-		await dismissReturnedWorker(deps, current.sessionId);
 		lane.current = undefined;
 	};
 
@@ -445,6 +449,7 @@ const settleReturnedLane = async (
 	}
 
 	if (lane.report === undefined) {
+		await dismissReturnedWorker(deps, current.sessionId);
 		await releaseWorker();
 		if (fold.attempt < 2) {
 			lane.stack = requeueRunningFixFold(lane.stack, fold.id);
@@ -492,7 +497,6 @@ const settleReturnedLane = async (
 	} catch (error) {
 		const message = messageOf(error);
 		settleLane(lane, fold, "failed", "disagreement", `the report could not be verified: ${message}`);
-		lane.stack = settleFixFold(lane.stack, fold.id, "failed", `verification failed: ${message}`);
 		await releaseWorker();
 		return;
 	}
@@ -573,7 +577,7 @@ const prepareLane = async (
 		lane.stack = cancelQueued(lane.stack);
 		return false;
 	}
-	if (lane.checkout !== undefined) return true;
+	if (lane.checkout !== undefined && (deps.canReuseCheckout?.(lane.pr, lane.checkout) ?? true)) return true;
 	const slot = deterministicSlot(`tend-prs-fixing\n${deps.workspaceRepo}\n${lane.pr}`);
 	const branch = workBranchOf(diagnosis.pullRequest);
 	try {
@@ -608,9 +612,13 @@ const spawnNext = async (
 	diagnosis: PullRequestDiagnosis,
 	deps: FixingDependencies,
 ): Promise<boolean> => {
-	if (!(await prepareLane(lane, diagnosis, deps))) return false;
+	if (deps.workerAvailable?.(lane.pr) === false) {
+		lane.reason = "waiting for this PR's existing session to finish";
+		return false;
+	}
 	const begun = beginNextFixFold(lane.stack);
 	if (begun.fold === null) return false;
+	if (!(await prepareLane(lane, diagnosis, deps))) return false;
 	lane.stack = begun.stack;
 	const fold = begun.fold;
 	/* A queued fold persisted by the pre-ID runtime can still acquire stable
@@ -631,6 +639,14 @@ const spawnNext = async (
 	try {
 		const originGoal = `Fix PR #${lane.pr} · ${fold.label}`;
 		worker = await deps.spawnWorker({
+			beforeResume: (resumed) => {
+				lane.current = { ...resumed, foldId: fold.id, startedAt, lastActivityAt: startedAt };
+				lane.report = undefined;
+				lane.verification = undefined;
+				lane.state = "running";
+				lane.stopRequest = undefined;
+				saveFixRuntime(fixListPath, runtime);
+			},
 			pr: lane.pr,
 			title: lane.title,
 			role: "background",
@@ -642,6 +658,13 @@ const spawnNext = async (
 			fold: { id: fold.id, kind: fold.kind, label: fold.label },
 		});
 	} catch (error) {
+		if (lane.current !== undefined) {
+			/* Sending may have succeeded even if wake failed. Keep ownership and
+			 * let normal worker observation settle it; never start a second writer. */
+			lane.reason = `session continuation could not be confirmed: ${messageOf(error)}`;
+			saveFixRuntime(fixListPath, runtime);
+			return true;
+		}
 		lane.stack = settleFixFold(
 			lane.stack,
 			fold.id,
@@ -1227,6 +1250,24 @@ const recordPass = async (input: {
 	if (lane === undefined || current === undefined || current.sessionId !== input.caller.sessionId) {
 		throw new Error(`That lane does not own pull request #${report.pr}.`);
 	}
+	/* Reject while the caller can still repair its report, before accepting
+	 * completion or publishing the observation to the durable watch. */
+	const fold = foldAt(lane, current.foldId);
+	const diagnosis = runtime.diagnoses.get(lane.pr)?.diagnosis;
+	const ownedThreadIds = fold.threadIds.length > 0
+		? fold.threadIds
+		: fold.threadIndexes.flatMap((index) => {
+			const id = diagnosis?.unresolvedThreads[index]?.id;
+			return id === undefined ? [] : [id];
+		});
+	const foreignThreadIds = report.threadsAnswered.filter((id) => !ownedThreadIds.includes(id));
+	if (foreignThreadIds.length > 0) {
+		throw new Error(
+			`Report not accepted: threadsAnswered contains IDs outside this repair's saved assignment: ${JSON.stringify(foreignThreadIds)}. ` +
+			`Assigned review-thread IDs: ${JSON.stringify(ownedThreadIds)}. ` +
+			"Inspect existing GitHub replies and use the exact assigned thread IDs, not comment or review IDs. Answer any remaining assigned threads without duplicating replies. Resubmit actions.prs.report with only assigned IDs whose replies you verified (or [] if none); explain any out-of-scope replies or unavailable assignment in summary. Do not end your turn until the corrected report is accepted.",
+		);
+	}
 	lane.report = report;
 	if (report.verdict === "stopped") {
 		lane.state = "stopped";
@@ -1277,3 +1318,14 @@ export const queueStopFixing = (input: Parameters<typeof queueStopPass>[0]): Pro
 	onePassAtATime(input.fixListPath, () => queueStopPass(input));
 export const recordFixReport = (input: Parameters<typeof recordPass>[0]): Promise<FixingView> =>
 	onePassAtATime(input.fixListPath, () => recordPass(input));
+
+/** Finished PRs have no reporting continuation or future launch authority. */
+export const retireFixing = (input: { fixListPath: string; pr: number }): Promise<FixingView> =>
+	onePassAtATime(input.fixListPath, async () => {
+		const runtime = runtimeFor(input.fixListPath);
+		const list = removeFromFixList(loadFixList(input.fixListPath), input.pr);
+		forgetLane(runtime, input.pr);
+		saveFixList(input.fixListPath, list);
+		saveFixRuntime(input.fixListPath, runtime);
+		return viewOf(runtime, list);
+	});

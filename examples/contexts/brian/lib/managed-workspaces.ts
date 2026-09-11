@@ -100,6 +100,8 @@ export interface ManagedWorkspaces {
 		 * later prepare will claim. Absent means the branch itself.
 		 */
 		spareBranch?: string;
+		/** False disables speculative cloning after this requested checkout. */
+		warmSpare?: boolean;
 	}): Promise<PreparedWorkspace>;
 	/** Removes only a checkout proved disposable; unique local work is retained. */
 	remove(slot: string, options?: { discardLocalWork: true }): Promise<void>;
@@ -116,6 +118,8 @@ export interface ManagedWorkspaces {
 	 * seam tests and an orderly shutdown use to let the warm finish.
 	 */
 	settled?(): Promise<void>;
+	/** Reclaim excess speculative clones without creating any checkout. */
+	pruneSpares?(keep: 0 | 1): Promise<void>;
 }
 
 type Metadata = {
@@ -155,10 +159,10 @@ export const deterministicSlot = (seed: string): string => {
 };
 
 /**
- * The prophylactic clone.
+ * One spare clone per root.
  *
  * The expensive part of a fresh workspace is the clone, so each root keeps one
- * standing spare per repository and branch, made in the background after a
+ * standing spare total, made in the background after a
  * prepare revealed the demand. The next prepare claims it by an atomic rename —
  * which is also the whole race protocol: whoever renames first owns it, and a
  * loser simply pays for the ordinary clone it would have paid for anyway. A
@@ -169,7 +173,7 @@ export const deterministicSlot = (seed: string): string => {
 const spareStand = (repository: ManagedRepository, branch: string): string =>
 	`.spare-${repository}-${createHash("sha256").update(branch).digest("hex").slice(0, 16)}`;
 
-/** The background spare clones in flight, one per root and repository/branch.
+/** The background spare clones in flight, at most one per root.
  *  Module state on purpose: instances are created per call, the work is per
  *  disk, and two instances must not clone the same spare twice. */
 const warming = new Map<string, Promise<void>>();
@@ -432,8 +436,18 @@ export const createManagedWorkspaces = ({
 		};
 	};
 
-	/** Clone the next spare in the background, at most one per repository and
-	 *  branch. A warm that fails costs nothing: the next prepare simply pays
+	const trimSpares = async (ownedRoot: string, keep: number): Promise<string[]> => {
+		const entries = (await readdir(ownedRoot)).filter((name) => /^\.spare-[a-z0-9-]+-[a-f0-9]{16}$/.test(name)).sort();
+		for (const name of entries.slice(keep)) {
+			const path = inside(ownedRoot, join(ownedRoot, name));
+			await assertPrivateDirectory(path, SLOT_ERROR);
+			await rm(path, { recursive: true, force: true });
+		}
+		return entries.slice(0, keep);
+	};
+
+	/** Clone the next spare in the background, at most one for the entire root.
+	 * Repository and branch choose its contents, never the number of spares. A warm that fails costs nothing: the next prepare simply pays
 	 *  for its own clone, which is exactly today's behavior. */
 	const warm = (
 		ownedRoot: string,
@@ -442,16 +456,12 @@ export const createManagedWorkspaces = ({
 	): void => {
 		/* Keyed by the configured root, not the canonical one, so `settled`
 		   can build the same prefix without touching the filesystem. */
-		const key = `${resolve(root)}|${repositoryName}|${branch}`;
+		const key = `${resolve(root)}|spare`;
 		if (warming.has(key)) return;
 		const stand = inside(ownedRoot, join(ownedRoot, spareStand(repositoryName, branch)));
 		const operation = (async () => {
-			try {
-				await lstat(stand);
-				return;
-			} catch (error) {
-				if (!isMissing(error)) throw error;
-			}
+			// Sharing one budget across repositories/branches also reclaims old per-branch spares.
+			if ((await trimSpares(ownedRoot, 1)).length > 0) return;
 			await withTemporary(ownedRoot, "spare", async (temporary) => {
 				await cloneInto(ownedRoot, temporary, repositories[repositoryName].origin, branch);
 				await rename(temporary, stand);
@@ -521,6 +531,7 @@ export const createManagedWorkspaces = ({
 
 	const prepare: ManagedWorkspaces["prepare"] = async (input) => {
 		const ownedRoot = await ensureRoot(root);
+		await trimSpares(ownedRoot, input.warmSpare === false ? 0 : 1);
 		const repository = repositories[input.repository];
 		if (repository === undefined) throw new Error("The managed workspace repository is invalid.");
 		const slot = validSlot(input.slot);
@@ -551,7 +562,7 @@ export const createManagedWorkspaces = ({
 		/* Whoever paid — the spare or this clone — the next prepare should not
 		   have to. The spare branch is what stands back up, so a one-off branch
 		   never leaves an orphaned spare behind. */
-		warm(ownedRoot, input.repository, spareBranch);
+		if (input.warmSpare !== false) warm(ownedRoot, input.repository, spareBranch);
 		return prepared;
 	};
 
@@ -599,6 +610,9 @@ export const createManagedWorkspaces = ({
 					.filter(([key]) => key.startsWith(prefix))
 					.map(([, standing]) => standing),
 			);
+		},
+		pruneSpares: async (keep) => {
+			await trimSpares(await ensureRoot(root), keep);
 		},
 		list: async () => {
 			const ownedRoot = await ensureRoot(root);

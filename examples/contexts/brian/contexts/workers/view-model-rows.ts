@@ -1,4 +1,5 @@
 import type { WorkerState, WorkerSummary } from "./controller";
+import type { MonitorFact, MonitorFacts } from "./lib/monitor-facts";
 import { cueChip, type DeskReveal } from "./lib/desk-types";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import type { ScreenSession, WorkerNode, WorkersScreen } from "./view-model";
@@ -39,6 +40,9 @@ export type WorkerRow = {
 	/** `reveal · file · lines` when this Worker's agent has cued the human
 	 *  (docs/pairing-on-workers.md) — a chip on the row, never a jump. */
 	cue: string | null;
+	/** This Worker's monitors, as the loop last saw them
+	 *  (docs/worker-monitors.md) — one chip each after the cue. */
+	monitors: MonitorFact[];
 	/** When the row's fact happened: the report for a returned Worker, the
 	 *  delegation otherwise; null when the roster never carried it. */
 	at: string | null;
@@ -122,11 +126,15 @@ const cueOf = (sessionId: string | null, reveal: Readonly<Record<string, DeskRev
 	return cue === undefined ? null : cueChip(cue);
 };
 
+const monitorsOf = (sessionId: string | null, monitors: MonitorFacts): MonitorFact[] =>
+	sessionId === null ? [] : (monitors[sessionId] ?? []);
+
 const rowOf = (
 	node: WorkerNode,
 	bySlot: ReadonlyMap<string, WorkerSummary>,
 	sessions: ReadonlyMap<string, ScreenSession>,
 	reveal: Readonly<Record<string, DeskReveal>>,
+	monitors: MonitorFacts,
 ): WorkerRow => {
 	const worker = bySlot.get(node.slot);
 	const session = node.sessionId === null ? undefined : sessions.get(node.sessionId);
@@ -147,9 +155,10 @@ const rowOf = (
 		hand: handOf(session),
 		chips: chipsOf(worker?.workspace),
 		cue: cueOf(node.sessionId, reveal),
+		monitors: monitorsOf(node.sessionId, monitors),
 		at: worker?.result?.at ?? worker?.outcome?.at ?? worker?.createdAt ?? null,
 		machine: session?.machine ?? null,
-		children: node.children.map((child) => rowOf(child, bySlot, sessions, reveal)),
+		children: node.children.map((child) => rowOf(child, bySlot, sessions, reveal, monitors)),
 	};
 };
 
@@ -170,6 +179,7 @@ const looseRowOf = (session: ScreenSession, reveal: Readonly<Record<string, Desk
 		hand: handOf(session),
 		chips: [],
 		cue: cueOf(session.id, reveal),
+		monitors: [],
 		/* A loose session ages by its own clock (ledger 18 a). */
 		at: session.createdAt ?? null,
 		machine: session.machine ?? null,
@@ -179,17 +189,19 @@ const looseRowOf = (session: ScreenSession, reveal: Readonly<Record<string, Desk
 
 /** Every top-level row of the page, in the screen's order (newest first),
  *  loose sessions after the roster's. `reveal` is the draw's per-session
- *  cue map; absent, no row wears a cue. */
+ *  cue map and `monitors` its per-session monitor facts; absent, no row
+ *  wears a cue or a monitor. */
 export const topRowsOf = (
 	screen: WorkersScreen,
 	workers: readonly WorkerSummary[],
 	sessions: readonly ScreenSession[],
 	reveal: Readonly<Record<string, DeskReveal>> = {},
+	monitors: MonitorFacts = {},
 ): WorkerRow[] => {
 	const bySlot = new Map(workers.map((worker) => [worker.slot, worker]));
 	const byId = new Map(sessions.map((session) => [session.id, session]));
 	const rostered = screen.tops.flatMap((top) =>
-		(top.kind === "worker" ? [top.node] : top.nodes).map((node) => rowOf(node, bySlot, byId, reveal)),
+		(top.kind === "worker" ? [top.node] : top.nodes).map((node) => rowOf(node, bySlot, byId, reveal, monitors)),
 	);
 	const loose = screen.loose.flatMap((id) => {
 		const session = byId.get(id);

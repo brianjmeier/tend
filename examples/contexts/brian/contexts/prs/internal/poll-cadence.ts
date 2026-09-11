@@ -8,20 +8,23 @@
  * gate a tick passes through on its way to `gh`.
  *
  * What decides the wait is whether the last answer said anything new. A pile
- * that changed is worth watching closely, so the next question follows on the
- * next tick. A pile that has answered the same thing several times running is
- * not, and the questions spread out toward four minutes. Anything that moves
- * — a pull request arriving or leaving, a check that turned, or Brian pressing
- * Babysit — puts the cadence straight back to the top.
+ * that changed is worth watching closely, so the next question follows a
+ * minute later. A pile that has answered the same thing several times running
+ * is not, and the questions spread out toward four minutes. Anything that
+ * moves — a pull request arriving or leaving, a check that turned — puts the
+ * cadence straight back to the top; Brian pressing Babysit or Refresh asks on
+ * the very next tick.
  *
  * The waits are whole numbers of the host's thirty-second tick on purpose.
  */
 
-/* The host ticks every thirty seconds. A changing market is checked on the
- * next tick; a quiet one settles at four minutes. Even the stable rate is a
- * tiny fraction of GitHub's hourly GraphQL budget, while avoiding the old
- * ten-minute blind spot. */
-const STEPS_MS = [30_000, 60_000, 2 * 60_000, 4 * 60_000];
+/* The host ticks every thirty seconds. A changing market is checked a minute
+ * later, not on the next tick: over a busy team's fifty open PRs something
+ * changes nearly every tick, so the fast step is the rate the whole workday
+ * runs at (2026-09-10), and GitHub's budget is the account's, shared with
+ * every other tool Brian runs. A quiet market settles at four minutes,
+ * avoiding the old ten-minute blind spot. */
+const STEPS_MS = [60_000, 2 * 60_000, 4 * 60_000];
 
 export type PollCadence = {
 	/** Whether this tick is one of the ones that asks. */

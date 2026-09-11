@@ -1,8 +1,15 @@
 import { defineContext, local, ssh, type ActionProps, type ContextProps, type InferActionInput, type Tend } from "tend";
 
 import { isForeign, withDeskFacts, workerRoot, type WorkerCard, type WorkersDraw, type WorkersProjection, type WorkspaceChoice } from "./controller";
+import { requestWorkerPrBabysitting, workerPrBabysitting } from "./prs/controller";
+import { callerOf } from "./lib/caller";
 import { originOf } from "./lib/caller";
 import { opt } from "./lib/decode";
+import { quietly } from "./lib/errors";
+import { createManagedCommandRunner } from "./lib/managed-command";
+import { createMonitorActions } from "./lib/monitor-actions";
+import { monitorChip, type MonitorFacts } from "./lib/monitor-facts";
+import { createMonitorRunner } from "./lib/monitor-runner";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { projectWorkers, workerCard } from "./lib/worker-delegation";
 import { createProfileWorkers, workspaceTypeScript } from "./lib/profile-workers";
@@ -10,8 +17,9 @@ import { createDeskBackend, type DeskBackend, type DeskRoot, type RevealInput } 
 import type { FilesCompleteInput, FilesListInput, FilesReadInput, FilesSaveInput } from "./lib/desk-types";
 import { boardActions } from "./board-actions";
 import { withBoardGuidance } from "./board-guidance";
+import { withMonitorGuidance } from "./monitor-guidance";
 
-/** The draw: the roster's projection with its pairing facts (files, reveal). */
+/** The draw: the roster's projection with its pairing facts (files, reveal) and its monitors. */
 export type WorkerRegion = WorkersDraw;
 
 /** The one refusal with words of its own: a foreign checkout has no Files here. */
@@ -162,6 +170,30 @@ const stopTreeInput = {
 	},
 } as const;
 
+/* ————— monitors (docs/worker-monitors.md): the four actions' inputs ————— */
+const addMonitorInput = {
+	name: { type: "string", description: "1–40 lowercase letters, digits and hyphens; unique among your monitors." },
+	description: { type: "string", optional: true, description: "What it watches, in your own words." },
+	source: {
+		type: "string",
+		description:
+			'The body of async function check(api), in TypeScript, returning { status: "ok" | "alert", summary, data? }. No imports; api.run, api.fetch, api.previous, api.signal, api.log.',
+	},
+	timeoutSeconds: { type: "number", optional: true, description: "Per run; default 20, at most 60." },
+	notify: {
+		type: "string",
+		enum: ["change", "alert", "never"],
+		optional: true,
+		description: "When to mail you: on a status change (default), on every alert, or never.",
+	},
+} as const;
+const listMonitorsInput = {
+	workerId: { type: "string", optional: true, description: "For the user: one Worker's monitors. A Worker lists only its own." },
+	includeSource: { type: "boolean", optional: true },
+} as const;
+const setMonitorInput = { monitorId: "string", enabled: "boolean" } as const;
+const monitorIdInput = { monitorId: "string" } as const;
+
 const workspaceChoice = (
 	workspace: InferActionInput<ReturnType<typeof delegateInput>>["workspace"],
 ): WorkspaceChoice | undefined =>
@@ -174,8 +206,37 @@ const workspaceChoice = (
 			};
 
 export const createWorkersContext = (profile: WorkflowProfile) => {
-	const { delegation: workerController, roster } = createProfileWorkers(profile);
+	const { delegation: workerController, roster, monitors: monitorStore } = createProfileWorkers(profile);
+	const babysitting = profile.prs.kind === "team" ? workerPrBabysitting() : undefined;
 	const baseMachine = profile.execution.machine();
+
+	/* ————— monitors (docs/worker-monitors.md) ————— */
+
+	const monitorRunner = createMonitorRunner({
+		store: monitorStore,
+		roster,
+		runnerFor: (tend) => createManagedCommandRunner(tend),
+	});
+	const monitorActions = createMonitorActions({ store: monitorStore, roster, runner: monitorRunner });
+	/* The last monitor facts the loop drew: a cue redraws with them. */
+	let standingMonitors: MonitorFacts = {};
+	/* The monitor chips each session's card wears, so a card is redrawn
+	   only when its chips changed. */
+	const wornChips = new Map<string, string>();
+	/** A Worker's card with its monitors as chips, redrawn on change only. */
+	const wearMonitors = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps, projection: WorkersProjection, monitors: MonitorFacts) => {
+		const onBoard = new Set(ctx.sessions.map((session) => session.id));
+		for (const worker of projection.workers) {
+			const id = worker.sessionId;
+			if (id === null || !onBoard.has(id)) continue;
+			const chips = (monitors[id] ?? []).map(monitorChip);
+			const worn = chips.join("\n");
+			if ((wornChips.get(id) ?? "") === worn) continue;
+			wornChips.set(id, worn);
+			const card = workerCard(worker);
+			await quietly(tend.sessions.draw(id, { ...card, chips: [...(card.chips ?? []), ...chips] }));
+		}
+	};
 
 	/* ————— pairing on Workers (docs/pairing-on-workers.md) ————— */
 
@@ -203,21 +264,22 @@ export const createWorkersContext = (profile: WorkflowProfile) => {
 				typescriptFor: (root) => workspaceTypeScript(profile, root),
 				cued: async (ctx) => {
 					const projection = standing ?? projectWorkers(await roster.entries(), ctx.sessions);
-					await tend.draw(withDeskFacts(projection, ctx.sessions, backend!));
+					await tend.draw({ ...withDeskFacts(projection, ctx.sessions, backend!), monitors: standingMonitors });
 				},
 			});
 			backends.set(tend, backend);
 		}
 		return backend;
 	};
-	/** Every draw of the region carries the pairing facts. */
+	/** Every draw of the region carries the pairing facts and the monitors. */
 	const publish = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps, projection: WorkersProjection) => {
 		standing = projection;
-		await tend.draw(withDeskFacts(projection, ctx.sessions, pairing(tend)));
+		await tend.draw({ ...withDeskFacts(projection, ctx.sessions, pairing(tend)), monitors: standingMonitors });
 	};
+	const guided = (agent: NonNullable<typeof baseMachine.agent>) => withMonitorGuidance(withBoardGuidance(agent));
 	const machine = !baseMachine.agent ? baseMachine : baseMachine.transport === "local"
-		? local({ terminal: baseMachine.terminal, agent: withBoardGuidance(baseMachine.agent) })
-		: ssh({ host: baseMachine.host, terminal: baseMachine.terminal, agent: withBoardGuidance(baseMachine.agent) });
+		? local({ terminal: baseMachine.terminal, agent: guided(baseMachine.agent) })
+		: ssh({ host: baseMachine.host, terminal: baseMachine.terminal, agent: guided(baseMachine.agent) });
 	return defineContext<WorkerRegion, WorkerCard>({
 		id: profile.state.contextId("workers"),
 		title: "Workers",
@@ -228,7 +290,21 @@ export const createWorkersContext = (profile: WorkflowProfile) => {
 		machine,
 		loop: {
 			every: "30s",
-			run: async (tend, ctx) => publish(tend, ctx, await workerController.reconcile(tend, ctx)),
+			run: async (tend, ctx) => {
+				await babysitting?.advance({
+					contextId: profile.state.contextId("workers"), destination: profile.state.contextId("prs"), sessions: ctx.sessions,
+					compact: (id) => tend.sessions.configure({ id, compact: true }),
+					move: (id) => tend.sessions.move(id, profile.state.contextId("prs")),
+					revive: (id) => tend.sessions.revive(id),
+					watch: async () => { throw new Error("Only PRs can bind the watch."); },
+				});
+				const projection = await workerController.reconcile(tend, ctx);
+				/* The monitors' pass never fails the loop: an unreadable store
+				   reads as no monitors this tick. */
+				standingMonitors = (await quietly(monitorRunner.tick(tend))) ?? {};
+				await wearMonitors(tend, ctx, projection, standingMonitors);
+				return publish(tend, ctx, projection);
+			},
 		},
 		/**
 		 * A session arriving here — moved in, or returning to its own roster —
@@ -245,6 +321,8 @@ export const createWorkersContext = (profile: WorkflowProfile) => {
 				const projection = await workerController.reconcile(tend, ctx);
 				const worker = projection.workers.find((candidate) => candidate.sessionId === session.id);
 				await tend.sessions.draw(session.id, workerCard(worker));
+				/* A plain card again: the next tick wears its monitors afresh. */
+				wornChips.delete(session.id);
 				await publish(tend, ctx, projection);
 			},
 		},
@@ -254,11 +332,23 @@ export const createWorkersContext = (profile: WorkflowProfile) => {
 		 * what keeps a Worker visible when cleanup cannot finish.
 		 */
 		sessionLifecycle: {
-			remove: (tend, event, ctx) => workerController.remove(tend, event, ctx),
+			remove: async (tend, event, ctx) => {
+				/* A dismissed Worker's monitors go with it, best-effort, before
+				   the clone is reclaimed. */
+				await quietly(monitorActions.dismissed(event.session.id));
+				return workerController.remove(tend, event, ctx);
+			},
 			restore: (tend, session) => workerController.restore(tend, session),
 		},
 		actions: {
 			...boardActions,
+			...(profile.prs.kind === "team" ? { babysit: {
+				description: "After opening your own PR, compact this session after the turn ends, move it into PRs, and watch using the same session and checkout. Use existing user authorization; if unspecified, ask once after opening the PR. End your turn after acceptance.",
+				access: "context" as const,
+				input: { pr: { type: "number" as const, description: "Your authored PR number." } },
+				run: (tend: Tend<WorkerRegion, WorkerCard>, input: { pr: number }, ctx: ActionProps) =>
+					requestWorkerPrBabysitting({ ...tend, draw: async () => {} }, ctx, input.pr, callerOf(ctx.caller)),
+			} } : {}),
 			delegate: {
 				description:
 					"This is the Tend delegation tool; do not call subagent. Use models for configured model ids and workerId for inspect, logs, wait, cancel, retry, and dismiss. Durably accept one goal for a visible Worker and return immediately; a lane in any other context may hand a task off with it — the new Worker is a peer in Workers, never that lane's child, and it does not report back; workspace provisioning and session startup continue in managed background work and resume after activation replacement. Frontline Workers are durable peers; background Workers are grouped under the Worker that delegated them. There is no Worker limit. A Worker report is its success notification. If startup fails or a Worker comes to rest without reporting, the controller durably notifies its supervisor and wakes that session if it is resting. Silence is never reported as success.",
@@ -397,6 +487,37 @@ export const createWorkersContext = (profile: WorkflowProfile) => {
 					input: InferActionInput<typeof stopTreeInput>,
 					ctx: ActionProps,
 				) => workerController.stopTree(tend, ctx, input),
+			},
+
+			/* ————— monitors: a Worker's own watchers (docs/worker-monitors.md) ————— */
+			addMonitor: {
+				description:
+					"Reach for this whenever you are waiting on something outside this conversation (CI, a review, a merge, a deploy, a job, a row) instead of polling or sleeping. Adds a monitor: the body of async function check(api) that Tend runs every ~30 s on this machine while you rest, mailing you when its status changes. Compiled and dry-run now; broken code is refused with the error. At most 5 per Worker. See the brian-worker-monitors skill.",
+				access: "context",
+				input: addMonitorInput,
+				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof addMonitorInput>, ctx: ActionProps) =>
+					monitorActions.add(tend, input, callerOf(ctx.caller)),
+			},
+			listMonitors: {
+				description: "Your monitors with their last run (status, summary, data, log) and whether one is paused. The user sees every Worker's, or one Worker's by workerId.",
+				access: "context",
+				input: listMonitorsInput,
+				run: (_tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof listMonitorsInput>, ctx: ActionProps) =>
+					monitorActions.list(input, callerOf(ctx.caller)),
+			},
+			setMonitor: {
+				description: "Disable one of your monitors, or enable it again — which also clears an auto-pause.",
+				access: "context",
+				input: setMonitorInput,
+				run: (_tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof setMonitorInput>, ctx: ActionProps) =>
+					monitorActions.set(input, callerOf(ctx.caller)),
+			},
+			removeMonitor: {
+				description: "Delete one of your monitors. The user may delete any Worker's.",
+				access: "context",
+				input: monitorIdInput,
+				run: (_tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof monitorIdInput>, ctx: ActionProps) =>
+					monitorActions.remove(input, callerOf(ctx.caller)),
 			},
 
 			/* ————— pairing on Workers: the desk's five actions ————— */

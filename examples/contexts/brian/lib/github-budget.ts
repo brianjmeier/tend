@@ -235,6 +235,9 @@ export const budgetedRunner = (
 			const attempts = isGitHubRead(argv) ? RETRY_ATTEMPTS : 1;
 			const askedMs = commandOptions?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 			for (let attempt = 1; ; attempt += 1) {
+				// Another caller may have exhausted the budget during our retry pause.
+				const paused = gate.restingUntil();
+				if (paused !== undefined) throw new Error(restingNote(paused, now()));
 				const last = attempt === attempts;
 				let result: ManagedCommandResult;
 				try {
@@ -258,7 +261,8 @@ export const budgetedRunner = (
 					await sleep(RETRY_PAUSES_MS[attempt - 1] ?? 0);
 					continue;
 				}
-				if (result.exitCode === 0) gate.answer();
+				// A request admitted before a refusal cannot cancel its cooldown.
+				if (result.exitCode === 0 && gate.restingUntil() === undefined) gate.answer();
 				return result;
 			}
 		},

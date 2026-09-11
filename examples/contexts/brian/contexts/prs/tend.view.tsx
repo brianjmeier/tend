@@ -5,7 +5,7 @@ import { profileConfigurationKey, profileSelectionOf } from "./lib/profile-displ
 
 import type { PrsBoard } from "./controller";
 import type { WorkerCard } from "./lib/worker-delegation";
-import SoloPrsView, { isSoloPrsDraw, presentSoloPrs } from "./solo/view";
+import SoloPrsView, { Desk as SoloPrsDesk, isSoloPrsDraw, presentSoloPrs } from "./solo/view";
 import TeamPrsView, { Desk as TeamPrsDesk, present as presentTeamPrs } from "./team.view";
 
 type TeamProps = RegionProps<PrsBoard, WorkerCard>;
@@ -40,10 +40,10 @@ function WorkerDesk({ id, Conversation, stage }: { readonly id: string; readonly
 	);
 }
 
-export function Desk(props: Parameters<typeof TeamPrsDesk>[0] | SoloProps) {
+export function Desk(props: Parameters<typeof TeamPrsDesk>[0] | Parameters<typeof SoloPrsDesk>[0]) {
 	const staged = "staged" in props ? sessionOfKey(props.staged) : null;
 	if (staged !== null && "Conversation" in props) return <WorkerDesk id={staged} Conversation={props.Conversation} stage={props.stage} />;
-	return isSoloProps(props) ? <SoloPrsView {...props} /> : <TeamPrsDesk {...props} />;
+	return isSoloPrsDraw(props.draw) ? <SoloPrsDesk {...props as Parameters<typeof SoloPrsDesk>[0]} /> : <TeamPrsDesk {...props as Parameters<typeof TeamPrsDesk>[0]} />;
 }
 
 const configurationKey = profileConfigurationKey(profileSelectionOf(selection));

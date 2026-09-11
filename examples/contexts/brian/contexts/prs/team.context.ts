@@ -230,6 +230,13 @@ export const createTeamPrsContext = (profile: WorkflowProfile) => {
 			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>, ctx: ActionProps) =>
 				controller.fix(tend, ctx, input.pr),
 		},
+		babysit: {
+			description: "After opening your own PR, compact this calling session after this turn and watch the PR using the same session and checkout. Use when the user requested babysitting; otherwise ask once after opening the PR. End your turn after acceptance. Do not call Watch separately or start another worker.",
+			input: prInput,
+			access: "context",
+			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>, ctx: ActionProps) =>
+				controller.babysit(tend, ctx, input.pr, callerOf(ctx.caller)),
+		},
 		"stop-fixing": {
 			description: "Stop the live fix fold and remove the pull request from the durable fix watch.",
 			input: prInput,

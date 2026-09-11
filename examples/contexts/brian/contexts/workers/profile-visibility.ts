@@ -39,7 +39,9 @@ const flatten = (rows: readonly WorkerRow[]): WorkerRow[] => rows.flatMap((row) 
  *
  * Each row targets the Worker's desk, keyed by its session id (the
  * `Desk` export in tend.view.tsx): the sidebar and ⌘K land on the Worker's
- * Files, Board and Chat, and the shell reads this row for the desk tab's
+ * Files, Board and Chat. Explicit sessionId preserves sidebar lineage when
+ * the destination is a desk; never rely on the shell interpreting desk keys.
+ * The shell reads this row for the desk tab's
  * title and state — a desk tab left to itself prints its key, the session
  * id. The board's own row press opens that same desk (DK-05: one destination). */
 export function presentProfileWorkers(

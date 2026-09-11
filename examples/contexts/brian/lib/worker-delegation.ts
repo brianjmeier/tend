@@ -7,6 +7,7 @@ import {
 	type WorkerTranscript,
 } from "./worker-diagnostics";
 import { randomUUID } from "node:crypto";
+import { promptSessionContinuation } from "./session-continuation";
 
 import { workerInboxRows, type WorkerInboxRow } from "./worker-inbox";
 import type { Card } from "./card";
@@ -349,22 +350,6 @@ const laneAtRest = (session: WorkerSession | undefined): boolean =>
 		(session.conversation !== undefined &&
 			(session.conversation.status === "exited" ||
 				(session.conversation.status === "idle" && session.conversation.revision > 0))));
-
-/** Speaks a wake into a conversation. The glance the caller judged may be
- *  stale — the turn can have started between the look and the word — so a
- *  refused plain prompt queues as a follow-up instead: it runs when the
- *  standing turn ends, which is exactly what a wake means. */
-const speakWake = async (
-	tend: Pick<WorkerTend, "sessions">,
-	id: string,
-	message: string,
-): Promise<void> => {
-	try {
-		await tend.sessions.prompt({ id, message });
-	} catch {
-		await tend.sessions.prompt({ id, message, mode: "followUp" });
-	}
-};
 
 /** The card a Worker's session wears — the same words at launch and on
  *  arrival, so a lane that moved back in reads exactly as one that never
@@ -947,12 +932,11 @@ export const createWorkerDelegation = ({
 			}
 			if (!laneAtRest(supervisor)) continue;
 			try {
-				if (supervisor?.alive === false) await tend.sessions.revive(failed.supervisor);
-				await speakWake(
-					tend,
-					failed.supervisor,
-					"A background Worker you delegated failed before it started. The reason is in your session mail. Continue your goal.",
-				);
+				await promptSessionContinuation(tend.sessions, {
+					id: failed.supervisor,
+					revive: supervisor?.alive === false,
+					message: "A background Worker you delegated failed before it started. The reason is in your session mail. Continue your goal.",
+				});
 				await roster.patch(failed.slot, (entry) =>
 					entry.launchFailureMailedAt === undefined
 						? entry
@@ -1324,17 +1308,11 @@ export const createWorkerDelegation = ({
 			}));
 			if (covered.length === 0) continue;
 			try {
-				/* Compatibility workaround for daemon builds with the sessions.send
-				   wake bug: revive only a stopped process, then prompt the agent.
-				   The SDK contract requires mail itself to wake its recipient. */
-				if (sessions.get(supervisor)?.alive === false) {
-					await tend.sessions.revive(supervisor);
-				}
-				await speakWake(
-					tend,
-					supervisor,
-					"A background Worker you delegated came to rest. Its outcome is in your session mail. Continue your goal.",
-				);
+				await promptSessionContinuation(tend.sessions, {
+					id: supervisor,
+					revive: sessions.get(supervisor)?.alive === false,
+					message: "A background Worker you delegated came to rest. Its outcome is in your session mail. Continue your goal.",
+				});
 				for (const lane of covered) successfullyWoken.add(wakeKey(lane));
 				await roster.mutate((current) => ({
 					entries: current.map((entry) => {
@@ -1388,6 +1366,8 @@ export const createWorkerDelegation = ({
 		tend: WorkerTend,
 		ctx: WorkerContext,
 	): Promise<WorkersProjection> => {
+		await workspacesFor(tend, ISOLATED_NAMESPACE).pruneSpares?.(1);
+		await workspacesFor(tend, SHARED_NAMESPACE).pruneSpares?.(0);
 		const sessions: Seen = new Map(ctx.sessions.map((session) => [session.id, session]));
 		const repairedAtStart = await roster.mutate((current) => {
 			const entries = reconciledEntries(current, ctx.sessions);
@@ -1456,6 +1436,7 @@ export const createWorkerDelegation = ({
 			slot: workspaceSlot,
 			repository,
 			branch,
+			...(namespace === ISOLATED_NAMESPACE ? {} : { warmSpare: false }),
 		});
 		return {
 			workspace:

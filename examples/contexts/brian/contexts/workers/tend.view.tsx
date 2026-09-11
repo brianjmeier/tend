@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import {
 	Banner,
 	Confirm,
@@ -27,11 +27,12 @@ import {
 
 import selection from "./profile/selection.json";
 import { profileConfigurationKey, profileSelectionOf } from "./lib/profile-display";
+import { monitorChip } from "./lib/monitor-facts";
 import { WorkerDesk, type DeskSession } from "./lib/worker-desk";
 import { workerIntakeProfile } from "./intake-profile";
 import { presentProfileWorkers, scopeProfileWorkers } from "./profile-visibility";
 
-import type { WorkerCard } from "./controller";
+import type { WorkerCard, WorkerSummary } from "./controller";
 import type { WorkerRegion } from "./context";
 import { workersScreen } from "./view-model";
 import {
@@ -193,7 +194,9 @@ export default function WorkersView({
 	const { draw, sessions } = useMemo(() => scopeProfileWorkers(allDraw, allSessions, profileSelectionOf(selection)), [allDraw, allSessions]);
 	const affordances = useSessionAffordances();
 	const [retainedOpen, setRetainedOpen] = useState(false);
-	const [deleteSlot, setDeleteSlot] = useState<string | null>(null);
+	const [deleteSelection, setDeleteSelection] = useState<{ workers: readonly WorkerSummary[]; bulk: boolean } | null>(null);
+	const [deleteError, setDeleteError] = useState<string | null>(null);
+	const deleteBusy = useRef(false);
 	const [deleting, setDeleting] = useState(false);
 	const [clearError, setClearError] = useState<string | null>(null);
 	const [clearing, setClearing] = useState(false);
@@ -209,6 +212,29 @@ export default function WorkersView({
 		setClearing(false);
 	};
 	const retainedClones = (draw?.workers ?? []).filter(worker => worker.state === "archived" && worker.cloneRetention !== undefined);
+	const askDelete = (workers: readonly WorkerSummary[], bulk: boolean) => {
+		setDeleteError(null);
+		setDeleteSelection({ workers: [...workers].sort((a, b) => Date.parse(b.cloneRetention!.at) - Date.parse(a.cloneRetention!.at)), bulk });
+	};
+	const deleteSelected = async () => {
+		if (deleteBusy.current || deleteSelection === null) return;
+		deleteBusy.current = true;
+		setDeleting(true);
+		setDeleteError(null);
+		const failed: WorkerSummary[] = [];
+		const errors: string[] = [];
+		for (const worker of deleteSelection.workers) {
+			try { await dispatch("deleteClone", { workerId: worker.slot, confirmDelete: true }); }
+			catch (error) {
+				failed.push(worker);
+				errors.push(`${worker.goal}: ${error instanceof Error ? error.message : String(error)}`);
+			}
+		}
+		setDeleteSelection(failed.length ? { ...deleteSelection, workers: failed } : null);
+		setDeleteError(errors.length ? errors.join("; ") : null);
+		deleteBusy.current = false;
+		setDeleting(false);
+	};
 	const failedSlots = (draw?.workers ?? []).filter(worker => worker.state === "failed" && worker.sessionId === null).map(worker => worker.slot);
 	const [groupBy, setGroupBy] = useState<GroupBy>("state");
 	const [groupMenu, setGroupMenu] = useState(false);
@@ -216,7 +242,7 @@ export default function WorkersView({
 	const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
 	const [renaming, setRenaming] = useState<{ readonly id: string; readonly value: string } | null>(null);
 	const screen = useMemo(() => workersScreen(draw, sessions), [draw, sessions]);
-	const rows = useMemo(() => topRowsOf(screen, draw?.workers ?? [], sessions, draw?.reveal ?? {}), [screen, draw, sessions]);
+	const rows = useMemo(() => topRowsOf(screen, draw?.workers ?? [], sessions, draw?.reveal ?? {}, draw?.monitors ?? {}), [screen, draw, sessions]);
 	const plates = useMemo(() => platesOf(rows, groupBy), [rows, groupBy]);
 	const byId = useMemo(() => new Map(sessions.map((session) => [session.id, session])), [sessions]);
 	const now = Date.now();
@@ -251,8 +277,9 @@ export default function WorkersView({
 			word: row.word,
 			age: ageOf(row.at, now),
 			/* The agent's cue is a chip after repo · branch — a background
-			   Worker's cue, never a jump (docs/pairing-on-workers.md). */
-			chips: row.cue === null ? row.chips : [...row.chips, row.cue],
+			   Worker's cue, never a jump (docs/pairing-on-workers.md) — and
+			   its monitors one chip each after that (docs/worker-monitors.md). */
+			chips: [...row.chips, ...(row.cue === null ? [] : [row.cue]), ...row.monitors.map(monitorChip)],
 			/* The row keeps its hover state while its ⋯ menu stands (h5). */
 			...(id !== null && stage.menuFor === id ? { menuOpen: true } : {}),
 			...(row.hand === null ? {} : { hand: row.hand }),
@@ -379,27 +406,36 @@ export default function WorkersView({
 			)}
 			{retainedClones.length > 0 ? (
 				<div className="px-2 pb-2">
-					<Plate label="Retained clones" count={retainedClones.length} open={retainedOpen} onToggle={() => setRetainedOpen(open => !open)} />
+					<div className="flex items-center gap-2">
+						<Plate label="Retained clones" count={retainedClones.length} open={retainedOpen} onToggle={() => setRetainedOpen(open => !open)} className="min-w-0 flex-1" />
+						<Press kind="ghost" size="sm" disabled={deleting} onClick={() => askDelete(retainedClones, true)}>Delete all clones</Press>
+					</div>
 					{retainedOpen ? retainedClones.map(worker => (
 						<div key={worker.slot} className="[&_.font-hand]:font-sans [&_.text-hand]:text-meta [&>div]:grid-cols-[14px_minmax(120px,1fr)_110px_minmax(60px,1fr)_minmax(150px,2fr)_40px_100px] [&_[aria-label=Rename]]:hidden [&_[aria-label='Open_beside']]:hidden [&_[aria-label=More]]:hidden" title={worker.workspace && "cwd" in worker.workspace ? worker.workspace.cwd : worker.goal}>
 							<Row name={worker.goal} state="resting" word="clone retained" age={ageOf(worker.cloneRetention!.at, now)}
 								hand={worker.cloneRetention!.reason}
 								chips={worker.workspace?.mode === "isolated" ? [worker.workspace.repository, worker.workspace.branch] : []}
 								hovered
-								verbs={<Press kind="ghost" size="sm" disabled={deleting} onClick={() => setDeleteSlot(worker.slot)}>Delete clone</Press>}
+								verbs={<Press kind="ghost" size="sm" disabled={deleting} onClick={() => askDelete([worker], false)}>Delete clone</Press>}
 							/>
 						</div>
 					)) : null}
 				</div>
 			) : null}
-			{deleteSlot !== null ? <Confirm title="Delete retained clone?" verb={deleting ? "Deleting…" : "Delete permanently"} danger
-				onCancel={() => { if (!deleting) setDeleteSlot(null); }}
-				onConfirm={() => {
-					if (deleting) return;
-					setDeleting(true);
-					void dispatch("deleteClone", { workerId: deleteSlot, confirmDelete: true }).then(() => setDeleteSlot(null)).catch(error => setClearError(error instanceof Error ? error.message : String(error))).finally(() => setDeleting(false));
-				}}>
-				This permanently deletes the clone, including local edits and unpushed commits. This cannot be undone.
+			{deleteSelection !== null ? <Confirm title={deleteSelection.bulk ? "Delete all retained clones?" : "Delete retained clone?"} verb={deleting ? "Deleting…" : deleteSelection.bulk ? "Delete all permanently" : "Delete permanently"} danger
+				onCancel={() => { if (!deleteBusy.current) setDeleteSelection(null); }}
+				onConfirm={() => void deleteSelected()}>
+				<p>This permanently deletes {deleteSelection.bulk ? "the listed clones" : "the clone"}, including local edits and unpushed commits. This cannot be undone.</p>
+				{deleteSelection.bulk ? <>
+					<p className="mt-2">{deleteSelection.workers.length} retained clones · most recently retained first</p>
+					<ul className="mt-2 max-h-[40vh] overflow-y-auto space-y-2" aria-label="Clones to delete">
+						{deleteSelection.workers.map(worker => <li key={worker.slot}>
+							<div className="break-words font-medium text-ink">{worker.goal}</div>
+							<div className="break-all text-meta">{worker.workspace && "cwd" in worker.workspace ? worker.workspace.cwd : worker.slot}</div>
+						</li>)}
+					</ul>
+				</> : null}
+				{deleteError ? <div role="alert" className="mt-2"><Banner tone="lost">Deletion could not be confirmed for: {deleteError}. Retry the remaining clones or cancel.</Banner></div> : null}
 			</Confirm> : null}
 
 		</>

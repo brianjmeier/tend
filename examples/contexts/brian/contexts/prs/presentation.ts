@@ -1,9 +1,10 @@
 import type { ContextPresenter, LifeState } from "tend/kit"
+import { prSearchCatalog, type PrSearchRecord } from "./pr-filters"
 
 /** One line of the prs context's board (its view-model's PrsBoard, which
  *  the context publishes as its draw): every plate's rows carry the PR
  *  number and, bar a draft your-call, its title. */
-type PrsBoardRow = { readonly pr: number; readonly title?: string }
+type PrsBoardRow = { readonly pr: number; readonly title?: string; readonly head?: { readonly author: string }; readonly glance?: { readonly word: string }; readonly url?: string; readonly project?: string | null; readonly target?: { readonly branch?: string; readonly sha?: string } }
 
 type PrsBoardDraw = {
   readonly yourCall?: readonly PrsBoardRow[]
@@ -78,6 +79,14 @@ export const prOpenCount = (draw: unknown): number => {
 }
 
 
+export const prSearchRecords = (board: PrsBoardDraw): PrSearchRecord[] => ([
+  [board.yourCall, "Needs you"], [board.reviewing, "Working"], [board.fixing, "Working"],
+  [board.yours, "Yours"], [board.market, "Market"], [board.draftPrs, "Drafts"],
+] as const).flatMap(([rows, status]) => (rows ?? []).map((row) => ({
+  number: row.pr, title: row.title ?? "", author: row.head?.author ?? "", status, summary: row.glance?.word,
+  fields: [{ label: "URL", value: row.url ?? "" }, { label: "Project", value: row.project ?? "No project" }, { label: row.target?.branch ? "Branch" : "Commit", value: row.target?.branch ?? row.target?.sha ?? "" }],
+})));
+
 const toggleInput = (on: boolean | string) => ({ on })
 const policyInput = (policy: boolean | string) => ({ policy })
 
@@ -89,6 +98,7 @@ export const presentPullRequests: ContextPresenter = ({ draw }) => {
   const policy = board.reviewPublication ?? "agent-choice"
   const options = [{ value: "agent-choice", label: "Agent decides" }, { value: "auto-post", label: "Auto post" }, { value: "approval-required", label: "Ask me" }]
   return {
+    search: prSearchCatalog(prSearchRecords(board), board.repository),
     navigation: { label: "Pull requests", rows: rows.map((row) => ({ id: String(row.number), title: prName(row), state: row.state, target: { desk: String(row.number) } })) },
     subtitle: [board.repository, `${prOpenCount(draw)} open`, board.switches === undefined ? undefined : `fixing ${board.switches.fixing ? "on" : "off"}`, board.switches === undefined ? undefined : `reviewing ${board.switches.reviewing ? "on" : "off"}`].filter((part) => part !== undefined).join(" · "),
     menu: board.switches === undefined ? [] : [
