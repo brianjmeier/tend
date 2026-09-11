@@ -423,7 +423,8 @@ describe("the Pull requests desk says what to do next (PR-05)", () => {
 		const view = deskOf(deskBoard(false), async (action, input) => { calls.push({ action, input }); return {}; });
 		const composer = view.container.querySelector("[data-first-message] textarea") as HTMLTextAreaElement;
 		fireEvent.input(composer, { target: { value: "rebase first, then squash the fixups" } });
-		fireEvent.click(view.getByRole("button", { name: "Fix" }));
+		/* The composer's own press — the Next card's Fix reads the same words (R3). */
+		fireEvent.click(within(view.container.querySelector("[data-first-message]") as HTMLElement).getByRole("button", { name: "Fix" }));
 		await waitFor(() => expect(calls.filter((call) => call.action !== "refresh")).toEqual([
 			{ action: "watch", input: { pr: 3260, instruction: "rebase first, then squash the fixups" } },
 		]));

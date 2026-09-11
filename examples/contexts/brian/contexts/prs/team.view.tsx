@@ -1286,7 +1286,7 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsBo
 	};
 	/* The press the composer's text launches with: the row's own Fix · Fix
 	   again · Review · Re-review, whether or not it stands visible on the
-	   card. Without one the first message opens Brian's hand (`talk`). */
+	   card; without one the composer launches by the row's kind (B4). */
 	const launch = row.ctas.find((cta): cta is Cta => LAUNCHES.has(cta.kind)) ?? null;
 	const sent = () => setDraft("");
 	const askedLead =
