@@ -202,6 +202,14 @@ export function DetachedBoardWindow({
                 /* A linked card's click opens in the MAIN window (h4); no
                    Delegate… here — the intake is the main window's. */
                 onOpenSession={(id, how) => void detachedWindowPort()?.openSession(id, how === "tab" ? "tab" : "replace")}
+                /* A file card pressed here brings its Worker's desk forward
+                   in the main window, which is where a file can be shown at
+                   all (DK-04). It does not yet OPEN the file there: the
+                   shell has no way to ask a desk to open one, and adding it
+                   is a decision of its own — see the ticket. Bringing the
+                   desk forward is the reachable half, and better than a card
+                   that does nothing. */
+                onOpenCard={() => void detachedWindowPort()?.openSession(session.id, "replace")}
               />
             }
             chat={

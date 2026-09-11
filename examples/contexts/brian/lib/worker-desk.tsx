@@ -407,7 +407,7 @@ function SessionDesk({
      stands until Remove or the editor actually opens another file. */
   const attach = useCallback((): string | null => (attachmentRef.current === null ? null : fileBlockOf(session.id, attachmentRef.current)), [session.id])
 
-  const [reveal, setReveal] = useState<{ resource: FileEditorResource; range: DeskRange; nonce: number } | undefined>(undefined)
+  const [reveal, setReveal] = useState<{ resource: FileEditorResource; range: DeskRange; whole?: boolean; nonce: number } | undefined>(undefined)
   /* Every ranged Reveal is a new request to the editor, which applies each
      nonce once for as long as it is mounted. The count therefore lives
      here for the desk's life and never restarts when the request state is
@@ -624,19 +624,22 @@ function SessionDesk({
      (DK-04). */
   const hasBoard = Boards !== undefined && opened.includes("board")
 
-  /** The card a selection makes. `retained` is the name the daemon WOULD
-   *  keep the bytes under; nothing keeps them yet, so the card stands on
-   *  what its face says — the file, the lines, and the revision they were
-   *  read at. */
-  const cardOfShare = (share: FileEditorShare): CarriedCard => {
-    const revision = share.provenance.kind === "saved" ? share.provenance.revision : share.provenance.baseRevision
-    return {
-      kind: "evidence",
-      source: { machine: share.resource.machine, root: share.resource.root, path: share.resource.path, revision },
-      range: { from: share.range.start.line, to: share.range.end.line },
-      retained: `${share.resource.path}@${revision}:${share.range.start.line}-${share.range.end.line}`,
-    }
-  }
+  /** The card a selection makes: the file, the lines, and — only where it
+   *  can be told truthfully — the revision the file read as when they were
+   *  taken. No bytes: a card carries none, and nothing keeps a frozen copy
+   *  (DK-04).
+   *
+   *  An UNSAVED selection carries no revision at all. The saved
+   *  `baseRevision` is the hash of what is on disk, and the lines being
+   *  carried are not in it — stamping the card with it would have it claim
+   *  a revision whose content it does not hold, and the claim would look
+   *  identical to a saved card's. The card still points at the file and the
+   *  lines; it just makes no promise about what they said. */
+  const cardOfShare = (share: FileEditorShare): CarriedCard => ({
+    source: { machine: share.resource.machine, root: share.resource.root, path: share.resource.path },
+    range: { from: share.range.start.line, to: share.range.end.line },
+    ...(share.provenance.kind === "saved" ? { revision: share.provenance.revision } : {}),
+  })
   /* A card added by a verb rather than a drag has no drop point, so the
      board places it: the same act, for a hand that cannot cross a rail
      (DK-04). Opening the board first is what makes the card visible — the
@@ -707,7 +710,7 @@ function SessionDesk({
             draggable={shown !== null && hasBoard}
             onDragStart={(event) => {
               if (shown === null || !hasBoard) return
-              carryCard(event.dataTransfer, { kind: "file", source: { machine: shown.machine, root: shown.root, path: shown.path } })
+              carryCard(event.dataTransfer, { source: { machine: shown.machine, root: shown.root, path: shown.path } })
               event.dataTransfer.effectAllowed = "copy"
             }}
             className={cx(
@@ -759,7 +762,7 @@ function SessionDesk({
                         label: "Add this file to the board",
                         onSelect: () => {
                           setFileMenu(false)
-                          setDropped({ kind: "file", source: { machine: shown.machine, root: shown.root, path: shown.path } })
+                          setDropped({ source: { machine: shown.machine, root: shown.root, path: shown.path } })
                         },
                       },
                     ]}
@@ -928,7 +931,12 @@ function SessionDesk({
                 if (card.range === undefined) return
                 setReveal({
                   resource: { machine: card.machine, root: card.root, path: card.path },
+                  /* A card knows line numbers and no columns, so the editor
+                     takes those lines entire — otherwise a card for one line
+                     would open as a caret and one for 12–40 would leave 40
+                     out (DK-04). */
                   range: { start: { line: card.range.from, column: 0 }, end: { line: card.range.to, column: 0 } },
+                  whole: true,
                   nonce: ++revealSerial.current,
                 })
               }}

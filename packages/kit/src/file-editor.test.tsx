@@ -935,6 +935,28 @@ describe("reveal and find", () => {
     expect(dismissed).toEqual([1])
   })
 
+  test("a reveal of whole LINES takes each one entire: a one-line request is a selection, not a caret, and the last line is not left out", async () => {
+    const fake = fakeTransport()
+    const store = memoryDraftStore()
+    const at = (from: number, to: number, nonce: number) => ({
+      resource: focus,
+      range: { start: { line: from, column: 0 }, end: { line: to, column: 0 } },
+      whole: true,
+      nonce,
+    })
+    const view = render(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} reveal={at(1, 1, 1)} />)
+    await waitFor(() => expect(view.getByText("Saved")).toBeDefined())
+    const editor = editorOf(view.container)
+    /* The doc is `const scope = 1\n// 😀 wide\n`: line 1 entire, not the
+       caret at its head. */
+    await waitFor(() => expect(editor.state.sliceDoc(editor.state.selection.main.from, editor.state.selection.main.to)).toBe("const scope = 1"))
+
+    /* And a span keeps its last line rather than stopping at its first
+       column. */
+    view.rerender(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} reveal={at(1, 2, 2)} />)
+    await waitFor(() => expect(editor.state.sliceDoc(editor.state.selection.main.from, editor.state.selection.main.to)).toBe("const scope = 1\n// 😀 wide"))
+  })
+
   test("a cue whose lines the file no longer has is reported, never guessed onto whatever stands there now", async () => {
     const marked: Array<{ nonce: string; applied: boolean }> = []
     const view = render(

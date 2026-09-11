@@ -1453,7 +1453,6 @@ describe("carrying a card to the board (DK-04)", () => {
 
     const carriedFile = dragData(pathBar(view))
     expect(JSON.parse(carriedFile[BOARD_CARD_DRAG_TYPE]!)).toEqual({
-      kind: "file",
       source: { machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx" },
     })
     /* The kind rides in a type of its own, so the board can draw the right
@@ -1462,10 +1461,11 @@ describe("carrying a card to the board (DK-04)", () => {
 
     select(editor, 6, 21)
     await waitFor(() => expect(view.container.querySelector("[data-file-editor-bubble]")).not.toBeNull())
+    /* THE SAME CARD, with a range: one element either way (DK-04). */
     const carriedLines = JSON.parse(dragData(view.container.querySelector("[data-file-editor-bubble]") as HTMLElement)[BOARD_CARD_DRAG_TYPE]!)
-    expect(carriedLines.kind).toBe("evidence")
-    expect(carriedLines.source).toEqual({ machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx", revision: "abcdef1234" })
+    expect(carriedLines.source).toEqual({ machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx" })
     expect(carriedLines.range).toEqual({ from: 1, to: 2 })
+    expect(carriedLines.revision).toBe("abcdef1234")
   })
 
   test("neither is offered where the desk has no board: nothing conjures one, and a drag with nowhere to land is not drawn", async () => {
@@ -1492,14 +1492,46 @@ describe("carrying a card to the board (DK-04)", () => {
     fireEvent.click(view.getByRole("button", { name: "More for focus.tsx" }))
     fireEvent.click(view.getByRole("menuitem", { name: "Add this file to the board" }))
     await waitFor(() => expect(boardPlaced).toHaveLength(1))
-    expect(boardPlaced[0]).toEqual({ kind: "file", source: { machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx" } })
+    expect(boardPlaced[0]).toEqual({ source: { machine: "dev-brian", root: "monorepo", path: "apps/dashboard/focus.tsx" } })
 
     select(editor, 6, 21)
     await waitFor(() => expect(view.container.querySelector("[data-file-editor-bubble]")).not.toBeNull())
     fireEvent.click(within(view.container.querySelector("[data-file-editor-bubble]") as HTMLElement).getByRole("button", { name: "More for this selection" }))
     fireEvent.click(view.getByRole("menuitem", { name: "Add these lines to the board" }))
     await waitFor(() => expect(boardPlaced).toHaveLength(2))
-    expect((boardPlaced[1] as { kind: string }).kind).toBe("evidence")
+    expect((boardPlaced[1] as { range?: unknown }).range).toEqual({ from: 1, to: 2 })
+  })
+
+  test("a selection carried from an UNSAVED buffer claims no revision: the saved hash is not what those lines say", async () => {
+    boardPlaced.length = 0
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    const editor = await openFocus(view)
+    fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
+
+    /* Saved: the card can say the hash the lines were read at. */
+    select(editor, 6, 21)
+    await waitFor(() => expect(view.container.querySelector("[data-file-editor-bubble]")).not.toBeNull())
+    fireEvent.click(within(view.container.querySelector("[data-file-editor-bubble]") as HTMLElement).getByRole("button", { name: "More for this selection" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Add these lines to the board" }))
+    await waitFor(() => expect(boardPlaced).toHaveLength(1))
+    expect((boardPlaced[0] as { revision?: string }).revision).toBe("abcdef1234")
+
+    /* Typed over and not saved: the lines being carried are NOT in the
+       saved revision, so the card claims none rather than claiming one
+       whose content it does not hold. */
+    type(editor, "DRAFT\n")
+    await waitFor(() => expect(view.getByText("Unsaved · v2")).toBeDefined())
+    select(editor, 6, 21)
+    await waitFor(() => expect(view.container.querySelector("[data-file-editor-bubble]")).not.toBeNull())
+    fireEvent.click(within(view.container.querySelector("[data-file-editor-bubble]") as HTMLElement).getByRole("button", { name: "More for this selection" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Add these lines to the board" }))
+    await waitFor(() => expect(boardPlaced).toHaveLength(2))
+    const drafted = boardPlaced[1] as { revision?: string; range?: unknown }
+    expect(drafted.revision).toBeUndefined()
+    /* It still points at the file and the lines; it just promises nothing
+       about what they said. */
+    expect(drafted.range).toEqual({ from: 1, to: 2 })
   })
 
   test("pressing a card on the board opens what it names, at its lines", async () => {

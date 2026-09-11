@@ -157,6 +157,12 @@ const baseName = (path: string): string => path.slice(path.lastIndexOf("/") + 1)
 export type FileEditorReveal = {
   readonly resource: FileEditorResource
   readonly range: FileRange
+  /** The range names whole LINES: take each one entire, whatever the
+   *  columns say. A caller that knows only line numbers — a board card, an
+   *  agent pointing at lines — has no honest column to give, and asking for
+   *  column 0 of the last line would leave that line out of the selection
+   *  and turn a one-line request into a caret (DK-04). */
+  readonly whole?: boolean
   readonly nonce: number
 }
 
@@ -998,8 +1004,20 @@ function CodeMirrorHost({
     const editor = ready()
     if (editor === null || !sameResource(state.resource!, reveal.resource)) return
     requests.current.reveal = reveal.nonce
-    const from = offsetAt(editor.state, reveal.range.start)
-    const to = offsetAt(editor.state, reveal.range.end)
+    const lines = editor.state.doc.lines
+    const whole = reveal.whole === true
+    /* Whole lines: the first line's start to the last line's end, which is
+       the only reading of a request that carries no columns. */
+    const from = whole
+      ? reveal.range.start.line >= 1 && reveal.range.start.line <= lines
+        ? editor.state.doc.line(reveal.range.start.line).from
+        : null
+      : offsetAt(editor.state, reveal.range.start)
+    const to = whole
+      ? reveal.range.end.line >= 1 && reveal.range.end.line <= lines
+        ? editor.state.doc.line(reveal.range.end.line).to
+        : null
+      : offsetAt(editor.state, reveal.range.end)
     const applies = from !== null && to !== null && to >= from
     if (applies) select(editor, from, to)
     latest.current.onRevealed?.({ nonce: reveal.nonce, applied: applies })

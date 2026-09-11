@@ -14,40 +14,38 @@
  *  selection from another app — is never mistaken for one. */
 export const BOARD_CARD_DRAG_TYPE = "application/x-tend-card"
 
-/** What a desk puts on the drag. */
-export type CarriedCard =
-  | {
-      readonly kind: "file"
-      readonly source: { readonly machine: string; readonly root: string; readonly path: string }
-    }
-  | {
-      readonly kind: "evidence"
-      readonly source: {
-        readonly machine: string
-        readonly root: string
-        readonly path: string
-        readonly revision: string
-      }
-      readonly range: { readonly from: number; readonly to: number }
-      readonly retained: string
-    }
+/** What a desk puts on the drag. ONE card either way: a file, and — when
+ *  what was picked up was a selection — the lines of it and the revision
+ *  the file read as when they were taken. */
+export type CarriedCard = {
+  readonly source: { readonly machine: string; readonly root: string; readonly path: string }
+  readonly range?: { readonly from: number; readonly to: number }
+  /** The sha256 of the file's bytes when those lines were read: a fact to
+   *  compare, never an address to fetch. Only beside a range. */
+  readonly revision?: string
+}
 
-/** The box a dropped card gets, in board units: a file card is a tab, an
- *  evidence card has a head and room for its source line beneath. */
+/** The box a dropped card gets, in board units. A card naming a whole file
+ *  is given room for its head and no more — which is what keeps it the
+ *  simpler card — and one pointing at lines has room for the source line
+ *  beneath. Either is resizable; the card says as much as it has room for. */
 export const CARD_DROP_BOX = {
   file: { w: 210, h: 40 },
-  evidence: { w: 250, h: 72 },
+  range: { w: 250, h: 72 },
 } as const
 
+/** Which box a card lands in: the one thing a `dragover` needs to know. */
+export const cardDropKind = (card: CarriedCard): "file" | "range" => (card.range === undefined ? "file" : "range")
+
 /** A `dragover` may read the drag's TYPES but not its data, which is what
- *  lets a board draw the right footprint before the release: the kind rides
- *  in a second type of its own. */
-export const cardKindType = (kind: CarriedCard["kind"]): string => `${BOARD_CARD_DRAG_TYPE};kind=${kind}`
+ *  lets a board draw the right footprint before the release: which box the
+ *  card wants rides in a second type of its own. */
+export const cardKindType = (kind: "file" | "range"): string => `${BOARD_CARD_DRAG_TYPE};kind=${kind}`
 
 /** Write a card onto a drag, both types. */
 export const carryCard = (transfer: DataTransfer, card: CarriedCard): void => {
   transfer.setData(BOARD_CARD_DRAG_TYPE, JSON.stringify(card))
-  transfer.setData(cardKindType(card.kind), "")
+  transfer.setData(cardKindType(cardDropKind(card)), "")
 }
 
 /** Read a carried card off a drag, or `undefined` for anything else. A drop
@@ -65,18 +63,17 @@ export const carriedCardOf = (raw: string | undefined | null): CarriedCard | und
   const source = held.source as Record<string, unknown> | undefined
   const named = (at: unknown): at is string => typeof at === "string" && at.length > 0
   if (source === undefined || !named(source.machine) || !named(source.root) || !named(source.path)) return undefined
-  if (held.kind === "file") {
-    return { kind: "file", source: { machine: source.machine, root: source.root, path: source.path } }
+  const where = { machine: source.machine, root: source.root, path: source.path }
+  if (held.range === undefined) {
+    /* A revision speaks for lines, so it cannot arrive without them. */
+    return held.revision === undefined ? { source: where } : undefined
   }
-  if (held.kind !== "evidence") return undefined
-  const range = held.range as Record<string, unknown> | undefined
+  const range = held.range as Record<string, unknown>
   const lines = (at: unknown): at is number => typeof at === "number" && Number.isSafeInteger(at) && at >= 1
-  if (range === undefined || !lines(range.from) || !lines(range.to) || range.to < range.from) return undefined
-  if (!named(source.revision) || !named(held.retained)) return undefined
+  if (!lines(range.from) || !lines(range.to) || range.to < range.from) return undefined
   return {
-    kind: "evidence",
-    source: { machine: source.machine, root: source.root, path: source.path, revision: source.revision },
+    source: where,
     range: { from: range.from, to: range.to },
-    retained: held.retained,
+    ...(named(held.revision) ? { revision: held.revision } : {}),
   }
 }
