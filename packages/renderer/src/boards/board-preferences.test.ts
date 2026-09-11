@@ -17,6 +17,7 @@ import {
   setChatColumn,
   setSheetShare,
   setRailFolded,
+  setWorkersFolded,
   setContextCardOrder,
   setContextCollapsed,
   setWorkspaceActiveContext,
@@ -109,6 +110,19 @@ describe("what the board remembers about how it was left", () => {
     expect(readBoardPreferences().railFolded).toBe(true)
     writeDocument({ collapsed: [], orders: {}, rail: "sideways" })
     expect(readBoardPreferences().railFolded).toBeUndefined()
+  })
+
+  test("the workers deck's fold stands the same way, and is one standing preference (ledger 304)", () => {
+    setWorkersFolded(true)
+    expect(stored().workers).toBe("folded")
+    expect(readBoardPreferences().workersFolded).toBe(true)
+    setWorkersFolded(false)
+    expect("workers" in stored()).toBe(false)
+    expect(readBoardPreferences().workersFolded).toBeUndefined()
+    writeDocument({ collapsed: [], orders: {}, workers: "folded" })
+    expect(readBoardPreferences().workersFolded).toBe(true)
+    writeDocument({ collapsed: [], orders: {}, workers: "open" })
+    expect(readBoardPreferences().workersFolded).toBeUndefined()
   })
 
   test("a closed context stands in the one document, and is read back", () => {

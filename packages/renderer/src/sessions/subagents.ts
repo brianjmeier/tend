@@ -1,9 +1,9 @@
 /** Related sessions come from the author's presentation and the wire's parentId.
- * The renderer supplies live session facts and prints them after the transcript. */
+ * The renderer supplies live session facts and draws them in the deck pinned
+ * over the composer (ledger 304), in presentation order. */
 
-import type { ChatEntry } from "../chat/chat-session"
 import type { TendBoardSession } from "../../../protocol/src/client"
-import { ageOf, type LifeState } from "../../../kit/src/index"
+import { ageOf, type DeckGlance, type LifeState } from "../../../kit/src/index"
 import { sessionState } from "./session-state"
 import type { ContextPresentation } from "../../../protocol/src/presentation"
 import { goalOfName } from "./names"
@@ -110,43 +110,30 @@ export const childrenOf = (
   return [...fromPresentation, ...fromWire]
 }
 
-/** The states the fold prints, urgent first: a child asking for you is the
- *  one fact a folded deck must not swallow. */
-const GLANCE_ORDER: readonly LifeState[] = [
-  "needs",
-  "broken",
-  "working",
-  "queued",
-  "settled",
-  "returned",
-  "resting",
-  "lost",
-  "gone",
-]
+/** Where each state stands in the fold's line: a child asking for you is
+ *  the one fact a folded deck must not swallow, so it leads. A Record, as
+ *  WORD is — the compiler names a state left out, where a list would drop
+ *  it from the glance in silence. */
+const GLANCE_RANK: Readonly<Record<LifeState, number>> = {
+  needs: 0,
+  broken: 1,
+  working: 2,
+  queued: 3,
+  settled: 4,
+  returned: 5,
+  resting: 6,
+  lost: 7,
+  gone: 8,
+}
 
 /** The deck's folded line: every state present, with how many wear it. */
-export const glanceOf = (
-  children: readonly SubagentFacts[],
-): readonly { readonly state: LifeState; readonly word: string; readonly count: number }[] =>
-  GLANCE_ORDER.flatMap((state) => {
-    const count = children.filter((child) => child.state === state).length
-    return count === 0 ? [] : [{ state, word: WORD[state], count }]
-  })
-
-/** Where child rows print: ALWAYS at the transcript's end, in presentation order
- *  (Brian's ruling on ledger 56 — (c); page 1 Subagents draws them after
- *  'Delegated both.'). Nothing hangs under an entry any more; the shape
- *  stays so the surface's rendering needs no change. The surface draws
- *  `rest` inside one folding `SubagentDeck` AFTER the live tail, the loose
- *  asks and the queued turns — 'the end' is the end of everything now, not
- *  of the settled entries alone. */
-export const placeChildren = (
-  _entries: readonly ChatEntry[],
-  children: readonly SubagentFacts[],
-): { readonly under: ReadonlyMap<string, readonly SubagentFacts[]>; readonly rest: readonly SubagentFacts[] } => ({
-  under: new Map(),
-  rest: [...children],
-})
+export const glanceOf = (children: readonly SubagentFacts[]): readonly DeckGlance[] => {
+  const counts = new Map<LifeState, number>()
+  for (const child of children) counts.set(child.state, (counts.get(child.state) ?? 0) + 1)
+  return [...counts]
+    .sort(([one], [other]) => GLANCE_RANK[one] - GLANCE_RANK[other])
+    .map(([state, count]) => ({ state, word: WORD[state], count }))
+}
 
 /** The explicit related-session declarations used by navigation. */
 export const relatedChildrenOf = (presentation: ContextPresentation | undefined): ReadonlyMap<string, { readonly parent: string; readonly live: boolean }> =>

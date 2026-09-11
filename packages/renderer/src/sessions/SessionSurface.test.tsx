@@ -494,7 +494,7 @@ describe("the transcript", () => {
       expect(found).not.toBeNull()
       return found as HTMLElement
     })
-    expect(deck.querySelector("[data-deck-lead]")?.contains(leaf)).toBe(true)
+    expect(deck.querySelector("[data-deck-trailing]")?.contains(leaf)).toBe(true)
     expect(view.container.querySelectorAll("[data-tail-loader]")).toHaveLength(1)
 
     /* A turn queued behind the run still prints in the transcript, above. */
@@ -516,6 +516,30 @@ describe("the transcript", () => {
     expect(deck.querySelector("[data-tail-loader]")).not.toBeNull()
     fireEvent.click(within(deck).getByRole("button", { name: "Workers" }))
     expect(view.container.querySelector("[data-subagent='rank the boxes']")).not.toBeNull()
+  })
+
+  test("the fold is one standing preference: a second pane folds with the first, and it holds across conversations", async () => {
+    const draw = {
+      workers: [
+        { slot: "p", sessionId: "s1", supervisor: null, goal: "Extract", state: "running" },
+        { slot: "c", sessionId: "c1", supervisor: "s1", goal: "rank the boxes", state: "running", createdAt: "2026-09-03T11:46:00Z" },
+      ],
+    }
+    const options = { draw, also: [{ ...session("c1"), displayName: "rank the boxes" }] }
+    const first = mount({ status: "idle", messages: [] }, options)
+    /* A second surface of the same session — the shape 'Open beside' makes. */
+    const second = mount({ status: "idle", messages: [] }, options)
+    await waitFor(() => expect(first.view.container.querySelectorAll("[data-subagent-deck]").length).toBe(1))
+    const deckOf = (view: typeof first.view) => view.container.querySelector("[data-subagent-deck]") as HTMLElement
+    expect(second.view.container.querySelector("[data-subagent]")).not.toBeNull()
+
+    fireEvent.click(within(deckOf(first.view)).getByRole("button", { name: "Workers" }))
+    /* Both panes, at once — not the second one at its next mount. */
+    expect(first.view.container.querySelector("[data-subagent]")).toBeNull()
+    expect(second.view.container.querySelector("[data-subagent]")).toBeNull()
+    fireEvent.click(within(deckOf(second.view)).getByRole("button", { name: "Workers" }))
+    expect(first.view.container.querySelector("[data-subagent]")).not.toBeNull()
+    expect(second.view.container.querySelector("[data-subagent]")).not.toBeNull()
   })
 
   test("with no children the live leaf keeps the strip to itself", async () => {

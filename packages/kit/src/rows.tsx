@@ -1165,29 +1165,35 @@ export function SubagentCard({
  * wide one sits them side by side, under a cap so the transcript above
  * always keeps its share.
  */
+export type DeckGlance = {
+  readonly state: LifeState
+  readonly word: string
+  readonly count: number
+}
+
 export function SubagentDeck({
   label = "Workers",
   count,
   states = [],
   open = true,
-  lead,
+  trailing,
   onToggle,
   children,
 }: {
   readonly label?: string
   readonly count: number
   /** The fold's glance: every state present, with how many wear it. */
-  readonly states?: readonly { readonly state: LifeState; readonly word: string; readonly count: number }[]
+  readonly states?: readonly DeckGlance[]
   readonly open?: boolean
-  /** What shares the header's row at its right end — the session's live
+  /** What shares the header's row at its RIGHT end — the session's live
    *  leaf ('Tending…'), which would otherwise want this strip for itself.
    *  Outside the fold's button: it is a status, not a control. */
-  readonly lead?: ReactNode
+  readonly trailing?: ReactNode
   readonly onToggle?: () => void
   readonly children?: ReactNode
 }) {
   return (
-    <section className="@container" data-subagent-deck="" data-open={open ? "" : undefined}>
+    <section className="@container" data-subagent-deck="">
       <div className="flex items-center gap-2">
         <button
           type="button"
@@ -1219,9 +1225,9 @@ export function SubagentDeck({
             </span>
           )}
         </button>
-        {lead === undefined ? null : (
-          <div className="flex-none pr-[6px]" data-deck-lead="">
-            {lead}
+        {trailing == null ? null : (
+          <div className="flex-none pr-[6px]" data-deck-trailing="">
+            {trailing}
           </div>
         )}
       </div>
