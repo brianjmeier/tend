@@ -418,6 +418,7 @@ function Line({
 					state={dotOf(row)}
 					age={ageOf(row)}
 					ageTone={ageToneOf(row)}
+					{...(row.head.factsAge === undefined ? {} : { ageTitle: `facts ${row.head.factsAge}m old` })}
 					byline={<PrAuthor author={row.head.author} onSelect={() => stage.open(prFilterKey({ authors: [row.head.author], statuses: [] }))} />}
 					facts={factsOf(row)}
 					{...(chip === undefined ? {} : { chip })}
@@ -580,7 +581,17 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 					<PrFilters value={filters} query={query} records={records} stage={stage} onChange={(next, text) => { setFilters(next); setQuery(text); }} initiallyOpen={stage.key === "filters"} />
 					<SwitchPill board={draw} name="reviewing" controls={controls} />
 					<SwitchPill board={draw} name="fixing" controls={controls} />
-					<IconButton name="refresh" label="Refresh" size={14} disabled={refresh.busy === true} onClick={() => controls.run("refresh", "refresh", {})} />
+					{/* The read's age is the subtitle's last clause (ruling 15); while the
+					    board is drawn from the last-good cache (B2.a) the glyph goes amber
+					    and says so, since the shell's subtitle is print alone. */}
+					<IconButton
+						name="refresh"
+						label="Refresh"
+						size={14}
+						disabled={refresh.busy === true}
+						{...(draw.readStale ? { className: "text-amber", title: `read ${draw.readAge ?? "?"} — the last good read; Refresh reads again` } : {})}
+						onClick={() => controls.run("refresh", "refresh", {})}
+					/>
 				</RegionActions>
 			)}
 			{stage.key?.startsWith("filters") ? <div className="flex items-center gap-2 border-b border-line px-4 py-3 text-note"><button type="button" className="cursor-pointer border-0 bg-transparent text-muted hover:text-ink" onClick={() => stage.close()}>Pull requests</button><span className="text-faint">/ Filtered view</span></div> : null}

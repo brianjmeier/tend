@@ -512,6 +512,7 @@ export function PrRow({
   title,
   age,
   ageTone,
+  ageTitle,
   facts,
   byline,
   chip,
@@ -532,6 +533,10 @@ export function PrRow({
   readonly age: string
   /** Warm from 24h and hot from 72h on a row that waits on Brian (ruling 11). */
   readonly ageTone?: AgeTone
+  /** The age cell's tooltip: how old the row's facts are while the read is
+   *  stale (`facts 14m old`), so a resting board is honest without a fact
+   *  on every line. */
+  readonly ageTitle?: string
   readonly facts: readonly PrFact[]
   /** Authored identity or other leading metadata; the row does not interpret it. */
   readonly byline?: ReactNode
@@ -589,7 +594,7 @@ export function PrRow({
               cell — one column on every row (ruling 10). */}
           <span className="ml-auto flex shrink-0 items-center gap-3">
             {trailing}
-            <span className={cx("w-11 text-right", ageClass(ageTone))}>{age}</span>
+            <span className={cx("w-11 text-right", ageClass(ageTone))} title={ageTitle}>{age}</span>
           </span>
         </div>
         {/* Line two keeps 24px whether or not a press stands on it, so rows

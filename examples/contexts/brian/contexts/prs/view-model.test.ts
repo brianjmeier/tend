@@ -324,9 +324,19 @@ describe("the switches' facts and the read age (rulings 14, 15)", () => {
 		const board = computeBoard(region([row(author3467)], { fixing, cronParked: true, budgetNote: "GitHub is resting until 12:30", pilotRefusal: "the review ledger is unreadable" }), NOW);
 		expect(board.switchFacts).toEqual({ reviewing: { on: false, wouldStart: [] }, fixing: { on: false, queued: 3, running: [3467] } });
 		expect(board.readAge).toBe("1m ago");
+		expect(board.readStale).toBe(false);
 		expect(board.errors).toEqual(["GitHub is resting until 12:30", "the review ledger is unreadable"]);
 		expect(board.status).toEqual(["legacy cron parked"]);
 		expect(board.status.join(" ")).not.toContain("Fixing");
+	});
+
+	test("a board drawn from the last-good cache says its read is stale, and each row's head carries how old its facts are (B2.a)", () => {
+		const resting = computeBoard(region([{ ...row(author3467), factsAge: 14 }], { feed: { generatedAt: "2026-09-11T11:45:00Z", fromCache: true, stale: true, ageMinutes: 15 } }), NOW);
+		expect(resting.readStale).toBe(true);
+		expect(resting.readAge).toBe("15m ago · may be stale");
+		expect(resting.market.find((entry) => entry.pr === 3467)?.head.factsAge).toBe(14);
+		/* A current row carries no facts age at all. */
+		expect("factsAge" in computeBoard(region([row(author3467)]), NOW).market[0]!.head).toBe(false);
 	});
 });
 

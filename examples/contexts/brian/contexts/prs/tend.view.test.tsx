@@ -233,6 +233,23 @@ describe("the Pull requests page", () => {
 		slot.remove();
 	});
 
+	test("a board drawn from the last-good cache (B2.a): the refresh glyph goes amber and says the read's age; a row's age carries how old its facts are as its title", () => {
+		const resting = computeBoard({ ...region, rows: region.rows.map((row) => ({ ...row, factsAge: 14 })), feed: { generatedAt: "2026-09-11T11:45:00Z", fromCache: true, stale: true, ageMinutes: 15 } }, Date.parse("2026-09-11T12:00:00Z"));
+		const slot = document.createElement("span");
+		document.body.appendChild(slot);
+		const view = render(
+			<TendViewProvider runtime={{ ...prsRuntime, titleActions: slot, context: { ...prsRuntime.context, draw: resting } as unknown as TendViewRuntime["context"] }}>
+				<TeamPrsView draw={resting} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
+			</TendViewProvider>,
+		);
+		const refresh = within(slot).getByRole("button", { name: "Refresh" });
+		expect(refresh.className).toContain("text-amber");
+		expect(refresh.getAttribute("title")).toContain("read 15m ago · may be stale");
+		const asked = plateOf(view, "needsYou").querySelector('[data-pr="3473"]') as HTMLElement;
+		expect(within(asked).getByText("145d").getAttribute("title")).toBe("facts 14m old");
+		slot.remove();
+	});
+
 	test("the press is on the row (ruling 9): Review at rest on a Needs-you market row with Mute · ↗ · ⋯ under the pointer; a Volunteers row keeps Review under the pointer; the age wears its wait (ruling 11)", () => {
 		const view = render(
 			<TendViewProvider runtime={prsRuntime}>

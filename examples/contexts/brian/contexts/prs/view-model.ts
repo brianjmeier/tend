@@ -295,8 +295,11 @@ export type FixReportView = {
 };
 
 /** What every row carries for the desk's head: who opened it and how long it
- *  has waited. Null hours when the feed no longer lists the PR. */
-export type Head = { author: string; initials: string; waitingHours: number | null };
+ *  has waited. Null hours when the feed no longer lists the PR. `factsAge`
+ *  is how many minutes old the row's GitHub facts are, present only while
+ *  the market rests on its cache or the row is past the feed's window
+ *  (B2.a) — the row's age wears it as its title. */
+export type Head = { author: string; initials: string; waitingHours: number | null; factsAge?: number };
 
 /** The branch-tree position every PR row carries. Null means GitHub's open
  * branch graph did not prove that this PR belongs to a stack. */
@@ -554,6 +557,9 @@ export type PrsBoard = {
 	 *  refresh glyph (ruling 15): "2m ago", "42m ago · may be stale" past
 	 *  ten minutes. Null before the first read. */
 	readAge: string | null;
+	/** The read is the last-good cache's — a budget rest, or past the feed's
+	 *  window (B2.a): the refresh glyph wears amber and says so. */
+	readStale: boolean;
 	/** What is left for the footer: the legacy cron's parking. */
 	status: string[];
 	/** What failed or stopped short — the feed, the board read, the fixing
@@ -1033,7 +1039,12 @@ const headOf = (row: BoardRowFacts | undefined, author = ""): Head => {
 	const hours = row?.pr.waitingHours ?? 0;
 	/* An age that would print as "0h" is no age: the row says nothing rather
 	   than a zero. */
-	return { author: login, initials: initialsOf(login), waitingHours: Math.round(hours) > 0 ? hours : null };
+	return {
+		author: login,
+		initials: initialsOf(login),
+		waitingHours: Math.round(hours) > 0 ? hours : null,
+		...(row?.factsAge === undefined ? {} : { factsAge: row.factsAge }),
+	};
 };
 
 /* ——— the four gates as facts, read once for the steps, the glance and the
@@ -1862,6 +1873,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 		draftPrs,
 		switchFacts: switchFactsOf(region),
 		readAge: readAgeOf(region.feed),
+		readStale: region.feed?.stale === true,
 		status,
 		switches: { ...region.switches },
 		reviewPublication: region.reviewPublication,
