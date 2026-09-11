@@ -1,12 +1,3 @@
-import { randomUUID } from "node:crypto";
-
-import {
-	ensurePrivateDirectory,
-	readPrivateJson,
-	stateRoot,
-	writePrivateJson,
-} from "./private-state";
-
 /**
  * The folders Workers are filed in — the record, and the arithmetic over it.
  *
@@ -16,9 +7,9 @@ import {
  * the roster — and nothing about it reaches Tend core, which has never heard
  * of a folder (concepts.md: grouping is the user's).
  *
- * Everything except `createFolderStore` is pure over the record, so every
- * rule below is a test and the view can compute the same plates the context
- * does.
+ * Everything here is pure over the record and node-free: the VIEW reads the
+ * same module to draw the same plates, and a view renders in the browser
+ * (the context's own store lives in `worker-folders-store.ts`).
  */
 
 export type FolderSort = "manual" | "name" | "newest" | "active" | "state";
@@ -69,10 +60,6 @@ export const FOLDER_LABEL_MAX = 60;
  *  keeps a Worker's folder; a deleted one does not haunt the record). */
 export const FILING_MEMORY_DAYS = 30;
 
-const MAX_BYTES = 256 * 1024;
-const STATE_ERROR = "The Workers folder record is not owned state.";
-const SHAPE_ERROR = "The Workers folder record is not readable.";
-
 /* ————— labels ————— */
 
 /** A label as the record keeps it: one line, trimmed, bounded. Agents write
@@ -91,7 +78,9 @@ const sameLabel = (left: string, right: string): boolean =>
 export const addFolder = (
 	record: FolderRecord,
 	rawLabel: string,
-	createId: () => string = randomUUID,
+	/** The record is pure, so identity comes from the caller — the store
+	 *  hands it `randomUUID`; a test hands it a counter. */
+	createId: () => string,
 ): { readonly record: FolderRecord; readonly folder: WorkerFolder } => {
 	const label = boundedLabel(rawLabel);
 	const standing = record.folders.find((folder) => sameLabel(folder.label, label));
@@ -246,56 +235,5 @@ export const folderRecordOf = (value: unknown): FolderRecord => {
 		filed,
 		sort,
 		...(typeof held.grouping === "string" && held.grouping.length > 0 ? { grouping: held.grouping } : {}),
-	};
-};
-
-/* ————— the store ————— */
-
-export type FolderStore = {
-	read(): Promise<FolderRecord>;
-	/** One writer: every change is applied in turn over the record on disk. */
-	update(change: (record: FolderRecord) => FolderRecord): Promise<FolderRecord>;
-};
-
-/**
- * The record on disk, under `$XDG_STATE_HOME/tend/<namespace>/folders.json`
- * with the rest of this context's private state. Reads are cached for the
- * activation; writes are serialized through one chain and land whole.
- */
-export const createFolderStore = ({
-	namespace,
-	environment = process.env,
-}: {
-	readonly namespace: string;
-	readonly environment?: Readonly<Record<string, string | undefined>>;
-}): FolderStore => {
-	const directory = stateRoot(environment, namespace);
-	let held: Promise<FolderRecord> | undefined;
-	let writing: Promise<unknown> = Promise.resolve();
-
-	const load = async (): Promise<FolderRecord> => {
-		const value = await readPrivateJson(`${directory}/folders.json`, {
-			maxBytes: MAX_BYTES,
-			stateError: STATE_ERROR,
-			shapeError: SHAPE_ERROR,
-		});
-		return folderRecordOf(value);
-	};
-
-	const read = (): Promise<FolderRecord> => (held ??= load());
-
-	return {
-		read,
-		update: (change) => {
-			const next = writing.then(async () => {
-				const record = change(await read());
-				await ensurePrivateDirectory(directory, STATE_ERROR);
-				await writePrivateJson(directory, "folders.json", record);
-				held = Promise.resolve(record);
-				return record;
-			});
-			writing = next.catch(() => {});
-			return next;
-		},
 	};
 };

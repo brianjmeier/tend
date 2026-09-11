@@ -3,10 +3,10 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { createFolderStore } from "./worker-folders-store";
 import {
 	addFolder,
 	boundedLabel,
-	createFolderStore,
 	fileWorker,
 	FOLDER_LABEL_MAX,
 	FOLDER_LIMIT,
@@ -39,15 +39,15 @@ describe("the shelf", () => {
 
 	test("the same name twice is the folder you already have", () => {
 		const { record, deep } = shelf();
-		const again = addFolder(record, "deep links");
+		const again = addFolder(record, "deep links", () => "f-never");
 		expect(again.folder.id).toBe(deep);
 		expect(again.record.folders).toHaveLength(2);
 	});
 
 	test("the shelf is capped, so a looping agent cannot shred it", () => {
 		let record = NO_FOLDERS;
-		for (let at = 0; at < FOLDER_LIMIT; at += 1) record = addFolder(record, `folder ${at}`).record;
-		expect(() => addFolder(record, "one more")).toThrow(`room for ${FOLDER_LIMIT} folders`);
+		for (let at = 0; at < FOLDER_LIMIT; at += 1) record = addFolder(record, `folder ${at}`, () => `f${at}`).record;
+		expect(() => addFolder(record, "one more", () => "f-extra")).toThrow(`room for ${FOLDER_LIMIT} folders`);
 	});
 
 	test("renaming refuses a name another folder already wears", () => {

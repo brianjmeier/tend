@@ -20,9 +20,9 @@ import { withBoardGuidance } from "./board-guidance";
 import { withMonitorGuidance } from "./monitor-guidance";
 
 import { mayFile, mayShape, refuse, type FilingWorker, type StewardRule } from "./lib/folder-access";
+import { createFolderId, createFolderStore } from "./lib/worker-folders-store";
 import {
 	addFolder,
-	createFolderStore,
 	groupWorkersBy,
 	fileWorker,
 	FOLDER_SORTS,
@@ -566,7 +566,7 @@ export const createWorkersContext = (
 				) => {
 					let made: { id: string; label: string } | undefined;
 					await folders.update((held) => {
-						const next = addFolder(held, input.label);
+						const next = addFolder(held, input.label, createFolderId);
 						made = next.folder;
 						return next.record;
 					});
