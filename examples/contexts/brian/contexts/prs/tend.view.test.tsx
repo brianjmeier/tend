@@ -9,6 +9,10 @@
  * row where the next move is Brian's (ruling 9); the desk leads with the
  * Next card (ruling 18); and a muted PR files under Later with Unmute as
  * its press (PR-07).
+ *
+ * The page is drawn from a world (`testing/world.ts`): what GitHub says,
+ * what Tend remembers. The tests about the switches' facts, the stale read
+ * and the kept report card still build the old draw by hand.
  */
 
 import "./lib/test-dom";
@@ -22,6 +26,8 @@ import type { FixLane } from "./internal/fix-runtime";
 import type { DigestPr } from "./internal/review-digest";
 import TeamPrsView, { screenOf } from "./team.view";
 import { Desk } from "./tend.view";
+import { boardOf, regionOf } from "./testing/board";
+import { ME, type World, type WorldPull } from "./testing/world";
 import { computeBoard, type BoardRowFacts, type PrsBoard, type PrsRegion } from "./view-model";
 
 afterEach(cleanup);
@@ -104,37 +110,31 @@ test("a Personal PR session opens its conversation without treating the session 
 
 /* ————— the page: five plates, the switches' facts (rulings 1, 3, 14) ————— */
 
-const digest = (pr: number, over: Partial<DigestPr> = {}): DigestPr => ({
-	pr, title: `PR ${pr}`, url: `https://github.com/acme/repo/pull/${pr}`, author: "alanpog", isDraft: false, isAdr: false,
-	headSha: `${pr}deadbeef`.padEnd(40, "0"), bucket: "first", waitingHours: pr, reviewable: false, needsVolunteer: false, waitingOnSpecific: false,
-	named: [], requestedReviewers: [], staleApprovers: [], humansAtHead: [], engagedAtHead: [], mergeState: null, ...over,
-});
-const facts = (pr: DigestPr, ledger: BoardRowFacts["ledger"] = null): BoardRowFacts => ({
-	pr, detail: null, landing: null, ledger, observedAt: "2026-09-11T11:59:00Z", digestAt: "2026-09-11T11:59:00Z", ticket: null,
-});
-const stale: BoardRowFacts["ledger"] = { lastReviewedSha: "a".repeat(40), headSha: "a".repeat(40), attempt: 1, status: "done", type: "review", slot: null, startedAt: "2026-09-10T12:00:00Z" };
-const fixLane = (pr: number, state: FixLane["state"], laneRegion: FixLane["region"]): FixLane => ({ pr, title: `PR ${pr}`, branch: `fix/${pr}`, listed: true, live: laneRegion === "fixing", region: laneRegion, state, folds: [] });
+const mine = (number: number, over: Partial<WorldPull> = {}): WorldPull => ({ number, author: ME, ci: "green", waitingHours: number, ...over });
 /* One PR per market obligation, a with-author stack whose child asked Brian,
-   three queued fixes and one running with Fixing off, and the pilot's plan. */
-const region: PrsRegion = {
-	drawnAt: "2026-09-11T12:00:00Z", switches: { reviewing: false, fixing: false }, reviewPublication: "agent-choice", dev: { ghLogin: "brian" }, repository: "acme/repo",
-	feed: { generatedAt: "2026-09-11T11:59:00Z", fromCache: false, stale: false, ageMinutes: 1 }, feedError: null, budgetNote: null, boardError: null, fixingError: null, cronParked: null,
-	wouldReview: [{ pr: 3473, type: "review" }, { pr: 3394, type: "re-review" }], pilotRefusal: null, reviewNotices: {}, projects: {},
-	rows: [
-		facts(digest(3473, { requestedReviewers: ["brian"], reviewable: true })),
-		facts(digest(3394, { staleApprovers: ["brian"], headSha: "b".repeat(40) }), stale),
-		facts(digest(3303, { needsVolunteer: true, reviewable: true })),
-		facts(digest(3220, { waitingOnSpecific: true })),
-		facts(digest(3467)),
-		facts(digest(10, { author: "tiago", headRefName: "feat/a", baseRefName: "main", isCrossRepository: false })),
-		facts(digest(11, { author: "tiago", headRefName: "feat/b", baseRefName: "feat/a", isCrossRepository: false, requestedReviewers: ["brian"] })),
+   and one of Brian's being fixed with Fixing off. */
+const asked3473: WorldPull = { number: 3473, requestedReviewers: [ME], isReviewable: true, waitingHours: 3473 };
+const world: World = {
+	prs: [
+		asked3473,
+		{ number: 3394, myApprovalIsStale: true, myReviewAt: "a".repeat(40), head: "b".repeat(40), waitingHours: 3394 },
+		{ number: 3303, needsVolunteer: true, isReviewable: true, waitingHours: 3303 },
+		{ number: 3220, waitingOn: ["tiago"], waitingHours: 3220 },
+		{ number: 3467, waitingHours: 3467 },
+		{ number: 10, author: "tiago", branch: "feat/a", base: "main", waitingHours: 10 },
+		{ number: 11, author: "tiago", branch: "feat/b", base: "feat/a", requestedReviewers: [ME], waitingHours: 11 },
+		mine(3300, { remembered: { fix: { state: "running" } } }),
 	],
-	lanes: [],
-	fixing: { lanes: [fixLane(3300, "running", "fixing"), fixLane(1, "queued", "yours"), fixLane(2, "queued", "yours"), fixLane(3, "queued", "yours")], listed: [3300, 1, 2, 3], capacity: { active: 1, limit: 30 } },
-	drafts: {}, reports: {}, answers: {}, hands: {}, muted: {},
 };
-const board = computeBoard(region, Date.parse("2026-09-11T12:00:00Z"));
+const board = boardOf(world);
 const prsRuntime: TendViewRuntime = { ...runtime, context: { ...runtime.context, draw: board } as unknown as TendViewRuntime["context"] };
+
+const pageOf = (board: PrsBoard, dispatch: Parameters<typeof TeamPrsView>[0]["dispatch"] = async () => ({})) =>
+	render(
+		<TendViewProvider runtime={{ ...prsRuntime, context: { ...prsRuntime.context, draw: board } as unknown as TendViewRuntime["context"] }}>
+			<TeamPrsView draw={board} sessions={[]} frame={null} dispatch={dispatch} stage={stage} />
+		</TendViewProvider>,
+	);
 
 const plateOf = (view: ReturnType<typeof render>, id: string): HTMLElement => view.container.querySelector(`[data-plate="${id}"]`) as HTMLElement;
 /** A plate's header: its label, count and inline facts in one button — the plate's first child. */
@@ -142,11 +142,7 @@ const headerOf = (view: ReturnType<typeof render>, id: string): HTMLElement => p
 
 describe("the Pull requests page", () => {
 	test("the page is five plates, each counted, Later folded until opened; Needs you holds the market's asks by wait; the stack files under Needs you; no plate stands at 0", () => {
-		const view = render(
-			<TendViewProvider runtime={prsRuntime}>
-				<TeamPrsView draw={board} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
-			</TendViewProvider>,
-		);
+		const view = pageOf(board);
 		/* The plates read in page order (ruling 1) — and only the plates that
 		   hold something (review 1.1): nothing is his, so Yours prints no "0"
 		   over an open chevron. */
@@ -205,7 +201,7 @@ describe("the Pull requests page", () => {
 		expect(screenOf(board, "volunteers").volunteers.map((node) => node.row.pr)).toEqual([3303]);
 	});
 
-	test("the two switches are header pills beside Filters, each flipping its action, each with its own fact (ruling 14); no strip, no Filters bar, no read-age fact under the header", async () => {
+	test("the two switches are header pills beside Filters, each flipping its action; no strip, no Filters bar, no read-age fact under the header", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
 		/* The shell's title slot, as ContextPage lends it: the pills portal in. */
 		const slot = document.createElement("span");
@@ -219,17 +215,6 @@ describe("the Pull requests page", () => {
 		expect(pills.getByRole("button", { name: "Filters" })).toBeDefined();
 		expect(pills.getByRole("switch", { name: "Reviewing" }).getAttribute("aria-checked")).toBe("false");
 		expect(pills.getByRole("switch", { name: "Fixing" }).getAttribute("aria-checked")).toBe("false");
-		const reviewing = slot.querySelector('[data-switch="reviewing"]') as HTMLElement;
-		const fixing = slot.querySelector('[data-switch="fixing"]') as HTMLElement;
-		expect(reviewing.textContent).toBe("Reviewingoff · would start 2");
-		expect(reviewing.getAttribute("title")).toBe("#3473, #3394");
-		expect(fixing.textContent).toBe("Fixingoff · 3 queued · 1 running");
-		/* The pilot's plan in the UI face — the state word muted, the fact in
-		   ink — never a mono faint debug string (visual review 2, 1.4). */
-		const plan = reviewing.querySelector("[data-switch-fact]") as HTMLElement;
-		expect(plan.className).toContain("text-note");
-		expect(plan.className).not.toContain("font-mono");
-		expect(within(plan).getByText("would start 2").className).toContain("text-ink");
 		expect(pills.getByRole("button", { name: "Refresh" })).toBeDefined();
 		/* Nothing of the strip or the bar stands under the header (rulings 14, 16). */
 		expect(view.queryByRole("status", { name: "Pull request status" })).toBeNull();
@@ -244,29 +229,8 @@ describe("the Pull requests page", () => {
 		slot.remove();
 	});
 
-	test("a board drawn from the last-good cache (B2.a): the refresh glyph goes amber and says the read's age; a row's age carries how old its facts are as its title", () => {
-		const resting = computeBoard({ ...region, rows: region.rows.map((row) => ({ ...row, factsAge: 14 })), feed: { generatedAt: "2026-09-11T11:45:00Z", fromCache: true, stale: true, ageMinutes: 15 } }, Date.parse("2026-09-11T12:00:00Z"));
-		const slot = document.createElement("span");
-		document.body.appendChild(slot);
-		const view = render(
-			<TendViewProvider runtime={{ ...prsRuntime, titleActions: slot, context: { ...prsRuntime.context, draw: resting } as unknown as TendViewRuntime["context"] }}>
-				<TeamPrsView draw={resting} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
-			</TendViewProvider>,
-		);
-		const refresh = within(slot).getByRole("button", { name: "Refresh" });
-		expect(refresh.className).toContain("text-amber");
-		expect(refresh.getAttribute("title")).toContain("read 15m ago · may be stale");
-		const asked = plateOf(view, "needsYou").querySelector('[data-pr="3473"]') as HTMLElement;
-		expect(within(asked).getByText("145d").getAttribute("title")).toBe("facts 14m old");
-		slot.remove();
-	});
-
 	test("the press is on the row (ruling 9): Review at rest on a Needs-you market row with Mute · ↗ · ⋯ under the pointer; a Volunteers row keeps Review under the pointer; the age wears its wait (ruling 11)", () => {
-		const view = render(
-			<TendViewProvider runtime={prsRuntime}>
-				<TeamPrsView draw={board} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
-			</TendViewProvider>,
-		);
+		const view = pageOf(board);
 		const asked = plateOf(view, "needsYou").querySelector('[data-pr="3473"]') as HTMLElement;
 		/* The visible press is the lead, in flow at the line's end; the hover
 		   verbs overlay to its left (ruling 10). */
@@ -294,12 +258,7 @@ describe("the Pull requests page", () => {
 	});
 
 	test("Brian's own red PR wears the landing bar, the Next sentence in red and Fix at rest; a green one wears Auto merge (rulings 7, 9, 12)", () => {
-		const mine = computeBoard({ ...region, rows: [mine3260(), { ...facts(digest(3080, { author: "brian", waitingHours: 7 })), detail: { checks: { state: "passing", failing: [] }, hasConflict: false, approvalsAtHead: 1, changesRequestedAtHead: [], mergeQueueEntry: null, headRefName: "brian/canary", baseRefName: "main", isCrossRepository: false, headSha: SHA }, landing: { state: "OPEN", isDraft: false, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", autoMerge: false, queue: null, headSha: SHA, checks: null, readAt: "2026-09-11T11:58:00Z" } }] }, Date.parse("2026-09-11T12:00:00Z"));
-		const view = render(
-			<TendViewProvider runtime={{ ...prsRuntime, context: { ...prsRuntime.context, draw: mine } as unknown as TendViewRuntime["context"] }}>
-				<TeamPrsView draw={mine} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
-			</TendViewProvider>,
-		);
+		const view = pageOf(boardOf({ prs: [red3260(), mine(3080, { approvals: 1, waitingHours: 7 })] }));
 		const red = plateOf(view, "needsYou").querySelector('[data-pr="3260"]') as HTMLElement;
 		expect(red.querySelector("[data-landing]")?.getAttribute("data-landing")).toBe("bad ok bad ok");
 		expect(within(red).getByText("rebase onto main — conflict").className).toContain("text-red");
@@ -321,11 +280,7 @@ describe("the Pull requests page", () => {
 	});
 
 	test("a Working row's pointer cluster carries Stop fixing in red, the same verb its ⋯ holds (ruling 9; visual review 2, 1.5)", () => {
-		const view = render(
-			<TendViewProvider runtime={prsRuntime}>
-				<TeamPrsView draw={board} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
-			</TendViewProvider>,
-		);
+		const view = pageOf(board);
 		const working = plateOf(view, "working").querySelector('[data-pr="3300"]') as HTMLElement;
 		expect(working.querySelector("[data-lead]")).toBeNull();
 		const stop = within(working).getByRole("button", { name: "Stop fixing" });
@@ -336,12 +291,8 @@ describe("the Pull requests page", () => {
 
 	test("a failed lane's row under Needs you wears `fix failed · reason` in red, Watch again at rest, and Unwatch in its ⋯ (X2; ruling 9)", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
-		const failed = computeBoard({ ...region, rows: [facts(digest(3394, { author: "brian" }))], fixing: { lanes: [{ pr: 3394, title: "PR 3394", branch: "fix/3394", listed: true, live: false, region: "your-call", state: "failed", reason: "returned without reporting ×2", folds: [] }], listed: [3394], capacity: { active: 0, limit: 30 } } }, Date.parse("2026-09-11T12:00:00Z"));
-		const view = render(
-			<TendViewProvider runtime={{ ...prsRuntime, context: { ...prsRuntime.context, draw: failed } as unknown as TendViewRuntime["context"] }}>
-				<TeamPrsView draw={failed} sessions={[]} frame={null} dispatch={async (action, input) => { calls.push({ action, input }); return {}; }} stage={stage} />
-			</TendViewProvider>,
-		);
+		const failed = boardOf({ prs: [mine(3394, { remembered: { fix: { state: "failed", reason: "returned without reporting ×2" } } })] });
+		const view = pageOf(failed, async (action, input) => { calls.push({ action, input }); return {}; });
 		const row = plateOf(view, "needsYou").querySelector('[data-pr="3394"]') as HTMLElement;
 		expect(within(row).getByText("fix failed").className).toContain("text-red");
 		expect(row.textContent).toContain("returned without reporting ×2");
@@ -356,12 +307,8 @@ describe("the Pull requests page", () => {
 	test("a muted PR leaves Needs you for Later, folded until opened, where its press is Unmute; an unmuted row's hover press is Mute (PR-07)", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
 		/* #3473 asked Brian; muted at its head it files under Later, and Needs you counts one fewer — two: #3394 and #11, the with-author root #10 inside the folder but not the plate's (ledger 315). */
-		const muted = computeBoard({ ...region, muted: { "3473": region.rows[0]!.pr.headSha } }, Date.parse("2026-09-11T12:00:00Z"));
-		const view = render(
-			<TendViewProvider runtime={{ ...runtime, context: { ...runtime.context, draw: muted } as unknown as TendViewRuntime["context"] }}>
-				<TeamPrsView draw={muted} sessions={[]} frame={null} dispatch={async (action, input) => { calls.push({ action, input }); return {}; }} stage={stage} />
-			</TendViewProvider>,
-		);
+		const muted = boardOf({ prs: world.prs.map((pull) => (pull.number === 3473 ? { ...pull, remembered: { muted: "atHead" } } : pull)) });
+		const view = pageOf(muted, async (action, input) => { calls.push({ action, input }); return {}; });
 		expect(headerOf(view, "needsYou").textContent).toBe("Needs you2");
 		expect(plateOf(view, "needsYou").querySelector('[data-pr="3473"]')).toBeNull();
 		expect(headerOf(view, "later").textContent).toBe("Later3waiting 1 · with their author 1 · muted 1");
@@ -381,37 +328,22 @@ describe("the Pull requests page", () => {
 	});
 });
 
-/* ————— the desk: Next above the ledger, tones on the marks, the report first (PR-05, PR-06) ————— */
+/* ————— the desk: Next above the ledger, tones on the marks (PR-05) ————— */
 
-const SHA = "f".repeat(40);
 /** Brian's #3260 as the audit saw it: red CI (the ADR gate), three approvals,
- *  a conflict, auto merge on — and a worker's report kept from an earlier
- *  fold, the lane long gone. */
-const mine3260 = (): BoardRowFacts => ({
-	...facts(digest(3260, { author: "brian", headSha: SHA, headRefName: "brian/the-2584", baseRefName: "main", title: "feat(infra): prototype Cloud Run" })),
-	detail: { checks: { state: "failing", failing: ["ADR Approval Gate"] }, hasConflict: true, approvalsAtHead: 3, changesRequestedAtHead: [], mergeQueueEntry: null, headRefName: "brian/the-2584", baseRefName: "main", isCrossRepository: false, headSha: SHA },
-	landing: { state: "OPEN", isDraft: false, mergeable: "CONFLICTING", mergeStateStatus: "DIRTY", autoMerge: true, queue: null, headSha: SHA, checks: null, readAt: "2026-09-11T11:58:00Z" },
-});
-/* The report's writer is the lane still on the board (`lane`), so its
-   transcript is the folded conversation (ruling 21). */
-const kept = {
-	report: { pr: 3260, verdict: "needs-brian" as const, summary: "Rebased onto main; the ADR gate wants a sign-off I cannot give.", questions: ["Approve the ADR yourself, or ask @alanpog?", "Keep the fallback route?"], observedAt: "2026-09-11T10:00:00Z", headSha: SHA, ciStatus: "failing", threadsAnswered: [], followUps: [] },
-	fold: "Rebase · conflict",
-	sessionId: lane.id,
-	verifiedSha: "a".repeat(40),
-};
-const deskBoard = (withReport: boolean) =>
-	computeBoard({ ...region, rows: [mine3260()], fixing: { lanes: [], listed: [], ...(withReport ? { reports: { "3260": kept } } : {}) } }, Date.parse("2026-09-11T12:00:00Z"));
+ *  a conflict, auto merge on. */
+const red3260 = (): WorldPull => mine(3260, { title: "feat(infra): prototype Cloud Run", branch: "brian/the-2584", ci: "failing", failingChecks: ["ADR Approval Gate"], hasConflicts: true, approvals: 3, isAutoMergeOn: true });
 const deskOf = (board: PrsBoard, dispatch: DeskArgs["dispatch"] = async () => ({})) =>
 	render(
 		<TendViewProvider runtime={{ ...runtime, context: { ...runtime.context, draw: board } as unknown as TendViewRuntime["context"] }}>
 			<Desk {...deskProps("3260")} draw={board} dispatch={dispatch} />
 		</TendViewProvider>,
 	);
+const desk3260 = () => boardOf({ prs: [red3260()] });
 
 describe("the Pull requests desk says what to do next (PR-05)", () => {
 	test("the Next card leads the desk — the gate, the `then` clause, the bar, the one primary press — the header carries the state word and no verb, and each step's mark wears its gate's tone (rulings 18, 19, 25)", () => {
-		const view = deskOf(deskBoard(false));
+		const view = deskOf(desk3260());
 		const next = view.container.querySelector("[data-next]") as HTMLElement;
 		expect(next.textContent).toBe("Nextrebase onto main — conflictthen fix CI — ADR Approval GateFix");
 		expect(next.querySelector("[data-landing]")?.getAttribute("data-landing")).toBe("bad ok bad ok");
@@ -445,7 +377,7 @@ describe("the Pull requests desk says what to do next (PR-05)", () => {
 
 	test("opening the desk asks refresh for this PR's facts — the input the action declares", async () => {
 		const calls: Array<{ action: string; input: unknown }> = [];
-		deskOf(deskBoard(false), async (action, input) => { calls.push({ action, input }); return {}; });
+		deskOf(desk3260(), async (action, input) => { calls.push({ action, input }); return {}; });
 		await waitFor(() => expect(calls).toEqual([{ action: "refresh", input: { pr: 3260 } }]));
 	});
 
@@ -454,7 +386,7 @@ describe("the Pull requests desk says what to do next (PR-05)", () => {
 	   the fold then talks over. */
 	test("the composer's Fix press carries the typed words to watch as the instruction", async () => {
 		const calls: Array<{ action: string; input: unknown }> = [];
-		const view = deskOf(deskBoard(false), async (action, input) => { calls.push({ action, input }); return {}; });
+		const view = deskOf(desk3260(), async (action, input) => { calls.push({ action, input }); return {}; });
 		const composer = view.container.querySelector("[data-first-message] textarea") as HTMLTextAreaElement;
 		fireEvent.input(composer, { target: { value: "rebase first, then squash the fixups" } });
 		/* The composer's own press — the Next card's Fix reads the same words (R3). */
@@ -465,64 +397,40 @@ describe("the Pull requests desk says what to do next (PR-05)", () => {
 	});
 });
 
-describe("the Pull requests desk keeps the report (PR-06)", () => {
-	test("the report card is the first card after the ledger; the conversation folds under it until asked for", () => {
-		const view = deskOf(deskBoard(true));
-		const card = view.container.querySelector('[data-report="3260"]') as HTMLElement;
-		expect(card).not.toBeNull();
-		expect(card.previousElementSibling?.querySelector('[data-step="land"]')).not.toBeNull();
-		/* The verdict in the board's words (ruling 21), the list without the browser's indent (defect 1). */
-		expect(card.textContent).toContain("needs you");
-		expect(card.textContent).not.toContain("needs-brian");
-		expect(card.querySelector("ol")?.className).toContain("list-none");
-		expect(card.textContent).toContain("Rebase · conflict");
-		expect(card.textContent).toContain("Rebased onto main; the ADR gate wants a sign-off I cannot give.");
-		expect(card.textContent).toContain("verified at aaaaaaa");
-		expect([...card.querySelectorAll("[data-question]")].map((question) => question.textContent)).toEqual([
-			"1Approve the ADR yourself, or ask @alanpog?Answer",
-			"2Keep the fallback route?Answer",
+describe("the composer never drops Brian's words (Y1.1)", () => {
+	/* The daemon hands words it cannot launch with to a conversation on the
+	   PR (controller); when it refuses outright, the composer keeps the text
+	   with the refusal under it instead of clearing on the press. */
+	test("a refused press leaves the words in the composer with the refusal; the next press that lands clears them", async () => {
+		let refuse = true;
+		const calls: Array<{ action: string; input: unknown }> = [];
+		const view = deskOf(desk3260(), async (action, input) => {
+			calls.push({ action, input });
+			if (action === "watch" && refuse) throw new Error("Pull request #3260 is closed.");
+			return {};
+		});
+		const composer = () => view.container.querySelector("[data-first-message] textarea") as HTMLTextAreaElement;
+		fireEvent.input(composer(), { target: { value: "rebase onto main and squash" } });
+		fireEvent.click(within(view.container.querySelector("[data-first-message]") as HTMLElement).getByRole("button", { name: "Fix" }));
+		await waitFor(() => expect(view.getByText("Pull request #3260 is closed.")).toBeDefined());
+		expect(composer().value).toBe("rebase onto main and squash");
+		expect(composer().disabled).toBe(false);
+		/* The same words, pressed again once the daemon takes them: cleared. */
+		refuse = false;
+		fireEvent.click(within(view.container.querySelector("[data-first-message]") as HTMLElement).getByRole("button", { name: "Fix" }));
+		await waitFor(() => expect(composer().value).toBe(""));
+		expect(calls.filter((call) => call.action === "watch")).toEqual([
+			{ action: "watch", input: { pr: 3260, instruction: "rebase onto main and squash" } },
+			{ action: "watch", input: { pr: 3260, instruction: "rebase onto main and squash" } },
 		]);
-		/* Folded, the composer still stands (the artboard; what Brian types is
-		   the launch's instruction); unfolded, the writer's transcript takes
-		   its place — the shell's Conversation carries its own composer. */
-		const fold = view.getByRole("button", { name: /^Conversation/ });
-		expect(fold.getAttribute("aria-expanded")).toBe("false");
-		expect(view.container.querySelector("[data-first-message]")).not.toBeNull();
-		expect(view.container.querySelector("[data-conversation]")).toBeNull();
-		fireEvent.click(fold);
-		expect(fold.getAttribute("aria-expanded")).toBe("true");
-		expect(view.container.querySelector("[data-conversation]")?.getAttribute("data-conversation")).toBe(lane.id);
-		expect(view.container.querySelector("[data-first-message]")).toBeNull();
+		expect(view.queryByText("Pull request #3260 is closed.")).toBeNull();
 	});
+});
 
-	test("a kept report whose writer left the board folds nothing: no Conversation line, the composer alone", () => {
-		const gone = computeBoard({ ...region, rows: [mine3260()], fixing: { lanes: [], listed: [], reports: { "3260": { ...kept, sessionId: "worker:gone" } } } }, Date.parse("2026-09-11T12:00:00Z"));
-		const view = deskOf(gone);
-		expect(view.container.querySelector('[data-report="3260"]')).not.toBeNull();
-		expect(view.queryByRole("button", { name: /^Conversation/ })).toBeNull();
-		expect(view.container.querySelector("[data-first-message]")).not.toBeNull();
-	});
-
-	test("a question's press seeds the composer with the question when no transcript stands, and unfolds the writer's conversation with the question as its lead when one does; Dismiss dispatches the PR", async () => {
+describe("what Brian types rides the launch as `instruction`", () => {
+	test("the composer's Fix and the Next card's Fix both send it; a bare press sends the plain input", async () => {
 		const calls: Array<{ action: string; input: unknown }> = [];
-		/* The writer gone: the question becomes the composer's first lines. */
-		const gone = computeBoard({ ...region, rows: [mine3260()], fixing: { lanes: [], listed: [], reports: { "3260": { ...kept, sessionId: "worker:gone" } } } }, Date.parse("2026-09-11T12:00:00Z"));
-		const alone = deskOf(gone);
-		fireEvent.click(alone.getByRole("button", { name: "Answer question 2" }));
-		expect((alone.container.querySelector("[data-first-message] textarea") as HTMLTextAreaElement).value).toBe("> Keep the fallback route?\n\n");
-		cleanup();
-		/* The writer on the board: its transcript unfolds, the question rides as the lead. */
-		const view = deskOf(deskBoard(true), async (action, input) => { calls.push({ action, input }); return {}; });
-		fireEvent.click(view.getByRole("button", { name: "Answer question 2" }));
-		expect(view.container.querySelector("[data-conversation]")?.getAttribute("data-conversation")).toBe(lane.id);
-		expect(view.getByRole("button", { name: /^Conversation/ }).getAttribute("aria-expanded")).toBe("true");
-		fireEvent.click(view.getByRole("button", { name: "Dismiss" }));
-		await waitFor(() => expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "dismiss-report", input: { pr: 3260 } }]));
-	});
-
-	test("what Brian types rides the launch as `instruction`: the composer's Fix and the Next card's Fix both send it; a bare press sends the plain input", async () => {
-		const calls: Array<{ action: string; input: unknown }> = [];
-		const view = deskOf(deskBoard(false), async (action, input) => { calls.push({ action, input }); return {}; });
+		const view = deskOf(desk3260(), async (action, input) => { calls.push({ action, input }); return {}; });
 		const composer = () => view.container.querySelector("[data-first-message] textarea") as HTMLTextAreaElement;
 		const launches = () => calls.filter((call) => call.action !== "refresh");
 		/* Between launches the desk says "Fix…" while the press is busy; the
@@ -551,67 +459,165 @@ describe("the Pull requests desk keeps the report (PR-06)", () => {
 	});
 });
 
-describe("the composer never drops Brian's words (Y1.1)", () => {
-	/* The daemon hands words it cannot launch with to a conversation on the
-	   PR (controller); when it refuses outright, the composer keeps the text
-	   with the refusal under it instead of clearing on the press. */
-	test("a refused press leaves the words in the composer with the refusal; the next press that lands clears them", async () => {
-		let refuse = true;
-		const calls: Array<{ action: string; input: unknown }> = [];
-		const view = deskOf(deskBoard(false), async (action, input) => {
-			calls.push({ action, input });
-			if (action === "watch" && refuse) throw new Error("Pull request #3260 is closed.");
-			return {};
-		});
-		const composer = () => view.container.querySelector("[data-first-message] textarea") as HTMLTextAreaElement;
-		fireEvent.input(composer(), { target: { value: "rebase onto main and squash" } });
-		fireEvent.click(within(view.container.querySelector("[data-first-message]") as HTMLElement).getByRole("button", { name: "Fix" }));
-		await waitFor(() => expect(view.getByText("Pull request #3260 is closed.")).toBeDefined());
-		expect(composer().value).toBe("rebase onto main and squash");
-		expect(composer().disabled).toBe(false);
-		/* The same words, pressed again once the daemon takes them: cleared. */
-		refuse = false;
-		fireEvent.click(within(view.container.querySelector("[data-first-message]") as HTMLElement).getByRole("button", { name: "Fix" }));
-		await waitFor(() => expect(composer().value).toBe(""));
-		expect(calls.filter((call) => call.action === "watch")).toEqual([
-			{ action: "watch", input: { pr: 3260, instruction: "rebase onto main and squash" } },
-			{ action: "watch", input: { pr: 3260, instruction: "rebase onto main and squash" } },
-		]);
-		expect(view.queryByText("Pull request #3260 is closed.")).toBeNull();
-	});
-});
-
 describe("a market PR's desk leads with the obligation (ruling 22)", () => {
-	test("the lead card says asked you · the wait · the fact with Mute and Review; Land reads theirs to land; the size line prints once read", () => {
-		const sized: PrsRegion = { ...region, rows: [{ ...facts(digest(3473, { requestedReviewers: ["brian"], reviewable: true, waitingHours: 31, author: "tiago" })), size: { files: 14, additions: 412, deletions: 88, commits: 3 } } as BoardRowFacts] };
-		const market = computeBoard(sized, Date.parse("2026-09-11T12:00:00Z"));
-		const view = render(
-			<TendViewProvider runtime={{ ...runtime, context: { ...runtime.context, draw: market } as unknown as TendViewRuntime["context"] }}>
-				<Desk {...deskProps("3473")} draw={market} />
+	const marketDesk = (board: PrsBoard) =>
+		render(
+			<TendViewProvider runtime={{ ...runtime, context: { ...runtime.context, draw: board } as unknown as TendViewRuntime["context"] }}>
+				<Desk {...deskProps("3473")} draw={board} />
 			</TendViewProvider>,
 		);
+
+	test("the lead card says asked you · the wait · the fact with Mute and Review; Land reads theirs to land", () => {
+		const view = marketDesk(boardOf({ prs: [{ ...asked3473, waitingHours: 31, author: "tiago" }] }));
 		const lead = view.container.querySelector("[data-lead]") as HTMLElement;
 		expect(lead.textContent).toBe("asked you1d ago · CI + CodeRabbit at headMuteReview");
 		expect(within(lead).getByRole("button", { name: "Review" }).className).toContain("bg-ink");
 		expect(view.container.querySelector("[data-next]")).toBeNull();
 		expect((view.container.querySelector('[data-step="land"]') as HTMLElement).textContent).toContain("theirs to land");
 		expect(view.queryByRole("switch", { name: "Auto merge" })).toBeNull();
-		expect((view.container.querySelector("[data-size]") as HTMLElement).textContent).toBe("14 files+412 −883 commits");
 		const head = view.container.querySelector("[data-desk] > div") as HTMLElement;
 		expect(head.textContent).toContain("needs you");
 	});
 
 	test("the lead card names who else GitHub still asks — `@mariana also asked` — and says the obligation once, though the row's word leads with it (ruling 22; ledger 311)", () => {
-		const shared: PrsRegion = { ...region, rows: [facts(digest(3473, { requestedReviewers: ["mariana", "brian"], reviewable: true, waitingHours: 31, author: "tiago" }))] };
-		const market = computeBoard(shared, Date.parse("2026-09-11T12:00:00Z"));
-		expect(market.market[0]!.glance.word).toBe("asked you · CI + CodeRabbit at head");
-		const view = render(
-			<TendViewProvider runtime={{ ...runtime, context: { ...runtime.context, draw: market } as unknown as TendViewRuntime["context"] }}>
-				<Desk {...deskProps("3473")} draw={market} />
-			</TendViewProvider>,
-		);
+		const view = marketDesk(boardOf({ prs: [{ ...asked3473, requestedReviewers: ["mariana", ME], waitingHours: 31, author: "tiago" }] }));
 		const lead = view.container.querySelector("[data-lead]") as HTMLElement;
 		expect(lead.textContent).toBe("asked you1d ago · CI + CodeRabbit at head · @mariana also askedMuteReview");
+	});
+
+	test("the size line prints once read", () => {
+		const sized: PrsRegion = { ...regionOf({ prs: [{ ...asked3473, waitingHours: 31, author: "tiago" }] }) };
+		sized.rows[0] = { ...sized.rows[0]!, size: { files: 14, additions: 412, deletions: 88, commits: 3 } };
+		const view = marketDesk(computeBoard(sized, Date.parse("2026-09-11T12:00:00Z")));
+		expect((view.container.querySelector("[data-size]") as HTMLElement).textContent).toBe("14 files+412 −883 commits");
+	});
+});
+
+/* ————— the old draw, built by hand: the switches' facts, the stale read, the kept report (rulings 14, 15; B2.a; PR-06) ————— */
+
+const digest = (pr: number, over: Partial<DigestPr> = {}): DigestPr => ({
+	pr, title: `PR ${pr}`, url: `https://github.com/acme/repo/pull/${pr}`, author: "alanpog", isDraft: false, isAdr: false,
+	headSha: `${pr}deadbeef`.padEnd(40, "0"), bucket: "first", waitingHours: pr, reviewable: false, needsVolunteer: false, waitingOnSpecific: false,
+	named: [], requestedReviewers: [], staleApprovers: [], humansAtHead: [], engagedAtHead: [], mergeState: null, ...over,
+});
+const facts = (pr: DigestPr, ledger: BoardRowFacts["ledger"] = null): BoardRowFacts => ({
+	pr, detail: null, landing: null, ledger, observedAt: "2026-09-11T11:59:00Z", digestAt: "2026-09-11T11:59:00Z", ticket: null,
+});
+const stale: BoardRowFacts["ledger"] = { lastReviewedSha: "a".repeat(40), headSha: "a".repeat(40), attempt: 1, status: "done", type: "review", slot: null, startedAt: "2026-09-10T12:00:00Z" };
+const fixLane = (pr: number, state: FixLane["state"], laneRegion: FixLane["region"]): FixLane => ({ pr, title: `PR ${pr}`, branch: `fix/${pr}`, listed: true, live: laneRegion === "fixing", region: laneRegion, state, folds: [] });
+/* The market as the old draw carries it, with the pilot's plan and three
+   queued fixes beside one running. */
+const region: PrsRegion = {
+	...regionOf(world),
+	wouldReview: [{ pr: 3473, type: "review" }, { pr: 3394, type: "re-review" }],
+	fixing: { lanes: [fixLane(3300, "running", "fixing"), fixLane(1, "queued", "yours"), fixLane(2, "queued", "yours"), fixLane(3, "queued", "yours")], listed: [3300, 1, 2, 3], capacity: { active: 1, limit: 30 } },
+};
+
+describe("the switches' facts and the read's age on the page (rulings 14, 15; B2.a)", () => {
+	test("each switch wears its own fact (ruling 14): Reviewing what it would start, Fixing what is queued and running — the state word muted, the fact in ink", () => {
+		const slot = document.createElement("span");
+		document.body.appendChild(slot);
+		const drawn = computeBoard(region, Date.parse("2026-09-11T12:00:00Z"));
+		render(
+			<TendViewProvider runtime={{ ...prsRuntime, titleActions: slot, context: { ...prsRuntime.context, draw: drawn } as unknown as TendViewRuntime["context"] }}>
+				<TeamPrsView draw={drawn} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
+			</TendViewProvider>,
+		);
+		const reviewing = slot.querySelector('[data-switch="reviewing"]') as HTMLElement;
+		const fixing = slot.querySelector('[data-switch="fixing"]') as HTMLElement;
+		expect(reviewing.textContent).toBe("Reviewingoff · would start 2");
+		expect(reviewing.getAttribute("title")).toBe("#3473, #3394");
+		expect(fixing.textContent).toBe("Fixingoff · 3 queued · 1 running");
+		/* The pilot's plan in the UI face — the state word muted, the fact in
+		   ink — never a mono faint debug string (visual review 2, 1.4). */
+		const plan = reviewing.querySelector("[data-switch-fact]") as HTMLElement;
+		expect(plan.className).toContain("text-note");
+		expect(plan.className).not.toContain("font-mono");
+		expect(within(plan).getByText("would start 2").className).toContain("text-ink");
+		slot.remove();
+	});
+
+	test("a board drawn from the last-good cache (B2.a): the refresh glyph goes amber and says the read's age; a row's age carries how old its facts are as its title", () => {
+		const resting = computeBoard({ ...region, rows: region.rows.map((row) => ({ ...row, factsAge: 14 })), feed: { generatedAt: "2026-09-11T11:45:00Z", fromCache: true, stale: true, ageMinutes: 15 } }, Date.parse("2026-09-11T12:00:00Z"));
+		const slot = document.createElement("span");
+		document.body.appendChild(slot);
+		const view = render(
+			<TendViewProvider runtime={{ ...prsRuntime, titleActions: slot, context: { ...prsRuntime.context, draw: resting } as unknown as TendViewRuntime["context"] }}>
+				<TeamPrsView draw={resting} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
+			</TendViewProvider>,
+		);
+		const refresh = within(slot).getByRole("button", { name: "Refresh" });
+		expect(refresh.className).toContain("text-amber");
+		expect(refresh.getAttribute("title")).toContain("read 15m ago · may be stale");
+		const asked = plateOf(view, "needsYou").querySelector('[data-pr="3473"]') as HTMLElement;
+		expect(within(asked).getByText("145d").getAttribute("title")).toBe("facts 14m old");
+		slot.remove();
+	});
+});
+
+/* The report's writer is the lane still on the board (`lane`), so its
+   transcript is the folded conversation (ruling 21). */
+const SHA = "f".repeat(40);
+const kept = {
+	report: { pr: 3260, verdict: "needs-brian" as const, summary: "Rebased onto main; the ADR gate wants a sign-off I cannot give.", questions: ["Approve the ADR yourself, or ask @alanpog?", "Keep the fallback route?"], observedAt: "2026-09-11T10:00:00Z", headSha: SHA, ciStatus: "failing", threadsAnswered: [], followUps: [] },
+	fold: "Rebase · conflict",
+	sessionId: lane.id,
+	verifiedSha: "a".repeat(40),
+};
+const reportBoard = (sessionId: string = lane.id) =>
+	computeBoard({ ...regionOf({ prs: [red3260()] }), fixing: { lanes: [], listed: [], reports: { "3260": { ...kept, sessionId } } } }, Date.parse("2026-09-11T12:00:00Z"));
+
+describe("the Pull requests desk keeps the report (PR-06)", () => {
+	test("the report card is the first card after the ledger; the conversation folds under it until asked for", () => {
+		const view = deskOf(reportBoard());
+		const card = view.container.querySelector('[data-report="3260"]') as HTMLElement;
+		expect(card).not.toBeNull();
+		expect(card.previousElementSibling?.querySelector('[data-step="land"]')).not.toBeNull();
+		/* The verdict in the board's words (ruling 21), the list without the browser's indent (defect 1). */
+		expect(card.textContent).toContain("needs you");
+		expect(card.textContent).not.toContain("needs-brian");
+		expect(card.querySelector("ol")?.className).toContain("list-none");
+		expect(card.textContent).toContain("Rebase · conflict");
+		expect(card.textContent).toContain("Rebased onto main; the ADR gate wants a sign-off I cannot give.");
+		expect(card.textContent).toContain("verified at aaaaaaa");
+		expect([...card.querySelectorAll("[data-question]")].map((question) => question.textContent)).toEqual([
+			"1Approve the ADR yourself, or ask @alanpog?Answer",
+			"2Keep the fallback route?Answer",
+		]);
+		/* Folded, the composer still stands (the artboard; what Brian types is
+		   the launch's instruction); unfolded, the writer's transcript takes
+		   its place — the shell's Conversation carries its own composer. */
+		const fold = view.getByRole("button", { name: /^Conversation/ });
+		expect(fold.getAttribute("aria-expanded")).toBe("false");
+		expect(view.container.querySelector("[data-first-message]")).not.toBeNull();
+		expect(view.container.querySelector("[data-conversation]")).toBeNull();
+		fireEvent.click(fold);
+		expect(fold.getAttribute("aria-expanded")).toBe("true");
+		expect(view.container.querySelector("[data-conversation]")?.getAttribute("data-conversation")).toBe(lane.id);
+		expect(view.container.querySelector("[data-first-message]")).toBeNull();
+	});
+
+	test("a kept report whose writer left the board folds nothing: no Conversation line, the composer alone", () => {
+		const view = deskOf(reportBoard("worker:gone"));
+		expect(view.container.querySelector('[data-report="3260"]')).not.toBeNull();
+		expect(view.queryByRole("button", { name: /^Conversation/ })).toBeNull();
+		expect(view.container.querySelector("[data-first-message]")).not.toBeNull();
+	});
+
+	test("a question's press seeds the composer with the question when no transcript stands, and unfolds the writer's conversation with the question as its lead when one does; Dismiss dispatches the PR", async () => {
+		const calls: Array<{ action: string; input: unknown }> = [];
+		/* The writer gone: the question becomes the composer's first lines. */
+		const alone = deskOf(reportBoard("worker:gone"));
+		fireEvent.click(alone.getByRole("button", { name: "Answer question 2" }));
+		expect((alone.container.querySelector("[data-first-message] textarea") as HTMLTextAreaElement).value).toBe("> Keep the fallback route?\n\n");
+		cleanup();
+		/* The writer on the board: its transcript unfolds, the question rides as the lead. */
+		const view = deskOf(reportBoard(), async (action, input) => { calls.push({ action, input }); return {}; });
+		fireEvent.click(view.getByRole("button", { name: "Answer question 2" }));
+		expect(view.container.querySelector("[data-conversation]")?.getAttribute("data-conversation")).toBe(lane.id);
+		expect(view.getByRole("button", { name: /^Conversation/ }).getAttribute("aria-expanded")).toBe("true");
+		fireEvent.click(view.getByRole("button", { name: "Dismiss" }));
+		await waitFor(() => expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "dismiss-report", input: { pr: 3260 } }]));
 	});
 });
 
@@ -620,8 +626,7 @@ describe("the Pull requests page's lane rows are session rows (WK-03)", () => {
 	   ⋯ menu at the pointer, WebKit's own held back. */
 	test("right-click on a lane row opens the session menu at the pointer instead of WebKit's own", () => {
 		const menus: Array<{ id: string; at: { x: number; y: number } }> = [];
-		const withLane: PrsRegion = { ...region, fixing: { lanes: [{ ...fixLane(3300, "running", "fixing"), sessionId: lane.id }, ...region.fixing!.lanes.slice(1)], listed: [3300, 1, 2, 3], capacity: { active: 1, limit: 30 } } };
-		const laneBoard = computeBoard(withLane, Date.parse("2026-09-11T12:00:00Z"));
+		const laneBoard = boardOf({ prs: [mine(3300, { remembered: { fix: { state: "running", sessionId: lane.id } } })] });
 		type PageSession = Parameters<typeof TeamPrsView>[0]["sessions"][number];
 		const view = render(
 			<TendViewProvider runtime={{ ...prsRuntime, context: { ...prsRuntime.context, draw: laneBoard } as unknown as TendViewRuntime["context"] }}>

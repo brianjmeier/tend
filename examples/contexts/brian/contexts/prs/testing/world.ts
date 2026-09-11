@@ -1,0 +1,100 @@
+/**
+ * The vocabulary the PRs tests speak: what GitHub says about a pull request,
+ * what Tend remembers about it, and what Brian sees on the page. Nothing here
+ * names the implementation — `board.ts` turns a world into rows through
+ * whatever code stands behind the page.
+ */
+
+export type Plate = "needsYou" | "working" | "yours" | "volunteers" | "later";
+export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted";
+export type Tone = "bad" | "warn" | "ok" | "none";
+export type Landing = "ready" | "armed" | "queued" | "ejected" | "merged" | "plain";
+
+/** `me` stands for Brian wherever a login is named. */
+export const ME = "me";
+
+/** What GitHub says about one pull request, as a person would say it. */
+export type Pull = {
+	number: number;
+	title?: string;
+	author?: string;
+	head?: string;
+	branch?: string;
+	base?: string;
+	isDraft?: boolean;
+	isAdr?: boolean;
+	isMerged?: boolean;
+	ci?: "green" | "failing" | "running" | "unknown";
+	failingChecks?: string[];
+	hasConflicts?: boolean;
+	isBehind?: boolean;
+	approvals?: number;
+	/** Branch protection still wants an approval. */
+	isApprovalShort?: boolean;
+	changesRequestedBy?: string[];
+	requestedReviewers?: string[];
+	reviewBot?: "pending" | "changesRequested";
+	/** CI and the review bot are both done at this head. */
+	isReviewable?: boolean;
+	isQueued?: boolean;
+	queuePosition?: number;
+	isAutoMergeOn?: boolean;
+	/** The merge queue held it once and let it go. */
+	wasDequeued?: boolean;
+	waitingHours?: number;
+	/** The head Brian last reviewed. */
+	myReviewAt?: string;
+	/** Brian approved an earlier head. */
+	myApprovalIsStale?: boolean;
+	needsVolunteer?: boolean;
+	waitingOn?: string[];
+};
+
+export type FixState = "running" | "queued" | "failed" | "question" | "stopped" | "unanswered";
+
+/** What Tend remembers about it. */
+export type Remembered = {
+	muted?: "atHead" | "atOlderHead";
+	isWatched?: boolean;
+	fix?: { state: FixState; reason?: string; question?: string; sessionId?: string };
+	review?: { sessionId?: string };
+	draft?: { event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT"; findings?: number };
+	hand?: string;
+};
+
+export type WorldPull = Pull & { remembered?: Remembered };
+
+export type World = {
+	me?: string;
+	now?: string;
+	repository?: string;
+	switches?: { fixing?: boolean; reviewing?: boolean };
+	prs: WorldPull[];
+};
+
+export const NOW = "2026-09-11T12:00:00Z";
+export const DEV = "brian";
+
+export const headOf = (number: number): string => `${number}deadbeef`.padEnd(40, "0");
+export const loginOf = (name: string, dev: string): string => (name === ME ? dev : name);
+
+/** A row as Brian sees it. */
+export type Seen = {
+	number: number;
+	plate: Plate;
+	later: LaterGroup | null;
+	headline: string;
+	/** The press standing on the row; null where the next move is not his. */
+	press: string | null;
+	/** Every press the row offers, at rest or under the pointer. */
+	presses: string[];
+	next: string | null;
+	then: string[];
+	landing: Landing | null;
+	gates: { ci: Tone; review: Tone; rebase: Tone; land: Tone } | null;
+	landsAfter: number | null;
+	alsoAsked: string[];
+	isMuted: boolean;
+};
+
+export type InboxSeen = { id: string; what: string; at: string; unresolved: boolean; target: { kind: "desk"; key: string } };

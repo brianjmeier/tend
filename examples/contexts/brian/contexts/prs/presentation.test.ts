@@ -9,16 +9,26 @@
 import { describe, expect, test } from "bun:test";
 
 import { presentPullRequests, prRowsOf, stateOf } from "./presentation";
+import { boardOf } from "./testing/board";
+import { ME, type World } from "./testing/world";
 
-const line = (pr: number, dot: "live" | "warn" | "bad" | null, title = `PR ${pr}`) => ({ pr, title, glance: { word: "", dot } });
-const board = {
-	yourCall: [line(1, "warn"), line(2, "bad")],
-	reviewing: [line(3, "live"), line(4, null)],
-	fixing: [line(5, "live")],
-	yours: [line(6, "bad"), line(7, null), line(8, "live"), line(9, "warn")],
-	market: [line(10, "bad")],
-	draftPrs: [],
+/* A worker's question, a stop without a report, a review and a fix under
+   way, a red PR of Brian's, one GitHub has said nothing about, one he is
+   talking to, one waiting on the review bot, and a market ask. */
+const world: World = {
+	prs: [
+		{ number: 1, author: ME, ci: "green", remembered: { fix: { state: "question", question: "which?" } } },
+		{ number: 2, author: ME, ci: "green", remembered: { fix: { state: "unanswered" } } },
+		{ number: 3, remembered: { review: { sessionId: "sess-3" } } },
+		{ number: 5, author: ME, ci: "green", remembered: { fix: { state: "running" } } },
+		{ number: 6, author: ME, ci: "failing" },
+		{ number: 7, author: ME, ci: "unknown" },
+		{ number: 8, author: ME, ci: "green", remembered: { hand: "hand-8" } },
+		{ number: 9, author: ME, ci: "green", reviewBot: "pending" },
+		{ number: 10, requestedReviewers: [ME] },
+	],
 };
+const board = boardOf(world);
 
 describe("the sidebar's PR rows", () => {
 	test.each<[Parameters<typeof stateOf>[0], Parameters<typeof stateOf>[1], ReturnType<typeof stateOf>]>([
@@ -32,12 +42,11 @@ describe("the sidebar's PR rows", () => {
 		expect(stateOf(dot, plate)).toBe(state);
 	});
 
-	test("the rows come in the board's order, each with its glance's dot; the market stays on the page", () => {
+	test("the rows come in the page's order, each with its row's dot; the market stays on the page", () => {
 		expect(prRowsOf(board)?.map((row) => [row.number, row.state])).toEqual([
 			[1, "needs"],
 			[2, "broken"],
 			[3, "working"],
-			[4, "working"],
 			[5, "working"],
 			[6, "broken"],
 			[7, "resting"],
@@ -49,7 +58,7 @@ describe("the sidebar's PR rows", () => {
 	test("the navigation rows the shell draws carry the same state", () => {
 		const presented = presentPullRequests({ draw: board } as Parameters<typeof presentPullRequests>[0]);
 		expect(presented.navigation?.rows.map((row) => [row.id, row.state])).toEqual([
-			["1", "needs"], ["2", "broken"], ["3", "working"], ["4", "working"], ["5", "working"], ["6", "broken"], ["7", "resting"], ["8", "working"], ["9", "needs"],
+			["1", "needs"], ["2", "broken"], ["3", "working"], ["5", "working"], ["6", "broken"], ["7", "resting"], ["8", "working"], ["9", "needs"],
 		]);
 	});
 });
@@ -59,8 +68,8 @@ describe("the sidebar's PR rows", () => {
 describe("the subtitle", () => {
 	const present = (draw: object) => presentPullRequests({ draw } as Parameters<typeof presentPullRequests>[0]);
 	test("repository, the open count, then the read's age when the board has one", () => {
-		expect(present({ ...board, repository: "acme/repo", readAge: "2m ago" }).subtitle).toBe("acme/repo · 10 open · read 2m ago");
-		expect(present({ ...board, repository: "acme/repo", readAge: "42m ago · may be stale" }).subtitle).toBe("acme/repo · 10 open · read 42m ago · may be stale");
-		expect(present({ ...board, repository: "acme/repo", readAge: null }).subtitle).toBe("acme/repo · 10 open");
+		expect(present({ ...board, repository: "acme/repo", readAge: "2m ago" }).subtitle).toBe("acme/repo · 9 open · read 2m ago");
+		expect(present({ ...board, repository: "acme/repo", readAge: "42m ago · may be stale" }).subtitle).toBe("acme/repo · 9 open · read 42m ago · may be stale");
+		expect(present({ ...board, repository: "acme/repo", readAge: null }).subtitle).toBe("acme/repo · 9 open");
 	});
 });

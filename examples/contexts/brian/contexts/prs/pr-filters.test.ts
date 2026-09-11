@@ -10,6 +10,8 @@ import { describe, expect, test } from "bun:test";
 
 import { prSearchCatalog, type PrSearchRecord } from "./pr-filters";
 import { prAge, prSearchRecords, prStateWord } from "./presentation";
+import { boardOf, seenPr } from "./testing/board";
+import { ME, type World } from "./testing/world";
 
 const records: readonly PrSearchRecord[] = [
 	{ number: 3394, title: "feat(review-bot): summarize threads", author: "alan", status: "Review", keywords: ["review-bot"], fields: [{ label: "Branch", value: "feat/review-bot" }] },
@@ -82,42 +84,38 @@ describe("prSearchCatalog", () => {
 	});
 });
 
-/* The board's rows into search records (CK-03 / CK-04; redesign ruling 24):
+/* The page's rows into search records (CK-03 / CK-04; redesign ruling 24):
    one fact for the state — the row's own word, `needs you` under Needs
-   you, else the glance's first — the dot from the glance's tone, the wait
-   as an age, the presses as verbs, the plate as the status facet, and the
-   fact card's Next · Landing · Stack as fields. */
+   you, else the headline's first fact — the dot from the row's tone, the
+   wait as an age, the presses as verbs, the plate as the status facet, and
+   the fact card's Next · Landing · Stack as fields. */
 describe("prSearchRecords", () => {
-	const glance = (word: string, dot: "live" | "warn" | "bad" | null) => ({ dot, word, tone: null, verb: null });
-	const tones = (...steps: ("bad" | "warn" | "ok" | "none")[]) => steps.map((tone) => ({ tone }));
-	const board = {
-		yourCall: [{ pr: 1, title: "stop row", plate: "needsYou" as const, head: { author: "b", waitingHours: 0.5 }, glance: glance("report unanswered", "bad"), ctas: [{ kind: "fix-again", label: "Watch again", action: "watch", input: { pr: 1 } }] }],
-		reviewing: [{ pr: 2, title: "reviewing", plate: "working" as const, head: { author: "c", waitingHours: 3 }, glance: glance("reviewing · 2 findings", "live"), ctas: [] }],
-		fixing: [],
-		yours: [
-			{ pr: 3, title: "mine", plate: "yours" as const, head: { author: "me", waitingHours: 50 }, waitingHours: 50, glance: glance("✓ green · CR pending · watched · failed", "warn"), ctas: [{ kind: "stop-fixing", label: "Stop fixing", action: "stop-fixing", input: { pr: 3 } }] },
-			{ pr: 6, title: "red root", plate: "needsYou" as const, head: { author: "me", waitingHours: 28 }, waitingHours: 28, glance: glance("rebase onto main — conflict", "bad"), next: "rebase onto main — conflict", steps: tones("bad", "bad", "bad", "none"), stack: { prs: [6, 7], parentPr: null }, ctas: [] },
-			{ pr: 7, title: "green child", plate: "yours" as const, head: { author: "me", waitingHours: 26 }, waitingHours: 26, glance: glance("ready to merge · lands after #6", "live"), next: "ready to merge", steps: tones("ok", "ok", "ok", "warn"), stack: { prs: [6, 7], parentPr: 6 }, ctas: [] },
+	const world: World = {
+		prs: [
+			{ number: 1, author: ME, ci: "green", waitingHours: 0.5, remembered: { fix: { state: "unanswered" } } },
+			{ number: 2, author: "c", waitingHours: 3, remembered: { review: { sessionId: "sess-2" } } },
+			{ number: 3, author: ME, ci: "green", reviewBot: "pending", waitingHours: 50, remembered: { fix: { state: "running" } } },
+			{ number: 6, author: ME, ci: "failing", hasConflicts: true, changesRequestedBy: ["alanpog"], branch: "b/6", base: "main", waitingHours: 28 },
+			{ number: 7, author: ME, ci: "green", approvals: 1, branch: "b/7", base: "b/6", waitingHours: 26 },
+			{ number: 4, author: "d", needsVolunteer: true, isReviewable: true, waitingHours: 30 },
+			{ number: 8, author: "d", requestedReviewers: [ME], isReviewable: true, waitingHours: 31 },
+			{ number: 5, author: "e", isDraft: true },
 		],
-		market: [
-			{ pr: 4, title: "theirs", plate: "volunteers" as const, head: { author: "d", waitingHours: 30 }, waitingHours: 30, group: "volunteers" as const, glance: glance("✓ green", null), ctas: [{ kind: "review", label: "Review", action: "review", input: { pr: 4 } }] },
-			{ pr: 8, title: "asked", plate: "needsYou" as const, head: { author: "d", waitingHours: 31 }, waitingHours: 31, group: "asked" as const, glance: glance("CI + CodeRabbit at head", null), ctas: [{ kind: "review", label: "Review", action: "review", input: { pr: 8 } }] },
-		],
-		draftPrs: [{ pr: 5, title: "draft", plate: "later" as const, head: { author: "e", waitingHours: null }, waitingHours: 0, group: "drafts" as const, glance: glance("", null), ctas: [] }],
 	};
-	const records = prSearchRecords(board);
+	const records = prSearchRecords(boardOf(world));
 	const of = (pr: number) => records.find((record) => record.number === pr)!;
+	const headlineOf = (pr: number) => seenPr(world, pr).headline;
 
-	test("the state is the row's own word (ruling 24): `needs you` under Needs you, the glance's first fact elsewhere, never the plate's label nor the compound", () => {
+	test("the state is the row's own word (ruling 24): `needs you` under Needs you, the headline's first fact elsewhere, never the plate's label nor the compound", () => {
 		expect(of(1).word).toBe("needs you");
 		expect(of(8).word).toBe("needs you");
 		expect(of(6).word).toBe("needs you");
-		expect(of(2).word).toBe("reviewing");
-		expect(of(3).word).toBe("✓ green");
+		expect(of(2).word).toBe(headlineOf(2).split(" · ")[0]);
+		expect(of(3).word).toBe("fixing");
 		expect(of(7).word).toBe("ready to merge");
 		/* Under Volunteers the word is the fact, never `needs volunteers`; a
 		   row with nothing to say has no word — the catalog prints its plate. */
-		expect(of(4).word).toBe("✓ green");
+		expect(of(4).word).toBe("CI + CodeRabbit at head");
 		expect(of(5).word).toBeUndefined();
 		expect(prStateWord({ pr: 9, group: "asked" })).toBeUndefined();
 		expect(prStateWord({ pr: 9, plate: "needsYou" })).toBe("needs you");
@@ -126,7 +124,7 @@ describe("prSearchRecords", () => {
 
 	test("the status facet is the plate (the five of ruling 1), whatever list the row came on", () => {
 		expect(records.map((record) => [record.number, record.status])).toEqual([
-			[1, "Needs you"], [2, "Working"], [3, "Yours"], [6, "Needs you"], [7, "Yours"], [4, "Volunteers"], [8, "Needs you"], [5, "Later"],
+			[1, "Needs you"], [2, "Working"], [3, "Working"], [6, "Needs you"], [7, "Yours"], [8, "Needs you"], [4, "Volunteers"], [5, "Later"],
 		]);
 		expect(prSearchCatalog(records)[1]!.rows.filter((row) => row.id.startsWith("status:")).map((row) => row.id)).toEqual([
 			"status:Later", "status:Needs you", "status:Volunteers", "status:Working", "status:Yours",
@@ -140,28 +138,28 @@ describe("prSearchRecords", () => {
 			["Landing", "CI ✕ · Review ✕ · Rebase ✕ · Land ○"],
 			["Stack", "#7 on top"],
 			["Review", "rebase onto main — conflict"],
-			["Author", "@me"],
+			["Author", "@brian"],
 			["Status", "Needs you"],
 			["Repository", "acme/repo"],
 		]);
 		expect(card(7)?.slice(0, 3)).toEqual([
 			["Next", "ready to merge"],
-			["Landing", "CI ✓ · Review ✓ · Rebase ✓ · Land ◐"],
+			["Landing", "CI ✓ · Review ✓ · Rebase ✓ · Land ✓"],
 			["Stack", "lands after #6"],
 		]);
 		/* A market row carries no Next and no bar (ruling 12). */
 		expect(card(8)?.map(([label]) => label)).toEqual(["Review", "Author", "Status", "Repository"]);
 	});
 
-	test("the dot is the sidebar's (stateOf: the glance's, else the plate's); the age the wait, in minutes, hours, then days", () => {
-		expect(records.map((record) => record.state)).toEqual(["broken", "working", "needs", "broken", "working", "resting", "needs", "resting"]);
+	test("the dot is the sidebar's (stateOf: the row's tone, else the plate's); the age the wait, in minutes, hours, then days", () => {
+		expect(records.map((record) => [record.number, record.state])).toEqual([[1, "broken"], [2, "working"], [3, "working"], [6, "broken"], [7, "working"], [8, "needs"], [4, "resting"], [5, "resting"]]);
 		/* Days from 24h (ruling 11): the 30-hour wait is '1d', not '30h'. */
-		expect(records.map((record) => record.age)).toEqual(["30m", "3h", "2d", "1d", "1d", "1d", "1d", undefined]);
+		expect(records.map((record) => record.age)).toEqual(["30m", "3h", "2d", "1d", "1d", "1d", "1d", "1h"]);
 		expect(prAge(null)).toBeUndefined();
 		expect(prAge(0)).toBeUndefined();
 	});
 
-	test("the row's presses are its verbs, as the board decided them", () => {
+	test("the row's presses are its verbs, as the page decided them", () => {
 		expect(of(3).verbs).toEqual([{ id: "stop-fixing", label: "Stop fixing", action: "stop-fixing", input: { pr: 3 } }]);
 		expect(of(1).verbs).toEqual([{ id: "fix-again", label: "Watch again", action: "watch", input: { pr: 1 } }]);
 		expect(of(2).verbs).toEqual([]);
