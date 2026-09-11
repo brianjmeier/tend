@@ -117,7 +117,9 @@ describe("the inbox page's rules", () => {
     expect(inboxEmptyLine("needs")).toBe("Nothing needs you")
     expect(inboxEmptyLine("all")).toBe("Nothing yet")
     expect(inboxAge(new Date(NOW - 41 * 60_000).toISOString(), NOW)).toBe("41m")
-    expect(inboxAge(new Date(NOW - 28 * 3_600_000).toISOString(), NOW)).toBe("28h")
+    /* The kit's clock: days from 24h (PR design ruling 11). */
+    expect(inboxAge(new Date(NOW - 23 * 3_600_000).toISOString(), NOW)).toBe("23h")
+    expect(inboxAge(new Date(NOW - 28 * 3_600_000).toISOString(), NOW)).toBe("1d")
     expect(inboxAge(new Date(NOW - 3 * 86_400_000).toISOString(), NOW)).toBe("3d")
   })
 })
