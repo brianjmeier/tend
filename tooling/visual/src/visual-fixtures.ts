@@ -74,7 +74,9 @@ const s2PrsBoard = {
 
 /* One market row per obligation for `state=prs-market` (PR-01): the verb by
    group — Review where asked or wanted, Re-review where Brian's review went
-   stale, Open where the PR waits on others or sits with its author. */
+   stale, Open where the PR waits on others or sits with its author. The word
+   is what the view-model prints under a plate (review 1.2): the next fact or
+   nothing, never the plate's own name. */
 const s2MarketRow = (
   pr: number,
   title: string,
@@ -103,18 +105,18 @@ const s2MarketBoard = {
   ...s2PrsBoard,
   switches: { reviewing: false, fixing: false },
   market: [
-    s2MarketRow(3473, "feat(ingest): stream CCI fingerprints through the queue", "tiago", 31, "asked", "asked you · CI + CodeRabbit at head", "review"),
-    s2MarketRow(3419, "fix(auth): refresh the session before the reset link expires", "alanpog", 9, "asked", "asked you", "review"),
-    s2MarketRow(3394, "refactor(pipeline): one fingerprint per processing unit", "mariana", 52, "re-review", "re-review due · you reviewed 9f3e2a1 · head moved", "re-review"),
-    s2MarketRow(3303, "feat(devservers): least-privilege sandbox-secret access", "tiago", 21, "volunteers", "needs volunteers · CI + CodeRabbit at head", "review"),
-    s2MarketRow(3388, "chore(ci): split the e2e matrix by product", "kaio", 14, "volunteers", "needs volunteers", "review"),
-    s2MarketRow(3351, "feat(gc): matter intake form v2", "mariana", 40, "waiting", "waiting on others · CI + CodeRabbit at head", "open"),
-    s2MarketRow(3220, "feat(auth): add reset-email deliverability diagnostics", "alanpog", 47, "with-author", "with their author", "open"),
-    s2MarketRow(3341, "fix(pl): bellwether export loses the plaintiff's county", "kaio", 26, "with-author", "with their author", "open"),
-    s2MarketRow(3402, "docs(adr): workspace scoping for the GC portfolio", "tiago", 5, "with-author", "with their author · you reviewed 4c1d0e7", "open"),
+    s2MarketRow(3473, "feat(ingest): stream CCI fingerprints through the queue", "tiago", 31, "asked", "CI + CodeRabbit at head", "review"),
+    s2MarketRow(3419, "fix(auth): refresh the session before the reset link expires", "alanpog", 9, "asked", "", "review"),
+    s2MarketRow(3394, "refactor(pipeline): one fingerprint per processing unit", "mariana", 52, "re-review", "you reviewed 9f3e2a1 · head moved", "re-review"),
+    s2MarketRow(3303, "feat(devservers): least-privilege sandbox-secret access", "tiago", 21, "volunteers", "CI + CodeRabbit at head", "review"),
+    s2MarketRow(3388, "chore(ci): split the e2e matrix by product", "kaio", 14, "volunteers", "", "review"),
+    s2MarketRow(3351, "feat(gc): matter intake form v2", "mariana", 40, "waiting", "CI + CodeRabbit at head", "open"),
+    s2MarketRow(3220, "feat(auth): add reset-email deliverability diagnostics", "alanpog", 47, "with-author", "", "open"),
+    s2MarketRow(3341, "fix(pl): bellwether export loses the plaintiff's county", "kaio", 26, "with-author", "", "open"),
+    s2MarketRow(3402, "docs(adr): workspace scoping for the GC portfolio", "tiago", 5, "with-author", "you reviewed 4c1d0e7", "open"),
   ],
-  pilot: "pilot: next up #3473, then #3394 (re-review)",
-  strip: ["3 queued, waiting for the switch", "1 running — your press on #3268", "GitHub read 2m ago"],
+  pilot: "#3473 next, then #3394",
+  strip: ["3 queued · switch off", "1 running (yours)", "GitHub read 2m ago"],
 }
 
 const settings = (appearance: TendSettings["appearance"]): TendSettings => ({

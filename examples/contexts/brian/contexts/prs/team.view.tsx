@@ -361,6 +361,9 @@ function Line({
 export const screenOf = (board: PrsBoard, query: string, filters: FilterValue = NO_PR_FILTERS) => {
 	const keep = <T extends AnyRow>(rows: readonly T[], status: string): T[] => rows.filter((row) => matchesPrFilters({
 		number: row.pr, title: row.title, author: row.head.author, status, summary: row.glance.word,
+		/* The row's word no longer repeats its plate (review 1.2); the plate's
+		   label stays a search term so "asked" still finds the asked rows. */
+		...("group" in row ? { keywords: [PLATE_LABEL[row.group]] } : {}),
 		fields: [
 			{ label: "URL", value: row.url },
 			{ label: "Project", value: "project" in row ? row.project ?? "No project" : "No project" },
@@ -472,7 +475,11 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 					)}
 					{PLATES.map((id) => {
 						const nodes = screen[id];
-						if (filtering && nodes.length === 0) return null;
+						/* An empty plate does not stand (review 1.1): "Needs you 0" as
+						   the board's first line put a zero where the eye lands, and
+						   Workers already hides its empty plates (`platesOf`). The
+						   Filters bar carries the open count. */
+						if (nodes.length === 0) return null;
 						const open = filtering || !folded.has(id);
 						return (
 							<div key={id} data-plate={id}>

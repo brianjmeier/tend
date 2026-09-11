@@ -202,24 +202,45 @@ describe("the market by obligation (PR-01)", () => {
 		const askedAgain = marketRow(board, 3500);
 		expect(askedAgain.group).toBe("asked");
 		expect(askedAgain.glance.verb).toMatchObject({ kind: "review" });
-		expect(askedAgain.glance.word).toBe("asked you · you reviewed aaaaaaa · head moved");
-		expect(marketRow(marketBoard(), 3394).glance.word).toBe("re-review due · you reviewed aaaaaaa · head moved");
+		expect(askedAgain.glance.word).toBe("you reviewed aaaaaaa · head moved");
+		expect(marketRow(marketBoard(), 3394).glance.word).toBe("you reviewed aaaaaaa · head moved");
+	});
+
+	test("the word never repeats the plate (review 1.2): under each group it is the next fact, or nothing", () => {
+		const board = marketBoard();
+		const wordOf = (pr: number) => marketRow(board, pr).glance.word;
+		/* Asked you: the reviewable chip, not "asked you". */
+		expect(wordOf(3473)).toBe("CI + CodeRabbit at head");
+		/* Re-review due: the review it is due after, not "re-review due". */
+		expect(wordOf(3394)).toBe("you reviewed aaaaaaa · head moved");
+		/* Needs volunteers: the reviewable chip, not "needs volunteers". */
+		expect(wordOf(3303)).toBe("CI + CodeRabbit at head");
+		/* Waiting on others and With their author: nothing else to say, so
+		   nothing — an empty line beats the plate's name read twice. */
+		expect(wordOf(3220)).toBe("");
+		expect(wordOf(3467)).toBe("");
+		/* A draft under Drafts says no "draft" either. */
+		const drafted = computeBoard(region([row(digest(3600, { isDraft: true }))]), NOW);
+		expect(drafted.draftPrs.find((entry) => entry.pr === 3600)?.glance.word).toBe("");
+		for (const label of ["asked you", "re-review due", "needs volunteers", "waiting on others", "with their author"]) {
+			expect(board.market.some((entry) => entry.glance.word.includes(label))).toBe(false);
+		}
 	});
 
 	test("'CI + CodeRabbit at head' is the PR's fact, whether or not a detail read is cached beside it", () => {
 		const board = marketBoard();
-		expect(marketRow(board, 3473).glance.word).toBe("asked you · CI + CodeRabbit at head");
+		expect(marketRow(board, 3473).glance.word).toBe("CI + CodeRabbit at head");
 		const detail = { ...row(volunteers3303), detail: { checks: { state: "passing", failing: [] }, changesRequestedAtHead: [], approvalsAtHead: 0, hasConflict: false, headSha: volunteers3303.headSha, headRefName: "feat/x", baseRefName: "main", isCrossRepository: false } as unknown as BoardRowFacts["detail"] };
 		const withDetail = marketRow(computeBoard(region([detail]), NOW), 3303);
 		expect(withDetail.glance.word).toContain("CI + CodeRabbit at head");
-		expect(marketRow(board, 3220).glance.word).toBe("waiting on others");
 	});
 
-	test("the pilot's plan is one line, not a chip per row", () => {
+	test("the pilot's plan is one line, a fact without the 'pilot:' prefix or the pass type (review 1.3), not a chip per row", () => {
 		const board = computeBoard(region([row(asked3473), row(volunteers3303)], { wouldReview: [{ pr: 3473, type: "review" }, { pr: 3394, type: "re-review" }] }), NOW);
-		expect(board.pilot).toBe("pilot: next up #3473, then #3394 (re-review)");
+		expect(board.pilot).toBe("#3473 next, then #3394");
 		expect(board.market.every((entry) => !entry.glance.word.includes("would"))).toBe(true);
-		expect(pilotLine([{ pr: 3473, type: "review" }])).toBe("pilot: next up #3473");
+		expect(pilotLine([{ pr: 3473, type: "review" }])).toBe("#3473 next");
+		expect(pilotLine([{ pr: 1, type: "review" }, { pr: 2, type: "re-review" }, { pr: 3, type: "review" }])).toBe("#1 next, then #2, #3");
 		expect(pilotLine([])).toBeNull();
 	});
 
@@ -245,16 +266,20 @@ describe("the status strip (PR-04)", () => {
 	});
 	const fixing = { lanes: [lane(3467, "running", "fixing"), lane(1, "queued", "yours"), lane(2, "queued", "yours"), lane(3, "queued", "yours")], listed: [3467, 1, 2, 3], capacity: { active: 1, limit: 30 } };
 
-	test("with Fixing off the queue waits for the switch and the live lane is Brian's press; with it on the queue is queued", () => {
+	test("with Fixing off the queue says 'switch off' and the live lane is yours, as facts not sentences (review 1.4); with it on the queue is queued; the GitHub read keeps its age", () => {
 		const off = stripFactsOf({ switches: { reviewing: false, fixing: false }, fixing, feed: { generatedAt: "", fromCache: false, stale: false, ageMinutes: 1 }, budgetNote: null, pilotRefusal: null });
-		expect(off).toEqual(["3 queued, waiting for the switch", "1 running — your press on #3467", "GitHub read 1m ago"]);
+		expect(off).toEqual(["3 queued · switch off", "1 running (yours)", "GitHub read 1m ago"]);
 		const on = stripFactsOf({ switches: { reviewing: false, fixing: true }, fixing, feed: { generatedAt: "", fromCache: true, stale: true, ageMinutes: 42 }, budgetNote: "budget: 2 of 6 reviews today", pilotRefusal: "pilot: cron not parked" });
 		expect(on).toEqual(["3 queued", "1 running", "GitHub read 42m ago · may be stale", "budget: 2 of 6 reviews today", "pilot: cron not parked"]);
+		/* Two presses count, and the PR numbers stay on their Working rows. */
+		const two = stripFactsOf({ switches: { reviewing: false, fixing: false }, fixing: { ...fixing, lanes: [...fixing.lanes, lane(3468, "running", "fixing")] }, feed: null, budgetNote: null, pilotRefusal: null });
+		expect(two).toEqual(["3 queued · switch off", "2 running (yours)"]);
+		expect(two.join(" ")).not.toContain("#");
 	});
 
 	test("the board carries the strip and leaves the footer to the cron", () => {
 		const board = computeBoard(region([row(author3467)], { fixing, cronParked: true }), NOW);
-		expect(board.strip).toEqual(["3 queued, waiting for the switch", "1 running — your press on #3467", "GitHub read 1m ago"]);
+		expect(board.strip).toEqual(["3 queued · switch off", "1 running (yours)", "GitHub read 1m ago"]);
 		expect(board.status).toEqual(["legacy cron parked"]);
 		expect(board.status.join(" ")).not.toContain("Fixing");
 	});
@@ -314,11 +339,13 @@ describe("a muted market PR", () => {
 		const muted = marketRow(computeBoard(region([row(asked3473)], { muted: { "3473": asked3473.headSha } }), NOW), 3473);
 		expect(muted.muted).toBe(true);
 		expect(muted.group).toBe("asked");
+		/* Under Muted the obligation's plate is out of view, so the row keeps
+		   the chip (review 1.2); back under Asked you it drops it. */
 		expect(muted.glance.word).toBe("muted · asked you · CI + CodeRabbit at head");
 		expect(muted.glance.verb).toMatchObject({ kind: "review" });
 		const moved = marketRow(computeBoard(region([row(asked3473)], { muted: { "3473": "f".repeat(40) } }), NOW), 3473);
 		expect(moved.muted).toBe(false);
-		expect(moved.glance.word).toBe("asked you · CI + CodeRabbit at head");
+		expect(moved.glance.word).toBe("CI + CodeRabbit at head");
 		expect(marketRow(marketBoard(), 3473).muted).toBe(false);
 	});
 });
