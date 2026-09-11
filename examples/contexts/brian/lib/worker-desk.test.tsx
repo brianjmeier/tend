@@ -15,7 +15,7 @@ import "./test-dom"
 import { setScreenWidth } from "./test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { BOARD_CARD_DRAG_TYPE, cardKindType } from "tend/kit"
@@ -139,10 +139,15 @@ function refusingStore(): DraftStore {
  *  way the composer does before each send and prints what it read; a
  *  Refused press that reads it and then fails the send, as a rejected
  *  prompt would after the getter was read. */
-function FakeConversation({ sessionId, attach }: { readonly sessionId: string; readonly attach?: () => string | null }) {
+function FakeConversation({ sessionId, attach, composerLead }: { readonly sessionId: string; readonly attach?: () => string | null; readonly composerLead?: ReactNode }) {
   const [read, setRead] = useState<string[]>([])
   return (
     <div data-conversation={sessionId}>
+      <div data-transcript="">the words so far</div>
+      {/* The real surface draws the lead in the composer's column, above the
+          field: the fake keeps the same order so the desk's card is proven
+          to stand where the message is written. */}
+      {composerLead === undefined ? null : <div data-composer-lead="">{composerLead}</div>}
       <button type="button" onClick={() => setRead((held) => [...held, attach?.() ?? "(nothing)"])}>
         Send
       </button>
@@ -1150,10 +1155,15 @@ describe("Ask and Edit", () => {
     select(editor, 6, 21)
     await waitFor(() => expect(within(view.container.querySelector("[data-file-editor-bubble]") as HTMLElement).getByText(/lines 1–2/)).toBeDefined())
     shareSelection(view)
-    /* The card stands at the top of the chat, where the message is written —
-       two lines, so what it does is never the half a narrow chat truncates
+    /* The card stands directly above the composer, where the message is
+       written — under the transcript, never at the top of the chat — as two
+       lines, so what it does is never the half a narrow chat truncates
        away: only the file · lines · provenance line may ellipsise. */
-    const says = within(view.getByRole("region", { name: "Conversation" })).getByText("rides with your next message")
+    const chat = view.getByRole("region", { name: "Conversation" })
+    const says = within(chat).getByText("rides with your next message")
+    expect(chat.querySelector("[data-composer-lead]")!.contains(says)).toBe(true)
+    expect(chat.querySelector("[data-transcript]")!.compareDocumentPosition(says) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(says.compareDocumentPosition(within(chat).getByRole("button", { name: "Send" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(says.className).not.toContain("truncate")
     const card = view.container.querySelector("[data-desk-attached]") as HTMLElement
     expect(card.className).toContain("flex-col")
@@ -1543,6 +1553,26 @@ describe("carrying a card to the board (DK-04)", () => {
     expect(view.container.querySelector("[data-file-editor-bubble]")!.getAttribute("draggable")).toBe("false")
   })
 
+  test("Escape closes the file's ⋯, and so does a press outside it", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    await openFocus(view)
+    fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
+    fireEvent.click(view.getByRole("button", { name: "More for focus.tsx" }))
+    expect(view.container.querySelector("[data-desk-file-menu]")).not.toBeNull()
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" })
+    await waitFor(() => expect(view.container.querySelector("[data-desk-file-menu]")).toBeNull())
+
+    fireEvent.click(view.getByRole("button", { name: "More for focus.tsx" }))
+    expect(view.container.querySelector("[data-desk-file-menu]")).not.toBeNull()
+    fireEvent.pointerDown(view.container.querySelector("[data-worker-desk]") as HTMLElement)
+    await waitFor(() => expect(view.container.querySelector("[data-desk-file-menu]")).toBeNull())
+    /* The trigger is its own toggle: a press on it is not a press outside. */
+    fireEvent.click(view.getByRole("button", { name: "More for focus.tsx" }))
+    fireEvent.pointerDown(view.getByRole("button", { name: "More for focus.tsx" }))
+    expect(view.container.querySelector("[data-desk-file-menu]")).not.toBeNull()
+  })
+
   test("a hand that cannot drag asks instead: the file's ⋯ and the selection's ⋯ each hand the board the same card", async () => {
     boardPlaced.length = 0
     const daemon = fakeDaemon()
@@ -1869,7 +1899,7 @@ describe("a Worker nobody has opened anything in", () => {
     fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
     expect(view.getByRole("region", { name: "Board" })).toBeDefined()
     expect(remembered).toHaveLength(1)
-    expect(JSON.parse(remembered.at(-1)!)).toEqual({ v: 1, opened: ["chat", "board"], sizes: { chat: 3, board: 4 }, tucked: [] })
+    expect(JSON.parse(remembered.at(-1)!)).toEqual({ v: 1, opened: ["board", "chat"], sizes: { chat: 3, board: 4 }, tucked: [] })
 
     /* ⌘P's door opens the file region and the file in one press, and both
        land in the same value: the region and the path it holds. Until then
@@ -1885,7 +1915,7 @@ describe("a Worker nobody has opened anything in", () => {
     await waitFor(() =>
       expect(JSON.parse(remembered.at(-1)!)).toEqual({
         v: 1,
-        opened: ["chat", "board", "files"],
+        opened: ["board", "files", "chat"],
         sizes: { chat: 3, board: 4, files: 6 },
         tucked: [],
         file: "apps/dashboard/focus.tsx",
@@ -1908,7 +1938,7 @@ describe("a Worker nobody has opened anything in", () => {
     await waitFor(() =>
       expect(JSON.parse(remembered.at(-1)!)).toEqual({
         v: 1,
-        opened: ["chat", "files"],
+        opened: ["files", "chat"],
         sizes: { chat: 3, files: 6 },
         tucked: [],
         file: "apps/dashboard/focus.tsx",
@@ -1931,21 +1961,18 @@ describe("coming back to a Worker you arranged", () => {
     const { view } = mountDesk({
       daemon,
       desk: {
-        /* Left with the conversation FIRST — an order the desk's own fixed
-           peer order would not produce, so the row proves it reads the
-           memory rather than its own list. */
-        opened: ["chat", "files", "board"],
-        layout: { sizes: { chat: 2, files: 7, board: 4 }, tucked: ["board"] },
+        /* Left with the board BEFORE the file — an order the desk's own
+           fixed peer order would not produce, so the row proves it reads
+           the memory rather than its own list. */
+        opened: ["board", "files", "chat"],
+        layout: { sizes: { chat: 2, files: 7, board: 4 }, tucked: [] },
         file: "apps/dashboard/focus.tsx",
       },
     })
     const row = view.container.querySelector("[data-region-row]") as HTMLElement
-    expect([...row.querySelectorAll("[data-region]")].map((region) => region.getAttribute("data-region"))).toEqual(["chat", "files"])
+    expect([...row.querySelectorAll("[data-region]")].map((region) => region.getAttribute("data-region"))).toEqual(["board", "files", "chat"])
     const share = (name: string) => (view.getByRole("region", { name }) as HTMLElement).style.flexGrow
-    expect([share("Conversation"), share("Files")]).toEqual(["2", "7"])
-    /* The board is on the rail, held, exactly as it was left. */
-    expect(view.container.querySelector("[data-region-stub='board']")).not.toBeNull()
-    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
+    expect([share("Board"), share("Files"), share("Conversation")]).toEqual(["4", "7", "2"])
     /* And the file the file region held is open, read once, without anyone
        walking the tree to it. */
     await waitFor(() => expect(daemon.of("filesRead")).toHaveLength(1))
@@ -1953,6 +1980,26 @@ describe("coming back to a Worker you arranged", () => {
     await waitFor(() => expect(view.getByRole("button", { name: "focus.tsx" }).getAttribute("aria-current")).toBe("true"))
     /* Nothing was dropped, so the desk says nothing about it. */
     expect(view.container.querySelector("[data-desk-dropped]")).toBeNull()
+  })
+
+  test("a region left on the rail comes back on the rail, not standing", async () => {
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({
+      daemon,
+      desk: {
+        opened: ["files", "board", "chat"],
+        layout: { sizes: { files: 7, board: 4, chat: 2 }, tucked: ["board"] },
+        file: "apps/dashboard/focus.tsx",
+      },
+    })
+    expect(standing(view)).toEqual(["files", "chat"])
+    /* The board is on the rail, held, exactly as it was left — and it
+       stands again from there at its remembered share. */
+    expect(onRail(view)).toEqual(["board"])
+    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Bring the board back · B" }))
+    await waitFor(() => expect(standing(view)).toEqual(["files", "board", "chat"]))
+    expect((view.getByRole("region", { name: "Board" }) as HTMLElement).style.flexGrow).toBe("4")
   })
 
   test("the memory is per Worker: staging another one opens ITS desk, not this one's", async () => {
@@ -2096,7 +2143,7 @@ describe("at 1024×768 (the iPad's landscape)", () => {
     /* The board arrives, and the file goes to the rail one tap away —
        never a third region squeezed in (Brian's decision, DK-06). */
     fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
-    await waitFor(() => expect(standing(view)).toEqual(["chat", "board"]))
+    await waitFor(() => expect(standing(view)).toEqual(["board", "chat"]))
     expect(onRail(view)).toEqual(["files"])
 
     /* And back: the file returns, the board takes the rail. Board and file
@@ -2132,7 +2179,7 @@ describe("at 1024×768 (the iPad's landscape)", () => {
     const layouts: DeskArrangement[] = []
     const { view, rerender } = mountDesk({ daemon, onArrangement: (next) => layouts.push(next) })
     fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
-    await waitFor(() => expect(standing(view)).toEqual(["files", "chat", "board"]))
+    await waitFor(() => expect(standing(view)).toEqual(["files", "board", "chat"]))
     const written = layouts.length
 
     setScreenWidth(1024, 768)
@@ -2143,7 +2190,7 @@ describe("at 1024×768 (the iPad's landscape)", () => {
 
     setScreenWidth(1440)
     rerender({})
-    await waitFor(() => expect(standing(view)).toEqual(["files", "chat", "board"]))
+    await waitFor(() => expect(standing(view)).toEqual(["files", "board", "chat"]))
     expect(layouts).toHaveLength(written)
   })
 })

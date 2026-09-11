@@ -12,6 +12,7 @@ import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
+import type { ReactNode } from "react"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { createFakeTendClient, type TendBoardContext, type TendBoardSession, type TendChatPort } from "../../../protocol/src/client"
@@ -124,7 +125,7 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock } = {}) => {
+const mount = (snapshot: Snapshot, options: { transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; alive?: boolean; draw?: unknown; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; composerLead?: ReactNode } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0 }
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context(options.draw)] } },
@@ -133,7 +134,7 @@ const mount = (snapshot: Snapshot, options: { transcript?: TendChatPort["transcr
   /* A pinned stamp by default; a test that watches the ages move hands the
      shell's clock instead and lets the surface read its tick. */
   const surface = (
-    <SessionSurface client={client} session={session("s1", options.alive, options.machine)} context={context(options.draw)} sessions={new Map([session("s1", options.alive, options.machine), ...(options.also ?? [])].map((entry) => [entry.id, entry]))} {...(options.clock === undefined ? { now: () => Date.parse("2026-09-03T12:00:00Z") } : {})} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} />
+    <SessionSurface client={client} session={session("s1", options.alive, options.machine)} context={context(options.draw)} sessions={new Map([session("s1", options.alive, options.machine), ...(options.also ?? [])].map((entry) => [entry.id, entry]))} {...(options.clock === undefined ? { now: () => Date.parse("2026-09-03T12:00:00Z") } : {})} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} {...(options.composerLead === undefined ? {} : { composerLead: options.composerLead })} />
   )
   const view = render(
     options.clock === undefined ? surface : <ClockContext.Provider value={options.clock}>{surface}</ClockContext.Provider>,
@@ -653,6 +654,30 @@ describe("the composer's one live-work indicator", () => {
     pushSnapshot("s1", { status: "idle", revision: 2, messages: [{ role: "compactionSummary", summary: "Earlier context" }, { role: "user", content: "Continue" }], messageEntryIds: [null, "new-request"], pendingRequests: [] })
     await waitFor(() => expect(view.queryByRole("radio", { name: /Compact, then send/ })).toBeNull())
     expect(view.getByText("Continue")).toBeDefined()
+  })
+
+  test("a composer lead stands in the composer's column, directly above the field and outside the transcript", async () => {
+    const { view } = mount({ status: "idle", revision: 1, messages: [{ role: "user", content: "go" }] }, { composerLead: <div data-lead="">focus.ts · lines 1–2</div> })
+    await ready(view)
+    const lead = view.container.querySelector("[data-lead]")!
+    const column = view.container.querySelector("[data-composer-column]")!
+    expect(column.contains(lead)).toBe(true)
+    expect(view.container.querySelector("[data-transcript]")!.contains(lead)).toBe(false)
+    expect(lead.compareDocumentPosition(field(view)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    /* Nothing is drawn for a surface lent no lead. */
+    const bare = mount({ status: "idle", revision: 1, messages: [] })
+    expect(bare.view.container.querySelector("[data-composer-lead]")).toBeNull()
+    /* On the phone the column has no gutter of its own, so the lead keeps
+       the composer's — a card is never flush with the viewport's edge. */
+    expect(view.container.querySelector("[data-composer-lead]")!.className).not.toContain("px-3")
+    setScreenWidth(390)
+    try {
+      const phone = mount({ status: "idle", revision: 1, messages: [] }, { composerLead: <div data-lead="">focus.ts</div> })
+      await ready(phone.view)
+      expect(phone.view.container.querySelector("[data-composer-lead]")!.className).toContain("px-3")
+    } finally {
+      setScreenWidth(1440)
+    }
   })
 
   test("keeps one leaf above the input outside the scrolling transcript through streamed output", async () => {

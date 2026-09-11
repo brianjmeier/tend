@@ -115,6 +115,22 @@ const nameOf = (key: string): string =>
         ? "The conversation"
         : `The "${key}" region`
 
+/** The conversation holds the desk's right edge (the design record's
+ *  artboards: file and board to the left, the conversation a column on the
+ *  right), so a region joins the row to its left. With no conversation
+ *  standing the region simply joins at the end. */
+const besideChat = (opened: readonly string[], key: string): readonly string[] => {
+  const chat = opened.indexOf("chat")
+  return chat < 0 ? [...opened, key] : [...opened.slice(0, chat), key, ...opened.slice(chat)]
+}
+
+/** A remembered order, with the conversation at the right edge where the
+ *  desk stands it. No build has let a person move a region, so a memory
+ *  with the conversation elsewhere is what an earlier build appended after
+ *  it — never a choice to keep. */
+const chatLast = (opened: readonly string[]): readonly string[] =>
+  opened.includes("chat") ? [...opened.filter((key) => key !== "chat"), "chat"] : opened
+
 /** Put a region on the desk at its own share, keeping what is already
  *  there. Opening a region that is already open changes nothing — a door is
  *  not a duplicate. */
@@ -126,7 +142,7 @@ export const openInArrangement = (
     ? arrangement
     : {
         ...arrangement,
-        opened: [...arrangement.opened, key],
+        opened: besideChat(arrangement.opened, key),
         layout: {
           sizes: {
             ...arrangement.layout.sizes,
@@ -203,9 +219,9 @@ export const restoreArrangement = (
   }
 
   /* Order is the memory's, not the desk's: the row stands the regions in
-     the order `opened` names them, so a desk left with the conversation
-     first opens with the conversation first. Duplicates go silently — they
-     are not a desk anyone lost. */
+     the order `opened` names them — with the one rule the desk keeps for
+     itself, the conversation at the right edge. Duplicates go silently —
+     they are not a desk anyone lost. */
   const seen = new Set<string>()
   const opened = stringsOf(parsed.opened).filter((key) => {
     if (seen.has(key)) return false
@@ -216,7 +232,7 @@ export const restoreArrangement = (
   /* A desk of nothing is not a desk. The conversation is Tend's own and is
      always available, so it is what a desk falls back to — the same region
      a Worker opens on for the first time. */
-  const standing = opened.length === 0 ? FIRST_DESK.opened : opened
+  const standing = chatLast(opened.length === 0 ? FIRST_DESK.opened : opened)
   const layout = pruneLayout(
     { sizes: sizesOf(parsed.sizes), tucked: stringsOf(parsed.tucked) },
     standing,

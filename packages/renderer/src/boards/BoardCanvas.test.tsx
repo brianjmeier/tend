@@ -1304,12 +1304,42 @@ describe("the Board", () => {
         ],
       }
       const view = render(<BoardCanvas client={it.client} session={session({ plan: drawn })} onOpenCard={(card) => opened.push(card)} />)
-      fireEvent.click(view.container.querySelector('[data-shape="fc"]')!)
+      /* The open is read at a still release, through the sheet's own
+         pointer path — the sheet takes the pointer at the press, so a click
+         on the face would never reach the card in a browser. The fitted
+         camera maps a board point to the screen. */
+      const fc = view.container.querySelector('[data-shape="fc"]')!
+      const sheet = view.container.querySelector("svg")!
+      const camera = fitCamera(drawn.shapes, { width: 800, height: 600 })
+      const onScreen = (point: { x: number; y: number }) => ({ x: point.x * camera.scale + camera.x, y: point.y * camera.scale + camera.y })
+      const captured: number[] = []
+      sheet.setPointerCapture = (id) => {
+        captured.push(id)
+      }
+      press(fc, onScreen({ x: 100, y: 20 }))
       expect(opened).toEqual([fileCard.source])
-      fireEvent.click(view.container.querySelector('[data-shape="ev"]')!)
+      expect(captured).toEqual([1])
+      expect(it.patches).toEqual([])
+      press(view.container.querySelector('[data-shape="ev"]')!, onScreen({ x: 125, y: 136 }))
       /* The press hands back where to look, never the revision: that is a
          fact about the card, not a place in the file. */
       expect(opened[1]).toEqual({ ...fileCard.source, range: { from: 12, to: 40 } })
+
+      /* A card is still an ordinary shape under the hand (DK-04): a press
+         that travels moves it, and a shift press picks it — neither opens. */
+      fireEvent.click(view.getByRole("button", { name: "Select" }))
+      const from = onScreen({ x: 100, y: 20 })
+      const to = onScreen({ x: 150, y: 20 })
+      fireEvent.pointerDown(fc, { clientX: from.x, clientY: from.y, button: 0, pointerId: 1 })
+      fireEvent.pointerMove(sheet, { clientX: to.x, clientY: to.y, pointerId: 1 })
+      fireEvent.pointerUp(sheet, { clientX: to.x, clientY: to.y, pointerId: 1 })
+      expect(it.patches).toHaveLength(1)
+      const moved = it.patches[0]?.ops[0] as { op: string; id: string; fields: { x: number; y: number } }
+      expect([moved.op, moved.id, Math.round(moved.fields.x), Math.round(moved.fields.y)]).toEqual(["set", "fc", 50, 0])
+      /* The move redrew the card; press the card as it stands now. */
+      press(view.container.querySelector('[data-shape="fc"]')!, onScreen({ x: 150, y: 20 }), true)
+      expect(it.patches[1]?.ops).toEqual([{ op: "select", ids: ["fc"] }])
+      expect(opened).toHaveLength(2)
 
       /* Without a host to open into, a card is an ordinary shape. */
       const inert = render(<BoardCanvas client={it.client} session={session({ other: drawn })} />)

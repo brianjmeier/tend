@@ -37,9 +37,18 @@ describe("what a Worker opens on", () => {
 describe("one value, not two", () => {
   test("a region opened arrives at its own share, and opening it twice is one region", () => {
     const opened = openInArrangement(FIRST_DESK, "files")
-    expect(opened.opened).toEqual(["chat", "files"])
+    expect(opened.opened).toEqual(["files", "chat"])
     expect(opened.layout.sizes).toEqual({ chat: 3, files: 6 })
     expect(openInArrangement(opened, "files")).toBe(opened)
+  })
+
+  test("the conversation holds the right edge: each region opened joins to its left, in the order opened", () => {
+    const files = openInArrangement(FIRST_DESK, "files")
+    expect(openInArrangement(files, "board").opened).toEqual(["files", "board", "chat"])
+    /* No conversation standing — a desk of regions only — and a region
+       simply joins at the end. */
+    const bare: DeskArrangement = { opened: ["files"], layout: { sizes: { files: 6 }, tucked: [] } }
+    expect(openInArrangement(bare, "board").opened).toEqual(["files", "board"])
   })
 
   test("a settled layout cannot carry a region the desk does not hold", () => {
@@ -60,14 +69,14 @@ describe("one value, not two", () => {
       tucked: ["board"],
     })
     const written: unknown = JSON.parse(writeArrangement(desk))
-    expect(written).toEqual({ v: 1, opened: ["chat", "files"], sizes: { chat: 3, files: 6 }, tucked: [] })
+    expect(written).toEqual({ v: 1, opened: ["files", "chat"], sizes: { chat: 3, files: 6 }, tucked: [] })
   })
 })
 
 describe("closing the tab and coming back", () => {
   test("the regions, their order, their sizes, what is tucked and the open file all come back", () => {
     const left: DeskArrangement = {
-      opened: ["files", "chat", "board"],
+      opened: ["files", "board", "chat"],
       layout: { sizes: { files: 7, chat: 2, board: 4 }, tucked: ["board"] },
       file: "apps/dashboard/focus.tsx",
     }
@@ -75,12 +84,21 @@ describe("closing the tab and coming back", () => {
     expect(roundTrip(left).dropped).toEqual([])
   })
 
-  test("the order is the memory's own, not the desk's fixed one", () => {
+  test("the order is the memory's own, but the conversation stands at the right edge", () => {
     const left: DeskArrangement = {
-      opened: ["chat", "files"],
-      layout: { sizes: { chat: 3, files: 6 }, tucked: [] },
+      opened: ["board", "files", "chat"],
+      layout: { sizes: { chat: 3, files: 6, board: 4 }, tucked: [] },
     }
-    expect(roundTrip(left).arrangement.opened).toEqual(["chat", "files"])
+    expect(roundTrip(left).arrangement.opened).toEqual(["board", "files", "chat"])
+    /* A desk an earlier build left with the conversation first — its
+       append order, not a person's — opens with the conversation last. */
+    const appended: DeskArrangement = {
+      opened: ["chat", "files", "board"],
+      layout: { sizes: { chat: 3, files: 6, board: 4 }, tucked: ["board"] },
+    }
+    const { arrangement } = roundTrip(appended)
+    expect(arrangement.opened).toEqual(["files", "board", "chat"])
+    expect(arrangement.layout).toEqual({ sizes: { chat: 3, files: 6, board: 4 }, tucked: ["board"] })
   })
 })
 
@@ -151,7 +169,7 @@ describe("a remembered desk that cannot be stood up opens on what it can", () =>
     )
     /* The duplicate and the non-string went silently; the shares that were
        not shares fell back to the ones the desk was designed at. */
-    expect(arrangement.opened).toEqual(["chat", "files"])
+    expect(arrangement.opened).toEqual(["files", "chat"])
     expect(arrangement.layout).toEqual({ sizes: { chat: 3, files: 6 }, tucked: [] })
     expect(arrangement.file).toBeUndefined()
     expect(dropped).toEqual([])

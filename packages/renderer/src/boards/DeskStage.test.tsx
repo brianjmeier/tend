@@ -1,10 +1,11 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, render } from "@testing-library/react"
+import { cleanup, render, waitFor, within } from "@testing-library/react"
 
 import type { BoardRecord } from "../../../boards/src/board-geometry"
 import { createFakeTendClient, type TendBoardContext, type TendBoardSession } from "../../../protocol/src/client"
+import type { BoardPatchInput } from "../../../tend/src/index"
 import { boardsFor, DeskStage, DESK_LOADING_WORDS } from "./DeskStage"
 import { noStage } from "../contexts/RegionView"
 
@@ -130,5 +131,67 @@ describe("the desk's board surface", () => {
     /* A session the board does not hold renders nothing, like Conversation. */
     const gone = render(<Boards address={{ session: "sess-gone" }} />)
     expect(gone.container.innerHTML).toBe("")
+  })
+
+  test("a conversation with no board gets 'Board 1' stood up once, so a card has somewhere to land", async () => {
+    const patches: BoardPatchInput[] = []
+    const client = createFakeTendClient({ status: "ready" } as never, {
+      patchBoard: (input) => {
+        patches.push(input)
+        return Promise.resolve()
+      },
+    })
+    const bare: TendBoardSession = {
+      ...hand,
+      id: "sess-bare",
+      conversation: { ...hand.conversation!, boards: {} },
+    }
+    const Boards = boardsFor(client, () => [{ ...prs, sessions: [hand, bare] }])
+    const view = render(<Boards address={{ session: "sess-bare" }} />)
+    await view.findByRole("img")
+    /* One first open, named the way the shell's sheet toggle names it. */
+    expect(patches).toHaveLength(1)
+    expect(patches[0]?.session).toBe("sess-bare")
+    expect(patches[0]?.ops).toEqual([{ op: "clear" }, { op: "rename", name: "Board 1" }])
+    view.rerender(<Boards address={{ session: "sess-bare" }} />)
+    expect(patches).toHaveLength(1)
+    view.unmount()
+    /* A conversation that has a board, and a context's own board, are left as they are. */
+    render(<Boards address={{ session: "sess-hand" }} />)
+    render(<Boards address={{ context: "prs" }} boardId="pr:3075" />)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(patches).toHaveLength(1)
+  })
+
+  test("two desks on one boardless conversation ask for its first board once, and a refusal is a toast, not silence", async () => {
+    const asked: string[] = []
+    const refused = Promise.withResolvers<void>()
+    const client = createFakeTendClient({ status: "ready" } as never, {
+      patchBoard: (input) => {
+        asked.push(input.session ?? "")
+        return refused.promise
+      },
+    })
+    const bare: TendBoardSession = {
+      ...hand,
+      id: "sess-bare",
+      conversation: { ...hand.conversation!, boards: {} },
+    }
+    const Boards = boardsFor(client, () => [{ ...prs, sessions: [hand, bare] }])
+    /* A tab and a split beside it: one ask between them while it is in flight. */
+    const tab = render(<Boards address={{ session: "sess-bare" }} />)
+    const split = render(<Boards address={{ session: "sess-bare" }} />)
+    await within(tab.container).findByRole("img")
+    await within(split.container).findByRole("img")
+    expect(asked).toEqual(["sess-bare"])
+    refused.reject(new Error("The session \"sess-bare\" is not alive."))
+    await waitFor(() => expect(within(tab.container).getByRole("status").textContent).toBe("The session \"sess-bare\" is not alive."))
+    expect(within(split.container).queryByRole("status")).toBeNull()
+    /* The refused ask has settled, so the next desk may ask again. */
+    tab.unmount()
+    split.unmount()
+    const again = render(<Boards address={{ session: "sess-bare" }} />)
+    await again.findByRole("img")
+    expect(asked).toEqual(["sess-bare", "sess-bare"])
   })
 })

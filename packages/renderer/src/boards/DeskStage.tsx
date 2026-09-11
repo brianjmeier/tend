@@ -21,8 +21,9 @@ import {
 
 import { BoardCanvas } from "./LazyBoardCanvas"
 import { DESKTOP_HAND } from "./BoardHands"
+import { startBoard } from "./board-commands"
 import type { TendBoardContext, TendBoardMachinePin, TendClientPort, TendModelRef } from "../../../protocol/src/client"
-import { useContextView, type DeskProps, type RegionStage } from "../../../kit/src/index"
+import { Toast, useContextView, type DeskProps, type RegionStage } from "../../../kit/src/index"
 import { Wait } from "../../../kit/src/loader"
 import { sessionOfKey } from "../../../kit/src/session-key"
 import { loadView, regionPropsOf, type ViewModule } from "../contexts/RegionView"
@@ -78,7 +79,7 @@ const conversationFor = (
   machinePins: () => ReadonlyMap<string, TendBoardMachinePin> | undefined,
   active: () => boolean,
 ): DeskProps["Conversation"] =>
-  function Conversation({ sessionId, attach }) {
+  function Conversation({ sessionId, attach, composerLead }) {
     const deskContext = useContextView()
     const owner = deskContext.sessions.some(
       (candidate) => candidate.id === sessionId,
@@ -102,11 +103,17 @@ const conversationFor = (
         {...(sshHost === undefined ? {} : { sshHost })}
         sessions={new Map(all.flatMap((candidate) => candidate.sessions).map((candidate) => [candidate.id, candidate] as const))}
         {...(attach === undefined ? {} : { attach })}
+        {...(composerLead === undefined ? {} : { composerLead })}
         {...(stage.openSession === undefined ? {} : { onOpenSession: stage.openSession })}
         {...(recents() === undefined ? {} : { recents: recents()! })}
       />
     )
   }
+
+/* Sessions whose first board is in flight: two desks on one conversation
+   (a tab and a split) ask once between them, the way the shell's own
+   `startingBoardFor` holds the sheet toggle. */
+const firstBoardsInFlight = new Set<string>()
 
 /** The board surface a desk may place: the same canvas the stage splits
  *  beside a chat, addressed to a conversation's boards or a context's own.
@@ -122,6 +129,28 @@ export const boardsFor = (
       "session" in address
         ? all.flatMap((candidate) => candidate.sessions).find((candidate) => candidate.id === address.session)
         : undefined
+    /* A desk that opened its board region on a conversation with no board
+       stands 'Board 1' up for it — the same first open the shell's own
+       sheet toggle performs (h4) — so a card dragged or asked onto the
+       empty sheet has a board to land on, rather than nothing, silently.
+       Once per mount, and never for a context's own board: that one is
+       named by `boardId` and drawn by its first stroke. A refusal is a
+       toast, never silence (h8). */
+    const conversation = session?.conversation
+    const boardless = conversation !== undefined && Object.keys(conversation.boards ?? {}).length === 0
+    const firstBoardFor = boardless ? session?.id : undefined
+    const started = useRef(false)
+    const [refusal, setRefusal] = useState<string>()
+    useEffect(() => {
+      if (firstBoardFor === undefined || started.current || firstBoardsInFlight.has(firstBoardFor)) return
+      started.current = true
+      firstBoardsInFlight.add(firstBoardFor)
+      startBoard(client, firstBoardFor)
+        .done.catch((error: unknown) => {
+          setRefusal(error instanceof Error && error.message.length > 0 ? error.message : "The board could not be started.")
+        })
+        .finally(() => firstBoardsInFlight.delete(firstBoardFor))
+    }, [firstBoardFor, client])
     if ("session" in address && session === undefined) return null
     const resolveSession = (id: string) =>
       all.flatMap((candidate) => candidate.sessions).find((candidate) => candidate.id === id)
@@ -140,6 +169,7 @@ export const boardsFor = (
           {...(onOpenCard === undefined ? {} : { onOpenCard })}
           {...(place === undefined ? {} : { place })}
         />
+        {refusal === undefined ? null : <Toast>{refusal}</Toast>}
       </div>
     )
   }

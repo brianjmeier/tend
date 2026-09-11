@@ -141,6 +141,7 @@ import {
   penMove,
   penUp,
   previewOf,
+  traveled,
   waypointArrowOf,
   type Corner,
   type Ends,
@@ -918,10 +919,12 @@ const SelectionRing = ({ box, pad, presence }: { readonly box: Box; readonly pad
 )
 
 /** What a card's face carries when there is somewhere to open it: the same
- *  shape a linked card uses — a link role, its own name, and the press on
- *  the whole face rather than a glyph in a corner. */
-const cardOpening = (onOpenCard: (() => void) | undefined, label: string) =>
-  onOpenCard === undefined ? {} : { role: "link", "aria-label": label, onClick: onOpenCard }
+ *  words a linked card wears — a link role and its own name. The press that
+ *  opens it is the sheet's (a still release, in `onPointerUp`), not a click
+ *  on the face: the sheet holds the pointer from the press, and the
+ *  browser's click would land on the sheet. */
+const cardOpening = (openable: boolean, label: string) =>
+  openable ? { role: "link", "aria-label": label } : {}
 
 /** A card can only be placed where there is geometry to place it in: a
  *  canvas that has not laid out yet has no camera, and a shape written from
@@ -950,7 +953,7 @@ const Shape = ({
   glance,
   open = false,
   onOpen,
-  onOpenCard,
+  openable = false,
   preview = false,
   erasing = false,
   scale = 1,
@@ -967,9 +970,9 @@ const Shape = ({
   readonly open?: boolean
   /** Opens the linked session — beside, or as a tab with ⌘. */
   readonly onOpen?: (event: { readonly metaKey?: boolean; readonly ctrlKey?: boolean }) => void
-  /** Opens what a card names (DK-04), the way a linked card opens its
-   *  session: the whole face, with the name in its own label. */
-  readonly onOpenCard?: () => void
+  /** A card with somewhere to open into (DK-04) wears the link role and its
+   *  name; the still press that opens it is the sheet's own. */
+  readonly openable?: boolean
   /** A gesture's own drawing: painted, never pressed. */
   readonly preview?: boolean
   /** Under the eraser: dimmed until the up takes it. */
@@ -1105,7 +1108,7 @@ const Shape = ({
          the agent's dashed ring when the hand is its (h4 presence). It
          opens what it names, the way a linked card opens its session. */
       return (
-        <g {...common} {...cardOpening(onOpenCard, `Open ${fileCardTitle(shape)}`)}>
+        <g {...common} {...cardOpening(openable, `Open ${fileCardTitle(shape)}`)}>
           <FileCard shape={shape} fill={fill} />
           {selected && presence ? <SelectionRing box={{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }} pad={pad} presence /> : null}
         </g>
@@ -1962,19 +1965,22 @@ export function BoardCanvas({
       return
     }
     if (event.button !== 0) return
-    /* A press on a card is the card's (its click opens the session),
-       never a pick or a drag of the shape under it — a gone card's click
-       only selects (h4). */
-    const card = (event.target as Element | null)?.closest?.("[data-glance]") ?? null
+    /* A press on a linked card is the card's (its click opens the
+       session), never a pick or a drag of the shape under it — a gone
+       card's click only selects (h4). A FILE card stays an ordinary shape
+       under the hand (DK-04: placed, moved, connected by arrows), so its
+       press runs the gesture and the open is read at a still release. */
+    const target = event.target as Element | null
+    const card = target?.closest?.("[data-glance]") ?? null
     if (card !== null && card.getAttribute("data-gone") === null) return
     const at = toBoard(event)
     /* Duck-typed on purpose: the test DOM bridges HTMLElement, not Element. */
-    const handleTarget = (event.target as Element | null)?.closest?.("[data-handle]") ?? null
+    const handleTarget = target?.closest?.("[data-handle]") ?? null
     const corner = handleTarget?.getAttribute("data-handle") as Corner | null
     const handle =
       handleTarget !== null && corner !== null && handled !== undefined ? { id: handled.id, corner } : undefined
     const group = handleTarget !== null && corner !== null && groupBox !== undefined ? corner : undefined
-    const waypointTarget = (event.target as Element | null)?.closest?.("[data-waypoint]") ?? null
+    const waypointTarget = target?.closest?.("[data-waypoint]") ?? null
     const waypointIndex = Number(waypointTarget?.getAttribute("data-waypoint") ?? Number.NaN)
     const waypoint =
       waypointArrow !== undefined && Number.isInteger(waypointIndex)
@@ -2037,7 +2043,28 @@ export function BoardCanvas({
       return
     }
     const held = finger === "select" ? "select" : tool
-    const effect = penUp(held, standing, world, toBoard(event))
+    const at = toBoard(event)
+    /* A still press on a file card opens what it names (DK-04). It is read
+       here, at the release, because the sheet captured the pointer at the
+       press — the browser fires the click at the sheet, never at the card —
+       and because a press that travels is the card being moved (select) or
+       drawn over (smart, pencil), not opened. A shift press is a pick, as
+       on any shape; the drawing tools' presses stay their own. */
+    const stillOn =
+      standing.kind === "move" && !standing.additive && !traveled(standing.from, at)
+        ? standing.pressed
+        : standing.kind === "stroke" && standing.points.length === 1 && !traveled(standing.points[0]!, at)
+          ? hitShape(world.shapes, at, world.ends)?.id
+          : undefined
+    const pressed = stillOn === undefined ? undefined : shapes.find((shape) => shape.id === stillOn)
+    if (pressed?.kind === "file" && onOpenCard !== undefined) {
+      onOpenCard({
+        ...pressed.source,
+        ...(pressed.range === undefined ? {} : { range: { from: pressed.range.from, to: pressed.range.to } }),
+      })
+      return
+    }
+    const effect = penUp(held, standing, world, at)
     switch (effect.kind) {
       case "patch": {
         const width = pen ? pathWidthOfSum(pressures.current) : undefined
@@ -2286,15 +2313,7 @@ export function BoardCanvas({
                         open: shape.link !== undefined && openSessionIds.has(shape.link.session),
                         onOpen: (event: { readonly metaKey?: boolean; readonly ctrlKey?: boolean }) => openLinked(shape, linkOpeningOf(event)),
                       })}
-                  {...(onOpenCard === undefined || shape.kind !== "file"
-                    ? {}
-                    : {
-                        onOpenCard: () =>
-                          onOpenCard({
-                            ...shape.source,
-                            ...(shape.range === undefined ? {} : { range: { from: shape.range.from, to: shape.range.to } }),
-                          }),
-                      })}
+                  {...(onOpenCard === undefined || shape.kind !== "file" ? {} : { openable: true })}
                   erasing={erasing.has(shape.id)}
                 />
               )

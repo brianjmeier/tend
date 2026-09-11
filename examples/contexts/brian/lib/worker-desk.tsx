@@ -568,6 +568,11 @@ function SessionDesk({
   const [query, setQuery] = useState("")
   const [findOpen, setFindOpen] = useState(false)
   const [fileMenu, setFileMenu] = useState(false)
+  /* The file's ⋯ closes the way the doors do: Escape, or a press outside
+     it — its trigger included, which toggles it itself. */
+  const insideFileMenu = useCallback((target: EventTarget | null) => target instanceof Element && target.closest("[data-desk-file-menu], [data-desk-file-menu-trigger]") !== null, [])
+  const closeFileMenu = useCallback(() => setFileMenu(false), [])
+  useDismiss(fileMenu, insideFileMenu, closeFileMenu)
   const [find, setFind] = useState<{ query: string; nonce: number } | undefined>(undefined)
   const [found, setFound] = useState<{ matches: number; index: number } | null>(null)
   const nextFind = (text: string) => {
@@ -895,7 +900,7 @@ function SessionDesk({
               and only while a file is open — it is the open file the verb
               names. */}
           {!hasBoard || shown === null ? null : (
-            <span className="relative inline-flex flex-none" data-menu-trigger={fileMenu ? "" : undefined}>
+            <span className="relative inline-flex flex-none" data-menu-trigger={fileMenu ? "" : undefined} data-desk-file-menu-trigger="">
               <IconButton name="dots" label={`More for ${baseName(shown.path)}`} size={13} box={smallBox} active={fileMenu} onClick={() => setFileMenu((held) => !held)} />
               {fileMenu ? (
                 <span className="absolute right-0 top-8 z-[4]" data-desk-file-menu="">
@@ -1104,10 +1109,13 @@ function SessionDesk({
       ...(chatActivity ? { dot: "unread" as const } : {}),
       node: (
         <div data-desk-chat="" className="flex min-h-0 min-w-0 flex-1 flex-col">
-            {/* The drawing's card: what rides with the next message, at the top
-            of the chat where the message is written. */}
-        {attachment === null ? null : (
-          <div className="flex flex-none flex-wrap items-center gap-2 border-b border-line bg-card px-3 py-[6px] text-meta text-ink" data-desk-attachment="">
+        <Conversation
+          sessionId={session.id}
+          attach={attach}
+          /* The drawing's card: what rides with the next message, directly
+             above the composer where the message is written. */
+          composerLead={attachment === null ? undefined : (
+          <div className="mt-2 flex flex-none flex-wrap items-center gap-2 rounded-card border border-line bg-card px-3 py-[6px] text-meta text-ink" data-desk-attachment="">
             {/* Two lines, never one truncating one: what the card holds can
                 ellipsise, but what it DOES is the only thing that explains
                 the card, so it stands on a line of its own and always
@@ -1123,8 +1131,8 @@ function SessionDesk({
             </span>
             <IconButton name="x" label="Remove attachment" size={13} box={smallBox} onClick={() => setAttachment(null)} />
           </div>
-        )}
-        <Conversation sessionId={session.id} attach={attach} />
+          )}
+        />
         </div>
       ),
     },
@@ -1133,10 +1141,10 @@ function SessionDesk({
   /* Only what was opened stands in the row — and the board is not built at
      all while it is closed, so a desk with no board asks the shell for no
      whiteboard. */
-  /* Portrait reads the content above the conversation without rewriting
-     the remembered order used when the desk returns to a wide screen. */
-  const visibleOrder = portrait ? [...opened.filter((key) => key !== "chat"), ...opened.filter((key) => key === "chat")] : opened
-  const deskRegions = visibleOrder.flatMap((key) => everyRegion.filter((region) => region.key === key))
+  /* The arrangement already stands the conversation last, so the row reads
+     it at the right edge — and portrait, the same order turned down, reads
+     the content above the conversation. */
+  const deskRegions = opened.flatMap((key) => everyRegion.filter((region) => region.key === key))
 
   return (
     <div

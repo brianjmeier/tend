@@ -713,7 +713,8 @@ const movedWaypoints = (
   to: BoardPoint,
 ): BoardPoint[] => gesture.points.map((point, index) => (index === gesture.index ? to : point))
 
-const traveled = (from: BoardPoint, to: BoardPoint): boolean => distance(from, to) >= CLICK_SLOP
+/** Whether a press went anywhere: past the click slop it is a drag, under it a still press. */
+export const traveled = (from: BoardPoint, to: BoardPoint): boolean => distance(from, to) >= CLICK_SLOP
 
 const boxOf = (gesture: Extract<Gesture, { kind: "box" }>, to: BoardPoint): Box =>
   gesture.shift ? squareBox(gesture.from, to) : normalizeBox(gesture.from, to)

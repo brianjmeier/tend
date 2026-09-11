@@ -181,10 +181,13 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
    *  for an id the board does not hold. Fills its flex parent.
    *  `attach` is asked at each send for a block to ride the words — a desk's
    *  selection, under its own `[tend …]` header — the way the board delta
-   *  rides; null attaches nothing. */
+   *  rides; null attaches nothing. `composerLead` is drawn directly above
+   *  the composer, in its column — where what rides the next message is
+   *  named (the desk's attachment card). */
   Conversation: ComponentType<{
     readonly sessionId: string
     readonly attach?: () => string | null
+    readonly composerLead?: ReactNode
   }>
   /** The shell's whiteboard for any board on the board: a conversation's
    *  by session, or a context's own by `{ context }` — a PR's drawing that

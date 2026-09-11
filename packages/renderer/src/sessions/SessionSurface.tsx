@@ -228,6 +228,9 @@ export type SessionSurfaceProps = {
   readonly sessions: ReadonlyMap<string, TendBoardSession>
   /** A block to ride the words — a desk's selection. */
   readonly attach?: () => string | null
+  /** Drawn directly above the composer, in its column: what rides the next
+   *  message, named where the message is written. */
+  readonly composerLead?: ReactNode
   /** The context's authored SSH alias when the session's canonical machine
    *  id is reached through one: a file link in the words opens by that route. */
   readonly sshHost?: string
@@ -267,6 +270,7 @@ function Connected({
   context,
   sessions,
   attach,
+  composerLead,
   sshHost,
   onOpenSession,
   onDragSession,
@@ -1090,6 +1094,7 @@ function Connected({
               transcript's scroll. Both share its centred column. */}
           <div className={cx("flex-none", !phone && "px-5")} data-composer-column="">
           <div className={phone ? "" : "mx-auto w-full max-w-[800px]"}>
+          {composerLead === undefined ? null : <div className={phone ? "px-3" : ""} data-composer-lead="">{composerLead}</div>}
           {busy ? (
             <div className={cx("pt-2", phone && "px-4")}>
               <TailLoader word={model.status === "compacting" ? "compacting" : "working"} />
