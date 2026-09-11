@@ -99,6 +99,7 @@ import {
   visitTab,
   withHistory,
   type SplitEdge,
+  type WorkspaceTile,
   type WorkspaceTree,
 } from "../boards/workspace-layout"
 import { ArchivePage } from "./ArchivePage"
@@ -110,7 +111,7 @@ import { ContextCommandCenter } from "./ContextCommandCenter"
 import { ContextPage, restingSessionsOf } from "./ContextPage"
 import { splitWord, washRectOf, type DropTarget } from "./drag-target"
 import { escapesOwnedSurface, ownsLetters, shellCommandOf, type ShellCommand } from "./keys"
-import { closingVerbs, contextMenuItems, runSessionVerb, sessionMenuItems, type SessionMenuFacts, type SessionMenuVerbs } from "./menus"
+import { closingVerbs, contextMenuItems, runSessionVerb, sessionMenuItems, tabCloseVerbs, type SessionMenuFacts, type SessionMenuVerbs, type TabCloseFacts, type TabCloseVerbId } from "./menus"
 import { BUILDER_CONTEXT_ID, builderInstalled, DOCS_HREF, paletteSections, type PaletteEntry } from "./palette-index"
 import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
 import { goalOfName, shortMachine } from "../sessions/names"
@@ -1045,14 +1046,11 @@ export function Shell({
         return
       }
       case "tab-verb": {
-        /* The tab menu's own close block (CK-04): the row picked is the
-           menu item of the same name, on the tab in front of the pane ⌘K
-           acts in — one list, one set of handlers. */
+        /* The tab menu's own close block (CK-04), on the tab in front of the
+           pane ⌘K acts in — one list, one set of handlers. */
         const standing = treeRef.current
         const tile = standing === null || at === null ? null : tileAtPath(standing, at)
-        if (tile === null) return
-        const { label } = entry.run
-        tabCloseItems(tile.active).find((item) => item.label === label)?.onSelect?.()
+        if (tile !== null) runTabCloseVerb(tile.active, entry.run.verb)
         return
       }
       case "add-context":
@@ -1729,21 +1727,19 @@ export function Shell({
           onSelect: closing(() => void client.sessions.move(sessionId, candidate.id).catch(refuse)),
         }))
   }
-  /** The close verbs every tab's menu ends on (Brian's freebies 2026-09-11:
-   *  "right click > close all and close all to the right"). They act on the
-   *  clicked tab, active or not, and on ITS pane alone — Close all is every
-   *  tab in this pane, never another's. A window of its own holds one tab
-   *  that cannot close, so all four wait there. */
-  const tabCloseItems = (tabId: string): readonly MenuItem[] => {
-    const standing = tree
-    const path = standing === null ? null : tilePathContaining(standing, tabId)
-    const tile = standing === null || path === null ? null : tileAtPath(standing, path)
-    const held = fixed !== undefined || tile === null
-    const alone = tile === null || tile.tabs.length < 2
-    const last = tile === null || tile.tabs[tile.tabs.length - 1] === tabId
-    /* Each verb edits the pane the tab is in as it stands when picked, then
-       hands focus to whatever that pane shows — the clicked tab when the
-       active one was among the closed, else the pane's own front. */
+  /** What a tab's close block can do (menus.ts `tabCloseVerbs`), read off
+   *  the pane the tab stands in; a tab in no pane, or in a window of its
+   *  own, holds every verb. */
+  const tabCloseFacts = (tile: WorkspaceTile | null, tabId: string): TabCloseFacts => ({
+    held: fixed !== undefined || tile === null,
+    alone: tile === null || tile.tabs.length < 2,
+    last: tile === null || tile.tabs[tile.tabs.length - 1] === tabId,
+  })
+  /** Run one close verb on a tab: the menu item and ⌘K's row both come
+   *  through here. Each verb edits the pane the tab is in as it stands when
+   *  picked, then hands focus to whatever that pane shows — the clicked tab
+   *  when the active one was among the closed, else the pane's own front. */
+  const runTabCloseVerb = (tabId: string, verb: TabCloseVerbId): void => {
     const inPane = (edit: (tree: WorkspaceTree, path: readonly number[]) => WorkspaceTree | null) =>
       closing(() => {
         const now = treeRef.current
@@ -1754,12 +1750,29 @@ export function Shell({
         writeTree(next)
         focusTab((next === null ? null : (tileAtPath(next, at)?.active ?? null)) ?? firstActive(next))
       })
-    return [
-      { label: "Close tab", kbd: "⌘W", disabled: held, onSelect: closing(() => closeTab(tabId)) },
-      { label: "Close others", disabled: held || alone, onSelect: inPane((now, at) => closeOtherTabs(now, at, tabId)) },
-      { label: "Close to the right", disabled: held || last, onSelect: inPane((now, at) => closeTabsRightOf(now, at, tabId)) },
-      { label: "Close all", title: "Every tab in this pane", disabled: held || alone, onSelect: inPane((now, at) => closeTile(now, at)) },
-    ]
+    switch (verb) {
+      case "close-tab":
+        return closing(() => closeTab(tabId))()
+      case "close-others":
+        return inPane((now, at) => closeOtherTabs(now, at, tabId))()
+      case "close-right":
+        return inPane((now, at) => closeTabsRightOf(now, at, tabId))()
+      case "close-all":
+        return inPane((now, at) => closeTile(now, at))()
+    }
+  }
+  /** The close block every tab's menu ends on, drawn from the same list ⌘K
+   *  lists (CK-04). */
+  const tabCloseItems = (tabId: string): readonly MenuItem[] => {
+    const path = tree === null ? null : tilePathContaining(tree, tabId)
+    const tile = tree === null || path === null ? null : tileAtPath(tree, path)
+    return tabCloseVerbs(tabCloseFacts(tile, tabId)).map(({ verb, label, kbd, title, disabled }) => ({
+      label,
+      ...(kbd === undefined ? {} : { kbd }),
+      ...(title === undefined ? {} : { title }),
+      disabled,
+      onSelect: () => runTabCloseVerb(tabId, verb),
+    }))
   }
   const tabMenuItems = (tabId: string): readonly MenuItem[] => {
     const tabRef = decodeTab(tabId)
@@ -1782,8 +1795,8 @@ export function Shell({
   /* ————— ⌘K's world (CK-04) ————— */
   /* Verbs' subject: the row ⌘K opened over, else the session in front of
      the focused pane; the pane's tab, for an authored row's own presses;
-     and that tab's close block as the menu lists it — label, key, whether
-     it can run — so ⌘K's 'Close to the right' is the tab menu's. */
+     and what that tab's close block can do, so ⌘K's 'Close to the right'
+     is the tab menu's. */
   const paletteSessionId = palette?.session ?? (focusedTile === null ? null : sessionOfTab(focusedTile.active))
   const paletteSession = paletteSessionId === null ? undefined : sessionsById.get(paletteSessionId)?.session
   const paletteWorld = {
@@ -1794,12 +1807,7 @@ export function Shell({
     homeSaved,
     session: paletteSession === undefined ? null : { id: paletteSession.id, menu: sessionMenuFacts(paletteSession) },
     tab: focusedTile?.active ?? null,
-    tabVerbs: focusedTile === null ? [] : tabCloseItems(focusedTile.active).map(({ label, kbd, disabled, title }) => ({
-      label,
-      ...(kbd === undefined ? {} : { kbd }),
-      ...(disabled === true ? { disabled: true as const } : {}),
-      ...(title === undefined ? {} : { title }),
-    })),
+    tabClose: focusedTile === null ? null : tabCloseFacts(focusedTile, focusedTile.active),
   }
 
   /* ————— the stage's states (h8) ————— */

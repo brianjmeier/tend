@@ -222,7 +222,7 @@ describe("an authored row's sub (CK-03)", () => {
       "Reviews · working",
     ])
     expect(rows[0]?.state).toBe("resting")
-    expect(authoredSub({ subtitle: "Workers", word: "done", age: "2d", state: "returned", id: "x", title: "x", target: { desk: "x" } }, "ctx")).toBe("Workers · done · 2d")
+    expect(authoredSub({ subtitle: "Workers", word: "done", age: "2d", state: "returned" }, "ctx")).toBe("Workers · done · 2d")
   })
 })
 
@@ -254,13 +254,8 @@ describe("Verbs (CK-04)", () => {
   })
 
   test("'close': the focused tab's close block as its menu lists it — Close tab (⌘W) · Close others · Close to the right · Close all — each row running the item of its name", () => {
-    const tabVerbs = [
-      { label: "Close tab", kbd: "⌘W" },
-      { label: "Close others", disabled: true as const },
-      { label: "Close to the right", disabled: true as const },
-      { label: "Close all", title: "Every tab in this pane", disabled: true as const },
-    ]
-    const one = paletteSections("close", world({ tabVerbs }))[0]!
+    /* The pane holds this one tab: the verbs that need a second wait. */
+    const one = paletteSections("close", world({ tabClose: { held: false, alone: true, last: true } }))[0]!
     expect(one.label).toBe("Verbs")
     expect(one.rows.map((row) => [row.label, row.sub, row.disabled ?? false])).toEqual([
       ["Close tab", "Workers", false],
@@ -268,8 +263,8 @@ describe("Verbs (CK-04)", () => {
       ["Close to the right", "Workers", true],
       ["Close all", "Every tab in this pane", true],
     ])
-    expect(one.rows[0]).toMatchObject({ kbd: "⌘W", run: { kind: "tab-verb", label: "Close tab" } })
-    expect(one.rows[3]?.run).toEqual({ kind: "tab-verb", label: "Close all" })
+    expect(one.rows[0]).toMatchObject({ kbd: "⌘W", run: { kind: "tab-verb", verb: "close-tab" } })
+    expect(one.rows[3]?.run).toEqual({ kind: "tab-verb", verb: "close-all" })
     /* A world without a tab's block (no pane in front) offers none. */
     expect(paletteSections("close", world())).toEqual([])
   })

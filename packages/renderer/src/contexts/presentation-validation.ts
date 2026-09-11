@@ -11,14 +11,15 @@ const navigationRow = (row: unknown): row is Record<string, unknown> => record(r
   ((typeof row.target.session === "string" && row.target.desk === undefined) ||
     (typeof row.target.desk === "string" && row.target.session === undefined))
 
-/** A row's press (CK-04): the same shape a menu action carries, less its control. */
-const searchVerb = (verb: unknown): boolean => record(verb) && typeof verb.id === "string" &&
+/** A press: a row's verb (CK-04) and a menu action share the shape, the
+ *  action adding its control. */
+const press = (verb: unknown): verb is Record<string, unknown> => record(verb) && typeof verb.id === "string" &&
   typeof verb.label === "string" && typeof verb.action === "string" && (verb.input === undefined || record(verb.input))
 
 const searchRow = (row: unknown): boolean => {
   if (!navigationRow(row) || !optionalString(row.subtitle) || !optionalString(row.word) || !optionalString(row.age)) return false
   if (row.keywords !== undefined && (!Array.isArray(row.keywords) || !row.keywords.every((word: unknown) => typeof word === "string"))) return false
-  if (row.verbs !== undefined && (!Array.isArray(row.verbs) || !row.verbs.every(searchVerb))) return false
+  if (row.verbs !== undefined && (!Array.isArray(row.verbs) || !row.verbs.every(press))) return false
   if (row.preview === undefined) return true
   return record(row.preview) && optionalString(row.preview.summary) && Array.isArray(row.preview.fields) &&
     row.preview.fields.every((field: unknown) => record(field) && typeof field.label === "string" && typeof field.value === "string")
@@ -53,8 +54,7 @@ export const validPresentation = (value: unknown): value is ContextPresentation 
   }
   if (value.menu !== undefined) {
     if (!Array.isArray(value.menu) || !value.menu.every((action: unknown) => {
-      if (!record(action) || typeof action.id !== "string" || typeof action.label !== "string" ||
-        typeof action.action !== "string" || (action.input !== undefined && !record(action.input))) return false
+      if (!press(action)) return false
       if (action.control === undefined) return true
       const control = action.control
       return record(control) && (typeof control.value === "boolean" || typeof control.value === "string") &&

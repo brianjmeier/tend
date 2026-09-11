@@ -126,6 +126,37 @@ export const sessionMenuItems = (
     onSelect: () => runSessionVerb(verbs, verb),
   }))
 
+/** The close verbs every tab's menu ends on (Brian's freebies 2026-09-11:
+ *  "right click > close all and close all to the right"), as data — the tab
+ *  menu and ⌘K's Verbs (CK-04) draw the one list and dispatch by `verb`,
+ *  never by label. They act on the tab, active or not, and on ITS pane
+ *  alone: Close all is every tab in this pane, never another's. */
+export type TabCloseVerbId = "close-tab" | "close-others" | "close-right" | "close-all"
+
+export type TabCloseFacts = {
+  /** A window of its own holds one tab that cannot close: all four wait. */
+  readonly held: boolean
+  /** The tab is its pane's only one. */
+  readonly alone: boolean
+  /** The tab stands last in its pane: nothing to its right. */
+  readonly last: boolean
+}
+
+export type TabCloseVerb = {
+  readonly verb: TabCloseVerbId
+  readonly label: string
+  readonly kbd?: string
+  readonly title?: string
+  readonly disabled: boolean
+}
+
+export const tabCloseVerbs = (facts: TabCloseFacts): readonly TabCloseVerb[] => [
+  { verb: "close-tab", label: "Close tab", kbd: "⌘W", disabled: facts.held },
+  { verb: "close-others", label: "Close others", disabled: facts.held || facts.alone },
+  { verb: "close-right", label: "Close to the right", disabled: facts.held || facts.last },
+  { verb: "close-all", label: "Close all", title: "Every tab in this pane", disabled: facts.held || facts.alone },
+]
+
 export type ContextMenuFacts = {
   /** The last slot: 'Open page' from the sidebar, 'Close tab' from the page. */
   readonly from: "sidebar" | "page"
