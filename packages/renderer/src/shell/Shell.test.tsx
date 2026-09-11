@@ -375,6 +375,87 @@ describe("the sidebar and the panes", () => {
     expect(tabIds(view)).toEqual(["s:w1"])
   })
 
+  /* Brian's freebies 2026-09-11: every tab has a right-click menu ending on
+     Close tab · Close others · Close to the right · Close all, acting on the
+     clicked tab's pane alone. A session's desk tab (DK-09) had none. */
+  test("a desk tab's right-click keeps the session's verbs and adds the close block; Close to the right hands focus to the clicked tab", async () => {
+    leftAs({
+      active: "p:inbox",
+      tree: { kind: "tile", tabs: ["workers", "d:workers/session:w1", "p:home", "p:inbox"], active: "p:inbox" },
+    })
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    const pick = async (tab: HTMLElement, verb: string | RegExp) => {
+      fireEvent.contextMenu(tab)
+      const item = view.getByRole("menuitem", { name: verb })
+      fireEvent.pointerDown(item)
+      fireEvent.click(item)
+      await waitFor(() => expect(view.queryByRole("menuitem", { name: verb })).toBeNull())
+    }
+    const desk = view.getByRole("tab", { name: /Extract Sprint/ })
+    expect(desk.getAttribute("aria-selected")).toBe("false")
+    fireEvent.contextMenu(desk)
+    /* The session's verbs, then the block. */
+    expect(view.getByRole("menuitem", { name: /Archive/ })).toBeDefined()
+    expect(view.getByRole("menuitem", { name: "Close all" }).getAttribute("title")).toBe("Every tab in this pane")
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" })
+
+    await pick(desk, "Close to the right")
+    expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"])
+    /* The active Inbox went with the right side: the clicked tab is now the
+       front, and holds focus. */
+    expect(view.getByRole("tab", { name: /Extract Sprint/ }).getAttribute("aria-selected")).toBe("true")
+    expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w1")
+
+    await pick(view.getByRole("tab", { name: /Workers/ }), "Close others")
+    expect(tabIds(view)).toEqual(["workers"])
+    expect(view.getByRole("tab", { name: /Workers/ }).getAttribute("aria-selected")).toBe("true")
+
+    /* Alone in its pane: nothing to the right, no others, no all. */
+    fireEvent.contextMenu(view.getByRole("tab", { name: /Workers/ }))
+    for (const verb of ["Close others", "Close to the right", "Close all"]) {
+      expect((view.getByRole("menuitem", { name: verb }) as HTMLButtonElement).disabled).toBe(true)
+    }
+    expect((view.getByRole("menuitem", { name: /^Close tab/ }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  test("Home and Inbox tabs take the close block alone: Close tab closes the inactive one, Close all empties only its pane", async () => {
+    leftAs({
+      active: "p:home",
+      tree: {
+        kind: "split",
+        direction: "row",
+        children: [
+          { node: { kind: "tile", tabs: ["p:home", "p:inbox", "p:archive"], active: "p:home" }, ratio: 1 },
+          { node: { kind: "tile", tabs: ["workers"], active: "workers" }, ratio: 1 },
+        ],
+      },
+    })
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    const pick = async (tab: HTMLElement, verb: string | RegExp) => {
+      fireEvent.contextMenu(tab)
+      const item = view.getByRole("menuitem", { name: verb })
+      fireEvent.pointerDown(item)
+      fireEvent.click(item)
+      await waitFor(() => expect(view.queryByRole("menuitem", { name: verb })).toBeNull())
+    }
+    /* A page tab of the shell's own: no session verbs, no context verbs. */
+    fireEvent.contextMenu(view.getByRole("tab", { name: /Inbox/ }))
+    expect(view.queryByRole("menuitem", { name: /Archive/ })).toBeNull()
+    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Close tab⌘W", "Close others", "Close to the right", "Close all"])
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" })
+
+    /* Closing an inactive tab from its menu leaves the front where it was. */
+    await pick(view.getByRole("tab", { name: /Inbox/ }), /^Close tab/)
+    expect(tabIds(view)).toEqual(["p:home", "p:archive", "workers"])
+    expect(view.getByRole("tab", { name: /Home/ }).getAttribute("aria-selected")).toBe("true")
+
+    /* Close all is this pane's tabs, never the neighbour's. */
+    await pick(view.getByRole("tab", { name: /Home/ }), "Close all")
+    await waitFor(() => expect(panes(view)).toBe(1))
+    expect(tabIds(view)).toEqual(["workers"])
+    expect(readBoardPreferences().workspace?.active).toBe("workers")
+  })
+
   test("open beside from a pane too narrow to split lands in the neighbour pane, not a toast", async () => {
     leftAs({
       active: "workers",

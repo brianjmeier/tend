@@ -501,6 +501,24 @@ export const closeOtherTabs = (
       : tileNode,
   ) ?? tree
 
+/** A tab's right-click → Close to the right: the tabs after `tabId` in the
+ *  tile at `path` go; `tabId` and those before it stay. The active tab
+ *  stays active when it survives, else the clicked tab takes the front.
+ *  A last tab has nothing to its right — no edit (Brian's freebies,
+ *  2026-09-11). */
+export const closeTabsRightOf = (
+  tree: WorkspaceTree,
+  path: readonly number[],
+  tabId: string,
+): WorkspaceTree =>
+  rebuild(tree, (tileNode, at) => {
+    if (!samePath(at, path)) return tileNode
+    const index = tileNode.tabs.indexOf(tabId)
+    if (index === -1 || index === tileNode.tabs.length - 1) return tileNode
+    const tabs = tileNode.tabs.slice(0, index + 1)
+    return { ...tileNode, tabs, active: tabs.includes(tileNode.active) ? tileNode.active : tabId }
+  }) ?? tree
+
 /** A divider's double-click: every child of the split at `path` takes an
  *  equal share. */
 export const equalizeSplit = (

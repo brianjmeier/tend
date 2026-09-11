@@ -447,22 +447,52 @@ describe("rows and tabs", () => {
     expect(view.getAllByRole("button", { name: "Open beside" })).toHaveLength(3)
   })
 
-  test("only the active tab closes, and closing does not select", () => {
+  /* Brian's ruling 2026-09-11: "being able to close a tab that's not
+     opened" — the × is on every closable tab, not the active one alone. */
+  test("any tab closes on its ×; closing does not select", () => {
     let selected = 0
     let closed = 0
+    let closedOther = 0
     const view = render(
       <PaneTabs>
         <PaneTab label="Workers" kind="context" active onSelect={() => selected++} onClose={() => closed++} />
-        <PaneTab label="#3075" kind="desk" state="needs" />
+        <PaneTab label="#3075" kind="desk" state="needs" onSelect={() => selected++} onClose={() => closedOther++} />
+        <PaneTab label="Pinned" kind="home" closable={false} />
       </PaneTabs>,
     )
-    expect(view.getAllByRole("tab")).toHaveLength(2)
-    expect(view.queryByRole("button", { name: "Close #3075" })).toBeNull()
+    expect(view.getAllByRole("tab")).toHaveLength(3)
     fireEvent.click(view.getByRole("button", { name: "Close Workers" }))
     expect(closed).toBe(1)
+    /* The inactive tab's × is there (hover-revealed) and closes it without
+       bringing it to the front. */
+    const other = view.getByRole("button", { name: "Close #3075" })
+    expect(other.className).toContain("group-hover:opacity-100")
+    fireEvent.click(other)
+    expect(closedOther).toBe(1)
     expect(selected).toBe(0)
+    /* A tab that cannot close wears no ×. */
+    expect(view.queryByRole("button", { name: "Close Pinned" })).toBeNull()
     fireEvent.click(view.getByRole("tab", { name: /Workers/ }))
     expect(selected).toBe(1)
+  })
+
+  test("a middle-click closes any tab; the label is the tab's tooltip", () => {
+    let closed = 0
+    let selected = 0
+    const view = render(
+      <PaneTabs>
+        <PaneTab label="Workers" kind="context" active />
+        <PaneTab label="Extract Sprint — the long one" kind="desk" onSelect={() => selected++} onClose={() => closed++} />
+      </PaneTabs>,
+    )
+    const tab = view.getByRole("tab", { name: /Extract Sprint/ })
+    expect(tab.getAttribute("title")).toBe("Extract Sprint — the long one")
+    fireEvent(tab, new window.MouseEvent("auxclick", { button: 1, bubbles: true }))
+    expect(closed).toBe(1)
+    expect(selected).toBe(0)
+    /* The right button is the context menu's, not a close. */
+    fireEvent(tab, new window.MouseEvent("auxclick", { button: 2, bubbles: true }))
+    expect(closed).toBe(1)
   })
 })
 
