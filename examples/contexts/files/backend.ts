@@ -2,9 +2,9 @@ import type { ActionProps, ContextProps, Tend } from 'tend'
 import { openRoots, DRAFT_LIMIT, isVerifiedPlatform } from '../../file-authoring/rooted-read'
 import { readReference, selectExcerpt } from '../../file-authoring/file-reference'
 import { createTypeScriptCompletion, isProvenProcessGroupPlatform, UNPROVEN_PROCESS_GROUP, type TypeScriptConfiguration } from '../../file-authoring/typescript-completion'
-import type { FilesListInput, FilesReadInput, FilesReadAnswer, FilesSaveInput, FilesSaveAnswer, FilesCompleteInput, FilesCompleteAnswer, PairingDraw, PairingCard, PairingReveal } from './types'
+import type { FilesListInput, FilesReadInput, FilesReadAnswer, FilesSaveInput, FilesSaveAnswer, FilesCompleteInput, FilesCompleteAnswer, FilesDraw, FilesCard, FilesReveal } from './types'
 
-export type PairingConfiguration = {
+export type FilesConfiguration = {
   roots: readonly { name: string; label: string; absolutePath: string }[]
   typescript?: TypeScriptConfiguration
 }
@@ -24,10 +24,10 @@ const answer = <A>(value: A): A => {
 }
 
 /** Local authored policy, using public context/session facts and explicit roots. */
-export function createPairingBackend(tend: Tend<PairingDraw, PairingCard>, configuration: PairingConfiguration) {
+export function createFilesBackend(tend: Tend<FilesDraw, FilesCard>, configuration: FilesConfiguration) {
   // One predicate with the file helper: Darwin arm64 and Linux x64 both have
   // an executed libc proof; every other pair, Linux arm64 included, refuses.
-  if (!isVerifiedPlatform()) throw new Error('Pairing files require a verified local platform: Darwin arm64 or Linux x64.')
+  if (!isVerifiedPlatform()) throw new Error('These file actions require a verified local platform: Darwin arm64 or Linux x64.')
   const configured: Record<string, string> = Object.create(null)
   for (const root of configuration.roots) {
     boundedString(root.name, 'Root name', 64)
@@ -45,7 +45,7 @@ export function createPairingBackend(tend: Tend<PairingDraw, PairingCard>, confi
   let queued = 0
   let nextDocumentVersion = 0
   const editors = new Map<string, { version: number; text: string; request: symbol; active: number }>()
-  const reveals = new Map<string, PairingReveal>()
+  const reveals = new Map<string, FilesReveal>()
   let cueTime = 0
   // Authority is this activation's canonical machine (hosting passes it as
   // ctx.machine), never a local literal: hosted on a remote daemon, the same
@@ -135,7 +135,7 @@ export function createPairingBackend(tend: Tend<PairingDraw, PairingCard>, confi
       if (input.revision !== undefined) revision(input.revision)
       if (input.note !== undefined) boundedString(input.note, 'Reveal note', 2048)
       const points = [input.startLine, input.startColumn, input.endLine, input.endColumn]
-      let range: PairingReveal['range']
+      let range: FilesReveal['range']
       if (points.some(point => point !== undefined)) {
         if (points.some(point => point === undefined)) throw new Error('A reveal needs a complete range')
         range = { start: { line: input.startLine!, column: input.startColumn! }, end: { line: input.endLine!, column: input.endColumn! } }

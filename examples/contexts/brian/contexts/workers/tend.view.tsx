@@ -25,7 +25,7 @@ import {
 
 import selection from "./profile/selection.json";
 import { profileConfigurationKey, profileSelectionOf } from "./lib/profile-display";
-import { PairingDesk, type DeskSession } from "./lib/pairing-desk";
+import { WorkerDesk, type DeskSession } from "./lib/worker-desk";
 import { workerIntakeProfile } from "./intake-profile";
 import { presentProfileWorkers, scopeProfileWorkers } from "./profile-visibility";
 
@@ -411,7 +411,7 @@ export const present = (props: Parameters<typeof presentProfileWorkers>[0]) => (
 /* ————— the desk: one Worker's files, board and chat (docs/pairing-on-workers.md) ————— */
 
 /**
- * The shared pairing desk (`lib/pairing-desk.tsx`) over this Worker's own
+ * The shared pairing desk (`lib/worker-desk.tsx`) over this Worker's own
  * workspace: the draw's `files[sessionId]` is its root — the managed clone
  * or the shared checkout the roster records — and `reveal[sessionId]` its
  * agent's cue. A Worker without a workspace has no Files, and the desk says
@@ -425,5 +425,5 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 		const entry = files[session.id];
 		return `Worker · ${session.machine}${entry === undefined ? "" : ` · ${entry.label}`}`;
 	};
-	return <PairingDesk {...props} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} crumb={crumb} />;
+	return <WorkerDesk {...props} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} crumb={crumb} />;
 }

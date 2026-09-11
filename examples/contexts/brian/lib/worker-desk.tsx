@@ -1,17 +1,17 @@
 /**
- * The pairing desk, shared (docs/pairing-on-workers.md): one session's
- * files and editor beside its board and its chat — three surfaces standing
- * at once, never a tab that hides one behind another. The desk half of the
- * redesigned `examples/contexts/pairing/tend.view.tsx`, lifted into Brian's
- * lib so the Workers desk and the local pairing preview are the same desk
- * over different roots. It composes `tend/kit` and the public Desk slots,
- * nothing else; region rows stay each context's own.
+ * The Worker desk (docs/pairing-on-workers.md): one Worker's files and
+ * editor beside its board and its chat — surfaces standing at once, never a
+ * tab that hides one behind another. There is one desk and it is the
+ * Worker's (DK-07): the pairing preview context and the shipped pairing
+ * example's own copy were deleted on 2026-09-10, and this file is what they
+ * both became. It composes `tend/kit` and the public Desk slots, nothing
+ * else; region rows stay each context's own.
  *
  * Parameterised by what the owner's draw says about the staged session:
  * `files[sessionId]` — its one root, the word for it and whether completion
  * is served there (absent: no Files, and the desk says so) — and
- * `reveal[sessionId]`, the agent's cue. The preview may hand `roots` for a
- * tree that switches between several; the Workers desk has one per Worker.
+ * `reveal[sessionId]`, the agent's cue. A Worker stands on one root — its
+ * managed clone or the checkout it joined — so the tree never switches.
  *
  * The shell's own header grammar (one kit `PageHeader`, handed the phone
  * rule as the prop it takes: the session's name over the owner's crumb —
@@ -45,7 +45,6 @@ import {
   FileEditor,
   Icon,
   IconButton,
-  IntakeChoice,
   PageHeader,
   Press,
   Segmented,
@@ -71,13 +70,13 @@ import {
   type FilesListEntry,
   type FilesReadAnswer,
   type FilesSaveAnswer,
-  type PairingFiles,
-  type PairingLsp,
-  type PairingPosition,
-  type PairingRange,
-  type PairingReveal,
-  type PairingRoot,
-} from "./pairing-types"
+  type DeskFiles,
+  type DeskLsp,
+  type DeskPosition,
+  type DeskRange,
+  type DeskReveal,
+  type DeskRoot,
+} from "./desk-types"
 
 /** The desk is region-agnostic: whatever the owner draws, its sessions and
  *  dispatch are the kit's own shapes. */
@@ -86,14 +85,11 @@ export type DeskSession = Props["sessions"][number]
 type Dispatch = Props["dispatch"]
 
 /** What the shared desk asks of its owner beside the kit's Desk props. */
-export type PairingDeskProps = Props & {
+export type WorkerDeskProps = Props & {
   /** Per session: its root, the word for it, and completion. */
-  readonly files: Readonly<Record<string, PairingFiles>>
+  readonly files: Readonly<Record<string, DeskFiles>>
   /** Per session: the agent's cue. */
-  readonly reveal: Readonly<Record<string, PairingReveal>>
-  /** Several roots the tree may switch between (the preview); absent, the
-   *  session's `files` entry is its one root. */
-  readonly roots?: readonly PairingRoot[]
+  readonly reveal: Readonly<Record<string, DeskReveal>>
   /** The line under the session's name: `Pairing · machine` by default. */
   readonly crumb?: (session: DeskSession) => string
   /** Where unsaved buffers are kept — web storage by default. A harness
@@ -102,7 +98,7 @@ export type PairingDeskProps = Props & {
 }
 
 /** The cue as a row prints it: `reveal · focus.ts · lines 127–130`. */
-export { cueChip } from "./pairing-types"
+export { cueChip } from "./desk-types"
 
 /* ————— small words ————— */
 
@@ -115,7 +111,7 @@ export const titleOf = (session: DeskSession): string => (session.displayName.le
    served catalogue; the three-field compare is restated here once. */
 const sameResource = (a: FileEditorResource, b: FileEditorResource): boolean => a.machine === b.machine && a.root === b.root && a.path === b.path
 /** The LSP word's tooltip: the draw's reason when off, one sentence when on. */
-export const lspTitle = (lsp: PairingLsp): string => (lsp.kind === "on" ? "Completion is served by the context's language server" : lsp.reason)
+export const lspTitle = (lsp: DeskLsp): string => (lsp.kind === "on" ? "Completion is served by the context's language server" : lsp.reason)
 
 /** The phone's width rule (screen.ts: under 700px), read here because the
  *  served `tend/kit` catalogue does not carry `useScreen` (a reported gap).
@@ -136,7 +132,7 @@ export const usePhone = (): boolean => useSyncExternalStore(subscribePhone, read
 /* ————— what the actions answer, checked before it is believed ————— */
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null
-const isPosition = (value: unknown): value is PairingPosition =>
+const isPosition = (value: unknown): value is DeskPosition =>
   isRecord(value) && Number.isSafeInteger(value.line) && Number.isSafeInteger(value.column)
 const refuse = (action: string, why: string): never => {
   throw new Error(`The ${action} answer ${why}`)
@@ -174,7 +170,7 @@ export function decodeCompleteAnswer(value: unknown): FilesCompleteAnswer {
   const answer = value as Record<string, unknown> & { version: number; items: unknown[] }
   const items = answer.items.map((item): FilesCompleteItem => {
     if (!isRecord(item) || typeof item.label !== "string" || typeof item.text !== "string" || !isPosition(item.start) || !isPosition(item.end)) refuse("filesComplete", "holds an item without label, text and positions")
-    const named = item as Record<string, unknown> & { label: string; text: string; start: PairingPosition; end: PairingPosition }
+    const named = item as Record<string, unknown> & { label: string; text: string; start: DeskPosition; end: DeskPosition }
     return { label: named.label, text: named.text, start: named.start, end: named.end, ...(typeof named.detail === "string" ? { detail: named.detail } : {}) }
   })
   return { version: answer.version, items }
@@ -231,7 +227,7 @@ function transportFor(sessionId: string, editorId: string, lsp: boolean, dispatc
 function draftStoreFor(): DraftStore {
   try {
     const storage = window.localStorage
-    storage.getItem("tend.pairing.draft-probe")
+    storage.getItem("tend.desk.draft-probe")
     return webStorageDraftStore(storage)
   } catch {
     return memoryDraftStore()
@@ -243,8 +239,8 @@ const randomId = (): string =>
 
 /* ————— what accompanies the human's messages ————— */
 
-export type PairingIntent = "ask" | "edit"
-export type PairingAttachment = { readonly share: FileEditorShare; readonly intent: PairingIntent }
+export type DeskIntent = "ask" | "edit"
+export type DeskAttachment = { readonly share: FileEditorShare; readonly intent: DeskIntent }
 
 const provenanceWords = (share: FileEditorShare): string =>
   share.provenance.kind === "saved"
@@ -265,7 +261,7 @@ const languageOf = (path: string): string => {
 
 /** The block the conversation carries under the human's words: the exact
  *  selected text with its whole identity and honest provenance. */
-export function fileBlockOf(sessionId: string, attachment: PairingAttachment): string {
+export function fileBlockOf(sessionId: string, attachment: DeskAttachment): string {
   const { share, intent } = attachment
   const fence = fenceFor(share.text)
   return [
@@ -313,7 +309,7 @@ const LAYOUTS: ReadonlyArray<{ readonly value: Layout; readonly label: string }>
   { value: "board", label: "Board" },
   { value: "chat", label: "Chat" },
 ]
-const INTENTS: ReadonlyArray<{ readonly value: PairingIntent; readonly label: string }> = [
+const INTENTS: ReadonlyArray<{ readonly value: DeskIntent; readonly label: string }> = [
   { value: "ask", label: "Ask" },
   { value: "edit", label: "Edit" },
 ]
@@ -325,7 +321,7 @@ const openedFromCue = (path: string): FilesStatus => said(`Opened ${baseName(pat
 /** What a session without a `files` entry is told: no Files, and why. */
 export const NO_FILES = "No workspace to pair on: this Worker has none yet, or works in a checkout Tend never provisioned."
 
-export function PairingDesk(props: PairingDeskProps) {
+export function WorkerDesk(props: WorkerDeskProps) {
   const session = props.sessions.find((candidate) => candidate.id === props.staged)
   if (session === undefined) {
     return (
@@ -342,7 +338,6 @@ export function PairingDesk(props: PairingDeskProps) {
 function SessionDesk({
   files: allFiles,
   reveal: allReveals,
-  roots: offeredRoots,
   crumb,
   frame,
   dispatch,
@@ -351,13 +346,14 @@ function SessionDesk({
   Boards,
   session,
   drafts,
-}: PairingDeskProps & { readonly session: DeskSession }) {
+}: WorkerDeskProps & { readonly session: DeskSession }) {
   const files = allFiles[session.id]
-  /* The roots the tree may stand on: the owner's several, else the session's one. */
-  const roots: readonly PairingRoot[] = useMemo(
-    () => (offeredRoots !== undefined && offeredRoots.length > 0 ? offeredRoots : files === undefined ? [] : [{ name: files.root, label: files.label }]),
-    [offeredRoots, files],
-  )
+  /* The one root this Worker stands on, or none while it has no workspace.
+     Kept as the two strings the tree actually needs: an object rebuilt on
+     every draw would re-list the tree each time the owner redraws. */
+  const root = files?.root ?? null
+  const rootLabel = files?.label ?? ""
+
   const phone = usePhone()
   const dispatchRef = useRef(dispatch)
   dispatchRef.current = dispatch
@@ -371,8 +367,6 @@ function SessionDesk({
 
   const [layout, setLayout] = useState<Layout>("even")
   const [treeOpen, setTreeOpen] = useState(() => !readPhone())
-  const [rootName, setRootName] = useState<string | null>(null)
-  const root = roots.find((candidate) => candidate.name === rootName)?.name ?? files?.root ?? roots[0]?.name ?? null
 
   /* Two truths about the file: the one asked of the editor, and the one
      the editor answered for. A refused switch (a dirty buffer the store
@@ -387,7 +381,7 @@ function SessionDesk({
   const [retry, setRetry] = useState(0)
   const unread = (which: FileEditorResource): boolean => failed !== null && sameResource(failed, which)
 
-  const [attachment, setAttachment] = useState<PairingAttachment | null>(null)
+  const [attachment, setAttachment] = useState<DeskAttachment | null>(null)
   const attachmentRef = useRef(attachment)
   attachmentRef.current = attachment
   /* A pure getter: the shell reads it before each send and may still fail
@@ -395,7 +389,7 @@ function SessionDesk({
      stands until Remove or the editor actually opens another file. */
   const attach = useCallback((): string | null => (attachmentRef.current === null ? null : fileBlockOf(session.id, attachmentRef.current)), [session.id])
 
-  const [reveal, setReveal] = useState<{ resource: FileEditorResource; range: PairingRange; nonce: number } | undefined>(undefined)
+  const [reveal, setReveal] = useState<{ resource: FileEditorResource; range: DeskRange; nonce: number } | undefined>(undefined)
   /* Every ranged Reveal is a new request to the editor, which applies each
      nonce once for as long as it is mounted. The count therefore lives
      here for the desk's life and never restarts when the request state is
@@ -459,7 +453,7 @@ function SessionDesk({
     cueOpening.current = null
   }
 
-  const revealCue = (which: PairingReveal) => {
+  const revealCue = (which: DeskReveal) => {
     const target = { machine: session.machine, root: which.root, path: which.path }
     openFile(target)
     const range = which.range
@@ -507,7 +501,7 @@ function SessionDesk({
   const stateWord = session.alive ? "running" : "resting"
 
   return (
-    <div data-pairing-desk={session.id} className="@container/desk flex min-h-0 min-w-0 flex-1 flex-col bg-paper text-ink">
+    <div data-worker-desk={session.id} className="@container/desk flex min-h-0 min-w-0 flex-1 flex-col bg-paper text-ink">
       {/* One header, the kit's own (PageHeader, 50px; the phone's 48px screen
           bar is the same component under its `phone` prop, which is why the
           rule is handed to it and never forked in JavaScript): the session's
@@ -532,7 +526,7 @@ function SessionDesk({
         </Banner>
       )}
       {cueShown === undefined ? null : (
-        <div role="group" aria-label="Agent reveal cue" data-pairing-cue={cueShown.at} className="flex min-h-8 flex-none items-center gap-2 border-b border-line bg-accent-wash pl-3 pr-1 text-meta text-ink phone:min-h-11 phone:flex-wrap phone:py-1">
+        <div role="group" aria-label="Agent reveal cue" data-desk-cue={cueShown.at} className="flex min-h-8 flex-none items-center gap-2 border-b border-line bg-accent-wash pl-3 pr-1 text-meta text-ink phone:min-h-11 phone:flex-wrap phone:py-1">
           <Icon name="pointer" size={13} className="flex-none text-accent-text" />
           <span className="min-w-0 flex-1 truncate phone:whitespace-normal" title={`${cueShown.root}/${cueShown.path}`}>
             {cueShown.by === "agent" ? "The agent" : "The context"} points at <span className="font-mono text-fact">{baseName(cueShown.path)}</span>
@@ -547,10 +541,10 @@ function SessionDesk({
           <IconButton name="x" label="Dismiss cue" size={13} box={smallBox} onClick={() => setCueSeen(cueShown.at)} />
         </div>
       )}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto @min-[1000px]:flex-row @min-[1000px]:overflow-hidden" data-pairing-surfaces="">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto @min-[1000px]:flex-row @min-[1000px]:overflow-hidden" data-desk-surfaces="">
         <section
           aria-label="Files"
-          data-pairing-files=""
+          data-desk-files=""
           style={{ flexGrow: grow.files }}
           /* Stacked, Files keeps its content-based automatic minimum (no fixed
              floor): the editor column below carries the floor, and the surfaces
@@ -564,14 +558,14 @@ function SessionDesk({
           {files === undefined ? (
             /* A session with no root here (a Worker without a workspace yet,
                or in a foreign checkout) has no Files: said, never pretended. */
-            <div data-pairing-no-files="" className="flex min-h-[12rem] flex-1 flex-col">
+            <div data-desk-no-files="" className="flex min-h-[12rem] flex-1 flex-col">
               <EmptyState icon="file">{NO_FILES}</EmptyState>
             </div>
           ) : (
             <>
           {/* The drawing's path bar (36px): the file, where it stands, the
               word for what has happened to it, then the quiet glyphs. */}
-          <div className="flex h-9 flex-none items-center gap-1 border-b border-line bg-paper pl-3 pr-1 phone:h-11" data-pairing-path-bar="">
+          <div className="flex h-9 flex-none items-center gap-1 border-b border-line bg-paper pl-3 pr-1 phone:h-11" data-desk-path-bar="">
             <Icon name="file" size={13} className="flex-none text-faint" />
             {/* The name is the half that must survive: the path ellipsises at
                 its START (the drawing's own rule — an RTL box around an
@@ -579,7 +573,7 @@ function SessionDesk({
                 folders are eaten), because on touch there is no hover to
                 fall back on the title. */}
             <span
-              data-pairing-path=""
+              data-desk-path=""
               dir="rtl"
               className={cx("min-w-0 flex-1 truncate text-left font-mono text-fact", shown === null ? "text-faint" : "text-muted")}
               title={shown === null ? undefined : `${shown.machine} · ${shown.root}/${shown.path}`}
@@ -587,7 +581,7 @@ function SessionDesk({
               <bdi>{shown === null ? "No file open" : shown.path}</bdi>
             </span>
             {fileWord === "" ? null : (
-              <span data-pairing-file-word="" className={cx("flex-none px-1 text-meta", fileUnread ? "text-amber" : "text-faint")}>
+              <span data-desk-file-word="" className={cx("flex-none px-1 text-meta", fileUnread ? "text-amber" : "text-faint")}>
                 {fileWord}
               </span>
             )}
@@ -630,7 +624,7 @@ function SessionDesk({
             )}
           </div>
           {findOpen ? (
-            <div className="flex h-8 flex-none items-center gap-1 border-b border-line bg-paper pl-3 pr-1 phone:h-11" data-pairing-find="">
+            <div className="flex h-8 flex-none items-center gap-1 border-b border-line bg-paper pl-3 pr-1 phone:h-11" data-desk-find="">
               <Icon name="search" size={12} className="flex-none text-faint" />
               <input
                 type="search"
@@ -659,7 +653,7 @@ function SessionDesk({
                   }
                 }}
               />
-              <span className="flex-none whitespace-nowrap font-mono text-fact text-muted" data-pairing-find-count="">
+              <span className="flex-none whitespace-nowrap font-mono text-fact text-muted" data-desk-find-count="">
                 {found === null ? "" : found.matches === 0 ? "No matches" : `${found.index} of ${found.matches}`}
               </span>
               <IconButton name="chevron_d" label="Next match" size={13} box={smallBox} disabled={query === ""} onClick={() => nextFind(query)} />
@@ -667,7 +661,7 @@ function SessionDesk({
             </div>
           ) : null}
           {/* The pane's quiet second line: present only while it has words. */}
-          <div role="status" aria-live="polite" data-pairing-files-status="" className={cx("flex-none truncate border-b border-line bg-paper px-3 py-[3px] text-meta empty:hidden", filesStatus?.amber === true ? "text-amber" : "text-muted")}>
+          <div role="status" aria-live="polite" data-desk-files-status="" className={cx("flex-none truncate border-b border-line bg-paper px-3 py-[3px] text-meta empty:hidden", filesStatus?.amber === true ? "text-amber" : "text-muted")}>
             {filesStatus?.text}
           </div>
           <div className="flex min-h-0 flex-1 flex-col @min-[480px]/files:flex-row">
@@ -675,9 +669,8 @@ function SessionDesk({
               <div className="flex max-h-[45%] min-h-[120px] flex-none flex-col border-b border-line bg-paper @max-[1000px]/desk:max-h-[30dvh] @min-[480px]/files:max-h-none @min-[480px]/files:min-h-0 @min-[480px]/files:w-[196px] @min-[480px]/files:border-b-0 @min-[480px]/files:border-r @min-[760px]/files:w-[220px]">
                 <FileTree
                   sessionId={session.id}
-                  roots={roots}
                   root={root}
-                  onRoot={setRootName}
+                  rootLabel={rootLabel}
                   current={shown !== null && shown.root === root ? shown.path : null}
                   onOpen={(path) => {
                     if (root !== null) openFile({ machine: session.machine, root, path })
@@ -697,9 +690,9 @@ function SessionDesk({
                 asks for the bar + tree + floor and the surfaces box scrolls past it
                 to Board and Chat. Beside (≥1000px desk) the row shares the height
                 as before. */}
-            <div data-pairing-editor-column="" className="flex min-h-[20rem] min-w-0 flex-1 flex-col contain-size @min-[1000px]/desk:min-h-0">
+            <div data-desk-editor-column="" className="flex min-h-[20rem] min-w-0 flex-1 flex-col contain-size @min-[1000px]/desk:min-h-0">
               {requested === null ? (
-                <EmptyState icon="file">{roots.length === 0 ? "No roots are configured for this context" : "Pick a file to read or write it here"}</EmptyState>
+                <EmptyState icon="file">Pick a file to read or write it here</EmptyState>
               ) : (
                 <FileEditor
                   owner={session.id}
@@ -731,7 +724,7 @@ function SessionDesk({
         </section>
         <section
           aria-label="Board"
-          data-pairing-board=""
+          data-desk-board=""
           style={{ flexGrow: grow.board }}
           /* Beside, each surface keeps the floor its layout names (FLOOR), so
              the surface given the room is never held back by the two that
@@ -743,17 +736,17 @@ function SessionDesk({
           <div className="flex h-6 flex-none items-center border-b border-line bg-paper px-3 text-eyebrow uppercase text-faint @min-[1000px]:hidden">Board</div>
           <Boards address={{ session: session.id }} />
         </section>
-        <section aria-label="Chat" data-pairing-chat="" style={{ flexGrow: grow.chat }} className={cx("flex min-h-[220px] min-w-0 basis-0 flex-col @min-[1000px]/desk:min-h-0", floor.chat)}>
+        <section aria-label="Chat" data-desk-chat="" style={{ flexGrow: grow.chat }} className={cx("flex min-h-[220px] min-w-0 basis-0 flex-col @min-[1000px]/desk:min-h-0", floor.chat)}>
           <div className="flex h-6 flex-none items-center border-b border-line bg-paper px-3 text-eyebrow uppercase text-faint @min-[1000px]:hidden">Chat</div>
           {/* The drawing's card: what rides with the next message, at the top
               of the chat where the message is written. */}
           {attachment === null ? null : (
-            <div className="flex flex-none flex-wrap items-center gap-2 border-b border-line bg-card px-3 py-[6px] text-meta text-ink" data-pairing-attachment="">
+            <div className="flex flex-none flex-wrap items-center gap-2 border-b border-line bg-card px-3 py-[6px] text-meta text-ink" data-desk-attachment="">
               {/* Two lines, never one truncating one: what the card holds can
                   ellipsise, but what it DOES is the only thing that explains
                   the card, so it stands on a line of its own and always
                   prints — at 390px as at 1440. */}
-              <span className="flex min-w-0 flex-1 flex-col" title={attachment.share.text.slice(0, 240)} data-pairing-attached="">
+              <span className="flex min-w-0 flex-1 flex-col" title={attachment.share.text.slice(0, 240)} data-desk-attached="">
                 <span className="flex min-w-0 items-center gap-[6px]">
                   <Icon name="file" size={12} className="flex-none text-muted" />
                   <span className="min-w-0 truncate">
@@ -785,18 +778,18 @@ const ROW = "h-7 phone:h-auto phone:min-h-11 phone:py-2"
 
 function FileTree({
   sessionId,
-  roots,
   root,
-  onRoot,
+  rootLabel,
   current,
   onOpen,
   dispatchRef,
   phone,
 }: {
   readonly sessionId: string
-  readonly roots: readonly PairingRoot[]
+  /** The Worker's own root name, or null while it has no workspace here. */
   readonly root: string | null
-  readonly onRoot: (root: string) => void
+  /** The word for that root, as the draw labels it. */
+  readonly rootLabel: string
   /** The open file's path under this root, or null. */
   readonly current: string | null
   readonly onOpen: (path: string) => void
@@ -920,7 +913,7 @@ function FileTree({
           if (entry.kind === "directory") {
             const open = expanded.has(child)
             return (
-              <div key={child} data-pairing-folder={child}>
+              <div key={child} data-desk-folder={child}>
                 <button type="button" aria-expanded={open} className={rowClass} style={indent} title={child} onClick={() => toggle(child)}>
                   <Icon name={open ? "chevron_d" : "chevron_r"} size={12} className="text-faint" />
                   <span className="truncate">{entry.name}</span>
@@ -972,23 +965,13 @@ function FileTree({
           .filter((full) => fold(full).includes(needle))
           .sort()
 
-  const rootLabel = roots.find((candidate) => candidate.name === root)?.label ?? root ?? ""
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-pairing-tree="">
+    <div className="flex min-h-0 flex-1 flex-col" data-desk-tree="">
       <div className="flex h-6 flex-none items-center gap-2 px-2 phone:h-11">
-        {roots.length === 0 ? (
-          <span className="text-meta text-muted">No roots are configured for this context.</span>
-        ) : roots.length === 1 ? (
-          /* The reference's tree head: the root as an eyebrow. */
-          <span className="min-w-0 truncate text-eyebrow uppercase text-muted" data-pairing-root="">
-            {rootLabel}
-          </span>
-        ) : (
-          /* Several roots: the kit's choice press with its menu under it. */
-          <span className="min-w-0 flex-1" data-pairing-root="">
-            <IntakeChoice value={rootLabel} icon="file" options={roots.map((candidate) => ({ value: candidate.name, label: candidate.label }))} onChoose={onRoot} />
-          </span>
-        )}
+        {/* The reference's tree head: the Worker's root as an eyebrow. */}
+        <span className="min-w-0 truncate text-eyebrow uppercase text-muted" data-desk-root="">
+          {rootLabel}
+        </span>
         <span className="flex-1" />
         <IconButton name="refresh" label="List the folders again" size={13} box={phone ? 44 : 22} disabled={root === null} onClick={refresh} />
       </div>
@@ -1017,7 +1000,7 @@ function FileTree({
           renderListing("", 0)
         ) : (
           <>
-            <div className={cx(noteClass, "px-2 text-muted")} data-pairing-filter-note="">
+            <div className={cx(noteClass, "px-2 text-muted")} data-desk-filter-note="">
               {matches.length} of the files in {loaded.length} listed {loaded.length === 1 ? "folder" : "folders"} match — expand folders to search deeper.
             </div>
             {matches.map((full) => (

@@ -5,7 +5,7 @@ import {
 	createManagedCommandRunner,
 	type ManagedCommandRunner,
 } from "./managed-command";
-import type { PairingRoot, PairingTypeScript } from "./pairing-backend";
+import type { DeskRoot, DeskTypeScript } from "./desk-backend";
 import {
 	createManagedWorkspaces,
 	type ManagedWorkspaces,
@@ -103,9 +103,9 @@ export const WORKSPACE_TSSERVER = join("node_modules", "typescript", "lib", "tss
  */
 export const workspaceTypeScript = (
 	profile: WorkflowProfile,
-	root: PairingRoot,
+	root: DeskRoot,
 	found: (executable: string) => boolean = serverFound,
-): PairingTypeScript => {
+): DeskTypeScript => {
 	const { executable, args } = profile.execution.typescript;
 	if (!found(executable)) return { reason: `${executable} is not installed on this machine; completion is off.` };
 	const tsserverPath = join(root.absolutePath, WORKSPACE_TSSERVER);

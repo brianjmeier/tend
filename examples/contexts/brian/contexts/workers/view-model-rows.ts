@@ -1,5 +1,5 @@
 import type { WorkerState, WorkerSummary } from "./controller";
-import { cueChip, type PairingReveal } from "./lib/pairing-types";
+import { cueChip, type DeskReveal } from "./lib/desk-types";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import type { ScreenSession, WorkerNode, WorkersScreen } from "./view-model";
 
@@ -117,7 +117,7 @@ const handOf = (session: ScreenSession | undefined): string | null => {
 };
 
 /** The cue chip a session's row wears, when its agent has cued. */
-const cueOf = (sessionId: string | null, reveal: Readonly<Record<string, PairingReveal>>): string | null => {
+const cueOf = (sessionId: string | null, reveal: Readonly<Record<string, DeskReveal>>): string | null => {
 	const cue = sessionId === null ? undefined : reveal[sessionId];
 	return cue === undefined ? null : cueChip(cue);
 };
@@ -126,7 +126,7 @@ const rowOf = (
 	node: WorkerNode,
 	bySlot: ReadonlyMap<string, WorkerSummary>,
 	sessions: ReadonlyMap<string, ScreenSession>,
-	reveal: Readonly<Record<string, PairingReveal>>,
+	reveal: Readonly<Record<string, DeskReveal>>,
 ): WorkerRow => {
 	const worker = bySlot.get(node.slot);
 	const session = node.sessionId === null ? undefined : sessions.get(node.sessionId);
@@ -155,7 +155,7 @@ const rowOf = (
 
 /** A session the roster does not place (an arrival, a moved conversation):
  *  a plain row, its name the goal once named. */
-const looseRowOf = (session: ScreenSession, reveal: Readonly<Record<string, PairingReveal>>): WorkerRow => {
+const looseRowOf = (session: ScreenSession, reveal: Readonly<Record<string, DeskReveal>>): WorkerRow => {
 	const displayName = session.displayName ?? session.id;
 	const life = sessionLife(session);
 	return {
@@ -184,7 +184,7 @@ export const topRowsOf = (
 	screen: WorkersScreen,
 	workers: readonly WorkerSummary[],
 	sessions: readonly ScreenSession[],
-	reveal: Readonly<Record<string, PairingReveal>> = {},
+	reveal: Readonly<Record<string, DeskReveal>> = {},
 ): WorkerRow[] => {
 	const bySlot = new Map(workers.map((worker) => [worker.slot, worker]));
 	const byId = new Map(sessions.map((session) => [session.id, session]));

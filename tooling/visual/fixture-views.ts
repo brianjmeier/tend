@@ -8,9 +8,10 @@
  *   bun run tooling/visual/fixture-views.ts [contextsDirectory]
  *
  * Two sources: Brian's contexts directory (the five ids the Stage 2 states
- * name, overridable by the argument) and the shipped examples under
- * `examples/contexts` (`pairing`, for `state=desk-pairing`). An example that
- * is not checked out is skipped with a word, never a failure.
+ * name, overridable by the argument) and his Workers view under
+ * `examples/contexts/brian` (for `state=desk-workers`). The shipped examples
+ * carry no view of their own since DK-07. A source that is not checked out is
+ * skipped with a word, never a failure.
  */
 
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
@@ -26,10 +27,8 @@ const outDirectory = join(import.meta.dir, "../../packages/renderer/public/fixtu
 mkdirSync(outDirectory, { recursive: true })
 
 const ids = ["workers", "prs", "planner", "shells", "toolwrights"]
-const exampleIds = ["pairing"]
 const builds: readonly { readonly id: string; readonly viewPath: string; readonly optional: boolean }[] = [
   ...ids.map((id) => ({ id, viewPath: join(contextsDirectory, id, "tend.view.tsx"), optional: false })),
-  ...exampleIds.map((id) => ({ id, viewPath: join(examplesDirectory, id, "tend.view.tsx"), optional: true })),
   /* Brian's Workers view from the setup snapshot (state=desk-workers): its
      `./lib` and `./profile` links resolve the way the daemon's compiler
      resolves them for his live setup. */

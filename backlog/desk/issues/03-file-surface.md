@@ -33,7 +33,7 @@ not chrome. The composer chip says what rides, with provenance.
 ## Acceptance criteria
 
 - [ ] The file is directly editable; a caret, current-line band, changed-line gutter mark and position readout are present.
-- [ ] LSP completion **where it is served**, and the helper's own reason shown where it is not. `lib/pairing-backend.ts:16-19`: the platform guard is `isVerifiedPlatform` (Darwin arm64, Linux x64) and completion *additionally* refuses where owned process-group retirement is unproven — **Linux today**. Work-profile Workers run on the devbox, so on that profile files work and completion does not.
+- [ ] LSP completion **where it is served**, and the helper's own reason shown where it is not. `lib/desk-backend.ts:16-19`: the platform guard is `isVerifiedPlatform` (Darwin arm64, Linux x64) and completion *additionally* refuses where owned process-group retirement is unproven — **Linux today**. Work-profile Workers run on the devbox, so on that profile files work and completion does not.
 - [ ] Selecting lines raises a bubble anchored at the selection (hanging from where the pointer let go) that covers none of the selected text; it hides during a drag.
 - [ ] The bubble carries one primary verb — add the range to the conversation — plus `⋯` for Copy link. No Ask/Edit intent toggle.
 - [ ] The composer chip shows range **and** provenance, using `provenanceWords`' own strings: `saved <rev>`, or the unsaved form styled distinctly; switching sheets never silently leaves a stale selection attached.
@@ -41,8 +41,8 @@ not chrome. The composer chip says what rides, with provenance.
 - [ ] Agent cue and human selection are visually distinct and can coexist; the cue is standing (one at a time, replaced on the next `filesReveal`, persists until dismissed) and the selection is transient.
 - [ ] Tapping the lens selects the cued range, so one bubble serves both.
 - [ ] The kit's **Share selection line is removed or reworked** — `packages/kit/src/file-editor.tsx:406-421` renders a strip *below* the editor (`name · lines a–b · saved <rev>`) with an accent **Share** press calling `onShare`. That strip is the thing the bubble replaces; a criterion about a bar *above* the file would otherwise pass while leaving it in place.
-- [ ] What is sent is specified, not just what is shown: the range reaches the agent through `DeskProps.Conversation`'s `attach` (`packages/kit/src/view.tsx:136-142`) as a `fileBlockOf` block (`brian-setup/tend/lib/pairing-desk.tsx:268-280`) under `TEND_FILE_HEADER = "[tend file]"` (`lib/pairing-types.ts:89`), carrying path, range, provenance and exact text.
-- [ ] Deleting the intent toggle deletes the sentence that carries SS-01's "nothing has been written" guarantee (`pairing-desk.tsx:275`). State what replaces it.
+- [ ] What is sent is specified, not just what is shown: the range reaches the agent through `DeskProps.Conversation`'s `attach` (`packages/kit/src/view.tsx:136-142`) as a `fileBlockOf` block (`examples/contexts/brian/lib/worker-desk.tsx:268-280`) under `TEND_FILE_HEADER = "[tend file]"` (`lib/desk-types.ts:89`), carrying path, range, provenance and exact text.
+- [ ] Deleting the intent toggle deletes the sentence that carries SS-01's "nothing has been written" guarantee (`worker-desk.tsx:275`). State what replaces it.
 - [ ] Exactly one place dismisses the agent's cue. The design record shows it on the lens line and lists it in the bubble's `⋯`; pick one.
 - [ ] No verb bar remains above the file.
 
@@ -71,3 +71,8 @@ bubble; that needs a real token rather than a local literal.
 
 2026-09-09 — Ask/Edit/Pin/Copy link/Open in editor were drawn as a two-row reference bar in an
 earlier round and rejected outright. Open in editor is deleted; Copy link deferred to `⋯`.
+
+2026-09-10 — DK-04 is rewritten: the word "pin" leaves the product, the gesture is a drag, and a
+second card kind (a whole file, drawn as a tab) joins the code card. Nothing in this ticket's
+bubble changes — it still carries one verb plus `⋯` — but the `⋯` overflow is where the touch
+equivalent of the drag lands, so leave room for it.

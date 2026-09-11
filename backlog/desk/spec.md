@@ -29,6 +29,8 @@ board, and opening a worker *is* pairing with it.
 - The human's affordance is the **selection**: select text, a bubble appears at the selection.
 - The agent's cue is a **mark in the file**, not chrome.
 - The Worker row has **one destination**: the desk.
+- There is **one desk**, and it is the Worker's. No pairing context, no second copy (DK-07).
+- Code and files reach the board **by being dragged onto it**; the word "pin" is gone (DK-04).
 
 ## Design reference
 
@@ -44,9 +46,13 @@ needs nothing else. Read it before picking up any ticket here.
   code contributions. SS-01 is scoped read-only and three of its acceptance criteria now diverge
   from this design — see the design record, §11. DK-03 cannot ship on a read-only sheet.
 - **Whiteboard** ([WB-04](../whiteboard/issues/04-file-evidence-cards.md)) owns the evidence card.
-  DK-04 gives it its human gesture and deletes the button that stood in for it.
+  DK-04 gives it its human gesture — a drag — deletes the button that stood in for it, and adds a
+  second, simpler card that names a whole file. WB-04's own wording still says "pin"; it is the
+  card's spec, not its name, and should be re-worded when it is next picked up.
 
 ## Scope note
 
 None of this needs a daemon or protocol change. It is view and kit work, and the authored context
-(`brian-setup/tend/contexts/workers/`, `lib/pairing-desk.tsx`) owns most of it.
+(`examples/contexts/brian/contexts/workers/`, `lib/worker-desk.tsx` — `brian-setup/tend/` in the
+live setup) owns most of it. DK-04's file card is the one place a shape kind may need to reach the
+protocol; it says so in its own open questions.

@@ -21,7 +21,7 @@ import { conversationTestKit } from "tend/testing"
 
 import { createWorkersContext, FOREIGN_WORKSPACE, type WorkerRegion } from "./context"
 import type { WorkerCard } from "./controller"
-import { NO_WORKSPACE } from "./lib/pairing-backend"
+import { NO_WORKSPACE } from "./lib/desk-backend"
 import { isVerifiedPlatform } from "./lib/file-authoring/rooted-read"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
 import { createWorkflowProfile, type WorkflowProfile } from "./lib/workflow-profile"

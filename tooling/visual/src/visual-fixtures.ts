@@ -31,9 +31,8 @@ import { LOCAL_BUILD_SKEW_ISSUE } from "../../../apps/desktop/src/tauri-client"
 import { S2_DRAWS } from "../../../packages/renderer/src/shell/s2-draws.generated"
 import type {
   FilesListEntry,
-  PairingDraw,
-  PairingReveal,
-} from "../../../examples/contexts/pairing/types"
+  DeskReveal,
+} from "../../../examples/contexts/brian/lib/desk-types"
 
 /* The generated draws are pinned to 2026-09-03T12:00Z; the pages print ages
    against the clock, so every ISO instant inside them slides to now. */
@@ -745,23 +744,6 @@ const s2Transcripts: Readonly<Record<string, { readonly status: string; readonly
     messages: [{ role: "user", content: "scope THE-4335" }, say("Two honest scopes — pick one. I lean A.")],
     pendingRequests: [{ id: "ask-2", method: "select", options: ["Emit only — ~1 day", "Emit + deliver — ~3 days, touches RLS"], default: "Emit only — ~1 day" }],
   },
-  /* The X1 Files drawing's conversation: the human asks for the race, the
-     agent greps, points at focus.ts through the pairing context's reveal
-     action, and answers in a sentence; then the selected paused branch. */
-  "p-focus": {
-    status: "idle",
-    messages: [
-      { role: "user", content: "Where exactly does the stale index defeat the deep link? Show me, don't explain." },
-      ...call("t1", "bash", { command: "rg -n 'isFetching' apps/dashboard/lib | head" }, "", "Where is the freshness gate?"),
-      ...call("t2", "tend", {
-        command: "actions.pairing.filesReveal",
-        input: { root: "project", path: "apps/dashboard/lib/notification-center/focus.ts", startLine: 127, startColumn: 0, endLine: 130, endColumn: 45, note: "this is the race" },
-      }),
-      say("It's the freshness gate: a cached index that is *fresh-but-stale* passes the first two checks and only the `isFetching` guard (highlighted) stops the focus from firing on a card that isn't there yet."),
-      { role: "user", content: "And the paused branch, lines 132–140 — same race?" },
-      say("The paused branch you selected is the second half: paused fetches look settled to the caller, so I treat them as unsettled. Want me to pin both ranges on the diagram next to “who handles the signal?”"),
-    ],
-  },
   "c-spike": {
     status: "exited",
     messages: [{ role: "user", content: "the SIGTERM spike" }, say("The SIGTERM test went green; two files changed. Report above.")],
@@ -1079,22 +1061,19 @@ s2Inbox.items.forEach((item) => {
   if (!item.read) (s2Inbox as { unread: number }).unread += 1
 })
 
-/* ————— X1 Files: the pairing desk (examples/contexts/pairing) ————— */
+/* ————— the desk's drawn workspace (X1 Files) ————— */
 
-/* The shipped pairing example's world (state=desk-pairing; layout=x1files
-   opens the desk, x1region the page): the Stage 2 shell plus a Pairing
-   context whose view is the example's own (fixture-views/pairing.js, built
-   by fixture-views.ts), three sessions, and the draw the example's backend
-   would publish — one root, the LSP on, and the agent's cue on the focus
-   session pointing at the race the X1 Files drawing highlights. The four
-   file actions are answered from an in-memory tree modelled on that
-   drawing (`dispatchPairingAction`); nothing touches a disk. */
+/* The tree the Worker desk stands on (state=desk-workers; layout=x1workers
+   opens it): the file actions are answered from an in-memory tree modelled
+   on the X1 Files drawing — one root, the LSP on, and the agent's cue
+   pointing at the race that drawing highlights. Nothing touches a disk. */
 
-const PAIRING_ROOT = { name: "project", label: "monorepo" } as const
-const PAIRING_FOCUS_PATH = "apps/dashboard/lib/notification-center/focus.ts"
+/** The Worker whose clone the drawn tree stands as. */
+const WORKERS_DESK_ROOT = { name: "worker:s-extract", label: "monorepo · main" } as const
+const DESK_FOCUS_PATH = "apps/dashboard/lib/notification-center/focus.ts"
 /** focus.ts as the drawing prints it: lines 118–148 verbatim, the rest
  *  authored so the file reads as a real module above the highlighted race. */
-const PAIRING_FOCUS_TS = `/**
+const DESK_FOCUS_TS = `/**
  * Thread-scoped notification focus: the gate between a deep link landing
  * in the dashboard and the card it names being selected on screen.
  *
@@ -1247,12 +1226,12 @@ export function selectDeepLinkedCard(
 /* The drawn tree, root to leaf: apps › dashboard › lib › comments and
    notification-center, then test, pred-eng, src. Folders are derived from
    the paths in this order, so the listing lands as the drawing has it. */
-const pairingFiles = new Map<string, { text: string; generation: number }>(
+const deskFiles = new Map<string, { text: string; generation: number }>(
   (
     [
       ["apps/dashboard/lib/comments/comment-thread.ts", "export type CommentThread = { readonly id: string; readonly cardId: string; readonly resolved: boolean }\n"],
       ["apps/dashboard/lib/comments/mention-composer.ts", "export const MENTION_PATTERN = /@([a-z0-9_-]+)/gi\n"],
-      [PAIRING_FOCUS_PATH, PAIRING_FOCUS_TS],
+      [DESK_FOCUS_PATH, DESK_FOCUS_TS],
       [
         "apps/dashboard/lib/notification-center/gc-case-focus-surface.ts",
         "import type { NotificationFocusSurface } from './focus'\n\n/** The GC case list as a focus surface: one route, one mounted list. */\nexport function gcCaseFocusSurface(): NotificationFocusSurface {\n  throw new Error('not wired in this fixture')\n}\n",
@@ -1270,7 +1249,7 @@ const pairingFiles = new Map<string, { text: string; generation: number }>(
 
 /** A 64-hex revision the example's backend would accept, from the text and
  *  the number of saves — so a save bumps it and a re-read agrees. */
-const pairingRevision = (text: string, generation: number): string => {
+const deskRevision = (text: string, generation: number): string => {
   let out = ""
   for (let seed = 0; seed < 8; seed++) {
     let hash = (0x811c9dc5 ^ Math.imul(seed + 1, 0x9e3779b1) ^ generation) >>> 0
@@ -1282,10 +1261,10 @@ const pairingRevision = (text: string, generation: number): string => {
   }
   return out
 }
-const pairingFocusLine = (line: number): string => PAIRING_FOCUS_TS.split("\n")[line - 1] ?? ""
-const pairingListing = (folder: string): FilesListEntry[] | null => {
+const deskFocusLine = (line: number): string => DESK_FOCUS_TS.split("\n")[line - 1] ?? ""
+const deskListing = (folder: string): FilesListEntry[] | null => {
   const prefix = folder === "" ? "" : `${folder}/`
-  const held = [...pairingFiles].filter(([path]) => path.startsWith(prefix))
+  const held = [...deskFiles].filter(([path]) => path.startsWith(prefix))
   if (folder !== "" && held.length === 0) return null
   const directories: string[] = []
   const files: FilesListEntry[] = []
@@ -1310,12 +1289,12 @@ const filesDispatcher =
     const named = input as Record<string, unknown>
     const root = typeof named.root === "string" ? named.root : ""
     const path = typeof named.path === "string" ? named.path : ""
-    const file = pairingFiles.get(path)
-    const fileAnswer = (held: { text: string; generation: number }) => ({ revision: pairingRevision(held.text, held.generation), text: held.text })
+    const file = deskFiles.get(path)
+    const fileAnswer = (held: { text: string; generation: number }) => ({ revision: deskRevision(held.text, held.generation), text: held.text })
     switch (action) {
       case "filesList": {
         if (root !== owner.root.name) throw new Error(`The file root "${root}" is not configured.`)
-        const entries = pairingListing(path)
+        const entries = deskListing(path)
         if (entries === null) throw new Error(`There is no folder at ${path} under ${owner.root.label}.`)
         return { root, path, entries, truncated: false, limit: 200 }
       }
@@ -1328,10 +1307,10 @@ const filesDispatcher =
         if (root !== owner.root.name) throw new Error(`The file root "${root}" is not configured.`)
         if (file === undefined) throw new Error(`There is no file at ${path} under ${owner.root.label}.`)
         if (typeof named.text !== "string") throw new Error("A save needs text.")
-        if (named.expectedRevision !== pairingRevision(file.text, file.generation)) return { kind: "conflict", saved: fileAnswer(file) }
+        if (named.expectedRevision !== deskRevision(file.text, file.generation)) return { kind: "conflict", saved: fileAnswer(file) }
         file.text = named.text
         file.generation += 1
-        return { kind: "saved", revision: pairingRevision(file.text, file.generation) }
+        return { kind: "saved", revision: deskRevision(file.text, file.generation) }
       }
       case "filesComplete":
         return { version: typeof named.version === "number" ? named.version : 0, items: [] }
@@ -1339,66 +1318,37 @@ const filesDispatcher =
         throw new Error(`The ${owner.contextId} harness answers filesList, filesRead, filesSave and filesComplete; not "${action}".`)
     }
   }
-const dispatchPairingAction = filesDispatcher({ contextId: "pairing", root: PAIRING_ROOT })
 
 /* The agent's cue on the focus session: the four highlighted lines of the
    race, in the agent's own words, at the revision it read. */
-const pairingCue: PairingReveal = {
-  root: PAIRING_ROOT.name,
-  path: PAIRING_FOCUS_PATH,
-  range: { start: { line: 127, column: 0 }, end: { line: 130, column: pairingFocusLine(130).length } },
+const deskCue: DeskReveal = {
+  root: WORKERS_DESK_ROOT.name,
+  path: DESK_FOCUS_PATH,
+  range: { start: { line: 127, column: 0 }, end: { line: 130, column: deskFocusLine(130).length } },
   note: "this is the race",
-  revision: pairingRevision(PAIRING_FOCUS_TS, 0),
+  revision: deskRevision(DESK_FOCUS_TS, 0),
   at: ago(3),
   by: "agent",
 }
-const pairingDraw: PairingDraw = {
-  roots: [PAIRING_ROOT],
-  lsp: { kind: "on" },
-  reveal: { "p-focus": pairingCue },
-}
-/* The example's context is `local(...)`: its sessions stand on this machine. */
-const pairingSession = (
-  id: string,
-  displayName: string,
-  status: "idle" | "running" | "waiting" | "exited",
-  extra: Partial<TendBoardContext["sessions"][number]> = {},
-): TendBoardContext["sessions"][number] => ({ ...s2Session(id, displayName, status, extra), machine: "local" })
-const pairingContext: TendBoardContext = {
-  ...context("pairing", "Pairing", [
-    /* The staged session of the drawing, settled, with its diagram on the board. */
-    pairingSession("p-focus", "Extract Sprint Grooming Action Items", "idle", {
-      ...since(2 * 60),
-      conversation: { ...conversationGlance("idle"), model: "moonshot/Kimi K3", boards: s2Board("user") },
-    }),
-    pairingSession("p-prefetch", "Prefetch the notification index", "exited", since(5 * 60)),
-    pairingSession("p-idle", "Assess Deadline Notifications Scope", "running", since(41)),
-  ]),
-  draw: pairingDraw,
-  ...fixtureView("pairing"),
-}
-const s2PairingContexts: readonly TendBoardContext[] = [...s2Contexts, pairingContext]
-const s2PairingPins: readonly TendBoardMachinePin[] = [...s2Pins, { contextId: "pairing", pinned: "local", declared: "local" }]
 
-/* ————— pairing on Workers: Brian's Workers desk (examples/contexts/brian) ————— */
+/* ————— the Worker desk: Brian's Workers view (examples/contexts/brian) ————— */
 
 /* state=desk-workers; layout=x1workers opens the Extract Worker's desk: the
    Stage 2 world whose Workers context wears Brian's own view
    (fixture-views/brian-workers.js, built by fixture-views.ts from
    examples/contexts/brian/contexts/workers/tend.view.tsx) and whose draw is
-   the roster's projection plus the pairing facts that context folds in
+   the roster's projection plus the desk facts that context folds in
    (docs/pairing-on-workers.md): one `files` entry for the Extract Worker —
    its managed clone standing as the drawn tree, the LSP on — and the
    agent's cue on it. Brian's view scopes its rows by the Personal
    selection, so the sessions stand on `local` here. */
-const WORKERS_DESK_ROOT = { name: "worker:s-extract", label: "monorepo · main" } as const
 const brianWorkersContext: TendBoardContext = {
   ...s2Contexts[0]!,
   sessions: s2Contexts[0]!.sessions.map((session) => ({ ...session, machine: "local" })),
   draw: {
     ...(s2Draws.workers as object),
     files: { "w-extract": { root: WORKERS_DESK_ROOT.name, label: WORKERS_DESK_ROOT.label, lsp: { kind: "on" } } },
-    reveal: { "w-extract": { ...pairingCue, root: WORKERS_DESK_ROOT.name } },
+    reveal: { "w-extract": deskCue },
   },
   ...fixtureView("brian-workers"),
 }
@@ -1689,10 +1639,6 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   /* Page 1 Board with the agent's hand on the diamond (h4 presence). */
   "shell-presence": ready(s2PresenceContexts, "light", s2Pins, s2Inbox),
   "shell-presence-dark": ready(s2PresenceContexts, "dark", s2Pins, s2Inbox),
-  /* X1 Files: the pairing example's desk (`layout=x1files`) and page
-     (`x1region`); `pairing` itself names the phone's pairing screen. */
-  "desk-pairing": ready(s2PairingContexts, "light", s2PairingPins, s2Inbox),
-  "desk-pairing-dark": ready(s2PairingContexts, "dark", s2PairingPins, s2Inbox),
   /* UX-09: `layout=single` (desktop) / `layout=g6intake` (phone) open the
      Workers page wearing each failure in its header's state slot. */
   "view-fetch-failed": ready(viewFailureContexts.fetch, "light", s2Pins, s2Inbox),
@@ -1822,14 +1768,6 @@ const fixtureMachineFiles: NonNullable<FakeTendClientOptions["machineFiles"]> = 
   discard: async () => {},
 }
 
-/* The pairing desk's client: the Stage 2 chat (the focus session's transcript
-   is its own), the fixture views, and the in-memory file backend above. */
-const pairingClientOptions: FakeTendClientOptions = {
-  chat: s2Chat("w-extract"),
-  machineFiles: fixtureMachineFiles,
-  fetchViewBundle: fetchFixtureView,
-  dispatchAction: dispatchPairingAction,
-}
 /* The Workers desk's client: the same chat and views, the drawn tree
    answering as the Extract Worker's clone under its `worker:<slot>` root. */
 const workersDeskClientOptions: FakeTendClientOptions = {
@@ -1869,8 +1807,6 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "shell-terminal-lost": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, attachment: lostAttachment },
   "shell-presence": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   "shell-presence-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
-  "desk-pairing": pairingClientOptions,
-  "desk-pairing-dark": pairingClientOptions,
   /* The failed views' daemon: it answers the Workers bundle with the
      failure the state names, reloads nothing (a held reload keeps the
      Reload press busy for inspection), and serves the other pages. */

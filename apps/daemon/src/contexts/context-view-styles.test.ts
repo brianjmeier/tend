@@ -174,7 +174,7 @@ describe("context-authored view styles", () => {
     expect(bundle).not.toContain(".mt-96")
   })
 
-  test("a bracketed token carrying a brace never reaches the sheet: the rules after it stand (the pairing desk's @container rules)", async () => {
+  test("a bracketed token carrying a brace never reaches the sheet: the rules after it stand (the Worker desk's @container rules)", async () => {
     const { contextDirectory, viewPath } = writeStyleFixture()
     /* A test beside the view (delivery-workflow/tend.view.test.tsx:491): the
        scanner read `[aClaim("x", { … }), aClaim("y", { … })]` as one arbitrary

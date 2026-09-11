@@ -12,7 +12,6 @@ The original setup and installed configuration are unchanged.
 - `contexts/profile/`: selection and explicit application of Work/Personal profiles.
 - `contexts/shells/`: shell sessions using the selected profile.
 - `contexts/tunnels/` and `contexts/tunnel-requests/`: local forwarding and remote requests.
-- `contexts/pairing/`: local files, board, and chat preview.
 - `lib/`: shared workflow policy, process management, GitHub access, and durable state.
 - `configuration/selection.json`: the selection at copy time (Personal / Tend).
 - `docs/`: selected workflow and board reference notes.

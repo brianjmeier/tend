@@ -1,13 +1,13 @@
 import { defineContext, local, ssh, type ActionProps, type ContextProps, type InferActionInput, type Tend } from "tend";
 
-import { isForeign, withPairing, workerRoot, type WorkerCard, type WorkersDraw, type WorkersProjection, type WorkspaceChoice } from "./controller";
+import { isForeign, withDeskFacts, workerRoot, type WorkerCard, type WorkersDraw, type WorkersProjection, type WorkspaceChoice } from "./controller";
 import { originOf } from "./lib/caller";
 import { opt } from "./lib/decode";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { projectWorkers, workerCard } from "./lib/worker-delegation";
 import { createProfileWorkers, workspaceTypeScript } from "./lib/profile-workers";
-import { createPairingBackend, type PairingBackend, type PairingRoot, type RevealInput } from "./lib/pairing-backend";
-import type { FilesCompleteInput, FilesListInput, FilesReadInput, FilesSaveInput } from "./lib/pairing-types";
+import { createDeskBackend, type DeskBackend, type DeskRoot, type RevealInput } from "./lib/desk-backend";
+import type { FilesCompleteInput, FilesListInput, FilesReadInput, FilesSaveInput } from "./lib/desk-types";
 import { boardActions } from "./board-actions";
 import { withBoardGuidance } from "./board-guidance";
 
@@ -183,7 +183,7 @@ export const createWorkersContext = (profile: WorkflowProfile) => {
 	 *  checkout; null while it has no workspace yet; a foreign one refuses
 	 *  with its own words. The roster is the one record, so nothing here is
 	 *  configured twice. */
-	const rootFor = async (sessionId: string): Promise<PairingRoot | null> => {
+	const rootFor = async (sessionId: string): Promise<DeskRoot | null> => {
 		const entries = await roster.entries();
 		const entry = entries.find((candidate) => candidate.sessionId === sessionId && candidate.archived !== true);
 		if (entry === undefined) return null;
@@ -193,17 +193,17 @@ export const createWorkersContext = (profile: WorkflowProfile) => {
 	/* The last projection this activation drew: a cue redraws from it, so
 	   the region never loses a cleanup failure between reconciles. */
 	let standing: WorkersProjection | undefined;
-	const backends = new WeakMap<object, PairingBackend>();
+	const backends = new WeakMap<object, DeskBackend>();
 	/** One backend per Tend handle — its completion servers live with it. */
-	const pairing = (tend: Tend<WorkerRegion, WorkerCard>): PairingBackend => {
+	const pairing = (tend: Tend<WorkerRegion, WorkerCard>): DeskBackend => {
 		let backend = backends.get(tend);
 		if (backend === undefined) {
-			backend = createPairingBackend(tend, {
+			backend = createDeskBackend(tend, {
 				rootFor,
 				typescriptFor: (root) => workspaceTypeScript(profile, root),
 				cued: async (ctx) => {
 					const projection = standing ?? projectWorkers(await roster.entries(), ctx.sessions);
-					await tend.draw(withPairing(projection, ctx.sessions, backend!));
+					await tend.draw(withDeskFacts(projection, ctx.sessions, backend!));
 				},
 			});
 			backends.set(tend, backend);
@@ -213,7 +213,7 @@ export const createWorkersContext = (profile: WorkflowProfile) => {
 	/** Every draw of the region carries the pairing facts. */
 	const publish = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps, projection: WorkersProjection) => {
 		standing = projection;
-		await tend.draw(withPairing(projection, ctx.sessions, pairing(tend)));
+		await tend.draw(withDeskFacts(projection, ctx.sessions, pairing(tend)));
 	};
 	const machine = !baseMachine.agent ? baseMachine : baseMachine.transport === "local"
 		? local({ terminal: baseMachine.terminal, agent: withBoardGuidance(baseMachine.agent) })

@@ -10,8 +10,8 @@ import {
 	type WorkerTend,
 } from "./lib/worker-delegation";
 import type { ManagedWorkspaces } from "./lib/managed-workspaces";
-import type { PairingBackend, PairingRoot } from "./lib/pairing-backend";
-import type { PairingFiles, PairingReveal } from "./lib/pairing-types";
+import type { DeskBackend, DeskRoot } from "./lib/desk-backend";
+import type { DeskFiles, DeskReveal } from "./lib/desk-types";
 import {
 	createCleanupQueue,
 	createWorkerRoster,
@@ -74,8 +74,8 @@ export const workerController = workerDelegation;
  * hand, so every reader treats them as optional.
  */
 export type WorkersDraw = WorkersProjection & {
-	files?: Readonly<Record<string, PairingFiles>>;
-	reveal?: Readonly<Record<string, PairingReveal>>;
+	files?: Readonly<Record<string, DeskFiles>>;
+	reveal?: Readonly<Record<string, DeskReveal>>;
 };
 
 /** The root name a Worker's files are addressed by: its durable slot. */
@@ -91,7 +91,7 @@ const rootNameOf = (slot: string): string => `worker:${slot}`;
  */
 export const workerRoot = (
 	worker: Pick<WorkerSummary | RosterEntry, "slot" | "workspace">,
-): PairingRoot | null => {
+): DeskRoot | null => {
 	const workspace = worker.workspace;
 	if (workspace === undefined || workspace.mode === "foreign") return null;
 	return {
@@ -111,13 +111,13 @@ export const isForeign = (worker: Pick<WorkerSummary | RosterEntry, "workspace">
  * the board with a root, and the cues the backend holds for sessions still
  * here. Archived and departed Workers have left the board and get no entry.
  */
-export const withPairing = (
+export const withDeskFacts = (
 	projection: WorkersProjection,
 	sessions: readonly { id: string }[],
-	backend: Pick<PairingBackend, "filesEntry" | "reveals">,
+	backend: Pick<DeskBackend, "filesEntry" | "reveals">,
 ): WorkersDraw => {
 	const onBoard = new Set(sessions.map((session) => session.id));
-	const files: Record<string, PairingFiles> = {};
+	const files: Record<string, DeskFiles> = {};
 	for (const worker of projection.workers) {
 		if (worker.sessionId === null || !onBoard.has(worker.sessionId)) continue;
 		if (worker.state === "archived" || worker.state === "departed") continue;

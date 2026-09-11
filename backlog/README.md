@@ -224,12 +224,13 @@ artboard.
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [DK-01 — Size and tuck the desk's regions; retire the layout presets](desk/issues/01-peer-regions.md) | task | needs-info |
+| [DK-01 — Size and tuck the desk's regions; retire the layout presets](desk/issues/01-peer-regions.md) | task | ready-for-agent |
 | [DK-02 — Open a file with no board, and give every region a door](desk/issues/02-open-a-region.md) | task | ready-for-agent |
 | [DK-03 — The file is an editor: a selection bubble, and the agent's cue as a mark](desk/issues/03-file-surface.md) | task | ready-for-agent |
-| [DK-04 — Pin a code range by dragging it onto the board](desk/issues/04-pin-is-a-drag.md) | task | ready-for-agent |
+| [DK-04 — Drag a selection, or a whole file, onto the board](desk/issues/04-cards-are-a-drag.md) | task | ready-for-agent |
 | [DK-05 — One destination from the Worker row, and the stage methods it deletes](desk/issues/05-one-destination.md) | task | ready-for-agent |
-| [DK-06 — The desk on iPad, both orientations](desk/issues/06-ipad.md) | task | needs-info |
+| [DK-06 — The desk on iPad, both orientations](desk/issues/06-ipad.md) | task | ready-for-agent |
+| [DK-07 — One desk: the pairing contexts go, the Worker keeps it](desk/issues/07-one-desk.md) | task | ready-for-agent |
 
 ## Whiteboard
 

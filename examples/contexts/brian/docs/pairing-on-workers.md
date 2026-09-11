@@ -1,5 +1,13 @@
 # Proposal — pairing on Workers
 
+> **Superseded in part, 2026-09-10 (DK-07).** The local pairing preview context
+> (`contexts/pairing/`) and the shipped `examples/contexts/pairing` view were deleted: there is one
+> desk and it is the Worker's. `lib/pairing-desk.tsx` is now `lib/worker-desk.tsx` exporting
+> `WorkerDesk`; the shipped example kept only its backend half and is `examples/contexts/files`.
+> Everything below describing `contexts/pairing/*` is history — the plan by which the desk became
+> shared, not the tree as it stands. `lib/desk-types.ts` and `lib/desk-backend.ts` keep their
+> names for now.
+
 Written 2026-09-09 against this snapshot, after the pairing desk redesign
 (Tend `examples/contexts/pairing`, PR to follow). The goal Brian named: the
 pairing desk — a session's files and a real editor beside its board and chat
@@ -57,13 +65,13 @@ All under `examples/contexts/brian/`, copy-owned, no Tend core change:
 
 | File | Change |
 | --- | --- |
-| `lib/pairing-backend.ts` (new) | `contexts/pairing/backend.ts` moved to the shared lib and made root-agnostic: `createPairingBackend(tend, { rootFor(sessionId, ctx) => { name, label, absolutePath } \| null, typescriptFor(root) })`. Authority becomes: the session is on this context's board and its machine is this context's machine (not `'local'` literally). The Darwin guard becomes "verified platforms" (slice A). |
+| `lib/desk-backend.ts` (new) | `contexts/pairing/backend.ts` moved to the shared lib and made root-agnostic: `createDeskBackend(tend, { rootFor(sessionId, ctx) => { name, label, absolutePath } \| null, typescriptFor(root) })`. Authority becomes: the session is on this context's board and its machine is this context's machine (not `'local'` literally). The Darwin guard becomes "verified platforms" (slice A). |
 | `lib/pairing-desk.tsx` (new) | The desk half of the redesigned `examples/contexts/pairing/tend.view.tsx` (header · files path bar · tree · editor · cue row · chat-side Ask/Edit card), parameterised by the draw's per-session `files` entry. Region rows stay each context's own. |
 | `contexts/workers/context.ts` | Five actions: `filesList`, `filesRead`, `filesSave`, `filesComplete` (`access: "user"`) and `filesReveal` (`access: "context"` — an agent may cue only its own session). `rootFor` answers from the roster: the slot's `workspace` path; `null` for foreign or pending Workers. |
-| `contexts/workers/controller.ts` · `view-model.ts` | The projection gains `files: Record<sessionId, { root, label, lsp }>` and `reveal: Record<sessionId, PairingReveal>` (from the backend), so the desk and the row chip read plain draw facts. |
+| `contexts/workers/controller.ts` · `view-model.ts` | The projection gains `files: Record<sessionId, { root, label, lsp }>` and `reveal: Record<sessionId, DeskReveal>` (from the backend), so the desk and the row chip read plain draw facts. |
 | `contexts/workers/tend.view.tsx` | `export function Desk` (composes `lib/pairing-desk.tsx` with `Conversation` / `Boards`); the row gains a **Pair** hover verb and a `reveal · file · lines` chip when its Worker has cued; row click keeps opening the session as today. |
 | `contexts/workers/board-guidance.ts` | The prepared Pi skill tells a Worker about `filesReveal` (point, never open) and the `[tend file]` block it will receive. |
-| `contexts/pairing/*` | Stays as the local, profile-independent preview; its `backend.ts` becomes a thin wrapper over `lib/pairing-backend.ts` with the static roots, and its view takes the redesigned desk from `lib/pairing-desk.tsx`. |
+| `contexts/pairing/*` | Stays as the local, profile-independent preview; its `backend.ts` becomes a thin wrapper over `lib/desk-backend.ts` with the static roots, and its view takes the redesigned desk from `lib/pairing-desk.tsx`. |
 | `lib/profile-workers.ts` or the Work profile | Where the TypeScript server lives per machine: `typescript: { executable, args, tsserverPath }` resolved against the workspace (`<workspace>/node_modules/typescript/lib/tsserver.js` when present, else off with the reason). |
 
 What does **not** change: the roster, delegation, cleanup, the `delegate`
@@ -71,7 +79,7 @@ tool, the PR lanes. A Worker with no workspace yet simply has no Files.
 
 ### Built (2026-09-09), row by row
 
-- **`lib/pairing-backend.ts`** — Built as proposed, with three differences.
+- **`lib/desk-backend.ts`** — Built as proposed, with three differences.
   `rootFor` may answer a list as well as one root (the preview's static roots:
   the first is the session's own, the rest its tree may switch to; Workers
   answer one or `null`) and may throw a refusal in its own words — the
@@ -90,7 +98,7 @@ tool, the PR lanes. A Worker with no workspace yet simply has no Files.
   where every proof stands. The helpers are Brian's copy in
   `lib/file-authoring/` (in step with `examples/file-authoring`),
   stored as real files shared by both contexts, and the shapes moved
-  to `lib/pairing-types.ts` (`contexts/pairing/types.ts` re-exports them):
+  to `lib/desk-types.ts` (`contexts/pairing/types.ts` re-exports them):
   `lib` may not import `../` — the examples type-check walks each context's
   `lib` link as its own path.
 - **`lib/pairing-desk.tsx`** — Built as proposed (`PairingDesk`, the
@@ -108,7 +116,7 @@ tool, the PR lanes. A Worker with no workspace yet simply has no Files.
   draw through `publish` so it carries the facts, one backend per Tend
   handle. Context id, machine and every existing action untouched.
 - **`controller.ts` · `view-model.ts`** — The draw type (`WorkersDraw`) and
-  the fold (`withPairing`, `workerRoot`, `isForeign`) landed in
+  the fold (`withDeskFacts`, `workerRoot`, `isForeign`) landed in
   `controller.ts`; the cue reaches the rows through `view-model-rows.ts`
   (`WorkerRow.cue`, `topRowsOf(…, reveal)`) rather than `view-model.ts`,
   because the rows are where a chip is decided and the branch grouping reads
@@ -135,7 +143,7 @@ tool, the PR lanes. A Worker with no workspace yet simply has no Files.
   `profile-workers.ts` `workspaceTypeScript(profile, root)`, which resolves
   `<workspace>/node_modules/typescript/lib/tsserver.js` and is off with the
   reason when the server or the tsserver is missing.
-- **Tests and harness** — `lib/pairing-backend.test.ts`,
+- **Tests and harness** — `lib/desk-backend.test.ts`,
   `lib/pairing-desk.test.tsx` (the shipped desk tests carried, plus the
   per-session facts), `contexts/workers/tend.view.test.tsx`,
   `contexts/workers/tend.context.test.ts` (the five actions through
@@ -149,8 +157,8 @@ tool, the PR lanes. A Worker with no workspace yet simply has no Files.
    desk redesign (example), then slice A (Linux) for Work.
 2. Port, in this order: the real `lib/file-authoring/` directory with all three
    helpers (`rooted-read.ts`, `file-reference.ts`, `typescript-completion.ts`),
-   replacing any prior symlink, then `lib/pairing-types.ts` (with `contexts/pairing/types.ts` as its
-   re-export and the `contexts/pairing/lib` link), `lib/pairing-backend.ts`,
+   replacing any prior symlink, then `lib/desk-types.ts` (with `contexts/pairing/types.ts` as its
+   re-export and the `contexts/pairing/lib` link), `lib/desk-backend.ts`,
    `lib/pairing-desk.tsx`, then `lib/workflow-profile.ts` and
    `lib/profile-workers.ts`.
 3. Apply the `contexts/workers` diff: `controller.ts`, `view-model-rows.ts`,
@@ -165,7 +173,7 @@ tool, the PR lanes. A Worker with no workspace yet simply has no Files.
 
 ## Verification plan
 
-- Unit: `lib/pairing-backend.test.ts` (root resolution per slot, foreign →
+- Unit: `lib/desk-backend.test.ts` (root resolution per slot, foreign →
   null, machine mismatch refused, revision conflict) and the desk tests
   carried from `examples/contexts/pairing/tend.view.test.tsx`.
 - Harness: `visual.html?state=desk-workers&layout=x1workers` renders a
