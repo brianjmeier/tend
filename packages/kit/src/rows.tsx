@@ -1120,7 +1120,10 @@ export function SubagentCard({
           {name}
         </span>
         {chips.length === 0 ? null : (
-          <span className="inline-flex flex-none gap-1 @max-[400px]:hidden">
+          /* 360, not 400 (251 → 303): the deck's two-up column at the 800px
+             transcript is ~396px, and the chips are worth keeping there.
+             251's own cases still fold — T1's 340 chat and T3's 300. */
+          <span className="inline-flex flex-none gap-1 @max-[360px]:hidden">
             {chips.map((chip) => (
               <Chip key={chip}>{chip}</Chip>
             ))}
@@ -1150,19 +1153,24 @@ export function SubagentCard({
 }
 
 /**
- * The deck the subagent cards ride in (Brian 2026-09-11). Two facts about
- * a busy delegation: the cards are the transcript's LAST rows — a live
- * trace or a queued turn never prints under them — and six of them must
- * not cost a screen. So the deck FOLDS (the header keeps the glance: one
- * state chip per state, counted) and, open, lays the cards out in as many
- * columns as its OWN width allows — a `@container`, so a narrow split pane
- * stacks them and a wide one sits them side by side.
+ * The deck the subagent cards ride in (Brian 2026-09-11). Three facts about
+ * a busy delegation: the cards belong AT THE BOTTOM — pinned over the
+ * composer, out of the transcript's scroll, where a live trace or a queued
+ * turn can never push them away; six of them must not cost a screen; and
+ * they must not compete with the live leaf for the one strip above the
+ * composer. So the deck FOLDS (the header keeps the glance: one state chip
+ * per state, counted), it takes the leaf as its `lead` and the two SHARE
+ * one row, and open it lays the cards out in as many columns as its OWN
+ * width allows — a `@container`, so a narrow split pane stacks them and a
+ * wide one sits them side by side, under a cap so the transcript above
+ * always keeps its share.
  */
 export function SubagentDeck({
   label = "Workers",
   count,
   states = [],
   open = true,
+  lead,
   onToggle,
   children,
 }: {
@@ -1171,41 +1179,59 @@ export function SubagentDeck({
   /** The fold's glance: every state present, with how many wear it. */
   readonly states?: readonly { readonly state: LifeState; readonly word: string; readonly count: number }[]
   readonly open?: boolean
+  /** What shares the header's row at its right end — the session's live
+   *  leaf ('Tending…'), which would otherwise want this strip for itself.
+   *  Outside the fold's button: it is a status, not a control. */
+  readonly lead?: ReactNode
   readonly onToggle?: () => void
   readonly children?: ReactNode
 }) {
   return (
-    <section className="@container my-2" data-subagent-deck="" data-open={open ? "" : undefined}>
-      <button
-        type="button"
-        aria-label={label}
-        aria-expanded={open}
-        className={cx(
-          "flex h-7 w-full cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent px-[6px] py-0 text-left text-meta font-medium text-muted hover:bg-hover",
-          FOCUS_RING,
-        )}
-        onClick={onToggle}
-      >
-        <span className="flex-none text-faint">
-          <Icon name={open ? "chevron_d" : "chevron_r"} size={12} />
-        </span>
-        <span className="flex-none">{label}</span>
-        <span className={cx("flex-none font-normal", ageClass())}>{count}</span>
-        {open ? null : (
-          /* Folded, the states stay readable at a glance — never a bare
-             'Workers 6' that hides a child asking for you. */
-          <span className="flex min-w-0 flex-wrap items-center gap-1" data-deck-glance="">
-            {states.map((group) => (
-              <StateChip key={group.state} state={group.state}>
-                {group.count} {group.word}
-              </StateChip>
-            ))}
+    <section className="@container" data-subagent-deck="" data-open={open ? "" : undefined}>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          aria-label={label}
+          aria-expanded={open}
+          className={cx(
+            /* min-h, not h: at a phone's width the glance wraps to a second
+               line, and a fixed 28px row would let the chips spill over the
+               composer under it. */
+            "flex min-h-7 min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 rounded-press border-0 bg-transparent px-[6px] py-[3px] text-left text-meta font-medium text-muted hover:bg-hover",
+            FOCUS_RING,
+          )}
+          onClick={onToggle}
+        >
+          <span className="flex-none text-faint">
+            <Icon name={open ? "chevron_d" : "chevron_r"} size={12} />
           </span>
+          <span className="flex-none">{label}</span>
+          <span className={cx("flex-none font-normal", ageClass())}>{count}</span>
+          {open ? null : (
+            /* Folded, the states stay readable at a glance — never a bare
+               'Workers 6' that hides a child asking for you. */
+            <span className="flex min-w-0 flex-wrap items-center gap-1" data-deck-glance="">
+              {states.map((group) => (
+                <StateChip key={group.state} state={group.state}>
+                  {group.count} {group.word}
+                </StateChip>
+              ))}
+            </span>
+          )}
+        </button>
+        {lead === undefined ? null : (
+          <div className="flex-none pr-[6px]" data-deck-lead="">
+            {lead}
+          </div>
         )}
-      </button>
+      </div>
       {open ? (
+        /* The cap (40vh): the deck is pinned chrome now, so an open deck of
+           ten children must never squeeze the conversation out. Past it the
+           cards scroll inside the deck, exactly as they used to inside the
+           transcript. */
         <div
-          className="grid grid-cols-1 gap-x-2 @[560px]:grid-cols-2 @[900px]:grid-cols-3"
+          className="grid max-h-[40vh] grid-cols-1 gap-x-2 overflow-y-auto pb-1 @[560px]:grid-cols-2 @[900px]:grid-cols-3"
           data-deck-cards=""
         >
           {children}

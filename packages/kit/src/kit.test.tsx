@@ -905,11 +905,13 @@ describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
     expect(ran).toEqual(["long", "open"])
   })
 
-  test("the subagent card is its own container: the chips fold under 400px, the name keeps its width (ledger 251)", () => {
+  test("the subagent card is its own container: the chips fold under 360px, the name keeps its width (ledger 251 → 303)", () => {
     const view = render(<SubagentCard name="deadline worker" state="working" word="working" age="4m" chips={["Kimi K3"]} />)
     const card = view.container.querySelector("[data-subagent]") as HTMLElement
     expect(card.className.split(" ")).toContain("@container")
-    expect(view.getByText("Kimi K3").closest("span[class*='@max-[400px]:hidden']")).not.toBeNull()
+    /* 360, not 400: the deck's two-up column at the 800px transcript is
+       ~396px and keeps its chips; T1's 340 chat and T3's 300 still fold. */
+    expect(view.getByText("Kimi K3").closest("span[class*='@max-[360px]:hidden']")).not.toBeNull()
     expect(card.querySelector("svg.lucide-bot")).not.toBeNull()
   })
 
@@ -967,6 +969,32 @@ describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
     const view = render(<SubagentDeck count={1} open onToggle={() => { folds += 1 }} />)
     fireEvent.click(view.getByRole("button", { name: "Workers" }))
     expect(folds).toBe(1)
+  })
+
+  test("the live leaf shares the header's row as the lead — beside the fold, never inside it", () => {
+    const view = render(
+      <SubagentDeck count={2} open lead={<span data-leaf="">Tending…</span>}>
+        <SubagentCard name="deadline worker" state="working" word="working" age="4m" />
+      </SubagentDeck>,
+    )
+    const lead = view.container.querySelector("[data-deck-lead]") as HTMLElement
+    expect(lead.querySelector("[data-leaf]")).not.toBeNull()
+    /* A status is not a control: it must not become part of the fold's name. */
+    expect(view.getByRole("button", { name: "Workers" }).contains(lead)).toBe(false)
+    /* Folded, the leaf stays — the strip over the composer is still live. */
+    view.rerender(
+      <SubagentDeck count={2} open={false} lead={<span data-leaf="">Tending…</span>}>
+        <SubagentCard name="deadline worker" state="working" word="working" age="4m" />
+      </SubagentDeck>,
+    )
+    expect(view.container.querySelector("[data-deck-lead] [data-leaf]")).not.toBeNull()
+  })
+
+  test("an open deck is capped, so a pinned deck of ten never squeezes the conversation out", () => {
+    const view = render(<SubagentDeck count={10} open><SubagentCard name="one" state="working" word="working" age="4m" /></SubagentDeck>)
+    const cards = view.container.querySelector("[data-deck-cards]") as HTMLElement
+    expect(cards.className).toContain("max-h-[40vh]")
+    expect(cards.className).toContain("overflow-y-auto")
   })
 
   test("the card draws everything at rest: model and effort chips, and a needs-you child's question as its last line (ledger 223, 127)", () => {

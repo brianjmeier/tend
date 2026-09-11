@@ -463,7 +463,7 @@ describe("the transcript", () => {
     expect(delegated.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  test("the deck is the transcript's last row — a live trace and a queued turn print ABOVE it — and it folds to a counted glance", async () => {
+  test("the deck is PINNED over the composer, out of the scroll, sharing its row with the live leaf", async () => {
     const draw = {
       workers: [
         { slot: "p", sessionId: "s1", supervisor: null, goal: "Extract", state: "running" },
@@ -478,11 +478,26 @@ describe("the transcript", () => {
       },
     )
     const deck = await waitFor(() => view.container.querySelector("[data-subagent-deck]") as HTMLElement)
-    /* Words streaming at the live edge. */
-    pushProgress("s1", 2, { type: "message_start", message: { role: "assistant", content: [] } })
-    pushProgress("s1", 3, { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "weighing the boxes" } })
-    const live = await waitFor(() => view.getByText("weighing the boxes"))
-    /* And a turn queued behind it. */
+    /* Out of the transcript's scroll entirely: a live trace, a queued turn
+       or a long answer can never push the cards away. */
+    const transcript = view.container.querySelector("[data-transcript]") as HTMLElement
+    expect(transcript.contains(deck)).toBe(false)
+    /* And directly over the composer: after the transcript, before the words. */
+    const composer = view.container.querySelector("[data-composer]") as HTMLElement
+    expect(transcript.compareDocumentPosition(deck) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(deck.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    /* The live leaf shares the deck's header row rather than taking a strip
+       of its own over the composer. */
+    const leaf = await waitFor(() => {
+      const found = view.container.querySelector("[data-tail-loader]")
+      expect(found).not.toBeNull()
+      return found as HTMLElement
+    })
+    expect(deck.querySelector("[data-deck-lead]")?.contains(leaf)).toBe(true)
+    expect(view.container.querySelectorAll("[data-tail-loader]")).toHaveLength(1)
+
+    /* A turn queued behind the run still prints in the transcript, above. */
     fireEvent.input(field(view), { target: { value: "then rank them" } })
     fireEvent.keyDown(field(view), { key: "Tab" })
     const queued = await waitFor(() => {
@@ -490,20 +505,23 @@ describe("the transcript", () => {
       expect(row).not.toBeNull()
       return row as HTMLElement
     })
-    for (const above of [live, queued]) {
-      expect(above.compareDocumentPosition(deck) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    }
-    /* Nothing at all renders under the deck inside the transcript. */
-    const column = view.container.querySelector("[data-column]") as HTMLElement
-    expect(column.lastElementChild).toBe(deck)
+    expect(transcript.contains(queued)).toBe(true)
+    expect(queued.compareDocumentPosition(deck) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
-    /* The fold: the cards go, the count and the states stay. */
+    /* The fold: the cards go, the count, the states and the leaf stay. */
     expect(view.container.querySelector("[data-subagent='rank the boxes']")).not.toBeNull()
     fireEvent.click(within(deck).getByRole("button", { name: "Workers" }))
     expect(view.container.querySelector("[data-subagent='rank the boxes']")).toBeNull()
     expect(deck.querySelector("[data-deck-glance]")?.textContent).toBe("1 working")
+    expect(deck.querySelector("[data-tail-loader]")).not.toBeNull()
     fireEvent.click(within(deck).getByRole("button", { name: "Workers" }))
     expect(view.container.querySelector("[data-subagent='rank the boxes']")).not.toBeNull()
+  })
+
+  test("with no children the live leaf keeps the strip to itself", async () => {
+    const { view } = mount({ status: "running", messages: [{ role: "user", content: "go" }] })
+    await waitFor(() => expect(view.container.querySelector("[data-tail-loader]")).not.toBeNull())
+    expect(view.container.querySelector("[data-subagent-deck]")).toBeNull()
   })
 
   /* Ledger 210 #11: a pane left open on an idle board kept saying '14m'. */

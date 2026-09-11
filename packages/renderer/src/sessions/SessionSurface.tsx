@@ -789,6 +789,30 @@ function Connected({
     )
   }
 
+  /* The deck the cards ride in, PINNED over the composer (Brian
+     2026-09-11): not the transcript's last rows — 'last' is not 'at the
+     bottom', and a long turn scrolled them away — but the strip directly
+     above the composer, outside the scroll, where they stay put. It takes
+     the live leaf as its `lead` so the children and 'Tending…' share one
+     row instead of competing for the space. With the chat drawer closed
+     (M5) there is no conversation to pin anything over, so no deck. */
+  const workersDeck = (lead: ReactNode): ReactNode =>
+    placed.rest.length === 0 || (drawer !== undefined && !drawer.open) ? null : (
+      <SubagentDeck
+        count={placed.rest.length}
+        states={glanceOf(placed.rest)}
+        open={!workersFolded}
+        onToggle={() => {
+          const folded = !workersFolded
+          setWorkersFolded(folded)
+          saveWorkersFolded(folded)
+        }}
+        {...(lead === null ? {} : { lead })}
+      >
+        {placed.rest.map(childCard)}
+      </SubagentDeck>
+    )
+
   /* ————— the sheet's selection, as a chip ————— */
   const selection = Object.entries(session.conversation?.boards ?? {}).find(([, board]) => (board.selection?.length ?? 0) > 0)
   const selectionChip =
@@ -1100,24 +1124,6 @@ function Connected({
           {model.queued.map((queued) => (
             <QueuedRow key={queued.key} queued={queued} onCheckDelivery={checkDelivery} checkingDelivery={model.checkingDelivery} />
           ))}
-          {/* The children are the transcript's LAST rows (ledger 56 (c),
-              held to the letter now): a live trace, an ask, a queued turn
-              all print above them, never under. One folding deck, its
-              cards in as many columns as the pane allows. */}
-          {placed.rest.length === 0 ? null : (
-            <SubagentDeck
-              count={placed.rest.length}
-              states={glanceOf(placed.rest)}
-              open={!workersFolded}
-              onToggle={() => {
-                const folded = !workersFolded
-                setWorkersFolded(folded)
-                saveWorkersFolded(folded)
-              }}
-            >
-              {placed.rest.map(childCard)}
-            </SubagentDeck>
-          )}
         </div>
       </div>
       </AnnotationContext.Provider>
@@ -1146,11 +1152,16 @@ function Connected({
           <div className={cx("flex-none", !phone && "px-5")} data-composer-column="">
           <div className={phone ? "" : "mx-auto w-full max-w-[800px]"}>
           {composerLead === undefined ? null : <div className={phone ? "px-3" : ""} data-composer-lead="">{composerLead}</div>}
-          {busy ? (
-            <div className={cx("pt-2", phone && "px-4")}>
-              <TailLoader word={model.status === "compacting" ? "compacting" : "working"} />
-            </div>
-          ) : null}
+          {/* One strip over the composer, shared: the children's deck takes
+              the live leaf into its header row, so 'Tending…' and the cards
+              never compete for it. Without children the leaf keeps the
+              strip to itself, exactly as it did. */}
+          {(() => {
+            const leaf = busy ? <TailLoader word={model.status === "compacting" ? "compacting" : "working"} /> : null
+            const deck = workersDeck(leaf)
+            if (deck !== null) return <div className={cx("pt-2", phone && "px-4")} data-pinned-workers="">{deck}</div>
+            return leaf === null ? null : <div className={cx("pt-2", phone && "px-4")}>{leaf}</div>
+          })()}
           {controlsDeferred ? <div className="py-3 text-meta" role="status">Conversation controls are unavailable while their full data is deferred.{running ? <button className="ml-3 underline" type="button" onClick={abortRun}>Stop</button> : null}</div> : <Composer
             padding="pb-[6px] pt-2"
             phone={phone}
