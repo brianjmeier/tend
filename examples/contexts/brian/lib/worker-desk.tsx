@@ -1113,6 +1113,14 @@ function SessionDesk({
                  region opens it, at its lines where it has them (DK-04). */
               {...(placed === undefined ? {} : { place: placed })}
               onOpenCard={(card) => {
+                /* A card is a DOOR, like the cue and like ⌘P's picker: the
+                   file region it sends the file to may not be standing, and
+                   on a tablet it is guaranteed not to be — asking for the
+                   board there puts the file on the rail (DK-06). Loading a
+                   file into a region nobody can see is the same failure
+                   DK-08 fixed for the agent's reveal, and being the same
+                   `openRegion` it is remembered the same way. */
+                openRegion("files")
                 openFile({ machine: card.machine, root: card.root, path: card.path })
                 if (card.range === undefined) return
                 setReveal({

@@ -55,7 +55,7 @@ word "pin" appears nowhere.
 
 - [x] Dragging a selection onto the board creates a WB-04 evidence card carrying path, range and revision. **The frozen excerpt is not part of it (Brian, 2026-09-10): `retained` is deleted.** A `revision` is sha256 of the file's bytes — a fact to compare, not an address to fetch — so frozen bytes could only come from a store nobody has built. A selection that is unsaved therefore carries *no* revision at all rather than the saved file's: the card still points at the file and the lines, and promises nothing about what they said.
 - [x] Dragging the file (its path bar / tab, not a selection) onto the board creates a **file card**: a tab-shaped box carrying the file's name, and its path when the name alone does not identify it. No range, no excerpt.
-- [x] Clicking a card opens what it names — the file, at its range where it has one — in the desk's file region. **On a DETACHED board it opens the desk, not the file (Brian, 2026-09-11)**: a press brings the owning Worker's desk forward in the main window and stops there. See the review round below — the channel that would carry the file across is a shell↔desk contract nobody has built, and the decision is not to build one.
+- [x] Clicking a card opens what it names — the file, at its range where it has one — in the desk's file region, **opening that region where it is closed or on the rail** (fixed 2026-09-11; see the bug below). **On a DETACHED board it opens the desk, not the file (Brian, 2026-09-11)**: a press brings the owning Worker's desk forward in the main window and stops there. See the review round below — the channel that would carry the file across is a shell↔desk contract nobody has built, and the decision is not to build one.
 - [x] Both cards are ordinary shapes: placed, moved, connected by arrows, and surviving board reload, per WB-04.
 - [x] The drag is legible mid-gesture for both: the lifted card under the cursor, a drop footprint on the board, and a "release to add" affordance. Never the word "pin".
 - [x] Both are available **only when the desk has a board** (open or tucked). Neither creates one.
@@ -301,3 +301,42 @@ Each kind carries its own again, and the file card borrows the rectangle's on pu
 The regression test names the three answers for a 100×100 shape at the origin pointed toward
 (200,200): the rect and the card at (100,100), the ellipse at ~(85.355, 85.355), the diamond at
 (75,75) — and it fails on the head that had the literal.
+
+2026-09-11 — **Bug on main, reported by Brian: "the agent can point to files on the board but
+clicking them does not open them."**
+
+**Half of it is fixed here: a card was not a door.** `onOpenCard` called `openFile`, which only
+records which file is wanted — it never opened the file region. Of the four callers of `openFile`
+in the desk, it was the only one that did not: the cue (`revealCue`) and `⌘P`'s picker both call
+`openRegion("files")` first, and the file tree is already inside the region. So a card press on a
+desk whose file region was closed or tucked set state and showed nothing whatever. On a tablet that
+is guaranteed rather than incidental: at 1024 the board and the file never share the screen
+(DK-06), so asking for the board puts the file on the rail and EVERY card press there lands on a
+tucked region. It now opens the region the same way the reveal does, and is remembered the same
+way.
+
+Why the existing test missed it: `"pressing a card on the board opens what it names"` calls
+`openFocus(view)` first, so the file region was always already standing and the press only ever had
+to change which file stood in it. The two new probes press a card with the region closed
+(`desk: null`, a Worker opened as a conversation alone) and with it tucked (at 1024, after the
+board). Both were run against the unfixed source first and both failed there.
+
+**The other half is not fixed, and it is a decision.** Brian also saw: *"Could not open the file:
+The file machine does not match this context's machine (brian_theoai_ai@dev-brian)"*. The card
+press is the only `openFile` caller that passes a machine taken from DATA rather than from
+`session.machine`, and `desk-backend.ts` refuses any explicit machine that is not the session's.
+Cards the desk makes itself stamp `shown.machine`, which came from the session, so they always
+match — but a card an AGENT writes carries whatever the agent put in it, and if that is not
+character-identical (`dev-brian` against `brian_theoai_ai@dev-brian`) the read is refused. That is
+exactly the reported case: agent-written cards.
+
+Two answers, and it wants Brian's:
+
+- **Refuse clearly.** Keep the card's machine, and where it differs have the file region say the
+  card names a file on another machine, rather than firing a read that throws. Safe. If the cause
+  is one machine spelled two ways, it leaves the person stuck.
+- **Ignore the card's machine.** Always open with `session.machine`, treating a card as naming a
+  path on this Worker's machine. Unblocks immediately, but a card genuinely naming another machine
+  would silently open the same path on the wrong one.
+
+Not chosen here, because guessing wrong opens the wrong file silently.

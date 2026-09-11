@@ -1660,6 +1660,56 @@ describe("carrying a card to the board (DK-04)", () => {
     fireEvent.click(view.getByRole("button", { name: "press the card" }))
     await waitFor(() => expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined())
   })
+
+  /* Brian, on main: "the agent can point to files on the board but clicking
+     them does not open them." The test above opened the file region first,
+     so the press only ever had to change which file stood there. A card is a
+     DOOR, like the cue and like ⌘P — it has to open the region it sends the
+     file to, or it loads a file nobody can see. */
+  /* A plain Error rather than an expect: while these fail — which is the
+     whole point of them — testing-library prints the entire desk on every
+     retry, and at 1024 with a board standing that is megabytes per run. */
+  const until = (what: string, ready: () => boolean) =>
+    waitFor(() => {
+      if (!ready()) throw new Error(what)
+    })
+
+  test("a card opens the file region when it is not standing: the card is a door", async () => {
+    const daemon = fakeDaemon()
+    /* `desk: null` is a Worker nobody has opened anything in — the
+       conversation alone (DK-08), which is how every new Worker starts. */
+    const { view } = mountDesk({ daemon, desk: null })
+    fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
+    await until("the board never stood", () => view.container.querySelector("[data-desk-board]") !== null)
+    expect(view.container.querySelector("[data-region='files']")).toBeNull()
+
+    fireEvent.click(view.getByRole("button", { name: "press the card" }))
+    await until(
+      "the card named a file and no file region opened to hold it",
+      () => view.container.querySelector('[data-region="files"]') !== null,
+    )
+    expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined()
+  })
+
+  test("a card brings the file region back off the rail — the iPad case, where opening the board always tucks it", async () => {
+    /* At 1024 the board and the file never share the screen (DK-06): asking
+       for the board puts the file on the rail. So on an iPad a card press
+       ALWAYS lands on a tucked region, and doing nothing is the only thing
+       it could have done. */
+    setScreenWidth(1024, 768)
+    const daemon = fakeDaemon()
+    const { view } = mountDesk({ daemon })
+    await openFocus(view)
+    fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
+    await until("the file never went to the rail", () => view.container.querySelector("[data-region-stub='files']") !== null)
+
+    fireEvent.click(view.getByRole("button", { name: "press the card" }))
+    await until(
+      "the card left the file region on the rail",
+      () => view.container.querySelector("[data-region-stub='files']") === null,
+    )
+    expect(view.getByRole("textbox", { name: "apps/dashboard/prefetch.ts" })).toBeDefined()
+  })
 })
 
 /* ————— the path bar ————— */
