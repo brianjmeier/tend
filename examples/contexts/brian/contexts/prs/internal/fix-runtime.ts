@@ -196,6 +196,12 @@ export type InternalLane = {
 	pass: number;
 	requiresPostRewriteDiagnosis: boolean;
 	stopRequest?: StopRequest;
+	/** Brian's press (Watch/Fix) stands on the lane it created (B1.c/B3): it is
+	 *  launch authority for every fold of this lane — the relaunch after a
+	 *  no-report return or a timeout included — while autonomous Fixing is
+	 *  off, until the lane settles or he presses Stop. The fix-list marker
+	 *  (`forceRequestedAt`) only buys the diagnosis; this buys the launches. */
+	requestedBy?: "brian";
 };
 
 type CachedDiagnosis = {
@@ -644,6 +650,7 @@ const decodeLane = (value: unknown, where: string): InternalLane => {
 		/* Legacy v1 name: conflict used to be the only branch rewrite. */
 		"requiresPostConflictDiagnosis",
 		"stopRequest",
+		"requestedBy",
 	]);
 	const pr = integer(v.pr, `${where}.pr`, 1);
 	const title = text(v.title, `${where}.title`);
@@ -683,6 +690,7 @@ const decodeLane = (value: unknown, where: string): InternalLane => {
 	const report = optional(v.report, (raw) => decodePersistedReport(raw, `${where}.report`));
 	const verification = optional(v.verification, (raw) => decodeVerification(raw, `${where}.verification`));
 	const stopRequest = optional(v.stopRequest, (raw) => decodeStopRequest(raw, `${where}.stopRequest`));
+	const requestedBy = optional(v.requestedBy, (raw) => oneOf(raw, new Set(["brian"] as const), `${where}.requestedBy`));
 	return {
 		pr,
 		title,
@@ -699,6 +707,7 @@ const decodeLane = (value: unknown, where: string): InternalLane => {
 		pass,
 		requiresPostRewriteDiagnosis,
 		...(stopRequest === undefined ? {} : { stopRequest }),
+		...(requestedBy === undefined ? {} : { requestedBy }),
 	};
 };
 
@@ -859,9 +868,16 @@ const publicFold = (fold: FixFold): PublicFold => ({
 
 const regionFor = (lane: InternalLane): FixLane["region"] => {
 	if (lane.state === "running") return "fixing";
+	/* A failed or refused lane is Brian's call too (his ruling, 2026-09-11:
+	   #3394 "went back to not watching and stopped, like nothing happened").
+	   A lane that fails or times out never leaves the watched state quietly:
+	   it stays listed, files under Needs you wearing its reason, and only
+	   Unwatch/Stop or the merge removes it. */
 	if (
 		lane.state === "needs-brian" ||
 		lane.state === "disagreement" ||
+		lane.state === "failed" ||
+		lane.state === "refused" ||
 		lane.state === "stopping" ||
 		lane.state === "stop-unanswered"
 	) {

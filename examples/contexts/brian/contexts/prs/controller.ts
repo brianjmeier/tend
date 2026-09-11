@@ -77,6 +77,8 @@ import { handoffBrief, managedRepositoryNameOf } from "./internal/handoff-brief"
 import { sendSessionContinuation } from "./lib/session-continuation";
 import { createPrBabysitting, type Babysitter } from "./lib/pr-babysitting";
 import { loadFixList } from "./internal/fix-list";
+import { claimOrphanedWorkspaces, finishedRecordPrs, type WorkspacePool } from "./internal/finished-pr-cleanup";
+import { stateRoot } from "./lib/private-state";
 import { MANAGED_REPOSITORIES } from "./lib/managed-workspaces";
 import {
 	activateReview,
@@ -913,6 +915,10 @@ export type PrsSeams = {
 		},
 	): Promise<{ checkout: string }>;
 	removeFixWorkspace(tend: PrsTend, slot: string, options?: { discardLocalWork: true }): Promise<void>;
+	/** The clone directories a pool holds right now, each with the checkout
+	 *  path its lane would have recorded — the inventory's second source of
+	 *  truth beside the board (F1). */
+	listWorkspaces(tend: PrsTend, pool: WorkspacePool): Promise<{ slot: string; checkout: string }[]>;
 	reconcile(tend: PrsTend, ctx: PrsContext): Promise<WorkersProjection>;
 	delegate(
 		tend: PrsTend,
@@ -1351,6 +1357,14 @@ export const createDefaultPrsSeams = (
 			).checkout,
 		}),
 		removeFixWorkspace: (tend, slot, options) => fixWorkspaces(tend).remove(slot, options),
+		listWorkspaces: async (tend, pool) => {
+			/* The same root `createManagedWorkspaces` derives for the namespace,
+			   so the checkout path matches what `prepare` recorded on the lane. */
+			const namespace = pool === "fix" ? PRS_FIXING_NAMESPACE : PRS_REVIEW_NAMESPACE;
+			const root = stateRoot(process.env, namespace, "workspaces");
+			const slots = await (pool === "fix" ? fixWorkspaces(tend) : reviewWorkspaces(tend)).list();
+			return slots.map((slot) => ({ slot, checkout: join(root, slot, "checkout") }));
+		},
 		reconcile: async (tend, ctx) => {
 			await reviewWorkspaces(tend).pruneSpares?.(0);
 			await fixWorkspaces(tend).pruneSpares?.(0);
@@ -1652,6 +1666,9 @@ export const createPrsController = ({
 	   paginated review lists went out on every due tick. */
 	const cleanupOpenAt = new Map<number, string>();
 	const cleanupReviews = new Map<number, { updatedAt: string; reviews: PostedReview[] }>();
+	/* A PR GitHub answered MERGED/CLOSED for stays so: one read per finished
+	   PR, shared by the workspace cleanup and the records pass (F2). */
+	const finishedPrStates = new Map<number, "MERGED" | "CLOSED">();
 	/** Every caller — button, pilot, or recovery — joins the same PR launch. */
 	const reviewLaunches = new Map<number, Promise<{ sessionId: string; slot: string }>>();
 
@@ -3015,6 +3032,40 @@ export const createPrsController = ({
 				rememberWorkspace(Number(key), "fix", basename(dirname(conversation.checkout)), conversation.checkout, conversation.startedAt);
 			}
 		}
+		/* F1: everything above adopts from records a lane, a hand or a
+		   conversation left. A PR whose lane was forgotten and whose
+		   conversation was replaced before the inventory existed left its
+		   sessions on the roster and its clone on disk for good (six merged
+		   PRs, 16 prs-fixing directories the board knew 7 of, 2026-09-11). The
+		   roster and the directory listings are the inventory's other sources;
+		   the planner ties each to its PR and the loop below decides and acts.
+		   A directory nothing names is not claimed — no PR, no MERGED to read. */
+		try {
+			const listed = due
+				? { fix: await seams.listWorkspaces(tend, "fix"), review: await seams.listWorkspaces(tend, "review") }
+				: { fix: [], review: [] };
+			const plan = claimOrphanedWorkspaces({
+				inventory: new Set(Object.keys(state.workspaces)),
+				workers: projection.workers,
+				listed,
+				namedPrs: [
+					...Object.keys(ledger?.reviews ?? {}),
+					...Object.keys(state.reports),
+					...Object.keys(state.conversations),
+					...Object.keys(loadFixList(paths.fixList).entries),
+				].map(Number),
+				workspaceRepo: config.workspaceRepo,
+			});
+			for (const claim of plan.claims) {
+				rememberWorkspace(claim.pr, claim.pool, claim.slot, claim.checkout, claim.startedAt ?? "1970-01-01T00:00:00.000Z");
+				const workspace = state.workspaces[`${claim.pool}:${claim.slot}`]!;
+				for (const sessionId of claim.sessions) {
+					if (!workspace.sessions.includes(sessionId)) workspace.sessions.push(sessionId);
+				}
+			}
+		} catch (error) {
+			fixingError = `orphaned workspace inventory unavailable: ${messageOf(error)}`;
+		}
 		for (const workspace of Object.values(state.workspaces)) {
 			const conversation = state.conversations[String(workspace.pr)];
 			const hand = state.hands[String(workspace.pr)];
@@ -3039,6 +3090,7 @@ export const createPrsController = ({
 							? "OPEN"
 							: await seams.readPullRequestState(tend, pr);
 					if (prState === "MERGED" || prState === "CLOSED") {
+						finishedPrStates.set(pr, prState);
 						for (const workspace of workspaces) workspace.cleanup = true;
 					} else {
 						if (listed?.updatedAt !== undefined) cleanupOpenAt.set(pr, listed.updatedAt);
@@ -3091,6 +3143,14 @@ export const createPrsController = ({
 				if (workspaces.every((workspace) => workspace.cleanup)) {
 					delete state.reviews[String(pr)];
 					delete state.drafts[String(pr)];
+					/* F2: a merged or closed PR takes its review report and Brian's
+					   answers with it — the merge is what removes them from the desk
+					   (Brian's ruling, 2026-09-11). An approval-time cleanup of an
+					   open PR keeps them: the report is still that review's account. */
+					if (finishedPrStates.has(pr)) {
+						delete state.reports[String(pr)];
+						delete state.answers[String(pr)];
+					}
 					fixing = await retireFixing({ fixListPath: paths.fixList, pr });
 					await save();
 				}
@@ -3109,6 +3169,39 @@ export const createPrsController = ({
 			} catch (error) {
 				reviewNotices[String(pr)] = { kind: "retryable", reason: `PR cleanup will retry: ${messageOf(error)}` };
 			}
+		}
+		/* F2: the records of PRs that finished with no workspace to take them —
+		   3280's report and ledger row since 08-31, five more since 09-08. A
+		   record older than the grace whose PR the market no longer lists is
+		   confirmed finished by one direct read (absence from the search is
+		   not proof; its membership lags), then the report, the answers and
+		   the ledger row go together. */
+		if (due && digestFetch !== null) {
+			const open = new Set(digestFetch.digest.prs.map((row) => row.pr));
+			const held = new Set(Object.values(state.workspaces).map((workspace) => workspace.pr));
+			const records = [
+				...Object.values(state.reports).map((report) => ({ pr: report.pr, at: report.reportedAt })),
+				...Object.entries(state.answers).flatMap(([pr, answers]) => answers.map((answer) => ({ pr: Number(pr), at: answer.at }))),
+				...Object.entries(ledger?.reviews ?? {}).map(([pr, row]) => ({ pr: Number(pr), at: row.closedAt ?? row.startedAt })),
+			].filter((record) => !open.has(record.pr) && !held.has(record.pr));
+			const now = seams.now().getTime();
+			for (const pr of finishedRecordPrs({ records, finished: () => true, now })) {
+				if (finishedPrStates.has(pr)) continue;
+				try {
+					const prState = await seams.readPullRequestState(tend, pr);
+					if (prState === "MERGED" || prState === "CLOSED") finishedPrStates.set(pr, prState);
+				} catch (error) {
+					reviewNotices[String(pr)] = { kind: "retryable", reason: `finished-PR record cleanup will retry: ${messageOf(error)}` };
+				}
+			}
+			for (const pr of finishedRecordPrs({ records, finished: (candidate) => finishedPrStates.has(candidate), now })) {
+				const key = String(pr);
+				delete state.reports[key];
+				delete state.answers[key];
+				if (ledger !== null) delete ledger.reviews[key];
+				delete reviewNotices[key];
+			}
+			await save();
 		}
 		return retired;
 	};

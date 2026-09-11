@@ -11,7 +11,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -133,6 +133,7 @@ const harness = () => {
 		readProjects: async () => ({}),
 		reconcile: async () => emptyProjection(),
 		observeFixing: async () => ({ lanes: [], listed: [] }),
+		listWorkspaces: async () => [],
 	};
 	const seams = new Proxy({} as PrsSeams, {
 		get: (_target, key) => {
@@ -270,5 +271,119 @@ describe("the queue's memory (B2.c)", () => {
 		expect(legacy.ok && legacy.state.sawQueued).toEqual({});
 		writeFileSync(path, JSON.stringify({ ...emptyBoardState(), sawQueued: { "3394": "yesterday-ish" } }));
 		expect((await loadBoardState(path)).ok).toBe(false);
+	});
+});
+
+/**
+ * The action behind the F1/F2 dry run (internal/finished-pr-cleanup.test.ts):
+ * on the next due tick a merged PR's roster session and on-disk clone that no
+ * board record names are archived, deleted and removed, and a report and
+ * ledger row of a PR that finished a week ago with no clone left go too.
+ * The seams are a recording proxy: every GitHub, roster and filesystem verb
+ * the tick needs is answered here, and anything else the tick reaches for is
+ * a test failure, not a silent skip.
+ */
+
+const CLEANUP_NOW = "2026-09-11T12:00:00Z";
+const CHECKOUT_3129 = "/state/prs-fixing/workspaces/64796161-686e-8b06-a497-4ffc00f14d6b/checkout";
+
+type Recorded = { name: string; args: unknown[] };
+
+/** A seam bag that records every call and refuses the ones the test did not
+ *  script, so a new read on the tick shows up as a named failure. */
+const recordingSeams = (scripted: Partial<PrsSeams>): { seams: PrsSeams; calls: Recorded[] } => {
+	const calls: Recorded[] = [];
+	const seams = new Proxy(scripted as PrsSeams, {
+		get: (target, name) => {
+			const scriptedSeam = target[name as keyof PrsSeams];
+			/* The one optional seam reads as absent; every other gap is a failure. */
+			if (name === "extractQuestions") return undefined;
+			if (scriptedSeam === undefined) throw new Error(`seam ${String(name)} was not scripted`);
+			if (typeof scriptedSeam !== "function") return scriptedSeam;
+			return (...args: unknown[]) => {
+				calls.push({ name: String(name), args });
+				return (scriptedSeam as (...input: unknown[]) => unknown)(...args);
+			};
+		},
+	});
+	return { seams, calls };
+};
+
+
+describe("cleanupFinishedPrs adopts what the inventory never knew (F1/F2)", () => {
+	test("a merged PR's rostered session and clone with no board record are archived, deleted and removed; a week-old report and ledger row of another merged PR go with one direct read", async () => {
+		const root = mkdtempSync(join(tmpdir(), "prs-cleanup-"));
+		directories.push(root);
+		const paths = { root, board: join(root, "board.json"), ledger: join(root, "review-ledger.json"), fixList: join(root, "fix-list.json") };
+		/* The board: no workspace for #3129; #3280's review report from 08-31. */
+		writeFileSync(paths.board, JSON.stringify({
+			...emptyBoardState(),
+			reports: { "3280": { pr: 3280, verdict: "posted", summary: "APPROVE.", event: "APPROVE", reportedAt: "2026-08-31T14:02:36Z", slot: "50edc932" } },
+			answers: { "3280": [{ at: "2026-08-31T13:40:00Z", kind: "answer", question: "Keep it?", answer: "yes" }] },
+		}));
+		writeFileSync(paths.ledger, JSON.stringify({
+			reviews: {
+				"3280": { lastReviewedSha: "a".repeat(40), headSha: "a".repeat(40), attempt: 1, status: "done", type: "review", slot: "50edc932", startedAt: "2026-08-31T13:28:25.198Z" },
+				/* Merged too, but its row is three days old: kept for the grace. */
+				"3305": { lastReviewedSha: "b".repeat(40), headSha: "b".repeat(40), attempt: 1, status: "done", type: "review", slot: "4dd94632", startedAt: "2026-09-08T16:56:36.904Z", closedAt: "2026-09-08T19:34:14.807Z" },
+			},
+			dayCounts: {}, backoff: {}, providerCooldownUntil: null, reReviewHandledAt: {},
+		}));
+		const archived: string[] = [];
+		const deleted: string[] = [];
+		const removed: unknown[] = [];
+		const stateReads: number[] = [];
+		const digest = { generatedAt: CLEANUP_NOW, counts: {}, prs: [] as never[] };
+		const { seams, calls } = recordingSeams({
+			now: () => new Date(CLEANUP_NOW),
+			cadence: { due: () => true, quicken: () => {}, saw: () => {} } as never,
+			readDigest: async () => ({ ok: true as const, digest, fromCache: false, fetchedAt: CLEANUP_NOW }),
+			reconcile: async () => ({
+				summary: { live: 0, resting: 0, returned: 0, pending: 0, failed: 0, departed: 0, archived: 1, migratedConversations: 0 },
+				groups: [], ungrouped: [], cleanupFailures: [],
+				workers: [{
+					slot: "9c0d261f-423c-40ed-955d-937fe6621346", sessionId: "sess-a66b9bec-7ae3", role: "background",
+					origin: { kind: "context", contextId: "prs", goal: "Fix PR #3129 · Rebase · main" }, supervisor: null,
+					root: "9c0d261f-423c-40ed-955d-937fe6621346", depth: 0, goal: "Fix PR #3129", state: "returned",
+					workspace: { mode: "shared", cwd: CHECKOUT_3129 }, createdAt: "2026-08-27T19:41:10.837Z",
+				}],
+			}) as never,
+			listWorkspaces: async (_tend: unknown, pool: string) =>
+				pool === "fix" ? [{ slot: "64796161-686e-8b06-a497-4ffc00f14d6b", checkout: CHECKOUT_3129 }] : [],
+			readPullRequestState: async (_tend: unknown, pr: number) => {
+				stateReads.push(pr);
+				return "MERGED" as const;
+			},
+			removeFixWorkspace: async (_tend: unknown, slot: string, options: unknown) => {
+				removed.push([slot, options]);
+			},
+			readProjects: async () => ({}),
+			observeFixing: async () => ({ lanes: [], listed: [] }),
+			workerActivityAt: async () => 0,
+		} as Partial<PrsSeams>);
+		const tend = {
+			draw: async () => {},
+			sessions: {
+				archive: async (id: string) => { archived.push(id); },
+				delete: async (id: string) => { deleted.push(id); },
+			},
+		} as never;
+		const controller = createPrsController({ config: prsConfig({ dev: { ghLogin: "brian" } }), paths, seams });
+		await controller.observe(tend, { sessions: [] });
+
+		/* F1: the roster session and clone of merged #3129. */
+		expect(archived).toEqual(["sess-a66b9bec-7ae3"]);
+		expect(deleted).toEqual(["sess-a66b9bec-7ae3"]);
+		expect(removed).toEqual([["64796161-686e-8b06-a497-4ffc00f14d6b", { discardLocalWork: true }]]);
+		const board = await loadBoardState(paths.board);
+		expect(board.ok && board.state.workspaces).toEqual({});
+		/* F2: #3280's report, answers and ledger row are gone after one read;
+		   #3305's row stands inside its grace, unread. */
+		expect(stateReads.sort()).toEqual([3129, 3280]);
+		expect(board.ok && board.state.reports).toEqual({});
+		expect(board.ok && board.state.answers).toEqual({});
+		const ledger = JSON.parse(readFileSync(paths.ledger, "utf8")) as { reviews: Record<string, unknown> };
+		expect(Object.keys(ledger.reviews)).toEqual(["3305"]);
+		expect(calls.some((call) => call.name === "listWorkspaces")).toBe(true);
 	});
 });

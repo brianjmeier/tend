@@ -375,6 +375,17 @@ describe("glanceWord", () => {
 		expect(idle.glance.word).toBe("watched · nothing to fix · ✓ green");
 	});
 
+	test("a failed lane files under Needs you wearing its reason, with Watch again and Unwatch (Brian's ruling, 2026-09-11)", () => {
+		const own = digest(3394, { author: DEV });
+		const fixing = { lanes: [{ pr: 3394, title: "PR 3394", branch: "fix/3394", listed: true, live: false, region: "your-call" as const, state: "failed" as const, reason: "returned without reporting ×2", folds: [] }], listed: [3394] };
+		const board = computeBoard(region([row(own)], { fixing }), NOW);
+		expect(board.yours.some((entry) => entry.pr === 3394)).toBe(false);
+		const call = board.yourCall.find((entry) => entry.pr === 3394);
+		expect(call?.rowKind).toBe("disagreement");
+		expect(call?.glance.word).toBe("fix failed · returned without reporting ×2");
+		expect(call?.ctas.map((cta) => cta.kind)).toEqual(["fix-again", "unwatch"]);
+	});
+
 	test("the line drops the CI glyph and a bare colour word wherever they stand once the mark says it", () => {
 		expect(lineFactsOf("changes requested · @tiago · conflict · ✕ lint", true)).toEqual(["changes requested", "@tiago", "conflict"]);
 		expect(lineFactsOf("watched · ✕ lint · queue 2", true)).toEqual(["watched", "lint", "queue 2"]);
