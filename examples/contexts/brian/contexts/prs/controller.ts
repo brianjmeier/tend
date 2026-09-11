@@ -2675,6 +2675,8 @@ export const createPrsController = ({
 	 *  board saved, so the row files under its obligation again. */
 	const dropSpentMutes = async (): Promise<void> => {
 		const state = requireBoard();
+		/* Nothing muted, nothing to compare — the common draw. */
+		if (Object.keys(state.muted).length === 0) return;
 		const standing = mutesStanding(state.muted, digestFetch === null ? null : digestFetch.digest.prs);
 		if (Object.keys(standing).length === Object.keys(state.muted).length) return;
 		state.muted = standing;

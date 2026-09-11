@@ -1,3 +1,4 @@
+import { MARKET_PLATES } from "../view-model";
 import type { PullRequestStackPosition } from "./pr-stacks";
 
 /** The branch relationship a board row needs in order to become a card tree. */
@@ -22,18 +23,7 @@ export type PullRequestStackNode<Row extends StackScreenRow> = {
  * under Asked you. Drafts come after the market — a draft is a less urgent
  * member — and Muted last (PR-07): a PR Brian muted claims nothing, so a
  * stack with one unmuted member files where that member does. */
-export const SCREEN_PLATES = [
-	"needsYou",
-	"working",
-	"yours",
-	"asked",
-	"re-review",
-	"volunteers",
-	"waiting",
-	"with-author",
-	"drafts",
-	"muted",
-] as const;
+export const SCREEN_PLATES = ["needsYou", "working", "yours", ...MARKET_PLATES, "drafts", "muted"] as const;
 
 export type ScreenPlate = (typeof SCREEN_PLATES)[number];
 
@@ -41,13 +31,9 @@ type PullRequestStackScreen<Row extends StackScreenRow> = Record<ScreenPlate, Pu
 
 type ScreenInput<Row extends StackScreenRow> = Record<ScreenPlate, readonly Row[]>;
 
-type Plate = ScreenPlate;
-
-const PLATES: readonly Plate[] = SCREEN_PLATES;
-
 type Located<Row extends StackScreenRow> = {
 	row: Row;
-	plate: Plate;
+	plate: ScreenPlate;
 	order: number;
 };
 
@@ -64,11 +50,11 @@ const rowOrder = (located: Located<StackScreenRow>): number =>
 export const pullRequestStackScreen = <Row extends StackScreenRow>(
 	input: ScreenInput<Row>,
 ): PullRequestStackScreen<Row> => {
-	const screen = Object.fromEntries(PLATES.map((plate) => [plate, [] as PullRequestStackNode<Row>[]])) as PullRequestStackScreen<Row>;
+	const screen = Object.fromEntries(SCREEN_PLATES.map((plate) => [plate, [] as PullRequestStackNode<Row>[]])) as PullRequestStackScreen<Row>;
 	const located: Located<Row>[] = [];
 	const placed = new Set<number>();
 	let order = 0;
-	for (const plate of PLATES) {
+	for (const plate of SCREEN_PLATES) {
 		for (const row of input[plate]) {
 			/* The board should already be disjoint. Remaining defensive here makes
 			 * a stale hot-reload projection display one card, never two. */
@@ -85,7 +71,7 @@ export const pullRequestStackScreen = <Row extends StackScreenRow>(
 	}
 
 	for (const members of groups.values()) {
-		const destination = PLATES.find((plate) => members.some((member) => member.plate === plate))!;
+		const destination = SCREEN_PLATES.find((plate) => members.some((member) => member.plate === plate))!;
 		const nodes = new Map<number, PullRequestStackNode<Row>>();
 		for (const member of members) {
 			nodes.set(member.row.pr, { row: member.row, children: [], contains: 0 });

@@ -8,6 +8,7 @@ import {
 import { REVIEW_AGENT, REVIEW_AGENT_CONFIG, STALE_FEED_MS } from "./config";
 import type { LedgerEntry, ReviewType } from "./internal/review-ledger";
 import type { CheckSummary } from "./lib/github";
+import { DAYS_FROM_HOURS } from "./lib/text";
 import type { WorkerState } from "./lib/worker-delegation";
 import type { FixLastReport, FixingView } from "./fixing";
 import type { ReviewRun } from "./internal/review-lifecycle";
@@ -548,10 +549,6 @@ const initialsOf = (login: string): string => {
 	return letters.slice(0, 2).toUpperCase();
 };
 
-/** Hours read as hours this long; past it the lane says days — the same
- *  switch the Workers rows make (PR-07, `workers/view-model-rows.ts`). */
-export const DAYS_FROM_HOURS = 36;
-
 /** '14m' · '2h' · '2h5m' · '2d' — how long a lane has run. */
 export const elapsedOf = (sinceIso: string, now: number): string => {
 	const minutes = Math.max(0, Math.round((now - Date.parse(sinceIso)) / 60_000));
@@ -640,9 +637,18 @@ export const MARKET_PRECEDENCE: { id: MarketGroupId; label: string }[] = [
 	{ id: "with-author", label: "With their author" },
 ];
 
-/** The market's plates, in page order: the five non-draft groups — a draft
+/** The market's plates, in page order: the precedence less Drafts — a draft
  *  files under the Drafts plate whoever opened it. */
-export const MARKET_PLATES: readonly Exclude<MarketGroupId, "drafts">[] = ["asked", "re-review", "volunteers", "waiting", "with-author"];
+export const MARKET_PLATES: readonly Exclude<MarketGroupId, "drafts">[] = MARKET_PRECEDENCE.flatMap(({ id }) =>
+	id === "drafts" ? [] : [id],
+);
+
+/** A market group in one lowered word — the plate's label, a draft's
+ *  'draft': ⌘K's state word for a market row (CK-03, `prStateWord`), where
+ *  the plate is not in view. The board's own word never repeats it
+ *  (review 1.2). */
+export const obligationWord = (group: MarketGroupId): string =>
+	group === "drafts" ? "draft" : (MARKET_PRECEDENCE.find((entry) => entry.id === group)?.label ?? "").toLowerCase();
 
 /* The obligations worth a chip on a muted row, whose own plate is out of view.
    "Drafts" already draws its Draft chip, and the catch-all would put "With
@@ -1173,9 +1179,8 @@ const fact = (rank: GlanceRank, text: string | null): GlanceFact => ({ rank, tex
 
 export const glanceWord = (facts: readonly GlanceFact[]): string =>
 	facts
-		.map((entry, index) => ({ ...entry, index }))
-		.filter((entry): entry is GlanceFact & { text: string; index: number } => entry.text !== null && entry.text !== "")
-		.sort((left, right) => GLANCE_RANKS.indexOf(left.rank) - GLANCE_RANKS.indexOf(right.rank) || left.index - right.index)
+		.flatMap((entry, index) => (entry.text === null || entry.text === "" ? [] : [{ text: entry.text, rank: GLANCE_RANKS.indexOf(entry.rank), index }]))
+		.sort((left, right) => left.rank - right.rank || left.index - right.index)
 		.slice(0, GLANCE_CAP)
 		.map((entry) => entry.text)
 		.join(" · ");

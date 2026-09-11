@@ -74,20 +74,18 @@ import { ageWord, lineFactsOf, MARKET_PLATES, MARKET_PRECEDENCE, SEVERITIES } fr
 type AnyRow = YourCallRow | ReviewingRow | FixingRow | YoursRow | MarketRow;
 type Stage = RegionProps["stage"];
 
-const PLATES = SCREEN_PLATES;
-type PlateId = ScreenPlate;
-const PLATE_LABEL: Readonly<Record<PlateId, string>> = {
+const PLATE_LABEL: Readonly<Record<ScreenPlate, string>> = {
 	needsYou: "Needs you",
 	working: "Working",
 	yours: "Yours",
-	...(Object.fromEntries(MARKET_PRECEDENCE.map(({ id, label }) => [id, label])) as Record<Exclude<PlateId, "needsYou" | "working" | "yours" | "muted">, string>),
+	...(Object.fromEntries(MARKET_PRECEDENCE.map(({ id, label }) => [id, label])) as Record<Exclude<ScreenPlate, "needsYou" | "working" | "yours" | "muted">, string>),
 	muted: "Muted",
 };
 /* Folded until Brian opens them (ruling 1): the drafts, the market's
    catch-all — most of the market sits with its author, and none of it is
    his to review — and the PRs he muted (PR-07), out of sight until their
    head moves. */
-const FOLDED_BY_DEFAULT: readonly PlateId[] = ["with-author", "drafts", "muted"];
+const FOLDED_BY_DEFAULT: readonly ScreenPlate[] = ["with-author", "drafts", "muted"];
 
 /** One control's identity: its kind and the PR it acts on — or, for a
  *  dismiss, the session it ends. */
@@ -102,19 +100,19 @@ const ctaKey = (cta: Cta, pr: number): string =>
    never knew it. */
 const foldKey = (contextId: string): string => `tend.prs.${contextId}.plates.v3`;
 
-const readFolds = (contextId: string): ReadonlySet<PlateId> => {
+const readFolds = (contextId: string): ReadonlySet<ScreenPlate> => {
 	try {
 		const raw = globalThis.localStorage?.getItem(foldKey(contextId));
 		const parsed: unknown = raw === null || raw === undefined ? null : JSON.parse(raw);
 		return new Set(
-			Array.isArray(parsed) ? parsed.filter((id): id is PlateId => (PLATES as readonly string[]).includes(String(id))) : FOLDED_BY_DEFAULT,
+			Array.isArray(parsed) ? parsed.filter((id): id is ScreenPlate => (SCREEN_PLATES as readonly string[]).includes(String(id))) : FOLDED_BY_DEFAULT,
 		);
 	} catch {
 		return new Set(FOLDED_BY_DEFAULT);
 	}
 };
 
-const writeFolds = (contextId: string, folds: ReadonlySet<PlateId>): void => {
+const writeFolds = (contextId: string, folds: ReadonlySet<ScreenPlate>): void => {
 	try {
 		globalThis.localStorage?.setItem(foldKey(contextId), JSON.stringify([...folds]));
 	} catch {
@@ -415,13 +413,13 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 	const context = useContextView();
 	const controls = useControls(dispatch);
 	const [query, setQuery] = useState("");
-	const [folded, setFolded] = useState<ReadonlySet<PlateId>>(() => readFolds(context.id));
+	const [folded, setFolded] = useState<ReadonlySet<ScreenPlate>>(() => readFolds(context.id));
 	const [rowFolds, setRowFolds] = useState<ReadonlySet<number>>(new Set());
 	const screen = useMemo(() => (draw === null ? null : screenOf(draw, query, filters)), [draw, query, filters]);
 	const refresh = controls.state("refresh");
 	const filtering = query.trim() !== "" || filters.authors.length > 0 || filters.statuses.length > 0;
 	const records = useMemo(() => draw === null ? [] : prSearchRecords(draw), [draw]);
-	const togglePlate = (id: PlateId) =>
+	const togglePlate = (id: ScreenPlate) =>
 		setFolded((held) => {
 			const next = new Set(held);
 			if (next.has(id)) next.delete(id);
@@ -473,7 +471,7 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 							{draw.errors.length === 1 ? "PR data failed" : `PR data failed · ${draw.errors.length}`}
 						</Banner>
 					)}
-					{PLATES.map((id) => {
+					{SCREEN_PLATES.map((id) => {
 						const nodes = screen[id];
 						/* An empty plate does not stand (review 1.1): "Needs you 0" as
 						   the board's first line put a zero where the eye lands, and
@@ -498,7 +496,7 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 							</div>
 						);
 					})}
-					{PLATES.every((id) => screen[id].length === 0) ? <EmptyState icon="git">{filtering ? "No pull requests match these filters" : "No pull requests"}</EmptyState> : null}
+					{SCREEN_PLATES.every((id) => screen[id].length === 0) ? <EmptyState icon="git">{filtering ? "No pull requests match these filters" : "No pull requests"}</EmptyState> : null}
 					{draw.status.length === 0 ? null : (
 						<div role="status" aria-label="Pull request data status" className="px-[10px] pt-2 font-mono text-fact text-faint phone:hidden">
 							{draw.status.join(" · ")}

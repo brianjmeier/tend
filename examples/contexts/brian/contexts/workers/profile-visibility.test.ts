@@ -24,7 +24,7 @@ const row = (over: Partial<Omit<WorkerRow, "sessionId">> = {}): WorkerRow & { se
 	work: "working",
 	word: "working",
 	hand: "Reading the changelog for breaking changes in the test runner",
-	chips: ["tend", "brian/the-4932"],
+	chips: [{ text: "tend" }, { text: "brian/the-4932", title: "brian/the-4932" }],
 	branch: "feature/brian/the-4932",
 	cue: null,
 	monitors: [],

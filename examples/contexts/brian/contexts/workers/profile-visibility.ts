@@ -25,7 +25,7 @@ export const workerSearchRow = (row: WorkerRow & { sessionId: string }, now: num
 		word: row.word,
 		...(row.hand === null ? {} : { subtitle: clip(row.hand, SEARCH_LINE_LIMIT) }),
 		...(age.length === 0 ? {} : { age }),
-		keywords: [...row.chips, ...(row.branch === null ? [] : [row.branch]), ...(row.machine === null ? [] : [row.machine])],
+		keywords: [...row.chips.map((chip) => chip.text), ...(row.branch === null ? [] : [row.branch]), ...(row.machine === null ? [] : [row.machine])],
 		target: { desk: sessionKey(row.sessionId) },
 	};
 };

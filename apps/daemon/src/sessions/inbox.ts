@@ -309,8 +309,8 @@ const replyDispatchesOf = (document: StateDocument): ReadonlySet<string> => {
  *  blanked, so "resting 4m, until 20:04 UTC" and "resting 11m, until 20:15
  *  UTC" are one failure told twice, and "#3445" and "#3462" of the same
  *  complaint are one row (PR-03). */
-const messageClassOf = (message: string): string =>
-  firstLineOf(message).replace(/\d\d:\d\d UTC/g, "").replace(/\d+/g, "")
+const messageClassOf = (line: string): string =>
+  line.replace(/\d\d:\d\d UTC/g, "").replace(/\d+/g, "")
 
 /** The shape `restingNote` in examples/contexts/brian/lib/github-budget.ts
  *  spells a GitHub budget rest. The daemon cannot import a context's code,
@@ -346,7 +346,7 @@ const digestOf = (text: string): string => {
  *  counts it down. */
 const failedLaunchItemsOf = (document: StateDocument): LiveInboxItem[] => {
   const replies = replyDispatchesOf(document)
-  const groups = new Map<string, { item: LiveInboxItem; count: number; message: string }>()
+  const groups = new Map<string, { item: LiveInboxItem; count: number }>()
   for (const answer of Object.values(document.invocations)) {
     if (answer.outcome !== "error" || answer.failed === undefined) continue
     if (replies.has(dispatchKeyOf(answer.failed.verb, answer.failed.input))) continue
@@ -365,12 +365,11 @@ const failedLaunchItemsOf = (document: StateDocument): LiveInboxItem[] => {
     const title = context.actions?.find((entry) => entry.name === action)?.title ?? action
     groups.set(key, {
       count: (held?.count ?? 0) + 1,
-      message,
       item: {
         id: `failed:${key}`,
         kind: "failed" as const,
         title,
-        what: "",
+        what: `launch failed: ${message}`,
         source: context.title,
         contextId: context.id,
         at: answer.failed.at,
@@ -381,10 +380,8 @@ const failedLaunchItemsOf = (document: StateDocument): LiveInboxItem[] => {
       },
     })
   }
-  return [...groups.values()].map(({ item, count, message }) => ({
-    ...item,
-    what: `launch failed: ${message}${count > 1 ? ` · ×${count}` : ""}`,
-  }))
+  /* The newest refusal's row, wearing the count once it is a repeat. */
+  return [...groups.values()].map(({ item, count }) => (count > 1 ? { ...item, what: `${item.what} · ×${count}` } : item))
 }
 
 /** Every item a source stands behind right now. */
