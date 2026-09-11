@@ -136,6 +136,8 @@ const rowOf = (session: TendBoardSession, now: number, stage: RegionStage | unde
        its own draws it — the shell's own session surface does. */
     ...(openSession === undefined ? {} : { onOpen: () => openSession(session.id, "replace"), onOpenBeside: () => openSession(session.id, "beside") }),
     ...(stage?.sessionMenu === undefined ? {} : { onMore: (event) => stage.sessionMenu!(session.id, { x: event.clientX, y: event.clientY }) }),
+    /* The shell knows which row the keyboard is on (WK-03): ⌘E / ⌫ act on it. */
+    ...(stage?.focusRow === undefined ? {} : { onFocus: () => stage.focusRow!(session.id), onBlur: () => stage.focusRow!(null) }),
     menuOpen: stage?.menuFor === session.id,
     name: session.displayName.length > 0 ? session.displayName : session.id,
     state,

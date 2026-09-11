@@ -143,6 +143,12 @@ export type RowProps = {
    *  row has no ⋯ — a long press on the row is the same press (h7,
    *  ledger 268 a). */
   readonly onMore?: (event: MorePress) => void
+  /** Keyboard focus arrives in the row or leaves it (WK-03) — focus-within,
+   *  the same reach as the hover verbs: a focused ⋯ or rename field is still
+   *  this row. A view hands the shell the row's session on the way in
+   *  (`stage.focusRow`) so ⌘E / ⌫ act on it, and null on the way out. */
+  readonly onFocus?: () => void
+  readonly onBlur?: () => void
 }
 
 /** Where a row's ⋯ was pressed — the point a menu hangs at: the desktop's
@@ -171,6 +177,8 @@ export function Row({
   onRename,
   onOpenBeside,
   onMore,
+  onFocus,
+  onBlur,
 }: RowProps) {
   const hovered = hoveredProp === true || menuOpen === true
   /* The phone's row (h7, TDA-07, ledger 268 a) is four items in four
@@ -225,6 +233,21 @@ export function Row({
             event.preventDefault()
             onOpen()
           }
+        }}
+        /* Focus-within: a move between the row and its own verbs is no
+           leave. Focus events bubble in React, so the row hears its
+           children's. */
+        onFocus={(event) => {
+          if (onFocus === undefined) return
+          const from = event.relatedTarget
+          if (from instanceof Node && event.currentTarget.contains(from)) return
+          onFocus()
+        }}
+        onBlur={(event) => {
+          if (onBlur === undefined) return
+          const to = event.relatedTarget
+          if (to instanceof Node && event.currentTarget.contains(to)) return
+          onBlur()
         }}
       >
         {child ? (
