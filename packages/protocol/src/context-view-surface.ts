@@ -185,6 +185,8 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "IslandSwatch",
     "IslandVerb",
     "Kbd",
+    "LANDING_STEPS",
+    "LandingBar",
     "LinkedCard",
     "Loader",
     "LOADER_SIZES",
