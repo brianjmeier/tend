@@ -442,6 +442,14 @@ type PrsBoardState = {
 	 *  the record is dropped before the draw and the row files under its
 	 *  obligation again. Boards saved before mutes existed read as {}. */
 	muted: Record<string, string>;
+	/** Brian's PRs the merge queue was seen holding, each with the read that
+	 *  first saw it (B2.c). "Dropped from the queue" is observed, never
+	 *  assumed: a PR the queue never held reads its plain landing facts, and a
+	 *  restart must not forget what was seen — 3402 and 3439 read "dropped
+	 *  from the queue" on 2026-09-11 though neither had auto merge armed.
+	 *  Dropped when the PR leaves the market or Brian disarms it himself.
+	 *  Boards saved before it read as {}. */
+	sawQueued: Record<string, string>;
 };
 
 export type PrsSwitches = { reviewing: boolean; fixing: boolean };
@@ -462,6 +470,7 @@ export const emptyBoardState = (): PrsBoardState => ({
 	switches: { reviewing: false, fixing: false },
 	reviewPublication: "agent-choice",
 	muted: {},
+	sawQueued: {},
 });
 
 /** The mutes that still hold against the market read (PR-07): a record
@@ -694,7 +703,16 @@ const decodeBoardState = (value: unknown): PrsBoardState => {
 			muted[pr] = headSha;
 		}
 	}
-	return { reviews, drafts, reports, answers, clones, workspaces, hands, conversations, switches, reviewPublication, muted };
+	/* PR → the read that first saw it queued (B2.c); absent on older boards. */
+	const sawQueued: Record<string, string> = {};
+	if (value.sawQueued !== undefined) {
+		if (!isRecord(value.sawQueued)) throw new Error("The board state is invalid.");
+		for (const [pr, at] of Object.entries(value.sawQueued)) {
+			if (!Number.isSafeInteger(Number(pr)) || !isString(at) || Number.isNaN(Date.parse(at))) throw new Error("The board state is invalid.");
+			sawQueued[pr] = at;
+		}
+	}
+	return { reviews, drafts, reports, answers, clones, workspaces, hands, conversations, switches, reviewPublication, muted, sawQueued };
 };
 
 /** What a hand is told before Brian's own words: the PR, where it is checked
@@ -1616,7 +1634,6 @@ export const createPrsController = ({
 	let budgetNote: string | null = null;
 	let ledgerSeeded = false;
 	let attentionAll = false;
-	const attentionPrs = new Set<number>();
 	const pressedFixRows = new Map<number, DigestPr>();
 	const rowCache = new Map<number, CachedRow>();
 	/* The market desk's size facts, one read per head (build brief 14); the
@@ -2517,34 +2534,51 @@ export const createPrsController = ({
 		if (activeStateChanged) await save();
 	};
 
+	/* The rows whose detail tier is read: Brian's, the ones under a review or
+	   a watch, and the market's ready ones — the tick's rule and the desk's. */
+	const needsDetail = (pr: DigestPr): boolean =>
+		mine(pr.author) ||
+		requireBoard().reviews[String(pr.pr)] !== undefined ||
+		(fixing?.listed ?? []).includes(pr.pr) ||
+		pr.bucket === "ready";
+
+	/* The queue's memory (B2.c): the board keeps the first read that saw one
+	   of Brian's PRs queued, durably, and the landing facts carry it so
+	   `landingStateOf` may say "dropped from the queue" only of a PR the
+	   queue actually held. Never assumed from a fix lane alone. */
+	const rememberQueue = (pr: number, landing: LandingFacts | null): LandingFacts | null => {
+		if (landing === null) return null;
+		const seen = requireBoard().sawQueued;
+		const key = String(pr);
+		if (landing.queue !== null) seen[key] ??= landing.readAt;
+		const at = seen[key];
+		return at === undefined ? landing : { ...landing, sawQueuedAt: at };
+	};
+
 	const refreshFacts = async (tend: PrsTend): Promise<void> => {
 		if (digestFetch === null) return;
 		const now = seams.now().getTime();
-		const reviews = requireBoard().reviews;
-		const listed = new Set(fixing?.listed ?? []);
 		const current = new Set(digestFetch.digest.prs.map((pr) => pr.pr));
 		for (const cachedPr of rowCache.keys()) {
 			if (!current.has(cachedPr)) rowCache.delete(cachedPr);
+		}
+		/* A PR that left the market takes its queue memory with it. */
+		for (const key of Object.keys(requireBoard().sawQueued)) {
+			if (!current.has(Number(key))) delete requireBoard().sawQueued[key];
 		}
 		sizes.prune(digestFetch.digest.prs.map((pr) => pr.headSha));
 		for (const pr of digestFetch.digest.prs) {
 			const cached = rowCache.get(pr.pr);
 			const sameHead = cached?.row.pr.headSha === pr.headSha;
-			const forced = attentionAll || attentionPrs.has(pr.pr);
-			const needsDetail =
-				mine(pr.author) ||
-				reviews[String(pr.pr)] !== undefined ||
-				listed.has(pr.pr) ||
-				pr.bucket === "ready";
 			let detail = sameHead ? (cached?.row.detail ?? null) : null;
 			let landing = sameHead ? (cached?.row.landing ?? null) : null;
 			let detailAt = sameHead ? (cached?.detailAt ?? 0) : 0;
 			let landingAt = sameHead ? (cached?.landingAt ?? 0) : 0;
 
 			if (
-				needsDetail &&
+				needsDetail(pr) &&
 				!digestFetch.fromCache &&
-				(forced || detail === null || now - detailAt >= DETAIL_FRESHNESS_MS)
+				(attentionAll || detail === null || now - detailAt >= DETAIL_FRESHNESS_MS)
 			) {
 				try {
 					detail = await seams.readDetail(tend, pr);
@@ -2554,7 +2588,7 @@ export const createPrsController = ({
 				}
 			}
 			if (mine(pr.author) && !digestFetch.fromCache) {
-				landing = landingFactsFromDigest(pr, digestFetch.digest.generatedAt);
+				landing = rememberQueue(pr.pr, landingFactsFromDigest(pr, digestFetch.digest.generatedAt));
 				landingAt = landing === null ? 0 : Date.parse(landing.readAt);
 			}
 			rowCache.set(pr.pr, {
@@ -2574,7 +2608,52 @@ export const createPrsController = ({
 			});
 		}
 		attentionAll = false;
-		attentionPrs.clear();
+	};
+
+	/* One desk open, one PR's reads (B2.a): the pressed row is read from
+	   GitHub directly — the same fragment and derivations as the market, one
+	   row — and its detail and landing facts are rebuilt from that read, so
+	   the desk shows what GitHub says now. The market read itself is not
+	   touched: it comes back on the cadence's own tick. A budget rest or a
+	   dead network leaves the row as it was and says so in the strip. */
+	const repairRow = async (tend: PrsTend, prNumber: number): Promise<void> => {
+		if (digestFetch === null || !digestFetch.digest.prs.some((row) => row.pr === prNumber)) return;
+		let fresh: DigestPr;
+		try {
+			fresh = await seams.readDirectRow(tend, prNumber);
+		} catch (error) {
+			budgetNote = messageOf(error);
+			return;
+		}
+		const now = seams.now().getTime();
+		const at = new Date(now).toISOString();
+		digestFetch = {
+			...digestFetch,
+			digest: { ...digestFetch.digest, prs: digestFetch.digest.prs.map((row) => (row.pr === prNumber ? fresh : row)) },
+		};
+		let detail: PrDetail | null = null;
+		if (needsDetail(fresh)) {
+			try {
+				detail = await seams.readDetail(tend, fresh);
+			} catch (error) {
+				budgetNote = messageOf(error);
+			}
+		}
+		const landing = mine(fresh.author) ? rememberQueue(prNumber, landingFactsFromDigest(fresh, at)) : null;
+		rowCache.set(prNumber, {
+			row: {
+				pr: fresh,
+				detail,
+				landing,
+				ledger: ledger?.reviews[String(prNumber)] ?? null,
+				observedAt: at,
+				/* The row was produced by this read, so its facts weigh from now. */
+				digestAt: at,
+				ticket: ticketOf(fresh),
+			},
+			detailAt: detail === null ? 0 : now,
+			landingAt: landing === null ? 0 : now,
+		});
 	};
 
 	const reviewLaneViews = (): ReviewLaneView[] => {
@@ -2621,9 +2700,19 @@ export const createPrsController = ({
 				: {
 						generatedAt: digestFetch.digest.generatedAt,
 						fromCache: digestFetch.fromCache,
-						stale: digestAgeMs(digestFetch.digest, now) > STALE_FEED_MS,
+						/* A cached market IS a stale one (B2.a): during a budget rest
+						   GitHub has not answered since the cache was cut, however
+						   recently that was, and the rows freeze until it does. */
+						stale: digestFetch.fromCache || digestAgeMs(digestFetch.digest, now) > STALE_FEED_MS,
 						ageMinutes: Math.round(digestAgeMs(digestFetch.digest, now) / 60_000),
 					};
+		/* A row's facts wear their read age when the market is resting or the
+		   row is past the feed's window — a fact nobody has confirmed since is
+		   a memory (B2.a); a current row wears none. */
+		const factsAgeOf = (observedAt: string): { factsAge: number } | Record<string, never> => {
+			const ageMs = Math.max(0, now - Date.parse(observedAt));
+			return digestFetch!.fromCache || ageMs > STALE_FEED_MS ? { factsAge: Math.round(ageMs / 60_000) } : {};
+		};
 		const rows =
 			digestFetch === null
 				? []
@@ -2643,6 +2732,7 @@ export const createPrsController = ({
 									digestAt: digestFetch!.digest.generatedAt,
 									ticket: ticketOf(pr),
 									...(size === undefined ? {} : { size }),
+									...factsAgeOf(digestFetch!.fetchedAt),
 								} satisfies BoardRowFacts,
 							];
 						}
@@ -2651,6 +2741,7 @@ export const createPrsController = ({
 							pr,
 							ledger: ledger?.reviews[String(pr.pr)] ?? null,
 							...(size === undefined ? {} : { size }),
+							...factsAgeOf(cached.row.observedAt),
 						};
 						return row.landing?.state === "MERGED" ? [] : [row];
 					});
@@ -3389,6 +3480,8 @@ export const createPrsController = ({
 			throw new Error(`Auto merge on pull request #${prNumber} is not on, or the merge queue already owns it.`);
 		}
 		await seams.disarmMerge(tend, prNumber);
+		/* His own Off is not the queue dropping him: the memory goes with it. */
+		delete requireBoard().sawQueued[String(prNumber)];
 		const cached = rowCache.get(prNumber);
 		if (cached !== undefined) {
 			rowCache.set(prNumber, {
@@ -3844,12 +3937,18 @@ export const createPrsController = ({
 			seams.cadence.quicken();
 			return observe(tend, ctx);
 		}
-		/* A row hint enriches the next scheduled GitHub observation — sooner,
-		   but never now: opening a desk must not run a whole tick. */
-		attentionPrs.add(pr);
-		seams.cadence.quicken();
+		/* A row hint repairs that row now and touches nothing else: opening a
+		   desk must not run a whole tick, and it must not re-arm the market
+		   poll either. It did (B2.a): `quicken()` here put the next search on
+		   the very next tick, and with a desk opening every minute the cadence
+		   never left its fast step — 2026-09-10 saw 845 market searches and
+		   1,288 checks queries, the search every 51–63 s from 16:00 to 23:00Z,
+		   six budget rests during which nothing on the board refreshed. The
+		   board's Refresh press is the one thing that re-arms. */
 		await load();
-		/* The one read a desk open does spend (build brief 14): a market PR's
+		await repairRow(tend, pr);
+		await save();
+		/* The other read a desk open spends (build brief 14): a market PR's
 		   size — files · additions · deletions · commits — once per head, so
 		   a re-open at the same head costs nothing and a push asks again.
 		   Brian's own PRs carry a diff he knows; the market's are the ones he

@@ -45,6 +45,10 @@ export type LandingFacts = {
 	/** When GitHub was asked — the landing's own date, so it can be weighed
 	 *  against the digest's. */
 	readAt: string;
+	/** The read that first saw the merge queue holding this PR, carried by
+	 *  the board across reads and restarts (B2.c). Only a PR that wears it
+	 *  can read "dropped from the queue". */
+	sawQueuedAt?: string;
 };
 
 export type LandingState =
@@ -78,6 +82,11 @@ export type BoardRowFacts = {
 	/** The Linear ticket the PR names — title first, branch second — read
 	 *  once where the row is built; the project lookup keys on it. */
 	ticket: string | null;
+	/** How old the row's GitHub facts are, in minutes — present only while
+	 *  the market is resting on its cache or the row is past the feed's
+	 *  window (B2.a), so every fact line can wear its read age; a current
+	 *  row carries none. */
+	factsAge?: number;
 };
 
 export type LaneChildView = {
@@ -771,6 +780,20 @@ const ciFactsOf = (row: BoardRowFacts, now: number): CiFacts | null => {
 	return ageMs > STALE_FEED_MS ? { ...facts, ageHours: ageMs / 3_600_000 } : facts;
 };
 
+/** The per-fact freshness rule (B2.b), the CI rule above generalised: a
+ *  fact read at `at` is current while nothing fresher has been read beside
+ *  it, or for the feed's window after it; past that, next to a fresher read,
+ *  it is a memory and wears its age in hours. A lane's "22 threads" diagnosed
+ *  on 09-01 sat beside a two-minute-old CI mark with nothing telling them
+ *  apart (2026-09-11). Undefined when the fact is current or undated. */
+export const staleFactAgeHours = (at: string | undefined, freshestReadAt: string, now: number): number | undefined => {
+	if (at === undefined) return undefined;
+	const readAt = Date.parse(at);
+	if (Number.isNaN(readAt) || Date.parse(freshestReadAt) <= readAt) return undefined;
+	const ageMs = now - readAt;
+	return ageMs > STALE_FEED_MS ? ageMs / 3_600_000 : undefined;
+};
+
 /** The facts a PR line prints from the glance word (h5: ≤3 facts): the
  *  compound sentence splits on ' · ', and beside a CI mark the mark's own
  *  glyph goes from every part and a bare colour word that only repeats it
@@ -786,9 +809,10 @@ export const lineFactsOf = (word: string, marked: boolean): string[] =>
 		.filter((part) => !(marked && /^(green|red|running)$/i.test(part)))
 		.slice(0, 3);
 
-/** A stale fact's age, as the ledger prints ages: hours, days past two. */
+/** A stale fact's age, as the ledger prints ages: minutes under an hour
+ *  (a fact past the ten-minute window is not "0h ago"), hours, days past two. */
 export const ageWord = (hours: number): string =>
-	`${hours >= 48 ? `${Math.round(hours / 24)}d` : `${Math.round(hours)}h`} ago`;
+	`${hours >= 48 ? `${Math.round(hours / 24)}d` : hours >= 1 ? `${Math.round(hours)}h` : `${Math.round(hours * 60)}m`} ago`;
 
 /** Honest reviewable wording [F9]: the digest's `reviewable` conflates
  *  CI-green AND CodeRabbit-approved-at-head, so it is never a plain "CI"
@@ -1153,8 +1177,8 @@ export const nextStepsOf = (
 	if (landing.kind === "ready") return ["ready to merge"];
 	if (landing.kind === "armed") return ["auto merge on — lands when the gates pass"];
 	if (landing.kind === "queued") return [`in the merge queue${landing.position === null ? "" : ` · ${landing.position}`}`];
-	/* A lane on the PR reads as ejected whether or not the queue ever held it
-	   (`landingStateOf`); the facts still say when it could land now. */
+	/* An ejected row (the queue held it once, `landingStateOf`) may still be
+	   landable now; the facts say so. */
 	if (isReadyToMerge(row)) return ["ready to merge"];
 	return [];
 };
@@ -1179,6 +1203,8 @@ const fixReportOf = (kept: FixLastReport | undefined): FixReportView | null =>
 			};
 
 type FoldLike = { kind: "rebase" | "conflict" | "ci" | "review"; label: string; state: string; attempt: number; summary?: string };
+/** A lane as `withFolds` reads it: its folds and when they were diagnosed. */
+type LaneLike = { folds: readonly FoldLike[]; diagnosedAt?: string };
 
 const STEP_OF_FOLD: Record<FoldLike["kind"], StepView["id"]> = {
 	rebase: "rebase",
@@ -1188,10 +1214,13 @@ const STEP_OF_FOLD: Record<FoldLike["kind"], StepView["id"]> = {
 };
 
 /** A fix lane's folds, laid over the steps: the fold's state is the mark,
- *  its label a fact, its summary the worker's hand. */
-const withFolds = (steps: StepView[], folds: readonly FoldLike[]): StepView[] =>
+ *  its label a fact, its summary the worker's hand. A fold's facts are the
+ *  lane's diagnosis, frozen at its time (B2.b): next to a fresher row read
+ *  they wear that diagnosis's age, so a ten-day-old thread count no longer
+ *  passes for today's. */
+const withFolds = (steps: StepView[], lane: LaneLike, row: BoardRowFacts | undefined, now: number): StepView[] =>
 	steps.map((step) => {
-		const fold = folds.find((candidate) => STEP_OF_FOLD[candidate.kind] === step.id);
+		const fold = lane.folds.find((candidate) => STEP_OF_FOLD[candidate.kind] === step.id);
 		if (fold === undefined) return step;
 		/* A fold is labelled `CI · 30 failing suites` — its step's name first;
 		   on the step itself that name is the mark's, so the fact drops it. */
@@ -1204,6 +1233,8 @@ const withFolds = (steps: StepView[], folds: readonly FoldLike[]): StepView[] =>
 		if (fold.state !== "done" && fold.state !== "running" && fold.state !== "queued") {
 			facts.push({ text: fold.state, tone: fold.state === "needs-brian" ? "warning" : "error" });
 		}
+		const ageHours = row === undefined ? undefined : staleFactAgeHours(lane.diagnosedAt, row.observedAt, now);
+		if (ageHours !== undefined) facts.push({ text: ageWord(ageHours) });
 		return {
 			...step,
 			state: fold.state === "done" ? "done" : fold.state === "running" ? "running" : "hollow",
@@ -1360,7 +1391,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 		const laneRow = rowsByPr.get(lane.pr);
 		const laneHead = headOf(laneRow, region.dev.ghLogin);
 		const laneLanding = laneRow === undefined ? null : landingStateOf(laneRow, true);
-		const laneSteps = withFolds(stepsOf(laneRow, laneLanding, { branch: lane.branch }, now), lane.folds);
+		const laneSteps = withFolds(stepsOf(laneRow, laneLanding, { branch: lane.branch }, now), lane, laneRow, now);
 		const laneNext = nextOf(laneRow, laneLanding);
 		const laneReport = keptReportOf(lane.pr);
 		if (lane.state === "needs-brian") {
@@ -1561,7 +1592,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 				]),
 				verb: { kind: "open", label: "Open" },
 			}),
-			steps: withFolds(stepsOf(fixRow, fixLanding, { branch: lane.branch }, now), lane.folds),
+			steps: withFolds(stepsOf(fixRow, fixLanding, { branch: lane.branch }, now), lane, fixRow, now),
 			sessionId: lane.sessionId ?? null,
 			...nextOf(fixRow, fixLanding),
 			fixReport: keptReportOf(lane.pr),
@@ -1701,7 +1732,7 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 					/* A draft's next move is on GitHub (mark it ready), not a press here. */
 					verbVisible: !row.pr.isDraft && hand === null && verb !== null && (verb.kind === "merge" || (needsYou && verb.kind === "fix")),
 				}),
-				steps: withFolds(stepsOf(row, landing, {}, now), fix === undefined || fix.live === true ? [] : fix.folds),
+				steps: withFolds(stepsOf(row, landing, {}, now), fix === undefined || fix.live === true ? { folds: [] } : fix, row, now),
 				target: {
 					kind: "branch",
 					branch: row.detail?.headRefName ?? row.pr.headRefName ?? "",
@@ -1831,8 +1862,12 @@ export const computeBoard = (region: PrsRegion, now: number): PrsBoard => {
 };
 
 /** The landing state of one of Brian's PRs, from the landing read plus the
- *  fix lane's own knowledge. Ejected is observed, never assumed: the row was
- *  seen queued and is no longer queued, armed or merged. */
+ *  fix lane's own knowledge. Ejected is observed, never assumed: the queue
+ *  was seen holding the row (`sawQueuedAt`, the board's memory) and it is
+ *  no longer queued, armed or merged. A fix lane alone said "dropped from
+ *  the queue · BLOCKED" of 3402 and 3439, which never had auto merge armed
+ *  (B2.c, 2026-09-11); such a row reads its plain landing facts, and the
+ *  Next line says what blocks it. */
 export const landingStateOf = (row: BoardRowFacts, hasFixLane: boolean): LandingState => {
 	const landing = row.landing;
 	if (landing === null) return { kind: "plain" };
@@ -1845,7 +1880,7 @@ export const landingStateOf = (row: BoardRowFacts, hasFixLane: boolean): Landing
 		};
 	}
 	if (landing.autoMerge) return { kind: "armed" };
-	if (hasFixLane) return { kind: "ejected", reason: landing.mergeStateStatus };
+	if (hasFixLane && landing.sawQueuedAt !== undefined) return { kind: "ejected", reason: landing.mergeStateStatus };
 	if (isReadyToMerge(row)) {
 		return { kind: "ready" };
 	}

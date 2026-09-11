@@ -132,6 +132,10 @@ export type FixLane = {
 	attempt?: number;
 	stoppedAtFold?: string;
 	folds: PublicFold[];
+	/** When the folds were last cut from a diagnosis — the fix list's
+	 *  `lastDiagnosedAt` — so the board can weigh a fold's facts against the
+	 *  row's fresher reads (B2.b). Absent for a lane not yet diagnosed. */
+	diagnosedAt?: string;
 	report?: FixReport;
 	verification?: FixVerification;
 };
@@ -897,6 +901,9 @@ export const viewOf = (runtime: FixRuntime, list: FixList): FixingView => {
 					}),
 			...(lane.stoppedAtFold === undefined ? {} : { stoppedAtFold: lane.stoppedAtFold }),
 			folds: lane.stack.folds.map(publicFold),
+			...(list.entries[String(lane.pr)]?.lastDiagnosedAt === undefined
+				? {}
+				: { diagnosedAt: list.entries[String(lane.pr)]!.lastDiagnosedAt }),
 			...(lane.report === undefined ? {} : { report: structuredClone(lane.report) }),
 			...(lane.verification === undefined
 				? {}
