@@ -115,21 +115,24 @@ const nameOf = (key: string): string =>
         ? "The conversation"
         : `The "${key}" region`
 
-/** The conversation holds the desk's right edge (the design record's
- *  artboards: file and board to the left, the conversation a column on the
- *  right), so a region joins the row to its left. With no conversation
- *  standing the region simply joins at the end. */
-const besideChat = (opened: readonly string[], key: string): readonly string[] => {
-  const chat = opened.indexOf("chat")
-  return chat < 0 ? [...opened, key] : [...opened.slice(0, chat), key, ...opened.slice(chat)]
-}
+/** Where a region stands in the row. The order is the desk's, not the
+ *  memory's and not the hand's: the file region at the left edge, the board
+ *  beside it, then any region this build does not rank in the order it
+ *  arrived, and the conversation holding the right edge (Brian, 2026-09-11:
+ *  "CodeMirror | Board | Chat"; backlog/desk/design.html draws the file
+ *  region left of the board and the conversation a column on the right).
+ *  A region no rank names stands between the board and the conversation. */
+const RANK: Readonly<Record<string, number>> = { files: 0, board: 1, chat: 3 }
+const rankOf = (key: string): number => RANK[key] ?? 2
 
-/** A remembered order, with the conversation at the right edge where the
- *  desk stands it. No build has let a person move a region, so a memory
- *  with the conversation elsewhere is what an earlier build appended after
- *  it — never a choice to keep. */
-const chatLast = (opened: readonly string[]): readonly string[] =>
-  opened.includes("chat") ? [...opened.filter((key) => key !== "chat"), "chat"] : opened
+/** The regions in the order the desk stands them. No build has let a person
+ *  move a region, so an order that differs from this one is only what an
+ *  earlier build appended — a board opened before a file, a conversation
+ *  written first — never a choice to keep; running a remembered desk through
+ *  the same rule repairs it on load without a migration. Regions of equal
+ *  rank keep their arrival order (`sort` is stable). */
+const standOrder = (opened: readonly string[]): readonly string[] =>
+  [...opened].sort((a, b) => rankOf(a) - rankOf(b))
 
 /** Put a region on the desk at its own share, keeping what is already
  *  there. Opening a region that is already open changes nothing — a door is
@@ -142,7 +145,7 @@ export const openInArrangement = (
     ? arrangement
     : {
         ...arrangement,
-        opened: besideChat(arrangement.opened, key),
+        opened: standOrder([...arrangement.opened, key]),
         layout: {
           sizes: {
             ...arrangement.layout.sizes,
@@ -218,9 +221,9 @@ export const restoreArrangement = (
     return false
   }
 
-  /* Order is the memory's, not the desk's: the row stands the regions in
-     the order `opened` names them — with the one rule the desk keeps for
-     itself, the conversation at the right edge. Duplicates go silently —
+  /* Order is the desk's, not the memory's: the regions the memory names
+     are stood in `standOrder`, so a desk an earlier build wrote as Board |
+     Files | Chat opens as Files | Board | Chat. Duplicates go silently —
      they are not a desk anyone lost. */
   const seen = new Set<string>()
   const opened = stringsOf(parsed.opened).filter((key) => {
@@ -232,7 +235,7 @@ export const restoreArrangement = (
   /* A desk of nothing is not a desk. The conversation is Tend's own and is
      always available, so it is what a desk falls back to — the same region
      a Worker opens on for the first time. */
-  const standing = chatLast(opened.length === 0 ? FIRST_DESK.opened : opened)
+  const standing = standOrder(opened.length === 0 ? FIRST_DESK.opened : opened)
   const layout = pruneLayout(
     { sizes: sizesOf(parsed.sizes), tucked: stringsOf(parsed.tucked) },
     standing,

@@ -1929,7 +1929,9 @@ describe("a Worker nobody has opened anything in", () => {
 
     /* ⌘P's door opens the file region and the file in one press, and both
        land in the same value: the region and the path it holds. Until then
-       nothing has listed a tree — a conversation-only desk has none. */
+       nothing has listed a tree — a conversation-only desk has none. The
+       file region stands LEFT of the board it was opened after: the order is
+       the desk's, not the hand's (Brian, 2026-09-11: Files | Board | Chat). */
     expect(daemon.of("filesList")).toHaveLength(0)
     fireEvent.keyDown(view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "p", metaKey: true })
     const door = view.container.querySelector("[data-desk-file-door]") as HTMLElement
@@ -1941,7 +1943,7 @@ describe("a Worker nobody has opened anything in", () => {
     await waitFor(() =>
       expect(JSON.parse(remembered.at(-1)!)).toEqual({
         v: 1,
-        opened: ["board", "files", "chat"],
+        opened: ["files", "board", "chat"],
         sizes: { chat: 3, board: 4, files: 6 },
         tucked: [],
         file: "apps/dashboard/focus.tsx",
@@ -1987,18 +1989,19 @@ describe("coming back to a Worker you arranged", () => {
     const { view } = mountDesk({
       daemon,
       desk: {
-        /* Left with the board BEFORE the file — an order the desk's own
-           fixed peer order would not produce, so the row proves it reads
-           the memory rather than its own list. */
+        /* Left by an earlier build with the board BEFORE the file — the
+           order it was opened in, which the desk no longer keeps (Brian,
+           2026-09-11: Files | Board | Chat). The row stands the repaired
+           order, and each remembered share stays with its own region. */
         opened: ["board", "files", "chat"],
         layout: { sizes: { chat: 2, files: 7, board: 4 }, tucked: [] },
         file: "apps/dashboard/focus.tsx",
       },
     })
     const row = view.container.querySelector("[data-region-row]") as HTMLElement
-    expect([...row.querySelectorAll("[data-region]")].map((region) => region.getAttribute("data-region"))).toEqual(["board", "files", "chat"])
+    expect([...row.querySelectorAll("[data-region]")].map((region) => region.getAttribute("data-region"))).toEqual(["files", "board", "chat"])
     const share = (name: string) => (view.getByRole("region", { name }) as HTMLElement).style.flexGrow
-    expect([share("Board"), share("Files"), share("Conversation")]).toEqual(["4", "7", "2"])
+    expect([share("Files"), share("Board"), share("Conversation")]).toEqual(["7", "4", "2"])
     /* And the file the file region held is open, read once, without anyone
        walking the tree to it. */
     await waitFor(() => expect(daemon.of("filesRead")).toHaveLength(1))
