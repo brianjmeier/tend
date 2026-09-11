@@ -108,15 +108,26 @@ export function Plate({
 
 /* ——— list rows ——— */
 
+/** A chip on a row: the text alone, or the text with the whole value it
+ *  stands for as its tooltip — a branch chip is the branch's tail (WK-04)
+ *  and its title the branch itself. */
+export type RowChip = string | { readonly text: string; readonly title?: string }
+
+const chipText = (chip: RowChip): string => (typeof chip === "string" ? chip : chip.text)
+const chipTitle = (chip: RowChip): string => (typeof chip === "string" ? chip : chip.title ?? chip.text)
+
 export type RowProps = {
   readonly name: string
   readonly state: LifeState
   readonly word: string
   readonly age: string
-  readonly chips?: readonly string[]
+  readonly chips?: readonly RowChip[]
   readonly hand?: string
   /** Draws the hover state (the verbs shown) without a pointer. */
   readonly hovered?: boolean
+  /** The row stands in a selection (WK-03): a shift-click or ⇧↓ / ⇧↑ range
+   *  the view keeps; drawn as the selected wash, said as `data-selected`. */
+  readonly selected?: boolean
   /** The row's ⋯ menu (or a popover of its own) is open: the row keeps the
    *  hover state and the ⋯ reads pressed (ledger 270). */
   readonly menuOpen?: boolean
@@ -143,6 +154,10 @@ export type RowProps = {
    *  row has no ⋯ — a long press on the row is the same press (h7,
    *  ledger 268 a). */
   readonly onMore?: (event: MorePress) => void
+  /** Right-click on the row (WK-03): the same menu the ⋯ opens, at the
+   *  pointer — the view prevents the default so WebKit's own menu (Look Up ·
+   *  Translate) never stands in for it. */
+  readonly onContextMenu?: (event: MouseEvent<HTMLDivElement>) => void
   /** Keyboard focus arrives in the row or leaves it (WK-03) — focus-within,
    *  the same reach as the hover verbs: a focused ⋯ or rename field is still
    *  this row. A view hands the shell the row's session on the way in
@@ -166,6 +181,7 @@ export function Row({
   chips = [],
   hand,
   hovered: hoveredProp,
+  selected,
   menuOpen,
   inside,
   open = true,
@@ -177,6 +193,7 @@ export function Row({
   onRename,
   onOpenBeside,
   onMore,
+  onContextMenu,
   onFocus,
   onBlur,
 }: RowProps) {
@@ -195,7 +212,10 @@ export function Row({
       <div
         {...press.handlers}
         className={cx(
-          "group relative grid h-[38px] items-center gap-3 rounded-press border-b border-line pr-2 hover:bg-hover",
+          /* The row's words are not for selecting (WK-03): a right-click or
+             a shift-click must not paint the word under the pointer — the
+             rename field alone keeps its text selectable. */
+          "group relative grid h-[38px] select-none items-center gap-3 rounded-press border-b border-line pr-2 hover:bg-hover",
           phone
             ? "grid-cols-[14px_minmax(0,1fr)_auto_14px]"
             : /* ALIGNED columns (Brian, notes 3): dot · name · word · hand ·
@@ -210,15 +230,18 @@ export function Row({
               "grid-cols-[14px_minmax(120px,1fr)_110px_minmax(60px,1fr)_minmax(150px,2fr)_40px_minmax(74px,auto)]",
           /* Touch (h7): 44px rows, the long press stands in for the hover
              verbs and the ⋯. */
-          "phone:h-11 phone:select-none phone:gap-2 phone:rounded-none phone:pr-3",
+          "phone:h-11 phone:gap-2 phone:rounded-none phone:pr-3",
           child ? "pl-[34px]" : "pl-3",
           hovered && "bg-hover",
+          selected === true && "bg-selected",
           onOpen !== undefined && editing === undefined && "cursor-pointer",
           onOpen !== undefined && editing === undefined && FOCUS_RING,
         )}
         /* A row that opens is a button for the keyboard too (codex #10):
            Enter / Space open it; its own verbs keep their keys. */
         {...(onOpen !== undefined && editing === undefined ? { role: "button", tabIndex: 0 } : {})}
+        data-selected={selected === true ? "" : undefined}
+        onContextMenu={onContextMenu}
         onClick={
           editing === undefined && onOpen !== undefined
             ? () => {
@@ -265,12 +288,14 @@ export function Row({
           )}
         >
           {editing === undefined ? (
-            <span className="truncate">{name}</span>
+            /* The whole name as the tooltip: a truncated goal reads without
+               opening the desk (WK-03). */
+            <span className="truncate" title={name}>{name}</span>
           ) : (
             <input
               aria-label="Rename"
               autoFocus
-              className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-row-title font-medium text-ink outline-none"
+              className="min-w-0 flex-1 select-text border-0 bg-transparent p-0 font-sans text-row-title font-medium text-ink outline-none"
               value={editing.value}
               onInput={(event) => editing.onInput((event.target as HTMLInputElement).value)}
               onClick={keep}
@@ -327,8 +352,8 @@ export function Row({
               {/* The first chip (the repo) keeps its word up to 12ch; the ones
                   after it (the branch) absorb the truncation (ledger 270). */}
               {chips.map((chip, index) => (
-                <Chip key={chip} className={index === 0 ? "max-w-[12ch] shrink-0" : "min-w-0 max-w-full"} title={chip}>
-                  {chip}
+                <Chip key={chipText(chip)} className={index === 0 ? "max-w-[12ch] shrink-0" : "min-w-0 max-w-full"} title={chipTitle(chip)}>
+                  {chipText(chip)}
                 </Chip>
               ))}
             </span>
