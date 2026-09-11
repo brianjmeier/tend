@@ -1,0 +1,20 @@
+{
+  "artboards": [
+    { "file": "Main.dc.html", "x": 0, "y": 0, "w": 820, "h": 700, "title": "Workers · at rest" },
+    { "file": "Dragging.dc.html", "x": 900, "y": 0, "w": 820, "h": 620, "title": "Carrying a worker" },
+    { "file": "Keyboard.dc.html", "x": 1800, "y": 0, "w": 820, "h": 470, "title": "The same move, no pointer" },
+    { "file": "Sorting.dc.html", "x": 0, "y": 860, "w": 820, "h": 470, "title": "A folder's own order" },
+    { "file": "AgentFiling.dc.html", "x": 900, "y": 860, "w": 820, "h": 400, "title": "A worker files its own" },
+    { "file": "Dark.dc.html", "x": 1800, "y": 860, "w": 820, "h": 470, "title": "Dark" },
+    { "file": "Phone.dc.html", "x": 0, "y": 1480, "w": 390, "h": 844, "title": "Phone · long press" }
+  ],
+  "annotations": [
+    { "id": "note-1", "x": 0, "y": -150, "w": 820, "text": "Folders are the plates that already stand here. The Linear project plates become real folders on first sight, so nothing a person looks at changes on the day this ships — the plate just gains a grip, a sort and a ⋯, and the rows gain a grip in a 12px gutter that is empty until the pointer or focus is on the row." },
+    { "id": "note-2", "x": 900, "y": -150, "w": 820, "text": "The drag is pointer-based, not HTML5 — so it works the same on a phone. The row leaves a dashed gap where it stood, the folder under the hand wears the accent wash, and a 2px accent line says exactly where it lands. Dropping at a place puts that folder on Manual." },
+    { "id": "note-3", "x": 1800, "y": -150, "w": 820, "text": "Every drag has a keyboard twin on the grip: Space picks up, arrows move inside the folder, ⌥arrows cross folders, Enter drops, Esc puts it back — and a live region says each move out loud. No gesture is pointer-only." },
+    { "id": "note-4", "x": 0, "y": 1380, "w": 390, "text": "Touch: a long press on the row carries it, plates are the 36px eyebrow, rows the 44px line." },
+    { "id": "note-5", "x": 900, "y": 1300, "w": 820, "text": "Agents file too: a worker files itself and the workers it delegated, and a context can name a steward that files anyone. The plate says whose hand did it, in the hand — the voice reserved for agent-authored text. Refusals are speakable: \"a worker files itself and the workers it delegated — TEN-9 is neither.\"" },
+    { "id": "note-6", "x": 1800, "y": 1380, "w": 820, "text": "Dark is the same roles with S2_DARK's values — no second design." }
+  ],
+  "launch": { "view": "canvas" }
+}
