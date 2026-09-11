@@ -154,6 +154,7 @@ const s2PrsBoard = {
   ),
   switchFacts: { reviewing: { on: false, wouldStart: [] as number[] }, fixing: { on: true, queued: 2, running: [3268] } },
   readAge: "2m ago" as string | null,
+  readStale: false,
   status: [] as string[],
 }
 
