@@ -2,6 +2,7 @@ import type { WorkerState, WorkerSummary } from "./controller";
 import type { MonitorFact, MonitorFacts } from "./lib/monitor-facts";
 import { cueChip, type DeskReveal } from "./lib/desk-types";
 import { slotFromDisplayName } from "./lib/worker-identity";
+import { ROW_WORD, sessionLife, type RowLife } from "./lib/worker-life";
 import type { ScreenSession, WorkerNode, WorkersScreen } from "./view-model";
 
 /**
@@ -11,21 +12,9 @@ import type { ScreenSession, WorkerNode, WorkersScreen } from "./view-model";
  * the screen the view-model already builds, so every rule is a test.
  */
 
-/** The kit's one state language (h1), spelled here so the view-model stays
- *  free of the kit at runtime (a type-only twin of `tend/kit`'s LifeState). */
-export type RowLife =
-	"working" | "settled" | "queued" | "needs" | "returned" | "resting" | "gone" | "broken";
-
-export const ROW_WORD: Readonly<Record<RowLife, string>> = {
-	working: "working",
-	settled: "settled",
-	queued: "queued",
-	needs: "needs you",
-	returned: "returned",
-	resting: "resting",
-	gone: "gone",
-	broken: "failed",
-};
+/** The state language and a session's rule live in `lib/worker-life.ts`,
+ *  where the desk header reads the same word this row does (WK-02). */
+export { ROW_WORD, type RowLife };
 
 export type WorkerRow = {
 	slot: string;
@@ -76,18 +65,6 @@ export const ageOf = (iso: string | null, now: number): string => {
 	const hours = Math.round(minutes / 60);
 	if (hours < 48) return `${hours}h`;
 	return `${Math.round(hours / 24)}d`;
-};
-
-/** The state a session's glance says, when a Worker is running. */
-const sessionLife = (session: ScreenSession | undefined): RowLife => {
-	if (session === undefined) return "working";
-	if (session.alive === false) return "resting";
-	const conversation = session.conversation;
-	if (conversation === undefined) return "settled";
-	if ((conversation.pendingRequests ?? 0) > 0 || conversation.status === "waiting") return "needs";
-	if (conversation.status === "running" || conversation.status === "compacting") return "working";
-	if (conversation.status === "exited") return "resting";
-	return "settled";
 };
 
 export const lifeOf = (state: WorkerState, session: ScreenSession | undefined): RowLife => {
