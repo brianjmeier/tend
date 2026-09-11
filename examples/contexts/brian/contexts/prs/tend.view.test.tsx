@@ -294,6 +294,20 @@ describe("the Pull requests desk says what to do next (PR-05)", () => {
 		deskOf(deskBoard(false), async (action, input) => { calls.push({ action, input }); return {}; });
 		await waitFor(() => expect(calls).toEqual([{ action: "refresh", input: { pr: 3260 } }]));
 	});
+
+	/* B4: what Brian types under his PR rides the Fix press as the lane's
+	   instruction — `watch { pr, instruction }` — never a separate hand that
+	   the fold then talks over. */
+	test("the composer's Fix press carries the typed words to watch as the instruction", async () => {
+		const calls: Array<{ action: string; input: unknown }> = [];
+		const view = deskOf(deskBoard(false), async (action, input) => { calls.push({ action, input }); return {}; });
+		const composer = view.container.querySelector("[data-first-message] textarea") as HTMLTextAreaElement;
+		fireEvent.input(composer, { target: { value: "rebase first, then squash the fixups" } });
+		fireEvent.click(view.getByRole("button", { name: "Fix" }));
+		await waitFor(() => expect(calls.filter((call) => call.action !== "refresh")).toEqual([
+			{ action: "watch", input: { pr: 3260, instruction: "rebase first, then squash the fixups" } },
+		]));
+	});
 });
 
 describe("the Pull requests desk keeps the report (PR-06)", () => {

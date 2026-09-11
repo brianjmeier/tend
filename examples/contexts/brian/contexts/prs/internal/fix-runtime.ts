@@ -24,7 +24,7 @@ const OBSERVED_AT_EXAMPLE = "2026-08-27T18:04:00Z";
 
 export const FIX_REPORT_RULES = {
 	observedAt: `When you observed the head and CI, as an ISO 8601 date-time such as ${OBSERVED_AT_EXAMPLE}. Required for fix verdicts.`,
-	headSha: "The full 40-hex SHA of the branch head you observed (git rev-parse HEAD after your push). Required for fix verdicts.",
+	headSha: "The full 40-hex SHA of the branch head you observed (git rev-parse HEAD after your push). Required for fix verdicts; for a review verdict, the head you actually reviewed — the draft pins to it.",
 	ciStatus: `CI at that head: exactly one of ${FIX_REPORT_CI_STATUSES.join(", ")} — GitHub's own words (pending, success, in_progress, …) are refused. Required for fix verdicts.`,
 	pushedSha: "The full 40-hex SHA you pushed. Required when the verdict is fixed; omit it otherwise.",
 	summary: `What you did and how you verified it. A fix verdict's summary is 1–${FIX_REPORT_SUMMARY_MAX} characters — longer is refused, move detail into followUps; a review verdict's is 1–4000.`,

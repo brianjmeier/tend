@@ -1190,18 +1190,21 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsBo
 
 /** The conversation's place before there is one (S1Desk): the composer
  *  card whose primary press is the verb — the placeholder says what you
- *  write, the press says what happens. The first message opens Brian's
- *  hand on the PR (`talk`); Enter sends, ⇧Enter breaks the line. */
+ *  write, the press says what happens. The words ride the verb (B4): Fix
+ *  hands them to the lane as Brian's instruction (`watch`), Review to the
+ *  reviewer as its focus (`review`); a lane already live hears them instead
+ *  of relaunching. Enter sends, ⇧Enter breaks the line. */
 function FirstMessage({ pr, controls, verb, seed = "" }: { readonly pr: number; readonly controls: Controls; readonly verb: string; readonly seed?: string }) {
 	/* A report question Brian picked arrives as the draft's first lines (PR-06). */
 	const [draft, setDraft] = useState(seed);
-	const key = `talk:${pr}`;
+	const action = verb === "Review" ? "review" : "watch";
+	const key = `${action}:${pr}`;
 	const state = controls.state(key);
 	const busy = state.busy === true;
 	const send = () => {
 		const message = draft.trim();
 		if (message === "" || busy) return;
-		controls.run(key, "talk", { pr, message });
+		controls.run(key, action, { pr, instruction: message });
 	};
 	return (
 		<div className="mt-auto flex flex-col gap-[6px] pt-[22px]" data-first-message={pr}>

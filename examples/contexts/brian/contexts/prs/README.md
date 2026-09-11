@@ -89,11 +89,26 @@ files migrate into this phased store when read.
 The review ledger (`review-ledger.json`, Tend's own durable file) is the one
 record of which reviews are live, drafted, posted or failed; there is no
 cross-host mutex. Review sessions use a pinned read-only
-checkout and Kimi K3 with `xhigh` thinking. Drafts return to **Your call** with per-finding consent;
-posting is performed by the context and refuses if the head has moved, leaving
-the draft for a fresh Review or Discard. A review posted directly on GitHub
-settles and clears the corresponding local draft on the next due observation;
-GitHub is the publication source of truth.
+checkout and Kimi K3 with `xhigh` thinking. Drafts return to **Your call** with per-finding consent.
+A draft is pinned to the head the lane REVIEWED — the `headSha` its report
+names — not to the head the launch believed (a stale digest head; #3462,
+2026-09-10): posting is performed by the context and refuses only when
+GitHub's head is not that reviewed head, naming both SHAs and offering
+Re-review or Discard. A review posted directly on GitHub settles and clears
+the corresponding local draft on the next due observation; GitHub is the
+publication source of truth.
+
+Re-review resumes the PR's prior review session when it is still around (the
+board's remembered conversation, in the same review checkout, not working):
+the same session is woken with the same assignment plus what moved since the
+head it last covered — the new commits and the files changed, from GitHub's
+compare — so it re-verifies only what changed. A prior session that is
+archived, departed or failed, or one whose checkout is a hand's, falls
+through to a fresh delegate. A lane that has returned keeps the right to hand
+in a revised verdict: a report from the draft's session (or the PR's remembered
+conversation) replaces the draft — same slot and attempt, the newly reviewed
+head — until another lane claims the PR; strangers still hear "That lane does
+not own pull request".
 
 Fixing calls the adjacent W3 module, which owns the durable list, ordered fold
 stack, writable checkout, and fix-report verification. **Watch** and
@@ -179,7 +194,18 @@ writes at once. `A` failing blocks `A1`; it does not block `B`, because `B`'s
 only ancestor is the completed `base`.
 
 **Talk** creates a normal context-origin Worker in the PR checkout. Returned
-PR conversations remain rostered while the PR needs work. On the next
+PR conversations remain rostered while the PR needs work. What Brian types in
+the desk composer before there is a conversation rides the verb press: Fix
+sends it as `watch { pr, instruction }` — kept on the board per PR and
+appended, in his words, to the brief of every fold of that lane (a relaunch
+after a timeout included) until Stop fixing; Review sends it as
+`review { pr, instruction }`, the reviewer's focus for that pass. When the
+lane is already live the same press delivers the words to the running worker
+as a pi follow-up prompt (mail is read only on an inbox check) and does not
+relaunch; a resting worker is mailed and woken. Once a conversation exists the
+desk is the ordinary session surface, which now keeps its composer on a
+resting session too — a send wakes the session and delivers; Revive is the
+explicit press, not the only way to speak. On the next
 observation after Brian approves someone else's PR, or any tracked PR merges
 or closes, Tend archives and permanently deletes its sessions and removes all
 of its owned review, fix, and Talk clones, including local scratch files.
