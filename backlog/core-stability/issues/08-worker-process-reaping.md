@@ -40,22 +40,44 @@ longer exist.
 
 ## Acceptance criteria
 
-- [ ] Each worker's agent starts in its own process group (or a transient
-  `systemd-run --user --scope` where systemd is present), recorded with the
-  workspace so removal can find it without the agent alive.
-- [ ] Ending a session and `workspaces.remove` both terminate the group
-  (TERM, a grace window, KILL) before the checkout is unlinked; a group that
-  refuses to die is reported, not ignored.
-- [ ] Daemon start reaps groups whose workspace no longer exists (the
-  `.remove` quarantine or a missing slot), so a crash mid-removal cannot
-  leak.
-- [ ] A test proves a backgrounded `while(true)` in a worker is gone after
-  the worker is removed; the acceptance harness covers the systemd path.
-- [ ] `docs/pairing-on-workers.md` (or the workers README) states that a
-  worker's processes end with it.
+- [x] Each conversation's agent starts in its own process group (`detached`
+  spawn in `conversations/pi-rpc-client.ts`), noted beside its launch files
+  (`conversations/process-groups.ts`, `<session>.process-group`) so a boot can
+  find it without the agent or this daemon alive.
+- [x] Ending a session terminates the group (TERM, a grace window, KILL) before
+  the close resolves; archive's order is rest → owner's `remove` hook → record,
+  so `workspaces.remove` unlinks a checkout with nothing running in it. A group
+  that outlives SIGKILL is reported and its note kept.
+- [x] Daemon start reaps every noted group this daemon does not hold
+  (`bootReconcile`), so a crash mid-conversation cannot leak; a note from
+  another boot is dropped unsignalled.
+- [x] Tests prove a backgrounded `while(true)` dies with its owner: at the
+  client (`pi-rpc-client.test.ts`), at the host through `rest` and through a
+  reboot (`conversation-host.test.ts`), and against a real detached group
+  (`process-groups.test.ts`). Grace windows run on Effect's `TestClock`.
+- [x] The workers README states that a Worker's processes end with it.
+- [ ] Linux proof on a real box: run the three suites above on `dev-brian`
+  once, and record the measured time a SIGKILLed group takes to disappear
+  (the research note measured ~1.9 s; the budget allows 3 s).
 
 ## Open questions / prerequisites
 
+- **systemd scope (follow-up).** A process group is what every platform has;
+  a tool that `setsid`s out of it escapes. On Linux with systemd the stronger
+  unit is a transient scope — prefix the launch with
+  `systemd-run --user --scope --quiet --unit tend-<session> --` and end it with
+  `systemctl --user kill`. Needs the remote install path and a Linux box to
+  prove; not shipped here.
+- **Effect-native pi client (follow-up).** The group's retirement is an
+  interruptible Effect, but `pi-rpc-client.ts` still holds the child with
+  promise resolvers and runs the retirement from the drain callback. An
+  `acquireRelease` bracket around the spawn would make "spawned ⇒ retired" a
+  property of the code's shape rather than of the `beforeDrain` convention;
+  that is a rewrite of a 27-test file and its own ticket.
+- **The shell's attachments.** `native/tend-shell/src/desktop/attachment.rs`
+  kills only the direct child of a PTY attachment; the PTY hangup reaches the
+  foreground group, but a backgrounded, re-sessioned process is the same
+  shape of leak on the Mac. Separate ticket, Rust-side.
 - The remote channel's request deadline (5 s) is a transport-death heuristic;
   under host starvation every slow RPC looks like a dropped connection and
   the redial tears down the IAP tunnel, which is expensive. Consider letting a
@@ -71,3 +93,10 @@ longer exist.
 Mac `daemon.log` (bursts starting with `the channel request timed out` at
 15:09, 15:13, 15:14, 15:19, 15:23, 15:28, 15:31, 15:39 UTC), `dev-brian`
 `ps --sort=-pcpu` and `/proc/<pid>/cgroup` for the leaked pids.
+
+2026-09-11 — Built on a worktree. The unit is a process group, not a systemd
+scope: it works on the Mac and on Linux alike and needs no install change.
+Verified on Darwin arm64: with `detached` removed the client test fails (the
+loop outlives its owner), with it the loop is gone within the close. The
+remote unit's `KillMode=process` (CS-04) is untouched — the daemon, not
+systemd, ends what it owns.

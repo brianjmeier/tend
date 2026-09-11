@@ -601,4 +601,73 @@ describe("Pi RPC scope ownership", () => {
       await runtime.dispose()
     }
   }, 15_000)
+
+  /* CS-08: pi and what it starts are one process group. */
+  const fakeLedger = () => {
+    const recorded: number[] = []
+    let forgotten = 0
+    return { recorded, forgotten: () => forgotten, ledger: {
+      record: async (pgid: number) => { recorded.push(pgid) },
+      forget: async () => { forgotten += 1 },
+    } }
+  }
+  const gone = async (pid: number) => {
+    const deadline = Date.now() + 5_000
+    while (alive(pid)) {
+      if (Date.now() > deadline) return false
+      await Bun.sleep(10)
+    }
+    return true
+  }
+
+  test("closing the client ends the loop pi backgrounded, then forgets the group's note", async () => {
+    const local = createDaemonRuntime()
+    const directory = fixtureDirectory("tend-pi-group-")
+    const notes = fakeLedger()
+    const client = await spawnPiRpc(commandFor(directory, "--background-loop"), { scope: local.scope("services"), processGroup: { ledger: notes.ledger } })
+    const pid = Number(await waitFile(join(directory, "pid")))
+    const loop = Number(await waitFile(join(directory, "loop-pid")))
+    try {
+      expect(alive(loop)).toBe(true)
+      expect(notes.recorded).toEqual([pid])
+      expect(notes.forgotten()).toBe(0)
+      await client.close()
+      expect(await gone(pid)).toBe(true)
+      expect(await gone(loop)).toBe(true)
+      expect(notes.forgotten()).toBe(1)
+    } finally {
+      for (const orphan of [pid, loop]) { if (alive(orphan)) process.kill(orphan, 9) }
+      await local.dispose()
+    }
+  }, 15_000)
+
+  test("a group that outlives SIGKILL is reported and its note is kept for the next boot", async () => {
+    const local = createDaemonRuntime()
+    const directory = fixtureDirectory("tend-pi-group-survivor-")
+    const notes = fakeLedger()
+    const reports: [string, unknown][] = []
+    const sent: string[] = []
+    let processChild!: ReturnType<typeof actualChild>
+    const client = await spawnPiRpc(commandFor(directory), { scope: local.scope("services"),
+      report: (message, error) => reports.push([message, error]),
+      spawn: input => processChild = actualChild(input),
+      /* A host whose signals reach the child but whose group never empties —
+         the shape of a member the daemon may not signal. */
+      processGroup: { ledger: notes.ledger, budget: { termGraceMs: 60, killGraceMs: 60 }, signals: { signal: (pgid, signal) => {
+        expect(pgid).toBe(processChild.pid)
+        if (signal !== 0) { sent.push(String(signal)); try { process.kill(pgid, signal) } catch { /* already gone */ } }
+        return true
+      } } } })
+    try {
+      await client.close()
+      expect(sent[0]).toBe("SIGTERM")
+      expect(sent.at(-1)).toBe("SIGKILL")
+      expect(reports.map(([message]) => message).some(message => message.includes("survived SIGKILL"))).toBe(true)
+      expect(notes.recorded).toEqual([processChild.pid])
+      expect(notes.forgotten()).toBe(0)
+    } finally {
+      if (alive(processChild.pid)) process.kill(processChild.pid, 9)
+      await local.dispose()
+    }
+  }, 15_000)
 })

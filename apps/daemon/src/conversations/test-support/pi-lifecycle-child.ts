@@ -11,6 +11,14 @@ if (args.includes("--ignore-term")) {
   process.on("SIGTERM", () => writeFileSync(join(directory, "term"), "received"))
   setInterval(() => {}, 10_000)
 }
+/* What a worker's shell leaves behind (CS-08): a busy loop backgrounded in
+   this process's group, never waited on, that outlives this process unless
+   the group is ended as a unit. */
+if (args.includes("--background-loop")) {
+  const loop = Bun.spawn([process.execPath, "-e", "while(true){}"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" })
+  loop.unref()
+  writeFileSync(join(directory, "loop-pid"), String(loop.pid))
+}
 
 const emit = (value: unknown) => process.stdout.write(JSON.stringify(value) + "\n")
 let messageReads = 0
