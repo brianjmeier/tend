@@ -1,0 +1,167 @@
+// view.ts — a PR's situation, and the one record the page draws from it. Imports facts, memory, rules, lanes.
+
+import { short, threadsAwaitingAuthor, type GitHubFacts, type Head } from "./facts"
+import { fixLane, reviewLane } from "./lanes"
+import type { PullRequest, Review, Session, Switches } from "./memory"
+import { doesOweFix, isAsked, isCiGreenToReview, isMine, isMuted, isNotReviewedAtHead, isOpen, isReviewWanted, isRunning, leadingRefusal, refusals, type Holds } from "./rules"
+
+export type Plate = "needsYou" | "working" | "yours" | "volunteers" | "later"
+export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted"
+export type Tone = "bad" | "warn" | "ok" | "none"
+export type Press = "fix" | "review" | "answer" | "post" | "autoMerge" | "stop" | "unmute" | null
+export type GateId = "ci" | "review" | "rebase" | "land"
+export type Gate = { id: GateId; tone: Tone; facts: string[] }
+
+export type Row = {
+  number: number; title: string; url: string; author: string; head: Head; branch: string; base: string
+  isMine: boolean; isDraft: boolean; isMuted: boolean
+  waitingHours: number
+  parent: number | null
+  alsoAsked: string[]
+  plate: Plate; laterGroup: LaterGroup | null
+  headline: string
+  press: Press
+  next: string | null; then: string[]
+  gates: Gate[]
+  question: string | null; draft: Review | null; session: Session | null; instruction: string | null
+  whyNot: { fix: string[]; review: string[] }
+}
+
+const wasDequeued = (gh: GitHubFacts) => gh.dequeuedReason !== null
+const isReadyToLand = (gh: GitHubFacts) => gh.isApproved && gh.isCiGreen && !gh.hasConflicts && !wasDequeued(gh)
+const isLanding = (gh: GitHubFacts) => gh.isQueued || gh.isAutoMergeOn
+const hasReviewedAnOlderHead = (gh: GitHubFacts) => gh.myLastReviewAt !== null && gh.myLastReviewAt !== gh.head
+
+type OnFacts = (gh: GitHubFacts, me: string) => boolean
+const always: OnFacts = () => true
+
+// Every table below ends with an `always` entry, so picking from it is total.
+const pick = <T extends { holds: OnFacts }>(table: T[], gh: GitHubFacts, me: string): T => table.find((entry) => entry.holds(gh, me)) ?? table[table.length - 1]!
+const pickAll = <T extends { holds: OnFacts }>(table: T[], gh: GitHubFacts, me: string): T[] => table.filter((entry) => entry.holds(gh, me))
+
+type GateRule = { tone: Tone; holds: OnFacts; says: (gh: GitHubFacts, me: string) => string }
+const gate = (tone: Tone, holds: OnFacts, says: GateRule["says"]): GateRule => ({ tone, holds, says })
+const threadsWord = (gh: GitHubFacts, me: string) => `${threadsAwaitingAuthor(gh, me).length} threads await you`
+const asksWord = (gh: GitHubFacts) => `asked ${gh.requestedReviewers.map((login) => `@${login}`).join(", ")}`
+const CI: GateRule[] = [
+  gate("bad", (gh) => gh.isCiFailing, () => "✕ failing"),
+  gate("ok", (gh) => gh.isCiGreen, () => "✓ green"),
+  gate("warn", always, () => "running"),
+]
+const REVIEW: GateRule[] = [
+  gate("bad", (gh) => gh.hasChangesRequested, () => "changes requested"),
+  gate("bad", (gh, me) => threadsAwaitingAuthor(gh, me).length > 0, threadsWord),
+  gate("ok", (gh) => gh.isApproved, () => "approved"),
+  gate("warn", (gh) => gh.requestedReviewers.length > 0, asksWord),
+  gate("warn", always, () => "waiting for a review"),
+]
+const REBASE: GateRule[] = [
+  gate("bad", (gh) => gh.hasConflicts, (gh) => `${gh.headRef} → ${gh.baseRef} · conflict`),
+  gate("ok", always, (gh) => `${gh.headRef} → ${gh.baseRef}`),
+]
+const LAND: GateRule[] = [
+  gate("bad", wasDequeued, (gh) => `dropped from the merge queue · ${gh.dequeuedReason}`),
+  gate("ok", (gh) => gh.isQueued, () => "in the merge queue"),
+  gate("ok", (gh) => gh.isAutoMergeOn, () => "auto merge on"),
+  gate("warn", isReadyToLand, () => "ready"),
+  gate("none", always, () => "auto merge off"),
+]
+const GATES: { id: GateId; table: GateRule[] }[] = [{ id: "ci", table: CI }, { id: "review", table: REVIEW }, { id: "rebase", table: REBASE }, { id: "land", table: LAND }]
+
+export const gatesOf = (gh: GitHubFacts, me: string): Gate[] =>
+  GATES.map(({ id, table }) => {
+    const picked = pick(table, gh, me)
+    return { id, tone: picked.tone, facts: [picked.says(gh, me)] }
+  })
+
+type Next = { holds: OnFacts; says: (gh: GitHubFacts, me: string) => string }
+const NEXT: Next[] = [
+  { holds: wasDequeued,                                  says: (gh) => `dropped from the merge queue — ${gh.dequeuedReason}` },
+  { holds: (gh) => gh.hasConflicts,                      says: (gh) => `rebase onto ${gh.baseRef} — conflict` },
+  { holds: (gh) => gh.isCiFailing,                       says: () => "make CI green" },
+  { holds: (gh) => gh.hasChangesRequested,               says: () => "address the change request" },
+  { holds: (gh, me) => threadsAwaitingAuthor(gh, me).length > 0, says: (gh, me) => `answer ${threadsAwaitingAuthor(gh, me).length} review threads` },
+  { holds: (gh) => !gh.isApproved,                       says: () => "waiting for approval" },
+]
+const LANDING: Next[] = [
+  { holds: (gh) => gh.isQueued,                          says: () => "in the merge queue" },
+  { holds: (gh) => gh.isAutoMergeOn,                     says: () => "auto merge on — lands when the gates pass" },
+  { holds: always,                                       says: () => "ready — turn auto merge on" },
+]
+// Every failing gate in order; the first is the Next, the rest the desk's "then" clause.
+export const nextStepsOf = (gh: GitHubFacts, me: string): string[] => {
+  const gates = pickAll(NEXT, gh, me).map((entry) => entry.says(gh, me))
+  return gates.length > 0 ? gates : [pick(LANDING, gh, me).says(gh, me)]
+}
+export const nextOf = (gh: GitHubFacts, me: string): string => nextStepsOf(gh, me)[0]!
+
+const asksYou: Holds        = (pr) => pr.memory.question !== null
+const hasDraft: Holds       = (pr) => pr.memory.draft !== null
+const isWorking: Holds      = (pr) => isRunning(pr.memory.session)
+const isMutedByMe: Holds    = (pr, me) => isMine.holds(pr, me) && isMuted(pr)
+const isMutedForMe: Holds   = (pr, me) => !isMine.holds(pr, me) && isMuted(pr)
+const isMyDraft: Holds      = (pr, me) => isMine.holds(pr, me) && pr.gh.isDraft
+const isLeftToYou: Holds    = (pr, me) => isMine.holds(pr, me) && doesOweFix.holds(pr, me) && !pr.memory.pressed && !pr.memory.switchOn
+const canLand: Holds        = (pr, me) => isMine.holds(pr, me) && isReadyToLand(pr.gh) && !isLanding(pr.gh)
+const isTheirsToReview: Holds = (pr, me) => !isMine.holds(pr, me) && isOpen.holds(pr, me) && isNotReviewedAtHead.holds(pr, me)
+const isAskedOfMe: Holds    = (pr, me) => isTheirsToReview(pr, me) && isAsked(pr, me)
+const canVolunteer: Holds   = (pr, me) => isTheirsToReview(pr, me) && isCiGreenToReview.holds(pr, me) && isReviewWanted.holds(pr, me)
+
+const draftHeadline = (draft: Review | null) => draft === null ? "" : `draft · ${draft.verdict.toLowerCase().replace("_", " ")} · ${draft.findings.length} findings`
+const reviewSkipReason = (pr: PullRequest, me: string) => leadingRefusal(reviewLane.rules, pr, me).reason
+const reviewedHeadline = (gh: GitHubFacts) => hasReviewedAnOlderHead(gh) ? `you reviewed ${short(gh.myLastReviewAt!)} · head moved` : ""
+
+type Situation = { holds: Holds; plate: Plate; press: Press; headline: (pr: PullRequest, me: string) => string }
+const pickBy = <T extends { holds: Holds }>(table: T[], pr: PullRequest, me: string): T => table.find((entry) => entry.holds(pr, me)) ?? table[table.length - 1]!
+
+// Read top-down; the first situation that holds is the row. Order is the priority.
+export const SITUATIONS: Situation[] = [
+  { holds: asksYou,      plate: "needsYou",   press: "answer",    headline: (pr) => `asks you · ${pr.memory.question}` },
+  { holds: hasDraft,     plate: "needsYou",   press: "post",      headline: (pr) => draftHeadline(pr.memory.draft) },
+  { holds: isWorking,    plate: "working",    press: "stop",      headline: (pr, me) => (isMine.holds(pr, me) ? "fixing" : "reviewing") },
+  { holds: isMutedByMe,  plate: "yours",      press: "unmute",    headline: () => "muted · yours to finish" },
+  { holds: isMyDraft,    plate: "later",      press: null,        headline: () => "draft" },
+  { holds: isLeftToYou,  plate: "needsYou",   press: "fix",       headline: (pr, me) => nextOf(pr.gh, me) },
+  { holds: canLand,      plate: "yours",      press: "autoMerge", headline: (pr, me) => nextOf(pr.gh, me) },
+  { holds: isMine.holds, plate: "yours",      press: null,        headline: (pr, me) => nextOf(pr.gh, me) },
+  { holds: isMutedForMe, plate: "later",      press: "unmute",    headline: () => "muted" },
+  { holds: isAskedOfMe,  plate: "needsYou",   press: "review",    headline: () => "asked you" },
+  { holds: canVolunteer, plate: "volunteers", press: null,        headline: (pr) => reviewedHeadline(pr.gh) },
+  { holds: () => true,   plate: "later",      press: null,        headline: (pr, me) => reviewSkipReason(pr, me) },
+]
+
+type Later = { group: LaterGroup; holds: Holds }
+const LATER: Later[] = [
+  { group: "muted",       holds: (pr) => isMuted(pr) },
+  { group: "drafts",      holds: (pr) => pr.gh.isDraft },
+  { group: "waiting",     holds: (pr) => pr.gh.requestedReviewers.length > 0 },
+  { group: "with-author", holds: () => true },
+]
+
+const underSwitch = (pr: PullRequest, switchOn: boolean): PullRequest => ({ ...pr, memory: { ...pr.memory, switchOn } })
+
+const HOUR_MS = 3_600_000
+
+export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: number): Row => {
+  const { gh, memory } = bare
+  const pr = underSwitch(bare, switches.fixing)
+  const situation = pickBy(SITUATIONS, pr, me)
+  const laterGroup = situation.plate === "later" ? pickBy(LATER, pr, me).group : null
+  const mine = isMine.holds(pr, me)
+  const [next = null, ...then] = mine ? nextStepsOf(gh, me) : []
+  return {
+    number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,
+    isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr),
+    waitingHours: (now - gh.openedAt) / HOUR_MS,
+    parent: pr.parent?.gh.number ?? null,
+    alsoAsked: gh.requestedReviewers.filter((login) => login !== me),
+    plate: situation.plate, laterGroup, headline: situation.headline(pr, me), press: situation.press,
+    next, then,
+    gates: gatesOf(gh, me),
+    question: memory.question, draft: memory.draft, session: memory.session, instruction: memory.instruction,
+    whyNot: {
+      fix: refusals(fixLane.rules, pr, me).map((rule) => rule.reason),
+      review: refusals(reviewLane.rules, underSwitch(bare, switches.reviewing), me).map((rule) => rule.reason),
+    },
+  }
+}

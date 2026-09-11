@@ -43,8 +43,10 @@ describe("a pressed Fix", () => {
 		await tend.press.fix(3260);
 		expect(started(tend)).toEqual([]);
 		await tend.tick();
-		expect(started(tend)).toMatchObject([{ pr: 3260, session: "sess-1", goal: expect.stringContaining("Fix PR #3260 (brian/the-3260 → main)") }]);
-		expect(started(tend)[0]!.goal).toContain("CI is failing; make it green.");
+		const [worker] = started(tend);
+		expect(worker).toMatchObject({ pr: 3260, session: "sess-1" });
+		expect(worker!.goal).toContain("Fix PR #3260 (brian/the-3260 → main)");
+		expect(worker!.goal).toContain("CI is failing; make it green.");
 		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "fixing", press: "Stop" });
 		expect((await tend.remembered(3260)).session).toBe("sess-1");
 	});

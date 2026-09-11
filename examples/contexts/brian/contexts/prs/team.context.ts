@@ -1,408 +1,296 @@
-import {
-	defineContext,
-	type ActionProps,
-	type InferActionInput,
-	type Tend,
-} from "tend";
+// team.context.ts — the only file that knows Tend. Builds Io from Tend's seams and declares the context.
+//
+//   facts ← memory ← rules ← lanes ← view ← store ← context
+//   (each file imports only from the ones to its left)
+
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
+
+import { defineContext, type ActionProps, type ContextProps, type InferActionInput, type Tend } from "tend";
+
 import { callerOf } from "./lib/caller";
-
-import {
-	createPrsController,
-	prsConfigFromEnvironment,
-	removePrsWorker,
-	restorePrsWorker,
-	REVIEW_WORKER_VERDICTS,
-	REVIEW_PUBLICATION_POLICIES,
-	type PrsBoard,
-} from "./controller";
-import type { WorkerCard } from "./lib/worker-delegation";
-import { FIX_REPORT_CI_STATUSES, FIX_REPORT_RULES, FIX_VERDICTS } from "./internal/fix-runtime";
+import { budgetedRunner, sharedRateLimitGate } from "./lib/github-budget";
+import { createManagedCommandRunner, runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./lib/managed-command";
+import { createProfileWorkers } from "./lib/profile-workers";
+import { promptSessionContinuation, sendSessionContinuation } from "./lib/session-continuation";
+import type { WorkerCard, WorkerSummary, WorkerTend } from "./lib/worker-delegation";
 import type { WorkflowProfile } from "./lib/workflow-profile";
+import { babysittingOf, requestWorkerPrBabysitting } from "./babysit";
+import { managedRepositoryOf, settingsOf } from "./settings";
+import type { Io, Settings } from "./lanes";
+import type { Report, Verdict } from "./memory";
+import { GitHubRateLimited, makeStore, type Store } from "./store";
+import type { Row } from "./view";
 
-export type { PrsBoard } from "./controller";
+export type { Row } from "./view";
 
-const switchInput = {
-	on: { type: "boolean", description: "true switches it on, false off." },
-} as const;
-
-const reviewPublicationInput = {
-	policy: {
-		type: "string",
-		enum: REVIEW_PUBLICATION_POLICIES,
-		description: "How future review rounds publish: agent-choice, auto-post, or approval-required.",
-	},
-} as const;
-
-const prInput = {
-	pr: { type: "number", description: "The pull request number." },
-} as const;
-
-/** The desk composer's words ride the verb press (B4): Fix/Watch keeps them
- *  on the lane for every fold; Review hands them to the reviewer as its
- *  focus; on a lane already live they reach the running worker instead. */
-const prPressInput = {
-	...prInput,
-	instruction: { type: "string", optional: true, description: "Brian's words for the worker, from the desk composer." },
-} as const;
-
-const draftPatchInput = {
-	...prInput,
-	ops: {
-		type: "array",
-		description:
-			"One edit per finding of the pull request's review draft. `finding` is the finding's zero-based index in the draft as reported; findings are never removed, `dropped` takes one out of the review and `dropped: false` restores it; `note` is one short line of why.",
-		items: {
-			type: "object",
-			properties: {
-				finding: "number",
-				severity: {
-					type: "string",
-					enum: ["blocker", "concern", "suggestion", "praise"],
-					optional: true,
-				},
-				title: { type: "string", optional: true },
-				why_it_matters: { type: "string", optional: true },
-				suggested_fix: { type: "string", optional: true },
-				dropped: { type: "boolean", optional: true },
-				note: { type: "string", optional: true },
-			},
-		},
-	},
-} as const;
-
-const answerInput = {
-	...prInput,
-	answer: { type: "string", description: "Brian's answer to the stopped fix fold." },
-} as const;
-
-const delegateInput = {
-	goal: {
-		type: "string",
-		description: "The single review lane this subreviewer owns, in the delegating reviewer's words.",
-	},
-	model: {
-		type: "string",
-		optional: true,
-		description: "An explicit Pi model route for this subreviewer.",
-	},
-} as const;
-
-const findingInput = {
-	type: "object",
-	properties: {
-		severity: {
-			type: "string",
-			enum: ["blocker", "concern", "suggestion", "praise"],
-		},
-		title: "string",
-		file: "string",
-		lines: "string",
-		why_it_matters: "string",
-		suggested_fix: "string",
-	},
-} as const;
-
-const reportInput = {
-	...prInput,
-	verdict: {
-		type: "string",
-		/* One report tool serves both halves. Review workers may hand back a
-		   draft or block; `posted` is deliberately absent because only the
-		   context publishes. Fix workers keep their complete verdict set. */
-		description:
-			"For a review lane, report drafted or blocked; the PRs context alone produces posted. Fix lanes use their fix verdicts.",
-		enum: [...new Set([...REVIEW_WORKER_VERDICTS, ...FIX_VERDICTS])],
-	},
-	/* The fix half's contract is declared once, in `internal/fix-runtime.ts`
-	   (B1.a): the enum and the rule texts below are the ones the decoder
-	   enforces, so the schema a worker's tool shows refuses `ciStatus:
-	   "pending"` before the context does, and names the field when it does. */
-	summary: { type: "string", description: FIX_REPORT_RULES.summary },
-	questions: { type: "array", items: "string", optional: true, description: FIX_REPORT_RULES.questions },
-	event: {
-		type: "string",
-		enum: ["APPROVE", "REQUEST_CHANGES", "COMMENT"],
-		optional: true,
-		description: "Required for review verdicts (including blocked); omit for fix verdicts.",
-	},
-	findings: {
-		type: "array",
-		items: findingInput,
-		optional: true,
-		description:
-			"Required for review verdicts. Use [] when none; a blocked review keeps any verified findings already established. Omit for fix verdicts.",
-	},
-	observedAt: { type: "string", optional: true, description: FIX_REPORT_RULES.observedAt },
-	headSha: { type: "string", optional: true, description: FIX_REPORT_RULES.headSha },
-	ciStatus: {
-		type: "string",
-		enum: FIX_REPORT_CI_STATUSES,
-		optional: true,
-		description: FIX_REPORT_RULES.ciStatus,
-	},
-	pushedSha: { type: "string", optional: true, description: FIX_REPORT_RULES.pushedSha },
-	threadsAnswered: { type: "array", items: "string", optional: true, description: FIX_REPORT_RULES.threadsAnswered },
-	publication: {
-		type: "string",
-		enum: ["post", "hold"],
-		optional: true,
-		description: "Required for a drafted review when the run's publication policy is agent-choice.",
-	},
-	followUps: { type: "array", items: "string", optional: true, description: FIX_REPORT_RULES.followUps },
-} as const;
-
-const dismissInput = {
-	sessionId: { type: "string", optional: true },
-	slot: { type: "string", optional: true },
-} as const;
-
-const inspectInput = {
-	sessionId: { type: "string", optional: true },
-	root: { type: "string", optional: true },
-} as const;
-
-const refreshInput = {
-	pr: { type: "number", optional: true },
-} as const;
-
-const talkInput = {
-	pr: { type: "number" },
-	message: { type: "string" },
-} as const;
-
-const reportPayload = (input: InferActionInput<typeof reportInput>): unknown => {
-	if (
-		input.verdict === "drafted" ||
-		(input.verdict === "blocked" && (input.event !== undefined || input.findings !== undefined))
-	) {
-		return {
-			pr: input.pr,
-			verdict: input.verdict,
-			summary: input.summary,
-			event: input.event,
-			findings: input.findings,
-			...(input.publication === undefined ? {} : { publication: input.publication }),
-			/* The head the lane reviewed pins its draft (B3.a). */
-			...(input.headSha === undefined ? {} : { headSha: input.headSha }),
-		};
-	}
-	return {
-		pr: input.pr,
-		verdict: input.verdict,
-		summary: input.summary,
-		observedAt: input.observedAt,
-		headSha: input.headSha,
-		ciStatus: input.ciStatus,
-		...(input.pushedSha === undefined ? {} : { pushedSha: input.pushedSha }),
-		...(input.threadsAnswered === undefined
-			? {}
-			: { threadsAnswered: input.threadsAnswered }),
-		...(input.questions === undefined ? {} : { questions: input.questions }),
-		...(input.followUps === undefined ? {} : { followUps: input.followUps }),
-	};
+export type PrsDraw = {
+	rows: Row[];
+	switches: { fixing: boolean; reviewing: boolean };
+	repository: string;
+	/** How old the GitHub read is, in ms; null before the first. */
+	readAge: number | null;
+	/** GitHub asked us to rest until then. */
+	restingUntil: number | null;
+	inbox: { id: string; kind: "pr"; title: string; what: string; at: string; unresolved: true; target: { kind: "desk"; key: string } }[];
 };
 
-export const createTeamPrsContext = (profile: WorkflowProfile) => {
-	const controller = createPrsController({
-		config: prsConfigFromEnvironment(process.env),
+type PrsTend = Tend<PrsDraw, WorkerCard> & WorkerTend & ManagedCommandHost;
+
+const isWorking = (state: WorkerSummary["state"]) => state === "running" || state === "pending";
+const isGone = (state: WorkerSummary["state"]) => state === "archived" || state === "departed";
+
+/** The reports workers filed, waiting for the tick that settles them. */
+const mailbox = new Map<string, Report[]>();
+const file = (sessionId: string, report: Report) => { mailbox.set(sessionId, [...(mailbox.get(sessionId) ?? []), report]); };
+const take = (sessionId: string): Report | null => mailbox.get(sessionId)?.shift() ?? null;
+
+const reportInput = {
+	kind: { type: "string", enum: ["pushed", "reviewed", "question", "nothing", "failed"], description: "pushed (a fix landed on the branch), reviewed (a verdict with findings), question (only Brian can decide), nothing (nothing to do at this head), failed." },
+	head: { type: "string", optional: true, description: "The full 40-hex SHA you pushed or reviewed. Required for pushed and reviewed." },
+	summary: { type: "string", optional: true, description: "What you did, or the review body." },
+	verdict: { type: "string", enum: ["APPROVE", "REQUEST_CHANGES", "COMMENT"], optional: true, description: "Required for reviewed." },
+	findings: { type: "array", items: "string", optional: true, description: "One line per finding; [] when none. Reviewed only." },
+	question: { type: "string", optional: true, description: "Required for question: one concrete question for Brian." },
+	reason: { type: "string", optional: true, description: "Required for nothing and failed." },
+} as const;
+
+const required = (value: string | undefined, field: string): string => {
+	if (value === undefined || value === "") throw new Error(`The report needs \`${field}\`.`);
+	return value;
+};
+
+export const reportOf = (input: InferActionInput<typeof reportInput>): Report => {
+	switch (input.kind) {
+		case "pushed": return { kind: "pushed", head: required(input.head, "head"), summary: input.summary ?? "" };
+		case "reviewed": return { kind: "reviewed", head: required(input.head, "head"), summary: input.summary ?? "", verdict: required(input.verdict, "verdict") as Verdict, findings: input.findings ?? [] };
+		case "question": return { kind: "question", question: required(input.question, "question") };
+		case "nothing": return { kind: "nothing", reason: input.reason ?? "" };
+		case "failed": return { kind: "failed", reason: input.reason ?? "" };
+	}
+};
+
+export const createTeamPrsContext = (profile: WorkflowProfile, settings: Settings = settingsOf()) => {
+	const { delegation, roster } = createProfileWorkers(profile, { namespace: "prs" });
+	const babysitting = babysittingOf(settings);
+	const repository = `${settings.owner}/${settings.repo}`;
+	const runners = new WeakMap<object, ManagedCommandRunner>();
+	const gh = (tend: PrsTend, args: string[]) => {
+		const runner = runners.get(tend) ?? budgetedRunner(createManagedCommandRunner(tend));
+		runners.set(tend, runner);
+		return runChecked(runner, ["gh", ...args], { source: "prs" });
+	};
+	const workerContext = (ctx: ContextProps) => ({ sessions: ctx.sessions.map((session) => ({ id: session.id, displayName: session.displayName, alive: session.alive, ...(session.conversation === undefined ? {} : { conversation: session.conversation }) })) });
+
+	const ioOf = (tend: PrsTend, ctx: ContextProps): Io => ({
+		settings,
+		now: () => Date.now(),
+		file: {
+			read: async (path) => {
+				try { return await readFile(path, "utf8"); } catch { return null; }
+			},
+			write: async (path, text) => {
+				await mkdir(dirname(path), { recursive: true });
+				await writeFile(path, text);
+			},
+		},
+		github: {
+			graphql: async (query, variables) => {
+				const args = Object.entries(variables).flatMap(([key, value]) => ["-F", `${key}=${value ?? ""}`]);
+				try {
+					return (JSON.parse(await gh(tend, ["api", "graphql", "-f", `query=${query}`, ...args])) as { data?: unknown }).data;
+				} catch (error) {
+					const resting = sharedRateLimitGate().restingUntil();
+					if (resting !== undefined) throw new GitHubRateLimited(resting);
+					throw error;
+				}
+			},
+			post: async (number, review, at, verdict) => {
+				const body = [review.summary, ...review.findings.map((finding) => `- ${finding}`)].join("\n\n");
+				await gh(tend, ["api", "-X", "POST", `repos/${repository}/pulls/${number}/reviews`, "-f", `body=${body}`, "-f", `event=${verdict}`, "-f", `commit_id=${at}`]);
+			},
+			// No merge-method flag: with a merge queue the queue decides, and `--rebase --auto` is refused.
+			autoMerge: async (number, on) => { await gh(tend, ["pr", "merge", String(number), "--repo", repository, on ? "--auto" : "--disable-auto"]); },
+			comment: async (number, body) => { await gh(tend, ["pr", "comment", String(number), "--repo", repository, "--body", body]); },
+		},
+		roster: async () => {
+			const projection = await delegation.reconcile(tend, workerContext(ctx));
+			const activeAt = new Map(ctx.sessions.map((session) => [session.id, session.lastActiveAt === undefined ? undefined : Date.parse(session.lastActiveAt)]));
+			return projection.workers.flatMap((worker) => {
+				if (worker.sessionId === null || isGone(worker.state)) return [];
+				const startedAt = worker.createdAt === undefined ? 0 : Date.parse(worker.createdAt);
+				const checkout = worker.workspace === undefined || worker.workspace.mode === "foreign" ? "" : worker.workspace.cwd;
+				return [{ id: worker.sessionId, running: isWorking(worker.state), checkout, startedAt, lastActiveAt: activeAt.get(worker.sessionId) ?? startedAt }];
+			});
+		},
+		workers: {
+			delegate: async ({ goal, branch }) => {
+				const worker = await delegation.delegate(tend, workerContext(ctx), {
+					role: "background",
+					goal,
+					origin: { kind: "context", contextId: "prs", goal: goal.split("\n")[0] ?? goal },
+					workspace: { mode: "isolated", repository: managedRepositoryOf(settings.workspaceRepo), branch },
+				});
+				const now = Date.now();
+				return { id: worker.sessionId, running: true, checkout: "", startedAt: now, lastActiveAt: now };
+			},
+			send: (session, body) =>
+				session.running
+					? promptSessionContinuation(tend.sessions, { id: session.id, message: body, revive: false })
+					: sendSessionContinuation(tend.sessions, { id: session.id, body, revive: true }),
+			stop: (session) => tend.sessions.kill(session.id),
+			retire: async (session) => { await delegation.dismiss(tend, workerContext(ctx), { sessionId: session.id }); },
+		},
+		reports: { take: async (session) => take(session.id) },
 	});
 
-	return defineContext<PrsBoard, WorkerCard>({
+	let store: Store | null = null;
+	const storeOf = async (tend: PrsTend, ctx: ContextProps): Promise<Store> => {
+		if (store === null) {
+			store = makeStore(ioOf(tend, ctx));
+			await store.load();
+		}
+		return store;
+	};
+
+	const drawOf = (standing: Store): PrsDraw => {
+		const state = standing.read();
+		const rows = standing.rows();
+		return {
+			rows,
+			switches: state.switches,
+			repository,
+			readAge: state.refreshedAt === 0 ? null : Date.now() - state.refreshedAt,
+			restingUntil: state.restingUntil > Date.now() ? state.restingUntil : null,
+			inbox: rows
+				.filter((row) => row.press === "answer" || row.press === "post")
+				.map((row) => ({ id: `pr:${row.number}`, kind: "pr", title: `#${row.number} ${row.title}`, what: row.headline, at: new Date().toISOString(), unresolved: true, target: { kind: "desk", key: String(row.number) } })),
+		};
+	};
+
+	const prInput = { pr: { type: "number", description: "The pull request number." } } as const;
+	const wordsInput = { ...prInput, instruction: { type: "string", optional: true, description: "Brian's words for the worker, from the desk composer." } } as const;
+	const textInput = { ...prInput, text: { type: "string", description: "What Brian typed." } } as const;
+	const switchInput = { on: { type: "boolean", description: "true switches it on, false off." } } as const;
+	const autoMergeInput = { ...prInput, ...switchInput } as const;
+
+	type Act = (standing: Store) => Promise<unknown>;
+	const acting = async (tend: Tend<PrsDraw, WorkerCard>, ctx: ActionProps, act: Act) => {
+		const standing = await storeOf(tend as PrsTend, ctx);
+		await act(standing);
+		await tend.draw(drawOf(standing));
+	};
+
+	return defineContext<PrsDraw, WorkerCard>({
 		id: profile.state.contextId("prs"),
-	title: "Pull Requests",
-	/* The icon the shell wears for this context (ledger 177). */
-	icon: "git",
-	inbox: (draw) => draw.inbox ?? [],
-	/* The devbox holds the monorepo, so that is where review lanes belong. A
-	   context aimed at another repository has to run where that repository is
-	   reachable — unset keeps the devbox. */
-	machine: profile.execution.machine(),
-	loop: {
-		every: "30s",
-		run: async (tend, ctx) => {
-			await controller.observe(tend, ctx);
+		title: "Pull Requests",
+		icon: "git",
+		inbox: (draw) => draw.inbox,
+		machine: profile.execution.machine(),
+		loop: {
+			every: "30s",
+			run: async (tend, ctx) => {
+				const standing = await storeOf(tend as PrsTend, ctx);
+				await babysitting.advance({
+					contextId: "prs", destination: "prs", sessions: ctx.sessions,
+					move: (sessionId) => tend.sessions.move(sessionId, "prs"),
+					compact: (sessionId) => tend.sessions.configure({ id: sessionId, compact: true }),
+					revive: (sessionId) => tend.sessions.revive(sessionId),
+					watch: async (item) => {
+						await babysitting.register(roster, item);
+						const now = Date.now();
+						await standing.actions.adopt(item.pr, { id: item.sessionId, running: true, checkout: item.checkout, startedAt: now, lastActiveAt: now });
+					},
+				});
+				await standing.tick();
+				await tend.draw(drawOf(standing));
+			},
 		},
-	},
-	sessionLifecycle: {
-		remove: (tend, event, ctx) => removePrsWorker(tend, event, ctx),
-		restore: (tend, session) => restorePrsWorker(tend, session),
-	},
-	actions: {
-		review: {
-			description: "Review one unclaimed market pull request in its pinned checkout.",
-			input: prPressInput,
-			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prPressInput>, ctx: ActionProps) =>
-				controller.review(tend, ctx, { pr: input.pr, ...(input.instruction === undefined ? {} : { instruction: input.instruction }) }),
+		sessionLifecycle: {
+			remove: (tend, event, ctx) => delegation.remove(tend, event, ctx),
+			restore: (tend, session) => delegation.restore(tend, session),
 		},
-		"re-review": {
-			description: "Re-review one changed market pull request in its pinned checkout — the prior review session resumes when it is still around.",
-			input: prPressInput,
-			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prPressInput>, ctx: ActionProps) =>
-				controller.review(tend, ctx, { pr: input.pr, ...(input.instruction === undefined ? {} : { instruction: input.instruction }) }),
+		actions: {
+			fix: {
+				description: "Fix this pull request of mine: a worker starts on the next tick, or the words reach the worker already on it.",
+				input: wordsInput, access: "all",
+				run: (tend, input: InferActionInput<typeof wordsInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.fix(input.pr, input.instruction ?? null)),
+			},
+			review: {
+				description: "Review this pull request: a reviewer starts on the next tick, or the words reach the reviewer already on it.",
+				input: wordsInput, access: "user",
+				run: (tend, input: InferActionInput<typeof wordsInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.review(input.pr, input.instruction ?? null)),
+			},
+			send: {
+				description: "Say something to the worker on this pull request; with none, the words wait for the worker to come.",
+				input: textInput, access: "user",
+				run: (tend, input: InferActionInput<typeof textInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.send(input.pr, input.text)),
+			},
+			answer: {
+				description: "Answer the worker's question; it resumes with the answer on the next tick.",
+				input: textInput, access: "user",
+				run: (tend, input: InferActionInput<typeof textInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.answer(input.pr, input.text)),
+			},
+			stop: {
+				description: "Stop the worker on this pull request.",
+				input: prInput, access: "user",
+				run: (tend, input: InferActionInput<typeof prInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.stop(input.pr)),
+			},
+			mute: {
+				description: "Mute this pull request: theirs until its head moves, mine until Unmute.",
+				input: prInput, access: "user",
+				run: (tend, input: InferActionInput<typeof prInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.mute(input.pr)),
+			},
+			unmute: {
+				description: "Unmute this pull request.",
+				input: prInput, access: "user",
+				run: (tend, input: InferActionInput<typeof prInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.unmute(input.pr)),
+			},
+			post: {
+				description: "Post the drafted review at the head it reviewed.",
+				input: prInput, access: "user",
+				run: (tend, input: InferActionInput<typeof prInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.post(input.pr)),
+			},
+			discard: {
+				description: "Discard the drafted review.",
+				input: prInput, access: "user",
+				run: (tend, input: InferActionInput<typeof prInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.discard(input.pr)),
+			},
+			"auto-merge": {
+				description: "Switch GitHub's auto merge on or off for this pull request of mine.",
+				input: autoMergeInput, access: "user",
+				run: (tend, input: InferActionInput<typeof autoMergeInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.autoMerge(input.pr, input.on)),
+			},
+			fixing: {
+				description: "Switch autonomous fixing on or off: every pull request of mine that owes a fix gets a worker while on.",
+				input: switchInput, access: "user",
+				run: (tend, input: InferActionInput<typeof switchInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.setSwitch("fixing", input.on)),
+			},
+			reviewing: {
+				description: "Switch autonomous reviewing on or off: every pull request that asks me, or wants an approval with green CI, gets a reviewer while on.",
+				input: switchInput, access: "user",
+				run: (tend, input: InferActionInput<typeof switchInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.setSwitch("reviewing", input.on)),
+			},
+			refresh: {
+				description: "Read GitHub again now.",
+				input: {}, title: "Refresh pull requests", access: "user",
+				run: (tend, _input, ctx) => acting(tend, ctx, async (standing) => { standing.quicken(); await standing.tick(); }),
+			},
+			report: {
+				description: "File the outcome of your work on the pull request: pushed, reviewed, question, nothing or failed. The context acts on it on its next tick.",
+				input: reportInput,
+				run: async (_tend, input: InferActionInput<typeof reportInput>, ctx: ActionProps) => {
+					const caller = callerOf(ctx.caller);
+					if (caller.kind !== "agent") throw new Error("Only a worker files a report.");
+					file(caller.sessionId, reportOf(input));
+					return { accepted: true };
+				},
+			},
+			babysit: {
+				description: "After opening your own PR, compact this calling session after this turn and watch the PR using the same session and checkout. End your turn after acceptance.",
+				input: prInput, access: "context",
+				run: (tend, input: InferActionInput<typeof prInput>, ctx: ActionProps) => requestWorkerPrBabysitting(tend as PrsTend, ctx, input.pr, callerOf(ctx.caller), settings, "prs"),
+			},
 		},
-		watch: {
-			description: "Watch one authored pull request through its deterministic fix folds.",
-			input: prPressInput,
-			access: "all",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prPressInput>, ctx: ActionProps) =>
-				controller.fix(tend, ctx, input.pr, input.instruction),
-		},
-		babysit: {
-			description: "After opening your own PR, compact this calling session after this turn and watch the PR using the same session and checkout. Use when the user requested babysitting; otherwise ask once after opening the PR. End your turn after acceptance. Do not call Watch separately or start another worker.",
-			input: prInput,
-			access: "context",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>, ctx: ActionProps) =>
-				controller.babysit(tend, ctx, input.pr, callerOf(ctx.caller)),
-		},
-		"stop-fixing": {
-			description: "Stop the live fix fold and remove the pull request from the durable fix watch.",
-			input: prInput,
-			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>, ctx: ActionProps) =>
-				controller.stop(tend, ctx, input.pr),
-		},
-		merge: {
-			description: "Switch GitHub auto merge on for an authored pull request that is ready now.",
-			input: prInput,
-			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>) =>
-				controller.merge(tend, input.pr),
-		},
-		disarm: {
-			description: "Switch GitHub auto merge off before the merge queue owns the pull request.",
-			input: prInput,
-			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>) =>
-				controller.disarm(tend, input.pr),
-		},
-		post: {
-			description: "Post one reviewed draft's standing findings — every finding not dropped — if its head has not moved.",
-			input: prInput,
-			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>) =>
-				controller.post(tend, input),
-		},
-		"draft-patch": {
-			description:
-				"Revise one review draft's findings — severity, text, dropped, a note — by index. Brian from the desk, or the lane that drafted it when he writes back.",
-			input: draftPatchInput,
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof draftPatchInput>, ctx: ActionProps) =>
-				controller.draftPatch(tend, input, callerOf(ctx.caller)),
-		},
-		discard: {
-			description: "Discard one review draft, preserving resources owned by a live replacement review.",
-			input: prInput,
-			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>) =>
-				controller.discard(tend, input.pr),
-		},
-		answer: {
-			description: "Record Brian's answer and delegate a fresh fix fold carrying it and the prior report.",
-			input: answerInput,
-			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof answerInput>, ctx: ActionProps) =>
-				controller.answer(tend, ctx, input),
-		},
-		skip: {
-			description: "Acknowledge and close one fix-fold question without starting another writer.",
-			input: prInput,
-			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>, ctx: ActionProps) =>
-				controller.skip(tend, ctx, input.pr),
-		},
-		"dismiss-report": {
-			description: "Dismiss the last fix report kept on one authored pull request's desk; the lane, if any, is untouched.",
-			input: prInput,
-			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>) =>
-				controller.dismissReport(tend, input.pr),
-		},
-		report: {
-			description: "Report one bounded review or fix pass for the pull request owned by this context lane.",
-			input: reportInput,
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof reportInput>, ctx: ActionProps) =>
-				controller.report(tend, ctx, reportPayload(input), callerOf(ctx.caller)),
-		},
-		delegate: {
-			description: "Delegate one review pass into this review lane's attached checkout and report back by mail.",
-			input: delegateInput,
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof delegateInput>, ctx: ActionProps) =>
-				controller.delegate(tend, ctx, input, callerOf(ctx.caller)),
-		},
-		inspect: {
-			description: "Inspect one review lane or its complete delegated review tree.",
-			input: inspectInput,
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof inspectInput>, ctx: ActionProps) =>
-				controller.inspect(tend, ctx, input),
-		},
-		dismiss: {
-			description: "Acknowledge and dismiss one returned review lane.",
-			input: dismissInput,
-			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof dismissInput>, ctx: ActionProps) =>
-				controller.dismiss(tend, ctx, input),
-		},
-		reviewing: {
-			description: "Switch autonomous reviewing on or off: the pilot launches reviews on its own only while on.",
-			input: switchInput,
-			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof switchInput>, ctx: ActionProps) =>
-				controller.setSwitch(tend, ctx, { name: "reviewing", on: input.on }),
-		},
-		mute: {
-			description: "Mute one market pull request at its current head — not for me — until its head moves. GitHub is not touched.",
-			input: prInput,
-			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>) =>
-				controller.mute(tend, { pr: input.pr }),
-		},
-		unmute: {
-			description: "Unmute one market pull request: it files under its obligation again.",
-			input: prInput,
-			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>) =>
-				controller.unmute(tend, { pr: input.pr }),
-		},
-		"review-publication": {
-			description: "Choose the publication contract snapshotted by future review rounds.",
-			input: reviewPublicationInput,
-			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof reviewPublicationInput>) =>
-				controller.setReviewPublication(tend, input),
-		},
-		fixing: {
-			description: "Switch autonomous fixing on or off: the fix list hands queued folds to workers on its own only while on.",
-			input: switchInput,
-			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof switchInput>, ctx: ActionProps) =>
-				controller.setSwitch(tend, ctx, { name: "fixing", on: input.on }),
-		},
-		refresh: {
-			description: "Refresh stale pull-request facts when the board or one row receives attention.",
-			input: refreshInput,
-			/* ⌘K's verb for this context; no + — PRs come from GitHub. */
-			title: "Refresh pull requests",
-			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof refreshInput>, ctx: ActionProps) =>
-				controller.refresh(tend, ctx, input.pr),
-		},
-		talk: {
-			description:
-				"Open Brian's own conversation on one pull request — an agent in that PR's checkout, briefed by the PR's facts and this first message. One session per PR.",
-			input: talkInput,
-			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof talkInput>, ctx: ActionProps) =>
-				controller.talk(tend, ctx, input),
-		},
-		"stop-hand": {
-			description: "End one PR session: stop its worker tree, close its conversation, and release its checkout.",
-			input: prInput,
-			access: "user",
-			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>, ctx: ActionProps) =>
-				controller.stopHand(tend, ctx, input.pr),
-		},
-	},
 	});
 };

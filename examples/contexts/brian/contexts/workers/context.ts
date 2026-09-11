@@ -1,7 +1,8 @@
 import { defineContext, local, ssh, type ActionProps, type ContextProps, type InferActionInput, type Tend } from "tend";
 
 import { isForeign, withDeskFacts, workerRoot, type WorkerCard, type WorkersDraw, type WorkersProjection, type WorkspaceChoice } from "./controller";
-import { requestWorkerPrBabysitting, workerPrBabysitting } from "./prs/controller";
+import { requestWorkerPrBabysitting, workerPrBabysitting } from "./prs/babysit";
+import { settingsOf as prsSettingsOf } from "./prs/settings";
 import { callerOf } from "./lib/caller";
 import { originOf } from "./lib/caller";
 import { opt } from "./lib/decode";
@@ -281,7 +282,8 @@ export const createWorkersContext = (
 	steward: StewardRule = () => false,
 ) => {
 	const { delegation: workerController, roster, monitors: monitorStore } = createProfileWorkers(profile);
-	const babysitting = profile.prs.kind === "team" ? workerPrBabysitting() : undefined;
+	const prsSettings = profile.prs.kind === "team" ? prsSettingsOf() : undefined;
+	const babysitting = prsSettings === undefined ? undefined : workerPrBabysitting(prsSettings);
 	const baseMachine = profile.execution.machine();
 	/* The folders, beside the roster in this context's private state. */
 	const folders = createFolderStore({ namespace: profile.state.namespace("workers") });
@@ -494,7 +496,7 @@ export const createWorkersContext = (
 				access: "context" as const,
 				input: { pr: { type: "number" as const, description: "Your authored PR number." } },
 				run: (tend: Tend<WorkerRegion, WorkerCard>, input: { pr: number }, ctx: ActionProps) =>
-					requestWorkerPrBabysitting({ ...tend, draw: async () => {} }, ctx, input.pr, callerOf(ctx.caller)),
+					requestWorkerPrBabysitting(tend, ctx, input.pr, callerOf(ctx.caller), prsSettings!, "workers"),
 			} } : {}),
 			delegate: {
 				description:

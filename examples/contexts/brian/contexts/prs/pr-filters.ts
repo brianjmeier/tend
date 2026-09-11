@@ -1,6 +1,6 @@
 import type { ContextSearchSection, ContextSearchVerb, LifeState } from "tend/kit";
 import { matchSearchFields, type SearchField } from "./lib/search-fields";
-import { prSearchText } from "./internal/pr-search";
+import { searchText as prSearchText } from "./lib/search-fields";
 
 export type PrFilters = { readonly authors: readonly string[]; readonly statuses: readonly string[]; readonly prs?: readonly number[] };
 export const NO_PR_FILTERS: PrFilters = { authors: [], statuses: [] };

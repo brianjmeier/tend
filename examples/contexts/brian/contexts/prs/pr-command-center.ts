@@ -1,7 +1,7 @@
 import type { CommandCenterMode } from "tend/kit";
 import { matchesPrFilters, NO_PR_FILTERS, type PrFilters, type PrSearchRecord, prSearchFields } from "./pr-filters";
 import { matchSearchFields } from "./lib/search-fields";
-import { prSearchText, prSearchTerms } from "./internal/pr-search";
+import { searchText as prSearchText, searchTerms as prSearchTerms } from "./lib/search-fields";
 
 type PrCommandOptions = {
   readonly records: readonly PrSearchRecord[];

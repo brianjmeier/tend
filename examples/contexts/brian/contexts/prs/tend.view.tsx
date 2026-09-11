@@ -3,12 +3,12 @@ import { EmptyState, Press, sessionOfKey, useContextView, type ContextPresenter,
 import selection from "./profile/selection.json";
 import { profileConfigurationKey, profileSelectionOf } from "./lib/profile-display";
 
-import type { PrsBoard } from "./controller";
+import type { PrsDraw } from "./team.context";
 import type { WorkerCard } from "./lib/worker-delegation";
 import SoloPrsView, { Desk as SoloPrsDesk, isSoloPrsDraw, presentSoloPrs } from "./solo/view";
 import TeamPrsView, { Desk as TeamPrsDesk, present as presentTeamPrs } from "./team.view";
 
-type TeamProps = RegionProps<PrsBoard, WorkerCard>;
+type TeamProps = RegionProps<PrsDraw, WorkerCard>;
 type SoloProps = Parameters<typeof SoloPrsView>[0];
 
 const isSoloProps = (props: TeamProps | SoloProps): props is SoloProps => isSoloPrsDraw(props.draw);

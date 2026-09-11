@@ -243,10 +243,10 @@ describe("the presses that touch no worker", () => {
 	});
 
 	test("Mute on his own PR holds at every head: no worker touches it until Unmute", async () => {
-		const tend = await standing({ switches: { fixing: true }, prs: [mine({ ci: "failing" })] });
+		const tend = await standing({ switches: { fixing: true }, prs: [mine()] });
 		await tend.tick();
 		await tend.press.mute(3462);
-		tend.github(3462, { head: REVIEWED_HEAD });
+		tend.github(3462, { head: REVIEWED_HEAD, ci: "failing" });
 		await tend.tick();
 		expect(started(tend)).toEqual([]);
 		expect(row(tend, 3462)).toMatchObject({ plate: "yours", isMuted: true, press: "Unmute" });

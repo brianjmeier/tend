@@ -10,7 +10,7 @@ import { describe, expect, test } from "bun:test";
 
 import { prSearchCatalog, type PrSearchRecord } from "./pr-filters";
 import { prAge, prSearchRecords, prStateWord } from "./presentation";
-import { boardOf, seenPr } from "./testing/board";
+import { rowsOf as worldRowsOf } from "./testing/board";
 import { ME, type World } from "./testing/world";
 
 const records: readonly PrSearchRecord[] = [
@@ -87,44 +87,42 @@ describe("prSearchCatalog", () => {
 /* The page's rows into search records (CK-03 / CK-04; redesign ruling 24):
    one fact for the state — the row's own word, `needs you` under Needs
    you, else the headline's first fact — the dot from the row's tone, the
-   wait as an age, the presses as verbs, the plate as the status facet, and
+   wait as an age, the press as a verb, the plate as the status facet, and
    the fact card's Next · Landing · Stack as fields. */
 describe("prSearchRecords", () => {
 	const world: World = {
 		prs: [
-			{ number: 1, author: ME, ci: "green", waitingHours: 0.5, remembered: { fix: { state: "unanswered" } } },
+			{ number: 1, author: ME, ci: "green", waitingHours: 0.5, remembered: { fix: { state: "question", question: "keep both?" } } },
 			{ number: 2, author: "c", waitingHours: 3, remembered: { review: { sessionId: "sess-2" } } },
-			{ number: 3, author: ME, ci: "green", reviewBot: "pending", waitingHours: 50, remembered: { fix: { state: "running" } } },
+			{ number: 3, author: ME, ci: "failing", waitingHours: 50, remembered: { fix: { state: "running" } } },
 			{ number: 6, author: ME, ci: "failing", hasConflicts: true, changesRequestedBy: ["alanpog"], branch: "b/6", base: "main", waitingHours: 28 },
-			{ number: 7, author: ME, ci: "green", approvals: 1, branch: "b/7", base: "b/6", waitingHours: 26 },
-			{ number: 4, author: "d", needsVolunteer: true, isReviewable: true, waitingHours: 30 },
-			{ number: 8, author: "d", requestedReviewers: [ME], isReviewable: true, waitingHours: 31 },
+			{ number: 7, author: ME, ci: "green", isApproved: true, branch: "b/7", base: "b/6", waitingHours: 26 },
+			{ number: 4, author: "d", isApprovalShort: true, waitingHours: 30 },
+			{ number: 8, author: "d", requestedReviewers: [ME], waitingHours: 31 },
 			{ number: 5, author: "e", isDraft: true },
 		],
 	};
-	const records = prSearchRecords(boardOf(world));
+	const records = prSearchRecords(worldRowsOf(world));
 	const of = (pr: number) => records.find((record) => record.number === pr)!;
-	const headlineOf = (pr: number) => seenPr(world, pr).headline;
 
 	test("the state is the row's own word (ruling 24): `needs you` under Needs you, the headline's first fact elsewhere, never the plate's label nor the compound", () => {
 		expect(of(1).word).toBe("needs you");
 		expect(of(8).word).toBe("needs you");
 		expect(of(6).word).toBe("needs you");
-		expect(of(2).word).toBe(headlineOf(2).split(" · ")[0]);
+		expect(of(2).word).toBe("reviewing");
 		expect(of(3).word).toBe("fixing");
-		expect(of(7).word).toBe("ready to merge");
-		/* Under Volunteers the word is the fact, never `needs volunteers`; a
-		   row with nothing to say has no word — the catalog prints its plate. */
-		expect(of(4).word).toBe("CI + CodeRabbit at head");
-		expect(of(5).word).toBeUndefined();
-		expect(prStateWord({ pr: 9, group: "asked" })).toBeUndefined();
-		expect(prStateWord({ pr: 9, plate: "needsYou" })).toBe("needs you");
-		expect(prSearchCatalog(records)[0]!.rows.find((row) => row.id === "pr:5")?.word).toBe("Later");
+		expect(of(7).word).toBe("ready — turn auto merge on");
+		/* A row with nothing to say has no word — the catalog prints its plate. */
+		expect(of(4).word).toBeUndefined();
+		expect(of(5).word).toBe("draft");
+		expect(prStateWord({ plate: "volunteers", headline: "" })).toBeUndefined();
+		expect(prStateWord({ plate: "needsYou", headline: "asked you" })).toBe("needs you");
+		expect(prSearchCatalog(records)[0]!.rows.find((row) => row.id === "pr:4")?.word).toBe("Volunteers");
 	});
 
-	test("the status facet is the plate (the five of ruling 1), whatever list the row came on", () => {
+	test("the status facet is the plate (the five of ruling 1), in the page's order — a stack's child right after its root", () => {
 		expect(records.map((record) => [record.number, record.status])).toEqual([
-			[1, "Needs you"], [2, "Working"], [3, "Working"], [6, "Needs you"], [7, "Yours"], [8, "Needs you"], [4, "Volunteers"], [5, "Later"],
+			[8, "Needs you"], [6, "Needs you"], [7, "Yours"], [1, "Needs you"], [2, "Working"], [3, "Working"], [4, "Volunteers"], [5, "Later"],
 		]);
 		expect(prSearchCatalog(records)[1]!.rows.filter((row) => row.id.startsWith("status:")).map((row) => row.id)).toEqual([
 			"status:Later", "status:Needs you", "status:Volunteers", "status:Working", "status:Yours",
@@ -143,25 +141,26 @@ describe("prSearchRecords", () => {
 			["Repository", "acme/repo"],
 		]);
 		expect(card(7)?.slice(0, 3)).toEqual([
-			["Next", "ready to merge"],
-			["Landing", "CI ✓ · Review ✓ · Rebase ✓ · Land ✓"],
+			["Next", "ready — turn auto merge on"],
+			["Landing", "CI ✓ · Review ✓ · Rebase ✓ · Land ◐"],
 			["Stack", "lands after #6"],
 		]);
 		/* A market row carries no Next and no bar (ruling 12). */
 		expect(card(8)?.map(([label]) => label)).toEqual(["Review", "Author", "Status", "Repository"]);
 	});
 
-	test("the dot is the sidebar's (stateOf: the row's tone, else the plate's); the age the wait, in minutes, hours, then days", () => {
-		expect(records.map((record) => [record.number, record.state])).toEqual([[1, "broken"], [2, "working"], [3, "working"], [6, "broken"], [7, "working"], [8, "needs"], [4, "resting"], [5, "resting"]]);
+	test("the dot is the sidebar's; the age the wait, in minutes, hours, then days", () => {
+		expect(records.map((record) => [record.number, record.state])).toEqual([[8, "needs"], [6, "needs"], [7, "working"], [1, "needs"], [2, "working"], [3, "working"], [4, "resting"], [5, "resting"]]);
 		/* Days from 24h (ruling 11): the 30-hour wait is '1d', not '30h'. */
-		expect(records.map((record) => record.age)).toEqual(["30m", "3h", "2d", "1d", "1d", "1d", "1d", "1h"]);
+		expect(records.map((record) => record.age)).toEqual(["1d", "1d", "1d", "30m", "3h", "2d", "1d", "1h"]);
 		expect(prAge(null)).toBeUndefined();
 		expect(prAge(0)).toBeUndefined();
 	});
 
-	test("the row's presses are its verbs, as the page decided them", () => {
-		expect(of(3).verbs).toEqual([{ id: "stop-fixing", label: "Stop fixing", action: "stop-fixing", input: { pr: 3 } }]);
-		expect(of(1).verbs).toEqual([{ id: "fix-again", label: "Watch again", action: "watch", input: { pr: 1 } }]);
-		expect(of(2).verbs).toEqual([]);
+	test("the row's press is its verb, as the page decided it", () => {
+		expect(of(3).verbs).toEqual([{ id: "stop", label: "Stop", action: "stop", input: { pr: 3 } }]);
+		expect(of(6).verbs).toEqual([{ id: "fix", label: "Fix", action: "fix", input: { pr: 6 } }]);
+		expect(of(7).verbs).toEqual([{ id: "autoMerge", label: "Auto merge", action: "auto-merge", input: { pr: 7, on: true } }]);
+		expect(of(4).verbs).toEqual([]);
 	});
 });
