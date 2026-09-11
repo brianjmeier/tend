@@ -19,7 +19,7 @@ import type { FixLane } from "./internal/fix-runtime";
 import type { DigestPr } from "./internal/review-digest";
 import TeamPrsView from "./team.view";
 import { Desk } from "./tend.view";
-import { computeBoard, type BoardRowFacts, type PrsRegion } from "./view-model";
+import { computeBoard, type BoardRowFacts, type PrsBoard, type PrsRegion } from "./view-model";
 
 afterEach(cleanup);
 
@@ -211,5 +211,89 @@ describe("the Pull requests page", () => {
 		fireEvent.click(within(waiting).getByRole("button", { name: "Mute" }));
 		expect(within(waiting).getByRole("button", { name: "Open" })).toBeDefined();
 		await waitFor(() => expect(calls).toEqual([{ action: "unmute", input: { pr: 3473 } }, { action: "mute", input: { pr: 3220 } }]));
+	});
+});
+
+/* ————— the desk: Next above the ledger, tones on the marks, the report first (PR-05, PR-06) ————— */
+
+const SHA = "f".repeat(40);
+/** Brian's #3260 as the audit saw it: red CI (the ADR gate), three approvals,
+ *  a conflict, auto merge on — and a worker's report kept from an earlier
+ *  fold, the lane long gone. */
+const mine3260 = (): BoardRowFacts => ({
+	...facts(digest(3260, { author: "brian", headSha: SHA, headRefName: "brian/the-2584", baseRefName: "main", title: "feat(infra): prototype Cloud Run" })),
+	detail: { checks: { state: "failing", failing: ["ADR Approval Gate"] }, hasConflict: true, approvalsAtHead: 3, changesRequestedAtHead: [], mergeQueueEntry: null, headRefName: "brian/the-2584", baseRefName: "main", isCrossRepository: false, headSha: SHA },
+	landing: { state: "OPEN", isDraft: false, mergeable: "CONFLICTING", mergeStateStatus: "DIRTY", autoMerge: true, queue: null, headSha: SHA, checks: null, readAt: "2026-09-11T11:58:00Z" },
+});
+const kept = {
+	report: { pr: 3260, verdict: "needs-brian" as const, summary: "Rebased onto main; the ADR gate wants a sign-off I cannot give.", questions: ["Approve the ADR yourself, or ask @alanpog?", "Keep the fallback route?"], observedAt: "2026-09-11T10:00:00Z", headSha: SHA, ciStatus: "failing", threadsAnswered: [], followUps: [] },
+	fold: "Rebase · conflict",
+	sessionId: "worker:3260",
+	verifiedSha: "a".repeat(40),
+};
+const deskBoard = (withReport: boolean) =>
+	computeBoard({ ...region, rows: [mine3260()], fixing: { lanes: [], listed: [], ...(withReport ? { reports: { "3260": kept } } : {}) } }, Date.parse("2026-09-11T12:00:00Z"));
+const deskOf = (board: PrsBoard, dispatch: DeskArgs["dispatch"] = async () => ({})) =>
+	render(
+		<TendViewProvider runtime={{ ...runtime, context: { ...runtime.context, draw: board } as unknown as TendViewRuntime["context"] }}>
+			<Desk {...deskProps("3260")} draw={board} dispatch={dispatch} />
+		</TendViewProvider>,
+	);
+
+describe("the Pull requests desk says what to do next (PR-05)", () => {
+	test("the Next line stands above the ledger and each step's mark wears its gate's tone", () => {
+		const view = deskOf(deskBoard(false));
+		const next = view.container.querySelector("[data-next]") as HTMLElement;
+		expect(next.textContent).toBe("Nextrebase onto main — conflict");
+		const ledger = view.container.querySelector("[data-step]")!.parentElement!;
+		expect(next.compareDocumentPosition(ledger) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect([...view.container.querySelectorAll("[data-step]")].map((step) => [step.getAttribute("data-step"), step.getAttribute("data-tone")])).toEqual([
+			["ci", "bad"],
+			["review", "ok"],
+			["rebase", "bad"],
+			["land", "ok"],
+		]);
+		/* Without a report the composer stands as before, unfolded. */
+		expect(view.queryByRole("button", { name: /^Conversation/ })).toBeNull();
+		expect(view.container.querySelector("[data-first-message]")).not.toBeNull();
+	});
+
+	test("opening the desk asks refresh for this PR's facts — the input the action declares", async () => {
+		const calls: Array<{ action: string; input: unknown }> = [];
+		deskOf(deskBoard(false), async (action, input) => { calls.push({ action, input }); return {}; });
+		await waitFor(() => expect(calls).toEqual([{ action: "refresh", input: { pr: 3260 } }]));
+	});
+});
+
+describe("the Pull requests desk keeps the report (PR-06)", () => {
+	test("the report card is the first card after the ledger; the conversation folds under it until asked for", () => {
+		const view = deskOf(deskBoard(true));
+		const card = view.container.querySelector('[data-report="3260"]') as HTMLElement;
+		expect(card).not.toBeNull();
+		expect(card.previousElementSibling?.querySelector('[data-step="land"]')).not.toBeNull();
+		expect(card.textContent).toContain("needs-brian");
+		expect(card.textContent).toContain("Rebase · conflict");
+		expect(card.textContent).toContain("Rebased onto main; the ADR gate wants a sign-off I cannot give.");
+		expect(card.textContent).toContain("verified at aaaaaaa");
+		expect([...card.querySelectorAll("[data-question]")].map((question) => question.textContent)).toEqual([
+			"1Approve the ADR yourself, or ask @alanpog?Answer",
+			"2Keep the fallback route?Answer",
+		]);
+		const fold = view.getByRole("button", { name: /^Conversation/ });
+		expect(fold.getAttribute("aria-expanded")).toBe("false");
+		expect(view.container.querySelector("[data-first-message]")).toBeNull();
+		fireEvent.click(fold);
+		expect(fold.getAttribute("aria-expanded")).toBe("true");
+		expect(view.container.querySelector("[data-first-message]")).not.toBeNull();
+	});
+
+	test("a question's press opens the composer with the question as its first lines; Dismiss dispatches the PR", async () => {
+		const calls: Array<{ action: string; input: unknown }> = [];
+		const view = deskOf(deskBoard(true), async (action, input) => { calls.push({ action, input }); return {}; });
+		fireEvent.click(view.getByRole("button", { name: "Answer question 2" }));
+		const composer = view.container.querySelector("[data-first-message] textarea") as HTMLTextAreaElement;
+		expect(composer.value).toBe("> Keep the fallback route?\n\n");
+		fireEvent.click(view.getByRole("button", { name: "Dismiss" }));
+		await waitFor(() => expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "dismiss-report", input: { pr: 3260 } }]));
 	});
 });

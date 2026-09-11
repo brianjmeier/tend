@@ -293,6 +293,13 @@ export const createTeamPrsContext = (profile: WorkflowProfile) => {
 			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>, ctx: ActionProps) =>
 				controller.skip(tend, ctx, input.pr),
 		},
+		"dismiss-report": {
+			description: "Dismiss the last fix report kept on one authored pull request's desk; the lane, if any, is untouched.",
+			input: prInput,
+			access: "user",
+			run: (tend: Tend<PrsBoard, WorkerCard>, input: InferActionInput<typeof prInput>) =>
+				controller.dismissReport(tend, input.pr),
+		},
 		report: {
 			description: "Report one bounded review or fix pass for the pull request owned by this context lane.",
 			input: reportInput,

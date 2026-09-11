@@ -127,6 +127,7 @@ import {
 	type WorkerRoster,
 } from "./lib/worker-roster";
 import {
+	dismissFixReport,
 	retireFixing,
 	observeFixing,
 	queueFixing,
@@ -3641,6 +3642,15 @@ export const createPrsController = ({
 		return fixing;
 	};
 
+	/** Brian dismisses a kept fix report from the desk (PR-06). No lane is
+	 *  touched: the report outlived it and leaves on its own. */
+	const dismissReport = async (tend: PrsTend, prNumber: number): Promise<FixingView> => {
+		await load();
+		fixing = await dismissFixReport({ fixListPath: paths.fixList, pr: prNumber });
+		await draw(tend);
+		return fixing;
+	};
+
 	const recordReviewReport = async (
 		tend: PrsTend,
 		report: ReviewReportInput,
@@ -3886,6 +3896,7 @@ export const createPrsController = ({
 		discard,
 		answer,
 		skip,
+		dismissReport,
 		report,
 		delegate,
 		dismiss,
