@@ -53,7 +53,7 @@ export const digestOf = (pull: WorldPull, dev: string, repository: string): Dige
 	engagedAtHead: [],
 	mergeState: null,
 	...(pull.branch === undefined ? {} : { headRefName: pull.branch, baseRefName: pull.base ?? "main", isCrossRepository: false }),
-	...(pull.reviewBot === undefined ? {} : { workRules: [BOT_RULES[pull.reviewBot]] }),
+	...(pull.reviewBot === "pending" || pull.reviewBot === "changesRequested" ? { workRules: [BOT_RULES[pull.reviewBot]] } : {}),
 	...(loginOf(pull.author ?? "alanpog", dev) === dev && pull.ci !== "unknown" ? detailTierOf(pull, dev) : {}),
 });
 
@@ -259,7 +259,6 @@ const seenOf = (row: AnyRow): Seen => ({
 	presses: row.ctas.map((cta) => cta.label),
 	next: "next" in row ? row.next : null,
 	then: "nextThen" in row ? row.nextThen : [],
-	landing: "landing" in row ? row.landing.kind : null,
 	gates: gatesOf(row),
 	landsAfter: row.stack?.parentPr ?? null,
 	alsoAsked: "alsoAsked" in row ? row.alsoAsked : [],

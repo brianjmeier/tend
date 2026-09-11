@@ -8,7 +8,6 @@
 export type Plate = "needsYou" | "working" | "yours" | "volunteers" | "later";
 export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted";
 export type Tone = "bad" | "warn" | "ok" | "none";
-export type Landing = "ready" | "armed" | "queued" | "ejected" | "merged" | "plain";
 
 /** `me` stands for Brian wherever a login is named. */
 export const ME = "me";
@@ -33,7 +32,6 @@ export type Pull = {
 	isApprovalShort?: boolean;
 	changesRequestedBy?: string[];
 	requestedReviewers?: string[];
-	reviewBot?: "pending" | "changesRequested";
 	/** CI and the review bot are both done at this head. */
 	isReviewable?: boolean;
 	isQueued?: boolean;
@@ -48,6 +46,29 @@ export type Pull = {
 	myApprovalIsStale?: boolean;
 	needsVolunteer?: boolean;
 	waitingOn?: string[];
+	isApproved?: boolean;
+	/** Who pushed the head commit. */
+	lastCommitBy?: string;
+	/** Where the review bot's last review stands against the head. */
+	reviewBot?: "pending" | "changesRequested" | "reviewedHead" | "reviewedOlderHead";
+	/** How long ago the head was pushed. */
+	headAgeMinutes?: number;
+	/** Brian already asked the review bot to look again at this head. */
+	hasNudgedThisHead?: boolean;
+	/** The merge queue dropped this head, and why. */
+	dequeuedReason?: string;
+	threads?: Thread[];
+};
+
+/** One review thread, as a person would describe it. */
+export type Thread = {
+	by: string;
+	isBot?: boolean;
+	/** The review the thread was opened in. */
+	in?: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED";
+	severity?: "P1" | "P2" | "P3";
+	lastBy?: string;
+	isResolved?: boolean;
 };
 
 export type FixState = "running" | "queued" | "failed" | "question" | "stopped" | "unanswered";
@@ -73,9 +94,14 @@ export type WorldPull = Pull & { remembered?: Remembered };
 
 export type World = {
 	me?: string;
+	reviewBot?: string;
 	now?: string;
 	repository?: string;
 	switches?: { fixing?: boolean; reviewing?: boolean };
+	/** How many workers may run at once. */
+	capacity?: number;
+	/** Whether a finished review is posted at once or parked as a draft for Brian. */
+	post?: "auto" | "draft";
 	prs: WorldPull[];
 };
 
@@ -97,7 +123,6 @@ export type Seen = {
 	presses: string[];
 	next: string | null;
 	then: string[];
-	landing: Landing | null;
 	gates: { ci: Tone; review: Tone; rebase: Tone; land: Tone } | null;
 	landsAfter: number | null;
 	alsoAsked: string[];
@@ -110,10 +135,11 @@ export type InboxSeen = { id: string; what: string; at: string; unresolved: bool
 export type Happened =
 	| { kind: "started"; pr: number; session: string; checkout: string; goal: string }
 	| { kind: "cloned"; pr: number }
-	| { kind: "spoken"; session: string; words: string; how: "prompt" | "mail" }
+	| { kind: "spoken"; session: string; words: string }
 	| { kind: "woken"; session: string }
 	| { kind: "stopped"; session: string }
 	| { kind: "posted"; pr: number; head: string; event: string }
+	| { kind: "commented"; pr: number; body: string }
 	| { kind: "autoMerge"; pr: number; on: boolean };
 
 /** What Tend remembers about a PR after the fact, as a person would ask. */

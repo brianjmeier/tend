@@ -217,10 +217,10 @@ export const tendOf = async (world: World) => {
 			return { sessionId: session, slot: `slot-${session}` };
 		},
 		send: async (_tend, session, body) => {
-			happened.push({ kind: "spoken", session, words: body, how: "mail" });
+			happened.push({ kind: "spoken", session, words: body });
 		},
 		prompt: async (_tend, session, message) => {
-			happened.push({ kind: "spoken", session, words: message, how: "prompt" });
+			happened.push({ kind: "spoken", session, words: message });
 		},
 		revive: async (_tend, session) => {
 			if (isWakeRefused) throw new Error("pi did not answer \"revive\" within 30 seconds");
@@ -313,6 +313,8 @@ export const tendOf = async (world: World) => {
 			open: (pr: number) => controller.refresh(tend, ctx, pr),
 		},
 		reports: {
+			question: (session: string, report: { pr: number; question: string }) =>
+				controller.report(tend, ctx, { pr: report.pr, verdict: "blocked", summary: report.question, event: "COMMENT", findings: [], publication: "hold" }, { kind: "agent", sessionId: session }),
 			review: (session: string, report: ReviewReport) =>
 				controller.report(tend, ctx, { pr: report.pr, verdict: "drafted", summary: "APPROVE at the real head.", event: report.event ?? "APPROVE", findings: [], publication: "hold", ...(report.head === undefined ? {} : { headSha: report.head }) }, { kind: "agent", sessionId: session }),
 			fix: (session: string, report: FixReportInput) => {
