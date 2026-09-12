@@ -114,6 +114,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 	roster,
 	cleanup,
 	isolatedWorkspaces,
+	heldElsewhere,
 	now = () => new Date().toISOString(),
 }: {
 	roster: WorkerRoster;
@@ -121,8 +122,15 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 	/** Only the isolated managed root is ever reclaimed. Shared checkouts and
 	 *  every path outside this root are untouchable. */
 	isolatedWorkspaces(tend: Handle): ManagedWorkspaces;
+	/** The checkouts live entries of OTHER contexts' rosters work in — the PRs
+	 *  babysitter after a handoff stands in the Worker's own clone while the
+	 *  Worker reads as departed here. Never reclaimed while held. */
+	heldElsewhere?: () => Promise<ReadonlySet<string>>;
 	now?: () => string;
 }) => {
+	const HELD_ELSEWHERE = "A session in another context still works in this clone.";
+	const isHeldElsewhere = async (entry: RosterEntry): Promise<boolean> =>
+		heldElsewhere !== undefined && entry.workspace !== undefined && "cwd" in entry.workspace && (await heldElsewhere()).has(entry.workspace.cwd);
 	const entryFor = (
 		entries: readonly RosterEntry[],
 		session: { id: string; displayName: string },
@@ -356,6 +364,10 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 				retained.push({ workerId: slot, reason: "Only removed Workers with an isolated managed clone can be cleaned up." });
 				continue;
 			}
+			if (await isHeldElsewhere(entry)) {
+				retained.push({ workerId: slot, reason: HELD_ELSEWHERE });
+				continue;
+			}
 			await reclaimOrRetain(tend, slot);
 			const current = (await roster.entries()).find((candidate) => candidate.slot === slot);
 			if (current?.cloneRetention) retained.push({ workerId: slot, reason: current.cloneRetention.reason });
@@ -375,6 +387,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		if (entries.some(other => other.slot !== slot && !other.archived && other.workspace !== undefined && "cwd" in other.workspace && other.workspace.cwd === cwd)) {
 			throw new Error("Another Worker still uses this clone.");
 		}
+		if (await isHeldElsewhere(entry)) throw new Error(HELD_ELSEWHERE);
 		const workspaces = isolatedWorkspaces(tend);
 		await workspaces.remove(slot, { discardLocalWork: true });
 		if ((await workspaces.list()).includes(slot)) throw new Error("The clone is still on disk.");

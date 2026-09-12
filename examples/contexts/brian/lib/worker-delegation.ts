@@ -705,10 +705,13 @@ export const createWorkerDelegation = ({
 	thinkingLevel,
 	namerFor,
 	policy = legacyWorkerAdmissionPolicy,
+	heldElsewhere,
 }: {
 	roster: WorkerRoster;
 	cleanup: CleanupQueue;
 	workspacesFor(tend: WorkerTend, namespace: string): ManagedWorkspaces;
+	/** The checkouts other contexts' live sessions work in (worker-lifecycle.ts). */
+	heldElsewhere?: () => Promise<ReadonlySet<string>>;
 	createSlot?: () => string;
 	now?: () => string;
 	/** Names settled conversations from their own words (one lane per
@@ -761,6 +764,7 @@ export const createWorkerDelegation = ({
 		roster,
 		cleanup,
 		isolatedWorkspaces: (tend) => workspacesFor(tend, ISOLATED_NAMESPACE),
+		...(heldElsewhere === undefined ? {} : { heldElsewhere }),
 	});
 
 	/** The lane started working again: its rest cycle is over. The revision
@@ -2159,11 +2163,17 @@ export const createWorkerDelegation = ({
 
 	const clones = async (tend: WorkerTend, ctx: WorkerContext) => {
 		const entries = await roster.entries();
+		const heldCheckouts = heldElsewhere === undefined ? new Set<string>() : await heldElsewhere();
 		const workspaces = workspacesFor(tend, ISOLATED_NAMESPACE);
 		const inventory = [];
 		for (const slot of await workspaces.list()) {
 			const entry = entries.find((candidate) => candidate.slot === slot);
 			const retired = (entry?.archived === true || entry?.departed === true) && entry.workspace?.mode === "isolated" && !ctx.sessions.some((session) => session.id === entry.sessionId);
+			const checkout = entry?.workspace !== undefined && "cwd" in entry.workspace ? entry.workspace.cwd : undefined;
+			if (checkout !== undefined && heldCheckouts.has(checkout)) {
+				inventory.push({ workerId: slot, status: "preserved", reason: "A session in another context still works in this clone.", checkout });
+				continue;
+			}
 			if (!retired) {
 				inventory.push({ workerId: slot, status: "preserved", reason: "This clone has no confirmed removed owner; it may still be in use.", ...(entry?.workspace && "cwd" in entry.workspace ? { checkout: entry.workspace.cwd } : {}) });
 				continue;
