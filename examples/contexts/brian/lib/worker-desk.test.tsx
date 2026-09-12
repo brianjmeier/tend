@@ -1091,19 +1091,21 @@ describe("the draw's LSP under a live buffer", () => {
 
 /** The daemon with its reads refused until `available` is set — a machine
  *  away, then back. Each attempt is counted, refused or served. */
-function transientDaemon() {
+function transientDaemon(failure = "Temporary unavailable") {
   const daemon = fakeDaemon()
   const state = { available: false, reads: 0 }
   const inner = daemon.dispatch
   const dispatch: typeof inner = async (action, input) => {
     if (action === "filesRead") {
       state.reads += 1
-      if (!state.available) throw new Error("Temporary unavailable")
+      if (!state.available) throw new Error(failure)
     }
     return inner(action, input)
   }
   return { daemon: { ...daemon, dispatch }, state }
 }
+/** What the rooted read throws for a path that is not there. */
+const NOT_ON_DISK = "ENOENT: no such file or directory, openat 'apps/dashboard/prefetch.ts'"
 
 describe("a file the daemon could not read", () => {
   test("is asked for again by the same tree press — each press a read — and opens once a read lands; a press on a file that is open, clean or dirty, reads nothing again", async () => {
@@ -1729,8 +1731,18 @@ describe("carrying a card to the board (DK-04)", () => {
      need to checkout to put them in disk (and this should hotreload the
      state of the cards and the file explorer)." Tend watches no filesystem,
      so the agent's word IS the signal — a value that moves on the draw. */
+  test("a read that failed for any other reason — a byte limit, a machine briefly unreachable — leaves the card openable: it is not known to be off the disk", async () => {
+    const { daemon } = transientDaemon("File reply byte limit exceeded")
+    const { view } = mountDesk({ daemon })
+    fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
+    await until("the board never stood", () => view.container.querySelector("[data-desk-board]") !== null)
+    fireEvent.click(view.getByRole("button", { name: "press the card" }))
+    await waitFor(() => expect(editorStatus(view)).toBe("Could not open the file: File reply byte limit exceeded"))
+    expect(view.container.querySelector("[data-card-reach-here]")?.getAttribute("data-card-reach-here")).toBe("here")
+  })
+
   test("an agent saying it moved the tree gives a card that would not open its chance back, and lists the folders again", async () => {
-    const { daemon, state } = transientDaemon()
+    const { daemon, state } = transientDaemon(NOT_ON_DISK)
     const moved = (at: string) => draw({ treeMoved: { [pi.id]: at } })
     const { view, rerender } = mountDesk({ daemon, region: moved("t1") })
     await until("the files region never stood", () => view.container.querySelector('[data-region="files"]') !== null)
