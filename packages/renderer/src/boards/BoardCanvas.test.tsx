@@ -238,7 +238,7 @@ describe("the Board", () => {
     const hand = card.querySelector('[data-card="hand"]')?.textContent ?? ""
     expect(hand.startsWith("ranking 212")).toBe(true)
     expect(hand.endsWith("…")).toBe(true)
-    expect(card.querySelector('[data-card="hand"]')?.getAttribute("class")).toContain("font-hand")
+    expect(card.querySelector('[data-card="hand"]')?.getAttribute("class")).toContain("font-sans")
     /* A press on the glance is the glance's — not a pick of the shape:
        click = beside, ⌘-click = a tab (page 4 A). */
     press(glance, { x: 0, y: 0 })

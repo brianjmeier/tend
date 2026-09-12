@@ -21,8 +21,8 @@ semantic treatment. The sheet uses its own base reset and does not import
 Tailwind Preflight. Avoid introducing a second stylesheet full of component
 classes: `design-system.test.ts` guards the kit-first utilities contract.
 
-Geist is the chrome face; Caveat is reserved for agent handwriting and the
-wordmark. Both faces are vendored under `packages/renderer/public/fonts/`, so
+Geist is the chrome face, the agent's own line included (ledger g-q21 retired
+the handwriting voice); Caveat is reserved for the wordmark. Both faces are vendored under `packages/renderer/public/fonts/`, so
 packaged screens do not depend on a font CDN. Keep font files and measured
 reference metrics aligned.
 

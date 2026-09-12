@@ -869,7 +869,7 @@ export default function WorkersView({
 							    no ⋯ — the kit's maintenance glyphs hidden; its one verb is
 							    the row's lead, drawn at rest (F1). */}
 							{group.clones.map(worker => (
-								<div key={worker.slot} className="[&_.font-hand]:font-sans [&_.text-hand]:text-meta [&_[aria-label=Rename]]:hidden [&_[aria-label='Open_beside']]:hidden [&_[aria-label=More]]:hidden" title={worker.workspace && "cwd" in worker.workspace ? worker.workspace.cwd : worker.goal}>
+								<div key={worker.slot} className="[&_[data-hand]]:text-meta [&_[aria-label=Rename]]:hidden [&_[aria-label='Open_beside']]:hidden [&_[aria-label=More]]:hidden" title={worker.workspace && "cwd" in worker.workspace ? worker.workspace.cwd : worker.goal}>
 									<Row name={worker.goal} state="resting" word={isDepartedWithClone(worker) ? "departed · clone kept" : "clone retained"} age={ageOf(retainedAt(worker), now)}
 										hand={retentionOf(worker)}
 										chips={workspaceChips(worker.workspace)}

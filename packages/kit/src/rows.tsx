@@ -571,10 +571,10 @@ export function Row({
             </span>
             <span className={cx("text-right", ageClass(ageTone))}>{age}</span>
             {twoLines ? (
-              /* `pe-1` inside the clip box: the script face's last glyph
-                 overhangs its advance width, and `truncate` (overflow hidden)
-                 cut its tail mid-word (visual review 2, 1.1). */
-              <span data-hand="" className="col-[2/-1] min-w-0 truncate pe-1 font-hand text-hand leading-4 text-muted">{hand}</span>
+              /* The agent's line in the UI voice — sans, muted — the same
+                 voice the subagent card prints its last line in; the hand
+                 face is retired (ledger g-q21). */
+              <span data-hand="" className="col-[2/-1] min-w-0 truncate text-ui leading-4 text-muted">{hand}</span>
             ) : null}
           </>
         )}
@@ -1576,7 +1576,7 @@ export function LinkedCard({
         )}
       </div>
       {hand === undefined ? null : (
-        <div className="mt-1 truncate pe-1 font-hand text-[14px] text-muted">{hand}</div>
+        <div className="mt-1 truncate text-ui text-muted">{hand}</div>
       )}
     </div>
   )

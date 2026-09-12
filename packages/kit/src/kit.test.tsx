@@ -586,12 +586,12 @@ describe("a linked card (TDA-14, ledger 185)", () => {
     expect(view.getByTitle("first reviewer · gone")).toBeDefined()
   })
 
-  test("its hand line keeps room for the script's last glyph inside the clip box (visual review 2, 1.1)", () => {
+  test("its hand line prints in the UI voice, never the retired hand face (ledger g-q21)", () => {
     const view = render(<LinkedCard title="rank by project" state="working" word="working" age="14m" hand="one conflict left in registry.sql" />)
     const hand = view.getByText("one conflict left in registry.sql")
-    expect(hand.className).toContain("font-hand")
+    expect(hand.className).not.toContain("font-hand")
+    expect(hand.className).toContain("text-ui")
     expect(hand.className).toContain("truncate")
-    expect(hand.className).toContain("pe-1")
   })
 })
 
@@ -724,12 +724,10 @@ describe("rows at the drawn pane width (slice 4 fixes)", () => {
     expect(age!.className).toContain("tabular-nums")
     expect(hand!.textContent).toBe("ranking by project now")
     expect(hand!.hasAttribute("data-hand")).toBe(true)
-    expect(hand!.className).toContain("font-hand")
+    expect(hand!.className).not.toContain("font-hand")
+    expect(hand!.className).toContain("text-ui")
     expect(hand!.className).toContain("col-[2/-1]")
     expect(hand!.className).toContain("truncate")
-    /* The clip box keeps room for the script's last glyph, whose overhang
-       `truncate` would otherwise cut mid-word (visual review 2, 1.1). */
-    expect(hand!.className).toContain("pe-1")
     /* Two lines: the grid grows a row; the row is no longer 38px. */
     expect(row.className).toContain("grid-rows-[22px_auto]")
     expect(row.className).not.toContain("h-[38px]")

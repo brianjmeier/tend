@@ -902,9 +902,10 @@ describe("an action over the wire — §7's complete integration", () => {
       ),
     )
     /* The kit's row (slice 6): the agent's slot title is the row's hand line,
-       in the hand's face; its chips are the row's chips. */
+       in the UI voice; its chips are the row's chips. */
     const title = view.getByText("agent wrote")
-    expect(title.className).toContain("font-hand")
+    expect(title.className).toContain("text-ui")
+    expect(title.className).not.toContain("font-hand")
     expect(view.getByText("authenticated")).toBeDefined()
   })
 
