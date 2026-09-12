@@ -86,6 +86,7 @@ export const tendOf = async (world: World) => {
   const mailbox = new Map<string, Report[]>()
   const files = new Map<string, string>()
   let spawns = 0
+  let whileAnswering: (() => Promise<void>) | null = null
 
   const memoriesText = JSON.stringify({
     version: 2,
@@ -119,7 +120,12 @@ export const tendOf = async (world: World) => {
       write: async (path, text) => { files.set(path, text) },
     },
     github: {
-      graphql: async () => ({ repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: "" }, nodes: [...pulls.values()].filter((candidate) => !candidate.isMerged).map((candidate) => nodeOf(candidate, world, nowMs)) } } }),
+      graphql: async () => {
+        const meanwhile = whileAnswering
+        whileAnswering = null
+        if (meanwhile !== null) await meanwhile()
+        return { repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: "" }, nodes: [...pulls.values()].filter((candidate) => !candidate.isMerged).map((candidate) => nodeOf(candidate, world, nowMs)) } } }
+      },
       post: async (number, _review, at, verdict) => { happened.push({ kind: "posted", pr: number, head: at, event: verdict }) },
       autoMerge: async (number, on) => { happened.push({ kind: "autoMerge", pr: number, on }) },
       comment: async (number, body) => { happened.push({ kind: "commented", pr: number, body }) },
@@ -165,6 +171,8 @@ export const tendOf = async (world: World) => {
       await store.tick()
     },
     wait: (minutes: number) => { nowMs += minutes * MINUTE_MS },
+    /** What happens out in the world while GitHub is still answering the next read. */
+    whileGitHubAnswers: (meanwhile: () => Promise<void>) => { whileAnswering = meanwhile },
     github: (number: number, over: Partial<Pull>) => { pulls.set(number, { ...pull(number), ...over }) },
     worker: (session: string, state: WorkerState) => {
       const live = roster.get(session)

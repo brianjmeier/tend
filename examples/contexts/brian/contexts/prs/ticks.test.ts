@@ -98,6 +98,25 @@ describe("a pressed Fix", () => {
 		expect(spoken(tend)).toHaveLength(3);
 	});
 
+	test("a worker that came through after its one wake has a fresh wake at the next failure at that head", async () => {
+		const tend = await standing({ prs: [red(3260)] });
+		await tend.press.fix(3260);
+		await tend.tick();
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(spoken(tend)).toHaveLength(1);
+		await tend.reports.fix("sess-1", { pr: 3260, verdict: "already-fixed" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.press.fix(3260);
+		await tend.tick();
+		expect(spoken(tend)).toHaveLength(2);
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(spoken(tend)).toHaveLength(3);
+		expect(row(tend, 3260)).toMatchObject({ plate: "working" });
+	});
+
 	test("the relaunch needs no press when Fixing is on; the give-up still waits for him", async () => {
 		const tend = await standing({ switches: { fixing: "ask" }, prs: [red(3260)] });
 		await tend.tick();
@@ -343,6 +362,20 @@ describe("Reviewing ask or auto", () => {
 		expect(posted(tend)).toHaveLength(2);
 	});
 
+	test("a reviewer that files its verdict and rests while GitHub is still answering has not quit: one review posted, nothing woken", async () => {
+		const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7)] });
+		await tend.tick();
+		tend.whileGitHubAnswers(async () => {
+			await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
+			tend.worker("sess-1", "resting");
+		});
+		await tend.tick();
+		await tend.tick();
+		expect(posted(tend)).toMatchObject([{ pr: 7, event: "APPROVE" }]);
+		expect(spoken(tend)).toEqual([]);
+		expect(started(tend)).toHaveLength(1);
+	});
+
 	test("an ADR is only ever commented on, whatever the reviewer concluded", async () => {
 		const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7, { isAdr: true })] });
 		await tend.tick();
@@ -391,6 +424,7 @@ describe("the review bot is nudged after a push it has not looked at", () => {
 		["he already asked at this head", { hasNudgedThisHead: true }],
 		["the PR is not his", { author: "alanpog" }],
 		["the PR is a draft", { isDraft: true }],
+		["the PR is muted", { remembered: { muted: "atHead" } }],
 	])("no nudge when %s", async (_name, over) => {
 		const tend = await standing({ reviewBot: "coderabbitai", prs: [pushed(over)] });
 		await tend.tick();

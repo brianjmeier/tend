@@ -41,7 +41,7 @@ Each file imports only from the ones to its left.
     head · pressed or mode on → a worker with `reviewBrief`. Under `auto` the
     review is posted as filed; otherwise one the reviewer flags `needsBrian`
     waits as a draft for Post.
-  - **nudge**: mine · my push · the review bot has not reviewed this head ·
+  - **nudge**: mine · not muted · my push · the review bot has not reviewed this head ·
     pushed 30+ minutes ago · not nudged at this head → one comment asking it
     to review (or rereview).
   - **cleanup**: merged with a session → retire it.
@@ -55,10 +55,11 @@ Each file imports only from the ones to its left.
 - **page.ts** — the rows filed onto the five plates, stacks nested under their
   root and filed under the most urgent member, Needs you ordered others-first
   then longest wait.
-- **store.ts** — the one mutable cell. `tick()`: settle the workers' reports,
-  reap stalled sessions (20 minutes silent or 2 hours old), refresh GitHub when
-  due (60 s → 120 s → 240 s while nothing changes; a press quickens), then run
-  every lane in order within capacity.
+- **store.ts** — the one mutable cell. `tick()`: refresh GitHub and the roster
+  when due (60 s → 120 s → 240 s while nothing changes; a press quickens),
+  settle the workers' reports, count a session that stopped with no report as
+  a failure, reap stalled sessions (20 minutes silent or 2 hours old), then
+  run every lane in order within capacity.
 - **team.context.ts** — the only file that knows Tend: builds `Io` from
   `gh`, the worker delegation and the sessions API, declares the actions, and
   keeps the workers' reports until the tick that settles them.

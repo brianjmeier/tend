@@ -83,7 +83,16 @@ export const createTeamPrsContext = (profile: WorkflowProfile, settings: Setting
 	};
 	const workerContext = (ctx: ContextProps) => ({ sessions: ctx.sessions.map((session) => ({ id: session.id, displayName: session.displayName, alive: session.alive, ...(session.conversation === undefined ? {} : { conversation: session.conversation }) })) });
 
-	const ioOf = (tend: PrsTend, ctx: ContextProps): Io => ({
+	/* The store is built once, but every activation brings a fresh `ctx`
+	   (the daemon's sessions as of now): the Io reads the latest, never the
+	   one it was built with, or every session would soon read as departed. */
+	const latest: { tend: PrsTend | null; ctx: ContextProps | null } = { tend: null, ctx: null };
+	const current = () => {
+		if (latest.tend === null || latest.ctx === null) throw new Error("The PRs store has no activation yet.");
+		return { tend: latest.tend, ctx: latest.ctx };
+	};
+
+	const ioOf = (): Io => ({
 		settings,
 		now: () => Date.now(),
 		file: {
@@ -99,7 +108,7 @@ export const createTeamPrsContext = (profile: WorkflowProfile, settings: Setting
 			graphql: async (query, variables) => {
 				const args = Object.entries(variables).flatMap(([key, value]) => ["-F", `${key}=${value ?? ""}`]);
 				try {
-					return (JSON.parse(await gh(tend, ["api", "graphql", "-f", `query=${query}`, ...args])) as { data?: unknown }).data;
+					return (JSON.parse(await gh(current().tend, ["api", "graphql", "-f", `query=${query}`, ...args])) as { data?: unknown }).data;
 				} catch (error) {
 					const resting = sharedRateLimitGate().restingUntil();
 					if (resting !== undefined) throw new GitHubRateLimited(resting);
@@ -108,13 +117,14 @@ export const createTeamPrsContext = (profile: WorkflowProfile, settings: Setting
 			},
 			post: async (number, review, at, verdict) => {
 				const body = [review.summary, ...review.findings.map((finding) => `- ${finding}`)].join("\n\n");
-				await gh(tend, ["api", "-X", "POST", `repos/${repository}/pulls/${number}/reviews`, "-f", `body=${body}`, "-f", `event=${verdict}`, "-f", `commit_id=${at}`]);
+				await gh(current().tend, ["api", "-X", "POST", `repos/${repository}/pulls/${number}/reviews`, "-f", `body=${body}`, "-f", `event=${verdict}`, "-f", `commit_id=${at}`]);
 			},
 			// No merge-method flag: with a merge queue the queue decides, and `--rebase --auto` is refused.
-			autoMerge: async (number, on) => { await gh(tend, ["pr", "merge", String(number), "--repo", repository, on ? "--auto" : "--disable-auto"]); },
-			comment: async (number, body) => { await gh(tend, ["pr", "comment", String(number), "--repo", repository, "--body", body]); },
+			autoMerge: async (number, on) => { await gh(current().tend, ["pr", "merge", String(number), "--repo", repository, on ? "--auto" : "--disable-auto"]); },
+			comment: async (number, body) => { await gh(current().tend, ["pr", "comment", String(number), "--repo", repository, "--body", body]); },
 		},
 		roster: async () => {
+			const { tend, ctx } = current();
 			const projection = await delegation.reconcile(tend, workerContext(ctx));
 			const activeAt = new Map(ctx.sessions.map((session) => [session.id, session.lastActiveAt === undefined ? undefined : Date.parse(session.lastActiveAt)]));
 			return projection.workers.flatMap((worker) => {
@@ -126,6 +136,7 @@ export const createTeamPrsContext = (profile: WorkflowProfile, settings: Setting
 		},
 		workers: {
 			delegate: async ({ goal, branch }) => {
+				const { tend, ctx } = current();
 				const worker = await delegation.delegate(tend, workerContext(ctx), {
 					role: "background",
 					goal,
@@ -137,18 +148,23 @@ export const createTeamPrsContext = (profile: WorkflowProfile, settings: Setting
 			},
 			send: (session, body) =>
 				session.running
-					? promptSessionContinuation(tend.sessions, { id: session.id, message: body, revive: false })
-					: sendSessionContinuation(tend.sessions, { id: session.id, body, revive: true }),
-			stop: (session) => tend.sessions.kill(session.id),
-			retire: async (session) => { await delegation.dismiss(tend, workerContext(ctx), { sessionId: session.id }); },
+					? promptSessionContinuation(current().tend.sessions, { id: session.id, message: body, revive: false })
+					: sendSessionContinuation(current().tend.sessions, { id: session.id, body, revive: true }),
+			stop: (session) => current().tend.sessions.kill(session.id),
+			retire: async (session) => {
+				const { tend, ctx } = current();
+				await delegation.dismiss(tend, workerContext(ctx), { sessionId: session.id });
+			},
 		},
 		reports: { take: async (session) => take(session.id) },
 	});
 
 	let store: Store | null = null;
 	const storeOf = async (tend: PrsTend, ctx: ContextProps): Promise<Store> => {
+		latest.tend = tend;
+		latest.ctx = ctx;
 		if (store === null) {
-			store = makeStore(ioOf(tend, ctx));
+			store = makeStore(ioOf());
 			await store.load();
 		}
 		return store;

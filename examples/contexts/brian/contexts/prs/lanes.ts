@@ -131,7 +131,7 @@ export const nudgeLane: Lane = {
   name: "nudge",
   switch: null,
   needsWorker: false,
-  rules: [...mine, isOurHead, isReviewBotBehind, hasHeadSettled, isNotNudgedThisHead],
+  rules: [...mine, isNotMuted, isOurHead, isReviewBotBehind, hasHeadSettled, isNotNudgedThisHead],
   work: async (pr, io) => {
     const ask = pr.gh.reviewBotReviewedAt === null ? "please review" : "I pushed, please rereview"
     await io.github.comment(pr.gh.number, `@${io.settings.reviewBot} ${ask}`)
@@ -153,7 +153,7 @@ export const settle = async (pr: PullRequest, report: Report, io: Io): Promise<O
     case "reviewed": {
       if (pr.memory.mode !== "auto" && report.needsBrian) return { kind: "drafted", session, draft: report }
       await io.github.post(pr.gh.number, report, report.head, verdictFor(pr.gh, report))
-      return { kind: "reviewed", session, verdict: report.verdict }
+      return { kind: "reviewed", session, head: report.head }
     }
   }
 }

@@ -85,12 +85,10 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
     return { ...memory, session: { ...memory.session, running: live.running, lastActiveAt: Math.max(live.lastActiveAt, memory.session.lastActiveAt) } }
   }
 
-  // A session that stopped running with no report filed quit on its own: that is a failure at the head it was on.
-  const withQuits = (before: Memory | undefined, synced: Memory, gh: GitHubFacts | undefined): Memory => {
-    if (before === undefined || gh === undefined || synced.session === null) return synced
-    if (!isRunning(before.session) || synced.session.running) return synced
-    return remember(synced, { kind: "failed", session: synced.session, head: gh.head })
-  }
+  // The sessions the roster showed stopped since the last read; the ones that filed no report quit on their own.
+  let stoppedNow = new Set<number>()
+  const hasStopped = (before: Memory | undefined, synced: Memory) =>
+    before !== undefined && synced.session !== null && isRunning(before.session) && !synced.session.running
 
   const goneWithASession = (open: PullRequest[], memories: Map<number, Memory>): PullRequest[] =>
     [...memories]
@@ -102,15 +100,14 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
     const roster = new Map((await io.roster()).map((session) => [session.id, session]))
     const who = { me: io.settings.me, reviewBot: io.settings.reviewBot, now: io.now() }
     const facts = nodes.map((node) => factsOf(node, who))
-    const memories = new Map([...state.memories].map(([number, memory]) => [number, withQuits(memory, withRoster(memory, roster), facts.find((gh) => gh.number === number))]))
+    const memories = new Map([...state.memories].map(([number, memory]) => [number, withRoster(memory, roster)]))
+    for (const [number, memory] of memories) if (hasStopped(state.memories.get(number), memory)) stoppedNow.add(number)
     const open = withParents(facts, memories)
     const prs = [...open, ...goneWithASession(open, memories)]
     const fingerprint = fingerprintOf(prs)
     const unchanged = fingerprint === state.fingerprint
     const step = unchanged ? (Math.min(state.step + 1, 2) as Step) : 0
-    const hasQuit = [...memories].some(([number, memory]) => memory.failedAt !== state.memories.get(number)?.failedAt)
     state = { ...state, prs, memories, refreshedAt: io.now(), step, fingerprint }
-    if (hasQuit) await persist()
   }
 
   const isRefreshDue = () => io.now() >= state.restingUntil && io.now() - state.refreshedAt >= CADENCE_MS[state.step]
@@ -128,8 +125,17 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
     const withSession = state.prs.filter((pr) => pr.memory.session !== null)
     for (const pr of withSession) {
       const report = await io.reports.take(pr.memory.session!)
-      if (report !== null) await write(pr.gh.number, remember(pr.memory, await settle(underMode(pr, state.switches.reviewing), report, io)))
+      if (report === null) continue
+      stoppedNow.delete(pr.gh.number)
+      await write(pr.gh.number, remember(pr.memory, await settle(underMode(pr, state.switches.reviewing), report, io)))
     }
+  }
+
+  // A session that stopped and filed nothing quit on its own: a failure at the head it was on.
+  const settleQuits = async () => {
+    const quit = state.prs.filter((pr) => stoppedNow.has(pr.gh.number) && pr.memory.session !== null && !pr.memory.session.running)
+    stoppedNow = new Set()
+    for (const pr of quit) await write(pr.gh.number, remember(pr.memory, { kind: "failed", session: pr.memory.session!, head: pr.gh.head }))
   }
 
   const reapStalled = async () => {
@@ -148,10 +154,12 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
     await Promise.all(batch.map(async (pr) => write(pr.gh.number, remember(pr.memory, await lane.work(pr, io)))))
   }
 
+  // The roster is read before the reports are: a report filed while GitHub answered is a report, not a quit.
   const tick = async () => {
-    await settleReports()
-    await reapStalled()
     if (isRefreshDue()) await refreshUnlessResting()
+    await settleReports()
+    await settleQuits()
+    await reapStalled()
     for (const lane of lanes) await tickLane(lane)
   }
 
@@ -189,7 +197,7 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
         return write(n, remember(pr.memory, await startWorker(reviewing, io, rereviewBrief(reviewing, draft))))
       }
       await io.github.post(n, draft, draft.head, verdictFor(pr.gh, draft))
-      await write(n, presses.postDone(memoryOf(n)))
+      await write(n, presses.postDone(memoryOf(n), draft.head))
       quicken()
     },
     autoMerge: async (n: number, on: boolean) => { await io.github.autoMerge(n, on); quicken() },

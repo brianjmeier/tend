@@ -22,7 +22,7 @@ export type Memory = {
   question: string | null
   instruction: string | null
   draft: Review | null
-  /** The head a worker of ours pushed or found nothing to do at — the one head stamp only Tend knows. */
+  /** The head a worker of ours pushed, reviewed or found nothing to do at — the one head stamp only Tend knows. */
   handledAt: Head | null
   /** The head a worker last failed or quit at, and the head it was already woken once at: a second failure there gives up. */
   failedAt: Head | null
@@ -39,7 +39,7 @@ export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest
 export type Outcome =
   | { kind: "started"; session: Session; head: Head }
   | { kind: "pushed"; session: Session; head: Head }
-  | { kind: "reviewed"; session: Session; verdict: Verdict }
+  | { kind: "reviewed"; session: Session; head: Head }
   | { kind: "drafted"; session: Session; draft: Review }
   | { kind: "question"; session: Session; question: string }
   | { kind: "nothing"; session: Session; head: Head }
@@ -50,14 +50,14 @@ export type Outcome =
 // A press stands until the lane's expected outcome; a failure keeps it for one wake at that head, then lets go.
 export const remember = (memory: Memory, outcome: Outcome): Memory => {
   if (outcome.kind === "commented") return { ...memory, mode: "off" }
-  const settled: Memory = { ...memory, mode: "off", pressed: false, session: outcome.session, draft: null, question: null, instruction: null, failedAt: null }
+  const settled: Memory = { ...memory, mode: "off", pressed: false, session: outcome.session, draft: null, question: null, instruction: null, failedAt: null, retriedAt: null }
   switch (outcome.kind) {
     case "started":  return { ...memory, mode: "off", session: outcome.session, retriedAt: memory.failedAt === outcome.head ? outcome.head : memory.retriedAt }
-    case "failed":   return { ...settled, pressed: memory.pressed && memory.retriedAt !== outcome.head, failedAt: outcome.head, draft: memory.draft, instruction: memory.instruction }
+    case "failed":   return { ...settled, pressed: memory.pressed && memory.retriedAt !== outcome.head, failedAt: outcome.head, retriedAt: memory.retriedAt, draft: memory.draft, instruction: memory.instruction }
     case "question": return { ...settled, question: outcome.question, instruction: memory.instruction }
     case "drafted":  return { ...settled, draft: outcome.draft }
-    case "nothing": case "pushed": return { ...settled, handledAt: outcome.head }
-    case "reviewed": case "retired": return settled
+    case "nothing": case "pushed": case "reviewed": return { ...settled, handledAt: outcome.head }
+    case "retired": return settled
   }
 }
 
@@ -68,7 +68,7 @@ export const presses = {
   mute:     (m: Memory, head: Head, mine: boolean): Memory => ({ ...m, mutedAt: mine ? "*" : head }),
   unmute:   (m: Memory): Memory => ({ ...m, mutedAt: null }),
   discard:  (m: Memory): Memory => ({ ...m, draft: null }),
-  postDone: (m: Memory): Memory => ({ ...m, draft: null }),
+  postDone: (m: Memory, head: Head): Memory => ({ ...m, draft: null, handledAt: head }),
   stopped:  (m: Memory): Memory => ({ ...m, pressed: false, session: m.session && { ...m.session, running: false } }),
   adopt:    (m: Memory, session: Session): Memory => ({ ...m, pressed: true, session }),
 }
