@@ -115,7 +115,7 @@ export type IconName = (typeof ICON_NAMES)[number]
 export const isIconName = (value: unknown): value is IconName =>
   typeof value === "string" && (ICON_NAMES as readonly string[]).includes(value)
 
-/** The one `setStatus` key that is the agent's own hand (the Caveat line on
+/** The one `setStatus` key that is the agent's own hand (the sans line on
  *  rows and cards): every other key is an extension's fact and rides the
  *  print line's ⋯, never the hand (Brian, notes 3). */
 export const HAND_STATUS_KEY = "hand"
