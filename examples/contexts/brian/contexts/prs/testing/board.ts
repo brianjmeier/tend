@@ -80,7 +80,7 @@ export const memoryOf = (pull: WorldPull, world: World): Memory => {
     session: sessionOf(pull, Date.parse(world.now ?? NOW)),
     question: remembered.fix?.state === "question" ? remembered.fix.question ?? "" : null,
     instruction: remembered.instruction ?? null,
-    draft: draft === undefined ? null : { kind: "reviewed", head: draft.head ?? head, summary: "", verdict: draft.event, findings: Array.from({ length: draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`) },
+    draft: draft === undefined ? null : { kind: "reviewed", head: draft.head ?? head, summary: "", verdict: draft.event, findings: Array.from({ length: draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), needsBrian: true },
     mutedAt,
   }
 }
@@ -91,7 +91,7 @@ export const pullsOf = (world: World): PullRequest[] => {
 }
 
 export const rowsOf = (world: World): Row[] =>
-  pullsOf(world).filter((pr) => !pr.gh.isMerged).map((pr) => rowOf(pr, world.me ?? DEV, { fixing: world.switches?.fixing ?? false, reviewing: world.switches?.reviewing ?? false }, Date.parse(world.now ?? NOW)))
+  pullsOf(world).filter((pr) => !pr.gh.isMerged).map((pr) => rowOf(pr, world.me ?? DEV, { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" }, Date.parse(world.now ?? NOW)))
 
 const PRESS_LABEL: Record<NonNullable<Press>, string> = { fix: "Fix", review: "Review", answer: "Answer", post: "Post", autoMerge: "Auto merge", stop: "Stop", unmute: "Unmute" }
 
@@ -121,7 +121,7 @@ export const seen = (world: World): Seen[] => seenRows(rowsOf(world))
 /** The draw the page renders, for tests that mount the view. */
 export const drawOf = (world: World) => ({
   rows: rowsOf(world),
-  switches: { fixing: world.switches?.fixing ?? false, reviewing: world.switches?.reviewing ?? false },
+  switches: { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" },
   repository: world.repository ?? "acme/repo",
   readAge: 60_000,
   restingUntil: null,

@@ -18,7 +18,7 @@ import type { WorkflowProfile } from "./lib/workflow-profile";
 import { babysittingOf, requestWorkerPrBabysitting } from "./babysit";
 import { managedRepositoryOf, settingsOf } from "./settings";
 import type { Io, Settings } from "./lanes";
-import type { Report, Verdict } from "./memory";
+import type { Mode, Report, Switches, Verdict } from "./memory";
 import { GitHubRateLimited, makeStore, type Store } from "./store";
 import type { Row } from "./view";
 
@@ -26,7 +26,7 @@ export type { Row } from "./view";
 
 export type PrsDraw = {
 	rows: Row[];
-	switches: { fixing: boolean; reviewing: boolean };
+	switches: Switches;
 	repository: string;
 	/** How old the GitHub read is, in ms; null before the first. */
 	readAge: number | null;
@@ -51,6 +51,7 @@ const reportInput = {
 	summary: { type: "string", optional: true, description: "What you did, or the review body." },
 	verdict: { type: "string", enum: ["APPROVE", "REQUEST_CHANGES", "COMMENT"], optional: true, description: "Required for reviewed." },
 	findings: { type: "array", items: "string", optional: true, description: "One line per finding; [] when none. Reviewed only." },
+	needsBrian: { type: "boolean", optional: true, description: "Reviewed only: true when Brian should look before it is posted." },
 	question: { type: "string", optional: true, description: "Required for question: one concrete question for Brian." },
 	reason: { type: "string", optional: true, description: "Required for nothing and failed." },
 } as const;
@@ -63,7 +64,7 @@ const required = (value: string | undefined, field: string): string => {
 export const reportOf = (input: InferActionInput<typeof reportInput>): Report => {
 	switch (input.kind) {
 		case "pushed": return { kind: "pushed", head: required(input.head, "head"), summary: input.summary ?? "" };
-		case "reviewed": return { kind: "reviewed", head: required(input.head, "head"), summary: input.summary ?? "", verdict: required(input.verdict, "verdict") as Verdict, findings: input.findings ?? [] };
+		case "reviewed": return { kind: "reviewed", head: required(input.head, "head"), summary: input.summary ?? "", verdict: required(input.verdict, "verdict") as Verdict, findings: input.findings ?? [], needsBrian: input.needsBrian ?? false };
 		case "question": return { kind: "question", question: required(input.question, "question") };
 		case "nothing": return { kind: "nothing", reason: input.reason ?? "" };
 		case "failed": return { kind: "failed", reason: input.reason ?? "" };
@@ -172,6 +173,7 @@ export const createTeamPrsContext = (profile: WorkflowProfile, settings: Setting
 	const wordsInput = { ...prInput, instruction: { type: "string", optional: true, description: "Brian's words for the worker, from the desk composer." } } as const;
 	const textInput = { ...prInput, text: { type: "string", description: "What Brian typed." } } as const;
 	const switchInput = { on: { type: "boolean", description: "true switches it on, false off." } } as const;
+	const modeInput = { mode: { type: "string", enum: ["off", "ask", "auto"], description: "off: nothing starts by itself. ask: workers start by themselves and check in when they judge Brian should know. auto: they start and finish alone." } } as const;
 	const autoMergeInput = { ...prInput, ...switchInput } as const;
 
 	type Act = (standing: Store) => Promise<unknown>;
@@ -262,14 +264,14 @@ export const createTeamPrsContext = (profile: WorkflowProfile, settings: Setting
 				run: (tend, input: InferActionInput<typeof autoMergeInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.autoMerge(input.pr, input.on)),
 			},
 			fixing: {
-				description: "Switch autonomous fixing on or off: every pull request of mine that owes a fix gets a worker while on.",
-				input: switchInput, access: "user",
-				run: (tend, input: InferActionInput<typeof switchInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.setSwitch("fixing", input.on)),
+				description: "How far fixing goes on its own: off, ask (every pull request of mine that owes a fix gets a worker, which asks before pushing a material change) or auto (it pushes).",
+				input: modeInput, access: "user",
+				run: (tend, input: InferActionInput<typeof modeInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.setSwitch("fixing", input.mode as Mode)),
 			},
 			reviewing: {
-				description: "Switch autonomous reviewing on or off: every pull request that asks me, or wants an approval with green CI, gets a reviewer while on.",
-				input: switchInput, access: "user",
-				run: (tend, input: InferActionInput<typeof switchInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.setSwitch("reviewing", input.on)),
+				description: "How far reviewing goes on its own: off, ask (every pull request that asks me, or wants an approval with green CI, gets a reviewer, whose review waits for me when it thinks I should look) or auto (reviews are posted as filed).",
+				input: modeInput, access: "user",
+				run: (tend, input: InferActionInput<typeof modeInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.setSwitch("reviewing", input.mode as Mode)),
 			},
 			refresh: {
 				description: "Read GitHub again now.",

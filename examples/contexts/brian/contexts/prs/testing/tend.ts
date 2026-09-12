@@ -11,7 +11,7 @@ import type { Io } from "../lanes"
 import type { Memory as Remembered, Report, Session } from "../memory"
 import { makeStore } from "../store"
 import { seenRows } from "./board"
-import { DEV, headOf, loginOf, NOW, type Happened, type Memory, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
+import { DEV, headOf, loginOf, NOW, type Happened, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
 const MINUTE_MS = 60_000
@@ -61,7 +61,7 @@ const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => {
   }
 }
 
-export type ReviewReport = { pr: number; event?: "APPROVE" | "REQUEST_CHANGES" | "COMMENT"; head?: string }
+export type ReviewReport = { pr: number; event?: "APPROVE" | "REQUEST_CHANGES" | "COMMENT"; head?: string; needsBrian?: boolean }
 export type FixReportInput = { pr: number; verdict?: "fixed" | "already-fixed" | "needs-brian" | "blocked" | "stopped"; summary?: string; questions?: string[]; head?: string; pushed?: string }
 
 const NAMESPACE_OF_ROLE = { fix: "prs-fixing", review: "prs-review" } as const
@@ -88,8 +88,8 @@ export const tendOf = async (world: World) => {
   let spawns = 0
 
   const memoriesText = JSON.stringify({
-    version: 1,
-    switches: { fixing: world.switches?.fixing ?? false, reviewing: world.switches?.reviewing ?? false },
+    version: 2,
+    switches: { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" },
     memories: Object.fromEntries(world.prs.flatMap((candidate) => {
       const remembered = candidate.remembered ?? {}
       const session = remembered.session
@@ -101,7 +101,7 @@ export const tendOf = async (world: World) => {
       }
       const memory: Partial<Remembered> = {
         session: session === undefined ? null : { id: session.id, running: session.state === "running", checkout: checkoutOf(candidate.number, session), startedAt: nowMs, lastActiveAt: nowMs },
-        draft: remembered.draft === undefined ? null : { kind: "reviewed", head: remembered.draft.head ?? head, summary: "one finding", verdict: remembered.draft.event, findings: Array.from({ length: remembered.draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`) },
+        draft: remembered.draft === undefined ? null : { kind: "reviewed", head: remembered.draft.head ?? head, summary: "one finding", verdict: remembered.draft.event, findings: Array.from({ length: remembered.draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), needsBrian: true },
         instruction: remembered.instruction ?? null,
         mutedAt: remembered.muted === undefined ? null : isMine ? "*" : remembered.muted === "atHead" ? head : OLDER_HEAD,
       }
@@ -112,7 +112,7 @@ export const tendOf = async (world: World) => {
   files.set(statePath, memoriesText)
 
   const io: Io = {
-    settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "repo", capacity: world.capacity ?? 30, post: world.post ?? "draft", statePath },
+    settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "repo", capacity: world.capacity ?? 30, statePath },
     now: () => nowMs,
     file: {
       read: async (path) => files.get(path) ?? null,
@@ -183,12 +183,12 @@ export const tendOf = async (world: World) => {
       mute: (pr: number) => store.actions.mute(pr),
       unmute: (pr: number) => store.actions.unmute(pr),
       autoMerge: (pr: number, on: boolean) => store.actions.autoMerge(pr, on),
-      switch: (name: "fixing" | "reviewing", on: boolean) => store.actions.setSwitch(name, on),
+      switch: (name: "fixing" | "reviewing", mode: Mode) => store.actions.setSwitch(name, mode),
     },
     reports: {
       question: async (session: string, report: { pr: number; question: string }) => { file(session, { kind: "question", question: report.question }) },
       review: async (session: string, report: ReviewReport) => {
-        file(session, { kind: "reviewed", head: report.head ?? currentHead(report.pr), summary: "APPROVE at the real head.", verdict: report.event ?? "APPROVE", findings: [] })
+        file(session, { kind: "reviewed", head: report.head ?? currentHead(report.pr), summary: "APPROVE at the real head.", verdict: report.event ?? "APPROVE", findings: [], needsBrian: report.needsBrian ?? false })
       },
       fix: async (session: string, report: FixReportInput) => {
         const verdict = report.verdict ?? "already-fixed"

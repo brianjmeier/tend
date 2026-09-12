@@ -22,8 +22,7 @@ export const settingsOf = (environment: Readonly<Record<string, string | undefin
 		owner,
 		repo,
 		workspaceRepo: managedRepositoryOf(environment.PRS_WORKSPACE_REPO ?? "monorepo"),
-		capacity: Number(environment.PRS_CAPACITY ?? 3),
-		post: environment.PRS_POST === "auto" ? "auto" : "draft",
+		capacity: Number(environment.PRS_CAPACITY ?? 30),
 		statePath: prsStatePath(environment),
 	};
 };

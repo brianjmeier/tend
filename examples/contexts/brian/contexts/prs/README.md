@@ -27,17 +27,27 @@ Each file imports only from the ones to its left.
 - **rules.ts** — every reason a PR is or is not picked, as a named question
   that carries its reason (`isNotMuted` → "muted", `doesOweFix` → "nothing
   owed", …). A row's headline under Later is its leading refusal.
-- **lanes.ts** — a lane is a name, a switch, rules and one way to work:
+- **lanes.ts** — a lane is a name, a mode, rules and one way to work. A
+  mode is `off` (nothing starts by itself), `ask` (workers start by
+  themselves and check in when they judge Brian should know) or `auto`
+  (they start and finish alone); a press runs the lane under `ask`.
   - **fix** (Fixing): mine · open · unclaimed · owes a fix · not handled at
-    this head · parent owes nothing · pressed or switch on → a worker with
-    `fixBrief`, in the PR's existing session when there is one.
+    this head · parent owes nothing · not given up at this head · pressed or
+    mode on → a worker with `fixBrief`, in the PR's existing session when
+    there is one. Under `auto` it pushes; otherwise it commits a material or
+    doubtful change without pushing and asks whether to push.
   - **review** (Reviewing): theirs · open · unclaimed · CI green · asked me or
-    short of an approval · not reviewed at this head · pressed or switch on →
-    a worker with `reviewBrief`.
-  - **nudge**: mine · my push · the review bot's review on an older head ·
+    short of an approval · not reviewed at this head · not given up at this
+    head · pressed or mode on → a worker with `reviewBrief`. Under `auto` the
+    review is posted as filed; otherwise one the reviewer flags `needsBrian`
+    waits as a draft for Post.
+  - **nudge**: mine · my push · the review bot has not reviewed this head ·
     pushed 30+ minutes ago · not nudged at this head → one comment asking it
-    to rereview.
+    to review (or rereview).
   - **cleanup**: merged with a session → retire it.
+  A worker that fails, stalls or quits without a report is woken once more
+  at that head, on the same session; a second failure there gives the PR
+  back to Brian (`failed twice at this head`), and his press re-arms one try.
 - **view.ts** — a PR's situation, read top-down from `SITUATIONS`: the first
   that holds gives the plate, the press standing on the row and the headline.
   `NEXT` is the first failing gate as the action; the four gates carry their
@@ -58,8 +68,9 @@ Each file imports only from the ones to its left.
 | Situation | Plate | Press | Headline |
 |---|---|---|---|
 | the worker asked a question | Needs you | Answer | `asks you · …` |
-| a review is drafted | Needs you | Post | `draft · approve · 2 findings` |
 | a worker is on it | Working | Stop | `fixing` / `reviewing` |
+| a review is drafted | Needs you | Post | `draft · approve · 2 findings` |
+| the worker failed twice at this head | Needs you | Fix / Review | `failed twice at this head` |
 | mine, muted | Yours | Unmute | `muted · yours to finish` |
 | mine, a draft | Later (drafts) | — | `draft` |
 | mine, owes a fix, nobody on it | Needs you | Fix | the Next |
@@ -67,7 +78,9 @@ Each file imports only from the ones to its left.
 | mine, otherwise | Yours | — | the Next |
 | theirs, muted at this head | Later (muted) | Unmute | `muted` |
 | theirs, asked me | Needs you | Review | `asked you` |
-| theirs, CI green and wanting an approval | Volunteers | — | `you reviewed abc1234 · head moved` or nothing |
+| theirs, I reviewed an older head and it is short of an approval | Needs you | Review | `re-review due · you reviewed abc1234 · head moved` |
+| theirs, I reviewed an older head and it is approved anyway | Later | — | `approved without you` |
+| theirs, CI green and wanting an approval, never reviewed by me | Volunteers | — | nothing |
 | theirs, otherwise | Later | — | why not: `CI not green`, `not asked`, `reviewed at this head`, `draft` |
 
 What a review thread asks of the author: a human's thread is owed while the
@@ -79,7 +92,9 @@ finding is P1/P2 (Codex, which only comments).
 
 `fix` · `review` (with optional words; words to a PR with a worker reach that
 worker, resting or not) · `send` · `answer` · `stop` · `mute` · `unmute` ·
-`post` · `discard` · `auto-merge` · `fixing` · `reviewing` · `refresh` ·
+`post` (a draft of a head that moved is not posted: the reviewer is woken to
+review the diff since, and the draft waits for its replacement) · `discard` ·
+`auto-merge` · `fixing` / `reviewing` (`mode`: off / ask / auto) · `refresh` ·
 `report` (a worker's: `pushed` / `reviewed` / `question` / `nothing` /
 `failed`) · `babysit` (a Worker hands its session over after opening a PR).
 
@@ -87,7 +102,7 @@ worker, resting or not) · `send` · `answer` · `stop` · `mute` · `unmute` ·
 
 `PRS_DEV_LOGIN`, `PRS_REPOSITORY` (owner/name), `PRS_WORKSPACE_REPO`,
 `PRS_REVIEW_BOT` (default `coderabbitai`), `PRS_CAPACITY` (workers at once,
-default 3), `PRS_POST` (`draft` — reviews wait for Post — or `auto`).
+default 30). The two modes live in `prs.json`, set from the page.
 
 ## Tests
 

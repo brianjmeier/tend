@@ -1,8 +1,8 @@
 // store.ts — the one mutable cell: a GitHub snapshot, the memories, the switches. Imports facts, memory, rules, lanes, view.
 
 import { factsOf, mergedFactsOf, PULLS_QUERY, type GitHubFacts, type PullNode } from "./facts"
-import { activeWorkers, candidates, lanes, settle, verdictFor, withinCapacity, type Io, type Lane } from "./lanes"
-import { decodeState, encodeState, EMPTY_MEMORY, presses, remember, type Memory, type PullRequest, type Session, type Switches } from "./memory"
+import { activeWorkers, candidates, lanes, rereviewBrief, settle, startWorker, verdictFor, withinCapacity, type Io, type Lane } from "./lanes"
+import { decodeState, encodeState, EMPTY_MEMORY, presses, remember, type Memory, type Mode, type PullRequest, type Session, type Switches } from "./memory"
 import { isMine, isRunning, isStalled } from "./rules"
 import { rowOf, type Row } from "./view"
 
@@ -36,7 +36,7 @@ type Page = { repository: { pullRequests: { pageInfo: { hasNextPage: boolean; en
 export type Store = ReturnType<typeof makeStore>
 
 export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
-  let state: StoreState = { prs: [], memories: new Map(), switches: { fixing: false, reviewing: false }, refreshedAt: 0, step: 0, restingUntil: 0, fingerprint: "", ...initial }
+  let state: StoreState = { prs: [], memories: new Map(), switches: { fixing: "off", reviewing: "off" }, refreshedAt: 0, step: 0, restingUntil: 0, fingerprint: "", ...initial }
 
   const read = () => state
   const rows = (): Row[] => state.prs.filter((pr) => !pr.gh.isMerged).map((pr) => rowOf(pr, io.settings.me, state.switches, io.now()))
@@ -51,10 +51,12 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
     await persist()
   }
 
-  const setSwitch = async (lane: keyof Switches, on: boolean) => {
-    state = { ...state, switches: { ...state.switches, [lane]: on } }
+  const setSwitch = async (lane: keyof Switches, mode: Mode) => {
+    state = { ...state, switches: { ...state.switches, [lane]: mode } }
     await persist()
   }
+
+  const underMode = (pr: PullRequest, mode: Mode): PullRequest => ({ ...pr, memory: { ...pr.memory, mode } })
 
   const load = async () => {
     const text = await io.file.read(io.settings.statePath)
@@ -83,6 +85,13 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
     return { ...memory, session: { ...memory.session, running: live.running, lastActiveAt: Math.max(live.lastActiveAt, memory.session.lastActiveAt) } }
   }
 
+  // A session that stopped running with no report filed quit on its own: that is a failure at the head it was on.
+  const withQuits = (before: Memory | undefined, synced: Memory, gh: GitHubFacts | undefined): Memory => {
+    if (before === undefined || gh === undefined || synced.session === null) return synced
+    if (!isRunning(before.session) || synced.session.running) return synced
+    return remember(synced, { kind: "failed", session: synced.session, head: gh.head })
+  }
+
   const goneWithASession = (open: PullRequest[], memories: Map<number, Memory>): PullRequest[] =>
     [...memories]
       .filter(([number, memory]) => memory.session !== null && !open.some((pr) => pr.gh.number === number))
@@ -91,14 +100,17 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
   const refresh = async () => {
     const nodes = await readAllPages()
     const roster = new Map((await io.roster()).map((session) => [session.id, session]))
-    const memories = new Map([...state.memories].map(([number, memory]) => [number, withRoster(memory, roster)]))
     const who = { me: io.settings.me, reviewBot: io.settings.reviewBot, now: io.now() }
-    const open = withParents(nodes.map((node) => factsOf(node, who)), memories)
+    const facts = nodes.map((node) => factsOf(node, who))
+    const memories = new Map([...state.memories].map(([number, memory]) => [number, withQuits(memory, withRoster(memory, roster), facts.find((gh) => gh.number === number))]))
+    const open = withParents(facts, memories)
     const prs = [...open, ...goneWithASession(open, memories)]
     const fingerprint = fingerprintOf(prs)
     const unchanged = fingerprint === state.fingerprint
     const step = unchanged ? (Math.min(state.step + 1, 2) as Step) : 0
+    const hasQuit = [...memories].some(([number, memory]) => memory.failedAt !== state.memories.get(number)?.failedAt)
     state = { ...state, prs, memories, refreshedAt: io.now(), step, fingerprint }
+    if (hasQuit) await persist()
   }
 
   const isRefreshDue = () => io.now() >= state.restingUntil && io.now() - state.refreshedAt >= CADENCE_MS[state.step]
@@ -116,7 +128,7 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
     const withSession = state.prs.filter((pr) => pr.memory.session !== null)
     for (const pr of withSession) {
       const report = await io.reports.take(pr.memory.session!)
-      if (report !== null) await write(pr.gh.number, remember(pr.memory, await settle(pr, report, io)))
+      if (report !== null) await write(pr.gh.number, remember(pr.memory, await settle(underMode(pr, state.switches.reviewing), report, io)))
     }
   }
 
@@ -124,13 +136,13 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
     const stalled = state.prs.filter((pr) => pr.memory.session !== null && isStalled(pr.memory.session, io.now()))
     for (const pr of stalled) {
       await io.workers.stop(pr.memory.session!)
-      await write(pr.gh.number, remember(pr.memory, { kind: "failed", session: { ...pr.memory.session!, running: false } }))
+      await write(pr.gh.number, remember(pr.memory, { kind: "failed", session: { ...pr.memory.session!, running: false }, head: pr.gh.head }))
     }
   }
 
   const tickLane = async (lane: Lane) => {
-    const switchOn = lane.switch === null || state.switches[lane.switch]
-    const prs = state.prs.map((pr) => ({ ...pr, memory: { ...pr.memory, switchOn } }))
+    const mode = lane.switch === null ? "off" : state.switches[lane.switch]
+    const prs = state.prs.map((pr) => underMode(pr, mode))
     const picked = candidates(lane, prs, io.settings.me)
     const batch = lane.needsWorker ? withinCapacity(picked, io.settings.capacity, activeWorkers(prs)) : picked
     await Promise.all(batch.map(async (pr) => write(pr.gh.number, remember(pr.memory, await lane.work(pr, io)))))
@@ -167,10 +179,15 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
       if (isRunning(session)) await io.workers.stop(session!)
       await write(n, presses.stopped(memoryOf(n)))
     },
+    // A draft of a head that moved is never posted: the reviewer looks at the diff since, and the draft waits for its replacement.
     post:      async (n: number) => {
       const pr = prOf(n)
       const draft = memoryOf(n).draft
       if (pr === undefined || draft === null) throw new Error(`#${n} has no draft to post`)
+      if (draft.head !== pr.gh.head) {
+        const reviewing = underMode(pr, state.switches.reviewing)
+        return write(n, remember(pr.memory, await startWorker(reviewing, io, rereviewBrief(reviewing, draft))))
+      }
       await io.github.post(n, draft, draft.head, verdictFor(pr.gh, draft))
       await write(n, presses.postDone(memoryOf(n)))
       quicken()

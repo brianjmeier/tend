@@ -20,16 +20,18 @@ const stale3394: Pull = { number: 3394, myReviewAt: OLDER, head: "b".repeat(40),
 const volunteers3303: Pull = { number: 3303, isApprovalShort: true, waitingHours: 3303 };
 const waiting3220: Pull = { number: 3220, requestedReviewers: ["tiago"], ci: "running", waitingHours: 3220 };
 const author3467: Pull = { number: 3467, ci: "green", isApproved: true, waitingHours: 3467 };
-const market = world(asked3473, stale3394, volunteers3303, waiting3220, author3467);
+const approvedWithoutMe3380: Pull = { number: 3380, myReviewAt: OLDER, head: "d".repeat(40), isApproved: true, waitingHours: 3380 };
+const market = world(asked3473, stale3394, volunteers3303, waiting3220, author3467, approvedWithoutMe3380);
 
 describe("others' PRs file by what Brian owes them", () => {
-	test("an ask is Needs you; a PR short of an approval with green CI is one to volunteer for; the rest wait in Later, in their fold", () => {
+	test("an ask is Needs you, so is a re-review his old approval no longer covers; a PR short of an approval with green CI that he never reviewed is one to volunteer for; the rest wait in Later, in their fold", () => {
 		expect(seen(market).map((row) => [row.number, row.plate, row.later])).toEqual([
 			[3473, "needsYou", null],
-			[3394, "volunteers", null],
+			[3394, "needsYou", null],
 			[3303, "volunteers", null],
 			[3220, "later", "waiting"],
 			[3467, "later", "with-author"],
+			[3380, "later", "with-author"],
 		]);
 		expect(seenPr(world({ number: 3600, isDraft: true, requestedReviewers: [ME] }), 3600)).toMatchObject({ plate: "later", later: "drafts" });
 	});
@@ -37,21 +39,23 @@ describe("others' PRs file by what Brian owes them", () => {
 	test("the press stands on the row where someone waits on Brian: Review under Needs you, nowhere else", () => {
 		expect(seen(market).map((row) => [row.number, row.press])).toEqual([
 			[3473, "Review"],
-			[3394, null],
+			[3394, "Review"],
 			[3303, null],
 			[3220, null],
 			[3467, null],
+			[3380, null],
 		]);
 	});
 
-	test("the headline says why the row is where it is: the ask, the review that no longer covers the head, or what keeps it from a review", () => {
+	test("the headline says why the row is where it is: the ask, the review that no longer covers the head, the approval that landed without him, or what keeps it from a review", () => {
 		const headlines = Object.fromEntries(seen(market).map((row) => [row.number, row.headline]));
 		expect(headlines).toEqual({
 			3473: "asked you",
-			3394: "you reviewed aaaaaaa · head moved",
+			3394: "re-review due · you reviewed aaaaaaa · head moved",
 			3303: "",
 			3220: "CI not green",
 			3467: "not asked",
+			3380: "approved without you",
 		});
 		expect(seenPr(world({ number: 3600, isDraft: true }), 3600).headline).toBe("draft");
 	});
@@ -219,7 +223,7 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 	test("red with no worker on it: Needs you with Fix on the row; a worker on it: Working with Stop; Fixing on: Yours, the worker to come", () => {
 		expect(seenPr(world(red3075()), 3075)).toMatchObject({ plate: "needsYou", press: "Fix" });
 		expect(seenPr(world(red3075({ fix: { state: "running" } })), 3075)).toMatchObject({ plate: "working", headline: "fixing", press: "Stop" });
-		expect(seenPr({ switches: { fixing: true }, prs: [red3075()] }, 3075)).toMatchObject({ plate: "yours", press: null });
+		expect(seenPr({ switches: { fixing: "ask" }, prs: [red3075()] }, 3075)).toMatchObject({ plate: "yours", press: null });
 	});
 
 	test("a green, approved PR is Yours with Auto merge as its press; queued or armed, nothing to press", () => {

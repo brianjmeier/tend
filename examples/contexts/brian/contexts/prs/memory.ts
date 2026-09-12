@@ -5,7 +5,11 @@ import type { GitHubFacts, Head } from "./facts"
 export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number }
 
 export type Verdict = "APPROVE" | "REQUEST_CHANGES" | "COMMENT"
-export type Review = { kind: "reviewed"; head: Head; summary: string; verdict: Verdict; findings: string[] }
+/** `needsBrian`: the reviewer thinks Brian should look before it is posted. */
+export type Review = { kind: "reviewed"; head: Head; summary: string; verdict: Verdict; findings: string[]; needsBrian: boolean }
+
+/** How far a lane may go on its own: never start · start, and check in when the worker judges Brian should know · start and finish alone. */
+export type Mode = "off" | "ask" | "auto"
 export type Report =
   | { kind: "pushed"; head: Head; summary: string }
   | Review
@@ -20,34 +24,40 @@ export type Memory = {
   draft: Review | null
   /** The head a worker of ours pushed or found nothing to do at — the one head stamp only Tend knows. */
   handledAt: Head | null
+  /** The head a worker last failed or quit at, and the head it was already woken once at: a second failure there gives up. */
+  failedAt: Head | null
+  retriedAt: Head | null
   mutedAt: Head | "*" | null
   pressed: boolean
-  switchOn: boolean
+  /** The lane's mode at tick time; persisted as off. */
+  mode: Mode
 }
-export const EMPTY_MEMORY: Memory = { session: null, question: null, instruction: null, draft: null, handledAt: null, mutedAt: null, pressed: false, switchOn: false }
+export const EMPTY_MEMORY: Memory = { session: null, question: null, instruction: null, draft: null, handledAt: null, failedAt: null, retriedAt: null, mutedAt: null, pressed: false, mode: "off" }
 
 export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null }
 
 export type Outcome =
-  | { kind: "started"; session: Session }
+  | { kind: "started"; session: Session; head: Head }
   | { kind: "pushed"; session: Session; head: Head }
   | { kind: "reviewed"; session: Session; verdict: Verdict }
   | { kind: "drafted"; session: Session; draft: Review }
   | { kind: "question"; session: Session; question: string }
   | { kind: "nothing"; session: Session; head: Head }
-  | { kind: "failed"; session: Session }
+  | { kind: "failed"; session: Session; head: Head }
   | { kind: "retired"; session: null }
   | { kind: "commented" }
 
+// A press stands until the lane's expected outcome; a failure keeps it for one wake at that head, then lets go.
 export const remember = (memory: Memory, outcome: Outcome): Memory => {
-  if (outcome.kind === "commented") return { ...memory, switchOn: false }
-  const settled = { ...memory, switchOn: false, pressed: false, session: outcome.session, draft: null, question: null, instruction: null }
+  if (outcome.kind === "commented") return { ...memory, mode: "off" }
+  const settled: Memory = { ...memory, mode: "off", pressed: false, session: outcome.session, draft: null, question: null, instruction: null, failedAt: null }
   switch (outcome.kind) {
-    case "started":  return { ...memory, switchOn: false, pressed: false, session: outcome.session }
+    case "started":  return { ...memory, mode: "off", session: outcome.session, retriedAt: memory.failedAt === outcome.head ? outcome.head : memory.retriedAt }
+    case "failed":   return { ...settled, pressed: memory.pressed && memory.retriedAt !== outcome.head, failedAt: outcome.head, draft: memory.draft, instruction: memory.instruction }
     case "question": return { ...settled, question: outcome.question, instruction: memory.instruction }
     case "drafted":  return { ...settled, draft: outcome.draft }
     case "nothing": case "pushed": return { ...settled, handledAt: outcome.head }
-    case "reviewed": case "failed": case "retired": return settled
+    case "reviewed": case "retired": return settled
   }
 }
 
@@ -63,8 +73,8 @@ export const presses = {
   adopt:    (m: Memory, session: Session): Memory => ({ ...m, pressed: true, session }),
 }
 
-export const STATE_VERSION = 1
-export type Switches = { fixing: boolean; reviewing: boolean }
+export const STATE_VERSION = 2
+export type Switches = { fixing: Mode; reviewing: Mode }
 export type PersistedState = { version: number; switches: Switches; memories: Record<string, Memory> }
 
 export const encodeState = (memories: Map<number, Memory>, switches: Switches): string =>
@@ -80,4 +90,10 @@ export const decodeState = (text: string): { memories: Map<number, Memory>; swit
   }
 }
 
-const migrate = (raw: PersistedState): PersistedState => raw
+const modeOf = (value: unknown): Mode => {
+  if (value === true) return "ask"
+  if (value === "ask" || value === "auto") return value
+  return "off"
+}
+const migrate = (raw: PersistedState): PersistedState =>
+  raw.version >= STATE_VERSION ? raw : { ...raw, version: STATE_VERSION, switches: { fixing: modeOf(raw.switches?.fixing), reviewing: modeOf(raw.switches?.reviewing) } }

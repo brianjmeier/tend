@@ -22,6 +22,7 @@ import {
 	PrRow,
 	RegionActions,
 	type RegionProps,
+	Segmented,
 	StateDot,
 	Switch,
 	useContextView,
@@ -32,7 +33,7 @@ import type { WorkerCard } from "./lib/worker-delegation";
 import { countOf, laterCountsOf, pageOf, PLATES, type Node } from "./page";
 import { matchesPrFilters, NO_PR_FILTERS, prFilterKey, prFiltersFromKey, type PrFilters as FilterValue } from "./pr-filters";
 import { PrAuthor, PrFilters } from "./PrFilters";
-import { PLATE_LABEL, prAge, PRESS_LABEL, prSearchRecords, prStateWord, stateOf } from "./presentation";
+import { MODES, PLATE_LABEL, prAge, PRESS_LABEL, prSearchRecords, prStateWord, stateOf } from "./presentation";
 import type { PrsDraw } from "./team.context";
 import type { Gate, LaterGroup, Plate as PlateId, Press as PressId, Row, Tone } from "./view";
 
@@ -277,14 +278,15 @@ export const screenOf = (draw: PrsDraw, query: string, filters: FilterValue = NO
 
 export const laterFactsOf = (nodes: readonly Node[]) => laterCountsOf([...nodes]).map(({ group, count }) => ({ word: LATER_WORD[group], count }));
 
-function SwitchPill({ draw, name, controls }: { readonly draw: PrsDraw; readonly name: "reviewing" | "fixing"; readonly controls: Controls }) {
+/* Each lane's mode is a pill: its name, then off · ask · auto as one choice. */
+function ModePill({ draw, name, controls }: { readonly draw: PrsDraw; readonly name: "reviewing" | "fixing"; readonly controls: Controls }) {
 	const key = `switch:${name}`;
 	const state = controls.state(key);
-	const on = draw.switches[name];
+	const label = name === "reviewing" ? "Reviewing" : "Fixing";
 	return (
 		<span data-switch={name} className="inline-flex h-7 items-center gap-2 whitespace-nowrap rounded-press border border-line px-2 text-note">
-			<Switch label={name === "reviewing" ? "Reviewing" : "Fixing"} labelClassName="text-note text-ink" on={on} busy={state.busy === true} onFlip={(flip) => controls.run(key, name, { on: flip })} />
-			<span data-switch-fact className="text-note text-muted">{on ? "on" : "off"}</span>
+			<span className="text-note text-ink">{label}</span>
+			<Segmented label={label} value={draw.switches[name]} options={MODES} onChange={(mode) => controls.run(key, name, { mode })} />
 			{state.failure === undefined ? null : <span className="text-note text-red">{state.failure}</span>}
 		</span>
 	);
@@ -327,8 +329,8 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 			{draw === null ? null : (
 				<RegionActions>
 					<PrFilters value={filters} query={query} records={records} stage={stage} onChange={(next, text) => { setFilters(next); setQuery(text); }} initiallyOpen={stage.key === "filters"} />
-					<SwitchPill draw={draw} name="reviewing" controls={controls} />
-					<SwitchPill draw={draw} name="fixing" controls={controls} />
+					<ModePill draw={draw} name="reviewing" controls={controls} />
+					<ModePill draw={draw} name="fixing" controls={controls} />
 					<IconButton
 						name="refresh"
 						label="Refresh"

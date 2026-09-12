@@ -4,7 +4,7 @@
  * worker from one that names a pull request, and answer the first with that
  * worker's conversation instead of staging a PR that does not exist. The
  * page is five plates (redesign ruling 1) — Needs you · Working · Yours ·
- * Volunteers · Later — the view filing every row; the two switches are
+ * Volunteers · Later — the view filing every row; the two modes are
  * header pills (ruling 14); the press is on the row where the next move is
  * Brian's (ruling 9); the desk leads with the Next card (ruling 18); and a
  * muted PR files under Later with Unmute as its press (PR-07).
@@ -188,7 +188,7 @@ describe("the Pull requests page", () => {
 		expect(screenOf(draw, "volunteers").volunteers.map((node) => node.row.number)).toEqual([3303]);
 	});
 
-	test("the two switches are header pills beside Filters, each flipping its action; no strip, no Filters bar under the header", async () => {
+	test("the two modes are header pills beside Filters, each a choice of off · ask · auto that sets its action; no strip, no Filters bar under the header", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
 		/* The shell's title slot, as ContextPage lends it: the pills portal in. */
 		const slot = document.createElement("span");
@@ -200,15 +200,16 @@ describe("the Pull requests page", () => {
 		);
 		const pills = within(slot);
 		expect(pills.getByRole("button", { name: "Filters" })).toBeDefined();
-		expect(pills.getByRole("switch", { name: "Reviewing" }).getAttribute("aria-checked")).toBe("false");
-		expect(pills.getByRole("switch", { name: "Fixing" }).getAttribute("aria-checked")).toBe("false");
-		expect((slot.querySelector('[data-switch="reviewing"]') as HTMLElement).textContent).toBe("Reviewingoff");
+		const reviewing = within(pills.getByRole("radiogroup", { name: "Reviewing" }));
+		const fixing = within(pills.getByRole("radiogroup", { name: "Fixing" }));
+		expect(reviewing.getAllByRole("radio").map((radio) => [radio.textContent, radio.getAttribute("aria-checked")])).toEqual([["off", "true"], ["ask", "false"], ["auto", "false"]]);
+		expect(fixing.getByRole("radio", { name: "off" }).getAttribute("aria-checked")).toBe("true");
 		expect(pills.getByRole("button", { name: "Refresh" })).toBeDefined();
 		expect(view.container.querySelector("[data-strip]")).toBeNull();
 		expect(view.container.textContent).not.toContain("switch off");
-		fireEvent.click(pills.getByRole("switch", { name: "Fixing" }));
-		fireEvent.click(pills.getByRole("switch", { name: "Reviewing" }));
-		await waitFor(() => expect(calls).toEqual([{ action: "fixing", input: { on: true } }, { action: "reviewing", input: { on: true } }]));
+		fireEvent.click(fixing.getByRole("radio", { name: "auto" }));
+		fireEvent.click(reviewing.getByRole("radio", { name: "ask" }));
+		await waitFor(() => expect(calls).toEqual([{ action: "fixing", input: { mode: "auto" } }, { action: "reviewing", input: { mode: "ask" } }]));
 		slot.remove();
 	});
 

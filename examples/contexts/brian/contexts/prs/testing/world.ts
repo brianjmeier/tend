@@ -8,6 +8,8 @@
 export type Plate = "needsYou" | "working" | "yours" | "volunteers" | "later";
 export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted";
 export type Tone = "bad" | "warn" | "ok" | "none";
+/** How far a lane may go on its own: never start · start, and check in when the worker judges Brian should know · start and finish alone. */
+export type Mode = "off" | "ask" | "auto";
 
 /** `me` stands for Brian wherever a login is named. */
 export const ME = "me";
@@ -97,11 +99,9 @@ export type World = {
 	reviewBot?: string;
 	now?: string;
 	repository?: string;
-	switches?: { fixing?: boolean; reviewing?: boolean };
+	switches?: { fixing?: Mode; reviewing?: Mode };
 	/** How many workers may run at once. */
 	capacity?: number;
-	/** Whether a finished review is posted at once or parked as a draft for Brian. */
-	post?: "auto" | "draft";
 	prs: WorldPull[];
 };
 

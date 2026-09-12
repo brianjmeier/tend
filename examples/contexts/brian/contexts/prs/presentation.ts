@@ -5,11 +5,12 @@ import type { ContextPresenter, ContextSearchVerb, LifeState } from "tend/kit"
 import { DAYS_FROM_HOURS } from "./lib/text"
 import { flatten, pageOf, PLATES } from "./page"
 import { prSearchCatalog, type PrSearchRecord } from "./pr-filters"
+import type { Mode } from "./memory"
 import type { Plate, Press, Row, Tone } from "./view"
 
 export const PLATE_LABEL: Readonly<Record<Plate, string>> = { needsYou: "Needs you", working: "Working", yours: "Yours", volunteers: "Volunteers", later: "Later" }
 
-export type PrsDrawLike = { readonly rows: readonly Row[]; readonly repository: string; readonly readAge: number | null; readonly switches: { readonly fixing: boolean; readonly reviewing: boolean } }
+export type PrsDrawLike = { readonly rows: readonly Row[]; readonly repository: string; readonly readAge: number | null; readonly switches: { readonly fixing: Mode; readonly reviewing: Mode } }
 
 const isRow = (value: unknown): value is Row => typeof value === "object" && value !== null && typeof (value as Row).number === "number" && typeof (value as Row).plate === "string"
 
@@ -107,7 +108,8 @@ const readAgeWord = (ms: number): string => {
   return minutes < 1 ? "just now" : `${minutes}m ago`
 }
 
-const toggleInput = (on: boolean | string) => ({ on })
+export const MODES: readonly { readonly value: Mode; readonly label: string }[] = [{ value: "off", label: "off" }, { value: "ask", label: "ask" }, { value: "auto", label: "auto" }]
+const modeInput = (mode: boolean | string) => ({ mode })
 
 export const presentPullRequests: ContextPresenter = ({ draw }) => {
   const drawn = prsDrawOf(draw)
@@ -118,7 +120,7 @@ export const presentPullRequests: ContextPresenter = ({ draw }) => {
     navigation: { label: "Pull requests", rows: rows.map((row) => ({ id: String(row.number), title: prName(row), state: row.state, target: { desk: String(row.number) } })) },
     subtitle: [drawn.repository, `${drawn.rows.length} open`, ...(drawn.readAge === null ? [] : [`read ${readAgeWord(drawn.readAge)}`])].join(" · "),
     menu: [
-      ...(["reviewing", "fixing"] as const).map((action) => ({ id: action, label: action === "reviewing" ? "Reviewing" : "Fixing", action, control: { value: drawn.switches[action], input: toggleInput } })),
+      ...(["reviewing", "fixing"] as const).map((action) => ({ id: action, label: action === "reviewing" ? "Reviewing" : "Fixing", action, control: { value: drawn.switches[action], options: MODES, input: modeInput } })),
       { id: "refresh", label: "Refresh", action: "refresh", input: {} },
     ],
   }

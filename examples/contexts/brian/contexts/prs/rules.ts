@@ -14,6 +14,7 @@ const isOurHeadCommit = (pr: PullRequest, me: string) => pr.gh.lastCommitBy === 
 const isHandledAtHead = (pr: PullRequest) => pr.memory.handledAt === pr.gh.head
 const isReviewedAtHead = (pr: PullRequest) => pr.gh.myLastReviewAt === pr.gh.head
 const wasDequeued = (pr: PullRequest) => pr.gh.dequeuedReason !== null
+export const hasGivenUp = (pr: PullRequest) => pr.memory.failedAt === pr.gh.head && pr.memory.retriedAt === pr.gh.head
 
 export const isMine              = rule("isMine",              "theirs",                (pr, me) => pr.gh.author === me)
 export const isNotMine           = rule("isNotMine",           "yours",                 (pr, me) => pr.gh.author !== me)
@@ -28,10 +29,12 @@ export const isNotFixedAtHead    = rule("isNotFixedAtHead",    "handled at this 
 export const isNotReviewedAtHead = rule("isNotReviewedAtHead", "reviewed at this head", (pr) => pr.memory.pressed || (!isReviewedAtHead(pr) && !isHandledAtHead(pr)))
 export const isNotBusy           = rule("isNotBusy",           "a worker is on it",     (pr) => !isRunning(pr.memory.session))
 export const hasSession          = rule("hasSession",          "no worker",             (pr) => pr.memory.session !== null)
-export const isAllowed           = rule("isAllowed",           "switch off",            (pr) => pr.memory.pressed || pr.memory.switchOn)
+export const isNotGivenUp        = rule("isNotGivenUp",        "failed twice at this head", (pr) => pr.memory.pressed || !hasGivenUp(pr))
+export const isAllowed           = rule("isAllowed",           "switch off",            (pr) => pr.memory.pressed || pr.memory.mode !== "off")
 export const hasNoOpenQuestion   = rule("hasNoOpenQuestion",   "asks you",              (pr) => pr.memory.question === null)
+export const hasNoDraft          = rule("hasNoDraft",          "draft waits for Post",  (pr) => pr.memory.draft === null)
 export const isOurHead            = rule("isOurHead",            "not our push",          isOurHeadCommit)
-export const isReviewBotBehind    = rule("isReviewBotBehind",    "review bot is current",  (pr) => pr.gh.reviewBotReviewedAt !== null && pr.gh.reviewBotReviewedAt !== pr.gh.head)
+export const isReviewBotBehind    = rule("isReviewBotBehind",    "review bot is current",  (pr) => pr.gh.reviewBotReviewedAt !== pr.gh.head)
 export const hasHeadSettled       = rule("hasHeadSettled",       "pushed just now",       (pr) => pr.gh.headAgeMs >= NUDGE_AFTER_MS)
 export const isNotNudgedThisHead  = rule("isNotNudgedThisHead",  "already asked",         (pr) => !pr.gh.hasNudgedThisHead)
 export const isParentNotOwingFix = rule("isParentNotOwingFix", "waiting for its parent",(pr, me) => pr.parent === null || !doesOweFix.holds(pr.parent, me))
