@@ -131,23 +131,59 @@ describe("ageOf", () => {
 
 /* ————— the plates ————— */
 
-const row = (slot: string, work: RowWork, over: Partial<WorkerRow> = {}): WorkerRow => ({
-	slot,
-	sessionId: slot,
-	name: slot,
-	life: "settled",
-	work,
-	word: "settled",
-	lastActiveAt: null,
-	hand: null,
-	chips: [],
-	branch: null,
-	cue: null,
-	monitors: [],
-	at: null,
-	machine: null,
-	children: [],
-	...over,
+const row = (slot: string, work: RowWork, over: Partial<WorkerRow> = {}): WorkerRow => {
+	const built = {
+		slot,
+		sessionId: slot,
+		name: slot,
+		life: "settled" as const,
+		work,
+		word: "settled",
+		lastActiveAt: null,
+		hand: null,
+		chips: [],
+		branch: null,
+		cue: null,
+		monitors: [],
+		at: null,
+		machine: null,
+		children: [],
+		...over,
+	};
+	return { ...built, own: built.own ?? { work: built.work, word: built.word } };
+};
+
+describe("platesOf by folder", () => {
+	const filing = (folder: string, place: number) => ({ folder, place, lastSeen: new Date(NOW).toISOString() });
+	const child = (slot: string, work: RowWork): WorkerRow => row(slot, work, { life: work === "needs" ? "needs" : "settled", word: work === "needs" ? "needs you" : "settled" });
+
+	test("a filed child is lifted out of its parent's fold into its folder, and the parent speaks for the rest", () => {
+		const parent = bubbleOf(row("p", "done", { children: [child("c1", "needs"), child("c2", "needs"), child("c3", "done")] }));
+		expect(parent.word).toBe("needs you · 2 of 3");
+		const plates = platesOf([parent, row("solo", "done")], "folder", {
+			folders: [{ id: "f", label: "Reviews" }],
+			filed: { c1: filing("f", 0), solo: filing("f", 1) },
+			sort: {},
+		});
+		expect(plates.map((plate) => [plate.label, plate.rows.map((each) => each.slot)])).toEqual([
+			["Reviews", ["c1", "solo"]],
+			["Unfiled", ["p"]],
+		]);
+		const lifted = plates[1]!.rows[0]!;
+		expect(lifted.children.map((each) => each.slot)).toEqual(["c2", "c3"]);
+		expect(lifted.word).toBe("needs you · 1 of 2");
+	});
+
+	test("lifting the only asking child gives the parent its own word back; a grandchild is lifted from wherever it hangs", () => {
+		const middle = bubbleOf(row("m", "done", { children: [child("g", "needs")] }));
+		const parent = bubbleOf(row("p", "done", { children: [middle] }));
+		expect(parent.word).toBe("needs you · 1 of 1");
+		const plates = platesOf([parent], "folder", { folders: [{ id: "f", label: "Reviews" }], filed: { g: filing("f", 0) }, sort: {} });
+		expect(plates.map((plate) => [plate.label, plate.rows.map((each) => each.slot)])).toEqual([["Reviews", ["g"]], ["Unfiled", ["p"]]]);
+		const unfiled = plates[1]!.rows[0]!;
+		expect([unfiled.work, unfiled.word]).toEqual(["done", "settled"]);
+		expect(unfiled.children[0]!.children).toEqual([]);
+	});
 });
 
 describe("platesOf by state", () => {

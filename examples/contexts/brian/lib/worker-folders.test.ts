@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createFolderStore } from "./worker-folders-store";
+import { createFolderStore, FOLDER_SHAPE_ERROR } from "./worker-folders-store";
 import {
 	addFolder,
 	boundedLabel,
@@ -152,6 +152,23 @@ describe("the record on disk", () => {
 			/* A second reader of the same file sees what the first wrote. */
 			const other = createFolderStore({ namespace: "workers", environment: { XDG_STATE_HOME: home } });
 			expect((await other.read()).folders).toEqual([{ id: "f1", label: "Deep links" }]);
+		} finally {
+			await rm(home, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("the record on disk", () => {
+	test("a read that failed is asked again: a record made readable recovers without a restart", async () => {
+		const home = await mkdtemp(join(tmpdir(), "tend-folders-"));
+		try {
+			const path = join(home, "tend", "workers", "folders.json");
+			await mkdir(join(home, "tend", "workers"), { recursive: true, mode: 0o700 });
+			await writeFile(path, "{ not json", { mode: 0o600 });
+			const store = createFolderStore({ namespace: "workers", environment: { XDG_STATE_HOME: home } });
+			await expect(store.read()).rejects.toThrow(FOLDER_SHAPE_ERROR);
+			await writeFile(path, JSON.stringify({ folders: [{ id: "f1", label: "Deep links" }], filed: {}, sort: {} }), { mode: 0o600 });
+			expect((await store.read()).folders).toEqual([{ id: "f1", label: "Deep links" }]);
 		} finally {
 			await rm(home, { recursive: true, force: true });
 		}

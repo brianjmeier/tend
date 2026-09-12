@@ -53,7 +53,17 @@ export const createFolderStore = ({
 		return folderRecordOf(value);
 	};
 
-	const read = (): Promise<FolderRecord> => (held ??= load());
+	/* A read that failed is not kept: the next read asks the disk again, so
+	   a record put right recovers without a restart. */
+	const read = (): Promise<FolderRecord> => {
+		if (held !== undefined) return held;
+		const loading = load();
+		held = loading;
+		loading.catch(() => {
+			if (held === loading) held = undefined;
+		});
+		return loading;
+	};
 
 	return {
 		read,
