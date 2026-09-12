@@ -397,6 +397,34 @@ describe("the Workers page", () => {
     fireEvent.click(view.getByRole("button", { name: "Delete permanently" }))
     await waitFor(() => expect(d.of("deleteClone").map((call) => call.input.workerId)).toEqual(["s-clean", "s-dirty"]))
   })
+
+  /* A departed Worker — its session left without the archive hook — kept
+     its clone with no verb to reach it; four of them held 3 GB. It stands
+     in the fold like a retained one, its word saying what happened, and the
+     controller's inventory decides Reclaim or Delete the same way. */
+  test("a departed Worker's clone stands in the fold with its own word, and Reclaim or Delete reach it like a retained one", async () => {
+    const departed: WorkerSummary = {
+      ...worker("s-left", "w-left", "Port the guards", { mode: "isolated", cwd: "/clones/s-left", repository: "tend", branch: "main" }),
+      state: "departed",
+    }
+    const d = daemon()
+    const dispatch = async (action: string, input: object): Promise<object> => {
+      d.calls.push({ action, input: input as Record<string, unknown> })
+      if (action === "clones") return { clones: [{ workerId: "s-left", status: "clean", reason: "No local file changes or commits outside the recorded origin refs." }] }
+      if (action === "deleteClone") return { deleted: (input as { workerId: string }).workerId }
+      throw new Error(`No such action: ${action}`)
+    }
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={draw({ workers: [departed], groups: [] })} sessions={[]} frame={null} dispatch={dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    expect(await view.findByRole("button", { name: "Reclaim 1" })).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: /Retained clones/ }))
+    expect(view.getByText("departed · clone kept")).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Reclaim 1" }))
+    await waitFor(() => expect(d.of("deleteClone").map((call) => call.input)).toEqual([{ workerId: "s-left", confirmDelete: true }]))
+  })
 })
 
 /* ————— what the shell may print about this context ————— */

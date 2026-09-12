@@ -243,7 +243,12 @@ export default function WorkersView({
 		setClearError(errors.length ? errors.join("; ") : null);
 		setClearing(false);
 	};
-	const retainedClones = (draw?.workers ?? []).filter(worker => worker.state === "archived" && worker.cloneRetention !== undefined);
+	/* Retained: archived with a retention record, or departed — the session
+	   left without the archive hook, so the clone stayed with no verb to
+	   reach it — with an isolated clone still recorded. */
+	const isDepartedWithClone = (worker: WorkerSummary): boolean => worker.state === "departed" && worker.workspace?.mode === "isolated";
+	const retainedClones = (draw?.workers ?? []).filter(worker => (worker.state === "archived" && worker.cloneRetention !== undefined) || isDepartedWithClone(worker));
+	const retainedAt = (worker: WorkerSummary): string => worker.cloneRetention?.at ?? worker.createdAt ?? "";
 	/* Why each clone is retained, asked of the controller (WK-03): the
 	   roster's `cloneRetention` records the refusal at archive time, and a
 	   clone refused for a transient reason — git could not be read, the
@@ -270,7 +275,7 @@ export default function WorkersView({
 	const isReclaimable = (worker: WorkerSummary): boolean => inventory.get(worker.slot)?.status === "clean";
 	const reclaimable = retainedClones.filter(isReclaimable);
 	const withEdits = retainedClones.filter(worker => !isReclaimable(worker));
-	const retentionOf = (worker: WorkerSummary): string => inventory.get(worker.slot)?.reason ?? worker.cloneRetention!.reason;
+	const retentionOf = (worker: WorkerSummary): string => inventory.get(worker.slot)?.reason ?? worker.cloneRetention?.reason ?? "The session left without archiving; the clone stayed.";
 	const [reclaiming, setReclaiming] = useState(false);
 	/* Reclaim: no dialog — the controller just said there is no local work to
 	   lose. The deletion is the same user-only `deleteClone`, confirmed here
@@ -287,7 +292,7 @@ export default function WorkersView({
 	};
 	const askDelete = (workers: readonly WorkerSummary[], bulk: boolean) => {
 		setDeleteError(null);
-		setDeleteSelection({ workers: [...workers].sort((a, b) => Date.parse(b.cloneRetention!.at) - Date.parse(a.cloneRetention!.at)), bulk });
+		setDeleteSelection({ workers: [...workers].sort((a, b) => Date.parse(retainedAt(b)) - Date.parse(retainedAt(a))), bulk });
 	};
 	const deleteSelected = async () => {
 		if (deleteBusy.current || deleteSelection === null) return;
@@ -865,7 +870,7 @@ export default function WorkersView({
 							    the row's lead, drawn at rest (F1). */}
 							{group.clones.map(worker => (
 								<div key={worker.slot} className="[&_.font-hand]:font-sans [&_.text-hand]:text-meta [&_[aria-label=Rename]]:hidden [&_[aria-label='Open_beside']]:hidden [&_[aria-label=More]]:hidden" title={worker.workspace && "cwd" in worker.workspace ? worker.workspace.cwd : worker.goal}>
-									<Row name={worker.goal} state="resting" word="clone retained" age={ageOf(worker.cloneRetention!.at, now)}
+									<Row name={worker.goal} state="resting" word={isDepartedWithClone(worker) ? "departed · clone kept" : "clone retained"} age={ageOf(retainedAt(worker), now)}
 										hand={retentionOf(worker)}
 										chips={workspaceChips(worker.workspace)}
 										lead={group.verb(worker)}
