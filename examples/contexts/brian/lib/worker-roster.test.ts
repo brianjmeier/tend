@@ -70,3 +70,11 @@ test("a key the roster never knew is still refused", async () => {
 
   await expect(createWorkerRoster({ root }).entries()).rejects.toThrow()
 })
+
+test("a Worker's done word is kept whole — its sentence, its PR or none — and a PR that is not a number is refused", async () => {
+  const said = await createWorkerRoster({ root: rosterHolding({ ...lane, done: { at: "2026-09-12T03:46:00.000Z", summary: "Pushed the fix; PR is up.", pr: 42 } }) }).entries()
+  expect(said[0]!.done).toEqual({ at: "2026-09-12T03:46:00.000Z", summary: "Pushed the fix; PR is up.", pr: 42 })
+  const none = await createWorkerRoster({ root: rosterHolding({ ...lane, done: { at: "2026-09-12T03:46:00.000Z", summary: "Nothing to push.", pr: null } }) }).entries()
+  expect(none[0]!.done?.pr).toBeNull()
+  await expect(createWorkerRoster({ root: rosterHolding({ ...lane, done: { at: "x", summary: "s", pr: "42" } }) }).entries()).rejects.toThrow()
+})

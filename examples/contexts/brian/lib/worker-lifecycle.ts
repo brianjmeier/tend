@@ -333,7 +333,10 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		return failures;
 	};
 
-	/** User-only retry; the caller never supplies a filesystem path. */
+	/** User-only retry; the caller never supplies a filesystem path. A
+	 *  departed Worker — its session left the canvas without our hook — keeps
+	 *  its clone through the unnamed sweep, since the session may live on in
+	 *  another context; named by the user, it is reclaimed like an archived one. */
 	const cleanupClones = async (
 		tend: Handle,
 		sessions: readonly LifecycleSession[],
@@ -348,7 +351,8 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		const retained: Array<{ workerId: string; reason: string }> = [];
 		for (const slot of selected) {
 			const entry = entries.find((candidate) => candidate.slot === slot);
-			if (!entry?.archived || entry.workspace?.mode !== "isolated" || (entry.sessionId !== undefined && visible.has(entry.sessionId))) {
+			const isGone = entry?.archived === true || entry?.departed === true;
+			if (entry === undefined || !isGone || entry.workspace?.mode !== "isolated" || (entry.sessionId !== undefined && visible.has(entry.sessionId))) {
 				retained.push({ workerId: slot, reason: "Only removed Workers with an isolated managed clone can be cleaned up." });
 				continue;
 			}
@@ -364,8 +368,8 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 	const deleteClone = async (tend: Handle, sessions: readonly LifecycleSession[], slot: string) => {
 		const entries = await roster.entries();
 		const entry = entries.find(candidate => candidate.slot === slot);
-		if (!entry?.archived || entry.workspace?.mode !== "isolated" || sessions.some(session => session.id === entry.sessionId)) {
-			throw new Error("Only archived Workers with an isolated managed clone can be deleted.");
+		if (!(entry?.archived || entry?.departed) || entry.workspace?.mode !== "isolated" || sessions.some(session => session.id === entry.sessionId)) {
+			throw new Error("Only removed Workers with an isolated managed clone can be deleted.");
 		}
 		const cwd = entry.workspace.cwd;
 		if (entries.some(other => other.slot !== slot && !other.archived && other.workspace !== undefined && "cwd" in other.workspace && other.workspace.cwd === cwd)) {

@@ -60,6 +60,8 @@ export type WorkerRow = {
 	/** Its own work and word, before its children spoke through it — what a
 	 *  parent goes back to when a child is lifted out of its fold. */
 	own: { readonly work: RowWork; readonly word: string };
+	/** The Worker said it is done; the desk asks Brian what becomes of it. */
+	done?: WorkerDone;
 	/** The row's second line: the agent's own hand (`setStatus`), else what
 	 *  it is asking, else its report's first sentence — `lineOf`. */
 	hand: string | null;
@@ -141,7 +143,14 @@ export type WorkFacts = {
 	 *  assistant's, so a settled lane's tail is the assistant's. */
 	lastSpeaker?: "assistant" | "user";
 	now: number;
+	/** The Worker's own word that it is done: what becomes of it is Brian's call. */
+	done?: WorkerDone;
 };
+
+export type WorkerDone = { at: string; summary: string; pr: number | null };
+
+/** `done · PR #42 · your call`: the Worker is finished, and the next move is Brian's. */
+export const doneWord = (done: WorkerDone): string => `done${done.pr === null ? "" : ` · PR #${done.pr}`} · your call`;
 
 const daysSince = (iso: string | null, now: number): number => {
 	if (iso === null) return 0;
@@ -156,6 +165,7 @@ const daysSince = (iso: string | null, now: number): number => {
  *  a quiet lane the user wrote last in is needs, so an instruction the
  *  agent never picked up is not lost among the done. */
 export const workOf = (facts: WorkFacts): RowWork => {
+	if (facts.done !== undefined) return "needs";
 	if (facts.life === "needs" || facts.life === "broken") return "needs";
 	if (facts.life === "working" || facts.life === "queued") return "working";
 	if (daysSince(facts.lastActiveAt, facts.now) >= IDLE_DAYS) return "idle";
@@ -265,6 +275,13 @@ const cueOf = (sessionId: string | null, reveal: Readonly<Record<string, DeskRev
 const monitorsOf = (sessionId: string | null, monitors: MonitorFacts): MonitorFact[] =>
 	sessionId === null ? [] : (monitors[sessionId] ?? []);
 
+const wordOf = (life: RowLife, worker: WorkerSummary | undefined): string => {
+	if (worker?.state === "returned" && worker.result?.status === "failed") return "failed";
+	if (worker?.state === "returned" && worker.result?.status === "cancelled") return "cancelled";
+	if (worker?.state === "failed" && worker.failure !== undefined) return "launch failed";
+	return ROW_WORD[life];
+};
+
 const rowOf = (
 	node: WorkerNode,
 	bySlot: ReadonlyMap<string, WorkerSummary>,
@@ -279,15 +296,9 @@ const rowOf = (
 	const at = worker?.result?.at ?? worker?.outcome?.at ?? worker?.createdAt ?? null;
 	/* The lane's own clock first: a Worker delegated a week ago that spoke
 	   this morning is not idle. */
-	const work = workOf({ life, ...(worker === undefined ? {} : { state: worker.state }), lastActiveAt: session?.lastActiveAt ?? at, now });
-	const word =
-		worker?.state === "returned" && worker.result?.status === "failed"
-			? "failed"
-			: worker?.state === "returned" && worker.result?.status === "cancelled"
-				? "cancelled"
-				: worker?.state === "failed" && worker.failure !== undefined
-					? "launch failed"
-					: ROW_WORD[life];
+	const done = worker?.done;
+	const work = workOf({ life, ...(worker === undefined ? {} : { state: worker.state }), lastActiveAt: session?.lastActiveAt ?? at, now, ...(done === undefined ? {} : { done }) });
+	const word = done !== undefined ? doneWord(done) : wordOf(life, worker);
 	return bubbleOf({
 		slot: node.slot,
 		sessionId: node.sessionId,
@@ -296,6 +307,7 @@ const rowOf = (
 		work,
 		word,
 		own: { work, word },
+		...(done === undefined ? {} : { done }),
 		hand: lineOf(session, worker),
 		chips: workspaceChips(worker?.workspace),
 		branch: branchOf(worker?.workspace),
