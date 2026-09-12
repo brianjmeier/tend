@@ -160,6 +160,18 @@ const inspectInput = {
 	},
 } as const;
 
+const doneInput = {
+	summary: { type: "string", description: "What was done, in one sentence: what landed and where." },
+	pr: { type: "number", optional: true, description: "Your pull request's number, when the work is on one." },
+} as const;
+
+/** Whose session is handed over: an agent's own; for the user, the one named. */
+const babysitterOf = (caller: { kind: "user" } | { kind: "agent"; sessionId: string }, named: string | undefined): string => {
+	if (caller.kind === "agent") return caller.sessionId;
+	if (named === undefined) throw new Error("Name the Worker session to hand over.");
+	return named;
+};
+
 const dismissInput = {
 	workerId: {
 		type: "string",
@@ -491,12 +503,20 @@ export const createWorkersContext = (
 		},
 		actions: {
 			...boardActions,
+			done: {
+				description:
+					"Say that your work is done — pushed, merged, or nowhere it needs to be — in one sentence, naming your PR when there is one. Then end your turn and wait. Brian decides what becomes of this session: dismissed (its clone reclaimed), kept to babysit the PR, or replaced by a fresh session on the PR. Never kill yourself; never call this before the work is really on GitHub.",
+				input: doneInput,
+				run: (tend, input: InferActionInput<typeof doneInput>, ctx) => workerController.done(ctx, input, originOf(ctx.caller)).then(async (said) => {
+					await publish(tend, ctx, await workerController.reconcile(tend, ctx));
+					return said;
+				}),
+			},
 			...(profile.prs.kind === "team" ? { babysit: {
-				description: "After opening your own PR, compact this session after the turn ends, move it into PRs, and watch using the same session and checkout. Use existing user authorization; if unspecified, ask once after opening the PR. End your turn after acceptance.",
-				access: "context" as const,
-				input: { pr: { type: "number" as const, description: "Your authored PR number." } },
-				run: (tend: Tend<WorkerRegion, WorkerCard>, input: { pr: number }, ctx: ActionProps) =>
-					requestWorkerPrBabysitting(tend, ctx, input.pr, callerOf(ctx.caller), prsSettings!, "workers"),
+				description: "After opening your own PR, compact this session after the turn ends, move it into PRs, and watch using the same session and checkout. Use existing user authorization; if unspecified, ask once after opening the PR. End your turn after acceptance. The user may hand a Worker over the same way by naming its session.",
+				input: { pr: { type: "number" as const, description: "Your authored PR number." }, sessionId: { type: "string" as const, optional: true, description: "For the user: the Worker session to hand over. An agent hands over only itself." } },
+				run: (tend: Tend<WorkerRegion, WorkerCard>, input: { pr: number; sessionId?: string }, ctx: ActionProps) =>
+					requestWorkerPrBabysitting(tend, ctx, input.pr, babysitterOf(callerOf(ctx.caller), input.sessionId), prsSettings!, "workers"),
 			} } : {}),
 			delegate: {
 				description:

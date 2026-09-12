@@ -11,11 +11,13 @@ import { slotFromDisplayName } from "./worker-identity";
 
 export type WorkerInboxRow = {
 	id: string;
-	kind: "returned" | "failed";
+	kind: "returned" | "failed" | "needs";
 	title: string;
 	what: string;
 	/** ISO — when the report or the failure landed. */
 	at: string;
+	/** A `needs` row asks for Brian: it stands unresolved until he acts. */
+	unresolved?: true;
 	target?: { kind: "session"; id: string };
 };
 
@@ -42,6 +44,21 @@ export const workerInboxRows = (
 	sessions: ReadonlyMap<string, { displayName: string }>,
 ): WorkerInboxRow[] =>
 	workers.flatMap((worker): WorkerInboxRow[] => {
+		/* The Worker said it is done: what becomes of it is Brian's call, so
+		   the row asks for him and stays until he makes it. */
+		if (worker.done !== undefined && worker.state !== "archived" && worker.state !== "departed") {
+			return [
+				{
+					id: `done:${worker.slot}`,
+					kind: "needs",
+					title: workerTitle(worker, sessions),
+					what: `done: ${clipWhat(worker.done.summary)}${worker.done.pr === null ? "" : ` · PR #${worker.done.pr}`}`,
+					at: worker.done.at,
+					unresolved: true,
+					...(worker.sessionId === null ? {} : { target: { kind: "session" as const, id: worker.sessionId } }),
+				},
+			];
+		}
 		if (worker.state === "returned" && worker.result?.status === "failed") {
 			return [
 				{

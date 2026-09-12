@@ -5,7 +5,6 @@ import { createManagedCommandRunner, runChecked, type ManagedCommandHost } from 
 import { createWorkerRoster, defaultRosterRoot, type WorkerRoster } from "./lib/worker-roster";
 import type { Settings } from "./lanes";
 
-type Caller = { kind: "user" } | { kind: "agent"; sessionId: string };
 type Context = { sessions: readonly { id: string }[] };
 
 const handoffs = (settings: Settings) => `${settings.statePath}.handoffs`;
@@ -44,16 +43,15 @@ const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, setting
 	return { sessionId, slot: entry.slot, checkout, checkoutOwner: "workers" };
 };
 
-export const requestWorkerPrBabysitting = async (tend: ManagedCommandHost, ctx: Context, prNumber: number, caller: Caller, settings: Settings, source: string) => {
-	if (caller.kind !== "agent") throw new Error("Babysit requires the calling Worker session.");
-	if (!ctx.sessions.some((session) => session.id === caller.sessionId)) throw new Error("The calling session must belong to this context.");
+export const requestWorkerPrBabysitting = async (tend: ManagedCommandHost, ctx: Context, prNumber: number, babysitter: string, settings: Settings, source: string) => {
+	if (!ctx.sessions.some((session) => session.id === babysitter)) throw new Error("The babysitting session must belong to this context.");
 	return createPrBabysitting(handoffs(settings)).request({
-		pr: prNumber, sessionId: caller.sessionId, source,
+		pr: prNumber, sessionId: babysitter, source,
 		prepare: async () => {
 			const parsed = JSON.parse(await runChecked(createManagedCommandRunner(tend), ["gh", "pr", "view", String(prNumber), "--repo", `${settings.owner}/${settings.repo}`, "--json", "number,headRefName,author,state"])) as { number: number; headRefName: string; author: { login: string }; state: string };
 			if (parsed.author.login.toLowerCase() !== settings.me.toLowerCase()) throw new Error("Babysit is only available for your authored PRs.");
 			if (parsed.state !== "OPEN") throw new Error(`Pull request #${prNumber} is ${parsed.state.toLowerCase()}.`);
-			return babysitterOf(tend, caller.sessionId, settings, { ...parsed, author: parsed.author.login }, source);
+			return babysitterOf(tend, babysitter, settings, { ...parsed, author: parsed.author.login }, source);
 		},
 	});
 };

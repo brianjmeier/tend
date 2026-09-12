@@ -186,6 +186,7 @@ export type WorkerSummary = {
 	cancelRequestedAt?: string;
 	mail?: MailSummary;
 	cloneRetention?: { at: string; reason: string };
+	done?: { at: string; summary: string; pr: number | null };
 };
 
 export type WorkerGroupHead =
@@ -614,6 +615,7 @@ export const projectWorkers = (
 			...(entry.createdAt === undefined ? {} : { createdAt: entry.createdAt }),
 			...(entry.outcome === undefined ? {} : { outcome: entry.outcome }),
 			...(entry.cloneRetention === undefined ? {} : { cloneRetention: entry.cloneRetention }),
+			...(entry.done === undefined ? {} : { done: entry.done }),
 		};
 	});
 	const rosteredSlots = new Set(entries.map((entry) => entry.slot));
@@ -2040,6 +2042,36 @@ export const createWorkerDelegation = ({
 		return { slot: worker.slot, sessionId: worker.sessionId, role: worker.role };
 	};
 
+	/**
+	 * The Worker's own word that its work is finished. Only the session itself
+	 * may say so; the word stands — replaced by a later one — until Brian
+	 * dismisses the Worker, hands its PR to the PRs context, or the record
+	 * leaves. Nothing here ends the session: that is his call, made on the page.
+	 */
+	const done = async (
+		ctx: WorkerContext,
+		input: { summary: string; pr?: number },
+		requestedBy: Extract<WorkerOrigin, { kind: "user" | "session" }>,
+	): Promise<{ recorded: true; pr: number | null; message: string }> => {
+		if (requestedBy.kind !== "session") throw new Error("Only a Worker says its own work is done.");
+		const summary = input.summary.trim();
+		if (summary.length === 0) throw new Error("Say what was done, in a sentence.");
+		const pr = input.pr ?? null;
+		if (pr !== null && !(Number.isSafeInteger(pr) && pr > 0)) throw new Error("Name the pull request by its number.");
+		if (!ctx.sessions.some((session) => session.id === requestedBy.sessionId)) throw new Error("The calling session must belong to this context.");
+		const entries = await roster.entries();
+		const entry = entries.find((candidate) => candidate.sessionId === requestedBy.sessionId && candidate.archived !== true);
+		if (entry === undefined) throw new Error("The calling session is not a Worker of this context.");
+		await roster.patch(entry.slot, (current) => ({ ...current, done: { at: now(), summary, pr } }));
+		return {
+			recorded: true,
+			pr,
+			message: pr === null
+				? "Recorded. End your turn and wait: Brian decides whether this session is dismissed or kept."
+				: `Recorded. End your turn and wait: Brian decides whether this session is dismissed, kept to babysit PR #${pr}, or replaced by a fresh one on the PR.`,
+		};
+	};
+
 	/** Archive settled direct children through the ordinary lifecycle path. */
 	const clearSettled = async (
 		tend: WorkerTend,
@@ -2131,7 +2163,7 @@ export const createWorkerDelegation = ({
 		const inventory = [];
 		for (const slot of await workspaces.list()) {
 			const entry = entries.find((candidate) => candidate.slot === slot);
-			const retired = entry?.archived === true && entry.workspace?.mode === "isolated" && !ctx.sessions.some((session) => session.id === entry.sessionId);
+			const retired = (entry?.archived === true || entry?.departed === true) && entry.workspace?.mode === "isolated" && !ctx.sessions.some((session) => session.id === entry.sessionId);
 			if (!retired) {
 				inventory.push({ workerId: slot, status: "preserved", reason: "This clone has no confirmed removed owner; it may still be in use.", ...(entry?.workspace && "cwd" in entry.workspace ? { checkout: entry.workspace.cwd } : {}) });
 				continue;
@@ -2158,6 +2190,7 @@ export const createWorkerDelegation = ({
 		retry,
 		reconcile,
 		dismiss,
+		done,
 		clearSettled,
 		clones,
 		deleteClone: (tend: WorkerTend, ctx: WorkerContext, workerId: string) => lifecycle.deleteClone(tend, ctx.sessions, workerId),

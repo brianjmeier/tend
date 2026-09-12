@@ -307,7 +307,11 @@ export const createTeamPrsContext = (profile: WorkflowProfile, settings: Setting
 			babysit: {
 				description: "After opening your own PR, compact this calling session after this turn and watch the PR using the same session and checkout. End your turn after acceptance.",
 				input: prInput, access: "context",
-				run: (tend, input: InferActionInput<typeof prInput>, ctx: ActionProps) => requestWorkerPrBabysitting(tend as PrsTend, ctx, input.pr, callerOf(ctx.caller), settings, "prs"),
+				run: (tend, input: InferActionInput<typeof prInput>, ctx: ActionProps) => {
+					const caller = callerOf(ctx.caller);
+					if (caller.kind !== "agent") throw new Error("Babysit requires the calling Worker session.");
+					return requestWorkerPrBabysitting(tend as PrsTend, ctx, input.pr, caller.sessionId, settings, "prs");
+				},
 			},
 		},
 	});

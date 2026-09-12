@@ -12,6 +12,7 @@ import type { WorkerSummary } from "./controller";
 import type { ScreenSession } from "./view-model";
 import {
 	ageOf,
+	doneWord,
 	branchChip,
 	bubbleOf,
 	dotOf,
@@ -152,6 +153,15 @@ const row = (slot: string, work: RowWork, over: Partial<WorkerRow> = {}): Worker
 	};
 	return { ...built, own: built.own ?? { work: built.work, word: built.word } };
 };
+
+describe("a Worker that said it is done", () => {
+	test("needs Brian, whatever it was doing: the word says done, the PR when it named one, and that the call is his", () => {
+		expect(workOf({ life: "settled", state: "returned", lastActiveAt: new Date(NOW).toISOString(), now: NOW, done: { at: "", summary: "Pushed.", pr: 42 } })).toBe("needs");
+		expect(workOf({ life: "working", lastActiveAt: new Date(NOW).toISOString(), now: NOW, done: { at: "", summary: "Pushed.", pr: null } })).toBe("needs");
+		expect(doneWord({ at: "", summary: "Pushed.", pr: 42 })).toBe("done · PR #42 · your call");
+		expect(doneWord({ at: "", summary: "Pushed.", pr: null })).toBe("done · your call");
+	});
+});
 
 describe("platesOf by folder", () => {
 	const filing = (folder: string, place: number) => ({ folder, place, lastSeen: new Date(NOW).toISOString() });

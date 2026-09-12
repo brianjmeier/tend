@@ -105,6 +105,9 @@ export type RosterEntry = {
 	archived?: boolean;
 	/** Session removed, but its clone is retained until safe cleanup succeeds. */
 	cloneRetention?: { at: string; reason: string };
+	/** The Worker's own word that its work is finished — on GitHub as `pr`
+	 *  when there is one — and that what becomes of it is Brian's call. */
+	done?: { at: string; summary: string; pr: number | null };
 };
 
 /**
@@ -294,6 +297,7 @@ const NESTED_FIELDS = [
 	"result",
 	"recipe",
 	"cloneRetention",
+	"done",
 ] as const;
 
 const exactEntry = (value: unknown): RosterEntry => {
@@ -361,6 +365,11 @@ const exactEntry = (value: unknown): RosterEntry => {
 	if (record.cloneRetention !== undefined) {
 		const retained = exactly(record.cloneRetention, ["at", "reason"]);
 		entry.cloneRetention = { at: text(retained.at), reason: text(retained.reason) };
+	}
+	if (record.done !== undefined) {
+		const done = exactly(record.done, ["at", "summary", "pr"]);
+		if (done.pr !== null && !(Number.isSafeInteger(done.pr) && (done.pr as number) > 0)) return shape();
+		entry.done = { at: text(done.at), summary: text(done.summary), pr: done.pr as number | null };
 	}
 	if (record.named !== undefined) {
 		const named = exactly(record.named, ["revision", "items", "at"], ["title", "policy"]);

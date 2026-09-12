@@ -14,6 +14,7 @@ import "./lib/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import type { ReactNode } from "react"
 
 import { sessionKey, TendViewProvider, type DeskProps, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"
 
@@ -437,6 +438,57 @@ const rememberingFiles = (props: DeskProps<WorkerRegion, WorkerCard>): DeskProps
     ...session,
     desk: JSON.stringify({ v: 1, opened: ["files", "chat"], sizes: { files: 6, chat: 3 }, tucked: [] }),
   })),
+})
+
+/* ————— done: the Worker's word, and Brian's call at the head of its conversation ————— */
+
+function HeadConversation({ sessionId, head }: { readonly sessionId: string; readonly head?: ReactNode; readonly attach?: () => string | null }) {
+  return <div data-conversation={sessionId}>{head}</div>
+}
+
+describe("a Worker that said it is done", () => {
+  const doneDraw = (pr: number | null) => draw({
+    workers: [
+      { ...worker("s-fix", fix.id, "Fix the wheel focus ring", { mode: "isolated", cwd: "/home/example-user/tend/s-fix", repository: "tend", branch: "main" }), state: "returned", done: { at: "2026-09-12T03:46:00Z", summary: "Pushed the fix; PR is up.", pr } },
+      worker("s-bare", bare.id, "Dragged in from elsewhere", { mode: "foreign" }),
+    ],
+  })
+
+  test("the page files it under Needs you with the word: done, its PR, and that the call is Brian's", () => {
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={doneDraw(42)} sessions={[fix, bare]} frame={null} dispatch={async () => ({})} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    const row = view.getByRole("button", { name: /Fix the wheel focus ring/ })
+    expect(row.textContent).toContain("done · PR #42 · your call")
+    expect(row.closest("[data-plate]")?.getAttribute("data-plate") ?? view.getByText("Needs you")).toBeTruthy()
+  })
+
+  test("its desk leads the conversation with the ask: the summary, Dismiss, and — with a PR — Babysit here; each press is the context's own verb", async () => {
+    const d = daemon()
+    const view = render(<Desk {...deskProps(fix.id, d)} draw={doneDraw(42)} Conversation={HeadConversation} />)
+    const card = view.container.querySelector("[data-done-ask]") as HTMLElement
+    expect(card).not.toBeNull()
+    expect(card.textContent).toContain("Pushed the fix; PR is up.")
+    expect(card.textContent).toContain("#42")
+    fireEvent.click(within(card).getByRole("button", { name: "Babysit #42 here" }))
+    await waitFor(() => expect(d.calls).toEqual([{ action: "babysit", input: { pr: 42, sessionId: fix.id } }]))
+    /* One press at a time: the second waits for the first to settle. */
+    await waitFor(() => expect((within(card).getByRole("button", { name: "Dismiss" }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(within(card).getByRole("button", { name: "Dismiss" }))
+    await waitFor(() => expect(d.calls).toEqual([{ action: "babysit", input: { pr: 42, sessionId: fix.id } }, { action: "dismiss", input: { sessionId: fix.id } }]))
+  })
+
+  test("with no PR the ask offers Dismiss alone; a Worker that has not said so gets no ask", () => {
+    const d = daemon()
+    const view = render(<Desk {...deskProps(fix.id, d)} draw={doneDraw(null)} Conversation={HeadConversation} />)
+    const card = view.container.querySelector("[data-done-ask]") as HTMLElement
+    expect(within(card).getByRole("button", { name: "Dismiss" })).toBeDefined()
+    expect(within(card).queryByRole("button", { name: /Babysit/ })).toBeNull()
+    const quiet = render(<Desk {...deskProps(fix.id, d)} Conversation={HeadConversation} />)
+    expect(quiet.container.querySelector("[data-done-ask]")).toBeNull()
+  })
 })
 
 describe("the Workers desk", () => {

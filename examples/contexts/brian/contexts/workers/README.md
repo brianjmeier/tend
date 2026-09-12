@@ -96,6 +96,13 @@ The retry still preserves local work: push or move it out before retrying.
 Ignored files are deliberately conservative, so generated caches may need manual
 removal. Agents can dismiss settled children but cannot bypass these checks.
 
+A **departed** Worker — its session left the canvas without the hook running,
+so the roster has an entry but no session to archive — keeps its clone through
+every sweep, because the session may live on in another context. The user's
+`cleanupClones({ workerIds: [...] })` and `deleteClone` reclaim such a clone
+when he names it; `clones({})` lists it as removed. Four departed Workers held
+3 GB on the devbox before this verb reached them.
+
 Shared checkouts, active Workers, and unrostered directories are never swept.
 Activation resumes interrupted cleanup and checks archived clones left behind,
 but does not repeatedly retry recorded retention. `restore` reuses a retained
@@ -117,6 +124,26 @@ import and never enter the roster.
 All sessions launch Brian's normal Pi setup inside the repository's Nix
 development shell with `--workflow-profile tend`. The default repository is
 `example-org/monorepo`; `ai-sharing` is the other allowed repository.
+
+## Done: the Worker's word, Brian's call
+
+A Worker does not end itself. When its work is finished — pushed, the PR
+opened or merged, or there was nothing to put on GitHub — it says so with
+`done({ summary, pr? })`: one sentence, and the PR number when the work is on
+one. Only the Worker's own session may say it; the word stands in the roster
+(`done`), a later word replaces it, and the action answers with what happens
+next so the agent ends its turn and waits.
+
+The page files a done Worker under Needs you with the word `done · PR #42 ·
+your call`, the Inbox carries the ask, and the desk leads the conversation
+with it: the summary and the choices. **Dismiss** archives the session and
+reclaims its clone and its background subworkers' clones (the cascade above).
+With a PR, **Babysit #42 here** hands this very session to the PRs context —
+compacted, moved, watching the PR from the same checkout — through the same
+`babysit` handoff a Worker may request itself, which the user may now call by
+naming the session. For a fresh session on the PR there is no third press:
+dismiss here, press Fix on the PR in Pull Requests, and the PRs context
+delegates one.
 
 ## The desk
 

@@ -151,3 +151,24 @@ nativeTest("the authority is the canonical hosting machine: an SSH alias accepts
   expect(resolved.context.machine).toMatchObject({ transport: "ssh", host: "dev-example" })
   expect(await resolved.invoke("filesRead", resolved.file(resolved.isolated.id, "worker:iso"))).toMatchObject({ text: "iso\n" })
 })
+
+/* ————— done: the Worker says its work is finished, and Brian decides what becomes of it ————— */
+
+nativeTest("a Worker says it is done: only its own session may say so, the roster keeps the word and the PR, and the draw carries it as a need with an inbox row", async () => {
+  const f = await fixture()
+  const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, personal().state.namespace("workers")) })
+  await expect(f.invoke("done", { summary: "Pushed the fix; PR is up." })).rejects.toThrow("Worker")
+  await expect(f.invoke("done", { summary: "Pushed the fix; PR is up.", pr: 0 }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow("pull request")
+  await expect(f.invoke("done", { summary: "Pushed the fix; PR is up." }, { kind: "agent", sessionId: f.unrostered.id })).rejects.toThrow("not a Worker")
+  const said = (await f.invoke("done", { summary: "Pushed the fix; PR is up.", pr: 42 }, { kind: "agent", sessionId: f.isolated.id })) as { message: string }
+  expect(said.message).toContain("End your turn")
+  const entry = (await roster.entries()).find((candidate) => candidate.slot === "iso")!
+  expect(entry.done).toMatchObject({ summary: "Pushed the fix; PR is up.", pr: 42 })
+  const drawn = f.draws.at(-1)!
+  expect(drawn.workers.find((worker) => worker.slot === "iso")?.done).toMatchObject({ summary: "Pushed the fix; PR is up.", pr: 42 })
+  expect(drawn.inbox).toMatchObject([{ kind: "needs", unresolved: true, what: "done: Pushed the fix; PR is up. · PR #42", target: { kind: "session", id: f.isolated.id } }])
+  /* Said again, the later word stands; with no PR, none is named. */
+  await f.invoke("done", { summary: "Nothing to push after all." }, { kind: "agent", sessionId: f.isolated.id })
+  expect((await roster.entries()).find((candidate) => candidate.slot === "iso")!.done).toMatchObject({ summary: "Nothing to push after all.", pr: null })
+  expect(f.draws.at(-1)!.inbox).toMatchObject([{ what: "done: Nothing to push after all." }])
+})
