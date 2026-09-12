@@ -57,6 +57,9 @@ export type WorkerRow = {
 	life: RowLife;
 	work: RowWork;
 	word: string;
+	/** Its own work and word, before its children spoke through it — what a
+	 *  parent goes back to when a child is lifted out of its fold. */
+	own: { readonly work: RowWork; readonly word: string };
 	/** The row's second line: the agent's own hand (`setStatus`), else what
 	 *  it is asking, else its report's first sentence — `lineOf`. */
 	hand: string | null;
@@ -179,6 +182,9 @@ export const bubbleOf = (row: WorkerRow): WorkerRow => {
 	return working === 0 ? row : { ...row, word: `${row.word} · ${working} working` };
 };
 
+/** The row over different children: its own work and word again, then the children speak. */
+const rebubbled = (row: WorkerRow, children: WorkerRow[]): WorkerRow => bubbleOf({ ...row, work: row.own.work, word: row.own.word, children });
+
 /** The state a row's dot wears: its own life, except that a row filed
  *  under Needs you is amber wherever the need came from — a child's ask
  *  (`bubbleOf`) or an instruction left unread — so the plate, the dot and
@@ -271,22 +277,25 @@ const rowOf = (
 	const session = node.sessionId === null ? undefined : sessions.get(node.sessionId);
 	const life = worker === undefined ? sessionLife(session) : lifeOf(worker.state, session);
 	const at = worker?.result?.at ?? worker?.outcome?.at ?? worker?.createdAt ?? null;
+	/* The lane's own clock first: a Worker delegated a week ago that spoke
+	   this morning is not idle. */
+	const work = workOf({ life, ...(worker === undefined ? {} : { state: worker.state }), lastActiveAt: session?.lastActiveAt ?? at, now });
+	const word =
+		worker?.state === "returned" && worker.result?.status === "failed"
+			? "failed"
+			: worker?.state === "returned" && worker.result?.status === "cancelled"
+				? "cancelled"
+				: worker?.state === "failed" && worker.failure !== undefined
+					? "launch failed"
+					: ROW_WORD[life];
 	return bubbleOf({
 		slot: node.slot,
 		sessionId: node.sessionId,
 		name: node.name,
 		life,
-		/* The lane's own clock first: a Worker delegated a week ago that spoke
-		   this morning is not idle. */
-		work: workOf({ life, ...(worker === undefined ? {} : { state: worker.state }), lastActiveAt: session?.lastActiveAt ?? at, now }),
-		word:
-			worker?.state === "returned" && worker.result?.status === "failed"
-				? "failed"
-				: worker?.state === "returned" && worker.result?.status === "cancelled"
-					? "cancelled"
-					: worker?.state === "failed" && worker.failure !== undefined
-						? "launch failed"
-						: ROW_WORD[life],
+		work,
+		word,
+		own: { work, word },
 		hand: lineOf(session, worker),
 		chips: workspaceChips(worker?.workspace),
 		branch: branchOf(worker?.workspace),
@@ -304,6 +313,8 @@ const rowOf = (
 const looseRowOf = (session: ScreenSession, reveal: Readonly<Record<string, DeskReveal>>, now: number): WorkerRow => {
 	const displayName = session.displayName ?? session.id;
 	const life = sessionLife(session);
+	const work = workOf({ life, lastActiveAt: session.lastActiveAt ?? session.createdAt ?? null, now });
+	const word = ROW_WORD[life];
 	return {
 		slot: `session:${session.id}`,
 		sessionId: session.id,
@@ -312,8 +323,9 @@ const looseRowOf = (session: ScreenSession, reveal: Readonly<Record<string, Desk
 				? displayName
 				: displayName.slice(displayName.indexOf(" · ") + 3),
 		life,
-		work: workOf({ life, lastActiveAt: session.lastActiveAt ?? session.createdAt ?? null, now }),
-		word: ROW_WORD[life],
+		work,
+		word,
+		own: { work, word },
 		hand: lineOf(session, undefined),
 		chips: [],
 		branch: null,
@@ -423,7 +435,29 @@ export const sortedRows = (
 /** The folders as plates: the record decides which rows and in what order,
  *  and a row the record does not place falls to Unfiled. An EMPTY folder is
  *  still drawn — a folder you just made is a place to drop into. */
-const folderPlatesOf = (rows: readonly WorkerRow[], folders: FolderRecord): WorkerPlate[] => {
+/** The fold rule bends once: a child the record files is lifted out of its
+ *  parent's fold into a row of its own, from whatever depth it hung at, and
+ *  the parent speaks for the children it has left. */
+const liftFiled = (children: readonly WorkerRow[], filed: ReadonlySet<string>): { kept: WorkerRow[]; lifted: WorkerRow[] } => {
+	const kept: WorkerRow[] = [];
+	const lifted: WorkerRow[] = [];
+	for (const child of children) {
+		const inner = liftFiled(child.children, filed);
+		const rebuilt = inner.lifted.length === 0 ? child : rebubbled(child, inner.kept);
+		if (filed.has(child.slot)) lifted.push(rebuilt);
+		else kept.push(rebuilt);
+		lifted.push(...inner.lifted);
+	}
+	return { kept, lifted };
+};
+
+const folderPlatesOf = (tops: readonly WorkerRow[], folders: FolderRecord): WorkerPlate[] => {
+	const filed = new Set(folders.folders.flatMap((folder) => slotsIn(folders, folder.id)));
+	const lifted = tops.map((top) => liftFiled(top.children, filed));
+	const rows = [
+		...tops.map((top, at) => (lifted[at]!.lifted.length === 0 ? top : rebubbled(top, lifted[at]!.kept))),
+		...lifted.flatMap((each) => each.lifted),
+	];
 	const left = new Map(rows.map((row) => [row.slot, row]));
 	const plates: WorkerPlate[] = folders.folders.map((folder) => {
 		const order = slotsIn(folders, folder.id);

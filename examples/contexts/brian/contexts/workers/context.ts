@@ -24,6 +24,7 @@ import { createFolderId, createFolderStore } from "./lib/worker-folders-store";
 import {
 	addFolder,
 	groupWorkersBy,
+	NO_FOLDERS,
 	fileWorker,
 	FOLDER_SORTS,
 	orderFolders,
@@ -345,7 +346,7 @@ export const createWorkersContext = (
 					await tend.draw({
 						...withDeskFacts(projection, ctx.sessions, backend!),
 						monitors: standingMonitors,
-						folders: await folders.read(),
+						folders: await foldersOrNone(),
 					});
 				},
 			});
@@ -353,13 +354,16 @@ export const createWorkersContext = (
 		}
 		return backend;
 	};
+	/** The record as the page draws it: an unreadable record costs the
+	 *  folders this draw, never the page — a filing's own refusal says why. */
+	const foldersOrNone = async (): Promise<FolderRecord> => (await quietly(folders.read())) ?? NO_FOLDERS;
 	/** Every draw of the region carries the pairing facts and the monitors. */
 	const publish = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps, projection: WorkersProjection) => {
 		standing = projection;
 		await tend.draw({
 			...withDeskFacts(projection, ctx.sessions, pairing(tend)),
 			monitors: standingMonitors,
-			folders: await folders.read(),
+			folders: await foldersOrNone(),
 		});
 	};
 
@@ -439,7 +443,9 @@ export const createWorkersContext = (
 					watch: async () => { throw new Error("Only PRs can bind the watch."); },
 				});
 				const projection = await workerController.reconcile(tend, ctx);
-				await sweep();
+				/* The sweep never fails the loop either: a record that will not
+				   read is swept on the tick it reads again. */
+				await quietly(sweep());
 				/* The monitors' pass never fails the loop: an unreadable store
 				   reads as no monitors this tick. */
 				standingMonitors = (await quietly(monitorRunner.tick(tend))) ?? {};
