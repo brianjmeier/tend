@@ -378,6 +378,20 @@ describe("Reviewing ask or auto", () => {
 		expect(started(tend)).toHaveLength(1);
 	});
 
+	test("a reviewer that files its verdict and rests while GitHub is still answering has not quit: one review posted, nothing woken", async () => {
+		const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7)] });
+		await tend.tick();
+		tend.whileGitHubAnswers(async () => {
+			await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
+			tend.worker("sess-1", "resting");
+		});
+		await tend.tick();
+		await tend.tick();
+		expect(posted(tend)).toMatchObject([{ pr: 7, event: "APPROVE" }]);
+		expect(spoken(tend)).toEqual([]);
+		expect(started(tend)).toHaveLength(1);
+	});
+
 	test("an ADR is only ever commented on, whatever the reviewer concluded", async () => {
 		const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7, { isAdr: true })] });
 		await tend.tick();
