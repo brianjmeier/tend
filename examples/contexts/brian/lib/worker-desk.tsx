@@ -648,7 +648,8 @@ function SessionDesk({
     setFilesStatus(null)
   }
 
-  const onOpened = ({ resource, outcome }: { readonly resource: FileEditorResource; readonly outcome: { readonly kind: "opened" | "failed" | "refused"; readonly reason?: string } }) => {
+  const isNotOnDisk = (message: string | undefined) => /ENOENT|no such file/i.test(message ?? "")
+  const onOpened = ({ resource, outcome }: { readonly resource: FileEditorResource; readonly outcome: { readonly kind: "opened" | "failed" | "refused"; readonly reason?: string; readonly message?: string } }) => {
     if (outcome.kind === "refused") {
       /* The cue's open, if this was it, did not happen: a later ordinary
          open of that file is the human's press, not the cue's. */
@@ -670,15 +671,18 @@ function SessionDesk({
       setFound(null)
     }
     setShown(resource)
-    /* What the cards on the board are told (DK-12): a file that would not
-       read is one a card should stop offering, and one that read is one a
-       card may offer again. */
+    /* What the cards on the board are told (DK-12): a file the machine says
+       is not there is one a card should stop offering, and one that read is
+       one a card may offer again. A read that failed any other way — a byte
+       limit, a machine briefly unreachable — proves nothing about the disk,
+       and the card keeps its "here". */
     setMissing((held) => {
       const key = resourceKey(resource)
-      const failed = outcome.kind === "failed"
-      if (failed === held.has(key)) return held
+      const isGone = outcome.kind === "failed" && isNotOnDisk(outcome.message)
+      if (outcome.kind === "failed" && !isGone) return held
+      if (isGone === held.has(key)) return held
       const next = new Set(held)
-      if (failed) next.add(key)
+      if (isGone) next.add(key)
       else next.delete(key)
       return next
     })
