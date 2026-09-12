@@ -52,6 +52,19 @@ export type ProfileWorkersOptions = {
  * Thus Work keeps its existing roots exactly, while a PR lane cannot reclaim
  * a clone owned by the Workers context.
  */
+/** The checkouts live entries of the given rosters work in. */
+const checkoutsHeldBy = async (roots: readonly string[]): Promise<ReadonlySet<string>> => {
+	const held = new Set<string>();
+	for (const root of roots) {
+		const entries = await createWorkerRoster({ root }).entries().catch(() => []);
+		for (const entry of entries) {
+			if (entry.archived === true || entry.workspace === undefined || !("cwd" in entry.workspace)) continue;
+			held.add(entry.workspace.cwd);
+		}
+	}
+	return held;
+};
+
 export const createProfileWorkers = (
 	profile: WorkflowProfile,
 	options: ProfileWorkersOptions = {},
@@ -60,6 +73,11 @@ export const createProfileWorkers = (
 	const environment = options.environment ?? process.env;
 	const rosterRoot = defaultRosterRoot(environment, profile.state.namespace(namespace));
 	const roster = options.roster ?? createWorkerRoster({ root: rosterRoot });
+	/* The other context's roster: a PR babysitter handed over from Workers
+	   stands in the Worker's own clone, registered there (prs/babysit.ts)
+	   under the bare namespace and the profile's. Never reclaimed while held. */
+	const sibling = namespace === "prs" ? "workers" : "prs";
+	const siblingRosterRoots = [...new Set([defaultRosterRoot(environment, sibling), defaultRosterRoot(environment, profile.state.namespace(sibling))])].filter((root) => root !== rosterRoot);
 	const cleanup = options.cleanup ?? createCleanupQueue({ root: rosterRoot });
 	const runnerFor = options.runnerFor ?? ((tend: WorkerTend) => createManagedCommandRunner(tend));
 	const workspaceNamespace = (workerNamespace: string): string =>
@@ -82,6 +100,7 @@ export const createProfileWorkers = (
 		delegation: createWorkerDelegation({
 			roster,
 			cleanup,
+			heldElsewhere: () => checkoutsHeldBy(siblingRosterRoots),
 			workspacesFor: (tend, workerNamespace) =>
 				createWorkspaces(tend, workspaceNamespace(workerNamespace)),
 			namerFor: (tend) => profile.models.naming(runnerFor(tend)),

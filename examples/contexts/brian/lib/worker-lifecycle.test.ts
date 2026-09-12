@@ -26,7 +26,7 @@ const entry = (slot: string, over: Partial<RosterEntry>): RosterEntry => ({
 	...over,
 });
 
-const standing = async (entries: RosterEntry[]) => {
+const standing = async (entries: RosterEntry[], heldElsewhere: string[] = []) => {
 	const root = mkdtempSync(join(tmpdir(), "tend-lifecycle-"));
 	garbage.push(root);
 	const roster = createWorkerRoster({ root });
@@ -37,7 +37,7 @@ const standing = async (entries: RosterEntry[]) => {
 		remove: async (slot: string) => { removed.push(slot); onDisk.delete(slot); },
 		list: async () => [...onDisk],
 	} as unknown as ManagedWorkspaces;
-	const lifecycle = createWorkerLifecycle({ roster, cleanup: createCleanupQueue({ root }), isolatedWorkspaces: () => workspaces });
+	const lifecycle = createWorkerLifecycle({ roster, cleanup: createCleanupQueue({ root }), isolatedWorkspaces: () => workspaces, heldElsewhere: async () => new Set(heldElsewhere) });
 	return { roster, lifecycle, removed, tend: { sessions: { archive: async () => {} } } };
 };
 
@@ -54,6 +54,18 @@ describe("cleaning up clones", () => {
 		expect(removed).toEqual(["gone", "old"]);
 		const gone = (await roster.entries()).find((each) => each.slot === "gone")!;
 		expect(gone.archived).toBe(true);
+	});
+
+	test("a departed Worker whose checkout another context holds — the PRs babysitter after a handoff — is retained, named or not", async () => {
+		const { lifecycle, removed, tend } = await standing(
+			[entry("handed", { sessionId: "sess-handed", departed: true }), entry("gone", { sessionId: "sess-gone", departed: true })],
+			["/clones/handed/checkout"],
+		);
+		const outcome = await lifecycle.cleanupClones(tend, [], ["handed", "gone"]);
+		expect(outcome.removed).toEqual(["gone"]);
+		expect(outcome.retained).toEqual([{ workerId: "handed", reason: "A session in another context still works in this clone." }]);
+		expect(removed).toEqual(["gone"]);
+		await expect(lifecycle.deleteClone(tend, [], "handed")).rejects.toThrow("another context");
 	});
 
 	test("the unnamed sweep still takes only archived clones: a departed session may live in another context", async () => {
