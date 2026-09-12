@@ -5,7 +5,8 @@
  * gen_s2kit.py pr_row, gen_inbox.py inbox_row, gen_links.py linked_card.
  */
 
-import { useRef, type MouseEvent, type PointerEvent, type ReactNode } from "react"
+import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 
 import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
@@ -1076,7 +1077,7 @@ export function SubagentCard({
   readonly last?: string
   /** The child's pane is open. */
   readonly ring?: boolean
-  /** The ⋯ menu, hung under the card's right end while open. */
+  /** The ⋯ menu, hung under the card's right end while open — on the body, so no scroll box clips it. */
   readonly menu?: ReactNode
   readonly onOpen?: (event: MouseEvent<HTMLElement>) => void
   readonly onOpenBeside?: () => void
@@ -1084,8 +1085,24 @@ export function SubagentCard({
   /** The pointer down that may become a carry. */
   readonly onPointerDown?: (event: PointerEvent<HTMLElement>) => void
 }) {
+  const card = useRef<HTMLDivElement | null>(null)
+  /* The menu hangs under the card's right end but lives on the body, fixed
+     at that corner: the card sits inside the deck's capped scroll box, and
+     a menu drawn inside it would be clipped by the cap. The wrapper stays
+     the card's React child, so a press in the menu is still kept from the
+     card's open and its drag. */
+  const [corner, setCorner] = useState<{ readonly top: number; readonly right: number } | null>(null)
+  useLayoutEffect(() => {
+    if (menu === undefined || card.current === null || typeof window === "undefined") { setCorner(null); return }
+    const rect = card.current.getBoundingClientRect()
+    setCorner({ top: rect.top + 34, right: window.innerWidth - rect.right + 12 })
+  }, [menu])
+  const hung = menu === undefined ? null : (
+    <div className="fixed z-[var(--z-menu)]" style={corner ?? { visibility: "hidden" }} onClick={keep} onPointerDown={keep}>{menu}</div>
+  )
   return (
     <div
+      ref={card}
       role="button"
       tabIndex={0}
       data-subagent={name}
@@ -1107,7 +1124,7 @@ export function SubagentCard({
       }}
       onPointerDown={onPointerDown}
     >
-      {menu === undefined ? null : <div className="absolute right-3 top-[34px] z-[3]" onClick={keep} onPointerDown={keep}>{menu}</div>}
+      {hung === null ? null : typeof document === "undefined" ? hung : createPortal(hung, document.body)}
       <div className="flex h-6 items-center gap-2">
         <span className="flex-none text-muted group-hover:hidden group-focus-within:hidden">
           <Icon name="users" size={13} />

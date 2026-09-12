@@ -964,6 +964,31 @@ describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
     expect(view.getByRole("button", { name: "Workers" }).getAttribute("aria-expanded")).toBe("false")
   })
 
+  test("a card's ⋯ menu leaves the deck's scroll box: fixed at the card's corner on the body, so the 40vh cap cannot clip it", () => {
+    let opened: string[] = []
+    const view = render(
+      <SubagentDeck count={1} open>
+        <SubagentCard
+          name="deadline worker"
+          state="working"
+          word="working"
+          age="4m"
+          onOpen={() => { opened = [...opened, "open"] }}
+          menu={<div role="menu" aria-label="deadline worker"><button type="button" role="menuitem">Archive</button></div>}
+        />
+      </SubagentDeck>,
+    )
+    const cards = view.container.querySelector("[data-deck-cards]") as HTMLElement
+    const menu = view.getByRole("menu", { name: "deadline worker" })
+    expect(cards.contains(menu)).toBe(false)
+    const box = menu.parentElement as HTMLElement
+    expect(box.parentElement).toBe(document.body)
+    expect(box.className.split(" ")).toContain("fixed")
+    /* A press inside the menu is the menu's, never the card's open. */
+    fireEvent.click(view.getByRole("menuitem", { name: "Archive" }))
+    expect(opened).toEqual([])
+  })
+
   test("the deck's header is the fold", () => {
     let folds = 0
     const view = render(<SubagentDeck count={1} open onToggle={() => { folds += 1 }} />)
