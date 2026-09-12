@@ -96,7 +96,6 @@ const editorTheme = EditorView.theme({
      kit's one screen read. */
   "&.cm-tend-touch .cm-tend-lens": { minHeight: "44px", fontSize: "13px", padding: "2px 12px", gap: "10px" },
   "&.cm-tend-touch .cm-tend-lens button": { minHeight: "44px", minWidth: "44px", padding: "0 8px" },
-  ".cm-tend-lens .cm-tend-note": { fontFamily: "var(--font-hand, inherit)" },
   /* A line the buffer changed since it was read: the gutter says which,
      so an edit is visible without diffing by eye. */
   ".cm-tend-changed": { color: "var(--color-accent-text)" },

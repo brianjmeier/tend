@@ -623,8 +623,8 @@ export function Presence({
   return (
     <span
       className={cx(
-        "inline-flex items-center gap-[6px] rounded-press bg-surface px-2 py-[2px] font-hand text-amber shadow-card",
-        size === 15 ? "text-hand" : "text-[14px]",
+        "inline-flex items-center gap-[6px] rounded-press bg-surface px-2 py-[2px] text-amber shadow-card",
+        size === 15 ? "text-ui" : "text-meta",
         className,
       )}
     >

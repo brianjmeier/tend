@@ -146,7 +146,6 @@ const TYPE_ROWS: ReadonlyArray<readonly [string, number, number, string, string]
   ["meta", 11.5, 400, "text-meta", "Workers · dev-brian · monorepo/main · 2h"],
   ["eyebrow", 11, 600, "text-eyebrow uppercase", "LIVE · RESTING · ACTIONS"],
   ["mono", 11, 400, "font-mono text-fact", "#3075 · monorepo/main · a1b2c3d · 14m"],
-  ["hand", 15, 400, "font-hand text-hand", "pi · rewording the question"],
   ["touch", 15, 400, "text-touch", "The phone's rows and fields; the document's inherited default"],
 ]
 

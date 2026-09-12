@@ -666,7 +666,7 @@ const CARD_PAD_Y = 8
 const CARD_TITLE_PX = 12.5
 const CARD_NAME_PX = 12
 const CARD_STATE_PX = 11.5
-const CARD_HAND_PX = 14
+const CARD_HAND_PX = 12.5
 const CARD_LINE = (px: number): number => Math.round(px * 1.4 * 10) / 10
 /* fitLine counts in the glance's mono units (GLANCE_CHAR_PX per char). */
 const cutTo = (text: string, px: number, room: number): string => fitLine(text, Math.max(0, (room * 6.3) / (px * 0.6)))
@@ -681,8 +681,7 @@ const cardLines = (title: readonly string[], glance: Glance, box: Box): readonly
      the title above says what the link was; the id is never printed. */
   if (glance.name.length > 0) lines.push({ kind: "name", text: cutTo(glance.name, CARD_NAME_PX, room), px: CARD_NAME_PX, gap: 2 })
   lines.push({ kind: "state", text: cutTo(glance.word, CARD_STATE_PX, room - GLANCE_DOT_R * 2 - GLANCE_GAP), px: CARD_STATE_PX, gap: 3 })
-  /* The hand (Caveat) runs narrower than the sans: more of it fits. */
-  if (glance.hand !== undefined) lines.push({ kind: "hand", text: cutTo(glance.hand, CARD_HAND_PX * 0.72, room), px: CARD_HAND_PX, gap: 4 })
+  if (glance.hand !== undefined) lines.push({ kind: "hand", text: cutTo(glance.hand, CARD_HAND_PX, room), px: CARD_HAND_PX, gap: 4 })
   /* As many lines as the box has room for: the hand goes first, then the
      name, then the title's extra lines — a card always keeps its title and
      its state. */
@@ -776,7 +775,7 @@ const LinkedCard = ({
           line.kind === "title"
             ? `${fill} font-sans font-semibold stroke-none`
             : line.kind === "hand"
-              ? "fill-muted font-hand stroke-none"
+              ? "fill-muted font-sans stroke-none"
               : `${fill} font-sans font-medium stroke-none`
         return (
           <text key={index} data-card={line.kind} x={left} y={mid} dominantBaseline="middle" className={className} style={{ fontSize: line.px }}>
