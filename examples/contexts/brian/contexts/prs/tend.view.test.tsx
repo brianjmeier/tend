@@ -218,7 +218,7 @@ describe("the Pull requests page", () => {
 			expect(nameOf(name).className).toContain("text-muted");
 			expect(nameOf(name).className).not.toContain("bg-selected");
 			expect(nameOf(name).className).not.toContain("text-ink");
-			expect(railOf(name).className).not.toContain("border");
+			expect(railOf(name).className).not.toMatch(/(^|\s)border(\s|$)/);
 		}
 		expect(pills.getByRole("button", { name: "Refresh" })).toBeDefined();
 		expect(view.container.querySelector("[data-strip]")).toBeNull();

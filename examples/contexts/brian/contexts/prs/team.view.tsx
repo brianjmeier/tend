@@ -36,7 +36,7 @@ import type { WorkerCard } from "./lib/worker-delegation";
 import { countOf, flatten, laterCountsOf, pageOf, PLATES, type Node } from "./page";
 import { matchesPrFilters, NO_PR_FILTERS, prFilterKey, prFiltersFromKey, type PrFilters as FilterValue } from "./pr-filters";
 import { PrAuthor, PrFilters } from "./PrFilters";
-import { MODES, PLATE_LABEL, prAge, PRESS_LABEL, prSearchRecords, prStateWord, stateOf } from "./presentation";
+import { MODES, PLATE_LABEL, prAge, PRESS_LABEL, prSearchRecords, prStateWord, stateOf, verbOf } from "./presentation";
 import type { PrsDraw } from "./team.context";
 import type { Gate, LaterGroup, Plate as PlateId, Press as PressId, Row, Tone } from "./view";
 
@@ -58,7 +58,6 @@ type Verb = { readonly id: string; readonly label: string; readonly icon: IconNa
 const LATER_WORD: Readonly<Record<LaterGroup, string>> = { waiting: "waiting", "with-author": "with their author", drafts: "drafts", muted: "muted" };
 const FOLDED_BY_DEFAULT: readonly PlateId[] = ["later"];
 const PRESS_ICON: Readonly<Record<NonNullable<PressId>, IconName>> = { fix: "bolt", review: "eye", answer: "chevron_d", post: "send", autoMerge: "merge", stop: "square", unmute: "bell_off" };
-const PRESS_ACTION: Readonly<Record<NonNullable<PressId>, string>> = { fix: "fix", review: "review", answer: "answer", post: "post", autoMerge: "auto-merge", stop: "stop", unmute: "unmute" };
 
 /* ——— the plates' fold state, remembered per context ——— */
 
@@ -84,10 +83,11 @@ const writeFolds = (contextId: string, folds: ReadonlySet<PlateId>): void => {
 
 /* ——— what a line prints ——— */
 
-/** The press the row stands on, as the verb it dispatches. Answer is no verb: its lead opens the desk, where the answer is typed (`leadPressOf`). */
+/** The press the row stands on, as the verb it dispatches — ⌘K's own verb (`verbOf`) with its glyph; Answer is no verb there either: its lead opens the desk, where the answer is typed (`leadPressOf`). */
 const leadOf = (row: Row): Verb | null => {
-	if (row.press === null || row.press === "answer") return null;
-	return { id: row.press, label: PRESS_LABEL[row.press], icon: PRESS_ICON[row.press], action: PRESS_ACTION[row.press], input: row.press === "autoMerge" ? { pr: row.number, on: true } : { pr: row.number }, ...(row.press === "stop" ? { danger: true as const } : {}) };
+	const verb = verbOf(row);
+	if (row.press === null || verb === null) return null;
+	return { ...verb, input: verb.input ?? {}, icon: PRESS_ICON[row.press], ...(row.press === "stop" ? { danger: true as const } : {}) };
 };
 
 /** What stands at the line's end: the verb's press, or on an Answer row (ruling 305) a lead in the same glyph and word with the desk behind it. */
@@ -103,8 +103,8 @@ const leadPressOf = (row: Row, lead: Verb | null, controls: Controls, onOpen: ()
 
 /** The verbs under the pointer: Fix on his rows and Review on the others' where the lead does not already offer it and the lane would take the press — never a verb GitHub's facts refuse (nothing owed, CI not green) — Mute or Unmute, Stop in red while a worker is on it; where Stop stands Mute does not, the worker runs regardless. */
 const hoverVerbsOf = (row: Row): Verb[] => [
-	...(row.isMine && row.press !== "fix" && row.plate !== "working" && !row.isMuted && row.whyNot.fix.length === 0 ? [{ id: "fix", label: "Fix", icon: "bolt" as const, action: "fix", input: { pr: row.number } }] : []),
-	...(!row.isMine && row.press !== "review" && row.plate !== "working" && !row.isMuted && !row.isDraft && row.whyNot.review.length === 0 ? [{ id: "review", label: "Review", icon: "eye" as const, action: "review", input: { pr: row.number } }] : []),
+	...(row.press !== "fix" && row.whyNot.fix.length === 0 ? [{ id: "fix", label: "Fix", icon: "bolt" as const, action: "fix", input: { pr: row.number } }] : []),
+	...(row.press !== "review" && row.whyNot.review.length === 0 ? [{ id: "review", label: "Review", icon: "eye" as const, action: "review", input: { pr: row.number } }] : []),
 	...(row.isMuted || row.plate === "working" ? [] : [{ id: "mute", label: "Mute", icon: "bell_off" as const, action: "mute", input: { pr: row.number } }]),
 	...(row.isMuted && row.press !== "unmute" ? [{ id: "unmute", label: "Unmute", icon: "bell_off" as const, action: "unmute", input: { pr: row.number } }] : []),
 	...(row.session?.running === true && row.press !== "stop" ? [{ id: "stop", label: "Stop", icon: "square" as const, action: "stop", input: { pr: row.number }, danger: true as const }] : []),
@@ -296,13 +296,13 @@ const keep = (rows: readonly Row[], filters: FilterValue, query: string): Row[] 
 /** The page: the rows that match, filed onto their plates. Filtering happens before stacking: an unmatched root never leaks into a filtered view. */
 export const screenOf = (draw: PrsDraw, query: string, filters: FilterValue = NO_PR_FILTERS) => pageOf(keep(draw.rows, filters, query));
 
-export const laterFactsOf = (nodes: readonly Node[]) => laterCountsOf([...nodes]).map(({ group, count }) => ({ word: LATER_WORD[group], count }));
+export const laterFactsOf = (nodes: readonly Node[]) => laterCountsOf(nodes).map(({ group, count }) => ({ word: LATER_WORD[group], count }));
 
 /* The bar's legend, once per plate whose rows carry a bar (R14): right-aligned
    over the bar column — past the row's 8px pad, the 44px age cell and the
    12px gap — and gone with the bars under 1100px. */
 const LANDING_LEGEND = LANDING_STEPS.join(" · ");
-const carriesBars = (nodes: readonly Node[]): boolean => flatten([...nodes]).some((row) => row.isMine);
+const carriesBars = (nodes: readonly Node[]): boolean => flatten(nodes).some((row) => row.isMine);
 
 /* Each lane's mode is a rail: the lane's glyph and its word in the eyebrow
    voice, no pill border, no wash — so the name cannot read as a fourth

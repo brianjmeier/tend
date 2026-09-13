@@ -94,14 +94,11 @@ const LANDING: Next[] = [
   { tone: "ok",   holds: (gh) => gh.isAutoMergeOn,                     says: () => "auto merge on — lands when the gates pass" },
   { tone: "ok",   holds: always,                                       says: () => "ready — turn auto merge on" },
 ]
-// Every failing gate in order; the first is the Next, the rest the desk's "then" clause.
-const nextsOf = (pr: PullRequest, me: string): Next[] => {
-  const gates = pickAll(NEXT, pr.gh, me)
-  return gates.length > 0 ? gates : [pick(LANDING, pr.gh, me)]
+// Every failing gate in order; the first is the Next, the rest the desk's "then" clause — never empty, the landing sentence stands last.
+const nextsOf = (pr: PullRequest, me: string): [Next, ...Next[]] => {
+  const [first, ...rest] = pickAll(NEXT, pr.gh, me)
+  return first === undefined ? [pick(LANDING, pr.gh, me)] : [first, ...rest]
 }
-export const nextStepsOf = (pr: PullRequest, me: string): string[] => nextsOf(pr, me).map((entry) => entry.says(pr, me))
-export const nextOf = (pr: PullRequest, me: string): string => nextStepsOf(pr, me)[0]!
-const nextToneOf = (pr: PullRequest, me: string): Tone => nextsOf(pr, me)[0]!.tone
 
 const asksYou: Holds        = (pr) => pr.memory.question !== null
 const hasDraft: Holds       = (pr) => pr.memory.draft !== null
@@ -123,7 +120,8 @@ const draftHeadline = (draft: Review | null) => draft === null ? "" : `draft · 
 const reviewSkipReason = (pr: PullRequest, me: string) => leadingRefusal(reviewLane.rules, pr, me).reason
 const rereviewHeadline = (gh: GitHubFacts) => `re-review due · you reviewed ${short(gh.myLastReviewAt!)} · head moved`
 
-type Situation = { holds: Holds; plate: Plate; press: Press; headline: (pr: PullRequest, me: string) => string; tone: Tone | ((pr: PullRequest, me: string) => Tone) }
+// A situation on Brian's own PR reads its Next — headline and tone alike — off the row's one `nextsOf` (simplify, 2026-09-13): `next` stands for both.
+type Situation = { holds: Holds; plate: Plate; press: Press; headline: ((pr: PullRequest, me: string) => string) | "next"; tone: Tone | "next" }
 const pickBy = <T extends { holds: Holds }>(table: T[], pr: PullRequest, me: string): T => table.find((entry) => entry.holds(pr, me)) ?? table[table.length - 1]!
 
 // Read top-down; the first situation that holds is the row. Order is the priority.
@@ -136,9 +134,9 @@ export const SITUATIONS: Situation[] = [
   { holds: gaveUpOnTheirs, plate: "needsYou", press: "review",    headline: () => "failed twice at this head",                           tone: "bad" },
   { holds: isMutedByMe,  plate: "yours",      press: "unmute",    headline: () => "muted · yours to finish",                             tone: "none" },
   { holds: isMyDraft,    plate: "later",      press: null,        headline: () => "draft",                                               tone: "none" },
-  { holds: isLeftToYou,  plate: "needsYou",   press: "fix",       headline: nextOf,                                                     tone: nextToneOf },
-  { holds: canLand,      plate: "yours",      press: "autoMerge", headline: nextOf,                                                     tone: nextToneOf },
-  { holds: isMine.holds, plate: "yours",      press: null,        headline: nextOf,                                                     tone: nextToneOf },
+  { holds: isLeftToYou,  plate: "needsYou",   press: "fix",       headline: "next",                                                     tone: "next" },
+  { holds: canLand,      plate: "yours",      press: "autoMerge", headline: "next",                                                     tone: "next" },
+  { holds: isMine.holds, plate: "yours",      press: null,        headline: "next",                                                     tone: "next" },
   { holds: isMutedForMe, plate: "later",      press: "unmute",    headline: () => "muted",                                               tone: "none" },
   { holds: isAskedOfMe,  plate: "needsYou",   press: "review",    headline: () => "asked you",                                           tone: "warn" },
   { holds: isRereviewDue, plate: "needsYou",  press: "review",    headline: (pr) => rereviewHeadline(pr.gh),                            tone: "warn" },
@@ -165,16 +163,17 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
   const situation = pickBy(SITUATIONS, pr, me)
   const laterGroup = situation.plate === "later" ? pickBy(LATER, pr, me).group : null
   const mine = isMine.holds(pr, me)
-  const [next = null, ...then] = mine ? nextStepsOf(pr, me) : []
+  const [nearest, ...later] = nextsOf(pr, me)
   return {
     number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,
     isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr),
     waitingHours: (now - gh.openedAt) / HOUR_MS,
     parent: pr.parent?.gh.number ?? null,
     alsoAsked: gh.requestedReviewers.filter((login) => login !== me),
-    plate: situation.plate, laterGroup, headline: situation.headline(pr, me), press: situation.press,
-    headlineTone: typeof situation.tone === "function" ? situation.tone(pr, me) : situation.tone,
-    next, then,
+    plate: situation.plate, laterGroup, press: situation.press,
+    headline: situation.headline === "next" ? nearest.says(pr, me) : situation.headline(pr, me),
+    headlineTone: situation.tone === "next" ? nearest.tone : situation.tone,
+    next: mine ? nearest.says(pr, me) : null, then: mine ? later.map((entry) => entry.says(pr, me)) : [],
     gates: gatesOf(gh, me),
     question: memory.question, draft: memory.draft, session: memory.session, instruction: memory.instruction,
     whyNot: {

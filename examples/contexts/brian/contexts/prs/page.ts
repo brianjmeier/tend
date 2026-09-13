@@ -37,12 +37,12 @@ export const pageOf = (rows: Row[]): Page => {
   return { ...page, needsYou: needsYouOrder(page.needsYou), later: laterOrder(page.later) }
 }
 
-export const flatten = (nodes: Node[]): Row[] => nodes.flatMap(members)
+export const flatten = (nodes: readonly Node[]): Row[] => nodes.flatMap(members)
 
 // The plate's count is its own rows: a stack member filed under another plate is inside the folder, not counted here.
-export const countOf = (nodes: Node[], plate: Plate) => flatten(nodes).filter((row) => row.plate === plate).length
+export const countOf = (nodes: readonly Node[], plate: Plate) => flatten(nodes).filter((row) => row.plate === plate).length
 
-export const laterCountsOf = (nodes: Node[]): { group: LaterGroup; count: number }[] =>
+export const laterCountsOf = (nodes: readonly Node[]): { group: LaterGroup; count: number }[] =>
   LATER_ORDER.flatMap((group) => {
     const count = flatten(nodes).filter((row) => row.laterGroup === group).length
     return count === 0 ? [] : [{ group, count }]
