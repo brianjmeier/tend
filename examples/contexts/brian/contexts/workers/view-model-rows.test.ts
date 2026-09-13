@@ -100,11 +100,26 @@ describe("branchChip", () => {
 	test.each([
 		["main", "main"],
 		["brian/fix-wheel", "brian/fix-wheel"],
-		["feature/brian/the-4932-review-bot", "brian/the-4932-review-bot"],
+		["feature/brian/the-4932-review-bot", "brian/the-4932-review-b…"],
 		["a/b/c/d", "c/d"],
 		["trailing/slash/", "trailing/slash"],
 	])("%s → %s", (branch, chip) => {
 		expect(branchChip(branch)).toBe(chip);
+	});
+
+	/* R3: four lanes on `brian/the-4932-…` repeated the owner four times;
+	   Brian's own login goes, anyone else's stays, and the ticket key at
+	   the head survives the cap. */
+	test.each([
+		["brian/fix-wheel", "fix-wheel"],
+		["feature/brian/the-4932-review-bot", "the-4932-review-bot"],
+		["sam/fix-wheel", "sam/fix-wheel"],
+		["brian", "brian"],
+		["brian/the-4932-rework-the-pr-reason-lines-and-such", "the-4932-rework-the-pr-…"],
+		["sam/the-4932-rework-the-pr-reason-lines", "sam/the-4932-rework-the…"],
+	])("%s → %s for brian", (branch, chip) => {
+		expect(branchChip(branch, "brian")).toBe(chip);
+		expect(branchChip(branch, "brian").length).toBeLessThanOrEqual(24);
 	});
 });
 
@@ -302,15 +317,15 @@ describe("topRowsOf", () => {
 		return workersScreen(projection, sessions);
 	};
 
-	test("the lane's own clock decides idle, not the delegation's age; the branch chip is the tail and the row keeps the whole branch", () => {
+	test("the lane's own clock decides idle, not the delegation's age; the branch chip is the tail less Brian's login, capped, and the row keeps the whole branch", () => {
 		const sessions = [session("spoke", { lastActiveAt: ago(2) }), session("quiet", { lastActiveAt: ago(24 * 6) })];
 		const workers = [worker("w-spoke", "spoke"), worker("w-quiet", "quiet")];
-		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, {}, NOW);
+		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, {}, NOW, "brian");
 		expect(rows.map((each) => [each.slot, each.life, each.work])).toEqual([
 			["w-spoke", "settled", "done"],
 			["w-quiet", "settled", "idle"],
 		]);
-		expect(rows[0]!.chips).toEqual([{ text: "tend" }, { text: "brian/the-4932-review-bot-v0-run-review-prompt", title: "brian/the-4932-review-bot-v0-run-review-prompt" }]);
+		expect(rows[0]!.chips).toEqual([{ text: "tend" }, { text: "the-4932-review-bot-v0-…", title: "brian/the-4932-review-bot-v0-run-review-prompt" }]);
 		expect(rows[0]!.branch).toBe("brian/the-4932-review-bot-v0-run-review-prompt");
 	});
 	test("a background child's ask bubbles to its parent's row: the parent is filed under Needs you and says the count, its own life untouched", () => {
