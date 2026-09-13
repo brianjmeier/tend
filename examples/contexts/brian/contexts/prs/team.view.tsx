@@ -141,11 +141,17 @@ function VerbPress({ verb, pr, controls, kind, instruction, onRun }: { readonly 
 	);
 }
 
-const rowMenuOf = (row: Row, controls: Controls): MenuItem[] => [
-	...hoverVerbsOf(row).map((verb): MenuItem => ({ label: verb.label, danger: verb.danger === true, onSelect: () => controls.run(verbKey(verb, row.number), verb.action, verb.input) })),
-	{ label: "Open on GitHub", onSelect: () => void window.open(row.url, "_blank", "noreferrer") },
-	{ label: "Copy PR number", onSelect: () => void navigator.clipboard?.writeText(`#${row.number}`) },
-];
+/** The row's ⋯ in three groups (R9): its verbs · GitHub · Copy. */
+const rowMenuOf = (row: Row, controls: Controls): MenuItem[] => {
+	const verbs = hoverVerbsOf(row).map((verb): MenuItem => ({ label: verb.label, danger: verb.danger === true, onSelect: () => controls.run(verbKey(verb, row.number), verb.action, verb.input) }));
+	return [
+		...verbs,
+		...(verbs.length === 0 ? [] : [{ separator: true } as const]),
+		{ label: "Open on GitHub", onSelect: () => void window.open(row.url, "_blank", "noreferrer") },
+		{ separator: true },
+		{ label: "Copy PR number", onSelect: () => void navigator.clipboard?.writeText(`#${row.number}`) },
+	];
+};
 
 /* ——— the page ——— */
 

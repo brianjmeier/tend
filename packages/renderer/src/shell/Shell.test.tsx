@@ -215,7 +215,7 @@ describe("the sidebar and the panes", () => {
     const view = render(<TendApp client={createFakeTendClient(world())} />)
     ;(view.container.querySelector("[data-pane-path]") as HTMLElement).getBoundingClientRect = () => box(244, 0, 1196, 900)
     fireEvent.contextMenu(rowOf(view, "Extract Sprint"))
-    fireEvent.click(view.getByRole("menuitem", { name: /Split right/ }))
+    fireEvent.click(view.getByRole("menuitem", { name: /Open beside/ }))
     expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"])
   })
 

@@ -257,6 +257,9 @@ describe("the Pull requests page", () => {
 		expect((green.querySelector("[data-lead]") as HTMLElement).contains(fix)).toBe(false);
 		fireEvent.click(within(green).getByRole("button", { name: "More on #3080" }));
 		expect(within(green).getByRole("menuitem", { name: "Fix" })).toBeDefined();
+		/* The ⋯ in three groups (R9): the verbs · GitHub · Copy. */
+		expect(within(green).getAllByRole("separator")).toHaveLength(2);
+		expect(within(green).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Fix", "Mute", "Open on GitHub", "Copy PR number"]);
 	});
 
 	test("a Working row wears Stop in red at rest, and its worker as a lane row under it", () => {
