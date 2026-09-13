@@ -692,8 +692,11 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     expect(opened).toEqual([])
     await act(async () => a.release())
     await waitFor(() => expect(presses[0]!.getAttribute("aria-busy")).not.toBe("true"))
-    /* The ask still stands until the draw says so — nothing is faked. */
+    /* The ask still stands until the draw says so — nothing is faked — but
+       an answered ask stays answered: no second press until the glance
+       carries the next request. */
     expect(row.querySelector("[data-hand-lead]")).not.toBeNull()
+    expect((presses[0]! as HTMLButtonElement).disabled).toBe(true)
     view.rerender(
       <TendViewProvider runtime={runtime}>
         <WorkersView draw={regionOf([asks])} sessions={[answered(asks)]} frame={null} dispatch={a.dispatch} stage={stageOf(opened, [])} />
@@ -727,6 +730,16 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
       </TendViewProvider>,
     )
     expect(within(rowOf(view, "Three lanes").querySelector("[data-hand-lead]") as HTMLElement).getAllByRole("button").map((press) => press.textContent)).toEqual(["a", "b", "c"])
+    /* pi's freeform sentinel is never a press of its own and never counts
+       against the three: it says the select takes words, and the words are
+       the desk's — the ⋯ stands for them (ledger 269). */
+    const freeform = asking("w-free", "Free lanes", "Which lane?", { requestId: "r3", kind: "select", options: ["a", "b", "c", "\u270f\ufe0f Type custom response..."] })
+    view.rerender(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={regionOf([freeform])} sessions={[freeform]} frame={null} dispatch={answering().dispatch} stage={stageOf(opened, [])} />
+      </TendViewProvider>,
+    )
+    expect(within(rowOf(view, "Free lanes").querySelector("[data-hand-lead]") as HTMLElement).getAllByRole("button").map((press) => press.textContent || press.getAttribute("aria-label"))).toEqual(["a", "b", "c", "More options"])
   })
 
   test("a permission ask: ✓ Allow answers confirmed true, ✕ Deny confirmed false — never a cancel", async () => {
@@ -742,10 +755,12 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     fireEvent.click(within(lead).getByRole("button", { name: "Deny" }))
     await waitFor(() => expect(a.calls).toEqual([{ sessionId: asks.id, requestId: "r7", confirmed: false }]))
     await act(async () => a.release())
-    await waitFor(() => expect((within(lead).getByRole("button", { name: "Allow" }) as HTMLButtonElement).disabled).toBe(false))
+    /* Answered once: Allow does not wake for the same request — the daemon
+       would only say it is no longer pending. */
+    await waitFor(() => expect(within(lead).getByRole("button", { name: "Deny" }).getAttribute("aria-busy")).not.toBe("true"))
+    expect((within(lead).getByRole("button", { name: "Allow" }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.click(within(lead).getByRole("button", { name: "Allow" }))
-    await waitFor(() => expect(a.calls.at(-1)).toEqual({ sessionId: asks.id, requestId: "r7", confirmed: true }))
-    await act(async () => a.release())
+    expect(a.calls).toHaveLength(1)
   })
 
   test("a free-text ask: a reply field with ⏎ at its right; ⏎ sends the words, ⇧⏎ grows it with the three-key hint, Esc clears; none of those keys reach the row or the page", async () => {
@@ -795,7 +810,8 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     expect(field.disabled).toBe(true)
     await act(async () => a.release())
     await waitFor(() => expect(field.value).toBe(""))
-    expect(field.disabled).toBe(false)
+    /* Sent: the field rests until the glance carries the next ask. */
+    expect(field.disabled).toBe(true)
     expect(opened).toEqual([])
   })
 

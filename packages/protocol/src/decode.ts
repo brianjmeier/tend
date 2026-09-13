@@ -10,7 +10,7 @@
  * Imports only the vocabulary; no runtime, no DOM.
  */
 
-import { GLANCE_LINE_MAX, hasExactKeys, isAskKind, isRecord, type ConversationAsk } from "./wire-vocabulary"
+import { ASK_KINDS, GLANCE_LINE_MAX, hasExactKeys, isRecord, type ConversationAsk } from "./wire-vocabulary"
 
 export type Refuse = (detail: string) => never
 
@@ -124,8 +124,7 @@ export const decodeConversationAsk = (value: unknown, where: string, refuse: Ref
   const record = expectRecord(value, where, refuse)
   expectKeys(record, ["requestId", "kind"], ["options"], where, refuse)
   const requestId = expectNonEmptyString(record.requestId, `${where}.requestId`, refuse)
-  const kind = record.kind
-  if (!isAskKind(kind)) refuse(`${where}.kind must be one of select, permission, text`)
+  const kind = expectOneOf(record.kind, ASK_KINDS, `${where}.kind`, refuse)
   if (!Object.hasOwn(record, "options")) return { requestId, kind }
   if (kind !== "select") refuse(`${where}.options ride a select alone`)
   if (!Array.isArray(record.options)) refuse(`${where}.options must be an array`)

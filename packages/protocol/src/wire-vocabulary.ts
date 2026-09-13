@@ -294,9 +294,6 @@ export const ASK_KINDS = Object.freeze(["select", "permission", "text"] as const
 
 export type AskKind = (typeof ASK_KINDS)[number]
 
-export const isAskKind = (value: unknown): value is AskKind =>
-  typeof value === "string" && (ASK_KINDS as readonly string[]).includes(value)
-
 /** The ask on the glance: the request the answer names (`sessions.respond`
  *  takes this id), its kind, and — for a select — its options, pi's own
  *  words, each clipped like the question. Optional on the wire the way
@@ -309,6 +306,14 @@ export interface ConversationAsk {
 
 /** The longest line the glance carries — the question, an option. */
 export const GLANCE_LINE_MAX = 140
+
+/** pi-ask-user's freeform option, verbatim: a select that carries it takes
+ *  free text too — the sentinel is sent, then the follow-up `input` takes
+ *  the words (ledger 269). Never drawn as a choice of its own. */
+export const FREEFORM_SENTINEL = "\u270f\ufe0f Type custom response..."
+
+export const isFreeformOption = (option: string): boolean =>
+  option === FREEFORM_SENTINEL || /^\u270f\ufe0f?\s*type (a )?custom (response|answer)/i.test(option)
 
 // ---------------------------------------------------------------------------
 // The Inbox

@@ -278,6 +278,11 @@ export function OptionCard({
   )
 }
 
+/** The one send key every field in the app agrees on: ⏎ alone; ⇧⏎ is a
+ *  newline and a composing ⏎ (an IME's) is the IME's. */
+export const sendsOnEnter = (event: KeyboardEvent<HTMLElement>): boolean =>
+  event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing
+
 export function Composer({
   placeholder = "Message…",
   value,
@@ -361,7 +366,7 @@ export function Composer({
   const [draft, setDraft] = useState("")
   const text = value ?? draft
   const defaultKeys = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return
+    if (!sendsOnEnter(event)) return
     event.preventDefault()
     if (event.metaKey && running) (onFollowUp ?? onSend)?.()
     else onSend?.()

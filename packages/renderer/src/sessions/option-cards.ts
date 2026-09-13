@@ -7,6 +7,9 @@
  * its card. Pure; the renderer draws what this decides.
  */
 
+import { FREEFORM_SENTINEL, isFreeformOption } from "../../../protocol/src/wire-vocabulary"
+export { FREEFORM_SENTINEL }
+
 import type { PendingRequest } from "../chat/chat-protocol"
 
 export type OptionCardFacts = {
@@ -33,12 +36,6 @@ export type AskFacts = {
   readonly freeform: boolean
   readonly prefill: string
 }
-
-/** pi-ask-user's freeform option, verbatim (index.ts FREEFORM_SENTINEL). */
-export const FREEFORM_SENTINEL = "\u270f\ufe0f Type custom response..."
-
-const isFreeformOption = (option: string): boolean =>
-  option === FREEFORM_SENTINEL || /^\u270f\ufe0f?\s*type (a )?custom (response|answer)/i.test(option)
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 

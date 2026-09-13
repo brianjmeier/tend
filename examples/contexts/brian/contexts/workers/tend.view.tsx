@@ -494,7 +494,7 @@ export default function WorkersView({
 	   and verbs are real buttons); ⌫ / ⌦ archive the selection instead of
 	   the shell's one focused row; Esc lets it go. */
 	const onListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-		if (event.target instanceof HTMLInputElement) return;
+		if (event.target instanceof Element && event.target.closest("input, textarea") !== null) return;
 		if (event.shiftKey && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
 			const list = listRef.current;
 			const current = event.target instanceof Element ? event.target.closest("div[role='button']") : null;
@@ -548,13 +548,27 @@ export default function WorkersView({
 	   the agent has not read — keeps Answer, which is the desk (DK-05). */
 	const phone = useScreen().kind === "phone";
 	const needsProps = (row: WorkerRow, id: string, openDesk: (how: SessionOpening) => void): Partial<RowProps> => {
-		if (row.ask === null) return { lead: <Press kind="ghost" size="sm" icon="send" onClick={() => openDesk("replace")}>Answer</Press> };
-		if (phone) return { word: clip(row.ask.text, PHONE_ASK_CHARS) };
+		if (row.ask === null || row.hand === null) return { lead: <Press kind="ghost" size="sm" icon="send" onClick={() => openDesk("replace")}>Answer</Press> };
+		if (phone) return { word: clip(row.hand, PHONE_ASK_CHARS) };
 		return {
-			hand: row.ask.text,
 			handTone: "ink",
 			handLead: <AskAnswer ask={row.ask} sessionId={id} dispatch={dispatch} onOpen={() => openDesk("replace")} onRefusal={(message) => setClearError(`${row.name}: ${message}`)} />,
 		};
+	};
+	/* What a row leads with (F1: drawn at rest, beside the age, without the
+	   hover wash or ✎ ⫿): Clear on a delegation whose spawn was lost — no
+	   session to open, so its row says what it can do instead; the answer
+	   or Answer on a row whose own conversation asks (its life, not a
+	   child's ask bubbled up — that child's row, right below, carries its
+	   own; R10, `needsProps`); Archive on a Done or Idle row, its lead act
+	   (WK-01, R8) — a glyph in the lead slot, at rest, in flow, never a
+	   fourth glyph in the hover cluster. The ⋯ stands at rest on every row
+	   with a session (R8, `atRest`). */
+	const pressesOf = (row: WorkerRow, id: string | null, openDesk: ((how: SessionOpening) => void) | undefined): Partial<RowProps> => {
+		if (id === null) return { lead: <Press kind="ghost" size="sm" icon="x" disabled={clearing} onClick={() => void clearSlots([row.slot])}>Clear</Press> };
+		if (row.life === "needs" && openDesk !== undefined) return needsProps(row, id, openDesk);
+		if (row.work === "done" || row.work === "idle") return { lead: <IconButton name="archive" label="Archive" size={13} box={24} disabled={clearing} onClick={() => void archiveRows([row])} /> };
+		return {};
 	};
 	/* The row grammar, recursively: a child row is the same row, indented. */
 	const rowProps = (row: WorkerRow, child: boolean, zone?: string): RowProps => {
@@ -605,24 +619,7 @@ export default function WorkersView({
 			   the whole of it — the row here, ▣ beside, ⌘-click as a tab, and
 			   the ⋯ menu's own splits, which land on the same desk (DK-09). */
 			...(openDesk === undefined ? {} : { onOpen: () => openDesk("replace") }),
-			/* Clear: a delegation whose spawn was lost has no session to open,
-			   so its row says what it can do instead. A row whose own
-			   conversation asks (its life, not a child's ask bubbled up —
-			   that child's row, right below, carries its own) takes the
-			   answer on line two, or leads with Answer — the desk — when
-			   there is no dialog to take (R10, `needsProps`). Clear and
-			   Answer are the row's LEAD verb — the kit draws it at rest,
-			   beside the age, without the hover wash or ✎ ⫿ (F1). Archive is a
-			   Done or Idle row's lead act too (WK-01, R8): a glyph in the lead
-			   slot, at rest, in flow — never a fourth glyph in the hover
-			   cluster. The ⋯ stands at rest on every row with a session (R8). */
-			...(id === null
-				? { lead: <Press kind="ghost" size="sm" icon="x" disabled={clearing} onClick={() => void clearSlots([row.slot])}>Clear</Press> }
-				: row.life === "needs" && openDesk !== undefined
-					? needsProps(row, id, openDesk)
-					: row.work === "done" || row.work === "idle"
-						? { lead: <IconButton name="archive" label="Archive" size={13} box={24} disabled={clearing} onClick={() => void archiveRows([row])} /> }
-						: {}),
+			...pressesOf(row, id, openDesk),
 			atRest: id === null ? undefined : "more",
 			onRename: id === null ? undefined : () => setRenaming({ id, value: row.name }),
 			onOpenBeside: openDesk === undefined ? undefined : () => openDesk("beside"),

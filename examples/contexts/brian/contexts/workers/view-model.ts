@@ -1,3 +1,5 @@
+import type { ConversationAsk } from "tend";
+
 import type { WorkerGroup, WorkerState, WorkerSummary, WorkersProjection } from "./controller";
 import { clip } from "./lib/text";
 import { slotFromDisplayName } from "./lib/worker-identity";
@@ -36,12 +38,8 @@ export type ScreenSession = {
 	 *  select's options. The kit's session type names only the hand; the
 	 *  question and the ask ride the same spread off the wire and are read
 	 *  here as optional, never assumed. */
-	conversation?: { status?: string; pendingRequests?: number; statusLine?: string; question?: string; ask?: ScreenAsk };
+	conversation?: { status?: string; pendingRequests?: number; statusLine?: string; question?: string; ask?: ConversationAsk };
 };
-
-/** The ask as the wire spells it (protocol `ConversationAsk`), typed here
- *  so the view-model stays free of the kit at runtime. */
-export type ScreenAsk = { requestId: string; kind: "select" | "permission" | "text"; options?: readonly string[] };
 
 /** The one press a row can offer: discarding a delegation whose spawn was
  *  lost. A returned Worker offers nothing — the kit's Archive on its row is

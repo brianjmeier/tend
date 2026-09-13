@@ -382,7 +382,7 @@ describe("topRowsOf", () => {
 	});
 	test("the ask is the row's own (R10): the asking child carries it, the parent it bubbled to does not, and a needs row without a dialog has none", () => {
 		const parent = session("parent", { lastActiveAt: ago(2) });
-		const asks = session("asks", { lastActiveAt: ago(1), conversation: { status: "waiting", pendingRequests: 1, question: "Ship it?", ask: { requestId: "r1", kind: "select", options: ["ship", "hold"] } } });
+		const asks = session("asks", { lastActiveAt: ago(1), conversation: { status: "waiting", pendingRequests: 1, statusLine: "weighing the two", question: "Ship it?", ask: { requestId: "r1", kind: "select", options: ["ship", "hold"] } } });
 		const head = worker("w-parent", "parent");
 		const child = worker("w-asks", "asks", { role: "background", supervisor: "parent", root: "w-parent", depth: 1 });
 		const projection = {
@@ -400,10 +400,13 @@ describe("topRowsOf", () => {
 		const rows = topRowsOf(workersScreen(projection, [parent, asks]), [head, child], [parent, asks], {}, {}, NOW);
 		expect(rows[0]!.work).toBe("needs");
 		expect(rows[0]!.ask).toBeNull();
-		expect(rows[0]!.children[0]!.ask).toEqual({ kind: "select", text: "Ship it?", options: ["ship", "hold"], requestId: "r1" });
+		expect(rows[0]!.children[0]!.ask).toEqual({ kind: "select", options: ["ship", "hold"], requestId: "r1" });
+		/* While an ask stands the row's line is the question, ahead of the
+		   agent's own hand (R10): the words to answer, where the answer is. */
+		expect(rows[0]!.children[0]!.hand).toBe("Ship it?");
 		/* A permission and free text name no options; the question alone, or
 		   the shape alone, is no ask the row can take. */
-		expect(askOf(session("p", { conversation: { status: "waiting", pendingRequests: 1, question: "Run bun install?", ask: { requestId: "r2", kind: "permission" } } }))).toEqual({ kind: "permission", text: "Run bun install?", options: [], requestId: "r2" });
+		expect(askOf(session("p", { conversation: { status: "waiting", pendingRequests: 1, question: "Run bun install?", ask: { requestId: "r2", kind: "permission" } } }))).toEqual({ kind: "permission", requestId: "r2" });
 		expect(askOf(session("q", { conversation: { status: "waiting", pendingRequests: 1, question: "Which voice?" } }))).toBeNull();
 		expect(askOf(session("w", { conversation: { status: "waiting", pendingRequests: 1, ask: { requestId: "r3", kind: "permission" } } }))).toBeNull();
 		/* A Worker that said it is done needs Brian with no dialog to answer. */

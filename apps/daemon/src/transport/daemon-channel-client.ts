@@ -21,6 +21,7 @@ import {
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
   CONVERSATION_SUMMARY_REQUIRED_KEYS,
   decodeArtifactGeneration,
+  GLANCE_LINE_MAX,
   hasExactKeys,
   isBuildIdentity,
   isConversationStatus,
@@ -140,12 +141,12 @@ const decodeConversation = (
   }
   if (Object.hasOwn(value, "statusLine")) {
     const statusLine = expectString(value.statusLine)
-    if (statusLine.length > 140) refuse()
+    if (statusLine.length > GLANCE_LINE_MAX) refuse()
     summary.statusLine = statusLine
   }
   if (Object.hasOwn(value, "question")) {
     const question = expectString(value.question)
-    if (question.length > 140) refuse()
+    if (question.length > GLANCE_LINE_MAX) refuse()
     summary.question = question
   }
   if (Object.hasOwn(value, "ask")) {
