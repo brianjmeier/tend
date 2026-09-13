@@ -89,7 +89,11 @@ prove it clean. Commit coverage uses locally recorded origin refs. No network
 fetch or force-delete is part of cleanup.
 
 A retained clone does not prevent archiving the Worker. Its path and reason
-remain visible in Workers, with a user-only retry button. `clones({})` inventories
+remain visible in Workers, with a user-only retry button; the row prints the
+reason as a fragment (`changed or untracked files`, `workspace not owned`,
+`left without archiving` — `lib/clone-retention.ts`) with the controller's
+sentence on hover, and `clones({})` answers both as `fragment` and `reason`.
+`clones({})` inventories
 managed clones; `cleanupClones({ workerIds: [...] })` rechecks selected removed
 Workers, or all removed Workers when ids are omitted. Both actions are user-only.
 The retry still preserves local work: push or move it out before retrying.

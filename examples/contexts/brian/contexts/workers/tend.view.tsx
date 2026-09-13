@@ -33,6 +33,7 @@ import {
 
 import selection from "./profile/selection.json";
 import { profileConfigurationKey, profileSelectionOf } from "./lib/profile-display";
+import { CLONE_RETENTION, retentionOf, type CloneRetention } from "./lib/clone-retention";
 import { WorkerDesk, type DeskSession } from "./lib/worker-desk";
 import { workerIntakeProfile } from "./intake-profile";
 import { presentProfileWorkers, scopeProfileWorkers } from "./profile-visibility";
@@ -257,7 +258,7 @@ export default function WorkersView({
 	   inspects them anew and never deletes; a `clean` verdict is the one word
 	   Reclaim acts on, anything else (or no answer yet) keeps the clone under
 	   Delete with its confirmation. Re-asked when the retained set changes. */
-	const [inventory, setInventory] = useState<ReadonlyMap<string, { readonly status: string; readonly reason: string }>>(new Map());
+	const [inventory, setInventory] = useState<ReadonlyMap<string, { readonly status: string; readonly why: CloneRetention }>>(new Map());
 	const retainedKey = retainedClones.map(worker => worker.slot).join("\n");
 	/* `dispatch` is a fresh closure per render (RegionView); the effect keys
 	   on the retained set alone and reads the current one. */
@@ -268,15 +269,22 @@ export default function WorkersView({
 		let stale = false;
 		void dispatchRef.current("clones", {}).then((result) => {
 			if (stale) return;
-			const clones = (result as { clones?: readonly { workerId: string; status: string; reason: string }[] }).clones ?? [];
-			setInventory(new Map(clones.map(clone => [clone.workerId, { status: clone.status, reason: clone.reason }])));
+			const clones = (result as { clones?: readonly { workerId: string; status: string; reason: string; fragment?: string }[] }).clones ?? [];
+			setInventory(new Map(clones.map(clone => [clone.workerId, { status: clone.status, why: clone.fragment === undefined ? retentionOf(clone.reason) : { fragment: clone.fragment, sentence: clone.reason } }])));
 		}).catch(() => { if (!stale) setInventory(new Map()); });
 		return () => { stale = true; };
 	}, [retainedKey]);
 	const isReclaimable = (worker: WorkerSummary): boolean => inventory.get(worker.slot)?.status === "clean";
 	const reclaimable = retainedClones.filter(isReclaimable);
 	const withEdits = retainedClones.filter(worker => !isReclaimable(worker));
-	const retentionOf = (worker: WorkerSummary): string => inventory.get(worker.slot)?.reason ?? worker.cloneRetention?.reason ?? "The session left without archiving; the clone stayed.";
+	/* Why the clone is kept, as a fragment for the reason line and the
+	   controller's sentence for the title (R7): the inventory's word today,
+	   else the roster's from archive time, else a departure nothing recorded. */
+	const whyKept = (worker: WorkerSummary): CloneRetention => {
+		const inventoried = inventory.get(worker.slot);
+		if (inventoried !== undefined) return inventoried.why;
+		return worker.cloneRetention === undefined ? CLONE_RETENTION.leftWithoutArchiving : retentionOf(worker.cloneRetention.reason);
+	};
 	/* The row's title is the whole goal (R6), so where the clone lives moves
 	   to the repo chip's title — the chip stands for that checkout. */
 	const cloneChips = (worker: WorkerSummary) => {
@@ -890,9 +898,9 @@ export default function WorkersView({
 							    no ⋯ — the kit's maintenance glyphs hidden; its one verb is
 							    the row's lead, drawn at rest (F1). */}
 							{group.clones.map(worker => (
-								<div key={worker.slot} className="[&_[data-hand]]:text-meta [&_[aria-label=Rename]]:hidden [&_[aria-label='Open_beside']]:hidden [&_[aria-label=More]]:hidden" title={worker.goal}>
+								<div key={worker.slot} className="[&_[data-hand]]:text-meta [&_[aria-label=Rename]]:hidden [&_[aria-label='Open_beside']]:hidden [&_[aria-label=More]]:hidden" title={`${worker.goal}\n${whyKept(worker).sentence}`}>
 									<Row name={cloneName(worker.goal, worker.slot)} state="resting" word={CLONE_KEPT} age={ageOf(retainedAt(worker), now)}
-										hand={retentionOf(worker)}
+										hand={whyKept(worker).fragment}
 										chips={cloneChips(worker)}
 										lead={group.verb(worker)}
 									/>

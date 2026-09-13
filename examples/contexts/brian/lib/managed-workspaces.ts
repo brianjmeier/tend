@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import { chmod, lstat, mkdir, open, readdir, rename, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
+import { CLONE_RETENTION, couldNotVerify, type CloneRetention } from "./clone-retention";
 import {
 	runChecked,
 	type ManagedCommandOptions,
@@ -78,6 +79,8 @@ export type WorkspaceCleanupAssessment = {
 	checkout: string;
 	status: "clean" | "preserved" | "missing";
 	reason: string;
+	/** The reason as a row prints it (R7, lib/clone-retention.ts). */
+	fragment: string;
 };
 
 export class WorkspacePreservedError extends Error {
@@ -571,32 +574,32 @@ export const createManagedWorkspaces = ({
 		const slot = validSlot(slotInput);
 		const destination = inside(ownedRoot, join(ownedRoot, slot));
 		const checkout = join(destination, "checkout");
-		const result = (status: WorkspaceCleanupAssessment["status"], reason: string): WorkspaceCleanupAssessment => ({ slot, checkout, status, reason });
+		const result = (status: WorkspaceCleanupAssessment["status"], why: CloneRetention): WorkspaceCleanupAssessment => ({ slot, checkout, status, reason: why.sentence, fragment: why.fragment });
 		try {
 			const info = await lstat(destination);
 			if (info.isSymbolicLink() || !info.isDirectory()) throw new Error(SLOT_ERROR);
 		} catch (error) {
-			if (isMissing(error)) return result("missing", "Already removed.");
+			if (isMissing(error)) return result("missing", CLONE_RETENTION.removed);
 			throw error;
 		}
 		const metadata = await readOwnedMetadata(join(destination, "metadata.json"), slot, repositories);
 		await assertCheckout(ownedRoot, checkout);
 		if ((await readdir(destination)).some((name) => name !== "checkout" && name !== "metadata.json")) {
-			return result("preserved", "The clone directory contains additional files outside the checkout.");
+			return result("preserved", CLONE_RETENTION.extraFiles);
 		}
 		const options = { cwd: checkout, source: "workers.clone-cleanup" };
 		try {
 			const origin = (await successful(runner, ["git", "remote", "get-url", "origin"], options)).trim();
-			if (origin !== metadata.origin) return result("preserved", "The checkout origin no longer matches its recorded repository.");
+			if (origin !== metadata.origin) return result("preserved", CLONE_RETENTION.originChanged);
 			const status = await successful(runner, ["git", "status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching"], options);
-			if (status !== "") return result("preserved", "The checkout contains changed, untracked, or ignored files.");
+			if (status !== "") return result("preserved", CLONE_RETENTION.dirty);
 			/* Include stash and reflog-only commits: reset/abandoned work must not
 			   disappear just because HEAD itself has been pushed. */
 			const local = await successful(runner, ["git", "rev-list", "--max-count=1", "--all", "--reflog", "HEAD", "--not", "--remotes=origin"], options);
-			if (local.trim() !== "") return result("preserved", "Local commits or stashes are not covered by the recorded origin refs.");
-			return result("clean", "No local file changes or commits outside the recorded origin refs.");
+			if (local.trim() !== "") return result("preserved", CLONE_RETENTION.localCommits);
+			return result("clean", CLONE_RETENTION.clean);
 		} catch (error) {
-			return result("preserved", `Could not verify the checkout: ${error instanceof Error ? error.message : String(error)}`);
+			return result("preserved", couldNotVerify(error instanceof Error ? error.message : String(error)));
 		}
 	};
 

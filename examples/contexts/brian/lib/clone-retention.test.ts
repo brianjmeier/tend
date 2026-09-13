@@ -1,0 +1,34 @@
+/**
+ * The reason a clone is kept, as the row prints it (R7): a fragment beside
+ * the controller's sentence, and the way back from a sentence alone — the
+ * roster recorded sentences before there were fragments.
+ */
+
+import { describe, expect, test } from "bun:test";
+
+import { CLONE_RETENTION, couldNotVerify, retentionOf } from "./clone-retention";
+
+describe("clone retention", () => {
+	test("every verdict carries a fragment and a sentence, and the fragment is never the sentence", () => {
+		for (const each of Object.values(CLONE_RETENTION)) {
+			expect(each.fragment.length).toBeGreaterThan(0);
+			expect(each.sentence.endsWith(".")).toBe(true);
+			expect(each.fragment).not.toBe(each.sentence);
+		}
+		expect(CLONE_RETENTION.dirty.fragment).toBe("changed or untracked files");
+		expect(couldNotVerify("git failed.")).toEqual({ fragment: "could not verify", sentence: "Could not verify the checkout: git failed." });
+	});
+
+	test.each([
+		["Already removed.", "already removed"],
+		["Clone retained: The checkout contains changed, untracked, or ignored files.", "changed or untracked files"],
+		["Local commits or stashes are not covered by the recorded origin refs.", "local commits outside origin"],
+		["This clone has no confirmed removed owner; it may still be in use.", "workspace not owned"],
+		["Clone retained: Could not verify the checkout: git failed.", "could not verify"],
+		["Something nobody wrote down.", "could not verify"],
+	])("%s → %s", (sentence, fragment) => {
+		const read = retentionOf(sentence);
+		expect(read.fragment).toBe(fragment);
+		expect(read.sentence).toBe(sentence.replace(/^Clone retained: /, ""));
+	});
+});

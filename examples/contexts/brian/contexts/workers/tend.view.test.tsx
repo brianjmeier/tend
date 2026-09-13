@@ -418,8 +418,8 @@ describe("the Workers page", () => {
     const dispatch = async (action: string, input: object): Promise<object> => {
       d.calls.push({ action, input: input as Record<string, unknown> })
       if (action === "clones") return { clones: [
-        { workerId: "s-clean", status: "clean", reason: "No local file changes or commits outside the recorded origin refs." },
-        { workerId: "s-dirty", status: "preserved", reason: "The checkout contains changed, untracked, or ignored files." },
+        { workerId: "s-clean", status: "clean", reason: "No local file changes or commits outside the recorded origin refs.", fragment: "clean" },
+        { workerId: "s-dirty", status: "preserved", reason: "The checkout contains changed, untracked, or ignored files.", fragment: "changed or untracked files" },
       ] }
       if (action === "deleteClone") return { deleted: (input as { workerId: string }).workerId }
       throw new Error(`No such action: ${action}`)
@@ -440,14 +440,17 @@ describe("the Workers page", () => {
     expect(deleteAll.className.split(" ")).toContain("text-red")
     expect(view.queryByRole("button", { name: "Delete all clones" })).toBeNull()
     fireEvent.click(view.getByRole("button", { name: /Retained clones/ }))
-    /* Each side under its own word, the reason the controller gave as the hand line. */
+    /* Each side under its own word, the controller's reason as a fragment
+       on the hand line, its sentence on hover (R7). */
     expect(view.getByText("Reclaimable · no local work")).toBeDefined()
     expect(view.getByText("With local edits")).toBeDefined()
-    expect(view.getByText("The checkout contains changed, untracked, or ignored files.")).toBeDefined()
-    /* A clone's name is its goal's first sentence; the whole goal is the
-       row's title and the repo chip's title says where the clone lives (R6). */
+    expect(view.getByText("changed or untracked files")).toBeDefined()
+    expect(view.queryByText("The checkout contains changed, untracked, or ignored files.")).toBeNull()
+    /* A clone's name is its goal's first sentence; the whole goal and the
+       reason's sentence are the row's title and the repo chip's title says
+       where the clone lives (R6, R7). */
     const dirtyRow = view.getByText("Rewrite the parser").closest("div[title]") as HTMLElement
-    expect(dirtyRow.getAttribute("title")).toBe(dirty.goal)
+    expect(dirtyRow.getAttribute("title")).toBe(`${dirty.goal}\nThe checkout contains changed, untracked, or ignored files.`)
     expect(within(dirtyRow).getByText("tend").getAttribute("title")).toBe("/clones/s-dirty")
     /* Reclaim: deleteClone, confirmed on the controller's word, for the clean one alone — no dialog. */
     fireEvent.click(reclaimAll)
@@ -478,7 +481,7 @@ describe("the Workers page", () => {
     const d = daemon()
     const dispatch = async (action: string, input: object): Promise<object> => {
       d.calls.push({ action, input: input as Record<string, unknown> })
-      if (action === "clones") return { clones: [{ workerId: "3f9a2c1e-0b1d-4c2e-9f00-000000000000", status: "clean", reason: "No local file changes or commits outside the recorded origin refs." }] }
+      if (action === "clones") return { clones: [{ workerId: "3f9a2c1e-0b1d-4c2e-9f00-000000000000", status: "clean", reason: "No local file changes or commits outside the recorded origin refs.", fragment: "clean" }] }
       if (action === "deleteClone") return { deleted: (input as { workerId: string }).workerId }
       throw new Error(`No such action: ${action}`)
     }
@@ -492,6 +495,7 @@ describe("the Workers page", () => {
     expect(view.getByText("interactive · 3f9a2c1e")).toBeDefined()
     expect(view.getByText("clone kept")).toBeDefined()
     expect(view.queryByText(/departed/)).toBeNull()
+    expect(view.getByText("clean")).toBeDefined()
     /* One group alone draws no sub-header: the plate's count already says (R4). */
     expect(view.queryByText("Reclaimable · no local work")).toBeNull()
     expect(view.queryByRole("button", { name: "Delete all with edits" })).toBeNull()
