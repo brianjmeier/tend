@@ -84,7 +84,7 @@ const writeFolds = (contextId: string, folds: ReadonlySet<PlateId>): void => {
 
 /* ——— what a line prints ——— */
 
-/** The press the row stands on, as the verb it dispatches. Answer is no verb: its lead opens the desk, where the answer is typed (`answerLead`). */
+/** The press the row stands on, as the verb it dispatches. Answer is no verb: its lead opens the desk, where the answer is typed (`leadPressOf`). */
 const leadOf = (row: Row): Verb | null => {
 	if (row.press === null || row.press === "answer") return null;
 	return { id: row.press, label: PRESS_LABEL[row.press], icon: PRESS_ICON[row.press], action: PRESS_ACTION[row.press], input: row.press === "autoMerge" ? { pr: row.number, on: true } : { pr: row.number }, ...(row.press === "stop" ? { danger: true as const } : {}) };

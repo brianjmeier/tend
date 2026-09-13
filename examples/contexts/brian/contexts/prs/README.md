@@ -68,7 +68,7 @@ Each file imports only from the ones to its left.
 
 | Situation | Plate | Press | Headline |
 |---|---|---|---|
-| the worker asked a question | Needs you | Answer | `asks you · …` |
+| the worker asked a question | Needs you | Answer (opens the desk; the answer is typed there) | `asks you · …` |
 | a worker is on it | Working | Stop | `fixing` / `reviewing` |
 | a review is drafted | Needs you | Post | `draft · approve · 2 findings` |
 | the worker failed twice at this head | Needs you | Fix / Review | `failed twice at this head` |
@@ -89,6 +89,24 @@ reviewer had the last word; a thread opened inside an approval is a note; a
 bot's thread is owed when its review requested changes (CodeRabbit) or the
 finding is P1/P2 (Codex, which only comments).
 
+The headline's first fact wears its source's tone (`headlineTone`, R15): a
+gate's Next in the gate's tone — a conflict, red CI, a change request red;
+waiting for approval amber — an obligation on Brian (`asked you`,
+`re-review due`, `asks you`, a draft to post) amber, a worker that gave up
+red, a live lane green, the rest muted; trailing facts are muted. A
+conflicted stack child says the PR it rebases onto — `rebase onto #3394 —
+conflict` — where the base is its parent on the page; the branch pair stays
+the desk's Rebase gate's (R16).
+
+Brian's rows carry the landing bar — CI · Review · Rebase · Land, one dash
+per gate in its tone, each dash titled by its gate (`Rebase · needs work`);
+a plate whose rows carry bars prints the legend once, right-aligned over the
+bar column, and bar and legend hide under 1100px where line one starves
+(R14). A stack's root wears `N stacked` — the PRs under it, never its lane
+row; a lone PR's lane row folds with its plate (R17). Fix and Review stand
+under the pointer only where the lane would take the press (`whyNot` names
+what would still refuse after one); Mute is not offered where Stop stands.
+
 ## Actions
 
 `fix` · `review` (with optional words; words to a PR with a worker reach that
@@ -103,7 +121,10 @@ review the diff since, and the draft waits for its replacement) · `discard` ·
 
 `PRS_DEV_LOGIN`, `PRS_REPOSITORY` (owner/name), `PRS_WORKSPACE_REPO`,
 `PRS_REVIEW_BOT` (default `coderabbitai`), `PRS_CAPACITY` (workers at once,
-default 30). The two modes live in `prs.json`, set from the page.
+default 30). The two modes live in `prs.json`, set from the page's header:
+two rails, each named by the lane's glyph and its word in the eyebrow voice
+(the Review eye, the Fix bolt — `REVIEW` · `FIX`, no pill, no wash), then
+off · ask · auto as one choice (R11).
 
 ## Tests
 
