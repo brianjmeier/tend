@@ -351,6 +351,22 @@ describe("the Workers page", () => {
     titleActions.remove()
   })
 
+  /* R1: a monitored Worker wears one chip over all its monitors, never one
+     per monitor; the monitors themselves stand in the chip's title. */
+  test("a Worker's monitors fold into one chip that names each in its title, worded only when one alerts", () => {
+    const monitor = (id: string, name: string, status: "ok" | "alert") => ({ id, name, description: "", enabled: true, status, summary: null, at: null, runs: 3 })
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={draw({ monitors: { [fix.id]: [monitor("m-ci", "ci", "ok"), monitor("m-lint", "lint", "alert"), monitor("m-deploy", "deploy", "ok")] } })} sessions={[fix, bare]} frame={null} dispatch={daemon().dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    const fixRow = view.getByText("Fix the wheel focus ring").closest("[role=button]") as HTMLElement
+    const chip = within(fixRow).getByText("1 of 3 alert")
+    expect(chip.getAttribute("title")).toBe("ci · ok\nlint · alert\ndeploy · ok")
+    expect(within(fixRow).queryByText(/^monitor · /)).toBeNull()
+    expect(within(fixRow).queryByText("lint")).toBeNull()
+  })
+
   /* WK-03: a set of rows, built from the focused row by shift-click or
      ⇧↓, archived or killed once from the strip over the plates. */
   test("shift-click selects a range from the focused row, the strip's Archive dismisses each slot, ⇧↓ extends, Kill confirms then kills each session, Esc clears", async () => {

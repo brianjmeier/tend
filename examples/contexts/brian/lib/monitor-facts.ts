@@ -19,7 +19,20 @@ export type MonitorFact = {
 
 export type MonitorFacts = Readonly<Record<string, MonitorFact[]>>;
 
-/** The chip a monitor wears on a row and a session card: `monitor · name ·
- *  status`, after the cue, in the cue's own grammar. */
-export const monitorChip = (fact: Pick<MonitorFact, "name" | "status">): string =>
-	`monitor · ${fact.name} · ${fact.status}`;
+/** The one chip a Worker wears over all its monitors (R1): quiet while
+ *  none needs a look, amber and worded once one does; every monitor stands
+ *  in the title as `name · status`, one per line. */
+export type MonitorsChip = { text: string; title: string; tone: "neutral" | "amber" };
+
+const isAlerting = (fact: Pick<MonitorFact, "status">): boolean => fact.status === "alert" || fact.status === "error";
+
+/** `3 monitors` · `1 of 3 alert` — null for a Worker with none, so the row
+ *  wears nothing rather than an empty chip. Five chips on one line
+ *  truncated each other to `mai` / `rework-pr-re`; one never does (R1). */
+export const monitorsChip = (facts: readonly Pick<MonitorFact, "name" | "status">[]): MonitorsChip | null => {
+	if (facts.length === 0) return null;
+	const alerting = facts.filter(isAlerting).length;
+	const title = facts.map((fact) => `${fact.name} · ${fact.status}`).join("\n");
+	if (alerting === 0) return { text: `${facts.length} monitor${facts.length === 1 ? "" : "s"}`, title, tone: "neutral" };
+	return { text: `${alerting} of ${facts.length} alert`, title, tone: "amber" };
+};

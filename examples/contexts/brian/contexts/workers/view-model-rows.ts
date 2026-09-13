@@ -1,5 +1,5 @@
 import type { WorkerState, WorkerSummary } from "./controller";
-import type { MonitorFact, MonitorFacts } from "./lib/monitor-facts";
+import { monitorsChip, type MonitorFacts, type MonitorsChip } from "./lib/monitor-facts";
 import {
 	folderSort,
 	slotsIn,
@@ -75,8 +75,9 @@ export type WorkerRow = {
 	 *  (docs/pairing-on-workers.md) — a chip on the row, never a jump. */
 	cue: string | null;
 	/** This Worker's monitors, as the loop last saw them
-	 *  (docs/worker-monitors.md) — one chip each after the cue. */
-	monitors: MonitorFact[];
+	 *  (docs/worker-monitors.md) — one chip over all of them after the cue
+	 *  (R1); null when it has none. */
+	monitors: MonitorsChip | null;
 	/** When the row's fact happened: the report for a returned Worker, the
 	 *  delegation otherwise; null when the roster never carried it. */
 	at: string | null;
@@ -272,8 +273,8 @@ const cueOf = (sessionId: string | null, reveal: Readonly<Record<string, DeskRev
 	return cue === undefined ? null : cueChip(cue);
 };
 
-const monitorsOf = (sessionId: string | null, monitors: MonitorFacts): MonitorFact[] =>
-	sessionId === null ? [] : (monitors[sessionId] ?? []);
+const monitorsOf = (sessionId: string | null, monitors: MonitorFacts): MonitorsChip | null =>
+	sessionId === null ? null : monitorsChip(monitors[sessionId] ?? []);
 
 const wordOf = (life: RowLife, worker: WorkerSummary | undefined): string => {
 	if (worker?.state === "returned" && worker.result?.status === "failed") return "failed";
@@ -342,7 +343,7 @@ const looseRowOf = (session: ScreenSession, reveal: Readonly<Record<string, Desk
 		chips: [],
 		branch: null,
 		cue: cueOf(session.id, reveal),
-		monitors: [],
+		monitors: null,
 		/* A loose session ages by its own clock (ledger 18 a). */
 		at: session.createdAt ?? null,
 		lastActiveAt: session.lastActiveAt ?? null,
