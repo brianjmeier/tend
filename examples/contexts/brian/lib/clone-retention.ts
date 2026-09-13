@@ -1,0 +1,42 @@
+/**
+ * Why a managed clone is kept, said twice (R7): the controller's sentence,
+ * which the roster records and the dialog prints, and the fragment the
+ * row's reason line prints — `changed or untracked files`, never `The
+ * checkout contains changed, untracked, or ignored files.` The fragment
+ * rides beside the sentence from the source; a record that carries the
+ * sentence alone is read back through `retentionOf`. Node-free, so the
+ * page reads it too.
+ */
+
+export type CloneRetention = { readonly fragment: string; readonly sentence: string };
+
+const said = (fragment: string, sentence: string): CloneRetention => ({ fragment, sentence });
+
+/** The controller's verdicts (managed-workspaces.ts `inspectCleanup`), one
+ *  fragment each. */
+export const CLONE_RETENTION = {
+	removed: said("already removed", "Already removed."),
+	extraFiles: said("files outside the checkout", "The clone directory contains additional files outside the checkout."),
+	originChanged: said("origin changed", "The checkout origin no longer matches its recorded repository."),
+	dirty: said("changed or untracked files", "The checkout contains changed, untracked, or ignored files."),
+	localCommits: said("local commits outside origin", "Local commits or stashes are not covered by the recorded origin refs."),
+	clean: said("clean", "No local file changes or commits outside the recorded origin refs."),
+	/* The roster's, not git's: who holds the clone (worker-delegation.ts `clones`). */
+	heldElsewhere: said("in use elsewhere", "A session in another context still works in this clone."),
+	notOwned: said("workspace not owned", "This clone has no confirmed removed owner; it may still be in use."),
+	/* A departed session never reached the archive hook; nothing was recorded. */
+	leftWithoutArchiving: said("left without archiving", "The session left without archiving; the clone stayed."),
+} as const;
+
+/** The checkout could not be read; the error's own words follow the colon. */
+export const couldNotVerify = (detail: string): CloneRetention => said("could not verify", `Could not verify the checkout: ${detail}`);
+
+/** A sentence alone — the roster's `cloneRetention.reason`, which predates
+ *  the fragment and may wear the `Clone retained: ` prefix of the error it
+ *  was copied from — back to its pair. An unknown sentence reads as one
+ *  the checkout could not be verified for: the sentence still stands as
+ *  the title. */
+export const retentionOf = (sentence: string): CloneRetention => {
+	const bare = sentence.replace(/^Clone retained: /, "");
+	return Object.values(CLONE_RETENTION).find((each) => each.sentence === bare) ?? said("could not verify", bare);
+};

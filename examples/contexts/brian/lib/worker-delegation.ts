@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 
 import { workerInboxRows, type WorkerInboxRow } from "./worker-inbox";
 import type { Card } from "./card";
+import { CLONE_RETENTION, couldNotVerify } from "./clone-retention";
 import { createPiNamer, lineOf, type ConversationNamer } from "./conversation-naming";
 import { omit } from "./decode";
 import { boundedDisplayName, identityFromDisplayName } from "./display-name";
@@ -2171,18 +2172,19 @@ export const createWorkerDelegation = ({
 			const retired = (entry?.archived === true || entry?.departed === true) && entry.workspace?.mode === "isolated" && !ctx.sessions.some((session) => session.id === entry.sessionId);
 			const checkout = entry?.workspace !== undefined && "cwd" in entry.workspace ? entry.workspace.cwd : undefined;
 			if (checkout !== undefined && heldCheckouts.has(checkout)) {
-				inventory.push({ workerId: slot, status: "preserved", reason: "A session in another context still works in this clone.", checkout });
+				inventory.push({ workerId: slot, status: "preserved", reason: CLONE_RETENTION.heldElsewhere.sentence, fragment: CLONE_RETENTION.heldElsewhere.fragment, checkout });
 				continue;
 			}
 			if (!retired) {
-				inventory.push({ workerId: slot, status: "preserved", reason: "This clone has no confirmed removed owner; it may still be in use.", ...(entry?.workspace && "cwd" in entry.workspace ? { checkout: entry.workspace.cwd } : {}) });
+				inventory.push({ workerId: slot, status: "preserved", reason: CLONE_RETENTION.notOwned.sentence, fragment: CLONE_RETENTION.notOwned.fragment, ...(entry?.workspace && "cwd" in entry.workspace ? { checkout: entry.workspace.cwd } : {}) });
 				continue;
 			}
 			try {
 				if (!workspaces.inspectCleanup) throw new Error("Clone inspection is unavailable.");
 				inventory.push({ workerId: slot, ...await workspaces.inspectCleanup(slot) });
 			} catch (error) {
-				inventory.push({ workerId: slot, status: "preserved", reason: messageOf(error) });
+				const why = couldNotVerify(messageOf(error));
+				inventory.push({ workerId: slot, status: "preserved", reason: why.sentence, fragment: why.fragment });
 			}
 		}
 		return { clones: inventory };
