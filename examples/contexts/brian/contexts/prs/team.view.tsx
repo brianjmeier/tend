@@ -84,10 +84,21 @@ const writeFolds = (contextId: string, folds: ReadonlySet<PlateId>): void => {
 
 /* ——— what a line prints ——— */
 
-/** The press the row stands on, as the verb it dispatches. Answer opens the desk instead: the answer is typed there. */
+/** The press the row stands on, as the verb it dispatches. Answer is no verb: its lead opens the desk, where the answer is typed (`answerLead`). */
 const leadOf = (row: Row): Verb | null => {
 	if (row.press === null || row.press === "answer") return null;
 	return { id: row.press, label: PRESS_LABEL[row.press], icon: PRESS_ICON[row.press], action: PRESS_ACTION[row.press], input: row.press === "autoMerge" ? { pr: row.number, on: true } : { pr: row.number }, ...(row.press === "stop" ? { danger: true as const } : {}) };
+};
+
+/** What stands at the line's end: the verb's press, or on an Answer row (ruling 305) a lead in the same glyph and word with the desk behind it. */
+const leadPressOf = (row: Row, lead: Verb | null, controls: Controls, onOpen: () => void): ReactNode | undefined => {
+	if (lead !== null) return <VerbPress verb={lead} pr={row.number} controls={controls} />;
+	if (row.press !== "answer") return undefined;
+	return (
+		<Press kind="quiet" size="sm" icon={PRESS_ICON.answer} onClick={onOpen}>
+			{PRESS_LABEL.answer}
+		</Press>
+	);
 };
 
 /** The verbs under the pointer: Fix on his rows and Review on the others' where the lead does not already offer it and the lane would take the press — never a verb GitHub's facts refuse (nothing owed, CI not green) — Mute or Unmute, Stop in red while a worker is on it. */
@@ -221,6 +232,7 @@ function Line({ node, depth, controls, stage, folds, onFold }: { readonly node: 
 	/* A lone PR's lane row folds with its plate: no chip counts it (R17). */
 	const chip = stacked > 0 ? <FoldChip count={stacked} open={open} onToggle={() => onFold(row.number)} /> : undefined;
 	const refusal = lead === null ? undefined : controls.state(verbKey(lead, row.number)).failure;
+	const leadPress = leadPressOf(row, lead, controls, () => stage.open(key));
 	const line = (
 		<>
 			<div
@@ -244,7 +256,7 @@ function Line({ node, depth, controls, stage, folds, onFold }: { readonly node: 
 					{...(row.isMine ? { trailing: <LandingBar className="touch:hidden" steps={row.gates.map((gate) => gate.tone)} /> } : {})}
 					working={row.plate === "working"}
 					menuOpen={menu}
-					{...(lead === null ? {} : { lead: <VerbPress verb={lead} pr={row.number} controls={controls} /> })}
+					{...(leadPress === undefined ? {} : { lead: leadPress })}
 					verbs={
 						<span className="inline-flex items-center gap-px" onClick={(event) => event.stopPropagation()}>
 							<ExternalLink href={row.url} label={`#${row.number} on GitHub`} className="inline-flex p-1 text-muted hover:text-ink">

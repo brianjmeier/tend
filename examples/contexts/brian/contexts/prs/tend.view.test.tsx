@@ -354,12 +354,23 @@ describe("the Pull requests page", () => {
 		expect(within(working).getByText("fix lane")).toBeDefined();
 	});
 
-	test("a worker's question files under Needs you with no press on the row: the answer is typed on the desk", () => {
-		const view = pageOf(drawOf({ now: NOW, prs: [mine(3394, { remembered: { fix: { state: "question", question: "keep both columns?" } } })] }));
+	test("a worker's question files under Needs you with Answer as its lead (ruling 305): the press opens the desk, where the answer is typed, and dispatches nothing", async () => {
+		const opened: string[] = [];
+		const calls: string[] = [];
+		const drawn = drawOf({ now: NOW, prs: [mine(3394, { remembered: { fix: { state: "question", question: "keep both columns?" } } })] });
+		const view = render(
+			<TendViewProvider runtime={{ ...prsRuntime, context: { ...prsRuntime.context, draw: drawn } as unknown as TendViewRuntime["context"] }}>
+				<TeamPrsView draw={drawn} sessions={[]} frame={null} dispatch={async (action) => { calls.push(action); return {}; }} stage={{ ...stage, open: (key) => opened.push(key) }} />
+			</TendViewProvider>,
+		);
 		const row = plateOf(view, "needsYou").querySelector('[data-pr="3394"]') as HTMLElement;
 		expect(row.textContent).toContain("asks you");
 		expect(row.textContent).toContain("keep both columns?");
-		expect(row.querySelector("[data-lead]")).toBeNull();
+		const answer = within(row.querySelector("[data-lead]") as HTMLElement).getByRole("button", { name: "Answer" });
+		expect(answer.querySelector("svg")).not.toBeNull();
+		fireEvent.click(answer);
+		expect(opened).toEqual(["3394"]);
+		await waitFor(() => expect(calls).toEqual([]));
 	});
 
 	test("a muted PR leaves Needs you for Later, folded until opened, where its press is Unmute; an unmuted row's hover press is Mute (PR-07)", async () => {
