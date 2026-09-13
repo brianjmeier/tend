@@ -236,6 +236,34 @@ describe("menus and the palette", () => {
     )
   })
 
+  /* R9: a rule between two groups is a line, never a row — no role the
+     keys reach, nothing for Tab, and the focus walk lands past it. */
+  test("a separator draws as a rule the keyboard never lands on; the phone's sheet draws it too", async () => {
+    const view = render(
+      <Menu label="Extract Sprint" items={[{ label: "Rename" }, { separator: true }, { label: "Archive" }, { label: "Kill…", danger: true }]} />,
+    )
+    const rules = view.getAllByRole("separator")
+    expect(rules).toHaveLength(1)
+    expect(rules[0]!.className.split(" ")).toEqual(expect.arrayContaining(["h-px", "bg-line", "my-1"]))
+    expect(rules[0]!.hasAttribute("tabindex")).toBe(false)
+    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Rename", "Archive", "Kill…"])
+    const rename = view.getByRole("menuitem", { name: "Rename" })
+    const kill = view.getByRole("menuitem", { name: "Kill…" })
+    await waitFor(() => expect(document.activeElement).toBe(rename))
+    /* ⇧Tab off the first row wraps to the last: the rule is no stop. */
+    expect(fireEvent.keyDown(rename, { key: "Tab", shiftKey: true })).toBe(false)
+    expect(document.activeElement).toBe(kill)
+    view.unmount()
+    setScreenWidth(390)
+    try {
+      const sheet = render(<Menu label="Extract Sprint" items={[{ label: "Rename" }, { separator: true }, { label: "Archive" }]} />)
+      expect(sheet.getAllByRole("separator")).toHaveLength(1)
+      expect(sheet.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Rename", "Archive"])
+    } finally {
+      setScreenWidth(1440)
+    }
+  })
+
   test("the palette prints one muted line when nothing matches, and rows when they do", () => {
     const view = render(<Palette query="zzz" sections={[{ label: "Actions", rows: [] }]} />)
     expect(view.getByText("No matches")).not.toBeNull()

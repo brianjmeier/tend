@@ -8,14 +8,14 @@
  * Pure: the board and the panes go in, rows with what they run come out.
  */
 
-import { STATE_WORD, type IconName, type LifeState } from "../../../kit/src/index"
+import { STATE_WORD, isMenuSeparator, type IconName, type LifeState } from "../../../kit/src/index"
 import type { TendBoardContext } from "../../../protocol/src/client"
 import type { ContextSearchPreview, ContextSearchRow } from "../../../protocol/src/presentation"
 import { searchScorer } from "./search-match"
 import { goalOfName } from "../sessions/names"
 import { ageOf } from "../sessions/subagents"
 import type { SplitEdge } from "../boards/workspace-layout"
-import { sessionVerbs, tabCloseVerbs, type SessionMenuFacts, type SessionVerbId, type TabCloseFacts, type TabCloseVerbId } from "./menus"
+import { sessionVerbs, tabCloseVerbs, type SessionMenuFacts, type SessionVerb, type SessionVerbId, type TabCloseFacts, type TabCloseVerbId } from "./menus"
 import { addVerbOf, contextIcon, primaryActionOf, sessionState } from "./sidebar-model"
 import {
   ARCHIVE_TAB,
@@ -188,7 +188,7 @@ export const paletteSections = (
     const focusedSession = world.session ?? null
     const held = focusedSession === null ? undefined : heldSession(world.contexts, focusedSession.id)
     const sessionVerbRows: PaletteEntry[] = held === undefined || focusedSession === null ? [] : sessionVerbs(focusedSession.menu)
-      .filter((verb) => verb.submenu !== true)
+      .filter((item): item is SessionVerb => !isMenuSeparator(item) && item.submenu !== true)
       .map((verb) => ({
         id: `verb-${verb.verb}`,
         icon: "leaf" as const,

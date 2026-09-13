@@ -20,7 +20,12 @@ import { useScreen } from "./screen"
 /** Where a menu's focus lands as it opens: its first enabled row. */
 const MENU_ITEM = "[role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio']"
 
-export type MenuItem = {
+/** A rule between two groups of verbs (R9): 1px of line, 4px of air. Never
+ *  a row — no role a key or the focus walk reaches, never highlighted. ⌘K,
+ *  which draws the same lists as flat rows, drops it (`isMenuSeparator`). */
+export type MenuSeparator = { readonly separator: true }
+
+export type MenuVerb = {
   readonly label: string
   readonly kbd?: string
   /** A value beside the label as a mono fact (the context menu's 'Kimi K3',
@@ -43,6 +48,10 @@ export type MenuItem = {
     readonly onChoose: (value: string) => void
   }
 }
+
+export type MenuItem = MenuVerb | MenuSeparator
+
+export const isMenuSeparator = (item: MenuItem): item is MenuSeparator => "separator" in item
 
 const MENU_ROW =
   "flex h-7 w-full items-center justify-between gap-4 rounded-row border-0 px-[10px] text-left text-ui cursor-pointer enabled:hover:bg-hover disabled:cursor-default disabled:opacity-40"
@@ -101,7 +110,7 @@ function Submenu({
   readonly label: string
   readonly side: "right" | "left"
   readonly value: string
-  readonly options: NonNullable<MenuItem["choice"]>["options"]
+  readonly options: NonNullable<MenuVerb["choice"]>["options"]
   readonly onChoose: (value: string) => void
   readonly onClose: () => void
 }) {
@@ -177,8 +186,8 @@ function ChoiceRow({
   open,
   onOpen,
 }: {
-  readonly item: MenuItem
-  readonly choice: NonNullable<MenuItem["choice"]>
+  readonly item: MenuVerb
+  readonly choice: NonNullable<MenuVerb["choice"]>
   readonly highlighted: boolean
   readonly open: boolean
   readonly onOpen: (open: boolean) => void
@@ -223,6 +232,11 @@ function ChoiceRow({
   )
 }
 
+/** The rule between two groups (R9). */
+function MenuRule({ className }: { readonly className: string }) {
+  return <div role="separator" aria-orientation="horizontal" className={cx("my-1 h-px bg-line", className)} />
+}
+
 /** G20's switch: accent track on, line-strong off, a 12px knob. */
 function MenuSwitch({ on }: { readonly on: boolean }) {
   return (
@@ -257,7 +271,7 @@ const SHEET_ROW = "flex h-12 w-full cursor-pointer items-center gap-3 border-0 b
  *  header (icon · title · fact), 48px rows; a choice row opens its options
  *  in place. The scrim is outside whatever hangs it (use-dismiss). */
 function MenuSheet({ items, title, label, autoFocus }: { readonly items: readonly MenuItem[]; readonly title?: MenuTitle; readonly label?: string; readonly autoFocus: boolean }) {
-  const [choosing, setChoosing] = useState<MenuItem | null>(null)
+  const [choosing, setChoosing] = useState<MenuVerb | null>(null)
   /* The sheet speaks the overlay contract (use-dismiss): focus in on its
      first row, Tab kept inside, focus back to what opened it. */
   const root = useRef<HTMLDivElement | null>(null)
@@ -313,7 +327,8 @@ function MenuSheet({ items, title, label, autoFocus }: { readonly items: readonl
                 {title.fact === undefined ? null : <span>· {title.fact}</span>}
               </div>
             )}
-            {items.map((item) => {
+            {items.map((item, index) => {
+              if (isMenuSeparator(item)) return <MenuRule key={index} className="mx-5" />
               if (item.switch !== undefined) {
                 return (
                   <button key={item.label} type="button" role="menuitemcheckbox" aria-checked={item.switch.on} disabled={item.disabled} title={item.title} className={cx(SHEET_ROW, "text-ink")} onClick={item.switch.onToggle}>
@@ -403,6 +418,7 @@ export function Menu({
       data-menu-shift={inView.mark}
     >
       {items.map((item, index) => {
+        if (isMenuSeparator(item)) return <MenuRule key={index} className="mx-[6px]" />
         if (item.switch !== undefined) {
           const { on, onToggle } = item.switch
           return (
