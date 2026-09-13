@@ -322,6 +322,36 @@ describe("the Workers page", () => {
     expect(view.getByRole("button", { expanded: true }).textContent).toBe(`${branch}1`)
   })
 
+  /* Fable's missed list: the two Clear presses were the page's only worded
+     presses without a glyph. Both wear ✕ now, and both still dismiss. */
+  test("Clear on a lost launch and Clear failed (N) in the header carry a glyph and dismiss the slot", async () => {
+    const lost: WorkerSummary = { ...worker("s-lost", "w-lost", "Port the guards", undefined), sessionId: null, state: "failed", failure: { at: fix.createdAt!, message: "spawn refused" } }
+    const region = draw({
+      groups: [{ head: { kind: "frontline", sessionId: null, slot: "s-lost", goal: "Port the guards" }, members: [{ slot: "s-lost", sessionId: null, role: "frontline", depth: 0, status: "failed", goal: "Port the guards" }] }],
+      workers: [lost],
+      files: {},
+      reveal: {},
+    })
+    const d = daemon()
+    /* The header's verbs live in the shell's title slot; the harness lends one. */
+    const titleActions = document.createElement("span")
+    document.body.append(titleActions)
+    const view = render(
+      <TendViewProvider runtime={{ ...runtime, titleActions }}>
+        <WorkersView draw={region} sessions={[]} frame={null} dispatch={async (action, input) => (action === "dismiss" ? (d.calls.push({ action, input: input as Record<string, unknown> }), {}) : d.dispatch(action, input))} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    const clearFailed = within(titleActions).getByRole("button", { name: "Clear failed (1)" })
+    expect(clearFailed.querySelector("svg")).not.toBeNull()
+    const clear = view.getByRole("button", { name: "Clear" })
+    expect(clear.querySelector("svg")).not.toBeNull()
+    fireEvent.click(clear)
+    await waitFor(() => expect(d.of("dismiss").map((call) => call.input.slot)).toEqual(["s-lost"]))
+    fireEvent.click(clearFailed)
+    await waitFor(() => expect(d.of("dismiss").map((call) => call.input.slot)).toEqual(["s-lost", "s-lost"]))
+    titleActions.remove()
+  })
+
   /* WK-03: a set of rows, built from the focused row by shift-click or
      ⇧↓, archived or killed once from the strip over the plates. */
   test("shift-click selects a range from the focused row, the strip's Archive dismisses each slot, ⇧↓ extends, Kill confirms then kills each session, Esc clears", async () => {

@@ -591,7 +591,7 @@ export default function WorkersView({
 			   at rest, in flow — never a fourth glyph in the hover cluster. The
 			   ⋯ stands at rest on every row with a session (R8). */
 			...(id === null
-				? { lead: <Press kind="ghost" size="sm" disabled={clearing} onClick={() => void clearSlots([row.slot])}>Clear</Press> }
+				? { lead: <Press kind="ghost" size="sm" icon="x" disabled={clearing} onClick={() => void clearSlots([row.slot])}>Clear</Press> }
 				: row.life === "needs" && openDesk !== undefined
 					? { lead: <Press kind="ghost" size="sm" icon="send" onClick={() => openDesk("replace")}>Answer</Press> }
 					: row.work === "done" || row.work === "idle"
@@ -675,7 +675,7 @@ export default function WorkersView({
 	return (
 		<>
 			<RegionActions>
-				{failedSlots.length > 0 ? <Press kind="ghost" size="sm" disabled={clearing} onClick={() => void clearSlots(failedSlots)}>Clear failed ({failedSlots.length})</Press> : null}
+				{failedSlots.length > 0 ? <Press kind="ghost" size="sm" icon="x" disabled={clearing} onClick={() => void clearSlots(failedSlots)}>Clear failed ({failedSlots.length})</Press> : null}
 				{foldered ? (
 					<>
 						<Press kind="ghost" size="sm" icon="plus" onClick={() => void newFolder()}>
