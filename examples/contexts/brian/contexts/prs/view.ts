@@ -77,13 +77,15 @@ export const gatesOf = (gh: GitHubFacts, me: string): Gate[] =>
   })
 
 // Each Next wears the tone of the gate it comes from (R15); a landing sentence is ok — the PR is going.
-type Next = { tone: Tone; holds: OnFacts; says: (gh: GitHubFacts, me: string) => string }
+// A Next holds on GitHub's facts alone but says itself over the PR: a rebase names the parent PR the page knows, not its branch (R16).
+type Next = { tone: Tone; holds: OnFacts; says: (pr: PullRequest, me: string) => string }
+const ontoWord = (pr: PullRequest) => (pr.parent === null ? pr.gh.baseRef : `#${pr.parent.gh.number}`)
 const NEXT: Next[] = [
-  { tone: "bad",  holds: wasDequeued,                                  says: (gh) => `dropped from the merge queue — ${gh.dequeuedReason}` },
-  { tone: "bad",  holds: (gh) => gh.hasConflicts,                      says: (gh) => `rebase onto ${gh.baseRef} — conflict` },
+  { tone: "bad",  holds: wasDequeued,                                  says: (pr) => `dropped from the merge queue — ${pr.gh.dequeuedReason}` },
+  { tone: "bad",  holds: (gh) => gh.hasConflicts,                      says: (pr) => `rebase onto ${ontoWord(pr)} — conflict` },
   { tone: "bad",  holds: (gh) => gh.isCiFailing,                       says: () => "make CI green" },
   { tone: "bad",  holds: (gh) => gh.hasChangesRequested,               says: () => "address the change request" },
-  { tone: "bad",  holds: (gh, me) => threadsAwaitingAuthor(gh, me).length > 0, says: (gh, me) => `answer ${threadsAwaitingAuthor(gh, me).length} review threads` },
+  { tone: "bad",  holds: (gh, me) => threadsAwaitingAuthor(gh, me).length > 0, says: (pr, me) => `answer ${threadsAwaitingAuthor(pr.gh, me).length} review threads` },
   { tone: "warn", holds: (gh) => !gh.isApproved,                       says: () => "waiting for approval" },
 ]
 const LANDING: Next[] = [
@@ -92,13 +94,13 @@ const LANDING: Next[] = [
   { tone: "ok",   holds: always,                                       says: () => "ready — turn auto merge on" },
 ]
 // Every failing gate in order; the first is the Next, the rest the desk's "then" clause.
-const nextsOf = (gh: GitHubFacts, me: string): Next[] => {
-  const gates = pickAll(NEXT, gh, me)
-  return gates.length > 0 ? gates : [pick(LANDING, gh, me)]
+const nextsOf = (pr: PullRequest, me: string): Next[] => {
+  const gates = pickAll(NEXT, pr.gh, me)
+  return gates.length > 0 ? gates : [pick(LANDING, pr.gh, me)]
 }
-export const nextStepsOf = (gh: GitHubFacts, me: string): string[] => nextsOf(gh, me).map((entry) => entry.says(gh, me))
-export const nextOf = (gh: GitHubFacts, me: string): string => nextStepsOf(gh, me)[0]!
-const nextToneOf = (gh: GitHubFacts, me: string): Tone => nextsOf(gh, me)[0]!.tone
+export const nextStepsOf = (pr: PullRequest, me: string): string[] => nextsOf(pr, me).map((entry) => entry.says(pr, me))
+export const nextOf = (pr: PullRequest, me: string): string => nextStepsOf(pr, me)[0]!
+const nextToneOf = (pr: PullRequest, me: string): Tone => nextsOf(pr, me)[0]!.tone
 
 const asksYou: Holds        = (pr) => pr.memory.question !== null
 const hasDraft: Holds       = (pr) => pr.memory.draft !== null
@@ -122,7 +124,6 @@ const rereviewHeadline = (gh: GitHubFacts) => `re-review due · you reviewed ${s
 
 type Situation = { holds: Holds; plate: Plate; press: Press; headline: (pr: PullRequest, me: string) => string; tone: Tone | ((pr: PullRequest, me: string) => Tone) }
 const pickBy = <T extends { holds: Holds }>(table: T[], pr: PullRequest, me: string): T => table.find((entry) => entry.holds(pr, me)) ?? table[table.length - 1]!
-const nextTone = (pr: PullRequest, me: string): Tone => nextToneOf(pr.gh, me)
 
 // Read top-down; the first situation that holds is the row. Order is the priority.
 // The tone is the headline's source's (R15): an obligation on Brian warns, a failure is bad, a live lane ok, a Next its gate's.
@@ -134,9 +135,9 @@ export const SITUATIONS: Situation[] = [
   { holds: gaveUpOnTheirs, plate: "needsYou", press: "review",    headline: () => "failed twice at this head",                           tone: "bad" },
   { holds: isMutedByMe,  plate: "yours",      press: "unmute",    headline: () => "muted · yours to finish",                             tone: "none" },
   { holds: isMyDraft,    plate: "later",      press: null,        headline: () => "draft",                                               tone: "none" },
-  { holds: isLeftToYou,  plate: "needsYou",   press: "fix",       headline: (pr, me) => nextOf(pr.gh, me),                               tone: nextTone },
-  { holds: canLand,      plate: "yours",      press: "autoMerge", headline: (pr, me) => nextOf(pr.gh, me),                               tone: nextTone },
-  { holds: isMine.holds, plate: "yours",      press: null,        headline: (pr, me) => nextOf(pr.gh, me),                               tone: nextTone },
+  { holds: isLeftToYou,  plate: "needsYou",   press: "fix",       headline: nextOf,                                                     tone: nextToneOf },
+  { holds: canLand,      plate: "yours",      press: "autoMerge", headline: nextOf,                                                     tone: nextToneOf },
+  { holds: isMine.holds, plate: "yours",      press: null,        headline: nextOf,                                                     tone: nextToneOf },
   { holds: isMutedForMe, plate: "later",      press: "unmute",    headline: () => "muted",                                               tone: "none" },
   { holds: isAskedOfMe,  plate: "needsYou",   press: "review",    headline: () => "asked you",                                           tone: "warn" },
   { holds: isRereviewDue, plate: "needsYou",  press: "review",    headline: (pr) => rereviewHeadline(pr.gh),                            tone: "warn" },
@@ -163,7 +164,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
   const situation = pickBy(SITUATIONS, pr, me)
   const laterGroup = situation.plate === "later" ? pickBy(LATER, pr, me).group : null
   const mine = isMine.holds(pr, me)
-  const [next = null, ...then] = mine ? nextStepsOf(gh, me) : []
+  const [next = null, ...then] = mine ? nextStepsOf(pr, me) : []
   return {
     number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,
     isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr),

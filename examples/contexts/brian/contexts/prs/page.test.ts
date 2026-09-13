@@ -284,6 +284,20 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 		expect(page(stacked).needsYou).toEqual([3075, 3131]);
 	});
 
+	test("a conflicted stack child says the PR it rebases onto, not the branch (R16); a root still names its base branch", () => {
+		const stacked = world(
+			mine(3394, { branch: "brian/the-4932", base: "main" }),
+			mine(3402, { branch: "brian/the-4955", base: "brian/the-4932", hasConflicts: true }),
+			mine(3407, { branch: "brian/the-4943", base: "brian/the-4955", hasConflicts: true }),
+			mine(3439, { branch: "brian/the-5018", base: "main", hasConflicts: true }),
+		);
+		expect(seenPr(stacked, 3402)).toMatchObject({ headline: "rebase onto #3394 — conflict", next: "rebase onto #3394 — conflict", landsAfter: 3394 });
+		expect(seenPr(stacked, 3407)).toMatchObject({ headline: "rebase onto #3402 — conflict", landsAfter: 3402 });
+		expect(seenPr(stacked, 3439)).toMatchObject({ headline: "rebase onto main — conflict", landsAfter: null });
+		/* The branch pair stays the Rebase gate's, on the desk. */
+		expect(seenPr(stacked, 3402).gates?.rebase).toBe("bad");
+	});
+
 	test("Needs you holds others' asks before his own, each by wait", () => {
 		const order = world(
 			mine(3119, { ci: "failing", waitingHours: 8 * 24 }),
