@@ -18,6 +18,7 @@ import {
 	bubbleOf,
 	dotOf,
 	IDLE_DAYS,
+	askOf,
 	lineOf,
 	platesOf,
 	topRowsOf,
@@ -178,6 +179,7 @@ const row = (slot: string, work: RowWork, over: Partial<WorkerRow> = {}): Worker
 		word: "settled",
 		lastActiveAt: null,
 		hand: null,
+		ask: null,
 		chips: [],
 		branch: null,
 		cue: null,
@@ -377,6 +379,38 @@ describe("topRowsOf", () => {
 			["w-quiet", "done", "settled"],
 		]);
 		expect(platesOf(rows, "state").map((plate) => plate.label)).toEqual(["Needs you"]);
+	});
+	test("the ask is the row's own (R10): the asking child carries it, the parent it bubbled to does not, and a needs row without a dialog has none", () => {
+		const parent = session("parent", { lastActiveAt: ago(2) });
+		const asks = session("asks", { lastActiveAt: ago(1), conversation: { status: "waiting", pendingRequests: 1, question: "Ship it?", ask: { requestId: "r1", kind: "select", options: ["ship", "hold"] } } });
+		const head = worker("w-parent", "parent");
+		const child = worker("w-asks", "asks", { role: "background", supervisor: "parent", root: "w-parent", depth: 1 });
+		const projection = {
+			summary: { live: 0, resting: 0, returned: 0, pending: 0, failed: 0, departed: 0, archived: 0, migratedConversations: 0 },
+			groups: [
+				{
+					head: { kind: "frontline" as const, sessionId: "parent", slot: "w-parent", goal: head.goal },
+					members: [head, child].map((each) => ({ slot: each.slot, sessionId: each.sessionId, role: each.role, depth: each.depth, status: each.state, goal: each.goal })),
+				},
+			],
+			workers: [head, child],
+			ungrouped: [],
+			cleanupFailures: [],
+		};
+		const rows = topRowsOf(workersScreen(projection, [parent, asks]), [head, child], [parent, asks], {}, {}, NOW);
+		expect(rows[0]!.work).toBe("needs");
+		expect(rows[0]!.ask).toBeNull();
+		expect(rows[0]!.children[0]!.ask).toEqual({ kind: "select", text: "Ship it?", options: ["ship", "hold"], requestId: "r1" });
+		/* A permission and free text name no options; the question alone, or
+		   the shape alone, is no ask the row can take. */
+		expect(askOf(session("p", { conversation: { status: "waiting", pendingRequests: 1, question: "Run bun install?", ask: { requestId: "r2", kind: "permission" } } }))).toEqual({ kind: "permission", text: "Run bun install?", options: [], requestId: "r2" });
+		expect(askOf(session("q", { conversation: { status: "waiting", pendingRequests: 1, question: "Which voice?" } }))).toBeNull();
+		expect(askOf(session("w", { conversation: { status: "waiting", pendingRequests: 1, ask: { requestId: "r3", kind: "permission" } } }))).toBeNull();
+		/* A Worker that said it is done needs Brian with no dialog to answer. */
+		const done = worker("w-done", "done", { done: { at: ago(1), summary: "Pushed.", pr: 42 } });
+		const doneSession = session("done", { lastActiveAt: ago(1) });
+		const doneRows = topRowsOf(screenOf([done], [doneSession]), [done], [doneSession], {}, {}, NOW);
+		expect([doneRows[0]!.work, doneRows[0]!.ask]).toEqual(["needs", null]);
 	});
 	test("a loose session reads its own clock and its own words", () => {
 		const loose = session("loose", { lastActiveAt: ago(24 * 6), conversation: { status: "waiting", pendingRequests: 1, question: "Merge it?" } });

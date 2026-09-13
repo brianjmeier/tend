@@ -31,11 +31,17 @@ export type ScreenSession = {
 	 *  The rows' idle rule reads it (WK-01). */
 	lastActiveAt?: string;
 	/** The glance's facts (D3): the agent's own hand line, and — while it
-	 *  waits — what it is asking, in its own words (ledger 127). The kit's
-	 *  session type names only the hand; the question rides the same spread
-	 *  off the wire and is read here as optional, never assumed. */
-	conversation?: { status?: string; pendingRequests?: number; statusLine?: string; question?: string };
+	 *  waits — what it is asking, in its own words (ledger 127) and the
+	 *  shape of that ask (R10): the request an answer names, its kind, a
+	 *  select's options. The kit's session type names only the hand; the
+	 *  question and the ask ride the same spread off the wire and are read
+	 *  here as optional, never assumed. */
+	conversation?: { status?: string; pendingRequests?: number; statusLine?: string; question?: string; ask?: ScreenAsk };
 };
+
+/** The ask as the wire spells it (protocol `ConversationAsk`), typed here
+ *  so the view-model stays free of the kit at runtime. */
+export type ScreenAsk = { requestId: string; kind: "select" | "permission" | "text"; options?: readonly string[] };
 
 /** The one press a row can offer: discarding a delegation whose spawn was
  *  lost. A returned Worker offers nothing — the kit's Archive on its row is
