@@ -191,18 +191,19 @@ function LaneRow({ row, stage }: { readonly row: Row; readonly stage: Stage }) {
 	);
 }
 
-/** The fold chip after a title: a chevron and the count — `›1` — never a word. */
+/** The fold chip after a title: a chevron and `N stacked` — the PRs under this one, never its lane row (R17). */
 function FoldChip({ count, open, onToggle }: { readonly count: number; readonly open: boolean; readonly onToggle: () => void }) {
+	const word = `${count} stacked`;
 	return (
 		<button
 			type="button"
 			aria-expanded={open}
-			aria-label={open ? `Fold ${count} inside` : `Unfold ${count} inside`}
+			aria-label={open ? `Fold ${word}` : `Unfold ${word}`}
 			className="ml-2 inline-flex cursor-pointer items-center gap-[3px] border-0 bg-transparent p-0 font-mono text-fact text-muted phone:hidden"
 			onClick={(event) => { event.stopPropagation(); onToggle(); }}
 		>
 			<Icon name={open ? "chevron_d" : "chevron_r"} size={11} />
-			{count}
+			{word}
 		</button>
 	);
 }
@@ -214,11 +215,11 @@ function Line({ node, depth, controls, stage, folds, onFold }: { readonly node: 
 	const key = String(row.number);
 	const lead = leadOf(row);
 	const hovered = hoverVerbsOf(row);
-	const stacked = node.children.length;
-	const inside = row.session === null ? 0 : 1;
+	const stacked = contains(node);
 	const open = !folds.has(row.number);
 	const [menu, setMenu] = useState(false);
-	const chip = stacked > 0 || inside > 0 ? <FoldChip count={stacked > 0 ? contains(node) : inside} open={open} onToggle={() => onFold(row.number)} /> : undefined;
+	/* A lone PR's lane row folds with its plate: no chip counts it (R17). */
+	const chip = stacked > 0 ? <FoldChip count={stacked} open={open} onToggle={() => onFold(row.number)} /> : undefined;
 	const refusal = lead === null ? undefined : controls.state(verbKey(lead, row.number)).failure;
 	const line = (
 		<>

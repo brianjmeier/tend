@@ -249,12 +249,17 @@ describe("the Pull requests page", () => {
 		expect(volunteer.querySelector("[data-lead]")).toBeNull();
 		expect(within(volunteer).getByRole("button", { name: "Review" })).toBeDefined();
 		expect(within(volunteer).getByText("138d").className).toContain("text-faint");
-		/* The stack's fold chip is a chevron and a count, never a word (ruling 13). */
+		/* The stack's fold chip is a chevron and `N stacked` — the PRs under
+		   the root, never its lane row (R17). */
 		const root = plateOf(view, "needsYou").querySelector('[data-pr="10"]') as HTMLElement;
-		const chip = within(root).getByRole("button", { name: "Fold 1 inside" });
-		expect(chip.textContent).toBe("1");
+		const chip = within(root).getByRole("button", { name: "Fold 1 stacked" });
+		expect(chip.textContent).toBe("1 stacked");
 		fireEvent.click(chip);
 		expect(root.querySelector('[data-pr="11"]')).toBeNull();
+		/* A lone PR with a worker wears no chip: its lane row folds with the plate. */
+		const working = plateOf(view, "working").querySelector('[data-pr="3300"]') as HTMLElement;
+		expect(within(working).queryByRole("button", { name: /^(Fold|Unfold)/ })).toBeNull();
+		expect(within(working).getByText("fix lane")).toBeDefined();
 	});
 
 	test("Brian's own red PR wears the landing bar, the Next sentence in red and Fix at rest; a green one wears Auto merge (rulings 7, 9, 12)", () => {
