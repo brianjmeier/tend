@@ -57,7 +57,7 @@ type Verb = { readonly id: string; readonly label: string; readonly icon: IconNa
 
 const LATER_WORD: Readonly<Record<LaterGroup, string>> = { waiting: "waiting", "with-author": "with their author", drafts: "drafts", muted: "muted" };
 const FOLDED_BY_DEFAULT: readonly PlateId[] = ["later"];
-const PRESS_ICON: Readonly<Record<NonNullable<PressId>, IconName>> = { fix: "bolt", review: "eye", answer: "chevron_d", post: "send", autoMerge: "merge", stop: "square", unmute: "bell_off" };
+const PRESS_ICON: Readonly<Record<NonNullable<PressId>, IconName>> = { fix: "bolt", review: "eye", answer: "send", post: "send", autoMerge: "merge", stop: "square", unmute: "bell_off" };
 
 /* ——— the plates' fold state, remembered per context ——— */
 
