@@ -29,7 +29,7 @@ import {
   TEND_BUILD_ID,
   isIsoStamp,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decoderWith } from "../../../../packages/protocol/src/decode"
+import { decodeConversationAsk, decoderWith } from "../../../../packages/protocol/src/decode"
 import { createStreamEnvelopeReader, STREAM_ENVELOPE_KEYS } from "../../../../packages/protocol/src/stream-envelope"
 import { createStreamObjectConsumer, decodeStreamObjectText, STREAM_BOARD_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
 import { decodeConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
@@ -147,6 +147,9 @@ const decodeConversation = (
     const question = expectString(value.question)
     if (question.length > 140) refuse()
     summary.question = question
+  }
+  if (Object.hasOwn(value, "ask")) {
+    summary.ask = decodeConversationAsk(value.ask, "ask", refuse)
   }
   /* waiting ⇔ pending requests — one writer sets both in one stroke. */
   if ((summary.status === "waiting") !== (summary.pendingRequests > 0)) refuse()

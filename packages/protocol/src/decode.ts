@@ -10,7 +10,7 @@
  * Imports only the vocabulary; no runtime, no DOM.
  */
 
-import { hasExactKeys, isRecord } from "./wire-vocabulary"
+import { GLANCE_LINE_MAX, hasExactKeys, isAskKind, isRecord, type ConversationAsk } from "./wire-vocabulary"
 
 export type Refuse = (detail: string) => never
 
@@ -116,3 +116,23 @@ export const decoderWith = (refuse: Refuse) => ({
   expectNonNegativeInteger: (value: unknown, where: string) => expectNonNegativeInteger(value, where, refuse),
   expectOneOf: <T extends string>(value: unknown, words: readonly T[], where: string) => expectOneOf(value, words, where, refuse),
 })
+
+/** The glance's `ask` (R10), the same in all three decoders: an exact
+ *  record — requestId · kind · options for a select alone — every option a
+ *  clipped string. */
+export const decodeConversationAsk = (value: unknown, where: string, refuse: Refuse): ConversationAsk => {
+  const record = expectRecord(value, where, refuse)
+  expectKeys(record, ["requestId", "kind"], ["options"], where, refuse)
+  const requestId = expectNonEmptyString(record.requestId, `${where}.requestId`, refuse)
+  const kind = record.kind
+  if (!isAskKind(kind)) refuse(`${where}.kind must be one of select, permission, text`)
+  if (!Object.hasOwn(record, "options")) return { requestId, kind }
+  if (kind !== "select") refuse(`${where}.options ride a select alone`)
+  if (!Array.isArray(record.options)) refuse(`${where}.options must be an array`)
+  const options = record.options.map((option, index) => {
+    const line = expectString(option, `${where}.options[${index}]`, refuse)
+    if (line.length > GLANCE_LINE_MAX) refuse(`${where}.options[${index}] must be at most ${GLANCE_LINE_MAX} characters`)
+    return line
+  })
+  return { requestId, kind, options }
+}

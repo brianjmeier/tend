@@ -282,7 +282,33 @@ export const CONVERSATION_SUMMARY_OPTIONAL_KEYS = Object.freeze([
   "contextPercent",
   "statusLine",
   "question",
+  "ask",
 ] as const)
+
+/** The shape of a pending ask, beside its words (R10): a row that cannot
+ *  open the dialog can still answer it — a select by one of its options,
+ *  a permission by yes or no, free text by a reply. The kinds are Tend's
+ *  three answer shapes, folded from pi's dialog methods (select · confirm
+ *  · input / editor), so a renderer never learns pi's names. */
+export const ASK_KINDS = Object.freeze(["select", "permission", "text"] as const)
+
+export type AskKind = (typeof ASK_KINDS)[number]
+
+export const isAskKind = (value: unknown): value is AskKind =>
+  typeof value === "string" && (ASK_KINDS as readonly string[]).includes(value)
+
+/** The ask on the glance: the request the answer names (`sessions.respond`
+ *  takes this id), its kind, and — for a select — its options, pi's own
+ *  words, each clipped like the question. Optional on the wire the way
+ *  `question` is: an older daemon's glance carries neither. */
+export interface ConversationAsk {
+  readonly requestId: string
+  readonly kind: AskKind
+  readonly options?: readonly string[]
+}
+
+/** The longest line the glance carries — the question, an option. */
+export const GLANCE_LINE_MAX = 140
 
 // ---------------------------------------------------------------------------
 // The Inbox

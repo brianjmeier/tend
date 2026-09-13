@@ -149,6 +149,8 @@ describe("createBoardStreamConsumer", () => {
       thinkingLevel: "xhigh",
       contextPercent: 61,
       question: "two scopes for THE-4335 — which one?",
+      /* The ask's shape beside its words (R10). */
+      ask: { requestId: "r1", kind: "select" as const, options: ["dashboard-only", "shared"] },
     }
     consumer.receive(
       snapshotLine(
@@ -370,6 +372,12 @@ describe("createBoardStreamConsumer", () => {
     expect(
       receiveConversation({ ...summary, question: "a".repeat(141) }).failures[0],
     ).toMatch(/question/)
+    expect(
+      receiveConversation({ ...summary, ask: { requestId: "r1", kind: "editor" } }).failures[0],
+    ).toMatch(/ask\.kind/)
+    expect(
+      receiveConversation({ ...summary, ask: { requestId: "r1", kind: "permission", options: [] } }).failures[0],
+    ).toMatch(/options/)
     /* An older daemon says neither, and its glance still lands. */
     expect(receiveConversation(summary).failures).toEqual([])
   })

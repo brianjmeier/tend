@@ -638,6 +638,37 @@ describe("decodeStateDocument", () => {
     expect(() => decodeStateDocument(raw({ thinkingLevel: 3 }))).toThrow(/thinkingLevel/)
   })
 
+  test("the glance carries the ask's shape beside its words (R10), optional like the question, exact in its keys", () => {
+    const document = populatedDocument()
+    const asking = (summary: Record<string, unknown>): unknown =>
+      JSON.parse(JSON.stringify({
+        ...document,
+        contexts: document.contexts.map((context) => ({
+          ...context,
+          sessions: context.sessions.map((session) => ({
+            ...session,
+            run: { kind: "conversation", program: "pi", sessionFile: "/state/conversations/sess-a1.jsonl", summary: { status: "waiting", revision: 4, epoch: 1, pendingRequests: 1, ...summary } },
+          })),
+        })),
+      }))
+    const select = { requestId: "r1", kind: "select" as const, options: ["dashboard-only", "shared"] }
+    const decoded = decodeStateDocument(asking({ question: "Which scope?", ask: select }))
+    expect(decoded.contexts[0]!.sessions[0]!.run).toMatchObject({ kind: "conversation", summary: { question: "Which scope?", ask: select } })
+    expect(projectSnapshot(decoded).contexts[0]!.sessions[0]!.conversation?.ask).toEqual(select)
+    /* A permission and free text name no options; an older daemon's glance
+       says nothing and still lands. */
+    expect(decodeStateDocument(asking({ ask: { requestId: "r2", kind: "permission" } })).contexts[0]!.sessions[0]!.run).toMatchObject({ summary: { ask: { requestId: "r2", kind: "permission" } } })
+    expect(Object.hasOwn(projectSnapshot(decodeStateDocument(asking({}))).contexts[0]!.sessions[0]!.conversation!, "ask")).toBe(false)
+    /* Refused: a kind Tend does not answer, options on anything but a
+       select, an option that is not a line, a missing request id. */
+    expect(() => decodeStateDocument(asking({ ask: { requestId: "r1", kind: "editor" } }))).toThrow(/ask\.kind/)
+    expect(() => decodeStateDocument(asking({ ask: { requestId: "r1", kind: "text", options: ["a"] } }))).toThrow(/options ride a select/)
+    expect(() => decodeStateDocument(asking({ ask: { requestId: "r1", kind: "select", options: ["a", 2] } }))).toThrow(/options\[1\]/)
+    expect(() => decodeStateDocument(asking({ ask: { requestId: "r1", kind: "select", options: ["a".repeat(141)] } }))).toThrow(/options\[0\]/)
+    expect(() => decodeStateDocument(asking({ ask: { kind: "select", options: [] } }))).toThrow(/requestId/)
+    expect(() => decodeStateDocument(asking({ ask: { requestId: "r1", kind: "select", method: "select" } }))).toThrow(/unknown key/)
+  })
+
   test("a malformed run refuses loudly rather than booting without it", () => {
     const withRun = (run: unknown) => {
       const raw = JSON.parse(JSON.stringify(populatedDocument()))

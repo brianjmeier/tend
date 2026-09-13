@@ -25,7 +25,7 @@ import type {
   BoardPatchInput,
   ConversationControlChange,
 } from "../../tend/src/index"
-import type { ConversationStatus, FrameKind, InboxKind } from "./wire-vocabulary"
+import type { ConversationAsk, ConversationStatus, FrameKind, InboxKind } from "./wire-vocabulary"
 
 // ---------------------------------------------------------------------------
 // Settings — the shell's, decoded as served.
@@ -63,6 +63,10 @@ export interface TendBoardConversation {
    *  title, else its message's first line (ledger 127). Present only while
    *  it waits; absent from an older daemon's glance. */
   readonly question?: string
+  /** The shape of that ask (R10) — the request id an answer names, its
+   *  kind, a select's options — so a row can answer where it stands.
+   *  Present only while it waits; absent from an older daemon's glance. */
+  readonly ask?: ConversationAsk
   /** The conversation's whiteboards, by id — the drawing itself, whole.
    *  Absent is none. */
   readonly boards?: Readonly<Record<string, BoardRecord>>

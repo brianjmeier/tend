@@ -27,6 +27,7 @@ import {
   TEND_BUILD_ID,
   isInboxKind,
 } from "../../../protocol/src/wire-vocabulary"
+import { decodeConversationAsk } from "../../../protocol/src/decode"
 import type {
   TendBoardContext,
   TendBoardConversation,
@@ -171,6 +172,9 @@ const decodeConversation = (
       refuse(`${where}.question must be at most 140 characters`)
     }
     summary.question = question
+  }
+  if (Object.hasOwn(record, "ask")) {
+    summary.ask = decodeConversationAsk(record.ask, `${where}.ask`, refuse)
   }
   /* waiting ⇔ pending requests — one writer sets both in one stroke. */
   if ((summary.status === "waiting") !== (summary.pendingRequests > 0)) {
