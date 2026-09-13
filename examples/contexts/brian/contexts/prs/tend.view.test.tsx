@@ -351,6 +351,10 @@ describe("the Pull requests page", () => {
 		const working = plateOf(view, "working").querySelector('[data-pr="3300"]') as HTMLElement;
 		const stop = within(working.querySelector("[data-lead]") as HTMLElement).getByRole("button", { name: "Stop" });
 		expect(stop.className).toContain("text-red");
+		/* Where Stop stands Mute does not: a mute would not stop the worker (ui-smells, found in the code). */
+		expect(within(working).queryByRole("button", { name: "Mute" })).toBeNull();
+		fireEvent.click(within(working).getByRole("button", { name: "More on #3300" }));
+		expect(within(working).queryByRole("menuitem", { name: "Mute" })).toBeNull();
 		expect(within(working).getByText("fix lane")).toBeDefined();
 	});
 

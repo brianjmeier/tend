@@ -101,11 +101,11 @@ const leadPressOf = (row: Row, lead: Verb | null, controls: Controls, onOpen: ()
 	);
 };
 
-/** The verbs under the pointer: Fix on his rows and Review on the others' where the lead does not already offer it and the lane would take the press — never a verb GitHub's facts refuse (nothing owed, CI not green) — Mute or Unmute, Stop in red while a worker is on it. */
+/** The verbs under the pointer: Fix on his rows and Review on the others' where the lead does not already offer it and the lane would take the press — never a verb GitHub's facts refuse (nothing owed, CI not green) — Mute or Unmute, Stop in red while a worker is on it; where Stop stands Mute does not, the worker runs regardless. */
 const hoverVerbsOf = (row: Row): Verb[] => [
 	...(row.isMine && row.press !== "fix" && row.plate !== "working" && !row.isMuted && row.whyNot.fix.length === 0 ? [{ id: "fix", label: "Fix", icon: "bolt" as const, action: "fix", input: { pr: row.number } }] : []),
 	...(!row.isMine && row.press !== "review" && row.plate !== "working" && !row.isMuted && !row.isDraft && row.whyNot.review.length === 0 ? [{ id: "review", label: "Review", icon: "eye" as const, action: "review", input: { pr: row.number } }] : []),
-	...(row.isMuted ? [] : [{ id: "mute", label: "Mute", icon: "bell_off" as const, action: "mute", input: { pr: row.number } }]),
+	...(row.isMuted || row.plate === "working" ? [] : [{ id: "mute", label: "Mute", icon: "bell_off" as const, action: "mute", input: { pr: row.number } }]),
 	...(row.isMuted && row.press !== "unmute" ? [{ id: "unmute", label: "Unmute", icon: "bell_off" as const, action: "unmute", input: { pr: row.number } }] : []),
 	...(row.session?.running === true && row.press !== "stop" ? [{ id: "stop", label: "Stop", icon: "square" as const, action: "stop", input: { pr: row.number }, danger: true as const }] : []),
 ];
