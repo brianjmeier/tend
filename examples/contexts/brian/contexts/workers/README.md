@@ -212,7 +212,8 @@ its owner once; `setMonitor { enabled: true }` clears the pause;
 only its own; the user any Worker's). A dismissed Worker's monitors go with
 it, and the tick collects the monitors of archived and departed slots. The
 draw carries `monitors[sessionId]`; a monitored Worker's row and session card
-wear one `monitor · name · status` chip each. The prepared Pi skill
+wear one chip over all of them — `3 monitors`, or `1 of 3 alert` — every
+monitor named in its title. The prepared Pi skill
 (`brian-worker-monitors`) tells a Worker the contract and a worked example.
 
 Tests: `bun test tests/workers/monitors.test.ts` (the runtime's gate and

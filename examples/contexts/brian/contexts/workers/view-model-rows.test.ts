@@ -145,7 +145,7 @@ const row = (slot: string, work: RowWork, over: Partial<WorkerRow> = {}): Worker
 		chips: [],
 		branch: null,
 		cue: null,
-		monitors: [],
+		monitors: null,
 		at: null,
 		machine: null,
 		children: [],

@@ -88,7 +88,8 @@ tick.
 ## UI
 
 The draw carries `monitors[sessionId]: MonitorFact[]` (lib/monitor-facts.ts,
-node-free) beside `files` and `reveal`; `topRowsOf` puts them on the row and
-the page renders one `monitor · name · status` chip per monitor after the
-cue. The session card gets the same chips after its repo · branch, redrawn
-only when the chip set changed since the last tick.
+node-free) beside `files` and `reveal`; `topRowsOf` folds them into one chip
+on the row after the cue (`monitorsChip`): `3 monitors` while none needs a
+look, `1 of 3 alert` once one does, every monitor `name · status` in the
+title. The session card gets the same chip after its repo · branch, redrawn
+only when it changed since the last tick.

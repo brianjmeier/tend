@@ -9,7 +9,7 @@ import { opt } from "./lib/decode";
 import { quietly } from "./lib/errors";
 import { createManagedCommandRunner } from "./lib/managed-command";
 import { createMonitorActions } from "./lib/monitor-actions";
-import { monitorChip, type MonitorFacts } from "./lib/monitor-facts";
+import { monitorsChip, type MonitorFacts } from "./lib/monitor-facts";
 import { createMonitorRunner } from "./lib/monitor-runner";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { projectWorkers, workerCard } from "./lib/worker-delegation";
@@ -310,16 +310,17 @@ export const createWorkersContext = (
 	const monitorActions = createMonitorActions({ store: monitorStore, roster, runner: monitorRunner });
 	/* The last monitor facts the loop drew: a cue redraws with them. */
 	let standingMonitors: MonitorFacts = {};
-	/* The monitor chips each session's card wears, so a card is redrawn
-	   only when its chips changed. */
+	/* The monitor chip each session's card wears, so a card is redrawn
+	   only when it changed. */
 	const wornChips = new Map<string, string>();
-	/** A Worker's card with its monitors as chips, redrawn on change only. */
+	/** A Worker's card with its monitors as one chip (R1), redrawn on change only. */
 	const wearMonitors = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps, projection: WorkersProjection, monitors: MonitorFacts) => {
 		const onBoard = new Set(ctx.sessions.map((session) => session.id));
 		for (const worker of projection.workers) {
 			const id = worker.sessionId;
 			if (id === null || !onBoard.has(id)) continue;
-			const chips = (monitors[id] ?? []).map(monitorChip);
+			const chip = monitorsChip(monitors[id] ?? []);
+			const chips = chip === null ? [] : [chip.text];
 			const worn = chips.join("\n");
 			if ((wornChips.get(id) ?? "") === worn) continue;
 			wornChips.set(id, worn);

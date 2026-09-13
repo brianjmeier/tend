@@ -33,7 +33,6 @@ import {
 
 import selection from "./profile/selection.json";
 import { profileConfigurationKey, profileSelectionOf } from "./lib/profile-display";
-import { monitorChip } from "./lib/monitor-facts";
 import { WorkerDesk, type DeskSession } from "./lib/worker-desk";
 import { workerIntakeProfile } from "./intake-profile";
 import { presentProfileWorkers, scopeProfileWorkers } from "./profile-visibility";
@@ -533,8 +532,10 @@ export default function WorkersView({
 			age: ageOf(row.at, now),
 			/* The agent's cue is a chip after repo · branch — a background
 			   Worker's cue, never a jump (docs/pairing-on-workers.md) — and
-			   its monitors one chip each after that (docs/worker-monitors.md). */
-			chips: [...row.chips, ...(row.cue === null ? [] : [row.cue]), ...row.monitors.map(monitorChip)],
+			   its monitors ONE chip after that, every monitor in its title
+			   (R1). The kit's RowChip carries no tone yet, so the alert case
+			   is its words alone. */
+			chips: [...row.chips, ...(row.cue === null ? [] : [row.cue]), ...(row.monitors === null ? [] : [{ text: row.monitors.text, title: row.monitors.title }])],
 			/* The row keeps its hover state while its ⋯ menu stands (h5). */
 			...(id !== null && stage.menuFor === id ? { menuOpen: true } : {}),
 			...(selectedSlots.has(row.slot) ? { selected: true } : {}),
