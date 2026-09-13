@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
-import { Menu, SessionHeader, type MenuItem, type PaneNav } from "../../../kit/src/index"
+import { Menu, SessionHeader, type MenuEntry, type MenuItem, type PaneNav } from "../../../kit/src/index"
 import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/client"
 import { goalOfName, shortMachine, shortModel } from "../sessions/names"
 import { ageOf } from "../sessions/subagents"
@@ -118,7 +118,7 @@ export function SessionPane({
     close()
     run()
   }
-  const items: readonly MenuItem[] =
+  const items: readonly MenuEntry[] =
     menu === "move"
       ? contexts
           .filter((candidate) => candidate.id !== context?.id)

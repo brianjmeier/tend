@@ -68,6 +68,7 @@ import {
   Press,
   StateDot,
   Toast,
+  type MenuEntry,
   type MenuItem,
   type PaneNav,
 } from "../../../kit/src/index"
@@ -1710,7 +1711,7 @@ export function Shell({
   }
   /* A session row's right-click is the session header's ⋯ (h2): the same
      verbs, opening the session where the header would already be. */
-  const sessionRowMenuItems = (sessionId: string): readonly MenuItem[] => {
+  const sessionRowMenuItems = (sessionId: string): readonly MenuEntry[] => {
     const found = sessionsById.get(sessionId)
     const verbs = sessionVerbsFor(sessionId)
     if (found === undefined || verbs === null) return []
@@ -1774,7 +1775,7 @@ export function Shell({
       onSelect: () => runTabCloseVerb(tabId, verb),
     }))
   }
-  const tabMenuItems = (tabId: string): readonly MenuItem[] => {
+  const tabMenuItems = (tabId: string): readonly MenuEntry[] => {
     const tabRef = decodeTab(tabId)
     const of = sessionOfTab(tabId)
     /* A session's tab — legacy `s:` or its desk — keeps the row's verbs,

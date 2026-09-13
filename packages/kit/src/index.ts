@@ -114,10 +114,11 @@ export {
   PaletteRow,
   Toast,
   isMenuSeparator,
+  menuGroups,
+  type MenuEntry,
   type MenuItem,
   type MenuSeparator,
   type MenuTitle,
-  type MenuVerb,
   type PaletteRowProps,
   type PaletteSection,
 } from "./overlays"

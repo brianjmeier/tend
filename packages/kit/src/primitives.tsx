@@ -376,7 +376,7 @@ export function IconButton({
       data-menu-trigger={name === "dots" && active === true ? "" : undefined}
       className={cx(
         "inline-flex flex-none cursor-pointer items-center justify-center rounded-press border-0 p-0",
-        tone === "faint" ? "text-faint" : "text-muted",
+        tone === "faint" ? "text-faint group-hover:text-muted group-focus-within:text-muted" : "text-muted",
         active ? "bg-selected" : "bg-transparent enabled:hover:bg-hover",
         DISABLED,
         FOCUS_RING,

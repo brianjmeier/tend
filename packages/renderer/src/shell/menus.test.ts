@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test"
 
-import { isMenuSeparator, type MenuItem, type MenuVerb } from "../../../kit/src/index"
+import { isMenuSeparator, type MenuEntry, type MenuItem } from "../../../kit/src/index"
 
 import { contextMenuItems, sessionMenuItems, type ContextMenuVerbs, type SessionMenuVerbs } from "./menus"
 
 /** The menu as it reads: a verb's label, or '—' for the rule between groups. */
-const printed = (items: readonly MenuItem[]): string[] => items.map((item) => (isMenuSeparator(item) ? "—" : item.label))
-const verbsOf = (items: readonly MenuItem[]): MenuVerb[] => items.filter((item): item is MenuVerb => !isMenuSeparator(item))
+const printed = (entries: readonly MenuEntry[]): string[] => entries.map((entry) => (isMenuSeparator(entry) ? "—" : entry.label))
+const verbsOf = (entries: readonly MenuEntry[]): MenuItem[] => entries.filter((entry): entry is MenuItem => !isMenuSeparator(entry))
 
 const sessionVerbs = (): SessionMenuVerbs & { readonly ran: string[] } => {
   const ran: string[] = []
@@ -76,12 +76,11 @@ describe("the context's ⋯", () => {
       { from: "page", defaultModel: "Kimi K3 · xhigh", machine: "dev-brian", pending: false, resting: 1 },
       contextVerbs(),
     )
-    const verbs = verbsOf(items)
-    expect(verbs.map((item) => item.label)).toEqual([
+    expect(items.map((item) => item.label)).toEqual([
       "Default model", "Archive all resting", "Close tab",
     ])
-    expect(verbs[0]?.fact).toBe("Kimi K3 · xhigh")
-    expect(verbs[1]?.fact).toBe("1")
+    expect(items[0]?.fact).toBe("Kimi K3 · xhigh")
+    expect(items[1]?.fact).toBe("1")
   })
 
   test("from the sidebar the last slot is Open page; pending adds Reload; no path verbs (ledger 106)", () => {
@@ -89,31 +88,30 @@ describe("the context's ⋯", () => {
       { from: "sidebar", pending: true, resting: 0 },
       contextVerbs(),
     )
-    const verbs = verbsOf(items)
-    expect(verbs.map((item) => item.label)).toEqual([
+    expect(items.map((item) => item.label)).toEqual([
       "Default model", "Reload context", "Archive all resting", "Open page",
     ])
-    expect(verbs[2]?.disabled).toBe(true)
+    expect(items[2]?.disabled).toBe(true)
   })
 
   test("an adrift pin offers Release, shut while sessions are alive with the reason", () => {
-    const shut = verbsOf(contextMenuItems(
+    const shut = contextMenuItems(
       { from: "page", machine: "dev-brian", adrift: { declared: "local", liveSessions: 2 }, pending: false, resting: 0 },
       contextVerbs(),
-    ))
+    )
     expect(shut[1]?.label).toBe("Release from dev-brian")
     expect(shut[1]?.disabled).toBe(true)
     expect(shut[1]?.title).toContain("2 live")
-    const open = verbsOf(contextMenuItems(
+    const open = contextMenuItems(
       { from: "page", machine: "dev-brian", adrift: { declared: "local", liveSessions: 0 }, pending: false, resting: 0 },
       contextVerbs(),
-    ))
+    )
     expect(open[1]?.disabled).toBe(false)
   })
 
   test("Pull requests inserts its own after Default model; an adrift pin is the only Machine row", () => {
     const toggled: string[] = []
-    const items = verbsOf(contextMenuItems(
+    const items = contextMenuItems(
       {
         from: "page",
         machine: "dev-brian",
@@ -127,7 +125,7 @@ describe("the context's ⋯", () => {
         ],
       },
       contextVerbs(),
-    ))
+    )
     expect(items.slice(1, 5).map((item) => item.label)).toEqual(["Reviewing", "Fixing", "Post review", "Refresh"])
     /* G20: switch rows carry the state and toggle it; the choice row carries
        the policy and its options. */
@@ -138,10 +136,10 @@ describe("the context's ⋯", () => {
     expect(items[3]?.choice?.value).toBe("approval-required")
     items[3]?.choice?.onChoose("agent-choice")
     expect(toggled).toEqual(["reviewing:false", "fixing:true", "post:agent-choice"])
-    const adrift = verbsOf(contextMenuItems(
+    const adrift = contextMenuItems(
       { from: "page", machine: "dev-brian", adrift: { declared: "local", liveSessions: 0 }, pending: false, resting: 0 },
       contextVerbs(),
-    ))
+    )
     expect(adrift[1]?.label).toBe("Release from dev-brian")
   })
 })
