@@ -26,6 +26,7 @@ export type Row = {
   next: string | null; then: string[]
   gates: Gate[]
   question: string | null; draft: Review | null; session: Session | null; instruction: string | null
+  /** What would still refuse the lane after a press: empty where Fix or Review starts something. */
   whyNot: { fix: string[]; review: string[] }
 }
 
@@ -177,8 +178,11 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     gates: gatesOf(gh, me),
     question: memory.question, draft: memory.draft, session: memory.session, instruction: memory.instruction,
     whyNot: {
-      fix: refusals(fixLane.rules, pr, me).map((rule) => rule.reason),
-      review: refusals(reviewLane.rules, underMode(bare, switches.reviewing), me).map((rule) => rule.reason),
+      fix: refusals(fixLane.rules, pressed(pr), me).map((rule) => rule.reason),
+      review: refusals(reviewLane.rules, pressed(underMode(bare, switches.reviewing)), me).map((rule) => rule.reason),
     },
   }
 }
+
+// The refusals that stand once Brian has pressed — GitHub's, never the switch's or a head stamp's — so a verb is offered only where a press starts something (ui-smells, found in the code).
+const pressed = (pr: PullRequest): PullRequest => ({ ...pr, memory: { ...pr.memory, pressed: true } })

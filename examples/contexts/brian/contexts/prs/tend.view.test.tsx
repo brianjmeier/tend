@@ -272,15 +272,37 @@ describe("the Pull requests page", () => {
 		expect(green.querySelector("[data-landing]")?.getAttribute("data-landing")).toBe("ok ok ok warn");
 		expect(within(green.querySelector("[data-lead]") as HTMLElement).getByRole("button", { name: "Auto merge" })).toBeDefined();
 		expect(within(green).getByText("ready — turn auto merge on").className).toContain("text-green");
-		/* The pointer's cluster carries Fix on a green row of his (ruling 9),
-		   beside the lead — never in its place; the ⋯ carries it too. */
-		const fix = within(green).getByRole("button", { name: "Fix" });
-		expect((green.querySelector("[data-lead]") as HTMLElement).contains(fix)).toBe(false);
+		/* A green row of his owes nothing, so the fix lane would refuse the
+		   press: no Fix under the pointer, none in the ⋯ (ui-smells, found in
+		   the code) — a verb that starts nothing is not offered. */
+		expect(within(green).queryByRole("button", { name: "Fix" })).toBeNull();
 		fireEvent.click(within(green).getByRole("button", { name: "More on #3080" }));
-		expect(within(green).getByRole("menuitem", { name: "Fix" })).toBeDefined();
+		expect(within(green).queryByRole("menuitem", { name: "Fix" })).toBeNull();
+		expect(within(green).getByRole("menuitem", { name: "Mute" })).toBeDefined();
 		/* The ⋯ in three groups (R9): the verbs · GitHub · Copy. */
 		expect(within(green).getAllByRole("separator")).toHaveLength(2);
-		expect(within(green).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Fix", "Mute", "Open on GitHub", "Copy PR number"]);
+		expect(within(green).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Mute", "Open on GitHub", "Copy PR number"]);
+	});
+
+	test("a hover verb is offered only where the lane would take the press: Fix beside Auto merge on a green row that owes a fix, Review on a Volunteers row, neither where CI is not green or nobody asked", () => {
+		const view = pageOf(draw);
+		/* #3220: CI running, asked someone else — the review lane refuses on
+		   GitHub's facts, so Review is not under the pointer; Mute still is. */
+		fireEvent.click(headerOf(view, "later"));
+		const waiting = plateOf(view, "later").querySelector('[data-pr="3220"]') as HTMLElement;
+		expect(within(waiting).queryByRole("button", { name: "Review" })).toBeNull();
+		expect(within(waiting).getByRole("button", { name: "Mute" })).toBeDefined();
+		const author = plateOf(view, "later").querySelector('[data-pr="3467"]') as HTMLElement;
+		expect(within(author).queryByRole("button", { name: "Review" })).toBeNull();
+		/* #3303 wants an approval with green CI: Review stands under the pointer. */
+		const volunteer = plateOf(view, "volunteers").querySelector('[data-pr="3303"]') as HTMLElement;
+		expect(within(volunteer).getByRole("button", { name: "Review" })).toBeDefined();
+		/* With Fixing on ask a red PR of his is Yours with no lead — the lane
+		   will take a press, so Fix stands under the pointer. */
+		const owing = pageOf(drawOf({ now: NOW, switches: { fixing: "ask" }, prs: [mine(3080, { ci: "failing", waitingHours: 7 })] }));
+		const row = plateOf(owing, "yours").querySelector('[data-pr="3080"]') as HTMLElement;
+		expect(row.querySelector("[data-lead]")).toBeNull();
+		expect(within(row).getByRole("button", { name: "Fix" })).toBeDefined();
 	});
 
 	test("the bar says what it is (R14): a plate whose rows carry bars prints the legend once over the bar column, a plate without bars prints none, each dash names its gate, and the bar hides under 1100px", () => {

@@ -90,10 +90,10 @@ const leadOf = (row: Row): Verb | null => {
 	return { id: row.press, label: PRESS_LABEL[row.press], icon: PRESS_ICON[row.press], action: PRESS_ACTION[row.press], input: row.press === "autoMerge" ? { pr: row.number, on: true } : { pr: row.number }, ...(row.press === "stop" ? { danger: true as const } : {}) };
 };
 
-/** The verbs under the pointer: Fix on his rows and Review on the others' where the lead does not already offer it, Mute or Unmute, Stop in red while a worker is on it. */
+/** The verbs under the pointer: Fix on his rows and Review on the others' where the lead does not already offer it and the lane would take the press — never a verb GitHub's facts refuse (nothing owed, CI not green) — Mute or Unmute, Stop in red while a worker is on it. */
 const hoverVerbsOf = (row: Row): Verb[] => [
-	...(row.isMine && row.press !== "fix" && row.plate !== "working" && !row.isMuted ? [{ id: "fix", label: "Fix", icon: "bolt" as const, action: "fix", input: { pr: row.number } }] : []),
-	...(!row.isMine && row.press !== "review" && row.plate !== "working" && !row.isMuted && !row.isDraft ? [{ id: "review", label: "Review", icon: "eye" as const, action: "review", input: { pr: row.number } }] : []),
+	...(row.isMine && row.press !== "fix" && row.plate !== "working" && !row.isMuted && row.whyNot.fix.length === 0 ? [{ id: "fix", label: "Fix", icon: "bolt" as const, action: "fix", input: { pr: row.number } }] : []),
+	...(!row.isMine && row.press !== "review" && row.plate !== "working" && !row.isMuted && !row.isDraft && row.whyNot.review.length === 0 ? [{ id: "review", label: "Review", icon: "eye" as const, action: "review", input: { pr: row.number } }] : []),
 	...(row.isMuted ? [] : [{ id: "mute", label: "Mute", icon: "bell_off" as const, action: "mute", input: { pr: row.number } }]),
 	...(row.isMuted && row.press !== "unmute" ? [{ id: "unmute", label: "Unmute", icon: "bell_off" as const, action: "unmute", input: { pr: row.number } }] : []),
 	...(row.session?.running === true && row.press !== "stop" ? [{ id: "stop", label: "Stop", icon: "square" as const, action: "stop", input: { pr: row.number }, danger: true as const }] : []),
