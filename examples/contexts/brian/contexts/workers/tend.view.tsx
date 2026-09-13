@@ -277,6 +277,12 @@ export default function WorkersView({
 	const reclaimable = retainedClones.filter(isReclaimable);
 	const withEdits = retainedClones.filter(worker => !isReclaimable(worker));
 	const retentionOf = (worker: WorkerSummary): string => inventory.get(worker.slot)?.reason ?? worker.cloneRetention?.reason ?? "The session left without archiving; the clone stayed.";
+	/* The row's title is the whole goal (R6), so where the clone lives moves
+	   to the repo chip's title — the chip stands for that checkout. */
+	const cloneChips = (worker: WorkerSummary) => {
+		const cwd = worker.workspace !== undefined && "cwd" in worker.workspace ? worker.workspace.cwd : null;
+		return workspaceChips(worker.workspace, login).map((chip, index) => (index === 0 && cwd !== null ? { ...chip, title: cwd } : chip));
+	};
 	const [reclaiming, setReclaiming] = useState(false);
 	/* Reclaim: no dialog — the controller just said there is no local work to
 	   lose. The deletion is the same user-only `deleteClone`, confirmed here
@@ -884,10 +890,10 @@ export default function WorkersView({
 							    no ⋯ — the kit's maintenance glyphs hidden; its one verb is
 							    the row's lead, drawn at rest (F1). */}
 							{group.clones.map(worker => (
-								<div key={worker.slot} className="[&_[data-hand]]:text-meta [&_[aria-label=Rename]]:hidden [&_[aria-label='Open_beside']]:hidden [&_[aria-label=More]]:hidden" title={worker.workspace && "cwd" in worker.workspace ? worker.workspace.cwd : worker.goal}>
+								<div key={worker.slot} className="[&_[data-hand]]:text-meta [&_[aria-label=Rename]]:hidden [&_[aria-label='Open_beside']]:hidden [&_[aria-label=More]]:hidden" title={worker.goal}>
 									<Row name={cloneName(worker.goal, worker.slot)} state="resting" word={CLONE_KEPT} age={ageOf(retainedAt(worker), now)}
 										hand={retentionOf(worker)}
-										chips={workspaceChips(worker.workspace, login)}
+										chips={cloneChips(worker)}
 										lead={group.verb(worker)}
 									/>
 								</div>

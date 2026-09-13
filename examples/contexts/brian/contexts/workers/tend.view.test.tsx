@@ -413,7 +413,7 @@ describe("the Workers page", () => {
       cloneRetention: { at: new Date(Date.now() - 3_600_000).toISOString(), reason: "Clone retained: Could not verify the checkout: git failed." },
     })
     const clean = retained("s-clean", "Rename the loader")
-    const dirty = retained("s-dirty", "Rewrite the parser")
+    const dirty = retained("s-dirty", "Rewrite the parser. Keep the grammar file as it is, and do not touch the tests.")
     const d = daemon()
     const dispatch = async (action: string, input: object): Promise<object> => {
       d.calls.push({ action, input: input as Record<string, unknown> })
@@ -444,6 +444,11 @@ describe("the Workers page", () => {
     expect(view.getByText("Reclaimable · no local work")).toBeDefined()
     expect(view.getByText("With local edits")).toBeDefined()
     expect(view.getByText("The checkout contains changed, untracked, or ignored files.")).toBeDefined()
+    /* A clone's name is its goal's first sentence; the whole goal is the
+       row's title and the repo chip's title says where the clone lives (R6). */
+    const dirtyRow = view.getByText("Rewrite the parser").closest("div[title]") as HTMLElement
+    expect(dirtyRow.getAttribute("title")).toBe(dirty.goal)
+    expect(within(dirtyRow).getByText("tend").getAttribute("title")).toBe("/clones/s-dirty")
     /* Reclaim: deleteClone, confirmed on the controller's word, for the clean one alone — no dialog. */
     fireEvent.click(reclaimAll)
     await waitFor(() => expect(d.of("deleteClone").map((call) => call.input)).toEqual([{ workerId: "s-clean", confirmDelete: true }]))
