@@ -247,6 +247,14 @@ export type RowProps = {
   readonly ageTone?: AgeTone
   readonly chips?: readonly RowChip[]
   readonly hand?: string
+  /** The hand line's voice (R10): muted for the agent's status, ink when
+   *  the line is its ask — the one line on the page put to Brian. */
+  readonly handTone?: "muted" | "ink"
+  /** A slot at the right end of line two (R10): the answer to an ask
+   *  stands after the ask, never on line one — at 1000px the name has
+   *  nothing left there. In flow, at rest, never under the hover verbs;
+   *  its own presses keep their clicks from the row. */
+  readonly handLead?: ReactNode
   /** Draws the hover state (the verbs shown) without a pointer. */
   readonly hovered?: boolean
   /** The row stands in a selection (WK-03): a shift-click or ⇧↓ / ⇧↑ range
@@ -336,6 +344,8 @@ export function Row({
   ageTone,
   chips = [],
   hand,
+  handTone = "muted",
+  handLead,
   hovered: hoveredProp,
   selected,
   menuOpen,
@@ -446,6 +456,33 @@ export function Row({
       ) : null}
     </span>
   )
+  /* The agent's line in the UI voice — sans, muted — the same voice the
+     subagent card prints its last line in; the hand face is retired
+     (ledger g-q21). Ink when the line is the ask, and then its answer
+     stands at the line's right end, the line yielding to it (R10). */
+  const handCell = (): ReactNode => {
+    const line = (
+      <span
+        data-hand=""
+        className={cx(
+          "min-w-0 truncate text-ui leading-4",
+          handLead === undefined ? "col-[2/-1]" : "flex-1",
+          handTone === "ink" ? "text-ink" : "text-muted",
+        )}
+      >
+        {hand}
+      </span>
+    )
+    if (handLead === undefined) return line
+    return (
+      <span className="col-[2/-1] flex min-w-0 items-center gap-3">
+        {line}
+        <span data-hand-lead="" className="flex max-w-[40%] shrink-0 items-center" onClick={keep}>
+          {handLead}
+        </span>
+      </span>
+    )
+  }
   /* The 'N inside' fold: after the word, before the chips (F1). */
   const foldCell =
     inside !== undefined && inside.length > 0 ? (
@@ -600,12 +637,7 @@ export function Row({
               </span>
             </span>
             <span className={cx("text-right", ageClass(ageTone))}>{age}</span>
-            {twoLines ? (
-              /* The agent's line in the UI voice — sans, muted — the same
-                 voice the subagent card prints its last line in; the hand
-                 face is retired (ledger g-q21). */
-              <span data-hand="" className="col-[2/-1] min-w-0 truncate text-ui leading-4 text-muted">{hand}</span>
-            ) : null}
+            {twoLines ? handCell() : null}
           </>
         )}
       </div>

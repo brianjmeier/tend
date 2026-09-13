@@ -902,6 +902,38 @@ describe("rows at the drawn pane width (slice 4 fixes)", () => {
     }
   })
 
+  /* R10: an ask is the row's second line in ink, and its answer stands at
+     that line's right end — never on line one, where the name starves. */
+  test("the hand line in ink carries a line-two lead at its right end: the line yields to it, and pressing it never opens the row", () => {
+    let opened = 0
+    let chosen = 0
+    const view = render(
+      <Row name="Previews V2" state="needs" word="needs you" age="10d" onOpen={() => opened++} hand="Two scopes fit THE-4335 — which one?" handTone="ink" handLead={<Press kind="quiet" size="sm" onClick={() => chosen++}>shared</Press>} />,
+    )
+    const row = view.getByRole("button", { name: /Previews V2/ })
+    const hand = row.querySelector("[data-hand]") as HTMLElement
+    expect(hand.textContent).toBe("Two scopes fit THE-4335 — which one?")
+    expect(hand.className).toContain("text-ink")
+    expect(hand.className).not.toContain("text-muted")
+    expect(hand.className).toContain("flex-1")
+    /* The line and its lead share the second grid row; the lead is the
+       line's end, in flow, and never covers the age. */
+    const lineTwo = hand.parentElement as HTMLElement
+    expect(lineTwo.className).toContain("col-[2/-1]")
+    const lead = view.getByRole("button", { name: "shared" }).closest("[data-hand-lead]") as HTMLElement
+    expect(lead.parentElement).toBe(lineTwo)
+    expect(hand.nextElementSibling).toBe(lead)
+    expect((row.children[2] as HTMLElement).textContent).toBe("10d")
+    fireEvent.click(view.getByRole("button", { name: "shared" }))
+    expect(chosen).toBe(1)
+    expect(opened).toBe(0)
+    /* Without a lead the hand is the plain muted line it always was. */
+    view.rerender(<Row name="Previews V2" state="working" word="working" age="10d" hand="reading the ticket" />)
+    const plain = view.getByText("reading the ticket")
+    expect(plain.className).toContain("col-[2/-1]")
+    expect(plain.className).toContain("text-muted")
+  })
+
   test("a row's trailing slot sits after the press track, before the age, and the age wears its tone (ruling 11)", () => {
     const view = render(
       <Row name="Fix CI" state="needs" word="needs you" age="2d" ageTone="hot" lead={<Press kind="ghost" size="sm">Fix</Press>} trailing={<LandingBar steps={["bad", "none", "ok", "none"]} />} />,
