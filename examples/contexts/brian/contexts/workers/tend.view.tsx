@@ -589,9 +589,8 @@ export default function WorkersView({
 			age: ageOf(row.at, now),
 			/* The agent's cue is a chip after repo · branch — a background
 			   Worker's cue, never a jump (docs/pairing-on-workers.md) — and
-			   its monitors ONE chip after that, every monitor in its title
-			   (R1). The kit's RowChip carries no tone yet, so the alert case
-			   is its words alone until it does. */
+			   its monitors ONE chip after that, every monitor in its title,
+			   amber once one needs a look (R1). */
 			chips: [...row.chips, ...(row.cue === null ? [] : [row.cue]), ...(row.monitors === null ? [] : [row.monitors])],
 			/* The row keeps its hover state while its ⋯ menu stands (h5). */
 			...(id !== null && stage.menuFor === id ? { menuOpen: true } : {}),
@@ -901,15 +900,15 @@ export default function WorkersView({
 					<div className="flex items-center gap-2">
 						<Plate label="Retained clones" count={retainedClones.length} open={retainedOpen} onToggle={() => setRetainedOpen(open => !open)} className="min-w-0 flex-1" />
 						{reclaimable.length > 0 ? (
-							<IconButton name="refresh" label={`Reclaim ${reclaimable.length}`} size={13} box={24} disabled={reclaiming} onClick={() => void reclaim(reclaimable)} />
+							<IconButton name="refresh" label={`Reclaim ${reclaimable.length}`} size={13} box={24} busy={reclaiming} disabled={reclaiming} onClick={() => void reclaim(reclaimable)} />
 						) : null}
 						{withEdits.length > 0 ? (
-							<IconButton name="x" label="Delete all with edits" size={13} box={24} className="text-red" disabled={deleting} onClick={() => askDelete(withEdits, true)} />
+							<IconButton name="trash" label="Delete all with edits" size={13} box={24} tone="danger" disabled={deleting} onClick={() => askDelete(withEdits, true)} />
 						) : null}
 					</div>
 					{retainedOpen ? [
 						{ key: "reclaimable", label: "Reclaimable · no local work", clones: reclaimable, verb: (worker: WorkerSummary) => <IconButton name="refresh" label="Reclaim" size={13} box={24} disabled={reclaiming} onClick={() => void reclaim([worker])} /> },
-						{ key: "edits", label: "With local edits", clones: withEdits, verb: (worker: WorkerSummary) => <IconButton name="x" label="Delete clone" size={13} box={24} disabled={deleting} onClick={() => askDelete([worker], false)} /> },
+						{ key: "edits", label: "With local edits", clones: withEdits, verb: (worker: WorkerSummary) => <IconButton name="trash" label="Delete clone" size={13} box={24} disabled={deleting} onClick={() => askDelete([worker], false)} /> },
 					].filter(group => group.clones.length > 0).map(group => (
 						<div key={group.key}>
 							{hasBothGroups ? (
@@ -923,9 +922,10 @@ export default function WorkersView({
 							{group.clones.map(worker => {
 								const why = whyKept(worker);
 								return (
-								<div key={worker.slot} className="[&_[data-hand]]:text-meta [&_[aria-label=Rename]]:hidden [&_[aria-label='Open_beside']]:hidden [&_[aria-label=More]]:hidden" title={`${worker.goal}\n${why.sentence}`}>
+								<div key={worker.slot} className="[&_[data-hand]]:text-meta [&_[aria-label=Rename]]:hidden [&_[aria-label='Open_beside']]:hidden [&_[aria-label=More]]:hidden" title={worker.goal}>
 									<Row name={cloneName(worker.goal, worker.slot)} state="resting" word={CLONE_KEPT} age={ageOf(retainedAt(worker), now)}
 										hand={why.fragment}
+										handTitle={why.sentence}
 										chips={cloneChips(worker)}
 										lead={group.verb(worker)}
 									/>

@@ -302,6 +302,8 @@ describe("the Workers page", () => {
     const fixRow = view.getByText("Fix the wheel focus ring").closest("[role=button]") as HTMLElement
     const chip = within(fixRow).getByText("1 of 3 alert")
     expect(chip.getAttribute("title")).toBe("ci · ok\nlint · alert\ndeploy · ok")
+    /* Amber once one needs a look (R1) — the chip's own tone, through the kit. */
+    expect(chip.getAttribute("data-tone")).toBe("amber")
     expect(within(fixRow).queryByText(/^monitor · /)).toBeNull()
     expect(within(fixRow).queryByText("lint")).toBeNull()
   })
@@ -476,11 +478,12 @@ describe("the Workers page", () => {
     expect(view.getByText("With local edits")).toBeDefined()
     expect(view.getByText("changed or untracked files")).toBeDefined()
     expect(view.queryByText("The checkout contains changed, untracked, or ignored files.")).toBeNull()
-    /* A clone's name is its goal's first sentence; the whole goal and the
-       reason's sentence are the row's title and the repo chip's title says
-       where the clone lives (R6, R7). */
+    /* A clone's name is its goal's first sentence; the whole goal is the
+       row's title, the reason's sentence the reason line's own, and the
+       repo chip's title says where the clone lives (R6, R7). */
     const dirtyRow = view.getByText("Rewrite the parser").closest("div[title]") as HTMLElement
-    expect(dirtyRow.getAttribute("title")).toBe(`${dirty.goal}\nThe checkout contains changed, untracked, or ignored files.`)
+    expect(dirtyRow.getAttribute("title")).toBe(dirty.goal)
+    expect(within(dirtyRow).getByText("changed or untracked files").getAttribute("title")).toBe("The checkout contains changed, untracked, or ignored files.")
     expect(within(dirtyRow).getByText("tend").getAttribute("title")).toBe("/clones/s-dirty")
     /* Reclaim: deleteClone, confirmed on the controller's word, for the clean one alone — no dialog. */
     fireEvent.click(reclaimAll)

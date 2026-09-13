@@ -333,6 +333,14 @@ export function Segmented<T extends string>({
   )
 }
 
+/** Faint for a glyph that stands at rest on every row (R8), red for one
+ *  that destroys (R4: the trash on the Retained plate). */
+const ICON_BUTTON_TONE: Readonly<Record<"muted" | "faint" | "danger", string>> = {
+  muted: "text-muted",
+  faint: "text-faint group-hover:text-muted group-focus-within:text-muted",
+  danger: "text-red",
+}
+
 export function IconButton({
   name,
   label,
@@ -340,6 +348,7 @@ export function IconButton({
   box = 28,
   active,
   tone = "muted",
+  busy = false,
   onClick,
   disabled,
   reason,
@@ -357,7 +366,10 @@ export function IconButton({
   readonly active?: boolean
   /** Faint for a glyph that stands at rest on every row (R8): there before
    *  the pointer arrives, muted once the row is under it. */
-  readonly tone?: "muted" | "faint"
+  readonly tone?: "muted" | "faint" | "danger"
+  /** The leaf in the glyph's place while the press waits (the same wait a
+   *  Press wears), so a glyph-only verb still says it is working. */
+  readonly busy?: boolean
   readonly onClick?: (event: MouseEvent<HTMLButtonElement>) => void
   readonly disabled?: boolean
   /** Why it is disabled — the tooltip while it is (h1). */
@@ -368,6 +380,7 @@ export function IconButton({
     <button
       type="button"
       aria-label={label}
+      aria-busy={busy || undefined}
       title={disabled && reason !== undefined ? reason : (title ?? label)}
       aria-pressed={active}
       /* An active ⋯ is the trigger of the popover that stands open. A
@@ -376,7 +389,7 @@ export function IconButton({
       data-menu-trigger={name === "dots" && active === true ? "" : undefined}
       className={cx(
         "inline-flex flex-none cursor-pointer items-center justify-center rounded-press border-0 p-0",
-        tone === "faint" ? "text-faint group-hover:text-muted group-focus-within:text-muted" : "text-muted",
+        ICON_BUTTON_TONE[tone],
         active ? "bg-selected" : "bg-transparent enabled:hover:bg-hover",
         DISABLED,
         FOCUS_RING,
@@ -386,7 +399,7 @@ export function IconButton({
       onClick={onClick}
       disabled={disabled}
     >
-      <Icon name={name} size={size} />
+      {busy ? <Loader size="sm" quiet label={label} /> : <Icon name={name} size={size} />}
     </button>
   )
 }

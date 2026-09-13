@@ -97,6 +97,15 @@ const laneLabel = (worker: WorkerSummary): string =>
 		? `PR ${worker.origin.goal.slice(worker.origin.goal.lastIndexOf("#"))}`
 		: worker.goal;
 
+/** The row's lead (ruling 10; every press carries a glyph): Review & fix
+ *  starts the lane, Open opens the one already on it, and while the lane
+ *  is being prepared the press waits with the leaf. */
+const soloLead = (active: boolean, openLane: (() => void) | undefined, run: () => void) => {
+	if (!active) return <Press kind="quiet" size="sm" icon="bolt" onClick={run}>Review & fix</Press>;
+	if (openLane === undefined) return <Press kind="quiet" size="sm" icon="external" busy disabled>Preparing</Press>;
+	return <Press kind="quiet" size="sm" icon="external" onClick={openLane}>Open</Press>;
+};
+
 export default function SoloPrsView({ draw, dispatch, stage, filters: initialFilters = NO_PR_FILTERS }: SoloProps & { readonly filters?: FilterValue }) {
 	const [filters, setFilters] = useState(initialFilters);
 	const [query, setQuery] = useState("");
@@ -195,10 +204,7 @@ export default function SoloPrsView({ draw, dispatch, stage, filters: initialFil
 								]}
 								working={lane?.state === "running"}
 								onOpen={() => stage.open(String(pr.number))}
-								verb={active ? (openLane === undefined ? "Preparing" : "Open") : "Review & fix"}
-								{...(active
-									? (openLane === undefined ? {} : { onVerb: openLane })
-									: { onVerb: () => runWork(pr.number) })}
+								lead={soloLead(active, openLane, () => runWork(pr.number))}
 								chip={
 									<span className="ml-2 inline-flex" onClick={(event) => event.stopPropagation()}>
 										<ExternalLink href={pr.url} label={`#${pr.number} on GitHub`} className="inline-flex items-center gap-1 text-note text-muted hover:text-ink"><Icon name="external" size={14} /> GitHub</ExternalLink>
