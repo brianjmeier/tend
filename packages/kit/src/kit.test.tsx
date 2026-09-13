@@ -829,6 +829,75 @@ describe("rows at the drawn pane width (slice 4 fixes)", () => {
     expect(answered).toBe(1)
   })
 
+  /* R8: the one verb the eye expects before the pointer arrives is ⋯, so
+     it stands at rest — faint, muted under the pointer — in flow after the
+     lead; pencil and split still arrive on hover to its left. Nothing
+     widens: the track's in-flow width is the same at rest and hovered, and
+     the age is the grid's own column. */
+  test("atRest 'more' draws the ⋯ at rest in flow, faint until the row is under the pointer; rename and open beside stay behind hover to its left; the age column is unmoved", () => {
+    let more = 0
+    const view = render(
+      <Row name="Assess Bun" state="settled" word="settled" age="2d" chips={["monorepo", "main"]} atRest="more" onOpen={() => {}} onMore={() => more++} onRename={() => {}} onOpenBeside={() => {}} />,
+    )
+    const row = view.getByRole("button", { name: /Assess Bun/ })
+    const dots = view.getByRole("button", { name: "More" })
+    /* At rest: not behind opacity, in the track's flow after where a lead
+       would stand, never in the absolute cluster. */
+    expect(dots.closest(".opacity-0")).toBeNull()
+    const track = dots.closest("[data-press]") as HTMLElement
+    expect(dots.parentElement).toBe(track)
+    expect(track.className).not.toContain("absolute")
+    const classes = dots.className.split(" ")
+    expect(classes).toContain("text-faint")
+    expect(classes).toContain("group-hover:text-muted")
+    expect(classes).toContain("group-focus-within:text-muted")
+    expect(classes).not.toContain("text-muted")
+    /* Rename and open beside: still the hover cluster, to the ⋯'s left. */
+    const rename = view.getByRole("button", { name: "Rename" })
+    const cluster = rename.parentElement as HTMLElement
+    expect(cluster.className).toContain("opacity-0")
+    expect(cluster.className).toContain("group-hover:opacity-100")
+    expect(cluster.className).toContain("absolute")
+    expect(cluster.className).toContain("right-full")
+    expect(cluster.contains(view.getByRole("button", { name: "Open beside" }))).toBe(true)
+    expect(cluster.contains(dots)).toBe(false)
+    expect(cluster.nextElementSibling).toBe(dots)
+    /* The row wears no hover wash for it, and the age stays the third cell. */
+    expect(row.className.split(" ")).not.toContain("bg-hover")
+    expect(row.className).toContain("grid-cols-[14px_minmax(0,1fr)_40px]")
+    expect(row.children).toHaveLength(3)
+    expect((row.children[2] as HTMLElement).textContent).toBe("2d")
+    /* Pressing it never opens the row. */
+    fireEvent.click(dots)
+    expect(more).toBe(1)
+    /* Under the pointer (or with its menu open) the ⋯ reads muted. */
+    view.rerender(<Row name="Assess Bun" state="settled" word="settled" age="2d" atRest="more" menuOpen onMore={() => {}} />)
+    expect(view.getByRole("button", { name: "More" }).className.split(" ")).toContain("text-muted")
+  })
+
+  test("with a lead too, the ⋯ at rest stands after it: lead · ⋯, the cluster to their left; under the tablet width the ⋯ is back in the cluster", () => {
+    const view = render(
+      <Row name="Inspect the trace" state="settled" word="settled" age="13h" atRest="more" lead={<IconButton name="archive" label="Archive" size={13} box={24} />} onMore={() => {}} onRename={() => {}} />,
+    )
+    const archive = view.getByRole("button", { name: "Archive" })
+    const dots = view.getByRole("button", { name: "More" })
+    const lead = archive.closest("[data-lead]") as HTMLElement
+    expect(lead.nextElementSibling).toBe(dots)
+    expect(archive.closest(".opacity-0")).toBeNull()
+    expect(dots.closest(".opacity-0")).toBeNull()
+    expect((view.getByRole("button", { name: "Rename" }).parentElement as HTMLElement).className).toContain("opacity-0")
+    view.unmount()
+    setScreenWidth(1000)
+    try {
+      const tablet = render(<Row name="Inspect the trace" state="settled" word="settled" age="13h" atRest="more" onMore={() => {}} onRename={() => {}} />)
+      const cluster = tablet.getByRole("button", { name: "Rename" }).parentElement as HTMLElement
+      expect(cluster.contains(tablet.getByRole("button", { name: "More" }))).toBe(true)
+      expect(tablet.getByRole("button", { name: "More" }).className.split(" ")).toContain("text-muted")
+    } finally {
+      setScreenWidth(1440)
+    }
+  })
+
   test("a row's trailing slot sits after the press track, before the age, and the age wears its tone (ruling 11)", () => {
     const view = render(
       <Row name="Fix CI" state="needs" word="needs you" age="2d" ageTone="hot" lead={<Press kind="ghost" size="sm">Fix</Press>} trailing={<LandingBar steps={["bad", "none", "ok", "none"]} />} />,
