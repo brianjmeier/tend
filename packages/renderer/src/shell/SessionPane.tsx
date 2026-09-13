@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
-import { Menu, SessionHeader, type MenuEntry, type MenuItem, type PaneNav } from "../../../kit/src/index"
+import { Menu, SessionHeader, type MenuEntry, type PaneNav } from "../../../kit/src/index"
 import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/client"
 import { goalOfName, shortMachine, shortModel } from "../sessions/names"
 import { ageOf } from "../sessions/subagents"
