@@ -11,7 +11,7 @@ import { cueChip, type DeskReveal } from "./lib/desk-types";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import { DAYS_FROM_HOURS, clip } from "./lib/text";
 import { ROW_WORD, sessionLife, type RowLife } from "./lib/worker-life";
-import type { ConversationAsk } from "tend";
+import type { ConversationAsk } from "tend/kit";
 
 import { shortSlot, type ScreenSession, type WorkerNode, type WorkersScreen } from "./view-model";
 

@@ -1,6 +1,5 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react";
-import { isFreeformOption, type ConversationAsk } from "tend";
-import { cx, IconButton, Press, sendsOnEnter } from "tend/kit";
+import { cx, IconButton, isFreeformOption, Press, sendsOnEnter, type ConversationAsk } from "tend/kit";
 
 import { messageOf } from "./errors";
 import { clip } from "./text";

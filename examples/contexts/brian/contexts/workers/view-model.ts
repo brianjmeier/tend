@@ -1,4 +1,4 @@
-import type { ConversationAsk } from "tend";
+import type { ConversationAsk } from "tend/kit";
 
 import type { WorkerGroup, WorkerState, WorkerSummary, WorkersProjection } from "./controller";
 import { clip } from "./lib/text";
