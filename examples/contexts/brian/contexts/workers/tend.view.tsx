@@ -28,12 +28,15 @@ import {
 	useCarry,
 	type CarryZone,
 	useContextView,
+	useScreen,
 	useSessionAffordances,
 } from "tend/kit";
 
 import selection from "./profile/selection.json";
 import { profileConfigurationKey, profileSelectionOf } from "./lib/profile-display";
+import { AskAnswer } from "./lib/ask-answer";
 import { CLONE_RETENTION, retentionOf, type CloneRetention } from "./lib/clone-retention";
+import { clip } from "./lib/text";
 import { WorkerDesk, type DeskSession } from "./lib/worker-desk";
 import { workerIntakeProfile } from "./intake-profile";
 import { presentProfileWorkers, scopeProfileWorkers } from "./profile-visibility";
@@ -80,6 +83,10 @@ const REPOSITORIES = intakeProfile.repositories;
 const defaultRepository = intakeProfile.repository;
 
 const GROUPINGS: readonly GroupBy[] = ["state", "folder", "branch", "machine", "none"];
+
+/** The phone's one line: the ask's words in the state word's place (R10),
+ *  cut so the name keeps some of the line. */
+const PHONE_ASK_CHARS = 48;
 
 /** What letting go over a plate does, in the words the ink label prints. */
 const intentOf = (plates: readonly WorkerPlate[], zone: string | undefined): string | undefined => {
@@ -532,6 +539,23 @@ export default function WorkersView({
 		if (session === undefined || affordances === undefined || name.length === 0) return;
 		void affordances.rename(session, name).catch(() => {});
 	};
+	/* A row whose OWN conversation asks answers on line two (R10): the ask
+	   in ink where the hand stood, the answer at its right end in the ask's
+	   shape, through the context's `answer`; a refusal joins the page's
+	   banner under the row's name. The phone has no line two, so there the
+	   ask's words stand where the state word did and the tap opens the
+	   desk. A needs row with no dialog — `done · your call`, an instruction
+	   the agent has not read — keeps Answer, which is the desk (DK-05). */
+	const phone = useScreen().kind === "phone";
+	const needsProps = (row: WorkerRow, id: string, openDesk: (how: SessionOpening) => void): Partial<RowProps> => {
+		if (row.ask === null) return { lead: <Press kind="ghost" size="sm" icon="send" onClick={() => openDesk("replace")}>Answer</Press> };
+		if (phone) return { word: clip(row.ask.text, PHONE_ASK_CHARS) };
+		return {
+			hand: row.ask.text,
+			handTone: "ink",
+			handLead: <AskAnswer ask={row.ask} sessionId={id} dispatch={dispatch} onOpen={() => openDesk("replace")} onRefusal={(message) => setClearError(`${row.name}: ${message}`)} />,
+		};
+	};
 	/* The row grammar, recursively: a child row is the same row, indented. */
 	const rowProps = (row: WorkerRow, child: boolean, zone?: string): RowProps => {
 		const id = row.sessionId;
@@ -582,20 +606,20 @@ export default function WorkersView({
 			   the ⋯ menu's own splits, which land on the same desk (DK-09). */
 			...(openDesk === undefined ? {} : { onOpen: () => openDesk("replace") }),
 			/* Clear: a delegation whose spawn was lost has no session to open,
-			   so its row says what it can do instead. Answer: the row whose
-			   own conversation asks (its life, not a child's ask bubbled up —
-			   that child's row, right below, carries its own) shows the verb
-			   that unblocks it without a hover (review 2.7); it is the row's
-			   one destination, the desk, in the row's own placement (DK-05).
-			   Both are the row's LEAD verb — the kit draws it at rest, beside
-			   the age, without the hover wash or ✎ ⫿ (F1). Archive is a Done
-			   or Idle row's lead act too (WK-01, R8): a glyph in the lead slot,
-			   at rest, in flow — never a fourth glyph in the hover cluster. The
-			   ⋯ stands at rest on every row with a session (R8). */
+			   so its row says what it can do instead. A row whose own
+			   conversation asks (its life, not a child's ask bubbled up —
+			   that child's row, right below, carries its own) takes the
+			   answer on line two, or leads with Answer — the desk — when
+			   there is no dialog to take (R10, `needsProps`). Clear and
+			   Answer are the row's LEAD verb — the kit draws it at rest,
+			   beside the age, without the hover wash or ✎ ⫿ (F1). Archive is a
+			   Done or Idle row's lead act too (WK-01, R8): a glyph in the lead
+			   slot, at rest, in flow — never a fourth glyph in the hover
+			   cluster. The ⋯ stands at rest on every row with a session (R8). */
 			...(id === null
 				? { lead: <Press kind="ghost" size="sm" icon="x" disabled={clearing} onClick={() => void clearSlots([row.slot])}>Clear</Press> }
 				: row.life === "needs" && openDesk !== undefined
-					? { lead: <Press kind="ghost" size="sm" icon="send" onClick={() => openDesk("replace")}>Answer</Press> }
+					? needsProps(row, id, openDesk)
 					: row.work === "done" || row.work === "idle"
 						? { lead: <IconButton name="archive" label="Archive" size={13} box={24} disabled={clearing} onClick={() => void archiveRows([row])} /> }
 						: {}),

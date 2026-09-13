@@ -162,7 +162,19 @@ anything running is working, a lane nobody has spoken to for `IDLE_DAYS` = 5
 is idle, a returned or assistant-closed lane is done). Its second line is
 the agent's own words, never Tend's (D3), in this order: the **hand** (the
 `setStatus` line under the `hand` key), else the **question** it is asking,
-else the first sentence of its **report**. The hand is the one line the agent
+else the first sentence of its **report**. While the Worker's own conversation
+asks, the question outranks the hand and prints in ink, and the answer stands
+at that line's right end in the ask's own shape (R10, ui-smells 2026-09-13):
+a select's options as quiet presses (three at most, else two and the desk),
+`✓ Allow · ✕ Deny` for a permission, a reply field for free text — ⏎ sends,
+⇧⏎ adds a line, Esc clears. The answer rides the context's `answer` action,
+which is `sessions.respond`, the same verb the desk's cards and composer use;
+the glance carries the ask's `requestId`, `kind` and `options` beside
+`question` so the row answers the very request the desk would. A needs row
+without a dialog (`done · your call`, an instruction the agent has not read)
+leads with **Answer**, which opens the desk; the row's own click still does.
+On the phone, which has no second line, the question stands where the state
+word did and the tap opens the desk. The hand is the one line the agent
 controls at every moment, so a Worker should keep it current: at the end of
 every turn, set a one-line *what I'm doing* while work is in flight ("reviewing
 PR #3457 · 2 findings so far") and *what I did* when it comes to rest
