@@ -185,11 +185,29 @@ describe("the Workers page", () => {
     expect(within(asksRow).getByText("Which schema should the migration target?")).toBeDefined()
     /* The branch chip is the branch's tail, not the whole path (WK-04). */
     expect(within(asksRow).getByText("brian/the-4932-review-bot")).toBeDefined()
-    /* A Done row carries Archive in its verb slot; a Working row does not. */
+    /* A Done row's Archive is its lead act (R8): a glyph AT REST in the
+       lead slot, the ⋯ beside it, rename and open beside behind hover to
+       their left — never a four-glyph cluster. A Working row has no Archive. */
     const doneRow = view.getByText("Inspect the trace").closest("[role=button]") as HTMLElement
-    expect(within(doneRow).getByRole("button", { name: "Archive" })).toBeDefined()
+    const archive = within(doneRow).getByRole("button", { name: "Archive" })
+    expect(archive.closest(".opacity-0")).toBeNull()
+    expect(archive.closest("[data-lead]")).not.toBeNull()
+    expect(archive.textContent).toBe("")
+    expect((archive.closest("[data-lead]") as HTMLElement).nextElementSibling).toBe(within(doneRow).getByRole("button", { name: "More" }))
+    expect(within(doneRow).getByRole("button", { name: "Rename" }).closest(".opacity-0")).not.toBeNull()
+    expect(within(doneRow).getByRole("button", { name: "Open beside" }).closest(".opacity-0")).not.toBeNull()
     const runsRow = view.getByText("Upgrade Bun").closest("[role=button]") as HTMLElement
     expect(within(runsRow).queryByRole("button", { name: "Archive" })).toBeNull()
+    /* The ⋯ stands at rest on every row with a session, faint, and the age
+       is still the grid's third cell on each (DK-05). */
+    for (const each of [asksRow, runsRow, doneRow]) {
+      const more = within(each).getByRole("button", { name: "More" })
+      expect(more.closest(".opacity-0")).toBeNull()
+      expect(more.className.split(" ")).toContain("text-faint")
+      expect(each.className).toContain("grid-cols-[14px_minmax(0,1fr)_40px]")
+      expect((each.children[2] as HTMLElement).className).toContain("tabular-nums")
+      expect(each.children[1]!.contains(more)).toBe(true)
+    }
     /* The Idle plate states its rule beside its name. */
     expect(view.getByText(`nothing said for ${IDLE_DAYS}d`)).toBeDefined()
     /* Archive all carries its count and stands on Done and Idle, nowhere
@@ -239,9 +257,11 @@ describe("the Workers page", () => {
     const answer = within(childRow).getByRole("button", { name: "Answer" })
     expect(answer.closest(".opacity-0")).toBeNull()
     /* As the row's lead verb (kit F1), not a hover forced on: the row wears
-       no hover wash and the maintenance glyphs stay hidden at rest. */
+       no hover wash and the maintenance glyphs stay hidden at rest — the ⋯
+       alone stands beside the lead (R8). */
     expect(childRow.className.split(" ")).not.toContain("bg-hover")
-    expect(within(childRow).getByRole("button", { name: "More" }).closest(".opacity-0")).not.toBeNull()
+    expect(within(childRow).getByRole("button", { name: "Rename" }).closest(".opacity-0")).not.toBeNull()
+    expect(within(childRow).getByRole("button", { name: "More" }).closest(".opacity-0")).toBeNull()
     fireEvent.click(answer)
     expect(opened).toEqual([{ key: sessionKey(asks.id), how: "replace" }])
     /* The quiet sibling neither asks nor answers. */

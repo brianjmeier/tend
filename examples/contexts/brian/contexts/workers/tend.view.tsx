@@ -568,16 +568,18 @@ export default function WorkersView({
 			   that unblocks it without a hover (review 2.7); it is the row's
 			   one destination, the desk, in the row's own placement (DK-05).
 			   Both are the row's LEAD verb — the kit draws it at rest, beside
-			   the age, without the hover wash or ✎ ⫿ ⋯ (F1). Archive: a Done
-			   or Idle row's verb stands in the hover slot, not only under ⋯
-			   (WK-01). */
+			   the age, without the hover wash or ✎ ⫿ (F1). Archive is a Done
+			   or Idle row's lead act too (WK-01, R8): a glyph in the lead slot,
+			   at rest, in flow — never a fourth glyph in the hover cluster. The
+			   ⋯ stands at rest on every row with a session (R8). */
 			...(id === null
 				? { lead: <Press kind="ghost" size="sm" disabled={clearing} onClick={() => void clearSlots([row.slot])}>Clear</Press> }
 				: row.life === "needs" && openDesk !== undefined
 					? { lead: <Press kind="ghost" size="sm" icon="send" onClick={() => openDesk("replace")}>Answer</Press> }
 					: row.work === "done" || row.work === "idle"
-						? { verbs: <Press kind="ghost" size="sm" icon="archive" disabled={clearing} onClick={() => void archiveRows([row])}>Archive</Press> }
+						? { lead: <IconButton name="archive" label="Archive" size={13} box={24} disabled={clearing} onClick={() => void archiveRows([row])} /> }
 						: {}),
+			...(id === null ? {} : { atRest: "more" as const }),
 			onRename: id === null ? undefined : () => setRenaming({ id, value: row.name }),
 			onOpenBeside: openDesk === undefined ? undefined : () => openDesk("beside"),
 			onMore: id === null ? undefined : (event: MouseEvent<HTMLButtonElement>) => {

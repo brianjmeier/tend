@@ -53,13 +53,18 @@ const ageClass = (tone: AgeTone = "plain"): string => cx("font-mono text-fact ta
  *  its width reserved, so nothing to its right — the fixed age column — ever
  *  moves; the hover verbs overlay to its left, out of flow, and so widen
  *  nothing when they arrive. Hidden by opacity, not display: focus-within
- *  reaches them (WK-03) and the row's shape never changes. */
+ *  reaches them (WK-03) and the row's shape never changes. The ⋯ may stand
+ *  in flow too, after the lead (R8): what stands at rest is the same at
+ *  rest and under the pointer, so hover still moves nothing. */
 function PressTrack({
   lead,
+  atRest,
   hovered,
   children,
 }: {
   readonly lead?: ReactNode
+  /** The ⋯ at rest (R8), after the lead. */
+  readonly atRest?: ReactNode
   readonly hovered: boolean
   /** The hover verbs — the row's own, then the shell's. */
   readonly children: ReactNode
@@ -70,6 +75,7 @@ function PressTrack({
         {children}
       </span>
       {lead === undefined ? null : <span data-lead="">{lead}</span>}
+      {atRest}
     </span>
   )
 }
@@ -266,6 +272,13 @@ export type RowProps = {
    *  paints the wash and ✎ ⫿ ⋯ for good. The phone's row has no verb in the
    *  line (h7); its tap opens. */
   readonly lead?: ReactNode
+  /** What stands at rest at the line's end beside the lead (R8): "more"
+   *  draws the ⋯ in flow, faint until the row is under the pointer — the one
+   *  verb the eye expects before the pointer arrives — while rename and open
+   *  beside still arrive on hover to its left. Under the tablet width the
+   *  line has no room to spare (Fable, 2026-09-13), so the ⋯ goes back into
+   *  the hover cluster there. */
+  readonly atRest?: "more"
   /** A slot at the line's end before the age — the landing bar on a PR row;
    *  a worker row has none yet. Never covered by the hover verbs. */
   readonly trailing?: ReactNode
@@ -332,6 +345,7 @@ export function Row({
   child,
   verbs,
   lead,
+  atRest,
   trailing,
   editing,
   onOpen,
@@ -354,7 +368,22 @@ export function Row({
      row's verbs are its long press. Read in JS, not `phone:hidden`: a
      hidden span is no grid item, so anything after it would slide into its
      track. */
-  const phone = useScreen().kind === "phone"
+  const screen = useScreen().kind
+  const phone = screen === "phone"
+  /* The ⋯ at rest (R8) is the desktop's: read in JS the same way, so under
+     the tablet width the glyph is back in the hover cluster, not gone. */
+  const moreAtRest = atRest === "more" && screen === "desktop"
+  const more = (
+    <IconButton
+      name="dots"
+      label="More"
+      size={13}
+      box={24}
+      active={menuOpen === true}
+      onClick={onMore}
+      {...(moreAtRest && !hovered ? { tone: "faint" as const, className: "group-hover:text-muted group-focus-within:text-muted" } : {})}
+    />
+  )
   /* The phone's long press is a pointer event on the row — a mouse event
      at runtime, handed to the view as the ⋯ click's shape. */
   const press = useLongPress(phone && editing === undefined && onMore !== undefined ? (event) => onMore(event as unknown as MorePress) : undefined)
@@ -553,18 +582,19 @@ export function Row({
                   ))}
                 </span>
               ) : null}
-              {/* The line's right end: the lead press (reserved), the hover
-                  verbs — the row's own, then rename · open beside · ⋯ —
-                  overlaying to its left, then the trailing slot; the age is
-                  the grid's own fixed column after them, never borrowed
-                  (DK-05). A worker row has no line two on every row, so its
-                  press rides line one; a PR row's rides line two. */}
+              {/* The line's right end: the lead press (reserved) and the ⋯
+                  where it stands at rest (R8), the hover verbs — the row's
+                  own, then rename · open beside (· ⋯) — overlaying to their
+                  left, then the trailing slot; the age is the grid's own
+                  fixed column after them, never borrowed (DK-05). A worker
+                  row has no line two on every row, so its press rides line
+                  one; a PR row's rides line two. */}
               <span className="ml-auto flex shrink-0 items-center gap-3">
-                <PressTrack lead={lead} hovered={hovered}>
+                <PressTrack lead={lead} atRest={moreAtRest ? more : undefined} hovered={hovered}>
                   {verbs}
                   <IconButton name="pencil" label="Rename" size={13} box={24} onClick={onRename} />
                   <IconButton name="split" label="Open beside" size={13} box={24} onClick={onOpenBeside} />
-                  <IconButton name="dots" label="More" size={13} box={24} active={menuOpen === true} onClick={onMore} />
+                  {moreAtRest ? null : more}
                 </PressTrack>
                 {trailing}
               </span>

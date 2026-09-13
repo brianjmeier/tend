@@ -339,6 +339,7 @@ export function IconButton({
   size = 16,
   box = 28,
   active,
+  tone = "muted",
   onClick,
   disabled,
   reason,
@@ -354,6 +355,9 @@ export function IconButton({
   /** The square the button occupies, px. */
   readonly box?: number
   readonly active?: boolean
+  /** Faint for a glyph that stands at rest on every row (R8): there before
+   *  the pointer arrives, muted once the row is under it. */
+  readonly tone?: "muted" | "faint"
   readonly onClick?: (event: MouseEvent<HTMLButtonElement>) => void
   readonly disabled?: boolean
   /** Why it is disabled — the tooltip while it is (h1). */
@@ -371,7 +375,8 @@ export function IconButton({
          it closed instead of outside-dismiss closing and reopening it. */
       data-menu-trigger={name === "dots" && active === true ? "" : undefined}
       className={cx(
-        "inline-flex flex-none cursor-pointer items-center justify-center rounded-press border-0 p-0 text-muted",
+        "inline-flex flex-none cursor-pointer items-center justify-center rounded-press border-0 p-0",
+        tone === "faint" ? "text-faint" : "text-muted",
         active ? "bg-selected" : "bg-transparent enabled:hover:bg-hover",
         DISABLED,
         FOCUS_RING,
