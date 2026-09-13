@@ -11,7 +11,7 @@ import { cueChip, type DeskReveal } from "./lib/desk-types";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import { DAYS_FROM_HOURS, clip } from "./lib/text";
 import { ROW_WORD, sessionLife, type RowLife } from "./lib/worker-life";
-import { shortSlot, type ScreenSession, type WorkerNode, type WorkersScreen } from "./view-model";
+import { shortSlot, type ScreenAsk, type ScreenSession, type WorkerNode, type WorkersScreen } from "./view-model";
 
 /**
  * The Workers page's rows, decided (h5): one row grammar — dot · name ·
@@ -65,6 +65,13 @@ export type WorkerRow = {
 	/** The row's second line: the agent's own hand (`setStatus`), else what
 	 *  it is asking, else its report's first sentence — `lineOf`. */
 	hand: string | null;
+	/** What this row's OWN conversation asks, and how it is answered (R10):
+	 *  the question in the agent's words, the request it names, its kind and
+	 *  a select's options. Null when nothing is asked of Brian here — a
+	 *  child's ask bubbles the parent's work (`bubbleOf`), never its ask,
+	 *  and a needs row without a dialog (`done · your call`, an unread
+	 *  instruction) has none: its lead stays the desk. */
+	ask: RowAsk | null;
 	/** repo · branch, as the kit's row wears them (`workspaceChips`): the
 	 *  branch chip is the branch's last two segments less Brian's own login,
 	 *  capped, and its title the whole branch (WK-04, R3). */
@@ -203,6 +210,18 @@ const rebubbled = (row: WorkerRow, children: WorkerRow[]): WorkerRow => bubbleOf
 export const dotOf = (row: Pick<WorkerRow, "life" | "work">): RowLife =>
 	row.work === "needs" && row.life !== "broken" ? "needs" : row.life;
 
+export type RowAsk = { kind: ScreenAsk["kind"]; text: string; options: readonly string[]; requestId: string };
+
+/** The row's ask (R10): the glance's question and the shape beside it,
+ *  both present — a wordless ask prints nothing to answer, and words
+ *  without a shape came from a daemon that cannot take the row's answer. */
+export const askOf = (session: ScreenSession | undefined): RowAsk | null => {
+	const question = session?.conversation?.question?.trim() ?? "";
+	const ask = session?.conversation?.ask;
+	if (question === "" || ask === undefined) return null;
+	return { kind: ask.kind, text: question, options: ask.options ?? [], requestId: ask.requestId };
+};
+
 /** The second line's cap: one sentence, read at a glance. */
 export const LINE_CAP = 90;
 
@@ -338,6 +357,7 @@ const rowOf = (
 		own: { work, word },
 		...(done === undefined ? {} : { done }),
 		hand: lineOf(session, worker),
+		ask: askOf(session),
 		chips: workspaceChips(worker?.workspace, login),
 		branch: branchOf(worker?.workspace),
 		cue: cueOf(node.sessionId, reveal),
@@ -368,6 +388,7 @@ const looseRowOf = (session: ScreenSession, reveal: Readonly<Record<string, Desk
 		word,
 		own: { work, word },
 		hand: lineOf(session, undefined),
+		ask: askOf(session),
 		chips: [],
 		branch: null,
 		cue: cueOf(session.id, reveal),
