@@ -9,7 +9,7 @@
 
 import { useState } from "react"
 
-import { CiMark, cx, EmptyState, ExternalLink, IconButton, PrRow, Refusal, useContextView, useControls, type LifeState, type PrFact, type RegionStage } from "tend/kit"
+import { CiMark, cx, EmptyState, ExternalLink, IconButton, Press, PrRow, Refusal, useContextView, useControls, type LifeState, type PrFact, type RegionStage } from "tend/kit"
 import { SessionRows } from "./session-rows"
 
 export type PullRequest = {
@@ -139,17 +139,17 @@ export function PullRequestStack({
                 facts={factsOf(pullRequest, session)}
                 working={session !== undefined && stateOf(session) === "working"}
                 hovered={session === undefined}
-                verb={session === undefined ? (control.busy ? `${cta}…` : cta) : "Open"}
+                lead={
+                  session === undefined
+                    ? <Press kind="quiet" size="sm" icon="bolt" busy={control.busy === true} onClick={() => { if (control.busy !== true) controls.run(key, act, { number: pullRequest.number }) }}>{cta}</Press>
+                    : <Press kind="quiet" size="sm" icon="external" onClick={() => stage?.openSession?.(session.id, "replace")}>Open</Press>
+                }
                 verbs={
                   <ExternalLink href={pullRequest.url} className="inline-flex" label={`#${pullRequest.number} on GitHub`}>
                     <IconButton name="external" label="GitHub" size={13} box={24} />
                   </ExternalLink>
                 }
                 {...(session === undefined || stage?.openSession === undefined ? {} : { onOpen: () => stage.openSession!(session.id, "replace") })}
-                onVerb={() => {
-                  if (session !== undefined) stage?.openSession?.(session.id, "replace")
-                  else if (control.busy !== true) controls.run(key, act, { number: pullRequest.number })
-                }}
               />
               {control.failure === undefined ? null : (
                 <div className="pl-[52px]">

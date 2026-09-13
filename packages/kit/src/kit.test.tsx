@@ -632,7 +632,6 @@ describe("rows at the drawn pane width (slice 4 fixes)", () => {
         age="28h"
         facts={[{ text: "changes requested", tone: "amber" }, { text: "conflict", tone: "muted" }]}
         chip={<button type="button">1 stacked</button>}
-        verb="Watch"
       />,
     )
     const chip = view.getByRole("button", { name: "1 stacked" })
@@ -659,9 +658,7 @@ describe("rows at the drawn pane width (slice 4 fixes)", () => {
         byline={<span>@brianjmeier</span>}
         trailing={<LandingBar steps={["bad", "bad", "bad", "none"]} />}
         lead={<Press kind="ghost" size="sm" onClick={() => pressed++}>Fix</Press>}
-        verb="Watch"
-        onVerb={() => watched++}
-        verbs={<button type="button">GitHub</button>}
+        verbs={<><button type="button">GitHub</button><Press kind="quiet" size="sm" onClick={() => watched++}>Watch</Press></>}
         onOpen={() => {}}
       />,
     )
@@ -677,8 +674,8 @@ describe("rows at the drawn pane width (slice 4 fixes)", () => {
     expect(age.previousElementSibling).toBe(view.getByRole("img", { name: /^CI needs work/ }))
     expect(lineOne.parentElement!.parentElement!.firstElementChild!.querySelector("[data-state='needs'], [data-life='needs'], svg, span")).not.toBeNull()
     /* Line two: byline · facts · the press track; the lead in flow, the
-       hover verbs — the row's own, then Watch — in the overlay to its left;
-       the age is not on this line. */
+       hover verbs — the row's own — in the overlay to its left; the age is
+       not on this line. */
     expect(within(lineTwo).getByText("@brianjmeier")).toBeDefined()
     expect(within(lineTwo).getByText("rebase onto main — conflict")).toBeDefined()
     expect(within(lineTwo).queryByText("1d")).toBeNull()

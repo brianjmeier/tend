@@ -14,6 +14,7 @@ import { Icon, type IconName } from "./icons"
 import { useScreen } from "./screen"
 import {
   Chip,
+  type ChipTone,
   FOCUS_RING,
   IconButton,
   Press,
@@ -233,10 +234,11 @@ export function Plate({
 /** A chip on a row: the text alone, or the text with the whole value it
  *  stands for as its tooltip — a branch chip is the branch's tail (WK-04)
  *  and its title the branch itself. */
-export type RowChip = string | { readonly text: string; readonly title?: string }
+export type RowChip = string | { readonly text: string; readonly title?: string; readonly tone?: ChipTone }
 
 const chipText = (chip: RowChip): string => (typeof chip === "string" ? chip : chip.text)
 const chipTitle = (chip: RowChip): string => (typeof chip === "string" ? chip : chip.title ?? chip.text)
+const chipTone = (chip: RowChip): ChipTone => (typeof chip === "string" ? "neutral" : chip.tone ?? "neutral")
 
 export type RowProps = {
   readonly name: string
@@ -247,6 +249,9 @@ export type RowProps = {
   readonly ageTone?: AgeTone
   readonly chips?: readonly RowChip[]
   readonly hand?: string
+  /** The whole of a hand line that prints a fragment (R7: the reason a
+   *  clone is kept, as the controller said it). */
+  readonly handTitle?: string
   /** The hand line's voice (R10): muted for the agent's status, ink when
    *  the line is its ask — the one line on the page put to Brian. */
   readonly handTone?: "muted" | "ink"
@@ -344,6 +349,7 @@ export function Row({
   ageTone,
   chips = [],
   hand,
+  handTitle,
   handTone = "muted",
   handLead,
   hovered: hoveredProp,
@@ -464,6 +470,7 @@ export function Row({
     const line = (
       <span
         data-hand=""
+        title={handTitle}
         className={cx(
           "min-w-0 truncate text-ui leading-4",
           handLead === undefined ? "col-[2/-1]" : "flex-1",
@@ -613,7 +620,7 @@ export function Row({
                    (ledger 270). */
                 <span className="flex min-w-0 max-w-[40%] shrink-0 gap-1">
                   {chips.map((chip, index) => (
-                    <Chip key={chipText(chip)} className={index === 0 ? "max-w-[12ch] shrink-0" : "min-w-0 max-w-full"} title={chipTitle(chip)}>
+                    <Chip key={chipText(chip)} tone={chipTone(chip)} className={index === 0 ? "max-w-[12ch] shrink-0" : "min-w-0 max-w-full"} title={chipTitle(chip)}>
                       {chipText(chip)}
                     </Chip>
                   ))}
@@ -681,11 +688,8 @@ export function PrRow({
   working,
   hovered: hoveredProp,
   menuOpen,
-  verb = "Watch",
-  verbBusy,
   verbs,
   onOpen,
-  onVerb,
 }: {
   readonly number: number
   readonly title: string
@@ -718,13 +722,9 @@ export function PrRow({
   readonly menuOpen?: boolean
   /** The hover press (Watch · Unwatch · Stop fixing): in the hover cluster,
    *  after `verbs`. R3 folds it into `verbs`; kept so the view compiles. */
-  readonly verb?: string
-  /** The verb is running: the quiet press carries the XS leaf (TDA-28). */
-  readonly verbBusy?: boolean
   /** More verbs for the hover slot (the ⋯ menu carries the same). */
   readonly verbs?: ReactNode
   readonly onOpen?: () => void
-  readonly onVerb?: () => void
 }) {
   const hovered = hoveredProp === true || menuOpen === true
   return (
@@ -773,11 +773,6 @@ export function PrRow({
           <span className="ml-auto flex shrink-0 items-center phone:hidden">
             <PressTrack lead={lead} hovered={hovered}>
               {verbs}
-              {onVerb === undefined ? null : (
-                <Press kind="quiet" size="sm" busy={verbBusy === true} onClick={onVerb}>
-                  {verb}
-                </Press>
-              )}
             </PressTrack>
           </span>
         </div>
