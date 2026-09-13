@@ -12,6 +12,7 @@ import {
 	Icon,
 	IconButton,
 	type IconName,
+	LANDING_STEPS,
 	LandingBar,
 	type LifeState,
 	Menu,
@@ -32,7 +33,7 @@ import {
 } from "tend/kit";
 
 import type { WorkerCard } from "./lib/worker-delegation";
-import { countOf, laterCountsOf, pageOf, PLATES, type Node } from "./page";
+import { countOf, flatten, laterCountsOf, pageOf, PLATES, type Node } from "./page";
 import { matchesPrFilters, NO_PR_FILTERS, prFilterKey, prFiltersFromKey, type PrFilters as FilterValue } from "./pr-filters";
 import { PrAuthor, PrFilters } from "./PrFilters";
 import { MODES, PLATE_LABEL, prAge, PRESS_LABEL, prSearchRecords, prStateWord, stateOf } from "./presentation";
@@ -240,7 +241,7 @@ function Line({ node, depth, controls, stage, folds, onFold }: { readonly node: 
 					byline={<PrAuthor author={row.author} onSelect={() => stage.open(prFilterKey({ authors: [row.author], statuses: [] }))} />}
 					facts={factsOf(row)}
 					{...(chip === undefined ? {} : { chip })}
-					{...(row.isMine ? { trailing: <LandingBar steps={row.gates.map((gate) => gate.tone)} /> } : {})}
+					{...(row.isMine ? { trailing: <LandingBar className="touch:hidden" steps={row.gates.map((gate) => gate.tone)} /> } : {})}
 					working={row.plate === "working"}
 					menuOpen={menu}
 					{...(lead === null ? {} : { lead: <VerbPress verb={lead} pr={row.number} controls={controls} /> })}
@@ -284,6 +285,12 @@ const keep = (rows: readonly Row[], filters: FilterValue, query: string): Row[] 
 export const screenOf = (draw: PrsDraw, query: string, filters: FilterValue = NO_PR_FILTERS) => pageOf(keep(draw.rows, filters, query));
 
 export const laterFactsOf = (nodes: readonly Node[]) => laterCountsOf([...nodes]).map(({ group, count }) => ({ word: LATER_WORD[group], count }));
+
+/* The bar's legend, once per plate whose rows carry a bar (R14): right-aligned
+   over the bar column — past the row's 8px pad, the 44px age cell and the
+   12px gap — and gone with the bars under 1100px. */
+const LANDING_LEGEND = LANDING_STEPS.join(" · ");
+const carriesBars = (nodes: readonly Node[]): boolean => flatten([...nodes]).some((row) => row.isMine);
 
 /* Each lane's mode is a rail: the lane's glyph and its word in the eyebrow
    voice, no pill border, no wash — so the name cannot read as a fourth
@@ -380,14 +387,17 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 						const open = filtering || !folded.has(id);
 						return (
 							<div key={id} data-plate={id}>
-								<Plate
-									label={PLATE_LABEL[id]}
-									count={countOf(nodes, id)}
-									{...(id === "later" ? { facts: laterFactsOf(nodes) } : {})}
-									open={open}
-									onToggle={() => togglePlate(id)}
-									className="sticky top-0 z-[1] bg-surface"
-								/>
+								<div className="sticky top-0 z-[1] flex bg-surface">
+									<Plate
+										label={PLATE_LABEL[id]}
+										count={countOf(nodes, id)}
+										{...(id === "later" ? { facts: laterFactsOf(nodes) } : {})}
+										open={open}
+										onToggle={() => togglePlate(id)}
+										className="min-w-0 flex-1"
+									/>
+									{open && carriesBars(nodes) ? <span data-landing-legend="" className="mt-2 inline-flex h-7 flex-none items-center pr-16 font-mono text-fact text-faint touch:hidden">{LANDING_LEGEND}</span> : null}
+								</div>
 								{open ? nodes.map((node) => <Line key={node.row.number} node={node} depth={0} controls={controls} stage={stage} folds={filtering ? new Set() : rowFolds} onFold={toggleRow} />) : null}
 							</div>
 						);

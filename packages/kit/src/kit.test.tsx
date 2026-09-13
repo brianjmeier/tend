@@ -720,14 +720,18 @@ describe("rows at the drawn pane width (slice 4 fixes)", () => {
     expect(segments[2]!.className).toContain("bg-red")
     expect(segments[3]!.className).toContain("border-line-strong")
     expect(segments[3]!.className).toContain("bg-transparent")
-    /* sm is 11×3 a segment; lg 22×4. */
-    expect(segments[0]!.className).toContain("w-[11px]")
-    expect(segments[0]!.className).toContain("h-[3px]")
+    /* sm is 14×4 a segment with a 3px gap (R14); lg 22×4. */
+    expect(segments[0]!.className).toContain("w-[14px]")
+    expect(segments[0]!.className).toContain("h-1")
+    expect(bar.className).toContain("gap-[3px]")
+    /* Each dash names the gate under the pointer (R14); the bar keeps its whole label. */
+    expect(segments.map((segment) => segment.getAttribute("title"))).toEqual(["CI · passed", "Review · waiting", "Rebase · needs work", "Land · not yet"])
     view.rerender(<LandingBar steps={["ok", "ok", "ok", "ok"]} size="lg" title="all four green" />)
     const big = view.getByRole("img", { name: "all four green" })
     expect((big.firstElementChild as HTMLElement).className).toContain("w-[22px]")
     expect((big.firstElementChild as HTMLElement).className).toContain("h-1")
     expect(big.getAttribute("title")).toBe("all four green")
+    expect((big.firstElementChild as HTMLElement).getAttribute("title")).toBe("CI · passed")
   })
 
   /* Visual review 2.1 / 2.2 / 2.3 (F1): the row is two lines, not seven

@@ -785,9 +785,12 @@ const STEP_WORD: Readonly<Record<StepTone, string>> = {
 
 /** The landing bar (PR design idea 1): four segments — CI · Review ·
  *  Rebase · Land — each in its gate's tone, on every row of Brian's (`sm`,
- *  11×3), enlarged on the desk's Next card and the ⌘K fact card (`lg`,
- *  22×4). Its title names the four gates and their states, so the bar
- *  reads without colour; pass `title` to say it another way. */
+ *  14×4 with a 3px gap, so a red dash is a mark and not a hairline — R14),
+ *  enlarged on the desk's Next card and the ⌘K fact card (`lg`, 22×4). Its
+ *  label names the four gates and their states, so the bar reads without
+ *  colour; each dash carries its own title (`Rebase · needs work`) so the
+ *  pointer names the gate under it (R14); pass `title` to say the whole
+ *  another way. */
 export function LandingBar({
   steps,
   size = "sm",
@@ -808,14 +811,15 @@ export function LandingBar({
       aria-label={label}
       title={label}
       data-landing={tones.join(" ")}
-      className={cx("inline-flex shrink-0 items-center", size === "lg" ? "gap-[3px]" : "gap-[2px]", className)}
+      className={cx("inline-flex shrink-0 items-center gap-[3px]", className)}
     >
       {tones.map((tone, index) => (
         <span
           key={LANDING_STEPS[index]}
           data-step={LANDING_STEPS[index]}
           data-tone={tone}
-          className={cx("box-border rounded-[1px]", size === "lg" ? "h-1 w-[22px]" : "h-[3px] w-[11px]", STEP_FILL[tone])}
+          title={`${LANDING_STEPS[index]} · ${STEP_WORD[tone]}`}
+          className={cx("box-border h-1 rounded-[1px]", size === "lg" ? "w-[22px]" : "w-[14px]", STEP_FILL[tone])}
         />
       ))}
     </span>

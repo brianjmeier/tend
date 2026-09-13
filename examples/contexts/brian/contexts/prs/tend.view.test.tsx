@@ -134,8 +134,9 @@ const pageOf = (drawn: PrsDraw, dispatch: Parameters<typeof TeamPrsView>[0]["dis
 	);
 
 const plateOf = (view: ReturnType<typeof render>, id: string): HTMLElement => view.container.querySelector(`[data-plate="${id}"]`) as HTMLElement;
-/** A plate's header: its label, count and inline facts in one button — the plate's first child. */
-const headerOf = (view: ReturnType<typeof render>, id: string): HTMLElement => plateOf(view, id).querySelector(":scope > button") as HTMLElement;
+/** A plate's header: its label, count and inline facts in one button — the plate's fold. */
+const headerOf = (view: ReturnType<typeof render>, id: string): HTMLElement => plateOf(view, id).querySelector("button[aria-expanded]") as HTMLElement;
+const legendOf = (view: ReturnType<typeof render>, id: string): HTMLElement | null => plateOf(view, id).querySelector("[data-landing-legend]");
 
 describe("the Pull requests page", () => {
 	test("the page is five plates, each counted, Later folded until opened; Needs you holds the market's asks by wait; the stack files under Needs you; no plate stands at 0", () => {
@@ -275,6 +276,30 @@ describe("the Pull requests page", () => {
 		/* The ⋯ in three groups (R9): the verbs · GitHub · Copy. */
 		expect(within(green).getAllByRole("separator")).toHaveLength(2);
 		expect(within(green).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Fix", "Mute", "Open on GitHub", "Copy PR number"]);
+	});
+
+	test("the bar says what it is (R14): a plate whose rows carry bars prints the legend once over the bar column, a plate without bars prints none, each dash names its gate, and the bar hides under 1100px", () => {
+		const view = pageOf(drawOf({ now: NOW, prs: [red3260(), mine(3080, { isApproved: true, waitingHours: 7 }), mine(3081, { isApproved: true, waitingHours: 9 }), asked3473] }));
+		/* Needs you holds #3473 (theirs, no bar) and #3260 (his, a bar): one legend; Yours holds two of his: still one. */
+		expect(plateOf(view, "needsYou").querySelectorAll("[data-landing-legend]")).toHaveLength(1);
+		expect(legendOf(view, "needsYou")?.textContent).toBe("CI · Review · Rebase · Land");
+		expect(legendOf(view, "needsYou")?.className).toContain("font-mono");
+		expect(legendOf(view, "needsYou")?.className).toContain("text-faint");
+		expect(legendOf(view, "needsYou")?.className).toContain("touch:hidden");
+		expect(plateOf(view, "yours").querySelectorAll("[data-landing-legend]")).toHaveLength(1);
+		/* A folded plate has no bars on show, so no legend. */
+		fireEvent.click(headerOf(view, "yours"));
+		expect(legendOf(view, "yours")).toBeNull();
+		/* Each dash carries its own title; the bar keeps its whole label; the
+		   bar goes where line one starves (under 1100px, the kit's `touch:`). */
+		const bar = plateOf(view, "needsYou").querySelector('[data-pr="3260"] [data-landing]') as HTMLElement;
+		expect(bar.getAttribute("aria-label")).toBe("CI needs work · Review passed · Rebase needs work · Land passed");
+		expect([...bar.children].map((dash) => dash.getAttribute("title"))).toEqual(["CI · needs work", "Review · passed", "Rebase · needs work", "Land · passed"]);
+		expect(bar.className).toContain("touch:hidden");
+		/* A plate of others' rows alone carries no bar and no legend. */
+		const market = pageOf(drawOf({ now: NOW, prs: [asked3473] }));
+		expect(market.container.querySelector("[data-landing]")).toBeNull();
+		expect(market.container.querySelector("[data-landing-legend]")).toBeNull();
 	});
 
 	test("a Working row wears Stop in red at rest, and its worker as a lane row under it", () => {
