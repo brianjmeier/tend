@@ -269,21 +269,23 @@ export default function WorkersView({
 		let stale = false;
 		void dispatchRef.current("clones", {}).then((result) => {
 			if (stale) return;
-			const clones = (result as { clones?: readonly { workerId: string; status: string; reason: string; fragment?: string }[] }).clones ?? [];
-			setInventory(new Map(clones.map(clone => [clone.workerId, { status: clone.status, why: clone.fragment === undefined ? retentionOf(clone.reason) : { fragment: clone.fragment, sentence: clone.reason } }])));
+			const clones = (result as { clones?: readonly { workerId: string; status: string; reason: string; fragment: string }[] }).clones ?? [];
+			setInventory(new Map(clones.map(clone => [clone.workerId, { status: clone.status, why: retentionOf(clone) }])));
 		}).catch(() => { if (!stale) setInventory(new Map()); });
 		return () => { stale = true; };
 	}, [retainedKey]);
 	const isReclaimable = (worker: WorkerSummary): boolean => inventory.get(worker.slot)?.status === "clean";
 	const reclaimable = retainedClones.filter(isReclaimable);
 	const withEdits = retainedClones.filter(worker => !isReclaimable(worker));
+	/* The groups say their names only when both stand (R4). */
+	const hasBothGroups = reclaimable.length > 0 && withEdits.length > 0;
 	/* Why the clone is kept, as a fragment for the reason line and the
 	   controller's sentence for the title (R7): the inventory's word today,
 	   else the roster's from archive time, else a departure nothing recorded. */
 	const whyKept = (worker: WorkerSummary): CloneRetention => {
 		const inventoried = inventory.get(worker.slot);
 		if (inventoried !== undefined) return inventoried.why;
-		return worker.cloneRetention === undefined ? CLONE_RETENTION.leftWithoutArchiving : retentionOf(worker.cloneRetention.reason);
+		return worker.cloneRetention === undefined ? CLONE_RETENTION.leftWithoutArchiving : retentionOf(worker.cloneRetention);
 	};
 	/* The row's title is the whole goal (R6), so where the clone lives moves
 	   to the repo chip's title — the chip stands for that checkout. */
@@ -551,8 +553,8 @@ export default function WorkersView({
 			   Worker's cue, never a jump (docs/pairing-on-workers.md) — and
 			   its monitors ONE chip after that, every monitor in its title
 			   (R1). The kit's RowChip carries no tone yet, so the alert case
-			   is its words alone. */
-			chips: [...row.chips, ...(row.cue === null ? [] : [row.cue]), ...(row.monitors === null ? [] : [{ text: row.monitors.text, title: row.monitors.title }])],
+			   is its words alone until it does. */
+			chips: [...row.chips, ...(row.cue === null ? [] : [row.cue]), ...(row.monitors === null ? [] : [row.monitors])],
 			/* The row keeps its hover state while its ⋯ menu stands (h5). */
 			...(id !== null && stage.menuFor === id ? { menuOpen: true } : {}),
 			...(selectedSlots.has(row.slot) ? { selected: true } : {}),
@@ -889,7 +891,7 @@ export default function WorkersView({
 						{ key: "edits", label: "With local edits", clones: withEdits, verb: (worker: WorkerSummary) => <IconButton name="x" label="Delete clone" size={13} box={24} disabled={deleting} onClick={() => askDelete([worker], false)} /> },
 					].filter(group => group.clones.length > 0).map(group => (
 						<div key={group.key}>
-							{reclaimable.length > 0 && withEdits.length > 0 ? (
+							{hasBothGroups ? (
 								<div className="flex h-7 items-center gap-2 pl-[10px] text-meta text-muted">
 									<span className="min-w-0 flex-1 truncate">{group.label} <span className="font-mono text-fact text-faint">{group.clones.length}</span></span>
 								</div>
@@ -897,15 +899,18 @@ export default function WorkersView({
 							{/* A retained clone has no session: no rename, no desk beside,
 							    no ⋯ — the kit's maintenance glyphs hidden; its one verb is
 							    the row's lead, drawn at rest (F1). */}
-							{group.clones.map(worker => (
-								<div key={worker.slot} className="[&_[data-hand]]:text-meta [&_[aria-label=Rename]]:hidden [&_[aria-label='Open_beside']]:hidden [&_[aria-label=More]]:hidden" title={`${worker.goal}\n${whyKept(worker).sentence}`}>
+							{group.clones.map(worker => {
+								const why = whyKept(worker);
+								return (
+								<div key={worker.slot} className="[&_[data-hand]]:text-meta [&_[aria-label=Rename]]:hidden [&_[aria-label='Open_beside']]:hidden [&_[aria-label=More]]:hidden" title={`${worker.goal}\n${why.sentence}`}>
 									<Row name={cloneName(worker.goal, worker.slot)} state="resting" word={CLONE_KEPT} age={ageOf(retainedAt(worker), now)}
-										hand={whyKept(worker).fragment}
+										hand={why.fragment}
 										chips={cloneChips(worker)}
 										lead={group.verb(worker)}
 									/>
 								</div>
-							))}
+								);
+							})}
 						</div>
 					)) : null}
 				</div>

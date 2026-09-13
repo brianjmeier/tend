@@ -103,8 +103,9 @@ export type RosterEntry = {
 	/** The record left the canvas; cloneRetention records any preserved files. The recipe stays so
 	 *  `restore` can reprovision the same managed path before a revive. */
 	archived?: boolean;
-	/** Session removed, but its clone is retained until safe cleanup succeeds. */
-	cloneRetention?: { at: string; reason: string };
+	/** Session removed, but its clone is retained until safe cleanup succeeds:
+	 *  the controller's sentence, and since R7 the fragment a row prints. */
+	cloneRetention?: { at: string; reason: string; fragment?: string };
 	/** The Worker's own word that its work is finished — on GitHub as `pr`
 	 *  when there is one — and that what becomes of it is Brian's call. */
 	done?: { at: string; summary: string; pr: number | null };
@@ -363,8 +364,8 @@ const exactEntry = (value: unknown): RosterEntry => {
 		entry.outcome = { at: text(outcome.at), summary: text(outcome.summary) };
 	}
 	if (record.cloneRetention !== undefined) {
-		const retained = exactly(record.cloneRetention, ["at", "reason"]);
-		entry.cloneRetention = { at: text(retained.at), reason: text(retained.reason) };
+		const retained = exactly(record.cloneRetention, ["at", "reason"], ["fragment"]);
+		entry.cloneRetention = { at: text(retained.at), reason: text(retained.reason), ...(retained.fragment === undefined ? {} : { fragment: text(retained.fragment) }) };
 	}
 	if (record.done !== undefined) {
 		const done = exactly(record.done, ["at", "summary", "pr"]);

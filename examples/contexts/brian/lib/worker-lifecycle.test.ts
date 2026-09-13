@@ -11,7 +11,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { ManagedWorkspaces } from "./managed-workspaces";
+import { WorkspacePreservedError, type ManagedWorkspaces } from "./managed-workspaces";
 import { createWorkerLifecycle } from "./worker-lifecycle";
 import { createCleanupQueue, createWorkerRoster, type RosterEntry } from "./worker-roster";
 
@@ -26,7 +26,7 @@ const entry = (slot: string, over: Partial<RosterEntry>): RosterEntry => ({
 	...over,
 });
 
-const standing = async (entries: RosterEntry[], heldElsewhere: string[] = []) => {
+const standing = async (entries: RosterEntry[], heldElsewhere: string[] = [], refuses: (slot: string) => Error | null = () => null) => {
 	const root = mkdtempSync(join(tmpdir(), "tend-lifecycle-"));
 	garbage.push(root);
 	const roster = createWorkerRoster({ root });
@@ -34,7 +34,11 @@ const standing = async (entries: RosterEntry[], heldElsewhere: string[] = []) =>
 	const onDisk = new Set(entries.map((each) => each.slot));
 	const removed: string[] = [];
 	const workspaces = {
-		remove: async (slot: string) => { removed.push(slot); onDisk.delete(slot); },
+		remove: async (slot: string) => {
+			const refusal = refuses(slot);
+			if (refusal !== null) throw refusal;
+			removed.push(slot); onDisk.delete(slot);
+		},
 		list: async () => [...onDisk],
 	} as unknown as ManagedWorkspaces;
 	const lifecycle = createWorkerLifecycle({ roster, cleanup: createCleanupQueue({ root }), isolatedWorkspaces: () => workspaces, heldElsewhere: async () => new Set(heldElsewhere) });
@@ -42,6 +46,19 @@ const standing = async (entries: RosterEntry[], heldElsewhere: string[] = []) =>
 };
 
 describe("cleaning up clones", () => {
+	test("a clone the controller keeps is recorded with its sentence and its fragment (R7); a removal that fails for any other reason reads as could not verify", async () => {
+		const dirty = new WorkspacePreservedError({ slot: "kept", checkout: "/clones/kept/checkout", status: "preserved", reason: "The checkout contains changed, untracked, or ignored files.", fragment: "changed or untracked files" });
+		const { lifecycle, roster, tend } = await standing(
+			[entry("kept", { sessionId: "sess-kept", archived: true }), entry("odd", { sessionId: "sess-odd", archived: true })],
+			[],
+			(slot) => ({ kept: dirty, odd: new Error("disk went away") })[slot] ?? null,
+		);
+		await lifecycle.cleanupClones(tend, [], ["kept", "odd"]);
+		const entries = await roster.entries();
+		expect(entries.find((each) => each.slot === "kept")!.cloneRetention).toMatchObject({ reason: "The checkout contains changed, untracked, or ignored files.", fragment: "changed or untracked files" });
+		expect(entries.find((each) => each.slot === "odd")!.cloneRetention).toMatchObject({ reason: "Could not verify the checkout: disk went away", fragment: "could not verify" });
+	});
+
 	test("a departed Worker's clone is reclaimed when the user names it; one still on the board is retained", async () => {
 		const { lifecycle, removed, roster, tend } = await standing([
 			entry("gone", { sessionId: "sess-gone", departed: true }),

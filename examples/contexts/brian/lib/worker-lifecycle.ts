@@ -1,6 +1,7 @@
 import { omit } from "./decode";
 import { messageOf } from "./errors";
-import { isManagedRepository, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
+import { couldNotVerify, type CloneRetention } from "./clone-retention";
+import { isManagedRepository, WorkspacePreservedError, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
 import {
 	slotFromDisplayName,
 	type CleanupQueue,
@@ -150,10 +151,12 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		}
 	};
 
-	const settle = async (slot: string, retainedReason?: string): Promise<void> => {
+	/* The record carries the sentence and its fragment together (R7), so a
+	   row never has to look the sentence back up. */
+	const settle = async (slot: string, retained?: CloneRetention): Promise<void> => {
 		await roster.patch(slot, (entry) => ({
 			...omit(entry, "cloneRetention"), archived: true,
-			...(retainedReason === undefined ? {} : { cloneRetention: { at: now(), reason: retainedReason } }),
+			...(retained === undefined ? {} : { cloneRetention: { at: now(), reason: retained.sentence, fragment: retained.fragment } }),
 		}));
 		await cleanup.mutate((intents) => ({
 			intents: intents.filter((intent) => intent.slot !== slot),
@@ -163,10 +166,14 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 
 	/** A failed proof or cleanup preserves the clone without trapping the session. */
 	const reclaimOrRetain = async (tend: Handle, slot: string): Promise<void> => {
-		let reason: string | undefined;
+		let retained: CloneRetention | undefined;
 		try { await reclaim(tend, slot); }
-		catch (error) { reason = messageOf(error); }
-		await settle(slot, reason);
+		catch (error) {
+			retained = error instanceof WorkspacePreservedError
+				? { fragment: error.assessment.fragment, sentence: error.assessment.reason }
+				: couldNotVerify(messageOf(error));
+		}
+		await settle(slot, retained);
 	};
 
 	const queue = async (intent: CleanupIntent): Promise<void> => {

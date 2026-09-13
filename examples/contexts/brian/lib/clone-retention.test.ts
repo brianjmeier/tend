@@ -26,9 +26,13 @@ describe("clone retention", () => {
 		["This clone has no confirmed removed owner; it may still be in use.", "workspace not owned"],
 		["Clone retained: Could not verify the checkout: git failed.", "could not verify"],
 		["Something nobody wrote down.", "could not verify"],
-	])("%s → %s", (sentence, fragment) => {
-		const read = retentionOf(sentence);
+	])("a record from before R7, %s → %s", (sentence, fragment) => {
+		const read = retentionOf({ reason: sentence });
 		expect(read.fragment).toBe(fragment);
 		expect(read.sentence).toBe(sentence.replace(/^Clone retained: /, ""));
+	});
+
+	test("a record that carries its fragment is read as written, never looked up", () => {
+		expect(retentionOf({ reason: "Something nobody wrote down.", fragment: "files outside the checkout" })).toEqual({ fragment: "files outside the checkout", sentence: "Something nobody wrote down." });
 	});
 });

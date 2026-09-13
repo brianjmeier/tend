@@ -323,13 +323,11 @@ export const createWorkersContext = (
 		for (const worker of projection.workers) {
 			const id = worker.sessionId;
 			if (id === null || !onBoard.has(id)) continue;
-			const chip = monitorsChip(monitors[id] ?? []);
-			const chips = chip === null ? [] : [chip.text];
-			const worn = chips.join("\n");
+			const worn = monitorsChip(monitors[id] ?? [])?.text ?? "";
 			if ((wornChips.get(id) ?? "") === worn) continue;
 			wornChips.set(id, worn);
 			const card = workerCard(worker);
-			await quietly(tend.sessions.draw(id, { ...card, chips: [...(card.chips ?? []), ...chips] }));
+			await quietly(tend.sessions.draw(id, { ...card, chips: [...(card.chips ?? []), ...(worn === "" ? [] : [worn])] }));
 		}
 	};
 
