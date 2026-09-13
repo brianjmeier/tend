@@ -188,7 +188,7 @@ describe("the Pull requests page", () => {
 		expect(screenOf(draw, "volunteers").volunteers.map((node) => node.row.number)).toEqual([3303]);
 	});
 
-	test("the two modes are header pills beside Filters, each a choice of off · ask · auto that sets its action; no strip, no Filters bar under the header", async () => {
+	test("the two modes are header rails beside Filters, each a choice of off · ask · auto that sets its action; no strip, no Filters bar under the header", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
 		/* The shell's title slot, as ContextPage lends it: the pills portal in. */
 		const slot = document.createElement("span");
@@ -204,6 +204,21 @@ describe("the Pull requests page", () => {
 		const fixing = within(pills.getByRole("radiogroup", { name: "Fixing" }));
 		expect(reviewing.getAllByRole("radio").map((radio) => [radio.textContent, radio.getAttribute("aria-checked")])).toEqual([["off", "true"], ["ask", "false"], ["auto", "false"]]);
 		expect(fixing.getByRole("radio", { name: "off" }).getAttribute("aria-checked")).toBe("true");
+		/* Each rail is named by its glyph and its word in the eyebrow voice —
+		   no ink label, no wash, no pill border — so the name cannot read as a
+		   fourth option beside off · ask · auto (R11). */
+		const railOf = (name: string) => slot.querySelector(`[data-switch="${name}"]`) as HTMLElement;
+		const nameOf = (name: string) => railOf(name).querySelector("[data-rail-name]") as HTMLElement;
+		expect(nameOf("reviewing").textContent).toBe("Review");
+		expect(nameOf("fixing").textContent).toBe("Fix");
+		for (const name of ["reviewing", "fixing"]) {
+			expect(nameOf(name).querySelector("svg")).not.toBeNull();
+			expect(nameOf(name).className).toContain("text-eyebrow");
+			expect(nameOf(name).className).toContain("text-muted");
+			expect(nameOf(name).className).not.toContain("bg-selected");
+			expect(nameOf(name).className).not.toContain("text-ink");
+			expect(railOf(name).className).not.toContain("border");
+		}
 		expect(pills.getByRole("button", { name: "Refresh" })).toBeDefined();
 		expect(view.container.querySelector("[data-strip]")).toBeNull();
 		expect(view.container.textContent).not.toContain("switch off");

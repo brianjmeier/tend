@@ -285,15 +285,24 @@ export const screenOf = (draw: PrsDraw, query: string, filters: FilterValue = NO
 
 export const laterFactsOf = (nodes: readonly Node[]) => laterCountsOf([...nodes]).map(({ group, count }) => ({ word: LATER_WORD[group], count }));
 
-/* Each lane's mode is a pill: its name, then off · ask · auto as one choice. */
-function ModePill({ draw, name, controls }: { readonly draw: PrsDraw; readonly name: "reviewing" | "fixing"; readonly controls: Controls }) {
+/* Each lane's mode is a rail: the lane's glyph and its word in the eyebrow
+   voice, no pill border, no wash — so the name cannot read as a fourth
+   option beside off · ask · auto (R11). */
+const RAIL: Readonly<Record<"reviewing" | "fixing", { readonly label: string; readonly word: string; readonly icon: IconName }>> = {
+	reviewing: { label: "Reviewing", word: "Review", icon: "eye" },
+	fixing: { label: "Fixing", word: "Fix", icon: "bolt" },
+};
+function ModeRail({ draw, name, controls }: { readonly draw: PrsDraw; readonly name: "reviewing" | "fixing"; readonly controls: Controls }) {
 	const key = `switch:${name}`;
 	const state = controls.state(key);
-	const label = name === "reviewing" ? "Reviewing" : "Fixing";
+	const rail = RAIL[name];
 	return (
-		<span data-switch={name} className="inline-flex h-7 items-center gap-2 whitespace-nowrap rounded-press border border-line px-2 text-note">
-			<span className="text-note text-ink">{label}</span>
-			<Segmented label={label} value={draw.switches[name]} options={MODES} onChange={(mode) => controls.run(key, name, { mode })} />
+		<span data-switch={name} className="inline-flex h-7 items-center gap-2 whitespace-nowrap text-note">
+			<span data-rail-name="" className="inline-flex items-center gap-[6px] text-eyebrow uppercase text-muted">
+				<Icon name={rail.icon} size={14} />
+				{rail.word}
+			</span>
+			<Segmented label={rail.label} value={draw.switches[name]} options={MODES} onChange={(mode) => controls.run(key, name, { mode })} />
 			{state.failure === undefined ? null : <span className="text-note text-red">{state.failure}</span>}
 		</span>
 	);
@@ -336,8 +345,8 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 			{draw === null ? null : (
 				<RegionActions>
 					<PrFilters value={filters} query={query} records={records} stage={stage} onChange={(next, text) => { setFilters(next); setQuery(text); }} initiallyOpen={stage.key === "filters"} />
-					<ModePill draw={draw} name="reviewing" controls={controls} />
-					<ModePill draw={draw} name="fixing" controls={controls} />
+					<ModeRail draw={draw} name="reviewing" controls={controls} />
+					<ModeRail draw={draw} name="fixing" controls={controls} />
 					<IconButton
 						name="refresh"
 						label="Refresh"
