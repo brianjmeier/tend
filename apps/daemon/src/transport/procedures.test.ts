@@ -699,12 +699,13 @@ describe("the hosting procedures", () => {
     })
     const rect = { id: "a", kind: "rect" as const, x: 0, y: 0, w: 100, h: 40, text: "parser" }
 
+    /* A patch without file cards answers nothing about them (DK-12). */
     expect(
       await procedures["board.patch"]!(
         { session: "sess-plan", board: "plan", ops: [{ op: "add", shape: rect }] },
         { caller: { kind: "user" } },
       ),
-    ).toBeUndefined()
+    ).toEqual({})
     /* The agent's own conversation is implied by its credential. */
     await procedures["board.patch"]!(
       { board: "plan", ops: [{ op: "select", ids: ["a"] }] },
