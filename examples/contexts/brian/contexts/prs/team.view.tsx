@@ -99,11 +99,10 @@ const hoverVerbsOf = (row: Row): Verb[] => [
 	...(row.session?.running === true && row.press !== "stop" ? [{ id: "stop", label: "Stop", icon: "square" as const, action: "stop", input: { pr: row.number }, danger: true as const }] : []),
 ];
 
-const TONE_OF_PLATE: Readonly<Record<PlateId, PrFact["tone"]>> = { needsYou: "red", working: "green", yours: "muted", volunteers: "muted", later: "muted" };
-const factsOf = (row: Row): PrFact[] => {
-	const tone = row.press === "autoMerge" ? "green" : TONE_OF_PLATE[row.plate];
-	return row.headline.split(" · ").filter((text) => text.length > 0).map((text) => ({ text, tone }));
-};
+/* The first fact wears its source's tone — the view's, in the gates' words — and the trailing facts are muted (R15). */
+const FACT_TONE: Readonly<Record<Tone, NonNullable<PrFact["tone"]>>> = { bad: "red", warn: "amber", ok: "green", none: "muted" };
+const factsOf = (row: Row): PrFact[] =>
+	row.headline.split(" · ").filter((text) => text.length > 0).map((text, index) => ({ text, tone: index === 0 ? FACT_TONE[row.headlineTone] : "muted" }));
 
 const ageOf = (row: Row): string => prAge(row.waitingHours) ?? "";
 

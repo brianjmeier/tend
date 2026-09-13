@@ -20,6 +20,8 @@ export type Row = {
   alsoAsked: string[]
   plate: Plate; laterGroup: LaterGroup | null
   headline: string
+  /** The headline's first fact wears its source's tone (R15): a gate's Next in the gate's tone, an obligation warn, a failure bad, a live lane ok, the rest none. */
+  headlineTone: Tone
   press: Press
   next: string | null; then: string[]
   gates: Gate[]
@@ -74,26 +76,29 @@ export const gatesOf = (gh: GitHubFacts, me: string): Gate[] =>
     return { id, tone: picked.tone, facts: [picked.says(gh, me)] }
   })
 
-type Next = { holds: OnFacts; says: (gh: GitHubFacts, me: string) => string }
+// Each Next wears the tone of the gate it comes from (R15); a landing sentence is ok — the PR is going.
+type Next = { tone: Tone; holds: OnFacts; says: (gh: GitHubFacts, me: string) => string }
 const NEXT: Next[] = [
-  { holds: wasDequeued,                                  says: (gh) => `dropped from the merge queue — ${gh.dequeuedReason}` },
-  { holds: (gh) => gh.hasConflicts,                      says: (gh) => `rebase onto ${gh.baseRef} — conflict` },
-  { holds: (gh) => gh.isCiFailing,                       says: () => "make CI green" },
-  { holds: (gh) => gh.hasChangesRequested,               says: () => "address the change request" },
-  { holds: (gh, me) => threadsAwaitingAuthor(gh, me).length > 0, says: (gh, me) => `answer ${threadsAwaitingAuthor(gh, me).length} review threads` },
-  { holds: (gh) => !gh.isApproved,                       says: () => "waiting for approval" },
+  { tone: "bad",  holds: wasDequeued,                                  says: (gh) => `dropped from the merge queue — ${gh.dequeuedReason}` },
+  { tone: "bad",  holds: (gh) => gh.hasConflicts,                      says: (gh) => `rebase onto ${gh.baseRef} — conflict` },
+  { tone: "bad",  holds: (gh) => gh.isCiFailing,                       says: () => "make CI green" },
+  { tone: "bad",  holds: (gh) => gh.hasChangesRequested,               says: () => "address the change request" },
+  { tone: "bad",  holds: (gh, me) => threadsAwaitingAuthor(gh, me).length > 0, says: (gh, me) => `answer ${threadsAwaitingAuthor(gh, me).length} review threads` },
+  { tone: "warn", holds: (gh) => !gh.isApproved,                       says: () => "waiting for approval" },
 ]
 const LANDING: Next[] = [
-  { holds: (gh) => gh.isQueued,                          says: () => "in the merge queue" },
-  { holds: (gh) => gh.isAutoMergeOn,                     says: () => "auto merge on — lands when the gates pass" },
-  { holds: always,                                       says: () => "ready — turn auto merge on" },
+  { tone: "ok",   holds: (gh) => gh.isQueued,                          says: () => "in the merge queue" },
+  { tone: "ok",   holds: (gh) => gh.isAutoMergeOn,                     says: () => "auto merge on — lands when the gates pass" },
+  { tone: "ok",   holds: always,                                       says: () => "ready — turn auto merge on" },
 ]
 // Every failing gate in order; the first is the Next, the rest the desk's "then" clause.
-export const nextStepsOf = (gh: GitHubFacts, me: string): string[] => {
-  const gates = pickAll(NEXT, gh, me).map((entry) => entry.says(gh, me))
-  return gates.length > 0 ? gates : [pick(LANDING, gh, me).says(gh, me)]
+const nextsOf = (gh: GitHubFacts, me: string): Next[] => {
+  const gates = pickAll(NEXT, gh, me)
+  return gates.length > 0 ? gates : [pick(LANDING, gh, me)]
 }
+export const nextStepsOf = (gh: GitHubFacts, me: string): string[] => nextsOf(gh, me).map((entry) => entry.says(gh, me))
 export const nextOf = (gh: GitHubFacts, me: string): string => nextStepsOf(gh, me)[0]!
+const nextToneOf = (gh: GitHubFacts, me: string): Tone => nextsOf(gh, me)[0]!.tone
 
 const asksYou: Holds        = (pr) => pr.memory.question !== null
 const hasDraft: Holds       = (pr) => pr.memory.draft !== null
@@ -115,27 +120,29 @@ const draftHeadline = (draft: Review | null) => draft === null ? "" : `draft · 
 const reviewSkipReason = (pr: PullRequest, me: string) => leadingRefusal(reviewLane.rules, pr, me).reason
 const rereviewHeadline = (gh: GitHubFacts) => `re-review due · you reviewed ${short(gh.myLastReviewAt!)} · head moved`
 
-type Situation = { holds: Holds; plate: Plate; press: Press; headline: (pr: PullRequest, me: string) => string }
+type Situation = { holds: Holds; plate: Plate; press: Press; headline: (pr: PullRequest, me: string) => string; tone: Tone | ((pr: PullRequest, me: string) => Tone) }
 const pickBy = <T extends { holds: Holds }>(table: T[], pr: PullRequest, me: string): T => table.find((entry) => entry.holds(pr, me)) ?? table[table.length - 1]!
+const nextTone = (pr: PullRequest, me: string): Tone => nextToneOf(pr.gh, me)
 
 // Read top-down; the first situation that holds is the row. Order is the priority.
+// The tone is the headline's source's (R15): an obligation on Brian warns, a failure is bad, a live lane ok, a Next its gate's.
 export const SITUATIONS: Situation[] = [
-  { holds: asksYou,      plate: "needsYou",   press: "answer",    headline: (pr) => `asks you · ${pr.memory.question}` },
-  { holds: isWorking,    plate: "working",    press: "stop",      headline: (pr, me) => (isMine.holds(pr, me) ? "fixing" : "reviewing") },
-  { holds: hasDraft,     plate: "needsYou",   press: "post",      headline: (pr) => draftHeadline(pr.memory.draft) },
-  { holds: gaveUpOnMine, plate: "needsYou",   press: "fix",       headline: () => "failed twice at this head" },
-  { holds: gaveUpOnTheirs, plate: "needsYou", press: "review",    headline: () => "failed twice at this head" },
-  { holds: isMutedByMe,  plate: "yours",      press: "unmute",    headline: () => "muted · yours to finish" },
-  { holds: isMyDraft,    plate: "later",      press: null,        headline: () => "draft" },
-  { holds: isLeftToYou,  plate: "needsYou",   press: "fix",       headline: (pr, me) => nextOf(pr.gh, me) },
-  { holds: canLand,      plate: "yours",      press: "autoMerge", headline: (pr, me) => nextOf(pr.gh, me) },
-  { holds: isMine.holds, plate: "yours",      press: null,        headline: (pr, me) => nextOf(pr.gh, me) },
-  { holds: isMutedForMe, plate: "later",      press: "unmute",    headline: () => "muted" },
-  { holds: isAskedOfMe,  plate: "needsYou",   press: "review",    headline: () => "asked you" },
-  { holds: isRereviewDue, plate: "needsYou",  press: "review",    headline: (pr) => rereviewHeadline(pr.gh) },
-  { holds: isApprovedWithoutMe, plate: "later", press: null,      headline: () => "approved without you" },
-  { holds: canVolunteer, plate: "volunteers", press: null,        headline: () => "" },
-  { holds: () => true,   plate: "later",      press: null,        headline: (pr, me) => reviewSkipReason(pr, me) },
+  { holds: asksYou,      plate: "needsYou",   press: "answer",    headline: (pr) => `asks you · ${pr.memory.question}`,                    tone: "warn" },
+  { holds: isWorking,    plate: "working",    press: "stop",      headline: (pr, me) => (isMine.holds(pr, me) ? "fixing" : "reviewing"), tone: "ok" },
+  { holds: hasDraft,     plate: "needsYou",   press: "post",      headline: (pr) => draftHeadline(pr.memory.draft),                     tone: "warn" },
+  { holds: gaveUpOnMine, plate: "needsYou",   press: "fix",       headline: () => "failed twice at this head",                           tone: "bad" },
+  { holds: gaveUpOnTheirs, plate: "needsYou", press: "review",    headline: () => "failed twice at this head",                           tone: "bad" },
+  { holds: isMutedByMe,  plate: "yours",      press: "unmute",    headline: () => "muted · yours to finish",                             tone: "none" },
+  { holds: isMyDraft,    plate: "later",      press: null,        headline: () => "draft",                                               tone: "none" },
+  { holds: isLeftToYou,  plate: "needsYou",   press: "fix",       headline: (pr, me) => nextOf(pr.gh, me),                               tone: nextTone },
+  { holds: canLand,      plate: "yours",      press: "autoMerge", headline: (pr, me) => nextOf(pr.gh, me),                               tone: nextTone },
+  { holds: isMine.holds, plate: "yours",      press: null,        headline: (pr, me) => nextOf(pr.gh, me),                               tone: nextTone },
+  { holds: isMutedForMe, plate: "later",      press: "unmute",    headline: () => "muted",                                               tone: "none" },
+  { holds: isAskedOfMe,  plate: "needsYou",   press: "review",    headline: () => "asked you",                                           tone: "warn" },
+  { holds: isRereviewDue, plate: "needsYou",  press: "review",    headline: (pr) => rereviewHeadline(pr.gh),                            tone: "warn" },
+  { holds: isApprovedWithoutMe, plate: "later", press: null,      headline: () => "approved without you",                                tone: "none" },
+  { holds: canVolunteer, plate: "volunteers", press: null,        headline: () => "",                                                    tone: "none" },
+  { holds: () => true,   plate: "later",      press: null,        headline: (pr, me) => reviewSkipReason(pr, me),                        tone: "none" },
 ]
 
 type Later = { group: LaterGroup; holds: Holds }
@@ -164,6 +171,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     parent: pr.parent?.gh.number ?? null,
     alsoAsked: gh.requestedReviewers.filter((login) => login !== me),
     plate: situation.plate, laterGroup, headline: situation.headline(pr, me), press: situation.press,
+    headlineTone: typeof situation.tone === "function" ? situation.tone(pr, me) : situation.tone,
     next, then,
     gates: gatesOf(gh, me),
     question: memory.question, draft: memory.draft, session: memory.session, instruction: memory.instruction,

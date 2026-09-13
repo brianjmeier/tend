@@ -302,6 +302,23 @@ describe("the Pull requests page", () => {
 		expect(market.container.querySelector("[data-landing-legend]")).toBeNull();
 	});
 
+	test("reason lines are toned by source, not by plate (R15): asked you and a re-review due are amber, a conflict red, the trailing facts muted, the age plain until it is warm", () => {
+		const view = pageOf(draw);
+		const asked = plateOf(view, "needsYou").querySelector('[data-pr="3473"]') as HTMLElement;
+		expect(within(asked).getByText("asked you").className).toContain("text-amber");
+		const rereview = pageOf(drawOf({ now: NOW, prs: [{ number: 3394, myReviewAt: "a".repeat(40), head: "b".repeat(40), isApprovalShort: true }] }));
+		const stale = plateOf(rereview, "needsYou").querySelector('[data-pr="3394"]') as HTMLElement;
+		expect(within(stale).getByText("re-review due").className).toContain("text-amber");
+		expect(within(stale).getByText("you reviewed aaaaaaa").className).toContain("text-muted");
+		expect(within(stale).getByText("head moved").className).toContain("text-muted");
+		/* A worker's question is an ask, not a failure: amber, the question muted after it. */
+		const asking = pageOf(drawOf({ now: NOW, prs: [mine(3394, { waitingHours: 2, remembered: { fix: { state: "question", question: "keep both columns?" } } })] }));
+		expect(asking.getByText("asks you").className).toContain("text-amber");
+		expect(asking.getByText("keep both columns?").className).toContain("text-muted");
+		/* Under Needs you the age is plain under a day — the wait, not the plate, warms it. */
+		expect(asking.getByText("2h").className).toContain("text-faint");
+	});
+
 	test("a Working row wears Stop in red at rest, and its worker as a lane row under it", () => {
 		const view = pageOf(draw);
 		const working = plateOf(view, "working").querySelector('[data-pr="3300"]') as HTMLElement;

@@ -182,6 +182,33 @@ describe("the Next line on Brian's own PR: the first failing gate, as the action
 	});
 });
 
+describe("the headline's first fact wears its source's tone (R15)", () => {
+	test("a gate's Next wears the gate's tone: a conflict, red CI, a change request, threads and a queue drop are bad; waiting for approval warns; a landing sentence is ok", () => {
+		const toneOf = (over: Partial<WorldPull>) => seenPr(world(mine(1, over)), 1).tone;
+		expect(toneOf({ hasConflicts: true })).toBe("bad");
+		expect(toneOf({ ci: "failing" })).toBe("bad");
+		expect(toneOf({ changesRequestedBy: ["alanpog"] })).toBe("bad");
+		expect(toneOf({ threads: [{ by: "alanpog" }] })).toBe("bad");
+		expect(toneOf({ dequeuedReason: "CI failed in the queue" })).toBe("bad");
+		expect(toneOf({})).toBe("warn");
+		expect(toneOf({ isApproved: true })).toBe("ok");
+		expect(toneOf({ isApproved: true, isAutoMergeOn: true })).toBe("ok");
+		expect(toneOf({ isApproved: true, isQueued: true })).toBe("ok");
+	});
+
+	test("an obligation on Brian warns — asked you, a re-review due, a worker's question, a draft to post; a live lane is ok; muted, a draft and Later's reasons are none", () => {
+		const tones = Object.fromEntries(seen(market).map((row) => [row.number, row.tone]));
+		expect(tones).toEqual({ 3473: "warn", 3394: "warn", 3303: "none", 3220: "none", 3467: "none", 3380: "none" });
+		expect(seenPr(world(mine(3075, { remembered: { fix: { state: "question", question: "which policy wins?" } } })), 3075).tone).toBe("warn");
+		expect(seenPr(world({ number: 3462, remembered: { draft: { event: "APPROVE", findings: 2 } } }), 3462).tone).toBe("warn");
+		expect(seenPr(world(mine(3075, { ci: "failing", remembered: { fix: { state: "running" } } })), 3075).tone).toBe("ok");
+		expect(seenPr(world({ number: 3462, remembered: { review: { sessionId: "sess-1" } } }), 3462).tone).toBe("ok");
+		expect(seenPr(world(mine(3260, { ci: "failing", remembered: { muted: "atHead" } })), 3260).tone).toBe("none");
+		expect(seenPr(world({ number: 3473, requestedReviewers: [ME], remembered: { muted: "atHead" } }), 3473).tone).toBe("none");
+		expect(seenPr(world(mine(3600, { isDraft: true })), 3600).tone).toBe("none");
+	});
+});
+
 describe("what a review thread asks of the author", () => {
 	const owes = (...threads: Thread[]) => seenPr(world(mine(1, { threads })), 1).plate === "needsYou";
 

@@ -100,6 +100,7 @@ const seenOf = (row: Row): Seen => ({
   plate: row.plate,
   later: row.laterGroup,
   headline: row.headline,
+  tone: row.headlineTone,
   press: row.press === null ? null : PRESS_LABEL[row.press],
   presses: row.press === null ? [] : [PRESS_LABEL[row.press]],
   next: row.next,

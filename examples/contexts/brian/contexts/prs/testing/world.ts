@@ -117,6 +117,8 @@ export type Seen = {
 	plate: Plate;
 	later: LaterGroup | null;
 	headline: string;
+	/** The colour the headline's first fact wears: bad is red, warn amber, ok green, none muted. */
+	tone: Tone;
 	/** The press standing on the row; null where the next move is not his. */
 	press: string | null;
 	/** Every press the row offers, at rest or under the pointer. */

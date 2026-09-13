@@ -64,7 +64,8 @@ describe("a pressed Fix", () => {
 		await tend.tick();
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(1);
-		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed twice at this head" });
+		/* Giving up is a failure, so the reason line is red (R15). */
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed twice at this head", tone: "bad" });
 		await tend.press.fix(3260);
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
