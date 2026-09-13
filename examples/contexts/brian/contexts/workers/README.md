@@ -101,7 +101,8 @@ so the roster has an entry but no session to archive — keeps its clone through
 every sweep, because the session may live on in another context. The user's
 `cleanupClones({ workerIds: [...] })` and `deleteClone` reclaim such a clone
 when he names it; `clones({})` lists it as removed, and the page's *Retained
-clones* fold shows it as `departed · clone kept` with the same Reclaim (when
+clones* fold shows it as `clone kept` — the reason line saying it left without
+archiving — with the same Reclaim (when
 the inventory finds it clean) or Delete (confirmed) as a retained one. A
 clone another context's session works in — the PRs babysitter after a
 handoff — is preserved by name and never reclaimed. Four departed Workers

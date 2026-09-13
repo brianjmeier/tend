@@ -226,6 +226,18 @@ export const lineOf = (session: ScreenSession | undefined, worker: WorkerSummary
 	return said(session?.conversation?.statusLine) ?? said(session?.conversation?.question) ?? (report === null ? null : firstSentence(report));
 };
 
+/** A retained clone's name (R5): the goal, or — for a lane started with no
+ *  goal, `interactive` or nothing — `interactive · <the slot's first 8 hex>`,
+ *  so four of them tell apart. */
+export const cloneName = (goal: string, slot: string): string => {
+	const said = goal.trim();
+	return said === "" || said === "interactive" ? `interactive · ${slot.slice(0, 8)}` : said;
+};
+
+/** The one state word a retained clone wears (R5): departed or archived,
+ *  the clone is kept — the reason line says which. */
+export const CLONE_KEPT = "clone kept";
+
 /** The branch chip's cap (R3): a ticket-keyed branch is 62ch with its owner
  *  gone, and the key stands at its head, so the head is what survives. */
 export const BRANCH_CHIP_CAP = 24;

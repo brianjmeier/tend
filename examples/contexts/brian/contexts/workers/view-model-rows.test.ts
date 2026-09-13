@@ -12,6 +12,7 @@ import type { WorkerSummary } from "./controller";
 import type { ScreenSession } from "./view-model";
 import {
 	ageOf,
+	cloneName,
 	doneWord,
 	branchChip,
 	bubbleOf,
@@ -120,6 +121,19 @@ describe("branchChip", () => {
 	])("%s → %s for brian", (branch, chip) => {
 		expect(branchChip(branch, "brian")).toBe(chip);
 		expect(branchChip(branch, "brian").length).toBeLessThanOrEqual(24);
+	});
+});
+
+/* ————— a retained clone's name ————— */
+
+describe("cloneName", () => {
+	test.each([
+		["Rename the loader", "3f9a2c1e-0b1d-4c2e-9f00-000000000000", "Rename the loader"],
+		["interactive", "3f9a2c1e-0b1d-4c2e-9f00-000000000000", "interactive · 3f9a2c1e"],
+		["", "8b17d04a-0b1d-4c2e-9f00-000000000000", "interactive · 8b17d04a"],
+		["  interactive  ", "c02e77b9-0b1d-4c2e-9f00-000000000000", "interactive · c02e77b9"],
+	])("%s · %s → %s", (goal, slot, name) => {
+		expect(cloneName(goal, slot)).toBe(name);
 	});
 });
 
