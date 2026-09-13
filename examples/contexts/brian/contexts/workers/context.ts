@@ -251,6 +251,23 @@ const stopTreeInput = {
 	},
 } as const;
 
+const answerInput = {
+	sessionId: { type: "string", description: "The Worker session whose dialog is answered." },
+	requestId: { type: "string", description: "The pending request, as the glance's ask names it." },
+	value: { type: "string", optional: true, description: "A select's chosen option, or the reply to a free-text ask." },
+	confirmed: { type: "boolean", optional: true, description: "A permission's answer: true allows, false denies." },
+} as const;
+
+/** The row's answer, in the daemon's one shape (`{value}` or `{confirmed}`,
+ *  session-host.ts): a permission denied is `confirmed: false`, never a
+ *  cancel — the agent hears no, not nothing (R10). */
+const responseOf = (input: InferActionInput<typeof answerInput>): { value: string } | { confirmed: boolean } => {
+	if (input.value !== undefined && input.confirmed !== undefined) throw new Error("Answer with a value or with confirmed, not both.");
+	if (input.value !== undefined) return { value: input.value };
+	if (input.confirmed !== undefined) return { confirmed: input.confirmed };
+	throw new Error("Answer with a value or with confirmed.");
+};
+
 /* ————— monitors (docs/worker-monitors.md): the four actions' inputs ————— */
 const addMonitorInput = {
 	name: { type: "string", description: "1–40 lowercase letters, digits and hyphens; unique among your monitors." },
@@ -765,6 +782,19 @@ export const createWorkersContext = (
 					input: InferActionInput<typeof stopTreeInput>,
 					ctx: ActionProps,
 				) => workerController.stopTree(tend, ctx, input),
+			},
+
+			/* The row's answer (R10) rides the same verb the desk's cards and
+			   composer ride — `sessions.respond` — so there is one way a dialog
+			   is answered. User only: Tend relays an answer, never gives one. */
+			answer: {
+				description: "Answer a Worker's pending dialog from its row: a select by one of its options, a permission by confirmed true or false, a free-text ask by a reply. User only.",
+				input: answerInput,
+				access: "user",
+				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof answerInput>, _ctx: ActionProps) => {
+					await tend.sessions.respond({ id: input.sessionId, requestId: input.requestId, response: responseOf(input) });
+					return {};
+				},
 			},
 
 			/* ————— monitors: a Worker's own watchers (docs/worker-monitors.md) ————— */

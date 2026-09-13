@@ -55,7 +55,7 @@ const fixture = async (profile: WorkflowProfile = personal(), machine = "local",
   const kit = conversationTestKit()
   const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")) })
   const draws: WorkerRegion[] = []
-  const tend = { draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }) } as unknown as Tend<WorkerRegion, WorkerCard>
+  const tend = { draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: kit.sessions } as unknown as Tend<WorkerRegion, WorkerCard>
   const spawn = (name: string) => kit.sessions.spawn({ displayName: name, conversation: {} })
   const isolated = await spawn("worker:iso · Fix the thing")
   const shared = await spawn("worker:shr · Read the thing")
@@ -95,6 +95,24 @@ test("the five actions stand beside every Workers action that was there, with th
   expect(["filesList", "filesRead", "filesSave", "filesComplete"].map((name) => actions[name]?.access)).toEqual(["user", "user", "user", "user"])
   expect(actions.filesReveal?.access).toBe("context")
   expect(context.machine.transport).toBe("local")
+})
+
+test("a row's answer rides sessions.respond in the daemon's one shape (R10): an option or a reply as value, a permission as confirmed — denied is false, never a cancel", async () => {
+  const f = await fixture()
+  expect(f.context.actions?.answer?.access).toBe("user")
+  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "r1", value: "shared" })
+  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "r2", confirmed: false })
+  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "r3", value: "Keep the guard fail-closed." })
+  expect(f.kit.get(f.isolated.id).responses).toEqual([
+    { requestId: "r1", response: { value: "shared" } },
+    { requestId: "r2", response: { confirmed: false } },
+    { requestId: "r3", response: { value: "Keep the guard fail-closed." } },
+  ])
+  /* One shape per answer, and always one. */
+  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "r4" })).rejects.toThrow("value or with confirmed")
+  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "r4", value: "a", confirmed: true })).rejects.toThrow("not both")
+  /* A session not on the board is the daemon's refusal, not a swallowed one. */
+  await expect(f.invoke("answer", { sessionId: "sess-nowhere", requestId: "r5", value: "a" })).rejects.toThrow("not on the board")
 })
 
 nativeTest("rootFor answers from the roster: an isolated Worker's clone, a shared Worker's checkout; foreign and unrostered sessions are refused with their own words", async () => {
