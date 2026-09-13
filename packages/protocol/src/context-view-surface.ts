@@ -281,5 +281,12 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "useSessionAffordances",
     "readScreen",
     "useScreen",
+    /* The ask a row answers (R10) and the menu's groups (R9): the wire's
+       sentinel, the composer's send key, the rules between verbs. */
+    "FREEFORM_SENTINEL",
+    "isFreeformOption",
+    "isMenuSeparator",
+    "menuGroups",
+    "sendsOnEnter",
   ]),
 })
