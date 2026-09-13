@@ -42,6 +42,8 @@ import type { WorkerRegion } from "./context";
 import { workersScreen } from "./view-model";
 import {
 	ageOf,
+	CLONE_KEPT,
+	cloneName,
 	dotOf,
 	workspaceChips,
 	GROUP_LABEL,
@@ -883,7 +885,7 @@ export default function WorkersView({
 							    the row's lead, drawn at rest (F1). */}
 							{group.clones.map(worker => (
 								<div key={worker.slot} className="[&_[data-hand]]:text-meta [&_[aria-label=Rename]]:hidden [&_[aria-label='Open_beside']]:hidden [&_[aria-label=More]]:hidden" title={worker.workspace && "cwd" in worker.workspace ? worker.workspace.cwd : worker.goal}>
-									<Row name={worker.goal} state="resting" word={isDepartedWithClone(worker) ? "departed · clone kept" : "clone retained"} age={ageOf(retainedAt(worker), now)}
+									<Row name={cloneName(worker.goal, worker.slot)} state="resting" word={CLONE_KEPT} age={ageOf(retainedAt(worker), now)}
 										hand={retentionOf(worker)}
 										chips={workspaceChips(worker.workspace, login)}
 										lead={group.verb(worker)}

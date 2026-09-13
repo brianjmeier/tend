@@ -461,17 +461,19 @@ describe("the Workers page", () => {
 
   /* A departed Worker — its session left without the archive hook — kept
      its clone with no verb to reach it; four of them held 3 GB. It stands
-     in the fold like a retained one, its word saying what happened, and the
-     controller's inventory decides Reclaim or Delete the same way. */
-  test("a departed Worker's clone stands in the fold with its own word, and Reclaim or Delete reach it like a retained one", async () => {
+     in the fold like a retained one, the one word every kept clone wears
+     (R5) — the reason line says it left — and the controller's inventory
+     decides Reclaim or Delete the same way. A goal-less lane is named by
+     its slot, so four `interactive` clones tell apart (R5). */
+  test("a departed Worker's clone stands in the fold as `clone kept`, named by its slot when it had no goal, and Reclaim or Delete reach it like a retained one", async () => {
     const departed: WorkerSummary = {
-      ...worker("s-left", "w-left", "Port the guards", { mode: "isolated", cwd: "/clones/s-left", repository: "tend", branch: "main" }),
+      ...worker("3f9a2c1e-0b1d-4c2e-9f00-000000000000", "w-left", "interactive", { mode: "isolated", cwd: "/clones/s-left", repository: "tend", branch: "main" }),
       state: "departed",
     }
     const d = daemon()
     const dispatch = async (action: string, input: object): Promise<object> => {
       d.calls.push({ action, input: input as Record<string, unknown> })
-      if (action === "clones") return { clones: [{ workerId: "s-left", status: "clean", reason: "No local file changes or commits outside the recorded origin refs." }] }
+      if (action === "clones") return { clones: [{ workerId: "3f9a2c1e-0b1d-4c2e-9f00-000000000000", status: "clean", reason: "No local file changes or commits outside the recorded origin refs." }] }
       if (action === "deleteClone") return { deleted: (input as { workerId: string }).workerId }
       throw new Error(`No such action: ${action}`)
     }
@@ -482,12 +484,14 @@ describe("the Workers page", () => {
     )
     expect(await view.findByRole("button", { name: "Reclaim 1" })).toBeDefined()
     fireEvent.click(view.getByRole("button", { name: /Retained clones/ }))
-    expect(view.getByText("departed · clone kept")).toBeDefined()
+    expect(view.getByText("interactive · 3f9a2c1e")).toBeDefined()
+    expect(view.getByText("clone kept")).toBeDefined()
+    expect(view.queryByText(/departed/)).toBeNull()
     /* One group alone draws no sub-header: the plate's count already says (R4). */
     expect(view.queryByText("Reclaimable · no local work")).toBeNull()
     expect(view.queryByRole("button", { name: "Delete all with edits" })).toBeNull()
     fireEvent.click(view.getByRole("button", { name: "Reclaim 1" }))
-    await waitFor(() => expect(d.of("deleteClone").map((call) => call.input)).toEqual([{ workerId: "s-left", confirmDelete: true }]))
+    await waitFor(() => expect(d.of("deleteClone").map((call) => call.input)).toEqual([{ workerId: "3f9a2c1e-0b1d-4c2e-9f00-000000000000", confirmDelete: true }]))
   })
 })
 
