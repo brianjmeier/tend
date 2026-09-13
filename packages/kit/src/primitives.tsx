@@ -178,7 +178,7 @@ const PRESS_SIZE: Readonly<Record<"md" | "sm" | "touch", string>> = {
 
 const PRESS_LOOK: Readonly<Record<PressKind, string>> = {
   primary: "bg-ink text-paper border-transparent",
-  quiet: "bg-surface text-ink border-line-strong shadow-card enabled:hover:bg-hover",
+  quiet: "bg-transparent text-ink border-line-strong enabled:hover:bg-hover",
   ghost: "bg-transparent text-muted border-transparent enabled:hover:bg-hover",
   danger: "bg-transparent text-red border-line-strong enabled:hover:bg-hover",
   accent: "bg-accent text-white border-transparent",
