@@ -186,7 +186,7 @@ export type WorkerSummary = {
 	retryOf?: string;
 	cancelRequestedAt?: string;
 	mail?: MailSummary;
-	cloneRetention?: { at: string; reason: string };
+	cloneRetention?: { at: string; reason: string; fragment?: string };
 	done?: { at: string; summary: string; pr: number | null };
 };
 

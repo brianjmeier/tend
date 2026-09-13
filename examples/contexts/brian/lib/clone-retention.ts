@@ -31,12 +31,14 @@ export const CLONE_RETENTION = {
 /** The checkout could not be read; the error's own words follow the colon. */
 export const couldNotVerify = (detail: string): CloneRetention => said("could not verify", `Could not verify the checkout: ${detail}`);
 
-/** A sentence alone — the roster's `cloneRetention.reason`, which predates
- *  the fragment and may wear the `Clone retained: ` prefix of the error it
- *  was copied from — back to its pair. An unknown sentence reads as one
- *  the checkout could not be verified for: the sentence still stands as
- *  the title. */
-export const retentionOf = (sentence: string): CloneRetention => {
-	const bare = sentence.replace(/^Clone retained: /, "");
+/** A recorded retention back to its pair: the fragment beside the
+ *  sentence when the record carries it (written since R7); a sentence
+ *  alone — a record from before, which may wear the `Clone retained: `
+ *  prefix of the error it was copied from — looked up, and an unknown one
+ *  read as a checkout that could not be verified, the sentence still
+ *  standing as the title. */
+export const retentionOf = ({ reason, fragment }: { readonly reason: string; readonly fragment?: string }): CloneRetention => {
+	if (fragment !== undefined) return said(fragment, reason);
+	const bare = reason.replace(/^Clone retained: /, "");
 	return Object.values(CLONE_RETENTION).find((each) => each.sentence === bare) ?? said("could not verify", bare);
 };

@@ -9,9 +9,9 @@ import {
 } from "./lib/worker-folders";
 import { cueChip, type DeskReveal } from "./lib/desk-types";
 import { slotFromDisplayName } from "./lib/worker-identity";
-import { DAYS_FROM_HOURS } from "./lib/text";
+import { DAYS_FROM_HOURS, clip } from "./lib/text";
 import { ROW_WORD, sessionLife, type RowLife } from "./lib/worker-life";
-import type { ScreenSession, WorkerNode, WorkersScreen } from "./view-model";
+import { shortSlot, type ScreenSession, type WorkerNode, type WorkersScreen } from "./view-model";
 
 /**
  * The Workers page's rows, decided (h5): one row grammar — dot · name ·
@@ -210,7 +210,7 @@ const firstSentence = (text: string, cap: number = LINE_CAP): string => {
 	const line = text.trim().split("\n")[0] ?? "";
 	const end = line.search(/[.!?](\s|$)/);
 	const sentence = end === -1 ? line : line.slice(0, end + 1);
-	return sentence.length > cap ? `${sentence.slice(0, cap - 1).trimEnd()}…` : sentence;
+	return clip(sentence.trimEnd(), cap);
 };
 
 /** The row's second line (WK-01): the agent's own hand, else what it is
@@ -235,7 +235,7 @@ export const CLONE_NAME_CAP = 72;
  *  <the slot's first 8 hex>`, so four of them tell apart. */
 export const cloneName = (goal: string, slot: string): string => {
 	const said = goal.trim();
-	if (said === "" || said === "interactive") return `interactive · ${slot.slice(0, 8)}`;
+	if (said === "" || said === "interactive") return `interactive · ${shortSlot(slot)}`;
 	return firstSentence(said, CLONE_NAME_CAP).replace(/[.!?]$/, "");
 };
 
@@ -256,7 +256,7 @@ export const branchChip = (branch: string, login: string | null = null): string 
 	const tail = branch.split("/").filter((part) => part !== "").slice(-2);
 	const own = tail.length === 2 && tail[0] === login ? tail.slice(1) : tail;
 	const chip = own.join("/") || branch;
-	return chip.length > BRANCH_CHIP_CAP ? `${chip.slice(0, BRANCH_CHIP_CAP - 1)}…` : chip;
+	return clip(chip, BRANCH_CHIP_CAP);
 };
 
 export const lifeOf = (state: WorkerState, session: ScreenSession | undefined): RowLife => {
