@@ -48,6 +48,21 @@ describe("the sidebar's PR rows", () => {
 	});
 });
 
+/* ⌘K's verbs are the presses the row dispatches. Answer is not one: its
+   action wants the words, which are typed on the desk the row's own target
+   opens (ui-smells, found in the code). */
+describe("the search records' verbs", () => {
+	test("a red PR of his offers Fix, a market ask Review, a worker's question no verb — the row itself opens the desk", () => {
+		const presented = presentPullRequests({ draw } as Parameters<typeof presentPullRequests>[0]);
+		const rows = presented.search?.flatMap((section) => section.rows) ?? [];
+		const verbsOf = (id: string) => rows.find((row) => row.id === `pr:${id}`)?.verbs?.map((verb) => [verb.label, verb.action]) ?? [];
+		expect(verbsOf("6")).toEqual([["Fix", "fix"]]);
+		expect(verbsOf("10")).toEqual([["Review", "review"]]);
+		expect(verbsOf("1")).toEqual([]);
+		expect(rows.find((row) => row.id === "pr:1")?.target).toEqual({ desk: "1" });
+	});
+});
+
 /* The subtitle's last clause is the GitHub read's age (redesign ruling 15):
    `acme/repo · 7 open · read 2m ago`. */
 describe("the subtitle", () => {

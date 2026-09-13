@@ -74,9 +74,9 @@ export const prAge = (hours: number | null | undefined): string | undefined => {
 
 export const PRESS_LABEL: Readonly<Record<NonNullable<Press>, string>> = { fix: "Fix", review: "Review", answer: "Answer", post: "Post", autoMerge: "Auto merge", stop: "Stop", unmute: "Unmute" }
 
-/** The press as ⌘K's verb, with the action and input it dispatches. */
+/** The press as ⌘K's verb, with the action and input it dispatches. Answer is no verb here — the action wants the words, which are typed on the desk, and the row's own target opens it. */
 export const verbOf = (row: Pick<Row, "number" | "press">): ContextSearchVerb | null => {
-  if (row.press === null) return null
+  if (row.press === null || row.press === "answer") return null
   const action = row.press === "autoMerge" ? "auto-merge" : row.press
   const input = row.press === "autoMerge" ? { pr: row.number, on: true } : { pr: row.number }
   return { id: row.press, label: PRESS_LABEL[row.press], action, input }
