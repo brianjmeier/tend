@@ -114,6 +114,24 @@ test("a row's answer rides sessions.respond in the daemon's one shape (R10): an 
   await expect(f.invoke("answer", { sessionId: "sess-nowhere", requestId: "r5", value: "a" })).rejects.toThrow("not on the board")
 })
 
+test("a row's answer rides sessions.respond in the daemon's one shape (R10): an option or a reply as value, a permission as confirmed — denied is false, never a cancel", async () => {
+  const f = await fixture()
+  expect(f.context.actions?.answer?.access).toBe("user")
+  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "r1", value: "shared" })
+  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "r2", confirmed: false })
+  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "r3", value: "Keep the guard fail-closed." })
+  expect(f.kit.get(f.isolated.id).responses).toEqual([
+    { requestId: "r1", response: { value: "shared" } },
+    { requestId: "r2", response: { confirmed: false } },
+    { requestId: "r3", response: { value: "Keep the guard fail-closed." } },
+  ])
+  /* One shape per answer, and always one. */
+  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "r4" })).rejects.toThrow("value or with confirmed")
+  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "r4", value: "a", confirmed: true })).rejects.toThrow("not both")
+  /* A session not on the board is the daemon's refusal, not a swallowed one. */
+  await expect(f.invoke("answer", { sessionId: "sess-nowhere", requestId: "r5", value: "a" })).rejects.toThrow("not on the board")
+})
+
 nativeTest("rootFor answers from the roster: an isolated Worker's clone, a shared Worker's checkout; foreign and unrostered sessions are refused with their own words", async () => {
   const f = await fixture()
   const listed = (await f.invoke("filesList", { sessionId: f.isolated.id, root: "worker:iso", path: "" })) as { entries: { name: string }[] }
