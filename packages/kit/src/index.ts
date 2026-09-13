@@ -18,7 +18,7 @@ export {
   type CarryZone,
   type GripProps,
 } from "./carry"
-export { Icon, ICON_NAMES, ICONS, ToolGlyph, type IconName, type ToolName } from "./icons"
+export { FREEFORM_SENTINEL, Icon, ICON_NAMES, ICONS, isFreeformOption, ToolGlyph, type AskKind, type ConversationAsk, type IconName, type ToolName } from "./icons"
 export { ageOf } from "./age"
 export { readScreen, useScreen, type Screen, type ScreenKind } from "./screen"
 export {

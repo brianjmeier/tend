@@ -109,6 +109,9 @@ export const ICONS = {
 /** The vocabulary a context declares from (ledger 177): the wire's list,
  *  pinned to this record in both directions by kit.test. */
 export { ICON_NAMES, type IconName } from "../../protocol/src/wire-vocabulary"
+/* The ask a row answers (R10): the wire's shape and pi's freeform sentinel,
+   through the kit so a view bundle never reaches for `tend` itself. */
+export { FREEFORM_SENTINEL, isFreeformOption, type AskKind, type ConversationAsk } from "../../protocol/src/wire-vocabulary"
 
 export function Icon({
   name,
