@@ -211,9 +211,9 @@ describe("the Workers page", () => {
     }
     /* The Idle plate states its rule beside its name. */
     expect(view.getByText(`nothing said for ${IDLE_DAYS}d`)).toBeDefined()
-    /* Archive all carries its count and stands on Done and Idle, nowhere
-       else; the Idle one dismisses each idle slot, and no other. */
-    expect(view.getAllByRole("button", { name: /^Archive all/ }).map((verb) => verb.textContent)).toEqual(["Archive all 1", "Archive all 2"])
+    /* Archive all is a glyph whose words carry its count (R4), on Done and
+       Idle, nowhere else; the Idle one dismisses each idle slot, and no other. */
+    expect(view.getAllByRole("button", { name: /^Archive all/ }).map((verb) => [verb.getAttribute("aria-label"), verb.textContent])).toEqual([["Archive all 1", ""], ["Archive all 2", ""]])
     fireEvent.click(view.getByRole("button", { name: "Archive all 2" }))
     await waitFor(() => expect(d.of("dismiss").map((call) => call.input.slot)).toEqual(["s-w-idle-a", "s-w-idle-b"]))
     /* The Done row's own Archive dismisses its slot. */
@@ -429,9 +429,15 @@ describe("the Workers page", () => {
         <WorkersView draw={draw({ workers: [clean, dirty], groups: [] })} sessions={[]} frame={null} dispatch={dispatch} stage={stageOf([], [])} />
       </TendViewProvider>,
     )
-    /* The plate asked the controller once, and says how many are free to reclaim. */
+    /* The plate asked the controller once, and says how many are free to
+       reclaim — every verb a glyph with its words on hover, the bulk
+       delete red beside the reclaim (R4). */
     await waitFor(() => expect(d.of("clones")).toHaveLength(1))
-    expect(await view.findByRole("button", { name: "Reclaim 1" })).toBeDefined()
+    const reclaimAll = await view.findByRole("button", { name: "Reclaim 1" })
+    expect(reclaimAll.textContent).toBe("")
+    const deleteAll = view.getByRole("button", { name: "Delete all with edits" })
+    expect(deleteAll.textContent).toBe("")
+    expect(deleteAll.className.split(" ")).toContain("text-red")
     expect(view.queryByRole("button", { name: "Delete all clones" })).toBeNull()
     fireEvent.click(view.getByRole("button", { name: /Retained clones/ }))
     /* Each side under its own word, the reason the controller gave as the hand line. */
@@ -439,12 +445,14 @@ describe("the Workers page", () => {
     expect(view.getByText("With local edits")).toBeDefined()
     expect(view.getByText("The checkout contains changed, untracked, or ignored files.")).toBeDefined()
     /* Reclaim: deleteClone, confirmed on the controller's word, for the clean one alone — no dialog. */
-    fireEvent.click(view.getByRole("button", { name: "Reclaim 1" }))
+    fireEvent.click(reclaimAll)
     await waitFor(() => expect(d.of("deleteClone").map((call) => call.input)).toEqual([{ workerId: "s-clean", confirmDelete: true }]))
     expect(view.queryByRole("alertdialog")).toBeNull()
     expect(view.queryByText(/permanently deletes/)).toBeNull()
     /* Delete on the one with edits asks first; nothing is dispatched until the verb. */
-    fireEvent.click(view.getByRole("button", { name: "Delete clone" }))
+    const deleteOne = view.getByRole("button", { name: "Delete clone" })
+    expect(deleteOne.textContent).toBe("")
+    fireEvent.click(deleteOne)
     expect(view.getByText("Delete retained clone?")).toBeDefined()
     expect(d.of("deleteClone")).toHaveLength(1)
     fireEvent.click(view.getByRole("button", { name: "Delete permanently" }))
@@ -475,6 +483,9 @@ describe("the Workers page", () => {
     expect(await view.findByRole("button", { name: "Reclaim 1" })).toBeDefined()
     fireEvent.click(view.getByRole("button", { name: /Retained clones/ }))
     expect(view.getByText("departed · clone kept")).toBeDefined()
+    /* One group alone draws no sub-header: the plate's count already says (R4). */
+    expect(view.queryByText("Reclaimable · no local work")).toBeNull()
+    expect(view.queryByRole("button", { name: "Delete all with edits" })).toBeNull()
     fireEvent.click(view.getByRole("button", { name: "Reclaim 1" }))
     await waitFor(() => expect(d.of("deleteClone").map((call) => call.input)).toEqual([{ workerId: "s-left", confirmDelete: true }]))
   })

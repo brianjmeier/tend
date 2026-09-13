@@ -834,7 +834,7 @@ export default function WorkersView({
 										/>
 										{plate.work === "idle" ? <span className="shrink-0 text-meta text-faint">nothing said for {IDLE_DAYS}d</span> : null}
 										{plate.work === "done" || plate.work === "idle" ? (
-											<Press kind="ghost" size="sm" icon="archive" disabled={clearing} onClick={() => void archiveRows(plate.rows)}>Archive all {plate.rows.length}</Press>
+											<IconButton name="archive" label={`Archive all ${plate.rows.length}`} size={13} box={24} disabled={clearing} onClick={() => void archiveRows(plate.rows)} />
 										) : null}
 									</div>
 								)}
@@ -852,23 +852,32 @@ export default function WorkersView({
 				   the ones the controller finds clean today take a Reclaim with
 				   no dialog — nothing is lost — and the header carries that count;
 				   the ones with local edits keep Delete and its confirmation,
-				   folded under the plate where the scary verb no longer leads. */
+				   folded under the plate where the scary verb no longer leads.
+				   Every verb here is a glyph with its words on hover, and the
+				   bulk delete wears red where the Done plate's reversible archive
+				   sits (R4); the plate's count carries the number, so a lone
+				   group draws no sub-header of its own. The kit has no trash
+				   glyph yet, so delete wears ✕. */
 				<div className="px-2 pb-2">
 					<div className="flex items-center gap-2">
 						<Plate label="Retained clones" count={retainedClones.length} open={retainedOpen} onToggle={() => setRetainedOpen(open => !open)} className="min-w-0 flex-1" />
 						{reclaimable.length > 0 ? (
-							<Press kind="ghost" size="sm" icon="refresh" disabled={reclaiming} busy={reclaiming} onClick={() => void reclaim(reclaimable)}>Reclaim {reclaimable.length}</Press>
+							<IconButton name="refresh" label={`Reclaim ${reclaimable.length}`} size={13} box={24} disabled={reclaiming} onClick={() => void reclaim(reclaimable)} />
+						) : null}
+						{withEdits.length > 0 ? (
+							<IconButton name="x" label="Delete all with edits" size={13} box={24} className="text-red" disabled={deleting} onClick={() => askDelete(withEdits, true)} />
 						) : null}
 					</div>
 					{retainedOpen ? [
-						{ key: "reclaimable", label: "Reclaimable · no local work", clones: reclaimable, verb: (worker: WorkerSummary) => <Press kind="ghost" size="sm" icon="refresh" disabled={reclaiming} onClick={() => void reclaim([worker])}>Reclaim</Press>, all: null },
-						{ key: "edits", label: "With local edits", clones: withEdits, verb: (worker: WorkerSummary) => <Press kind="ghost" size="sm" icon="x" disabled={deleting} onClick={() => askDelete([worker], false)}>Delete clone</Press>, all: <Press kind="ghost" size="sm" icon="x" disabled={deleting} onClick={() => askDelete(withEdits, true)}>Delete all with edits</Press> },
+						{ key: "reclaimable", label: "Reclaimable · no local work", clones: reclaimable, verb: (worker: WorkerSummary) => <IconButton name="refresh" label="Reclaim" size={13} box={24} disabled={reclaiming} onClick={() => void reclaim([worker])} /> },
+						{ key: "edits", label: "With local edits", clones: withEdits, verb: (worker: WorkerSummary) => <IconButton name="x" label="Delete clone" size={13} box={24} disabled={deleting} onClick={() => askDelete([worker], false)} /> },
 					].filter(group => group.clones.length > 0).map(group => (
 						<div key={group.key}>
-							<div className="flex h-7 items-center gap-2 pl-[10px] text-meta text-muted">
-								<span className="min-w-0 flex-1 truncate">{group.label} <span className="font-mono text-fact text-faint">{group.clones.length}</span></span>
-								{group.all}
-							</div>
+							{reclaimable.length > 0 && withEdits.length > 0 ? (
+								<div className="flex h-7 items-center gap-2 pl-[10px] text-meta text-muted">
+									<span className="min-w-0 flex-1 truncate">{group.label} <span className="font-mono text-fact text-faint">{group.clones.length}</span></span>
+								</div>
+							) : null}
 							{/* A retained clone has no session: no rename, no desk beside,
 							    no ⋯ — the kit's maintenance glyphs hidden; its one verb is
 							    the row's lead, drawn at rest (F1). */}
