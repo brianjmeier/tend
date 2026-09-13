@@ -36,6 +36,7 @@ export type {
 import {
   CONVERSATION_DRAFT_MAX_BYTES,
   isIconName,
+  type ConversationAsk,
   type ConversationStatus,
   type IconName,
   type InboxKind,
@@ -44,6 +45,9 @@ import {
 export {
   CONVERSATION_DRAFT_MAX_BYTES,
   ICON_NAMES,
+  isFreeformOption,
+  type AskKind,
+  type ConversationAsk,
   type IconName,
 } from "../../protocol/src/wire-vocabulary"
 import {
@@ -1213,6 +1217,11 @@ export type ConversationGlance = {
   model?: string
   contextPercent?: number
   statusLine?: string
+  /** What the agent is asking, in its own words, while it waits (ledger
+   *  127) — and the shape an answer takes (R10): the request it names, its
+   *  kind, a select's options. Both shed when the lane rests. */
+  question?: string
+  ask?: ConversationAsk
 }
 
 /** Reads are props (§5): what a closure needs to know arrives as this. */

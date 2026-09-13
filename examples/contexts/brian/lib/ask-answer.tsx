@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react";
-import { cx, IconButton, Press } from "tend/kit";
+import { isFreeformOption, type ConversationAsk } from "tend";
+import { cx, IconButton, Press, sendsOnEnter } from "tend/kit";
 
 import { messageOf } from "./errors";
 import { clip } from "./text";
@@ -19,12 +20,6 @@ import { clip } from "./text";
  * is answered. The ask clears when the draw comes back with it gone, never
  * before; a refusal is handed up in the daemon's words.
  */
-
-export type RowAskShape = {
-	readonly kind: "select" | "permission" | "text";
-	readonly options: readonly string[];
-	readonly requestId: string;
-};
 
 /** Up to three options stand as presses; past that, two and the desk. */
 export const OPTIONS_AT_MOST = 3;
@@ -56,7 +51,7 @@ export function AskAnswer({
 	onOpen,
 	onRefusal,
 }: {
-	readonly ask: RowAskShape;
+	readonly ask: ConversationAsk;
 	readonly sessionId: string;
 	readonly dispatch: (action: string, input: object) => Promise<object>;
 	/** The desk, for the answer the line cannot hold. */
@@ -64,10 +59,16 @@ export function AskAnswer({
 	readonly onRefusal: (message: string) => void;
 }) {
 	const [busy, setBusy] = useState(false);
+	/* An ask answered stays answered until the glance carries the next one:
+	   the presses do not wake between the send and the draw that clears
+	   them, so a second press cannot meet "no longer pending". */
+	const [answered, setAnswered] = useState<string | null>(null);
+	const held = busy || answered === ask.requestId;
 	const answer = async (response: Answer): Promise<boolean> => {
 		setBusy(true);
 		try {
 			await dispatch("answer", { sessionId, requestId: ask.requestId, ...response });
+			setAnswered(ask.requestId);
 			return true;
 		} catch (error) {
 			onRefusal(messageOf(error));
@@ -80,21 +81,26 @@ export function AskAnswer({
 		if (ask.kind === "permission") {
 			return (
 				<>
-					<Press kind="quiet" size="sm" icon="check" busy={busy} disabled={busy} onClick={() => void answer({ confirmed: true })}>Allow</Press>
-					<Press kind="quiet" size="sm" icon="x" busy={busy} disabled={busy} onClick={() => void answer({ confirmed: false })}>Deny</Press>
+					<Press kind="quiet" size="sm" icon="check" busy={busy} disabled={held} onClick={() => void answer({ confirmed: true })}>Allow</Press>
+					<Press kind="quiet" size="sm" icon="x" busy={busy} disabled={held} onClick={() => void answer({ confirmed: false })}>Deny</Press>
 				</>
 			);
 		}
-		if (ask.kind === "text") return <Reply busy={busy} onSend={(words) => answer({ value: words })} />;
-		const shown = ask.options.length > OPTIONS_AT_MOST ? ask.options.slice(0, OPTIONS_AT_MOST - 1) : ask.options;
+		if (ask.kind === "text") return <Reply busy={held} onSend={(words) => answer({ value: words })} />;
+		/* pi's freeform sentinel is never a choice of its own: a select that
+		   carries it also takes words, and the words are the desk's (ledger
+		   269) — the ⋯ stands for them here. */
+		const options = (ask.options ?? []).filter((option) => !isFreeformOption(option));
+		const takesWords = options.length < (ask.options ?? []).length;
+		const shown = options.length > OPTIONS_AT_MOST ? options.slice(0, OPTIONS_AT_MOST - 1) : options;
 		return (
 			<>
 				{shown.map((option) => (
-					<Press key={option} kind="quiet" size="sm" icon="check" title={option} busy={busy} disabled={busy} onClick={() => void answer({ value: option })}>
+					<Press key={option} kind="quiet" size="sm" icon="check" title={option} busy={busy} disabled={held} onClick={() => void answer({ value: option })}>
 						{clip(option, OPTION_CHARS)}
 					</Press>
 				))}
-				{shown.length < ask.options.length ? <IconButton name="dots" label="More options" size={13} box={24} onClick={onOpen} /> : null}
+				{shown.length < options.length || takesWords ? <IconButton name="dots" label="More options" size={13} box={24} onClick={onOpen} /> : null}
 			</>
 		);
 	};
@@ -118,7 +124,7 @@ function Reply({ busy, onSend }: { readonly busy: boolean; readonly onSend: (wor
 			setDraft("");
 			return;
 		}
-		if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+		if (!sendsOnEnter(event)) return;
 		event.preventDefault();
 		const words = draft.trim();
 		if (words === "" || busy) return;

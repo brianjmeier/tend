@@ -410,10 +410,8 @@ const contextPercentOf = (stats: unknown): number | undefined => {
  *  ask's title, else the first line of its message — pi's words, clipped,
  *  never Tend's (h3). A wordless ask (a bare `confirm`) answers nothing:
  *  the card then prints the state word alone. */
-const QUESTION_CLIP = GLANCE_LINE_MAX
-
 const clipped = (line: string): string =>
-  line.length > QUESTION_CLIP ? `${line.slice(0, QUESTION_CLIP - 1)}…` : line
+  line.length > GLANCE_LINE_MAX ? `${line.slice(0, GLANCE_LINE_MAX - 1)}…` : line
 
 const questionOf = (
   pending: readonly ConversationPendingRequest[],
@@ -474,7 +472,7 @@ export const summarizeConversation = (
   const statusLine =
     status === "exited" || hand === undefined || hand.trim() === ""
       ? undefined
-      : hand.slice(0, 140)
+      : hand.slice(0, GLANCE_LINE_MAX)
   /* What the child is asking, so a card and an inbox row can print the
      question itself instead of whatever else was on the glance (ledger
      127). Only while it is waiting: a gone child asks nothing. */

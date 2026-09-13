@@ -26,6 +26,7 @@ import {
   CONVERSATION_SUMMARY_OPTIONAL_KEYS,
   CONVERSATION_SUMMARY_REQUIRED_KEYS,
   FRAME_KINDS,
+  GLANCE_LINE_MAX,
   isConversationStatus,
   isFrameKind,
   isIconName,
@@ -752,15 +753,15 @@ const decodeConversationSummary = (
   }
   if (Object.hasOwn(record, "statusLine")) {
     const statusLine = expectString(record.statusLine, `${where}.statusLine`)
-    if (statusLine.length > 140) {
-      refuse(`${where}.statusLine must be at most 140 characters`)
+    if (statusLine.length > GLANCE_LINE_MAX) {
+      refuse(`${where}.statusLine must be at most ${GLANCE_LINE_MAX} characters`)
     }
     summary.statusLine = statusLine
   }
   if (Object.hasOwn(record, "question")) {
     const question = expectString(record.question, `${where}.question`)
-    if (question.length > 140) {
-      refuse(`${where}.question must be at most 140 characters`)
+    if (question.length > GLANCE_LINE_MAX) {
+      refuse(`${where}.question must be at most ${GLANCE_LINE_MAX} characters`)
     }
     summary.question = question
   }

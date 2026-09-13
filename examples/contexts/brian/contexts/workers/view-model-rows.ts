@@ -11,7 +11,9 @@ import { cueChip, type DeskReveal } from "./lib/desk-types";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import { DAYS_FROM_HOURS, clip } from "./lib/text";
 import { ROW_WORD, sessionLife, type RowLife } from "./lib/worker-life";
-import { shortSlot, type ScreenAsk, type ScreenSession, type WorkerNode, type WorkersScreen } from "./view-model";
+import type { ConversationAsk } from "tend";
+
+import { shortSlot, type ScreenSession, type WorkerNode, type WorkersScreen } from "./view-model";
 
 /**
  * The Workers page's rows, decided (h5): one row grammar — dot · name ·
@@ -65,13 +67,14 @@ export type WorkerRow = {
 	/** The row's second line: the agent's own hand (`setStatus`), else what
 	 *  it is asking, else its report's first sentence — `lineOf`. */
 	hand: string | null;
-	/** What this row's OWN conversation asks, and how it is answered (R10):
-	 *  the question in the agent's words, the request it names, its kind and
-	 *  a select's options. Null when nothing is asked of Brian here — a
-	 *  child's ask bubbles the parent's work (`bubbleOf`), never its ask,
-	 *  and a needs row without a dialog (`done · your call`, an unread
-	 *  instruction) has none: its lead stays the desk. */
-	ask: RowAsk | null;
+	/** How this row's OWN conversation is answered (R10): the request it
+	 *  names, its kind and a select's options — the ask's words are the
+	 *  row's `hand`, which puts them first while one stands. Null when
+	 *  nothing is asked of Brian here — a child's ask bubbles the parent's
+	 *  work (`bubbleOf`), never its ask, and a needs row without a dialog
+	 *  (`done · your call`, an unread instruction) has none: its lead stays
+	 *  the desk. */
+	ask: ConversationAsk | null;
 	/** repo · branch, as the kit's row wears them (`workspaceChips`): the
 	 *  branch chip is the branch's last two segments less Brian's own login,
 	 *  capped, and its title the whole branch (WK-04, R3). */
@@ -210,17 +213,15 @@ const rebubbled = (row: WorkerRow, children: WorkerRow[]): WorkerRow => bubbleOf
 export const dotOf = (row: Pick<WorkerRow, "life" | "work">): RowLife =>
 	row.work === "needs" && row.life !== "broken" ? "needs" : row.life;
 
-export type RowAsk = { kind: ScreenAsk["kind"]; text: string; options: readonly string[]; requestId: string };
-
-/** The row's ask (R10): the glance's question and the shape beside it,
- *  both present — a wordless ask prints nothing to answer, and words
- *  without a shape came from a daemon that cannot take the row's answer. */
-export const askOf = (session: ScreenSession | undefined): RowAsk | null => {
-	const question = session?.conversation?.question?.trim() ?? "";
+/** The row's ask (R10): the glance's shape, when its question stands
+ *  beside it — a wordless ask prints nothing to answer, and words without
+ *  a shape came from a daemon that cannot take the row's answer. */
+export const askOf = (session: ScreenSession | undefined): ConversationAsk | null => {
 	const ask = session?.conversation?.ask;
-	if (question === "" || ask === undefined) return null;
-	return { kind: ask.kind, text: question, options: ask.options ?? [], requestId: ask.requestId };
+	return ask === undefined || said(session?.conversation?.question) === null ? null : ask;
 };
+
+const said = (text: string | undefined): string | null => (text === undefined || text.trim() === "" ? null : text.trim());
 
 /** The second line's cap: one sentence, read at a glance. */
 export const LINE_CAP = 90;
@@ -232,17 +233,19 @@ const firstSentence = (text: string, cap: number = LINE_CAP): string => {
 	return clip(sentence.trimEnd(), cap);
 };
 
-/** The row's second line (WK-01): the agent's own hand, else what it is
- *  asking (while it waits, ledger 127), else the first sentence of its
- *  report — every one the agent's words, none Tend's (D3). Null when it
- *  has said nothing the glance carries: the transcript's last message is
- *  not on the wire, so it is not read here. */
+/** The row's second line (WK-01): what the agent is asking while an ask
+ *  stands to be answered on the row (R10), else its own hand, else its
+ *  question, else the first sentence of its report — every one the
+ *  agent's words, none Tend's (D3). Null when it has said nothing the
+ *  glance carries: the transcript's last message is not on the wire, so
+ *  it is not read here. */
 export const lineOf = (session: ScreenSession | undefined, worker: WorkerSummary | undefined): string | null => {
-	const said = (text: string | undefined): string | null => (text === undefined || text.trim() === "" ? null : text.trim());
 	/* The hand and the question are already one line each (the daemon
 	   clamps both); a report is prose, so only its first sentence stands. */
+	const question = said(session?.conversation?.question);
 	const report = said(worker?.outcome?.summary);
-	return said(session?.conversation?.statusLine) ?? said(session?.conversation?.question) ?? (report === null ? null : firstSentence(report));
+	if (askOf(session) !== null) return question;
+	return said(session?.conversation?.statusLine) ?? question ?? (report === null ? null : firstSentence(report));
 };
 
 /** A retained clone's name is one line (R6): the goal's first sentence,
