@@ -132,8 +132,15 @@ describe("cloneName", () => {
 		["interactive", "3f9a2c1e-0b1d-4c2e-9f00-000000000000", "interactive · 3f9a2c1e"],
 		["", "8b17d04a-0b1d-4c2e-9f00-000000000000", "interactive · 8b17d04a"],
 		["  interactive  ", "c02e77b9-0b1d-4c2e-9f00-000000000000", "interactive · c02e77b9"],
+		/* R6: one line — the first sentence, whatever ends it, without its stop. */
+		["You are a Sol-xhigh reviewer doing a pre-undraft review. Work READ-ONLY and report.", "s", "You are a Sol-xhigh reviewer doing a pre-undraft review"],
+		["Which loader is slow? Find out.", "s", "Which loader is slow"],
+		["Load the pr-fix-agent skill\nand run it for PR #3075", "s", "Load the pr-fix-agent skill"],
+		["Fix v1.2 of the loader without a stop", "s", "Fix v1.2 of the loader without a stop"],
+		[`Replicate ${"and fix ".repeat(12)}the admin-panel delete-user bug`, "s", `${`Replicate ${"and fix ".repeat(12)}the admin-panel delete-user bug`.slice(0, 71).trimEnd()}…`],
 	])("%s · %s → %s", (goal, slot, name) => {
 		expect(cloneName(goal, slot)).toBe(name);
+		expect(cloneName(goal, slot).length).toBeLessThanOrEqual(72);
 	});
 });
 

@@ -206,11 +206,11 @@ export const dotOf = (row: Pick<WorkerRow, "life" | "work">): RowLife =>
 /** The second line's cap: one sentence, read at a glance. */
 export const LINE_CAP = 90;
 
-const firstSentence = (text: string): string => {
+const firstSentence = (text: string, cap: number = LINE_CAP): string => {
 	const line = text.trim().split("\n")[0] ?? "";
 	const end = line.search(/[.!?](\s|$)/);
 	const sentence = end === -1 ? line : line.slice(0, end + 1);
-	return sentence.length > LINE_CAP ? `${sentence.slice(0, LINE_CAP - 1).trimEnd()}…` : sentence;
+	return sentence.length > cap ? `${sentence.slice(0, cap - 1).trimEnd()}…` : sentence;
 };
 
 /** The row's second line (WK-01): the agent's own hand, else what it is
@@ -226,12 +226,17 @@ export const lineOf = (session: ScreenSession | undefined, worker: WorkerSummary
 	return said(session?.conversation?.statusLine) ?? said(session?.conversation?.question) ?? (report === null ? null : firstSentence(report));
 };
 
-/** A retained clone's name (R5): the goal, or — for a lane started with no
- *  goal, `interactive` or nothing — `interactive · <the slot's first 8 hex>`,
- *  so four of them tell apart. */
+/** A retained clone's name is one line (R6): the goal's first sentence,
+ *  its full stop dropped, capped here; the whole goal is the row's title. */
+export const CLONE_NAME_CAP = 72;
+
+/** A retained clone's name (R5, R6): the goal's first sentence, or — for a
+ *  lane started with no goal, `interactive` or nothing — `interactive ·
+ *  <the slot's first 8 hex>`, so four of them tell apart. */
 export const cloneName = (goal: string, slot: string): string => {
 	const said = goal.trim();
-	return said === "" || said === "interactive" ? `interactive · ${slot.slice(0, 8)}` : said;
+	if (said === "" || said === "interactive") return `interactive · ${slot.slice(0, 8)}`;
+	return firstSentence(said, CLONE_NAME_CAP).replace(/[.!?]$/, "");
 };
 
 /** The one state word a retained clone wears (R5): departed or archived,
