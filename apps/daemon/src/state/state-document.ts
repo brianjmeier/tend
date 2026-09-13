@@ -31,10 +31,11 @@ import {
   isIconName,
   isIsoStamp,
   isRecord,
+  type ConversationAsk,
   type ConversationStatus,
   type FrameKind,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decoderWith } from "../../../../packages/protocol/src/decode"
+import { decodeConversationAsk, decoderWith } from "../../../../packages/protocol/src/decode"
 import type { MessageAuthor, SessionMessage } from "../../../../packages/tend/src/index"
 import type { ContextInboxItem } from "../../../../packages/tend/src/index"
 import { emptyRecord } from "./state-records"
@@ -113,6 +114,9 @@ export type ConversationSummary = {
    *  title, else its message's first line (ledger 127). Present only while
    *  it waits — and never a word Tend wrote. */
   question?: string
+  /** The shape of that ask (R10): the request an answer names, its kind,
+   *  a select's options. Present only while it waits. */
+  ask?: ConversationAsk
 }
 
 /**
@@ -759,6 +763,9 @@ const decodeConversationSummary = (
       refuse(`${where}.question must be at most 140 characters`)
     }
     summary.question = question
+  }
+  if (Object.hasOwn(record, "ask")) {
+    summary.ask = decodeConversationAsk(record.ask, `${where}.ask`, refuse)
   }
   /* The writer sets both in one stroke, so a split is corruption: waiting
      is what having pending requests is called. */

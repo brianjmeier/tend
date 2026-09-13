@@ -9,6 +9,7 @@ import {
   withCompactionStarted,
   withConversationDraft,
   withReconciled,
+  withRequestAnswered,
 } from "./conversation-state"
 
 type Event = Parameters<typeof reduceConversationEvent>[1]
@@ -210,5 +211,26 @@ describe("what the glance carries at rest (ledger 223, 127)", () => {
     expect(Object.hasOwn(summarizeConversation(initialConversationState(1)), "question")).toBe(false)
     /* A wordless ask says nothing rather than something untrue (h3). */
     expect(Object.hasOwn(summarizeConversation(asked({ id: "r3", method: "confirm" })), "question")).toBe(false)
+  })
+
+  test("the ASK's shape rides beside its words (R10): the request id, Tend's kind for pi's method, and a select's options clipped", () => {
+    const select = asked({ id: "r1", method: "select", title: "Which scope?", options: ["dashboard-only", "shared", 7, "x".repeat(200)] })
+    expect(summarizeConversation(select).ask).toEqual({
+      requestId: "r1",
+      kind: "select",
+      options: ["dashboard-only", "shared", `${"x".repeat(139)}…`],
+    })
+    /* A confirm is a permission — yes or no; an input or an editor takes
+       words. Neither carries options. */
+    expect(summarizeConversation(asked({ id: "r2", method: "confirm", title: "Run bun install?" })).ask).toEqual({ requestId: "r2", kind: "permission" })
+    expect(summarizeConversation(asked({ id: "r3", method: "input", title: "Which voice?" })).ask).toEqual({ requestId: "r3", kind: "text" })
+    expect(summarizeConversation(asked({ id: "r4", method: "editor", title: "Draft it" })).ask).toEqual({ requestId: "r4", kind: "text" })
+    /* A select that named no options still answers by one — an empty list,
+       so the row sends the person to the desk rather than inventing words. */
+    expect(summarizeConversation(asked({ id: "r5", method: "select", title: "Pick" })).ask).toEqual({ requestId: "r5", kind: "select", options: [] })
+    /* Nothing pending: no ask on the wire. */
+    expect(Object.hasOwn(summarizeConversation(initialConversationState(1)), "ask")).toBe(false)
+    /* Answered: the ask leaves with the question. */
+    expect(Object.hasOwn(summarizeConversation(withRequestAnswered(select, "r1")), "ask")).toBe(false)
   })
 })

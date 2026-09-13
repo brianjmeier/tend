@@ -20,7 +20,7 @@
  * pi's side of the boundary is somebody else's protocol.
  */
 
-import { HAND_STATUS_KEY, type ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
+import { GLANCE_LINE_MAX, HAND_STATUS_KEY, type AskKind, type ConversationAsk, type ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
 import type { ConversationSummary } from "../state/state-document"
 import type { ConversationForkMessage } from "../../../../packages/tend/src/index"
 import type { PiEvent } from "./pi-rpc-client"
@@ -410,7 +410,10 @@ const contextPercentOf = (stats: unknown): number | undefined => {
  *  ask's title, else the first line of its message — pi's words, clipped,
  *  never Tend's (h3). A wordless ask (a bare `confirm`) answers nothing:
  *  the card then prints the state word alone. */
-const QUESTION_CLIP = 140
+const QUESTION_CLIP = GLANCE_LINE_MAX
+
+const clipped = (line: string): string =>
+  line.length > QUESTION_CLIP ? `${line.slice(0, QUESTION_CLIP - 1)}…` : line
 
 const questionOf = (
   pending: readonly ConversationPendingRequest[],
@@ -422,7 +425,34 @@ const questionOf = (
   const message = typeof asked.message === "string" ? asked.message : ""
   const line = (title.trim() === "" ? message.split(/\r?\n/, 1)[0] ?? "" : title).trim()
   if (line === "") return undefined
-  return line.length > QUESTION_CLIP ? `${line.slice(0, QUESTION_CLIP - 1)}…` : line
+  return clipped(line)
+}
+
+/** Tend's answer shape for each of pi's dialog methods (R10): a select is
+ *  answered by an option, a confirm by yes or no, an input or an editor by
+ *  words. Anything else is a dialog the row cannot answer. */
+const ASK_KIND_OF_METHOD: Readonly<Record<string, AskKind>> = {
+  select: "select",
+  confirm: "permission",
+  input: "text",
+  editor: "text",
+}
+
+/** The shape of the ask beside its words (R10), so a row answers the very
+ *  request the desk would: pi's request id, the kind, and a select's
+ *  options — pi's strings, clipped like the question, never Tend's. */
+const askOf = (
+  pending: readonly ConversationPendingRequest[],
+): ConversationAsk | undefined => {
+  const asked = pending[pending.length - 1]
+  if (asked === undefined) return undefined
+  const kind = ASK_KIND_OF_METHOD[asked.method]
+  if (kind === undefined) return undefined
+  if (kind !== "select") return { requestId: asked.id, kind }
+  const options = Array.isArray(asked.options)
+    ? asked.options.filter((option): option is string => typeof option === "string").map(clipped)
+    : []
+  return { requestId: asked.id, kind, options }
 }
 
 /** The facts-only summary the state writer persists on coarse transitions.
@@ -450,6 +480,7 @@ export const summarizeConversation = (
      127). Only while it is waiting: a gone child asks nothing. */
   const question =
     status === "exited" ? undefined : questionOf(state.pendingRequests)
+  const ask = status === "exited" ? undefined : askOf(state.pendingRequests)
   return {
     status,
     revision: state.revision,
@@ -461,5 +492,6 @@ export const summarizeConversation = (
     ...(contextPercent === undefined ? {} : { contextPercent }),
     ...(statusLine === undefined ? {} : { statusLine }),
     ...(question === undefined ? {} : { question }),
+    ...(ask === undefined ? {} : { ask }),
   }
 }
