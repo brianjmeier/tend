@@ -579,7 +579,7 @@ export default function WorkersView({
 					: row.work === "done" || row.work === "idle"
 						? { lead: <IconButton name="archive" label="Archive" size={13} box={24} disabled={clearing} onClick={() => void archiveRows([row])} /> }
 						: {}),
-			...(id === null ? {} : { atRest: "more" as const }),
+			atRest: id === null ? undefined : "more",
 			onRename: id === null ? undefined : () => setRenaming({ id, value: row.name }),
 			onOpenBeside: openDesk === undefined ? undefined : () => openDesk("beside"),
 			onMore: id === null ? undefined : (event: MouseEvent<HTMLButtonElement>) => {

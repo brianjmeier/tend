@@ -58,13 +58,13 @@ const ageClass = (tone: AgeTone = "plain"): string => cx("font-mono text-fact ta
  *  rest and under the pointer, so hover still moves nothing. */
 function PressTrack({
   lead,
-  atRest,
+  more,
   hovered,
   children,
 }: {
   readonly lead?: ReactNode
   /** The ⋯ at rest (R8), after the lead. */
-  readonly atRest?: ReactNode
+  readonly more?: ReactNode
   readonly hovered: boolean
   /** The hover verbs — the row's own, then the shell's. */
   readonly children: ReactNode
@@ -75,7 +75,7 @@ function PressTrack({
         {children}
       </span>
       {lead === undefined ? null : <span data-lead="">{lead}</span>}
-      {atRest}
+      {more}
     </span>
   )
 }
@@ -381,7 +381,7 @@ export function Row({
       box={24}
       active={menuOpen === true}
       onClick={onMore}
-      {...(moreAtRest && !hovered ? { tone: "faint" as const, className: "group-hover:text-muted group-focus-within:text-muted" } : {})}
+      tone={moreAtRest && !hovered ? "faint" : "muted"}
     />
   )
   /* The phone's long press is a pointer event on the row — a mouse event
@@ -590,7 +590,7 @@ export function Row({
                   row has no line two on every row, so its press rides line
                   one; a PR row's rides line two. */}
               <span className="ml-auto flex shrink-0 items-center gap-3">
-                <PressTrack lead={lead} atRest={moreAtRest ? more : undefined} hovered={hovered}>
+                <PressTrack lead={lead} more={moreAtRest ? more : undefined} hovered={hovered}>
                   {verbs}
                   <IconButton name="pencil" label="Rename" size={13} box={24} onClick={onRename} />
                   <IconButton name="split" label="Open beside" size={13} box={24} onClick={onOpenBeside} />

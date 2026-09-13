@@ -15,6 +15,8 @@ import {
 	LandingBar,
 	type LifeState,
 	Menu,
+	menuGroups,
+	type MenuEntry,
 	type MenuItem,
 	Plate,
 	Press,
@@ -141,17 +143,16 @@ function VerbPress({ verb, pr, controls, kind, instruction, onRun }: { readonly 
 	);
 }
 
+const verbItemsOf = (row: Row, controls: Controls): MenuItem[] =>
+	hoverVerbsOf(row).map((verb) => ({ label: verb.label, danger: verb.danger === true, onSelect: () => controls.run(verbKey(verb, row.number), verb.action, verb.input) }));
+
 /** The row's ⋯ in three groups (R9): its verbs · GitHub · Copy. */
-const rowMenuOf = (row: Row, controls: Controls): MenuItem[] => {
-	const verbs = hoverVerbsOf(row).map((verb): MenuItem => ({ label: verb.label, danger: verb.danger === true, onSelect: () => controls.run(verbKey(verb, row.number), verb.action, verb.input) }));
-	return [
-		...verbs,
-		...(verbs.length === 0 ? [] : [{ separator: true } as const]),
-		{ label: "Open on GitHub", onSelect: () => void window.open(row.url, "_blank", "noreferrer") },
-		{ separator: true },
-		{ label: "Copy PR number", onSelect: () => void navigator.clipboard?.writeText(`#${row.number}`) },
-	];
-};
+const rowMenuOf = (row: Row, controls: Controls): MenuEntry[] =>
+	menuGroups(
+		verbItemsOf(row, controls),
+		[{ label: "Open on GitHub", onSelect: () => void window.open(row.url, "_blank", "noreferrer") }],
+		[{ label: "Copy PR number", onSelect: () => void navigator.clipboard?.writeText(`#${row.number}`) }],
+	);
 
 /* ——— the page ——— */
 
@@ -570,7 +571,7 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsDr
 	const lead = leadOf(row);
 	const primary = lead !== null && lead.id !== "stop" ? lead : null;
 	const menuItems: MenuItem[] = [
-		...hoverVerbsOf(row).map((verb): MenuItem => ({ label: verb.label, danger: verb.danger === true, onSelect: () => controls.run(verbKey(verb, row.number), verb.action, verb.input) })),
+		...verbItemsOf(row, controls),
 		{ label: "Copy PR number", onSelect: () => void navigator.clipboard?.writeText(`#${row.number}`) },
 		{ label: "Close", onSelect: () => stage.close() },
 	];

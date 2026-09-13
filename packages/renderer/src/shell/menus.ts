@@ -5,7 +5,7 @@
  * in the last slot. Pure — the shell wires the verbs.
  */
 
-import { isMenuSeparator, type MenuItem, type MenuSeparator } from "../../../kit/src/index"
+import { menuGroups, type MenuEntry, type MenuItem } from "../../../kit/src/index"
 
 /** Picking a verb closes the menu it was picked from, then runs it — with
  *  whatever the pick said (a split's edge rides through). */
@@ -66,35 +66,39 @@ export type SessionVerb = {
   readonly submenu?: true
 }
 
-const SEPARATOR: MenuSeparator = { separator: true }
-
-/** The session's verbs in their states, as data: one list for the ⋯ menu,
- *  the row's right-click and ⌘K's Verbs (CK-04) — a verb added here reaches
- *  all three. Four groups (R9): the session itself · where it opens · where
- *  it lives · its end. The splits are named for what they do, 'Open beside'
- *  / 'Open below' (DK-05: the row's own glyph already says it); Kill takes
- *  the ellipsis because it confirms. ⌘K drops the rules between groups. */
-export const sessionVerbs = (facts: SessionMenuFacts): readonly (SessionVerb | MenuSeparator)[] => [
-  { verb: "rename", label: "Rename", kbd: "R" },
-  { verb: "copy-id", label: "Copy session id" },
-  SEPARATOR,
-  ...(facts.phone === true
-    ? []
-    : [
-        { verb: "split-right" as const, label: "Open beside", kbd: "⌘\\" },
-        { verb: "split-down" as const, label: "Open below", kbd: "⌘⇧\\" },
-      ]),
-  ...(facts.hasSheet && !facts.detached && facts.phone !== true
-    ? [{ verb: "open-in-window" as const, label: "Open in a window" }]
-    : []),
-  { verb: "board", label: facts.detached ? "Bring board back" : "Open board", kbd: "B" },
-  SEPARATOR,
-  { verb: "move", label: "Move to…", submenu: true },
-  SEPARATOR,
-  { verb: "archive", label: "Archive", kbd: "⌘E" },
-  ...(facts.resting ? [{ verb: "revive" as const, label: "Revive" }] : []),
-  { verb: "kill", label: "Kill…", danger: true },
+/** The session's verbs in their states, as data, in four groups (R9): the
+ *  session itself · where it opens · where it lives · its end. The ⋯ menu
+ *  draws a rule between the groups; the row's right-click and ⌘K's Verbs
+ *  (CK-04) read the same list flat — a verb added here reaches all three.
+ *  The splits are named for what they do, 'Open beside' / 'Open below'
+ *  (DK-05: the row's own glyph already says it); Kill takes the ellipsis
+ *  because it confirms. */
+export const sessionVerbGroups = (facts: SessionMenuFacts): readonly (readonly SessionVerb[])[] => [
+  [
+    { verb: "rename", label: "Rename", kbd: "R" },
+    { verb: "copy-id", label: "Copy session id" },
+  ],
+  [
+    ...(facts.phone === true
+      ? []
+      : [
+          { verb: "split-right" as const, label: "Open beside", kbd: "⌘\\" },
+          { verb: "split-down" as const, label: "Open below", kbd: "⌘⇧\\" },
+        ]),
+    ...(facts.hasSheet && !facts.detached && facts.phone !== true
+      ? [{ verb: "open-in-window" as const, label: "Open in a window" }]
+      : []),
+    { verb: "board", label: facts.detached ? "Bring board back" : "Open board", kbd: "B" },
+  ],
+  [{ verb: "move", label: "Move to…", submenu: true }],
+  [
+    { verb: "archive", label: "Archive", kbd: "⌘E" },
+    ...(facts.resting ? [{ verb: "revive" as const, label: "Revive" }] : []),
+    { verb: "kill", label: "Kill…", danger: true },
+  ],
 ]
+
+export const sessionVerbs = (facts: SessionMenuFacts): readonly SessionVerb[] => sessionVerbGroups(facts).flat()
 
 /** Run one named verb through the shell's functions — the menu and ⌘K
  *  both come through here, so neither can drift from the other. */
@@ -126,17 +130,17 @@ export const runSessionVerb = (verbs: SessionMenuVerbs, verb: SessionVerbId): vo
 export const sessionMenuItems = (
   facts: SessionMenuFacts,
   verbs: SessionMenuVerbs,
-): readonly MenuItem[] =>
-  sessionVerbs(facts).map((item): MenuItem => {
-    if (isMenuSeparator(item)) return item
-    const { verb, label, kbd, danger } = item
-    return {
-      label,
-      ...(kbd === undefined ? {} : { kbd }),
-      ...(danger === undefined ? {} : { danger }),
-      onSelect: () => runSessionVerb(verbs, verb),
-    }
-  })
+): readonly MenuEntry[] =>
+  menuGroups(
+    ...sessionVerbGroups(facts).map((group) =>
+      group.map(({ verb, label, kbd, danger }): MenuItem => ({
+        label,
+        ...(kbd === undefined ? {} : { kbd }),
+        ...(danger === undefined ? {} : { danger }),
+        onSelect: () => runSessionVerb(verbs, verb),
+      })),
+    ),
+  )
 
 /** The close verbs every tab's menu ends on (Brian's freebies 2026-09-11:
  *  "right click > close all and close all to the right"), as data — the tab
