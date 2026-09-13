@@ -385,7 +385,7 @@ describe("the phone's walking skeleton", () => {
     const headerMore = () => view.container.querySelector("[data-page-header] [aria-label='More']") as HTMLElement | null
     await waitFor(() => expect(headerMore()).not.toBeNull())
     fireEvent.click(headerMore()!)
-    fireEvent.click(view.getByRole("menuitem", { name: "Kill" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Kill…" }))
     await act(async () => {
       fireEvent.click(view.getByRole("button", { name: "Kill" }))
     })
