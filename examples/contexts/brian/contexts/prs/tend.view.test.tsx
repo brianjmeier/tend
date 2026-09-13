@@ -259,7 +259,7 @@ describe("the Pull requests page", () => {
 		/* A lone PR with a worker wears no chip: its lane row folds with the plate. */
 		const working = plateOf(view, "working").querySelector('[data-pr="3300"]') as HTMLElement;
 		expect(within(working).queryByRole("button", { name: /^(Fold|Unfold)/ })).toBeNull();
-		expect(within(working).getByText("fix lane")).toBeDefined();
+		expect(within(working).getByText("fixer")).toBeDefined();
 	});
 
 	test("Brian's own red PR wears the landing bar, the Next sentence in red and Fix at rest; a green one wears Auto merge (rulings 7, 9, 12)", () => {
@@ -355,7 +355,13 @@ describe("the Pull requests page", () => {
 		expect(within(working).queryByRole("button", { name: "Mute" })).toBeNull();
 		fireEvent.click(within(working).getByRole("button", { name: "More on #3300" }));
 		expect(within(working).queryByRole("menuitem", { name: "Mute" })).toBeNull();
-		expect(within(working).getByText("fix lane")).toBeDefined();
+		/* The lane row names the worker by its role — `fixer · working`,
+		   `reviewer · resting` — not the lane (ui-smells, found in the code). */
+		const fixer = within(working).getByText("fixer");
+		expect(fixer.nextElementSibling?.textContent).toBe("working");
+		const resting = pageOf(drawOf({ now: NOW, prs: [{ number: 3462, requestedReviewers: [ME], remembered: { session: { id: "sess-1", state: "resting" } } }] }));
+		const reviewer = resting.getByText("reviewer");
+		expect(reviewer.nextElementSibling?.textContent).toBe("resting");
 	});
 
 	test("a worker's question files under Needs you with Answer as its lead (ruling 305): the press opens the desk, where the answer is typed, and dispatches nothing", async () => {
@@ -550,7 +556,7 @@ describe("the Pull requests page's lane rows are session rows (WK-03)", () => {
 				<TeamPrsView draw={draw} sessions={[lane as unknown as PageSession]} frame={null} dispatch={async () => ({})} stage={{ ...stage, sessionMenu: (id, at) => menus.push({ id, at }) }} />
 			</TendViewProvider>,
 		);
-		const laneRow = view.getByText("fix lane").parentElement as HTMLElement;
+		const laneRow = view.getByText("fixer").parentElement as HTMLElement;
 		expect(fireEvent.contextMenu(laneRow, { clientX: 300, clientY: 120 })).toBe(false);
 		expect(menus).toEqual([{ id: lane.id, at: { x: 300, y: 120 } }]);
 	});

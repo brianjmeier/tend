@@ -190,7 +190,7 @@ function LaneRow({ row, stage }: { readonly row: Row; readonly stage: Stage }) {
 				onContextMenu={(event) => { event.preventDefault(); stage.sessionMenu?.(id, { x: event.clientX, y: event.clientY }); }}
 			>
 				<StateDot state={running ? "working" : "returned"} />
-				<span className="text-row-title text-ink">{row.isMine ? "fix lane" : "review lane"}</span>
+				<span className="text-row-title text-ink">{row.isMine ? "fixer" : "reviewer"}</span>
 				<span className="text-note text-muted">{running ? "working" : "resting"}</span>
 				<span className="flex-1" />
 				<span className="hidden gap-px group-hover:flex group-data-[menu-open]:flex" onClick={(event) => event.stopPropagation()}>
