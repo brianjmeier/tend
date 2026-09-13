@@ -76,6 +76,8 @@ export const workerController = workerDelegation;
  * hand, so every reader treats them as optional.
  */
 export type WorkersDraw = WorkersProjection & {
+	/** Brian's own GitHub login, so a branch chip drops its owner prefix (R3). */
+	login?: string;
 	files?: Readonly<Record<string, DeskFiles>>;
 	reveal?: Readonly<Record<string, DeskReveal>>;
 	monitors?: MonitorFacts;

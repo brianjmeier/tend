@@ -296,6 +296,10 @@ export const createWorkersContext = (
 	const { delegation: workerController, roster, monitors: monitorStore } = createProfileWorkers(profile);
 	const prsSettings = profile.prs.kind === "team" ? prsSettingsOf() : undefined;
 	const babysitting = prsSettings === undefined ? undefined : workerPrBabysitting(prsSettings);
+	/* The login the branch chip drops (R3): the team's is the PRs context's
+	   own; on the personal profile the PR repository is Brian's, so its
+	   owner is him. */
+	const login = prsSettings?.me ?? profile.repositories.pr.name.split("/")[0]!;
 	const baseMachine = profile.execution.machine();
 	/* The folders, beside the roster in this context's private state. */
 	const folders = createFolderStore({ namespace: profile.state.namespace("workers") });
@@ -360,6 +364,7 @@ export const createWorkersContext = (
 					const projection = standing ?? projectWorkers(await roster.entries(), ctx.sessions);
 					await tend.draw({
 						...withDeskFacts(projection, ctx.sessions, backend!),
+						login,
 						monitors: standingMonitors,
 						folders: await foldersOrNone(),
 					});
@@ -377,6 +382,7 @@ export const createWorkersContext = (
 		standing = projection;
 		await tend.draw({
 			...withDeskFacts(projection, ctx.sessions, pairing(tend)),
+			login,
 			monitors: standingMonitors,
 			folders: await foldersOrNone(),
 		});

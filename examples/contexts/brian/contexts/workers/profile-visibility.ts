@@ -1,5 +1,5 @@
 import { sessionKey, type ContextPresenter, type ContextSearchRow } from "tend/kit";
-import type { WorkersProjection } from "./controller";
+import type { WorkersDraw, WorkersProjection } from "./controller";
 import { clip } from "./lib/text";
 import type { ProfileSelection } from "./lib/profile-display";
 import { presentWorkers } from "./presentation";
@@ -70,12 +70,12 @@ const flatten = (rows: readonly WorkerRow[]): WorkerRow[] => rows.flatMap((row) 
  * title and state — a desk tab left to itself prints its key, the session
  * id. The board's own row press opens that same desk (DK-05: one destination). */
 export function presentProfileWorkers(
-	props: Parameters<ContextPresenter<WorkersProjection | null>>[0],
+	props: Parameters<ContextPresenter<WorkersDraw | null>>[0],
 	selection: ProfileSelection,
 ): ReturnType<ContextPresenter> {
 	const { draw, sessions } = scopeProfileWorkers(props.draw, props.sessions, selection);
 	const now = Date.now();
-	const rows = flatten(topRowsOf(workersScreen(draw, sessions), draw?.workers ?? [], sessions, {}, {}, now));
+	const rows = flatten(topRowsOf(workersScreen(draw, sessions), draw?.workers ?? [], sessions, {}, {}, now, draw?.login ?? null));
 	const seen = new Set<string>();
 	const placed = rows.flatMap((row): (WorkerRow & { sessionId: string })[] => {
 		if (row.sessionId === null || seen.has(row.sessionId)) return [];

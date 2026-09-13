@@ -66,8 +66,8 @@ export type WorkerRow = {
 	 *  it is asking, else its report's first sentence — `lineOf`. */
 	hand: string | null;
 	/** repo · branch, as the kit's row wears them (`workspaceChips`): the
-	 *  branch chip is the branch's last two segments and its title the whole
-	 *  branch (WK-04). */
+	 *  branch chip is the branch's last two segments less Brian's own login,
+	 *  capped, and its title the whole branch (WK-04, R3). */
 	chips: WorkspaceChip[];
 	/** The whole branch, when the workspace has one: what By branch folds on. */
 	branch: string | null;
@@ -226,11 +226,21 @@ export const lineOf = (session: ScreenSession | undefined, worker: WorkerSummary
 	return said(session?.conversation?.statusLine) ?? said(session?.conversation?.question) ?? (report === null ? null : firstSentence(report));
 };
 
+/** The branch chip's cap (R3): a ticket-keyed branch is 62ch with its owner
+ *  gone, and the key stands at its head, so the head is what survives. */
+export const BRANCH_CHIP_CAP = 24;
+
 /** The branch chip: its last two path segments, so four Review-Bot lanes on
  *  one long `brian/the-4932-…` branch stop repeating the prefix (WK-04);
- *  the whole branch stays on the row as `branch`. */
-export const branchChip = (branch: string): string =>
-	branch.split("/").filter((part) => part !== "").slice(-2).join("/") || branch;
+ *  the owner segment goes too when it is Brian's own login, and what is
+ *  left is capped at BRANCH_CHIP_CAP (R3). The whole branch stays on the
+ *  row as `branch` and as the chip's title. */
+export const branchChip = (branch: string, login: string | null = null): string => {
+	const tail = branch.split("/").filter((part) => part !== "").slice(-2);
+	const own = tail.length === 2 && tail[0] === login ? tail.slice(1) : tail;
+	const chip = own.join("/") || branch;
+	return chip.length > BRANCH_CHIP_CAP ? `${chip.slice(0, BRANCH_CHIP_CAP - 1)}…` : chip;
+};
 
 export const lifeOf = (state: WorkerState, session: ScreenSession | undefined): RowLife => {
 	switch (state) {
@@ -259,10 +269,10 @@ export type WorkspaceChip = { text: string; title?: string };
 /** repo · branch for an isolated workspace, the branch chip its tail with
  *  the whole branch as its title (WK-04); nothing for a workspace in place.
  *  The rows and the retained-clone list wear the same pair. */
-export const workspaceChips = (workspace: WorkerSummary["workspace"] | undefined): WorkspaceChip[] =>
+export const workspaceChips = (workspace: WorkerSummary["workspace"] | undefined, login: string | null = null): WorkspaceChip[] =>
 	workspace === undefined || workspace.mode !== "isolated"
 		? []
-		: [{ text: workspace.repository }, { text: branchChip(workspace.branch), title: workspace.branch }];
+		: [{ text: workspace.repository }, { text: branchChip(workspace.branch, login), title: workspace.branch }];
 
 const branchOf = (workspace: WorkerSummary["workspace"] | undefined): string | null =>
 	workspace === undefined || workspace.mode !== "isolated" ? null : workspace.branch;
@@ -290,6 +300,7 @@ const rowOf = (
 	reveal: Readonly<Record<string, DeskReveal>>,
 	monitors: MonitorFacts,
 	now: number,
+	login: string | null,
 ): WorkerRow => {
 	const worker = bySlot.get(node.slot);
 	const session = node.sessionId === null ? undefined : sessions.get(node.sessionId);
@@ -310,14 +321,14 @@ const rowOf = (
 		own: { work, word },
 		...(done === undefined ? {} : { done }),
 		hand: lineOf(session, worker),
-		chips: workspaceChips(worker?.workspace),
+		chips: workspaceChips(worker?.workspace, login),
 		branch: branchOf(worker?.workspace),
 		cue: cueOf(node.sessionId, reveal),
 		monitors: monitorsOf(node.sessionId, monitors),
 		at,
 		lastActiveAt: session?.lastActiveAt ?? null,
 		machine: session?.machine ?? null,
-		children: node.children.map((child) => rowOf(child, bySlot, sessions, reveal, monitors, now)),
+		children: node.children.map((child) => rowOf(child, bySlot, sessions, reveal, monitors, now, login)),
 	});
 };
 
@@ -355,7 +366,8 @@ const looseRowOf = (session: ScreenSession, reveal: Readonly<Record<string, Desk
 /** Every top-level row of the page, in the screen's order (newest first),
  *  loose sessions after the roster's. `reveal` is the draw's per-session
  *  cue map and `monitors` its per-session monitor facts; absent, no row
- *  wears a cue or a monitor. `now` is the idle rule's clock. */
+ *  wears a cue or a monitor. `now` is the idle rule's clock; `login` is
+ *  Brian's own, which the branch chip drops (R3). */
 export const topRowsOf = (
 	screen: WorkersScreen,
 	workers: readonly WorkerSummary[],
@@ -363,11 +375,12 @@ export const topRowsOf = (
 	reveal: Readonly<Record<string, DeskReveal>> = {},
 	monitors: MonitorFacts = {},
 	now: number = Date.now(),
+	login: string | null = null,
 ): WorkerRow[] => {
 	const bySlot = new Map(workers.map((worker) => [worker.slot, worker]));
 	const byId = new Map(sessions.map((session) => [session.id, session]));
 	const rostered = screen.tops.flatMap((top) =>
-		(top.kind === "worker" ? [top.node] : top.nodes).map((node) => rowOf(node, bySlot, byId, reveal, monitors, now)),
+		(top.kind === "worker" ? [top.node] : top.nodes).map((node) => rowOf(node, bySlot, byId, reveal, monitors, now, login)),
 	);
 	const loose = screen.loose.flatMap((id) => {
 		const session = byId.get(id);

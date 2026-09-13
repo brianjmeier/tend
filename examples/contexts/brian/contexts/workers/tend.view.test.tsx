@@ -72,6 +72,7 @@ const draw = (over: Partial<WorkerRegion> = {}): WorkerRegion => ({
   cleanupFailures: [],
   files: { [fix.id]: { root: "worker:s-fix", label: "tend · main", lsp: { kind: "off", reason: "No tsserver in this clone." } } },
   reveal: { [fix.id]: cue },
+  login: "brian",
   ...over,
 })
 
@@ -183,8 +184,8 @@ describe("the Workers page", () => {
     /* The asking row's second line is the question itself (ledger 127). */
     const asksRow = view.getByText("Which schema?").closest("[role=button]") as HTMLElement
     expect(within(asksRow).getByText("Which schema should the migration target?")).toBeDefined()
-    /* The branch chip is the branch's tail, not the whole path (WK-04). */
-    expect(within(asksRow).getByText("brian/the-4932-review-bot")).toBeDefined()
+    /* The branch chip is the branch's tail, not the whole path (WK-04), less Brian's own login (R3). */
+    expect(within(asksRow).getByText("the-4932-review-bot")).toBeDefined()
     /* A Done row's Archive is its lead act (R8): a glyph AT REST in the
        lead slot, the ⋯ beside it, rename and open beside behind hover to
        their left — never a four-glyph cluster. A Working row has no Archive. */
@@ -286,7 +287,7 @@ describe("the Workers page", () => {
     expect(menus).toEqual([{ id: fix.id, at: { x: 240, y: 96 } }])
     expect(row.className.split(" ")).toContain("select-none")
     expect(view.getByText("Fix the wheel focus ring").getAttribute("title")).toBe("Fix the wheel focus ring")
-    expect(view.getByText("brian/the-4932-review-bot").getAttribute("title")).toBe("feature/brian/the-4932-review-bot")
+    expect(view.getByText("the-4932-review-bot").getAttribute("title")).toBe("feature/brian/the-4932-review-bot")
   })
 
   /* R1: a monitored Worker wears one chip over all its monitors, never one
@@ -303,6 +304,22 @@ describe("the Workers page", () => {
     expect(chip.getAttribute("title")).toBe("ci · ok\nlint · alert\ndeploy · ok")
     expect(within(fixRow).queryByText(/^monitor · /)).toBeNull()
     expect(within(fixRow).queryByText("lint")).toBeNull()
+  })
+
+  /* R3: the draw says whose login the branches carry; the chip drops it
+     and keeps the whole branch as its title, and By branch still folds on
+     the whole branch, never the chip. */
+  test("the branch chip drops Brian's own login and caps, the title and the By branch plate keep the whole branch", () => {
+    const branch = "brian/the-4932-rework-the-pr-reason-lines-and-such"
+    const workers = [worker("s-fix", fix.id, "Fix the wheel focus ring", { mode: "isolated", cwd: "/clones/fix", repository: "tend", branch })]
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={draw({ workers, folders: { folders: [], filed: {}, sort: {}, grouping: "branch" } })} sessions={[fix]} frame={null} dispatch={daemon().dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    const chip = view.getByText("the-4932-rework-the-pr-…")
+    expect(chip.getAttribute("title")).toBe(branch)
+    expect(view.getByRole("button", { expanded: true }).textContent).toBe(`${branch}1`)
   })
 
   /* WK-03: a set of rows, built from the focused row by shift-click or

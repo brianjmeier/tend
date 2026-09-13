@@ -332,7 +332,8 @@ export default function WorkersView({
 	   the idle rule reads days, so a render inside the same minute keeps the
 	   rows and plates it had (the memos below key on it). */
 	const now = Math.floor(Date.now() / 60_000) * 60_000;
-	const rows = useMemo(() => topRowsOf(screen, draw?.workers ?? [], sessions, draw?.reveal ?? {}, draw?.monitors ?? {}, now), [screen, draw, sessions, now]);
+	const login = draw?.login ?? null;
+	const rows = useMemo(() => topRowsOf(screen, draw?.workers ?? [], sessions, draw?.reveal ?? {}, draw?.monitors ?? {}, now, login), [screen, draw, sessions, now, login]);
 	const plates = useMemo(() => platesOf(rows, groupBy, draw?.folders), [rows, groupBy, draw?.folders]);
 	/* ————— folders (the page's fifth grouping) ————— */
 	const [renamingFolder, setRenamingFolder] = useState<{ readonly id: string; readonly value: string } | null>(null);
@@ -875,7 +876,7 @@ export default function WorkersView({
 								<div key={worker.slot} className="[&_[data-hand]]:text-meta [&_[aria-label=Rename]]:hidden [&_[aria-label='Open_beside']]:hidden [&_[aria-label=More]]:hidden" title={worker.workspace && "cwd" in worker.workspace ? worker.workspace.cwd : worker.goal}>
 									<Row name={worker.goal} state="resting" word={isDepartedWithClone(worker) ? "departed · clone kept" : "clone retained"} age={ageOf(retainedAt(worker), now)}
 										hand={retentionOf(worker)}
-										chips={workspaceChips(worker.workspace)}
+										chips={workspaceChips(worker.workspace, login)}
 										lead={group.verb(worker)}
 									/>
 								</div>
