@@ -132,17 +132,17 @@ describe("prSearchRecords", () => {
 	test("the fact card leads with Next, the landing bar as text and the stack, where the row carries them (ruling 24)", () => {
 		const card = (pr: number) => prSearchCatalog(records, "acme/repo")[0]!.rows.find((row) => row.id === `pr:${pr}`)?.preview?.fields.map((field) => [field.label, field.value]);
 		expect(card(6)).toEqual([
-			["Next", "rebase onto main — conflict"],
-			["Landing", "CI ✕ · Review ✕ · Rebase ✕ · Land ○"],
+			["Next", "Rebase · conflict with main"],
+			["Landing", "CI ✕ · Review ✕ · Rebase ✕ · Merge ○"],
 			["Stack", "#7 on top"],
-			["Review", "rebase onto main — conflict"],
+			["Review", "conflict with main"],
 			["Author", "@brian"],
 			["Status", "Needs you"],
 			["Repository", "acme/repo"],
 		]);
 		expect(card(7)?.slice(0, 3)).toEqual([
-			["Next", "ready — turn auto merge on"],
-			["Landing", "CI ✓ · Review ✓ · Rebase ✓ · Land ◐"],
+			["Next", "Merge · ready — turn auto merge on"],
+			["Landing", "CI ✓ · Review ✓ · Rebase ✓ · Merge ◐"],
 			["Stack", "lands after #6"],
 		]);
 		/* A market row carries no Next and no bar (ruling 12). */

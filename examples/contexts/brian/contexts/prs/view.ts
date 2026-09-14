@@ -11,6 +11,8 @@ export type Tone = "bad" | "warn" | "ok" | "none"
 export type Press = "fix" | "review" | "answer" | "post" | "autoMerge" | "stop" | "unmute" | null
 export type GateId = "ci" | "review" | "rebase" | "land"
 export type Gate = { id: GateId; tone: Tone; facts: string[] }
+/** The gates' names as the row, the desk and ⌘K print them: the fourth is Merge — GitHub's word for the queue and auto merge (PR lane density, 2026-09-14). */
+export const GATE_LABEL: Readonly<Record<GateId, string>> = { ci: "CI", review: "Review", rebase: "Rebase", land: "Merge" }
 
 export type Row = {
   number: number; title: string; url: string; author: string; head: Head; branch: string; base: string
@@ -24,7 +26,10 @@ export type Row = {
   headline: string
   /** The headline's first fact wears its source's tone (R15): a gate's Next in the gate's tone, an obligation warn, a failure bad, a live lane ok, the rest none. */
   headlineTone: Tone
+  /** The gate the headline speaks for — the row prints its name before the words; none where the headline is a lane's or a memory's. */
+  headlineGate: GateId | null
   press: Press
+  /** The desk's Next and its then-clause, each `Gate · reason`; the row prints `headline` under `headlineGate` instead. */
   next: string | null; then: string[]
   gates: Gate[]
   question: string | null; draft: Review | null; session: Session | null; instruction: string | null
@@ -79,23 +84,26 @@ export const gatesOf = (gh: GitHubFacts, me: string): Gate[] =>
     return { id, tone: picked.tone, facts: [picked.says(gh, me)] }
   })
 
-// Each Next wears the tone of the gate it comes from (R15); a landing sentence is ok — the PR is going.
+// Each Next names the gate it comes from and wears its tone (R15); a landing sentence is ok — the PR is going.
 // A Next holds on GitHub's facts alone but says itself over the PR: a rebase names the parent PR the page knows, not its branch (R16).
-type Next = { tone: Tone; holds: OnFacts; says: (pr: PullRequest, me: string) => string }
+// The words are the gate's REASON in GitHub's own terms (`conflict with main`, `changes requested by @x`, `failing`) — the row prints the gate's name before them (PR lane density, 2026-09-14).
+type Next = { tone: Tone; gate: GateId; holds: OnFacts; says: (pr: PullRequest, me: string) => string }
 const ontoWord = (pr: PullRequest) => (pr.parent === null ? pr.gh.baseRef : `#${pr.parent.gh.number}`)
+const byWord = (logins: string[]) => (logins.length === 0 ? "" : ` by ${logins.map((login) => `@${login}`).join(", ")}`)
 const NEXT: Next[] = [
-  { tone: "bad",  holds: wasDequeued,                                  says: (pr) => `dropped from the merge queue — ${pr.gh.dequeuedReason}` },
-  { tone: "bad",  holds: (gh) => gh.hasConflicts,                      says: (pr) => `rebase onto ${ontoWord(pr)} — conflict` },
-  { tone: "bad",  holds: (gh) => gh.isCiFailing,                       says: () => "make CI green" },
-  { tone: "bad",  holds: (gh) => gh.hasChangesRequested,               says: () => "address the change request" },
-  { tone: "bad",  holds: (gh, me) => threadsAwaitingAuthor(gh, me).length > 0, says: (pr, me) => `answer ${threadsAwaitingAuthor(pr.gh, me).length} review threads` },
-  { tone: "warn", holds: (gh) => !gh.isApproved,                       says: () => "waiting for approval" },
+  { tone: "bad",  gate: "land",   holds: wasDequeued,                                  says: (pr) => `dropped from the merge queue — ${pr.gh.dequeuedReason}` },
+  { tone: "bad",  gate: "rebase", holds: (gh) => gh.hasConflicts,                      says: (pr) => `conflict with ${ontoWord(pr)}` },
+  { tone: "bad",  gate: "ci",     holds: (gh) => gh.isCiFailing,                       says: () => "failing" },
+  { tone: "bad",  gate: "review", holds: (gh) => gh.hasChangesRequested,               says: (pr) => `changes requested${byWord(pr.gh.changesRequestedBy)}` },
+  { tone: "bad",  gate: "review", holds: (gh, me) => threadsAwaitingAuthor(gh, me).length > 0, says: (pr, me) => `answer ${threadsAwaitingAuthor(pr.gh, me).length} threads` },
+  { tone: "warn", gate: "review", holds: (gh) => !gh.isApproved,                       says: () => "waiting for approval" },
 ]
 const LANDING: Next[] = [
-  { tone: "ok",   holds: (gh) => gh.isQueued,                          says: () => "in the merge queue" },
-  { tone: "ok",   holds: (gh) => gh.isAutoMergeOn,                     says: () => "auto merge on — lands when the gates pass" },
-  { tone: "ok",   holds: always,                                       says: () => "ready — turn auto merge on" },
+  { tone: "ok",   gate: "land",   holds: (gh) => gh.isQueued,                          says: () => "in the merge queue" },
+  { tone: "ok",   gate: "land",   holds: (gh) => gh.isAutoMergeOn,                     says: () => "auto merge on — lands when the gates pass" },
+  { tone: "ok",   gate: "land",   holds: always,                                       says: () => "ready — turn auto merge on" },
 ]
+const gateSentence = (entry: Next, pr: PullRequest, me: string): string => `${GATE_LABEL[entry.gate]} · ${entry.says(pr, me)}`
 // Every failing gate in order; the first is the Next, the rest the desk's "then" clause — never empty, the landing sentence stands last.
 const nextsOf = (pr: PullRequest, me: string): [Next, ...Next[]] => {
   const [first, ...rest] = pickAll(NEXT, pr.gh, me)
@@ -123,7 +131,7 @@ const reviewSkipReason = (pr: PullRequest, me: string) => leadingRefusal(reviewL
 const rereviewHeadline = (gh: GitHubFacts) => `re-review due · you reviewed ${short(gh.myLastReviewAt!)} · head moved`
 
 // A situation on Brian's own PR reads its Next — headline and tone alike — off the row's one `nextsOf` (simplify, 2026-09-13): `next` stands for both.
-type Situation = { holds: Holds; plate: Plate; press: Press; headline: ((pr: PullRequest, me: string) => string) | "next"; tone: Tone | "next" }
+type Situation = { holds: Holds; plate: Plate; press: Press; headline: ((pr: PullRequest, me: string) => string) | "next"; tone: Tone | "next"; gate?: GateId }
 const pickBy = <T extends { holds: Holds }>(table: T[], pr: PullRequest, me: string): T => table.find((entry) => entry.holds(pr, me)) ?? table[table.length - 1]!
 
 // Read top-down; the first situation that holds is the row. Order is the priority.
@@ -142,8 +150,8 @@ export const SITUATIONS: Situation[] = [
   { holds: canLand,      plate: "yours",      press: "autoMerge", headline: "next",                                                     tone: "next" },
   { holds: isMine.holds, plate: "yours",      press: null,        headline: "next",                                                     tone: "next" },
   { holds: isMutedForMe, plate: "later",      press: "unmute",    headline: () => "muted",                                               tone: "none" },
-  { holds: isAskedOfMe,  plate: "needsYou",   press: "review",    headline: () => "asked you",                                           tone: "warn" },
-  { holds: isRereviewDue, plate: "needsYou",  press: "review",    headline: (pr) => rereviewHeadline(pr.gh),                            tone: "warn" },
+  { holds: isAskedOfMe,  plate: "needsYou",   press: "review",    headline: () => "asked you",                                           tone: "warn", gate: "review" },
+  { holds: isRereviewDue, plate: "needsYou",  press: "review",    headline: (pr) => rereviewHeadline(pr.gh),                            tone: "warn", gate: "review" },
   { holds: isApprovedWithoutMe, plate: "later", press: null,      headline: () => "approved without you",                                tone: "none" },
   { holds: canVolunteer, plate: "volunteers", press: null,        headline: () => "",                                                    tone: "none" },
   { holds: () => true,   plate: "later",      press: null,        headline: (pr, me) => reviewSkipReason(pr, me),                        tone: "none" },
@@ -178,7 +186,8 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     plate: situation.plate, laterGroup, press: situation.press,
     headline: situation.headline === "next" ? nearest.says(pr, me) : situation.headline(pr, me),
     headlineTone: situation.tone === "next" ? nearest.tone : situation.tone,
-    next: mine ? nearest.says(pr, me) : null, then: mine ? later.map((entry) => entry.says(pr, me)) : [],
+    headlineGate: situation.headline === "next" ? nearest.gate : situation.gate ?? null,
+    next: mine ? gateSentence(nearest, pr, me) : null, then: mine ? later.map((entry) => gateSentence(entry, pr, me)) : [],
     gates: gatesOf(gh, me),
     question: memory.question, draft: memory.draft, session: memory.session, instruction: memory.instruction,
     whyNot: {

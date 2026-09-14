@@ -809,8 +809,9 @@ export function PrRow({
  *  yet (hollow). */
 export type StepTone = "bad" | "warn" | "ok" | "none"
 
-/** The four gates, in landing order. */
-export const LANDING_STEPS = ["CI", "Review", "Rebase", "Land"] as const
+/** The four gates, in landing order. The fourth is Merge — GitHub's word
+ *  for the queue and auto merge (PR lane density, 2026-09-14). */
+export const LANDING_STEPS = ["CI", "Review", "Rebase", "Merge"] as const
 
 const STEP_FILL: Readonly<Record<StepTone, string>> = {
   bad: "bg-red",
@@ -821,6 +822,8 @@ const STEP_FILL: Readonly<Record<StepTone, string>> = {
   none: "border border-line-strong bg-transparent",
 }
 
+const SEGMENT_WIDTH: Readonly<Record<"sm" | "lg" | "table", string>> = { sm: "w-[14px]", lg: "w-[22px]", table: "w-10" }
+
 const STEP_WORD: Readonly<Record<StepTone, string>> = {
   bad: "needs work",
   warn: "waiting",
@@ -829,7 +832,7 @@ const STEP_WORD: Readonly<Record<StepTone, string>> = {
 }
 
 /** The landing bar (PR design idea 1): four segments — CI · Review ·
- *  Rebase · Land — each in its gate's tone, on every row of Brian's (`sm`,
+ *  Rebase · Merge — each in its gate's tone, on every row of Brian's (`sm`,
  *  14×4 with a 3px gap, so a red dash is a mark and not a hairline — R14),
  *  enlarged on the desk's Next card and the ⌘K fact card (`lg`, 22×4). Its
  *  label names the four gates and their states, so the bar reads without
@@ -844,7 +847,10 @@ export function LandingBar({
 }: {
   /** One tone per gate, in landing order; a missing gate is `none`. */
   readonly steps: readonly StepTone[]
-  readonly size?: "sm" | "lg"
+  /** sm = 14×4 on a two-line row; lg = 22×4 on the desk's Next card;
+   *  table = 40×4 under a `LandingLegend`, each segment as wide as its
+   *  name's cell (PR lane density). */
+  readonly size?: "sm" | "lg" | "table"
   readonly title?: string
   readonly className?: string
 }) {
@@ -864,8 +870,24 @@ export function LandingBar({
           data-step={LANDING_STEPS[index]}
           data-tone={tone}
           title={`${LANDING_STEPS[index]} · ${STEP_WORD[tone]}`}
-          className={cx("box-border h-1 rounded-[1px]", size === "lg" ? "w-[22px]" : "w-[14px]", STEP_FILL[tone])}
+          className={cx("box-border h-1 rounded-[1px]", SEGMENT_WIDTH[size], STEP_FILL[tone])}
         />
+      ))}
+    </span>
+  )
+}
+
+/** The table-size bar's header: each gate's name over its own 40px
+ *  segment, in the bar's own mono voice — printed once per plate,
+ *  right-aligned over the bar column, so the segments read as a table's
+ *  cells (R14, redrawn: PR lane density). */
+export function LandingLegend({ className }: { readonly className?: string }) {
+  return (
+    <span data-landing-legend="" className={cx("inline-flex gap-[3px]", className)}>
+      {LANDING_STEPS.map((step) => (
+        <span key={step} className="w-10 text-center font-mono text-[10px] text-faint">
+          {step}
+        </span>
       ))}
     </span>
   )

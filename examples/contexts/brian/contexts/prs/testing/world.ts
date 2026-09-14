@@ -8,6 +8,7 @@
 export type Plate = "needsYou" | "working" | "yours" | "volunteers" | "later" | "yourDrafts" | "muted";
 export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted";
 export type Tone = "bad" | "warn" | "ok" | "none";
+export type GateId = "ci" | "review" | "rebase" | "land";
 /** How far a lane may go on its own: never start · start, and check in when the worker judges Brian should know · start and finish alone. */
 export type Mode = "off" | "ask" | "auto";
 
@@ -119,6 +120,8 @@ export type Seen = {
 	headline: string;
 	/** The colour the headline's first fact wears: bad is red, warn amber, ok green, none muted. */
 	tone: Tone;
+	/** The gate the headline speaks for — printed before it on the row; null for a lane's or a memory's word. */
+	headlineGate: GateId | null;
 	/** The press standing on the row; null where the next move is not his. */
 	press: string | null;
 	/** Every press the row offers, at rest or under the pointer. */

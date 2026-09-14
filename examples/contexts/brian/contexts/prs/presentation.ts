@@ -6,7 +6,9 @@ import { DAYS_FROM_HOURS } from "./lib/text"
 import { flatten, pageOf, PLATES } from "./page"
 import { prSearchCatalog, type PrSearchRecord } from "./pr-filters"
 import type { Mode } from "./memory"
-import type { Plate, Press, Row, Tone } from "./view"
+import { GATE_LABEL, type Plate, type Press, type Row, type Tone } from "./view"
+
+export { GATE_LABEL }
 
 export const PLATE_LABEL: Readonly<Record<Plate, string>> = { needsYou: "Needs you", working: "Working", yours: "Yours", volunteers: "Volunteers", later: "Later", yourDrafts: "Your drafts", muted: "Muted" }
 
@@ -54,8 +56,7 @@ export const prStateWord = (row: Pick<Row, "plate" | "headline">): string | unde
 }
 
 const GATE_GLYPH: Readonly<Record<Tone, string>> = { bad: "✕", warn: "◐", ok: "✓", none: "○" }
-const GATE_LABEL = { ci: "CI", review: "Review", rebase: "Rebase", land: "Land" } as const
-/** The landing bar as text: `CI ✕ · Review ✓ · Rebase ✕ · Land ○`. */
+/** The landing bar as text: `CI ✕ · Review ✓ · Rebase ✕ · Merge ○`. */
 export const prLandingWord = (row: Pick<Row, "gates">): string => row.gates.map((gate) => `${GATE_LABEL[gate.id]} ${GATE_GLYPH[gate.tone]}`).join(" · ")
 
 const prStackWord = (row: Row, rows: readonly Row[]): string | undefined => {

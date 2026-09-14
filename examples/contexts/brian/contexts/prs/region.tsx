@@ -12,9 +12,9 @@ import {
 	Icon,
 	IconButton,
 	type IconName,
-	LANDING_STEPS,
-	LandingBar,
 	type LifeState,
+	LandingBar,
+	LandingLegend,
 	Loader,
 	Menu,
 	menuGroups,
@@ -22,8 +22,6 @@ import {
 	type MenuItem,
 	Plate,
 	Press,
-	type PrFact,
-	PrRow,
 	RegionActions,
 	type RegionProps,
 	Segmented,
@@ -39,21 +37,25 @@ import type { WorkerCard } from "./lib/worker-delegation";
 import { countOf, flatten, laterCountsOf, pageOf, PLATES, type Node } from "./page";
 import { matchesPrFilters, NO_PR_FILTERS, prFilterKey, prFiltersFromKey, type PrFilters as FilterValue } from "./pr-filters";
 import { PrAuthor, PrFilters } from "./PrFilters";
-import { MODES, PLATE_LABEL, prAge, PRESS_LABEL, prSearchRecords, prStateWord, stateOf, verbOf } from "./presentation";
+import { GATE_LABEL, MODES, PLATE_LABEL, prAge, PRESS_LABEL, prSearchRecords, prStateWord, stateOf, verbOf } from "./presentation";
 import type { PrsDraw } from "./context";
-import type { Gate, LaterGroup, Plate as PlateId, Press as PressId, Row, Tone } from "./view";
+import type { Gate, GateId, LaterGroup, Plate as PlateId, Press as PressId, Row, Tone } from "./view";
 
 /* The PAGE: five plates — Needs you · Working · Yours · Volunteers · Later —
    each row filed by the view (`plate`), empty plates skipped, Later folded
-   with its sub-counts inline; a two-line row — `dot · #id · title · [›N] ·
-   landing bar · age` over `@author · headline · press` — the headline the
-   Next sentence on Brian's rows and the reason on the others', the press
-   standing where the next move is his; stacks folded as children. The DESK:
-   crumb · the row's state word · GitHub ↗ · ⋯; title · author · the Next
-   card (or a market PR's lead card) · the gates CI / Review / Rebase / Land ·
-   the worker's question or drafted review · the worker's conversation or the
-   composer whose press is the verb. The view decides; this file is kit
-   pieces over it. */
+   with its sub-counts inline; ONE line of 40px per row (PR lane density,
+   2026-09-14) — `dot · #id · title · [N stacked] · Next · gate bar · age ·
+   acts` — every column but the title fixed, so nothing moves between rows
+   or under the pointer. Next is the gate's name in the legend's mono voice
+   then the reason in ink (`Rebase  conflict with main`); the acts are the
+   Draft switch pinned left, the lead press (84px, glyph pinned, word
+   centred) and ⋯ pinned right. Under 1100px the words take two lines and
+   the bar goes with its legend; under 640px the Draft switch goes too.
+   Stacks fold as children. The DESK: crumb · the row's state word · GitHub ↗
+   · ⋯; title · author · the Next card (or a market PR's lead card) · the
+   gates CI / Review / Rebase / Merge · the worker's question or drafted
+   review · the worker's conversation or the composer whose press is the
+   verb. The view decides; this file is kit pieces over it. */
 
 type Stage = RegionProps["stage"];
 type Verb = { readonly id: string; readonly label: string; readonly icon: IconName; readonly action: string; readonly input: object; readonly danger?: true; readonly title?: string };
@@ -93,13 +95,18 @@ const leadOf = (row: Row): Verb | null => {
 	return { ...verb, input: verb.input ?? {}, icon: PRESS_ICON[row.press], ...(row.press === "stop" ? { danger: true as const } : {}) };
 };
 
+/* A row's press is the kit's 28px md with its hit box grown to 32 (P2's target, a list's look); a lead is 104px wide (Auto merge, the widest) with the glyph pinned at 10px and the word centred in the rest, so the glyphs stand in one column. */
+const HIT_32 = "relative before:absolute before:-inset-[2px] before:content-['']";
+const LEAD = `w-[104px] ${HIT_32}`;
+const leadWord = (word: string): ReactNode => <span className="flex-1 text-center">{word}</span>;
+
 /** What stands at the line's end: the verb's press, or on an Answer row (ruling 305) a lead in the same glyph and word with the desk behind it. */
 const leadPressOf = (row: Row, lead: Verb | null, controls: Controls, onOpen: () => void): ReactNode | undefined => {
-	if (lead !== null) return <VerbPress verb={lead} pr={row.number} controls={controls} />;
+	if (lead !== null) return <VerbPress verb={lead} pr={row.number} controls={controls} lead />;
 	if (row.press !== "answer") return undefined;
 	return (
-		<Press kind="quiet" size="comfortable" icon={PRESS_ICON.answer} onClick={onOpen}>
-			{PRESS_LABEL.answer}
+		<Press kind="quiet" size="md" icon={PRESS_ICON.answer} className={LEAD} onClick={onOpen}>
+			{leadWord(PRESS_LABEL.answer)}
 		</Press>
 	);
 };
@@ -114,12 +121,23 @@ const hoverVerbsOf = (row: Row): Verb[] => [
 	...(row.session?.running === true && row.press !== "stop" ? [{ id: "stop", label: "Stop", icon: "square" as const, action: "stop", input: { pr: row.number }, danger: true as const }] : []),
 ];
 
-/* The first fact wears its source's tone — the view's, in the gates' words — and the trailing facts are muted (R15). */
-const FACT_TONE: Readonly<Record<Tone, NonNullable<PrFact["tone"]>>> = { bad: "red", warn: "amber", ok: "green", none: "muted" };
-const factsOf = (row: Row): PrFact[] =>
-	row.headline.split(" · ").filter((text) => text.length > 0).map((text, index) => ({ text, tone: index === 0 ? FACT_TONE[row.headlineTone] : "muted" }));
+/* The Next column: the gate's name in the legend's mono voice, then the reason in ink — the tone is the bar's and the plate's to carry, not the words'. A headline that names no gate (a live lane, a pending press, a memory) keeps its first fact in its source's tone (R15); the trailing facts are muted either way. */
+const FACT_TONE: Readonly<Record<Tone, string>> = { bad: "text-red", warn: "text-amber", ok: "text-green", none: "text-muted" };
+const factsOf = (row: Row): ReactNode =>
+	row.headline.split(" · ").filter((text) => text.length > 0).map((text, index) => (
+		<span key={index}>
+			{index > 0 ? <span className="text-faint"> · </span> : null}
+			<span className={index > 0 ? "text-muted" : row.headlineGate === null ? FACT_TONE[row.headlineTone] : "text-ink"}>{text}</span>
+		</span>
+	));
+const gateWord = (gate: GateId | null): ReactNode => <span className="w-12 flex-none font-mono text-fact text-faint">{gate === null ? "" : GATE_LABEL[gate]}</span>;
+
+/* The gate bar (R14, redrawn): the kit's table size under its legend, on Brian's rows only — a market row's Rebase and Merge are always hollow and would read as broken. */
+const SEGMENT_WORD: Readonly<Record<Tone, string>> = { bad: "needs work", warn: "waiting", ok: "passed", none: "not yet" };
+const barLabelOf = (gates: readonly Gate[]): string => gates.map((gate) => `${GATE_LABEL[gate.id]} ${SEGMENT_WORD[gate.tone]}`).join(" · ");
 
 const ageOf = (row: Row): string => prAge(row.waitingHours) ?? "";
+const AGE_TONE: Readonly<Record<AgeTone, string>> = { plain: "text-faint", warm: "text-amber", hot: "text-red" };
 
 /** Warm from 24h and hot from 72h on a row that waits on Brian; plain everywhere else. */
 const ageToneOf = (row: Row): AgeTone => {
@@ -141,19 +159,20 @@ const instructed = (verb: Verb, instruction: string | undefined): object => {
 	return text === "" || !LAUNCHES.has(verb.id) ? verb.input : { ...verb.input, instruction: text };
 };
 
-function VerbPress({ verb, pr, controls, kind, instruction, onRun }: { readonly verb: Verb; readonly pr: number; readonly controls: Controls; readonly kind?: "primary" | "quiet" | "ghost"; readonly instruction?: string; readonly onRun?: () => void }) {
+function VerbPress({ verb, pr, controls, kind, instruction, onRun, lead = false }: { readonly verb: Verb; readonly pr: number; readonly controls: Controls; readonly kind?: "primary" | "quiet" | "ghost"; readonly instruction?: string; readonly onRun?: () => void; readonly lead?: boolean }) {
 	const key = verbKey(verb, pr);
 	const state = controls.state(key);
 	return (
 		<Press
 			kind={kind ?? (verb.danger ? "danger" : "quiet")}
-			size="comfortable"
+			size={lead ? "md" : "comfortable"}
 			icon={verb.icon}
 			busy={state.busy === true}
+			{...(lead ? { className: LEAD } : {})}
 			{...((state.failure ?? verb.title) === undefined ? {} : { title: state.failure ?? verb.title })}
 			onClick={() => runWithWords(controls, key, verb.action, instructed(verb, instruction), onRun)}
 		>
-			{verb.label}
+			{lead ? leadWord(verb.label) : verb.label}
 		</Press>
 	);
 }
@@ -188,7 +207,7 @@ function FoldChip({ count, open, onToggle }: { readonly count: number; readonly 
 			type="button"
 			aria-expanded={open}
 			aria-label={open ? `Fold ${word}` : `Unfold ${word}`}
-			className="ml-2 inline-flex cursor-pointer items-center gap-[3px] border-0 bg-transparent p-0 font-mono text-fact text-muted phone:hidden"
+			className="ml-2 inline-flex cursor-pointer items-center gap-[3px] border-0 bg-transparent p-0 font-mono text-fact text-muted phone:hidden @max-[640px]/prs:hidden"
 			onClick={(event) => { event.stopPropagation(); onToggle(); }}
 		>
 			<Icon name={open ? "chevron_d" : "chevron_r"} size={11} />
@@ -198,6 +217,17 @@ function FoldChip({ count, open, onToggle }: { readonly count: number; readonly 
 }
 
 const contains = (node: Node): number => node.children.reduce((sum, child) => sum + 1 + contains(child), 0);
+
+/* The line's columns: dot · #id · title · Next (300) · bar (169) · age (44) · acts (212), 10px apart, on one 40px line. Under 1100px the Next goes under the title, the bar goes, the acts stand beside both lines; under 640px the acts narrow to the lead and ⋯. */
+const LINE = cx(
+	"group grid h-10 items-center gap-x-[10px] rounded-press pl-[10px] pr-2 hover:bg-hover",
+	"grid-cols-[7px_42px_minmax(0,1fr)_300px_169px_44px_212px]",
+	"@max-[1100px]/prs:h-auto @max-[1100px]/prs:grid-cols-[7px_42px_minmax(0,1fr)_44px_212px] @max-[1100px]/prs:grid-rows-[20px_18px] @max-[1100px]/prs:py-[6px]",
+	"@max-[640px]/prs:grid-cols-[7px_42px_minmax(0,1fr)_44px_140px]",
+);
+/* Under 1100px every cell names its column: the acts span both rows, and a grid places a row-spanning cell before the auto-flowing ones. */
+const NARROW = { dot: "@max-[1100px]/prs:col-[1] @max-[1100px]/prs:row-[1]", num: "@max-[1100px]/prs:col-[2] @max-[1100px]/prs:row-[1]", words: "@max-[1100px]/prs:col-[3] @max-[1100px]/prs:row-[1]", next: "@max-[1100px]/prs:col-[3] @max-[1100px]/prs:row-[2]", age: "@max-[1100px]/prs:col-[4] @max-[1100px]/prs:row-[1]", acts: "@max-[1100px]/prs:col-[5] @max-[1100px]/prs:row-[1/3]" };
+const ACTS_W = "w-[212px] @max-[640px]/prs:w-[140px]";
 
 function Line({ node, depth, controls, stage, folds, onFold }: { readonly node: Node; readonly depth: number; readonly controls: Controls; readonly stage: Stage; readonly folds: ReadonlySet<number>; readonly onFold: (pr: number) => void }) {
 	const row = node.row;
@@ -213,44 +243,60 @@ function Line({ node, depth, controls, stage, folds, onFold }: { readonly node: 
 	const chip = stacked > 0 ? <FoldChip count={stacked} open={open} onToggle={() => onFold(row.number)} /> : undefined;
 	const refusal = row.actionError ?? (lead === null ? undefined : controls.state(verbKey(lead, row.number)).failure) ?? hovered.map((verb) => controls.state(verbKey(verb, row.number)).failure).find(Boolean);
 	const leadPress = leadPressOf(row, lead, controls, () => stage.open(key));
+	const draftKey = controlKey("set-draft", key);
 	const line = (
 		<>
 			<div
-				className="relative"
+				className={cx(LINE, menu && "bg-hover")}
+				onClick={() => stage.open(key)}
 				onClickCapture={(event) => {
-					if (!event.metaKey || (event.target instanceof Element && event.target.closest("a, button, input, textarea, select") !== null)) return;
+					if (!event.metaKey || (event.target instanceof Element && event.target.closest("a, button, input, textarea, select, label") !== null)) return;
 					event.stopPropagation();
 					event.preventDefault();
 					stage.open(key, "tab");
 				}}
 			>
-				<PrRow
-					number={row.number}
-					actionLayout="visible"
-					numberContent={<ExternalLink href={row.url} label={`#${row.number} on GitHub`} variant="visible">#{row.number}</ExternalLink>}
-					title={row.title}
-					state={stateOf(row)}
-					age={ageOf(row)}
-					ageTone={ageToneOf(row)}
-					byline={<PrAuthor author={row.author} onSelect={() => stage.open(prFilterKey({ authors: [row.author], statuses: [] }))} />}
-					facts={row.pending ? [{ text: <span role="status" className="inline-flex items-center gap-1"><Loader size="sm" label="Pending" /> Pending {row.pending}</span> }] : factsOf(row)}
-					{...(chip === undefined ? {} : { chip })}
-					{...(row.isMine ? { trailing: <LandingBar className="touch:hidden @max-[640px]/prs:hidden" steps={row.gates.map((gate) => gate.tone)} /> } : {})}
-					working={row.plate === "working"}
-					menuOpen={menu}
-					{...(leadPress === undefined ? {} : { lead: leadPress })}
-					actions={
-						<span className="inline-flex items-center gap-2" onClick={(event) => event.stopPropagation()}>
-							{row.session?.id == null ? null : <IconButton name="split" label="Open beside" size={13} box={28} onClick={() => stage.openSession?.(row.session!.id, "beside")} />}
-							{hovered.filter((verb) => (verb.id === "stop" || verb.id === "set-draft")).map((verb) => <VerbPress key={verb.id} verb={verb} pr={row.number} controls={controls} />)}
-							<span ref={menuRoot} className="relative">
-								<IconButton name="dots" label={`More on #${row.number}`} size={13} box={28} active={menu} onClick={() => setMenu((held) => !held)} />
-								{menu ? <div className="absolute right-0 top-full z-[var(--z-menu)]" onClick={(event) => { event.stopPropagation(); setMenu(false); }}><Menu items={rowMenuOf(row, controls)} label={`#${row.number}`} /></div> : null}
-							</span>
+				<StateDot state={stateOf(row)} className={NARROW.dot} />
+				<span className={cx("font-mono text-fact text-faint", NARROW.num)} onClick={(event) => event.stopPropagation()}>
+					<ExternalLink href={row.url} label={`#${row.number} on GitHub`} variant="visible">#{row.number}</ExternalLink>
+				</span>
+				<span className={cx("flex min-w-0 items-center", NARROW.words)}>
+					<span className="truncate text-row-title font-medium text-ink">{row.title}</span>
+					{chip === undefined ? null : <span className="flex-none">{chip}</span>}
+				</span>
+				<span data-next="" className={cx("flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-meta", NARROW.next)}>
+					{row.pending ? (
+						<span role="status" className="inline-flex items-center gap-1 text-muted"><Loader size="sm" label="Pending" /> Pending {row.pending}</span>
+					) : (
+						<>
+							{gateWord(row.headlineGate)}
+							{row.isMine ? null : <PrAuthor author={row.author} onSelect={() => stage.open(prFilterKey({ authors: [row.author], statuses: [] }))} />}
+							<span className="truncate">{factsOf(row)}</span>
+						</>
+					)}
+				</span>
+				<span className="@max-[1100px]/prs:hidden">{row.isMine ? <LandingBar size="table" steps={row.gates.map((gate) => gate.tone)} title={barLabelOf(row.gates)} /> : null}</span>
+				<span className={cx("text-right font-mono text-fact tabular-nums", AGE_TONE[ageToneOf(row)], NARROW.age)}>{ageOf(row)}</span>
+				<span data-acts="" className={cx("flex items-center justify-between self-center", ACTS_W, NARROW.acts)} onClick={(event) => event.stopPropagation()}>
+					<span className="@max-[640px]/prs:hidden">
+						{row.isMine ? (
+							<Switch
+								label="Draft"
+								labelClassName="font-mono text-fact text-faint"
+								on={row.isDraft}
+								title={row.isDraft ? "Mark ready for review" : "Convert to draft"}
+								onFlip={(on) => controls.run(draftKey, "set-draft", { pr: row.number, draft: on })}
+							/>
+						) : null}
+					</span>
+					<span className="flex items-center gap-1">
+						{leadPress === undefined ? null : <span data-lead="">{leadPress}</span>}
+						<span ref={menuRoot} className="relative">
+							<IconButton name="dots" label={`More on #${row.number}`} size={13} box={28} active={menu} className={HIT_32} onClick={() => setMenu((held) => !held)} />
+							{menu ? <div className="absolute right-0 top-full z-[var(--z-menu)]" onClick={(event) => { event.stopPropagation(); setMenu(false); }}><Menu items={rowMenuOf(row, controls)} label={`#${row.number}`} /></div> : null}
 						</span>
-					}
-					onOpen={() => stage.open(key)}
-				/>
+					</span>
+				</span>
 			</div>
 			{refusal === undefined ? null : <div role="alert" className="pl-[52px] text-note text-red">{refusal}</div>}
 		</>
@@ -276,10 +322,10 @@ export const screenOf = (draw: PrsDraw, query: string, filters: FilterValue = NO
 
 export const laterFactsOf = (nodes: readonly Node[]) => laterCountsOf(nodes).map(({ group, count }) => ({ word: LATER_WORD[group], count }));
 
-/* The bar's legend, once per plate whose rows carry a bar (R14): right-aligned
-   over the bar column — past the row's 8px pad, the 44px age cell and the
-   12px gap — and gone with the bars under 1100px. */
-const LANDING_LEGEND = LANDING_STEPS.join(" · ");
+/* The legend, once per plate whose rows carry a bar (R14): each gate's name
+   over its own segment, right-aligned over the bar column — past the row's
+   8px pad, the 212px acts, the 44px age and two 10px gaps — and gone with
+   the bars under 1100px. */
 const carriesBars = (nodes: readonly Node[]): boolean => flatten(nodes).some((row) => row.isMine);
 
 /* Each lane's mode is a rail: the lane's glyph and its word in the eyebrow
@@ -387,7 +433,7 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 										onToggle={() => togglePlate(id)}
 										className="min-w-0 flex-1"
 									/>
-									{open && carriesBars(nodes) ? <span data-landing-legend="" className="mt-2 inline-flex h-7 flex-none items-center pr-16 font-mono text-fact text-faint touch:hidden">{LANDING_LEGEND}</span> : null}
+									{open && carriesBars(nodes) ? <span className="mt-2 inline-flex h-7 flex-none items-center pr-[284px] @max-[1100px]/prs:hidden"><LandingLegend /></span> : null}
 								</div>
 								{open && id === "muted" ? <p className="px-3 py-2 text-note text-muted">Muted PRs pause automatic work and stay out of the main list. Yours stay muted until you unmute; others return when their head changes. Pending reviews and questions still appear in Needs you.</p> : null}
 								{open ? nodes.map((node) => <Line key={node.row.number} node={node} depth={0} controls={controls} stage={stage} folds={filtering ? new Set() : rowFolds} onFold={toggleRow} />) : null}
@@ -414,7 +460,6 @@ const TONE_DOT: Readonly<Record<Tone, string>> = {
 	ok: "border-green bg-green",
 	none: "border-line-strong bg-transparent",
 };
-const GATE_LABEL = { ci: "CI", review: "Review", rebase: "Rebase", land: "Land" } as const;
 
 /* With the switch drawn on the Land gate, the `auto merge on / off` fact is the switch's own state and goes. */
 const AUTO_MERGE_WORD = /^auto merge (on|off)$/;

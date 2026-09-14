@@ -23,6 +23,7 @@ const row = (overrides: Partial<Row> = {}): Row => ({
 	laterGroup: null,
 	headline: "asked you",
 	headlineTone: "warn",
+	headlineGate: null,
 	press: "review",
 	next: null,
 	then: [],

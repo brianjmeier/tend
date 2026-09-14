@@ -3,13 +3,28 @@ import type { Row } from "./view";
 
 type Entry = { row: Row; kind: "fix" | "review"; accepted?: boolean; error?: string };
 const outcome = (row: Row) => JSON.stringify([row.question, row.draft]);
+/* The Draft switch is optimistic (PR lane density, 2026-09-14): it flips on the press, GitHub answers behind it, and a refusal flips it back — the failure lands beside the row as any verb's does. */
+type Flips = ReadonlyMap<number, boolean>;
 export function createPendingWork() {
   let snapshot: ReadonlyMap<number, Entry> = new Map();
+  let flips: Flips = new Map();
   const listeners = new Set<() => void>();
-  const publish = (next: ReadonlyMap<number, Entry>) => { snapshot = next; listeners.forEach((listener) => listener()); };
+  const notify = () => listeners.forEach((listener) => listener());
+  const publish = (next: ReadonlyMap<number, Entry>) => { snapshot = next; notify(); };
+  const publishFlips = (next: Flips) => { flips = next; notify(); };
   return {
     snapshot: () => snapshot,
+    flips: () => flips,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    async flipDraft(pr: number, draft: boolean, dispatch: () => Promise<object>) {
+      publishFlips(new Map(flips).set(pr, draft));
+      try {
+        return await dispatch();
+      } catch (error) {
+        if (flips.get(pr) === draft) { const next = new Map(flips); next.delete(pr); publishFlips(next); }
+        throw error;
+      }
+    },
     async run(row: Row, kind: Entry["kind"], dispatch: () => Promise<object>) {
       if (snapshot.has(row.number) && snapshot.get(row.number)?.error === undefined) return {};
       const entry: Entry = { row, kind };
@@ -24,6 +39,9 @@ export function createPendingWork() {
       }
     },
     observe(rows: readonly Row[]) {
+      const settled = new Map(flips);
+      for (const [pr, draft] of flips) if (rows.find((candidate) => candidate.number === pr)?.isDraft === draft) settled.delete(pr);
+      if (settled.size !== flips.size) publishFlips(settled);
       const next = new Map(snapshot);
       for (const [pr, entry] of snapshot) {
         const row = rows.find((candidate) => candidate.number === pr);
@@ -35,7 +53,9 @@ export function createPendingWork() {
       if (next.size !== snapshot.size) publish(next);
     },
     project(rows: readonly Row[]): Row[] {
-      return rows.map((row) => {
+      return rows.map((bare) => {
+        const flip = flips.get(bare.number);
+        const row = flip === undefined ? bare : { ...bare, isDraft: flip };
         const entry = snapshot.get(row.number);
         if (entry === undefined) return row.pending ? { ...row, plate: "working", press: null } : row;
         if (entry.error !== undefined) return { ...entry.row, pending: null, actionError: entry.error };
@@ -50,11 +70,13 @@ export function usePendingWork(identity: string, rows: readonly Row[], dispatch:
   if (store === undefined) { store = createPendingWork(); stores.set(identity, store); }
   const owner = store;
   const snapshot = useSyncExternalStore(owner.subscribe, owner.snapshot, owner.snapshot);
-  useEffect(() => { owner.observe(rows); }, [owner, rows, snapshot]);
+  const flips = useSyncExternalStore(owner.subscribe, owner.flips, owner.flips);
+  useEffect(() => { owner.observe(rows); }, [owner, rows, snapshot, flips]);
   return {
     rows: owner.project(rows),
     dispatch: (action: string, input: object) => {
       const row = rows.find((candidate) => candidate.number === (input as { pr?: number }).pr);
+      if (action === "set-draft" && row !== undefined) return owner.flipDraft(row.number, (input as { draft: boolean }).draft, () => dispatch(action, input));
       return row !== undefined && (action === "fix" || action === "review") && row.whyNot[action].length === 0 ? owner.run(row, action, () => dispatch(action, input)) : dispatch(action, input);
     },
   };

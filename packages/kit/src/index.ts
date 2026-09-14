@@ -62,6 +62,7 @@ export {
   InboxRow,
   LANDING_STEPS,
   LandingBar,
+  LandingLegend,
   LinkedCard,
   Plate,
   PrRow,

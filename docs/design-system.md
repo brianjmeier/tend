@@ -74,9 +74,22 @@ including the separation of human turns from the surface.
 `Row actionLayout="visible"` and `PrRow actionLayout="visible"` reserve ordinary
 actions in flow. `PrRow numberContent` can contain `ExternalLink variant="visible"`
 for an underlined number. Callers decide action priority and eligibility. In
-Brian's examples, Open beside and the relevant next action stay visible; Rename,
-Archive and Mute belong in More. These are authored workflow choices, not Tend
-rules. Narrow row layouts respond to their container, not only the window.
+Brian's examples the relevant next action stays visible; Rename, Archive and
+Mute belong in More. These are authored workflow choices, not Tend rules.
+Narrow row layouts respond to their container, not only the window.
+
+The PR lane (PR lane density, 14 September 2026 — canvas
+https://claude.ai/code/artifact/09a6af8f-9621-4f65-bd91-e820c1b56df9) is one
+40px line per row: dot · id · title · Next · gate bar · age · acts, every column
+but the title fixed. Next is the gate's name in mono then the reason in ink, in
+GitHub's words; the acts are a Draft switch pinned left (optimistic — it flips
+on the press and back on a refusal), a 104px lead press (28px `md` with a 32px
+hit box, glyph pinned, word centred) and ⋯ pinned right. `LandingBar
+size="table"` is 40px a segment under `LandingLegend`, whose cells name the
+gates — CI · Review · Rebase · Merge — over their own segments. Under 1100px
+the words take two lines beside the acts and the bar goes; under 640px the
+Draft switch goes too. The row's composition is the example's; the bar, its
+legend and the gate words are the kit's.
 
 Subagent decks use available columns without reserving empty columns for a lone
 card. Model/effort metadata wraps below the title. The session's live indicator
@@ -91,7 +104,7 @@ user colors or components. Do not replace a semantic native control with Press
 just to standardize its appearance.
 
 `visual.html?state=design-adoption` mounts the actual example views with invented,
-disconnected data, plus 0/1/multiple subworkers, 300/420/800px pane controls, and
+disconnected data, plus 0/1/multiple subworkers, 300/420/800/1000/1400px pane controls, and
 light/dark appearances. It supplements the broader KitSheet and behavior suites.
 The setup sync for this change was inward from `ai-sharing/brian-setup/tend` into
 `examples/contexts/brian`; runtime selection state was excluded. Outward syncing

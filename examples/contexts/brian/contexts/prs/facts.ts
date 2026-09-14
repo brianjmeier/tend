@@ -11,7 +11,7 @@ export type GitHubFacts = {
   openedAt: number
   isDraft: boolean; isMerged: boolean; isAdr: boolean
   hasConflicts: boolean; isCiFailing: boolean; isCiGreen: boolean
-  threads: Thread[]; hasChangesRequested: boolean; requestedReviewers: string[]
+  threads: Thread[]; hasChangesRequested: boolean; changesRequestedBy: string[]; requestedReviewers: string[]
   approvalsShort: number
   lastCommitBy: string
   myLastReviewAt: Head | null
@@ -43,6 +43,7 @@ export const PULLS_QUERY = `
           commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } author { user { login } } } } }
           myReviews: reviews(author: $me, last: 1) { nodes { commit { oid } } }
           botReviews: reviews(author: $bot, last: 1) { nodes { commit { oid } } }
+          latestReviews(first: 20) { nodes { author { login } state } }
           comments(last: 10) { nodes { author { login } body createdAt } }
           reviewThreads(first: 100) { nodes {
             isResolved
@@ -66,6 +67,7 @@ export type PullNode = {
   commits: { nodes: { commit: { committedDate: string; statusCheckRollup: { state: RollupState } | null; author: { user: { login: string } | null } } }[] }
   myReviews: { nodes: { commit: { oid: string } | null }[] }
   botReviews: { nodes: { commit: { oid: string } | null }[] }
+  latestReviews: { nodes: { author: { login: string } | null; state: ReviewState }[] }
   comments: { nodes: { author: { login: string }; body: string; createdAt: string }[] }
   reviewThreads: { nodes: ThreadNode[] }
 }
@@ -93,6 +95,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     isCiFailing: rollup === "FAILURE" || rollup === "ERROR",
     isCiGreen: rollup === "SUCCESS",
     hasChangesRequested: node.reviewDecision === "CHANGES_REQUESTED",
+    changesRequestedBy: node.latestReviews.nodes.filter((review) => review.state === "CHANGES_REQUESTED").flatMap((review) => review.author === null ? [] : [review.author.login]),
     approvalsShort: node.reviewDecision === "REVIEW_REQUIRED" ? 1 : 0,
     requestedReviewers: node.reviewRequests.nodes.flatMap((request) => loginOf(request.requestedReviewer)),
     lastCommitBy: commit?.author.user?.login ?? "",
@@ -136,7 +139,7 @@ const dequeuedReasonOf = (event: QueueEvent | undefined, entry: unknown, committ
 export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number): GitHubFacts => ({
   ...(previous ?? { ...NO_FACTS }), number, isMerged: true,
 })
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false }
 
 // A thread is the author's while the reviewer had the last word. Resolving is the reviewer's
 // signal, not the author's, so "unresolved" alone never means "not handled".

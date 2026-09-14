@@ -194,6 +194,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "Kbd",
     "LANDING_STEPS",
     "LandingBar",
+    "LandingLegend",
     "LinkedCard",
     "Loader",
     "LOADER_SIZES",

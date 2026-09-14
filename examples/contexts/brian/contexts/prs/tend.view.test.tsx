@@ -245,16 +245,19 @@ describe("the Pull requests page", () => {
 		expect(within(working).queryByText("fixer")).toBeNull();
 	});
 
-	test("Brian's own red PR wears the landing bar, the Next sentence in red and Fix at rest; a green one wears Auto merge (rulings 7, 9, 12)", () => {
+	test("Brian's own red PR wears the gate bar and Fix at rest; the Next names its gate in mono and its reason in ink; a green one wears Auto merge (rulings 7, 9, 12; PR lane density)", () => {
 		const view = pageOf(drawOf({ now: NOW, prs: [red3260(), mine(3080, { isApproved: true, waitingHours: 7 })] }));
 		const red = plateOf(view, "needsYou").querySelector('[data-pr="3260"]') as HTMLElement;
 		expect(red.querySelector("[data-landing]")?.getAttribute("data-landing")).toBe("bad ok bad ok");
-		expect(within(red).getByText("rebase onto main — conflict").className).toContain("text-red");
+		expect(within(red).getByText("Rebase").className).toContain("font-mono");
+		expect(within(red).getByText("conflict with main").className).toContain("text-ink");
+		expect(within(red).queryByText("@brian")).toBeNull();
 		expect(within(red.querySelector("[data-lead]") as HTMLElement).getByRole("button", { name: "Fix" })).toBeDefined();
 		const green = plateOf(view, "yours").querySelector('[data-pr="3080"]') as HTMLElement;
 		expect(green.querySelector("[data-landing]")?.getAttribute("data-landing")).toBe("ok ok ok warn");
 		expect(within(green.querySelector("[data-lead]") as HTMLElement).getByRole("button", { name: "Auto merge" })).toBeDefined();
-		expect(within(green).getByText("ready — turn auto merge on").className).toContain("text-green");
+		expect(within(green).getByText("Merge").className).toContain("font-mono");
+		expect(within(green).getByText("ready — turn auto merge on").className).toContain("text-ink");
 		/* A green row of his owes nothing, so the fix lane would refuse the
 		   press: no Fix under the pointer, none in the ⋯ (ui-smells, found in
 		   the code) — a verb that starts nothing is not offered. */
@@ -295,33 +298,39 @@ describe("the Pull requests page", () => {
 		const view = pageOf(drawOf({ now: NOW, prs: [red3260(), mine(3080, { isApproved: true, waitingHours: 7 }), mine(3081, { isApproved: true, waitingHours: 9 }), asked3473] }));
 		/* Needs you holds #3473 (theirs, no bar) and #3260 (his, a bar): one legend; Yours holds two of his: still one. */
 		expect(plateOf(view, "needsYou").querySelectorAll("[data-landing-legend]")).toHaveLength(1);
-		expect(legendOf(view, "needsYou")?.textContent).toBe("CI · Review · Rebase · Land");
-		expect(legendOf(view, "needsYou")?.className).toContain("font-mono");
-		expect(legendOf(view, "needsYou")?.className).toContain("text-faint");
-		expect(legendOf(view, "needsYou")?.className).toContain("touch:hidden");
+		/* Each gate's name over its own 40px segment, in the bar's own voice (PR lane density). */
+		const cells = [...(legendOf(view, "needsYou")?.children ?? [])] as HTMLElement[];
+		expect(cells.map((cell) => cell.textContent)).toEqual(["CI", "Review", "Rebase", "Merge"]);
+		for (const cell of cells) expect(cell.className).toEqual(expect.stringContaining("w-10 text-center font-mono"));
+		expect(legendOf(view, "needsYou")?.parentElement?.className).toContain("@max-[1100px]/prs:hidden");
 		expect(plateOf(view, "yours").querySelectorAll("[data-landing-legend]")).toHaveLength(1);
 		/* A folded plate has no bars on show, so no legend. */
 		fireEvent.click(headerOf(view, "yours"));
 		expect(legendOf(view, "yours")).toBeNull();
-		/* Each dash carries its own title; the bar keeps its whole label; the
-		   bar goes where line one starves (under 1100px, the kit's `touch:`). */
+		/* Each segment carries its own title and is as wide as its name's
+		   cell; the bar keeps its whole label; the bar goes with the legend
+		   where the line starves (under 1100px). */
 		const bar = plateOf(view, "needsYou").querySelector('[data-pr="3260"] [data-landing]') as HTMLElement;
-		expect(bar.getAttribute("aria-label")).toBe("CI needs work · Review passed · Rebase needs work · Land passed");
-		expect([...bar.children].map((dash) => dash.getAttribute("title"))).toEqual(["CI · needs work", "Review · passed", "Rebase · needs work", "Land · passed"]);
-		expect(bar.className).toContain("touch:hidden");
+		expect(bar.getAttribute("aria-label")).toBe("CI needs work · Review passed · Rebase needs work · Merge passed");
+		expect([...bar.children].map((dash) => dash.getAttribute("title"))).toEqual(["CI · needs work", "Review · passed", "Rebase · needs work", "Merge · passed"]);
+		for (const dash of bar.children) expect(dash.className).toContain("w-10");
+		expect(bar.parentElement?.className).toContain("@max-[1100px]/prs:hidden");
 		/* A plate of others' rows alone carries no bar and no legend. */
 		const market = pageOf(drawOf({ now: NOW, prs: [asked3473] }));
 		expect(market.container.querySelector("[data-landing]")).toBeNull();
 		expect(market.container.querySelector("[data-landing-legend]")).toBeNull();
 	});
 
-	test("reason lines are toned by source, not by plate (R15): asked you and a re-review due are amber, a conflict red, the trailing facts muted, the age plain until it is warm", () => {
+	test("a Next that speaks for a gate names it in mono and reads in ink, the author before it on a row that is not his; a lane's or a memory's word keeps its source's tone (R15); the trailing facts muted; the age plain until it is warm", () => {
 		const view = pageOf(draw);
 		const asked = plateOf(view, "needsYou").querySelector('[data-pr="3473"]') as HTMLElement;
-		expect(within(asked).getByText("asked you").className).toContain("text-amber");
+		const next = asked.querySelector("[data-next]") as HTMLElement;
+		expect(within(next).getByText("Review").className).toContain("font-mono");
+		expect(within(next).getByText("asked you").className).toContain("text-ink");
+		expect(within(asked).getByRole("button", { name: /Show PRs by/ })).toBeDefined();
 		const rereview = pageOf(drawOf({ now: NOW, prs: [{ number: 3394, myReviewAt: "a".repeat(40), head: "b".repeat(40), isApprovalShort: true }] }));
 		const stale = plateOf(rereview, "needsYou").querySelector('[data-pr="3394"]') as HTMLElement;
-		expect(within(stale).getByText("re-review due").className).toContain("text-amber");
+		expect(within(stale).getByText("re-review due").className).toContain("text-ink");
 		expect(within(stale).getByText("you reviewed aaaaaaa").className).toContain("text-muted");
 		expect(within(stale).getByText("head moved").className).toContain("text-muted");
 		/* A worker's question is an ask, not a failure: amber, the question muted after it. */
@@ -404,14 +413,30 @@ describe("the Pull requests page", () => {
 		fireEvent.click(headerOf(view, "muted"));
 		expect(plateOf(view, "muted").querySelector('[data-pr="4101"]')).not.toBeNull();
 
+		/* The Draft switch stands on every row of his, pinned at the acts column's left edge (PR lane density). */
 		const draft = plateOf(view, "yourDrafts").querySelector('[data-pr="4100"]') as HTMLElement;
-		fireEvent.click(within(draft).getByRole("button", { name: "Mark ready for review" }));
+		fireEvent.click(within(draft).getByRole("switch", { name: "Mark ready for review" }));
 		const ready = plateOf(view, "yours").querySelector('[data-pr="4102"]') as HTMLElement;
-		fireEvent.click(within(ready).getByRole("button", { name: "Convert to draft" }));
+		fireEvent.click(within(ready).getByRole("switch", { name: "Convert to draft" }));
 		await waitFor(() => expect(calls).toEqual([
 			{ action: "set-draft", input: { pr: 4100, draft: false } },
 			{ action: "set-draft", input: { pr: 4102, draft: true } },
 		]));
+	});
+
+	test("the Draft switch is optimistic: it flips on the press, and flips back with the refusal beside the row when GitHub says no", async () => {
+		let answer: () => void = () => {};
+		const held = new Promise<void>((resolve) => { answer = resolve; });
+		/* Its own repository: the optimistic flips live per context and repository, and the test above left #4102 flipped. */
+		const view = pageOf(drawOf({ now: NOW, repository: "acme/optimism", prs: [mine(4102, { isApproved: true })] }), async () => { await held; throw new Error("GitHub said the PR is already queued"); });
+		const ready = () => plateOf(view, "yours").querySelector('[data-pr="4102"]') as HTMLElement;
+		fireEvent.click(within(ready()).getByRole("switch", { name: "Convert to draft" }));
+		/* Flipped before GitHub answers — no leaf, no wait. */
+		expect(within(ready()).getByRole("switch", { name: "Mark ready for review" }).getAttribute("aria-checked")).toBe("true");
+		expect(within(ready()).queryByRole("switch", { busy: true })).toBeNull();
+		answer();
+		await waitFor(() => expect(within(ready()).getByRole("switch", { name: "Convert to draft" }).getAttribute("aria-checked")).toBe("false"));
+		expect(within(ready()).getByRole("alert").textContent).toContain("GitHub said the PR is already queued");
 	});
 });
 
@@ -431,7 +456,7 @@ describe("the Pull requests desk says what to do next (PR-05)", () => {
 	test("the Next card leads the desk — the gate, the `then` clause, the bar, the one primary press — the header carries the state word and no verb, and each gate's mark wears its tone (rulings 18, 19, 25)", () => {
 		const view = deskOf(desk3260());
 		const next = view.container.querySelector("[data-next]") as HTMLElement;
-		expect(next.textContent).toBe("Nextrebase onto main — conflictthen make CI greenFix");
+		expect(next.textContent).toBe("NextRebase · conflict with mainthen CI · failingFix");
 		expect(next.querySelector("[data-landing]")?.getAttribute("data-landing")).toBe("bad ok bad ok");
 		expect(within(next).getByRole("button", { name: "Fix" }).className).toContain("bg-ink");
 		const gates = view.container.querySelector("[data-gate]")!.parentElement!;

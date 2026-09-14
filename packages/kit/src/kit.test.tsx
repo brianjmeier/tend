@@ -38,6 +38,7 @@ import {
   Press,
   Row,
   LandingBar,
+  LandingLegend,
   StateDot,
   StateWord,
   Trace,
@@ -723,11 +724,11 @@ describe("rows at the drawn pane width (slice 4 fixes)", () => {
     expect(view.getByText("21h").className).toContain("text-faint")
   })
 
-  test("the landing bar is four segments in the gates' tones, hollow when unjudged, titled so it reads without colour, in two sizes", () => {
+  test("the landing bar is four segments in the gates' tones, hollow when unjudged, titled so it reads without colour, in three sizes; the table size has a legend whose cells match its segments", () => {
     const view = render(<LandingBar steps={["ok", "warn", "bad"]} />)
-    const bar = view.getByRole("img", { name: "CI passed · Review waiting · Rebase needs work · Land not yet" })
+    const bar = view.getByRole("img", { name: "CI passed · Review waiting · Rebase needs work · Merge not yet" })
     const segments = [...bar.children] as HTMLElement[]
-    expect(segments.map((segment) => segment.getAttribute("data-step"))).toEqual(["CI", "Review", "Rebase", "Land"])
+    expect(segments.map((segment) => segment.getAttribute("data-step"))).toEqual(["CI", "Review", "Rebase", "Merge"])
     expect(segments.map((segment) => segment.getAttribute("data-tone"))).toEqual(["ok", "warn", "bad", "none"])
     expect(segments[0]!.className).toContain("bg-green")
     expect(segments[1]!.className).toContain("bg-amber")
@@ -739,13 +740,21 @@ describe("rows at the drawn pane width (slice 4 fixes)", () => {
     expect(segments[0]!.className).toContain("h-1")
     expect(bar.className).toContain("gap-[3px]")
     /* Each dash names the gate under the pointer (R14); the bar keeps its whole label. */
-    expect(segments.map((segment) => segment.getAttribute("title"))).toEqual(["CI · passed", "Review · waiting", "Rebase · needs work", "Land · not yet"])
+    expect(segments.map((segment) => segment.getAttribute("title"))).toEqual(["CI · passed", "Review · waiting", "Rebase · needs work", "Merge · not yet"])
     view.rerender(<LandingBar steps={["ok", "ok", "ok", "ok"]} size="lg" title="all four green" />)
     const big = view.getByRole("img", { name: "all four green" })
     expect((big.firstElementChild as HTMLElement).className).toContain("w-[22px]")
     expect((big.firstElementChild as HTMLElement).className).toContain("h-1")
     expect(big.getAttribute("title")).toBe("all four green")
     expect((big.firstElementChild as HTMLElement).getAttribute("title")).toBe("CI · passed")
+    /* table: 40px a segment, under a legend of 40px cells naming the gates in the same order. */
+    view.rerender(<LandingBar steps={["bad", "ok", "bad", "ok"]} size="table" />)
+    const table = view.getByRole("img", { name: "CI needs work · Review passed · Rebase needs work · Merge passed" })
+    for (const segment of table.children) expect(segment.className).toContain("w-10")
+    const legend = render(<LandingLegend />).container.querySelector("[data-landing-legend]") as HTMLElement
+    const cells = [...legend.children] as HTMLElement[]
+    expect(cells.map((cell) => cell.textContent)).toEqual(["CI", "Review", "Rebase", "Merge"])
+    for (const cell of cells) expect(cell.className).toEqual(expect.stringContaining("w-10 text-center font-mono"))
   })
 
   /* Visual review 2.1 / 2.2 / 2.3 (F1): the row is two lines, not seven
@@ -953,7 +962,7 @@ describe("rows at the drawn pane width (slice 4 fixes)", () => {
       <Row name="Fix CI" state="needs" word="needs you" age="2d" ageTone="hot" lead={<Press kind="ghost" size="sm">Fix</Press>} trailing={<LandingBar steps={["bad", "none", "ok", "none"]} />} />,
     )
     const row = view.getByText("Fix CI").closest(".group") as HTMLElement
-    const bar = view.getByRole("img", { name: "CI needs work · Review not yet · Rebase passed · Land not yet" })
+    const bar = view.getByRole("img", { name: "CI needs work · Review not yet · Rebase passed · Merge not yet" })
     const track = view.getByRole("button", { name: "Fix" }).closest("[data-press]") as HTMLElement
     /* Track, then bar, in the line's right group; the age after the line. */
     expect(track.nextElementSibling).toBe(bar)

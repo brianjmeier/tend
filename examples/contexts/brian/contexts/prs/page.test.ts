@@ -170,26 +170,33 @@ describe("the gates on Brian's own PR", () => {
 	});
 });
 
-describe("the Next line on Brian's own PR: the first failing gate, as the action", () => {
+describe("the Next line on Brian's own PR: the first failing gate, named, and its reason in GitHub's words", () => {
 	const nextOf = (over: Partial<WorldPull>) => seenPr(world(mine(1, over)), 1).next;
 
 	test.each<[string, Partial<WorldPull>, string]>([
-		["dropped from the queue, before anything else", { dequeuedReason: "CI failed in the queue", hasConflicts: true }, "dropped from the merge queue — CI failed in the queue"],
-		["a conflict, before CI and reviews", { hasConflicts: true, ci: "failing", changesRequestedBy: ["reviewer-alpha"] }, "rebase onto main — conflict"],
-		["CI failing", { ci: "failing", failingChecks: ["ADR Approval Gate", "typecheck", "unit"] }, "make CI green"],
-		["a change request", { changesRequestedBy: ["reviewer-alpha"] }, "address the change request"],
-		["threads awaiting him", { threads: [{ by: "reviewer-alpha" }, { by: "reviewer-beta" }] }, "answer 2 review threads"],
-		["not yet approved", {}, "waiting for approval"],
-		["queued", { isApproved: true, isQueued: true }, "in the merge queue"],
-		["armed", { isApproved: true, isAutoMergeOn: true }, "auto merge on — lands when the gates pass"],
-		["ready, auto merge off", { isApproved: true }, "ready — turn auto merge on"],
+		["dropped from the queue, before anything else", { dequeuedReason: "CI failed in the queue", hasConflicts: true }, "Merge · dropped from the merge queue — CI failed in the queue"],
+		["a conflict, before CI and reviews", { hasConflicts: true, ci: "failing", changesRequestedBy: ["reviewer-alpha"] }, "Rebase · conflict with main"],
+		["CI failing", { ci: "failing", failingChecks: ["ADR Approval Gate", "typecheck", "unit"] }, "CI · failing"],
+		["a change request names who asked", { changesRequestedBy: ["reviewer-alpha"] }, "Review · changes requested by @reviewer-alpha"],
+		["a change request from the review bot names it", { reviewBot: "changesRequested" }, "Review · changes requested by @coderabbitai"],
+		["threads awaiting him", { threads: [{ by: "reviewer-alpha" }, { by: "reviewer-beta" }] }, "Review · answer 2 threads"],
+		["not yet approved", {}, "Review · waiting for approval"],
+		["queued", { isApproved: true, isQueued: true }, "Merge · in the merge queue"],
+		["armed", { isApproved: true, isAutoMergeOn: true }, "Merge · auto merge on — lands when the gates pass"],
+		["ready, auto merge off", { isApproved: true }, "Merge · ready — turn auto merge on"],
 	])("%s", (_name, over, line) => {
 		expect(nextOf(over)).toBe(line);
 	});
 
-	test("the headline is the Next", () => {
+	test("the headline is the Next's reason, under the Next's gate", () => {
 		const red = seenPr(world(mine(3075, { hasConflicts: true, ci: "failing", changesRequestedBy: ["reviewer-alpha"] })), 3075);
-		expect(red.headline).toBe("rebase onto main — conflict");
+		expect(red.headline).toBe("conflict with main");
+		expect(red.headlineGate).toBe("rebase");
+	});
+
+	test("a market row asked of Brian speaks for the Review gate; a lane's word names no gate", () => {
+		expect(seenPr(market, 3473).headlineGate).toBe("review");
+		expect(seenPr(world(mine(1, { ci: "failing", remembered: { fix: { state: "running" } } })), 1).headlineGate).toBeNull();
 	});
 
 	test("a market row has no Next", () => {
@@ -295,7 +302,7 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 			mine(3131, { branch: "brian/migrations", base: "brian/registry", isApproved: true }),
 		);
 		expect(seenPr(stacked, 3131)).toMatchObject({ landsAfter: 3075 });
-		expect(seenPr(stacked, 3075).headline).toBe("rebase onto main — conflict");
+		expect(seenPr(stacked, 3075).headline).toBe("conflict with main");
 		expect(page(stacked).needsYou).toEqual([3075, 3131]);
 	});
 
@@ -306,9 +313,9 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 			mine(3407, { branch: "brian/the-4943", base: "brian/the-4955", hasConflicts: true }),
 			mine(3439, { branch: "brian/the-5018", base: "main", hasConflicts: true }),
 		);
-		expect(seenPr(stacked, 3402)).toMatchObject({ headline: "rebase onto #3394 — conflict", next: "rebase onto #3394 — conflict", landsAfter: 3394 });
-		expect(seenPr(stacked, 3407)).toMatchObject({ headline: "rebase onto #3402 — conflict", landsAfter: 3402 });
-		expect(seenPr(stacked, 3439)).toMatchObject({ headline: "rebase onto main — conflict", landsAfter: null });
+		expect(seenPr(stacked, 3402)).toMatchObject({ headline: "conflict with #3394", next: "Rebase · conflict with #3394", landsAfter: 3394 });
+		expect(seenPr(stacked, 3407)).toMatchObject({ headline: "conflict with #3402", landsAfter: 3402 });
+		expect(seenPr(stacked, 3439)).toMatchObject({ headline: "conflict with main", landsAfter: null });
 		/* The branch pair stays the Rebase gate's, on the desk. */
 		expect(seenPr(stacked, 3402).gates?.rebase).toBe("bad");
 	});
