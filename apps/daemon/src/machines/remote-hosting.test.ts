@@ -1270,6 +1270,9 @@ test("a transfer's carried shared-ui copy lands under .tend-ui; every other dot 
   const nested = syncInput(world.machineId, "f".repeat(64), "Nested")
   nested.files.push({ path: "lib/.tend-ui/button.tsx", contents: button })
   await expect(world.controller.sync({ ...nested, transferDigest: digestEncodedContextTransferFiles(nested.files) })).rejects.toThrow("The hosted context transfer was refused.")
+  const bare = syncInput(world.machineId, "a".repeat(63) + "b", "Bare")
+  bare.files.push({ path: ".tend-ui", contents: button })
+  await expect(world.controller.sync({ ...bare, transferDigest: digestEncodedContextTransferFiles(bare.files) })).rejects.toThrow("The hosted context transfer was refused.")
 })
 
 test("publication authority gate inventories active manifests, excludes unaccepted staging, and serializes activation", async () => {

@@ -24,17 +24,17 @@ const approvedWithoutMe3380: Pull = { number: 3380, myReviewAt: OLDER, head: "d"
 const market = world(asked3473, stale3394, volunteers3303, waiting3220, author3467, approvedWithoutMe3380);
 
 /* The daemon refuses a draw that carries `undefined` anywhere; a cleared slot is `null`. */
-const undefinedPaths = (value: unknown, path = "row"): string[] => {
+const undefinedPaths = (value: unknown, path: string): string[] => {
 	if (value === null || typeof value !== "object") return [];
 	return Object.entries(value as Record<string, unknown>).flatMap(([key, entry]) =>
 		entry === undefined ? [`${path}.${key}`] : undefinedPaths(entry, `${path}.${key}`));
 };
 
 describe("a row is carried as JSON", () => {
-	test("no field of a fresh row is undefined — the daemon refuses the draw otherwise; a cleared slot reads null", () => {
-		const rows = drawOf(market).rows;
-		expect(rows.flatMap((row) => undefinedPaths(row, `row#${row.number}`))).toEqual([]);
-		expect(rows.map((row) => [row.pending, row.actionError])).toEqual(rows.map(() => [null, null]));
+	test("no field of a fresh draw is undefined — the daemon refuses the draw otherwise; a cleared slot reads null", () => {
+		const draw = drawOf(market);
+		expect(undefinedPaths(draw, "draw")).toEqual([]);
+		expect(draw.rows.map((row) => [row.pending, row.actionError])).toEqual(draw.rows.map(() => [null, null]));
 	});
 });
 
