@@ -7,7 +7,7 @@
  * its card. Pure; the renderer draws what this decides.
  */
 
-import { FREEFORM_SENTINEL, isFreeformOption } from "../../../protocol/src/wire-vocabulary"
+import { FREEFORM_SENTINEL, isFreeformOption, secretAskOf } from "../../../protocol/src/wire-vocabulary"
 export { FREEFORM_SENTINEL }
 
 import type { PendingRequest } from "../chat/chat-protocol"
@@ -35,6 +35,10 @@ export type AskFacts = {
    *  review and submission to a later input. Never a card or automatic send. */
   readonly freeform: boolean
   readonly prefill: string
+  /** An input wearing the secret envelope: answered by its own masked
+   *  field, never the composer; `open` is the address the answering device
+   *  opens on the way (a sign-in page whose code is the answer). */
+  readonly secret?: { readonly open?: string }
 }
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -87,6 +91,10 @@ export const askOf = (request: PendingRequest): AskFacts => {
         { letter: "B", title: "No", answer: { confirmed: false } },
       ],
     }
+  }
+  const secret = request.method === "input" ? secretAskOf(request.placeholder) : undefined
+  if (secret !== undefined) {
+    return { ...asked, title: asked.title ?? "Secret", prefill: "", secret, cards: [] }
   }
   return {
     ...asked,

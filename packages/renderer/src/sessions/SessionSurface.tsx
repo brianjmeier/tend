@@ -60,6 +60,8 @@ import {
   type MenuItem,
 } from "../../../kit/src/index"
 import { useScreen } from "../../../kit/src/screen"
+import { askFollowThrough } from "../../../kit/src/ask-follow-through"
+import { openExternalHref } from "../platform/external-links"
 import { useDismiss } from "../shell/use-dismiss"
 import { useNow } from "../shell/clock"
 import type { SessionOpening } from "../../../kit/src/index"
@@ -461,8 +463,18 @@ function Connected({
    *  the daemon took it (a refusal toasts and leaves the ask open). */
   const answer = async (request: PendingRequest, response: object, letter: string | null) => {
     await controller.respond(request.id, response)
+    askFollowThrough.noteAnswered(sessionId)
     setAnswered((held) => ({ ...held, [request.id]: { request, letter } }))
   }
+  /* A secret ask's address opens once, on the device that answered the
+     ask before it — the Allow was pressed here, so the sign-in page opens
+     here (and nowhere else the row is showing). */
+  const secretToFollow = pendingAsks.map(askOf).find((candidate) => candidate.secret?.open !== undefined)
+  useEffect(() => {
+    if (secretToFollow === undefined) return
+    const href = askFollowThrough.addressToFollow(sessionId, { requestId: secretToFollow.id, open: secretToFollow.secret?.open })
+    if (href !== undefined) openExternalHref(href)
+  }, [sessionId, secretToFollow?.id])
   /* Selecting custom text never transfers a draft to a future request. The
      same draft stays visible until the person reviews and submits a target. */
   const freeformAsk = pendingAsks.map(askOf).find((candidate) => candidate.freeform)
@@ -1020,7 +1032,7 @@ function Connected({
       key={request.id}
       request={request}
       {...(answered[request.id] === undefined ? {} : { answered: answered[request.id]!.letter })}
-      onAnswer={(_requestId, response, letter) => void answer(request, response, letter).catch(() => {})}
+      onAnswer={(_requestId, response, letter) => answer(request, response, letter)}
     />
   )
 

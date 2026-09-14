@@ -68,20 +68,24 @@ Treat that text as the truth of the file at that revision; read the file yoursel
 before editing it, because his editor may hold a newer draft.
 `;
 
-/** Add a prepared skill to the existing launch without replacing its model, shell, or default Tend guidance. */
-export function withSkill(agent: AgentProgram, name: string, text: string): AgentProgram {
-	const guided: AgentProgram = {
+/** Add a prepared launch file to the existing launch, named to pi by one flag, without replacing its model, shell, or default Tend guidance. */
+function withLaunchFile(agent: AgentProgram, flag: "--skill" | "--extension", name: string, text: string): AgentProgram {
+	return {
 		...agent,
 		files: { ...agent.files, [name]: text },
 		command: (input) => {
 			const path = input.files?.[name];
-			if (!path) throw new Error(`Workers guidance ${name} was not prepared for this launch.`);
+			if (!path) throw new Error(`Workers launch file ${name} was not prepared for this launch.`);
 			const command = agent.command(input);
-			return { ...command, args: [...command.args, "--skill", path] };
+			return { ...command, args: [...command.args, flag, path] };
 		},
 	};
-	return guided;
 }
+
+export const withSkill = (agent: AgentProgram, name: string, text: string): AgentProgram => withLaunchFile(agent, "--skill", name, text);
+
+/** A pi extension of the Worker's own — tools beside Tend's, on the machine the Worker runs on. */
+export const withExtension = (agent: AgentProgram, name: string, source: string): AgentProgram => withLaunchFile(agent, "--extension", name, source);
 
 export const withBoardGuidance = (agent: AgentProgram): AgentProgram =>
 	withSkill(agent, "brian-worker-boards.md", boardGuidance);

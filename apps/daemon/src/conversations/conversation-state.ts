@@ -20,7 +20,7 @@
  * pi's side of the boundary is somebody else's protocol.
  */
 
-import { GLANCE_LINE_MAX, HAND_STATUS_KEY, type AskKind, type ConversationAsk, type ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
+import { GLANCE_LINE_MAX, HAND_STATUS_KEY, secretAskOf, type AskKind, type ConversationAsk, type ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
 import {
   CONVERSATION_WIDGET_KEY_MAX_BYTES,
   CONVERSATION_WIDGET_LINE_MAX_BYTES,
@@ -511,6 +511,10 @@ const askOf = (
   if (asked === undefined) return undefined
   const kind = ASK_KIND_OF_METHOD[asked.method]
   if (kind === undefined) return undefined
+  /* An input wearing the secret envelope as its placeholder is a secret:
+     answered masked, and its address opened by the device answering. */
+  const secret = asked.method === "input" ? secretAskOf(asked.placeholder) : undefined
+  if (secret !== undefined) return { requestId: asked.id, kind: "secret", ...secret }
   if (kind !== "select") return { requestId: asked.id, kind }
   const options = Array.isArray(asked.options)
     ? asked.options.filter((option): option is string => typeof option === "string").map(clipped)

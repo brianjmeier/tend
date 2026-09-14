@@ -46,9 +46,12 @@ export {
   CONVERSATION_DRAFT_MAX_BYTES,
   ICON_NAMES,
   isFreeformOption,
+  secretAskOf,
+  secretAskPlaceholder,
   type AskKind,
   type ConversationAsk,
   type IconName,
+  type SecretAsk,
 } from "../../protocol/src/wire-vocabulary"
 import {
   decodeToolInput,

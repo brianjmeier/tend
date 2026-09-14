@@ -378,6 +378,15 @@ describe("createBoardStreamConsumer", () => {
     expect(
       receiveConversation({ ...summary, ask: { requestId: "r1", kind: "permission", options: [] } }).failures[0],
     ).toMatch(/options/)
+    /* A secret's address rides a secret alone, and is a web address. */
+    expect(
+      receiveConversation({ ...summary, ask: { requestId: "r1", kind: "text", open: "https://x.test/a" } }).failures[0],
+    ).toMatch(/open/)
+    expect(
+      receiveConversation({ ...summary, ask: { requestId: "r1", kind: "secret", open: "file:///etc/passwd" } }).failures[0],
+    ).toMatch(/web address/)
+    expect(receiveConversation({ ...summary, ask: { requestId: "r1", kind: "secret", open: "https://x.test/a" } }).failures).toEqual([])
+    expect(receiveConversation({ ...summary, ask: { requestId: "r1", kind: "secret" } }).failures).toEqual([])
     /* An older daemon says neither, and its glance still lands. */
     expect(receiveConversation(summary).failures).toEqual([])
   })

@@ -284,21 +284,57 @@ export const CONVERSATION_SUMMARY_OPTIONAL_KEYS = Object.freeze([
 
 /** The shape of a pending ask, beside its words (R10): a row that cannot
  *  open the dialog can still answer it — a select by one of its options,
- *  a permission by yes or no, free text by a reply. The kinds are Tend's
- *  three answer shapes, folded from pi's dialog methods (select · confirm
- *  · input / editor), so a renderer never learns pi's names. */
-export const ASK_KINDS = Object.freeze(["select", "permission", "text"] as const)
+ *  a permission by yes or no, free text by a reply, a secret by words
+ *  nobody but the asking tool reads. The kinds are Tend's four answer
+ *  shapes, folded from pi's dialog methods (select · confirm · input /
+ *  editor · an input wearing the secret envelope), so a renderer never
+ *  learns pi's names. */
+export const ASK_KINDS = Object.freeze(["select", "permission", "text", "secret"] as const)
 
 export type AskKind = (typeof ASK_KINDS)[number]
 
 /** The ask on the glance: the request the answer names (`sessions.respond`
  *  takes this id), its kind, and — for a select — its options, pi's own
- *  words, each clipped like the question. Optional on the wire the way
- *  `question` is: an older daemon's glance carries neither. */
+ *  words, each clipped like the question; for a secret, the address the
+ *  answering device opens on the way (a sign-in page whose code is the
+ *  answer). Optional on the wire the way `question` is: an older daemon's
+ *  glance carries neither. */
 export interface ConversationAsk {
   readonly requestId: string
   readonly kind: AskKind
   readonly options?: readonly string[]
+  readonly open?: string
+}
+
+/** A secret ask is pi's `input` dialog wearing Tend's envelope as its
+ *  placeholder — the one field an extension controls that pi's RPC hands
+ *  through untouched. The extension writes it (`secretAskPlaceholder`), the
+ *  daemon reads it (`secretAskOf`) and folds the dialog into the `secret`
+ *  kind: the answer is drawn masked, never rides a composer or a draft,
+ *  and the address opens once on the device that is answering. A
+ *  placeholder that is not the envelope is an ordinary text ask. */
+export interface SecretAsk {
+  readonly open?: string
+}
+
+export const secretAskPlaceholder = (secret: SecretAsk = {}): string =>
+  JSON.stringify({ tend: { kind: "secret", ...(secret.open === undefined ? {} : { open: secret.open }) } })
+
+export const isWebAddress = (value: unknown): value is string =>
+  typeof value === "string" && /^https?:\/\/\S+$/.test(value)
+
+export const secretAskOf = (placeholder: unknown): SecretAsk | undefined => {
+  if (typeof placeholder !== "string" || !placeholder.startsWith("{")) return undefined
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(placeholder)
+  } catch {
+    return undefined
+  }
+  if (!isRecord(parsed) || !isRecord(parsed.tend) || parsed.tend.kind !== "secret") return undefined
+  const open = parsed.tend.open
+  if (open !== undefined && !isWebAddress(open)) return undefined
+  return open === undefined ? {} : { open }
 }
 
 /** The longest line the glance carries — the question, an option. */

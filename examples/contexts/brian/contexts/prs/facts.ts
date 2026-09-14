@@ -26,10 +26,12 @@ export type GitHubFacts = {
 
 export type Who = { me: string; reviewBot: string; now: number }
 
+// GitHub prices the read by the counts asked for, not the rows that come back: a page of 50 with its threads is ~105 points of the hour's 5000, a page of 100 twice that (measured 2026-09-14, 44 open PRs). The threads are nearly the whole price and every gate reads them, so they stay whole.
 export const PULLS_QUERY = `
   query($owner: String!, $name: String!, $me: String!, $bot: String!, $after: String) {
+    rateLimit { cost remaining limit resetAt }
     repository(owner: $owner, name: $name) {
-      pullRequests(states: OPEN, first: 100, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      pullRequests(states: OPEN, first: 50, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
         pageInfo { hasNextPage endCursor }
         nodes {
           number title url createdAt author { login } headRefOid headRefName baseRefName isDraft mergeable reviewDecision

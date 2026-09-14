@@ -296,5 +296,9 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "isMenuSeparator",
     "menuGroups",
     "sendsOnEnter",
+    /* A secret ask's masked answer, and the renderer's one follow-through:
+       the device that answered opens the address the next ask carries. */
+    "SecretField",
+    "askFollowThrough",
   ]),
 })

@@ -1,5 +1,5 @@
-import { useState, type KeyboardEvent, type ReactNode } from "react";
-import { cx, IconButton, isFreeformOption, Press, sendsOnEnter, type ConversationAsk } from "tend/kit";
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
+import { askFollowThrough, cx, IconButton, isFreeformOption, Press, SecretField, sendsOnEnter, useRuntime, type ConversationAsk } from "tend/kit";
 
 import { messageOf } from "./errors";
 import { clip } from "./text";
@@ -18,6 +18,10 @@ import { clip } from "./text";
  * verb the desk's cards and composer ride — so there is one way a dialog
  * is answered. The ask clears when the draw comes back with it gone, never
  * before; a refusal is handed up in the daemon's words.
+ *
+ * A secret (a sign-in code) takes the kit's masked field, and its address
+ * opens once through the shell's door — on this device only when this
+ * device answered the ask before it (the Allow that started the sign-in).
  */
 
 /** Up to three options stand as presses; past that, two and the desk. */
@@ -34,10 +38,10 @@ const ROW_KEYS: ReadonlySet<string> = new Set(["Enter", "Escape", "Backspace", "
 
 const isRowKey = (event: KeyboardEvent<HTMLElement>): boolean => ROW_KEYS.has(event.key);
 
-/** The presses' keys stop here; the field's stop in its own handler, which
+/** The presses' keys stop here; a field's stop in its own handler, which
  *  must still run — the capture phase reaches the outer handler first. */
 const keepRowKeys = (event: KeyboardEvent<HTMLElement>): void => {
-	if (event.target instanceof Element && event.target.closest("[data-reply]") !== null) return;
+	if (event.target instanceof Element && event.target.closest("[data-reply], [data-secret-field]") !== null) return;
 	if (isRowKey(event)) event.stopPropagation();
 };
 
@@ -63,10 +67,16 @@ export function AskAnswer({
 	   them, so a second press cannot meet "no longer pending". */
 	const [answered, setAnswered] = useState<string | null>(null);
 	const held = busy || answered === ask.requestId;
+	const { openExternal } = useRuntime();
+	useEffect(() => {
+		const href = askFollowThrough.addressToFollow(sessionId, ask);
+		if (href !== undefined) openExternal?.(href);
+	}, [sessionId, ask.requestId]);
 	const answer = async (response: Answer): Promise<boolean> => {
 		setBusy(true);
 		try {
 			await dispatch("answer", { sessionId, requestId: ask.requestId, ...response });
+			askFollowThrough.noteAnswered(sessionId);
 			setAnswered(ask.requestId);
 			return true;
 		} catch (error) {
@@ -86,6 +96,7 @@ export function AskAnswer({
 			);
 		}
 		if (ask.kind === "text") return <Reply busy={held} onSend={(words) => answer({ value: words })} />;
+		if (ask.kind === "secret") return <SecretField label="Secret" busy={held} onSend={(words) => answer({ value: words })} />;
 		/* pi's freeform sentinel is never a choice of its own: a select that
 		   carries it also takes words, and the words are the desk's (ledger
 		   269) — the ⋯ stands for them here. */
