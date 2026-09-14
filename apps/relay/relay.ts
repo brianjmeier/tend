@@ -1,21 +1,12 @@
 /**
- * The Tend relay under Bun: how a phone reaches a home from anywhere.
+ * The Tend relay under Bun: how an app reaches an endpoint from anywhere.
  *
  * A home (a Mac's reading daemon) dials OUT and stays on one socket; a phone
- * speaks plain HTTPS to the relay, which hands each request down that socket
- * and streams the answer back — or opens a PIPE, a WebSocket the relay
- * carries to the home frame for frame and never reads: the seal
- * (src/seal.ts) is inside, and what the relay sees of a sealed line is
- * nothing. The relay remembers nothing: a home is known only while it is
- * connected, and its id is the routing key. On the page doors it reads the
- * bytes it carries (TLS ends here) — the vendors' posture; the pipe is the
- * end-to-end layer above that wire.
+ * opens a PIPE, a WebSocket the relay carries to the endpoint frame for frame
+ * and never reads. The seal is inside that pipe.
  *
- * Three doors:
+ * Doors:
  *   `wss://<relay>/hosts`                  — homes
- *   `https://<relay>/h/<hostId>/…`         — phones (path mode)
- *   `https://<hostId>.<domain>/…`          — phones (subdomain mode, when
- *                                            the deployment has a wildcard)
  *   `wss://<relay>/h/<hostId>/pipe`        — a phone's sealed line to its
  *                                            home, carried unread
  *
@@ -30,7 +21,7 @@ import {
   RELAY_LOOKUP_PATH,
   RELAY_MACHINE_ENROLL_PATH,
   RELAY_PING_INTERVAL_MS,
-  RELAY_REQUEST_BODY_BOUND,
+  relayBrowserGuidance,
   type HomeSession,
   type PipeSession,
   type RelayCoreOptions,
@@ -65,7 +56,6 @@ export const startRelay = (options: RelayOptions = {}): Relay => {
     port,
     development: false,
     idleTimeout: 0,
-    maxRequestBodySize: RELAY_REQUEST_BODY_BOUND,
     fetch(request, bunServer) {
       const url = new URL(request.url)
       if (url.pathname === RELAY_HOSTS_PATH) {
@@ -73,7 +63,8 @@ export const startRelay = (options: RelayOptions = {}): Relay => {
           ? undefined
           : new Response("a home dials this door with a WebSocket", { status: 426 })
       }
-      if (url.pathname === "/" || url.pathname === "/health") {
+      const route = core.routeOf(request)
+      if (route === undefined && (url.pathname === "/" || url.pathname === "/health")) {
         return Response.json(
           { relay: "tend", homes: core.connectedHomes().length },
           { headers: { "cache-control": "no-store" } },
@@ -84,14 +75,16 @@ export const startRelay = (options: RelayOptions = {}): Relay => {
       if (url.pathname === RELAY_MACHINE_ENROLL_PATH) {
         return core.enrollMachine(request, address)
       }
-      const route = core.routeOf(request)
       if (route === undefined) return new Response(null, { status: 404 })
       if (core.isPipeRoute(route)) {
         return bunServer.upgrade(request, { data: { kind: "pipe", route } satisfies SocketData })
           ? undefined
           : new Response("a phone opens a pipe with a WebSocket", { status: 426 })
       }
-      return core.carry(request, route, address)
+      if (request.method === "GET" || request.method === "HEAD") {
+        return relayBrowserGuidance(request.method)
+      }
+      return new Response(null, { status: 404 })
     },
     websocket: {
       // A sealed upload control, AEAD tag, and relay request-id prefix.

@@ -18,9 +18,6 @@ import {
   type HomeSession,
   type RelayCore,
   type RelayCoreOptions,
-  RELAY_HEAD_DEADLINE_MS,
-  RELAY_PARKED_HEAD_DEADLINE_MS,
-  relayHeadDeadlineMs,
 } from "./relay-core"
 import { startRelay, type Relay } from "./relay"
 import {
@@ -85,32 +82,15 @@ const relayCoreWorld = async (options: RelayCoreOptions = {}): Promise<RelayCore
   return { core, session, sent, closed }
 }
 
-const carriedRequest = (core: RelayCore, ticket?: string): Promise<Response> => {
-  const request = new Request(`https://relay.test/h/${HOME_A}/v1/health`, {
-    headers: { "sec-fetch-site": "same-origin" },
-  })
-  const route = core.routeOf(request)
-  if (route === undefined) throw new Error("expected a relay route")
-  return core.carry(request, route, "192.0.2.1", ticket)
+const openCorePipe = (core: RelayCore) => {
+  const route = core.routeOf(new Request(`https://relay.test/h/${HOME_A}/pipe`))
+  if (route === undefined) throw new Error("expected a sealed pipe route")
+  const closed: Array<{ code?: number; reason?: string }> = []
+  const opened = core.pipeOpened({ send: () => {}, close: (code, reason) => closed.push({ code, reason }) }, route)
+  return { opened, closed }
 }
 
-test.each([204, 205, 304])("a bodyless %i releases the relay request before upstream end", async (status) => {
-  const { core, session, sent } = await relayCoreWorld()
-  try {
-    const response = carriedRequest(core, "empty-response")
-    await Bun.sleep(0)
-    const request = sent.find(frame => !(frame instanceof Uint8Array) && frame.t === "req")
-    if (request === undefined || request instanceof Uint8Array || request.t !== "req") throw new Error("missing request")
-    await session.control(JSON.stringify({ t: "res", id: request.id, status, headers: {} }))
-    const answer = await response
-    expect(answer.status).toBe(status)
-    expect(answer.body).toBeNull()
-    expect(session.home?.pending.size).toBe(0)
-    expect(sent).toContainEqual({ t: "abort", id: request.id })
-    core.hangUp("empty-response")
-    expect(sent.filter(frame => !(frame instanceof Uint8Array) && frame.t === "abort")).toHaveLength(1)
-  } finally { core.stop() }
-})
+
 
 /** A machine endpoint, authenticated straight into the core: no socket,
  *  no runtime — the pipe routing a phone reaches it by. */
@@ -145,7 +125,6 @@ describe("relay core pipes", () => {
     const world = await machineCoreWorld()
     const request = new Request(
       `https://relay.test/i/${INSTALLATION_A}/m/${MACHINE_A}/pipe`,
-      { headers: { "sec-fetch-site": "same-origin" } },
     )
     const route = world.core.routeOf(request)
     if (route === undefined) throw new Error("expected a relay route")
@@ -189,6 +168,23 @@ describe("relay liveness", () => {
     expect(world.sent.at(-1)).toEqual({ t: "pong", nonce: 17 })
     world.core.stop()
   })
+
+  test("a subdomain browser route gets app guidance without reaching its home", async () => {
+    const relay = startRelay({
+      hostname: "127.0.0.1",
+      port: 0,
+      domain: "relay.test",
+    })
+    running.push(relay)
+    const home = await dialHome(relay, "subdomain-secret-long-enough")
+    const response = await fetch(`${relay.url}/v1/health`, {
+      headers: { host: `${HOME_A}.relay.test`, accept: "text/html" },
+    })
+    expect(response.status).toBe(200)
+    expect(await response.text()).toContain("Install the Tend app")
+    await Bun.sleep(25)
+    expect(home.socket.readyState).toBe(WebSocket.OPEN)
+  })
 })
 
 describe("relay core refusals", () => {
@@ -213,71 +209,7 @@ describe("relay core refusals", () => {
     }
   })
 
-  test("hanging up before the response head settles the carried request", async () => {
-    const world = await relayCoreWorld()
-    const carrying = carriedRequest(world.core, "phone-1")
-    await Promise.resolve()
-    world.core.hangUp("phone-1")
-    const response = await Promise.race([
-      carrying,
-      Bun.sleep(100).then(() => { throw new Error("the carried request stayed pending") }),
-    ])
-    expect(response.status).toBe(502)
-    expect(await response.json()).toEqual({
-      error: { code: "home-away", message: "Tend at home went away mid-answer." },
-    })
-    expect(world.sent).toContainEqual({ t: "abort", id: 1 })
-    world.core.stop()
-  })
 
-  test("a home that never answers the head is told 504 under the relay's deadline", async () => {
-    const scheduled: Array<{ callback: () => void; delayMs: number }> = []
-    const timers = {
-      setTimeout: (callback: () => void, delayMs: number) => { const entry = { callback, delayMs }; scheduled.push(entry); return entry },
-      clearTimeout: (handle: unknown) => { const at = scheduled.indexOf(handle as (typeof scheduled)[number]); if (at !== -1) scheduled.splice(at, 1) },
-    }
-    const world = await relayCoreWorld({ timers })
-    const carrying = carriedRequest(world.core, "phone-slow")
-    await Promise.resolve()
-    expect(scheduled.map(({ delayMs }) => delayMs)).toEqual([RELAY_HEAD_DEADLINE_MS])
-    scheduled[0]!.callback()
-    const response = await Promise.race([
-      carrying,
-      Bun.sleep(100).then(() => { throw new Error("the carried request stayed pending") }),
-    ])
-    expect(response.status).toBe(504)
-    expect(await response.json()).toEqual({
-      error: { code: "home-timeout", message: "Tend at home did not answer in time." },
-    })
-    expect(world.sent).toContainEqual({ t: "abort", id: 1 })
-    expect(world.session.home?.pending.size).toBe(0)
-    /* A late head from the home finds nothing waiting and drops no one. */
-    await world.session.control(JSON.stringify({ t: "res", id: 1, status: 200, headers: {} }))
-    expect(world.closed).toEqual([])
-    world.core.stop()
-  })
-
-  test("the head deadline is thirty seconds, the parked call's own, or sized to an upload's body", () => {
-    expect(relayHeadDeadlineMs("GET", "/v1/board/stream")).toBe(RELAY_HEAD_DEADLINE_MS)
-    expect(relayHeadDeadlineMs("POST", "/v1/rpc/contexts.load", 512)).toBe(RELAY_HEAD_DEADLINE_MS)
-    expect(relayHeadDeadlineMs("POST", "/v1/rpc/sessions.await", 64)).toBe(RELAY_PARKED_HEAD_DEADLINE_MS)
-    /* The home forwards an upload to its machine under `uploadDeadlineMs`
-       (60 s + 2 s/MiB); the relay waits that plus the hop's thirty. */
-    expect(relayHeadDeadlineMs("POST", "/v1/rpc/machines.upload", 16 * 1024 * 1024)).toBe(RELAY_HEAD_DEADLINE_MS + 60_000 + 32_000)
-    expect(relayHeadDeadlineMs("POST", "/v1/rpc/machines.upload")).toBe(RELAY_HEAD_DEADLINE_MS + 60_000)
-    expect(relayHeadDeadlineMs("GET", "/v1/rpc/machines.upload", 16 * 1024 * 1024)).toBe(RELAY_HEAD_DEADLINE_MS)
-  })
-
-  test("a malformed response head drops its home and settles the phone", async () => {
-    const world = await relayCoreWorld()
-    const carrying = carriedRequest(world.core, "phone-2")
-    await world.session.control(JSON.stringify({ t: "res", id: 1, status: 200, headers: null }))
-    const response = await carrying
-    expect(response.status).toBe(502)
-    expect(world.core.connectedHomes()).toEqual([])
-    expect(world.closed).toContainEqual({ code: 4400, reason: "malformed home frame" })
-    world.core.stop()
-  })
 
   test("an oversized unauthenticated control and an absurd secret are refused", async () => {
     const oversized = await relayCoreWorld().then(({ core }) => {
@@ -309,69 +241,6 @@ describe("relay core refusals", () => {
     expect(secret.closed).toEqual([4400])
   })
 
-  test("a home cannot escalate service-worker scope through response headers", async () => {
-    const world = await relayCoreWorld()
-    const carrying = carriedRequest(world.core)
-    await world.session.control(JSON.stringify({
-      t: "res",
-      id: 1,
-      status: 200,
-      headers: {
-        "content-type": "text/plain",
-        "service-worker-allowed": "/",
-        "clear-site-data": '"cookies"',
-      },
-    }))
-    await world.session.control(JSON.stringify({ t: "end", id: 1 }))
-    const response = await carrying
-    expect(response.headers.get("content-type")).toBe("text/plain")
-    expect(response.headers.get("service-worker-allowed")).toBeNull()
-    expect(response.headers.get("clear-site-data")).toBeNull()
-    world.core.stop()
-  })
-
-  test("a home reconnecting during a slow upload refuses the stale request", async () => {
-    const world = await relayCoreWorld()
-    let finishBody!: () => void
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        finishBody = () => {
-          controller.enqueue(new TextEncoder().encode("{}"))
-          controller.close()
-        }
-      },
-    })
-    const request = new Request(`https://relay.test/h/${HOME_A}/v1/rpc/tools`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "sec-fetch-site": "same-origin" },
-      body,
-    })
-    const route = world.core.routeOf(request)
-    if (route === undefined) throw new Error("expected a relay route")
-    const carrying = world.core.carry(request, route, "192.0.2.1")
-    await Promise.resolve()
-
-    const replacement = world.core.homeOpened({ send: () => {}, close: () => {} })
-    await replacement.control(JSON.stringify({
-      t: "auth",
-      hostId: HOME_A,
-      secret: "a-secret-long-enough",
-    }))
-    finishBody()
-
-    try {
-      const response = await Promise.race([
-        carrying,
-        Bun.sleep(100).then(() => { throw new Error("the stale request stayed pending") }),
-      ])
-      expect(response.status).toBe(502)
-      expect(await response.json()).toEqual({
-        error: { code: "home-away", message: "Tend at home reconnected mid-request." },
-      })
-    } finally {
-      world.core.stop()
-    }
-  })
 
   test("a socket closed during fence authentication never becomes a live home", async () => {
     const entered = deferred<void>()
@@ -408,7 +277,7 @@ describe("relay core refusals", () => {
 
     expect(sent).toEqual([])
     expect(core.connectedHomes()).toEqual([])
-    expect((await carriedRequest(core)).status).toBe(502)
+    expect(openCorePipe(core).opened).toEqual({ refused: 4502, reason: "home-away" })
     core.stop()
   })
 
@@ -455,15 +324,10 @@ describe("relay core refusals", () => {
 
     sent[0].length = 0
     sent[1].length = 0
-    const carrying = carriedRequest(core)
-    await Promise.resolve()
-    expect(sent[0].filter((control) => control.t === "req")).toEqual([])
-    const request = sent[1].find((control) => control.t === "req")
-    expect(request?.t).toBe("req")
-    if (request?.t !== "req") throw new Error("current home did not receive the phone request")
-    await sessions[1]!.control(JSON.stringify({ t: "res", id: request.id, status: 200, headers: {} }))
-    await sessions[1]!.control(JSON.stringify({ t: "end", id: request.id }))
-    expect((await carrying).status).toBe(200)
+    const pipe = openCorePipe(core)
+    expect("refused" in pipe.opened).toBe(false)
+    expect(sent[0].filter((control) => control.t === "pipe-open")).toEqual([])
+    expect(sent[1].filter((control) => control.t === "pipe-open")).toHaveLength(1)
     core.stop()
   })
 
@@ -500,7 +364,7 @@ describe("relay core refusals", () => {
     expect(sent).toEqual([{ t: "refused", reason: "home authentication unavailable" }])
     expect(closed).toEqual([{ code: 1011, reason: "home authentication unavailable" }])
     expect(core.connectedHomes()).toEqual([])
-    expect((await carriedRequest(core)).status).toBe(502)
+    expect(openCorePipe(core).opened).toEqual({ refused: 4502, reason: "home-away" })
 
     await expect(authenticate()).resolves.toBeUndefined()
     expect(attempts).toBe(1)
@@ -509,7 +373,7 @@ describe("relay core refusals", () => {
     core.stop()
   })
 
-  test("rotation removes routing and fails pending phone work before authority settles", async () => {
+  test("rotation removes routing and closes sealed pipes before authority settles", async () => {
     const rotationEntered = deferred<void>()
     const releaseRotation = deferred<void>()
     const homeFences: HomeFenceStore = {
@@ -522,9 +386,8 @@ describe("relay core refusals", () => {
     }
     const world = await relayCoreWorld({ homeFences })
     world.sent.length = 0
-    const carrying = carriedRequest(world.core)
-    await Promise.resolve()
-    expect(world.sent.some((control) => !(control instanceof Uint8Array) && control.t === "req")).toBe(true)
+    const pipe = openCorePipe(world.core)
+    expect("refused" in pipe.opened).toBe(false)
 
     const rotating = world.session.control(JSON.stringify({
       t: "rotate",
@@ -533,14 +396,7 @@ describe("relay core refusals", () => {
     } satisfies RelayControl))
     await rotationEntered.promise
     expect(world.core.connectedHomes()).toEqual([])
-    const response = await Promise.race([
-      carrying,
-      Bun.sleep(100).then(() => { throw new Error("the pending phone request survived transition start") }),
-    ])
-    expect(response.status).toBe(502)
-    expect(await response.json()).toEqual({
-      error: { code: "home-away", message: "Tend at home went away mid-answer." },
-    })
+    expect(pipe.closed).toEqual([{ code: 4502, reason: "home-away" }])
     expect(world.closed).toEqual([])
 
     releaseRotation.resolve()
@@ -568,7 +424,7 @@ describe("relay core refusals", () => {
     expect(world.sent).toEqual([{ t: "refused", reason: "another home holds that id" }])
     expect(world.closed).toEqual([{ code: 4403, reason: "another home holds that id" }])
     expect(world.core.connectedHomes()).toEqual([])
-    expect((await carriedRequest(world.core)).status).toBe(502)
+    expect(openCorePipe(world.core).opened).toEqual({ refused: 4502, reason: "home-away" })
     world.core.stop()
   })
 
@@ -614,17 +470,9 @@ describe("relay core refusals", () => {
       base: `/h/${HOME_A}`,
     }])
 
-    const carrying = carriedRequest(world.core)
-    await Promise.resolve()
-    const request = successorSent.find(
-      (control): control is Extract<RelayControl, { t: "req" }> =>
-        !(control instanceof Uint8Array) && control.t === "req",
-    )
-    expect(request?.t).toBe("req")
-    if (request === undefined) throw new Error("successor did not receive the phone request")
-    await successor.control(JSON.stringify({ t: "res", id: request.id, status: 200, headers: {} }))
-    await successor.control(JSON.stringify({ t: "end", id: request.id }))
-    expect((await carrying).status).toBe(200)
+    const pipe = openCorePipe(world.core)
+    expect("refused" in pipe.opened).toBe(false)
+    expect(successorSent.some((control) => !(control instanceof Uint8Array) && control.t === "pipe-open")).toBe(true)
     world.core.stop()
   })
 
@@ -688,7 +536,7 @@ type DialedEndpoint = {
 const dialEndpoint = (
   relay: Relay,
   authentication: Extract<RelayControl, { t: "auth" | "machine-auth" }>,
-  answer?: string,
+  _answer?: string,
 ): Promise<DialedEndpoint> => {
   const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/hosts`)
   return new Promise((resolve, reject) => {
@@ -710,11 +558,6 @@ const dialEndpoint = (
       const control = JSON.parse(event.data) as RelayControl
       if (control.t === "hello") finish(() => resolve({ socket, greeting: control }))
       if (control.t === "refused") rejectOnce(new Error(control.reason))
-      if (control.t === "req" && answer !== undefined) {
-        socket.send(JSON.stringify({ t: "res", id: control.id, status: 200, headers: {} }))
-        socket.send(encodeChunk(control.id, new TextEncoder().encode(answer)))
-        socket.send(JSON.stringify({ t: "end", id: control.id }))
-      }
     })
     socket.addEventListener("close", (event) => {
       rejectOnce(new Error(`closed ${event.code} ${event.reason}`))
@@ -802,6 +645,28 @@ const nextClose = (socket: WebSocket, timeoutMs = 2_000): Promise<CloseEvent> =>
     socket.addEventListener("close", onClose)
   })
 
+const expectSealedPipe = async (
+  relay: Relay,
+  endpoint: WebSocket,
+  path = `/h/${HOME_A}/pipe`,
+): Promise<void> => {
+  const opened = nextControl(endpoint, ["pipe-open"])
+  const socket = new WebSocket(`ws://127.0.0.1:${relay.port}${path}`)
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener("open", () => resolve())
+    socket.addEventListener("error", () => reject(new Error("sealed pipe did not open")))
+  })
+  expect((await opened).t).toBe("pipe-open")
+  socket.close()
+}
+
+const expectSealedPipeAway = async (relay: Relay, path = `/h/${HOME_A}/pipe`) => {
+  const socket = new WebSocket(`ws://127.0.0.1:${relay.port}${path}`)
+  const closed = new Promise<CloseEvent>((resolve) => socket.addEventListener("close", resolve))
+  await new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()))
+  expect((await closed).code).toBe(4502)
+}
+
 type RefusedHome = {
   readonly control: Extract<RelayControl, { t: "refused" }>
   readonly close: CloseEvent
@@ -876,7 +741,7 @@ describe("relay ownership fence", () => {
     expect(relay.connectedHomes()).toEqual([])
 
     const legacy = await dialHome(relay, "legacy-secret-long-enough", "legacy A")
-    expect(await (await fetch(`${relay.url}/h/${HOME_A}/`)).text()).toBe("legacy A")
+    await expectSealedPipe(relay, legacy.socket)
 
     const response = nextControl(legacy.socket, ["rotated", "refused"])
     const retired = nextClose(legacy.socket)
@@ -889,8 +754,8 @@ describe("relay ownership fence", () => {
     await retired
     expect(relay.connectedHomes()).toEqual([])
 
-    await dialHome(relay, "another-legacy-secret", "legacy A reclaimed")
-    expect(await (await fetch(`${relay.url}/h/${HOME_A}/`)).text()).toBe("legacy A reclaimed")
+    const reclaimed = await dialHome(relay, "another-legacy-secret", "legacy A reclaimed")
+    await expectSealedPipe(relay, reclaimed.socket)
   })
 
   test("two relay instances accept exactly one concurrent first owner", async () => {
@@ -931,8 +796,8 @@ describe("relay ownership fence", () => {
       expect(relay.connectedHomes()).toEqual([])
     }
 
-    await dialHome(relay, "legacy-owner-long-enough", "legacy owner")
-    expect(await (await fetch(`${relay.url}/h/${HOME_A}/`)).text()).toBe("legacy owner")
+    const legacy = await dialHome(relay, "legacy-owner-long-enough", "legacy owner")
+    await expectSealedPipe(relay, legacy.socket)
   })
 
   test("only a registered generation-zero owner can rotate to generation one", async () => {
@@ -951,7 +816,7 @@ describe("relay ownership fence", () => {
     expect(relay.connectedHomes()).toEqual([])
 
     const standing = await dialHome(relay, "standing-secret-long-enough", "standing owner")
-    expect(await (await fetch(`${relay.url}/h/${HOME_A}/`)).text()).toBe("standing owner")
+    await expectSealedPipe(relay, standing.socket)
     const rotated = nextControl(standing.socket, ["rotated", "refused"])
     const retired = nextClose(standing.socket)
     standing.socket.send(JSON.stringify({
@@ -969,7 +834,7 @@ describe("relay ownership fence", () => {
       origin: `https://relay.test/h/${HOME_A}`,
       base: `/h/${HOME_A}`,
     })
-    expect(await (await fetch(`${relay.url}/h/${HOME_A}/`)).text()).toBe("successor owner")
+    await expectSealedPipe(relay, successor.socket)
     await expect(dialHome(relay, "standing-secret-long-enough")).rejects.toThrow(
       /another home holds that id/,
     )
@@ -1033,10 +898,8 @@ describe("relay ownership fence", () => {
       "another home holds that id",
     )
 
-    await dialHome(secondRelay, standingSecret, "standing owner remains")
-    expect(await (await fetch(`${secondRelay.url}/h/${HOME_A}/`)).text()).toBe(
-      "standing owner remains",
-    )
+    const returned = await dialHome(secondRelay, standingSecret, "standing owner remains")
+    await expectSealedPipe(secondRelay, returned.socket)
   })
 
   test("an old authentication completing during rotation never becomes routable", async () => {
@@ -1085,19 +948,15 @@ describe("relay ownership fence", () => {
     releaseStaleAuthentication.resolve()
     await expect(stale).rejects.toThrow(/home ownership changed/)
     expect(relay.connectedHomes()).toEqual([])
-    const transitioning = await fetch(`${relay.url}/h/${HOME_A}/`)
-    expect(transitioning.status).toBe(502)
-    expect(await transitioning.json()).toEqual({
-      error: { code: "home-away", message: "Tend at home is not connected." },
-    })
+    await expectSealedPipeAway(relay)
 
     releaseRotation.resolve()
     expect(await rotated).toEqual({ t: "rotated", generation: 1 })
     await retired
     expect(relay.connectedHomes()).toEqual([])
 
-    await dialHome(relay, successorSecret, "successor owner", 1)
-    expect(await (await fetch(`${relay.url}/h/${HOME_A}/`)).text()).toBe("successor owner")
+    const successor = await dialHome(relay, successorSecret, "successor owner", 1)
+    await expectSealedPipe(relay, successor.socket)
   })
 
   test("a registered owner survives a Bun relay and registry restart", async () => {
@@ -1120,7 +979,7 @@ describe("relay ownership fence", () => {
       origin: `https://relay.test/h/${HOME_A}`,
       base: `/h/${HOME_A}`,
     })
-    expect(await (await fetch(`${firstRelay.url}/h/${HOME_A}/`)).text()).toBe("before restart")
+    await expectSealedPipe(firstRelay, firstHome.socket)
 
     await firstRelay.stop()
     running.splice(running.indexOf(firstRelay), 1)
@@ -1143,7 +1002,7 @@ describe("relay ownership fence", () => {
 
     const returned = await dialHome(secondRelay, "first-secret-long-enough", "after restart")
     expect(returned.greeting).toEqual(firstHome.greeting)
-    expect(await (await fetch(`${secondRelay.url}/h/${HOME_A}/`)).text()).toBe("after restart")
+    await expectSealedPipe(secondRelay, returned.socket)
   })
 
   test("successor authentication recovers a durable rotation whose receipt was lost", async () => {
@@ -1163,7 +1022,7 @@ describe("relay ownership fence", () => {
     })
     running.push(firstRelay)
     const standing = await dialHome(firstRelay, standingSecret, "before rotation")
-    expect(await (await fetch(`${firstRelay.url}/h/${HOME_A}/`)).text()).toBe("before rotation")
+    await expectSealedPipe(firstRelay, standing.socket)
     const retired = nextClose(standing.socket)
     standing.socket.send(JSON.stringify({
       t: "rotate",
@@ -1198,7 +1057,7 @@ describe("relay ownership fence", () => {
       origin: `https://relay.test/h/${HOME_A}`,
       base: `/h/${HOME_A}`,
     })
-    expect(await (await fetch(`${secondRelay.url}/h/${HOME_A}/`)).text()).toBe("after rotation")
+    await expectSealedPipe(secondRelay, successor.socket)
   })
 
   test("a restarted generation-one owner can rotate again and only generation two survives", async () => {
@@ -1251,7 +1110,7 @@ describe("relay ownership fence", () => {
     running.push(secondRelay)
     const generationOne = await dialHome(secondRelay, secrets[1], "generation one", 1)
     expect(generationOne.greeting).toEqual(generationZero.greeting)
-    expect(await (await fetch(`${secondRelay.url}/h/${HOME_A}/`)).text()).toBe("generation one")
+    await expectSealedPipe(secondRelay, generationOne.socket)
     const secondRotation = nextControl(generationOne.socket, ["rotated", "refused"], 2_000)
     const secondRetirement = nextClose(generationOne.socket)
     generationOne.socket.send(JSON.stringify({
@@ -1285,7 +1144,7 @@ describe("relay ownership fence", () => {
 
     const generationTwo = await dialHome(thirdRelay, secrets[2], "generation two", 2)
     expect(generationTwo.greeting).toEqual(generationZero.greeting)
-    expect(await (await fetch(`${thirdRelay.url}/h/${HOME_A}/`)).text()).toBe("generation two")
+    await expectSealedPipe(thirdRelay, generationTwo.socket)
   })
 
   test("two Bun relays sharing a registry accept exactly one concurrent first owner", async () => {
@@ -1397,9 +1256,7 @@ describe("relay ownership fence", () => {
       origin: `https://relay.test/h/${HOME_A}`,
       base: `/h/${HOME_A}`,
     })
-    expect(await (await fetch(`${restartedRelay.url}/h/${HOME_A}/`)).text()).toBe(
-      "durable rotation winner",
-    )
+    await expectSealedPipe(restartedRelay, successor.socket)
   })
 
   test("SQLite accepts an exact committed successor replay and preserves it across reopen", async () => {
@@ -1590,9 +1447,10 @@ describe("machine relay authentication deadline", () => {
     ])).toEqual({ code: 4401, reason: "auth first" })
     await Bun.sleep(100)
     expect(controls.some((control) => control.t === "hello")).toBe(false)
-    expect((await fetch(
-      `${relay.url}/i/${INSTALLATION_A}/m/${MACHINE_A}/v1/health`,
-    )).status).toBe(502)
+    await expectSealedPipeAway(
+      relay,
+      `/i/${INSTALLATION_A}/m/${MACHINE_A}/pipe`,
+    )
   })
 
   test("a predecessor authentication completing across rotation never becomes routable", async () => {
@@ -1761,12 +1619,11 @@ describe("machine relay durable fence", () => {
       origin: `https://relay.test/i/${INSTALLATION_A}/m/${MACHINE_A}`,
       base: `/i/${INSTALLATION_A}/m/${MACHINE_A}`,
     })
-    expect(await (
-      await fetch(
-        `${secondRelay.url}/i/${INSTALLATION_A}/m/${MACHINE_A}/v1/health`,
-        { headers: { "sec-fetch-site": "same-origin" } },
-      )
-    ).text()).toBe("machine successor after restart")
+    await expectSealedPipe(
+      secondRelay,
+      successor.socket,
+      `/i/${INSTALLATION_A}/m/${MACHINE_A}/pipe`,
+    )
   })
 })
 
@@ -1806,4 +1663,4 @@ runRelaySuite("bun", async () => {
     publicUrl: "https://relay.test",
     homes: async () => relay.connectedHomes(),
   }
-}, { hangUpObservable: true, departedHomeFence: true, machineRoutes: true })
+}, { departedHomeFence: true, machineRoutes: true })

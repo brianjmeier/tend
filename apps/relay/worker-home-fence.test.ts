@@ -128,50 +128,38 @@ const servePhone = async (
   url: string,
   body: string,
 ): Promise<void> => {
-  const request = new Request(`${url}/v1/health`, {
-    headers: { "sec-fetch-site": "same-origin" },
-  })
-  const route = core.routeOf(request)
-  if (route === undefined) throw new Error("expected stable phone route")
-  const carrying = core.carry(request, route, "192.0.2.1")
-  await Promise.resolve()
-  const relayed = [...socket.sent].reverse().find(
-    (control): control is Extract<RelayControl, { t: "req" }> =>
-      !(control instanceof Uint8Array) && control.t === "req",
-  )
-  if (relayed === undefined) throw new Error("home did not receive phone request")
-  await within(session.control(JSON.stringify({
-    t: "res",
-    id: relayed.id,
-    status: 200,
-    headers: { "content-type": "text/plain" },
-  } satisfies RelayControl)), "response head")
-  session.chunk(encodeChunk(relayed.id, new TextEncoder().encode(body)))
-  await within(
-    session.control(JSON.stringify({ t: "end", id: relayed.id } satisfies RelayControl)),
-    "response end",
-  )
-  const response = await within(carrying, "phone response")
-  expect(response.status).toBe(200)
-  expect(await within(response.text(), "phone response body")).toBe(body)
+  const route = core.routeOf(new Request(`${url}/pipe`))
+  if (route === undefined) throw new Error("expected stable phone pipe route")
+  const received: Uint8Array[] = []
+  const pipe = core.pipeOpened({
+    send: (bytes) => { received.push(bytes) },
+    close: () => {},
+  }, route)
+  if ("refused" in pipe) throw new Error(`phone pipe refused: ${pipe.reason}`)
+  try {
+    expect(socket.sent).toContainEqual({ t: "pipe-open", id: pipe.id })
+    const payload = new TextEncoder().encode(body)
+    pipe.frame(payload)
+    expect(socket.sent).toContainEqual(encodeChunk(pipe.id, payload))
+    session.chunk(encodeChunk(pipe.id, payload))
+    expect(received).toEqual([payload])
+  } finally {
+    pipe.closed()
+  }
 }
 
 const expectPhoneOffline = async (
   core: RelayCore,
   url: string,
 ): Promise<void> => {
-  const request = new Request(url, {
-    headers: { "sec-fetch-site": "same-origin" },
-  })
-  const route = core.routeOf(request)
-  if (route === undefined) throw new Error("expected stable offline route")
-  const response = await within(
-    core.carry(request, route, "192.0.2.1"),
-    "offline phone response",
-  )
-  expect(response.status).toBe(502)
-  expect(((await response.json()) as { error: { code: string } }).error.code)
-    .toBe("home-away")
+  const pipeUrl = url.replace(/\/v1\/health$/, "") + "/pipe"
+  const route = core.routeOf(new Request(pipeUrl))
+  if (route === undefined) throw new Error("expected stable offline pipe route")
+  const pipe = core.pipeOpened({
+    send: () => { throw new Error("offline pipe must not send bytes") },
+    close: () => {},
+  }, route)
+  expect(pipe).toEqual({ refused: 4502, reason: "home-away" })
 }
 
 describe("Worker durable home fences", () => {
@@ -413,14 +401,7 @@ describe("Worker durable home fences", () => {
     const successorCore = workerCore(afterRotation)
     expect(restoreWorkerHome(successorCore, staleSocket, afterRotation)).toBeUndefined()
     expect(staleSocket.closed).toEqual([{ code: 4403, reason: "stale home attachment" }])
-    const awayRequest = new Request(`${initialGreeting.origin}/v1/health`, {
-      headers: { "sec-fetch-site": "same-origin" },
-    })
-    const awayRoute = successorCore.routeOf(awayRequest)
-    if (awayRoute === undefined) throw new Error("expected stable absent-home route")
-    const away = await within(successorCore.carry(awayRequest, awayRoute, "192.0.2.1"), "home-away response")
-    expect(away.status).toBe(502)
-    expect(((await away.json()) as { error: { code: string } }).error.code).toBe("home-away")
+    await expectPhoneOffline(successorCore, initialGreeting.origin)
 
     const successorSocket = new FakeWorkerHomeSocket()
     const successorSession = successorCore.homeOpened(successorSocket)

@@ -85,7 +85,6 @@ export const createWorkerDoorState = <Socket extends WorkerHomeSocket>(
       { limit: RELAY_MACHINE_ENROLLMENTS_PER_MINUTE, windowMs: 60_000 },
     ),
     report: options.report ?? ((message) => console.error(message)),
-    streamEnding: "close",
     onHome: (home) => rememberWorkerHome(home, homeFenceConfiguration),
     onMachine: rememberWorkerMachine,
     onCode: (home) => rememberWorkerHome(home, homeFenceConfiguration),

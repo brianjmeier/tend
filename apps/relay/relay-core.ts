@@ -1,6 +1,6 @@
 /**
- * The relay's mind, without a runtime: which home a phone names, carrying a
- * request down the home's socket as frames, and streaming the answer back.
+ * The relay's mind, without a runtime: authenticating endpoints and carrying
+ * sealed pipe frames between an app and its endpoint.
  * `relay.ts` runs it under Bun, `worker.ts` inside a Cloudflare Durable
  * Object; the frames, the refusals, and the bounds are the same on both, so
  * neither a phone nor a home can tell which one answered.
@@ -8,7 +8,6 @@
 
 import {
   decodeChunk,
-  encodeBase64,
   encodeChunk,
   HOME_ID_PATTERN,
   parseControl,
@@ -23,9 +22,8 @@ import {
   type MachineFenceAuthority,
   type MachineFenceRegistry,
 } from "./machine-fence"
-import { MACHINE_UPLOAD_REQUEST_BODY_BOUND, requestBodyBound, uploadDeadlineMs } from "../../packages/protocol/src/request-limits"
+import { MACHINE_UPLOAD_REQUEST_BODY_BOUND } from "../../packages/protocol/src/request-limits"
 import { readBoundedBody } from "../../packages/protocol/src/bounded-body"
-import { withDeadline } from "../../packages/protocol/src/deadline"
 import { realTimers, type Timers } from "../../packages/protocol/src/timers"
 import { createRateWindow, type AsyncRateWindow } from "./rate-window"
 
@@ -52,10 +50,7 @@ export const RELAY_PIPES_PER_HOME = 32
 /** The close code a phone's pipe hears when its home is not there. */
 export const RELAY_PIPE_HOME_AWAY = 4502
 export const RELAY_PIPE_TOO_MANY = 4429
-/** A phone's request body beyond this is refused before it is read. */
-export const RELAY_REQUEST_BODY_BOUND = MACHINE_UPLOAD_REQUEST_BODY_BOUND
-/** Bytes a slow phone may leave unread on one answer before the request is
- *  dropped — one stalled phone never stalls the home's socket for others. */
+/** Bytes a slow app may leave unread on one sealed pipe before it is dropped. */
 export const RELAY_ANSWER_BUFFER_BOUND = 4 * 1024 * 1024
 export const RELAY_PING_INTERVAL_MS = 30_000
 export const RELAY_PONG_GRACE_MS = 60_000
@@ -63,29 +58,8 @@ export const RELAY_PONG_GRACE_MS = 60_000
  *  the relay closes it `4401 auth first` — armed by the core itself, so
  *  the Bun relay and the Worker's Durable Object expire one alike. */
 export const RELAY_AUTH_GRACE_MS = 5_000
-/** How long a phone's request waits for the home's response head before
- *  the relay answers 504 itself and tells the home to stop. A home that is
- *  connected but wedged used to hold the phone forever; a parked wait
- *  (`sessions.await`) names its own longer bound below. */
-export const RELAY_HEAD_DEADLINE_MS = 30_000
-/** A parked call is answered only when its wait ends: two hours at most on
- *  the daemon (`MAIL_MAX_TIMEOUT_MS`), plus a minute for the hop. */
-export const RELAY_PARKED_HEAD_DEADLINE_MS = 2 * 60 * 60_000 + 60_000
-/** The head deadline a carried request gets: the parked call its own, an
- *  upload one sized to its body — the home forwards it to the machine under
- *  `uploadDeadlineMs` (sixty seconds plus two per MiB), so the relay waits
- *  that plus the ordinary head deadline for the hop rather than cutting a
- *  large upload off at thirty seconds — and everything else thirty seconds. */
-export const relayHeadDeadlineMs = (method: string, path: string, bodyBytes = 0): number => {
-  if (method !== "POST") return RELAY_HEAD_DEADLINE_MS
-  if (path === "/v1/rpc/sessions.await") return RELAY_PARKED_HEAD_DEADLINE_MS
-  if (path === "/v1/rpc/machines.upload") return RELAY_HEAD_DEADLINE_MS + uploadDeadlineMs(bodyBytes)
-  return RELAY_HEAD_DEADLINE_MS
-}
 /** Text control frames are small JSON envelopes, never streamed payloads. */
 export const RELAY_CONTROL_FRAME_BOUND = 64 * 1024
-/** Pairing attempts one phone address may make per minute. */
-export const RELAY_PAIRS_PER_MINUTE = 10
 /** Where a launcher asks "whose code is this?" — the one relay route a
  *  phone reaches from another origin, so it answers CORS. */
 export const RELAY_LOOKUP_PATH = "/pair-lookup"
@@ -99,14 +73,6 @@ export type HomeSocket = {
   close(code?: number, reason?: string): void
   /** A protocol-level ping, where the runtime has one (Bun). */
   ping?(): void
-}
-
-type Pending = {
-  headOut: (status: number, headers: Record<string, string>) => void
-  controller: ReadableStreamDefaultController<Uint8Array> | undefined
-  headArrived: boolean
-  done: boolean
-  ticket?: string
 }
 
 /** A phone's end of a pipe, whichever runtime holds it. */
@@ -144,7 +110,6 @@ export type Home = {
   readonly generation: number
   readonly secretDigest: string
   readonly socket: HomeSocket
-  readonly pending: Map<number, Pending>
   /** The phones piped to this home, by the id the relay gave each. */
   readonly pipes: Map<number, PipeSocket>
   nextRequest: number
@@ -217,12 +182,6 @@ export type RelayCoreOptions = {
   onMachine?: (machine: Home) => void
   /** Told when a home's live-code digest changed — remembered the same way. */
   onCode?: (home: Home) => void
-  /** How a phone's stream ends when the home leaves or aborts mid-answer:
-   *  `error` (Bun — the phone's read rejects) or `close` (the Worker — an
-   *  errored stream inside a Durable Object is an uncaught error that
-   *  resets the object; a clean end says the same thing to a phone, whose
-   *  client reopens on any end). */
-  streamEnding?: "error" | "close"
 }
 
 export type RelayCore = {
@@ -237,12 +196,6 @@ export type RelayCore = {
   /** A phone's socket the runtime kept across a nap, already piped;
    *  undefined when its home did not survive the nap. */
   adoptPipe(socket: PipeSocket, known: { key: string; id: number }): PipeSession | undefined
-  /** A phone's request, carried down the home's socket and answered as a
-   *  streamed Response. `ticket` names the answer for `hangUp` where the
-   *  runtime cannot cancel the stream itself. */
-  carry(request: Request, route: Route, address: string, ticket?: string): Promise<Response>
-  /** The phone behind `ticket` went away: the home stops answering. */
-  hangUp(ticket: string): void
   /** A launcher's "whose code is this?" — `{home}` or a refusal; the one
    *  route answered with CORS (the launcher is another origin). */
   lookup(request: Request, address: string): Promise<Response>
@@ -280,33 +233,16 @@ export type RelayCore = {
   stop(): void
 }
 
-const HOP_HEADERS = new Set([
-  "connection",
-  "keep-alive",
-  "transfer-encoding",
-  "upgrade",
-  "host",
-  "content-length",
-  "x-forwarded-proto",
-  "x-forwarded-host",
-  "x-forwarded-for",
-  "x-tend-base",
-])
-
-const jsonError = (status: number, code: string, message: string): Response =>
-  Response.json({ error: { code, message } }, { status, headers: { "cache-control": "no-store" } })
-
-const OFFLINE_DOCUMENT_CSP =
+const BROWSER_GUIDANCE_CSP =
   "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; style-src 'unsafe-inline'"
 
-const offlineDocument = (method: string): Response => {
+export const relayBrowserGuidance = (method: string): Response => {
   const html = `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="refresh" content="5">
-  <title>Tend is reconnecting</title>
+  <title>Open Tend in the app</title>
   <style>
     :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
     body { min-height: 100vh; margin: 0; display: grid; place-items: center; }
@@ -315,17 +251,17 @@ const offlineDocument = (method: string): Response => {
 </head>
 <body>
   <main>
-    <h1>Tend is reconnecting</h1>
-    <p>The computer hosting this Tend is not connected yet. This page will try again.</p>
+    <h1>Open Tend in the app</h1>
+    <p>Install the Tend app, then scan the pairing QR shown on your computer.</p>
   </main>
 </body>
 </html>
 `
   return new Response(method === "HEAD" ? null : html, {
-    status: 503,
+    status: 200,
     headers: {
       "cache-control": "no-store",
-      "content-security-policy": OFFLINE_DOCUMENT_CSP,
+      "content-security-policy": BROWSER_GUIDANCE_CSP,
       "content-type": "text/html; charset=utf-8",
       "referrer-policy": "no-referrer",
       "x-content-type-options": "nosniff",
@@ -350,26 +286,12 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
   const transitioningHomes = new Set<string>()
   const machineTransitionEpochs = new Map<string, number>()
   const transitioningMachines = new Set<string>()
-  const pairAttempts = createRateWindow({
-    limit: RELAY_PAIRS_PER_MINUTE,
-    windowMs: 60_000,
-    now,
-  })
   const enrollmentAttempts = options.machineEnrollmentRateLimit ??
     createRateWindow({
       limit: RELAY_MACHINE_ENROLLMENTS_PER_MINUTE,
       windowMs: 60_000,
       now,
     })
-  const tickets = new Map<string, () => void>()
-  const endStream = (controller: ReadableStreamDefaultController<Uint8Array> | undefined, reason: string) => {
-    try {
-      if (options.streamEnding === "close") controller?.close()
-      else controller?.error(new Error(reason))
-    } catch {
-      /* already closed */
-    }
-  }
 
   const publicOrigin = (request: Request | undefined): string => {
     if (options.publicUrl !== undefined) return options.publicUrl.replace(/\/$/, "")
@@ -433,32 +355,8 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     return undefined
   }
 
-  /** This answer is over: it leaves the home, its ticket is forgotten, and
-   *  a phone still waiting for the head hears 502. Undefined when the
-   *  answer was already over — every ending lands exactly once; the caller
-   *  says what becomes of the stream. */
-  const finishPending = (home: Home, id: number): Pending | undefined => {
-    const pending = home.pending.get(id)
-    if (pending === undefined) return undefined
-    home.pending.delete(id)
-    if (pending.ticket !== undefined) tickets.delete(pending.ticket)
-    if (pending.done) return undefined
-    pending.done = true
-    if (!pending.headArrived) pending.headOut(502, {})
-    return pending
-  }
-
-  const failPending = (home: Home, reason: string) => {
-    for (const [id] of home.pending) {
-      const pending = finishPending(home, id)
-      if (pending !== undefined) endStream(pending.controller, reason)
-    }
-    home.pending.clear()
-  }
-
   const dropHome = (home: Home, reason: string) => {
     if (endpoints.get(home.key) === home) endpoints.delete(home.key)
-    failPending(home, reason)
     for (const [, phone] of home.pipes) {
       try {
         phone.close(RELAY_PIPE_HOME_AWAY, "home-away")
@@ -773,160 +671,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     )
   }
 
-  const carry = async (request: Request, route: Route, address: string, ticket?: string): Promise<Response> => {
-    if (
-      route.kind === "machine" &&
-      route.path === "/v1/pair"
-    ) {
-      return new Response(null, { status: 404 })
-    }
-    const home = endpoints.get(route.key)
-    if (home === undefined) {
-      if (
-        route.path === "/" &&
-        (request.method === "GET" || request.method === "HEAD") &&
-        (request.headers.get("accept") ?? "").includes("text/html")
-      ) {
-        return offlineDocument(request.method)
-      }
-      return jsonError(502, "home-away", "Tend at home is not connected.")
-    }
-    const url = new URL(request.url)
-    if (route.path.startsWith("/v1/")) {
-      if (route.base !== "") {
-        /* In path mode every home shares the relay's origin; a page of one
-           home must prove it is driving that same home's daemon. */
-        const fetchMetadataProvesOrigin = request.headers.get("sec-fetch-site") === "same-origin"
-        let refererProvesOrigin = false
-        const referer = request.headers.get("referer")
-        if (referer !== null) {
-          try {
-            refererProvesOrigin = new URL(referer).pathname.startsWith(`${route.base}/`)
-          } catch {
-            refererProvesOrigin = false
-          }
-        }
-        if (!fetchMetadataProvesOrigin && !refererProvesOrigin) {
-          return jsonError(403, "origin-refused", "That page is not this Tend's.")
-        }
-      }
-      if (route.path === "/v1/pair" && pairAttempts.consume(address)) {
-        return jsonError(429, "pair-burnt", "Too many pairing attempts from this address.")
-      }
-    }
-    const bound = requestBodyBound(request.method, route.path)
-    const length = Number(request.headers.get("content-length") ?? "0")
-    if (length > bound) {
-      return jsonError(413, "too-large", "The request is larger than the relay carries.")
-    }
-    let body: Uint8Array | undefined
-    if (request.method !== "GET" && request.method !== "HEAD") {
-      const read = await readBoundedBody(request, bound)
-      if (read.kind === "too-large") {
-        return jsonError(413, "too-large", "The request is larger than the relay carries.")
-      }
-      if (read.kind === "unreadable") return jsonError(400, "unreadable", "The request body could not be read.")
-      body = read.bytes
-    }
-    const headers: Record<string, string> = {}
-    request.headers.forEach((value, key) => {
-      if (!HOP_HEADERS.has(key.toLowerCase())) headers[key.toLowerCase()] = value
-    })
-    const origin = publicOrigin(request)
-    headers["x-forwarded-proto"] = origin.startsWith("https") ? "https" : "http"
-    headers["x-forwarded-host"] = new URL(origin).host
-    headers["x-forwarded-for"] = address
-    headers["x-tend-base"] = route.base
-
-    if (endpoints.get(route.key) !== home) {
-      return jsonError(502, "home-away", "Tend at home reconnected mid-request.")
-    }
-    const id = home.nextRequest++
-    let resolveHead!: (value: { status: number; headers: Record<string, string> }) => void
-    const head = new Promise<{ status: number; headers: Record<string, string> }>((resolve) => {
-      resolveHead = resolve
-    })
-    const pending: Pending = {
-      headOut: (status, responseHeaders) => resolveHead({ status, headers: responseHeaders }),
-      controller: undefined,
-      headArrived: false,
-      done: false,
-      ...(ticket === undefined ? {} : { ticket }),
-    }
-    home.pending.set(id, pending)
-    const hangUp = () => {
-      /* The phone hung up: the home stops answering this one. */
-      if (ticket !== undefined) tickets.delete(ticket)
-      if (finishPending(home, id) === undefined) return
-      home.socket.send(JSON.stringify({ t: "abort", id } satisfies RelayControl))
-      endStream(pending.controller, "the phone hung up")
-    }
-    if (ticket !== undefined) tickets.set(ticket, hangUp)
-    const stream = new ReadableStream<Uint8Array>(
-      {
-        start(controller) {
-          pending.controller = controller
-        },
-        cancel() {
-          hangUp()
-        },
-      },
-      new ByteLengthQueuingStrategy({ highWaterMark: RELAY_ANSWER_BUFFER_BOUND }),
-    )
-    const frame: RelayControl = {
-      t: "req",
-      id,
-      method: request.method,
-      path: `${route.path}${url.search}`,
-      headers,
-      ...(body === undefined ? {} : { body: encodeBase64(body) }),
-    }
-    home.socket.send(JSON.stringify(frame))
-    request.signal.addEventListener("abort", () => {
-      void stream.cancel().catch(() => {})
-    })
-    /* The home has a deadline for its head: past it the phone hears 504 and
-       the home is told to stop, so a wedged home never parks a phone. */
-    let timedOut = false
-    const answered = await withDeadline<{ status: number; headers: Record<string, string> }>(head, {
-      ms: relayHeadDeadlineMs(request.method, route.path, body?.byteLength ?? 0),
-      timers,
-      expired: () => {
-        if (pending.headArrived || pending.done) return head
-        timedOut = true
-        hangUp()
-        return { status: 504, headers: {} }
-      },
-    })
-    if (timedOut) {
-      return jsonError(504, "home-timeout", "Tend at home did not answer in time.")
-    }
-    if (answered.status === 502 && !pending.headArrived) {
-      return jsonError(502, "home-away", "Tend at home went away mid-answer.")
-    }
-    const responseHeaders = new Headers()
-    for (const [key, value] of Object.entries(answered.headers)) {
-      const lower = key.toLowerCase()
-      if (
-        lower === "content-length" ||
-        (route.base !== "" && (
-          lower === "service-worker-allowed" ||
-          lower === "clear-site-data"
-        ))
-      ) continue
-      responseHeaders.append(key, value)
-    }
-    responseHeaders.set("cache-control", responseHeaders.get("cache-control") ?? "no-store")
-    // These responses have no body by HTTP contract. In particular, workerd
-    // rejects a stream-backed 204 heartbeat. Retire the upstream flight now:
-    // no browser will consume this stream or propagate its cancellation.
-    if (request.method === "HEAD" || [204, 205, 304].includes(answered.status)) {
-      await stream.cancel()
-      return new Response(null, { status: answered.status, headers: responseHeaders })
-    }
-    return new Response(stream, { status: answered.status, headers: responseHeaders })
-  }
-
   const greeting = (home: Home, request: Request | undefined): RelayControl => {
     if (home.identity.kind === "machine") {
       const base = `${RELAY_MACHINE_PATH_PREFIX}${home.identity.installationId}/m/${home.identity.machineRouteId}`
@@ -959,7 +703,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
       generation,
       secretDigest,
       socket,
-      pending: new Map(),
       pipes: new Map(),
       nextRequest: 1,
       lastHeard: now(),
@@ -1484,44 +1227,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
           }
           return
         }
-        case "res": {
-          if (
-            typeof control.id !== "number" ||
-            typeof control.status !== "number" ||
-            typeof control.headers !== "object" ||
-            control.headers === null
-          ) {
-            malformedHomeFrame()
-            return
-          }
-          const pending = home.pending.get(control.id)
-          if (pending === undefined || pending.done) return
-          pending.headArrived = true
-          pending.headOut(control.status, control.headers)
-          return
-        }
-        case "end": {
-          if (typeof control.id !== "number") {
-            malformedHomeFrame()
-            return
-          }
-          const pending = finishPending(home, control.id)
-          try {
-            pending?.controller?.close()
-          } catch {
-            /* the phone left first */
-          }
-          return
-        }
-        case "abort": {
-          if (typeof control.id !== "number") {
-            malformedHomeFrame()
-            return
-          }
-          const pending = finishPending(home, control.id)
-          if (pending !== undefined) endStream(pending.controller, "the home aborted the answer")
-          return
-        }
         case "pipe-close": {
           if (typeof control.id !== "number") {
             malformedHomeFrame()
@@ -1619,20 +1324,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
           }
           return
         }
-        const pending = home.pending.get(chunk.id)
-        if (pending === undefined || pending.done || pending.controller === undefined) return
-        try {
-          pending.controller.enqueue(chunk.data)
-        } catch {
-          return
-        }
-        if ((pending.controller.desiredSize ?? 0) < 0) {
-          /* The phone is not reading: this answer is dropped, the socket
-             stays free for the home's other phones. */
-          finishPending(home, chunk.id)
-          home.socket.send(JSON.stringify({ t: "abort", id: chunk.id } satisfies RelayControl))
-          endStream(pending.controller, "the phone stopped reading")
-        }
       },
       heard: () => {
         if (home !== undefined) home.lastHeard = now()
@@ -1650,12 +1341,6 @@ export const createRelayCore = (options: RelayCoreOptions = {}): RelayCore => {
     isPipeRoute,
     pipeOpened,
     adoptPipe,
-    carry,
-    hangUp: (ticket) => {
-      const hang = tickets.get(ticket)
-      tickets.delete(ticket)
-      hang?.()
-    },
     lookup,
     enrollMachine,
     homeOpened: (socket, request) => session(socket, request),

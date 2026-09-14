@@ -14,7 +14,6 @@ const runtime = new LocalWorkerRuntime({
 
 await withLocalWorker("cloudflare worker, durable fences", runtime, () => {
   runRelaySuite("cloudflare worker, durable fences", runtime.relay, {
-    hangUpObservable: false,
     departedHomeFence: true,
   })
 })
