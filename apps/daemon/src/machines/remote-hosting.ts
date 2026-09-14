@@ -1216,10 +1216,9 @@ export const startRemoteHostingController = (options: {
         // directories are rollback survivors of an admitted activation.
         if (transactionDirectory.test(name)) retain(manifest)
       }
-      for (const context of options.writer.current().contexts) {
-        const generation = options.hosting.publicationGeneration(context.id)
-        if (generation) references.set(`${context.id}:${generation.fingerprint}`, { contextId: context.id, generation: generation.fingerprint })
-      }
+      // A running context is always backed by its manifest above. The host's
+      // own version fingerprint hashes physical paths, so it is machine-specific
+      // and never the generation a grant was issued for.
       return run(Object.freeze([...references.values()]))
     })
 

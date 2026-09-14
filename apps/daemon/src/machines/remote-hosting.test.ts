@@ -1261,9 +1261,14 @@ test("publication authority gate inventories active manifests, excludes unaccept
   await world.controller.sync(active); await world.controller.activate(activationInput(active)); await world.controller.sync(staged)
   const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
   const gated = world.controller.withPublicationAuthorityGate!(async references => {
-    expect(references).toContainEqual({ contextId: active.contextId, generation: active.fingerprint })
-    expect(references).not.toContainEqual({ contextId: staged.contextId, generation: staged.fingerprint })
-    entered.resolve(); await release.promise
+    try {
+      // The host's own tree fingerprint is machine-specific and never a grant
+      // generation; only the manifest's transferred fingerprint is referenced.
+      expect(world.host.publicationGeneration(active.contextId)?.fingerprint).not.toBe(active.fingerprint)
+      expect(references.filter(reference => reference.contextId === active.contextId)).toEqual([{ contextId: active.contextId, generation: active.fingerprint }])
+      expect(references).not.toContainEqual({ contextId: staged.contextId, generation: staged.fingerprint })
+    } finally { entered.resolve() }
+    await release.promise
   })
   await entered.promise
   let activated = false

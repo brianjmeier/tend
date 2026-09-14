@@ -51,11 +51,14 @@ export const createSourcePublicationRelay = (options: {
     if (!scope.accepting) return Promise.reject(new ContextLoadPendingError("Publication relay is shutting down."))
     if (active) return active
     const run = (async () => {
-      const owner = options.authority.owner(), errors: unknown[] = []
-      for (const peerMachineId of new Set([...options.machines.machineIds(), ...options.authority.peerMachineIds()])) {
+      const owner = options.authority.owner(), errors: unknown[] = [], named = new Set(options.machines.machineIds())
+      for (const peerMachineId of new Set([...named, ...options.authority.peerMachineIds()])) {
         if (!scope.accepting) break
         try {
-          const client = options.machines.clientForMachine(peerMachineId) ?? await options.machines.connectForMachine?.(peerMachineId)
+          // A peer only the ledger remembers is not dialed: its grants wait for
+          // a configuration that names the machine again, or a channel that is
+          // already open.
+          const client = options.machines.clientForMachine(peerMachineId) ?? (named.has(peerMachineId) ? await options.machines.connectForMachine?.(peerMachineId) : undefined)
           if (!client) continue
           if (connectedClients.get(peerMachineId) !== client) reconciliationTriggers.delete(peerMachineId)
           connectedClients.set(peerMachineId, client)

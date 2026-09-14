@@ -212,6 +212,33 @@ test("an unavailable authority peer does not starve a healthy peer reconciliatio
   expect(healthyAuthority.inspect().received).toBe(0)
 })
 
+test("a ledger-only peer no machine names is never dialed while a named peer still reconciles", async () => {
+  const setup = await world(), ghost = "brian@retired-host", healthy = peer
+  const macRuntime = createDaemonRuntime(), healthyRuntime = createDaemonRuntime(); runtimes.push(macRuntime, healthyRuntime)
+  const mac = await openSourcePublicationAuthority({ runtime: macRuntime, stateDirectory: setup.mac, machineId: "local" })
+  const healthyAuthority = await openSourcePublicationAuthority({ runtime: healthyRuntime, stateDirectory: setup.devbox, machineId: healthy })
+  await mac.issue(ghost, "retired", generation)
+  const stale = await mac.issue(healthy, "healthy", generation), live = await mac.issue(healthy, "healthy", "b".repeat(64))
+  await healthyAuthority.accept(stale, { machineId: healthy, contextId: "healthy", fingerprint: generation })
+  await healthyAuthority.accept(live, { machineId: healthy, contextId: "healthy", fingerprint: "b".repeat(64) })
+  const origin = await openSourcePublicationOrigin({ runtime: healthyRuntime, stateDirectory: setup.devbox, machineId: healthy, authority: healthyAuthority })
+  origin.wireAuthorityGate(run => run([{ contextId: "healthy", generation: "b".repeat(64) }]))
+  const healthyClient: DaemonChannelClient = { registerPublicationOwner,
+    rpc: (name, data, options) => origin.dispatch(name.slice("source-publications.".length) as never, options?.publicationCredential, data),
+    view: async () => "", openConversationStream: async () => { throw new Error("unused") }, readSnapshots: async () => {} }
+  const dialed: string[] = []
+  const relay = createSourcePublicationRelay({ runtime: macRuntime, authority: mac,
+    machines: { machineIds: () => [healthy], clientForMachine: machine => machine === healthy ? healthyClient : undefined,
+      connectForMachine: async machine => { dialed.push(machine); return machine === healthy ? healthyClient : undefined },
+      publicationAuthorityReferenceDigest: machine => machine, withPublicationAuthorityGate: (_machine, run) => run([{ contextId: "healthy", generation: "b".repeat(64) }]) },
+    loads: { loadPublication: async () => { throw new Error("unused") }, publicationAuthorityReferenceDigest: () => generation,
+      withPublicationAuthorityGate: run => run([]) }, pollIntervalMs: 0 })
+  await relay.pollOnce()
+  expect(dialed).toEqual([])
+  expect(mac.inspect().issued).toBe(2)
+  expect(healthyAuthority.inspect().received).toBe(1)
+})
+
 test("claimed owner identities and scope-swapped grants cannot cross the managed publication binding", async () => {
   const setup = await world(), mac = await setup.open(setup.mac, "local"), devbox = await setup.open(setup.devbox, peer)
   const provision = await mac.authority.issue(peer, "author", generation)
