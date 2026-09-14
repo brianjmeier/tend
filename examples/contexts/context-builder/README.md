@@ -1,13 +1,11 @@
 # Context builder
 
 A context whose sessions build contexts: an ordinary, takeable Pi session
-with shipped guidance interviews you, copies a template into a draft
-directory as ordinary source, previews it with the bundler, and activates it
-through `tend.contexts.load`. Copy this directory; it is yours. The app
-copies it for you: Settings › Contexts › New context… (also the empty Home's
-verb and ⌘K's 'Add a context…') takes this directory's path and installs it
-under the contexts directory through the daemon's `contexts.load` — a copy,
-never a link; it refuses over an existing directory — then opens its page.
+with selected, copy-owned guidance interviews you, copies a configured template
+into a draft directory as ordinary source, previews it with the bundler, and
+activates it through `tend.contexts.load`. Copy this directory into your
+existing Tend configuration and edit it as yours. This example documents that
+configured authoring flow; it does not claim a packaged first-install experience.
 
 ## Configure
 
@@ -27,6 +25,15 @@ never a link; it refuses over an existing directory — then opens its page.
 Edit the constants in the default export when you would rather not use the
 environment. `contextBuilderContext({ … })` also takes `compiler` to replace
 the preview.
+
+The selected guidance instructs the agent to ask about the goal, tools and
+accounts, machine and terminal, configured agent or model, and desired automation
+before editing. It calls for inspection of source and Git roots, including staged,
+unstaged and untracked work, and a recoverable baseline that preserves existing
+work and secrets. It rules out nested repositories and unrelated commits. These
+are instructions to the agent, not an automated backup or enforcement mechanism. Contexts are trusted executable source owned by their authors;
+Tend hosts them and exposes their declared capabilities without inventing a
+workflow.
 
 ## Actions
 
@@ -82,15 +89,21 @@ conversation or the titled actions in ⌘K.
   and the full import chain in a refusal — here a refusal names the
   importing file and the specifier. The daemon compiles the captured source
   again inside `tend.contexts.load` and reports the view in the receipt.
-  The receipt is the authority.
-- `tend.contexts.load` currently accepts local source only and enumerates
-  source trees on macOS arm64; on Linux it refuses with "Source tree
-  enumeration is unverified on this platform". The builder reports that
-  refusal as the draft's activation failure. The tests here drive activation
-  through a fake `contexts.load`.
+  The receipt is the authority. Compilation, activation, runtime behavior and
+  view behavior remain distinct facts.
+- The tests here exercise the Builder with a fake `contexts.load`; they do not
+  establish live activation, remote hosting, packaged installation, or support
+  for any particular operating system. Verify those claims against the daemon
+  and release being used.
 - A template whose `defineContext` names its id another way (a constant,
   as the shipped `pr-reviewers` does) is copied byte for byte; the answer's
   `declaredId` is null, and `activate` refuses until the entry declares the
   draft's id. The readers look at the first `id:` and `title:` after the
   `defineContext(` call — a context that declares an action before its own
   title would be read wrong; the shipped set does not.
+
+Git recovery covers source history only. Restore a reviewed scoped diff or revert
+a scoped commit when appropriate. That does not reverse external effects, stop or
+clean up sessions and resources, invoke authored cleanup, or erase publication
+records. Keep `.builder/publications.sqlite`; use authored lifecycle and recovery
+actions for effects outside Git.

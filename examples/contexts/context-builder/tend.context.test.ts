@@ -1,9 +1,8 @@
 /**
  * The builder's actions, driven the way the daemon drives them: a fake
  * `Tend` whose conversation half is the testing kit and whose
- * `contexts.load` is scripted — the real verb accepts local source on
- * macOS arm64 only and refuses on Linux with "Source tree enumeration is
- * unverified on this platform", which the last activation test replays.
+ * `contexts.load` is scripted, so these tests establish the builder's use of
+ * the verb rather than platform or live-daemon support.
  * The bundler itself is real: the shipped compiler runs `bun build` in a
  * child and its sentences are asserted verbatim.
  */
@@ -16,7 +15,8 @@ import { conversationTestKit } from "tend/testing"
 
 import { TESTING_REFUSAL, bunCompiler, compileDetailOf, sharedUiRootsFor, type Compiler } from "./compile"
 import { digestOf, rewriteIdentity, stateOf } from "./builder"
-import { contextBuilderContext, builderPrompt, BUILDER_SESSION_NAME } from "./tend.context"
+import contextBuilder, { contextBuilderContext, builderPrompt, BUILDER_SESSION_NAME } from "./tend.context"
+import guidance from "./guidance"
 import { declaredIdOf, declaredTitleOf, descriptionOf, listTemplates } from "./templates"
 import type { BuilderDraw, DraftRow, TemplateRow } from "./types"
 
@@ -159,6 +159,11 @@ const compilerHarness = async () => {
 }
 
 describe("the Context builder context", () => {
+  test("the shipped Builder serves its selected guidance through Pi", () => {
+    expect(contextBuilder.machine.agent?.id).toBe("pi")
+    expect(contextBuilder.machine.agent?.files?.["tend-pairing.md"]).toBe(guidance)
+  })
+
   test("start spawns one takeable builder conversation in the drafts root, for the user alone", async () => {
     const { context, run, kit, draftsRoot } = await harness(compiles)
     expect(context.id).toBe("context-builder")

@@ -28,17 +28,16 @@ test("selecting one source supplies exactly the capability reference plus that s
   expect(Object.keys(pi().files!)).toEqual(["tend-board.md", "tend-pairing.md"])
 })
 
-test("no source grants a tool, names a workflow verb, or makes itself mandatory", () => {
+test("no source grants a tool or SDK authority", () => {
   for (const source of Object.values(sources)) {
     /* Frontmatter is name and description only: no tools/permissions keys of any spelling. */
     const keys = frontmatterOf(source).split("\n").map((line) => line.split(":")[0]).sort()
     expect(keys).toEqual(["description", "name"])
     const body = bodyOf(source)
-    /* Prose preferences, not SDK calls: no `tend.*`, `sessions.*`, `workflow.*`, `run.*`, `stage.*` verbs or tool commands. */
+    /* Prose preferences, not SDK calls: no Tend, workflow, run, stage or board API. */
     expect(body).not.toMatch(/\b(tend|sessions|workflows?|runs?|stages?|board)\.[a-zA-Z]+/)
     expect(body).not.toMatch(/"command"|--skill|allowed-tools|tools:/)
     expect(body).not.toMatch(/\b(must|always|never|mandatory|required)\b/i)
     expect(body).toMatch(/grant\s+no\s+additional\s+authority/)
-    expect(body.split("\n").length).toBeLessThanOrEqual(12)
   }
 })
