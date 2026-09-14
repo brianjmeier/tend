@@ -114,23 +114,6 @@ test("a row's answer rides sessions.respond in the daemon's one shape (R10): an 
   await expect(f.invoke("answer", { sessionId: "sess-nowhere", requestId: "r5", value: "a" })).rejects.toThrow("not on the board")
 })
 
-test("a row's answer rides sessions.respond in the daemon's one shape (R10): an option or a reply as value, a permission as confirmed — denied is false, never a cancel", async () => {
-  const f = await fixture()
-  expect(f.context.actions?.answer?.access).toBe("user")
-  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "r1", value: "shared" })
-  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "r2", confirmed: false })
-  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "r3", value: "Keep the guard fail-closed." })
-  expect(f.kit.get(f.isolated.id).responses).toEqual([
-    { requestId: "r1", response: { value: "shared" } },
-    { requestId: "r2", response: { confirmed: false } },
-    { requestId: "r3", response: { value: "Keep the guard fail-closed." } },
-  ])
-  /* One shape per answer, and always one. */
-  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "r4" })).rejects.toThrow("value or with confirmed")
-  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "r4", value: "a", confirmed: true })).rejects.toThrow("not both")
-  /* A session not on the board is the daemon's refusal, not a swallowed one. */
-  await expect(f.invoke("answer", { sessionId: "sess-nowhere", requestId: "r5", value: "a" })).rejects.toThrow("not on the board")
-})
 
 nativeTest("rootFor answers from the roster: an isolated Worker's clone, a shared Worker's checkout; foreign and unrostered sessions are refused with their own words", async () => {
   const f = await fixture()
@@ -183,7 +166,7 @@ nativeTest("the authority is the canonical hosting machine: an SSH alias accepts
   /* Historical local sessions remain local even when the context now runs remotely. */
   await expect(f.invoke("filesRead", f.file(f.isolated.id, "worker:iso"))).rejects.toThrow("does not match this context’s machine (brian@dev.internal)")
   const resolved = await fixture(work(), "brian@dev.internal", "brian@dev.internal")
-  expect(resolved.context.machine).toMatchObject({ transport: "ssh", host: "dev-brian" })
+  expect(resolved.context.machine).toMatchObject({ transport: "ssh", host: "dev-example" })
   expect(await resolved.invoke("filesRead", resolved.file(resolved.isolated.id, "worker:iso"))).toMatchObject({ text: "iso\n" })
 })
 

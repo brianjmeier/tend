@@ -152,3 +152,23 @@ beside control. The resulting workspace showed both parent and child as active
 panes. Closed the temporary child pane and restored the parent view. The precise
 late-arrival timing is pinned by the regression test; native QA verifies the
 installed click paths. No configuration source was changed or synced.
+
+
+## Integration with Work-only PR consolidation
+
+Rebased the installed alpha.26 lineage and design work onto main's `1b2599bf`.
+Preserved the newer `prs/context.ts` and `prs/region.tsx`, Pending/error behavior,
+branched stacks, draft-state actions, and removal of Profile/Personal. Ported
+linked PR numbers, visible Open beside, compact actions and menu dismissal into
+the consolidated region. Updated browser and native-reference fixtures, removed
+the orphan Profile test and duplicated regressions, and aligned the sanitized
+example access probe with `dev-example`.
+
+The PR task reviewed the port and confirmed its Pending, error, stack and draft
+behavior survived. Independent review findings above were resolved. Verification:
+1,535 UI tests passed; 776 example tests passed, one platform skip; core/UI/example
+typechecks, dependency/runtime gates, renderer build and native Design fixture
+rendering passed. Browser QA checked the consolidated PR list at 420px in dark
+appearance and verified the disconnected Review failure is shown with the PR
+number. Native runtime activation is tracked separately by the PR task; this
+integration does not authorize publication-record cleanup.

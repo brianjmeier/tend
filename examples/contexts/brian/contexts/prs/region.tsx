@@ -31,6 +31,7 @@ import {
 	Switch,
 	useContextView,
 	useControls,
+	useDismiss,
 } from "tend/kit";
 
 import { usePendingWork } from "./pending-work";
@@ -97,7 +98,7 @@ const leadPressOf = (row: Row, lead: Verb | null, controls: Controls, onOpen: ()
 	if (lead !== null) return <VerbPress verb={lead} pr={row.number} controls={controls} />;
 	if (row.press !== "answer") return undefined;
 	return (
-		<Press kind="quiet" size="sm" icon={PRESS_ICON.answer} onClick={onOpen}>
+		<Press kind="quiet" size="comfortable" icon={PRESS_ICON.answer} onClick={onOpen}>
 			{PRESS_LABEL.answer}
 		</Press>
 	);
@@ -146,7 +147,7 @@ function VerbPress({ verb, pr, controls, kind, instruction, onRun }: { readonly 
 	return (
 		<Press
 			kind={kind ?? (verb.danger ? "danger" : "quiet")}
-			size="sm"
+			size="comfortable"
 			icon={verb.icon}
 			busy={state.busy === true}
 			{...((state.failure ?? verb.title) === undefined ? {} : { title: state.failure ?? verb.title })}
@@ -206,6 +207,8 @@ function Line({ node, depth, controls, stage, folds, onFold }: { readonly node: 
 	const stacked = contains(node);
 	const open = !folds.has(row.number);
 	const [menu, setMenu] = useState(false);
+	const menuRoot = useRef<HTMLSpanElement>(null);
+	useDismiss(menu, (target) => target instanceof Element && (menuRoot.current?.contains(target) === true || target.closest(`[data-menu-sheet][aria-label="#${row.number}"]`) !== null), () => setMenu(false));
 	/* A lone PR's lane row folds with its plate: no chip counts it (R17). */
 	const chip = stacked > 0 ? <FoldChip count={stacked} open={open} onToggle={() => onFold(row.number)} /> : undefined;
 	const refusal = row.actionError ?? (lead === null ? undefined : controls.state(verbKey(lead, row.number)).failure) ?? hovered.map((verb) => controls.state(verbKey(verb, row.number)).failure).find(Boolean);
@@ -215,7 +218,7 @@ function Line({ node, depth, controls, stage, folds, onFold }: { readonly node: 
 			<div
 				className="relative"
 				onClickCapture={(event) => {
-					if (!event.metaKey || (event.target instanceof Element && event.target.closest("a") !== null)) return;
+					if (!event.metaKey || (event.target instanceof Element && event.target.closest("a, button, input, textarea, select") !== null)) return;
 					event.stopPropagation();
 					event.preventDefault();
 					stage.open(key, "tab");
@@ -223,6 +226,8 @@ function Line({ node, depth, controls, stage, folds, onFold }: { readonly node: 
 			>
 				<PrRow
 					number={row.number}
+					actionLayout="visible"
+					numberContent={<ExternalLink href={row.url} label={`#${row.number} on GitHub`} variant="visible">#{row.number}</ExternalLink>}
 					title={row.title}
 					state={stateOf(row)}
 					age={ageOf(row)}
@@ -230,26 +235,22 @@ function Line({ node, depth, controls, stage, folds, onFold }: { readonly node: 
 					byline={<PrAuthor author={row.author} onSelect={() => stage.open(prFilterKey({ authors: [row.author], statuses: [] }))} />}
 					facts={row.pending ? [{ text: <span role="status" className="inline-flex items-center gap-1"><Loader size="sm" label="Pending" /> Pending {row.pending}</span> }] : factsOf(row)}
 					{...(chip === undefined ? {} : { chip })}
-					{...(row.isMine ? { trailing: <LandingBar className="touch:hidden" steps={row.gates.map((gate) => gate.tone)} /> } : {})}
+					{...(row.isMine ? { trailing: <LandingBar className="touch:hidden @max-[640px]/prs:hidden" steps={row.gates.map((gate) => gate.tone)} /> } : {})}
 					working={row.plate === "working"}
 					menuOpen={menu}
 					{...(leadPress === undefined ? {} : { lead: leadPress })}
-					verbs={
-						<span className="inline-flex items-center gap-px" onClick={(event) => event.stopPropagation()}>
-							<ExternalLink href={row.url} label={`#${row.number} on GitHub`} className="inline-flex p-1 text-muted hover:text-ink">
-								<Icon name="external" size={13} />
-							</ExternalLink>
-							<IconButton name="dots" label={`More on #${row.number}`} size={13} box={24} active={menu} onClick={() => setMenu((held) => !held)} />
-							{hovered.map((verb) => <VerbPress key={verb.id} verb={verb} pr={row.number} controls={controls} kind={verb.danger ? undefined : "ghost"} />)}
+					actions={
+						<span className="inline-flex items-center gap-2" onClick={(event) => event.stopPropagation()}>
+							{row.session?.id == null ? null : <IconButton name="split" label="Open beside" size={13} box={28} onClick={() => stage.openSession?.(row.session!.id, "beside")} />}
+							{hovered.filter((verb) => (verb.id === "stop" || verb.id === "set-draft")).map((verb) => <VerbPress key={verb.id} verb={verb} pr={row.number} controls={controls} />)}
+							<span ref={menuRoot} className="relative">
+								<IconButton name="dots" label={`More on #${row.number}`} size={13} box={28} active={menu} onClick={() => setMenu((held) => !held)} />
+								{menu ? <div className="absolute right-0 top-full z-[var(--z-menu)]" onClick={(event) => { event.stopPropagation(); setMenu(false); }}><Menu items={rowMenuOf(row, controls)} label={`#${row.number}`} /></div> : null}
+							</span>
 						</span>
 					}
 					onOpen={() => stage.open(key)}
 				/>
-				{menu ? (
-					<div className="absolute right-2 top-full z-[3]" onClick={(event) => { event.stopPropagation(); setMenu(false); }}>
-						<Menu items={rowMenuOf(row, controls)} label={`#${row.number}`} />
-					</div>
-				) : null}
 			</div>
 			{refusal === undefined ? null : <div role="alert" className="pl-[52px] text-note text-red">{refusal}</div>}
 		</>
@@ -365,7 +366,7 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 					))}
 				</div>
 			) : (
-				<div className="px-2 pb-2 pt-[2px] phone:px-0 phone:pt-0">
+				<div className="@container/prs px-2 pb-2 pt-[2px] phone:px-0 phone:pt-0">
 					{refresh.failure === undefined ? null : (
 						<Banner tone="lost" onRetry={() => controls.run("refresh", "refresh", {})}>
 							{refresh.failure}
@@ -448,7 +449,7 @@ function NextCard({ next, then, gates, press }: { readonly next: string; readonl
 				<span className="text-pane-title font-medium text-ink">{next}</span>
 				{then.length === 0 ? null : <span data-then className="truncate text-meta text-muted">{then.map((gate) => `then ${gate}`).join(" · ")}</span>}
 			</span>
-			<span className="inline-flex items-center gap-4">
+			<span className="inline-flex items-center gap-5">
 				<LandingBar size="lg" steps={gates.map((gate) => gate.tone)} />
 				{press}
 			</span>
@@ -549,7 +550,7 @@ function QuestionCard({ row, controls }: { readonly row: Row; readonly controls:
 			/>
 			{state.failure === undefined ? null : <div role="alert" className="text-note text-red">{state.failure}</div>}
 			<div>
-				<Press kind="primary" size="sm" icon="chevron_d" disabled={answer.trim() === "" || state.busy === true} onClick={() => runWithWords(controls, key, "answer", { pr: row.number, text: answer.trim() }, () => setAnswer(""))}>
+				<Press kind="primary" size="comfortable" icon="chevron_d" disabled={answer.trim() === "" || state.busy === true} onClick={() => runWithWords(controls, key, "answer", { pr: row.number, text: answer.trim() }, () => setAnswer(""))}>
 					{state.busy === true ? "Sending…" : "Answer and resume"}
 				</Press>
 			</div>
@@ -612,16 +613,13 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsDr
 				<span className="flex items-center gap-2 text-note text-muted">
 					<span className="font-semibold text-ink">Pull requests</span>
 					<span className="text-faint">›</span>
-					<span className="font-mono">#{row.number}</span>
+					<ExternalLink href={row.url} label={`#${row.number} on GitHub`} variant="visible" className="font-mono">#{row.number}</ExternalLink>
 				</span>
 				<span className="flex-1" />
 				<span className="inline-flex items-center gap-[6px] whitespace-nowrap text-note text-muted">
 					{row.pending ? <Loader size="sm" label="Pending" /> : <StateDot state={state} />}
 					{row.pending ? `Pending ${row.pending}` : word}
 				</span>
-				<ExternalLink href={row.url} label={`#${row.number} on GitHub`} className="inline-flex items-center gap-1 px-2 py-1 text-note text-muted hover:text-ink">
-					<Icon name="external" size={14} /> GitHub
-				</ExternalLink>
 				{row.isMine ? <VerbPress verb={{ id: "set-draft", label: row.isDraft ? "Mark ready for review" : "Convert to draft", icon: "git", action: "set-draft", input: { pr: row.number, draft: !row.isDraft } }} pr={row.number} controls={controls} /> : null}
 				<IconButton name="split" label="Open beside" size={16} onClick={() => stage.open(String(row.number), "beside")} />
 				<IconButton name="dots" label="More" size={16} active={menu} onClick={() => setMenu((held) => !held)} />
@@ -701,7 +699,7 @@ function FirstMessage({ row, controls, words, onWords }: { readonly row: Row; re
 				<div className="flex items-center gap-1 px-2 pb-2 pt-1">
 					<IconButton name="paperclip" label="Attach" size={15} disabled reason="Attachments come with the conversation" />
 					<span className="flex-1" />
-					<Press kind="primary" size="sm" icon={verb.icon} busy={busy} disabled={busy || words.trim() === ""} onClick={send}>
+					<Press kind="primary" size="comfortable" icon={verb.icon} busy={busy} disabled={busy || words.trim() === ""} onClick={send}>
 						{verb.label}
 					</Press>
 				</div>

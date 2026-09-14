@@ -1,3 +1,8 @@
+> Source integration update: the runnable context fixture generator now uses
+> the consolidated Work-only PR view. Profile and Personal specimens in the
+> saved online comparisons are historical design proposals, not current example
+> source. New source fixtures no longer import those removed components.
+
 # Current reference: six categories
 
 The active [Design project](https://design.agent-native.com/design/Gn1KNE1zU5xlyP3JfxBkS?view=single&screen=Nvt5X5ZidH-aQOaF7JjPf) now has **six category pages**, with internal tabs. The original 45 sheets are preserved as non-rendering archive assets; they are no longer individual canvas pages. Their frame placements are preserved in the project’s referenceArchive metadata.
