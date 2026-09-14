@@ -37,6 +37,21 @@ const row = (tend: Tend, number: number) => {
 	return seen;
 };
 
+describe("while GitHub refuses", () => {
+	test("a worker archived in the meantime is not woken: the lane delegates afresh, and the rest is on the page", async () => {
+		const tend = await standing({ switches: { fixing: "auto" }, prs: [red(3075)] });
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 3075, session: "sess-1" }]);
+		tend.githubRefusesFor(60);
+		tend.worker("sess-1", "archived");
+		await tend.tick();
+		expect(started(tend)).toHaveLength(2);
+		expect(started(tend)[1]).toMatchObject({ pr: 3075, session: "sess-2" });
+		expect(spoken(tend)).toEqual([]);
+		expect(row(tend, 3075)).toMatchObject({ plate: "working", headline: "fixing" });
+	});
+});
+
 describe("a pressed Fix", () => {
 	test("starts a worker on the next tick, on the PR's branch, Fixing off or not; the row is Working with Stop", async () => {
 		const tend = await standing({ prs: [red(3260, { branch: "brian/the-3260" })] });

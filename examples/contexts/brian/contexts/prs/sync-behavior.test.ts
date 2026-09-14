@@ -62,3 +62,29 @@ test("queued work remains Pending until launch and failed launch restores its pr
   expect(own.rows()[0]).toMatchObject({ isDraft: false, plate: "yours" })
   expect(draftCalls).toEqual([true, false])
 })
+
+test("one PR's refusal is written on its row; the lane goes on to the others and the tick completes", async () => {
+  const one = factsOf({ number: 1, author: DEV, ci: "failing", failingChecks: ["unit"] }, { prs: [] })
+  const two = factsOf({ number: 2, author: DEV, ci: "failing", failingChecks: ["unit"] }, { prs: [] })
+  const started: number[] = []
+  const io: Io = {
+    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "b", capacity: 5, statePath: "unused" },
+    now: () => 100,
+    file: { read: async () => null, write: async () => {} },
+    github: { graphql: async () => { throw new Error("unexpected refresh") }, post: async () => {}, autoMerge: async () => {}, comment: async () => {} },
+    roster: async () => [], reports: { take: async () => null },
+    workers: {
+      delegate: async ({ branch }) => {
+        if (branch === one.headRef) throw new Error(`The session "sess-gone" does not exist.`)
+        started.push(2)
+        return { id: "worker", running: true, startedAt: 100, lastActiveAt: 100, checkout: "" }
+      },
+      send: async () => {}, stop: async () => {}, retire: async () => {},
+    },
+  }
+  const store = makeStore(io, { prs: [{ gh: one, memory: EMPTY_MEMORY, parent: null }, { gh: two, memory: EMPTY_MEMORY, parent: null }], switches: { fixing: "auto", reviewing: "off" }, refreshedAt: 100 })
+  await store.tick()
+  expect(started).toEqual([2])
+  expect(store.rows().find((row) => row.number === 1)?.actionError).toContain('The session "sess-gone" does not exist.')
+  expect(store.rows().find((row) => row.number === 2)).toMatchObject({ plate: "working", actionError: null })
+})
