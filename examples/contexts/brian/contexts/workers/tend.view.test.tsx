@@ -623,7 +623,7 @@ describe("a Worker that said it is done", () => {
 
 describe("a row that needs you carries the ask and takes the answer (R10)", () => {
   afterEach(() => setScreenWidth(1440))
-  type Ask = { readonly requestId: string; readonly kind: "select" | "permission" | "text"; readonly options?: readonly string[] }
+  type Ask = { readonly requestId: string; readonly kind: "select" | "permission" | "text" | "secret"; readonly options?: readonly string[]; readonly open?: string }
   const asking = (id: string, name: string, question: string, ask: Ask, statusLine?: string): Session => ({
     ...session(id, name),
     conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, question, ask, ...(statusLine === undefined ? {} : { statusLine }) } as Session["conversation"],
@@ -754,6 +754,48 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     expect((within(lead).getByRole("button", { name: "Allow" }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.click(within(lead).getByRole("button", { name: "Allow" }))
     expect(a.calls).toHaveLength(1)
+  })
+
+  test("a secret ask: Allow here, then the next ask's address opens here once and a masked field answers it — the words never print", async () => {
+    const opened: string[] = []
+    const doorway: TendViewRuntime = { ...runtime, openExternal: (href) => { opened.push(href); return true } }
+    const permission = asking("w-gcloud", "Read the staging bucket", "Sign in to Google Cloud? gcloud auth login", { requestId: "r10", kind: "permission" })
+    const a = answering()
+    const view = render(
+      <TendViewProvider runtime={doorway}>
+        <WorkersView draw={regionOf([permission])} sessions={[permission]} frame={null} dispatch={a.dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    const row = () => rowOf(view, "Read the staging bucket")
+    fireEvent.click(within(row()).getByRole("button", { name: "Allow" }))
+    await waitFor(() => expect(a.calls).toEqual([{ sessionId: permission.id, requestId: "r10", confirmed: true }]))
+    await act(async () => a.release())
+    expect(opened).toEqual([])
+    /* The glance carries the secret with its address: opened once, here. */
+    const address = "https://accounts.google.com/o/oauth2/auth?client_id=fake"
+    const secret = asking("w-gcloud", "Read the staging bucket", "Paste the Google authorization code", { requestId: "r11", kind: "secret", open: address })
+    view.rerender(
+      <TendViewProvider runtime={doorway}>
+        <WorkersView draw={regionOf([secret])} sessions={[secret]} frame={null} dispatch={a.dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    await waitFor(() => expect(opened).toEqual([address]))
+    const field = row().querySelector("input[type=password]") as HTMLInputElement
+    expect(field).not.toBeNull()
+    expect(field.autocomplete).toBe("off")
+    fireEvent.input(field, { target: { value: "4/0AX-code" } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    await waitFor(() => expect(a.calls[1]).toEqual({ sessionId: secret.id, requestId: "r11", value: "4/0AX-code" }))
+    await act(async () => a.release())
+    await waitFor(() => expect(field.value).toBe(""))
+    expect(row().textContent).not.toContain("4/0AX-code")
+    /* Re-drawn, the same ask opens nothing twice. */
+    view.rerender(
+      <TendViewProvider runtime={doorway}>
+        <WorkersView draw={regionOf([secret])} sessions={[secret]} frame={null} dispatch={a.dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    expect(opened).toEqual([address])
   })
 
   test("a free-text ask: a reply field with ⏎ at its right; ⏎ sends the words, ⇧⏎ grows it with the three-key hint, Esc clears; none of those keys reach the row or the page", async () => {

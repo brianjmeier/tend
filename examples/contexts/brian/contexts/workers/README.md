@@ -224,6 +224,40 @@ monitor named in its title. The prepared Pi skill
 Tests: `bun test tests/workers/monitors.test.ts` (the runtime's gate and
 bounds, the store, the tick over a fake Tend, the four actions' decisions).
 
+## Google Cloud, on Brian's say-so
+
+A Worker's pi program carries one extension of its own
+(`lib/gcloud-auth.ts`, ridden in by `withGcloudAuth` beside the skills):
+`ask_gcloud_auth { mode, scope }` and `ask_gcloud_revoke { mode }`, `mode`
+being `login` (the gcloud CLI's account) or `application-default` (ADC for
+client libraries). The tool's prompt guidelines make the scope a promise the
+agent writes plainly — project, resources, operations, what it will not do —
+because the call's `scope` lands in the transcript, where Brian and his
+permission reviewer read it; the agent then does only that, and revokes.
+
+The sign-in is a two-ask dance the agent never sees inside. A `confirm`
+(Allow / Deny on the row, Yes / No on the desk) carries the scope; Deny is
+one sentence back and the run goes on. Allow starts
+`gcloud auth [application-default] login --no-launch-browser` on the Worker's
+machine, reads the sign-in address off gcloud's output, and asks a **secret**
+input — pi's `input` wearing Tend's envelope as its placeholder
+(`secretAskPlaceholder` in `tend`), which the daemon folds into the glance's
+`ask.kind: "secret"` with `open`. The device that pressed Allow opens the
+address once (the kit's `askFollowThrough`) and draws a masked field
+(`SecretField`) on the row and on the desk; the composer never answers it
+and no draft holds the code. The code goes down gcloud's stdin and nowhere
+else: the agent hears "Authenticated (login) as …" or "Not authenticated",
+never the code. A refused code asks whether to try again — yes starts gcloud
+over with a fresh address — and Esc on the field stops. There is no timeout
+of Tend's own. `ask_gcloud_revoke` confirms, then `gcloud auth revoke` /
+`gcloud auth application-default revoke --quiet`; nothing revokes on its own,
+because another session may be using the same credential.
+
+Tests: `bun test examples/contexts/brian/lib/gcloud-auth.test.ts` (the
+extension against a fake gcloud, the envelope pinned to the protocol's
+decoder) and the row's and desk's secret cases in `tend.view.test.tsx` and
+`packages/renderer/src/sessions/SessionSurface.test.tsx`.
+
 ## Hand-offs from other contexts
 
 `delegate` is served to every context's agents (`access: "all"`), so a lane

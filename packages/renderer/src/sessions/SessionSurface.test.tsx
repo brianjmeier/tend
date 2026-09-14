@@ -18,7 +18,9 @@ import { DefaultConversationFooter, type ConversationPresentation, type Conversa
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { createFakeTendClient, type TendBoardContext, type TendBoardSession, type TendChatPort, type TendMachineFilesPort } from "../../../protocol/src/client"
+import { installExternalLinkPort } from "../platform/external-links"
 import { installMachineFileLinkPort } from "../platform/machine-file-links"
+import { secretAskPlaceholder } from "../../../protocol/src/wire-vocabulary"
 import { SessionSurface } from "./SessionSurface"
 import { FREEFORM_SENTINEL } from "./option-cards"
 import { ClockContext, makeMinuteClock, MINUTE_MS, type Clock } from "../shell/clock"
@@ -701,6 +703,37 @@ describe("option cards, live (ledger 269)", () => {
     expect(view.getByText(/Answering: Review after reconnect/)).toBeDefined()
     expect(spoken.responses).toEqual([])
     expect(spoken.prompts).toEqual([])
+  })
+
+  test("a secret ask: Allow here opens the address the next ask carries, its masked field answers, the composer never does", async () => {
+    const opened: string[] = []
+    installExternalLinkPort({ open: async (href) => { opened.push(href) } })
+    try {
+      const address = "https://accounts.google.com/o/oauth2/auth?client_id=x"
+      const secret = { id: "gcloud-code", method: "input", title: "Paste the Google authorization code", placeholder: secretAskPlaceholder({ open: address }) }
+      /* Which device follows — answered here or elsewhere — is the
+         follow-through's own test; this is the desk's part of the dance. */
+      const confirm = { id: "gcloud-allow", method: "confirm", title: "Sign in to gcloud?", message: "Reason: read the staging bucket" }
+      const { view, spoken } = mount({ status: "waiting", revision: 2, messages: [], pendingRequests: [confirm] })
+      await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(2))
+      fireEvent.click(view.getByRole("radio", { name: /Yes/ }))
+      await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "gcloud-allow", response: { confirmed: true } }]))
+      act(() => pushSnapshot("s1", { status: "waiting", revision: 3, messages: [], pendingRequests: [{ ...secret, id: "gcloud-code-2" }] }))
+      await waitFor(() => expect(opened).toEqual([address]))
+      const code = view.container.querySelector("input[type=password]") as HTMLInputElement
+      expect(code.getAttribute("aria-label")).toBe("Paste the Google authorization code")
+      /* The composer is a prompt, not the answer: no "Answering:" lead. */
+      expect(view.queryByText(/Answering:/)).toBeNull()
+      fireEvent.input(code, { target: { value: "4/0AX-secret" } })
+      fireEvent.keyDown(code, { key: "Enter" })
+      await waitFor(() => expect(spoken.responses[1]).toEqual({ requestId: "gcloud-code-2", response: { value: "4/0AX-secret" } }))
+      await waitFor(() => expect(view.container.querySelector("input[type=password]")).toBeNull())
+      /* The same ask re-drawn opens nothing twice. */
+      act(() => pushSnapshot("s1", { status: "waiting", revision: 4, messages: [], pendingRequests: [{ ...secret, id: "gcloud-code-2" }] }))
+      expect(opened).toEqual([address])
+    } finally {
+      installExternalLinkPort()
+    }
   })
 
   test("a cache warning without an asking tool keeps its transcript position as later messages arrive", async () => {

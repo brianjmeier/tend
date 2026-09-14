@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
+import { secretAskPlaceholder } from "../../../protocol/src/wire-vocabulary"
 import { askOf, nextCardOf } from "./option-cards"
 
 describe("a pi ask as option cards", () => {
@@ -29,6 +30,17 @@ describe("a pi ask as option cards", () => {
     expect(input.composerAnswers).toBe(true)
     expect(input.prefill).toBe("main")
     expect(input.title).toBe("input")
+  })
+
+  test("an input wearing the secret envelope is a secret: no cards, never the composer, its address beside it", () => {
+    const secret = askOf({ id: "r4", method: "input", title: "Paste the authorization code", placeholder: secretAskPlaceholder({ open: "https://accounts.google.com/o/oauth2/auth?x=1" }), prefill: "never" })
+    expect(secret.cards).toEqual([])
+    expect(secret.composerAnswers).toBe(false)
+    expect(secret.prefill).toBe("")
+    expect(secret.secret).toEqual({ open: "https://accounts.google.com/o/oauth2/auth?x=1" })
+    expect(askOf({ id: "r5", method: "input", placeholder: secretAskPlaceholder() })).toMatchObject({ title: "Secret", secret: {} })
+    /* Any other placeholder is an ordinary input. */
+    expect(askOf({ id: "r6", method: "input", placeholder: "e.g. main" }).secret).toBeUndefined()
   })
 
   test("↑↓ walk the cards and wrap; a letter jumps to its card; the rest is not theirs (null)", () => {

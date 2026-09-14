@@ -18,6 +18,7 @@ import { createDeskBackend, type DeskBackend, type DeskRoot, type RevealInput } 
 import type { FilesCompleteInput, FilesListInput, FilesReadInput, FilesSaveInput } from "./lib/desk-types";
 import { boardActions } from "./board-actions";
 import { withBoardGuidance } from "./board-guidance";
+import { withGcloudAuth } from "./gcloud-guidance";
 import { withMonitorGuidance } from "./monitor-guidance";
 
 import { mayFile, mayShape, refuse, type FilingWorker, type StewardRule } from "./lib/folder-access";
@@ -458,7 +459,7 @@ export const createWorkersContext = (
 		await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
 		return record;
 	};
-	const guided = (agent: NonNullable<typeof baseMachine.agent>) => withMonitorGuidance(withBoardGuidance(agent));
+	const guided = (agent: NonNullable<typeof baseMachine.agent>) => withGcloudAuth(withMonitorGuidance(withBoardGuidance(agent)));
 	const machine = !baseMachine.agent ? baseMachine : baseMachine.transport === "local"
 		? local({ terminal: baseMachine.terminal, agent: guided(baseMachine.agent) })
 		: ssh({ host: baseMachine.host, terminal: baseMachine.terminal, agent: guided(baseMachine.agent) });

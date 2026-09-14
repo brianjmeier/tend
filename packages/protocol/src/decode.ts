@@ -10,7 +10,7 @@
  * Imports only the vocabulary; no runtime, no DOM.
  */
 
-import { ASK_KINDS, GLANCE_LINE_MAX, hasExactKeys, isRecord, type ConversationAsk } from "./wire-vocabulary"
+import { ASK_KINDS, GLANCE_LINE_MAX, hasExactKeys, isRecord, isWebAddress, type ConversationAsk } from "./wire-vocabulary"
 
 export type Refuse = (detail: string) => never
 
@@ -118,13 +118,20 @@ export const decoderWith = (refuse: Refuse) => ({
 })
 
 /** The glance's `ask` (R10), the same in all three decoders: an exact
- *  record — requestId · kind · options for a select alone — every option a
- *  clipped string. */
+ *  record — requestId · kind · options for a select alone · open for a
+ *  secret alone — every option a clipped string. */
 export const decodeConversationAsk = (value: unknown, where: string, refuse: Refuse): ConversationAsk => {
   const record = expectRecord(value, where, refuse)
-  expectKeys(record, ["requestId", "kind"], ["options"], where, refuse)
+  expectKeys(record, ["requestId", "kind"], ["options", "open"], where, refuse)
   const requestId = expectNonEmptyString(record.requestId, `${where}.requestId`, refuse)
   const kind = expectOneOf(record.kind, ASK_KINDS, `${where}.kind`, refuse)
+  if (Object.hasOwn(record, "open")) {
+    if (kind !== "secret") refuse(`${where}.open rides a secret alone`)
+    if (Object.hasOwn(record, "options")) refuse(`${where}.options ride a select alone`)
+    const open = expectNonEmptyString(record.open, `${where}.open`, refuse)
+    if (!isWebAddress(open)) refuse(`${where}.open must be a web address`)
+    return { requestId, kind, open }
+  }
   if (!Object.hasOwn(record, "options")) return { requestId, kind }
   if (kind !== "select") refuse(`${where}.options ride a select alone`)
   if (!Array.isArray(record.options)) refuse(`${where}.options must be an array`)

@@ -16,7 +16,7 @@ import type { ConversationContentRef } from "../../../protocol/src/conversation-
 import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/chat-session"
 import { AnnotatableDiff } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, type PromptBlock } from "../chat/prompt-blocks"
-import { cx, FOCUS_RING, Icon, MailTurn, OptionCard, StateDot, Trace, UserTurn } from "../../../kit/src/index"
+import { cx, FOCUS_RING, Icon, MailTurn, OptionCard, SecretField, StateDot, Trace, UserTurn } from "../../../kit/src/index"
 import { ConversationPart, DefaultConversationToolBody, type ConversationToolBodyProps, type ConversationToolFacts } from "../../../kit/src/conversation"
 import { askOf, nextCardOf, type AskFacts } from "./option-cards"
 
@@ -374,7 +374,9 @@ export function QueuedRow({ queued, onCheckDelivery, checkingDelivery }: { reado
 /* ————— a pi ask as option cards ————— */
 
 /** The ask's cards; with the transcript focused ↑↓ move, ↵ answers, a
- *  letter jumps (h3). Once answered the chosen card keeps its ring. */
+ *  letter jumps (h3). Once answered the chosen card keeps its ring. A
+ *  secret has no cards: its masked field is the answer, and the words go
+ *  nowhere else. */
 export function Ask({
   request,
   answered,
@@ -385,7 +387,8 @@ export function Ask({
    *  words answered (a freeform select): the cards stay whole, none ringed,
    *  none faded (ledger 285 #21). */
   readonly answered?: string | null
-  readonly onAnswer: (requestId: string, answer: object, letter: string) => void
+  /** Rejects when the daemon refused the answer; the ask stays open. */
+  readonly onAnswer: (requestId: string, answer: object, letter: string | null) => Promise<void>
 }) {
   const ask: AskFacts = askOf(request)
   const [focused, setFocused] = useState<number | null>(null)
@@ -415,6 +418,14 @@ export function Ask({
           prints once (ledger 269). */}
       {ask.title === null || (ask.message !== null && ask.message.startsWith(ask.title)) ? null : <p className="my-2 text-prose font-medium text-ink phone:text-[15px]">{ask.title}</p>}
       {ask.message === null ? null : <Markdown text={ask.message} />}
+      {ask.secret === undefined || answered !== undefined ? null : (
+        <SecretField
+          label={ask.title ?? "Secret"}
+          busy={false}
+          autoFocus
+          onSend={(words) => onAnswer(request.id, { value: words }, null).then(() => true, () => false)}
+        />
+      )}
       {ask.cards.map((card, index) => (
         <span
           key={card.letter}
@@ -433,7 +444,7 @@ export function Ask({
             faded={typeof answered === "string" && answered !== card.letter}
             focused={focused === null ? index === 0 : focused === index}
             onFocus={() => setFocused(index)}
-            onAnswer={answered === undefined ? () => onAnswer(request.id, card.answer, card.letter) : undefined}
+            onAnswer={answered === undefined ? () => void onAnswer(request.id, card.answer, card.letter).catch(() => {}) : undefined}
           />
         </span>
       ))}

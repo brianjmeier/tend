@@ -389,6 +389,12 @@ describe("Reviewing ask or auto", () => {
 		expect(posted(tend)).toMatchObject([{ pr: 7, event: "COMMENT" }]);
 	});
 
+	test("an ADR is reviewed while its approval gate keeps CI red — the gate waits on sign-off, not on a fix", async () => {
+		const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7, { isAdr: true, ci: "failing", failingChecks: ["ADR Approval Gate"] })] });
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 7 }]);
+	});
+
 	test("a reviewer's question waits under Needs you; the answer is sent to it", async () => {
 		const tend = await standing({ switches: { reviewing: "ask" }, prs: [asked(7)] });
 		await tend.tick();

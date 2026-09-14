@@ -11,6 +11,7 @@ import {
   withReconciled,
   withRequestAnswered,
 } from "./conversation-state"
+import { secretAskPlaceholder } from "../../../../packages/protocol/src/wire-vocabulary"
 
 type Event = Parameters<typeof reduceConversationEvent>[1]
 
@@ -276,6 +277,12 @@ describe("what the glance carries at rest (ledger 223, 127)", () => {
     expect(summarizeConversation(asked({ id: "r2", method: "confirm", title: "Run bun install?" })).ask).toEqual({ requestId: "r2", kind: "permission" })
     expect(summarizeConversation(asked({ id: "r3", method: "input", title: "Which voice?" })).ask).toEqual({ requestId: "r3", kind: "text" })
     expect(summarizeConversation(asked({ id: "r4", method: "editor", title: "Draft it" })).ask).toEqual({ requestId: "r4", kind: "text" })
+    /* An input wearing the secret envelope is a secret, its address beside
+       it; a placeholder in any other words is an ordinary text ask. */
+    expect(summarizeConversation(asked({ id: "r6", method: "input", title: "Paste the code", placeholder: secretAskPlaceholder({ open: "https://accounts.google.com/o/oauth2/auth?x=1" }) })).ask).toEqual({ requestId: "r6", kind: "secret", open: "https://accounts.google.com/o/oauth2/auth?x=1" })
+    expect(summarizeConversation(asked({ id: "r7", method: "input", title: "Paste the code", placeholder: secretAskPlaceholder() })).ask).toEqual({ requestId: "r7", kind: "secret" })
+    expect(summarizeConversation(asked({ id: "r8", method: "input", title: "Name?", placeholder: "e.g. Ada" })).ask).toEqual({ requestId: "r8", kind: "text" })
+    expect(summarizeConversation(asked({ id: "r9", method: "editor", title: "Draft", placeholder: secretAskPlaceholder() })).ask).toEqual({ requestId: "r9", kind: "text" })
     /* A select that named no options still answers by one — an empty list,
        so the row sends the person to the desk rather than inventing words. */
     expect(summarizeConversation(asked({ id: "r5", method: "select", title: "Pick" })).ask).toEqual({ requestId: "r5", kind: "select", options: [] })

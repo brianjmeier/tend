@@ -9,6 +9,10 @@ import { rowOf, type Row } from "./view"
 export const CADENCE_MS = [60_000, 120_000, 240_000] as const
 type Step = 0 | 1 | 2
 
+// GitHub prices a GraphQL hour per user, and this reader shares it with every worker and with Brian's own laptop: the store spends at most its share, spread evenly over what is left of the hour.
+export const BUDGET_SHARE = 0.5
+export type Budget = { cost: number; remaining: number; limit: number; resetAt: number }
+
 export class GitHubRateLimited extends Error { constructor(readonly resetAt: number) { super("GitHub rate limit") } }
 
 export type StoreState = {
@@ -16,6 +20,15 @@ export type StoreState = {
   memories: Map<number, Memory>
   switches: Switches
   refreshedAt: number; step: Step; restingUntil: number; fingerprint: string
+  budget: Budget | null
+}
+
+// The least time between reads: the hour's remaining share spread over the reads it affords; none at all once the share is spent; nothing once the hour has turned and the budget is unknown again.
+export const budgetFloorMs = (budget: Budget | null, now: number): number => {
+  if (budget === null || budget.cost <= 0 || now >= budget.resetAt) return 0
+  const affordable = budget.remaining - budget.limit * (1 - BUDGET_SHARE)
+  if (affordable < budget.cost) return Infinity
+  return (budget.resetAt - now) / Math.floor(affordable / budget.cost)
 }
 
 const owedKey = (gh: GitHubFacts) => [gh.hasConflicts, gh.isCiGreen, gh.hasChangesRequested, gh.dequeuedReason, gh.threads.length].join()
@@ -31,12 +44,12 @@ export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>)
   return prs
 }
 
-type Page = { repository: { pullRequests: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: PullNode[] } } }
+type Page = { rateLimit?: { cost: number; remaining: number; limit: number; resetAt: string }; repository: { pullRequests: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: PullNode[] } } }
 
 export type Store = ReturnType<typeof makeStore>
 
 export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
-  let state: StoreState = { prs: [], memories: new Map(), switches: { fixing: "off", reviewing: "off" }, refreshedAt: 0, step: 0, restingUntil: 0, fingerprint: "", ...initial }
+  let state: StoreState = { prs: [], memories: new Map(), switches: { fixing: "off", reviewing: "off" }, refreshedAt: 0, step: 0, restingUntil: 0, fingerprint: "", budget: null, ...initial }
 
   const beforePress = new Map<number, Memory>()
   const read = () => state
@@ -66,16 +79,20 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
     state = { ...state, memories: loaded.memories, switches: loaded.switches }
   }
 
-  const readAllPages = async (): Promise<PullNode[]> => {
+  // The budget a read reports is the whole read's: every page's cost, and the remaining after the last.
+  const readAllPages = async (): Promise<{ nodes: PullNode[]; budget: Budget | null }> => {
     const variables = { owner: io.settings.owner, name: io.settings.repo, me: io.settings.me, bot: io.settings.reviewBot }
     const nodes: PullNode[] = []
+    let budget: Budget | null = null
     let after: string | null = null
     do {
       const page = (await io.github.graphql(PULLS_QUERY, { ...variables, after })) as Page
       nodes.push(...page.repository.pullRequests.nodes)
+      const spent: number = budget?.cost ?? 0
+      if (page.rateLimit !== undefined) budget = { ...page.rateLimit, cost: spent + page.rateLimit.cost, resetAt: Date.parse(page.rateLimit.resetAt) }
       after = page.repository.pullRequests.pageInfo.hasNextPage ? page.repository.pullRequests.pageInfo.endCursor : null
     } while (after !== null)
-    return nodes
+    return { nodes, budget }
   }
 
   // A session the roster no longer lists is gone for good: the next start delegates afresh.
@@ -97,7 +114,7 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
       .map(([number, memory]) => ({ gh: mergedFactsOf(prOf(number)?.gh, number), memory, parent: null }))
 
   const refresh = async () => {
-    const nodes = await readAllPages()
+    const { nodes, budget } = await readAllPages()
     const roster = new Map((await io.roster()).map((session) => [session.id, session]))
     const who = { me: io.settings.me, reviewBot: io.settings.reviewBot, now: io.now() }
     const facts = nodes.map((node) => factsOf(node, who))
@@ -108,17 +125,18 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
     const fingerprint = fingerprintOf(prs)
     const unchanged = fingerprint === state.fingerprint
     const step = unchanged ? (Math.min(state.step + 1, 2) as Step) : 0
-    state = { ...state, prs, memories, refreshedAt: io.now(), step, fingerprint }
+    state = { ...state, prs, memories, refreshedAt: io.now(), step, fingerprint, budget }
   }
 
-  const isRefreshDue = () => io.now() >= state.restingUntil && io.now() - state.refreshedAt >= CADENCE_MS[state.step]
+  const isRefreshDue = () => io.now() >= state.restingUntil && io.now() - state.refreshedAt >= Math.max(CADENCE_MS[state.step], budgetFloorMs(state.budget, io.now()))
   const quicken = () => { state = { ...state, step: 0, refreshedAt: 0 } }
 
   const refreshUnlessResting = async () => {
     try { await refresh() }
     catch (error) {
       if (!(error instanceof GitHubRateLimited)) throw error
-      state = { ...state, restingUntil: error.resetAt }
+      // The reset GitHub named on the last read outranks a guessed rest.
+      state = { ...state, restingUntil: Math.max(error.resetAt, state.budget?.resetAt ?? 0) }
     }
   }
 

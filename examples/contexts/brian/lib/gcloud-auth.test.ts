@@ -1,0 +1,192 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { secretAskOf } from "tend";
+import { GCLOUD_AUTH_EXTENSION_SOURCE } from "./gcloud-auth";
+
+/** A gcloud that signs in the way the real one does with --no-launch-browser:
+ *  the address on stderr, the code read from stdin, the verdict by exit
+ *  code — and a revoke that just says so. Every run leaves its argv behind. */
+const FAKE_GCLOUD = `#!/bin/sh
+printf '%s\\n' "$*" >> "$GCLOUD_CALLS"
+case "$*" in
+  *revoke*) echo "Revoked credentials."; exit 0 ;;
+esac
+echo "Go to the following link in your browser, and complete the sign-in prompts:" >&2
+echo "" >&2
+echo "    https://accounts.google.com/o/oauth2/auth?client_id=fake&redirect_uri=x" >&2
+echo "" >&2
+printf 'Once finished, enter the verification code provided in your browser: ' >&2
+read code
+printf '%s\\n' "$code" >> "$GCLOUD_CODES"
+if [ "$code" = "good-code" ]; then
+  echo "You are now logged in as [brian@example.com]."
+  exit 0
+fi
+echo "ERROR: (gcloud.auth.login) invalid_grant: Bad Request" >&2
+exit 1
+`;
+
+type Tool = {
+	name: string;
+	description: string;
+	promptGuidelines?: string[];
+	parameters: { properties: Record<string, unknown>; required: string[] };
+	execute: (id: string, params: Record<string, unknown>, signal: undefined, onUpdate: undefined, ctx: unknown) => Promise<{ content: { text: string }[] }>;
+};
+
+/** A ctx.ui that answers from a script and remembers what was asked. */
+const ui = (script: { confirm?: boolean[]; input?: (string | undefined)[] }) => {
+	const asked: { method: string; title: string; second: string }[] = [];
+	const confirms = [...(script.confirm ?? [])];
+	const inputs = [...(script.input ?? [])];
+	return {
+		asked,
+		ctx: {
+			hasUI: true,
+			ui: {
+				confirm: async (title: string, message: string) => {
+					asked.push({ method: "confirm", title, second: message });
+					return confirms.shift() ?? false;
+				},
+				input: async (title: string, placeholder: string) => {
+					asked.push({ method: "input", title, second: placeholder });
+					return inputs.shift();
+				},
+			},
+		},
+	};
+};
+
+let directory: string;
+let tools: Record<string, Tool>;
+let calls: string;
+let codes: string;
+const originalPath = process.env.PATH;
+
+const read = (path: string): string[] => {
+	try {
+		return require("node:fs").readFileSync(path, "utf8").trim().split("\n").filter((line: string) => line !== "");
+	} catch {
+		return [];
+	}
+};
+
+beforeAll(async () => {
+	directory = mkdtempSync(join(tmpdir(), "tend-gcloud-auth-"));
+	const bin = join(directory, "bin");
+	require("node:fs").mkdirSync(bin);
+	writeFileSync(join(bin, "gcloud"), FAKE_GCLOUD);
+	chmodSync(join(bin, "gcloud"), 0o755);
+	calls = join(directory, "calls");
+	codes = join(directory, "codes");
+	process.env.PATH = `${bin}:${originalPath ?? ""}`;
+	process.env.GCLOUD_CALLS = calls;
+	process.env.GCLOUD_CODES = codes;
+	const source = join(directory, "gcloud-auth.ts");
+	writeFileSync(source, GCLOUD_AUTH_EXTENSION_SOURCE);
+	const extension = (await import(source)).default as (pi: { registerTool: (tool: Tool) => void }) => void;
+	tools = {};
+	extension({ registerTool: (tool) => { tools[tool.name] = tool; } });
+});
+
+afterAll(() => {
+	process.env.PATH = originalPath;
+	delete process.env.GCLOUD_CALLS;
+	delete process.env.GCLOUD_CODES;
+	rmSync(directory, { recursive: true, force: true });
+});
+
+const reset = () => {
+	rmSync(calls, { force: true });
+	rmSync(codes, { force: true });
+};
+
+describe("the gcloud sign-in extension", () => {
+	test("registers the two ask_ tools, the scope on the sign-in and the guidelines that make the agent name it", () => {
+		expect(Object.keys(tools).sort()).toEqual(["ask_gcloud_auth", "ask_gcloud_revoke"]);
+		const auth = tools.ask_gcloud_auth!;
+		expect(auth.parameters.required).toEqual(["mode", "scope"]);
+		expect(auth.promptGuidelines?.join("\n")).toMatch(/scope.*promise/i);
+		expect(auth.promptGuidelines?.join("\n")).toMatch(/ask_gcloud_revoke/);
+		expect(tools.ask_gcloud_revoke!.parameters.required).toEqual(["mode"]);
+	});
+
+	test("deny: the agent is told in one sentence, and gcloud never runs", async () => {
+		reset();
+		const { ctx, asked } = ui({ confirm: [false] });
+		const result = await tools.ask_gcloud_auth!.execute("c1", { mode: "login", scope: "read gs://acme-staging-uploads in acme-staging; no writes" }, undefined, undefined, ctx);
+		expect(result.content[0]!.text).toMatch(/denied/);
+		expect(asked).toHaveLength(1);
+		expect(asked[0]!.second).toContain("Scope: read gs://acme-staging-uploads");
+		expect(read(calls)).toEqual([]);
+	});
+
+	test("allow: gcloud starts without a browser, the secret ask wears its address, the code goes to gcloud alone, the agent hears who is signed in", async () => {
+		reset();
+		const { ctx, asked } = ui({ confirm: [true], input: ["good-code"] });
+		const result = await tools.ask_gcloud_auth!.execute("c2", { mode: "login", scope: "read gs://acme-staging-uploads in acme-staging; no writes" }, undefined, undefined, ctx);
+		expect(read(calls)).toEqual(["auth login --no-launch-browser"]);
+		const secret = asked[1]!;
+		expect(secret.method).toBe("input");
+		/* The envelope is the protocol's: what the daemon folds into a secret ask. */
+		expect(secretAskOf(secret.second)).toEqual({ open: "https://accounts.google.com/o/oauth2/auth?client_id=fake&redirect_uri=x" });
+		expect(read(codes)).toEqual(["good-code"]);
+		const text = result.content[0]!.text;
+		expect(text).toMatch(/^Authenticated \(login\) as brian@example\.com\./);
+		expect(text).toContain("ask_gcloud_revoke");
+		expect(text).not.toContain("good-code");
+	});
+
+	test("application-default rides the same dance with its own arguments", async () => {
+		reset();
+		const { ctx } = ui({ confirm: [true], input: ["good-code"] });
+		const result = await tools.ask_gcloud_auth!.execute("c3", { mode: "application-default", scope: "run the ingest script against project acme-staging, read-only" }, undefined, undefined, ctx);
+		expect(read(calls)).toEqual(["auth application-default login --no-launch-browser"]);
+		expect(result.content[0]!.text).toMatch(/^Authenticated \(application-default\)/);
+	});
+
+	test("a refused code asks whether to try again: yes starts gcloud over, no stops — never authenticated by mistake", async () => {
+		reset();
+		const again = ui({ confirm: [true, true], input: ["bad-code", "good-code"] });
+		const retried = await tools.ask_gcloud_auth!.execute("c4", { mode: "login", scope: "list the buckets of project acme-staging; nothing else" }, undefined, undefined, again.ctx);
+		expect(read(calls)).toEqual(["auth login --no-launch-browser", "auth login --no-launch-browser"]);
+		expect(read(codes)).toEqual(["bad-code", "good-code"]);
+		expect(again.asked.map((ask) => ask.method)).toEqual(["confirm", "input", "confirm", "input"]);
+		expect(again.asked[2]!.second).toContain("invalid_grant");
+		expect(retried.content[0]!.text).toMatch(/^Authenticated/);
+
+		reset();
+		const stopped = ui({ confirm: [true, false], input: ["bad-code"] });
+		const result = await tools.ask_gcloud_auth!.execute("c5", { mode: "login", scope: "list the buckets of project acme-staging; nothing else" }, undefined, undefined, stopped.ctx);
+		expect(result.content[0]!.text).toMatch(/^Not authenticated/);
+		expect(result.content[0]!.text).not.toContain("bad-code");
+	});
+
+	test("a cancelled code field stops the sign-in; without a UI nobody can answer", async () => {
+		reset();
+		const cancelled = ui({ confirm: [true], input: [undefined] });
+		const result = await tools.ask_gcloud_auth!.execute("c6", { mode: "login", scope: "list the buckets of project acme-staging; nothing else" }, undefined, undefined, cancelled.ctx);
+		expect(result.content[0]!.text).toMatch(/^Not authenticated: the sign-in was cancelled/);
+		expect(read(codes)).toEqual([]);
+
+		const noUi = await tools.ask_gcloud_auth!.execute("c7", { mode: "login", scope: "list the buckets of project acme-staging; nothing else" }, undefined, undefined, { hasUI: false, ui: {} });
+		expect(noUi.content[0]!.text).toMatch(/^Not authenticated/);
+	});
+
+	test("revoke confirms, then runs the mode's revoke; a kept credential says so", async () => {
+		reset();
+		const yes = ui({ confirm: [true] });
+		const revoked = await tools.ask_gcloud_revoke!.execute("c8", { mode: "application-default" }, undefined, undefined, yes.ctx);
+		expect(read(calls)).toEqual(["auth application-default revoke --quiet"]);
+		expect(revoked.content[0]!.text).toMatch(/^Revoked \(application-default\)/);
+
+		reset();
+		const no = ui({ confirm: [false] });
+		const kept = await tools.ask_gcloud_revoke!.execute("c9", { mode: "login" }, undefined, undefined, no.ctx);
+		expect(read(calls)).toEqual([]);
+		expect(kept.content[0]!.text).toMatch(/still authenticated/);
+	});
+});
