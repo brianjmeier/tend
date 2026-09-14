@@ -12,9 +12,6 @@ import {
 	useSessionAffordances,
 } from "tend/kit";
 
-import selection from "./profile/selection.json";
-import { profileConfigurationKey, profileSelectionOf } from "./lib/profile-display";
-
 /**
  * Shells on the Stage 2 kit (h5): every session is a terminal, one row each
  * (dot · name · word · age · hover verbs); 'Open shell' is an intake like
@@ -28,7 +25,7 @@ const stateOf = (session: RegionProps["sessions"][number]) =>
 export default function ShellsView({ sessions, dispatch, stage }: RegionProps) {
 	const now = Date.now();
 	const affordances = useSessionAffordances();
-	const machine = { work: "Devbox", personal: "This Mac" }[profileSelectionOf(selection).mode];
+	const machine = "Devbox";
 	const [renaming, setRenaming] = useState<{ readonly id: string; readonly value: string } | null>(null);
 	/* The empty state's + opens the same intake (h8, ledger 140). */
 	const [openRequest, setOpenRequest] = useState(0);
@@ -113,6 +110,4 @@ export default function ShellsView({ sessions, dispatch, stage }: RegionProps) {
 	);
 }
 
-const configurationKey = profileConfigurationKey(profileSelectionOf(selection));
-
-export const present = () => ({ configurationKey });
+export const present = () => ({});

@@ -1,21 +1,6 @@
-import { EmptyState, Press, sessionOfKey, useContextView, type ContextPresenter, type DeskProps, type RegionProps } from "tend/kit";
-
-import selection from "./profile/selection.json";
-import { profileConfigurationKey, profileSelectionOf } from "./lib/profile-display";
-
-import type { PrsBoard } from "./controller";
-import type { WorkerCard } from "./lib/worker-delegation";
-import SoloPrsView, { isSoloPrsDraw, presentSoloPrs } from "./solo/view";
-import TeamPrsView, { Desk as TeamPrsDesk, present as presentTeamPrs } from "./team.view";
-
-type TeamProps = RegionProps<PrsBoard, WorkerCard>;
-type SoloProps = Parameters<typeof SoloPrsView>[0];
-
-const isSoloProps = (props: TeamProps | SoloProps): props is SoloProps => isSoloPrsDraw(props.draw);
-
-export default function PrsView(props: TeamProps | SoloProps) {
-	return isSoloProps(props) ? <SoloPrsView {...props} /> : <TeamPrsView {...props} />;
-}
+import { EmptyState, Press, sessionOfKey, useContextView, type DeskProps } from "tend/kit";
+import { Desk as PrsDesk } from "./region";
+export { default, present } from "./region";
 
 /**
  * A lane's worker on the desk (DK-09): every way into a session lands on
@@ -40,15 +25,8 @@ function WorkerDesk({ id, Conversation, stage }: { readonly id: string; readonly
 	);
 }
 
-export function Desk(props: Parameters<typeof TeamPrsDesk>[0] | SoloProps) {
-	const staged = "staged" in props ? sessionOfKey(props.staged) : null;
-	if (staged !== null && "Conversation" in props) return <WorkerDesk id={staged} Conversation={props.Conversation} stage={props.stage} />;
-	return isSoloProps(props) ? <SoloPrsView {...props} /> : <TeamPrsDesk {...props} />;
+export function Desk(props: Parameters<typeof PrsDesk>[0]) {
+	const staged = sessionOfKey(props.staged);
+	if (staged !== null) return <WorkerDesk id={staged} Conversation={props.Conversation} stage={props.stage} />;
+	return <PrsDesk {...props} />;
 }
-
-const configurationKey = profileConfigurationKey(profileSelectionOf(selection));
-
-export const present: ContextPresenter = (props) => ({
-	...(isSoloPrsDraw(props.draw) ? presentSoloPrs(props) : presentTeamPrs(props)),
-	configurationKey,
-});

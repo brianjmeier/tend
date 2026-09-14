@@ -1,99 +1,126 @@
-import type { ContextPresenter, LifeState } from "tend/kit"
+// presentation.ts — the rows as the shell reads them: the sidebar, ⌘K, the subtitle. Imports view, page.
 
-/** One line of the prs context's board (its view-model's PrsBoard, which
- *  the context publishes as its draw): every plate's rows carry the PR
- *  number and, bar a draft your-call, its title. */
-type PrsBoardRow = { readonly pr: number; readonly title?: string }
+import type { ContextPresenter, ContextSearchVerb, LifeState } from "tend/kit"
 
-type PrsBoardDraw = {
-  readonly yourCall?: readonly PrsBoardRow[]
-  readonly reviewing?: readonly PrsBoardRow[]
-  readonly fixing?: readonly PrsBoardRow[]
-  readonly yours?: readonly PrsBoardRow[]
-  readonly market?: readonly PrsBoardRow[]
-  readonly draftPrs?: readonly PrsBoardRow[]
-  readonly switches?: { readonly reviewing: boolean; readonly fixing: boolean }
-  /** owner/name and the publication policy (h5's subtitle and ⋯). */
-  readonly repository?: string
-  readonly reviewPublication?: string
+import { DAYS_FROM_HOURS } from "./lib/text"
+import { flatten, pageOf, PLATES } from "./page"
+import { prSearchCatalog, type PrSearchRecord } from "./pr-filters"
+import type { Mode } from "./memory"
+import type { Plate, Press, Row, Tone } from "./view"
+
+export const PLATE_LABEL: Readonly<Record<Plate, string>> = { needsYou: "Needs you", working: "Working", yours: "Yours", volunteers: "Volunteers", later: "Later", yourDrafts: "Your drafts", muted: "Muted" }
+
+export type PrsDrawLike = { readonly rows: readonly Row[]; readonly repository: string; readonly readAge: number | null; readonly switches: { readonly fixing: Mode; readonly reviewing: Mode } }
+
+const isRow = (value: unknown): value is Row => typeof value === "object" && value !== null && typeof (value as Row).number === "number" && typeof (value as Row).plate === "string"
+
+/** Whether a context's draw is the prs draw. */
+export const prsDrawOf = (draw: unknown): PrsDrawLike | null =>
+  typeof draw === "object" && draw !== null && Array.isArray((draw as PrsDrawLike).rows) && (draw as PrsDrawLike).rows.every(isRow) ? (draw as PrsDrawLike) : null
+
+export type PrRowFacts = { readonly number: number; readonly title: string; readonly state: LifeState }
+
+/** The dot before a row: what needs him is amber, what works is green, what is broken is red, the rest hollow. */
+export const stateOf = (row: Row): LifeState => {
+  if (row.plate === "needsYou") return "needs"
+  if (row.plate === "working" || row.press === "autoMerge") return "working"
+  if (row.isMine && row.gates.some((gate) => gate.tone === "bad")) return "broken"
+  return "resting"
 }
 
-export type PrRowFacts = {
-  readonly number: number
-  readonly title: string
-  readonly state: LifeState
+/** '#id title'. */
+export const prName = (row: PrRowFacts): string => `#${row.number} ${row.title}`
+
+/** Every row on the page, in the page's order. */
+export const rowsInOrder = (rows: readonly Row[]): Row[] => {
+  const page = pageOf([...rows])
+  return PLATES.flatMap((plate) => flatten(page[plate]))
 }
 
-const isRows = (value: unknown): value is readonly PrsBoardRow[] =>
-  Array.isArray(value) &&
-  value.every((row) => typeof row === "object" && row !== null && typeof (row as PrsBoardRow).pr === "number")
-
-/** Whether a context's draw is the prs board. */
-export const prsBoardOf = (draw: unknown): PrsBoardDraw | null =>
-  typeof draw === "object" &&
-  draw !== null &&
-  ["yourCall", "reviewing", "fixing", "yours"].every((plate) => isRows((draw as Record<string, unknown>)[plate]))
-    ? (draw as PrsBoardDraw)
-    : null
-
-const prLine = (row: PrsBoardRow, state: LifeState): PrRowFacts => ({
-  number: row.pr,
-  title: row.title ?? "",
-  state,
-})
-
-/** '#id title' — a title-less draft your-call prints its number alone. */
-export const prName = (row: PrRowFacts): string =>
-  row.title.length === 0 ? `#${row.number}` : `#${row.number} ${row.title}`
-
-/** The sidebar's PRs (h2): the Needs you · Working · Yours plates in page
- *  order — amber · green · faint hollow. Market and Drafts stay on the page. */
+/** The sidebar's PRs: Needs you, Working and Yours in the page's order — the market and Later stay on the page. */
 export const prRowsOf = (draw: unknown): readonly PrRowFacts[] | null => {
-  const board = prsBoardOf(draw)
-  if (board === null) return null
-  const seen = new Set<number>()
-  const take = (rows: readonly PrsBoardRow[] | undefined, state: LifeState): PrRowFacts[] =>
-    (rows ?? []).flatMap((row) => {
-      if (seen.has(row.pr)) return []
-      seen.add(row.pr)
-      return [prLine(row, state)]
-    })
-  return [
-    ...take(board.yourCall, "needs"),
-    ...take(board.reviewing, "working"),
-    ...take(board.fixing, "working"),
-    ...take(board.yours, "resting"),
-  ]
+  const drawn = prsDrawOf(draw)
+  if (drawn === null) return null
+  return rowsInOrder(drawn.rows)
+    .filter((row) => row.plate === "needsYou" || row.plate === "working" || row.plate === "yours" || row.plate === "yourDrafts")
+    .map((row) => ({ number: row.number, title: row.title, state: stateOf(row) }))
 }
 
-/** Every open PR the board lists, Drafts included (h5's subtitle). */
-export const prOpenCount = (draw: unknown): number => {
-  const board = prsBoardOf(draw)
-  if (board === null) return 0
-  return new Set(
-    [board.yourCall, board.reviewing, board.fixing, board.yours, board.market, board.draftPrs].flatMap((rows) =>
-      (rows ?? []).map((row) => row.pr),
-    ),
-  ).size
+/** The row's state in one fact: `needs you` under Needs you, else the headline's first fact; nothing where the headline is empty. */
+export const prStateWord = (row: Pick<Row, "plate" | "headline">): string | undefined => {
+  if (row.plate === "needsYou") return "needs you"
+  const fact = row.headline.split(" · ")[0]
+  return fact === undefined || fact.length === 0 ? undefined : fact
 }
 
+const GATE_GLYPH: Readonly<Record<Tone, string>> = { bad: "✕", warn: "◐", ok: "✓", none: "○" }
+const GATE_LABEL = { ci: "CI", review: "Review", rebase: "Rebase", land: "Land" } as const
+/** The landing bar as text: `CI ✕ · Review ✓ · Rebase ✕ · Land ○`. */
+export const prLandingWord = (row: Pick<Row, "gates">): string => row.gates.map((gate) => `${GATE_LABEL[gate.id]} ${GATE_GLYPH[gate.tone]}`).join(" · ")
 
-const toggleInput = (on: boolean | string) => ({ on })
-const policyInput = (policy: boolean | string) => ({ policy })
+const prStackWord = (row: Row, rows: readonly Row[]): string | undefined => {
+  if (row.parent !== null) return `lands after #${row.parent}`
+  const above = rows.filter((candidate) => candidate.parent === row.number)
+  return above.length === 0 ? undefined : `${above.map((candidate) => `#${candidate.number}`).join(", ")} on top`
+}
 
-/** Export this as `present` beside the view that owns this board shape. */
+/** How long a PR has waited, as rows print ages: minutes under an hour, hours to a day, days past it. */
+export const prAge = (hours: number | null | undefined): string | undefined => {
+  if (hours === null || hours === undefined || !(hours > 0)) return undefined
+  if (hours < 1) return `${Math.max(1, Math.round(hours * 60))}m`
+  if (hours < DAYS_FROM_HOURS) return `${Math.round(hours)}h`
+  return `${Math.max(1, Math.round(hours / 24))}d`
+}
+
+export const PRESS_LABEL: Readonly<Record<NonNullable<Press>, string>> = { fix: "Fix", review: "Review", answer: "Answer", post: "Post", autoMerge: "Auto merge", stop: "Stop", unmute: "Unmute" }
+
+/** The press as ⌘K's verb, with the action and input it dispatches. Answer is no verb here — the action wants the words, which are typed on the desk, and the row's own target opens it. */
+export const verbOf = (row: Pick<Row, "number" | "press">): ContextSearchVerb | null => {
+  if (row.press === null || row.press === "answer") return null
+  const action = row.press === "autoMerge" ? "auto-merge" : row.press
+  const input = row.press === "autoMerge" ? { pr: row.number, on: true } : { pr: row.number }
+  return { id: row.press, label: PRESS_LABEL[row.press], action, input }
+}
+
+/** ⌘K's records: the plate as the status facet, the row's word, the dot, the wait, the press as a verb, and the fact card's Next · Landing · Stack. */
+export const prSearchRecords = (rows: readonly Row[]): PrSearchRecord[] =>
+  rowsInOrder(rows).map((row) => {
+    const word = prStateWord(row)
+    const age = prAge(row.waitingHours)
+    const stack = prStackWord(row, rows)
+    const verb = verbOf(row)
+    return {
+      number: row.number, title: row.title, author: row.author, status: PLATE_LABEL[row.plate], summary: row.headline,
+      fields: [
+        ...(row.next === null ? [] : [{ label: "Next", value: row.next }, { label: "Landing", value: prLandingWord(row) }]),
+        ...(stack === undefined ? [] : [{ label: "Stack", value: stack }]),
+        { label: "URL", value: row.url }, { label: "Branch", value: row.branch },
+      ],
+      ...(word === undefined ? {} : { word }),
+      state: stateOf(row),
+      ...(age === undefined ? {} : { age }),
+      verbs: verb === null ? [] : [verb],
+    }
+  })
+
+const readAgeWord = (ms: number): string => {
+  const minutes = Math.round(ms / 60_000)
+  return minutes < 1 ? "just now" : `${minutes}m ago`
+}
+
+export const MODES: readonly { readonly value: Mode; readonly label: string }[] = [{ value: "off", label: "off" }, { value: "ask", label: "ask" }, { value: "auto", label: "auto" }]
+const modeInput = (mode: boolean | string) => ({ mode })
+
 export const presentPullRequests: ContextPresenter = ({ draw }) => {
-  const board = prsBoardOf(draw)
-  if (board === null) return {}
+  const drawn = prsDrawOf(draw)
+  if (drawn === null) return {}
   const rows = prRowsOf(draw) ?? []
-  const policy = board.reviewPublication ?? "agent-choice"
-  const options = [{ value: "agent-choice", label: "Agent decides" }, { value: "auto-post", label: "Auto post" }, { value: "approval-required", label: "Ask me" }]
   return {
+    search: prSearchCatalog(prSearchRecords(drawn.rows), drawn.repository),
     navigation: { label: "Pull requests", rows: rows.map((row) => ({ id: String(row.number), title: prName(row), state: row.state, target: { desk: String(row.number) } })) },
-    subtitle: [board.repository, `${prOpenCount(draw)} open`, board.switches === undefined ? undefined : `fixing ${board.switches.fixing ? "on" : "off"}`, board.switches === undefined ? undefined : `reviewing ${board.switches.reviewing ? "on" : "off"}`].filter((part) => part !== undefined).join(" · "),
-    menu: board.switches === undefined ? [] : [
-      ...(["reviewing", "fixing"] as const).map((action) => ({ id: action, label: action === "reviewing" ? "Reviewing" : "Fixing", action, control: { value: board.switches![action], input: toggleInput } })),
-      { id: "publication", label: "Post review", action: "review-publication", control: { value: policy, options, input: policyInput } },
+    subtitle: [drawn.repository, `${drawn.rows.length} open`, ...(drawn.readAge === null ? [] : [`read ${readAgeWord(drawn.readAge)}`])].join(" · "),
+    menu: [
+      ...(["reviewing", "fixing"] as const).map((action) => ({ id: action, label: action === "reviewing" ? "Reviewing" : "Fixing", action, control: { value: drawn.switches[action], options: MODES, input: modeInput } })),
       { id: "refresh", label: "Refresh", action: "refresh", input: {} },
     ],
   }

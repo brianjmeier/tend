@@ -1,0 +1,325 @@
+/**
+ * What Brian sees on the Pull requests page, given what GitHub says and what
+ * Tend remembers: which plate a PR files under, the headline on its row, the
+ * press standing on it, what to do next and where it lands. Phrased over the
+ * world (`testing/world.ts`), never over the code that draws it.
+ */
+
+import { describe, expect, test } from "bun:test";
+
+import { inboxOf, page, seen, seenPr } from "./testing/board";
+import { ME, NOW, type Plate, type Pull, type Thread, type World, type WorldPull } from "./testing/world";
+
+const OLDER = "a".repeat(40);
+const world = (...prs: WorldPull[]): World => ({ prs });
+const mine = (number: number, over: Partial<WorldPull> = {}): WorldPull => ({ number, author: ME, ci: "green", ...over });
+
+/* One PR per obligation, in the order the plates read. */
+const asked3473: Pull = { number: 3473, requestedReviewers: [ME], waitingHours: 3473 };
+const stale3394: Pull = { number: 3394, myReviewAt: OLDER, head: "b".repeat(40), isApprovalShort: true, waitingHours: 3394 };
+const volunteers3303: Pull = { number: 3303, isApprovalShort: true, waitingHours: 3303 };
+const waiting3220: Pull = { number: 3220, requestedReviewers: ["reviewer-beta"], ci: "running", waitingHours: 3220 };
+const author3467: Pull = { number: 3467, ci: "green", isApproved: true, waitingHours: 3467 };
+const approvedWithoutMe3380: Pull = { number: 3380, myReviewAt: OLDER, head: "d".repeat(40), isApproved: true, waitingHours: 3380 };
+const market = world(asked3473, stale3394, volunteers3303, waiting3220, author3467, approvedWithoutMe3380);
+
+describe("others' PRs file by what Brian owes them", () => {
+	test("an ask is Needs you, so is a re-review his old approval no longer covers; a PR short of an approval with green CI that he never reviewed is one to volunteer for; the rest wait in Later, in their fold", () => {
+		expect(seen(market).map((row) => [row.number, row.plate, row.later])).toEqual([
+			[3473, "needsYou", null],
+			[3394, "needsYou", null],
+			[3303, "volunteers", null],
+			[3220, "later", "waiting"],
+			[3467, "later", "with-author"],
+			[3380, "later", "with-author"],
+		]);
+		expect(seenPr(world({ number: 3600, isDraft: true, requestedReviewers: [ME] }), 3600)).toMatchObject({ plate: "later", later: "drafts" });
+	});
+
+	test("the press stands on the row where someone waits on Brian: Review under Needs you, nowhere else", () => {
+		expect(seen(market).map((row) => [row.number, row.press])).toEqual([
+			[3473, "Review"],
+			[3394, "Review"],
+			[3303, null],
+			[3220, null],
+			[3467, null],
+			[3380, null],
+		]);
+	});
+
+	test("the headline says why the row is where it is: the ask, the review that no longer covers the head, the approval that landed without him, or what keeps it from a review", () => {
+		const headlines = Object.fromEntries(seen(market).map((row) => [row.number, row.headline]));
+		expect(headlines).toEqual({
+			3473: "asked you",
+			3394: "re-review due · you reviewed aaaaaaa · head moved",
+			3303: "",
+			3220: "CI not green",
+			3467: "not asked",
+			3380: "approved without you",
+		});
+		expect(seenPr(world({ number: 3600, isDraft: true }), 3600).headline).toBe("draft");
+	});
+
+	test("asked again after a review of an older head, the ask leads and Review stands on the row", () => {
+		const askedAgain = seenPr(world({ number: 3500, myReviewAt: OLDER, head: "c".repeat(40), requestedReviewers: [ME] }), 3500);
+		expect(askedAgain).toMatchObject({ plate: "needsYou", press: "Review", headline: "asked you" });
+	});
+
+	test("a PR Brian reviewed at this very head asks nothing more of him", () => {
+		const reviewed = seenPr(world({ number: 3500, myReviewAt: "c".repeat(40), head: "c".repeat(40), isApprovalShort: true }), 3500);
+		expect(reviewed).toMatchObject({ plate: "later", headline: "reviewed at this head" });
+	});
+
+	test("a stack is shown under its most urgent member: a with-author root whose child asked Brian stands under Needs you, the child inside it", () => {
+		const stacked = world(
+			{ number: 10, author: "reviewer-beta", branch: "feat/a", base: "main", ci: "failing" },
+			{ number: 11, author: "reviewer-beta", branch: "feat/b", base: "feat/a", requestedReviewers: [ME] },
+		);
+		expect(page(stacked)).toMatchObject({ needsYou: [10, 11], later: [] });
+		expect(seenPr(stacked, 10)).toMatchObject({ plate: "later", later: "with-author" });
+		expect(seenPr(stacked, 11)).toMatchObject({ plate: "needsYou", landsAfter: 10 });
+	});
+
+	test("Needs you reads by wait, longest first", () => {
+		const waits = world(
+			{ number: 1, requestedReviewers: [ME], waitingHours: 9 },
+			{ number: 2, requestedReviewers: [ME], waitingHours: 50 },
+			{ number: 3, requestedReviewers: [ME], waitingHours: 30 },
+		);
+		expect(page(waits).needsYou).toEqual([2, 3, 1]);
+	});
+});
+
+describe("a muted PR", () => {
+	test("theirs, muted at its head: Later's muted fold, Unmute on the row; a moved head un-mutes it", () => {
+		const muted = seenPr(world({ ...asked3473, remembered: { muted: "atHead" } }), 3473);
+		expect(muted).toMatchObject({ plate: "muted", later: null, isMuted: true, headline: "muted", press: "Unmute" });
+		const moved = seenPr(world({ ...asked3473, remembered: { muted: "atOlderHead" } }), 3473);
+		expect(moved).toMatchObject({ plate: "needsYou", isMuted: false, headline: "asked you" });
+		expect(seenPr(market, 3473).isMuted).toBe(false);
+	});
+
+	test("his own, muted: it stays his, at every head, with Unmute on the row — no worker touches it", () => {
+		const muted = seenPr(world(mine(3260, { ci: "failing", remembered: { muted: "atHead" } })), 3260);
+		expect(muted).toMatchObject({ plate: "muted", isMuted: true, headline: "muted", press: "Unmute" });
+		const pushed = seenPr(world(mine(3260, { ci: "failing", remembered: { muted: "atOlderHead" } })), 3260);
+		expect(pushed).toMatchObject({ plate: "muted", isMuted: true });
+	});
+});
+
+describe("a review Tend drafted", () => {
+	test("waits under Needs you for Post, with its verdict and findings on the row", () => {
+		const drafted = seenPr(world({ number: 3462, remembered: { draft: { event: "APPROVE", findings: 2 } } }), 3462);
+		expect(drafted).toMatchObject({ plate: "needsYou", headline: "draft · approve · 2 findings", press: "Post" });
+	});
+
+	test("a review still running is Working, with Stop on the row", () => {
+		expect(seenPr(world({ number: 3462, remembered: { review: { sessionId: "sess-1" } } }), 3462)).toMatchObject({ plate: "working", headline: "reviewing", press: "Stop" });
+	});
+});
+
+describe("the gates on Brian's own PR", () => {
+	const gatesOf = (over: Partial<WorldPull>) => seenPr(world(mine(1, over)), 1).gates!;
+
+	test("red CI, approved, a conflict and auto merge on are four different marks", () => {
+		expect(gatesOf({ ci: "failing", isApproved: true, hasConflicts: true, isAutoMergeOn: true })).toEqual({ ci: "bad", review: "ok", rebase: "bad", land: "ok" });
+	});
+
+	test.each([
+		["failing", "bad"],
+		["running", "warn"],
+		["green", "ok"],
+	] as const)("CI %s is %s", (ci, tone) => {
+		expect(gatesOf({ ci }).ci).toBe(tone);
+	});
+
+	test("Review: a change request or a thread awaiting him is bad; approved is ok; still waiting is warn", () => {
+		expect(gatesOf({ changesRequestedBy: ["reviewer-alpha"], isApproved: true }).review).toBe("bad");
+		expect(gatesOf({ threads: [{ by: "reviewer-alpha" }] }).review).toBe("bad");
+		expect(gatesOf({ isApproved: true }).review).toBe("ok");
+		expect(gatesOf({ requestedReviewers: ["reviewer-beta"] }).review).toBe("warn");
+		expect(gatesOf({}).review).toBe("warn");
+	});
+
+	test("Rebase: a conflict is bad, mergeable is ok", () => {
+		expect(gatesOf({ hasConflicts: true }).rebase).toBe("bad");
+		expect(gatesOf({}).rebase).toBe("ok");
+	});
+
+	test("Land: dropped from the queue is bad; queued or armed is ok; ready to arm is warn; not yet is none", () => {
+		expect(gatesOf({ dequeuedReason: "CI failed in the queue" }).land).toBe("bad");
+		expect(gatesOf({ isQueued: true, queuePosition: 2 }).land).toBe("ok");
+		expect(gatesOf({ isAutoMergeOn: true }).land).toBe("ok");
+		expect(gatesOf({ isApproved: true }).land).toBe("warn");
+		expect(gatesOf({}).land).toBe("none");
+	});
+});
+
+describe("the Next line on Brian's own PR: the first failing gate, as the action", () => {
+	const nextOf = (over: Partial<WorldPull>) => seenPr(world(mine(1, over)), 1).next;
+
+	test.each<[string, Partial<WorldPull>, string]>([
+		["dropped from the queue, before anything else", { dequeuedReason: "CI failed in the queue", hasConflicts: true }, "dropped from the merge queue — CI failed in the queue"],
+		["a conflict, before CI and reviews", { hasConflicts: true, ci: "failing", changesRequestedBy: ["reviewer-alpha"] }, "rebase onto main — conflict"],
+		["CI failing", { ci: "failing", failingChecks: ["ADR Approval Gate", "typecheck", "unit"] }, "make CI green"],
+		["a change request", { changesRequestedBy: ["reviewer-alpha"] }, "address the change request"],
+		["threads awaiting him", { threads: [{ by: "reviewer-alpha" }, { by: "reviewer-beta" }] }, "answer 2 review threads"],
+		["not yet approved", {}, "waiting for approval"],
+		["queued", { isApproved: true, isQueued: true }, "in the merge queue"],
+		["armed", { isApproved: true, isAutoMergeOn: true }, "auto merge on — lands when the gates pass"],
+		["ready, auto merge off", { isApproved: true }, "ready — turn auto merge on"],
+	])("%s", (_name, over, line) => {
+		expect(nextOf(over)).toBe(line);
+	});
+
+	test("the headline is the Next", () => {
+		const red = seenPr(world(mine(3075, { hasConflicts: true, ci: "failing", changesRequestedBy: ["reviewer-alpha"] })), 3075);
+		expect(red.headline).toBe("rebase onto main — conflict");
+	});
+
+	test("a market row has no Next", () => {
+		expect(seenPr(market, 3473).next).toBeNull();
+	});
+});
+
+describe("the headline's first fact wears its source's tone (R15)", () => {
+	test("a gate's Next wears the gate's tone: a conflict, red CI, a change request, threads and a queue drop are bad; waiting for approval warns; a landing sentence is ok", () => {
+		const toneOf = (over: Partial<WorldPull>) => seenPr(world(mine(1, over)), 1).tone;
+		expect(toneOf({ hasConflicts: true })).toBe("bad");
+		expect(toneOf({ ci: "failing" })).toBe("bad");
+		expect(toneOf({ changesRequestedBy: ["reviewer-alpha"] })).toBe("bad");
+		expect(toneOf({ threads: [{ by: "reviewer-alpha" }] })).toBe("bad");
+		expect(toneOf({ dequeuedReason: "CI failed in the queue" })).toBe("bad");
+		expect(toneOf({})).toBe("warn");
+		expect(toneOf({ isApproved: true })).toBe("ok");
+		expect(toneOf({ isApproved: true, isAutoMergeOn: true })).toBe("ok");
+		expect(toneOf({ isApproved: true, isQueued: true })).toBe("ok");
+	});
+
+	test("an obligation on Brian warns — asked you, a re-review due, a worker's question, a draft to post; a live lane is ok; muted, a draft and Later's reasons are none", () => {
+		const tones = Object.fromEntries(seen(market).map((row) => [row.number, row.tone]));
+		expect(tones).toEqual({ 3473: "warn", 3394: "warn", 3303: "none", 3220: "none", 3467: "none", 3380: "none" });
+		expect(seenPr(world(mine(3075, { remembered: { fix: { state: "question", question: "which policy wins?" } } })), 3075).tone).toBe("warn");
+		expect(seenPr(world({ number: 3462, remembered: { draft: { event: "APPROVE", findings: 2 } } }), 3462).tone).toBe("warn");
+		expect(seenPr(world(mine(3075, { ci: "failing", remembered: { fix: { state: "running" } } })), 3075).tone).toBe("ok");
+		expect(seenPr(world({ number: 3462, remembered: { review: { sessionId: "sess-1" } } }), 3462).tone).toBe("ok");
+		expect(seenPr(world(mine(3260, { ci: "failing", remembered: { muted: "atHead" } })), 3260).tone).toBe("none");
+		expect(seenPr(world({ number: 3473, requestedReviewers: [ME], remembered: { muted: "atHead" } }), 3473).tone).toBe("none");
+		expect(seenPr(world(mine(3600, { isDraft: true })), 3600).tone).toBe("none");
+	});
+});
+
+describe("what a review thread asks of the author", () => {
+	const owes = (...threads: Thread[]) => seenPr(world(mine(1, { threads })), 1).plate === "needsYou";
+
+	test("a human's thread is owed while the reviewer had the last word; once the author answered, or it is resolved, it is not", () => {
+		expect(owes({ by: "reviewer-alpha" })).toBe(true);
+		expect(owes({ by: "reviewer-alpha", lastBy: ME })).toBe(false);
+		expect(owes({ by: "reviewer-alpha", isResolved: true })).toBe(false);
+	});
+
+	test("a thread opened inside an approval is a note, never owed work", () => {
+		expect(owes({ by: "reviewer-alpha", in: "APPROVED" })).toBe(false);
+	});
+
+	test("a bot's thread is owed when its review requested changes, or the finding is P1 or P2; a P3 or a bare bot comment is not", () => {
+		expect(owes({ by: "coderabbitai", isBot: true, in: "CHANGES_REQUESTED" })).toBe(true);
+		expect(owes({ by: "chatgpt-codex-connector", isBot: true, in: "COMMENTED", severity: "P1" })).toBe(true);
+		expect(owes({ by: "chatgpt-codex-connector", isBot: true, in: "COMMENTED", severity: "P2" })).toBe(true);
+		expect(owes({ by: "chatgpt-codex-connector", isBot: true, in: "COMMENTED", severity: "P3" })).toBe(false);
+		expect(owes({ by: "coderabbitai", isBot: true, in: "COMMENTED" })).toBe(false);
+	});
+});
+
+describe("Brian's own PR files under Needs you when its Next is his press", () => {
+	const red3075 = (remembered: WorldPull["remembered"] = {}) => mine(3075, { hasConflicts: true, ci: "failing", remembered });
+
+	test.each<[string, Partial<WorldPull>, Plate]>([
+		["red CI is Needs you", { ci: "failing" }, "needsYou"],
+		["a change request is Needs you", { changesRequestedBy: ["reviewer-alpha"] }, "needsYou"],
+		["a conflict is Needs you", { hasConflicts: true }, "needsYou"],
+		["dropped from the queue is Needs you", { dequeuedReason: "CI failed in the queue" }, "needsYou"],
+		["a thread awaiting him is Needs you", { threads: [{ by: "reviewer-alpha" }] }, "needsYou"],
+		["an approval with a side note is not his press: Yours", { isApproved: true, threads: [{ by: "reviewer-alpha", in: "APPROVED" }] }, "yours"],
+		["waiting on a review is Yours", { requestedReviewers: ["reviewer-beta"] }, "yours"],
+		["green and approved is Yours", { isApproved: true }, "yours"],
+	])("%s", (_name, over, plate) => {
+		expect(seenPr(world(mine(1, over)), 1).plate).toBe(plate);
+	});
+
+	test("red with no worker on it: Needs you with Fix on the row; a worker on it: Working with Stop; Fixing on: Yours, the worker to come", () => {
+		expect(seenPr(world(red3075()), 3075)).toMatchObject({ plate: "needsYou", press: "Fix" });
+		expect(seenPr(world(red3075({ fix: { state: "running" } })), 3075)).toMatchObject({ plate: "working", headline: "fixing", press: "Stop" });
+		expect(seenPr({ switches: { fixing: "ask" }, prs: [red3075()] }, 3075)).toMatchObject({ plate: "yours", press: null });
+	});
+
+	test("a green, approved PR is Yours with Auto merge as its press; queued or armed, nothing to press", () => {
+		expect(seenPr(world(mine(3080, { isApproved: true })), 3080)).toMatchObject({ plate: "yours", headline: "ready — turn auto merge on", press: "Auto merge" });
+		expect(seenPr(world(mine(3080, { isApproved: true, isAutoMergeOn: true })), 3080)).toMatchObject({ headline: "auto merge on — lands when the gates pass", press: null });
+		expect(seenPr(world(mine(3080, { isApproved: true, isQueued: true })), 3080)).toMatchObject({ headline: "in the merge queue", press: null });
+	});
+
+	test("dropped from the merge queue: not ready to arm again until it is fixed", () => {
+		const dropped = seenPr(world(mine(3394, { isApproved: true, dequeuedReason: "CI failed in the queue" })), 3394);
+		expect(dropped).toMatchObject({ plate: "needsYou", press: "Fix", headline: "dropped from the merge queue — CI failed in the queue" });
+		expect(dropped.gates?.land).toBe("bad");
+	});
+
+	test("his draft is Later, in the drafts fold, with no press on the row", () => {
+		expect(seenPr(world(mine(3600, { isDraft: true })), 3600)).toMatchObject({ plate: "yourDrafts", later: null, press: null });
+	});
+
+	test("a worker's question files under Needs you with Answer on the row", () => {
+		const asked = seenPr(world(mine(3075, { remembered: { fix: { state: "question", question: "which policy wins?" } } })), 3075);
+		expect(asked).toMatchObject({ plate: "needsYou", headline: "asks you · which policy wins?", press: "Answer" });
+	});
+
+	test("a stack child whose base is another open PR says where it lands", () => {
+		const stacked = world(
+			mine(3075, { branch: "brian/registry", base: "main", hasConflicts: true }),
+			mine(3131, { branch: "brian/migrations", base: "brian/registry", isApproved: true }),
+		);
+		expect(seenPr(stacked, 3131)).toMatchObject({ landsAfter: 3075 });
+		expect(seenPr(stacked, 3075).headline).toBe("rebase onto main — conflict");
+		expect(page(stacked).needsYou).toEqual([3075, 3131]);
+	});
+
+	test("a conflicted stack child says the PR it rebases onto, not the branch (R16); a root still names its base branch", () => {
+		const stacked = world(
+			mine(3394, { branch: "brian/the-4932", base: "main" }),
+			mine(3402, { branch: "brian/the-4955", base: "brian/the-4932", hasConflicts: true }),
+			mine(3407, { branch: "brian/the-4943", base: "brian/the-4955", hasConflicts: true }),
+			mine(3439, { branch: "brian/the-5018", base: "main", hasConflicts: true }),
+		);
+		expect(seenPr(stacked, 3402)).toMatchObject({ headline: "rebase onto #3394 — conflict", next: "rebase onto #3394 — conflict", landsAfter: 3394 });
+		expect(seenPr(stacked, 3407)).toMatchObject({ headline: "rebase onto #3402 — conflict", landsAfter: 3402 });
+		expect(seenPr(stacked, 3439)).toMatchObject({ headline: "rebase onto main — conflict", landsAfter: null });
+		/* The branch pair stays the Rebase gate's, on the desk. */
+		expect(seenPr(stacked, 3402).gates?.rebase).toBe("bad");
+	});
+
+	test("Needs you holds others' asks before his own, each by wait", () => {
+		const order = world(
+			mine(3119, { ci: "failing", waitingHours: 8 * 24 }),
+			{ number: 3473, requestedReviewers: [ME], waitingHours: 30 },
+			mine(3075, { ci: "failing", waitingHours: 30 }),
+			{ number: 3419, requestedReviewers: [ME], waitingHours: 9 },
+		);
+		expect(page(order).needsYou).toEqual([3473, 3419, 3119, 3075]);
+	});
+});
+
+describe("the rows the Inbox is told about", () => {
+	test("every row that needs Brian's answer is in the Inbox, unresolved, opening on its PR", () => {
+		const calls = world(
+			mine(3470, { remembered: { fix: { state: "question", question: "keep both columns?" } } }),
+		);
+		expect(inboxOf(calls)).toEqual([
+			{ id: "pr:3470", what: "asks you · keep both columns?", at: NOW, unresolved: true, target: { kind: "desk", key: "3470" } },
+		]);
+	});
+
+	test("no call, no row", () => {
+		expect(inboxOf(market)).toEqual([]);
+	});
+});

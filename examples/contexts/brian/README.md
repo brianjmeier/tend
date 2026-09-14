@@ -1,31 +1,28 @@
 # Brian's Tend setup — reference snapshot
 
 A sanitized source snapshot of Brian's current setup, copied from ai-sharing on
-2026-09-09. It lets an agent with only this repository understand the authored
+2026-09-13. It lets an agent with only this repository understand the authored
 workflow. This is an independent copy, not a live connection to Brian's setup.
-The original setup and installed configuration are unchanged.
+The live setup is managed separately; this directory contains only sanitized source.
 
 ## Start here
 
 - `contexts/workers/`: delegation, managed checkouts, lifecycle, inbox, and boards.
-- `contexts/prs/`: pull-request discovery, reviews, fixing, and the personal solo flow.
-- `contexts/profile/`: selection and explicit application of Work/Personal profiles.
-- `contexts/shells/`: shell sessions using the selected profile.
+- `contexts/prs/`: one shared pull-request store, reviews, fixing, and PR list/detail views.
+- `contexts/shells/`: shell sessions on the Work machine.
 - `contexts/tunnels/` and `contexts/tunnel-requests/`: local forwarding and remote requests.
 - `lib/`: shared workflow policy, process management, GitHub access, and durable state.
-- `configuration/selection.json`: the selection at copy time (Personal / Tend).
 - `docs/`: selected workflow and board reference notes.
 
 Context entries and views own the workflow; the shared libraries show how they
-compose it. The existing relative `lib` and `profile` links resolve entirely
+compose it. The existing relative `lib` links resolve entirely
 inside this snapshot. No link points to ai-sharing or an installed configuration.
 
 ## What was sanitized
 
 GitHub owners, organization references, identifiable reviewer handles, Linear
 workspace identifiers, SSH aliases, and user home paths use example values.
-Workflow names and behavior remain recognizable. The profile CLI uses explicit
-control-flow narrowing to satisfy this repository’s TypeScript checks. Repository origins and absolute
+Workflow names and behavior remain recognizable. Repository origins and absolute
 paths are placeholders; configure them before trying to run these contexts.
 
 Only selected tracked source files were copied, using their current working-tree
@@ -52,3 +49,7 @@ bun run check-types:examples
 
 Refresh by copying source again and reapplying sanitization. Do not copy runtime
 state or unsanitized backups into this repository or its Git history.
+
+Work is the only active configuration. The profile selector and separate Personal
+PR implementation were removed; machine, model, and repository dependencies live
+in `lib/workflow-profile.ts`. PR state stays in context-owned files, not Tend core.

@@ -44,18 +44,17 @@ const temp = (prefix: string): string => {
   return path
 }
 
-const personal = (): WorkflowProfile => createWorkflowProfile({ mode: "personal", personalRepository: "tend" })
-const work = (): WorkflowProfile => createWorkflowProfile({ mode: "work", personalRepository: "tend" })
+const work = (): WorkflowProfile => createWorkflowProfile()
 
 /** The context over a private state root, the kit's sessions on its board,
  *  and the roster it reads — seeded the way delegation would have left it. */
-const fixture = async (profile: WorkflowProfile = personal(), machine = "local", sessionMachine = "local") => {
+const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.internal", sessionMachine = "brian@dev.internal") => {
   process.env.XDG_STATE_HOME = temp("tend-state-")
   const context = createWorkersContext(profile)
   const kit = conversationTestKit()
   const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")) })
   const draws: WorkerRegion[] = []
-  const tend = { draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }) } as unknown as Tend<WorkerRegion, WorkerCard>
+  const tend = { draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: kit.sessions } as unknown as Tend<WorkerRegion, WorkerCard>
   const spawn = (name: string) => kit.sessions.spawn({ displayName: name, conversation: {} })
   const isolated = await spawn("worker:iso · Fix the thing")
   const shared = await spawn("worker:shr · Read the thing")
@@ -94,7 +93,25 @@ test("the five actions stand beside every Workers action that was there, with th
   }
   expect(["filesList", "filesRead", "filesSave", "filesComplete"].map((name) => actions[name]?.access)).toEqual(["user", "user", "user", "user"])
   expect(actions.filesReveal?.access).toBe("context")
-  expect(context.machine.transport).toBe("local")
+  expect(context.machine.transport).toBe("ssh")
+})
+
+test("a row's answer rides sessions.respond in the daemon's one shape (R10): an option or a reply as value, a permission as confirmed — denied is false, never a cancel", async () => {
+  const f = await fixture()
+  expect(f.context.actions?.answer?.access).toBe("user")
+  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "r1", value: "shared" })
+  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "r2", confirmed: false })
+  await f.invoke("answer", { sessionId: f.isolated.id, requestId: "r3", value: "Keep the guard fail-closed." })
+  expect(f.kit.get(f.isolated.id).responses).toEqual([
+    { requestId: "r1", response: { value: "shared" } },
+    { requestId: "r2", response: { confirmed: false } },
+    { requestId: "r3", response: { value: "Keep the guard fail-closed." } },
+  ])
+  /* One shape per answer, and always one. */
+  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "r4" })).rejects.toThrow("value or with confirmed")
+  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "r4", value: "a", confirmed: true })).rejects.toThrow("not both")
+  /* A session not on the board is the daemon's refusal, not a swallowed one. */
+  await expect(f.invoke("answer", { sessionId: "sess-nowhere", requestId: "r5", value: "a" })).rejects.toThrow("not on the board")
 })
 
 nativeTest("rootFor answers from the roster: an isolated Worker's clone, a shared Worker's checkout; foreign and unrostered sessions are refused with their own words", async () => {
@@ -143,11 +160,32 @@ nativeTest("filesReveal is the Worker's own cue: the user is refused, an agent c
 })
 
 nativeTest("the authority is the canonical hosting machine: an SSH alias accepts its resolved sessions and refuses historical local sessions", async () => {
-  const f = await fixture(work(), "brian@dev.internal")
+  const f = await fixture(work(), "brian@dev.internal", "local")
   expect(f.context.machine.transport).toBe("ssh")
   /* Historical local sessions remain local even when the context now runs remotely. */
   await expect(f.invoke("filesRead", f.file(f.isolated.id, "worker:iso"))).rejects.toThrow("does not match this context’s machine (brian@dev.internal)")
   const resolved = await fixture(work(), "brian@dev.internal", "brian@dev.internal")
   expect(resolved.context.machine).toMatchObject({ transport: "ssh", host: "dev-example" })
   expect(await resolved.invoke("filesRead", resolved.file(resolved.isolated.id, "worker:iso"))).toMatchObject({ text: "iso\n" })
+})
+
+/* ————— done: the Worker says its work is finished, and Brian decides what becomes of it ————— */
+
+nativeTest("a Worker says it is done: only its own session may say so, the roster keeps the word and the PR, and the draw carries it as a need with an inbox row", async () => {
+  const f = await fixture()
+  const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, work().state.namespace("workers")) })
+  await expect(f.invoke("done", { summary: "Pushed the fix; PR is up." })).rejects.toThrow("Worker")
+  await expect(f.invoke("done", { summary: "Pushed the fix; PR is up.", pr: 0 }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow("pull request")
+  await expect(f.invoke("done", { summary: "Pushed the fix; PR is up." }, { kind: "agent", sessionId: f.unrostered.id })).rejects.toThrow("not a Worker")
+  const said = (await f.invoke("done", { summary: "Pushed the fix; PR is up.", pr: 42 }, { kind: "agent", sessionId: f.isolated.id })) as { message: string }
+  expect(said.message).toContain("End your turn")
+  const entry = (await roster.entries()).find((candidate) => candidate.slot === "iso")!
+  expect(entry.done).toMatchObject({ summary: "Pushed the fix; PR is up.", pr: 42 })
+  const drawn = f.draws.at(-1)!
+  expect(drawn.workers.find((worker) => worker.slot === "iso")?.done).toMatchObject({ summary: "Pushed the fix; PR is up.", pr: 42 })
+  expect(drawn.inbox).toMatchObject([{ kind: "needs", unresolved: true, what: "done: Pushed the fix; PR is up. · PR #42", target: { kind: "session", id: f.isolated.id } }])
+  /* Said again, the later word stands; with no PR, none is named. */
+  await f.invoke("done", { summary: "Nothing to push after all." }, { kind: "agent", sessionId: f.isolated.id })
+  expect((await roster.entries()).find((candidate) => candidate.slot === "iso")!.done).toMatchObject({ summary: "Nothing to push after all.", pr: null })
+  expect(f.draws.at(-1)!.inbox).toMatchObject([{ what: "done: Nothing to push after all." }])
 })

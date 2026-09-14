@@ -1,0 +1,64 @@
+import { expect, test } from "bun:test"
+import { makeStore } from "./store"
+import { EMPTY_MEMORY } from "./memory"
+import { factsOf, page } from "./testing/board"
+import { tendOf } from "./testing/tend"
+import { DEV, ME } from "./testing/world"
+import type { Io } from "./lanes"
+
+test("non-auto reviews without a warning still wait for Post", async () => {
+  const tend = await tendOf({ switches: { reviewing: "ask" }, prs: [{ number: 1, requestedReviewers: [ME] }] })
+  await tend.tick()
+  await tend.reports.review("sess-1", { pr: 1, needsBrian: false })
+  await tend.tick()
+  expect(tend.happened.filter((event) => event.kind === "posted")).toEqual([])
+  expect(tend.seen()[0]).toMatchObject({ plate: "needsYou", press: "Post" })
+})
+
+test("muting removes a stack member from active plates; own drafts stay separate", () => {
+  const result = page({ prs: [
+    { number: 1, author: ME, branch: "a", isDraft: true },
+    { number: 2, author: ME, base: "a", ci: "failing", remembered: { muted: "atHead" } },
+    { number: 3, isDraft: true },
+  ] })
+  expect(result).toMatchObject({ yourDrafts: [1], muted: [2], later: [3], needsYou: [] })
+})
+
+test("a fix awaiting Brian precedes ordinary review requests", () => {
+  const result = page({ prs: [
+    { number: 1, requestedReviewers: [ME], waitingHours: 100 },
+    { number: 2, author: ME, remembered: { fix: { state: "question", question: "Push these commits?" } } },
+  ] })
+  expect(result.needsYou).toEqual([2, 1])
+})
+
+test("queued work remains Pending until launch and failed launch restores its prior state", async () => {
+  const gh = factsOf({ number: 1, requestedReviewers: [ME] }, { prs: [] })
+  let fail = true
+  const draftCalls: boolean[] = []
+  const io: Io = {
+    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "b", capacity: 1, statePath: "unused" },
+    now: () => 100,
+    file: { read: async () => null, write: async () => {} },
+    github: { graphql: async () => { throw new Error("unexpected refresh") }, post: async () => {}, autoMerge: async () => {}, comment: async () => {}, setDraft: async (_n, draft) => { draftCalls.push(draft) } },
+    roster: async () => [], reports: { take: async () => null },
+    workers: { delegate: async () => { if (fail) throw new Error("Host is offline"); return { id: "worker", running: true, startedAt: 100, lastActiveAt: 100, checkout: "" } }, send: async () => {}, stop: async () => {}, retire: async () => {} },
+  }
+  const store = makeStore(io, { prs: [{ gh, memory: EMPTY_MEMORY, parent: null }], refreshedAt: 100 })
+  await store.actions.review(1)
+  expect(store.rows()[0]).toMatchObject({ plate: "working", headline: "Pending", pending: "review" })
+  await store.tick()
+  expect(store.rows()[0]).toMatchObject({ plate: "needsYou", pending: null })
+  expect(store.rows()[0]!.actionError).toContain("Host is offline")
+  fail = false
+  await store.actions.review(1)
+  await store.tick()
+  expect(store.rows()[0]).toMatchObject({ plate: "working", headline: "reviewing", pending: null, actionError: null })
+  await expect(store.actions.setDraft(1, true)).rejects.toThrow("Only your pull requests")
+  const own = makeStore(io, { prs: [{ gh: { ...gh, author: DEV }, memory: EMPTY_MEMORY, parent: null }], refreshedAt: 100 })
+  await own.actions.setDraft(1, true)
+  expect(own.rows()[0]).toMatchObject({ isDraft: true, plate: "yourDrafts" })
+  await own.actions.setDraft(1, false)
+  expect(own.rows()[0]).toMatchObject({ isDraft: false, plate: "yours" })
+  expect(draftCalls).toEqual([true, false])
+})

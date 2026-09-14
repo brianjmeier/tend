@@ -1,0 +1,227 @@
+/**
+ * A world into a running Pull requests store, through the code behind it:
+ * Brian presses, workers report, time passes — and the harness answers what
+ * happened out in the world and what Brian sees now. Like `board.ts`, this
+ * is the one file that knows the implementation: the store, its Io, the
+ * shape GitHub's answer takes.
+ */
+
+import type { PullNode } from "../facts"
+import type { Io } from "../lanes"
+import type { Memory as Remembered, Report, Session } from "../memory"
+import { makeStore } from "../store"
+import { seenRows } from "./board"
+import { DEV, headOf, loginOf, NOW, type Happened, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
+
+const OLDER_HEAD = "f".repeat(40)
+const MINUTE_MS = 60_000
+const HOUR_MS = 60 * MINUTE_MS
+
+const iso = (ms: number) => new Date(ms).toISOString()
+
+const ROLLUP = { green: "SUCCESS", failing: "FAILURE", running: "PENDING" } as const
+
+/** GitHub's answer for one pull request, as the query shapes it. */
+const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => {
+  const dev = world.me ?? DEV
+  const bot = world.reviewBot ?? "coderabbitai"
+  const author = loginOf(pull.author ?? "reviewer-alpha", dev)
+  const head = pull.head ?? headOf(pull.number)
+  const committedAt = now - (pull.headAgeMinutes ?? 60) * MINUTE_MS
+  const ci = pull.ci ?? "green"
+  const botReviewedAt = pull.reviewBot === "reviewedHead" ? head : pull.reviewBot === "reviewedOlderHead" ? OLDER_HEAD : null
+  return {
+    number: pull.number,
+    title: pull.title ?? `PR ${pull.number}`,
+    url: `https://github.com/${world.repository ?? "acme/repo"}/pull/${pull.number}`,
+    createdAt: iso(now - (pull.waitingHours ?? 1) * HOUR_MS),
+    author: { login: author },
+    headRefOid: head,
+    headRefName: pull.branch ?? `${author}/the-${pull.number}`,
+    baseRefName: pull.base ?? "main",
+    isDraft: pull.isDraft ?? false,
+    mergeable: pull.hasConflicts ? "CONFLICTING" : "MERGEABLE",
+    reviewDecision: (pull.changesRequestedBy ?? []).length > 0 || pull.reviewBot === "changesRequested" ? "CHANGES_REQUESTED" : pull.isApproved ? "APPROVED" : pull.isApprovalShort ? "REVIEW_REQUIRED" : null,
+    autoMergeRequest: pull.isAutoMergeOn ? { enabledAt: iso(now) } : null,
+    mergeQueueEntry: pull.isQueued ? { position: pull.queuePosition ?? 1 } : null,
+    queueEvents: { nodes: pull.dequeuedReason === undefined ? [] : [{ __typename: "RemovedFromMergeQueueEvent", createdAt: iso(committedAt + MINUTE_MS), reason: pull.dequeuedReason }] },
+    labels: { nodes: pull.isAdr ? [{ name: "adr" }] : [] },
+    reviewRequests: { nodes: (pull.requestedReviewers ?? []).map((login) => ({ requestedReviewer: { login: loginOf(login, dev) } })) },
+    commits: { nodes: [{ commit: { committedDate: iso(committedAt), statusCheckRollup: ci === "unknown" ? null : { state: ROLLUP[ci] }, author: { user: { login: loginOf(pull.lastCommitBy ?? pull.author ?? "reviewer-alpha", dev) } } } }] },
+    myReviews: { nodes: pull.myReviewAt === undefined ? [] : [{ commit: { oid: pull.myReviewAt } }] },
+    botReviews: { nodes: botReviewedAt === null ? [] : [{ commit: { oid: botReviewedAt } }] },
+    comments: { nodes: pull.hasNudgedThisHead ? [{ author: { login: dev }, body: `@${bot} I pushed, please rereview`, createdAt: iso(committedAt + MINUTE_MS) }] : [] },
+    reviewThreads: {
+      nodes: (pull.threads ?? []).map((thread) => ({
+        isResolved: thread.isResolved ?? false,
+        opening: { nodes: [{ author: { __typename: thread.isBot ? "Bot" : "User", login: loginOf(thread.by, dev) }, body: thread.severity === undefined ? "a finding" : `${thread.severity} Badge a finding`, pullRequestReview: { state: thread.in ?? "COMMENTED" } }] },
+        latest: { nodes: [{ author: { login: loginOf(thread.lastBy ?? thread.by, dev) } }] },
+      })),
+    },
+  }
+}
+
+export type ReviewReport = { pr: number; event?: "APPROVE" | "REQUEST_CHANGES" | "COMMENT"; head?: string; needsBrian?: boolean }
+export type FixReportInput = { pr: number; verdict?: "fixed" | "already-fixed" | "needs-brian" | "blocked" | "stopped"; summary?: string; questions?: string[]; head?: string; pushed?: string }
+
+const NAMESPACE_OF_ROLE = { fix: "prs-fixing", review: "prs-review" } as const
+const checkoutOf = (pr: number, session: NonNullable<WorldPull["remembered"]>["session"] & object): string => {
+  if (session.checkout !== undefined) return session.checkout
+  if (session.role === undefined || session.role === "hand") return `/clones/hand-${pr}`
+  return `/state/${NAMESPACE_OF_ROLE[session.role]}/workspaces/slot-${session.id}/checkout`
+}
+
+/** A Pull requests store standing on a world, with fake seams: no GitHub, no roster, no clones. */
+export const tendOf = async (world: World) => {
+  const dev = world.me ?? DEV
+  let nowMs = Date.parse(world.now ?? NOW)
+  const pulls = new Map(world.prs.map((pull) => [pull.number, { ...pull }]))
+  const pull = (number: number): WorldPull => {
+    const found = pulls.get(number)
+    if (found === undefined) throw new Error(`Pull request #${number} is not on GitHub.`)
+    return found
+  }
+  const roster = new Map<string, Session>()
+  const happened: Happened[] = []
+  const mailbox = new Map<string, Report[]>()
+  const files = new Map<string, string>()
+  let spawns = 0
+  let whileAnswering: (() => Promise<void>) | null = null
+
+  const memoriesText = JSON.stringify({
+    version: 2,
+    switches: { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" },
+    memories: Object.fromEntries(world.prs.flatMap((candidate) => {
+      const remembered = candidate.remembered ?? {}
+      const session = remembered.session
+      const head = candidate.head ?? headOf(candidate.number)
+      const isMine = loginOf(candidate.author ?? "reviewer-alpha", dev) === dev
+      if (session !== undefined) {
+        const live: Session = { id: session.id, running: session.state === "running", checkout: checkoutOf(candidate.number, session), startedAt: nowMs, lastActiveAt: nowMs }
+        if (session.state !== "archived") roster.set(session.id, live)
+      }
+      const memory: Partial<Remembered> = {
+        session: session === undefined ? null : { id: session.id, running: session.state === "running", checkout: checkoutOf(candidate.number, session), startedAt: nowMs, lastActiveAt: nowMs },
+        draft: remembered.draft === undefined ? null : { kind: "reviewed", head: remembered.draft.head ?? head, summary: "one finding", verdict: remembered.draft.event, findings: Array.from({ length: remembered.draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), needsBrian: true },
+        instruction: remembered.instruction ?? null,
+        mutedAt: remembered.muted === undefined ? null : isMine ? "*" : remembered.muted === "atHead" ? head : OLDER_HEAD,
+      }
+      return [[String(candidate.number), memory]]
+    })),
+  })
+  const statePath = "/state/prs.json"
+  files.set(statePath, memoriesText)
+
+  const io: Io = {
+    settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "repo", capacity: world.capacity ?? 30, statePath },
+    now: () => nowMs,
+    file: {
+      read: async (path) => files.get(path) ?? null,
+      write: async (path, text) => { files.set(path, text) },
+    },
+    github: {
+      graphql: async () => {
+        const meanwhile = whileAnswering
+        whileAnswering = null
+        if (meanwhile !== null) await meanwhile()
+        return { repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: "" }, nodes: [...pulls.values()].filter((candidate) => !candidate.isMerged).map((candidate) => nodeOf(candidate, world, nowMs)) } } }
+      },
+      post: async (number, _review, at, verdict) => { happened.push({ kind: "posted", pr: number, head: at, event: verdict }) },
+      autoMerge: async (number, on) => { happened.push({ kind: "autoMerge", pr: number, on }) },
+      comment: async (number, body) => { happened.push({ kind: "commented", pr: number, body }) },
+    },
+    roster: async () => [...roster.values()],
+    workers: {
+      delegate: async ({ goal, branch }) => {
+        spawns += 1
+        const session: Session = { id: `sess-${spawns}`, running: true, checkout: `/clones/${branch}`, startedAt: nowMs, lastActiveAt: nowMs }
+        roster.set(session.id, session)
+        happened.push({ kind: "started", pr: Number(/#(\d+)/.exec(goal)?.[1] ?? 0), session: session.id, checkout: session.checkout, goal })
+        return session
+      },
+      send: async (session, body) => {
+        happened.push({ kind: "spoken", session: session.id, words: body })
+        const live = roster.get(session.id)
+        if (live !== undefined) roster.set(session.id, { ...live, running: true, lastActiveAt: nowMs })
+      },
+      stop: async (session) => {
+        happened.push({ kind: "stopped", session: session.id })
+        const live = roster.get(session.id)
+        if (live !== undefined) roster.set(session.id, { ...live, running: false })
+      },
+      retire: async (session) => {
+        happened.push({ kind: "stopped", session: session.id })
+        roster.delete(session.id)
+      },
+    },
+    reports: { take: async (session) => mailbox.get(session.id)?.shift() ?? null },
+  }
+
+  const store = makeStore(io)
+  await store.load()
+  await store.refresh()
+
+  const file = (session: string, report: Report) => { mailbox.set(session, [...(mailbox.get(session) ?? []), report]) }
+  const currentHead = (number: number) => pull(number).head ?? headOf(number)
+
+  return {
+    happened,
+    tick: async () => {
+      nowMs += 4 * MINUTE_MS
+      await store.tick()
+    },
+    wait: (minutes: number) => { nowMs += minutes * MINUTE_MS },
+    /** What happens out in the world while GitHub is still answering the next read. */
+    whileGitHubAnswers: (meanwhile: () => Promise<void>) => { whileAnswering = meanwhile },
+    github: (number: number, over: Partial<Pull>) => { pulls.set(number, { ...pull(number), ...over }) },
+    worker: (session: string, state: WorkerState) => {
+      const live = roster.get(session)
+      if (live === undefined) throw new Error(`No worker ${session} on the roster.`)
+      if (state === "archived") roster.delete(session)
+      else roster.set(session, { ...live, running: state === "running", lastActiveAt: state === "running" ? nowMs : live.lastActiveAt })
+    },
+    press: {
+      review: (pr: number, words?: string) => store.actions.review(pr, words ?? null),
+      fix: (pr: number, words?: string) => store.actions.fix(pr, words ?? null),
+      stop: (pr: number) => store.actions.stop(pr),
+      post: (pr: number) => store.actions.post(pr),
+      discard: (pr: number) => store.actions.discard(pr),
+      talk: (pr: number, words: string) => store.actions.send(pr, words),
+      answer: (pr: number, words: string) => store.actions.answer(pr, words),
+      mute: (pr: number) => store.actions.mute(pr),
+      unmute: (pr: number) => store.actions.unmute(pr),
+      autoMerge: (pr: number, on: boolean) => store.actions.autoMerge(pr, on),
+      switch: (name: "fixing" | "reviewing", mode: Mode) => store.actions.setSwitch(name, mode),
+    },
+    reports: {
+      question: async (session: string, report: { pr: number; question: string }) => { file(session, { kind: "question", question: report.question }) },
+      review: async (session: string, report: ReviewReport) => {
+        file(session, { kind: "reviewed", head: report.head ?? currentHead(report.pr), summary: "APPROVE at the real head.", verdict: report.event ?? "APPROVE", findings: [], needsBrian: report.needsBrian ?? false })
+      },
+      fix: async (session: string, report: FixReportInput) => {
+        const verdict = report.verdict ?? "already-fixed"
+        if (verdict === "fixed") return file(session, { kind: "pushed", head: report.pushed ?? report.head ?? currentHead(report.pr), summary: report.summary ?? "done" })
+        if (verdict === "needs-brian") return file(session, { kind: "question", question: report.questions?.[0] ?? report.summary ?? "?" })
+        if (verdict === "already-fixed") return file(session, { kind: "nothing", reason: report.summary ?? "nothing to do" })
+        return file(session, { kind: "failed", reason: report.summary ?? verdict })
+      },
+    },
+    /** What Brian sees now. */
+    seen: (): Seen[] => seenRows(store.rows()),
+    /** What Tend remembers about a PR. */
+    remembered: async (pr: number): Promise<Memory> => {
+      const memory = store.read().memories.get(pr)
+      return {
+        session: memory?.session?.id ?? null,
+        checkout: memory?.session?.checkout ?? null,
+        draft: memory?.draft == null ? null : { head: memory.draft.head, event: memory.draft.verdict },
+        instructions: memory?.instruction == null ? [] : [memory.instruction],
+        isWatched: memory?.pressed === true || memory?.session != null,
+        isMuted: memory?.mutedAt != null,
+      }
+    },
+    dispose: () => {},
+  }
+}
+
+export type Tend = Awaited<ReturnType<typeof tendOf>>

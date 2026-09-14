@@ -43,11 +43,6 @@ const workCheck = async (runner: ManagedCommandRunner): Promise<ProfileAccessRes
 	}
 };
 
-export const localProfileAccess: ProfileAccess = {
-	check: async () => ({ kind: "available" }),
-	authenticate: async () => ({ kind: "available" }),
-};
-
 export const workProfileAccess: ProfileAccess = {
 	check: workCheck,
 	authenticate: async (runner) => {

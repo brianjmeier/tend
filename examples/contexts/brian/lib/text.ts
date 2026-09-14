@@ -6,6 +6,9 @@
 export const clip = (text: string, limit: number): string =>
 	text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
 
+/** The shared boundary at which rows show days instead of hours. */
+export const DAYS_FROM_HOURS = 24;
+
 /** An age in hours as the glance prints it. Past two days, hours stop meaning
  *  anything and the age prints in days (Brian's ruling: "83d", no tooltip). */
 export const hoursWord = (hours: number): string =>

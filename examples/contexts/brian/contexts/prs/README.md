@@ -1,139 +1,139 @@
 # Pull Requests
 
-`prs` is the one board for the PR market, Brian's authored pull requests,
-review lanes, and deterministic fix folds. The loop reads the visible market
-from GitHub itself (one market search on an adaptive 30-second-to-four-minute
-cadence), repairs detail and landing facts on attention, reconciles visible
-workers, and draws cached state even when the poll is not due or the GitHub
-budget is resting. **Refresh** on the board reads again now; opening or hovering
-cards never rearms the full market poll. GitHub's cheap `updatedAt` fact re-arms the richer
-diagnosis only for watched PRs, so new review comments—including Codex P1/P2
-findings—are acted on without polling every thread on every market row.
+One store over one GitHub query. GitHub is the memory: what a PR needs is
+read off its facts every tick, never off a ledger of what Tend did. Tend
+remembers only what GitHub cannot tell — the session on a PR, a worker's
+question, Brian's words, a drafted review, one head stamp, a mute, a press.
 
-Every Tend context shares one GitHub command service. It permits at most one
-`gh` child process at a time, shares identical overlapping reads, and serializes
-mutations without coalescing them. The separate GitHub budget still governs API
-allowance; this service governs process and connection concurrency.
+## The files, in one direction
 
-Autonomy is two switches on the board, persisted in `board.json`: **Reviewing**
-gates the pilot's spawns, **Fixing** gates the fix list's own launches; both
-start off. Switching Reviewing on also makes every activation assert that the
-legacy `pr-review-agent` crontab entry is commented out; the two runners must
-never review the same market at once.
-
-Everything the context knows comes from Tend's own read of GitHub: the board
-and automatic review selection share one market read, and Brian's runner
-criteria and caps are applied to it. Nothing reads or writes another runner's
-data branch: there is no shared queue and no cross-developer lease file. A
-stale market read fails closed. Before a
-launch—and on due ticks while an automatic review is running—GitHub is
-rechecked for open/draft/merge queue/approval-bar state. Repeated failures use
-bounded backoff instead of starting another connection on every tick.
-
-Review publication is a separate persisted policy. **Agent decides** is the
-default; **Auto post** always publishes a valid returned review; **Ask me**
-always parks it in **Your call**. A round snapshots the policy it started with,
-and the context—not its Worker—performs the GitHub mutation.
-
-Review work has one durable run per PR: **starting** claims the PR immediately,
-**delegating** records the prepared checkout before the worker side effect, and
-**running** names the roster worker. Every transition is durable; the accepted
-**starting** state and adopted **running** state redraw immediately, so a press
-moves the PR into **Working** before remote setup completes and the board and
-opened desk always read the same state. Concurrent Review presses join the same
-launch rather than spawning or failing twice. Older `active`/`launching` board
-files migrate into this phased store when read.
-
-The review ledger (`review-ledger.json`, Tend's own durable file) is the one
-record of which reviews are live, drafted, posted or failed; there is no
-cross-host mutex. Review sessions use a pinned read-only
-checkout and Kimi K3 with `xhigh` thinking. Drafts return to **Your call** with per-finding consent;
-posting is performed by the context and refuses if the head has moved, leaving
-the draft for a fresh Review or Discard. A review posted directly on GitHub
-settles and clears the corresponding local draft on the next due observation;
-GitHub is the publication source of truth.
-
-Fixing calls the adjacent W3 module, which owns the durable list, ordered fold
-stack, writable checkout, and fix-report verification. **Watch** and
-**Unwatch** persist their intent immediately; remote diagnosis, delegation,
-interrupt and worktree-report collection run from the next observation rather
-than holding the button open. Retained stop/report cards are checked against
-GitHub even after Unwatch removes their watch entry. Merged or closed PRs leave
-the board once any current reporter settles; an absent PR last read as open is
-checked again on the next due observation.
-
-Open same-author PRs form a **PR stack tree** when one row's `baseRefName`
-exactly names another row's `headRefName`. That topology is inferred once in
-`internal/pr-stacks.ts` and shared by the board and fix scheduler; ambiguous
-heads, cycles, and cross-repository edges fail safe as standalone rows.
-The board renders that graph with the same card-folder language as Workers:
-the root card visibly contains its recursively nested children and sibling
-branches. The whole tree files under its most urgent member—**Needs you**, then
-**Working**, then its ambient list—while each contained card keeps its own
-state and actions. Searching for a child preserves its ancestors as context.
-Watching any member watches the whole tree. Fixing gives the tree one writer,
-visits parents before children, and inserts an exclusive rebase of every child
-onto its immediate parent before diagnosing the child's remaining CI/review
-work. Sibling branches share coordination but are not dependencies: a failed
-sibling does not block another branch whose own ancestors completed.
-
-### Stack-aware fixing state machine
-
-```mermaid
-flowchart TD
-    Watch[Watch any PR] --> Enlist[Durably enlist the whole open tree]
-    Enlist --> Lock{Tree writer free?}
-    Lock -- no --> Wait[Queued behind the active PR]
-    Wait --> Lock
-    Lock -- yes --> Pick[Pick the next node whose ancestors completed]
-    Pick --> Parent{Has an immediate parent?}
-    Parent -- yes --> Rebase[Rebase onto that parent]
-    Rebase --> Push[Verify the pushed head SHA]
-    Push --> Diagnose[Read a fresh diagnosis]
-    Parent -- no --> Diagnose
-    Diagnose --> Work{Outstanding fix fold?}
-    Work -- yes --> Worker[Run one fold worker and stream its conversation]
-    Worker --> Report[Collect its report]
-    Report --> Verify{GitHub agrees?}
-    Verify -- yes --> Diagnose
-    Verify -- needs Brian --> Brian[Needs you]
-    Brian -- answered --> Diagnose
-    Verify -- failed after retry --> Failed[Node failed]
-    Work -- no --> Complete[Node complete]
-    Complete --> More{Eligible nodes remain?}
-    More -- yes --> Lock
-    More -- no --> Done[Tree complete]
-    Failed --> Descendants[Block only this node's descendants]
-    Failed --> Sibling{Sibling with completed ancestors?}
-    Sibling -- yes --> Lock
-    Worker -. Stop this PR .-> Stopped[Stop its worker, collect the final report, then stop]
+```
+facts ← memory ← rules ← lanes ← view ← store ← context
 ```
 
-For a branch such as `base → A → A1` and `base → B`, only one of those nodes
-writes at once. `A` failing blocks `A1`; it does not block `B`, because `B`'s
-only ancestor is the completed `base`.
+Each file imports only from the ones to its left.
 
-**Talk** creates a normal context-origin Worker in the PR checkout. Returned
-PR conversations remain rostered and can be restored or woken from Workers;
-they no longer disappear merely because their session left the context view.
-Review and fix lanes use that same conversation surface: opening a PR whose
-Worker is running streams its live session in the desk, with no background-only
-rendering path.
+- **facts.ts** — GitHub's answer, reshaped. One GraphQL query (`PULLS_QUERY`)
+  returns every open PR with what the rules need: CI, conflicts, the review
+  decision, who is asked, the review threads (who opened them, in which
+  review, with what severity badge, who had the last word), the last commit's
+  author and age, the merge queue's entry and its last drop, Brian's and the
+  review bot's last reviewed heads, and whether Brian already nudged the bot at
+  this head.
+- **memory.ts** — `Memory` (session · question · instruction · draft ·
+  handledAt · mutedAt · pressed) and the two ways it changes: `remember` over a
+  worker's `Outcome`, and `presses` for Brian's. `prs.json` is the whole
+  persisted state.
+- **rules.ts** — every reason a PR is or is not picked, as a named question
+  that carries its reason (`isNotMuted` → "muted", `doesOweFix` → "nothing
+  owed", …). A row's headline under Later is its leading refusal.
+- **lanes.ts** — a lane is a name, a mode, rules and one way to work. A
+  mode is `off` (nothing starts by itself), `ask` (workers start by
+  themselves and always wait for approval before posting reviews or pushing fixes) or `auto`
+  (they start and finish alone); a press runs the lane under `ask`.
+  - **fix** (Fixing): mine · open · unclaimed · owes a fix · not handled at
+    this head · parent owes nothing · not given up at this head · pressed or
+    mode on → a worker with `fixBrief`, in the PR's existing session when
+    there is one. Under `auto` it pushes; otherwise it commits without pushing and always asks whether to push.
+  - **review** (Reviewing): theirs · open · unclaimed · CI green · asked me or
+    short of an approval · not reviewed at this head · not given up at this
+    head · pressed or mode on → a worker with `reviewBrief`. Under `auto` the
+    review is posted as filed; otherwise every review waits as a draft for Post.
+  - **nudge**: mine · not muted · my push · the review bot has not reviewed this head ·
+    pushed 30+ minutes ago · not nudged at this head → one comment asking it
+    to review (or rereview).
+  - **cleanup**: merged with a session → retire it.
+  A worker that fails, stalls or quits without a report is woken once more
+  at that head, on the same session; a second failure there gives the PR
+  back to Brian (`failed twice at this head`), and his press re-arms one try.
+- **view.ts** — a PR's situation, read top-down from `SITUATIONS`: the first
+  that holds gives the plate, the press standing on the row and the headline.
+  `NEXT` is the first failing gate as the action; the four gates carry their
+  tone and a fact each.
+- **page.ts** — the rows filed onto the seven plates, stacks nested under their
+  root and filed under the most urgent member, Needs you ordered pending reviews and questions first, then others-first
+  and longest wait.
+- **store.ts** — the one mutable cell. `tick()`: refresh GitHub and the roster
+  when due (60 s → 120 s → 240 s while nothing changes; a press quickens),
+  settle the workers' reports, count a session that stopped with no report as
+  a failure, reap stalled sessions (20 minutes silent or 2 hours old), then
+  run every lane in order within capacity.
+- **context.ts** — the only file that knows Tend: builds `Io` from
+  `gh`, the worker delegation and the sessions API, declares the actions, and
+  keeps the workers' reports until the tick that settles them.
 
-User actions remain live in every switch state. A market read older than ten
-minutes refuses autonomy, never a press: a pressed pull request is read from
-GitHub directly. **Merge** only arms GitHub auto-merge after a fresh readiness
-check; workers cannot invoke it.
+## What a row means
 
-Requires an authenticated GitHub CLI that can read checks (CI is judged over
-the checks GitHub requires).
+| Situation | Plate | Press | Headline |
+|---|---|---|---|
+| the worker asked a question | Needs you | Answer (opens the desk; the answer is typed there) | `asks you · …` |
+| a worker is on it | Working | Stop | `fixing` / `reviewing` |
+| a review is drafted | Needs you | Post | `draft · approve · 2 findings` |
+| the worker failed twice at this head | Needs you | Fix / Review | `failed twice at this head` |
+| mine, muted | Muted (collapsed) | Unmute | `muted · yours to finish` |
+| mine, a draft | Your drafts | Ready for review | `draft` |
+| mine, owes a fix, nobody on it | Needs you | Fix | the Next |
+| mine, ready to arm | Yours | Auto merge | `ready — turn auto merge on` |
+| mine, otherwise | Yours | — | the Next |
+| theirs, muted at this head | Muted (collapsed) | Unmute | `muted` |
+| theirs, asked me | Needs you | Review | `asked you` |
+| theirs, I reviewed an older head and it is short of an approval | Needs you | Review | `re-review due · you reviewed abc1234 · head moved` |
+| theirs, I reviewed an older head and it is approved anyway | Later | — | `approved without you` |
+| theirs, CI green and wanting an approval, never reviewed by me | Volunteers | — | nothing |
+| theirs, otherwise | Later | — | why not: `CI not green`, `not asked`, `reviewed at this head`, `draft` |
 
-## Handing work off to Workers
+What a review thread asks of the author: a human's thread is owed while the
+reviewer had the last word; a thread opened inside an approval is a note; a
+bot's thread is owed when its review requested changes (CodeRabbit) or the
+finding is P1/P2 (Codex, which only comments).
 
-Every lane's brief — a review, a fix, Brian's hand — ends with the same
-paragraph: when something comes up that is its own task rather than the PR's,
-call `actions.workers.delegate` (role `frontline`, an isolated clone of the
-repository at the PR's head branch). The new Worker is a peer in Workers, not
-the lane's child. A hand dragged to Workers on the Board is forgotten by this
-context on the next tick (its checkout is left alone — the moved session is
-still working in it), and Talk opens a fresh hand on the PR.
+The headline's first fact wears its source's tone (`headlineTone`, R15): a
+gate's Next in the gate's tone — a conflict, red CI, a change request red;
+waiting for approval amber — an obligation on Brian (`asked you`,
+`re-review due`, `asks you`, a draft to post) amber, a worker that gave up
+red, a live lane green, the rest muted; trailing facts are muted. A
+conflicted stack child says the PR it rebases onto — `rebase onto #3394 —
+conflict` — where the base is its parent on the page; the branch pair stays
+the desk's Rebase gate's (R16).
+
+Brian's rows carry the landing bar — CI · Review · Rebase · Land, one dash
+per gate in its tone, each dash titled by its gate (`Rebase · needs work`);
+a plate whose rows carry bars prints the legend once, right-aligned over the
+bar column, and bar and legend hide under 1100px where line one starves
+(R14). A stack's root wears `N stacked` — the PRs under it, never its lane
+row; worker status appears on the PR itself. Fix and Review stand
+under the pointer only where the lane would take the press (`whyNot` names
+what would still refuse after one); Mute is not offered where Stop stands.
+
+## Actions
+
+`fix` · `review` (with optional words; words to a PR with a worker reach that
+worker, resting or not) · `send` · `answer` · `stop` · `mute` · `unmute` ·
+`post` (a draft of a head that moved is not posted: the reviewer is woken to
+review the diff since, and the draft waits for its replacement) · `discard` ·
+`set-draft` · `auto-merge` · `fixing` / `reviewing` (`mode`: off / ask / auto) · `refresh` ·
+`report` (a worker's: `pushed` / `reviewed` / `question` / `nothing` /
+`failed`) · `babysit` (a Worker hands its session over after opening a PR).
+
+## Settings
+
+`PRS_DEV_LOGIN`, `PRS_REPOSITORY` (owner/name), `PRS_WORKSPACE_REPO`,
+`PRS_REVIEW_BOT` (default `coderabbitai`), `PRS_CAPACITY` (workers at once,
+default 30). The two modes live in `prs.json`, set from the page's header:
+two rails, each named by the lane's glyph and its word in the eyebrow voice
+(the Review eye, the Fix bolt — `REVIEW` · `FIX`, no pill, no wash), then
+off · ask · auto as one choice (R11).
+
+## Tests
+
+The tests speak a world (`testing/world.ts`): what GitHub says about a PR,
+what Tend remembers, what Brian sees, what happened out in the world. Two
+adapters know the implementation — `testing/board.ts` (world → rows) and
+`testing/tend.ts` (world → a running store with fake seams). `page.test.ts`
+is the situation table, `presses.test.ts` what a press does, `ticks.test.ts`
+what the context does on its own, `tend.view.test.tsx` the page and the desk.
+
+Cmd K searches all PRs on the current board (`presentation.ts`,
+`pr-filters.ts`): each PR is listed once, rows match on their own words —
+author, repository, title, headline — never on category words, and
+**Filters** combines authors and plates.
