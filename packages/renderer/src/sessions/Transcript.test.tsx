@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 
 import { PiConversationToolBody } from "../../../../examples/ui/conversation-pi"
-import { AnnotationContext } from "../chat/DiffAnnotation"
+import { AnnotationContext, annotationText } from "../chat/DiffAnnotation"
 import type { ChatEntry } from "../chat/chat-session"
 import { installExternalLinkPort } from "../platform/external-links"
 import { ContentContext, ToolPresentationContext, Entry, LEAF_PHRASES, TailLoader, type ContentPort } from "./Transcript"
@@ -230,23 +230,26 @@ describe("selected tool body custody", () => {
 
 
 test("selected Pi edit uses the stable host annotation component and each session's port", async () => {
-  const sent: string[][] = [[], []]
+  const collected: string[][] = [[], []]
   const tool = { toolCallId: "edit-call", toolName: "edit", args: { path: "file.ts", oldText: "old", newText: "new" }, callCompleteness: "complete" as const, resultContent: "edited", resultDetails: null, resultCompleteness: "complete" as const, resultIsError: false, partial: null, resultText: "edited", details: null, isError: false, done: true, omitted: null, content: null }
   const entry: ChatEntry = { kind: "assistant", key: "a", textParts: [], thinkingParts: [], tools: [tool], stopReason: null, errorMessage: null, model: null }
-  const tree = () => <>{sent.map((_, index) => <div key={index} data-session={index}><AnnotationContext.Provider value={{ send: async body => { sent[index]!.push(body) } }}><ToolPresentationContext.Provider value={{ sessionId: `session-${index}`, epoch: 1, component: PiConversationToolBody }}><Entry entry={entry} /></ToolPresentationContext.Provider></AnnotationContext.Provider></div>)}</>
+  const tree = () => <>{collected.map((_, index) => <div key={index} data-session={index}><AnnotationContext.Provider value={{ collect: note => { collected[index]!.push(annotationText(note)) } }}><ToolPresentationContext.Provider value={{ sessionId: `session-${index}`, epoch: 1, component: PiConversationToolBody }}><Entry entry={entry} /></ToolPresentationContext.Provider></AnnotationContext.Provider></div>)}</>
   const view = render(tree())
   for (const button of view.getAllByRole("button", { name: /edit actual|edit edit-call/ })) fireEvent.click(button)
   fireEvent.click(view.getAllByRole("button", { name: "Annotate line 2" })[0]!)
   const note = view.getByRole("textbox", { name: "Annotation" }) as HTMLTextAreaElement
   fireEvent.input(note, { target: { value: "keep this note" } })
+  note.focus()
   view.rerender(tree())
+  expect(document.activeElement).toBe(note)
   expect(view.getByRole("textbox", { name: "Annotation" })).toBe(note)
   expect(note.value).toBe("keep this note")
-  fireEvent.click(view.getByRole("button", { name: "Send" }))
-  await waitFor(() => expect(sent[0]).toHaveLength(1))
-  expect(sent[0]![0]).toContain("file.ts")
-  expect(sent[0]![0]).toContain("keep this note")
-  expect(sent[1]).toEqual([])
+  fireEvent.click(view.getByRole("button", { name: "Add note" }))
+  await waitFor(() => expect(collected[0]).toHaveLength(1))
+  expect(collected[0]![0]).toContain("file.ts")
+  expect(collected[0]![0]).toContain("> +new")
+  expect(collected[0]![0]).toContain("keep this note")
+  expect(collected[1]).toEqual([])
   view.rerender(<Entry entry={entry} />)
   fireEvent.click(view.getByRole("button", { name: /edit edit-call/ }))
   expect(view.queryByRole("button", { name: "Annotate line 2" })).toBeNull()
