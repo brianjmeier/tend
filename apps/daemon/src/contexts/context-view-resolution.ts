@@ -1,7 +1,7 @@
 /** Shared component resolution for context discovery, view bundles, and styles. */
 import { stat } from "node:fs/promises"
 import { join, resolve } from "node:path"
-import { SHARED_UI_ALIAS } from "../../../../packages/protocol/src/context-view-surface"
+import { CARRIED_UI_DIRECTORY, SHARED_UI_ALIAS } from "../../../../packages/protocol/src/context-view-surface"
 
 /**
  * Where a context's shared components live: the `ui` directory beside the
@@ -32,7 +32,7 @@ const isFile = async (path: string): Promise<boolean> => {
 export const sharedUiProbeRootsFor = (
   contextDirectory: string,
 ): readonly string[] => [
-  join(contextDirectory, ".tend-ui"),
+  join(contextDirectory, CARRIED_UI_DIRECTORY),
   sharedUiRootFor(contextDirectory),
 ]
 

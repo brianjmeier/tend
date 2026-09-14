@@ -1256,6 +1256,22 @@ test("publication activation returns the actual hosted generation and its retain
   expect(await world.controller.activate({ ...activationInput(input), publicationReceipt: true } as never)).toEqual(receipt)
 })
 
+test("a transfer's carried shared-ui copy lands under .tend-ui; every other dot path is still refused", async () => {
+  const world = await openWorld()
+  const button = Buffer.from(`export const Button = () => "carried"`).toString("base64")
+  const carried = syncInput(world.machineId, "d".repeat(64), "Carried")
+  carried.files.push({ path: ".tend-ui/button.tsx", contents: button })
+  const withCarried = { ...carried, transferDigest: digestEncodedContextTransferFiles(carried.files) }
+  await world.controller.sync(withCarried); await world.controller.activate(activationInput(withCarried))
+  expect(await readFile(join(world.contextsRoot, "workers", ".tend-ui", "button.tsx"), "utf8")).toContain("carried")
+  const hidden = syncInput(world.machineId, "e".repeat(64), "Hidden")
+  hidden.files.push({ path: ".secret/button.tsx", contents: button })
+  await expect(world.controller.sync({ ...hidden, transferDigest: digestEncodedContextTransferFiles(hidden.files) })).rejects.toThrow("The hosted context transfer was refused.")
+  const nested = syncInput(world.machineId, "f".repeat(64), "Nested")
+  nested.files.push({ path: "lib/.tend-ui/button.tsx", contents: button })
+  await expect(world.controller.sync({ ...nested, transferDigest: digestEncodedContextTransferFiles(nested.files) })).rejects.toThrow("The hosted context transfer was refused.")
+})
+
 test("publication authority gate inventories active manifests, excludes unaccepted staging, and serializes activation", async () => {
   const world = await openWorld(), active = syncInput(world.machineId, "a".repeat(64), "Active"), staged = syncInput(world.machineId, "b".repeat(64), "Staged")
   await world.controller.sync(active); await world.controller.activate(activationInput(active)); await world.controller.sync(staged)

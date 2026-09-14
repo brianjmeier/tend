@@ -49,6 +49,7 @@ import {
 
 import {
   CONTEXT_VIEW_MODULES,
+  CARRIED_UI_DIRECTORY,
   DAEMON_SDK_SPECIFIERS,
   SHARED_UI_ALIAS,
 } from "../../../../packages/protocol/src/context-view-surface"
@@ -603,10 +604,10 @@ export const collectContextTransferSnapshotInProcess = async (
         )
         if (authoredSharedUiRoot !== undefined) {
           projected = posix.join(
-            ".tend-ui",
+            CARRIED_UI_DIRECTORY,
             physicalPath.slice(authoredSharedUiRoot.length + 1),
           )
-          logicalBase = ".tend-ui"
+          logicalBase = CARRIED_UI_DIRECTORY
           if (
             projected === ".." ||
             projected.startsWith("../") ||
@@ -1072,7 +1073,7 @@ export const collectContextTransferSnapshotInProcess = async (
         /* The rebuilt snapshot resolves the alias against the carried copy
            it holds itself — the same probe order a promoted remote tree
            answers with. */
-        [join(snapshotRoot, ".tend-ui")],
+        [join(snapshotRoot, CARRIED_UI_DIRECTORY)],
       )
     }
     if (

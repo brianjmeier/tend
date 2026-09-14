@@ -49,6 +49,8 @@ export const CONTEXT_VIEW_ROUTE_PATTERN =
  * does.
  */
 export const SHARED_UI_ALIAS = "@ui/"
+/** The directory inside a transferred tree that carries the shared files a view reached. */
+export const CARRIED_UI_DIRECTORY = ".tend-ui"
 
 /**
  * The vocabulary's complement: the daemon SDK a controller imports and a
