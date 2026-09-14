@@ -796,7 +796,11 @@ export const startRemoteHostingController = (options: {
             maximumBytes - decodedBytes,
           )
           decodedBytes += bytes.byteLength
-          decoded.push({ parts: decodePath(file?.path), bytes })
+          const parts = decodePath(file?.path)
+          // The carried shared-ui copy is a directory; a file of that name
+          // would shadow it.
+          if (parts.length === 1 && parts[0] === CARRIED_UI_DIRECTORY) throw refused()
+          decoded.push({ parts, bytes })
         }
       }
       if (!removed) {

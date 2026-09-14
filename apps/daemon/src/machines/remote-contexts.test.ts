@@ -874,6 +874,12 @@ test("a source transfer rides the upload deadline, not the control-command budge
   const sync = world.deadlines.find((call) => call.name === "host.sync")
   expect(sync?.deadlineMs).toBeGreaterThanOrEqual(UPLOAD_DEADLINE_FLOOR_MS)
   expect(world.deadlines.find((call) => call.name === "host.activate")?.deadlineMs).toBeUndefined()
+
+  // A removal tombstone carries no files; it stays a control command.
+  await expect(world.coordinator.removeContext("workers")).resolves.toBe(true)
+  const tombstone = world.calls.length - 1 - [...world.calls].reverse().findIndex((call) => call.name === "host.sync" && call.input.removed === true)
+  expect(tombstone).toBeGreaterThan(0)
+  expect(world.deadlines[tombstone]).toEqual({ name: "host.sync", deadlineMs: undefined })
 })
 
 test("first remote discovery syncs complete bytes and explicitly activates on the hosting daemon", async () => {
