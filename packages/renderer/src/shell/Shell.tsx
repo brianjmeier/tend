@@ -116,7 +116,7 @@ import { escapesOwnedSurface, ownsLetters, shellCommandOf, type ShellCommand } f
 import { closingVerbs, contextMenuItems, runSessionVerb, sessionMenuItems, tabCloseVerbs, type SessionMenuFacts, type SessionMenuVerbs, type TabCloseFacts, type TabCloseVerbId } from "./menus"
 import { BUILDER_CONTEXT_ID, builderInstalled, DOCS_HREF, paletteSections, type PaletteEntry } from "./palette-index"
 import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
-import { goalOfName, shortMachine } from "../sessions/names"
+import { shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
 import { back as historyBack, backTarget, EMPTY_HISTORY, forward as historyForward, forwardTarget, visit as historyVisit } from "./history"
 import { SessionPane } from "./SessionPane"
@@ -1206,8 +1206,8 @@ export function Shell({
         if (found === undefined) return { label: tabRef.sessionId, kind: tabRef.kind === "terminal" ? "term" : "session", state: "gone" }
         const { session } = found
         return {
-          /* The goal, never the join key (h6, h11). */
-          label: session.displayName.length > 0 ? goalOfName(session.displayName) : session.id,
+          /* The session's literal display name (h6, h11). */
+          label: session.displayName.length > 0 ? session.displayName : session.id,
           /* A shell (no conversation) is a terminal tab (page 5 G7). */
           kind: tabRef.kind === "terminal" || session.conversation === undefined ? "term" : "session",
           state: lostTerminals.has(session.id) ? "lost" : sessionState(session),
@@ -1236,7 +1236,7 @@ export function Shell({
         const session = sessionsById.get(of)?.session
         const state = row?.state ?? (session === undefined ? undefined : lostTerminals.has(session.id) ? "lost" : sessionState(session))
         return {
-          label: row?.title ?? (session === undefined ? (presentation?.search === undefined ? undefined : contextsById.get(tabRef.contextId)?.title) ?? tabRef.key : session.displayName.length > 0 ? goalOfName(session.displayName) : session.id),
+          label: row?.title ?? (session === undefined ? (presentation?.search === undefined ? undefined : contextsById.get(tabRef.contextId)?.title) ?? tabRef.key : session.displayName.length > 0 ? session.displayName : session.id),
           kind: "desk",
           ...(state === undefined ? {} : { state }),
         }
@@ -1294,7 +1294,7 @@ export function Shell({
         lost={lostTerminals.has(session.id)}
         sheetOpen={sheetOpen(session)}
         {...(chip === undefined ? {} : { link: { board: chip.board, box: chip.box, title: `${chip.board} › ${chip.words}`, onJump: () => jumpToShape(chip) } })}
-        {...(parent === undefined || sessionPlace(parent.id) === null ? {} : { parent: { name: parent.displayName.length > 0 ? goalOfName(parent.displayName) : parent.id, onJump: () => openTab(sessionPlace(parent.id)!, "replace", path) } })}
+        {...(parent === undefined || sessionPlace(parent.id) === null ? {} : { parent: { name: parent.displayName.length > 0 ? parent.displayName : parent.id, onJump: () => openTab(sessionPlace(parent.id)!, "replace", path) } })}
         {...barOf(nav)}
         renameRequest={renameRequests[session.id] ?? 0}
         verbs={{

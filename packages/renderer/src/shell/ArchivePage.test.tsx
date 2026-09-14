@@ -67,13 +67,13 @@ const renderPage = (
 describe("the archive page", () => {
   test("lists reachable rows under a banner naming the unreachable machine", () => {
     const surface: ArchiveSurface = {
-      ...ready([session("s1", "Loop backoff")]),
+      ...ready([session("s1", "worker:9f1c · Loop backoff")]),
       unreachable: [{ machineId: "brian@dev-brian", detail: 'The machine "brian@dev-brian" is unreachable.' }],
     }
     const { view, restored, retried } = renderPage(surface)
 
     expect(view.getByRole("alert").textContent).toContain('The machine "brian@dev-brian" is unreachable.')
-    const title = view.getByText("Loop backoff")
+    const title = view.getByText("worker:9f1c · Loop backoff")
     const row = title.parentElement
     if (!(row instanceof HTMLElement)) throw new Error("The archived session row did not render.")
     fireEvent.click(within(row).getByRole("button", { name: "Restore" }))

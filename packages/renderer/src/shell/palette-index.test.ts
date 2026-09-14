@@ -54,11 +54,11 @@ const world = (extra: Partial<PaletteWorld> = {}): PaletteWorld => ({
 const NOW = Date.parse("2026-09-03T12:00:00Z")
 
 describe("a session row (M6, ledger 248 / 254)", () => {
-  test("prints the goal, never the join key; its sub is context · word · age", () => {
+  test("prints a legacy-pattern name literally; its sub is context · word · age", () => {
     const named = { ...session("w9", "worker:87bf1234 · Run the shell command"), createdAt: new Date(NOW - 41 * 60_000).toISOString() }
     const sections = paletteSections("shell command", { ...world(), contexts: [context("workers", "Workers", [named])], now: NOW })
     const row = sections.find((section) => section.label === "Sessions")?.rows[0]
-    expect(row?.label).toBe("Run the shell command")
+    expect(row?.label).toBe("worker:87bf1234 · Run the shell command")
     expect(row?.sub).toBe("Workers · settled · 41m")
   })
 

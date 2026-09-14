@@ -44,7 +44,7 @@ describe("a session's background workers off the roster", () => {
     ])
     const rows = childrenOf(presentWorkers({ draw: roster, sessions: [] }), "p", sessions, NOW)
     expect(rows.map((row) => [row.name, row.state, row.word, row.age, row.hand ?? null, row.returned ?? null])).toEqual([
-      ["rank the boxes", "working", "working", "14m", "ranking by project now", null],
+      ["worker:s-rank · rank the boxes", "working", "working", "14m", "ranking by project now", null],
       ["deadline worker", "needs", "needs you", "41m", null, null],
       ["the SIGTERM spike", "returned", "returned", "3h", null, "the SIGTERM test went green · 2 files"],
     ])

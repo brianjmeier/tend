@@ -117,20 +117,20 @@ const aPort = () => {
 }
 
 describe("the detached window", () => {
-  test("its strip: Tend · the session's goal · context · machine · › sheet · state · Bring back · ×; the window named after them", async () => {
+  test("its strip keeps the session's literal name and names the window after it", async () => {
     const shell = aPort()
     installDetachedWindowPort(shell.port)
     remembered([{ sessionId: "ses_1", boardId: "b1" }])
     const view = render(<DetachedBoardWindow client={createFakeTendClient(ready([worker(), other()]))} windowId="w1" />)
     expect(view.getByText("Tend")).toBeDefined()
-    expect(view.getByText("the chat prints")).toBeDefined()
+    expect(view.getByText("tend:abc · the chat prints")).toBeDefined()
     expect(view.getByText("Workers · local")).toBeDefined()
     /* The sheet's name stands in the strip and on the boards island alike. */
-    expect(view.getAllByText("print layout").length).toBeGreaterThanOrEqual(2)
+    await waitFor(() => expect(view.getAllByText("print layout").length).toBeGreaterThanOrEqual(2))
     expect(view.getAllByText("working").length).toBeGreaterThanOrEqual(1)
     expect(view.getByRole("region", { name: "Board" })).toBeDefined()
     expect(view.container.querySelector("[data-sheet-split]")).not.toBeNull()
-    await waitFor(() => expect(shell.titles).toEqual(["the chat prints · print layout — Tend"]))
+    await waitFor(() => expect(shell.titles).toEqual(["tend:abc · the chat prints · print layout — Tend"]))
     /* Where it stands, for the main window's dock. */
     await waitFor(() => expect(shell.monitors).toEqual(["Display 2"]))
     fireEvent.click(view.getByRole("button", { name: "Bring back" }))

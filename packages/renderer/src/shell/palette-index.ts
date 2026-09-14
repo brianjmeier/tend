@@ -12,7 +12,6 @@ import { STATE_WORD, type IconName, type LifeState } from "../../../kit/src/inde
 import type { TendBoardContext } from "../../../protocol/src/client"
 import type { ContextSearchPreview, ContextSearchRow } from "../../../protocol/src/presentation"
 import { searchScorer } from "./search-match"
-import { goalOfName } from "../sessions/names"
 import { ageOf } from "../sessions/subagents"
 import type { SplitEdge } from "../boards/workspace-layout"
 import { sessionVerbs, tabCloseVerbs, type SessionMenuFacts, type SessionVerbId, type TabCloseFacts, type TabCloseVerbId } from "./menus"
@@ -193,7 +192,7 @@ export const paletteSections = (
         id: `verb-${verb.verb}`,
         icon: "leaf" as const,
         label: verb.label,
-        sub: held.displayName.length > 0 ? goalOfName(held.displayName) : held.id,
+        sub: held.displayName.length > 0 ? held.displayName : held.id,
         ...(verb.kbd === undefined ? {} : { kbd: verb.kbd }),
         state: sessionState(held),
         subjectSub: true as const,
@@ -282,14 +281,14 @@ export const paletteSections = (
   const sessions: PaletteEntry[] = worlds.flatMap(({ context, navigation }) =>
     navigation === undefined && context.presentation?.search === undefined
       ? context.sessions.map((session) => {
-          /* The goal, never the join key (ledger 84, 248); M6's sub is
+          /* The literal display name labels the session; M6's sub is
              'Workers · needs you · 41m' (ledger 254). */
           const state = sessionState(session)
           const age = session.createdAt === undefined ? undefined : ageOf(session.createdAt, world.now ?? Date.now())
           return {
             id: `session-${session.id}`,
             icon: "leaf" as const,
-            label: session.displayName.length > 0 ? goalOfName(session.displayName) : session.id,
+            label: session.displayName.length > 0 ? session.displayName : session.id,
             sub: authoredSub({ state, age }, context.title),
             state,
             /* One way in (DK-09): ⌘K lands on the session's desk, the same

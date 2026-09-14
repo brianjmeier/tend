@@ -6,7 +6,6 @@ import type { TendBoardSession } from "../../../protocol/src/client"
 import { ageOf, type DeckGlance, type LifeState } from "../../../kit/src/index"
 import { sessionState } from "./session-state"
 import type { ContextPresentation } from "../../../protocol/src/presentation"
-import { goalOfName } from "./names"
 
 export type SubagentFacts = {
   readonly slot: string
@@ -63,7 +62,7 @@ export const childrenOf = (
            `gone` (TDA-14), never the author's stale state word. */
         const left = related.sessionId !== null && session === undefined && related.live
         const state: LifeState = left ? "gone" : related.state === "working" && session !== undefined ? sessionState(session) : related.state
-        const named = session !== undefined && session.displayName.length > 0 ? goalOfName(session.displayName) : related.title
+        const named = session !== undefined && session.displayName.length > 0 ? session.displayName : related.title
         const hand = session?.conversation?.statusLine
         const model = session?.conversation?.model ?? related.model
         const effort = session?.conversation?.thinkingLevel
@@ -93,7 +92,7 @@ export const childrenOf = (
       {
         slot: `session:${session.id}`,
         sessionId: session.id,
-        name: session.displayName.length > 0 ? goalOfName(session.displayName) : session.id,
+        name: session.displayName.length > 0 ? session.displayName : session.id,
         state,
         word: WORD[state],
         age: ageOf(session.createdAt, now),

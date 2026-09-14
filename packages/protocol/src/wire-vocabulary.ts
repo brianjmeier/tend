@@ -53,10 +53,6 @@ export const isRecord = (value: unknown): value is Record<string, unknown> =>
 export const isIsoStamp = (value: unknown): value is string =>
   typeof value === "string" && !Number.isNaN(Date.parse(value))
 
-/** A session name still wearing its join key — `worker:<slot> · <goal>`,
- *  `tend:<slot> · <goal>` — captures the goal; both ends print the goal. */
-export const JOIN_KEY_NAME = /^[a-z][a-z-]*:[^\s·]+ · (.+)$/
-
 /**
  * The icons a context may wear (ledger 177): the lucide glyphs the Stage 2
  * kit ships, by name. A `tend.context.ts` declares `icon: "users"`; the kit
