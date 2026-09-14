@@ -532,7 +532,7 @@ export const summarizeConversation = (
   const status = wireStatus(state)
   /* Only the agent's own key is the hand: an extension's status ('LSP
      Active: …', 'MCP: 0/3 servers') is a fact for the print line's ⋯ and
-     never the Caveat line (Brian, notes 3). */
+     never the Caveat line (notes 3). */
   const hand = state.statusLines[HAND_STATUS_KEY]
   const statusLine =
     status === "exited" || hand === undefined || hand.trim() === ""
