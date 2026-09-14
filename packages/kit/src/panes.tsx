@@ -83,6 +83,7 @@ export function NavArrows({ nav, box = 24, size = 14 }: { readonly nav: PaneNav;
 
 export function PaneTab({
   label,
+  subtitle,
   kind,
   active,
   state,
@@ -96,6 +97,7 @@ export function PaneTab({
   onContextMenu,
 }: {
   readonly label: string
+  readonly subtitle?: string
   readonly kind: TabKind
   readonly active?: boolean
   readonly state?: LifeState
@@ -127,9 +129,10 @@ export function PaneTab({
       data-tab-id={tabId}
       data-workspace-tab-id={tabId}
       /* The label truncates at 260px; the whole of it is the tooltip. */
-      title={label}
+      title={subtitle === undefined ? label : `${label}\n${subtitle}`}
       className={cx(
-        "group -mb-px flex h-8 max-w-[260px] cursor-pointer select-none items-center gap-[7px] whitespace-nowrap rounded-t-tab border px-[10px] text-ui font-medium",
+        "group -mb-px flex max-w-[260px] cursor-pointer select-none items-center gap-[7px] whitespace-nowrap rounded-t-tab border px-[10px] text-ui font-medium",
+        subtitle === undefined ? "h-8" : "h-12",
         active
           ? "border-line border-b-surface bg-surface text-ink"
           : "border-transparent bg-transparent text-muted hover:bg-hover",
@@ -151,7 +154,10 @@ export function PaneTab({
       <span className="text-muted">
         <Icon name={TAB_ICON[kind]} size={13} />
       </span>
-      <span className="truncate">{label}</span>
+      <span className="min-w-0">
+        <span className="block truncate">{label}</span>
+        {subtitle === undefined ? null : <span data-tab-subtitle="" data-session-subtitle="" className="block truncate text-meta font-normal text-muted">{subtitle}</span>}
+      </span>
       {state === undefined ? null : (
         <>
           <StateDot state={state} size={6} />
@@ -212,7 +218,7 @@ export function PaneTabs({
       data-tauri-drag-region=""
       onKeyDown={onKeyDown}
       className={cx(
-        "flex h-10 flex-none items-end border-b border-line bg-paper px-2 pt-2",
+        "flex h-10 has-[[data-tab-subtitle]]:h-14 flex-none items-end border-b border-line bg-paper px-2 pt-2",
         className,
       )}
     >
@@ -231,7 +237,7 @@ export function PaneTabs({
       <div
         data-pane-tabs=""
         data-tauri-drag-region=""
-        className="-mb-px flex h-[33px] min-w-0 flex-1 items-end gap-[2px] overflow-x-auto overflow-y-hidden pb-px [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="-mb-px flex h-[33px] has-[[data-tab-subtitle]]:h-[49px] min-w-0 flex-1 items-end gap-[2px] overflow-x-auto overflow-y-hidden pb-px [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {children}
         <IconButton name="plus" label="New tab" size={13} box={26} className="mb-[3px]" onClick={onAdd} />
@@ -258,12 +264,14 @@ function HeaderFrame({
   phone,
   nav,
   inset,
+  subtitle = false,
   children,
 }: {
   readonly phone?: boolean
   readonly nav?: PaneNav
   /** The slide-over's handle sits in the left inset (T3). */
   readonly inset?: boolean
+  readonly subtitle?: boolean
   readonly children: ReactNode
 }) {
   return (
@@ -271,8 +279,8 @@ function HeaderFrame({
       className={cx(
         "relative flex flex-none items-center border-b border-line",
         phone
-          ? "h-[calc(48px+env(safe-area-inset-top))] gap-1 bg-paper pl-1 pr-2 pt-[env(safe-area-inset-top)]"
-          : cx("h-[50px] gap-[10px] pr-3", inset ? "pl-[52px]" : "pl-5"),
+          ? cx(subtitle ? "h-[calc(68px+env(safe-area-inset-top))]" : "h-[calc(48px+env(safe-area-inset-top))]", "gap-1 bg-paper pl-1 pr-2 pt-[env(safe-area-inset-top)]")
+          : cx(subtitle ? "h-[70px]" : "h-[50px]", "gap-[10px] pr-3", inset ? "pl-[52px]" : "pl-5"),
       )}
       data-tauri-drag-region=""
       data-page-header=""
@@ -501,6 +509,7 @@ export function PageHeader({
 
 export function SessionHeader({
   name,
+  subtitle,
   meta,
   state,
   word,
@@ -523,6 +532,7 @@ export function SessionHeader({
   onMore,
 }: {
   readonly name: string
+  readonly subtitle?: string
   /** context · machine · repo/branch · model · age. */
   readonly meta: string
   readonly state: LifeState
@@ -558,7 +568,7 @@ export function SessionHeader({
 }) {
   const box = phone ? 44 : 28
   return (
-    <HeaderFrame phone={phone} nav={nav} inset={inset}>
+    <HeaderFrame phone={phone} nav={nav} inset={inset} subtitle={subtitle !== undefined}>
       <div className={cx("min-w-0", phone && "flex-1 px-1")}>
         {editing ? (
           <input
@@ -595,6 +605,7 @@ export function SessionHeader({
             {name}
           </button>
         )}
+        {subtitle === undefined ? null : <div data-session-subtitle="" title={subtitle} className="truncate text-meta text-muted">{subtitle}</div>}
         <div className="flex items-center gap-[6px] truncate text-meta text-muted">
           <span className="truncate">{meta}</span>
           {parent === undefined ? null : (

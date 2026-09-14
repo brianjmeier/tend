@@ -47,6 +47,12 @@ for (const precomputed of [false, true]) {
       expect(opened).toEqual(["Great-grandchild"])
     })
 
+    test("authored session rows carry a subtitle without changing their name", () => {
+      const { view } = mount([{ ...session("Literal"), subtitle: "Independent description" }])
+      expect(view.getByText("Literal")).toBeDefined()
+      expect(view.getByText("Independent description")).toBeDefined()
+    })
+
     test("returned children and orphans stand while their live children nest", () => {
       const sessions = [session("Parent"), session("Returned", "Parent", false), session("Grandchild", "Returned"), session("Orphan", "Missing")]
       expect(nestLive(sessions).top.map((row) => row.id)).toEqual(["Parent", "Returned", "Orphan"])

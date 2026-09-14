@@ -14,7 +14,7 @@ const ticket: LinearTicket = {
 const recordingTend = () => {
   const spawned: unknown[] = []
   const drawn: Array<[string, WorkerCard]> = []
-  const renamed: Array<[string, string]> = []
+  const renamed: Array<[string, { displayName: string; subtitle?: string | null }]> = []
   const archived: string[] = []
   const revived: string[] = []
   let refuseSpawn: Error | undefined
@@ -28,8 +28,8 @@ const recordingTend = () => {
       draw: async (id: string, card: WorkerCard) => {
         drawn.push([id, card])
       },
-      rename: async (id: string, identity: { displayName: string }) => {
-        renamed.push([id, identity.displayName])
+      rename: async (id: string, identity: { displayName: string; subtitle?: string | null }) => {
+        renamed.push([id, identity])
       },
       archive: async (id: string) => {
         archived.push(id)
@@ -56,6 +56,7 @@ describe("the Workers context", () => {
     expect(recording.spawned).toEqual([
       {
         displayName: "TEN-15 · Ship workers",
+        subtitle: "Ship workers",
         conversation: {
           prompt:
             "Work on Linear ticket TEN-15: Ship workers. Drive it to done.",
@@ -78,7 +79,7 @@ describe("the Workers context", () => {
       id: "workers",
       title: "Workers",
       sessions: [
-        { machine: "local", id: "worker-live", displayName: "TEN-15 · Old title", alive: true },
+        { machine: "local", id: "worker-live", displayName: "TEN-15 · Ship workers", subtitle: "Old title", alive: true },
         { machine: "local", id: "worker-done", displayName: "TEN-14 · Done", alive: false },
         { machine: "local", id: "manual", displayName: "scratch", alive: true },
       ],
@@ -86,7 +87,7 @@ describe("the Workers context", () => {
 
     expect(recording.spawned).toEqual([])
     expect(recording.renamed).toEqual([
-      ["worker-live", "TEN-15 · Ship workers"],
+      ["worker-live", { displayName: "TEN-15 · Ship workers", subtitle: "Ship workers" }],
     ])
     expect(recording.drawn[0]?.[0]).toBe("worker-live")
     expect(recording.archived).toEqual(["worker-done"])
@@ -210,7 +211,7 @@ describe("the Workers context", () => {
       async () => [{ ...ticket, title: "x".repeat(100) }],
     )
     expect(recording.renamed[0]?.[0]).toBe("worker-live")
-    expect(recording.renamed[0]?.[1].length).toBeLessThanOrEqual(80)
+    expect(recording.renamed[0]?.[1].displayName.length).toBeLessThanOrEqual(80)
   })
 
   test("keeps a worker when positive confirmation fails", async () => {
@@ -275,7 +276,7 @@ describe("delegating a worker", () => {
 
     expect(answer).toEqual({ id: "worker-1" })
     expect(recording.spawned).toEqual([
-      { displayName: "by hand · Deliver the diff", conversation: { prompt: "Deliver the diff" }, link },
+      { displayName: "by hand · Deliver the diff", subtitle: "Deliver the diff", conversation: { prompt: "Deliver the diff" }, link },
     ])
     expect(recording.drawn).toEqual([["worker-1", { title: "working", tone: "active" }]])
   })
@@ -285,7 +286,7 @@ describe("delegating a worker", () => {
 
     await delegateWorker(recording.tend, { goal: "Deliver the diff" })
 
-    expect(recording.spawned).toEqual([{ displayName: "by hand · Deliver the diff", conversation: { prompt: "Deliver the diff" } }])
+    expect(recording.spawned).toEqual([{ displayName: "by hand · Deliver the diff", subtitle: "Deliver the diff", conversation: { prompt: "Deliver the diff" } }])
   })
 
   test("names the session `by hand · ` plus the goal's first line, bounded like a ticket's name", async () => {

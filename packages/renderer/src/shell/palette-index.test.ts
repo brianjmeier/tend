@@ -54,6 +54,18 @@ const world = (extra: Partial<PaletteWorld> = {}): PaletteWorld => ({
 const NOW = Date.parse("2026-09-03T12:00:00Z")
 
 describe("a session row (M6, ledger 248 / 254)", () => {
+  test("uses the verified session subtitle as fallback metadata", () => {
+    const named = { ...session("w9", "Literal name"), subtitle: "Ticket title" }
+    const row = paletteSections("literal", { ...world(), contexts: [context("workers", "Workers", [named])] })[0]?.rows[0]
+    expect(row?.sub).toBe("Ticket title · settled")
+  })
+
+  test("keeps an authored search subtitle ahead of its verified session target", () => {
+    const named = { ...session("w9", "Literal name"), subtitle: "Wire subtitle" }
+    const workers = context("custom", "Workers", [named], { presentation: { search: [{ label: "Workers", rows: [{ id: "w9", title: "Literal name", subtitle: "Authored subtitle", target: { session: "w9" } }] }] } })
+    const row = paletteSections("literal", { ...world(), contexts: [workers] }).find((section) => section.label === "Workers")?.rows[0]
+    expect(row?.sub).toBe("Authored subtitle")
+  })
   test("prints a legacy-pattern name literally; its sub is context · word · age", () => {
     const named = { ...session("w9", "worker:87bf1234 · Run the shell command"), createdAt: new Date(NOW - 41 * 60_000).toISOString() }
     const sections = paletteSections("shell command", { ...world(), contexts: [context("workers", "Workers", [named])], now: NOW })

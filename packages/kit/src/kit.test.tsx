@@ -32,6 +32,7 @@ import {
   Palette,
   PaneTab,
   PaneTabs,
+  SessionHeader,
   Plate,
   PrRow,
   Press,
@@ -50,6 +51,22 @@ import { LONG_PRESS_MS } from "./rows"
 import { useDismiss } from "./use-dismiss"
 
 afterEach(cleanup)
+
+test("session subtitles print separately from names, status and metadata across kit surfaces", () => {
+  const view = render(<>
+    <Row name="Literal name" subtitle="Row description" state="working" word="working" age="1m" hand="Agent status" />
+    <SidebarRow name="Sidebar name" subtitle="Sidebar description" state="working" />
+    <SubagentCard name="Child name" subtitle="Child description" state="working" word="working" age="1m" last="Child response" chips={["model"]} />
+    <PaneTabs><PaneTab label="Tab name" subtitle="Tab description" kind="session" active /></PaneTabs>
+    <SessionHeader name="Header name" subtitle="Header description" meta="Machine metadata" state="working" word="working" />
+  </>)
+  for (const text of ["Row description", "Sidebar description", "Child description", "Tab description", "Header description", "Agent status", "Child response", "Machine metadata"]) {
+    expect(view.getByText(text).textContent).toBe(text)
+  }
+  expect(view.getByText("Tab description").closest('[role="tab"]')?.getAttribute("title")).toContain("Tab description")
+  view.rerender(<Row name="Plain" state="working" word="working" age="" />)
+  expect(view.container.querySelector("[data-session-subtitle]")).toBeNull()
+})
 
 const dot = (state: DotState) =>
   document.querySelector(`[data-state="${state}"]`) as HTMLElement

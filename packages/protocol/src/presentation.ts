@@ -23,6 +23,7 @@ export type ContextPresenter<Draw = unknown> = (props: {
 export type ContextNavigationRow = {
   readonly id: string
   readonly title: string
+  readonly subtitle?: string
   readonly state?: LifeState
   /** Session represented by this row, independent of its destination. Desk keys remain opaque. */
   readonly sessionId?: string

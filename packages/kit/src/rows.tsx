@@ -244,6 +244,7 @@ const chipTone = (chip: RowChip): ChipTone => (typeof chip === "string" ? "neutr
 
 export type RowProps = {
   readonly name: string
+  readonly subtitle?: string
   readonly state: LifeState
   readonly word: string
   readonly age: string
@@ -347,6 +348,7 @@ export type MorePress = MouseEvent<HTMLButtonElement>
  *  and the hand line as its own second line when the row carries one. */
 export function Row({
   name,
+  subtitle,
   state,
   word,
   age,
@@ -534,7 +536,7 @@ export function Row({
           lifted === true && "z-[var(--z-drag)] bg-surface shadow-pop",
           visibleActions && "@container/row",
           phone
-            ? cx("h-11 gap-x-2 rounded-none pr-3", grip === undefined ? visibleActions ? "grid-cols-[14px_minmax(0,1fr)_auto_28px]" : "grid-cols-[14px_minmax(0,1fr)_auto_14px]" : visibleActions ? "grid-cols-[12px_14px_minmax(0,1fr)_auto_28px]" : "grid-cols-[12px_14px_minmax(0,1fr)_auto_14px]")
+            ? cx(subtitle === undefined && "h-11", "gap-x-2 rounded-none pr-3", grip === undefined ? visibleActions ? "grid-cols-[14px_minmax(0,1fr)_auto_28px]" : "grid-cols-[14px_minmax(0,1fr)_auto_14px]" : visibleActions ? "grid-cols-[12px_14px_minmax(0,1fr)_auto_28px]" : "grid-cols-[12px_14px_minmax(0,1fr)_auto_14px]")
             : /* Three tracks on every row (visual review 2.1 / 2.3): dot ·
                  the line · age. The line is a flex run — name · word · fold
                  · chips, then the hover verbs at its right end — so the name
@@ -550,7 +552,7 @@ export function Row({
               grip === undefined ? "grid-cols-[14px_minmax(0,1fr)_40px]" : "grid-cols-[12px_14px_minmax(0,1fr)_40px]",
           /* One line: 38px. Two: the hand under the line in its own grid
              row, the row still compact (46px). */
-          twoLines ? visibleActions ? "grid-rows-[minmax(28px,auto)_auto] py-[6px]" : "grid-rows-[22px_auto] py-1" : visibleActions ? "min-h-10 py-[6px]" : "h-[38px]",
+          subtitle !== undefined ? "grid-rows-[minmax(28px,auto)] auto-rows-auto py-[6px]" : twoLines ? visibleActions ? "grid-rows-[minmax(28px,auto)_auto] py-[6px]" : "grid-rows-[22px_auto] py-1" : visibleActions ? "min-h-10 py-[6px]" : "h-[38px]",
           child ? "pl-[34px]" : grip === undefined ? "pl-3" : "pl-2",
           hovered && "bg-hover",
           selected === true && "bg-selected",
@@ -652,9 +654,10 @@ export function Row({
               </span>
             </span>
             <span className={cx("text-right", ageClass(ageTone))}>{age}</span>
-            {twoLines ? handCell() : null}
           </>
         )}
+        {subtitle === undefined ? null : <span data-session-subtitle="" title={subtitle} className={cx("min-w-0 truncate text-meta leading-4 text-muted", grip === undefined ? "col-[2/-1]" : "col-[3/-1]")}>{subtitle}</span>}
+        {twoLines ? handCell() : null}
       </div>
       {open ? inside?.map((row) => <Row key={row.name} {...row} child />) : null}
     </>
@@ -1070,6 +1073,7 @@ function useLongPress(
  *  session's ⋯; the pointer down begins a carry. */
 export function SidebarRow({
   name,
+  subtitle,
   state,
   age,
   title,
@@ -1087,6 +1091,7 @@ export function SidebarRow({
   phone,
 }: {
   readonly name: string
+  readonly subtitle?: string
   readonly state: LifeState
   readonly age?: string
   /** The row's tooltip (the clocks). */
@@ -1116,7 +1121,7 @@ export function SidebarRow({
       {...press.handlers}
       className={cx(
         "relative flex cursor-pointer select-none items-center rounded-press",
-        phone ? "h-11 gap-[10px] rounded-none pr-4" : "h-7 gap-2 pr-2",
+        phone ? cx(subtitle === undefined ? "h-11" : "min-h-[60px] py-2", "gap-[10px] rounded-none pr-4") : cx(subtitle === undefined ? "h-7" : "min-h-11 py-1", "gap-2 pr-2"),
         sidebarInset(child, indent, phone === true),
         selected ? "bg-selected" : "bg-transparent hover:bg-hover",
         isQuiet(state) ? "text-muted" : "text-ink",
@@ -1145,7 +1150,10 @@ export function SidebarRow({
         />
       ) : null}
       <StateDot state={state} size={phone ? 8 : 6} />
-      <span className="flex-1 truncate">{name}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{name}</span>
+        {subtitle === undefined ? null : <span data-session-subtitle="" title={subtitle} className="block truncate text-meta font-normal text-muted">{subtitle}</span>}
+      </span>
       <span className="sr-only">{STATE_WORD[state]}</span>
       {glyph === undefined ? null : (
         <span className="text-faint">
@@ -1223,6 +1231,7 @@ function Grip() {
  */
 export function SubagentCard({
   name,
+  subtitle,
   state,
   word,
   age,
@@ -1236,6 +1245,7 @@ export function SubagentCard({
   onPointerDown,
 }: {
   readonly name: string
+  readonly subtitle?: string
   readonly state: LifeState
   readonly word: string
   readonly age: string
@@ -1318,6 +1328,7 @@ export function SubagentCard({
           />
         </span>
       </div>
+      {subtitle === undefined ? null : <div data-session-subtitle="" title={subtitle} className="mt-1 truncate pl-[21px] text-meta text-muted">{subtitle}</div>}
       {chips.length === 0 ? null : (
         <div className="mt-1 flex flex-wrap gap-1 pl-[21px]" data-subagent-metadata="">
           {chips.map((chip) => <Chip key={chip}>{chip}</Chip>)}

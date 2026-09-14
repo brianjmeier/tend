@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import type { TendBoardSnapshot, TendClientPort } from "../../../protocol/src/client"
 
 export type ArchiveRow =
-  | { readonly kind: "session"; readonly key: string; readonly contextId: string; readonly id: string; readonly title: string }
+  | { readonly kind: "session"; readonly key: string; readonly contextId: string; readonly id: string; readonly title: string; readonly subtitle?: string }
   | { readonly kind: "board"; readonly key: string; readonly sessionId: string; readonly boardId: string; readonly title: string; readonly owner: string }
 
 export type ArchiveSessionRow = Extract<ArchiveRow, { readonly kind: "session" }>
@@ -93,6 +93,7 @@ export const useArchive = (client: TendClientPort, snapshot: TendBoardSnapshot |
             contextId: session.contextId,
             id: session.id,
             title: session.displayName.length > 0 ? session.displayName : session.id,
+            ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
           })),
         ],
       })

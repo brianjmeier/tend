@@ -11,6 +11,7 @@ export type SubagentFacts = {
   readonly slot: string
   readonly sessionId: string | null
   readonly name: string
+  readonly subtitle?: string
   readonly state: LifeState
   readonly word: string
   readonly age: string
@@ -72,6 +73,7 @@ export const childrenOf = (
             slot: related.id,
             sessionId: related.sessionId,
             name: named,
+            ...(session?.subtitle === undefined ? {} : { subtitle: session.subtitle }),
             state,
             word: WORD[state],
             age: ageOf(related.at ?? session?.createdAt, now),
@@ -93,6 +95,7 @@ export const childrenOf = (
         slot: `session:${session.id}`,
         sessionId: session.id,
         name: session.displayName.length > 0 ? session.displayName : session.id,
+        ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
         state,
         word: WORD[state],
         age: ageOf(session.createdAt, now),

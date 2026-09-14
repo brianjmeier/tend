@@ -132,7 +132,7 @@ export function DetachedBoardWindow({
       {/* The title strip (drawn 44px): Tend · session · machine · › sheet · state · Bring back · × */}
       <div
         className="flex flex-none items-center gap-[10px] border-b border-line bg-paper pr-3"
-        style={detachedHeadStyle(shellKindOf(), zoom, 14)}
+        style={{ ...detachedHeadStyle(shellKindOf(), zoom, 14), ...(session?.subtitle === undefined ? {} : { minHeight: 60 }) }}
         data-tauri-drag-region=""
       >
         <span className="font-hand text-[19px] font-semibold text-ink" data-tauri-drag-region="">
@@ -146,6 +146,7 @@ export function DetachedBoardWindow({
             crumb second; the sheet name never wraps. */}
         <span className="min-w-0 shrink-[3] truncate text-row-title font-semibold text-ink" data-board-owner={held?.sessionId} title={name}>
           {name}
+          {session?.subtitle === undefined ? null : <span data-session-subtitle="" title={session.subtitle} className="block truncate text-meta font-normal text-muted">{session.subtitle}</span>}
         </span>
         {session === undefined ? null : (
           <span className="min-w-[48px] shrink truncate text-meta text-muted">

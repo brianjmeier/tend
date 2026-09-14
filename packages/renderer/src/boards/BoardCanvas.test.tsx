@@ -84,6 +84,28 @@ const world = (answer: () => Promise<void> = () => Promise.resolve()) => {
 }
 
 describe("the Board", () => {
+  test("linked subtitle occupies its own line when space permits and remains accessible on a small card", () => {
+    const it = world()
+    const linked = { ...worker, subtitle: "Authored secondary description", conversation: { ...worker.conversation!, statusLine: "Independent agent status" } }
+    const shapes: BoardShape[] = [
+      { id: "normal", kind: "rect", x: 0, y: 0, w: 260, h: 150, text: "Authored title", link: { session: worker.id } },
+      { id: "small", kind: "rect", x: 300, y: 0, w: 100, h: 40, text: "Small", link: { session: worker.id } },
+    ]
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...board, shapes, selection: [] } })} resolveSession={() => linked} />)
+    const normal = view.container.querySelector('[data-glance="normal"]')!
+    expect(normal.querySelector('[data-card="subtitle"]')?.textContent).toBe(linked.subtitle)
+    expect(normal.querySelector('[data-card="hand"]')?.textContent).toBe("Independent agent status")
+    const small = view.container.querySelector('[data-glance="small"]')!
+    expect(small.querySelector('[data-card="subtitle"]')).toBeNull()
+    expect(small.getAttribute("aria-label")).toContain(linked.subtitle)
+    expect(small.querySelector("title")?.textContent).toContain(linked.subtitle)
+    expect(it.patches).toEqual([])
+    view.rerender(<BoardCanvas client={it.client} session={session({ plan: { ...board, shapes, selection: [] } })} resolveSession={() => undefined} />)
+    expect(view.container.querySelector('[data-glance="small"] title')?.textContent).toContain(linked.subtitle)
+    view.rerender(<BoardCanvas client={it.client} session={session({ plan: { ...board, shapes, selection: [] } })} resolveSession={() => ({ ...linked, subtitle: undefined })} />)
+    view.rerender(<BoardCanvas client={it.client} session={session({ plan: { ...board, shapes, selection: [] } })} resolveSession={() => undefined} />)
+    expect(view.container.querySelector('[data-glance="small"] title')?.textContent).not.toContain(linked.subtitle)
+  })
   test("draft text grows on its shape without a patch or duplicate old label, and Escape restores it", () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection: ["intake"] } })} />)

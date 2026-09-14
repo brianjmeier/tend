@@ -677,7 +677,7 @@ const CARD_LINE = (px: number): number => Math.round(px * 1.4 * 10) / 10
 /* fitLine counts in the glance's mono units (GLANCE_CHAR_PX per char). */
 const cutTo = (text: string, px: number, room: number): string => fitLine(text, Math.max(0, (room * 6.3) / (px * 0.6)))
 
-type CardLine = { readonly kind: "title" | "name" | "state" | "hand"; readonly text: string; readonly px: number; readonly gap: number }
+type CardLine = { readonly kind: "title" | "name" | "subtitle" | "state" | "hand"; readonly text: string; readonly px: number; readonly gap: number }
 
 const cardLines = (title: readonly string[], glance: Glance, box: Box): readonly CardLine[] => {
   const room = box.w - CARD_PAD_X * 2
@@ -686,11 +686,11 @@ const cardLines = (title: readonly string[], glance: Glance, box: Box): readonly
   /* No name line for a gone session whose name was never seen (TDA-14):
      the title above says what the link was; the id is never printed. */
   if (glance.name.length > 0) lines.push({ kind: "name", text: cutTo(glance.name, CARD_NAME_PX, room), px: CARD_NAME_PX, gap: 2 })
+  if (glance.subtitle !== undefined) lines.push({ kind: "subtitle", text: cutTo(glance.subtitle, CARD_NAME_PX, room), px: CARD_NAME_PX, gap: 2 })
   lines.push({ kind: "state", text: cutTo(glance.word, CARD_STATE_PX, room - GLANCE_DOT_R * 2 - GLANCE_GAP), px: CARD_STATE_PX, gap: 3 })
   if (glance.hand !== undefined) lines.push({ kind: "hand", text: cutTo(glance.hand, CARD_HAND_PX, room), px: CARD_HAND_PX, gap: 4 })
-  /* As many lines as the box has room for: the hand goes first, then the
-     name, a card always keeps its full title and
-     its state. */
+  /* The hand goes first, then subtitle, then the existing name/state
+     priority. Full secondary text remains in the accessible title. */
   const height = (held: readonly CardLine[]) => held.reduce((sum, line) => sum + CARD_LINE(line.px) + line.gap, 0)
   const room_ = box.h - CARD_PAD_Y * 2
   let held: CardLine[] = lines
@@ -699,6 +699,7 @@ const cardLines = (title: readonly string[], glance: Glance, box: Box): readonly
     if (at !== -1) held = [...held.slice(0, at), ...held.slice(at + 1)]
   }
   if (height(held) > room_) drop("hand")
+  if (height(held) > room_) drop("subtitle")
   /* A gone card keeps the last name seen over the word (page 4). */
   if (height(held) > room_) drop(glance.gone ? "state" : "name")
   // Older saved cards may predate title fitting. Retain their bounded view;
@@ -730,6 +731,7 @@ const LinkedCard = ({
   const lines = cardLines(title, glance, { x: shape.x, y: shape.y, w: shape.w, h: shape.h })
   let y = shape.y + CARD_PAD_Y
   const left = shape.x + CARD_PAD_X
+  const accessible = `${glance.gone ? glance.beneath : `Open ${glance.name}`}${glance.subtitle === undefined ? "" : ` — ${glance.subtitle}`}`
   return (
     <g
       data-glance={shape.id}
@@ -738,10 +740,10 @@ const LinkedCard = ({
       data-gone={glance.gone ? "" : undefined}
       className={`${glance.gone ? "opacity-55" : "cursor-pointer"}`}
       role={glance.gone ? undefined : "link"}
-      aria-label={glance.gone ? undefined : `Open ${glance.name}`}
+      aria-label={glance.gone ? undefined : accessible}
       onClick={glance.gone ? undefined : onOpen}
     >
-      <title>{glance.gone ? glance.beneath : `Open ${glance.name}`}</title>
+      <title>{accessible}</title>
       {open ? (
         <rect
           data-card-ring=""
@@ -785,7 +787,7 @@ const LinkedCard = ({
         const className =
           line.kind === "title"
             ? `${fill} font-sans font-semibold stroke-none`
-            : line.kind === "hand"
+            : line.kind === "hand" || line.kind === "subtitle"
               ? "fill-muted font-sans stroke-none"
               : `${fill} font-sans font-medium stroke-none`
         return (
@@ -1883,16 +1885,24 @@ export function BoardCanvas({
      link prints once its session has left (Q27a) — renderer memory, kept
      for as long as the session is on stage. */
   const names = useRef(new Map<string, string>())
+  const subtitles = useRef(new Map<string, string>())
+  const remember = (seen: TendBoardSession) => {
+    if (seen.displayName.length > 0) names.current.set(seen.id, seen.displayName)
+    if (seen.subtitle === undefined) subtitles.current.delete(seen.id)
+    else subtitles.current.set(seen.id, seen.subtitle)
+  }
   for (const context of contexts) {
     for (const seen of context.sessions) {
-      if (seen.displayName.length > 0) names.current.set(seen.id, seen.displayName)
+      remember(seen)
     }
   }
   const glanceFor = (shape: BoardShape): Glance | undefined => {
     if (shape.link === undefined) return undefined
     const linked = resolveSession?.(shape.link.session)
-    if (linked !== undefined && linked.displayName.length > 0) names.current.set(linked.id, linked.displayName)
-    return glanceOf(shape.link.session, linked, names.current.get(shape.link.session))
+    if (linked !== undefined) remember(linked)
+    const glance = glanceOf(shape.link.session, linked, names.current.get(shape.link.session))
+    const subtitle = linked === undefined ? subtitles.current.get(shape.link.session) : linked.subtitle
+    return subtitle === undefined ? glance : { ...glance, subtitle }
   }
   const openLinked = (shape: BoardShape, how: SessionOpening) => {
     if (shape.link !== undefined) onOpenSession?.(shape.link.session, how)

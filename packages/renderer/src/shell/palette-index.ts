@@ -289,7 +289,7 @@ export const paletteSections = (
             id: `session-${session.id}`,
             icon: "leaf" as const,
             label: session.displayName.length > 0 ? session.displayName : session.id,
-            sub: authoredSub({ state, age }, context.title),
+            sub: authoredSub({ subtitle: session.subtitle, state, age }, context.title),
             state,
             /* One way in (DK-09): ⌘K lands on the session's desk, the same
                tab its row and its sidebar entry open. */
@@ -301,15 +301,24 @@ export const paletteSections = (
   const authored = worlds.flatMap(({ context, navigation }) =>
     (context.presentation?.search ?? (navigation === undefined ? [] : [navigation])).map((section) => ({
       label: section.label,
-      rows: section.rows.map((row): PaletteEntry => ({
+      rows: section.rows.map((row): PaletteEntry => {
+        const targetSessionId = "session" in row.target ? row.target.session : undefined
+        const targetSession = targetSessionId === undefined
+          ? undefined
+          : context.sessions.find((session) => session.id === targetSessionId)
+        const subtitle = "subtitle" in row && typeof row.subtitle === "string"
+          ? row.subtitle
+          : targetSession?.subtitle
+        return ({
         id: `item-${context.id}-${row.id}`, icon: contextIcon(context), label: row.title,
         /* The row's sub says its state and age (CK-03), as a session row's does. */
-        sub: authoredSub(row, context.title),
+        sub: authoredSub({ ...row, ...(subtitle === undefined ? {} : { subtitle }) }, context.title),
         ...("keywords" in row ? { keywords: row.keywords } : {}),
         ...("preview" in row ? { preview: row.preview } : {}),
         ...(row.state === undefined ? {} : { state: row.state }),
         run: { kind: "open", tab: "session" in row.target ? sessionDeskTab(context.id, row.target.session) : deskTab(context.id, row.target.desk) },
-      })),
+        })
+      }),
     })))
   const pages: PaletteEntry[] = world.contexts.map((context) => ({
     id: `page-${context.id}`,

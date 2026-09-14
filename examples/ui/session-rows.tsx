@@ -102,6 +102,7 @@ export function SessionRows({
     return {
       ...(children.length === 0 ? {} : { inside: children }),
       name: session.displayName.length > 0 ? session.displayName : session.id,
+      ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
       state,
       word: STATE_WORD[state],
       age: session.createdAt === undefined ? "" : ageOf(session.createdAt, now),

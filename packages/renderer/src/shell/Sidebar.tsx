@@ -293,6 +293,7 @@ export function Sidebar({
     <SidebarRow
       key={row.tab}
       name={row.name}
+      subtitle={row.subtitle}
       state={row.state}
       selected={row.tab === activeTab}
       child={child}

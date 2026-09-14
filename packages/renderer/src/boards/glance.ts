@@ -43,6 +43,7 @@ export type Glance = {
   /** The session's display name (or id), for the label and the tooltip —
    *  empty for a gone session whose name was never seen. */
   readonly name: string
+  readonly subtitle?: string
   /** The line inside a box: the state word and the hand line. */
   readonly line: string
   /** The line beneath a shape with no interior: name and word. */
@@ -73,6 +74,7 @@ export const glanceOf = (
   return {
     tone,
     name,
+    ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
     line: hand === undefined || hand.length === 0 ? word : `${word} · ${hand}`,
     beneath: `${name} · ${word}`,
     word,

@@ -37,6 +37,11 @@ const roster = {
 }
 
 describe("a session's background workers off the roster", () => {
+  test("carries the verified child's subtitle separately from its hand", () => {
+    const child = { ...session("c1", "literal name", "running", "agent hand"), subtitle: "Authored objective" }
+    const rows = childrenOf(presentWorkers({ draw: roster, sessions: [] }), "p", new Map([["c1", child]]), NOW)
+    expect(rows[0]).toMatchObject({ subtitle: "Authored objective", hand: "agent hand" })
+  })
   test("children are the roster's workers whose supervisor is the session, in the drawn state words", () => {
     const sessions = new Map([
       ["c1", session("c1", "worker:s-rank · rank the boxes", "running", "ranking by project now")],

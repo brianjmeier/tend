@@ -128,6 +128,24 @@ const box = (left: number, top: number, width: number, height: number) =>
   ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect
 
 describe("the sidebar and the panes", () => {
+  test.each(["s:w1", "d:workers/session:w1"])("persisted subtitles reach sidebar, session tabs and headers as separate text: %s", (tab) => {
+    const state = world()
+    const workers = context("workers", "Workers", [{ ...session("w1", "Literal"), subtitle: "Persisted description" }])
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [workers] } })
+    leftAs({ active: tab, tree: { kind: "tile", tabs: [tab], active: tab } })
+    const view = render(<TendApp client={client} />)
+    expect(within(view.getByRole("complementary", { name: "Sidebar" })).getByText("Persisted description")).toBeDefined()
+    expect(within(view.getByRole("tab", { name: /Literal/ })).getByText("Persisted description")).toBeDefined()
+    expect(view.container.querySelector('[data-page-header] [data-session-subtitle]')?.textContent).toBe("Persisted description")
+  })
+  test("an arbitrary desk key matching a session id acquires no subtitle", () => {
+    const state = world()
+    const workers = context("workers", "Workers", [{ ...session("w1", "Literal"), subtitle: "Persisted description" }])
+    const tab = "d:workers/w1"
+    leftAs({ active: tab, tree: { kind: "tile", tabs: [tab], active: tab } })
+    const view = render(<TendApp client={createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, contexts: [workers] } })} />)
+    expect(view.getByRole("tab", { name: /Literal/ }).querySelector("[data-session-subtitle]")).toBeNull()
+  })
   test("every supplied context appears in default navigation without a hidden-context control", () => {
     const workers = context("workers", "Workers", [session("w1", "Extract Sprint")])
     const remote = context("planner", "Planner", [session("p1", "Remote planning")])
