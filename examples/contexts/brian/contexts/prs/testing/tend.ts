@@ -9,7 +9,7 @@
 import type { PullNode } from "../facts"
 import type { Io } from "../lanes"
 import type { Memory as Remembered, Report, Session } from "../memory"
-import { makeStore } from "../store"
+import { GitHubRateLimited, makeStore } from "../store"
 import { seenRows } from "./board"
 import { DEV, headOf, loginOf, NOW, type Happened, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
 
@@ -88,6 +88,8 @@ export const tendOf = async (world: World) => {
   const files = new Map<string, string>()
   let spawns = 0
   let whileAnswering: (() => Promise<void>) | null = null
+  let refusingUntil = 0
+  let daemonRefusal: string | null = null
 
   const memoriesText = JSON.stringify({
     version: 2,
@@ -122,6 +124,7 @@ export const tendOf = async (world: World) => {
     },
     github: {
       graphql: async () => {
+        if (refusingUntil > nowMs) throw new GitHubRateLimited(refusingUntil)
         const meanwhile = whileAnswering
         whileAnswering = null
         if (meanwhile !== null) await meanwhile()
@@ -134,6 +137,7 @@ export const tendOf = async (world: World) => {
     roster: async () => [...roster.values()],
     workers: {
       delegate: async ({ goal, branch }) => {
+        if (daemonRefusal !== null) throw new Error(daemonRefusal)
         spawns += 1
         const session: Session = { id: `sess-${spawns}`, running: true, checkout: `/clones/${branch}`, startedAt: nowMs, lastActiveAt: nowMs }
         roster.set(session.id, session)
@@ -174,6 +178,10 @@ export const tendOf = async (world: World) => {
     wait: (minutes: number) => { nowMs += minutes * MINUTE_MS },
     /** What happens out in the world while GitHub is still answering the next read. */
     whileGitHubAnswers: (meanwhile: () => Promise<void>) => { whileAnswering = meanwhile },
+    /** GitHub refuses every read for this long: the budget is spent. */
+    githubRefusesFor: (minutes: number) => { refusingUntil = nowMs + minutes * MINUTE_MS },
+    /** The daemon refuses every start until told otherwise: a workspace policy, a branch it cannot find. */
+    daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
     github: (number: number, over: Partial<Pull>) => { pulls.set(number, { ...pull(number), ...over }) },
     worker: (session: string, state: WorkerState) => {
       const live = roster.get(session)

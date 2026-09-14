@@ -111,6 +111,7 @@ const seenOf = (row: Row): Seen => ({
   landsAfter: row.parent,
   alsoAsked: row.alsoAsked,
   isMuted: row.isMuted,
+  refusal: row.actionError,
 })
 
 /** Every row on the page, in the order the page draws them. */

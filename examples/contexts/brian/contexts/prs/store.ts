@@ -2,7 +2,7 @@
 
 import { factsOf, mergedFactsOf, PULLS_QUERY, type GitHubFacts, type PullNode } from "./facts"
 import { activeWorkers, candidates, lanes, rereviewBrief, settle, startWorker, verdictFor, withinCapacity, type Io, type Lane } from "./lanes"
-import { decodeState, encodeState, EMPTY_MEMORY, presses, remember, type Memory, type Mode, type PullRequest, type Session, type Switches } from "./memory"
+import { decodeState, encodeState, EMPTY_MEMORY, presses, refused, remember, type Memory, type Mode, type PullRequest, type Session, type Switches } from "./memory"
 import { isMine, isRunning, isStalled, refusals } from "./rules"
 import { rowOf, type Row } from "./view"
 
@@ -113,19 +113,41 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
       .filter(([number, memory]) => memory.session !== null && !open.some((pr) => pr.gh.number === number))
       .map(([number, memory]) => ({ gh: mergedFactsOf(prOf(number)?.gh, number), memory, parent: null }))
 
-  const refresh = async () => {
-    const { nodes, budget } = await readAllPages()
+  // The roster is the daemon's, not GitHub's: it is read on every tick, so a worker that quit or was archived is seen even while GitHub is resting.
+  const rosterMemories = async (): Promise<Map<number, Memory>> => {
     const roster = new Map((await io.roster()).map((session) => [session.id, session]))
-    const who = { me: io.settings.me, reviewBot: io.settings.reviewBot, now: io.now() }
-    const facts = nodes.map((node) => factsOf(node, who))
     const memories = new Map([...state.memories].map(([number, memory]) => [number, withRoster(memory, roster)]))
     for (const [number, memory] of memories) if (hasStopped(state.memories.get(number), memory)) stoppedNow.add(number)
+    return memories
+  }
+
+  const syncRoster = async () => {
+    const memories = await rosterMemories()
+    state = { ...state, memories, prs: state.prs.map((pr) => ({ ...pr, memory: memories.get(pr.gh.number) ?? pr.memory })) }
+  }
+
+  // A refusal was about the head it was written at; a new head is asked afresh.
+  const forgottenAtNewHeads = (memories: Map<number, Memory>, facts: GitHubFacts[]): Map<number, Memory> =>
+    new Map([...memories].map(([number, memory]) => {
+      const head = facts.find((gh) => gh.number === number)?.head
+      const before = prOf(number)?.gh.head
+      const hasMovedOn = memory.actionError !== null && head !== undefined && before !== undefined && before !== head
+      return [number, hasMovedOn ? { ...memory, actionError: null } : memory]
+    }))
+
+  const refresh = async () => {
+    const { nodes, budget } = await readAllPages()
+    const who = { me: io.settings.me, reviewBot: io.settings.reviewBot, now: io.now() }
+    const facts = nodes.map((node) => factsOf(node, who))
+    const synced = await rosterMemories()
+    const memories = forgottenAtNewHeads(synced, facts)
     const open = withParents(facts, memories)
     const prs = [...open, ...goneWithASession(open, memories)]
     const fingerprint = fingerprintOf(prs)
     const unchanged = fingerprint === state.fingerprint
     const step = unchanged ? (Math.min(state.step + 1, 2) as Step) : 0
     state = { ...state, prs, memories, refreshedAt: io.now(), step, fingerprint, budget }
+    if ([...memories].some(([number, memory]) => memory !== synced.get(number))) await persist()
   }
 
   const isRefreshDue = () => io.now() >= state.restingUntil && io.now() - state.refreshedAt >= Math.max(CADENCE_MS[state.step], budgetFloorMs(state.budget, io.now()))
@@ -137,7 +159,14 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
       if (!(error instanceof GitHubRateLimited)) throw error
       // The reset GitHub named on the last read outranks a guessed rest.
       state = { ...state, restingUntil: Math.max(error.resetAt, state.budget?.resetAt ?? 0) }
+      await syncRoster()
     }
+  }
+
+  // When the next read can happen, if not on the cadence: GitHub's rest after a refusal, or the hour's turn once the share is spent.
+  const restingUntil = (): number | null => {
+    if (state.restingUntil > io.now()) return state.restingUntil
+    return budgetFloorMs(state.budget, io.now()) === Infinity ? state.budget!.resetAt : null
   }
 
   const settleReports = async () => {
@@ -183,9 +212,9 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
         await write(pr.gh.number, remember(pr.memory, await lane.work(pr, io)))
         beforePress.delete(pr.gh.number)
       } catch (error) {
-        if (!pr.memory.pending) throw error
+        // One PR's refusal is that PR's to show; the lane goes on to the others, and the board stays up.
         const previous = beforePress.get(pr.gh.number) ?? { ...pr.memory, pressed: false }
-        await write(pr.gh.number, { ...previous, pending: null, actionError: `Could not start ${lane.name} for #${pr.gh.number}: ${error instanceof Error ? error.message : String(error)}. Try again.` })
+        await write(pr.gh.number, refused(previous, pr.gh.head, `Could not start ${lane.name} for #${pr.gh.number}: ${error instanceof Error ? error.message : String(error)}. Try again.`))
         beforePress.delete(pr.gh.number)
       }
     }))
@@ -194,6 +223,7 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
   // The roster is read before the reports are: a report filed while GitHub answered is a report, not a quit.
   const tick = async () => {
     if (isRefreshDue()) await refreshUnlessResting()
+    else await syncRoster()
     await settleReports()
     await settleQuits()
     await reapStalled()
@@ -261,5 +291,5 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
     setSwitch,
   }
 
-  return { read, rows, load, refresh, quicken, tick, isRefreshDue, actions }
+  return { read, rows, load, refresh, quicken, tick, isRefreshDue, restingUntil, actions }
 }

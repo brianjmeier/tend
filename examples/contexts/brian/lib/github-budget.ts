@@ -285,8 +285,10 @@ const RETRY_PAUSES_MS = [1_000, 3_000];
 const isTimeout = (error: unknown): boolean =>
 	error instanceof Error && /\btimed out after \d+ms\b/.test(error.message);
 
+/* "unexpected end of JSON input" is gh reading an empty body: GitHub gave up
+   on a GraphQL read at its own ten-second wall and answered with nothing. */
 const TRANSIENT_STDERR =
-	/\b(502|503|504)\b|Bad Gateway|Service Unavailable|Gateway Time-?out|unexpected EOF|connection reset|i\/o timeout|TLS handshake timeout|dial tcp|no such host|temporarily unavailable|Something went wrong while executing your query/i;
+	/\b(502|503|504)\b|Bad Gateway|Service Unavailable|Gateway Time-?out|unexpected EOF|unexpected end of JSON input|connection reset|i\/o timeout|TLS handshake timeout|dial tcp|no such host|temporarily unavailable|Something went wrong while executing your query/i;
 
 const isTransientFailure = (result: ManagedCommandResult): boolean =>
 	TRANSIENT_STDERR.test(`${result.stderr}\n${result.stdout}`);

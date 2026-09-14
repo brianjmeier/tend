@@ -132,6 +132,8 @@ export type Seen = {
 	landsAfter: number | null;
 	alsoAsked: string[];
 	isMuted: boolean;
+	/** The red line under the row: a start that was refused, until the head moves or the next outcome. */
+	refusal: string | null;
 };
 
 export type InboxSeen = { id: string; what: string; at: string; unresolved: boolean; target: { kind: "desk"; key: string } };
