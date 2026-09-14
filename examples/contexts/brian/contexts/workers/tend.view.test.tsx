@@ -16,9 +16,9 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import type { ReactNode } from "react"
 
-import { sessionKey, TendViewProvider, type DeskProps, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"
+import { sessionKey, TendViewProvider, type ConversationToolBodyProps, type DeskProps, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"
 
-import WorkersView, { Desk, present } from "./tend.view"
+import WorkersView, { Desk, present, conversation } from "./tend.view"
 import type { WorkerRegion } from "./context"
 import type { WorkerCard, WorkerSummary } from "./controller"
 import { NO_FILES } from "./lib/worker-desk"
@@ -1088,5 +1088,47 @@ describe("the way back out of a folder", () => {
     fireEvent.keyDown(grip, { key: "ArrowDown", altKey: true })
     fireEvent.keyDown(grip, { key: "Enter" })
     expect(d.of("fileWorker")[0]!.input).toEqual({ workerId: "s-fix" })
+  })
+})
+
+
+describe("Workers composed tool presentation", () => {
+  const receipt = { kind: "file-cue", version: 1, sessionId: fix.id, at: "2026-09-14T08:00:00.000Z", target: { machine, root: "worker:s-fix", rootPath: "/repo", path: "src/a.ts" }, observedRevision: "a".repeat(64) }
+  const facts = (): ConversationToolBodyProps => ({ tool: { sessionId: fix.id, epoch: 1, entryKey: "entry", toolCallId: "call", toolName: "tend", call: null, result: { content: [], details: receipt, isError: false, completeness: "complete" }, partialText: null, phase: "completed" }, fallback: <p>Host generic fallback</p>, Diff: () => <textarea aria-label="Diff annotation" defaultValue="" /> })
+  test("outside a desk a valid receipt is readable with no return link", () => {
+    const Body = conversation.ToolBody
+    const view = render(<Body {...facts()} />)
+    expect(view.getByText("Pointed to src/a.ts")).toBeDefined()
+    expect(view.queryByRole("button", { name: "Reveal file" })).toBeNull()
+  })
+  test("unmatched facts retain Pi presentation and its stable Diff, then generic fallback", () => {
+    const Body = conversation.ToolBody
+    const props = facts()
+    const editTool: ConversationToolBodyProps["tool"] = { ...props.tool, toolName: "edit", call: { arguments: { path: "file.ts", oldText: "old", newText: "new" }, completeness: "complete" }, result: { content: [{ type: "text", text: "edited" }], details: null, isError: false, completeness: "complete" as const } }
+    const edited = { ...props, tool: editTool }
+    const view = render(<Body {...edited} />)
+    const note = view.getByRole("textbox", { name: "Diff annotation" }) as HTMLTextAreaElement
+    fireEvent.input(note, { target: { value: "preserved annotation" } })
+    view.rerender(<Body {...edited} tool={{ ...edited.tool }} />)
+    expect(view.getByRole("textbox", { name: "Diff annotation" })).toBe(note)
+    expect(note.value).toBe("preserved annotation")
+    view.rerender(<Body {...edited} tool={{ ...edited.tool, toolName: "unknown" }} />)
+    expect(view.getByText("Host generic fallback")).toBeDefined()
+  })
+  test("the Workers desk supplies only a stable ToolBody override with a return callback", () => {
+    const seen: unknown[] = []
+    const props = facts()
+    const Conversation: DeskProps["Conversation"] = ({ presentation }) => {
+      seen.push(presentation)
+      const Body = presentation?.ToolBody ?? conversation.ToolBody
+      return <Body {...props} />
+    }
+    const inputs = { ...deskProps(fix.id, daemon()), Conversation }
+    const view = render(<Desk {...inputs} />)
+    expect(view.getByRole("button", { name: "Reveal file" })).toBeDefined()
+    const first = seen.at(-1) as { ToolBody: unknown }
+    expect(Object.keys(first)).toEqual(["ToolBody"])
+    view.rerender(<Desk {...inputs} />)
+    expect((seen.at(-1) as { ToolBody: unknown }).ToolBody).toBe(first.ToolBody)
   })
 })

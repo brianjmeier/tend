@@ -33,6 +33,26 @@ export type DeskReveal = {
   readonly by: "agent" | "context"
 }
 
+/** A successful authored file cue, formed from the mapping and bytes the
+ * backend actually admitted. An agent's optional historical claim remains
+ * separate from the observed revision. */
+export type FileCueReceipt = {
+  readonly kind: "file-cue"
+  readonly version: 1
+  readonly sessionId: string
+  readonly at: string
+  readonly target: {
+    readonly machine: string
+    readonly root: string
+    readonly rootPath: string
+    readonly path: string
+    readonly range?: DeskRange
+  }
+  readonly observedRevision: string
+  readonly revision?: string
+  readonly note?: string
+}
+
 export type DeskDraw = {
   readonly roots: readonly DeskRoot[]
   readonly lsp: DeskLsp
@@ -64,7 +84,16 @@ export type FilesListAnswer = {
   readonly limit: number
 }
 
-export type FilesReadInput = { readonly sessionId: string; readonly machine: string; readonly root: string; readonly path: string }
+export type FilesReadInput = {
+  readonly sessionId: string
+  readonly machine: string
+  readonly root: string
+  readonly path: string
+  /** Historical navigation guard: the root must still name this canonical path. */
+  readonly expectedRootPath?: string
+  /** Historical navigation guard: the bytes read must still have this revision. */
+  readonly expectedRevision?: string
+}
 export type FilesReadAnswer = { readonly revision: string; readonly text: string }
 
 export type FilesSaveInput = FilesReadInput & { readonly expectedRevision: string; readonly text: string }
