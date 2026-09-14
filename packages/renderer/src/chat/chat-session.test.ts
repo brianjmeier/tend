@@ -936,6 +936,29 @@ describe("the chat controller", () => {
     expect(settled.tools[0]?.resultIsError).toBeNull()
   })
 
+  test("a mid-run snapshot cannot manufacture an absent result while adopting a live call", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "running", messages: [] } })
+    w.emit({ kind: "progress", revision: 2, event: { type: "message_update", assistantMessageEvent: { type: "toolcall_end", contentIndex: 0, toolCall: { id: "pending", name: "literal", arguments: { value: 1 } } } } })
+    w.emit({ kind: "progress", revision: 3, event: { type: "tool_execution_start", toolCallId: "pending", toolName: "literal", args: { value: 1 } } })
+    w.emit({ kind: "snapshot", state: {
+      epoch: 1,
+      revision: 4,
+      status: "running",
+      messages: [{ role: "assistant", content: [{ type: "toolCall", id: "pending", name: "literal", arguments: { value: 1 } }] }],
+    } })
+    w.flush()
+    const entry = w.controller.getModel().entries[0]
+    if (entry?.kind !== "assistant") throw new Error("expected assistant")
+    const tool = entry.tools[0]!
+    expect(tool.done).toBe(false)
+    expect(Object.hasOwn(tool, "resultContent")).toBe(false)
+    expect(Object.hasOwn(tool, "resultDetails")).toBe(false)
+    expect(Object.hasOwn(tool, "resultIsError")).toBe(false)
+    expect(Object.hasOwn(tool, "resultCompleteness")).toBe(false)
+  })
+
   test("a lost stream knocks again; the fresh greeting re-syncs", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })

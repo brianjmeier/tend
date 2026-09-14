@@ -48,3 +48,9 @@ this receipt and renderer planning spec.
 
 Open questions: B2 request lifetime/origin semantics remain separately gated.
 B1 unsafe automatic next-input handoff is a separate approved implementation.
+
+Review correction: live-to-snapshot adoption must preserve structural absence of
+optional result facts. Copying an absent field as own `undefined` incorrectly
+made a pending tool look completed to authored renderers. Both adoption paths
+now preserve absence. Added the exact mid-run start→snapshot regression; the
+chat model suite passes 60 tests and the renderer TypeScript check passes.

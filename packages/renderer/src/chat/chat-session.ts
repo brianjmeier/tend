@@ -253,6 +253,20 @@ const applyResult = (
   owner.resultCompleteness = completenessOf(message, content)
 }
 
+/** Preserve the difference between an unobserved result and an observed
+ * result whose raw field is literally undefined. Public projection uses own
+ * properties as the result-presence witness. */
+const adoptOptionalResultFacts = (target: ToolCallView, source: ToolCallView): void => {
+  if (Object.hasOwn(source, "resultContent")) target.resultContent = source.resultContent
+  else delete target.resultContent
+  if (Object.hasOwn(source, "resultDetails")) target.resultDetails = source.resultDetails
+  else delete target.resultDetails
+  if (Object.hasOwn(source, "resultIsError")) target.resultIsError = source.resultIsError
+  else delete target.resultIsError
+  if (Object.hasOwn(source, "resultCompleteness")) target.resultCompleteness = source.resultCompleteness
+  else delete target.resultCompleteness
+}
+
 const entryFromMessage = (
   message: PiMessage,
   key: string,
@@ -957,10 +971,7 @@ export const createChatController = (
           tool.details = live.details
           tool.isError = live.isError
           tool.done = live.done
-          tool.resultContent = live.resultContent
-          tool.resultDetails = live.resultDetails
-          tool.resultIsError = live.resultIsError
-          tool.resultCompleteness = live.resultCompleteness
+          adoptOptionalResultFacts(tool, live)
           liveTools.set(tool.toolCallId, tool)
         } else if (live === undefined) {
           /* No execution record yet: the call streamed but has not ended —
@@ -1143,10 +1154,7 @@ export const createChatController = (
                 tool.details = seen.details
                 tool.isError = seen.isError
                 tool.done = seen.done
-                tool.resultContent = seen.resultContent
-                tool.resultDetails = seen.resultDetails
-                tool.resultIsError = seen.resultIsError
-                tool.resultCompleteness = seen.resultCompleteness
+                adoptOptionalResultFacts(tool, seen)
               } else {
                 tool.done = false
               }
