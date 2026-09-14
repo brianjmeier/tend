@@ -655,23 +655,24 @@ describe("the gateway arm", () => {
     expect(foreign.status).toBe(403)
   })
 
-  test("carried by the relay: the page learns its base, the cookie keeps to it", async () => {
+  test("obsolete relay base headers cannot rewrite the LAN or launcher page and cookie", async () => {
     const it = await world({ phoneApp: true })
     const base = await it.enable()
     const carried = { "x-tend-base": "/h/abcdefghijklmnopqrstuvwxyz", "x-forwarded-proto": "https", host: "relay.test" }
     const index = await arm(base, "/", { headers: carried })
     expect(index.status).toBe(200)
-    expect(await index.text()).toContain('<base href="/h/abcdefghijklmnopqrstuvwxyz/">')
-    /* At home the page carries no base. */
-    expect(await (await arm(base, "/")).text()).not.toContain("<base")
+    const page = await index.text()
+    expect(page).not.toContain("<base")
+    expect(await (await arm(base, "/")).text()).toBe(page)
     const paired = await pairPhone(it, base)
     const opened = await arm(base, "/v1/session", {
       method: "POST",
       headers: { "content-type": "application/json", ...carried },
       body: JSON.stringify({ deviceId: paired.deviceId, proof: { kind: "secret", secret: paired.token } }),
     })
-    expect(opened.headers.get("set-cookie")).toContain("Path=/h/abcdefghijklmnopqrstuvwxyz/v1;")
-    /* A base that is not the relay's shape is ignored, never trusted. */
+    expect(opened.headers.get("set-cookie")).toContain("Path=/v1;")
+    expect(opened.headers.get("set-cookie")).not.toContain("/h/")
+    /* No old base spelling is interpreted. */
     const odd = await arm(base, "/", { headers: { "x-tend-base": "/../etc" } })
     expect(await odd.text()).not.toContain("<base")
   })

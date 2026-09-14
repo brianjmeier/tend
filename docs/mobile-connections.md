@@ -9,10 +9,14 @@ does not prove the others.
 | Pairing authority | Installation gateway | The endpoint that accepts a pairing code and enrols a device. |
 | Device grant | Authenticating daemon | The public key this daemon accepts when the phone proves possession of its private key. |
 
-`/h/<home>/` reaches the installation gateway. A code lookup names this pairing
-authority. `/i/<installation>/m/<machine>/` reaches one machine directly; it is
+`/h/<home>/pipe` is the sealed route to the installation gateway. A code lookup
+names this pairing authority. `/i/<installation>/m/<machine>/pipe` addresses one
+machine route; it is
 not an obsolete spelling of `/h/`. Changing between them changes which daemon
-serves the phone and therefore which contexts it sees.
+serves the phone and therefore which contexts it sees. Relay page URLs return
+installation guidance only; they cannot carry plaintext app or API requests.
+A machine route without a seal key refuses a pipe rather than falling back to
+plaintext. Direct LAN pages and the bundled launcher remain separate paths.
 
 Under [D037 and D038](decisions.md#d037--the-sole-pre-product-install-may-use-a-maintenance-bootstrap),
 the existing maintenance devbox serves its own phone app and authenticates

@@ -233,6 +233,24 @@ const fakeRoutes = (): ArmRoutes => ({
   health: () => Response.json({ status: "ready" }),
 })
 
+test("the gateway serves unchanged launcher assets regardless of an obsolete relay base header", async () => {
+  const html = "<html><head><title>Tend</title></head><body>app</body></html>"
+  const gateway = await createPhoneGateway({
+    scope: fixtureScope(),
+    document: { load: async () => ({ enabled: false, port: DEFAULT_GATEWAY_PORT, devices: [] }), save: async () => {} },
+    phoneApp: { file: async () => ({ body: new Blob([html]), contentType: "text/html", cacheControl: "no-store" }) },
+  })
+  await gateway.open(fakeRoutes())
+  for (const path of ["/", "/index.html"]) {
+    const response = await gateway.answerFromAway(new Request(`http://home${path}`, {
+      headers: { "x-tend-base": `/h/${"a".repeat(26)}` },
+    }))
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe(html)
+  }
+  await gateway.stop()
+})
+
 describe("the host", () => {
   const host = async (options: { document?: object; now?: () => number } = {}) => {
     const directory = await mkdtemp(join(tmpdir(), "tend-gateway-"))
@@ -483,13 +501,15 @@ describe("the host", () => {
        authenticated heartbeat does, without touching the daemon wire. */
     const opened = await gateway.answerFromAway(new Request("http://home/v1/session", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-tend-base": `/h/${"a".repeat(26)}` },
       body: JSON.stringify({
         deviceId: paired.deviceId,
         proof: { kind: "secret", secret: paired.token },
       }),
     }))
     expect(opened.status).toBe(200)
+    expect(opened.headers.get("set-cookie")).toContain("Path=/v1;")
+    expect(opened.headers.get("set-cookie")).not.toContain("/h/")
     expect(gateway.status().devices[0]?.connected).toBe(false)
     const cookie = opened.headers.get("set-cookie")?.split(";")[0]
     const heartbeat = await gateway.answerFromAway(new Request("http://home/v1/session/heartbeat", {
@@ -617,6 +637,13 @@ describe("the home link on the host", () => {
       ).status,
     ).toBe(200)
     expect(saves).toBe(0)
+    // Machine authority is a local fact, never inferred from a relay path header.
+    for (const headers of [new Headers(), new Headers({ "x-tend-base": `/h/${"a".repeat(26)}` })]) {
+      const pairing = await gateway.answerFromAway(new Request("http://home/v1/pair", {
+        method: "POST", headers,
+      }))
+      expect(pairing.status).toBe(404)
+    }
     await gateway.stop()
   })
 

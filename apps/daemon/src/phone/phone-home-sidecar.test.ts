@@ -13,6 +13,7 @@ import { createMemoryMachineFenceRegistry } from "../../../relay/machine-fence"
 import { sha256Hex } from "../../../../packages/protocol/src/frames"
 import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
 import { digestSecret, proofMessage } from "./device-sessions"
+import { openSealedLine, type SealedLine, type SealSocket } from "./seal-client"
 import { machineEndpointCredentialPath } from "../machines/machine-endpoint-credential"
 
 const MAC_HOME = "abcdefghijklmnopqrstuvwxyz"
@@ -191,12 +192,11 @@ const rpc = (
   })
 
 const phoneRpc = (
-  relayUrl: string,
-  homeId: string,
+  line: SealedLine,
   name: string,
   body: Record<string, unknown>,
 ): Promise<Response> =>
-  fetch(`${relayUrl}/h/${homeId}/v1/rpc/${name}`, {
+  line.fetch(`/v1/rpc/${name}`, {
     method: "POST",
     headers: {
       authorization: `Bearer ${PHONE_TOKEN}`,
@@ -205,6 +205,16 @@ const phoneRpc = (
     },
     body: JSON.stringify(body),
   })
+
+const homeLine = async (sidecar: Sidecar, relayPort: number, home: string): Promise<SealedLine> => {
+  const status = await rpc(sidecar, "gateway.status", {})
+  const { fingerprint } = await status.json() as { fingerprint: string }
+  expect(fingerprint).toMatch(/^[a-z2-7]{32}$/)
+  return openSealedLine({
+    socket: new WebSocket(`ws://127.0.0.1:${relayPort}/h/${home}/pipe`) as unknown as SealSocket,
+    fingerprint,
+  })
+}
 
 const readBoardSnapshot = async (response: Response): Promise<{
   readonly contexts: ReadonlyArray<{
@@ -325,9 +335,8 @@ test("without an explicit remote selection, the Mac remains the only phone home"
     await eventually(() => {
       expect(relay.connectedHomes()).toEqual([MAC_HOME])
     })
-    const health = await fetch(`${relay.url}/h/${MAC_HOME}/v1/health`, {
-      headers: { "sec-fetch-site": "same-origin" },
-    })
+    const line = await homeLine(local, relay.port, MAC_HOME)
+    const health = await line.fetch("/v1/health")
     expect(health.status).toBe(200)
     expect(await health.json()).toMatchObject({
       status: "ready",
@@ -378,6 +387,7 @@ test("an explicitly selected devbox is reachable straight through the relay with
     await eventually(() => {
       expect(relay.connectedHomes()).toEqual([MAC_HOME])
     })
+    const line = await homeLine(remote, relay.port, MAC_HOME)
     for (const [name, input] of [
       ["host.sync", context],
       [
@@ -390,7 +400,7 @@ test("an explicitly selected devbox is reachable straight through the relay with
         },
       ],
     ] as const) {
-      const refused = await phoneRpc(relay.url, MAC_HOME, name, input)
+      const refused = await phoneRpc(line, name, input)
       expect(refused.status, name).toBe(400)
       expect(await refused.json(), name).toEqual({
         error: {
@@ -418,10 +428,9 @@ test("an explicitly selected devbox is reachable straight through the relay with
       url: null,
       away: { state: "connected" },
     })
-    expect((await phoneRpc(relay.url, MAC_HOME, "tools", {})).status).toBe(200)
+    expect((await phoneRpc(line, "tools", {})).status).toBe(200)
     const spawned = await phoneRpc(
-      relay.url,
-      MAC_HOME,
+      line,
       "sessions.spawn",
       {
         contextId: "workers",
@@ -433,7 +442,7 @@ test("an explicitly selected devbox is reachable straight through the relay with
     const spawnedSession = (await spawned.json()) as { readonly id?: unknown }
     expect(spawnedSession.id).toEqual(expect.any(String))
 
-    const stream = await fetch(`${relay.url}/h/${MAC_HOME}/v1/board/stream`, {
+    const stream = await line.fetch("/v1/board/stream", {
       headers: {
         authorization: `Bearer ${PHONE_TOKEN}`,
         "sec-fetch-site": "same-origin",

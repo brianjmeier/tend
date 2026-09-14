@@ -588,7 +588,7 @@ export type PhoneGateway = {
    *  device, its absence a secret-holding one (the raw secret comes back). */
   pair(typed: string, name: string, publicKey?: JsonWebKey): Promise<PairingOutcome>
   /** The arm's door, in process, for a request something forwarded here —
-   *  the home link's relay — with the forwarded headers already on it. */
+   *  the home link's sealed door — after decrypting and authenticating its frames. */
   answerFromAway(request: Request): Promise<Response>
   /** Answer the daemon's routes on the arm from now on: binds when the
    *  document says enabled (a refused port is spoken, never fatal) and
@@ -857,7 +857,7 @@ export const createPhoneGateway = async (options: {
 
   // --- the door and the routes -------------------------------------------
 
-  const servePhoneApp = async (pathname: string, base: string): Promise<Response> => {
+  const servePhoneApp = async (pathname: string): Promise<Response> => {
     const file = await options.phoneApp?.file(pathname)
     if (file === undefined) {
       return options.phoneApp === undefined
@@ -866,21 +866,6 @@ export const createPhoneGateway = async (options: {
             headers: { "content-type": "text/plain; charset=utf-8" },
           })
         : new Response(null, { status: 404 })
-    }
-    if (base !== "" && (pathname === "/" || pathname === "/index.html")) {
-      /* Carried by a relay under `/h/<hostId>`: the page learns its base
-         from a <base> tag, and every relative URL in it follows. */
-      const html = await file.body.text()
-      const tag = `<base href="${base}/">`
-      const withBase = /<head[^>]*>/i.test(html)
-        ? html.replace(/<head([^>]*)>/i, `<head$1>${tag}`)
-        : `${tag}${html}`
-      return new Response(withBase, {
-        headers: {
-          "content-type": file.contentType,
-          "cache-control": "no-store",
-        },
-      })
     }
     return new Response(file.body, {
       headers: {
@@ -898,20 +883,9 @@ export const createPhoneGateway = async (options: {
     (request.headers.get("x-forwarded-proto") ?? "").toLowerCase().startsWith("https") ||
     new URL(request.url).protocol === "https:"
 
-  /** The path the page lives under when a relay carries it (`/h/<hostId>`),
-   *  empty at home — the relay says so on every request it hands down. */
-  const baseOf = (request: Request): string => {
-    const base = request.headers.get("x-tend-base") ?? ""
-    return /^(?:\/h\/[a-z2-7]{26}|\/i\/[a-z2-7]{26}\/m\/[a-z2-7]{26})?$/.test(base)
-      ? base
-      : ""
-  }
-
-  /** Which door a phone came through: `away` when something forwarded the
-   *  request here (the relay names the public host), `home` at the arm's
-   *  own address. */
+  /** The sealed relay door names its public host; direct LAN requests do not. */
   const doorOf = (request: Request): GatewayDoor =>
-    request.headers.has("x-forwarded-host") || baseOf(request) !== "" ? "away" : "home"
+    request.headers.has("x-forwarded-host") ? "away" : "home"
 
   /** A page that is not this daemon's must not ride a phone's cookie: any
    *  request naming an Origin must name the served one. Scripts without an
@@ -1025,7 +999,7 @@ export const createPhoneGateway = async (options: {
         headers: {
           "content-type": "application/json",
           "cache-control": "no-store",
-          "set-cookie": sessionCookieLine(outcome.sessionId, arrivedOverHttps(request), baseOf(request)),
+          "set-cookie": sessionCookieLine(outcome.sessionId, arrivedOverHttps(request)),
         },
       },
     )
@@ -1076,10 +1050,9 @@ export const createPhoneGateway = async (options: {
     const daemon = routes
     if (daemon === undefined) return new Response(null, { status: 404 })
     const { pathname } = new URL(request.url)
-    const base = baseOf(request)
     if (!pathname.startsWith("/v1/")) {
       if (request.method !== "GET") return new Response(null, { status: 405 })
-      return servePhoneApp(pathname, base)
+      return servePhoneApp(pathname)
     }
     if (!originAllowed(request)) {
       return errorResponse("That page is not this Tend's.", { status: 403, code: ORIGIN_REFUSED_CODE })
@@ -1096,7 +1069,7 @@ export const createPhoneGateway = async (options: {
     }
     if (request.body === null) request = new Request(request, { signal })
     if (request.method === "GET" && pathname === "/v1/health") return daemon.health()
-    if (base.startsWith("/i/") && pathname === "/v1/pair") {
+    if (document.home === undefined && pathname === "/v1/pair") {
       return new Response(null, { status: 404 })
     }
     if (request.method === "POST" && pathname === "/v1/pair") return servePair(request)

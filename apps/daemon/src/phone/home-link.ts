@@ -1,14 +1,10 @@
 /**
  * The legacy home authority adapter over the shared outbound relay carrier
  * (relay-link.ts). Its `auth` and `code` frames remain byte-compatible with
- * existing Tend Mobile installations. Two things come down the carrier:
- *
- * - a REQUEST (`req`): a phone's page spoke plain HTTPS to the relay, which
- *   read it and framed it. The relay saw that request, and sees the answer.
- * - a PIPE (`pipe-open`): a phone opened a sealed line. Every chunk frame
- *   under the pipe's id is the phone's sealed bytes; the sealed door
- *   (sealed-door.ts) opens them with this home's key and answers through
- *   the same arm door — and the relay carries ciphertext it cannot read.
+ * existing Tend Mobile installations. A PIPE (`pipe-open`) carries a phone's
+ * sealed bytes under its own id. The sealed door opens them with this home's
+ * key and answers through the arm door; the relay sees ciphertext only.
+ * Plaintext request controls are not an application transport.
  */
 
 import {

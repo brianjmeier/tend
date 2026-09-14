@@ -1535,18 +1535,26 @@ reconnect or restart. `home-fence.ts`, `machine-fence.ts` and their shared
 
 | Door | Who | What the relay sees |
 |---|---|---|
-| `wss://<relay>/hosts` | a home | its id and secret, then frames it routes |
-| `wss://<relay>/h/<home>/pipe` | a phone's sealed line | that a pipe exists; frames pass unread |
-| `https://<relay>/h/<home>/…` | a browser without the launcher (path mode) | everything: TLS ends here; one home per phone, since storage is origin-scoped |
-| `https://<home>.<domain>/…` | the same, subdomain mode | everything; one origin per home, needs a wildcard certificate |
+| `wss://<relay>/hosts` | home or enrolled machine | authentication and route identity, pipe control frames and ciphertext |
+| `wss://<relay>/h/<home>/pipe` | phone's sealed line | route and connection metadata; application bytes remain encrypted |
+| `wss://<relay>/i/<installation>/m/<machine>/pipe` | machine route's sealed line | separately fenced route; endpoint refuses if it has no seal key |
+| `https://<relay>/…` | browser | installation/scan-QR guidance; no app, asset, API or conversation forwarding |
 
-Frames on the home socket: `req`/`res`/binary chunks/`end`/`abort` for the
-page doors, `pipe-open`/`pipe-close{code,reason}` plus chunks under the
-pipe's id for sealed lines, `ping`/`pong` for liveness. Bounds: the 33rd pipe
-on one home is refused (`4429`); a phone that stops reading is dropped at
-4 MiB buffered (`4413`); a home that is away closes a pipe at once (`4502`);
-request bodies use the shared 64 KiB ordinary / 16 MiB upload route budgets
-described in §2, with separate control-frame and ciphertext overhead allowances.
+Frames on the daemon socket are `pipe-open`/`pipe-close{code,reason}` plus
+ciphertext chunks under the pipe id, authentication, pairing-code registration
+(home authority only), and `ping`/`pong`. The daemon link does not answer
+plaintext `req` or `abort` controls. Request framing, response streaming and
+cancellation live inside each authenticated sealed door. The gateway serves its
+page unchanged at the root for LAN and the launcher's local proxy; no relay base
+tag or cookie-path rewriting remains.
+
+Bounds: the 33rd pipe on one endpoint is refused (`4429`); a phone that stops
+reading is dropped at 4 MiB buffered (`4413`); an unavailable endpoint closes
+a pipe at once (`4502`). Request bodies inside the seal retain the shared
+64 KiB ordinary / 16 MiB upload route budgets described in §2, with control-frame
+and ciphertext overhead allowances. The relay retains authority fences and sees
+routing/authentication and connection metadata; it is not a stateless privacy
+boundary. It cannot decrypt the sealed application payload.
 
 **The mobile bootstrap (`apps/mobile/bootstrap/`).** Its packaged page asks for a
 pairing code, looks up which home shows it, and hands the Rust side the
@@ -1575,17 +1583,14 @@ again (a new relay, a rotation, the person's hand). `HomeLinkStatus` carries
 the typed `connection` beside `state`, so Settings › Phone can say
 `reconnecting, attempt 3` rather than `failed`; `rearm()` dials a pending
 redial now and probes a connected link at once. The relay pings homes on the
-same cadence and drops one silent for a minute, and it bounds the home's
-answer too: a response head not back within `RELAY_HEAD_DEADLINE_MS` (30 s;
-two hours and a minute for the parked `sessions.await`; for `machines.upload`
-the thirty plus `uploadDeadlineMs` of the body, since the home forwards the
-upload to its machine under that budget) is answered `504 home-timeout` and
-the home is told to stop, so a wedged home never parks a phone.
+same cadence and drops one silent for a minute. Application response deadlines
+belong to the sealed endpoints, not the relay: the relay cannot inspect an
+application request or manufacture an HTTP response.
 
 On the phone's side the sealed line (`line.rs`) bounds every wait the same
 way: a request's head under the same thirty-second deadline (the door answers
 `504`, the home is told to stop, the line carries on; an upload's head gets the
-same body-sized budget the relay gives it), a body silent past five minutes
+shared body-sized upload budget), a body silent past five minutes
 ended with an abort, and the writer task pings every five seconds so a socket
 that accepts writes and never answers — a Wi-Fi→LTE roam — is found dead at
 the fourth unanswered ping rather than parking every fetch. The pinger's dead

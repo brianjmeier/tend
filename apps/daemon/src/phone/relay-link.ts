@@ -2,13 +2,12 @@
  * One daemon endpoint's outbound carrier to the Tend relay.
  *
  * Home and machine authority deliberately live in small adapters. This
- * module owns only their common mechanics: redial, request cancellation,
- * bounded bodies, streamed answers, and socket backpressure.
+ * module owns only their common mechanics: redial, sealed pipes, and liveness.
  */
 
 import { decodeChunk, encodeChunk, parseControl, type RelayControl } from "../../../../packages/protocol/src/frames"
 
-import { createFrameAnswerer, ANSWER_SEND_CEILING_BYTES, ANSWER_SEND_STALL_MS } from "../transport/answer-frames"
+import { ANSWER_SEND_CEILING_BYTES, ANSWER_SEND_STALL_MS } from "../transport/answer-frames"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { SealKey } from "./seal"
 import { realTimers, type Timers } from "../runtime/timers"
@@ -85,14 +84,14 @@ const createRelayLink = (options: {
   scope: DaemonScope
   relayUrl?: string
   authentication: RelayLinkAuthentication
-  /** The arm's door, in process: the relayed request as the arm would see it. */
+  /** The arm's door behind an authenticated sealed pipe. */
   answer: (request: Request) => Promise<Response>
   dial?: (url: string) => LinkSocket
   timers?: Timers
   now?: () => number
   report?: (message: string) => void
   /** This endpoint's seal key; without one, a phone's pipe is closed
-   *  unopened. A pipe rides the same socket as requests, under its own id. */
+   *  unopened. Each pipe rides the socket under its own id. */
   sealKey?: SealKey
   subtle?: SubtleCrypto
   /** Authority-specific controls allowed only after a relay greeting. */
@@ -134,7 +133,6 @@ const createRelayLink = (options: {
   let terminal: string | undefined
   type Generation = {
     owner: DaemonScope
-    answerer: ReturnType<typeof createFrameAnswerer>
     pipes: Map<number, SealedDoor>
     requestClose(code: number, reason: string): void
   }
@@ -294,13 +292,6 @@ const createRelayLink = (options: {
     pipes.set(id, door)
   }
 
-  const serve = (live: LinkSocket, control: Extract<RelayControl, { t: "req" }>) =>
-    generation?.answerer.serve(control, {
-      control: frame => send(live, frame),
-      chunk: (id, bytes) => send(live, encodeChunk(id, bytes)),
-      buffered: () => live.bufferedAmount,
-    })
-
   const open = () => {
     if (stopped || !scope.accepting || !wanted || socket !== undefined) return
     state = "connecting"
@@ -323,10 +314,9 @@ const createRelayLink = (options: {
       try { live.close(code, reason) }
       catch (error) { closed.reject(error) }
     }
-    const owner = scope.child(() => requestClose(1001, "the carrier is retiring"))
+    const owner = scope.child(() => requestClose(1001, "the relay link is retiring"))
     const current: Generation = {
       owner, requestClose, pipes: new Map(),
-      answerer: createFrameAnswerer({ scope: owner, answer: options.answer, timers, now, report }),
     }
     generation = current
     /* The greeting has a deadline: a socket that opens into a hop that
@@ -388,15 +378,6 @@ const createRelayLink = (options: {
             missed = 0
             scheduleHeartbeat(live)
             return
-          case "req":
-            void serve(live, control)?.catch((error: unknown) =>
-              report(`[tend] the relay link could not answer request ${String(control.id)}: ${error instanceof Error ? error.message : String(error)}`))
-            return
-          case "abort": {
-            void current.answerer.abort(control.id).catch((error: unknown) =>
-              report(`[tend] the relay link could not abort request ${String(control.id)}: ${error instanceof Error ? error.message : String(error)}`))
-            return
-          }
           case "pipe-open":
             if (typeof control.id === "number") openPipe(live, control.id)
             return
