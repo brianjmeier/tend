@@ -51,12 +51,40 @@ fn private_metadata(metadata: &std::fs::Metadata, parent: &std::fs::Metadata, di
     #[cfg(not(unix))] { true }
 }
 
+/// At most the committed index and this write's owned staging file may exist.
+/// Crash evidence is preserved and stops admission before another file is made.
+fn origin_directory_clean(directory: &Path, owned_stage: Option<&Path>) -> Result<(), String> {
+    let allowed = if owned_stage.is_some() { 2 } else { 1 };
+    for (count, entry) in std::fs::read_dir(directory).map_err(|_| origin_error())?.take(allowed + 1).enumerate() {
+        let entry = entry.map_err(|_| origin_error())?;
+        if count >= allowed || (entry.file_name() != "origins-v1.json" && !owned_stage.is_some_and(|stage| entry.path() == stage)) { return Err(origin_error()); }
+    }
+    Ok(())
+}
+
 struct OriginIndex { path: PathBuf, directory: std::fs::Metadata, before: Option<std::fs::Metadata>, value: Origins }
 impl OriginIndex {
     fn read(root: &Path) -> Result<Self, String> {
         let mut builder = std::fs::DirBuilder::new(); builder.recursive(true);
         #[cfg(unix)] { use std::os::unix::fs::DirBuilderExt; builder.mode(0o700); }
+        let mut missing = Vec::new();
+        let mut ancestor = root;
+        loop {
+            match std::fs::symlink_metadata(ancestor) {
+                Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => break,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound && missing.len() < 64 => {
+                    missing.push(ancestor.to_path_buf());
+                    ancestor = ancestor.parent().ok_or_else(origin_error)?;
+                }
+                _ => return Err(origin_error()),
+            }
+        }
         builder.create(root).map_err(|_| origin_error())?;
+        // Each new directory entry must be durable, including a first-run app-data root.
+        for created in missing.iter().rev() {
+            std::fs::File::open(created.parent().ok_or_else(origin_error)?)
+                .and_then(|file| file.sync_all()).map_err(|_| origin_error())?;
+        }
         let root_metadata = std::fs::symlink_metadata(root).map_err(|_| origin_error())?;
         if !root_metadata.is_dir() || root_metadata.file_type().is_symlink() { return Err(origin_error()); }
         let directory_path = root.join("sealed-origins");
@@ -65,8 +93,12 @@ impl OriginIndex {
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => false,
             Err(_) => return Err(origin_error()),
         };
+        if fresh {
+            std::fs::File::open(root).and_then(|file| file.sync_all()).map_err(|_| origin_error())?;
+        }
         let directory = std::fs::symlink_metadata(&directory_path).map_err(|_| origin_error())?;
         if !private_metadata(&directory, &root_metadata, true) { return Err(origin_error()); }
+        origin_directory_clean(&directory_path, None)?;
         let path = directory_path.join("origins-v1.json");
         let before = match std::fs::symlink_metadata(&path) {
             Ok(metadata) => Some(metadata),
@@ -97,6 +129,8 @@ impl OriginIndex {
         let bytes = serde_json::to_vec(&self.value).map_err(|_| origin_error())?;
         if bytes.len() > 131072 || self.value.origins.len() > 256 { return Err(origin_error()); }
         let parent = self.path.parent().ok_or_else(origin_error)?;
+        if !same_directory(&self.directory, &std::fs::symlink_metadata(parent).map_err(|_| origin_error())?) { return Err(origin_error()); }
+        origin_directory_clean(parent, None)?;
         let stage = parent.join(format!("origins-{:016x}.tmp", rand_core::RngCore::next_u64(&mut rand_core::OsRng)));
         let mut options = std::fs::OpenOptions::new(); options.write(true).create_new(true);
         #[cfg(unix)] { use std::os::unix::fs::OpenOptionsExt; options.mode(0o600); }
@@ -110,6 +144,7 @@ impl OriginIndex {
                 (None, Err(error)) if error.kind() == std::io::ErrorKind::NotFound => {}
                 _ => return Err(origin_error()),
             }
+            origin_directory_clean(parent, Some(&stage))?;
             let current = std::fs::symlink_metadata(&stage).map_err(|_| origin_error())?;
             if !same_directory(&staged, &current) || !private_metadata(&current, &self.directory, false) { return Err(origin_error()); }
             std::fs::rename(&stage, &self.path).map_err(|_| origin_error())?;
@@ -295,6 +330,27 @@ mod tests {
             assert!(!trusted_launcher("main", &url.parse().unwrap()));
         }
         assert!(!trusted_launcher("other", &"tauri://localhost/".parse().unwrap()));
+    }
+
+    #[test]
+    fn durable_origins_preserve_crash_or_unknown_evidence_without_more_staging() {
+        let root = std::env::temp_dir().join(format!("tend-origin-orphan-{}", rand_core::RngCore::next_u64(&mut rand_core::OsRng)));
+        let index = OriginIndex::read(&root).unwrap();
+        let directory = index.path.parent().unwrap();
+        let original = std::fs::read(&index.path).unwrap();
+        for name in ["origins-0000000000000001.tmp", "unknown-evidence"] {
+            let orphan = directory.join(name);
+            std::fs::write(&orphan, vec![b'x'; 131072]).unwrap();
+            for _ in 0..3 {
+                assert!(OriginIndex::read(&root).is_err());
+                assert!(index.save().is_err());
+                assert_eq!(std::fs::read_dir(directory).unwrap().count(), 2);
+                assert_eq!(std::fs::read(&index.path).unwrap(), original);
+                assert_eq!(std::fs::metadata(&orphan).unwrap().len(), 131072);
+            }
+            std::fs::remove_file(orphan).unwrap(); // Explicit test cleanup, never production recovery.
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

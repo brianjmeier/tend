@@ -4,6 +4,8 @@ import { afterEach, expect, test } from "bun:test"
 import { createMemoryMachineFenceRegistry } from "../../../relay/machine-fence"
 import { startRelay, type Relay } from "../../../relay/relay"
 import { createHomeLink, type HomeLink } from "../phone/home-link"
+import { createPhoneGateway, type PhoneGateway } from "../phone/phone-gateway"
+import { openSealedLine, type SealSocket } from "../phone/seal-client"
 import { enrollMachineEndpoint } from "./machine-enrollment-client"
 import { createMachineLink, type MachineLink } from "../phone/relay-link"
 
@@ -11,7 +13,7 @@ const INSTALLATION = "abcdefghijklmnopqrstuvwxyz"
 const MACHINE_ROUTE = "bcdefghijklmnopqrstuvwxyza"
 const HOME_SECRET = "0".repeat(64)
 const MACHINE_SECRET = "1".repeat(64)
-const running: Array<Relay | HomeLink | MachineLink> = []
+const running: Array<Relay | HomeLink | MachineLink | PhoneGateway> = []
 
 afterEach(async () => {
   for (const item of running.splice(0)) await item.stop()
@@ -62,6 +64,13 @@ test("the live installation home enrolls the exact staged endpoint for Mac-off r
   })
 
   await home.stop()
+  const gateway = await createPhoneGateway({
+    scope: fixtureScope(),
+    placement: "relay-only",
+    document: { load: async () => ({ enabled: true, port: 7420, devices: [] }), save: async () => {} },
+  })
+  running.push(gateway)
+  await gateway.open({ health: () => Response.json({ owner: "devbox" }), wire: async () => new Response(null, { status: 404 }) })
   const machine = createMachineLink({
     scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
@@ -71,17 +80,21 @@ test("the live installation home enrolls the exact staged endpoint for Mac-off r
       generation: 0,
       secret: MACHINE_SECRET,
     },
-    answer: async () => Response.json({ owner: "devbox" }),
+    answer: gateway.answerFromAway,
+    openSealedPipe: gateway.openSealedPipe,
   })
   running.push(machine)
   machine.connect()
   await until(() => machine.status().state === "connected")
-  const response = await fetch(
-    `${relay.url}/i/${INSTALLATION}/m/${MACHINE_ROUTE}/v1/health`,
-    { headers: { "sec-fetch-site": "same-origin" } },
-  )
-  expect(response.status).toBe(200)
-  expect(await response.json()).toEqual({ owner: "devbox" })
+  const line = await openSealedLine({
+    socket: new WebSocket(`ws://127.0.0.1:${relay.port}/i/${INSTALLATION}/m/${MACHINE_ROUTE}/pipe`) as unknown as SealSocket,
+    fingerprint: gateway.status().fingerprint!,
+  })
+  try {
+    const response = await line.fetch("/v1/health")
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ owner: "devbox" })
+  } finally { line.close() }
 })
 
 const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
