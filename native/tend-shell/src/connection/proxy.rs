@@ -4,13 +4,14 @@
 //! `http://127.0.0.1:<port>/` is a secure context to the webview, so the
 //! phone's P-256 device key works exactly as it does behind https.
 //!
-//! Hop-by-hop headers stay here; `Host` and `Origin` ride through, so the
-//! daemon's own origin check sees the webview's true origin and the phone
-//! is told apart from a script. Bodies are bounded before collection, with a larger upload allowance;
+//! This door enforces the browser origin and removes Origin on the sealed hop.
+//! Endpoint session cookies require a browser-held possession gate.
+//! Bodies are bounded before collection, with a larger upload allowance;
 //! answers stream chunk by chunk as the home sends them.
 
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use sha2::{Digest, Sha256};
 
 use bytes::Bytes;
 use http_body_util::{combinators::BoxBody, BodyExt, Full, Limited, StreamBody};
@@ -25,9 +26,15 @@ use crate::connection::line::{LineBody, LineError, LineKeeper};
 
 const HOP_HEADERS: &[&str] = &["connection", "keep-alive", "transfer-encoding", "upgrade", "content-length", "proxy-connection"];
 
+enum DoorCommand {
+    Replace { keeper: Arc<LineKeeper>, done: tokio::sync::oneshot::Sender<Result<(), String>> },
+    Close,
+}
+
 pub struct LocalDoor {
     pub address: SocketAddr,
-    serving: tokio::task::JoinHandle<()>,
+    commands: tokio::sync::mpsc::Sender<DoorCommand>,
+    serving: Mutex<Option<tokio::task::JoinHandle<Result<(), String>>>>,
 }
 
 impl LocalDoor {
@@ -35,32 +42,96 @@ impl LocalDoor {
         format!("http://{}/", self.address)
     }
 
+    /// End every old HTTP connection before exposing the replacement keeper.
+    /// The listener stays bound, so browser credential storage keeps its origin.
+    pub async fn replace_keeper(&self, keeper: Arc<LineKeeper>) -> std::io::Result<()> {
+        let (done, finished) = tokio::sync::oneshot::channel();
+        self.commands.send(DoorCommand::Replace { keeper, done }).await
+            .map_err(|_| std::io::Error::other("The local connection door has closed."))?;
+        finished.await.map_err(|_| std::io::Error::other("The local connection replacement did not finish."))?
+            .map_err(std::io::Error::other)
+    }
+
     pub fn close(&self) {
-        self.serving.abort();
+        if self.commands.try_send(DoorCommand::Close).is_err() {
+            if let Some(serving) = self.serving.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref() {
+                serving.abort();
+            }
+        }
+    }
+
+    pub async fn close_joined(&self) -> Result<(), String> {
+        self.close();
+        let serving = self.serving.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+        if let Some(serving) = serving {
+            return serving.await.map_err(|error| format!("The local connection could not drain: {error}"))?;
+        }
+        Ok(())
     }
 }
 
 impl Drop for LocalDoor {
     fn drop(&mut self) {
-        self.serving.abort();
+        if let Some(serving) = self.serving.get_mut().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
+            serving.abort();
+        }
     }
 }
 
-/// Open the door on an ephemeral loopback port, answering from the
-/// keeper's line — redialed behind the same door whenever it is found dead.
+/// Test/ephemeral entry. The native keeper uses open_at with its owned durable port.
 pub async fn open(keeper: Arc<LineKeeper>) -> std::io::Result<LocalDoor> {
-    let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+    open_at(keeper, 0).await
+}
+
+/// A nonzero owned port never falls back to an unrelated origin if occupied.
+pub async fn open_at(keeper: Arc<LineKeeper>, port: u16) -> std::io::Result<LocalDoor> {
+    let listener = TcpListener::bind(("127.0.0.1", port)).await?;
+    open_listener(keeper, listener).await
+}
+
+pub async fn open_listener(mut keeper: Arc<LineKeeper>, listener: TcpListener) -> std::io::Result<LocalDoor> {
     let address = listener.local_addr()?;
+    let (commands, mut incoming) = tokio::sync::mpsc::channel(8);
     let serving = tokio::spawn(async move {
         let mut connections = tokio::task::JoinSet::new();
+        let mut session = Arc::new(Mutex::new(None));
+        let mut cookie_name = Arc::new(format!("tend_proxy_session_{:x}", Sha256::digest(keeper.endpoint_key().as_bytes())));
         loop {
             tokio::select! {
+                command = incoming.recv() => {
+                    connections.abort_all();
+                    let mut drain_failure = None;
+                    while let Some(result) = connections.join_next().await {
+                        if let Err(error) = result { if !error.is_cancelled() { drain_failure = Some(error.to_string()); } }
+                    }
+                    match command {
+                        Some(DoorCommand::Replace { keeper: next, done }) => {
+                            if let Err(error) = keeper.close_checked().await { drain_failure = Some(error); }
+                            if let Some(error) = drain_failure {
+                                next.close().await;
+                                let _ = done.send(Err(error.clone()));
+                                return Err(error);
+                            }
+                            keeper = next;
+                            // A session belongs to this endpoint, never the shared browser origin.
+                            session = Arc::new(Mutex::new(None));
+                            cookie_name = Arc::new(format!("tend_proxy_session_{:x}", Sha256::digest(keeper.endpoint_key().as_bytes())));
+                            if done.send(Ok(())).is_err() { /* The caller left after the owned switch completed. */ }
+                        }
+                        Some(DoorCommand::Close) | None => {
+                            if let Err(error) = keeper.close_checked().await { drain_failure = Some(error); }
+                            return drain_failure.map_or(Ok(()), Err);
+                        },
+                    }
+                }
                 accepted = listener.accept() => {
                     let Ok((stream, _)) = accepted else { continue };
                     let keeper = keeper.clone();
+                    let session = session.clone();
+                    let cookie_name = cookie_name.clone();
                     connections.spawn(async move {
                         let io = TokioIo::new(stream);
-                        let service = service_fn(move |request| answer(keeper.clone(), request));
+                        let service = service_fn(move |request| answer(keeper.clone(), session.clone(), cookie_name.clone(), address, request));
                         if let Err(error) = http1::Builder::new()
                             .keep_alive(true)
                             .serve_connection(io, service)
@@ -74,7 +145,7 @@ pub async fn open(keeper: Arc<LineKeeper>) -> std::io::Result<LocalDoor> {
             }
         }
     });
-    Ok(LocalDoor { address, serving })
+    Ok(LocalDoor { address, commands, serving: Mutex::new(Some(serving)) })
 }
 
 type Body = BoxBody<Bytes, std::io::Error>;
@@ -102,19 +173,54 @@ fn not_on_the_line(error: LineError) -> Response<Body> {
     }
 }
 
-async fn answer(keeper: Arc<LineKeeper>, request: Request<Incoming>) -> Result<Response<Body>, hyper::Error> {
+#[derive(Clone)]
+struct SessionCookie { value: String, browser_gate: String, expires: std::time::Instant, seconds: u64 }
+
+fn session_cookie(value: &str) -> Option<Option<SessionCookie>> {
+    if value.len() > 2048 || value.contains(['\r', '\n']) { return None; }
+    let mut parts = value.split(';').map(str::trim);
+    let token = parts.next()?.strip_prefix("tend_session=")?;
+    let attributes: Vec<_> = parts.collect();
+    let ages: Vec<_> = attributes.iter().filter_map(|part| part.strip_prefix("Max-Age=")).collect();
+    if ages.len() != 1 || !attributes.contains(&"Path=/v1") { return None; }
+    let age = ages[0].parse::<u64>().ok()?;
+    if age == 0 && token.is_empty() { return Some(None); }
+    if age == 0 || age > 3600 || token.len() != 64 || !token.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)) { return None; }
+    let mut random = [0u8; 32]; rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, &mut random);
+    let browser_gate = random.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+    Some(Some(SessionCookie { value: format!("tend_session={token}"), browser_gate, seconds: age, expires: std::time::Instant::now() + std::time::Duration::from_secs(age) }))
+}
+
+async fn answer(keeper: Arc<LineKeeper>, session: Arc<Mutex<Option<SessionCookie>>>, cookie_name: Arc<String>, address: SocketAddr, request: Request<Incoming>) -> Result<Response<Body>, hyper::Error> {
+    let host = address.to_string();
+    let origin = format!("http://{host}");
+    if request.headers().get("host").and_then(|value| value.to_str().ok()) != Some(host.as_str()) ||
+        request.headers().get("origin").is_some_and(|value| value.to_str().ok() != Some(origin.as_str())) ||
+        request.headers().get("sec-fetch-site").is_some_and(|value| value != "same-origin" && value != "none") {
+        return Ok(plain(StatusCode::FORBIDDEN, "The request does not belong to this local connection origin."));
+    }
     let method = request.method().as_str().to_string();
     let path = request
         .uri()
         .path_and_query()
         .map(|pq| pq.as_str().to_string())
         .unwrap_or_else(|| "/".to_string());
-    let headers: Vec<(String, String)> = request
+    let mut headers: Vec<(String, String)> = request
         .headers()
         .iter()
-        .filter(|(name, _)| !HOP_HEADERS.contains(&name.as_str()))
+        .filter(|(name, _)| !HOP_HEADERS.contains(&name.as_str()) && !matches!(name.as_str(), "cookie" | "origin"))
         .filter_map(|(name, value)| value.to_str().ok().map(|v| (name.as_str().to_string(), v.to_string())))
         .collect();
+    if path == "/v1" || path.starts_with("/v1/") {
+        let gates: Vec<_> = request.headers().get_all("cookie").iter().filter_map(|value| value.to_str().ok())
+            .flat_map(|value| value.split(';')).filter_map(|part| part.trim().split_once('='))
+            .filter_map(|(name, value)| (name == cookie_name.as_str()).then_some(value)).collect();
+        if let Some(cookie) = session.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref() {
+            if cookie.expires > std::time::Instant::now() && gates.len() == 1 && gates[0] == cookie.browser_gate {
+                headers.push(("cookie".into(), cookie.value.clone()));
+            }
+        }
+    }
     let bound = crate::request_limits::request_body_bound(&method, &path);
     if request.headers().get("content-length").and_then(|value| value.to_str().ok()).and_then(|value| value.parse::<usize>().ok()).is_some_and(|length| length > bound) {
         return Ok(plain(StatusCode::PAYLOAD_TOO_LARGE, "The request is larger than Tend carries."));
@@ -135,7 +241,18 @@ async fn answer(keeper: Arc<LineKeeper>, request: Request<Incoming>) -> Result<R
         Err(error) => return Ok(not_on_the_line(error)),
     };
     let mut response = Response::builder().status(answered.status);
+    if path == "/v1/session" && method == "POST" && answered.status == 200 {
+        let cookies: Vec<_> = answered.headers.iter().filter(|(name, value)| name.eq_ignore_ascii_case("set-cookie") && value.starts_with("tend_session=")).collect();
+        if cookies.len() == 1 {
+            if let Some(cookie) = session_cookie(&cookies[0].1) {
+                let (gate, seconds) = cookie.as_ref().map_or(("", 0), |cookie| (cookie.browser_gate.as_str(), cookie.seconds));
+                response = response.header("set-cookie", format!("{cookie_name}={gate}; Path=/v1; Max-Age={seconds}; HttpOnly; SameSite=Strict"));
+                *session.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = cookie;
+            }
+        }
+    }
     for (name, value) in &answered.headers {
+        if name.eq_ignore_ascii_case("set-cookie") { continue; }
         if HOP_HEADERS.contains(&name.as_str()) {
             continue;
         }
@@ -156,4 +273,21 @@ fn body_of(mut body: LineBody) -> impl futures_util::Stream<Item = Result<Frame<
             None => None,
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn session_cookie_is_bounded_expiring_and_never_a_browser_supplied_token() {
+        let token = "a".repeat(64);
+        let cookie = session_cookie(&format!("tend_session={token}; Path=/v1; Max-Age=3600; HttpOnly; SameSite=Strict")).unwrap().unwrap();
+        assert_eq!(cookie.value, format!("tend_session={token}"));
+        assert!(cookie.expires > std::time::Instant::now());
+        assert!(session_cookie("tend_session=; Path=/v1; Max-Age=0").unwrap().is_none());
+        for value in [format!("tend_session={token}; Path=/v1; Max-Age=3601"), format!("tend_session={token}; Path=/v1; Max-Age=3600; Max-Age=1"), "tend_session=short; Path=/v1; Max-Age=3600".into(), format!("other={token}; Path=/v1; Max-Age=3600")] {
+            assert!(session_cookie(&value).is_none());
+        }
+    }
 }

@@ -77,11 +77,11 @@ export const parseIncomingMachineAddress = (incoming, relayOrigin) => {
     url.username !== "" ||
     url.password !== "" ||
     url.search !== "" ||
-    url.hash !== ""
+    !/^#key=[a-z2-7]{32}$/.test(url.hash)
   ) return null;
   const match = url.pathname.match(/^\/i\/([a-z2-7]{26})\/m\/([a-z2-7]{26})\/?$/);
   if (match === null) return null;
-  return parseTendAddress(`${relay.origin}/i/${match[1]}/m/${match[2]}/`);
+  return parseTendAddress(`${relay.origin}/i/${match[1]}/m/${match[2]}/${url.hash}`);
 };
 
 /** The QR the desktop shows is a URL whose fragment carries the pairing code.

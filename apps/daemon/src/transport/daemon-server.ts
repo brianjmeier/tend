@@ -1,3 +1,4 @@
+import { MACHINE_SEAL_BINDING_PATH, MACHINE_SEAL_BINDING_MAX_BYTES, decodeMachineSealBinding, decodeMachineSealBindingRequest, type MachineSealBindingRequest, type MachineSealBinding } from "../machines/machine-endpoint"
 import { acceptsStreamObjects } from "../../../../packages/protocol/src/stream-objects"
 import { createConversationPager } from "../conversations/conversation-pages"
 import { ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
@@ -283,6 +284,7 @@ export const startDaemonServer = async (options: {
   gatewaySnapshots?: SnapshotSource
   procedures: Record<string, Procedure>
   /** Private managed-channel custody, outside the SDK and invocation ledger. */
+  machineSealBinding?: (expected: MachineSealBindingRequest) => Omit<MachineSealBinding, "daemonInstanceId"> | undefined
   publicationRpc?: (method: "list" | "read" | "settle", credential: string, input: unknown) => Promise<unknown>
   listen?: DaemonListen
   /** Own one publication-body deadline and return its timer cancellation. */
@@ -1223,10 +1225,54 @@ export const startDaemonServer = async (options: {
       : infrastructureResponse())
   }
 
+  const handleMachineSealBinding: typeof handleRpc = async (request, _name, lifetime) => {
+    const reader = request.body?.getReader()
+    if (reader === undefined) return errorResponse("The machine binding request is invalid.")
+    let cancellation: Promise<unknown> | undefined
+    const cancel = () => cancellation ??= reader.cancel().catch(error => { lifetime.cleanupFailure = { error } })
+    lifetime.cancelBody = cancel
+    let timedOut = false, size = 0
+    // The cancellation promise stays in this admitted handler and is joined below.
+    const expire = () => { timedOut = true; cancellation = cancel() }
+    const cancelTimeout = options.schedulePublicationBodyTimeout
+      ? options.schedulePublicationBodyTimeout(expire, 5_000)
+      : (() => { const timer = setTimeout(expire, 5_000); return () => clearTimeout(timer) })()
+    let input: unknown
+    let invalidStatus: 400 | 413 | undefined
+    try {
+      const chunks: Uint8Array[] = []
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (lifetime.signal.aborted || timedOut) throw new Error("The machine binding request timed out.")
+        if (done) break
+        size += value.byteLength
+        if (size > MACHINE_SEAL_BINDING_MAX_BYTES) { invalidStatus = 413; throw new Error("The machine binding request exceeds its bound.") }
+        chunks.push(value)
+      }
+      input = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, size)))
+    } catch { invalidStatus ??= 400 }
+    finally {
+      cancelTimeout()
+      await cancel()
+      reader.releaseLock()
+      lifetime.cancelBody = undefined
+    }
+    if (lifetime.cleanupFailure !== undefined || !acceptingRpc || lifetime.signal.aborted) return infrastructureResponse()
+    if (invalidStatus !== undefined) return errorResponse("The machine binding request is invalid or exceeds its bound.", { status: invalidStatus, code: "machine-binding-invalid" })
+    const expected = decodeMachineSealBindingRequest(input)
+    if (expected === undefined) return errorResponse("The machine binding request is invalid.")
+    const observed = options.machineSealBinding?.(expected)
+    if (observed === undefined) return errorResponse("The machine binding is unavailable.", { status: 503, code: "machine-binding-unavailable" })
+    const binding = decodeMachineSealBinding({ ...observed, daemonInstanceId }, expected)
+    if (binding === undefined) return errorResponse("The machine binding does not match.", { status: 409, code: "machine-binding-mismatch" })
+    return Response.json(binding, { headers: { "cache-control": "no-store" } })
+  }
+
   const admitRpc = (
     request: Request,
     name: string,
     phone?: PairedPhone,
+    handle: typeof handleRpc = handleRpc,
   ): Promise<Response> => {
     if (!acceptingRpc || !handlers.accepting) return Promise.resolve(infrastructureResponse())
     const abort = new AbortController()
@@ -1241,7 +1287,7 @@ export const startDaemonServer = async (options: {
     request.signal.addEventListener("abort", cancel, { once: true })
     owner.runFork(Effect.promise(async () => {
       try {
-        reply.resolve(await handleRpc(request, name, lifetime, phone))
+        reply.resolve(await handle(request, name, lifetime, phone))
       } catch (error) { reply.reject(error) }
       finally {
         try {
@@ -1276,6 +1322,12 @@ export const startDaemonServer = async (options: {
     arm: WireArm,
     phone?: PairedPhone,
   ): Promise<Response> => {
+    if (pathname === MACHINE_SEAL_BINDING_PATH) {
+      if (arm !== "socket" || request.headers.has("authorization")) return errorResponse("Machine binding belongs to the private managed channel.", { status: 403, code: "machine-binding-private" })
+      if (request.method !== "POST" || new URL(request.url).search !== "" ||
+          request.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json") return errorResponse("The machine binding request is invalid.")
+      return admitRpc(request, "machine-seal-binding", undefined, handleMachineSealBinding)
+    }
     if (pathname.startsWith(ATTACHMENT_ROUTE_PREFIX)) {
       if (!acceptingRpc) return infrastructureResponse()
       // The network arm has already authenticated the device. On the private

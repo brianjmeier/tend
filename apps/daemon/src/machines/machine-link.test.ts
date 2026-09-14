@@ -414,6 +414,74 @@ test("a pipe opened on a machine's route is refused: this door has no key", asyn
   expect(link.pipes).toBe(0)
 })
 
+test("a machine delegates sealed pipe creation to the gateway and joins it on disconnect", async () => {
+  const relay = relaySocket()
+  let opened = 0
+  let closed = 0
+  const received: Uint8Array[] = []
+  const link = createMachineLink({
+    scope: fixtureScope(),
+    identity: { installationId: INSTALLATION, machineRouteId: MACHINE_ROUTE, generation: 0, secret: SECRET },
+    answer: async () => { throw new Error("plaintext reached the machine") },
+    openSealedPipe: (carrier) => {
+      opened += 1
+      expect(carrier.headers).toEqual({ "x-forwarded-proto": "https", "x-forwarded-host": "relay.test" })
+      return { receive: bytes => received.push(bytes), close: async () => { closed += 1 }, sealed: true }
+    },
+    dial: () => relay.socket,
+  })
+  link.connect()
+  relay.emit("open")
+  relay.emit("message", { data: JSON.stringify({ t: "hello", origin: `https://relay.test/i/${INSTALLATION}/m/${MACHINE_ROUTE}`, base: `/i/${INSTALLATION}/m/${MACHINE_ROUTE}` }) })
+  relay.emit("message", { data: JSON.stringify({ t: "pipe-open", id: 3 }) })
+  expect(opened).toBe(1)
+  expect(link.pipes).toBe(1)
+  await link.stop()
+  expect(closed).toBe(1)
+  expect(link.pipes).toBe(0)
+})
+
+test("synchronous gateway refusals retain no pipe ids and cannot close a replacement", async () => {
+  const relay = relaySocket()
+  let refuse = true, retired = 0
+  const closers: Array<(code: number, reason: string) => void> = []
+  const link = createMachineLink({
+    scope: fixtureScope(),
+    identity: { installationId: INSTALLATION, machineRouteId: MACHINE_ROUTE, generation: 0, secret: SECRET },
+    answer: async () => { throw new Error("plaintext reached the machine") },
+    openSealedPipe: carrier => {
+      closers.push(carrier.close)
+      if (refuse) carrier.close(1001, "gateway unavailable")
+      return { receive() {}, close: async () => { retired++ }, sealed: false }
+    },
+    dial: () => relay.socket,
+  })
+  link.connect()
+  relay.emit("open")
+  relay.emit("message", { data: JSON.stringify({ t: "hello", origin: `https://relay.test/i/${INSTALLATION}/m/${MACHINE_ROUTE}`, base: `/i/${INSTALLATION}/m/${MACHINE_ROUTE}` }) })
+  const open = (id: number) => relay.emit("message", { data: JSON.stringify({ t: "pipe-open", id }) })
+  for (let id = 0; id < 100; id++) { open(id); expect(link.pipes).toBe(0) }
+  const refusedClose = closers[3]!
+  refuse = false
+  open(3)
+  const oldClose = closers.at(-1)!
+  expect(link.pipes).toBe(1)
+  refuse = true
+  open(3)
+  expect(link.pipes).toBe(0)
+  expect(retired).toBe(1)
+  refuse = false
+  open(3)
+  expect(link.pipes).toBe(1)
+  const frames = relay.sent.length
+  oldClose(1001, "late predecessor close")
+  refusedClose(1001, "late refused predecessor close")
+  expect(link.pipes).toBe(1)
+  expect(relay.sent).toHaveLength(frames)
+  await link.stop()
+  expect(retired).toBe(2)
+})
+
 const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
 afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.dispose() })
 const fixtureScope = () => { const runtime = createDaemonRuntime(); runtimes.push(runtime); return runtime.scope("services") }

@@ -45,6 +45,16 @@ export const createDestinationStore = (storage, relayOrigin) => ({
       try {
         const line = JSON.parse(storage.getItem(SEALED_KEY) ?? "null");
         if (Array.isArray(line?.lines) && typeof line?.fingerprint === "string") {
+          const machineLines = line.lines.filter(value => {
+            try { return new URL(value).pathname.startsWith("/i/"); } catch { return false; }
+          });
+          if (machineLines.length > 0) {
+            const relay = new URL(relayOrigin);
+            if (!/^[a-z2-7]{32}$/.test(line.fingerprint) || line.lines.length !== 1) return null;
+            const target = new URL(machineLines[0]);
+            if (target.protocol !== relay.protocol.replace("http", "ws") || target.host !== relay.host || target.username || target.password || target.search || target.hash ||
+                !/^\/i\/[a-z2-7]{26}\/m\/[a-z2-7]{26}\/pipe$/.test(target.pathname)) return null;
+          }
           return { kind: "sealed", lines: line.lines, fingerprint: line.fingerprint };
         }
       } catch { /* A corrupt line does not hide a usable page destination. */ }

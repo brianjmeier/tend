@@ -110,10 +110,10 @@ async fn the_shell_reaches_the_daemons_door_through_the_seal() {
     assert_eq!(status, 200);
     let seen: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert_eq!(seen["ok"], true);
-    assert_eq!(seen["seen"]["cookie"], "tend_session=abc");
-    /* Host and Origin ride through: the daemon's origin check sees the webview's. */
+    assert!(seen["seen"]["cookie"].is_null(), "browser cookies must never cross an endpoint boundary");
+    /* The native door validates its own Origin before the sealed hop. */
     assert_eq!(seen["seen"]["host"], address);
-    assert_eq!(seen["seen"]["origin"], format!("http://{address}"));
+    assert!(seen["seen"]["origin"].is_null());
 
     let (status, _, body) = http(
         &address,
@@ -206,7 +206,7 @@ async fn closing_the_door_retires_an_already_accepted_keep_alive_socket() {
     let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone()));
     let door = proxy::open(keeper.clone()).await.unwrap();
     let mut client = tokio::net::TcpStream::connect(door.address).await.unwrap();
-    client.write_all(b"GET /v1/nothing HTTP/1.1\r\nHost: localhost\r\n\r\n").await.unwrap();
+    client.write_all(format!("GET /v1/nothing HTTP/1.1\r\nHost: {}\r\n\r\n", door.address).as_bytes()).await.unwrap();
     let mut head = Vec::new();
     tokio::time::timeout(Duration::from_secs(5), async {
         while !head.ends_with(b"\r\n\r\n") {
@@ -215,10 +215,10 @@ async fn closing_the_door_retires_an_already_accepted_keep_alive_socket() {
     }).await.expect("the accepted connection answers its first request");
     assert!(String::from_utf8_lossy(&head).starts_with("HTTP/1.1 204"));
 
-    door.close();
+    door.close_joined().await.unwrap();
     // Closing the listener must close its accepted sockets too, even while
     // the old home remains available and its keeper could answer requests.
-    if client.write_all(b"GET /v1/health HTTP/1.1\r\nHost: localhost\r\n\r\n").await.is_ok() {
+    if client.write_all(format!("GET /v1/health HTTP/1.1\r\nHost: {}\r\n\r\n", door.address).as_bytes()).await.is_ok() {
         let mut next = [0; 1];
         let received = tokio::time::timeout(Duration::from_secs(1), client.read(&mut next))
             .await.expect("retirement closes the accepted socket promptly");
@@ -495,4 +495,95 @@ async fn requests_that_find_the_line_dead_share_one_dial() {
     assert!(!Arc::ptr_eq(&a, &first));
     assert_eq!(keeper.state(), ConnectionState::Connected);
     keeper.close().await;
+}
+
+
+/// A test-only stdin owner for browser credential/remount acceptance. It calls
+/// the same durable origin/keeper code as the native command; no production IPC.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "launched explicitly by the isolated browser acceptance fixture"]
+async fn native_origin_browser_fixture() {
+    let root = std::path::PathBuf::from(std::env::var("TEND_ORIGIN_FIXTURE_ROOT").expect("temporary origin root"));
+    let held = tend_native::connection::Held::default();
+    println!("TEND_ORIGIN_READY");
+    for command in std::io::stdin().lock().lines() {
+        let value: serde_json::Value = serde_json::from_str(&command.unwrap()).unwrap();
+        if value["stop"] == true { break; }
+        if value["close"] == true { held.close().await; println!("TEND_ORIGIN_REPLY {{\"closed\":true}}"); continue; }
+        let lines: Vec<String> = serde_json::from_value(value["lines"].clone()).unwrap();
+        let fingerprint = value["fingerprint"].as_str().unwrap().to_owned();
+        let reply = match held.open(&root, lines, fingerprint).await {
+            Ok(url) => serde_json::json!({ "url": url }),
+            Err(error) => serde_json::json!({ "error": error }),
+        };
+        println!("TEND_ORIGIN_REPLY {reply}");
+    }
+    held.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn native_sessions_require_the_endpoint_browser_gate_and_switch_drains_it() {
+    let home = Home::start();
+    let keeper = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone()));
+    let door = proxy::open(keeper).await.unwrap();
+    let address = door.address.to_string();
+    let (status, head, _) = http(&address, &format!("POST /v1/session HTTP/1.1\r\nHost: {address}\r\nOrigin: http://{address}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
+    assert_eq!(status, 200);
+    let gate = head.lines().find_map(|line| line.strip_prefix("set-cookie: ")).unwrap().split(';').next().unwrap().to_owned();
+    assert!(gate.starts_with("tend_proxy_session_"));
+    assert!(!gate.contains(&"a".repeat(64)), "the daemon session stays native");
+    for cookie in [String::new(), "tend_session=forged".into(), format!("{gate}; {gate}")] {
+        let (_, _, body) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nOrigin: http://{address}\r\nSec-Fetch-Site: same-origin\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n"));
+        assert!(serde_json::from_str::<serde_json::Value>(&body).unwrap()["seen"]["cookie"].is_null());
+    }
+    let (_, _, body) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nCookie: {gate}\r\nConnection: close\r\n\r\n"));
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&body).unwrap()["seen"]["cookie"], format!("tend_session={}", "a".repeat(64)));
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut old_keepalive = tokio::net::TcpStream::connect(&address).await.unwrap();
+    old_keepalive.write_all(format!("GET /v1/nothing HTTP/1.1\r\nHost: {address}\r\n\r\n").as_bytes()).await.unwrap();
+    let mut received = Vec::new();
+    while !received.ends_with(b"\r\n\r\n") { received.push(old_keepalive.read_u8().await.unwrap()); }
+    assert!(String::from_utf8_lossy(&received).starts_with("HTTP/1.1 204"));
+    let mut old_stream = tokio::net::TcpStream::connect(&address).await.unwrap();
+    old_stream.write_all(format!("GET /v1/forever HTTP/1.1\r\nHost: {address}\r\n\r\n").as_bytes()).await.unwrap();
+    let mut received = Vec::new();
+    while !String::from_utf8_lossy(&received).contains("first") { received.push(old_stream.read_u8().await.unwrap()); }
+    let replacement = Arc::new(LineKeeper::new(vec![home.pipe_url()], home.fingerprint.clone()));
+    replacement.line().await.unwrap();
+    door.replace_keeper(replacement).await.unwrap();
+    for mut retired in [old_keepalive, old_stream] {
+        let mut rest = Vec::new();
+        tokio::time::timeout(Duration::from_secs(1), retired.read_to_end(&mut rest)).await.expect("old HTTP generation drained").unwrap();
+    }
+    assert_eq!(door.address.to_string(), address);
+    let (_, _, body) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nCookie: {gate}\r\nConnection: close\r\n\r\n"));
+    assert!(serde_json::from_str::<serde_json::Value>(&body).unwrap()["seen"]["cookie"].is_null());
+    let (status, _, _) = http(&address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nOrigin: https://foreign.test\r\nConnection: close\r\n\r\n"));
+    assert_eq!(status, 403);
+    door.close_joined().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn saved_native_origin_refuses_occupied_ports_and_changed_evidence_without_fallback() {
+    let home = Home::start();
+    let root = std::env::temp_dir().join(format!("tend-origin-refusal-{}-{}", std::process::id(), home.port));
+    let held = tend_native::connection::Held::default();
+    let lines = vec![home.pipe_url()];
+    let url = held.open(&root, lines.clone(), home.fingerprint.clone()).await.unwrap();
+    let address = url.trim_start_matches("http://").trim_end_matches('/');
+    let before = std::fs::read(root.join("sealed-origins/origins-v1.json")).unwrap();
+    let wrong = if home.fingerprint == "a".repeat(32) { "b".repeat(32) } else { "a".repeat(32) };
+    assert!(held.open(&root, lines.clone(), wrong).await.is_err());
+    assert_eq!(http(address, &format!("GET /v1/health HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n")).0, 200);
+    held.close().await;
+    let occupied = tokio::net::TcpListener::bind(address).await.unwrap();
+    let error = held.open(&root, lines.clone(), home.fingerprint.clone()).await.unwrap_err();
+    assert!(error.contains("occupied"));
+    assert_eq!(std::fs::read(root.join("sealed-origins/origins-v1.json")).unwrap(), before);
+    drop(occupied);
+    assert_eq!(held.open(&root, lines.clone(), home.fingerprint.clone()).await.unwrap(), url);
+    std::fs::remove_file(root.join("sealed-origins/origins-v1.json")).unwrap();
+    assert!(held.open(&root, lines, home.fingerprint.clone()).await.is_err());
+    held.close().await;
+    std::fs::remove_dir_all(root).unwrap();
 }

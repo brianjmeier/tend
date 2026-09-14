@@ -80,6 +80,8 @@ type RelayLinkAuthentication = Extract<
 >
 type PairingCodeControl = Extract<RelayControl, { t: "code" }>
 
+export type SealedPipeFactory = (carrier: Pick<Parameters<typeof openSealedDoor>[0], "send" | "close" | "buffered" | "headers">) => SealedDoor
+
 const createRelayLink = (options: {
   scope: DaemonScope
   relayUrl?: string
@@ -93,6 +95,7 @@ const createRelayLink = (options: {
   /** This endpoint's seal key; without one, a phone's pipe is closed
    *  unopened. Each pipe rides the socket under its own id. */
   sealKey?: SealKey
+  openSealedPipe?: SealedPipeFactory
   subtle?: SubtleCrypto
   /** Authority-specific controls allowed only after a relay greeting. */
   afterHello?: (send: (control: PairingCodeControl) => boolean) => void
@@ -260,22 +263,23 @@ const createRelayLink = (options: {
    *  the phone is told why, in the seal's own refusal, rather than being
    *  left to read a plain close as the home hanging up. */
   const openPipe = (live: LinkSocket, id: number) => {
-    if (options.sealKey === undefined) {
+    if (options.sealKey === undefined && options.openSealedPipe === undefined) {
       send(live, { t: "pipe-close", id, code: SEAL_REFUSED_CODE, reason: "this door has no key" })
       return
     }
     const current = generation
     if (current === undefined) return
     const pipes = current.pipes
-    void pipes.get(id)?.close().catch(reportCleanup(`pipe ${String(id)}`))
+    const previous = pipes.get(id)
+    pipes.delete(id)
+    void previous?.close().catch(reportCleanup(`pipe ${String(id)}`))
     const mine = new Map<number, SealedDoor>()
-    const door = openSealedDoor({
-      scope: current.owner,
-      key: options.sealKey,
-      ...(options.subtle === undefined ? {} : { subtle: options.subtle }),
-      answer: options.answer,
+    let pipeClosed = false
+    const carrier: Parameters<SealedPipeFactory>[0] = {
       send: (bytes) => send(live, encodeChunk(id, bytes)),
       close: (code, reason) => {
+        if (pipeClosed || (mine.size > 0 && pipes.get(id) !== mine.get(id))) return
+        pipeClosed = true
         if (pipes.get(id) === mine.get(id)) pipes.delete(id)
         send(live, { t: "pipe-close", id, code, reason })
       },
@@ -284,10 +288,16 @@ const createRelayLink = (options: {
         "x-forwarded-proto": "https",
         ...(origin === undefined ? {} : { "x-forwarded-host": new URL(origin).host }),
       },
-      timers,
-      now,
-      report,
-    })
+    }
+    const door = options.openSealedPipe === undefined ? openSealedDoor({
+      scope: current.owner,
+      key: options.sealKey!,
+      ...(options.subtle === undefined ? {} : { subtle: options.subtle }),
+      answer: options.answer,
+      ...carrier,
+      timers, now, report,
+    }) : options.openSealedPipe(carrier)
+    if (pipeClosed) return
     mine.set(id, door)
     pipes.set(id, door)
   }
@@ -340,7 +350,11 @@ const createRelayLink = (options: {
         live.removeEventListener?.("message", onMessage)
         live.removeEventListener?.("error", onError)
         live.removeEventListener?.("close", onClose)
+        const doors = [...current.pipes.values()]
         current.pipes.clear()
+        const outcomes = await Promise.allSettled(doors.map(door => door.close()))
+        const failures = outcomes.filter((outcome): outcome is PromiseRejectedResult => outcome.status === "rejected")
+        if (failures.length > 0) throw new AggregateError(failures.map(outcome => outcome.reason), "The relay pipes did not close cleanly.")
       }
     })
     live.binaryType = "arraybuffer"
@@ -580,6 +594,7 @@ export const createMachineLink = (options: {
   relayUrl?: string
   identity: MachineLinkIdentity
   answer: (request: Request) => Promise<Response>
+  openSealedPipe?: SealedPipeFactory
   dial?: (url: string) => LinkSocket
   timers?: Timers
   now?: () => number
@@ -598,6 +613,7 @@ export const createMachineLink = (options: {
     endpointKind: "machine",
     disconnectReason: "the machine link is off",
     answer: options.answer,
+    ...(options.openSealedPipe === undefined ? {} : { openSealedPipe: options.openSealedPipe }),
     ...(options.dial === undefined ? {} : { dial: options.dial }),
     ...(options.timers === undefined ? {} : { timers: options.timers }),
     ...(options.now === undefined ? {} : { now: options.now }),

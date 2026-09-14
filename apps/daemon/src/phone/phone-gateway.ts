@@ -62,7 +62,7 @@ import {
   type RelayIdentity,
 } from "./relay-identity"
 import { decodeSealKey, mintSealKey, sealFingerprint, type SealKey } from "./seal"
-import { openSealedDoor, SEAL_REFUSED_CODE } from "./sealed-door"
+import { openSealedDoor, SEAL_REFUSED_CODE, type SealedDoor } from "./sealed-door"
 import {
   DEVICE_UNPAIRED_CODE,
   ORIGIN_REFUSED_CODE,
@@ -565,6 +565,8 @@ const bunListen: ArmListen = ({ hostname, port, fetch, pipe }) => {
 }
 
 export type PhoneGateway = {
+  /** The gateway keeps the key and owns sealed answers; a carrier supplies bytes only. */
+  openSealedPipe: import("./relay-link").SealedPipeFactory
   status(): GatewayStatus
   setEnabled(enabled: boolean): Promise<GatewayStatus>
   mintCode(): GatewayStatus
@@ -670,19 +672,12 @@ export const createPhoneGateway = async (options: {
       await bootAwait(options.document.save(document))
     }
   }
-  if (
-    document.seal === undefined &&
-    (placement !== "relay-only" || options.relay !== undefined)
-  ) {
-    /* First run: the key a phone pins this daemon by, kept with the
-       devices. A machine-carried door owns no key of its own, as it owns
-       no home secret: its carrier is the machine credential, and a pipe
-       to it is closed unopened. */
+  if (document.seal === undefined) {
+    // Every gateway, including a machine-carried one, owns its own durable seal.
+    // The relay credential authenticates its carrier and never supplies this key.
     document = { ...document, seal: await bootAwait(mintSealKey(crypto.subtle)) }
     await bootAwait(options.document.save(document))
   }
-  /* Minted above where this placement owns one; only the seal ever changes
-     after (rekey). A machine-carried door has neither. */
   let sealKey = document.seal
   let fingerprint =
     sealKey === undefined ? null : await bootAwait(sealFingerprint(crypto.subtle, sealKey.publicJwk))
@@ -831,6 +826,23 @@ export const createPhoneGateway = async (options: {
     }
     return found
   }
+
+  const carriedDoors = new Map<SealedDoor, (code: number, reason: string) => void>()
+  let acceptingPipes = true
+  const closeCarriedDoors = async () => {
+    const entries = [...carriedDoors]; carriedDoors.clear()
+    const outcomes = await Promise.allSettled(entries.map(async ([door, close]) => {
+      const outcomes = await Promise.allSettled([
+        Promise.resolve().then(() => close(1001, "the gateway seal is retiring")),
+        door.close(),
+      ])
+      const failures = outcomes.filter((outcome): outcome is PromiseRejectedResult => outcome.status === "rejected")
+      if (failures.length > 0) throw new AggregateError(failures.map(outcome => outcome.reason), "The carried door did not close cleanly.")
+    }))
+    const failures = outcomes.filter((outcome): outcome is PromiseRejectedResult => outcome.status === "rejected")
+    if (failures.length > 0) throw new AggregateError(failures.map(outcome => outcome.reason), "The gateway pipes did not close cleanly.")
+  }
+  scope.own(closeCarriedDoors)
 
   /** The arm's own sealed door: a phone on the LAN or on the IPv6 door
    *  opens a pipe here, and nothing between them reads a byte. */
@@ -1371,8 +1383,10 @@ export const createPhoneGateway = async (options: {
       } else {
         link?.setCode(null)
         link?.disconnect()
-        await stopListening()
         await persist((current) => ({ ...current, enabled: false }))
+        const outcomes = await Promise.allSettled([stopListening(), closeCarriedDoors()])
+        const failures = outcomes.filter((outcome): outcome is PromiseRejectedResult => outcome.status === "rejected")
+        if (failures.length > 0) throw new AggregateError(failures.map(outcome => outcome.reason), "The disabled gateway did not close cleanly.")
       }
       return status()
     })
@@ -1445,6 +1459,8 @@ export const createPhoneGateway = async (options: {
     rekey: () =>
       serialized(async () => {
         const fresh = await mintSealKey(crypto.subtle)
+        acceptingPipes = false
+        try {
         for (const device of document.devices) {
           sessions.endAllOf(device.id)
           lastSeenWritten.delete(device.id)
@@ -1452,14 +1468,30 @@ export const createPhoneGateway = async (options: {
         await persist((current) => ({ ...current, seal: fresh, devices: [] }))
         sealKey = fresh
         fingerprint = await sealFingerprint(crypto.subtle, fresh.publicJwk)
+        await closeCarriedDoors()
         if (document.enabled) code.mint()
         await restartLink()
         return status()
+        } finally { acceptingPipes = true }
       }),
     authorizeDevice: (token) =>
       DEVICE_TOKEN_PATTERN.test(token) ? authorizeDigest(digestSecret(token)) : undefined,
     touch,
     pair,
+    openSealedPipe: (carrier) => {
+      if (!document.enabled || routes === undefined || !acceptingPipes || !acceptingAnswers || !sealedDoors.accepting || sealKey === undefined) {
+        carrier.close(1001, "the daemon is stopping")
+        return { receive() {}, close: async () => {}, sealed: false }
+      }
+      let door: SealedDoor
+      door = openSealedDoor({ scope: sealedDoors, key: sealKey, answer, ...carrier, now,
+        close: (code, reason) => { carriedDoors.delete(door); carrier.close(code, reason) },
+      })
+      carriedDoors.set(door, carrier.close)
+      return { receive: bytes => door.receive(bytes), get sealed() { return door.sealed }, close: async () => {
+        try { await door.close() } finally { carriedDoors.delete(door) }
+      } }
+    },
     answerFromAway: answer,
     open: async (daemon) => {
       if (!acceptingTransitions) throw new Error("The phone gateway has stopped.")

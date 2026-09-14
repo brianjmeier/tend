@@ -39,6 +39,7 @@ const launcher = async (search = "?scan=1", permission = "granted", options = {}
   } } };
   window.__TAURI__.event = { listen: async () => () => {} };
   window.localStorage.setItem("tend.line", JSON.stringify({ lines: ["wss://remembered.test"], fingerprint: "remembered" }));
+  if (options.line) window.localStorage.setItem("tend.line", JSON.stringify(options.line));
   if (options.address) {
     window.localStorage.removeItem("tend.line");
     window.localStorage.setItem("tend.address", options.address);
@@ -363,22 +364,47 @@ test("starting to type a replacement code stops the old retry before the code is
 
 const machineAddress = "https://tend-relay.tend-relay.workers.dev/i/s4bxaw6gfqo3joeiuby64khe4b/m/o6v7jaozchxo4ft6w3hvjg4g43/";
 
-test("cold launch opens the exact saved machine without looking up a pairing authority", async () => {
+const machineFingerprint = "abcdefghijklmnopqrstuvwxyz234567";
+
+test("an unpinned saved machine refuses before any plaintext probe", async () => {
   const view = await launcher("", "granted", { address: machineAddress });
-  expect(view.departures).toEqual([machineAddress]);
+  expect(view.departures).toEqual([]);
   expect(view.fetches).toEqual([]);
-  expect(view.probes).toEqual([machineAddress]);
-  expect(view.window.localStorage.getItem("tend.address")).toBe(machineAddress);
+  expect(view.probes).toEqual([]);
+  expect(view.window.document.body.dataset.screen).toBe("error");
+  expect(view.window.document.body.textContent).toContain("trusted machine link");
 });
 
-test("an incoming machine selection takes precedence over a previously sealed connection", async () => {
+test("an incoming pinned machine replaces the previously sealed connection and persists its exact namespace", async () => {
   const view = await launcher("", "granted", {
-    incoming: `tend://open?url=${encodeURIComponent(machineAddress)}`,
-    probe: async () => true,
+    incoming: `tend://open?url=${encodeURIComponent(`${machineAddress}#key=${machineFingerprint}`)}`,
+    local: "http://127.0.0.1:9137/",
   });
-  expect(view.departures).toEqual([machineAddress]);
+  expect(view.departures).toEqual(["http://127.0.0.1:9137/"]);
+  expect(view.requests.find(request => request.command === "open_line").args).toEqual({
+    lines: [machineAddress.replace("https:", "wss:") + "pipe"], fingerprint: machineFingerprint,
+  });
+  expect(view.fetches).toEqual([]);
+  expect(view.probes).toEqual([]);
+  expect(view.window.localStorage.getItem("tend.address")).toBeNull();
+  expect(JSON.parse(view.window.localStorage.getItem("tend.line"))).toEqual({
+    lines: [machineAddress.replace("https:", "wss:") + "pipe"], fingerprint: machineFingerprint,
+  });
+});
+
+test("a machine link without its pin cannot reopen a different remembered destination", async () => {
+  const view = await launcher("", "granted", { incoming: `tend://open?url=${encodeURIComponent(machineAddress)}` });
+  expect(view.departures).toEqual([]);
   expect(view.calls).not.toContain("open_line");
   expect(view.fetches).toEqual([]);
-  expect(view.window.localStorage.getItem("tend.address")).toBe(machineAddress);
-  expect(view.window.localStorage.getItem("tend.line")).toBeNull();
+  expect(view.window.document.body.textContent).toContain("trusted fingerprint");
+});
+
+test("a cached pinned machine reconnects through its exact sealed route without a Mac handoff", async () => {
+  const line = { lines: [machineAddress.replace("https:", "wss:") + "pipe"], fingerprint: machineFingerprint };
+  const view = await launcher("", "granted", { line, local: "http://127.0.0.1:9137/" });
+  expect(view.requests.find(request => request.command === "open_line").args).toEqual(line);
+  expect(view.departures).toEqual(["http://127.0.0.1:9137/"]);
+  expect(view.fetches).toEqual([]);
+  expect(view.probes).toEqual([]);
 });

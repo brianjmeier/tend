@@ -1,59 +1,84 @@
 import { expect, test } from "bun:test"
-
-import { probePhoneEndpoint } from "./remote-maintenance-bootstrap-ssh"
+import { mkdtemp, readFile, rm, writeFile, chmod, symlink } from "node:fs/promises"
+import { join } from "node:path"
+import { probePhoneEndpoint, publishMachineGatewayCommand } from "./remote-maintenance-bootstrap-ssh"
+import { mintSealKey } from "../phone/seal"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 
-test("a context-heavy restart can keep the relay route offline for fifteen seconds", async () => {
-  const baseUrl = "https://relay.test/i/installation/m/machine/"
-  const generation = "a".repeat(64)
-  let elapsedMilliseconds = 0
-  const requests: string[] = []
-  const fetch = (async (input: string | URL | Request) => {
-    const url = String(input)
-    requests.push(url)
-    if (elapsedMilliseconds < 15_000) {
-      return Response.json({ error: { code: "machine-offline" } }, { status: 503 })
-    }
-    if (url.endsWith("v1/health")) {
-      return Response.json({
-        status: "ready",
-        gateway: true,
-        buildId: TEND_BUILD_ID,
-        artifactGeneration: generation,
-      })
-    }
-    if (url.endsWith("v1/session/nonce")) return new Response(null, { status: 200 })
-    if (url.endsWith("v1/board/stream")) {
-      return Response.json(
-        { error: { code: "device-unpaired" } },
-        { status: 401 },
-      )
-    }
-    if (url.endsWith("v1/pair")) return new Response(null, { status: 404 })
-    if (url === baseUrl) {
-      return new Response("<!doctype html><title>Tend</title>", {
-        headers: { "content-type": "text/html; charset=utf-8" },
-      })
-    }
-    return new Response(null, { status: 404 })
-  }) as typeof globalThis.fetch
+const binding = { version: 1 as const, machineId: "brian@dev.internal", installationId: "a".repeat(26), machineRouteId: "b".repeat(26), fingerprint: "c".repeat(32), daemonInstanceId: "remote-observed-instance" }
+const baseUrl = `https://relay.test/i/${binding.installationId}/m/${binding.machineRouteId}/`
+const generation = "a".repeat(64)
 
-  await probePhoneEndpoint({
-    baseUrl,
-    expectedGeneration: generation,
-    fetch,
-    sleep: async (milliseconds) => {
-      expect(milliseconds).toBe(250)
-      elapsedMilliseconds += milliseconds
+test("a context-heavy restart retries the pinned sealed route and proves device refusal", async () => {
+  let elapsed = 0, closes = 0
+  const requests: string[] = []
+  await probePhoneEndpoint({ baseUrl, expectedGeneration: generation, binding,
+    sleep: async ms => { elapsed += ms },
+    openLine: async (url, fingerprint) => {
+      expect(url).toBe(baseUrl.replace("https:", "wss:") + "pipe")
+      expect(fingerprint).toBe(binding.fingerprint)
+      if (elapsed < 15_000) throw new Error("machine offline")
+      return { close: () => { closes++ }, closed: Promise.resolve({ code: 1000, reason: "" }), fetch: async path => {
+        requests.push(path)
+        return path === "/v1/health" ? Response.json({ status: "ready", gateway: true, buildId: TEND_BUILD_ID, artifactGeneration: generation, daemonInstanceId: binding.daemonInstanceId }) : Response.json({ error: { code: "device-unpaired" } }, { status: 401 })
+      } }
     },
   })
+  expect(elapsed).toBe(15_000)
+  expect(requests).toEqual(["/v1/health", "/v1/board/stream"])
+  expect(closes).toBe(1)
+})
 
-  expect(elapsedMilliseconds).toBe(15_000)
-  expect(requests.slice(-5)).toEqual([
-    `${baseUrl}v1/health`,
-    `${baseUrl}v1/session/nonce`,
-    `${baseUrl}v1/board/stream`,
-    `${baseUrl}v1/pair`,
-    baseUrl,
-  ])
+test("a mismatched namespace never opens a relay connection", async () => {
+  let opened = 0
+  await expect(probePhoneEndpoint({ baseUrl: baseUrl.replace("/m/", "/h/"), expectedGeneration: generation, binding, sleep: async () => {}, openLine: async () => { opened++; throw new Error("unexpected") } })).rejects.toThrow("does not match")
+  expect(opened).toBe(0)
+})
+
+test("plain HTML or a different daemon behind the pin cannot report ready", async () => {
+  for (const response of [() => new Response("<html>relay page</html>"), () => Response.json({ status: "ready", gateway: true, buildId: TEND_BUILD_ID, artifactGeneration: generation, daemonInstanceId: "replacement" })]) {
+    await expect(probePhoneEndpoint({ baseUrl, expectedGeneration: generation, binding, sleep: async () => {}, openLine: async () => ({ close() {}, closed: Promise.resolve({ code: 1000, reason: "" }), fetch: async () => response() }) })).rejects.toThrow("did not become ready")
+  }
+})
+
+const publish = async (root: string, contents: object) => {
+  const command = publishMachineGatewayCommand({ runtimePath: process.execPath, path: join(root, "gateway.json"), ownerUid: String(process.getuid!()), contents: JSON.stringify(contents) })
+  const child = Bun.spawn([...command.argv], { stdin: new Blob([command.stdin]), stdout: "pipe", stderr: "pipe" })
+  const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+  return { code, stdout, stderr }
+}
+
+test("maintenance keeps the target's exact private seal while replacing only its public device projection", async () => {
+  const root = await mkdtemp("/tmp/tend-gateway-preserve-")
+  await chmod(root, 0o700)
+  const targetSeal = await mintSealKey(crypto.subtle)
+  const projection = { enabled: true, port: 7420, devices: [] }
+  try {
+    expect((await publish(root, projection)).code).toBe(0)
+    await writeFile(join(root, "gateway.json"), JSON.stringify({ ...projection, seal: targetSeal }), { mode: 0o600 })
+    const updated = { ...projection, port: 7421 }
+    const result = await publish(root, updated)
+    expect(result.code, result.stderr).toBe(0)
+    expect(result.stdout).toBe("tend-machine-gateway-published\n")
+    expect(JSON.parse(await readFile(join(root, "gateway.json"), "utf8"))).toEqual({ ...updated, seal: targetSeal })
+    expect((await publish(root, updated)).code).toBe(0)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test("maintenance refuses malformed seal and linked gateway evidence without replacing it", async () => {
+  const root = await mkdtemp("/tmp/tend-gateway-refuse-")
+  await chmod(root, 0o700)
+  const path = join(root, "gateway.json"), projection = { enabled: true, port: 7420, devices: [] }
+  try {
+    const raw = JSON.stringify({ ...projection, seal: { corrupt: true } })
+    await writeFile(path, raw, { mode: 0o600 })
+    expect((await publish(root, projection)).code).not.toBe(0)
+    expect(await readFile(path, "utf8")).toBe(raw)
+    await rm(path)
+    const other = join(root, "other.json")
+    await writeFile(other, JSON.stringify(projection), { mode: 0o600 })
+    await symlink(other, path)
+    expect((await publish(root, projection)).code).not.toBe(0)
+    expect(await readFile(other, "utf8")).toBe(JSON.stringify(projection))
+  } finally { await rm(root, { recursive: true, force: true }) }
 })

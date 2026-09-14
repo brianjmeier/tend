@@ -343,8 +343,8 @@ pub struct SealedLine {
     shared: Arc<LineShared>,
     out: mpsc::Sender<Vec<u8>>,
     next_id: AtomicU32,
-    reader: tokio::task::JoinHandle<()>,
-    writer: tokio::task::JoinHandle<()>,
+    reader: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    writer: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
 pub const HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -504,7 +504,7 @@ impl SealedLine {
             })
         };
 
-        Ok(SealedLine { shared, out, next_id: AtomicU32::new(1), reader, writer })
+        Ok(SealedLine { shared, out, next_id: AtomicU32::new(1), reader: Mutex::new(Some(reader)), writer: Mutex::new(Some(writer)) })
     }
 
     pub fn is_dead(&self) -> bool {
@@ -565,17 +565,31 @@ impl SealedLine {
     }
 
     pub fn close(&self) {
-        self.reader.abort();
-        self.writer.abort();
+        if let Some(reader) = locked(&self.reader).as_ref() { reader.abort(); }
+        if let Some(writer) = locked(&self.writer).as_ref() { writer.abort(); }
         self.shared.dead.store(true, Ordering::SeqCst);
         self.shared.fail_all(|| LineError::Closed { code: 1000, reason: "the phone hung up".into() });
     }
+
+    pub async fn close_joined(&self) -> Result<(), String> {
+        self.close();
+        let mut failure = None;
+        let reader = locked(&self.reader).take();
+        let writer = locked(&self.writer).take();
+        for task in [reader, writer].into_iter().flatten() {
+            if let Err(error) = task.await {
+                if !error.is_cancelled() { failure = Some(format!("The sealed connection could not drain: {error}")); }
+            }
+        }
+        failure.map_or(Ok(()), Err)
+    }
+
 }
 
 impl Drop for SealedLine {
     fn drop(&mut self) {
-        self.reader.abort();
-        self.writer.abort();
+        if let Some(reader) = locked(&self.reader).as_ref() { reader.abort(); }
+        if let Some(writer) = locked(&self.writer).as_ref() { writer.abort(); }
     }
 }
 
@@ -618,6 +632,11 @@ struct KeeperState {
 }
 
 impl LineKeeper {
+    pub fn endpoint_key(&self) -> String {
+        let mut lines = self.lines.clone(); lines.sort(); lines.dedup();
+        format!("{}#{}", lines.join(","), self.fingerprint)
+    }
+
     pub fn new(lines: Vec<String>, fingerprint: String) -> Self {
         Self::with_policy(lines, fingerprint, HeartbeatPolicy::DEFAULT, LineDeadlines::DEFAULT)
     }
@@ -734,14 +753,20 @@ impl LineKeeper {
     }
 
     pub async fn close(&self) {
+        if let Err(error) = self.close_checked().await { eprintln!("[tend connection] {error}"); }
+    }
+
+    pub async fn close_checked(&self) -> Result<(), String> {
         let line = {
             let mut state = locked(&self.state);
             state.closed = true;
+            drop(state.dialing.take());
             state.line.take()
         };
         if let Some(line) = line {
-            line.close();
+            line.close_joined().await?;
         }
+        Ok(())
     }
 }
 
