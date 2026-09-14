@@ -101,7 +101,7 @@ const nestedTree = (ids: readonly string[]): WorkspaceTree | null => {
    Contexts = Workers | Pull requests. */
 const s2Tile = (tabs: readonly string[]) => ({ kind: "tile" as const, tabs: [...tabs], active: tabs[0]! })
 /* Extract has a board (the sidebar glyph) but its sheet is closed, as drawn. */
-if (layoutParam === "s2main" || layoutParam === "s2contexts" || layoutParam === "s2subagents" || layoutParam === "s2inbox") closeBoardWorkspace("w-extract")
+if (layoutParam === "s2main" || layoutParam === "s2contexts" || layoutParam === "s2subagents") closeBoardWorkspace("w-extract")
 /* The board layouts (page 1 Board rows, page 4 L2): the sheet open beside
    the chat at the artboard's 1:1 camera; wide = the divider dragged to a
    300px chat; stack = Main with the sheet open (a 595px pane stacks);
@@ -181,9 +181,6 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
   /* Page 5 G19-C: Home as a page — the palette laid out. */
   setWorkspaceTree({ ...s2Tile(["p:home"]), history: { entries: ["p:home"], at: 0 } })
   setWorkspaceActiveContext("p:home")
-} else if (layoutParam === "g1inbox") {
-  setWorkspaceTree({ ...s2Tile(["p:inbox"]), history: { entries: ["p:inbox"], at: 0 } })
-  setWorkspaceActiveContext("p:inbox")
 } else if (layoutParam === "g2archive") {
   setWorkspaceTree({ ...s2Tile(["p:archive"]), history: { entries: ["p:archive"], at: 0 } })
   setWorkspaceActiveContext("p:archive")
@@ -219,9 +216,6 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
 } else if (layoutParam === "g6intake") {
   setWorkspaceTree({ ...s2Tile(["workers"]), history: { entries: ["workers"], at: 0 } })
   setWorkspaceActiveContext("workers")
-} else if (layoutParam === "s2inbox") {
-  setWorkspaceTree(s2Tile(["p:inbox", "workers"]))
-  setWorkspaceActiveContext("p:inbox")
 } else if (layoutParam === "s2subagents") {
   setWorkspaceTree(s2Tile(["s:w-extract", "workers"]))
   setWorkspaceActiveContext("s:w-extract")
@@ -344,7 +338,7 @@ if (layoutParam === "x1workers" || layoutParam === "x2workersplit") {
   )
 }
 /* The phone's page layouts stand past its Home screen. */
-const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g1inbox|g2archive|g3settings|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit)$/.test(layoutParam)
+const pastHome = layoutParam !== null && /^(m3prs|m4session|m5sheet|g2archive|g3settings|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit)$/.test(layoutParam)
 const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")
   ? { palette: ui.slice("palette".length + 1), ...(pastHome ? { home: false } : {}) }
   : pastHome

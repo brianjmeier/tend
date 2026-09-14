@@ -8,7 +8,7 @@ import {
   deskTab,
   emptyTab,
   encodeTab,
-  INBOX_TAB,
+  HOME_TAB,
   pageTab,
   sessionDeskTab,
   sessionOfTab,
@@ -37,7 +37,7 @@ describe("tab ids", () => {
       { kind: "page", contextId: "workers" },
       { kind: "desk", contextId: "prs", key: "#3075" },
       { kind: "desk", contextId: "prs", key: "a/b/c" },
-      { kind: "inbox" },
+      { kind: "home" },
       { kind: "archive" },
       { kind: "settings" },
       { kind: "empty", nonce: "x1" },
@@ -56,7 +56,7 @@ describe("tab ids", () => {
     expect(terminalTab("a")).toBe(encodeTab({ kind: "terminal", sessionId: "a" }))
     expect(deskTab("prs", "7")).toBe(encodeTab({ kind: "desk", contextId: "prs", key: "7" }))
     expect(emptyTab("n")).toBe(encodeTab({ kind: "empty", nonce: "n" }))
-    expect([INBOX_TAB, ARCHIVE_TAB, SETTINGS_TAB]).toEqual(["p:inbox", "p:archive", "p:settings"])
+    expect([HOME_TAB, ARCHIVE_TAB, SETTINGS_TAB]).toEqual(["p:home", "p:archive", "p:settings"])
   })
 
   /* DK-09: one way in — a session's place is its own context's desk. */
@@ -114,7 +114,8 @@ describe("tab ids", () => {
     expect(tabIsLive(sessionTab("sess-9"), live)).toBe(false)
     expect(tabIsLive(deskTab("workers", "k"), live)).toBe(true)
     expect(tabIsLive(deskTab("gone", "k"), live)).toBe(false)
-    expect(tabIsLive(INBOX_TAB, live)).toBe(true)
+    expect(tabIsLive(HOME_TAB, live)).toBe(true)
+    expect(tabIsLive("p:inbox", live)).toBe(false)
     expect(tabIsLive(emptyTab("n"), live)).toBe(true)
   })
 })

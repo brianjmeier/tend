@@ -406,8 +406,8 @@ describe("the sidebar and the panes", () => {
      clicked tab's pane alone. A session's desk tab (DK-09) had none. */
   test("a desk tab's right-click keeps the session's verbs and adds the close block; Close to the right hands focus to the clicked tab", async () => {
     leftAs({
-      active: "p:inbox",
-      tree: { kind: "tile", tabs: ["workers", "d:workers/session:w1", "p:home", "p:inbox"], active: "p:inbox" },
+      active: "p:settings",
+      tree: { kind: "tile", tabs: ["workers", "d:workers/session:w1", "p:home", "p:settings"], active: "p:settings" },
     })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
     const desk = view.getByRole("tab", { name: /Extract Sprint/ })
@@ -420,7 +420,7 @@ describe("the sidebar and the panes", () => {
 
     await pickFromTabMenu(view, desk, "Close to the right")
     expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"])
-    /* The active Inbox went with the right side: the clicked tab is now the
+    /* The active Settings went with the right side: the clicked tab is now the
        front, and holds focus. */
     expect(view.getByRole("tab", { name: /Extract Sprint/ }).getAttribute("aria-selected")).toBe("true")
     expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w1")
@@ -437,27 +437,27 @@ describe("the sidebar and the panes", () => {
     expect((view.getByRole("menuitem", { name: /^Close tab/ }) as HTMLButtonElement).disabled).toBe(false)
   })
 
-  test("Home and Inbox tabs take the close block alone: Close tab closes the inactive one, Close all empties only its pane", async () => {
+  test("Home and Settings tabs take the close block alone: Close tab closes the inactive one, Close all empties only its pane", async () => {
     leftAs({
       active: "p:home",
       tree: {
         kind: "split",
         direction: "row",
         children: [
-          { node: { kind: "tile", tabs: ["p:home", "p:inbox", "p:archive"], active: "p:home" }, ratio: 1 },
+          { node: { kind: "tile", tabs: ["p:home", "p:settings", "p:archive"], active: "p:home" }, ratio: 1 },
           { node: { kind: "tile", tabs: ["workers"], active: "workers" }, ratio: 1 },
         ],
       },
     })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
     /* A page tab of the shell's own: no session verbs, no context verbs. */
-    fireEvent.contextMenu(view.getByRole("tab", { name: /Inbox/ }))
+    fireEvent.contextMenu(view.getByRole("tab", { name: /Settings/ }))
     expect(view.queryByRole("menuitem", { name: /Archive/ })).toBeNull()
     expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Close tab⌘W", "Close others", "Close to the right", "Close all"])
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" })
 
     /* Closing an inactive tab from its menu leaves the front where it was. */
-    await pickFromTabMenu(view, view.getByRole("tab", { name: /Inbox/ }), /^Close tab/)
+    await pickFromTabMenu(view, view.getByRole("tab", { name: /Settings/ }), /^Close tab/)
     expect(tabIds(view)).toEqual(["p:home", "p:archive", "workers"])
     expect(view.getByRole("tab", { name: /Home/ }).getAttribute("aria-selected")).toBe("true")
 
@@ -502,34 +502,21 @@ describe("the sidebar and the panes", () => {
         kind: "split",
         direction: "row",
         children: [
-          { node: { kind: "tile", tabs: ["p:inbox"], active: "p:inbox" }, ratio: 1 },
+          { node: { kind: "tile", tabs: ["p:settings"], active: "p:settings" }, ratio: 1 },
           { node: { kind: "tile", tabs: ["d:workers/session:w2"], active: "d:workers/session:w2" }, ratio: 1 },
         ],
       },
     })
-    const state = world()
-    const item = {
-      id: "needs:w2:1",
-      kind: "needs" as const,
-      title: "Assess Deadline",
-      what: "asks: two scopes — which one?",
-      source: "Workers",
-      contextId: "workers",
-      at: new Date().toISOString(),
-      read: false,
-      needsYou: true,
-      unresolved: true,
-      target: { kind: "session" as const, id: "w2" },
-    }
-    const view = render(
-      <TendApp client={createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, inbox: { items: [item], unread: 1 } } })} />,
-    )
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
     for (const pane of view.container.querySelectorAll<HTMLElement>("[data-pane-path]")) {
       pane.getBoundingClientRect = () => box(244, 0, 1196, 900)
     }
-    fireEvent.click(view.getByRole("button", { name: "Open beside" }))
+    fireEvent.keyDown(window, { key: "k", metaKey: true })
+    const field = view.getByRole("combobox", { name: "Jump to" })
+    fireEvent.input(field, { target: { value: "assess" } })
+    fireEvent.keyDown(field, { key: "Enter", metaKey: true })
     await waitFor(() => expect(panes(view)).toBe(3))
-    expect(tabIds(view)).toEqual(["p:inbox", "d:workers/session:w2", expect.stringMatching(/^e:/)])
+    expect(tabIds(view)).toEqual(["p:settings", "d:workers/session:w2", expect.stringMatching(/^e:/)])
   })
 
   test("a linked session's header wears the chip 'board › box' that jumps back to the shape (page 4)", async () => {
@@ -870,32 +857,52 @@ describe("the sidebar and the panes", () => {
     expect(rowOf(view, "Extract Sprint")).toBeDefined()
   })
 
-  test("the Inbox: the sidebar chip counts unread, the tab lists the feed, a click opens the target and marks it read", async () => {
-    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
-    const state = world()
-    const item = {
-      id: "needs:w2:1",
-      kind: "needs" as const,
-      title: "Assess Deadline",
-      what: "asks: two scopes — which one?",
-      source: "Workers",
-      contextId: "workers",
-      at: new Date().toISOString(),
-      read: false,
-      needsYou: true,
-      unresolved: true,
-      target: { kind: "session" as const, id: "w2" },
-    }
-    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, inbox: { items: [item], unread: 1 } } })
+  for (const width of [1440, 390]) {
+    test(`native Inbox is absent at ${width}px and does not read or alter the retained feed`, async () => {
+      setScreenWidth(width)
+      const { client, reads, dispatched } = inboxSpy([askedRow])
+      const before = client.getState().snapshot
+      const view = render(<TendApp client={client} />)
+      expect(view.queryByRole("button", { name: /^Inbox/ })).toBeNull()
+      expect(view.queryByText("merge #3307 as is?")).toBeNull()
+      if (width === 1440) {
+        fireEvent.click(view.getByRole("button", { name: "Collapse" }))
+        expect(view.queryByRole("button", { name: /^Inbox/ })).toBeNull()
+      }
+      await act(async () => {})
+      expect(reads).toEqual([])
+      expect(dispatched).toEqual([])
+      expect(client.getState().snapshot).toEqual(before)
+    })
+  }
+
+  test("a saved Inbox pane disappears while the session pane and its history survive", async () => {
+    leftAs({ active: "p:inbox", tree: {
+      kind: "split", direction: "row", children: [
+        { node: { kind: "tile", tabs: ["p:inbox"], active: "p:inbox" }, ratio: 1 },
+        { node: { kind: "tile", tabs: ["workers", "d:workers/session:w1"], active: "d:workers/session:w1",
+          history: { entries: ["workers", "p:inbox", "d:workers/session:w1"], at: 2 } }, ratio: 2 },
+      ],
+    } })
+    const { client, reads, dispatched } = inboxSpy([askedRow])
+    const before = client.getState().snapshot
     const view = render(<TendApp client={client} />)
-    const sidebar = view.getByRole("complementary", { name: "Sidebar" })
-    expect(within(sidebar).getByRole("button", { name: /^Inbox/ }).textContent).toContain("1")
-    fireEvent.click(within(sidebar).getByRole("button", { name: /^Inbox/ }))
-    expect(view.getByText("1 unread · 1 need you")).toBeDefined()
-    fireEvent.click(view.getByText("two scopes — which one?"))
-    /* An inbox row about a session opens that session's desk (DK-09). */
-    await waitFor(() => expect(tabIds(view)).toContain("d:workers/session:w2"))
-    await waitFor(() => expect(client.getState().snapshot?.inbox?.unread).toBe(0))
+    expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"])
+    expect(panes(view)).toBe(1)
+    fireEvent.keyDown(window, { key: "[", metaKey: true })
+    await waitFor(() => expect(readBoardPreferences().workspace?.active).toBe("workers"))
+    expect(view.queryByRole("tab", { name: /Inbox/ })).toBeNull()
+    expect(reads).toEqual([])
+    expect(dispatched).toEqual([])
+    expect(client.getState().snapshot).toEqual(before)
+  })
+
+  test("a workspace containing only Inbox returns to the resting stage", () => {
+    leftAs({ active: "p:inbox", tree: { kind: "tile", tabs: ["p:inbox"], active: "p:inbox" } })
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    expect(tabIds(view)).toEqual([])
+    expect(view.container.querySelector("[data-resting-stage]")).not.toBeNull()
+    expect(rowOf(view, "Extract Sprint")).toBeDefined()
   })
 
   /* Ledger 119 (a) / 280: the page's chip counted every roster child while
@@ -990,10 +997,6 @@ describe("the sidebar and the panes", () => {
     target: { kind: "session" as const, id: "w2" },
     reply: { action: "answer", input: { request: "review-lane", answer: "yes" } },
   }
-  /* The same ask, settled by its source: the reply still rides the row,
-     but nothing offers it. */
-  const settledRow = { ...askedRow, id: "ctx:workers:ask:sigterm", title: "spike worker", what: "asked: keep the SIGTERM test?", unresolved: false, at: new Date(Date.now() - 3_600_000).toISOString() }
-
   const inboxSpy = (items: readonly (typeof askedRow)[]) => {
     const reads: string[] = []
     const dispatched: [string, string, object][] = []
@@ -1011,57 +1014,6 @@ describe("the sidebar and the panes", () => {
     return { client, reads, dispatched }
   }
 
-  test("Open on a row whose target left the board says so and marks nothing: no tab, no read, no false success (HR-02)", async () => {
-    leftAs({ active: "p:inbox", tree: { kind: "tile", tabs: ["p:inbox"], active: "p:inbox" } })
-    const gone = { ...askedRow, target: { kind: "session" as const, id: "c-review" } }
-    const { client, reads } = inboxSpy([gone])
-    const view = render(<TendApp client={client} />)
-    /* The row prints the fact before any press: one word, the kit's (review 4.3). */
-    expect(view.container.querySelector("[data-word]")?.textContent).toBe("gone")
-    fireEvent.click(view.getByText("merge #3307 as is?"))
-    expect(view.getByText("review worker is no longer on the board")).toBeDefined()
-    expect(tabIds(view)).toEqual(["p:inbox"])
-    fireEvent.click(view.getByRole("button", { name: "Open beside" }))
-    expect(tabIds(view)).toEqual(["p:inbox"])
-    expect(panes(view)).toBe(1)
-    await act(async () => {})
-    expect(reads).toEqual([])
-    /* Its real verbs stay: Reply still sends, and reading is a mark of its own. */
-    expect(view.getByRole("button", { name: "Reply" })).toBeDefined()
-    fireEvent.click(view.getByRole("button", { name: "Mark read" }))
-    await waitFor(() => expect(reads).toEqual([gone.id]))
-  })
-
-  test("Reply on an open authored row dispatches the row's own action with what it said to send and reads the row; a settled row offers no Reply (D-06)", async () => {
-    leftAs({ active: "p:inbox", tree: { kind: "tile", tabs: ["p:inbox"], active: "p:inbox" } })
-    const { client, reads, dispatched } = inboxSpy([askedRow, settledRow])
-    const view = render(<TendApp client={client} />)
-    expect(view.getAllByRole("button", { name: "Mark read" })).toHaveLength(2)
-    expect(view.getAllByRole("button", { name: "Reply" })).toHaveLength(1)
-    fireEvent.click(view.getByRole("button", { name: "Reply" }))
-    await waitFor(() => expect(dispatched).toEqual([["workers", "answer", { request: "review-lane", answer: "yes" }]]))
-    await waitFor(() => expect(reads).toEqual([askedRow.id]))
-    /* Replying is not opening: the target stays where it was. */
-    expect(tabIds(view)).toEqual(["p:inbox"])
-  })
-
-  test("the phone's long press lists Reply only for an open row that carries one, and it dispatches the same (g-q4 a, D-06)", async () => {
-    setScreenWidth(390)
-    const { client, reads, dispatched } = inboxSpy([askedRow, settledRow])
-    const view = render(<TendApp client={client} />)
-    fireEvent.click(view.getByRole("button", { name: /^Inbox/ }))
-    expect(view.getByText("2 unread · 1 need you")).toBeDefined()
-    fireEvent.pointerDown(view.getByText("merge #3307 as is?"), { pointerId: 1, button: 0, clientX: 120, clientY: 300 })
-    await waitFor(() => expect(view.getByRole("menuitem", { name: "Reply" })).toBeDefined())
-    expect(view.getByRole("menuitem", { name: "Mark read" })).toBeDefined()
-    fireEvent.click(view.getByRole("menuitem", { name: "Reply" }))
-    await waitFor(() => expect(dispatched).toEqual([["workers", "answer", { request: "review-lane", answer: "yes" }]]))
-    await waitFor(() => expect(reads).toEqual([askedRow.id]))
-    await waitFor(() => expect(view.queryByRole("menuitem", { name: "Reply" })).toBeNull())
-    fireEvent.pointerDown(view.getByText("keep the SIGTERM test?"), { pointerId: 2, button: 0, clientX: 120, clientY: 360 })
-    await waitFor(() => expect(view.getByRole("menuitem", { name: "Mark read" })).toBeDefined())
-    expect(view.queryByRole("menuitem", { name: "Reply" })).toBeNull()
-  })
 })
 
 /* The stage with no panes (TDA-04, FixEmptyStage): every press names what

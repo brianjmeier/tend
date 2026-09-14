@@ -48,8 +48,6 @@ import type {
   TendBoardSession,
   TendClientPort,
   TendClientState,
-  TendInboxItem,
-  TendInboxTarget,
 } from "../../../protocol/src/client"
 import type { DirectorySuggestionsPort } from "../platform/directory-suggestions"
 import type { LifeState } from "../../../kit/src/index"
@@ -106,8 +104,6 @@ import {
 } from "../boards/workspace-layout"
 import { ArchivePage } from "./ArchivePage"
 import { HomePage } from "./HomePage"
-import { InboxPage } from "./InboxPage"
-import { inboxAvailable } from "./inbox-model"
 import { CommandPalette } from "./CommandPalette"
 import { ContextCommandCenter } from "./ContextCommandCenter"
 import { ContextPage, restingSessionsOf } from "./ContextPage"
@@ -131,7 +127,6 @@ import {
   deskTab,
   emptyTab,
   HOME_TAB,
-  INBOX_TAB,
   pageTab,
   sessionDeskTab,
   sessionOfTab,
@@ -144,17 +139,6 @@ import { sessionOfKey } from "../../../kit/src/session-key"
 import { useArchive } from "./use-archive"
 import { useDismiss } from "./use-dismiss"
 import { usePaneDrag } from "./use-pane-drag"
-
-/** Where an inbox item opens (h6): the session's own desk, the PR desk, or
- *  the context page with its banner. A row about a session belonging to no
- *  context on the board opens nothing — `inboxAvailable` has already turned
- *  it away. */
-const inboxTargetTab = (
-  target: TendInboxTarget,
-  placeOf: (sessionId: string) => string | null,
-): string | null =>
-  target.kind === "session" ? placeOf(target.id) : target.kind === "desk" ? deskTab(target.contextId, target.key) : pageTab(target.contextId)
-
 
 /** The app's hand on the shell: a card's take-over opens a tab here. */
 export type ShellHandle = {
@@ -274,7 +258,7 @@ const stepMenuFocus = (event: ReactKeyboardEvent<HTMLElement>): void => {
  *  gives its place up (h2, ledger 26). */
 const keepsPlace = (activeId: string): boolean => {
   const kind = decodeTab(activeId).kind
-  return kind === "page" || kind === "inbox" || kind === "home" || kind === "archive" || kind === "settings"
+  return kind === "page" || kind === "home" || kind === "archive" || kind === "settings"
 }
 
 /** The tab in front of the first pane — where focus lands with nothing else
@@ -338,8 +322,6 @@ export function Shell({
 }: ShellProps) {
   const preferences = useSyncExternalStore(subscribeBoardPreferences, readBoardPreferences, readBoardPreferences)
   const snapshot = state.snapshot
-  /* The sidebar's Inbox chip = unread, every kind (h6); none until one exists. */
-  const unread = snapshot?.inbox?.unread ?? 0
   const ownRoot = useRef<HTMLDivElement | null>(null)
   const root = rootRef ?? ownRoot
   const shellKind = shellKindOf()
@@ -385,7 +367,7 @@ export function Shell({
   /**
    * A session's place (DK-09): the desk of the context that holds it, keyed
    * by the session. Every way in — a row, the sidebar, ⌘K, a subagent card,
-   * an inbox row, a card carried in from a board window — asks this one
+   * a card carried in from a board window — asks this one
    * question and lands on this one tab. Null for a session no context on
    * the board holds: there is nowhere to take anybody, so nothing opens.
    */
@@ -547,17 +529,6 @@ export function Shell({
   } | null>(null)
   /* The resting stage's 'Open a context ⌄' (TDA-04): the existing contexts. */
   const [openMenu, setOpenMenu] = useState(false)
-  /* An inbox row held under a finger (g-q4 a): its verbs as a sheet. */
-  const [inboxMenu, setInboxMenu] = useState<{ readonly item: TendInboxItem; readonly at: { readonly x: number; readonly y: number } } | null>(null)
-  /* An authored row's Reply (D-06): the context's user-only action, with
-     what the row said to send; the action validates the request and its
-     version, and a refusal is a toast, never a new request. Replying is
-     seeing: the row reads. */
-  const replyTo = useCallback((item: TendInboxItem) => {
-    if (item.reply === undefined) return
-    void client.dispatchAction(item.contextId, item.reply.action, (item.reply.input ?? {}) as object).catch(refuse)
-    void client.inbox.read(item.id).catch(refuse)
-  }, [client, refuse])
   /* The section Settings opens on (the sidebar's machines press; ⌘K's
      'Add a context…' lands on Contexts). */
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null)
@@ -598,10 +569,9 @@ export function Shell({
     setPaneMenuPath(null)
     setTabMenu(null)
     setOpenMenu(false)
-    setInboxMenu(null)
   }, [])
   useDismiss(
-    sectionMenu !== null || rowMenu !== null || paneMenuPath !== null || tabMenu !== null || openMenu || inboxMenu !== null,
+    sectionMenu !== null || rowMenu !== null || paneMenuPath !== null || tabMenu !== null || openMenu,
     insideFloating,
     closeMenus,
   )
@@ -700,21 +670,6 @@ export function Shell({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [writeTree, focusTab, split, show, onePane],
   )
-  /* Opening a row (h6): its target in the focused pane, in a tab, or
-     beside, and the row reads. A target that left the snapshot is the fact
-     the row already prints ('unavailable'); the press says it in a
-     sentence and marks nothing — no tab (the tree would only prune it), no
-     read, no false success (HR-02). */
-  const openInboxItem = (item: TendInboxItem, how: "replace" | "tab" | "beside"): void => {
-    if (!inboxAvailable(item, snapshot?.contexts)) {
-      toast(`${item.target.kind === "session" ? item.title : item.source} is no longer on the board`)
-      return
-    }
-    const tab = inboxTargetTab(item.target, sessionPlace)
-    if (tab === null) return
-    openTab(tab, how)
-    void client.inbox.read(item.id).catch(refuse)
-  }
   useImperativeHandle(ref, () => ({ openTab }), [openTab])
   const closeTab = useCallback(
     (tabId: string) => {
@@ -1241,8 +1196,6 @@ export function Shell({
           ...(state === undefined ? {} : { state }),
         }
       }
-      case "inbox":
-        return { label: "Inbox", kind: "inbox" }
       case "home":
         return { label: "Home", kind: "home" }
       case "archive":
@@ -1391,34 +1344,6 @@ export function Shell({
           ...(held === undefined ? {} : { session: () => sessionBody(held.session, held.context, path, active, nav) }),
         })
       }
-      case "inbox":
-        return (
-          <InboxPage
-            menuFor={inboxMenu?.item.id ?? null}
-            {...barOf(nav)}
-            onMenu={(item, at) => {
-              closeMenus()
-              setInboxMenu({ item, at })
-            }}
-            items={snapshot?.inbox?.items ?? []}
-            contexts={snapshot?.contexts ?? []}
-            onOpen={openInboxItem}
-            onReply={replyTo}
-            onRead={(item) => void client.inbox.read(item.id).catch(refuse)}
-            onReadAll={() => void client.inbox.readAll().catch(refuse)}
-            onRetry={(item) => {
-              /* A failed launch's Retry (ledger 190 / 101 b): the refused
-                 action is dispatched again with what was asked; a row
-                 without one opens the context page with its banner (h6). */
-              if (item.retry !== undefined) {
-                void client.dispatchAction(item.contextId, item.retry.action, (item.retry.input ?? {}) as object).catch(refuse)
-              } else {
-                openTab(pageTab(item.contextId))
-              }
-              void client.inbox.read(item.id).catch(refuse)
-            }}
-          />
-        )
       case "home":
         return (
           <HomePage
@@ -1587,7 +1512,6 @@ export function Shell({
     onCollapse: () => setRailFolded(preferences.railFolded !== true),
     /* The phone's bar keeps a search press: the same Home page (rulings 4). */
     onJump: () => (phone ? openTab(HOME_TAB) : setPalette({ query: "" })),
-    onInbox: () => openTab(INBOX_TAB),
     /* The mark's click = the Home page (rulings 4, G19-C). */
     onHome: () => openTab(HOME_TAB),
     onArchive: () => openTab(ARCHIVE_TAB),
@@ -1788,7 +1712,7 @@ export function Shell({
          window' is the pane's ⋯ alone (ledger 50). */
       return [...(context === undefined ? [] : sectionMenuItems(tabRef.contextId).slice(0, -1)), ...tabCloseItems(tabId)]
     }
-    /* Inbox · Home · Archive · Settings · a terminal · a desk that is no
+    /* Home · Archive · Settings · a terminal · a desk that is no
        session's: the close block alone. */
     return tabCloseItems(tabId)
   }
@@ -1866,26 +1790,6 @@ export function Shell({
       return <Menu items={items} title={{ label: row.name }} />
     }
     if (tabMenu !== null) return <Menu items={tabMenuItems(tabMenu.tabId)} width={236} title={{ label: tabFacts(tabMenu.tabId).label }} />
-    if (inboxMenu !== null) {
-      const { item } = inboxMenu
-      const read = () => void client.inbox.read(item.id).catch(refuse)
-      return (
-        <Menu
-          title={{ label: item.title }}
-          items={[
-            { label: "Mark read", onSelect: closing(read) },
-            ...(item.reply !== undefined && item.unresolved ? [{ label: "Reply", onSelect: closing(() => replyTo(item)) }] : []),
-            ...(item.kind === "failed"
-              ? [{ label: "Retry", onSelect: closing(() => {
-                  if (item.retry !== undefined) void client.dispatchAction(item.contextId, item.retry.action, (item.retry.input ?? {}) as object).catch(refuse)
-                  else openTab(pageTab(item.contextId))
-                  read()
-                }) }]
-              : [{ label: "Open beside", onSelect: closing(() => openInboxItem(item, "beside")) }]),
-          ]}
-        />
-      )
-    }
     return null
   }
   /* The slide-over's edge swipe (T3): a finger down in the left 16px that
@@ -1912,7 +1816,7 @@ export function Shell({
       }
 
   const floatingMenu = floatingMenuOf()
-  const floatingAt = sectionMenu?.at ?? rowMenu?.at ?? tabMenu?.at ?? inboxMenu?.at ?? null
+  const floatingAt = sectionMenu?.at ?? rowMenu?.at ?? tabMenu?.at ?? null
   /* No board yet and still connecting: the full-page wait (UX-10, TDA-27).
      On the phone's Home it stands in for the sidebar-as-Home, so the first
      connect is never an empty Home. */
@@ -1944,7 +1848,6 @@ export function Shell({
              it (Loaders row 02), never an empty Home and never a second bar. */
           opening={phoneOpening}
           machines={machines}
-          {...(unread === 0 ? {} : { inbox: unread })}
           openMenu={sectionMenu?.contextId ?? null}
           /* The column's width is this person's hand (folders, decided):
              kept beside the other widths, never on the wire. The phone's

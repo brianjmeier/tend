@@ -1,6 +1,6 @@
 /**
  * The sidebar (h2; gen_s2.py sidebar) — 244px, paper-deep: wordmark +
- * collapse, Jump to… (⌘K), Inbox · Home, one section per context with its
+ * collapse, Jump to… (⌘K), Home, one section per context with its
  * rows, '+ N more', the foot (archive · settings · machines). Collapsed
  * (⌘B, or a session pane on a compact screen) it is the 84px icon rail
  * (page 5 G18-A). ONE component for every screen (h7, ledger 178): on the
@@ -13,7 +13,6 @@
 import { useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 
 import {
-  Chip,
   cx,
   EmptyState,
   FOCUS_RING,
@@ -34,7 +33,6 @@ import { RAIL_WIDTH } from "./window-chrome"
 export type SidebarHandlers = {
   readonly onCollapse: () => void
   readonly onJump: () => void
-  readonly onInbox: () => void
   readonly onHome: () => void
   readonly onArchive: () => void
   readonly onSettings: () => void
@@ -113,46 +111,6 @@ function FrameRow({
         </Press>
       )}
     </div>
-  )
-}
-
-function NavRow({
-  icon,
-  label,
-  chip,
-  onPress,
-  bold,
-  phone,
-}: {
-  readonly icon: "inbox" | "map"
-  readonly label: string
-  readonly chip?: number
-  readonly onPress: () => void
-  readonly bold?: boolean
-  readonly phone?: boolean
-}) {
-  return (
-    <button
-      type="button"
-      className={cx(
-        "flex w-full cursor-pointer items-center rounded-press border-0 bg-transparent text-left text-ink hover:bg-hover",
-        phone ? "h-11 gap-[10px] rounded-none px-4 text-[15px]" : "h-7 gap-2 px-[10px] text-ui",
-        bold && "font-semibold",
-        FOCUS_RING,
-      )}
-      onClick={onPress}
-    >
-      <span className="text-muted">
-        <Icon name={icon} size={phone ? 18 : 14} />
-      </span>
-      <span className="flex-1">{label}</span>
-      {chip === undefined || chip === 0 ? null : <Chip tone="accent">{chip}</Chip>}
-      {phone ? (
-        <span className="text-faint">
-          <Icon name="chevron_r" size={14} />
-        </span>
-      ) : null}
-    </button>
   )
 }
 
@@ -264,7 +222,6 @@ function SidebarEdge({
 
 export function Sidebar({
   sections,
-  inbox,
   activeTab,
   machines,
   openMenu,
@@ -280,8 +237,6 @@ export function Sidebar({
   handlers: h,
 }: {
   readonly sections: readonly SidebarSectionModel[]
-  /** Unread, all kinds; undefined until the feed exists (slice 3). */
-  readonly inbox?: number
   readonly activeTab: string | null
   readonly machines: number
   /** The top inset the window's traffic lights ride, px (0 = none). */
@@ -329,7 +284,7 @@ export function Sidebar({
         className="flex flex-none flex-col items-center overflow-hidden border-r border-line bg-paper-deep pb-2 transition-[width] duration-[160ms] ease-out motion-reduce:transition-none"
         style={{ width: railWidth }}
       >
-        <RailBody sections={sections} inbox={inbox} activeTab={activeTab} inset={inset} handlers={h} />
+        <RailBody sections={sections} activeTab={activeTab} inset={inset} handlers={h} />
       </aside>
     )
   }
@@ -413,8 +368,7 @@ export function Sidebar({
   )
   if (phone) {
     /* Home on the phone (page 3 M2): the bar (wordmark · archive · settings),
-       the search as a field, the Inbox row, then the sections as the
-       sidebar lists them — 44px rows, chevrons, children folded under. */
+       the sections as the sidebar lists them — 44px rows, chevrons, children folded under. */
     return (
       <section aria-label="Home" data-phone-home="" className="flex h-full min-h-0 min-w-0 flex-1 basis-0 flex-col bg-paper">
         <div className="flex h-[calc(48px+env(safe-area-inset-top))] flex-none items-center gap-1 border-b border-line pl-1 pr-2 pt-[env(safe-area-inset-top)]">
@@ -428,12 +382,6 @@ export function Sidebar({
           <IconButton name="archive" label="Archive" size={20} box={44} className="rounded-card" onClick={h.onArchive} />
           <IconButton name="settings" label="Settings" size={20} box={44} className="rounded-card" onClick={h.onSettings} />
         </div>
-        <div className="flex-none pt-[6px]">
-          <NavRow icon="inbox" label="Inbox" chip={inbox} onPress={h.onInbox} phone />
-        </div>
-        {/* The first connect (Loaders row 02, TDA-26): the bar and the Inbox
-            row stand, and the M leaf with 'Opening Tend…' waits under them —
-            never an empty Home, never a second bar. */}
         {opening ? (
           <Opening phone />
         ) : sections.length === 0 ? (
@@ -485,7 +433,6 @@ export function Sidebar({
         <span className="flex-1" />
         <IconButton name="panel_left" label="Collapse" size={15} onClick={h.onCollapse} />
       </div>
-      <NavRow icon="inbox" label="Inbox" chip={inbox} onPress={h.onInbox} bold={activeTab === "p:inbox"} />
       {rows}
       <div className="mt-auto flex flex-none items-center gap-1 border-t border-line px-1 pt-[6px]">
         <IconButton name="archive" label="Archive" size={15} onClick={h.onArchive} />
@@ -512,21 +459,19 @@ export function Sidebar({
 }
 
 /** The rail (⌘B; page 5 G18-A): the leaf alone at the top under the lights'
- *  inset, then 40px cells centred in the 84px column — search · Inbox (its
- *  unread dot) · Home · one per context · settings · expand — so every icon
+ *  inset, then 40px cells centred in the 84px column — one per context,
+ *  settings and expand — so every icon
  *  sits on the open sidebar's column, x 42. */
 function RailBody({
   sections,
-  inbox,
   activeTab,
   inset = 0,
   handlers: h,
 }: {
   readonly sections: readonly SidebarSectionModel[]
-  readonly inbox?: number
   readonly activeTab: string | null
   readonly inset?: number
-  readonly handlers: Pick<SidebarHandlers, "onCollapse" | "onJump" | "onInbox" | "onHome" | "onSettings" | "onOpenPage">
+  readonly handlers: Pick<SidebarHandlers, "onCollapse" | "onJump" | "onHome" | "onSettings" | "onOpenPage">
 }) {
   const cell = (name: Parameters<typeof IconButton>[0]["name"], label: string, onClick: () => void, active = false, size = 18) => (
     <IconButton name={name} label={label} size={size} box={40} active={active} onClick={onClick} />
@@ -538,15 +483,6 @@ function RailBody({
       <span className="mt-1 inline-flex" data-tauri-drag-region="">
         <IconButton name="leaf" label="Home" size={20} box={40} className="!h-7 text-ink" onClick={h.onHome} />
       </span>
-      <div className="mt-1 flex flex-none flex-col items-center gap-1">
-        <span aria-hidden="true" className="my-1 h-px w-6 bg-line" />
-        <span className="relative inline-flex">
-          {cell("inbox", "Inbox", h.onInbox, activeTab === "p:inbox")}
-          {inbox === undefined || inbox === 0 ? null : (
-            <span aria-hidden="true" className="absolute right-[6px] top-[6px] size-[7px] rounded-full bg-accent" />
-          )}
-        </span>
-      </div>
       <div className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-hidden pt-1">
         {sections.map((section) => (
           <span key={section.contextId} data-sidebar-section={section.contextId}>

@@ -1,6 +1,6 @@
 /**
  * A pane's history (page 5 G21, Brian's ruling A): what its active tab
- * showed, in order — a session, a desk, a page, the Inbox, the Archive,
+ * showed, in order — a session, a desk, a page, the Archive,
  * Settings. An entry is a tab activation or an open-in-place (a row click,
  * the palette's ↵, a card click); a split starts a fresh trail in the new
  * pane and never writes into this one. ‹ › walk it (⌘[ ⌘]); the phone's
