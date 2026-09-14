@@ -7,7 +7,8 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { BOARD_MAX_PATH_POINTS, type BoardShape } from "../../../boards/src/board-geometry"
+import { boardArrowLabel, boardShapeBounds } from "../../../boards/src/board-layout"
+import { BOARD_MAX_PATH_POINTS, renderedArrowRoute, routeMidpoint, type BoardShape } from "../../../boards/src/board-geometry"
 import {
   DEFAULT_BOX,
   duplicateOps,
@@ -449,6 +450,44 @@ describe("the pen", () => {
     })
     /* No handle under the pointer: the press is the ordinary pick. */
     expect(penDown("select", routedWorld, { at: { x: 200, y: 0 }, shift: false }).kind).not.toBe("waypoint")
+  })
+
+  test("free text can be picked and moved across its full wrapped footprint at every size", () => {
+    for (const size of ["s", "m", "l"] as const) {
+      const text: BoardShape = { id: "note", kind: "text", x: 40, y: 200, size, wrapWidth: 240, text: "A long note that wraps into several lines\nAnd an explicit final line" }
+      const bounds = boardShapeBounds(text)!
+      const held: PenWorld = { shapes: [text], selection: new Set([text.id]), ends: () => undefined }
+      const at = { x: Math.floor(bounds.x1 - 1), y: Math.floor(bounds.y1 - 1) }
+      expect(hitShape(held.shapes, at, held.ends)?.id).toBe(text.id)
+      expect(hitShape(held.shapes, { x: bounds.x0 - 2, y: bounds.y0 }, held.ends)?.id).toBe(text.id)
+      expect(hitShape(held.shapes, { x: bounds.x1 + 20, y: bounds.y1 }, held.ends)).toBeUndefined()
+      expect(extentOf(held, held.selection)).toEqual({ x: bounds.x0, y: bounds.y0, w: bounds.x1 - bounds.x0, h: bounds.y1 - bounds.y0 })
+      expect(gesture("select", held, [at, { x: at.x + 20, y: at.y + 10 }])).toEqual({ kind: "patch", ops: [{ op: "set", id: text.id, fields: { x: 60, y: 210 } }] })
+      expect(gesture("select", { ...held, selection: new Set() }, [
+        { x: bounds.x1 + 10, y: bounds.y1 + 10 }, { x: bounds.x1 - 2, y: bounds.y1 - 2 },
+      ])).toEqual({ kind: "select", ids: [text.id] })
+    }
+    const short: BoardShape = { id: "short", kind: "text", x: 0, y: 0, text: "a" }
+    expect(hitShape([short], { x: 100, y: 0 }, () => undefined)).toBeUndefined()
+  })
+
+  test("connector labels remain selectable away from the shaft and move with their connector", () => {
+    for (const kind of ["arrow", "line"] as const) {
+      const connector: Extract<BoardShape, { kind: "arrow" | "line" }> = { id: "labelled", kind, from: { x: 0, y: 100 }, to: { x: 200, y: 100 }, text: "Review\nthis change" }
+      const obstacle: BoardShape = { id: "obstacle", kind: "rect", x: 60, y: 50, w: 80, h: 100 }
+      const held: PenWorld = { shapes: [obstacle, connector], selection: new Set([connector.id]), ends: () => ({ from: { x: 0, y: 100 }, to: { x: 200, y: 100 } }) }
+      const ends = held.ends(connector)!
+      const label = boardArrowLabel(connector, routeMidpoint(renderedArrowRoute(connector, ends.from, ends.to)), held.shapes)
+      expect(label.leader).toBeDefined()
+      expect(hitShape(held.shapes, { x: label.x, y: label.y }, held.ends)?.id).toBe(connector.id)
+      expect(hitShape(held.shapes, { x: 20, y: 100 }, held.ends)?.id).toBe(connector.id)
+      const extent = extentOf(held, held.selection)!
+      expect(extent.y).toBeLessThanOrEqual(label.y - label.height / 2)
+      expect(extent.y + extent.h).toBeGreaterThanOrEqual(label.y + label.height / 2)
+      expect(extent.x).toBeLessThanOrEqual(label.x - label.width / 2)
+      expect(extent.x + extent.w).toBeGreaterThanOrEqual(label.x + label.width / 2)
+      expect(gesture("select", held, [{ x: label.x, y: label.y }, { x: label.x + 20, y: label.y + 10 }])).toEqual({ kind: "patch", ops: [{ op: "set", id: connector.id, fields: { from: { x: 20, y: 110 }, to: { x: 220, y: 110 } } }] })
+    }
   })
 
   test("a curved arrow's selection extent includes its bend", () => {

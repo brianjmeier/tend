@@ -1758,7 +1758,7 @@ export function BoardCanvas({
   useEffect(() => {
     if (!active) return
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return
+      if (event.defaultPrevented || event.isComposing) return
       const target = event.target
       const editable =
         target instanceof HTMLElement &&
@@ -1769,6 +1769,16 @@ export function BoardCanvas({
         return
       }
       const command = sheetCommandOf(event, editable)
+      if (command?.kind !== "fit" && command?.kind !== "actual" &&
+          !editable && !event.metaKey && !event.ctrlKey && !event.altKey &&
+          event.key.length === 1 && event.key !== " " && selection.size === 1) {
+        const only = shapes.find((shape) => selection.has(shape.id))
+        if (only !== undefined && only.kind !== "path" && only.kind !== "file") {
+          event.preventDefault()
+          openEditorOn(only, event.key)
+          return
+        }
+      }
       if (command === null || board === undefined) return
       switch (command.kind) {
         case "escape":
@@ -1796,14 +1806,12 @@ export function BoardCanvas({
         case "space":
           spaceHeld.current = true
           return
-        case "open-linked": {
-          /* Enter on one selected linked box opens it beside, as its
-             card's press does. */
+        case "edit-text": {
           if (selection.size !== 1) return
           const only = shapes.find((shape) => selection.has(shape.id))
-          if (only?.link === undefined || glanceFor(only)?.gone === true) return
+          if (only === undefined || only.kind === "path" || only.kind === "file") return
           event.preventDefault()
-          openLinked(only, "beside")
+          openEditorOn(only)
           return
         }
         case "delete":
@@ -1880,11 +1888,11 @@ export function BoardCanvas({
      waypoint: grabbing one hands the route to the person. */
   const waypointArrow = waypointArrowOf(shapes, selection)
 
-  const openEditorOn = (shape: BoardShape) => {
+  const openEditorOn = (shape: BoardShape, initial?: string) => {
     /* A path has no words; an evidence card's are the retained bytes, and a
        file card's are the file's own name — neither is text to type over. */
     if (shape.kind === "path" || shape.kind === "file") return
-    setEditor({ kind: "shape", id: shape.id, value: shape.text ?? "" })
+    setEditor({ kind: "shape", id: shape.id, value: initial ?? shape.text ?? "" })
   }
   const commitEditor = () => {
     const standing = editorRef.current
@@ -2558,7 +2566,7 @@ export function BoardCanvas({
             value={editor.value}
             onInput={(event) => setEditor({ ...editor, value: event.currentTarget.value })}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault()
                 commitEditor()
               }
