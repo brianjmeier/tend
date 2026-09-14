@@ -60,6 +60,7 @@ export type {
 } from "./remote-context-types"
 import { report as defaultReport } from "../runtime/report"
 import type { HeartbeatPolicy, RearmReason } from "../../../../packages/protocol/src/connection-state"
+import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
 
 type ShutdownOutcome =
   | { readonly ok: true }
@@ -413,6 +414,11 @@ export type RemoteContextCoordinator = {
   views: ViewStore
   stop(): Promise<void>
 }
+
+/* A source transfer is a body-sized upload, not a control command: the
+   carried tree rides the upload deadline the provisioner's artifacts use. */
+const transferBytes = (files: readonly ContextTransferFile[]): number =>
+  files.reduce((total, file) => total + Buffer.byteLength(file.path) + file.contents.length, 0)
 
 const decodeSync = (
   value: unknown,
@@ -1069,7 +1075,7 @@ export const createRemoteContextCoordinator = (options: {
             fingerprint: input.fingerprint,
             transferDigest,
             files,
-          }, { signal }),
+          }, { signal, deadlineMs: uploadDeadlineMs(transferBytes(files)) }),
           input.fingerprint,
           transferDigest,
         )
