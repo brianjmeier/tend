@@ -684,6 +684,24 @@ describe("createBoardStreamConsumer", () => {
     )
   })
 
+  test("a session's subtitle rides the board (the SDK's rename sets one) and a line without one decodes the same", () => {
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    opening(consumer)
+    const titled = wireContext()
+    ;(titled.sessions[0] as Record<string, unknown>).subtitle = "Kimi K2 · Modal"
+    consumer.receive(snapshotLine({ revision: 1, contexts: [titled] }, 2))
+    expect(world.failures).toEqual([])
+    expect(world.snapshots[0]!.contexts[0]!.sessions[0]!.subtitle).toBe("Kimi K2 · Modal")
+    consumer.receive(snapshotLine({ revision: 2, contexts: [wireContext()] }, 3))
+    expect(world.failures).toEqual([])
+    expect(world.snapshots[1]!.contexts[0]!.sessions[0]).not.toHaveProperty("subtitle")
+    const empty = wireContext()
+    ;(empty.sessions[0] as Record<string, unknown>).subtitle = 7
+    consumer.receive(snapshotLine({ revision: 3, contexts: [empty] }, 4))
+    expect(world.failures[0]).toContain("contexts[0].sessions[0].subtitle must be a string")
+  })
+
   test("draw and both card slots are exempt — any JSON shape rides through", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)

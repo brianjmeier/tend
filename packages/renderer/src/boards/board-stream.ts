@@ -199,11 +199,12 @@ const decodeConversation = (
 const decodeSession = (value: unknown, where: string): TendBoardSession => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
-  /* `conversation` is the one optional session key: absent = terminal. */
+  /* `conversation` absent = terminal; `subtitle` is the SDK's second
+     identity line (`rename(id, { displayName, subtitle })`). */
   expectKeys(
     record,
     ["id", "displayName", "alive", "machine", "terminal", "mail", "card"],
-    ["conversation", "createdAt", "lastActiveAt", "parentId", "desk"],
+    ["conversation", "createdAt", "lastActiveAt", "parentId", "desk", "subtitle"],
     where,
   )
   if (!isRecord(record.card)) refuse(`${where}.card must be an object`)
@@ -215,6 +216,7 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
   return {
     id: expectString(record.id, `${where}.id`),
     displayName: expectString(record.displayName, `${where}.displayName`),
+    ...(Object.hasOwn(record, "subtitle") ? { subtitle: expectString(record.subtitle, `${where}.subtitle`) } : {}),
     alive: expectBoolean(record.alive, `${where}.alive`),
     machine: expectString(record.machine, `${where}.machine`),
     terminal: expectString(record.terminal, `${where}.terminal`),
