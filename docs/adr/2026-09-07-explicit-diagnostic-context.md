@@ -1,7 +1,8 @@
 # Explicit diagnostic context
 
-Status: accepted by the coordinating decision owner after independent L1/protocol review, 2026-09-07. Implementation is pending.
-This document does not claim the carrier exists or authorize broader instrumentation.
+Status: accepted 2026-09-07; the version 1 request carrier is implemented.
+Implementation status checked against source `baf949de` on 2026-09-14. This
+records the carrier, not completion of the broader tracing acceptance tasks.
 
 ## Decision and scope
 
@@ -217,14 +218,17 @@ No installation or runtime expansion follows from these historical receipts.
 
 ## Implementation ownership and required proof
 
-Shared `packages/protocol/src/diagnostic-context.ts` plus matching tests are proposed
-new paths for the L1/protocol owner. The native owner adapts
-`native/tend-shell/src/desktop/uds.rs`; L6/Fable owns the corresponding
-`apps/desktop/src/tauri-client.ts` and client test changes. The L1 transport owner
-adapts `apps/daemon/src/transport/daemon-server.ts` and its behavior tests. L7 must
-reserve the exact slice before edits. No existing implementation is claimed.
+The carrier now exists in `packages/protocol/src/diagnostic-context.ts` and its
+shared fixture tests, `native/tend-shell/src/desktop/uds.rs`,
+`apps/desktop/src/tauri-client.ts`, and `apps/daemon/src/transport/daemon-server.ts`.
+The desktop adapter validates and copies the optional context before native IPC;
+the Rust boundary revalidates it and emits the two headers. Daemon ingress decodes
+the headers into internal execution context, separate from procedure input.
+Colocated tests cover malformed/oversized values, native serialization, adapter
+isolation and Bun-over-UDS header handling. These source and test references
+supersede the original pending-carrier status, not the historical evidence above.
 
-Before that carrier slice is accepted, prove valid and absent context; every invalid
+The carrier acceptance contract remains: valid and absent context; every invalid
 and oversized form; unknown outer-field refusal; exact native HTTP serialization;
 context exclusion from authored input and durable answers; authority refusal with
 and without diagnostics; and retries with changed context that retain one mutation

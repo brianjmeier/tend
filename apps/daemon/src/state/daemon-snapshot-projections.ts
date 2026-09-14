@@ -1,7 +1,8 @@
 /** Snapshot projections at one daemon boundary.
  *
- * A Mac desktop may federate remote snapshots, but its relay arm speaks only
- * for contexts the Mac owns. A devbox has one local projection on both arms.
+ * The configuration daemon may federate remote snapshots, but its relay arm
+ * speaks only for contexts it owns. A remote daemon has one local projection
+ * on both arms.
  */
 
 import {

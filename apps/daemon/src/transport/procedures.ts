@@ -607,8 +607,8 @@ export const buildProcedures = (options: {
       )
       return {}
     },
-    /* The composer's model recents (ledger 59, Brian: the daemon's, not
-       local storage): a person's verb, kept on the reading daemon. */
+    /* The composer's model recents (ledger 59): a person's verb, kept on
+       the reading daemon. */
     "composer.recent": async (input, execution) => {
       requireUser(execution)
       const body = expectOnly(input, "composer.recent", ["model"])

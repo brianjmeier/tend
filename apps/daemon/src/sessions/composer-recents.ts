@@ -1,8 +1,8 @@
 /**
- * The composer's model recents (ledger 59, Brian: the daemon's, never local
- * storage): the last five models the person chose, newest first, kept on
- * the reading daemon's document and read by every renderer's model menu
- * off the snapshot. Pure over the document; `composer.recent` is the verb.
+ * The composer's model recents (ledger 59): the last five models the person
+ * chose, newest first, kept on the reading daemon's document and read by
+ * every renderer's model menu off the snapshot. Pure over the document;
+ * `composer.recent` is the verb.
  */
 
 import {
