@@ -546,26 +546,17 @@ export default function WorkersView({
 	   the agent has not read — keeps Answer, which is the desk (DK-05). */
 	const phone = useScreen().kind === "phone";
 	const needsProps = (row: WorkerRow, id: string, openDesk: (how: SessionOpening) => void): Partial<RowProps> => {
-		if (row.ask === null || row.hand === null) return { lead: <Press kind="ghost" size="sm" icon="send" onClick={() => openDesk("replace")}>Answer</Press> };
+		if (row.ask === null || row.hand === null) return { lead: <Press kind="ghost" size="comfortable" icon="send" onClick={() => openDesk("replace")}>Answer</Press> };
 		if (phone) return { word: clip(row.hand, PHONE_ASK_CHARS) };
 		return {
 			handTone: "ink",
 			handLead: <AskAnswer ask={row.ask} sessionId={id} dispatch={dispatch} onOpen={() => openDesk("replace")} onRefusal={(message) => setClearError(`${row.name}: ${message}`)} />,
 		};
 	};
-	/* What a row leads with (F1: drawn at rest, beside the age, without the
-	   hover wash or ✎ ⫿): Clear on a delegation whose spawn was lost — no
-	   session to open, so its row says what it can do instead; the answer
-	   or Answer on a row whose own conversation asks (its life, not a
-	   child's ask bubbled up — that child's row, right below, carries its
-	   own; R10, `needsProps`); Archive on a Done or Idle row, its lead act
-	   (WK-01, R8) — a glyph in the lead slot, at rest, in flow, never a
-	   fourth glyph in the hover cluster. The ⋯ stands at rest on every row
-	   with a session (R8, `atRest`). */
+	/* Keep the next task action visible; Archive and Rename remain in More. */
 	const pressesOf = (row: WorkerRow, id: string | null, openDesk: ((how: SessionOpening) => void) | undefined): Partial<RowProps> => {
-		if (id === null) return { lead: <Press kind="ghost" size="sm" icon="x" disabled={clearing} onClick={() => void clearSlots([row.slot])}>Clear</Press> };
+		if (id === null) return { lead: <Press kind="ghost" size="comfortable" icon="x" disabled={clearing} onClick={() => void clearSlots([row.slot])}>Clear</Press> };
 		if (row.life === "needs" && openDesk !== undefined) return needsProps(row, id, openDesk);
-		if (row.work === "done" || row.work === "idle") return { lead: <IconButton name="archive" label="Archive" size={13} box={24} disabled={clearing} onClick={() => void archiveRows([row])} /> };
 		return {};
 	};
 	/* The row grammar, recursively: a child row is the same row, indented. */
@@ -617,7 +608,7 @@ export default function WorkersView({
 			   the ⋯ menu's own splits, which land on the same desk (DK-09). */
 			...(openDesk === undefined ? {} : { onOpen: () => openDesk("replace") }),
 			...pressesOf(row, id, openDesk),
-			atRest: id === null ? undefined : "more",
+			actionLayout: "visible",
 			onRename: id === null ? undefined : () => setRenaming({ id, value: row.name }),
 			onOpenBeside: openDesk === undefined ? undefined : () => openDesk("beside"),
 			onMore: id === null ? undefined : (event: MouseEvent<HTMLButtonElement>) => {
@@ -659,6 +650,7 @@ export default function WorkersView({
 			key={row.slot}
 			data-rows=""
 			onMouseDownCapture={(event) => {
+				if (event.target instanceof Element && event.target.closest("button, a, input, textarea, select")) return;
 				/* Shift on mousedown: the browser's focus move is held back so
 				   the anchor is still the row the keyboard was on, the range is
 				   drawn to the pressed row, and then focus follows it — ⇧↓ goes
@@ -671,6 +663,7 @@ export default function WorkersView({
 				pressed.element.focus();
 			}}
 			onClickCapture={(event) => {
+				if (event.target instanceof Element && event.target.closest("button, a, input, textarea, select")) return;
 				const pressed = rowOf(event.target, row)?.row;
 				if (pressed === undefined || pressed.sessionId === null) return;
 				if (event.shiftKey) {
@@ -695,14 +688,14 @@ export default function WorkersView({
 	return (
 		<>
 			<RegionActions>
-				{failedSlots.length > 0 ? <Press kind="ghost" size="sm" icon="x" disabled={clearing} onClick={() => void clearSlots(failedSlots)}>Clear failed ({failedSlots.length})</Press> : null}
+				{failedSlots.length > 0 ? <Press kind="ghost" size="comfortable" icon="x" disabled={clearing} onClick={() => void clearSlots(failedSlots)}>Clear failed ({failedSlots.length})</Press> : null}
 				{foldered ? (
 					<>
-						<Press kind="ghost" size="sm" icon="plus" onClick={() => void newFolder()}>
+						<Press kind="ghost" size="comfortable" icon="plus" onClick={() => void newFolder()}>
 							New folder
 						</Press>
 						<span className="relative">
-							<Press kind="ghost" size="sm" icon="chevron_d" onClick={() => setSortMenu((held) => !held)}>
+							<Press kind="ghost" size="comfortable" icon="chevron_d" onClick={() => setSortMenu((held) => !held)}>
 								{sharedSort(plates) === null ? "Mixed" : SORT_LABEL[sharedSort(plates)!]}
 							</Press>
 							{sortMenu ? (
@@ -722,7 +715,7 @@ export default function WorkersView({
 					</>
 				) : null}
 				<span className="relative">
-					<Press kind="ghost" size="sm" icon="chevron_d" onClick={() => setGroupMenu((held) => !held)}>
+					<Press kind="ghost" size="comfortable" icon="chevron_d" onClick={() => setGroupMenu((held) => !held)}>
 						{GROUP_LABEL[groupBy]}
 					</Press>
 					{groupMenu ? (
@@ -798,7 +791,7 @@ export default function WorkersView({
 				<EmptyState
 					icon="users"
 					verb={
-						<Press kind="primary" size="sm" icon="plus" onClick={() => setOpenRequest((held) => held + 1)}>
+						<Press kind="primary" size="comfortable" icon="plus" onClick={() => setOpenRequest((held) => held + 1)}>
 							New worker
 						</Press>
 					}
@@ -814,10 +807,10 @@ export default function WorkersView({
 					    sticky headers, while a range stands — its count and the two
 					    verbs on the set; Esc or a plain click lets it go. */}
 					{selectedRows.length > 0 ? (
-						<div role="toolbar" aria-label="Selection" className="sticky top-0 z-[2] flex h-7 items-center gap-2 bg-surface px-[10px] text-meta text-muted">
+						<div role="toolbar" aria-label="Selection" className="sticky top-0 z-[2] flex min-h-11 flex-wrap items-center gap-2 bg-surface px-[10px] py-[6px] text-meta text-muted">
 							<span className="min-w-0 flex-1 truncate">{selectedRows.length} selected</span>
-							<Press kind="ghost" size="sm" icon="archive" disabled={clearing} onClick={() => { const rows = selectedRows; clearSelection(); void archiveRows(rows); }}>Archive</Press>
-							<Press kind="ghost" size="sm" icon="square" onClick={() => setKilling(selectedRows)}>Kill</Press>
+							<Press kind="ghost" size="comfortable" icon="archive" disabled={clearing} onClick={() => { const rows = selectedRows; clearSelection(); void archiveRows(rows); }}>Archive</Press>
+							<Press kind="ghost" size="comfortable" icon="square" onClick={() => setKilling(selectedRows)}>Kill</Press>
 							<IconButton name="x" label="Clear selection" size={13} box={24} onClick={clearSelection} />
 						</div>
 					) : null}
@@ -906,7 +899,7 @@ export default function WorkersView({
 					</div>
 					{retainedOpen ? [
 						{ key: "reclaimable", label: "Reclaimable · no local work", clones: reclaimable, verb: (worker: WorkerSummary) => <IconButton name="refresh" label="Reclaim" size={13} box={24} disabled={reclaiming} onClick={() => void reclaim([worker])} /> },
-						{ key: "edits", label: "With local edits", clones: withEdits, verb: (worker: WorkerSummary) => <IconButton name="trash" label="Delete clone" size={13} box={24} disabled={deleting} onClick={() => askDelete([worker], false)} /> },
+						{ key: "edits", label: "With local edits", clones: withEdits, verb: (worker: WorkerSummary) => <IconButton name="trash" label="Delete clone" tone="danger" size={13} box={28} disabled={deleting} onClick={() => askDelete([worker], false)} /> },
 					].filter(group => group.clones.length > 0).map(group => (
 						<div key={group.key}>
 							{hasBothGroups ? (
@@ -1014,9 +1007,9 @@ function DoneAsk({ sessionId, done, dispatch }: { readonly sessionId: string; re
 			<p className="m-0 text-meta text-ink">{done.summary}</p>
 			<div className="flex flex-wrap items-center gap-2">
 				{done.pr === null ? null : (
-					<Press kind="primary" size="sm" icon="eye" busy={busy === "babysit"} disabled={busy !== null} onClick={() => void press("babysit", "babysit", { pr: done.pr, sessionId })}>Babysit #{done.pr} here</Press>
+					<Press kind="primary" size="comfortable" icon="eye" busy={busy === "babysit"} disabled={busy !== null} onClick={() => void press("babysit", "babysit", { pr: done.pr, sessionId })}>Babysit #{done.pr} here</Press>
 				)}
-				<Press kind="ghost" size="sm" icon="archive" busy={busy === "dismiss"} disabled={busy !== null} onClick={() => void press("dismiss", "dismiss", { sessionId })}>Dismiss</Press>
+				<Press kind="ghost" size="comfortable" icon="archive" busy={busy === "dismiss"} disabled={busy !== null} onClick={() => void press("dismiss", "dismiss", { sessionId })}>Dismiss</Press>
 				<span className="text-note text-muted">{done.pr === null ? "Dismiss ends the session and reclaims its clone, its subworkers' too." : `Babysit keeps this session on #${done.pr}, compacted and moved into Pull Requests. For a fresh session on the PR, dismiss here and press Fix there.`}</span>
 			</div>
 			{refusal === null ? null : <span role="alert" className="text-note text-red">{refusal}</span>}

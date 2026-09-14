@@ -65,11 +65,11 @@
   /* ——— the type ramp, by role (page 2 "Type"); sizes only — weight is the
      call site's, except the eyebrow and prose, which are one voice ——— */
   --text-pane-title: 14.5px;     /* pane / session header name, 600 */
-  --text-prose: 13.5px;          /* assistant text in a pane */
-  --text-prose--line-height: 1.55;
+  --text-prose: 14.5px;          /* assistant text in a pane */
+  --text-prose--line-height: 1.6;
   --text-row-title: 13px;        /* session or PR name in a list, 500 */
-  --text-ui: 12.5px;             /* presses, tabs, menu rows, sidebar rows */
-  --text-meta: 11.5px;           /* crumb lines: context · machine · repo · age; quiet second lines */
+  --text-ui: 13.5px;             /* presses, tabs, menu rows, sidebar rows */
+  --text-meta: 12.5px;           /* crumb lines: context · machine · repo · age; quiet second lines */
   --text-eyebrow: 11px;          /* palette section headers, kit captions */
   --text-eyebrow--font-weight: 600;
   --text-eyebrow--letter-spacing: 0.05em;
@@ -93,6 +93,9 @@
   --color-line: rgb(26 26 28 / 8%);
   --color-line-strong: rgb(26 26 28 / 14%);
   --color-accent: #5b63c9;
+  --color-control-thumb: #ffffff;
+  --shadow-thumb: 0 1px 2px rgb(0 0 0 / 20%);
+  --color-accent-foreground: #ffffff;
   --color-accent-wash: rgb(91 99 201 / 9%);
   --color-accent-text: #4a52b8;
   --color-green: #387f4b;
@@ -275,29 +278,32 @@
 /* Dark: the same roles, S2_DARK's values. A plain rule (not @theme) so the
    swap rides into the daemon-compiled view sheets as well. */
 :root[data-appearance="dark"] {
-  --color-paper: #151517;
-  --color-paper-deep: #111113;
-  --color-surface: #1c1c1f;
-  --color-card: #25252a;
-  --color-ink: #ebebee;
-  --color-muted: #a3a3ab;
-  --color-faint: #9a9aa2;
-  --color-turn: #2b2b31;
-  --color-line: rgb(255 255 255 / 10%);
-  --color-line-strong: rgb(255 255 255 / 16%);
+  --color-paper: #202022;
+  --color-paper-deep: #1a1a1d;
+  --color-surface: #29292d;
+  --color-card: #343439;
+  --color-ink: #f2f2f4;
+  --color-muted: #c0c0c7;
+  --color-faint: #b2b2bc;
+  --color-turn: #38383e;
+  --color-line: rgb(255 255 255 / 18%);
+  --color-line-strong: rgb(255 255 255 / 26%);
   --color-accent: #d9b477;
+  --color-control-thumb: #ffffff;
+  --shadow-thumb: 0 1px 2px rgb(0 0 0 / 20%);
+  --color-accent-foreground: #151517;
   --color-accent-wash: rgb(217 180 119 / 14%);
   --color-accent-text: #e3c58a;
   --color-green: #7fca8f;
   --color-amber: #e0bb66;
   --color-red: #f08a7e;
   --color-red-wash: rgb(240 138 126 / 12%);
-  --color-hover: rgb(255 255 255 / 5%);
-  --color-selected: rgb(255 255 255 / 8%);
+  --color-hover: rgb(255 255 255 / 7%);
+  --color-selected: rgb(255 255 255 / 11%);
   --color-brick: #d99a7c;
   --color-scrim: rgb(0 0 0 / 42%);
   --shadow-card: none;
-  --shadow-pop: 0 12px 32px rgb(0 0 0 / 50%), 0 0 0 1px rgb(255 255 255 / 8%);
+  --shadow-pop: 0 12px 32px rgb(0 0 0 / 50%), 0 0 0 1px rgb(255 255 255 / 11%);
 }
 
 /* Elevation utilities read the token at paint time. Tailwind's generated

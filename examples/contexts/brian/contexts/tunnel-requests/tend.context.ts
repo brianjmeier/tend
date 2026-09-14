@@ -17,7 +17,7 @@ export default defineContext<TunnelRequestsDraw>({
 	id: "tunnel-requests",
 	title: "Tunnel requests",
 	icon: "send",
-	machine: ssh({ host: "dev-example", terminal: zellij() }),
+	machine: ssh({ host: "dev-brian", terminal: zellij() }),
 	/* Count what the Mac has not taken yet. */
 	loop: { every: "5m", run: async (tend) => { await tend.draw(await controller.draw(createManagedCommandRunner(tend))); } },
 	actions: {

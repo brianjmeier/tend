@@ -187,13 +187,9 @@ describe("the Workers page", () => {
        lead slot, the ⋯ beside it, rename and open beside behind hover to
        their left — never a four-glyph cluster. A Working row has no Archive. */
     const doneRow = view.getByText("Inspect the trace").closest("[role=button]") as HTMLElement
-    const archive = within(doneRow).getByRole("button", { name: "Archive" })
-    expect(archive.closest(".opacity-0")).toBeNull()
-    expect(archive.closest("[data-lead]")).not.toBeNull()
-    expect(archive.textContent).toBe("")
-    expect((archive.closest("[data-lead]") as HTMLElement).nextElementSibling).toBe(within(doneRow).getByRole("button", { name: "More" }))
-    expect(within(doneRow).getByRole("button", { name: "Rename" }).closest(".opacity-0")).not.toBeNull()
-    expect(within(doneRow).getByRole("button", { name: "Open beside" }).closest(".opacity-0")).not.toBeNull()
+    expect(within(doneRow).queryByRole("button", { name: "Archive" })).toBeNull()
+    expect(within(doneRow).queryByRole("button", { name: "Rename" })).toBeNull()
+    expect(within(doneRow).getByRole("button", { name: "Open beside" }).closest(".opacity-0")).toBeNull()
     const runsRow = view.getByText("Upgrade Bun").closest("[role=button]") as HTMLElement
     expect(within(runsRow).queryByRole("button", { name: "Archive" })).toBeNull()
     /* The ⋯ stands at rest on every row with a session, faint, and the age
@@ -213,12 +209,9 @@ describe("the Workers page", () => {
     expect(view.getAllByRole("button", { name: /^Archive all/ }).map((verb) => [verb.getAttribute("aria-label"), verb.textContent])).toEqual([["Archive all 1", ""], ["Archive all 2", ""]])
     fireEvent.click(view.getByRole("button", { name: "Archive all 2" }))
     await waitFor(() => expect(d.of("dismiss").map((call) => call.input.slot)).toEqual(["s-w-idle-a", "s-w-idle-b"]))
-    /* The Done row's own Archive dismisses its slot. */
-    fireEvent.click(within(doneRow).getByRole("button", { name: "Archive" }))
-    await waitFor(() => expect(d.of("dismiss").map((call) => call.input.slot)).toEqual(["s-w-idle-a", "s-w-idle-b", "s-w-done"]))
     /* And the Done plate's Archive all sweeps the same slot. */
     fireEvent.click(view.getByRole("button", { name: "Archive all 1" }))
-    await waitFor(() => expect(d.of("dismiss").map((call) => call.input.slot)).toEqual(["s-w-idle-a", "s-w-idle-b", "s-w-done", "s-w-done"]))
+    await waitFor(() => expect(d.of("dismiss").map((call) => call.input.slot)).toEqual(["s-w-idle-a", "s-w-idle-b", "s-w-done"]))
   })
 
   /* Review 2.4 / 2.7: a child's ask bubbles to its parent's row — the
@@ -258,7 +251,7 @@ describe("the Workers page", () => {
        no hover wash and the maintenance glyphs stay hidden at rest — the ⋯
        alone stands beside the lead (R8). */
     expect(childRow.className.split(" ")).not.toContain("bg-hover")
-    expect(within(childRow).getByRole("button", { name: "Rename" }).closest(".opacity-0")).not.toBeNull()
+    expect(within(childRow).queryByRole("button", { name: "Rename" })).toBeNull()
     expect(within(childRow).getByRole("button", { name: "More" }).closest(".opacity-0")).toBeNull()
     fireEvent.click(answer)
     expect(opened).toEqual([{ key: sessionKey(asks.id), how: "replace" }])

@@ -252,7 +252,7 @@ function MenuSwitch({ on }: { readonly on: boolean }) {
     >
       <span
         className={cx(
-          "absolute top-[2px] size-3 rounded-full bg-white shadow-[0_1px_2px_rgb(0_0_0/20%)] transition-[left] duration-[120ms] motion-reduce:transition-none",
+          "absolute top-[2px] size-3 rounded-full bg-control-thumb shadow-thumb transition-[left] duration-[120ms] motion-reduce:transition-none",
           on ? "left-3" : "left-[2px]",
         )}
       />
@@ -264,7 +264,7 @@ function MenuSwitch({ on }: { readonly on: boolean }) {
 function SheetSwitch({ on }: { readonly on: boolean }) {
   return (
     <span aria-hidden="true" data-switch={on ? "on" : "off"} className={cx("relative inline-block h-6 w-10 flex-none rounded-[12px]", on ? "bg-accent" : "bg-line-strong")}>
-      <span className={cx("absolute top-[2px] size-5 rounded-full bg-white shadow-[0_1px_2px_rgb(0_0_0/20%)]", on ? "left-[18px]" : "left-[2px]")} />
+      <span className={cx("absolute top-[2px] size-5 rounded-full bg-control-thumb shadow-thumb", on ? "left-[18px]" : "left-[2px]")} />
     </span>
   )
 }

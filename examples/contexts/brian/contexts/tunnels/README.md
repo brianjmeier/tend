@@ -30,7 +30,7 @@ context's actions: its `tend` tool catalogue is the devbox daemon's own
 contexts pushed to it. Action routing across machines runs one way,
 Mac → devbox (`remote-routing.ts`: "User-call routing at the reading
 daemon"). So the sibling `tunnel-requests` context is hosted on the devbox
-(`machine: ssh({ host: "dev-example" })`) with `access: "all"` actions, and a
+(`machine: ssh({ host: "dev-brian" })`) with `access: "all"` actions, and a
 Worker's call is one `tend` tool invocation:
 
 ```json
@@ -41,7 +41,7 @@ Worker's call is one `tend` tool invocation:
 appends `open 3000` to `~/.local/state/tend-tunnels/requests` on the devbox
 and answers "Requested. The tunnels context on Brian's Mac serves the mailbox
 within 60 s; then open http://localhost:3000 on the Mac." The Mac's Tunnels
-loop takes the mailbox on its next tick (over `ssh dev-example`), opens or
+loop takes the mailbox on its next tick (over `ssh dev-brian`), opens or
 closes each port, and records the outcome under "Devbox requests" in the
 region. The Worker has no way to read that outcome itself.
 
@@ -69,4 +69,4 @@ it — here, the Tend daemon. Start the daemon from a shell that exports them
 (`~/.zshrc` does), or `open` refuses naming the missing variable.
 
 - `TEND_TUNNEL_SCRIPT` — the script's path (default `~/.local/bin/tunnel`).
-- `TEND_TUNNELS_REMOTE_HOST` — the ssh alias the loop polls (default `dev-example`).
+- `TEND_TUNNELS_REMOTE_HOST` — the ssh alias the loop polls (default `dev-brian`).

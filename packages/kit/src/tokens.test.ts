@@ -87,7 +87,7 @@ describe("radii and type", () => {
     for (const [role, [px]] of Object.entries(S2_TYPE)) {
       expect(declared(light, `--text-${role}`)).toBe(`${px}px`)
     }
-    expect(declared(light, "--text-prose--line-height")).toBe("1.55")
+    expect(declared(light, "--text-prose--line-height")).toBe("1.6")
     expect(declared(light, "--text-eyebrow--font-weight")).toBe("600")
     expect(declared(light, "--text-eyebrow--letter-spacing")).toBe("0.05em")
   })
@@ -205,9 +205,9 @@ describe("dark structure (TDA-30 / TDA-31 / TDA-39)", () => {
     }
   })
 
-  test("dark edges read: line 10%, line-strong 16%, and no card shadow", () => {
-    expect(alphaOf(S2_DARK.line)).toBe(0.1)
-    expect(alphaOf(S2_DARK.line_strong)).toBe(0.16)
+  test("dark edges read: line 18%, line-strong 26%, and no card shadow", () => {
+    expect(alphaOf(S2_DARK.line)).toBe(0.18)
+    expect(alphaOf(S2_DARK.line_strong)).toBe(0.26)
     expect(S2_DARK.shadow).toBe("none")
   })
 })
@@ -262,3 +262,9 @@ describe("the retired aliases", () => {
     }
   })
 })
+
+ test("accent-filled controls have readable foregrounds in both appearances", () => {
+   for (const palette of [S2_LIGHT, S2_DARK]) {
+     expect(contrast(rgbOf(palette.accent_foreground), rgbOf(palette.accent))).toBeGreaterThanOrEqual(4.5)
+   }
+ })

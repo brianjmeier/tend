@@ -33,7 +33,7 @@ const explicitGcloudAuthenticationFailure = (stderr: string): boolean => {
 const workCheck = async (runner: ManagedCommandRunner): Promise<ProfileAccessResult> => {
 	try {
 		const result = await runner.run(
-			["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "dev-example", "true"],
+			["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "dev-brian", "true"],
 			{ timeoutMs: 12_000, source: "profile-work-access" },
 		);
 		if (result.exitCode === 0) return { kind: "available" };

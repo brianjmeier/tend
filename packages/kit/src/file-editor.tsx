@@ -52,19 +52,19 @@ import { useDismiss } from "./use-dismiss"
 /* ————— the look: every colour a token, so dark is the same theme ————— */
 
 const editorTheme = EditorView.theme({
-  "&": { backgroundColor: "var(--color-surface)", color: "var(--color-ink)", height: "100%", fontFamily: "var(--font-mono)", fontSize: "12px" },
+  "&": { backgroundColor: "var(--color-surface)", color: "var(--color-ink)", height: "100%", fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)" },
   "&.cm-focused": { outline: "2px solid var(--color-accent)", outlineOffset: "-2px" },
   ".cm-scroller": { lineHeight: "1.55", overflow: "auto", fontFamily: "inherit" },
   ".cm-content": { padding: "8px 0", caretColor: "var(--color-ink)" },
   ".cm-line": { padding: "0 12px 0 8px" },
-  ".cm-gutters": { backgroundColor: "var(--color-paper)", color: "var(--color-faint)", borderRight: "1px solid var(--color-line)", fontSize: "10.5px" },
+  ".cm-gutters": { backgroundColor: "var(--color-paper)", color: "var(--color-faint)", borderRight: "1px solid var(--color-line)", fontSize: "var(--text-fact)" },
   ".cm-lineNumbers .cm-gutterElement": { padding: "0 8px 0 12px", minWidth: "40px" },
   ".cm-activeLineGutter": { backgroundColor: "var(--color-hover)", color: "var(--color-muted)" },
   ".cm-activeLine": { backgroundColor: "var(--color-hover)" },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--color-ink)" },
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection": { backgroundColor: "var(--color-selection)" },
-  ".cm-tooltip": { backgroundColor: "var(--color-surface)", border: "0", borderRadius: "var(--radius-menu)", boxShadow: "var(--shadow-pop)", color: "var(--color-ink)", fontFamily: "var(--font-sans)", fontSize: "12.5px" },
-  ".cm-tooltip.cm-tooltip-autocomplete > ul": { fontFamily: "var(--font-mono)", fontSize: "11.5px", maxHeight: "200px" },
+  ".cm-tooltip": { backgroundColor: "var(--color-surface)", border: "0", borderRadius: "var(--radius-menu)", boxShadow: "var(--shadow-pop)", color: "var(--color-ink)", fontFamily: "var(--font-sans)", fontSize: "var(--text-ui)" },
+  ".cm-tooltip.cm-tooltip-autocomplete > ul": { fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", maxHeight: "200px" },
   ".cm-tooltip.cm-tooltip-autocomplete > ul > li": { padding: "4px 10px", lineHeight: "1.5" },
   ".cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]": { backgroundColor: "var(--color-selected)", color: "var(--color-ink)" },
   ".cm-completionIcon": { display: "none" },
@@ -88,13 +88,13 @@ const editorTheme = EditorView.theme({
      as the longest line. Pinning it to the visible edge (`sticky`) was
      tried in DK-10 and backed out: a row wider than the editor could then
      never be scrolled to. Wrapping means it never is. */
-  ".cm-tend-lens": { maxWidth: "var(--tend-lens-max, none)", width: "fit-content", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px", padding: "1px 12px", color: "var(--color-accent-text)", fontFamily: "var(--font-sans)", fontSize: "11.5px", backgroundColor: "var(--color-accent-wash)" },
+  ".cm-tend-lens": { maxWidth: "var(--tend-lens-max, none)", width: "fit-content", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px", padding: "1px 12px", color: "var(--color-accent-text)", fontFamily: "var(--font-sans)", fontSize: "var(--text-meta)", backgroundColor: "var(--color-accent-wash)" },
   ".cm-tend-lens button": { border: "0", background: "transparent", color: "inherit", cursor: "pointer", font: "inherit", padding: "0 2px", whiteSpace: "nowrap" },
   ".cm-tend-lens button:first-of-type": { marginLeft: "6px" },
   /* Under a finger the row and every verb in it are 44px tall — the phone's
      rule and the iPad's alike (DK-06). The class is the host's, off the
      kit's one screen read. */
-  "&.cm-tend-touch .cm-tend-lens": { minHeight: "44px", fontSize: "13px", padding: "2px 12px", gap: "10px" },
+  "&.cm-tend-touch .cm-tend-lens": { minHeight: "44px", fontSize: "var(--text-ui)", padding: "2px 12px", gap: "10px" },
   "&.cm-tend-touch .cm-tend-lens button": { minHeight: "44px", minWidth: "44px", padding: "0 8px" },
   /* A line the buffer changed since it was read: the gutter says which,
      so an edit is visible without diffing by eye. */

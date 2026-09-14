@@ -1,0 +1,11 @@
+import {createRequire} from 'node:module';
+const require=createRequire('/Users/brianmeier/dev/tend/package.json');
+const ts=await import(require.resolve('typescript'));
+const options={noEmit:true,strict:true,skipLibCheck:true,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext,moduleResolution:ts.ModuleResolutionKind.Bundler,jsx:ts.JsxEmit.ReactJSX,allowSyntheticDefaultImports:true};
+const host=ts.createCompilerHost(options);
+host.resolveModuleNames=(names,containing)=>names.map(name=>ts.resolveModuleName(name,containing,options,host).resolvedModule??ts.resolveModuleName(name,'/Users/brianmeier/dev/tend/fixture.tsx',options,host).resolvedModule);
+const program=ts.createProgram(['docs/research/agent-native-design/native/extras.tsx'],options,host);
+const diagnostics=ts.getPreEmitDiagnostics(program).filter(d=>d.file?.fileName.endsWith('/native/extras.tsx'));
+for(const d of diagnostics)console.log(ts.flattenDiagnosticMessageText(d.messageText,'\n'),d.file.getLineAndCharacterOfPosition(d.start));
+console.log(`${diagnostics.length} fixture diagnostics`);
+if(diagnostics.length)process.exitCode=1;

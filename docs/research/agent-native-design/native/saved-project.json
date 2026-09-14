@@ -1,0 +1,380 @@
+{
+  "designId": "Gn1KNE1zU5xlyP3JfxBkS",
+  "url": "https://design.agent-native.com/design/Gn1KNE1zU5xlyP3JfxBkS",
+  "baseline": "a5c77d277aa58e8ddc9461408b151ba09860de88",
+  "screens": [
+    {
+      "id": "BdCIB_2ClfCFv6c-OmUE2",
+      "filename": "index.html",
+      "bytes": 178397,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "SyC4ZMJsolAUCyyfqxGxg",
+      "filename": "01-surfaces.html",
+      "bytes": 180751,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "Y-MlZNiBrtMGyEpjFmC-u",
+      "filename": "02-text.html",
+      "bytes": 181802,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "lUOdfoRJzkBt5JSVs7Q53",
+      "filename": "03-state.html",
+      "bytes": 180876,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "uWMQ2ZjKcKA17Atwi7dvT",
+      "filename": "04-overlays.html",
+      "bytes": 182152,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "ODv1mQAokkgP0a1-Mtay0",
+      "filename": "05-fonts.html",
+      "bytes": 178528,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "GELblfA6ZYlWUHj5xlNkJ",
+      "filename": "06-type.html",
+      "bytes": 181847,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "Vhpqe33zBSSLjiinP06nX",
+      "filename": "07-geometry.html",
+      "bytes": 181406,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "Fa1R2TnJni4Ar5fp73tXL",
+      "filename": "08-state.html",
+      "bytes": 185039,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "a9wZu0S1N6IkxVE9VLoIF",
+      "filename": "09-press.html",
+      "bytes": 204557,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "yGIciCQpkf1dMOuUqKpr7",
+      "filename": "10-icons.html",
+      "bytes": 219424,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "t-3DNESNaP1A8BfS950XQ",
+      "filename": "11-sidebar.html",
+      "bytes": 187981,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "fkweeglBnj9g7pyqrKv3Q",
+      "filename": "12-header-state.html",
+      "bytes": 219569,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "-sN1LVfabrGK_KgNxfEq3",
+      "filename": "13-tabs.html",
+      "bytes": 193079,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "dVpTScf1LqQONEQIP8E9d",
+      "filename": "14-session-header.html",
+      "bytes": 184405,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "Hr4an6QjbkYdqJuTH4Pf3",
+      "filename": "15-rows.html",
+      "bytes": 217794,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "SnZpZW4cCzpJGRxSPgoxs",
+      "filename": "16-conversation.html",
+      "bytes": 209117,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "okpu36U4rgqgwYprtOglg",
+      "filename": "17-menus.html",
+      "bytes": 190281,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "ilgNa_2WUwD9tyKr-P1-Y",
+      "filename": "18-waiting.html",
+      "bytes": 215984,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "0QJf2UJlelnoaL7-D8KuZ",
+      "filename": "19-segmented.html",
+      "bytes": 184943,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "kubmny3aS2E6WdgszAgvm",
+      "filename": "20-empty.html",
+      "bytes": 184593,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "1xU_61zYMmxYTHQuzuh6i",
+      "filename": "21-user-turn.html",
+      "bytes": 179453,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "fxKDfhkn_v1VpSf_XU3aw",
+      "filename": "22-switch.html",
+      "bytes": 188334,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "9uaQNO3VOe3Medfq9LlQZ",
+      "filename": "23-subagent.html",
+      "bytes": 214212,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "zWg6oarFzk8l9_7fZ-Z2h",
+      "filename": "24-history.html",
+      "bytes": 187722,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "_v6AjVAmH9i5VzXMe44Zs",
+      "filename": "25-board.html",
+      "bytes": 219752,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "jV_nMr2eDIkmJyGp9gMZc",
+      "filename": "26-review.html",
+      "bytes": 178381,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "Jp3BbQVfUemcyT3kEtaHo",
+      "filename": "27-press-variants.html",
+      "bytes": 209168,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "QRg-7lxiiILdXKx3RAORR",
+      "filename": "28-chip.html",
+      "bytes": 189568,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "NjyuS9Z36sOsGpjhu3ac7",
+      "filename": "29-state-complete.html",
+      "bytes": 192748,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "XvWum-Ml_YMGcNXB6OrPA",
+      "filename": "30-icon-button.html",
+      "bytes": 188049,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "WKNqZ1MBOPbYAef8SzTn4",
+      "filename": "31-kbd-ci.html",
+      "bytes": 190539,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "p5iceqKm71Oe_ueWV8h8Q",
+      "filename": "32-intake.html",
+      "bytes": 199711,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "7HbXXbDegZb0Y-x8LbO3f",
+      "filename": "33-intake-fields.html",
+      "bytes": 186808,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "A5VB9miffzxUm_2EzJ0Pq",
+      "filename": "34-banner.html",
+      "bytes": 190038,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "kHKdhL_PgvnVj-sVeJeNu",
+      "filename": "35-toast.html",
+      "bytes": 187389,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "PzULopZh96Ac1jBJx7xEH",
+      "filename": "36-confirm.html",
+      "bytes": 188798,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "JN8ENoQBDWYYWwV8pOyE9",
+      "filename": "37-plate.html",
+      "bytes": 186139,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "k-LjiLCyUAPYbaL1D_AOK",
+      "filename": "38-linked-card.html",
+      "bytes": 189009,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "BoUQPfNiPkefb8fkQyTTd",
+      "filename": "39-inbox-row.html",
+      "bytes": 218717,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "kY1KyX7GqHfgNrvgASO3y",
+      "filename": "40-dock.html",
+      "bytes": 185587,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "ggmg3uy2FsDT4zkLuzC_3",
+      "filename": "41-regions.html",
+      "bytes": 184191,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "D6fJFMHx_q-q4ZJLnfAfd",
+      "filename": "42-refusal.html",
+      "bytes": 182117,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "8u5Lr2X_SE7k10a8yBaJc",
+      "filename": "43-switch-states.html",
+      "bytes": 189007,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    },
+    {
+      "id": "eEvfRcxLHBwvxvyJ52-6v",
+      "filename": "44-runtime-contracts.html",
+      "bytes": 182752,
+      "containsAuthorshipNote": true,
+      "hasGeist": true,
+      "hasCaveat": true
+    }
+  ],
+  "assets": [
+    {
+      "id": "GVj9vPwgy8ujGPCjOXH-S",
+      "filename": "tend.design.md",
+      "bytes": 3008
+    },
+    {
+      "id": "0pvsM3GI2zZ47jXSJ-AKL",
+      "filename": "tend.tokens.json",
+      "bytes": 2703
+    }
+  ],
+  "nativeLibraryId": null
+}

@@ -170,7 +170,8 @@ export type PressKind = "primary" | "quiet" | "ghost" | "danger" | "accent"
 
 /** A press's box by size: md = 28px, sm = 24px; touch = the phone's 36px
  *  (page 5 ppress). A segmented choice's options are the same boxes. */
-const PRESS_SIZE: Readonly<Record<"md" | "sm" | "touch", string>> = {
+const PRESS_SIZE: Readonly<Record<"md" | "sm" | "touch" | "comfortable", string>> = {
+  comfortable: "h-8 rounded-press px-[10px] text-ui",
   md: "h-7 rounded-press px-[10px] text-ui",
   sm: "h-6 rounded-press px-2 text-ui",
   touch: "h-9 rounded-card px-[14px] text-[14px]",
@@ -181,7 +182,7 @@ const PRESS_LOOK: Readonly<Record<PressKind, string>> = {
   quiet: "bg-transparent text-ink border-line-strong enabled:hover:bg-hover",
   ghost: "bg-transparent text-muted border-transparent enabled:hover:bg-hover",
   danger: "bg-transparent text-red border-line-strong enabled:hover:bg-hover",
-  accent: "bg-accent text-white border-transparent",
+  accent: "bg-accent text-accent-foreground border-transparent",
 }
 
 /** A busy press's icon slot: the S leaf by the wait's phase (LoaderMotion's
@@ -214,11 +215,12 @@ export function Press({
   disabled,
   title,
   label,
+  describedBy,
   className,
 }: {
   readonly kind?: PressKind
   /** md = 28px, sm = 24px; touch = the phone's 36px (page 5 ppress). */
-  readonly size?: "md" | "sm" | "touch"
+  readonly size?: "md" | "sm" | "touch" | "comfortable"
   readonly icon?: IconName
   /** The verb is running: the S leaf takes the icon's slot (its footprint
    *  is reserved from the first frame, so the word never shifts) and the
@@ -232,6 +234,7 @@ export function Press({
   readonly title?: string
   /** The spoken name when the word alone is ambiguous ('Revoke Android phone'). */
   readonly label?: string
+  readonly describedBy?: string
   readonly className?: string
   readonly ref?: Ref<HTMLButtonElement>
 }) {
@@ -245,6 +248,7 @@ export function Press({
       ref={ref}
       type="button"
       aria-label={label}
+      aria-describedby={describedBy}
       aria-busy={busy || undefined}
       className={cx(
         "inline-flex cursor-pointer items-center gap-[6px] whitespace-nowrap border font-medium",
@@ -352,6 +356,7 @@ export function IconButton({
   onClick,
   disabled,
   reason,
+  describedBy,
   title,
   className,
 }: {
@@ -374,12 +379,14 @@ export function IconButton({
   readonly disabled?: boolean
   /** Why it is disabled — the tooltip while it is (h1). */
   readonly reason?: string
+  readonly describedBy?: string
   readonly className?: string
 }) {
   return (
     <button
       type="button"
       aria-label={label}
+      aria-describedby={describedBy}
       aria-busy={busy || undefined}
       title={disabled && reason !== undefined ? reason : (title ?? label)}
       aria-pressed={active}

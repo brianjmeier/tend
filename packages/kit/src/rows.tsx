@@ -61,18 +61,20 @@ function PressTrack({
   lead,
   more,
   hovered,
+  visible = false,
   children,
 }: {
   readonly lead?: ReactNode
   /** The ⋯ at rest (R8), after the lead. */
   readonly more?: ReactNode
   readonly hovered: boolean
+  readonly visible?: boolean
   /** The hover verbs — the row's own, then the shell's. */
   readonly children: ReactNode
 }) {
   return (
-    <span data-press="" className="relative flex shrink-0 items-center" onClick={keep}>
-      <span className={cx("absolute right-full top-1/2 mr-1 flex -translate-y-1/2 items-center gap-px", !hovered && HOVER_VERBS)}>
+    <span data-press="" className={cx("relative flex shrink-0 items-center", visible && "gap-2")} onClick={keep}>
+      <span className={visible ? "flex items-center gap-2" : cx("absolute right-full top-1/2 mr-1 flex -translate-y-1/2 items-center gap-px", !hovered && HOVER_VERBS)}>
         {children}
       </span>
       {lead === undefined ? null : <span data-lead="">{lead}</span>}
@@ -292,6 +294,8 @@ export type RowProps = {
    *  line has no room to spare (Fable, 2026-09-13), so the ⋯ goes back into
    *  the hover cluster there. */
   readonly atRest?: "more"
+  /** Visible utilities occupy layout space; management actions belong in onMore. */
+  readonly actionLayout?: "hover" | "visible"
   /** A slot at the line's end before the age — the landing bar on a PR row;
    *  a worker row has none yet. Never covered by the hover verbs. */
   readonly trailing?: ReactNode
@@ -362,6 +366,7 @@ export function Row({
   verbs,
   lead,
   atRest,
+  actionLayout = "hover",
   trailing,
   editing,
   onOpen,
@@ -388,13 +393,14 @@ export function Row({
   const phone = screen === "phone"
   /* The ⋯ at rest (R8) is the desktop's: read in JS the same way, so under
      the tablet width the glyph is back in the hover cluster, not gone. */
-  const moreAtRest = atRest === "more" && screen === "desktop"
+  const visibleActions = actionLayout === "visible"
+  const moreAtRest = visibleActions || atRest === "more" && screen === "desktop"
   const more = (
     <IconButton
       name="dots"
       label="More"
       size={13}
-      box={24}
+      box={visibleActions ? 28 : 24}
       active={menuOpen === true}
       onClick={onMore}
       tone={moreAtRest && !hovered ? "faint" : "muted"}
@@ -417,6 +423,7 @@ export function Row({
            2.1): it shrinks before the word or the chips; the rename field
            alone takes the whole line. */
         editing === undefined ? "shrink" : "flex-1",
+        visibleActions && "@max-[640px]/row:basis-full",
         child ? "font-normal" : "font-medium",
         isQuiet(state) ? "text-muted" : "text-ink",
       )}
@@ -525,8 +532,9 @@ export function Row({
           /* In the hand (folders, decided): off the page, and the row it
              left keeps its place — the page never jumps under a carry. */
           lifted === true && "z-[var(--z-drag)] bg-surface shadow-pop",
+          visibleActions && "@container/row",
           phone
-            ? cx("h-11 gap-x-2 rounded-none pr-3", grip === undefined ? "grid-cols-[14px_minmax(0,1fr)_auto_14px]" : "grid-cols-[12px_14px_minmax(0,1fr)_auto_14px]")
+            ? cx("h-11 gap-x-2 rounded-none pr-3", grip === undefined ? visibleActions ? "grid-cols-[14px_minmax(0,1fr)_auto_28px]" : "grid-cols-[14px_minmax(0,1fr)_auto_14px]" : visibleActions ? "grid-cols-[12px_14px_minmax(0,1fr)_auto_28px]" : "grid-cols-[12px_14px_minmax(0,1fr)_auto_14px]")
             : /* Three tracks on every row (visual review 2.1 / 2.3): dot ·
                  the line · age. The line is a flex run — name · word · fold
                  · chips, then the hover verbs at its right end — so the name
@@ -542,7 +550,7 @@ export function Row({
               grip === undefined ? "grid-cols-[14px_minmax(0,1fr)_40px]" : "grid-cols-[12px_14px_minmax(0,1fr)_40px]",
           /* One line: 38px. Two: the hand under the line in its own grid
              row, the row still compact (46px). */
-          twoLines ? "grid-rows-[22px_auto] py-1" : "h-[38px]",
+          twoLines ? visibleActions ? "grid-rows-[minmax(28px,auto)_auto] py-[6px]" : "grid-rows-[22px_auto] py-1" : visibleActions ? "min-h-10 py-[6px]" : "h-[38px]",
           child ? "pl-[34px]" : grip === undefined ? "pl-3" : "pl-2",
           hovered && "bg-hover",
           selected === true && "bg-selected",
@@ -603,13 +611,13 @@ export function Row({
             {nameCell}
             {wordCell}
             {/* The chevron says 'opens' (M2); the verbs are the long press. */}
-            <span className="text-faint">
-              <Icon name="chevron_r" size={14} />
+            <span className="text-faint" onClick={keep}>
+              {visibleActions && onMore !== undefined ? more : <Icon name="chevron_r" size={14} />}
             </span>
           </>
         ) : (
           <>
-            <span className="flex min-w-0 items-center gap-3">
+            <span className={cx("flex min-w-0 items-center gap-3", visibleActions && "@max-[640px]/row:flex-wrap @max-[640px]/row:gap-y-2")}>
               {nameCell}
               {wordCell}
               {foldCell}
@@ -634,10 +642,10 @@ export function Row({
                   row has no line two on every row, so its press rides line
                   one; a PR row's rides line two. */}
               <span className="ml-auto flex shrink-0 items-center gap-3">
-                <PressTrack lead={lead} more={moreAtRest ? more : undefined} hovered={hovered}>
+                <PressTrack lead={lead} more={moreAtRest && (!visibleActions || onMore !== undefined) ? more : undefined} hovered={hovered} visible={visibleActions}>
                   {verbs}
-                  <IconButton name="pencil" label="Rename" size={13} box={24} onClick={onRename} />
-                  <IconButton name="split" label="Open beside" size={13} box={24} onClick={onOpenBeside} />
+                  {!visibleActions ? <IconButton name="pencil" label="Rename" size={13} box={24} onClick={onRename} /> : null}
+                  {!visibleActions || onOpenBeside !== undefined && screen === "desktop" ? <IconButton name="split" label="Open beside" size={13} box={visibleActions ? 28 : 24} onClick={onOpenBeside} /> : null}
                   {moreAtRest ? null : more}
                 </PressTrack>
                 {trailing}
@@ -675,6 +683,9 @@ const FACT_TONE: Readonly<Record<NonNullable<PrFact["tone"]>, string>> = {
  *  nothing. */
 export function PrRow({
   number,
+  numberContent,
+  actions,
+  actionLayout = "hover",
   title,
   age,
   ageTone,
@@ -692,6 +703,9 @@ export function PrRow({
   onOpen,
 }: {
   readonly number: number
+  readonly numberContent?: ReactNode
+  readonly actions?: ReactNode
+  readonly actionLayout?: "hover" | "visible"
   readonly title: string
   readonly age: string
   /** Warm from 24h and hot from 72h on a row that waits on Brian (ruling 11). */
@@ -735,6 +749,7 @@ export function PrRow({
         "phone:min-h-14 phone:rounded-none phone:pl-[14px] phone:pr-4",
         working ? "border-green" : "border-transparent",
         hovered && "bg-hover",
+        actionLayout === "visible" && "py-[10px]",
       )}
       onClick={onOpen}
     >
@@ -743,10 +758,10 @@ export function PrRow({
           <StateDot state={state} />
         </span>
       )}
-      <span className="flex h-5 w-[42px] items-center font-mono text-fact text-faint phone:hidden">{`#${number}`}</span>
+      <span className="flex h-5 w-[42px] items-center font-mono text-fact text-faint phone:hidden" onClick={keep}>{numberContent ?? `#${number}`}</span>
       <div className="min-w-0 flex-1">
         <div className="flex h-5 min-w-0 items-center gap-2 phone:items-baseline">
-          <span className="hidden font-mono text-fact text-faint phone:inline">{`#${number}`}</span>
+          <span className="hidden font-mono text-fact text-faint phone:inline" onClick={keep}>{numberContent ?? `#${number}`}</span>
           <span className="truncate text-row-title font-medium text-ink phone:text-[14.5px]">{title}</span>
           {chip === undefined ? null : <span className="flex-none">{chip}</span>}
           {/* The line's end: the trailing slot, then the age in a FIXED 44px
@@ -758,7 +773,7 @@ export function PrRow({
         </div>
         {/* Line two keeps 24px whether or not a press stands on it, so rows
             with and without one are the same height. */}
-        <div className="flex min-h-6 min-w-0 items-center gap-2 text-meta phone:text-[12px]">
+        <div className={cx("flex min-h-6 min-w-0 flex-wrap items-center gap-2 text-meta phone:text-[12px]", actionLayout === "visible" && "mt-3")}>
           {byline}
           <span className="truncate">
           {facts.map((fact, index) => (
@@ -770,9 +785,9 @@ export function PrRow({
             </span>
           ))}
           </span>
-          <span className="ml-auto flex shrink-0 items-center phone:hidden">
-            <PressTrack lead={lead} hovered={hovered}>
-              {verbs}
+          <span className={cx("ml-auto flex shrink-0 items-center", actionLayout !== "visible" && "phone:hidden")}>
+            <PressTrack lead={lead} hovered={hovered} visible={actionLayout === "visible"}>
+              {actionLayout === "visible" ? actions : verbs}
             </PressTrack>
           </span>
         </div>
@@ -1287,20 +1302,9 @@ export function SubagentCard({
           <Grip />
         </span>
         <StateChip state={state}>{word}</StateChip>
-        <span className="min-w-0 truncate text-row-title font-semibold text-ink" title={name}>
+        <span className="min-w-0 flex-1 truncate text-row-title font-semibold text-ink" title={name}>
           {name}
         </span>
-        {chips.length === 0 ? null : (
-          /* 360, not 400 (251 → 303): the deck's two-up column at the 800px
-             transcript is ~396px, and the chips are worth keeping there.
-             251's own cases still fold — T1's 340 chat and T3's 300. */
-          <span className="inline-flex flex-none gap-1 @max-[360px]:hidden">
-            {chips.map((chip) => (
-              <Chip key={chip}>{chip}</Chip>
-            ))}
-          </span>
-        )}
-        <span className="flex-1" />
         <span className="font-mono text-fact text-faint">{age}</span>
         <span className={cx("ml-1 hidden flex-none gap-px group-hover:flex group-focus-within:flex", menu !== undefined && "flex")} onClick={keep} onPointerDown={keep}>
           <IconButton name="split" label="Open beside" size={13} box={24} onClick={onOpenBeside} />
@@ -1314,6 +1318,11 @@ export function SubagentCard({
           />
         </span>
       </div>
+      {chips.length === 0 ? null : (
+        <div className="mt-1 flex flex-wrap gap-1 pl-[21px]" data-subagent-metadata="">
+          {chips.map((chip) => <Chip key={chip}>{chip}</Chip>)}
+        </div>
+      )}
       {last === undefined || last.length === 0 ? null : (
         <div className="mt-1 truncate pl-[21px] text-ui text-muted group-hover:pl-[26px]" data-last="">
           {last}
@@ -1408,7 +1417,7 @@ export function SubagentDeck({
            cards scroll inside the deck, exactly as they used to inside the
            transcript. */
         <div
-          className="grid max-h-[40vh] grid-cols-1 gap-x-2 overflow-y-auto pb-1 @[560px]:grid-cols-2 @[900px]:grid-cols-3"
+          className="grid max-h-[40vh] grid-cols-[repeat(auto-fit,minmax(min(100%,360px),1fr))] gap-x-2 overflow-y-auto pb-1"
           data-deck-cards=""
         >
           {children}

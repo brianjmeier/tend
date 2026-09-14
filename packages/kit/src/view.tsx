@@ -576,7 +576,7 @@ export function RegionActions({ children }: { readonly children: ReactNode }) {
 
 /** A link that leaves Tend: the shell's one door out (`openExternal`) when
  *  it lends one, the browser's own otherwise. */
-export function ExternalLink({ href, children, className, label }: { readonly href: string; readonly children: ReactNode; readonly className?: string; readonly label?: string }) {
+export function ExternalLink({ href, children, className, label, variant = "quiet" }: { readonly href: string; readonly children: ReactNode; readonly className?: string; readonly label?: string; readonly variant?: "quiet" | "visible" }) {
   const { openExternal } = useRuntime()
   return (
     <a
@@ -584,8 +584,10 @@ export function ExternalLink({ href, children, className, label }: { readonly hr
       target="_blank"
       rel="noreferrer"
       aria-label={label}
-      className={className ?? "text-meta text-muted underline-offset-2 hover:underline"}
+      className={className ?? (variant === "visible" ? "text-accent-text underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent" : "text-meta text-muted underline-offset-2 hover:underline")}
+      onAuxClick={(event) => event.stopPropagation()}
       onClick={(event) => {
+        event.stopPropagation()
         if (openExternal?.(href) === true) event.preventDefault()
       }}
     >
@@ -630,19 +632,17 @@ export function Switch({
         aria-label={title ?? label}
         disabled={inert}
         onClick={() => onFlip?.(!on)}
-        className={`relative h-4 w-[30px] shrink-0 cursor-[inherit] rounded-full border-0 p-0 transition-colors ${on ? "bg-accent" : "bg-line"}`}
+        className={`relative h-4 w-[30px] shrink-0 cursor-[inherit] rounded-full border-0 p-0 focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none transition-colors ${on ? "bg-accent" : "bg-line"}`}
       >
         {busy === true ? (
           <span aria-hidden="true" className={`absolute inset-0 grid place-items-center ${on ? "text-paper" : "text-muted"}`}>
             <Loader size="xs" quiet />
           </span>
         ) : (
-          /* The off knob wears line-strong in dark (PR design ruling 27):
-             paper on the line track is the page colour on a barely lighter
-             track at #151517 — a smudge at 1× (visual review 2, 2.1). */
+          /* Both switch compositions share the same thumb role. */
           <span
             aria-hidden="true"
-            className={`absolute left-0.5 top-0.5 size-3 rounded-full shadow-[0_1px_2px_rgba(0,0,0,.25)] transition-transform ${on ? "translate-x-3.5 bg-paper" : "translate-x-0 bg-paper dark:bg-line-strong"}`}
+            className={`absolute left-0.5 top-0.5 size-3 rounded-full shadow-thumb bg-control-thumb transition-transform motion-reduce:transition-none ${on ? "translate-x-3.5" : "translate-x-0"}`}
           />
         )}
       </button>

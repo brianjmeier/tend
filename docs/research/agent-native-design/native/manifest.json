@@ -1,0 +1,317 @@
+[
+  {
+    "filename": "index.html",
+    "fileType": "html",
+    "height": 1050,
+    "title": "The work stays visible and takeable.",
+    "bytes": 183486
+  },
+  {
+    "filename": "01-surfaces.html",
+    "fileType": "html",
+    "height": 1320,
+    "title": "Color / surfaces",
+    "bytes": 184142
+  },
+  {
+    "filename": "02-text.html",
+    "fileType": "html",
+    "height": 1320,
+    "title": "Color / text and accent",
+    "bytes": 184695
+  },
+  {
+    "filename": "03-state.html",
+    "fileType": "html",
+    "height": 1320,
+    "title": "Color / signals and board",
+    "bytes": 184267
+  },
+  {
+    "filename": "04-overlays.html",
+    "fileType": "html",
+    "height": 1320,
+    "title": "Color / lines and overlays",
+    "bytes": 185050
+  },
+  {
+    "filename": "05-fonts.html",
+    "fileType": "html",
+    "height": 1150,
+    "title": "Typography / three voices",
+    "bytes": 183387
+  },
+  {
+    "filename": "06-type.html",
+    "fileType": "html",
+    "height": 1600,
+    "title": "Typography / scale and named voices",
+    "bytes": 184853
+  },
+  {
+    "filename": "07-geometry.html",
+    "fileType": "html",
+    "height": 1300,
+    "title": "Geometry / spacing, corners and elevation",
+    "bytes": 184607
+  },
+  {
+    "filename": "08-state.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "StateDot / StateWord",
+    "bytes": 188664
+  },
+  {
+    "filename": "09-press.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "Press / IconButton / Chip / Kbd",
+    "bytes": 203486
+  },
+  {
+    "filename": "10-icons.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "Icon / ToolGlyph",
+    "bytes": 217351
+  },
+  {
+    "filename": "11-sidebar.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "SidebarSection / SidebarRow",
+    "bytes": 191016
+  },
+  {
+    "filename": "12-header-state.html",
+    "fileType": "html",
+    "height": 1950,
+    "title": "HeaderState / PageHeader",
+    "bytes": 216511
+  },
+  {
+    "filename": "13-tabs.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "PaneTab / PaneTabs",
+    "bytes": 199774
+  },
+  {
+    "filename": "14-session-header.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "SessionHeader",
+    "bytes": 188364
+  },
+  {
+    "filename": "15-rows.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "Row / PrRow",
+    "bytes": 215501
+  },
+  {
+    "filename": "16-conversation.html",
+    "fileType": "html",
+    "height": 1950,
+    "title": "Prose / Trace / OptionCard / Composer",
+    "bytes": 207311
+  },
+  {
+    "filename": "17-menus.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "Menu / Palette / PaletteRow",
+    "bytes": 192543
+  },
+  {
+    "filename": "18-waiting.html",
+    "fileType": "html",
+    "height": 1450,
+    "title": "Loader / Wait / ClockBusy",
+    "bytes": 213754
+  },
+  {
+    "filename": "19-segmented.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "Segmented",
+    "bytes": 188354
+  },
+  {
+    "filename": "20-empty.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "EmptyState",
+    "bytes": 188525
+  },
+  {
+    "filename": "21-user-turn.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "UserTurn",
+    "bytes": 184098
+  },
+  {
+    "filename": "22-switch.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "Switch / menu choices",
+    "bytes": 191346
+  },
+  {
+    "filename": "23-subagent.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "SubagentCard / StateChip",
+    "bytes": 242344
+  },
+  {
+    "filename": "24-history.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "NavArrows",
+    "bytes": 191647
+  },
+  {
+    "filename": "25-board.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "BoardTabs / Island / ToolStrip / ZoomPill / Presence",
+    "bytes": 217320
+  },
+  {
+    "filename": "26-review.html",
+    "fileType": "html",
+    "height": 1050,
+    "title": "Review / known gaps and proposed corrections",
+    "bytes": 183531
+  },
+  {
+    "filename": "27-press-variants.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "Press / variants and sizes",
+    "bytes": 203367
+  },
+  {
+    "filename": "28-chip.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "Chip / five tones",
+    "bytes": 187463
+  },
+  {
+    "filename": "29-state-complete.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "StateDot / StateWord / all states",
+    "bytes": 190308
+  },
+  {
+    "filename": "30-icon-button.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "IconButton / named icon actions",
+    "bytes": 188266
+  },
+  {
+    "filename": "31-kbd-ci.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "Kbd / CiMark / ToolGlyph",
+    "bytes": 189174
+  },
+  {
+    "filename": "32-intake.html",
+    "fileType": "html",
+    "height": 1550,
+    "title": "Intake / a form composed by its author",
+    "bytes": 196117
+  },
+  {
+    "filename": "33-intake-fields.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "IntakeField / Input / Text / Choice / Grid",
+    "bytes": 186205
+  },
+  {
+    "filename": "34-banner.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "Banner / persistent feedback",
+    "bytes": 188862
+  },
+  {
+    "filename": "35-toast.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "Toast / transient feedback",
+    "bytes": 187179
+  },
+  {
+    "filename": "36-confirm.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "Confirm / deliberate confirmation",
+    "bytes": 187735
+  },
+  {
+    "filename": "37-plate.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "Plate / group disclosure",
+    "bytes": 186446
+  },
+  {
+    "filename": "38-linked-card.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "LinkedCard / a linked session recipe",
+    "bytes": 188163
+  },
+  {
+    "filename": "39-inbox-row.html",
+    "fileType": "html",
+    "height": 1650,
+    "title": "InboxRow / an optional inbox recipe",
+    "bytes": 212829
+  },
+  {
+    "filename": "40-dock.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "Dock / return a tucked board",
+    "bytes": 185836
+  },
+  {
+    "filename": "41-regions.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "RegionRow / arbitrary peer regions",
+    "bytes": 184195
+  },
+  {
+    "filename": "42-refusal.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "Refusal / explicit failure copy",
+    "bytes": 182831
+  },
+  {
+    "filename": "43-switch-states.html",
+    "fileType": "html",
+    "height": 1250,
+    "title": "Switch / confirmed state and waiting",
+    "bytes": 188346
+  },
+  {
+    "filename": "44-runtime-contracts.html",
+    "fileType": "html",
+    "height": 1100,
+    "title": "Runtime-backed components / integration contracts",
+    "bytes": 183391
+  }
+]

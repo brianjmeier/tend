@@ -277,15 +277,15 @@ describe("the kit's switch", () => {
     expect(control.querySelector("[data-loader] svg")).not.toBeNull()
   })
 
-  test("the off knob wears line-strong in dark, paper in light; the on knob is paper on the accent track (PR design ruling 27)", () => {
+  test("switch knobs use the shared foreground role in both states", () => {
     const off = render(<Switch label="Reviewing" on={false} onFlip={() => {}} />)
     const offKnob = off.getByRole("switch", { name: "Reviewing" }).firstElementChild as HTMLElement
-    expect(offKnob.className).toContain("bg-paper")
-    expect(offKnob.className).toContain("dark:bg-line-strong")
+    expect(offKnob.className).toContain("bg-control-thumb")
+    expect(offKnob.className).toContain("shadow-thumb")
     cleanup()
     const on = render(<Switch label="Reviewing" on onFlip={() => {}} />)
     const onKnob = on.getByRole("switch", { name: "Reviewing" }).firstElementChild as HTMLElement
-    expect(onKnob.className).toContain("bg-paper")
+    expect(onKnob.className).toContain("bg-control-thumb")
     expect(onKnob.className).not.toContain("dark:")
   })
 

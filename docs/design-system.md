@@ -56,3 +56,43 @@ ownership; `tokens.test.ts` checks palette and contrast; component tests check
 behavior and markup contracts. Use the fixture harness at
 `visual.html?state=<name>` for browser inspection, including both appearances
 and narrow phone widths. Fixture code lives in `tooling/visual/src/`.
+
+## Adoption conventions (September 2026)
+
+Use `Press size="comfortable"` for the 32px desktop action treatment; `sm`
+remains compatible with existing copied views. Icon row actions use 28px boxes
+with at least 6px vertical clearance. Do not enlarge every control to 44px;
+touch layouts have their own target treatment. `describedBy` connects Press or
+IconButton to an always-visible reason when an action is unavailable.
+
+Accent-filled controls use `text-accent-foreground`, never a fixed white label.
+Switch thumbs and elevation use `control-thumb` and `shadow-thumb` in both
+switch compositions. FileEditor reads named type tokens. The dark palette lifts
+surfaces and secondary text; contrast tests retain their previous minimums,
+including the separation of human turns from the surface.
+
+`Row actionLayout="visible"` and `PrRow actionLayout="visible"` reserve ordinary
+actions in flow. `PrRow numberContent` can contain `ExternalLink variant="visible"`
+for an underlined number. Callers decide action priority and eligibility. In
+Brian's examples, Open beside and the relevant next action stay visible; Rename,
+Archive and Mute belong in More. These are authored workflow choices, not Tend
+rules. Narrow row layouts respond to their container, not only the window.
+
+Subagent decks use available columns without reserving empty columns for a lone
+card. Model/effort metadata wraps below the title. The session's live indicator
+has its own left-aligned strip directly above the composer. Toolbar glyphs share
+one icon slot so every keyboard shortcut has the same baseline.
+
+The first-party audit leaves intentional exceptions: terminal ANSI colors and
+zoomable font metrics, board-world geometry and user-authored colors, QR black
+and white, vendor renderer internals, and semantic native input/select controls.
+Custom authored views may choose different styling. This is not a prohibition on
+user colors or components. Do not replace a semantic native control with Press
+just to standardize its appearance.
+
+`visual.html?state=design-adoption` mounts the actual example views with invented,
+disconnected data, plus 0/1/multiple subworkers, 300/420/800px pane controls, and
+light/dark appearances. It supplements the broader KitSheet and behavior suites.
+The setup sync for this change was inward from `ai-sharing/brian-setup/tend` into
+`examples/contexts/brian`; runtime selection state was excluded. Outward syncing
+is a separate user-controlled step.

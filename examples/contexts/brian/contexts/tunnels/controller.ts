@@ -47,7 +47,7 @@ export const MAILBOX_TIMEOUT_MS = 12_000;
 export const MAILBOX_RETRY_MS = 10 * 60_000;
 export const OUTCOME_HISTORY = 20;
 export const DEFAULT_MAILBOX = ".local/state/tend-tunnels/requests";
-export const DEFAULT_REMOTE_HOST = "dev-example";
+export const DEFAULT_REMOTE_HOST = "dev-brian";
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 

@@ -1,3 +1,4 @@
+import { DesignAdoptionFixture } from "./design-adoption-fixture"
 import { createRoot } from "react-dom/client"
 import { ConversationPagesFixture } from "./ConversationPagesFixture"
 
@@ -29,7 +30,9 @@ const rootElement = document.querySelector("#root")
 if (rootElement === null) throw new Error("Tend visual root is missing")
 
 /* Page 3 M1: the phone's pairing screen, on its own. */
-if (stateName === "chat-send") {
+if (stateName === "design-adoption") {
+  createRoot(rootElement).render(<DesignAdoptionFixture />)
+} else if (stateName === "chat-send") {
   createRoot(rootElement).render(<ChatSendFixture />)
 } else if (stateName === "conversation-pages") {
   createRoot(rootElement).render(<ConversationPagesFixture />)

@@ -794,28 +794,21 @@ function Connected({
     )
   }
 
-  /* The deck the cards ride in, PINNED over the composer (Brian
-     2026-09-11): not the transcript's last rows — 'last' is not 'at the
-     bottom', and a long turn scrolled them away — but the strip directly
-     above the composer, outside the scroll, where they stay put. It takes
-     the live leaf as its `trailing` slot so the children and 'Tending…'
-     share one row instead of competing for the space. With the chat hidden
-     there is no conversation to pin anything over, so no deck. */
+  /* Children stay pinned above the composer. The live status keeps its own
+     left-aligned strip directly above the composer, with or without children. */
   const deckStands = children.length > 0 && !chatHidden
-  const workersDeck = (trailing?: ReactNode): ReactNode => (
+  const workersDeck = (): ReactNode => (
     <SubagentDeck
       count={children.length}
       states={glanceOf(children)}
       open={!workersFolded}
       onToggle={() => setWorkersFolded(!workersFolded)}
-      trailing={trailing}
     >
       {children.map(childCard)}
     </SubagentDeck>
   )
 
-  /* The session's own live word, over the composer: the deck's trailing
-     slot when there are children, the strip's whole content when not. */
+  /* The session's live word has the same position regardless of children. */
   const leaf = busy ? <TailLoader word={model.status === "compacting" ? "compacting" : "working"} /> : null
 
   /* The strip over the composer, inside the composer's own centred column —
@@ -1161,11 +1154,8 @@ function Connected({
           <div className={cx("flex-none", !phone && "px-5")} data-composer-column="">
           <div className={phone ? "" : "mx-auto w-full max-w-[800px]"}>
           {composerLead === undefined ? null : <div className={phone ? "px-3" : ""} data-composer-lead="">{composerLead}</div>}
-          {/* One strip over the composer, shared: the children's deck takes
-              the live leaf into its header row, so 'Tending…' and the cards
-              never compete for it. Without children the leaf keeps the
-              strip to itself, exactly as it did. */}
-          {deckStands ? strip(workersDeck(leaf)) : leaf === null ? null : strip(leaf)}
+          {deckStands ? strip(workersDeck()) : null}
+          {leaf === null ? null : strip(leaf)}
           {controlsDeferred ? <div className="py-3 text-meta" role="status">Conversation controls are unavailable while their full data is deferred.{running ? <button className="ml-3 underline" type="button" onClick={abortRun}>Stop</button> : null}</div> : <Composer
             padding="pb-[6px] pt-2"
             phone={phone}

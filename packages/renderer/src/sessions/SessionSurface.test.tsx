@@ -463,7 +463,7 @@ describe("the transcript", () => {
     expect(delegated.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  test("the deck is PINNED over the composer, out of the scroll, sharing its row with the live leaf", async () => {
+  test("the deck is PINNED over the composer, out of the scroll, leaving the live leaf anchored directly over the composer", async () => {
     const draw = {
       workers: [
         { slot: "p", sessionId: "s1", supervisor: null, goal: "Extract", state: "running" },
@@ -494,7 +494,9 @@ describe("the transcript", () => {
       expect(found).not.toBeNull()
       return found as HTMLElement
     })
-    expect(deck.querySelector("[data-deck-trailing]")?.contains(leaf)).toBe(true)
+    expect(deck.contains(leaf)).toBe(false)
+    expect(deck.compareDocumentPosition(leaf) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(leaf.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(view.container.querySelectorAll("[data-tail-loader]")).toHaveLength(1)
 
     /* A turn queued behind the run still prints in the transcript, above. */
@@ -513,7 +515,7 @@ describe("the transcript", () => {
     fireEvent.click(within(deck).getByRole("button", { name: "Workers" }))
     expect(view.container.querySelector("[data-subagent='rank the boxes']")).toBeNull()
     expect(deck.querySelector("[data-deck-glance]")?.textContent).toBe("1 working")
-    expect(deck.querySelector("[data-tail-loader]")).not.toBeNull()
+    expect(view.container.querySelector("[data-tail-loader]")).toBe(leaf)
     fireEvent.click(within(deck).getByRole("button", { name: "Workers" }))
     expect(view.container.querySelector("[data-subagent='rank the boxes']")).not.toBeNull()
   })

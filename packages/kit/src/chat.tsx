@@ -251,7 +251,7 @@ export function OptionCard({
       <span className="pt-[2px]">
         <span
           className={cx(
-            "inline-grid size-4 place-items-center rounded-full border-[1.5px] text-white",
+            "inline-grid size-4 place-items-center rounded-full border-[1.5px] text-accent-foreground",
             chosen ? "border-accent bg-accent" : "border-line-strong bg-transparent",
           )}
         >

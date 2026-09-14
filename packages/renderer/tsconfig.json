@@ -40,6 +40,10 @@
     "types": [
       "bun",
       "vite/client"
+    ],
+    "rootDirs": [
+      "../../examples/contexts/brian/contexts/workers/prs",
+      "../../examples/contexts/brian/contexts/prs"
     ]
   },
   "include": [

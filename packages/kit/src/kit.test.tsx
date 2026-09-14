@@ -1033,14 +1033,12 @@ describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
     expect(ran).toEqual(["long", "open"])
   })
 
-  test("the subagent card is its own container: the chips fold under 360px, the name keeps its width (ledger 251 → 303)", () => {
-    const view = render(<SubagentCard name="deadline worker" state="working" word="working" age="4m" chips={["Kimi K3"]} />)
-    const card = view.container.querySelector("[data-subagent]") as HTMLElement
-    expect(card.className.split(" ")).toContain("@container")
-    /* 360, not 400: the deck's two-up column at the 800px transcript is
-       ~396px and keeps its chips; T1's 340 chat and T3's 300 still fold. */
-    expect(view.getByText("Kimi K3").closest("span[class*='@max-[360px]:hidden']")).not.toBeNull()
-    expect(card.querySelector("svg.lucide-bot")).not.toBeNull()
+  test("subagent model metadata has its own row so it cannot squeeze out the title", () => {
+    const view = render(<SubagentCard name="deadline worker" state="working" word="working" age="4m" chips={["Kimi K3 US Modal", "high"]} />)
+    const title = view.getByText("deadline worker")
+    const metadata = view.container.querySelector("[data-subagent-metadata]")!
+    expect(metadata.textContent).toBe("Kimi K3 US Modalhigh")
+    expect(title.parentElement!.contains(metadata)).toBe(false)
   })
 
   test("the deck lays its cards out by its own width and folds them away behind a counted glance", () => {
@@ -1061,8 +1059,7 @@ describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
        cards and a wide one sits them side by side. */
     expect(deck.className.split(" ")).toContain("@container")
     const cards = deck.querySelector("[data-deck-cards]") as HTMLElement
-    expect(cards.className).toContain("grid-cols-1")
-    expect(cards.className).toContain("@[560px]:grid-cols-2")
+    expect(cards.className).toContain("repeat(auto-fit,minmax(min(100%,360px),1fr))")
     expect(view.container.querySelector("[data-subagent]")).not.toBeNull()
     /* Open, the header is the count alone — the states print on the cards. */
     expect(deck.querySelector("[data-deck-glance]")).toBeNull()
@@ -1164,9 +1161,9 @@ describe("the phone's pieces (slice 5 coverage, ledger 257)", () => {
     const card = view.container.querySelector("[data-subagent]") as HTMLElement
     expect(card.querySelector("[data-state-chip='needs']")?.textContent).toBe("needs you")
     expect([...card.querySelectorAll("[class*='font-mono']")].map((chip) => chip.textContent)).toEqual([
+      "41m",
       "Kimi K3",
       "xhigh",
-      "41m",
     ])
     /* The question is the child's own words in sans — never the hand's Caveat. */
     const last = card.querySelector("[data-last]") as HTMLElement

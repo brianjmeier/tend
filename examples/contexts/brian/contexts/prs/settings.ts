@@ -17,7 +17,7 @@ export const settingsOf = (environment: Readonly<Record<string, string | undefin
 	const repository = environment.PRS_REPOSITORY ?? defaultRepository;
 	const [owner = "", repo = ""] = repository.split("/");
 	return {
-		me: environment.PRS_DEV_LOGIN ?? "example-user",
+		me: environment.PRS_DEV_LOGIN ?? "brianjmeier",
 		reviewBot: environment.PRS_REVIEW_BOT ?? "coderabbitai",
 		owner,
 		repo,

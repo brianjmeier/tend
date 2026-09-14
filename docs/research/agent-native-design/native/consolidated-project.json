@@ -1,0 +1,127 @@
+{
+  "designId": "Gn1KNE1zU5xlyP3JfxBkS",
+  "pages": [
+    {
+      "id": "Nvt5X5ZidH-aQOaF7JjPf",
+      "filename": "00-review-decisions.html"
+    },
+    {
+      "id": "iFL0D7rwnyI-k0mHy-sED",
+      "filename": "01-foundations.html"
+    },
+    {
+      "id": "B7Ma2EM6e_gxDOpPNzwGU",
+      "filename": "02-controls-forms.html"
+    },
+    {
+      "id": "6UyEyKX1GRQcKvK-fEQgO",
+      "filename": "03-structure-navigation.html"
+    },
+    {
+      "id": "yyaR8PPAQWcDW2g14y3p1",
+      "filename": "04-conversation-feedback.html"
+    },
+    {
+      "id": "e7NrjXn5eVIZhHsZenrwp",
+      "filename": "05-contexts-authoring.html"
+    }
+  ],
+  "archiveCount": 45,
+  "proposals": [
+    {
+      "id": "P1",
+      "kind": "PROPOSED CHANGE",
+      "title": "Readable text on the dark accent",
+      "status": "Interested \u00b7 not approved",
+      "current": "Accent Press uses white text in both appearances. White on dark brass (#d9b477) is about 1.95:1.",
+      "proposal": "Use a semantic accent foreground: keep white on the light purple; use dark ink on the dark brass.",
+      "why": "Keep the existing accent character while making the small button label readable.",
+      "decision": "Accept the semantic foreground approach, retain the baseline, or explore a different accent pairing.",
+      "where": "Foundations \u2192 Text & accent \u00b7 Controls & forms \u2192 Actions"
+    },
+    {
+      "id": "P4",
+      "kind": "PROPOSED EXPLORATION",
+      "title": "A more readable dark theme as a whole",
+      "status": "Prioritized from your feedback",
+      "current": "You find the current dark theme hard to use. The baseline uses near-black paper (#151517), closely spaced surfaces, compact text and two secondary greys. Passing selected contrast tests has not made it comfortable for you.",
+      "proposal": "Explore a lighter dark ground, more distinct surfaces and stronger secondary text together. The candidate below is a discussion starting point, not a replacement palette.",
+      "why": "Readability depends on text size, surface separation, boundaries, emphasis and visual comfort\u2014not just one button\u2019s contrast.",
+      "decision": "Compare the overall direction. Then review real dense screens and refine the complete dark palette, including controls, overlays, focus and state colors.",
+      "where": "Foundations \u2192 Surfaces / Text & accent / Lines & overlays"
+    },
+    {
+      "id": "P5",
+      "kind": "PROPOSED EXPLORATION",
+      "title": "A roomier reading size for dense UI",
+      "status": "New proposal \u00b7 needs review",
+      "current": "The shipped scale is compact: metadata 11.5px, UI 12.5px, prose 13.5px. Secondary information can be difficult to scan even when its color passes a contrast check.",
+      "proposal": "Explore metadata at 12.5px, UI at 13.5px and prose at 14.5px with comfortable line spacing. Consider this as a first-party readability option or a revised default after comparison.",
+      "why": "Larger text may help both appearances. It also changes wrapping, row height and information density, which should be judged on real content.",
+      "decision": "Compare compact and roomier typography, then decide whether to adopt, offer a setting or revise the candidate. Users\u2019 authored views remain their own.",
+      "where": "Foundations \u2192 Type scale \u00b7 Structure & navigation \u2192 Rows"
+    },
+    {
+      "id": "P2",
+      "kind": "PROPOSED CHANGE",
+      "title": "Compact controls with room to hover",
+      "status": "Revised from user feedback; pending review",
+      "current": "Press sizes are 24 / 28 / 36px. IconButton defaults to a 28px square.",
+      "proposal": "32px actions; 28px row icons with 6px vertical clearance. Review touch hit areas separately.",
+      "why": "Make touch actions easier to hit. This is a usability proposal, not a claim every 36px control violates a standard.",
+      "decision": "Choose expanded hit areas, visibly larger touch controls, or keep current sizing pending device review.",
+      "where": "Controls & forms \u2192 Actions / Icon actions"
+    },
+    {
+      "id": "P3",
+      "kind": "PROPOSED CHANGE",
+      "title": "Explain unavailable actions beside the control",
+      "status": "Needs decision",
+      "current": "Some primitives support disabled reasons through native tooltips. A disabled action may be unreachable by keyboard; hover does not help touch users.",
+      "proposal": "When the reason matters, show concise nearby copy and connect it programmatically to the action.",
+      "why": "A user should be able to understand what would make the action available.",
+      "decision": "Adopt as first-party usage guidance, refine the presentation, or review specific consumers first.",
+      "where": "Controls & forms \u2192 Actions / Intake \u00b7 Conversation & feedback \u2192 Refusals"
+    },
+    {
+      "id": "R1",
+      "kind": "REVIEW REQUIRED",
+      "title": "Authorship, handwriting and state wording",
+      "status": "Review the convention",
+      "current": "Geist is the interface face. Caveat marks the agent\u2019s own line, with a wordmark exception. State words are author-supplied presentation values.",
+      "proposal": "Keep these defaults and require explicit authorship labels where identity matters. Check wording in actual first-party surfaces.",
+      "why": "Font or color alone should not carry identity or meaning. Authored work state must stay separate from process lifecycle facts.",
+      "decision": "Confirm the default convention or identify specific wording/typography to explore. This does not restrict user-authored views.",
+      "where": "Foundations \u2192 Fonts \u00b7 Controls & forms \u2192 State words"
+    },
+    {
+      "id": "R2",
+      "kind": "REVIEW REQUIRED",
+      "title": "Live behavior before a rollout",
+      "status": "Verification still open",
+      "current": "The reference contains source-rendered static specimens. It does not execute React handlers or certify runtime behavior.",
+      "proposal": "Review keyboard navigation, focus return, modal focus, announcements, reduced motion, long content and phone/tablet layouts in real fixtures.",
+      "why": "Static appearance cannot prove that an action, editor or recovery path works.",
+      "decision": "Prioritize the first live fixture group after the visual choices are agreed.",
+      "where": "Boards & authoring \u2192 Runtime contracts \u00b7 Conversation & feedback"
+    },
+    {
+      "id": "R3",
+      "kind": "REVIEW REQUIRED",
+      "title": "Token ownership, source drift and exceptions",
+      "status": "Policy decision open",
+      "current": "Token mirrors are intentionally tested. Context styles share the sheet. Board exports and other distinct renderers may have explicit exceptions.",
+      "proposal": "Retain current tested mirrors now; decide separately whether to add a token generator. Record exceptions and copy-owned compatibility notes.",
+      "why": "A Design reference must not silently become a second production source of truth or overwrite user-owned components.",
+      "decision": "Confirm current ownership, name exceptions worth inspecting, and decide whether token automation is a later task.",
+      "where": "Foundations \u00b7 Boards & authoring \u2192 Authoring contract"
+    }
+  ],
+  "profileRedesign": {
+    "id": "P6",
+    "status": "New proposal; pending review",
+    "location": "Contexts & authoring \u2192 Profile example",
+    "scope": "Authored example only; baseline preserved"
+  },
+  "sourceRevision": "bf5c9fe6"
+}

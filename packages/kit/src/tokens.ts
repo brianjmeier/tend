@@ -4,16 +4,9 @@
  * the source of truth — edit it first, then this file, then the gate
  * (tokens.test.ts) reads design-system.css against these strings.
  *
- * 2026-09-05 (design audit, TDA-30/31/32/38/39): dark gains structure —
- * the card lifts off the paper (#25252a), the edges read (line 10%, strong
- * 16%) and secondary text brightens (muted #a3a3ab, faint #9a9aa2 — faint
- * reads ≥ 6:1 on the surface, TDA-32's floor, and stays the quieter of the
- * two). Light merges muted and faint: the two greys were three levels apart
- * and read as one, and faint cannot go lighter without losing AA on
- * paper-deep; both names stay as the same value, so a copied component
- * wearing either keeps its rule. `turn`
- * is the human turn's ground — paper-deep in light, a visibly lifted grey
- * in dark, where paper-deep is darker than the paper and the turn vanished.
+ * September 2026 adoption: lifted dark surfaces, readable secondary text,
+ * explicit accent foreground and switch-thumb roles. Light preserves its
+ * palette. Contrast and surface-separation floors remain enforced by tests.
  */
 
 export const S2_LIGHT = {
@@ -27,6 +20,9 @@ export const S2_LIGHT = {
   turn: "#f0f0ee",
   line: "rgb(26 26 28 / 8%)",
   line_strong: "rgb(26 26 28 / 14%)",
+  control_thumb: "#ffffff",
+  thumb: "0 1px 2px rgb(0 0 0 / 20%)",
+  accent_foreground: "#ffffff",
   accent: "#5b63c9",
   accent_wash: "rgb(91 99 201 / 9%)",
   accent_text: "#4a52b8",
@@ -41,16 +37,19 @@ export const S2_LIGHT = {
 } as const
 
 export const S2_DARK: Readonly<Record<keyof typeof S2_LIGHT, string>> = {
-  paper: "#151517",
-  paper_deep: "#111113",
-  surface: "#1c1c1f",
-  card: "#25252a",
-  ink: "#ebebee",
-  muted: "#a3a3ab",
-  faint: "#9a9aa2",
-  turn: "#2b2b31",
-  line: "rgb(255 255 255 / 10%)",
-  line_strong: "rgb(255 255 255 / 16%)",
+  paper: "#202022",
+  paper_deep: "#1a1a1d",
+  surface: "#29292d",
+  card: "#343439",
+  ink: "#f2f2f4",
+  muted: "#c0c0c7",
+  faint: "#b2b2bc",
+  turn: "#38383e",
+  line: "rgb(255 255 255 / 18%)",
+  line_strong: "rgb(255 255 255 / 26%)",
+  control_thumb: "#ffffff",
+  thumb: "0 1px 2px rgb(0 0 0 / 20%)",
+  accent_foreground: "#151517",
   accent: "#d9b477",
   accent_wash: "rgb(217 180 119 / 14%)",
   accent_text: "#e3c58a",
@@ -58,10 +57,10 @@ export const S2_DARK: Readonly<Record<keyof typeof S2_LIGHT, string>> = {
   amber: "#e0bb66",
   red: "#f08a7e",
   red_wash: "rgb(240 138 126 / 12%)",
-  hover: "rgb(255 255 255 / 5%)",
-  selected: "rgb(255 255 255 / 8%)",
+  hover: "rgb(255 255 255 / 7%)",
+  selected: "rgb(255 255 255 / 11%)",
   shadow: "none",
-  pop: "0 12px 32px rgb(0 0 0 / 50%), 0 0 0 1px rgb(255 255 255 / 8%)",
+  pop: "0 12px 32px rgb(0 0 0 / 50%), 0 0 0 1px rgb(255 255 255 / 11%)",
 }
 
 export type S2ColourName = keyof typeof S2_LIGHT
@@ -79,6 +78,9 @@ export const tokenNameOf: Readonly<Record<S2ColourName, string>> = {
   line: "--color-line",
   line_strong: "--color-line-strong",
   accent: "--color-accent",
+  control_thumb: "--color-control-thumb",
+  thumb: "--shadow-thumb",
+  accent_foreground: "--color-accent-foreground",
   accent_wash: "--color-accent-wash",
   accent_text: "--color-accent-text",
   green: "--color-green",
@@ -116,10 +118,10 @@ export const S2_RADII = {
  *  a bare number for it. */
 export const S2_TYPE = {
   "pane-title": [14.5, 600],
-  prose: [13.5, 400],
+  prose: [14.5, 400],
   "row-title": [13, 500],
-  ui: [12.5, 500],
-  meta: [11.5, 400],
+  ui: [13.5, 500],
+  meta: [12.5, 400],
   eyebrow: [11, 600],
   fact: [11, 400],
   hand: [15, 400],

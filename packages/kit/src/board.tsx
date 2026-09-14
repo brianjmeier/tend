@@ -350,7 +350,7 @@ export function ToolStrip({
           )}
           onClick={() => onPick?.(tool)}
         >
-          <ToolGlyph name={tool} />
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center"><ToolGlyph name={tool} /></span>
           {keys ? (
             <span className="font-mono text-[9px] leading-none text-faint">{key}</span>
           ) : null}
@@ -366,18 +366,18 @@ export function ToolStrip({
           aria-expanded={coloursOpen}
           data-colour={colour}
           className={cx(
-            "flex cursor-pointer flex-col items-center gap-px rounded-tab border-0 bg-transparent hover:bg-hover",
-            touch ? "h-10 w-10 justify-center" : "h-9 w-[34px] pt-[5px]",
+            "flex cursor-pointer flex-col items-center justify-center gap-px rounded-tab border-0 bg-transparent hover:bg-hover",
+            cell,
             FOCUS_RING,
           )}
           onClick={onColour}
         >
-          <span
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center"><span
             className={cx(
               "size-[14px] rounded-full shadow-[0_0_0_2px_var(--color-surface),0_0_0_3px_var(--color-line-strong)]",
               SWATCH_BG[colour],
             )}
-          />
+          /></span>
           {keys ? <span className="font-mono text-[9px] leading-none text-faint">C</span> : null}
         </button>
         {coloursOpen ? (

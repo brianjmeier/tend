@@ -3999,7 +3999,7 @@ dependencies = [
 
 [[package]]
 name = "tend-native"
-version = "0.0.1-alpha.26"
+version = "0.0.1-alpha.26.design2"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",

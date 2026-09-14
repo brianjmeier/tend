@@ -74,7 +74,7 @@ class DeskErrorBoundary extends Component<
 export const conversationFor = (
   client: TendClientPort,
   contexts: () => readonly TendBoardContext[],
-  stage: RegionStage,
+  stage: () => RegionStage,
   recents: () => readonly TendModelRef[] | undefined,
   machinePins: () => ReadonlyMap<string, TendBoardMachinePin> | undefined,
   active: () => boolean,
@@ -91,6 +91,7 @@ export const conversationFor = (
     const session = owner?.sessions.find((candidate) => candidate.id === sessionId)
     if (owner === undefined || session === undefined) return null
     const all = contexts()
+    const navigation = stage()
     /* The pin's HOLDER routes a file link, not its declaration (298/299). */
     const sshHost = fileLinkHostOf(machinePins()?.get(owner.id))
     return (
@@ -105,7 +106,7 @@ export const conversationFor = (
         {...(attach === undefined ? {} : { attach })}
         {...(head === undefined ? {} : { head })}
         {...(composerLead === undefined ? {} : { composerLead })}
-        {...(stage.openSession === undefined ? {} : { onOpenSession: stage.openSession })}
+        {...(navigation.openSession === undefined ? {} : { onOpenSession: navigation.openSession })}
         {...(recents() === undefined ? {} : { recents: recents()! })}
       />
     )
@@ -273,14 +274,16 @@ export function DeskStage({
   const recentsRef = useRef(recents)
   const machinePinsRef = useRef(machinePins)
   const activeRef = useRef(active)
+  const stageRef = useRef(stage)
   recentsRef.current = recents
   contextsRef.current = contexts
   machinePinsRef.current = machinePins
   activeRef.current = active
+  stageRef.current = stage
   /* Keep the component type stable across snapshots. Replacing it whenever
      the board updates would remount ChatPanel and break the live stream. */
   const Conversation = useMemo(
-    () => conversationFor(client, () => contextsRef.current, stage, () => recentsRef.current, () => machinePinsRef.current, () => activeRef.current),
+    () => conversationFor(client, () => contextsRef.current, () => stageRef.current, () => recentsRef.current, () => machinePinsRef.current, () => activeRef.current),
     [client],
   )
   const Boards = useMemo(

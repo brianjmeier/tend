@@ -72,8 +72,8 @@ describe("live terminal rendering", () => {
 
     try {
       expect(terminal.options.theme).toMatchObject({
-        background: "#151517",
-        foreground: "#ebebee",
+        background: "#202022",
+        foreground: "#f2f2f4",
         black: "#151517",
         red: "#ef8b7d",
         green: "#9bcf8a",
@@ -96,7 +96,7 @@ describe("live terminal rendering", () => {
 
     try {
       applyTerminalAppearance(terminal, "dark")
-      expect(terminal.options.theme?.background).toBe("#151517")
+      expect(terminal.options.theme?.background).toBe("#202022")
       expect(terminal.options.minimumContrastRatio).toBe(4.5)
     } finally {
       terminal.dispose()

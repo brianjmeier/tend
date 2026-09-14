@@ -1,7 +1,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, render, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import type { BoardRecord } from "../../../boards/src/board-geometry"
 import { createFakeTendClient, type TendBoardContext, type TendBoardSession } from "../../../protocol/src/client"
@@ -198,9 +198,39 @@ describe("the desk's board surface", () => {
 })
 
 describe("the desk's conversation surface", () => {
+  test("a child arriving after mount opens with the latest navigation without resetting the composer", async () => {
+    const client = createFakeTendClient({ status: "ready" } as never, {
+      fetchViewBundle: async () => `
+        const React = globalThis[Symbol.for("tend.view.react")];
+        export default () => null;
+        export const Desk = ({ Conversation }) => React.createElement(Conversation, { sessionId: "sess-hand" });
+      `,
+    })
+    const opened: string[] = []
+    let current = { ...prs, view: { href: "/v1/views/prs/late-child-navigation", fingerprint: "late-child-navigation" } }
+    let stage = { ...noStage, openSession: (id: string, how: string) => { opened.push(`old:${id}:${how}`) } }
+    const tree = () => <TendViewProvider runtime={{ context: current, titleId: "prs-title" }}><DeskStage client={client} context={current} contexts={[current]} staged="session:sess-hand" stage={stage} active /></TendViewProvider>
+    const view = render(tree())
+    const composer = await view.findByRole("textbox", { name: "Message" })
+    fireEvent.input(composer, { target: { textContent: "Keep this draft" } })
+    current = { ...current, sessions: [hand, { ...hand, id: "late-child", parentId: hand.id, displayName: "Arrived later" }] }
+    stage = { ...noStage, openSession: (id: string, how: string) => { opened.push(`new:${id}:${how}`) } }
+    view.rerender(tree())
+    const card = await waitFor(() => {
+      const held = view.container.querySelector("[data-subagent='Arrived later']")
+      expect(held).not.toBeNull()
+      return held as HTMLElement
+    })
+    fireEvent.click(card)
+    fireEvent.click(card, { metaKey: true })
+    fireEvent.click(within(card).getByRole("button", { name: "Open beside" }))
+    expect(opened).toEqual(["new:late-child:replace", "new:late-child:tab", "new:late-child:beside"])
+    expect(view.getByRole("textbox", { name: "Message" })).toBe(composer)
+    expect(composer.textContent).toBe("Keep this draft")
+  })
   test("a context draws into the conversation's two named places — head above the words, composer lead above the field — and nothing else of its own", async () => {
     const client = createFakeTendClient({ status: "ready" } as never)
-    const Conversation = conversationFor(client, () => [prs], noStage, () => undefined, () => undefined, () => true)
+    const Conversation = conversationFor(client, () => [prs], () => noStage, () => undefined, () => undefined, () => true)
     const view = render(
       <TendViewProvider runtime={{ context: prs, titleId: "prs-title" }}>
         <Conversation sessionId="sess-hand" head={<div data-strip="">2 checks · one alert</div>} composerLead={<div data-lead="">focus.ts · lines 1–2</div>} />

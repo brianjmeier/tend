@@ -183,7 +183,7 @@ nativeTest("the authority is the canonical hosting machine: an SSH alias accepts
   /* Historical local sessions remain local even when the context now runs remotely. */
   await expect(f.invoke("filesRead", f.file(f.isolated.id, "worker:iso"))).rejects.toThrow("does not match this context’s machine (brian@dev.internal)")
   const resolved = await fixture(work(), "brian@dev.internal", "brian@dev.internal")
-  expect(resolved.context.machine).toMatchObject({ transport: "ssh", host: "dev-example" })
+  expect(resolved.context.machine).toMatchObject({ transport: "ssh", host: "dev-brian" })
   expect(await resolved.invoke("filesRead", resolved.file(resolved.isolated.id, "worker:iso"))).toMatchObject({ text: "iso\n" })
 })
 
