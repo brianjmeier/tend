@@ -1,6 +1,6 @@
 # User-owned Pi guidance
 
-Three short preference sources live here, one per kind of work; each is an
+Three preference sources live here, one per kind of work; each is an
 ordinary selectable source and none is mandatory:
 
 - `pairing.ts` — discussing engineering changes on the board (SS-05).
@@ -29,6 +29,13 @@ For a fuller starting point, the editable default source is
 `packages/tend/src/agent-guidance.ts`; `tend/agents` also exports
 `TEND_PAIRING_SKILL` and `TEND_BOARD_SKILL` as source strings. Copy source only
 when you want to own it; generated files are not configuration.
+
+These are optional instructions for an ordinary authorized worker, not Tend
+workflow policy. `authoring.ts` teaches an interview, source and Git inspection,
+recoverable edits, and honest verification. `workflow.ts` discusses moving a
+session or creating separate child sessions only after the user chooses that way
+of working. Copy and change the source to match your own process; the shipped
+pairing style is not a prerequisite for building contexts.
 
 Use an imported source string, not a machine-local file path, so the same context
 can be transferred to its declared remote machine. The source needs ordinary

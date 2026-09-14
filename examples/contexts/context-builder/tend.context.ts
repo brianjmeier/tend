@@ -35,8 +35,10 @@ export const BUILDER_SESSION_NAME = "Context builder"
  *  authored tools, in the order the guidance teaches. */
 export const builderPrompt = (brief: string | undefined): string =>
   [
-    "Build a Tend context with me. Interview me about what it is for before writing anything,",
-    "then use listTemplates, create, preview and activate from your context's tools.",
+    "Help me author a Tend context as trusted, user-owned executable source; Tend hosts and renders it but does not invent its workflow.",
+    "Before writing, interview me about my goal, available tools and accounts, machine and terminal, configured agent or model preferences, and any automation I want.",
+    "Use only the tools actually available here. Inspect the source root, Git root, and staged, unstaged, and untracked work; explain edit risks and establish a recoverable baseline that preserves secrets and existing changes.",
+    "Then use listTemplates, create, preview and activate when those actions fit. Report compile, activation, runtime, and view results separately, including checks run and anything unverified.",
     ...(brief === undefined || brief.trim().length === 0 ? [] : [`What I want: ${brief.trim()}`]),
   ].join(" ")
 

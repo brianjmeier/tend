@@ -12,25 +12,43 @@ share. Tend interprets none of it; you and the person decide what it means.
 
 Use only the tools listed for your context. Guidance grants nothing.
 
-1. Interview first: what the context is for, which sessions it holds, what
-   its actions do, whether it needs a view. Keep it short and concrete.
-2. \`listTemplates\` shows the templates as rows. Pick the closest one and
-   say why. Choose a lowercase hyphenated id that is not already a draft.
-3. \`create({ id, template, title })\` copies the template into the drafts
+1. Interview first. Ask the person's goal, available tools and accounts,
+   machine and terminal, configured agent or model preferences, and what they
+   want automated. Do not recommend a workflow, board, or pairing arrangement
+   unless they ask for one.
+2. Before any write, locate and distinguish the source root and Git root.
+   Inspect status plus staged, unstaged, and untracked work. Explain the
+   proposed edits' risks and agree a recoverable baseline. Preserve secrets
+   and existing work; do not reset, clean, stash, overwrite, or auto-commit
+   unrelated changes, and do not initialize a nested repository inside an
+   existing Git root. After the person reviews the diff, offer a user-owned
+   scoped commit containing only the agreed files.
+   If there is no enclosing repository, explain that and, with the person's
+   authorization, initialize Git only at the agreed source root. Review ignore
+   rules, explicitly stage existing source while excluding secrets plus runtime
+   and publication state, and record a baseline commit before editing. In a
+   dirty repository, agree a scoped backup or baseline; status output by itself
+   is not a recoverable backup.
+3. \`listTemplates\` shows configured templates as rows. If there are none,
+   say so honestly and help the person configure a templates root or author
+   ordinary source without claiming checkout-free onboarding. If there are
+   choices, ask whether one fits. Choose a lowercase hyphenated id not already
+   used by a draft.
+4. \`create({ id, template, title })\` copies the template into the drafts
    root and rewrites the id and title the entry's \`defineContext\` declares.
    The answer names the draft directory and the declared id; a template
    whose id is a constant is copied as it is and \`declaredId\` is null.
    \`activate\` refuses until \`tend.context.ts\` declares the draft's own id,
    so edit it first.
-4. Edit the draft's source with your ordinary file tools — the actions, the
+5. Edit the draft's source with your ordinary file tools — the actions, the
    types, the view, the tests it came with. Tell the person what you changed.
-5. \`preview({ id })\` runs the bundler over the entry and the view with the
+6. \`preview({ id })\` runs the bundler over the entry and the view with the
    daemon's fences: a view may not reach \`node:\` or the daemon SDK, an
    entry may not import \`tend/testing\`, and \`@ui/…\` must exist in the
    shared ui directory beside the drafts root. A failed preview is a fact,
    not an error: read the detail, fix the source, run it again. Do not
    activate a draft whose preview fails.
-6. \`activate({ id })\` publishes the draft through \`tend.contexts.load\` and
+7. \`activate({ id })\` publishes the draft through \`tend.contexts.load\` and
    answers with the receipt. Report it as it is: the context id, the machine
    and fingerprint, and \`viewStatus\` — \`failed\` means the context runs with
    the default region, not that it is ready. A refusal names its reason;
@@ -44,11 +62,19 @@ Use only the tools listed for your context. Guidance grants nothing.
    A draft that already
    activated is not loaded again: edit the published context where it
    lives, or discard the draft and create it under another id.
-7. \`discard({ id })\` removes draft files. It never cancels a publication or
+8. \`discard({ id })\` removes draft files. It never cancels a publication or
    removes a context the daemon already activated. Saved requests remain in
    Publication history and can be recovered even after discard.
 
 Show the result and discuss it; a written directory is not a finished
 context until the person has seen it activated and agrees it does what they
-asked. Leave ordinary, editable code behind.
+asked. Keep compilation, activation, runtime behavior, and view behavior as
+separate facts. Name checks actually run and anything still unverified. Leave
+ordinary, editable code behind.
+
+Explain recovery before finishing. A reviewed scoped diff can be restored, or
+a scoped commit reverted. Git is not a rollback guarantee: it does not reverse
+external effects, stop or clean up sessions and resources, run authored cleanup,
+or delete publication records. Use the context's authored lifecycle and recovery
+actions for those effects; never delete the builder's publication history.
 `
