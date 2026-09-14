@@ -28,9 +28,11 @@ export function ConfigurableChatFixture() {
     let subscriptions = 0, revision = 0, epoch = 1, draft = ""
     let status: "idle" | "running" | "compacting" = "idle"
     let ready = false
+    let pendingRequests: Array<Record<string, unknown>> = []
+    const responses: Array<{ requestId: string; response: unknown }> = []
     let widgets: Array<{ key: string; placement: "aboveEditor" | "belowEditor"; lines: string[] }> = []
     const messages: Array<Record<string, unknown>> = []
-    const state = () => ({ epoch, revision, status, draft, messages: [...messages], widgets,
+    const state = () => ({ epoch, revision, status, draft, messages: [...messages], widgets, pendingRequests,
       model: { id: "fixture-model-complete-identity", provider: "fixture", name: "Fixture model" }, thinkingLevel: "high",
       stats: { contextUsage: { tokens: 41200, contextWindow: 1000000, percent: 4.12 }, tokens: { input: 50, cacheRead: 50 }, cost: 0.12 }, statusLines: { sample: "Extension status" } })
     const publish = () => { revision++; for (const listener of listeners) listener.onLine({ kind: "snapshot", state: state() }); paint(value => value + 1) }
@@ -44,15 +46,17 @@ export function ConfigurableChatFixture() {
       prompt: async (_id, input) => { messages.push({ role: "user", content: input.message }); publish() },
       transcript: async () => ({ ...state(), items: [...messages] }),
       configure: async () => {}, abort: async () => { status = "idle"; publish() },
-      respond: async () => {}, fork: async () => ({ cancelled: true, text: "" }),
+      respond: async (_id, requestId, response) => { responses.push({ requestId, response }); pendingRequests = pendingRequests.filter(request => request.id !== requestId); publish() }, fork: async () => ({ cancelled: true, text: "" }),
       agentInfo: async () => ({}),
     }
     const session: TendBoardSession = { id: "configurable-fixture", displayName: "Configurable conversation", alive: true, machine: "local", terminal: "pi", mail: { revision: 0, count: 0 }, card: { context: null, agent: null }, conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } }
     const context: TendBoardContext = { id: "fixture-owner", title: "Fixture owner", updatedRevision: 1, view: null, pendingVersion: null, draw: null, frame: null, sessions: [session] }
     const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context] } }, { chat })
-    return { client, session, context, subscriptions: () => subscriptions,
+    return { client, session, context, subscriptions: () => subscriptions, responses: () => responses.length,
       connect() { ready = true; publish() },
       run() { ready = true; status = "running"; messages.push({ role: "assistant", content: [{ type: "text", text: "The same conversation keeps its draft while its presentation changes." }] }); publish() },
+      freeform() { ready = true; pendingRequests = [{ id: `choice-${revision}`, method: "select", title: "Choose scope", options: ["One file", "✏️ Type custom response..."] }]; publish() },
+      input() { pendingRequests = [{ id: `input-${revision}`, method: "input", title: "Review this input" }]; publish() },
       tools() { ready = true; status = "running"; messages.push(
         { role: "assistant", content: [{ type: "toolCall", id: "edit-fixture", name: "edit", arguments: { path: "example.ts", oldText: "const value = 1", newText: "const value = 2" } }] },
         { role: "toolResult", toolCallId: "edit-fixture", toolName: "edit", content: [{ type: "text", text: "Edited example.ts" }], isError: false },
@@ -69,11 +73,13 @@ export function ConfigurableChatFixture() {
   })
   return <main className="mx-auto flex h-dvh max-w-[960px] flex-col bg-paper text-ink">
     <div className="flex flex-wrap gap-2 border-b border-line p-3 text-meta">
-      <span className="w-full">Composition QA · subscriptions {held.subscriptions()}</span>
+      <span className="w-full">Composition QA · subscriptions {held.subscriptions()} · responses {held.responses()}</span>
       <Press size="sm" onClick={() => setAuthored(value => !value)}>{authored ? "Use default parts" : "Use custom parts"}</Press>
       <Press size="sm" onClick={() => setAppearance(value => value === "light" ? "dark" : "light")}>Toggle appearance</Press>
       <Press size="sm" onClick={held.connect}>Connect empty</Press>
       <Press size="sm" onClick={held.run}>Start work</Press>
+      <Press size="sm" onClick={held.freeform}>Ask custom</Press>
+      <Press size="sm" onClick={held.input}>Next input</Press>
       <Press size="sm" onClick={held.tools}>Show tools</Press>
       <Press size="sm" onClick={held.stream}>Stream text</Press>
       <Press size="sm" onClick={held.reconnect}>Reconnect</Press>

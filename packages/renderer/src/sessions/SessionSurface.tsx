@@ -448,22 +448,10 @@ function Connected({
     await controller.respond(request.id, response)
     setAnswered((held) => ({ ...held, [request.id]: { request, letter } }))
   }
-  /* A select that takes free text (pi-ask-user's freeform sentinel, ledger
-     269): the composer's words answer it — the select takes the sentinel,
-     and the follow-up `input` pi asks next takes the held words. */
+  /* Selecting custom text never transfers a draft to a future request. The
+     same draft stays visible until the person reviews and submits a target. */
   const freeformAsk = pendingAsks.map(askOf).find((candidate) => candidate.freeform)
-  const heldWords = useRef<{ readonly forId: string; readonly words: string } | null>(null)
-  useEffect(() => {
-    const held = heldWords.current
-    if (held === null || ask === undefined) return
-    /* Only the input that FOLLOWS the select the words were held for — an
-       unrelated ask arriving while the select still stands keeps them. */
-    if (model.pendingRequests.some((candidate) => candidate.id === held.forId)) return
-    heldWords.current = null
-    const request = model.pendingRequests.find((candidate) => candidate.id === ask.id)
-    if (request !== undefined) void answer(request, { value: held.words }, null).catch(() => setDraft((draft) => (draft === "" ? held.words : draft)))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ask?.id, model.pendingRequests])
+  const [awaitingFreeform, setAwaitingFreeform] = useState<string | null>(null)
   const send = (mode: "send" | "follow-up") => {
     const words = draft.trim()
     if (words === "" && attachments.length === 0) return
@@ -475,20 +463,27 @@ function Connected({
       toast("A file is still attaching — one moment.")
       return
     }
+    if ((ask !== undefined || freeformAsk !== undefined) && attachments.length > 0) {
+      toast("This answer accepts text only. Remove the attachments before answering.")
+      return
+    }
     if (ask !== undefined) {
+      setAwaitingFreeform(null)
       /* The composer answers the ask (input / editor): free text is the answer. */
       const request = model.pendingRequests.find((candidate) => candidate.id === ask.id)!
       setDraft("")
       void answer(request, { value: words }, null).catch(() => setDraft((held) => (held === "" ? words : held)))
       return
     }
+    if (awaitingFreeform !== null) {
+      toast("Your draft is kept. Review the next input before sending, or choose Use as message.")
+      return
+    }
     if (freeformAsk !== undefined) {
       const request = model.pendingRequests.find((candidate) => candidate.id === freeformAsk.id)!
-      setDraft("")
-      heldWords.current = { forId: request.id, words }
+      setAwaitingFreeform(request.id)
       void answer(request, { value: FREEFORM_SENTINEL }, null).catch(() => {
-        heldWords.current = null
-        setDraft((held) => (held === "" ? words : held))
+        setAwaitingFreeform(held => held === request.id ? null : held)
       })
       return
     }
@@ -1189,6 +1184,7 @@ function Connected({
           {deckStands ? strip(workersDeck()) : null}
           {leaf === null ? null : strip(leaf)}
           {widgets("aboveEditor")}
+          {ask !== undefined ? <p className="px-3 text-meta text-muted" role="status">Answering: {ask.message ?? ask.title}. Review your draft, then send.</p> : awaitingFreeform !== null ? <div className="px-3 text-meta text-muted" role="status">Your draft is kept. Waiting for an input to review. <button type="button" className="underline" disabled={freeformAsk !== undefined} onClick={() => setAwaitingFreeform(null)}>Use as message</button></div> : null}
           {controlsDeferred ? <div className="py-3 text-meta" role="status">Conversation controls are unavailable while their full data is deferred.{running ? <button className="ml-3 underline" type="button" onClick={abortRun}>Stop</button> : null}</div> : <Composer
             footer={<ConversationPart component={parts.Footer} facts={footerFacts} fallback={<DefaultConversationFooter {...footerFacts} />} label="footer" />}
             padding="pb-[6px] pt-2"

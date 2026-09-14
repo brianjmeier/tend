@@ -642,7 +642,7 @@ describe("option cards, live (ledger 269)", () => {
     pendingRequests: [{ id, method: "select", title: question, message: `${question}\n\nContext:\nfor the proof`, options }],
   })
 
-  test("the freeform sentinel is never a card; the composer's words answer the select with the sentinel, then the follow-up input with the words", async () => {
+  test("freeform selection preserves the draft until the displayed input is explicitly answered", async () => {
     const { view, spoken } = mount(asking("r1", "Which scope?", ["Emit only", "Emit + deliver", "\u270f\ufe0f Type custom response..."]))
     await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(2))
     expect(view.queryByRole("radio", { name: /custom response/ })).toBeNull()
@@ -650,11 +650,54 @@ describe("option cards, live (ledger 269)", () => {
     fireEvent.input(field(view), { target: { value: "neither — split it" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
     await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "r1", response: { value: "\u270f\ufe0f Type custom response..." } }]))
-    /* pi answers with its input dialog: the held words go there, unasked. */
+    expect(field(view).value).toBe("neither — split it")
+    /* A new input is shown for review; its arrival never sends the draft. */
     pushSnapshot("s1", { status: "running", revision: 4, messages: asking("r1", "Which scope?", []).messages, pendingRequests: [{ id: "r1-text", method: "input", message: "Which scope?" }] })
+    await waitFor(() => expect(view.getByText(/Answering: Which scope/)).toBeDefined())
+    expect(spoken.responses).toHaveLength(1)
+    expect(field(view).value).toBe("neither — split it")
+    fireEvent.keyDown(field(view), { key: "Enter" })
     await waitFor(() => expect(spoken.responses).toHaveLength(2))
     expect(spoken.responses[1]).toEqual({ requestId: "r1-text", response: { value: "neither — split it" } })
     expect(field(view).value).toBe("")
+  })
+
+  test("an unrelated input cannot consume a retained or newer draft on arrival", async () => {
+    const { view, spoken } = mount(asking("custom-select", "Scope", ["One", "✏️ Type custom response..."]))
+    await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(1))
+    fireEvent.input(field(view), { target: { value: "first draft" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(spoken.responses).toHaveLength(1))
+    fireEvent.input(field(view), { target: { value: "newer draft" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    expect(spoken.prompts).toEqual([])
+    expect(spoken.responses).toHaveLength(1)
+    act(() => pushSnapshot("s1", { revision: 4, status: "running", draft: "newer draft", pendingRequests: [{ id: "unrelated", method: "input", title: "Unrelated question" }] }))
+    await waitFor(() => expect(view.getByText(/Answering: Unrelated question/)).toBeDefined())
+    expect(spoken.responses).toHaveLength(1)
+    expect(field(view).value).toBe("newer draft")
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(spoken.responses[1]).toEqual({ requestId: "unrelated", response: { value: "newer draft" } }))
+  })
+
+  test("a late custom-selection refusal cannot overwrite a newer draft", async () => {
+    let refuse!: (error: Error) => void
+    const { view } = mount(asking("late-select", "Scope", ["One", "✏️ Type custom response..."]), { chat: { respond: () => new Promise<void>((_, reject) => { refuse = reject }) } })
+    await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(1))
+    fireEvent.input(field(view), { target: { value: "first draft" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(refuse).toBeDefined())
+    fireEvent.input(field(view), { target: { value: "newer after request" } })
+    await act(async () => { refuse(new Error("selection refused")); await Promise.resolve() })
+    expect(field(view).value).toBe("newer after request")
+  })
+
+  test("reopening the surface with a retained draft and input never submits automatically", async () => {
+    const { view, spoken } = mount({ epoch: 2, revision: 1, status: "running", draft: "retained after reconnect", pendingRequests: [{ id: "input-new-epoch", method: "input", title: "Review after reconnect" }] })
+    await waitFor(() => expect(field(view).value).toBe("retained after reconnect"))
+    expect(view.getByText(/Answering: Review after reconnect/)).toBeDefined()
+    expect(spoken.responses).toEqual([])
+    expect(spoken.prompts).toEqual([])
   })
 
   test("a cache warning without an asking tool keeps its transcript position as later messages arrive", async () => {
@@ -679,6 +722,10 @@ describe("option cards, live (ledger 269)", () => {
     fireEvent.keyDown(field(view), { key: "Enter" })
     await waitFor(() => expect(spoken.responses).toHaveLength(1))
     pushSnapshot("s1", { status: "running", revision: 4, messages: asking("r1", "Which scope?", []).messages, pendingRequests: [{ id: "r1-text", method: "input", message: "Which scope?" }] })
+    await waitFor(() => expect(view.getByText(/Answering: Which scope/)).toBeDefined())
+    expect(spoken.responses).toHaveLength(1)
+    expect(field(view).value).toBe("neither — split it")
+    fireEvent.keyDown(field(view), { key: "Enter" })
     await waitFor(() => expect(spoken.responses).toHaveLength(2))
     /* The daemon drops the answered input; the select's cards keep their place. */
     pushSnapshot("s1", { status: "running", revision: 5, messages: asking("r1", "Which scope?", []).messages, pendingRequests: [] })

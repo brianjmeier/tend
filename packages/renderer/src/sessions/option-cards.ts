@@ -31,8 +31,8 @@ export type AskFacts = {
   readonly composerAnswers: boolean
   /** A select that also takes free text (pi-ask-user's `allowFreeform`,
    *  its `✏️ Type custom response...` sentinel): the words in the composer
-   *  answer it — the select takes the sentinel, then the follow-up `input`
-   *  takes the words (ledger 269). Never a card. */
+   *  choose its custom mode. The words stay in the composer for explicit
+   *  review and submission to a later input. Never a card or automatic send. */
   readonly freeform: boolean
   readonly prefill: string
 }
