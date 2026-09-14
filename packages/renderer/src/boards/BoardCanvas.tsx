@@ -95,6 +95,10 @@ import {
   routeMidpoint,
 } from "../../../boards/src/board-geometry"
 import {
+  BOARD_LINK_TITLE,
+  BOARD_BOX_TEXT_INSET_PX,
+  TEXT_SHAPE_MAX_WIDTH_PX,
+  wrapBoardText,
   BOARD_TEXT_LINE_OF,
   BOARD_TEXT_SIZE_PX,
   boxTextLines,
@@ -548,7 +552,8 @@ const textAnchorOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>):
     case "line": {
       const route = arrowRoute(shape, byId)
       if (route === undefined) return undefined
-      return { at: routeMidpoint(route) }
+      const label = boardArrowLabel(shape, routeMidpoint(route), [...byId.values()])
+      return { at: { x: label.x, y: label.y } }
     }
     case "path":
     /* A card's words are not the author's: they are the file's own name
@@ -595,10 +600,11 @@ const Label = ({
       className={`${fill} font-sans pointer-events-none${bold ? " font-semibold" : ""}${
         halo ? " [paint-order:stroke] stroke-surface stroke-[4]" : " stroke-none"
       }`}
-      style={{ fontSize: px }}
+      xmlSpace="preserve"
+      style={{ fontSize: px, whiteSpace: "pre", tabSize: 4 }}
     >
       {lines.map((held, index) => (
-        <tspan key={index} x={x} dy={index === 0 ? 0 : line}>
+        <tspan key={index} x={x} y={start + index * line}>
           {held}
         </tspan>
       ))}
@@ -661,9 +667,9 @@ const GlanceMark = ({
  *  carries one) · the agent's hand line — left-aligned inside the box's
  *  8×10 padding, as much as the box has room for; the whole box is the
  *  door. Sizes from gen_links.py. */
-const CARD_PAD_X = 10
-const CARD_PAD_Y = 8
-const CARD_TITLE_PX = 12.5
+const CARD_PAD_X = BOARD_LINK_TITLE.insetX
+const CARD_PAD_Y = BOARD_LINK_TITLE.insetY
+const CARD_TITLE_PX = BOARD_LINK_TITLE.px
 const CARD_NAME_PX = 12
 const CARD_STATE_PX = 11.5
 const CARD_HAND_PX = 12.5
@@ -676,14 +682,14 @@ type CardLine = { readonly kind: "title" | "name" | "state" | "hand"; readonly t
 const cardLines = (title: readonly string[], glance: Glance, box: Box): readonly CardLine[] => {
   const room = box.w - CARD_PAD_X * 2
   const lines: CardLine[] = []
-  for (const line of title) lines.push({ kind: "title", text: cutTo(line, CARD_TITLE_PX, room), px: CARD_TITLE_PX, gap: 0 })
+  for (const line of title) lines.push({ kind: "title", text: line, px: CARD_TITLE_PX, gap: 0 })
   /* No name line for a gone session whose name was never seen (TDA-14):
      the title above says what the link was; the id is never printed. */
   if (glance.name.length > 0) lines.push({ kind: "name", text: cutTo(glance.name, CARD_NAME_PX, room), px: CARD_NAME_PX, gap: 2 })
   lines.push({ kind: "state", text: cutTo(glance.word, CARD_STATE_PX, room - GLANCE_DOT_R * 2 - GLANCE_GAP), px: CARD_STATE_PX, gap: 3 })
   if (glance.hand !== undefined) lines.push({ kind: "hand", text: cutTo(glance.hand, CARD_HAND_PX, room), px: CARD_HAND_PX, gap: 4 })
   /* As many lines as the box has room for: the hand goes first, then the
-     name, then the title's extra lines — a card always keeps its title and
+     name, a card always keeps its full title and
      its state. */
   const height = (held: readonly CardLine[]) => held.reduce((sum, line) => sum + CARD_LINE(line.px) + line.gap, 0)
   const room_ = box.h - CARD_PAD_Y * 2
@@ -695,6 +701,8 @@ const cardLines = (title: readonly string[], glance: Glance, box: Box): readonly
   if (height(held) > room_) drop("hand")
   /* A gone card keeps the last name seen over the word (page 4). */
   if (height(held) > room_) drop(glance.gone ? "state" : "name")
+  // Older saved cards may predate title fitting. Retain their bounded view;
+  // a text edit grows the card to keep every authored title line.
   while (height(held) > room_ && held.filter((line) => line.kind === "title").length > 1) drop("title")
   return held
 }
@@ -703,12 +711,14 @@ const cardLines = (title: readonly string[], glance: Glance, box: Box): readonly
 const EXTERNAL_PATH = "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"
 
 const LinkedCard = ({
+  editing = false,
   shape,
   glance,
   fill,
   open = false,
   onOpen,
 }: {
+  readonly editing?: boolean
   readonly shape: Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }>
   readonly glance: Glance
   readonly fill: string
@@ -716,7 +726,7 @@ const LinkedCard = ({
   readonly open?: boolean
   readonly onOpen?: (event: { readonly metaKey?: boolean; readonly ctrlKey?: boolean }) => void
 }) => {
-  const title = shape.text === undefined || shape.text.length === 0 ? [] : shape.text.split("\n")
+  const title = boxTextLines(shape)
   const lines = cardLines(title, glance, { x: shape.x, y: shape.y, w: shape.w, h: shape.h })
   let y = shape.y + CARD_PAD_Y
   const left = shape.x + CARD_PAD_X
@@ -749,6 +759,7 @@ const LinkedCard = ({
         y += line.gap
         const mid = y + height / 2
         y += height
+        if (editing && line.kind === "title") return null
         if (line.kind === "state") {
           return (
             <g key={index} data-card={line.kind}>
@@ -778,7 +789,7 @@ const LinkedCard = ({
               ? "fill-muted font-sans stroke-none"
               : `${fill} font-sans font-medium stroke-none`
         return (
-          <text key={index} data-card={line.kind} x={left} y={mid} dominantBaseline="middle" className={className} style={{ fontSize: line.px }}>
+          <text key={index} data-card={line.kind} x={left} y={mid} dominantBaseline="middle" className={className} xmlSpace="preserve" style={{ fontSize: line.px, whiteSpace: "pre", tabSize: 4 }}>
             {line.text}
           </text>
         )
@@ -982,6 +993,7 @@ const shapeOfCard = (card: CarriedCard, at: { x: number; y: number }, box: { w: 
 })
 
 const Shape = ({
+  editing = false,
   shape,
   byId,
   selected,
@@ -996,6 +1008,7 @@ const Shape = ({
   scale = 1,
   pointer = "cursor-pointer",
 }: {
+  readonly editing?: boolean
   readonly shape: BoardShape
   readonly byId: ReadonlyMap<string, BoardShape>
   readonly selected: boolean
@@ -1065,9 +1078,9 @@ const Shape = ({
           )}
           {selected && presence ? <SelectionRing box={{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }} pad={pad} presence /> : null}
           {glance === undefined ? (
-            <Label x={cx} y={cy} lines={label} fill={fill} />
+            <Label x={cx} y={cy} lines={editing ? [] : label} fill={fill} />
           ) : (
-            <LinkedCard shape={shape} glance={glance} fill={fill} open={open} {...(onOpen === undefined ? {} : { onOpen })} />
+            <LinkedCard editing={editing} shape={shape} glance={glance} fill={fill} open={open} {...(onOpen === undefined ? {} : { onOpen })} />
           )}
         </g>
       )
@@ -1080,7 +1093,7 @@ const Shape = ({
           <Label
             x={shape.x}
             y={shape.y}
-            lines={lines}
+            lines={editing ? [] : lines}
             anchor="start"
             fill={fill}
             px={TEXT_SIZE_PX[shape.size ?? "s"]}
@@ -1127,7 +1140,7 @@ const Shape = ({
           )}
           {head.length === 0 ? null : <polyline data-arrowhead={shape.id} points={head.map((point) => `${point.x},${point.y}`).join(" ")} className="fill-none" />}
           {!shape.text || label.leader === undefined ? null : <line x1={label.leader.from.x} y1={label.leader.from.y} x2={label.leader.to.x} y2={label.leader.to.y} className="stroke-muted stroke-[0.75]" strokeDasharray="2 3" />}
-          <Label x={label.x} y={label.y} lines={shape.text ? label.lines : []} fill={fill} halo />
+          <Label x={label.x} y={label.y} lines={!editing && shape.text ? label.lines : []} fill={fill} halo />
           {glance === undefined ? null : (
             <GlanceMark
               shapeId={shape.id}
@@ -1195,7 +1208,7 @@ export const PHONE_TOOLS: readonly Tool[] = ["select", "hand", "smart", "rect", 
 /** What the editor is over: a shape's text, a text being placed, or a tab. */
 type Editor =
   | { kind: "shape"; id: string; value: string }
-  | { kind: "place"; at: BoardPoint; value: string }
+  | { kind: "place"; id: string; at: BoardPoint; value: string }
   | { kind: "tab"; board: string; value: string }
 
 /** A patch the hand sent and the snapshot has not answered: painted from
@@ -1416,6 +1429,7 @@ export function BoardCanvas({
   /* The editor as the commit sees it: an Escape empties this before the
      textarea unmounts, so the blur that follows commits nothing. */
   const editorRef = useRef<Editor | undefined>(undefined)
+  const textEditor = useRef<HTMLTextAreaElement>(null)
   const setEditor = (next: Editor | undefined) => {
     editorRef.current = next
     setEditorState(next)
@@ -1471,6 +1485,18 @@ export function BoardCanvas({
       : (live.reduce<BoardRecord | undefined>((held, entry) => applyOpsLocally(held, entry.ops), stored) ?? stored)
   const shapes = board?.shapes ?? []
   const byId = new Map<string, BoardShape>(shapes.map((shape) => [shape.id, shape]))
+  // A draft follows the same fitting and collision layout as the eventual patch.
+  // Keep the committed map separate: equality at commit must compare to saved text.
+  const original = editor?.kind === "shape" ? byId.get(editor.id) : undefined
+  const originalText = original !== undefined && "text" in original ? original.text ?? "" : ""
+  const draftOp: BoardOp | undefined = editor?.kind === "shape"
+    ? editor.value === originalText ? undefined : { op: "set", id: editor.id, fields: { text: editor.value } }
+    : editor?.kind === "place"
+      ? { op: "add", shape: { id: editor.id, kind: "text", ...editor.at, text: editor.value } }
+      : undefined
+  const draftBoard = draftOp === undefined ? board : applyOpsLocally(board, [draftOp])
+  const paintedShapes = draftBoard?.shapes ?? shapes
+  const paintedById = new Map(paintedShapes.map((shape) => [shape.id, shape]))
   const selection = new Set(board?.selection ?? [])
   const world: PenWorld = { shapes, selection, ends: (line) => arrowEnds(line, byId) }
   /* Whose selection this is: the agent's wears its own outline and hand. */
@@ -1881,7 +1907,7 @@ export function BoardCanvas({
 
   /* One selected box wears corner handles; a multi-selection wears a
      dashed box with its own four. */
-  const handled = selection.size === 1 ? shapes.find((shape) => selection.has(shape.id) && isBox(shape)) : undefined
+  const handled = selection.size === 1 ? paintedShapes.find((shape) => selection.has(shape.id) && isBox(shape)) : undefined
   const handleBox = handled === undefined || !isBox(handled) ? undefined : { x: handled.x, y: handled.y, w: handled.w, h: handled.h }
   const groupBox = selection.size > 1 ? extentOf(world, selection) : undefined
   /* One selected arrow with a route of its own wears a handle per
@@ -1907,7 +1933,7 @@ export function BoardCanvas({
       }
       case "place":
         if (standing.value.trim().length === 0) return
-        patch(coloured([{ op: "add", shape: { id: newShapeId(), kind: "text", x: standing.at.x, y: standing.at.y, text: standing.value } }]))
+        patch(coloured([{ op: "add", shape: { id: standing.id, kind: "text", x: standing.at.x, y: standing.at.y, text: standing.value } }]))
         setTool("select")
         return
       case "tab": {
@@ -1923,15 +1949,30 @@ export function BoardCanvas({
      the shape's own size and weight. */
   const editorPlace = (() => {
     if (editor === undefined || editor.kind === "tab") return undefined
-    if (editor.kind === "place") return { ...toScreen(editor.at), width: 200, centered: false, px: TEXT_SIZE_PX.s, bold: false }
-    const shape = byId.get(editor.id)
-    const anchor = shape === undefined ? undefined : textAnchorOf(shape, byId)
+    const shape = paintedById.get(editor.id)
+    if (shape === undefined) return undefined
+    const anchor = textAnchorOf(shape, paintedById)
     if (anchor === undefined) return undefined
-    const at = toScreen(anchor.at)
-    const width = shape?.kind === "text" ? (shape.wrapWidth ?? 320) * camera.scale : anchor.box === undefined ? 200 : Math.max(80, anchor.box.w * camera.scale - 8)
-    const px = shape?.kind === "text" ? TEXT_SIZE_PX[shape.size ?? "s"] : TEXT_SIZE_PX.s
-    return { left: at.left, top: at.top, width, centered: shape?.kind !== "text", px, bold: shape?.kind === "text" && shape.bold === true }
+    const linked = isBox(shape) && glanceFor(shape) !== undefined
+    const at = toScreen(linked ? { x: shape.x + CARD_PAD_X, y: shape.y + CARD_PAD_Y } : anchor.at)
+    const width = shape.kind === "text" ? shape.wrapWidth ?? TEXT_SHAPE_MAX_WIDTH_PX
+      : anchor.box === undefined ? TEXT_SHAPE_MAX_WIDTH_PX
+      : Math.max(1, anchor.box.w - (linked ? CARD_PAD_X : BOARD_BOX_TEXT_INSET_PX) * 2)
+    const px = linked ? CARD_TITLE_PX : shape.kind === "text" ? TEXT_SIZE_PX[shape.size ?? "s"] : TEXT_SIZE_PX.s
+    const lines = shape.kind === "text" ? textShapeLines(shape) : isBox(shape) ? boxTextLines(shape) : wrapBoardText(editor.value, width)
+    return { ...at, width: width * camera.scale, centered: shape.kind !== "text" && !linked,
+      topAligned: linked, px, lineHeight: linked ? CARD_LINE(px) : LINE_OF(px),
+      height: Math.max(1, lines.length) * (linked ? CARD_LINE(px) : LINE_OF(px)) * camera.scale,
+      bold: linked || shape.kind === "text" && shape.bold === true }
   })()
+  useLayoutEffect(() => {
+    const input = textEditor.current
+    if (input === null || editorPlace === undefined) return
+    // Native scrollHeight includes its own soft wraps. Keep them visible even
+    // when the shared estimate predicts fewer rows; do not rewrite the source.
+    input.style.height = "0px"
+    input.style.height = `${Math.max(editorPlace.height, input.scrollHeight)}px`
+  })
 
   const startPan = (event: React.PointerEvent<SVGSVGElement>) => {
     pan.current = { x: event.clientX, y: event.clientY, cx: camera.x, cy: camera.y, moved: false }
@@ -2141,7 +2182,7 @@ export function BoardCanvas({
         select(effect.ids)
         return
       case "edit":
-        setEditor({ kind: "place", at: effect.at, value: "" })
+        setEditor({ kind: "place", id: newShapeId(), at: effect.at, value: "" })
         return
       case "none":
         return
@@ -2353,14 +2394,15 @@ export function BoardCanvas({
                 strokeDasharray="6 4"
               />
             )}
-            {shapes.map((shape) => {
+            {paintedShapes.map((shape) => {
               if (previewed.has(shape.id)) return null
               const glance = glanceFor(shape)
               return (
                 <Shape
                   key={shape.id}
                   shape={shape}
-                  byId={byId}
+                  byId={paintedById}
+                  editing={editor !== undefined && editor.kind !== "tab" && editor.id === shape.id}
                   selected={selection.has(shape.id)}
                   presence={agentSelection !== undefined}
                   scale={camera.scale}
@@ -2550,8 +2592,9 @@ export function BoardCanvas({
 
         {editor === undefined || editor.kind === "tab" || editorPlace === undefined ? null : (
           <textarea
-            className={`absolute z-[2] m-0 resize-none rounded-[3px] border border-accent bg-surface px-1 py-0.5 font-sans text-ink outline-none${
-              editorPlace.centered ? " -translate-x-1/2 -translate-y-1/2 text-center" : ""
+            ref={textEditor}
+            className={`absolute z-[2] m-0 resize-none rounded-[3px] border-0 bg-surface p-0 ring-1 ring-accent overflow-hidden font-sans text-ink outline-none${
+              editorPlace.centered ? " -translate-x-1/2 text-center" : ""
             }${editorPlace.bold ? " font-semibold" : ""}`}
             aria-label="Shape text"
             autoFocus
@@ -2561,7 +2604,11 @@ export function BoardCanvas({
               top: editorPlace.top + (sheet.current === null || svg.current === null ? 0 : svg.current.getBoundingClientRect().top - sheet.current.getBoundingClientRect().top),
               width: editorPlace.width,
               fontSize: editorPlace.px * camera.scale,
-              lineHeight: `${LINE_OF(editorPlace.px) * camera.scale}px`,
+              lineHeight: `${editorPlace.lineHeight * camera.scale}px`,
+              transform: editorPlace.topAligned ? undefined : "translateY(-50%)",
+              tabSize: 4,
+              whiteSpace: "pre-wrap",
+              overflowWrap: "anywhere",
             }}
             value={editor.value}
             onInput={(event) => setEditor({ ...editor, value: event.currentTarget.value })}

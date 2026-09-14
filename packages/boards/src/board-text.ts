@@ -36,69 +36,60 @@ export const BOARD_TEXT_LINE_OF = (px: number): number => Math.round((px * 14) /
  *  size; a larger size wraps at the same width, so fewer characters fit. */
 export const TEXT_SHAPE_MAX_WIDTH_PX = 320
 
-const splitLongWord = (word: string, capacity: number): string[] => {
-  const letters = Array.from(word)
-  const pieces: string[] = []
-  for (let start = 0; start < letters.length; start += capacity) {
-    pieces.push(letters.slice(start, start + capacity).join(""))
-  }
-  return pieces
-}
+/** Authored linked titles share these dimensions with the card and image.
+ * A state row remains below the title; live details never alter authored fit. */
+export const BOARD_LINK_TITLE = { insetX: 10, insetY: 8, px: 12.5, line: 17.5, stateRoom: 19.1 } as const
 
-/** Wrap prose to a box's usable width while preserving explicit line breaks.
- * Words are kept whole when they fit; one word wider than the box is split so
- * it cannot reintroduce the overflow this layout prevents. */
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" })
+const segmentsOf = (text: string): string[] => Array.from(graphemes.segment(text), (part) => part.segment)
+/** Approximate columns, not font metrics. Tabs use the same four-column stops
+ * as the native editor; combining sequences remain one indivisible unit. */
+export const boardTextColumns = (text: string): number => segmentsOf(text).reduce(
+  (columns, part) => columns + (part === "\t" ? 4 - columns % 4 : 1), 0,
+)
+
+/** Source-preserving visual slices. Explicit newlines separate paragraphs;
+ * whitespace stays in its original order, and no grapheme is cut in half.
+ * Width remains an estimate; native soft wrapping can differ at thresholds. */
 export const wrapBoardText = (text: string, maxWidth: number): string[] => {
   const capacity = Math.max(1, Math.floor(maxWidth / BOARD_LABEL_CHAR_PX))
   const wrapped: string[] = []
-
-  for (const explicitLine of text.split("\n")) {
-    const words = explicitLine.trim().split(/\s+/u).filter((word) => word.length > 0)
-    if (words.length === 0) {
+  for (const paragraph of text.split("\n")) {
+    const parts = segmentsOf(paragraph)
+    if (parts.length === 0) {
       wrapped.push("")
       continue
     }
-
-    let line = ""
-    let lineLength = 0
-    for (const word of words) {
-      const wordLength = Array.from(word).length
-      const candidateLength = lineLength + (line.length === 0 ? 0 : 1) + wordLength
-      if (candidateLength <= capacity) {
-        line = line.length === 0 ? word : `${line} ${word}`
-        lineLength = candidateLength
-        continue
+    let start = 0
+    while (start < parts.length) {
+      let end = start
+      let columns = 0
+      let lastBreak = start
+      while (end < parts.length) {
+        const part = parts[end]!
+        const width = part === "\t" ? 4 - columns % 4 : 1
+        if (end > start && columns + width > capacity) break
+        columns += width
+        end++
+        if (/\s/u.test(part)) lastBreak = end
       }
-      if (line.length > 0) {
-        wrapped.push(line)
-        line = ""
-        lineLength = 0
-      }
-      if (wordLength <= capacity) {
-        line = word
-        lineLength = wordLength
-        continue
-      }
-      const pieces = splitLongWord(word, capacity)
-      wrapped.push(...pieces.slice(0, -1))
-      line = pieces.at(-1) ?? ""
-      lineLength = Array.from(line).length
+      if (end < parts.length && lastBreak > start) end = lastBreak
+      wrapped.push(parts.slice(start, end).join(""))
+      start = end
     }
-    if (line.length > 0) wrapped.push(line)
   }
-
   return wrapped
 }
 
 /** The words inside a box, wrapped to its usable width — the exact call
  *  the canvas and the image both make. */
-export const boxTextLines = (shape: BoardBoxShape): string[] =>
-  shape.text === undefined || shape.text === ""
-    ? []
-    : wrapBoardText(
-        shape.text,
-        Math.max(0, Math.abs(shape.w) - BOARD_BOX_TEXT_INSET_PX * 2),
-      )
+export const boxTextLines = (shape: BoardBoxShape): string[] => {
+  if (shape.text === undefined || shape.text === "") return []
+  const linked = shape.link !== undefined
+  const inset = linked ? BOARD_LINK_TITLE.insetX : BOARD_BOX_TEXT_INSET_PX
+  const px = linked ? BOARD_LINK_TITLE.px : BOARD_TEXT_SIZE_PX.s
+  return wrapBoardText(shape.text, Math.max(0, Math.abs(shape.w) - inset * 2) * BOARD_TEXT_SIZE_PX.s / px)
+}
 
 /** A free text shape's prose, wrapped at TEXT_SHAPE_MAX_WIDTH_PX scaled to
  *  the shape's size; explicit line breaks are kept. */
@@ -119,14 +110,17 @@ export const textShapeLines = (shape: BoardTextShape): string[] =>
 export const fitBoxToText = (shape: BoardBoxShape): BoardBoxShape => {
   if (shape.text === undefined || shape.text === "") return shape
   if (shape.w <= 0 || shape.h <= 0) return shape
-  const inset = BOARD_BOX_TEXT_INSET_PX * 2
+  const linked = shape.link !== undefined
+  const inset = (linked ? BOARD_LINK_TITLE.insetX : BOARD_BOX_TEXT_INSET_PX) * 2
+  const char = BOARD_LABEL_CHAR_PX * (linked ? BOARD_LINK_TITLE.px / BOARD_TEXT_SIZE_PX.s : 1)
   const words = shape.text.split(/\s+/u).filter((word) => word.length > 0)
-  const longest = words.reduce((widest, word) => Math.max(widest, Array.from(word).length), 0)
-  const w = Math.max(shape.w, longest * BOARD_LABEL_CHAR_PX + inset)
-  const lines = wrapBoardText(shape.text, Math.max(0, w - inset))
+  const longest = words.reduce((widest, word) => Math.max(widest, boardTextColumns(word)), 0)
+  const w = Math.max(shape.w, longest * char + inset)
+  const lines = boxTextLines({ ...shape, w })
   const h = Math.max(
     shape.h,
-    lines.length * BOARD_TEXT_LINE_OF(BOARD_TEXT_SIZE_PX.s) + inset,
+    lines.length * (linked ? BOARD_LINK_TITLE.line : BOARD_TEXT_LINE_OF(BOARD_TEXT_SIZE_PX.s)) +
+      (linked ? BOARD_LINK_TITLE.insetY * 2 + BOARD_LINK_TITLE.stateRoom : inset),
   )
   return w === shape.w && h === shape.h ? shape : { ...shape, w, h }
 }

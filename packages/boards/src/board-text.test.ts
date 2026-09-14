@@ -14,8 +14,14 @@ import {
 } from "./board-text"
 
 describe("wrapBoardText", () => {
+  test("preserves repeated spaces, tabs and graphemes in visual line slices", () => {
+    for (const text of ["  a  b  ", "a\tb", "👩‍💻é👩‍💻"]) {
+      expect(wrapBoardText(text, 14).join("")).toBe(text)
+    }
+    expect(wrapBoardText("👩‍💻é", 7)).toEqual(["👩‍💻", "é"])
+  })
   test("keeps explicit breaks and blank lines, and splits a word wider than the box", () => {
-    expect(wrapBoardText("alpha beta\ngamma", 35)).toEqual(["alpha", "beta", "gamma"])
+    expect(wrapBoardText("alpha beta\ngamma", 35)).toEqual(["alpha", " beta", "gamma"])
     expect(wrapBoardText("alpha\n\nbeta", 100)).toEqual(["alpha", "", "beta"])
     expect(wrapBoardText("abcdefghijk", 35)).toEqual(["abcde", "fghij", "k"])
   })
@@ -44,6 +50,14 @@ describe("fitBoxToText", () => {
     expect(boxTextLines(fitted).length).toBe(5)
     expect(fitted.h).toBe(5 * BOARD_TEXT_LINE_OF(BOARD_TEXT_SIZE_PX.s) + BOARD_BOX_TEXT_INSET_PX * 2)
     expect(fitted.h).toBeGreaterThan(60)
+  })
+
+  test("linked titles keep every source slice and reserve the state row", () => {
+    const source = box({ w: 100, h: 40, text: "  title  words\nsecond\nthird", link: { session: "worker" } })
+    const fitted = fitBoxToText(source)
+    const lines = boxTextLines(fitted)
+    expect(lines.join("")).toBe(source.text!.replaceAll("\n", ""))
+    expect(fitted.h).toBeGreaterThanOrEqual(lines.length * 17.5 + 16 + 19.1)
   })
 
   test("one long word grows the width instead of being split", () => {
@@ -82,7 +96,7 @@ describe("textShapeLines", () => {
       TEXT_SHAPE_MAX_WIDTH_PX / ((BOARD_LABEL_CHAR_PX * BOARD_TEXT_SIZE_PX.l) / BOARD_TEXT_SIZE_PX.s),
     )
     expect(large.length).toBeGreaterThan(small.length)
-    expect(small.join(" ")).toBe(words)
+    expect(small.join("")).toBe(words)
   })
 
   test("explicit line breaks are kept", () => {
