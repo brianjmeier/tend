@@ -2502,7 +2502,7 @@ for (const matches of [true, false]) test(`conflict Reload saved ${matches ? "ad
   const editor = editorOf(view.container)
   act(() => type(editor, "my draft"))
   await view.findByText(/Unsaved · v/)
-  fireEvent.click(view.getByRole("button", { name: "Save", exact: true }))
+  fireEvent.click(view.getByRole("button", { name: /^Save$/ }))
   await waitFor(() => expect(daemon.saves).toHaveLength(1))
   const saved = { revision: newer, text: "new saved text\n" }
   daemon.files.set(historicalCue.target.path, saved)

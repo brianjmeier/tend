@@ -80,3 +80,12 @@ including real authored bundle. Examples type check and git diff --check pass.
 Prior desktop/phone QA and full type/dependency/build evidence remain applicable;
 this review repair is additionally covered by the real editor component tests,
 not a new live-daemon or native-device claim. Dependency impact: none.
+
+## Review test-type correction
+
+The preceding examples-type pass claim at be8cc1a9 was incorrect: its log had
+TS2353 for the new test's unsupported getByRole exact option. The combined shell
+command ended with a passing diff check, masking the type-check exit status.
+Replaced that option with an anchored /^Save$/ name matcher. Standalone
+bun run check-types:examples now exits 0. WorkerDesk suite: 81 pass, 0 fail,
+806 assertions. No product behavior or dependencies changed in this correction.
