@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { encodeChunk, sha256Hex, type RelayControl } from "../../packages/protocol/src/frames"
+import { decodeChunk, encodeChunk, sha256Hex, type RelayControl } from "../../packages/protocol/src/frames"
 import {
   RELAY_MACHINE_ENROLL_PATH,
   type HomeSession,
@@ -99,42 +99,27 @@ const helloFrom = (
   return hello
 }
 
-const answerOnePhoneRequest = async (
+const openSealedMachinePipe = async (
   core: RelayCore,
   session: HomeSession,
   socket: WorkerSocket,
   origin: string,
-): Promise<Response> => {
-  const request = new Request(`${origin}/v1/health`, {
-    headers: { "sec-fetch-site": "same-origin" },
-  })
+): Promise<void> => {
+  const request = new Request(`${origin}/pipe`)
   const route = core.routeOf(request)
   if (route === undefined) throw new Error("machine route was not recognized")
-  const carrying = core.carry(request, route, "192.0.2.1")
-  await Promise.resolve()
-  const relayed = [...socket.sent].reverse().find(
-    (control): control is Extract<RelayControl, { t: "req" }> =>
-      !(control instanceof Uint8Array) && control.t === "req",
-  )
-  if (relayed === undefined) throw new Error("machine did not receive phone request")
-  await within(session.control(JSON.stringify({
-    t: "res",
-    id: relayed.id,
-    status: 200,
-    headers: { "content-type": "text/plain" },
-  } satisfies RelayControl)), "phone response head")
-  session.chunk(encodeChunk(
-    relayed.id,
-    new TextEncoder().encode("devbox survived Worker reconstruction"),
-  ))
-  await within(session.control(JSON.stringify({
-    t: "end",
-    id: relayed.id,
-  } satisfies RelayControl)), "phone response end")
-  return within(carrying, "phone response")
+  const phoneBytes: Uint8Array[] = []
+  const opened = core.pipeOpened({ send: (bytes) => phoneBytes.push(bytes), close: () => {} }, route)
+  if ("refused" in opened) throw new Error(opened.reason)
+  opened.frame(new Uint8Array([9, 8, 7]))
+  const carried = socket.sent.at(-1)
+  if (!(carried instanceof Uint8Array)) throw new Error("machine did not receive sealed bytes")
+  expect(decodeChunk(carried)).toEqual({ id: opened.id, data: new Uint8Array([9, 8, 7]) })
+  session.chunk(encodeChunk(opened.id, new Uint8Array([6, 5, 4])))
+  expect(phoneBytes).toEqual([new Uint8Array([6, 5, 4])])
 }
 
-test("machine enrollment survives Durable Object reconstruction and serves the phone", async () => {
+test("machine enrollment survives Durable Object reconstruction and carries sealed bytes", async () => {
   const storage = new DurableStorage()
   const first = createWorkerDoorState({
     storage,
@@ -208,14 +193,12 @@ test("machine enrollment survives Durable Object reconstruction and serves the p
     `https://relay.test/i/${INSTALLATION_ID}/m/${MACHINE_ROUTE_ID}`,
   )
 
-  const response = await answerOnePhoneRequest(
+  await openSealedMachinePipe(
     reconstructed.core,
     machine,
     machineSocket,
     hello.origin,
   )
-  expect(response.status).toBe(200)
-  expect(await response.text()).toBe("devbox survived Worker reconstruction")
 
   reconstructed.core.stop()
 })

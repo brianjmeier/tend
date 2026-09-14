@@ -101,6 +101,17 @@ const enroll = (
     body: JSON.stringify(body),
   })
 
+const expectSealedMachineRoute = async (relay: Relay): Promise<void> => {
+  const socket = new WebSocket(
+    `ws://127.0.0.1:${relay.port}/i/${INSTALLATION}/m/${MACHINE_ROUTE}/pipe`,
+  )
+  const closed = new Promise<CloseEvent>((resolve) => {
+    socket.addEventListener("close", resolve)
+  })
+  await new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()))
+  expect((await closed).code).toBe(4403)
+}
+
 test("an exact live home enrolls one idempotent machine that remains reachable after the home stops", async () => {
   const machineFences = createMemoryMachineFenceRegistry()
   const relay = relayWith(machineFences)
@@ -132,34 +143,27 @@ test("an exact live home enrolls one idempotent machine that remains reachable a
       generation: 0,
       secret: MACHINE_SECRET,
     },
-    answer: async () => Response.json({ owner: "devbox" }),
+    answer: async () => {
+      throw new Error("the relay forwarded plaintext to the machine")
+    },
   })
   running.push(machine)
   machine.connect()
   await until(() => machine.status().state === "connected")
 
-  const response = await fetch(
-    `${relay.url}/i/${INSTALLATION}/m/${MACHINE_ROUTE}/v1/health`,
-    { headers: { "sec-fetch-site": "same-origin" } },
-  )
-  expect(response.status).toBe(200)
-  expect(await response.json()).toEqual({ owner: "devbox" })
+  await expectSealedMachineRoute(relay)
 })
 
-test("an unconfigured relay program keeps the legacy local-home path and refuses only machine enrollment", async () => {
+test("an unconfigured relay program admits its home and refuses only machine enrollment", async () => {
   const relay = startRelayProgram({
     PORT: "0",
     TEND_RELAY_BIND: "127.0.0.1",
     TEND_RELAY_PUBLIC_URL: "https://relay.test",
   })
   running.push(relay)
-  await connectHome(relay, async () => Response.json({ owner: "local Mac" }))
+  const home = await connectHome(relay, async () => Response.json({ owner: "local Mac" }))
 
-  const local = await fetch(`${relay.url}/h/${INSTALLATION}/v1/health`, {
-    headers: { "sec-fetch-site": "same-origin" },
-  })
-  expect(local.status).toBe(200)
-  expect(await local.json()).toEqual({ owner: "local Mac" })
+  expect(home.status().state).toBe("connected")
   expect((await enroll(relay, enrollmentBody())).status).toBe(503)
 })
 
@@ -193,18 +197,15 @@ test("the configured relay program preserves an enrolled devbox across a full re
       generation: 0,
       secret: MACHINE_SECRET,
     },
-    answer: async () => Response.json({ owner: "devbox after restart" }),
+    answer: async () => {
+      throw new Error("the relay forwarded plaintext after restart")
+    },
   })
   running.push(machine)
   machine.connect()
   await until(() => machine.status().state === "connected")
 
-  const response = await fetch(
-    `${restarted.url}/i/${INSTALLATION}/m/${MACHINE_ROUTE}/v1/health`,
-    { headers: { "sec-fetch-site": "same-origin" } },
-  )
-  expect(response.status).toBe(200)
-  expect(await response.json()).toEqual({ owner: "devbox after restart" })
+  await expectSealedMachineRoute(restarted)
 })
 
 test("invalid enrollment input and a departed home create no machine fence", async () => {

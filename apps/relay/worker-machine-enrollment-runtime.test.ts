@@ -48,13 +48,15 @@ afterAll(async () => {
   await runtime.stop()
 })
 
-test.skipIf(wrangler === null)("the Worker forwards home-authorized enrollment and then routes the machine", async () => {
+test.skipIf(wrangler === null)("the Worker enrolls through the home and opens the machine's sealed pipe", async () => {
   const relay = runtime.relay()
   const home = createHomeLink({
     scope: fixtureScope(),
     relayUrl: `${relay.wsUrl}/hosts`,
     identity: { id: INSTALLATION_ID, secret: HOME_SECRET },
-    answer: async () => new Response(null, { status: 404 }),
+    answer: async () => {
+      throw new Error("the Worker forwarded plaintext to the home")
+    },
   })
   links.push(home)
   home.connect()
@@ -92,18 +94,20 @@ test.skipIf(wrangler === null)("the Worker forwards home-authorized enrollment a
       generation: 0,
       secret: MACHINE_SECRET,
     },
-    answer: async () => Response.json({ owner: "Worker devbox" }),
+    answer: async () => {
+      throw new Error("the Worker forwarded plaintext to the machine")
+    },
   })
   links.push(machine)
   machine.connect()
   await until(() => machine.status().state === "connected")
 
-  const response = await fetch(
-    `${relay.url}/i/${INSTALLATION_ID}/m/${MACHINE_ROUTE_ID}/v1/health`,
-    { headers: { "sec-fetch-site": "same-origin" } },
+  const socket = new WebSocket(
+    `${relay.wsUrl}/i/${INSTALLATION_ID}/m/${MACHINE_ROUTE_ID}/pipe`,
   )
-  expect(response.status).toBe(200)
-  expect(await response.json()).toEqual({ owner: "Worker devbox" })
+  const closed = new Promise<CloseEvent>((resolve) => socket.addEventListener("close", resolve))
+  await new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()))
+  expect((await closed).code).toBe(4403)
 })
 
 const runtimes: ReturnType<typeof createDaemonRuntime>[] = []

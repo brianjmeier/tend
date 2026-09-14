@@ -20,12 +20,8 @@ const runtime = new LocalWorkerRuntime({
   externalUrl: process.env.TEND_RELAY_TEST_URL,
 })
 
-/* wrangler dev's local proxy never tells workerd that a phone hung up, so
-   that one expectation cannot be observed here; production hears it through
-   `enable_request_signal` + `request_signal_passthrough` (wrangler.toml). */
 await withLocalWorker("cloudflare worker", runtime, () => {
   runRelaySuite("cloudflare worker", runtime.relay, {
-    hangUpObservable: false,
     departedHomeCanBeReclaimed: true,
   })
 })

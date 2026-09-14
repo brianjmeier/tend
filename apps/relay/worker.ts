@@ -4,11 +4,10 @@
  *
  * One object holds every home's socket through the Hibernation API: while
  * nothing is in flight the object sleeps and pays nothing, the sockets stay
- * connected at Cloudflare's edge, and a phone's next request wakes it. The
+ * connected at Cloudflare's edge, and a phone pipe wakes it. The
  * home a socket belongs to rides the socket itself (`serializeAttachment`),
  * so a nap forgets no home — and a phone's pipe rides its own socket the
- * same way, so a nap forgets no pipe either. Pending answers never span a
- * nap — an object with a request in flight is awake by definition.
+ * same way, so a nap forgets no pipe either.
  *
  * Not carried over from Bun: the relay-initiated protocol ping (the runtime
  * has no `ping()`); a dead home is learnt when its socket closes, and the
@@ -21,6 +20,7 @@ import {
   RELAY_HOSTS_PATH,
   RELAY_LOOKUP_PATH,
   RELAY_MACHINE_ENROLL_PATH,
+  relayBrowserGuidance,
   type HomeSession,
   type PipeSession,
   type RelayCore,
@@ -39,11 +39,6 @@ type Env = {
 
 /** Every home dials the one door, so one object is the whole relay. */
 const DOOR = "the-door"
-/** The Worker in front names each phone's answer so it can hang it up: a
- *  phone's disconnect does not cross into the object on its own. */
-const TICKET_HEADER = "x-tend-relay-ticket"
-const HANG_UP_PATH = "/_hang-up"
-
 export class TendRelayDoor extends DurableObject<Env> {
   private readonly core: RelayCore
   private readonly sessions: Map<WebSocket, HomeSession>
@@ -91,16 +86,12 @@ export class TendRelayDoor extends DurableObject<Env> {
         this.sessions.set(server, this.core.homeOpened(server, request))
       })
     }
-    if (url.pathname === "/" || url.pathname === "/health") {
+    const route = this.core.routeOf(request)
+    if (route === undefined && (url.pathname === "/" || url.pathname === "/health")) {
       return Response.json(
         { relay: "tend", homes: this.core.connectedHomes().length },
         { headers: { "cache-control": "no-store" } },
       )
-    }
-    if (url.pathname === HANG_UP_PATH) {
-      const ticket = url.searchParams.get("ticket")
-      if (ticket !== null) this.core.hangUp(ticket)
-      return new Response(null, { status: 204 })
     }
     if (url.pathname === RELAY_LOOKUP_PATH) {
       return this.core.lookup(request, request.headers.get("cf-connecting-ip") ?? "unknown")
@@ -111,7 +102,6 @@ export class TendRelayDoor extends DurableObject<Env> {
         request.headers.get("cf-connecting-ip") ?? "unknown",
       )
     }
-    const route = this.core.routeOf(request)
     if (route === undefined) return new Response(null, { status: 404 })
     if (this.core.isPipeRoute(route)) {
       return this.upgrade(request, "a phone opens a pipe with a WebSocket", (server) => {
@@ -124,9 +114,10 @@ export class TendRelayDoor extends DurableObject<Env> {
         this.pipes.set(server, pipe)
       })
     }
-    const address = request.headers.get("cf-connecting-ip") ?? "unknown"
-    const ticket = request.headers.get(TICKET_HEADER) ?? undefined
-    return this.core.carry(request, route, address, ticket)
+    if (request.method === "GET" || request.method === "HEAD") {
+      return relayBrowserGuidance(request.method)
+    }
+    return new Response(null, { status: 404 })
   }
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
@@ -164,32 +155,8 @@ export class TendRelayDoor extends DurableObject<Env> {
 }
 
 export default {
-  async fetch(request: Request, env: Env, ctx: { waitUntil(promise: Promise<unknown>): void }): Promise<Response> {
+  async fetch(request: Request, env: Env): Promise<Response> {
     const door = env.RELAY.get(env.RELAY.idFromName(DOOR))
-    const url = new URL(request.url)
-    if (url.pathname === HANG_UP_PATH) return new Response(null, { status: 404 })
-    if (url.pathname === RELAY_MACHINE_ENROLL_PATH) return door.fetch(request)
-    /* Sockets — an endpoint's, or a phone's pipe — go straight to the object. */
-    if (url.pathname === RELAY_HOSTS_PATH || request.headers.get("upgrade")?.toLowerCase() === "websocket") {
-      return door.fetch(request)
-    }
-    if (!url.pathname.startsWith("/h/") && !url.pathname.startsWith("/i/")) {
-      /* health, the domain door: nothing to hang up */
-      return door.fetch(request)
-    }
-    const ticket = crypto.randomUUID()
-    const named = new Request(request, { headers: new Headers(request.headers) })
-    named.headers.set(TICKET_HEADER, ticket)
-    const answer = await door.fetch(named)
-    if (answer.body === null) return answer
-    /* The phone's side of the stream is the Worker's: when the phone goes,
-       the pipe fails here, and the object is told to stop the home. */
-    const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>()
-    ctx.waitUntil(
-      answer.body.pipeTo(writable).catch(async () => {
-        await door.fetch(new Request(`${url.origin}${HANG_UP_PATH}?ticket=${ticket}`)).catch(() => {})
-      }),
-    )
-    return new Response(readable, { status: answer.status, headers: answer.headers })
+    return door.fetch(request)
   },
 }

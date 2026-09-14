@@ -1,70 +1,48 @@
 # Tend relay
 
-How a phone reaches a Mac's Tend from anywhere. The Mac's daemon dials **out**
-to this relay and stays connected; the phone talks plain HTTPS to the relay,
-which carries each request down that socket and streams the answer back.
-Nothing is ever open inbound on the Mac. A legacy local home is known only
-while connected; its id (26 characters the daemon minted) is the routing key
-and the only thing a local phone URL carries. The relay durably stores only
-opaque ownership fences for explicitly enrolled remote machines—never context,
-conversation, procedure, or phone data.
+How the Tend app reaches a computer from anywhere. The daemon dials **out**
+to this relay and stays connected. The app opens a sealed WebSocket pipe;
+the relay forwards its encrypted frames. No inbound relay connection is needed
+on the computer.
 
-Trust, on the page doors: TLS ends at the relay, so the relay sees the bytes
-it carries — the same posture as Claude Code's and Codex's remote links.
-
-Trust, on the pipe door (2026-09-03): none needed. A phone opens
-`wss://<relay>/h/<hostId>/pipe`, the relay tells the home `pipe-open` and
-from then on carries binary frames between the two unread; inside is the
-seal (`apps/daemon/src/transport/seal.ts`) — P-256 ECDHE against the home's static key, which
-the phone pins by the fingerprint in the pairing QR, AES-256-GCM per
-direction. What the relay sees of a sealed line is that it exists. Anyone
-can run this relay for anyone — a friend's, a VPS, the Worker below — and
-the home decides who it talks to, not the relay.
+The seal uses P-256 ECDHE against the daemon's static key, pinned by the
+fingerprint in the pairing QR, and AES-256-GCM per direction. The relay cannot
+read the app's context, conversation or API payloads. It can see endpoint
+identifiers, authentication controls, connection addresses, timing and frame
+sizes. Ownership fences and abuse-control records are separate from these
+sealed payloads; see the host configuration below.
 
 ## Doors
 
-- `wss://<relay>/hosts` — a home. First frame `{"t":"auth","hostId","secret"}`;
-  the relay answers `{"t":"hello","origin","base"}`. Then `req` / `res` /
-  binary chunks (`[4-byte id][bytes]`) / `end` / `abort`; pings every 30 s,
-  a home silent for 60 s is dropped. Independently, every daemon link sends an
-  application `ping` 30 seconds after `hello`; the relay returns the exact
-  `pong`, and a missing acknowledgement for 10 seconds retires and redials the
-  apparently-open carrier.
-- The same outbound socket door accepts `machine-auth` only for an already
-  enrolled installation/machine tuple. Its phone route is
-  `/i/<installationId>/m/<machineRouteId>/…`; it carries daemon APIs but not
-  pairing, device enrollment, or the installation shell.
-- `POST /_tend/v1/machine-enroll` — the private activation control plane. An
-  exact live home authorizes one opaque machine-secret digest; the bounded,
-  no-CORS endpoint never accepts a raw machine secret or creates a phone route.
-- `https://<relay>/h/<hostId>/…` — a phone (path mode). The relay strips the
-  prefix and hands the daemon `x-tend-base: /h/<hostId>` so the page is
-  served base-relative. In path mode all homes share one origin, so
-  `/v1/*` requests require same-origin proof from that home's own page:
-  `Sec-Fetch-Site: same-origin` or a `Referer` path under `/h/<hostId>/`.
-  **Path mode is one home per phone.** The phone's device record and key
-  vault are the browser's, scoped to the origin and not to the home: a
-  phone paired to two homes on one relay in path mode overwrites its own
-  pairing, and a page of one home can reach for another's key material
-  once it knows that home's id. A phone that must reach several homes
-  uses subdomain mode below, or the launcher's sealed line (one origin per
-  pipe, on the phone itself). Registrations can be pinned with
-  `ALLOWED_HOMES`, a comma-separated list of host ids; an empty or absent
-  value accepts any home.
-- `https://<hostId>.<domain>/…` — a phone (subdomain mode), when
-  `TEND_RELAY_DOMAIN` is set and a wildcard certificate sits in front. Each
-  home gets its own origin — the stronger posture.
-- `wss://<relay>/h/<hostId>/pipe` — a phone's sealed pipe. The relay gives
-  it an id from the home's counter (so it never collides with a request),
-  tells the home `{"t":"pipe-open","id"}`, and forwards binary frames both
-  ways as chunks under that id, unread. Either end says
-  `{"t":"pipe-close","id"}` — the home may add `code` and `reason`, which
-  the phone hears as its close. A text frame on a pipe closes it (4400);
-  a home that is not there closes it at once (4502 `home-away`); the 33rd
-  pipe on one home is refused (4429).
+- `wss://<relay>/hosts` — a daemon authenticates with
+  `{"t":"auth","hostId","secret"}` and receives
+  `{"t":"hello","origin","base"}`. The base identifies its pipe URL; it
+  does not expose a browser application. An unauthenticated connection has a
+  five-second grace period. Every daemon link sends an application `ping`
+  30 seconds after `hello`; a missing acknowledgement for 10 seconds retires
+  and redials the carrier. Bun also sends protocol pings and drops silent homes.
+- `wss://<relay>/h/<hostId>/pipe` — an app's sealed pipe. The relay sends
+  `{"t":"pipe-open","id"}` to the daemon and forwards binary frames in both
+  directions under that id. Either end closes it with `pipe-close`; a daemon
+  can include a close code and reason. Text frames are refused (4400), an
+  unavailable home closes the pipe (4502), and a 33rd concurrent pipe is
+  refused (4429).
+- With `TEND_RELAY_DOMAIN` and a wildcard certificate, the corresponding
+  subdomain pipe is `wss://<hostId>.<domain>/pipe`.
+- The hosts socket also accepts `machine-auth` for an already enrolled
+  installation/machine tuple. Its sealed pipe is
+  `/i/<installationId>/m/<machineRouteId>/pipe`.
+- `POST /_tend/v1/machine-enroll` — activation control plane. An exact live
+  home authorizes an opaque machine-secret digest. This bounded, no-CORS
+  endpoint does not accept a raw machine secret.
+- `POST /pair-lookup` — pairing-code lookup for the launcher, described below.
+- `/health` — relay health, without contacting a daemon.
 
-Answers: 502 `home-away` when the home is not connected; 429 on
-`/v1/pair` beyond 10 attempts a minute from one address; 413 beyond 1 MiB.
+Browser page and plaintext daemon API routes are removed. Opening a former
+browser page shows only instructions to install the Tend app and scan its
+pairing QR. It does not load a daemon's page, assets or conversation.
+`ALLOWED_HOMES` restricts daemon authentication to a comma-separated list of
+host ids; empty or absent accepts any home. It never grants browser access.
 
 ## Deploy once — two homes for the same relay
 
@@ -116,12 +94,12 @@ Fly is one worked example of hosting the Bun build; `bun run relay-entry.ts`
 runs the same program on any machine with Bun, and the `Dockerfile` on any
 container host. The daemon's built-in default is the Worker
 (`wss://tend-relay.tend-relay.workers.dev/hosts`, `DEFAULT_RELAY_URL` in
-`apps/daemon/src/transport/relay-link.ts`); Settings › Connections › Relay dials any other. Nothing else
+`apps/daemon/src/phone/relay-link.ts`); Settings › Connections › Relay dials any other. Nothing else
 to configure — the desktop mints its home id and secret at first run, the
 phone scans the QR. The mounted volume stores only the opaque machine-fence
 SQLite registry used by authenticated remote activation. Omitting
-`TEND_RELAY_MACHINE_FENCE_PATH` keeps a local/dev relay legacy-only: `/h`
-continues unchanged and the private machine-enrollment endpoint returns 503.
+`TEND_RELAY_MACHINE_FENCE_PATH` keeps a local/dev relay legacy-only: the sealed `/h/<hostId>/pipe` route
+continues to work and the private machine-enrollment endpoint returns 503.
 
 For another container host, build from the repository root:
 
@@ -133,20 +111,11 @@ The image preserves `apps/relay/` and its shared `packages/protocol/src/`
 imports. The Dockerfile's adjacent ignore file limits the build context to
 those TypeScript sources and the relay package manifest.
 
-The Cloudflare Worker relay is experimental until its unauthenticated-socket
-and oversized-frame ceilings are hardened; the Bun relay already has them.
-
-What the Worker does not carry over from Bun: the relay-initiated WebSocket
-protocol ping (the runtime has no `ping()`). The shared application `ping` /
-`pong` control frames instead give Bun and Worker links the same bounded
-half-open detection and redial behavior. A phone that
-hangs up reaches the home as an abort through `enable_request_signal` +
-`request_signal_passthrough` (set in `wrangler.toml`) and the Worker's own
-pipe of the answer; `wrangler dev`'s local proxy never passes a disconnect
-on, so that one behaviour is the production runtime's to prove (the suite
-skips it locally and says so). Inside the object a phone's stream ends
-cleanly rather than with an error (an errored stream is an uncaught error
-that resets the object); a phone's client reopens on any end.
+The Worker does not send relay-initiated WebSocket protocol pings. Shared
+application `ping` / `pong` controls provide bounded half-open detection and
+redial on both hosts. Sealed pipe closure is propagated to the other end.
+Worker runtime tests remain necessary; core tests alone do not establish
+production hibernation or recovery behavior.
 
 ## Local
 
@@ -166,7 +135,8 @@ itself, or uses `TEND_RELAY_TEST_URL` when one is already running).
 The launcher never shows a URL: a person scans or types the pairing code, and
 the relay says whose it is. Each home tells the relay its **live code as a
 SHA-256 digest** over the hosts socket (`{"t":"code","digest",…}` — the relay
-never holds the code); `POST /pair-lookup {"code":"XXXX-XXXX"}` answers
+stores the digest, not the code). The lookup request itself sends the typed
+code to the relay; `POST /pair-lookup {"code":"XXXX-XXXX"}` answers
 `{"home":"<hostId>"}`, `404 code-unknown`, or `429` after five tries from one
 address in ten minutes. It is the one route answered with CORS (`*`) — the
 launcher's page is another origin. The daemon still judges the code itself at
