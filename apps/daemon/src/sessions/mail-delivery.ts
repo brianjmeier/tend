@@ -34,10 +34,9 @@
  * the mailbox's own revision would close that window; nothing here pretends
  * it is closed.
  *
- * A session's own words are not delivered to it. The `to: user` note an
- * agent writes into its own mailbox for the person's Inbox is authored and
- * received by the same session; speaking it back would be a lane talking
- * to itself.
+ * A session's own words are not delivered to it. A `to: user` message an
+ * agent writes into its own mailbox is authored and received by the same
+ * session; speaking it back would be a lane talking to itself.
  */
 
 import type { DaemonScope } from "../runtime/daemon-runtime"
@@ -78,18 +77,18 @@ const spokenAuthor = (from: MessageAuthor): string =>
       ? `context ${from.contextId}`
       : "the user"
 
-/** One turn's worth of mail, as the lane reads it. The messages arrive
+/** One turn's worth of coordination messages, as the lane reads them. They arrive
  *  together because they were committed together — one turn, not six.
  *
  *  The sentinel first line is what keeps this from passing for the person
- *  speaking: the agent reads mail plainly labelled as mail, with each
- *  message's own author and revision, and the transcript prints it in the
- *  mail voice rather than in the user's turn. */
+ *  speaking: the agent reads them plainly labelled as coordination messages,
+ *  with each message's own author and revision, and the transcript presents
+ *  them separately from ordinary human chat. */
 export const mailDeliveryMessage = (
   messages: readonly SessionMessage[],
 ): string =>
   [
-    `${MAIL_DELIVERY_HEADER} Coordination mail delivered to this session's mailbox — not words from the person in this conversation.`,
+    `${MAIL_DELIVERY_HEADER} Coordination messages delivered to this session — not ordinary human chat in this conversation.`,
     ...messages.map(
       (message) =>
         `from ${spokenAuthor(message.from)} · message ${message.revision}\n${message.body}`,

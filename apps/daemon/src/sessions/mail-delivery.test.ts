@@ -27,13 +27,14 @@ const message = (
 })
 
 describe("mailDeliveryMessage", () => {
-  test("it is mail, not the person — and says so to the agent", () => {
+  test("it is a coordination message, not ordinary human chat — and says so to the agent", () => {
     const text = mailDeliveryMessage([
       message(3, { kind: "user" }, "ship it"),
     ])
 
     expect(text.startsWith(MAIL_DELIVERY_HEADER)).toBe(true)
-    expect(text).toContain("not words from the person in this conversation")
+    expect(text).toContain("Coordination messages delivered to this session")
+    expect(text).toContain("not ordinary human chat in this conversation")
     expect(text).toContain("from the user · message 3")
     expect(text).toContain("ship it")
   })

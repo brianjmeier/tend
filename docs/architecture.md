@@ -436,6 +436,10 @@ authored code outside the writer. Invalid output or an authored exception
 rejects the operation speakably. The writer rechecks the activation lease and
 commits the opaque draw and validated rows together.
 
+This generic context-owned attention contract is retained pending a future
+migration decision. It is independent of how delivered coordination messages
+are presented in a session transcript.
+
 `apps/daemon/src/sessions/inbox.ts` consumes those materialized rows and generic
 question, mail and failed-action facts. It never reads `draw.inbox`, worker
 rosters, or action-specific input fields. Session relationships use the recorded
@@ -788,28 +792,23 @@ terminal session but keeps the record whole in the document's archive —
 mailbox included; restore puts it back on its owner's region
 dead-but-revivable.
 
-The default card also carries the mail affordances, and they are droppable
-source like everything else in `tend-ui.tsx`. The unread badge is arithmetic
-on the snapshot's `mail: {revision, count}` summary alone. The drawer is
-lazy: bodies are fetched by paging `sessions.messages` ascending only once
-it is opened, because that is the only direction the read answers. The read
-cursor is client-owned presentation held in component state — it advances
-over what was actually put on screen, and no notion of "read" is ever
-written back or shared with another viewer. The send form writes through the
-`sessions.send` verb and then re-reads the mailbox rather than trusting its
-own optimistic copy. Message typography extends the two voices: user and
-context mail print, agent mail wears the hand — authorship is wire truth
-either way.
+There is currently no `SessionMail` export, native mailbox drawer, unread
+badge, or mailbox composer. The durable mailbox and its public
+`sessions.send`, `sessions.messages`, and `sessions.await` operations remain
+available to trusted contexts, agents, and authorized callers under their
+existing scopes. The optional `to: user` addressee remains durable metadata;
+it does not promise native Inbox visibility.
 
-**Mail in the transcript.** A delivered message rides pi's transcript as
-words, because words are the only thing an agent hears; it must not
-therefore read as the person speaking. The daemon prefixes Tend's own
-sentinel line (`[tend mail]`, `conversation-pages.ts`) naming it as
-coordination mail and not the words of the person in this conversation, and
-the transcript prints what follows in the mail voice — left, under the
-accent `mail` label, never in the user's right-aligned turn and with no fork
-pencil, because it is nobody's turn here. One delivery carries every message
-committed since the last: six reports are six messages and one reading.
+**Messages in the transcript.** A delivered coordination message rides pi's
+transcript as words, because words are the only thing an agent hears; it must
+not therefore read as ordinary human chat. The daemon preserves Tend's
+sentinel line (`[tend mail]`, `conversation-pages.ts`) and prints each
+wire-stamped author and message revision. The transcript shows the delivered
+body separately under the accent **Messages** label, never in the user's
+right-aligned turn and with no fork pencil. Ordinary human chat uses the
+conversation composer and `sessions.prompt`. One delivery carries every
+message committed since the last: six reports are six messages and one
+reading.
 
 ## 4. Credentials and native Pi tool discovery
 

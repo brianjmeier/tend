@@ -238,9 +238,11 @@ owning-context only;
 **the agent credential gets none**. Board snapshot gains a cheap `conversation` summary
 on WireSession: `{program, status: idle|running|waiting|exited, revision,
 epoch, pendingRequests, model?, contextPercent?}` — written on coarse
-transitions only; bodies never ride the board snapshot. Mail stays untouched
-(SessionMail becomes "notes to the agent", distinct from the pi
-conversation). Pending dialogs: `status:"waiting"` + count on the summary
+transitions only; bodies never ride the board snapshot. Durable coordination
+messages stay on the existing `sessions.send` / `sessions.messages` transport
+and delivered messages appear separately in the transcript under **Messages**.
+Ordinary human chat continues through the conversation composer and
+`sessions.prompt`. Pending dialogs: `status:"waiting"` + count on the summary
 (cards summon via the existing attention/stamp system); daemon restart drops
 pending requests with the child (correct — the asker is gone). Queue removal:
 pi RPC has no unqueue command — chips stay display-only until pi grows one

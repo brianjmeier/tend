@@ -130,13 +130,13 @@ test("the catalogue is twenty writes and five reads, each wearing its kind", () 
   ])
 })
 
-test("mail's direct reach is served to agents with nothing implied away", () => {
-  const mailEntries = TEND_TOOL_DEFINITIONS.filter(({ name }) =>
+test("coordination messages are served to agents with nothing implied away", () => {
+  const messageEntries = TEND_TOOL_DEFINITIONS.filter(({ name }) =>
     ["sessions.send", "sessions.messages", "sessions.await"].includes(name),
   )
 
-  expect(mailEntries).toHaveLength(3)
-  for (const entry of mailEntries) {
+  expect(messageEntries).toHaveLength(3)
+  for (const entry of messageEntries) {
     /* An agent may speak to any session and must hear its own refusal for
        another's inbox — so nothing is omitted from the served schema. */
     expect("agent" in entry && entry.agent.omit).toEqual([])
@@ -144,11 +144,21 @@ test("mail's direct reach is served to agents with nothing implied away", () => 
 
   /* Delivery is the daemon's, and it reaches a recipient that never
      stopped as well as one that did — a mailbox nobody is made to poll. */
-  expect(mailEntries[0]!.description).toContain(
+  expect(messageEntries[0]!.description).toContain("coordination message")
+  expect(messageEntries[0]!.description).toContain(
     "the daemon delivers it to the recipient itself",
   )
-  expect(mailEntries[0]!.description).toContain(
+  expect(messageEntries[0]!.description).toContain(
     "a resting recipient is revived",
+  )
+  expect(messageEntries[0]!.description).toContain(
+    "Ordinary human conversation uses sessions.prompt",
+  )
+  expect(messageEntries[1]!.description).toContain(
+    "coordination messages in revision order",
+  )
+  expect(messageEntries[2]!.description).toContain(
+    "a coordination message arrives past a revision",
   )
 })
 
