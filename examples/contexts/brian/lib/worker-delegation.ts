@@ -2239,7 +2239,7 @@ const createDevboxWorkerDelegation = (
 	});
 
 /**
- * The one delegation every personal context shares. A context delegates from
+ * The one delegation every authored context shares. A context delegates from
  * an explicit user-dispatched action with its own context origin, for example
  * `workerDelegation.delegate(tend, ctx, { role, goal, origin: { kind:
  * "context", contextId: "prs", goal: "#2135" } })`. There is no
