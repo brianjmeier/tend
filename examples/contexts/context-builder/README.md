@@ -7,6 +7,35 @@ activates it through `tend.contexts.load`. Copy this directory into your
 existing Tend configuration and edit it as yours. This example documents that
 configured authoring flow; it does not claim a packaged first-install experience.
 
+## Prepare packaged source for explicit recovery
+
+The packaged source is read-only inventory, not a directory to activate directly.
+When Tend shows preparation metadata, choose a new absolute output directory and
+run the copy-owned preparation script explicitly. For example, in a POSIX shell:
+
+```sh
+readonly PREPARATION_SCRIPT='/Applications/Tend.app/Contents/Resources/tend-context-sources/context-builder/prepare-source.ts'
+readonly PACKAGED_SOURCE_ROOT='/Applications/Tend.app/Contents/Resources/tend-context-sources'
+readonly NEW_OUTPUT_ROOT='/Users/person/Tend sources/recovery-1'
+bun run "$PREPARATION_SCRIPT" --source "$PACKAGED_SOURCE_ROOT" --output "$NEW_OUTPUT_ROOT"
+```
+
+Every path remains quoted as one shell argument. Replace the three example values
+with the exact absolute paths shown by Tend and the new output you chose; do not
+paste untrusted text into a command. The output's parent must already exist as a
+canonical directory without symbolic links, and the output itself must not already
+exist. A successful run prints absolute paths for the prepared root,
+`context-builder`, `examples`, and `drafts`. Enter its `context-builder` path in
+Tend's ordinary New context source field. The script makes no Tend call and starts
+no context or session.
+
+The script validates every packaged file against `manifest.json`, stages a complete
+tree beside the chosen output, and publishes it with the operating system's
+exclusive atomic rename. It refuses collisions and symbolic links rather than
+replacing them. The prepared Builder and examples are user-owned; later package
+updates do not rewrite them. Its configuration points only to that prepared tree's
+`examples` and `drafts` paths.
+
 ## Configure
 
 `tend.context.ts` reads two paths and refuses to guess either:

@@ -36,6 +36,26 @@ export interface TendSettings {
   readonly contextsDirectory: string
 }
 
+/** The native shell's one-time account of bundled context sources offered at
+ * first install. It is connection metadata only: clients display the result
+ * and never treat it as settings or execute work from it. */
+export interface TendInitialSources {
+  readonly available: readonly {
+    readonly name: string
+    readonly directory: string
+  }[]
+  readonly outcome: {
+    readonly status: "complete" | "skipped-existing" | "incomplete"
+    readonly detail?: string
+  }
+  /** A packaged, inert source-preparation utility and the source tree it
+   * reads. The renderer may show these paths; it never invokes the script. */
+  readonly preparation?: {
+    readonly script: string
+    readonly sourceDirectory: string
+  }
+}
+
 export type TendChatConfigure = ConversationControlChange
 
 // ---------------------------------------------------------------------------
@@ -354,6 +374,7 @@ export type TendClientIssueCode =
 export type TendClientState =
   | {
       readonly status: "connecting"
+      readonly initialSources?: TendInitialSources
       readonly settings?: TendSettings
       readonly snapshot?: TendBoardSnapshot
       /**
@@ -365,11 +386,13 @@ export type TendClientState =
     }
   | {
       readonly status: "ready"
+      readonly initialSources?: TendInitialSources
       readonly snapshot: TendBoardSnapshot
       readonly settings: TendSettings
     }
   | {
       readonly status: "unavailable"
+      readonly initialSources?: TendInitialSources
       readonly issue: {
         readonly code: TendClientIssueCode
         readonly message: string

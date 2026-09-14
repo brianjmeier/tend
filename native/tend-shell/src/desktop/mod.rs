@@ -23,6 +23,9 @@ mod daemon_log;
 mod daemon_restart;
 #[deny(clippy::let_underscore_must_use)]
 mod http_head;
+#[path = "initial-sources.rs"]
+#[deny(clippy::let_underscore_must_use)]
+mod initial_sources;
 #[deny(clippy::let_underscore_must_use)]
 mod issue;
 #[deny(clippy::let_underscore_must_use)]
@@ -63,6 +66,7 @@ use std::{
 };
 
 use daemon::{DaemonBootstrap, DaemonCoordinator, DaemonOwner, DaemonStatus};
+use initial_sources::{InitialSources, InitialSourcesMetadata};
 use launch_agent::{LaunchAgent, LaunchAgentActivation};
 use preferences::{PreferencesIssue, PreferencesStore};
 use serde::Serialize;
@@ -218,7 +222,12 @@ impl NativeState {
             settings: SettingsStore::new(
                 config_directory.join("settings.json"),
                 TendSettings::defaults(&home_directory),
-            ),
+            )
+            .with_initial_sources(InitialSources::new(
+                resource_directory.join("tend-context-sources"),
+                data_directory.join("initial-sources.json"),
+                data_directory.clone(),
+            )),
             preferences: PreferencesStore::new(data_directory.join("board.json")),
             socket_path: data_directory.join("tend.sock"),
             linux_runtime_path: resource_directory.join("tend-bun-linux-x64.gz"),
@@ -334,6 +343,8 @@ struct NativeBootstrap {
     settings: TendSettings,
     daemon: DaemonBootstrap,
     login_autostart_enabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    initial_sources: Option<InitialSourcesMetadata>,
 }
 
 /// `retry` is a person's press on Retry: a daemon the shell had given up on
@@ -351,6 +362,7 @@ fn native_bootstrap(
                 state.daemon.forgive();
             }
             let settings = state.settings.load_or_create()?;
+            let initial_sources = state.settings.initial_sources_metadata();
             let daemon_selection = state.refresh_launch_agent(&settings);
             let login_autostart_enabled = daemon_selection.owner == DaemonOwner::LaunchAgent;
             let daemon = state.daemon.ensure(
@@ -367,6 +379,7 @@ fn native_bootstrap(
                 settings,
                 daemon,
                 login_autostart_enabled,
+                initial_sources,
             })
         })
         .map_err(|()| settings_unavailable())?
@@ -1253,6 +1266,7 @@ mod tests {
                 issue: None,
             },
             login_autostart_enabled: false,
+            initial_sources: None,
         };
 
         assert_eq!(

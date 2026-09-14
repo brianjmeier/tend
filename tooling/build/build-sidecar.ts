@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { embeddedPhoneAppPlugin } from "./embedded-phone-app"
+import { writeContextSourceBundle } from "./context-source-bundle"
 
 import {
   buildLinuxArtifactDescriptor,
@@ -87,6 +88,8 @@ const artifacts = sidecarArtifacts(
   process.platform,
   process.arch,
 )
+
+await writeContextSourceBundle(projectRoot)
 
 await buildDaemon(
   entrypoint,
