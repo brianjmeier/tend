@@ -22,7 +22,7 @@ that itself begins `TEN-9 · …` stays the person's worker, never renamed,
 revived or archived as the ticket's.
 
 A copier of `@ui/delegated-presentation` ports the consumer with it: a
-`boardIntake` needs a view whose `RegionIntake` reads the prefill's `goal`
+`boardIntake` needs a view whose `RegionIntake` reads the prefill's `prompt`
 and `link` (`onRequest`) and an action whose schema admits
 `link: { session?, board, shape }` and passes it to `tend.sessions.spawn`.
 

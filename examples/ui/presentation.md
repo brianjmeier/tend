@@ -19,7 +19,7 @@ Optional fields:
 - `boardIntake`: maps a selected board shape to the input vocabulary understood
   by this context's intake. Declaring it is a promise the view keeps: the
   shell offers Delegate… on a shape whenever it is present, so the view needs a
-  `RegionIntake` whose `onRequest` reads the prefill (`goal`, and `link` as
+  `RegionIntake` whose `onRequest` reads the prefill (`prompt`, and `link` as
   `{ session, board, shape }`) and an action whose schema admits that `link`
   and passes it to `tend.sessions.spawn`. Without a consumer, leave it out —
   the shell then withholds Delegate…, which is the honest unavailable state.
