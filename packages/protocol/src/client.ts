@@ -138,6 +138,7 @@ export interface TendBoardPresencePort {
 export interface TendBoardSession {
   readonly id: string
   readonly displayName: string
+  readonly subtitle?: string
   readonly alive: boolean
   /** The session's recorded machine — compared, never interpreted. */
   readonly machine: string
@@ -429,6 +430,7 @@ export interface TendArchivedSession {
   readonly contextId: string
   readonly id: string
   readonly displayName: string
+  readonly subtitle?: string
 }
 
 /** The archive as `sessions.archived` answers it: every archived session
@@ -497,7 +499,7 @@ export interface TendSessionVerbsPort {
   readonly restore: (id: string) => Promise<void>
   readonly delete: (id: string) => Promise<void>
   readonly deleteArchived: () => Promise<TendDeleteArchivedResult>
-  readonly rename: (id: string, displayName: string) => Promise<void>
+  readonly rename: (id: string, identity: { displayName: string; subtitle?: string | null }) => Promise<void>
   /** Remember how this session's desk was left (DK-08): the desk's own
    *  bytes, stored beside the session and handed back on the next snapshot.
    *  `null` forgets it. Nothing on this side of the wire looks inside. */

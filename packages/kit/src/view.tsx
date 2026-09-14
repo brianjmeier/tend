@@ -64,6 +64,7 @@ export type RegionProps<Region = unknown, Card = unknown> = {
   sessions: Array<{
     id: string
     displayName: string
+    subtitle?: string
     alive: boolean
     machine: string
     terminal: string

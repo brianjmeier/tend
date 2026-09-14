@@ -402,7 +402,7 @@ export type ContextHost = {
    *  failure lands on the frame, never on the mover. */
   runArrival(
     contextId: string,
-    session: { id: string; displayName: string; alive: boolean },
+    session: { id: string; displayName: string; subtitle?: string; alive: boolean },
   ): Promise<void>
   /** Whether this context's activation declares a `sessionLifecycle`
    *  section (§6) — the fact spawn records an owner on. */
@@ -414,14 +414,14 @@ export type ContextHost = {
     contextId: string,
     event: {
       reason: SessionRemovalReason
-      session: { id: string; displayName: string; alive: boolean }
+      session: { id: string; displayName: string; subtitle?: string; alive: boolean }
     },
   ): Promise<void>
   /** The owner's `restore` hook, dispatched before an archived record
    *  returns. Absent section or absent hook is nothing to do. */
   runSessionRestore(
     contextId: string,
-    session: { id: string; displayName: string },
+    session: { id: string; displayName: string; subtitle?: string },
   ): Promise<void>
   stop(): Promise<void>
 }
@@ -527,6 +527,7 @@ export const startContextHosting = (options: {
         id: session.id,
         machine: session.machine,
         displayName: session.displayName,
+        ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
         alive: session.alive,
         ...(session.createdAt === undefined ? {} : { createdAt: session.createdAt }),
         ...(session.lastActiveAt === undefined ? {} : { lastActiveAt: session.lastActiveAt }),
@@ -723,7 +724,7 @@ export const startContextHosting = (options: {
 
   const runArrival = async (
     contextId: string,
-    session: { id: string; displayName: string; alive: boolean },
+    session: { id: string; displayName: string; subtitle?: string; alive: boolean },
   ): Promise<void> => {
     if (stopped) {
       throw new Error(`The context "${contextId}" is not running.`)
@@ -762,7 +763,7 @@ export const startContextHosting = (options: {
     contextId: string,
     event: {
       reason: SessionRemovalReason
-      session: { id: string; displayName: string; alive: boolean }
+      session: { id: string; displayName: string; subtitle?: string; alive: boolean }
     },
   ): Promise<void> => {
     const activation = requireLifecycleActivation(contextId)
@@ -777,7 +778,7 @@ export const startContextHosting = (options: {
 
   const runSessionRestore = async (
     contextId: string,
-    session: { id: string; displayName: string },
+    session: { id: string; displayName: string; subtitle?: string },
   ): Promise<void> => {
     const activation = requireLifecycleActivation(contextId)
     const restore = activation.config.sessionLifecycle?.restore

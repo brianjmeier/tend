@@ -31,6 +31,7 @@ const populatedDocument = (): StateDocument => ({
         {
           id: "sess-a1",
           displayName: "PR #15",
+          subtitle: "Review the parser",
           alive: true,
           machine: "local",
           terminal: "zellij",
@@ -56,6 +57,7 @@ const populatedDocument = (): StateDocument => ({
       session: {
         id: "sess-old",
         displayName: "Shelved",
+        subtitle: "Archived context",
         alive: false,
         machine: "local",
         terminal: "zellij",
@@ -155,6 +157,7 @@ describe("projectSnapshot", () => {
             {
               id: "sess-a1",
               displayName: "PR #15",
+              subtitle: "Review the parser",
               alive: true,
               machine: "local",
               terminal: "zellij",
@@ -179,6 +182,14 @@ describe("decodeStateDocument", () => {
     expect(decodeStateDocument(JSON.parse(JSON.stringify(document)))).toEqual(
       document,
     )
+  })
+
+  test("a stored subtitle is an optional string and never a rename instruction", () => {
+    const raw = JSON.parse(JSON.stringify(populatedDocument()))
+    raw.contexts[0].sessions[0].subtitle = null
+    expect(() => decodeStateDocument(raw)).toThrow(/subtitle/)
+    delete raw.contexts[0].sessions[0].subtitle
+    expect(decodeStateDocument(raw).contexts[0]!.sessions[0]).not.toHaveProperty("subtitle")
   })
 
   test("a context without its recency stamp is refused: the ladder supplies it, the decoder never does", () => {
@@ -1121,4 +1132,3 @@ describe("a document written before attention was stored (CFG-04)", () => {
     expect(() => restore(raw)).toThrow(/kept\["ctx:prs:3001"\].needsYou must be a boolean/)
   })
 })
-

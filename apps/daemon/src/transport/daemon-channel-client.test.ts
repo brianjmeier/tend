@@ -737,6 +737,31 @@ test("a conversation's boards ride the wire exactly, and a stray key inside a sh
   await expect(read({ ...summary, boards: {} })).rejects.toThrow(/unreachable/)
 })
 
+test("a remote snapshot carries an optional string subtitle and refuses null or another type", async () => {
+  const read = async (subtitle: unknown, present = true) => {
+    let seen: unknown
+    const session = {
+      id: "sess-1", displayName: "Name", ...(present ? { subtitle } : {}), alive: true,
+      machine: "remote", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { context: null, agent: null },
+    }
+    const context = { id: "work", title: "Work", updatedRevision: 1, draw: null, view: null, pendingVersion: null, sessions: [session], frame: null }
+    const client = createDaemonChannelClient({
+      socketPath: "/tmp/remote.sock", machineId: "remote",
+      fetch: async () => ndjson([
+        envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
+        envelope(1, { type: "status", status: "ready" }),
+        envelope(2, { type: "snapshot", snapshot: { revision: 1, contexts: [context] } }),
+      ]),
+    })
+    await client.readSnapshots({ onOpen: () => {}, onSnapshot: (snapshot) => { seen = snapshot.contexts[0]?.sessions[0] }, onClosed: () => {} })
+    return seen
+  }
+  await expect(read("Second line")).resolves.toMatchObject({ subtitle: "Second line" })
+  await expect(read(undefined, false)).resolves.not.toHaveProperty("subtitle")
+  await expect(read(null)).rejects.toThrow(/unreachable/)
+  await expect(read(1)).rejects.toThrow(/unreachable/)
+})
+
 test("the remote hello rejects a malformed artifact generation while retaining legacy absence", async () => {
   for (const [artifactGeneration, accepted] of [
     [undefined, true],

@@ -28,8 +28,8 @@ const recordingTend = () => {
       draw: async (id: string, card: WorkerCard) => {
         drawn.push([id, card])
       },
-      rename: async (id: string, name: string) => {
-        renamed.push([id, name])
+      rename: async (id: string, identity: { displayName: string }) => {
+        renamed.push([id, identity.displayName])
       },
       archive: async (id: string) => {
         archived.push(id)

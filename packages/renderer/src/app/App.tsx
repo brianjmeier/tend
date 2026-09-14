@@ -1393,7 +1393,7 @@ export function TendApp({
     /* The rename form prints the refusal inline, so the promise passes
        through untouched rather than landing on the card's failure line. */
     rename: (session, displayName) =>
-      client.sessions.rename(session.id, displayName),
+      client.sessions.rename(session.id, { displayName }),
     /* Mail's own surfaces print their own refusals inside the drawer, where
        the person is reading and typing, so both promises pass through
        untouched rather than landing on the card's failure line. */

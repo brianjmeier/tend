@@ -25,8 +25,8 @@ const recordingTend = () => {
         spawned.push(input)
         return { id: `plan-${spawned.length}` }
       },
-      rename: async (id: string, displayName: string) => {
-        renamed.push([id, displayName])
+      rename: async (id: string, identity: { displayName: string }) => {
+        renamed.push([id, identity.displayName])
       },
       revive: async (id: string) => {
         revived.push(id)

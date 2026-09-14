@@ -358,6 +358,7 @@ export type AgentProgramSpawn = AgentProgram
 
 export type ConversationSpawnInput = {
   displayName: string
+  subtitle?: string
   program: AgentProgramSpawn
   /** Sent as the first prompt once the child stands. */
   prompt?: string
@@ -970,6 +971,11 @@ export const createConversationHost = (options: {
     if (typeof input.displayName !== "string" || input.displayName === "") {
       speakably("A conversation needs a display name.")
     }
+    if (input.subtitle !== undefined && typeof input.subtitle !== "string") {
+      speakably("A conversation subtitle must be a string.")
+    }
+    const displayName = input.displayName
+    const subtitle = input.subtitle
     const context = writer
       .current()
       .contexts.find((candidate) => candidate.id === contextId)
@@ -1012,7 +1018,8 @@ export const createConversationHost = (options: {
                     ...candidate.sessions,
                     {
                       id,
-                      displayName: input.displayName,
+                      displayName,
+                      ...(subtitle === undefined ? {} : { subtitle }),
                       alive: true,
                       machine: machineId,
                       terminal: input.program.id,

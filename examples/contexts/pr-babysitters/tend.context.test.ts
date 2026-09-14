@@ -40,8 +40,8 @@ const recordingTend = () => {
       archive: async (id: string) => {
         archived.push(id)
       },
-      rename: async (id: string, name: string) => {
-        renamed.push([id, name])
+      rename: async (id: string, identity: { displayName: string }) => {
+        renamed.push([id, identity.displayName])
       },
       revive: async (id: string) => {
         revived.push(id)

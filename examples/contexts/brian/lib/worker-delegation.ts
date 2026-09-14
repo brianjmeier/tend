@@ -82,6 +82,7 @@ export interface WorkerTend extends ManagedCommandHost {
 		 *  file, and re-wears model/thinkingLevel at every revive. */
 		spawn(input: {
 			displayName: string;
+			subtitle?: string;
 			conversation: {
 				prompt?: string;
 				cwd?: string;
@@ -100,7 +101,7 @@ export interface WorkerTend extends ManagedCommandHost {
 		 *  `sessionLifecycle.remove` hook, never a private cleanup route. */
 		archive(id: string): Promise<void>;
 		/** The display name, once the conversation has earned a real one. */
-		rename(id: string, displayName: string): Promise<unknown>;
+		rename(id: string, identity: { displayName: string; subtitle?: string | null }): Promise<unknown>;
 		/** The conversation's items, read whole and excerpted here. */
 		transcript(input: { id: string }): Promise<WorkerTranscript>;
 		abort?(id: string): Promise<void>;
@@ -841,7 +842,7 @@ export const createWorkerDelegation = ({
 				items = transcript.items.length;
 				const named = await namerFor(tend).name({ goal: candidate.goal, items: transcript.items });
 				if (named !== undefined) {
-					if (named !== title) await tend.sessions.rename(sessionId, named);
+					if (named !== title) await tend.sessions.rename(sessionId, { displayName: named });
 					title = named;
 					policy = NAMING.policy;
 				}

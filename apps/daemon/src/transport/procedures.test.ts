@@ -246,9 +246,16 @@ describe("the user's session procedures", () => {
     const spawned = (await procedures["sessions.spawn"]({
       contextId: "workers",
       displayName: "From the app",
+      subtitle: "Initial subtitle",
       launch: { executable: "sh" },
     })) as { id: string }
     expect(writer.current().contexts[0].sessions[0].id).toBe(spawned.id)
+    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Preserved" })
+    expect(writer.current().contexts[0].sessions[0]).toMatchObject({ displayName: "Preserved", subtitle: "Initial subtitle" })
+    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Set", subtitle: "Replacement" })
+    expect(writer.current().contexts[0].sessions[0]).toMatchObject({ displayName: "Set", subtitle: "Replacement" })
+    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Cleared", subtitle: null })
+    expect(writer.current().contexts[0].sessions[0]).not.toHaveProperty("subtitle")
     await procedures["sessions.kill"]({ id: spawned.id })
     expect(writer.current().contexts[0].sessions).toEqual([])
     await runtime.dispose(); await writer.close()

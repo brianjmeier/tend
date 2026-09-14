@@ -2603,8 +2603,8 @@ describe("session affordances", () => {
       ready([aContext("workers", "Workers", [aSession("sess-w1", "Worker one")])]),
       {
         sessions: sessionVerbs({
-          rename: async (id, displayName) => {
-            renames.push({ id, displayName })
+          rename: async (id, identity) => {
+            renames.push({ id, displayName: identity.displayName })
           },
         }),
         attachment: noAttachment,

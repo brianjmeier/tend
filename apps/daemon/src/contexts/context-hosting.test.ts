@@ -5159,7 +5159,7 @@ export default defineContext({
     async remove(_tend, event, ctx) {
       await appendFile(
         ${JSON.stringify(log)},
-        ${JSON.stringify(mark)} + ":" + event.reason + ":" + ctx.sessions.length + "\\n",
+        ${JSON.stringify(mark)} + ":" + event.reason + ":" + ctx.sessions.length + ":" + (event.session.subtitle ?? "none") + "\\n",
       )
     },
   },
@@ -5177,6 +5177,7 @@ export default defineContext({
     await host.tick()
     const { id } = await sessions.verbsFor("keepers").spawn({
       displayName: "Kept",
+      subtitle: "Quiet identity",
       launch: { executable: "sh" },
     })
 
@@ -5192,7 +5193,7 @@ export default defineContext({
 
     /* v2's hook ran, and its props were the owner's own — the one session
        it still had while the disposition waited. */
-    expect((await Bun.file(log).text()).trim()).toBe("v2:archive:1")
+    expect((await Bun.file(log).text()).trim()).toBe("v2:archive:1:Quiet identity")
   })
 
   test("an owner that declares no restore hook simply has nothing to run", async () => {
@@ -5202,13 +5203,14 @@ export default defineContext({
     await host.tick()
     const { id } = await sessions.verbsFor("keepers").spawn({
       displayName: "Kept",
+      subtitle: "Quiet identity",
       launch: { executable: "sh" },
     })
 
     await sessions.userVerbs().archive(id)
     await sessions.userVerbs().restore(id)
 
-    expect((await Bun.file(log).text()).trim()).toBe("v1:archive:1")
+    expect((await Bun.file(log).text()).trim()).toBe("v1:archive:1:Quiet identity")
   })
 
   test("a session that moved away is still released by the context that made it", async () => {
@@ -5237,6 +5239,7 @@ export default defineContext({
     await host.tick()
     const { id } = await sessions.verbsFor("keepers").spawn({
       displayName: "Kept",
+      subtitle: "Quiet identity",
       launch: { executable: "sh" },
     })
 
@@ -5246,7 +5249,7 @@ export default defineContext({
     /* "keepers" ran the hook although the session now sits in "parkers" —
        and its props are its OWN sessions, which no longer include it. The
        event carries the session it is being asked to release. */
-    expect((await Bun.file(log).text()).trim()).toBe("v1:archive:0")
+    expect((await Bun.file(log).text()).trim()).toBe("v1:archive:0:Quiet identity")
   })
 })
 

@@ -1816,19 +1816,22 @@ test("duplicate rows of one archive identity keep a stable drawer representative
     {
       contextId: "workers",
       id: "duplicate-archive",
-      displayName: "Zulu copy",
+      displayName: "Same copy",
+      subtitle: "Zulu detail",
     },
     {
       contextId: "workers",
       id: "duplicate-archive",
-      displayName: "Alpha copy",
+      displayName: "Same copy",
+      subtitle: "Alpha detail",
     },
   ]
   const { remoteCalls, routed } = world({ remoteArchived })
   const representative = {
     contextId: "workers",
     id: "duplicate-archive",
-    displayName: "Alpha copy",
+    displayName: "Same copy",
+    subtitle: "Alpha detail",
   }
 
   await expect(routed.procedures["sessions.archived"]!({})).resolves.toEqual({
@@ -2016,6 +2019,12 @@ test("a forwarded archive, kill or restore outlives the owner's bounded lifecycl
   await routed.procedures["sessions.rename"]!({
     id: "session-remote",
     displayName: "Renamed",
+    subtitle: null,
+  })
+  expect(remoteCalls.find(({ name }) => name === "sessions.rename")?.input).toEqual({
+    id: "session-remote",
+    displayName: "Renamed",
+    subtitle: null,
   })
 
   /* The hook's own sixty-second bound plus the margin: the flat five-second

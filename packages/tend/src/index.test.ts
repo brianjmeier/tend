@@ -130,6 +130,23 @@ test("the catalogue is twenty writes and five reads, each wearing its kind", () 
   ])
 })
 
+test("session subtitles are optional on spawn and nullable only as a rename instruction", () => {
+  const spawn = TEND_TOOL_DEFINITIONS.find(({ name }) => name === "sessions.spawn")!
+  const rename = TEND_TOOL_DEFINITIONS.find(({ name }) => name === "sessions.rename")!
+  expect((spawn.input.properties as Record<string, unknown>).subtitle).toEqual({ type: "string" })
+  expect(spawn.input.required).not.toContain("subtitle")
+  expect((rename.input.properties as Record<string, unknown>).subtitle).toEqual({ type: ["string", "null"] })
+  expect(rename.input.required).not.toContain("subtitle")
+  const spawnInput = { contextId: "work", displayName: "Name", launch: { executable: "sh" } }
+  expect(decodeTendToolInput("sessions.spawn", spawnInput)).toEqual(spawnInput)
+  expect(decodeTendToolInput("sessions.spawn", { ...spawnInput, subtitle: "" })).toEqual({ ...spawnInput, subtitle: "" })
+  expect(() => decodeTendToolInput("sessions.spawn", { ...spawnInput, subtitle: null })).toThrow(/subtitle/)
+  expect(decodeTendToolInput("sessions.rename", { id: "s", displayName: "Name" })).toEqual({ id: "s", displayName: "Name" })
+  expect(decodeTendToolInput("sessions.rename", { id: "s", displayName: "Name", subtitle: "" })).toEqual({ id: "s", displayName: "Name", subtitle: "" })
+  expect(decodeTendToolInput("sessions.rename", { id: "s", displayName: "Name", subtitle: null })).toEqual({ id: "s", displayName: "Name", subtitle: null })
+  expect(() => decodeTendToolInput("sessions.rename", { id: "s", displayName: "Name", subtitle: 1 })).toThrow("string or null")
+})
+
 test("the public board catalogue uses a neutral context-board example", () => {
   for (const name of ["board.patch", "board.read"] as const) {
     const description = TEND_TOOL_DEFINITIONS.find((entry) => entry.name === name)!.description

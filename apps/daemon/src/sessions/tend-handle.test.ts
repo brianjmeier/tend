@@ -553,6 +553,24 @@ describe("the shared JSON carrying boundary", () => {
 })
 
 describe("session verbs before sessions land", () => {
+  test("spawn and rename forward authored subtitle identity without reinterpretation", async () => {
+    const writer = await openSeededWriter()
+    const calls: unknown[] = []
+    const verbs: SessionVerbs = {
+      ...sessionVerbsRefusing(),
+      spawn: async (input) => { calls.push(input); return { id: "s" } },
+      rename: async (id, identity) => { calls.push({ id, identity }) },
+    }
+    const tend = makeTendHandle({ contextId: "pr-babysitters", writer, sessionVerbs: verbs, managedWork: managedScope() })
+    await tend.sessions.spawn({ displayName: "Name", subtitle: "Second line", launch: { executable: "sh" } })
+    await tend.sessions.rename("s", { displayName: "Renamed", subtitle: null })
+    expect(calls).toEqual([
+      { displayName: "Name", subtitle: "Second line", launch: { executable: "sh" } },
+      { id: "s", identity: { displayName: "Renamed", subtitle: null } },
+    ])
+    await writer.close()
+  })
+
   test("each answers honestly that it is not built", async () => {
     const writer = await openSeededWriter()
     const tend = makeTendHandle({ contextId: "pr-babysitters", writer, managedWork: managedScope() })

@@ -117,7 +117,8 @@ const decodeArchivedSessions = (
       !isObject(entry) ||
       typeof entry.contextId !== "string" ||
       typeof entry.id !== "string" ||
-      typeof entry.displayName !== "string"
+      typeof entry.displayName !== "string" ||
+      (entry.subtitle !== undefined && typeof entry.subtitle !== "string")
     ) {
       throw new Error("The daemon answered a malformed archived-sessions list.")
     }
@@ -125,6 +126,7 @@ const decodeArchivedSessions = (
       contextId: entry.contextId,
       id: entry.id,
       displayName: entry.displayName,
+      ...(entry.subtitle === undefined ? {} : { subtitle: entry.subtitle }),
     }
   })
 }
@@ -302,8 +304,8 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       desk: async (id, desk) => {
         await call("sessions.desk", { id, desk })
       },
-      rename: async (id, displayName) => {
-        await call("sessions.rename", { id, displayName })
+      rename: async (id, identity) => {
+        await call("sessions.rename", { id, ...identity })
       },
       send: async (id, body) => {
         await call("sessions.send", { id, body })

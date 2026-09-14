@@ -181,6 +181,7 @@ const archiveRepresentativeIdentity = (
     typeof session.contextId === "string" ? session.contextId : null,
     typeof session.sourceName === "string" ? session.sourceName : null,
     typeof session.displayName === "string" ? session.displayName : null,
+    typeof session.subtitle === "string" ? session.subtitle : null,
   ])
 
 const decodeAttach = (value: unknown): AttachCommand => {
