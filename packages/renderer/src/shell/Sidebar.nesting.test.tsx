@@ -12,7 +12,7 @@ for (const phone of [false, true]) {
   const opened: string[] = []
   const noop = () => {}
   const handlers: SidebarHandlers = {
-   onCollapse: noop, onJump: noop, onInbox: noop, onHome: noop, onArchive: noop,
+   onCollapse: noop, onJump: noop, onHome: noop, onArchive: noop,
    onSettings: noop, onMachines: noop, onAddContext: noop, onRow: row => opened.push(row.tab),
    onRowMenu: noop, onRowPointerDown: noop, onRowLongPress: noop, onToggleSection: noop,
    onExpandSection: noop, onAdd: noop, onOpenPage: noop, onSectionMore: noop,

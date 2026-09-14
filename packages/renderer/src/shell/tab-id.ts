@@ -17,7 +17,6 @@ export type TabRef =
   | { readonly kind: "terminal"; readonly sessionId: string }
   | { readonly kind: "page"; readonly contextId: string }
   | { readonly kind: "desk"; readonly contextId: string; readonly key: string }
-  | { readonly kind: "inbox" }
   /** Home: the palette as a page (rulings 4, G19-C). */
   | { readonly kind: "home" }
   | { readonly kind: "archive" }
@@ -27,7 +26,6 @@ export type TabRef =
   /** A pane just split, holding nothing yet: its + opens ⌘K 'open here'. */
   | { readonly kind: "empty"; readonly nonce: string }
 
-export const INBOX_TAB = "p:inbox"
 export const HOME_TAB = "p:home"
 export const ARCHIVE_TAB = "p:archive"
 export const SETTINGS_TAB = "p:settings"
@@ -59,8 +57,6 @@ export const encodeTab = (ref: TabRef): string => {
       return pageTab(ref.contextId)
     case "desk":
       return deskTab(ref.contextId, ref.key)
-    case "inbox":
-      return INBOX_TAB
     case "home":
       return HOME_TAB
     case "archive":
@@ -90,7 +86,6 @@ export const decodeTab = (id: string): TabRef => {
     case "e":
       return { kind: "empty", nonce: rest }
     case "p":
-      if (rest === "inbox") return { kind: "inbox" }
       if (rest === "home") return { kind: "home" }
       if (rest === "archive") return { kind: "archive" }
       if (rest === "settings") return { kind: "settings" }

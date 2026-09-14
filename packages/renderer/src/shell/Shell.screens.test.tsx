@@ -197,11 +197,11 @@ describe("the phone (390px)", () => {
     const view = render(<TendApp client={client} />)
     expect(view.getAllByRole("status")).toHaveLength(1)
     expect(view.getByRole("status").textContent).toBe("Opening Tend…")
-    /* The bar stands (one Home button, one Settings), the Inbox row too, and
-       the wait is a row under them with the M leaf shown at once. */
+    /* The bar stands (one Home button, one Settings), with the M leaf
+       shown at once beneath it. */
     expect(home(view)).not.toBeNull()
     expect(view.getAllByRole("button", { name: "Home" })).toHaveLength(1)
-    expect(view.getByRole("button", { name: "Inbox" })).toBeDefined()
+    expect(view.queryByRole("button", { name: "Inbox" })).toBeNull()
     const wait = view.container.querySelector("[data-opening='phone']") as HTMLElement
     expect(wait).not.toBeNull()
     expect(wait.querySelector("[data-loader]")?.getAttribute("data-loader")).toBe("md")

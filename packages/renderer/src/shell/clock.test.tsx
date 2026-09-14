@@ -11,8 +11,6 @@ import { act, cleanup, render } from "@testing-library/react"
 import { ageOf } from "../../../kit/src/index"
 import { ClockContext, makeMinuteClock, MINUTE_MS, useNow } from "./clock"
 import { manualTimers } from "./manual-timers.test-support"
-import { InboxPage } from "./InboxPage"
-import type { TendInboxItem } from "../../../protocol/src/client"
 
 afterEach(cleanup)
 
@@ -72,33 +70,5 @@ describe("the shell's minute clock", () => {
     expect(view.container.querySelector("[data-age]")?.textContent).toBe("2m")
     await tick()
     expect(view.container.querySelector("[data-age]")?.textContent).toBe("3m")
-  })
-})
-
-const anItem = (at: string): TendInboxItem => ({
-  id: "deadline worker",
-  kind: "needs",
-  title: "deadline worker",
-  what: "asks a question",
-  source: "Workers · Extract › deadline worker",
-  contextId: "workers",
-  at,
-  read: false,
-  needsYou: true,
-  unresolved: true,
-  target: { kind: "session", id: "deadline worker" },
-})
-
-describe("the surfaces that print ages read the ticking clock", () => {
-  test("the inbox's row ages move with the clock", async () => {
-    const { clock, tick } = fakeClock()
-    const view = render(
-      <ClockContext.Provider value={clock}>
-        <InboxPage items={[anItem(new Date(START - 2 * MINUTE_MS).toISOString())]} onOpen={() => {}} onRead={() => {}} onReadAll={() => {}} onRetry={() => {}} />
-      </ClockContext.Provider>,
-    )
-    expect(view.getByText("2m")).toBeDefined()
-    await tick()
-    expect(view.getByText("3m")).toBeDefined()
   })
 })
