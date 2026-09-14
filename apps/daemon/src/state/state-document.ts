@@ -183,6 +183,7 @@ export type RunRecord =
 export type SessionRecord = {
   id: string
   displayName: string
+  subtitle?: string
   alive: boolean
   /** The owning context's Machine.id at spawn — the session's fact for life. */
   machine: string
@@ -398,6 +399,7 @@ export type WireConversationSummary = ConversationSummary & {
 export type WireSession = {
   id: string
   displayName: string
+  subtitle?: string
   alive: boolean
   machine: string
   terminal: string
@@ -483,6 +485,7 @@ export const projectContext = (context: ContextRecord): WireContext => ({
   sessions: context.sessions.map((session) => ({
     id: session.id,
     displayName: session.displayName,
+    ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
     alive: session.alive,
     machine: session.machine,
     terminal: session.terminal,
@@ -920,12 +923,14 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
       "lastActiveAt",
       "parentId",
       "desk",
+      "subtitle",
     ],
     where,
   )
   return {
     id: expectString(record.id, `${where}.id`),
     displayName: expectString(record.displayName, `${where}.displayName`),
+    ...(record.subtitle === undefined ? {} : { subtitle: expectString(record.subtitle, `${where}.subtitle`) }),
     alive: expectBoolean(record.alive, `${where}.alive`),
     machine: expectString(record.machine, `${where}.machine`),
     terminal: expectString(record.terminal, `${where}.terminal`),

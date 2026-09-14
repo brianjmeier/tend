@@ -41,8 +41,8 @@ const recordingTend = () => {
       draw: async (id: string, card: ReviewerCard) => {
         drawn.push([id, card])
       },
-      rename: async (id: string, displayName: string) => {
-        renamed.push([id, displayName])
+      rename: async (id: string, identity: { displayName: string }) => {
+        renamed.push([id, identity.displayName])
       },
       kill: async (id: string) => {
         killed.push(id)

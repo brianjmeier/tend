@@ -33,6 +33,7 @@ export type TestConversationConfigure = {
 export type TestConversation = {
   id: string
   displayName: string
+  subtitle?: string
   alive: boolean
   /** What the spawn asked for, verbatim. */
   details: ConversationSpawnDetails
@@ -56,6 +57,7 @@ export type ConversationTestKit = {
   sessions: {
     spawn(input: {
       displayName: string
+      subtitle?: string
       conversation: ConversationSpawnDetails
     }): Promise<{ id: string }>
     prompt(input: {
@@ -87,6 +89,7 @@ export type ConversationTestKit = {
     id: string
     machine: string
     displayName: string
+    subtitle?: string
     alive: boolean
     conversation: ConversationGlance
   }[]
@@ -117,12 +120,16 @@ export const conversationTestKit = (): ConversationTestKit => {
         if (typeof input.displayName !== "string" || input.displayName === "") {
           speakably("A conversation needs a display name.")
         }
+        if (input.subtitle !== undefined && typeof input.subtitle !== "string") {
+          speakably("A conversation subtitle must be a string.")
+        }
         spawned += 1
         const id = `sess-test-${spawned}`
         const route = routeOf(input.conversation)
         lanes.push({
           id,
           displayName: input.displayName,
+          ...(input.subtitle === undefined ? {} : { subtitle: input.subtitle }),
           alive: true,
           details: input.conversation,
           glance: {
@@ -221,6 +228,7 @@ export const conversationTestKit = (): ConversationTestKit => {
           id: lane.id,
           machine: "local",
           displayName: lane.displayName,
+          ...(lane.subtitle === undefined ? {} : { subtitle: lane.subtitle }),
           alive: lane.alive,
           conversation: { ...lane.glance },
         })),

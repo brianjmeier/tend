@@ -207,9 +207,10 @@ export const sameJsonPaint = (left: unknown, right: unknown): boolean => {
 export type SessionVerbs = {
   spawn(
     input:
-      | { displayName: string; launch: Launch; conversation?: never }
+      | { displayName: string; subtitle?: string; launch: Launch; conversation?: never }
       | {
           displayName: string
+          subtitle?: string
           conversation: ConversationSpawnDetails
           launch?: never
         },
@@ -222,7 +223,7 @@ export type SessionVerbs = {
   restore(id: string): Promise<void>
   delete(id: string): Promise<void>
   deleteArchived(): Promise<{ deleted: number; skipped: number }>
-  rename(id: string, displayName: string): Promise<void>
+  rename(id: string, identity: { displayName: string; subtitle?: string | null }): Promise<void>
   send(input: { id: string; body: string }): Promise<void>
   messages(input?: SessionMessagesInput): Promise<SessionMessagesAnswer>
   await(
@@ -409,9 +410,9 @@ export const makeTendHandle = (options: {
         assertLive()
         return sessionVerbs.deleteArchived()
       },
-      rename: async (id, displayName) => {
+      rename: async (id, identity) => {
         assertLive()
-        return sessionVerbs.rename(id, displayName)
+        return sessionVerbs.rename(id, identity)
       },
       send: async (input) => {
         assertLive()

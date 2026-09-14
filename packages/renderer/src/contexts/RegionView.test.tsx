@@ -260,7 +260,7 @@ describe("RegionView", () => {
     )
     const context = aContext("props-whole", "fp1", {
       draw: { stacks: [1, 2] },
-      sessions: [aSession("sess-a", "PR #15")],
+      sessions: [{ ...aSession("sess-a", "PR #15"), subtitle: "Review the parser" }],
       frame: { kind: "loop-failing", detail: "poll: gh timeout" },
     })
 
@@ -280,6 +280,7 @@ describe("RegionView", () => {
         {
           id: "sess-a",
           displayName: "PR #15",
+          subtitle: "Review the parser",
           alive: true,
           machine: "local",
           terminal: "zellij",

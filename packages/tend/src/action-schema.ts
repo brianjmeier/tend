@@ -182,9 +182,9 @@ const normalize = (node: SchemaNode): NormalizedNode =>
   typeof node === "string" ? { type: node } : node
 
 export type ToolJsonSchema = {
-  readonly type?: "object" | "array" | "string" | "number" | "boolean"
+  readonly type?: "object" | "array" | "string" | "number" | "boolean" | readonly ["string", "null"]
   readonly description?: string
-  readonly enum?: readonly (string | number)[]
+  readonly enum?: readonly (string | number | null)[]
   readonly minLength?: number
   readonly maxLength?: number
   readonly pattern?: string
@@ -291,6 +291,18 @@ const decodeToolNode = (
   propertyName?: string,
 ): unknown => {
   if (schema.type === undefined) return value
+  if (Array.isArray(schema.type)) {
+    if (value === null) {
+      if (schema.enum !== undefined && !schema.enum.includes(null)) {
+        speakably(`${path} must be one of ${schema.enum.map((member) => JSON.stringify(member)).join(", ")}.`)
+      }
+      return null
+    }
+    if (typeof value !== "string") {
+      speakably(`${path} must be a string or null.`)
+    }
+    return decodeToolNode({ ...schema, type: "string" }, value, path, propertyName)
+  }
   if (schema.type === "array") {
     if (!Array.isArray(value)) {
       if (path === "sessions.spawn.launch.args") {

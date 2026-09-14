@@ -1481,7 +1481,7 @@ describe("the explicit diagnostic carrier", () => {
   const PARENT_A = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
   const PARENT_B = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00"
   const parentOf = (traceparent: string) => ({ schemaVersion: 1, traceparent })
-  const body = { id: "sess-15", title: "PR #15 — rebased" }
+  const body = { id: "sess-15", displayName: "PR #15 — rebased", subtitle: null }
   const answered = { ok: true }
 
   interface BridgeRequest {

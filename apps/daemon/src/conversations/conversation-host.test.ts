@@ -192,6 +192,15 @@ afterEach(async () => {
 })
 
 describe("the conversation host", () => {
+  test("spawn records an optional subtitle and leaves omission absent", async () => {
+    const { host, writer } = await world()
+    const named = await host.spawnInto("workers", { displayName: "Named", subtitle: "Quieter line", program: fakeProgram })
+    const plain = await host.spawnInto("workers", { displayName: "Plain", program: fakeProgram })
+    expect(recordOf(writer, named.id)).toMatchObject({ displayName: "Named", subtitle: "Quieter line" })
+    expect(recordOf(writer, plain.id)).not.toHaveProperty("subtitle")
+    await expect(host.spawnInto("workers", { displayName: "Bad", subtitle: null as never, program: fakeProgram })).rejects.toThrow(/subtitle/)
+  })
+
   test("shutdown has one joined drain and refuses writes to a resting conversation", async () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Closed owner", program: fakeProgram })

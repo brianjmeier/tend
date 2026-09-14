@@ -1338,6 +1338,7 @@ describe("archive, restore, rename — amendment 01", () => {
     const { writer, host, fake } = await openWorld()
     const { id } = await host.verbsFor("workers").spawn({
       displayName: "Shelve me",
+      subtitle: "kept through the archive",
       launch: { executable: "sh" },
     })
     await host.verbsFor("workers").archive(id)
@@ -1348,6 +1349,7 @@ describe("archive, restore, rename — amendment 01", () => {
     expect(entry.session.id).toBe(id)
     expect(entry.session.alive).toBe(false)
     expect(entry.session.launch).toEqual({ executable: "sh" })
+    expect(entry.session.subtitle).toBe("kept through the archive")
     await runtime.dispose(); await writer.close()
   })
 
@@ -1355,6 +1357,7 @@ describe("archive, restore, rename — amendment 01", () => {
     const { writer, host, fake } = await openWorld()
     const { id } = await host.verbsFor("workers").spawn({
       displayName: "Shelve me",
+      subtitle: "kept through restore",
       launch: { executable: "sh" },
     })
     await host.verbsFor("workers").archive(id)
@@ -1363,6 +1366,7 @@ describe("archive, restore, rename — amendment 01", () => {
     const [session] = sessionsOf(writer, "workers")
     expect(session.id).toBe(id)
     expect(session.alive).toBe(false)
+    expect(session.subtitle).toBe("kept through restore")
     await host.verbsFor("workers").revive(id)
     expect(sessionsOf(writer, "workers")[0].alive).toBe(true)
     expect(fake.spawns.length).toBe(2)
@@ -1388,16 +1392,32 @@ describe("archive, restore, rename — amendment 01", () => {
     const { writer, host } = await openWorld()
     const { id } = await host.verbsFor("workers").spawn({
       displayName: "Old name",
+      subtitle: "Original subtitle",
       launch: { executable: "sh" },
     })
     await expect(
-      host.verbsFor("workers").rename(id, "  padded  "),
+      host.verbsFor("workers").rename(id, { displayName: "  padded  " }),
     ).rejects.toThrow(/display name/i)
     await expect(
-      host.verbsFor("planner").rename(id, "Stolen"),
+      host.verbsFor("planner").rename(id, { displayName: "Stolen" }),
     ).rejects.toThrow(/workers/)
-    await host.verbsFor("workers").rename(id, "New name")
-    expect(sessionsOf(writer, "workers")[0].displayName).toBe("New name")
+    await host.verbsFor("workers").rename(id, { displayName: "New name" })
+    expect(sessionsOf(writer, "workers")[0]).toMatchObject({ displayName: "New name", subtitle: "Original subtitle" })
+    await host.verbsFor("workers").rename(id, { displayName: "Named again", subtitle: "Replacement subtitle" })
+    expect(sessionsOf(writer, "workers")[0]).toMatchObject({ displayName: "Named again", subtitle: "Replacement subtitle" })
+    const setAhead = host.verbsFor("workers").rename(id, { displayName: "Set ahead", subtitle: "Serialized subtitle" })
+    const preserveBehind = host.verbsFor("workers").rename(id, { displayName: "Preserve behind" })
+    await Promise.all([setAhead, preserveBehind])
+    expect(sessionsOf(writer, "workers")[0]).toMatchObject({ displayName: "Preserve behind", subtitle: "Serialized subtitle" })
+    const mutable = { displayName: "Captured name", subtitle: "Captured subtitle" }
+    const captured = host.verbsFor("workers").rename(id, mutable)
+    mutable.displayName = "Mutated name"
+    mutable.subtitle = "Mutated subtitle"
+    await captured
+    expect(sessionsOf(writer, "workers")[0]).toMatchObject({ displayName: "Captured name", subtitle: "Captured subtitle" })
+    await host.verbsFor("workers").rename(id, { displayName: "Final name", subtitle: null })
+    expect(sessionsOf(writer, "workers")[0].displayName).toBe("Final name")
+    expect(sessionsOf(writer, "workers")[0]).not.toHaveProperty("subtitle")
     await runtime.dispose(); await writer.close()
   })
 
@@ -1457,11 +1477,12 @@ describe("archive, restore, rename — amendment 01", () => {
     const { writer, host } = await openWorld()
     const { id } = await host.verbsFor("workers").spawn({
       displayName: "Shelved one",
+      subtitle: "Archived subtitle",
       launch: { executable: "sh" },
     })
     await host.userVerbs().archive(id)
     expect(host.userVerbs().archived()).toEqual([
-      { contextId: "workers", id, displayName: "Shelved one" },
+      { contextId: "workers", id, displayName: "Shelved one", subtitle: "Archived subtitle" },
     ])
     await runtime.dispose(); await writer.close()
   })
@@ -2133,7 +2154,7 @@ describe("the arc-C review pins — CAS width", () => {
       launch: { executable: "sh" },
     })
     const death = queueDeathOf(writer, id)
-    const renamed = host.verbsFor("workers").rename(id, "Renamed dead")
+    const renamed = host.verbsFor("workers").rename(id, { displayName: "Renamed dead" })
     await Promise.all([death, renamed])
     const [session] = sessionsOf(writer, "workers")
     expect(session.displayName).toBe("Renamed dead")
@@ -3545,9 +3566,11 @@ describe("the user's procedures", () => {
     const user = host.userVerbs()
     const { id } = await user.spawnInto("planner", {
       displayName: "From the app",
+      subtitle: "Terminal subtitle",
       launch: { executable: "sh" },
     })
     expect(sessionsOf(writer, "planner")[0].id).toBe(id)
+    expect(sessionsOf(writer, "planner")[0].subtitle).toBe("Terminal subtitle")
     await expect(
       user.spawnInto("planner", {
         displayName: "X",
@@ -3580,7 +3603,7 @@ describe("the user's procedures", () => {
     await user.configureContext("planner", {
       model: { provider: "litellm", modelId: "gpt-5.6-luna" },
     })
-    await user.spawnInto("planner", { displayName: "Plain", conversation: {} })
+    await user.spawnInto("planner", { displayName: "Plain", subtitle: "Conversation subtitle", conversation: {} })
     await user.spawnInto("planner", {
       displayName: "Named",
       conversation: { model: { provider: "google-vertex", modelId: "gemini-3.5-flash" } },
@@ -3592,6 +3615,8 @@ describe("the user's procedures", () => {
       { provider: "google-vertex", modelId: "gemini-3.5-flash" },
       undefined,
     ])
+    expect(spawns[0]?.subtitle).toBe("Conversation subtitle")
+    expect(spawns[1]).not.toHaveProperty("subtitle")
     await user.configureContext("planner", { model: null })
     await user.spawnInto("planner", { displayName: "Cleared", conversation: {} })
     expect(spawns[3]?.model).toBeUndefined()
@@ -3719,7 +3744,7 @@ describe("session lifecycle hooks (§6)", () => {
   type RemovalCall = {
     contextId: string
     reason: "archive" | "kill" | "delete"
-    session: { id: string; displayName: string; alive: boolean }
+    session: { id: string; displayName: string; subtitle?: string; alive: boolean }
     /** What the board still held while the hook was running. */
     onBoard: string[]
     killedTerminals: string[]
@@ -3730,7 +3755,7 @@ describe("session lifecycle hooks (§6)", () => {
     const removals: RemovalCall[] = []
     const restores: Array<{
       contextId: string
-      session: { id: string; displayName: string }
+      session: { id: string; displayName: string; subtitle?: string }
       archived: string[]
     }> = []
     const hooks = {
@@ -3786,9 +3811,11 @@ describe("session lifecycle hooks (§6)", () => {
     world: Awaited<ReturnType<typeof lifecycleWorld>>,
     displayName = "Owned",
     contextId = "workers",
+    subtitle?: string,
   ) => {
     const { id } = await world.host.verbsFor(contextId).spawn({
       displayName,
+      ...(subtitle === undefined ? {} : { subtitle }),
       launch: { executable: "sh" },
     })
     return id
@@ -3796,7 +3823,7 @@ describe("session lifecycle hooks (§6)", () => {
 
   test("permanent deletion releases owned resources before dropping the archive", async () => {
     const world = await lifecycleWorld()
-    const id = await spawnOwned(world)
+    const id = await spawnOwned(world, "Owned", "workers", "Removal detail")
     await world.host.userVerbs().archive(id)
     world.hooks.onRemove = async (call) => {
       expect(call.reason).toBe("delete")
@@ -3805,6 +3832,7 @@ describe("session lifecycle hooks (§6)", () => {
     }
     await world.host.userVerbs().delete(id)
     expect(world.hooks.removals.map(call => call.reason)).toEqual(["archive", "delete"])
+    expect(world.hooks.removals.map(call => call.session.subtitle)).toEqual(["Removal detail", "Removal detail"])
     expect(world.writer.current().archived).toHaveLength(0)
     await runtime.dispose(); await world.writer.close()
   })
@@ -3988,7 +4016,7 @@ describe("session lifecycle hooks (§6)", () => {
 
   test("restore runs the owner's restore hook before the archived record returns", async () => {
     const world = await lifecycleWorld()
-    const id = await spawnOwned(world, "Returning")
+    const id = await spawnOwned(world, "Returning", "workers", "Restore detail")
     await world.host.userVerbs().archive(id)
 
     await world.host.userVerbs().restore(id)
@@ -3996,7 +4024,7 @@ describe("session lifecycle hooks (§6)", () => {
     expect(world.hooks.restores).toHaveLength(1)
     const [call] = world.hooks.restores
     expect(call.contextId).toBe("workers")
-    expect(call.session).toEqual({ id, displayName: "Returning" })
+    expect(call.session).toEqual({ id, displayName: "Returning", subtitle: "Restore detail" })
     /* Still archived while the owner reprovisions. */
     expect(call.archived).toEqual([id])
     expect(sessionsOf(world.writer, "workers").map((session) => session.id)).toEqual([

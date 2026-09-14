@@ -174,6 +174,7 @@ export const regionPropsOf = (
   sessions: context.sessions.map((session) => ({
     id: session.id,
     displayName: session.displayName,
+    ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
     alive: session.alive,
     machine: session.machine,
     terminal: session.terminal,

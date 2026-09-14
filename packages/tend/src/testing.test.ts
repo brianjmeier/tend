@@ -7,6 +7,7 @@ describe("the conversation test kit", () => {
     const kit = conversationTestKit()
     const { id } = await kit.sessions.spawn({
       displayName: "worker:one · fix the loop",
+      subtitle: "fix the loop",
       conversation: {
         prompt: "the brief",
         cwd: "/tmp/checkout",
@@ -23,6 +24,7 @@ describe("the conversation test kit", () => {
         machine: "local",
         id,
         displayName: "worker:one · fix the loop",
+        subtitle: "fix the loop",
         alive: true,
         conversation: {
           program: "test",

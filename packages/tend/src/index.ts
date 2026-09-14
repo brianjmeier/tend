@@ -331,9 +331,10 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  runtime refusal. */
     spawn(
       input:
-        | { displayName: string; launch: Launch; conversation?: never; link?: SpawnLink; parent?: string }
+        | { displayName: string; subtitle?: string; launch: Launch; conversation?: never; link?: SpawnLink; parent?: string }
         | {
             displayName: string
+            subtitle?: string
             conversation: ConversationSpawnDetails
             launch?: never
             link?: SpawnLink
@@ -365,8 +366,9 @@ export interface Tend<Region = unknown, Card = unknown> {
     delete(id: string): Promise<void>
     /** Verb: permanently delete every archived session this caller owns. */
     deleteArchived(): Promise<{ deleted: number; skipped: number }>
-    /** Verb: rename a session — the display name, validated like spawn's. */
-    rename(id: string, displayName: string): Promise<void>
+    /** Verb: rename a session's authored identity. An omitted subtitle is
+     *  preserved, `null` clears it, and a string replaces it. */
+    rename(id: string, identity: { displayName: string; subtitle?: string | null }): Promise<void>
     /** Verb: send a coordination message to a session's mailbox. The author
      *  is stamped from the caller's credential, never from input. The send
      *  ends at a durable commit; the daemon then delivers the message to
@@ -645,6 +647,7 @@ export const TEND_TOOL_DEFINITIONS = [
       properties: {
         contextId: nonEmptyStringToolSchema,
         displayName: displayNameToolSchema,
+        subtitle: { type: "string" },
         /* Exactly one of launch/conversation — a union the schema subset
            cannot spell; the implementation refuses the rest. */
         launch: launchToolSchema,
@@ -793,6 +796,7 @@ export const TEND_TOOL_DEFINITIONS = [
       properties: {
         id: nonEmptyStringToolSchema,
         displayName: displayNameToolSchema,
+        subtitle: { type: ["string", "null"] },
       },
     },
   },
@@ -1236,6 +1240,7 @@ export type ContextProps = {
     /** Immutable execution machine recorded at spawn, never a caller hint. */
     machine: string
     displayName: string
+    subtitle?: string
     alive: boolean
     /** Present exactly when the session is a conversation. */
     conversation?: ConversationGlance
@@ -1504,7 +1509,7 @@ export type ActionSection<Region, Card> = {
 export type ArrivalSection<Region, Card> = {
   run(
     tend: Tend<Region, Card>,
-    session: { id: string; displayName: string; alive: boolean },
+    session: { id: string; displayName: string; subtitle?: string; alive: boolean },
     ctx: ContextProps,
   ): Promise<void> | void
 }
@@ -1527,14 +1532,14 @@ export type SessionLifecycleSection<Region, Card> = {
     tend: Tend<Region, Card>,
     event: {
       reason: SessionRemovalReason
-      session: { id: string; displayName: string; alive: boolean }
+      session: { id: string; displayName: string; subtitle?: string; alive: boolean }
     },
     ctx: ContextProps,
   ): Promise<void> | void
 
   restore?(
     tend: Tend<Region, Card>,
-    session: { id: string; displayName: string },
+    session: { id: string; displayName: string; subtitle?: string },
     ctx: ContextProps,
   ): Promise<void> | void
 }

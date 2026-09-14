@@ -68,7 +68,7 @@ export const synchronizeWorkers = async (
     if (existing !== undefined) {
       if (!existing.alive) await tend.sessions.revive(existing.id)
       if (existing.displayName !== expectedName) {
-        await tend.sessions.rename(existing.id, expectedName)
+        await tend.sessions.rename(existing.id, { displayName: expectedName })
       }
       await tend.sessions.draw(existing.id, cardFor(ticket))
       continue

@@ -1251,7 +1251,7 @@ export function Shell({
         {...barOf(nav)}
         renameRequest={renameRequests[session.id] ?? 0}
         verbs={{
-          rename: (name) => void client.sessions.rename(session.id, name).catch(refuse),
+          rename: (name) => void client.sessions.rename(session.id, { displayName: name }).catch(refuse),
           split: (edge) => split(edge, path),
           board: () => toggleSheet(session.id),
           move: (contextId) => void client.sessions.move(session.id, contextId).catch(refuse),

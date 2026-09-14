@@ -59,6 +59,7 @@ describe("the ladder", () => {
     expect(restored.migrations).toEqual([])
     expect(restored.schemaVersion).toBe(STATE_DOCUMENT_SCHEMA_VERSION)
     expect(restored.writtenBy).toBe("0.0.1-alpha.15")
+    expect(restored.document.contexts[0]!.sessions[0]).not.toHaveProperty("subtitle")
   })
 
   test("the file carries the envelope first and the document after it", () => {

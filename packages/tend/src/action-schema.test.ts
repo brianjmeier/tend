@@ -1,10 +1,25 @@
 import { describe, expect, test } from "bun:test"
 
 import {
+  decodeToolInput,
   expandToJsonSchema,
   validateActionInput,
   validateInputSchema,
 } from "./action-schema"
+
+test("a built-in nullable string stays distinct from an optional field", () => {
+  const schema = {
+    type: "object",
+    additionalProperties: false,
+    required: [],
+    properties: { subtitle: { type: ["string", "null"], minLength: 2 } },
+  } as const
+  expect(decodeToolInput(schema, {}, "sessions.rename")).toEqual({})
+  expect(decodeToolInput(schema, { subtitle: "quieter line" }, "sessions.rename")).toEqual({ subtitle: "quieter line" })
+  expect(decodeToolInput(schema, { subtitle: null }, "sessions.rename")).toEqual({ subtitle: null })
+  expect(() => decodeToolInput(schema, { subtitle: 1 }, "sessions.rename")).toThrow("must be a string or null")
+  expect(() => decodeToolInput(schema, { subtitle: "x" }, "sessions.rename")).toThrow("non-empty string")
+})
 
 describe("validateInputSchema — the §6 grammar, exactly", () => {
   test("shorthand and object nodes are both spoken", () => {

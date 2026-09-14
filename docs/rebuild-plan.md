@@ -361,6 +361,7 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: spawn a session. Records the context's machine + terminal on it. */
     spawn(input: {
       displayName: string
+      subtitle?: string
       launch: { executable: string; args?: string[]; cwd?: string; env?: Record<string, string> }
     }): Promise<{ id: string }>
     /** Verb: kill a session — removes it from the canvas. */
@@ -386,8 +387,8 @@ export interface Tend<Region = unknown, Card = unknown> {
     delete(id: string): Promise<void>
     /** Verb: permanently delete every archived session this caller owns. */
     deleteArchived(): Promise<{ deleted: number; skipped: number }>
-    /** Verb: rename a session — the display name, validated like spawn's. */
-    rename(id: string, displayName: string): Promise<void>
+    /** Verb: rename a session — literal display text and optional subtitle. */
+    rename(id: string, identity: { displayName: string; subtitle?: string | null }): Promise<void>
     /** Verb: send a message to a session's mailbox. The author is stamped
      *  from the caller's credential, never from input. The send ends at the
      *  commit; the daemon then delivers the message to the recipient. */
@@ -414,6 +415,13 @@ export interface Tend<Region = unknown, Card = unknown> {
     >
   }
 }
+
+// Both terminal and conversation spawn accept an optional string subtitle.
+// Omission at spawn means absent. On rename, omission preserves the current
+// subtitle, a string sets it, and null clears it. Stored session facts carry
+// only an optional string; archive/restore retain it. ContextProps and lifecycle
+// session identities expose it without interpreting it as a goal or workflow key.
+// Name-only callers use rename(id, { displayName }); persisted names are not rewritten.
 
 export type MessageAuthor =
   | { kind: "user" }
@@ -733,7 +741,7 @@ Hosting behavior — Tend's, never authored:
   Schema — shorthand expands to its object node, mechanically.
 - **Arrivals.** Only a move triggers `arrival` (a spawn does not):
   `async run(tend, session, ctx)`, the moved session arriving as
-  `{id, displayName, alive}`. It runs after the move commits, and its
+  `{id, displayName, subtitle?, alive}`. It runs after the move commits, and its
   failure lands on the frame. Richer semantics (veto) are settled when
   first needed.
 - **Session lifecycle hooks** (amendment, 2026-08-12). A context whose
@@ -748,14 +756,14 @@ Hosting behavior — Tend's, never authored:
       tend: Tend<Region, Card>,
       event: {
         reason: SessionRemovalReason
-        session: { id: string; displayName: string; alive: boolean }
+        session: { id: string; displayName: string; subtitle?: string; alive: boolean }
       },
       ctx: ContextProps,
     ): Promise<void> | void
 
     restore?(
       tend: Tend<Region, Card>,
-      session: { id: string; displayName: string },
+      session: { id: string; displayName: string; subtitle?: string },
       ctx: ContextProps,
     ): Promise<void> | void
   }
@@ -968,7 +976,7 @@ compiler-checked:
 type RegionProps<Region, Card> = {
   draw: Region | null
   sessions: Array<{
-    id: string; displayName: string; alive: boolean
+    id: string; displayName: string; subtitle?: string; alive: boolean
     machine: string; terminal: string
     mail: { revision: number; count: number }  // the §5 summary — bodies stay behind sessions.messages
     card: { context: Card | null; agent: unknown }  // the agent's shape is its own

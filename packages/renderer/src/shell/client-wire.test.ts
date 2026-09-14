@@ -65,8 +65,8 @@ const verbCalls: readonly {
   {
     name: "rename",
     path: "/v1/rpc/sessions.rename",
-    keys: ["id", "displayName"],
-    invoke: (sessions) => sessions.rename("sess-1", "wheel focus ring"),
+    keys: ["id", "displayName", "subtitle"],
+    invoke: (sessions) => sessions.rename("sess-1", { displayName: "wheel focus ring", subtitle: null }),
   },
   {
     name: "send",
@@ -122,6 +122,58 @@ describe("board.patch rides both clients whole", () => {
 })
 
 describe("the wire bodies both clients send", () => {
+  test("the client archive decoder preserves optional string subtitles and refuses null", async () => {
+    const answers: unknown[] = [
+      { sessions: [{ contextId: "work", id: "one", displayName: "One", subtitle: "Second line" }, { contextId: "work", id: "two", displayName: "Two" }], unreachable: [] },
+      { sessions: [{ contextId: "work", id: "bad", displayName: "Bad", subtitle: null }], unreachable: [] },
+    ]
+    const standingFetch = globalThis.fetch
+    globalThis.fetch = (async () => new Response(JSON.stringify(answers.shift()), { status: 200 })) as never
+    try {
+      const client = createPageTendClient()
+      await expect(client.sessions.archived()).resolves.toEqual([
+        { contextId: "work", id: "one", displayName: "One", subtitle: "Second line" },
+        { contextId: "work", id: "two", displayName: "Two" },
+      ])
+      await expect(client.sessions.archived()).rejects.toThrow("malformed archived-sessions list")
+    } finally {
+      globalThis.fetch = standingFetch
+    }
+  })
+
+  test("both clients preserve rename subtitle omission, string and null exactly", async () => {
+    const expected = [
+      { id: "sess-1", displayName: "Preserve" },
+      { id: "sess-1", displayName: "Set", subtitle: "Second line" },
+      { id: "sess-1", displayName: "Clear", subtitle: null },
+    ]
+    const pageBodies: unknown[] = []
+    const standingFetch = globalThis.fetch
+    globalThis.fetch = (async (_target: RequestInfo | URL, init?: RequestInit) => {
+      pageBodies.push(JSON.parse(String(init?.body ?? "{}")))
+      return new Response("{}", { status: 200 })
+    }) as never
+    try {
+      const page = createPageTendClient()
+      await page.sessions.rename("sess-1", { displayName: "Preserve" })
+      await page.sessions.rename("sess-1", { displayName: "Set", subtitle: "Second line" })
+      await page.sessions.rename("sess-1", { displayName: "Clear", subtitle: null })
+    } finally {
+      globalThis.fetch = standingFetch
+    }
+    const nativeBodies: unknown[] = []
+    const native = createTauriTendClient(async (_command, args) => {
+      const request = (args as { request: { body?: number[] } }).request
+      nativeBodies.push(JSON.parse(new TextDecoder().decode(new Uint8Array(request.body ?? []))))
+      return { status: 200, contentType: "application/json", body: Array.from(new TextEncoder().encode("{}")) }
+    })
+    await native.sessions.rename("sess-1", { displayName: "Preserve" })
+    await native.sessions.rename("sess-1", { displayName: "Set", subtitle: "Second line" })
+    await native.sessions.rename("sess-1", { displayName: "Clear", subtitle: null })
+    expect(pageBodies).toEqual(expected)
+    expect(nativeBodies).toEqual(expected)
+  })
+
   test("the live harness's client sends every session procedure's exact body", async () => {
     const requests: { path: string; body: unknown }[] = []
     const standingFetch = globalThis.fetch
