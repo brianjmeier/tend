@@ -98,7 +98,7 @@ export type RegionProps<Region = unknown, Card = unknown> = {
 export type SessionOpening = "replace" | "beside" | "tab"
 
 export type IntakePrefill = {
-  readonly goal?: string
+  readonly prompt?: string
   readonly link?: { readonly session: string; readonly board: string; readonly shape: string }
 }
 export type IntakeRequest = { readonly id: number; readonly prefill?: IntakePrefill }

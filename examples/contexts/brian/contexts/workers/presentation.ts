@@ -8,7 +8,7 @@ type Folders = {
   grouping?: string
 }
 const boardIntake: NonNullable<ReturnType<ContextPresenter>["boardIntake"]> = ({ session, board, shape }) => ({
-      ...("text" in shape && typeof shape.text === "string" && shape.text.trim().length > 0 ? { goal: shape.text.trim() } : {}),
+      ...("text" in shape && typeof shape.text === "string" && shape.text.trim().length > 0 ? { prompt: shape.text.trim() } : {}),
       link: { session, board, shape: shape.id },
     })
 

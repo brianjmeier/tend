@@ -558,7 +558,7 @@ describe("the sidebar and the panes", () => {
       fetchViewBundle: async () => [
         `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
         `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/kit")]`,
-        `export const present = () => ({ boardIntake: ({ session, board, shape }) => ({ goal: shape.text, link: { session, board, shape: shape.id } }) })`,
+        `export const present = () => ({ boardIntake: ({ session, board, shape }) => ({ prompt: shape.text, link: { session, board, shape: shape.id } }) })`,
         `export default () => {`,
         `  const [prefill, setPrefill] = runtime.useState(null)`,
         `  return runtime.createElement("div", { "data-workers-view": "", ...(prefill === null ? {} : { "data-intake-prefill": JSON.stringify(prefill) }) },`,
@@ -577,7 +577,7 @@ describe("the sidebar and the panes", () => {
     await waitFor(() => expect(tabIds(view)).toEqual(["s:w1", "workers"]))
     await waitFor(() => expect(view.container.querySelector("[data-intake-prefill]")).not.toBeNull())
     expect(JSON.parse(view.container.querySelector("[data-intake-prefill]")!.getAttribute("data-intake-prefill")!)).toEqual({
-      goal: "rank by project",
+      prompt: "rank by project",
       link: { session: "w1", board: "proof", shape: "c1" },
     })
     expect(view.getByRole("dialog", { name: "New worker" })).toBeDefined()

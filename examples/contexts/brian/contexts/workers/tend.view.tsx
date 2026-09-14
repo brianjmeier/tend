@@ -162,7 +162,7 @@ function NewWorker({
 	   links at spawn — the daemon's SpawnLink rides the action's input. */
 	const [link, setLink] = useState<IntakePrefill["link"]>();
 	const onRequest = (prefill: IntakePrefill | undefined) => {
-		if (prefill?.goal !== undefined) setGoal(prefill.goal);
+		if (prefill?.prompt !== undefined) setGoal(prefill.prompt);
 		setLink(prefill?.link);
 	};
 	return (

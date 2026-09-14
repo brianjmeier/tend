@@ -2,7 +2,7 @@ import type { ContextPresenter, LifeState, RelatedSession } from "tend/kit"
 
 type Worker = { slot: string; sessionId: string | null; supervisor: string | null; goal: string; state: string; createdAt?: string; outcome?: { at: string; summary: string }; launch?: { model?: string } }
 const boardIntake: NonNullable<ReturnType<ContextPresenter>["boardIntake"]> = ({ session, board, shape }) => ({
-      ...("text" in shape && typeof shape.text === "string" && shape.text.trim().length > 0 ? { goal: shape.text.trim() } : {}),
+      ...("text" in shape && typeof shape.text === "string" && shape.text.trim().length > 0 ? { prompt: shape.text.trim() } : {}),
       link: { session, board, shape: shape.id },
     })
 

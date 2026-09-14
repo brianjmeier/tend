@@ -48,7 +48,7 @@ function WorkerIntake({ dispatch }: { readonly dispatch: RegionProps["dispatch"]
         })
       }
       onRequest={(prefill) => {
-        setGoal(prefill?.goal ?? "")
+        setGoal(prefill?.prompt ?? "")
         setLink(prefill?.link)
       }}
     >
