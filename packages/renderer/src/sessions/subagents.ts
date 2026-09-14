@@ -86,7 +86,7 @@ export const childrenOf = (
       })
   const fromWire = [...sessions.values()].flatMap((session): SubagentFacts[] => {
     if (session.parentId !== parentSessionId || placed.has(session.id)) return []
-    const state = session.alive ? sessionState(session) : "returned"
+    const state = sessionState(session)
     const hand = session.conversation?.statusLine
     return [
       {
