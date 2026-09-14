@@ -29,10 +29,10 @@ async function read(tend, context) {
 export default defineContext({ id: 'drawing', title: 'Drawing', machine: local({terminal}), actions: {
   place: {
     description: 'Place one box beside an existing box.',
-    input: { anchor: 'string', relation: 'string', newId: 'string' },
+    input: { anchor: 'string', relation: 'string', newId: 'string', gap: 'number', alignment: 'string' },
     async run(tend, input, ctx) {
       const { basedOnRevision, ...geometry } = relativePlacement(await read(tend, ctx.id), {
-        anchor: input.anchor, relation: input.relation, gap: 30, alignment: 'start', size: { w: 160, h: 80 },
+        anchor: input.anchor, relation: input.relation, gap: input.gap, alignment: input.alignment, size: { w: 160, h: 80 },
       })
       await tend.board.patch({ context: ctx.id, board: boardId, ops: [{op: 'add', shape: {id: input.newId, kind: 'rect', ...geometry, text: 'Work'}}] })
       return { basedOnRevision }
@@ -60,17 +60,39 @@ export default defineContext({ id: 'drawing', title: 'Drawing', machine: local({
     ] })
     const read = async () => (await expectOk(world, "board.read", target)).boards.design
     const initial = await read()
-    const placed = await expectOk(world, "actions.drawing.place", { anchor: "plan", relation: "below", newId: "implementation" })
+    const initialPlan = initial.shapes.find((shape: { id: string }) => shape.id === "plan")
+    const initialNote = initial.shapes.find((shape: { id: string }) => shape.id === "note")
+    const placed = await expectOk(world, "actions.drawing.place", {
+      anchor: "plan", relation: "below", newId: "implementation", gap: 25, alignment: "center",
+    })
     expect(placed.basedOnRevision).toBe(initial.revision)
-    await expectOk(world, "actions.drawing.place", { anchor: "plan", relation: "rightOf", newId: "verification" })
+    const afterBelow = await read()
+    const placedRight = await expectOk(world, "actions.drawing.place", {
+      anchor: "plan", relation: "rightOf", newId: "verification", gap: 45, alignment: "end",
+    })
+    expect(placedRight.basedOnRevision).toBe(afterBelow.revision)
     const positions = await read()
-    expect(positions.shapes.find((shape: { id: string }) => shape.id === "implementation")).toMatchObject({ x: 100, y: 180 })
-    expect(positions.shapes.find((shape: { id: string }) => shape.id === "verification")).toMatchObject({ x: 330, y: 50 })
+    expect(positions.shapes.find((shape: { id: string }) => shape.id === "implementation")).toMatchObject({ x: 120, y: 175, w: 160, h: 80, text: "Work" })
+    expect(positions.shapes.find((shape: { id: string }) => shape.id === "verification")).toMatchObject({ x: 345, y: 70, w: 160, h: 80, text: "Work" })
+    expect(positions.shapes.find((shape: { id: string }) => shape.id === "plan")).toEqual(initialPlan)
+    expect(positions.shapes.find((shape: { id: string }) => shape.id === "note")).toEqual(initialNote)
     const source = "flowchart TD\nA[Request] --> B{Valid?}\nB -->|yes| C[Publish]\nB -->|no| D[Revise]\nD --> A"
     await expectOk(world, "actions.drawing.diagram", { source, namespace: "review" })
     const converted = await read()
     expect(converted.shapes).toHaveLength(12)
     for (const original of positions.shapes) expect(converted.shapes).toContainEqual(original)
+    await expectOk(world, "board.patch", { ...target, ops: [
+      { op: "set", id: "implementation", fields: { x: 130, w: 180, text: "Edited implementation" } },
+      { op: "set", id: "verification", fields: { y: 80, h: 90, text: "Edited verification" } },
+    ] })
+    const placedEdited = await read()
+    expect(placedEdited.shapes.find((shape: { id: string }) => shape.id === "implementation")).toMatchObject({ x: 130, y: 175, w: 180, h: 80, text: "Edited implementation" })
+    expect(placedEdited.shapes.find((shape: { id: string }) => shape.id === "verification")).toMatchObject({ x: 345, y: 80, w: 160, h: 90, text: "Edited verification" })
+    for (const original of converted.shapes) {
+      if (original.id !== "implementation" && original.id !== "verification") {
+        expect(placedEdited.shapes).toContainEqual(original)
+      }
+    }
     await expectOk(world, "board.patch", { ...target, ops: [
       { op: "set", id: "review:node:A", fields: { x: 650, text: "Edited request" } },
       { op: "set", id: "review:edge:0", fields: { text: "Check" } },
@@ -79,7 +101,7 @@ export default defineContext({ id: 'drawing', title: 'Drawing', machine: local({
     expect(edited.shapes.find((shape: { id: string }) => shape.id === "review:node:A")).toMatchObject({ x: 650, text: "Edited request" })
     expect(edited.shapes.find((shape: { id: string }) => shape.id === "review:edge:0")).toMatchObject({ text: "Check" })
     for (const [name, input] of [
-      ["place", { anchor: "missing", relation: "below", newId: "bad" }],
+      ["place", { anchor: "missing", relation: "below", newId: "bad", gap: 20, alignment: "center" }],
       ["diagram", { source: "flowchart TD\nA[Unsafe]\nclick A call()", namespace: "invalid" }],
       ["diagram", { source, namespace: "review" }],
     ] as const) {
