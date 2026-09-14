@@ -146,7 +146,14 @@ describe("boardToSvg", () => {
     const lines = Array.from(image.svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g), ([, line]) => line)
 
     expect(lines.length).toBeGreaterThan(1)
-    expect(lines.join(" ")).toBe(prose)
+    expect(lines.join("")).toBe(prose)
+  })
+
+  test("linked authored titles export at the same top-left title coordinates with whitespace", () => {
+    const image = boardToSvg(board([{ id: "linked", kind: "rect", x: 20, y: 30, w: 180, h: 100, text: "  one  two\nthree", link: { session: "worker" } }]))
+    expect(image.svg).toContain('<text x="30" y="46.8" text-anchor="start" xml:space="preserve"')
+    expect(image.svg).toContain('font-size="12.5" font-weight="600" fill="#000">  one  two</text>')
+    expect(image.svg).toContain('>three</text>')
   })
 
   test("a dangling or self-anchored arrow draws nothing; an empty board is a blank sheet", () => {

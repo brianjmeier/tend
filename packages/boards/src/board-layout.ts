@@ -1,7 +1,7 @@
 /** Collision-free placement of free text, shared by committed and optimistic
  * board patches. Widen an implicit wrap before moving the author's anchor. */
 import { renderedArrowRoute, type BoardRecord, type BoardShape } from "./board-geometry"
-import { BOARD_LABEL_CHAR_PX, BOARD_TEXT_LINE_OF, BOARD_TEXT_SIZE_PX, TEXT_SHAPE_MAX_WIDTH_PX, textShapeLines, wrapBoardText } from "./board-text"
+import { BOARD_LABEL_CHAR_PX, BOARD_TEXT_LINE_OF, BOARD_TEXT_SIZE_PX, TEXT_SHAPE_MAX_WIDTH_PX, boardTextColumns, textShapeLines, wrapBoardText } from "./board-text"
 
 export type BoardBounds = { x0: number; y0: number; x1: number; y1: number }
 export const BOARD_TEXT_GAP = 6
@@ -17,7 +17,7 @@ export const boardShapeBounds = (shape: BoardShape): BoardBounds | undefined => 
   const lines = textShapeLines(shape)
   const px = BOARD_TEXT_SIZE_PX[shape.size ?? "s"]
   const height = lines.length * BOARD_TEXT_LINE_OF(px)
-  const width = Math.max(...lines.map((line) => Array.from(line).length)) * BOARD_LABEL_CHAR_PX * px / BOARD_TEXT_SIZE_PX.s
+  const width = Math.max(...lines.map((line) => boardTextColumns(line))) * BOARD_LABEL_CHAR_PX * px / BOARD_TEXT_SIZE_PX.s
   return { x0: shape.x, y0: shape.y - height / 2, x1: shape.x + width, y1: shape.y + height / 2 }
 }
 
@@ -72,7 +72,7 @@ export const layoutBoardText = (board: BoardRecord): BoardRecord => {
  * Both SVG and canvas use this placement and include it in their bounds. */
 export const boardArrowLabel = (arrow: Extract<BoardShape, { kind: "arrow" | "line" }>, midpoint: { x: number; y: number }, shapes: readonly BoardShape[]) => {
   const lines = wrapBoardText(arrow.text ?? "", TEXT_SHAPE_MAX_WIDTH_PX)
-  const width = Math.max(0, ...lines.map((line) => Array.from(line).length)) * BOARD_LABEL_CHAR_PX
+  const width = Math.max(0, ...lines.map((line) => boardTextColumns(line))) * BOARD_LABEL_CHAR_PX
   const height = lines.length * BOARD_TEXT_LINE_OF(BOARD_TEXT_SIZE_PX.s)
   const x = midpoint.x, desiredY = midpoint.y - BOARD_TEXT_LINE_OF(BOARD_TEXT_SIZE_PX.s) / 2
   const boundsAt = (y: number): BoardBounds => ({ x0: x - width / 2, y0: y - height / 2, x1: x + width / 2, y1: y + height / 2 })

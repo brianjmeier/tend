@@ -471,7 +471,7 @@ describe("board.patch", () => {
       { session: "sess-plan", board: "plan", ops: [{ op: "replace", shape: { ...rect("w", 210), link: { session: "sess-worker" } } }] },
       user,
     )
-    expect(boardsOf("sess-plan")?.plan?.shapes[1]).toEqual({ ...rect("w", 210), link: { session: "sess-worker" } })
+    expect(boardsOf("sess-plan")?.plan?.shapes[1]).toEqual({ ...rect("w", 210), h: 52.6, link: { session: "sess-worker" } })
     for (const shape of [rect("w", 220), { ...rect("w", 220), link: { session: "sess-plan" } }, { ...rect("a"), link: { session: "sess-worker" } }]) {
       await expect(
         boards.patch({ session: "sess-plan", board: "plan", ops: [{ op: "replace", shape }] }, user),

@@ -21,6 +21,8 @@ import {
   routeMidpoint,
 } from "./board-geometry"
 import {
+  BOARD_LINK_TITLE,
+  boardTextColumns,
   BOARD_LABEL_CHAR_PX,
   BOARD_TEXT_LINE_OF,
   BOARD_TEXT_SIZE_PX,
@@ -175,16 +177,16 @@ const textBlock = (
   y: number,
   lines: readonly string[],
   anchor: "middle" | "start",
-  style: { fill?: string; size?: keyof typeof TEXT_SIZE_PX; bold?: boolean } = {},
+  style: { fill?: string; size?: keyof typeof TEXT_SIZE_PX; bold?: boolean; px?: number; lineHeight?: number } = {},
 ): string => {
-  const px = TEXT_SIZE_PX[style.size ?? "s"]
-  const lineHeight = BOARD_TEXT_LINE_OF(px)
+  const px = style.px ?? TEXT_SIZE_PX[style.size ?? "s"]
+  const lineHeight = style.lineHeight ?? BOARD_TEXT_LINE_OF(px)
   const top = y - ((lines.length - 1) * lineHeight) / 2
   const weight = style.bold === true ? ' font-weight="600"' : ""
   return lines
     .map(
       (line, index) =>
-        `<text x="${round(x)}" y="${round(top + index * lineHeight)}" text-anchor="${anchor}" dominant-baseline="middle" ${FONT_FAMILY} font-size="${px}"${weight} fill="${style.fill ?? "#000"}">${escape(line)}</text>`,
+        `<text x="${round(x)}" y="${round(top + index * lineHeight)}" text-anchor="${anchor}" xml:space="preserve" style="white-space:pre;tab-size:4" dominant-baseline="middle" ${FONT_FAMILY} font-size="${px}"${weight} fill="${style.fill ?? "#000"}">${escape(line)}</text>`,
     )
     .join("")
 }
@@ -228,15 +230,14 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
               : `<polygon points="${round(cx)},${round(box.y)} ${round(box.x + box.w)},${round(cy)} ${round(cx)},${round(box.y + box.h)} ${round(box.x)},${round(cy)}" ${stroke(shape)}/>`
         bodies.push(outline)
         if (shape.text !== undefined && shape.text !== "") {
-          bodies.push(
-            textBlock(
-              cx,
-              cy,
-              boxTextLines(shape),
-              "middle",
-              { fill: inkOf(shape) },
-            ),
-          )
+          const lines = boxTextLines(shape)
+          const linked = shape.link !== undefined
+          bodies.push(textBlock(
+            linked ? box.x + BOARD_LINK_TITLE.insetX : cx,
+            linked ? box.y + BOARD_LINK_TITLE.insetY + lines.length * BOARD_LINK_TITLE.line / 2 : cy,
+            lines, linked ? "start" : "middle",
+            { fill: inkOf(shape), ...(linked ? { px: BOARD_LINK_TITLE.px, lineHeight: BOARD_LINK_TITLE.line, bold: true } : {}) },
+          ))
         }
         if (shape.link !== undefined) {
           bodies.push(
@@ -250,7 +251,7 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         const lines = textShapeLines(shape)
         const px = TEXT_SIZE_PX[shape.size ?? "s"]
         const lineHeight = BOARD_TEXT_LINE_OF(px)
-        const widest = Math.max(0, ...lines.map((line) => line.length)) * ((TEXT_CHAR * px) / TEXT_SIZE_PX.s)
+        const widest = Math.max(0, ...lines.map((line) => boardTextColumns(line))) * ((TEXT_CHAR * px) / TEXT_SIZE_PX.s)
         take(shape.x, shape.y - (lines.length * lineHeight) / 2)
         take(shape.x + widest, shape.y + (lines.length * lineHeight) / 2)
         bodies.push(

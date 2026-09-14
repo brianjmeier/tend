@@ -14,6 +14,7 @@ import { BOARD_CARD_DRAG_TYPE, CARD_DROP_BOX, cardKindType } from "../../../kit/
 import { renderedArrowRoute, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
 import type { BoardPatchInput } from "../../../tend/src/index"
 import { createFakeTendClient, type TendBoardContext, type TendBoardSession } from "../../../protocol/src/client"
+import { applyOpsLocally } from "./apply-ops"
 import { arrowEnds, BoardCanvas, fitCamera, sessionStateWord, wheelCamera } from "./BoardCanvas"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -83,6 +84,59 @@ const world = (answer: () => Promise<void> = () => Promise.resolve()) => {
 }
 
 describe("the Board", () => {
+  test("draft text grows on its shape without a patch or duplicate old label, and Escape restores it", () => {
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection: ["intake"] } })} />)
+    fireEvent.keyDown(document.body, { key: "Enter" })
+    const editor = view.getByRole("textbox", { name: "Shape text" }) as HTMLTextAreaElement
+    const before = Number.parseFloat(editor.style.height)
+    fireEvent.input(editor, { target: { value: "one\ntwo\nthree\nfour" } })
+    expect(Number.parseFloat(editor.style.height)).toBeGreaterThan(before)
+    expect(view.container.querySelector('[data-shape="intake"] [data-label]')).toBeNull()
+    const draftRect = view.container.querySelector('[data-shape="intake"] rect')!
+    expect(Number(draftRect.getAttribute("height"))).toBeGreaterThan(40)
+    expect(it.patches).toHaveLength(0)
+    fireEvent.keyDown(editor, { key: "Escape" })
+    expect(view.container.querySelector('[data-shape="intake"] [data-label]')?.textContent).toBe("intake")
+    expect(it.patches).toHaveLength(0)
+  })
+  test("draft box geometry is the committed geometry and whitespace survives saving", () => {
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection: ["intake"] } })} />)
+    fireEvent.keyDown(document.body, { key: "Enter" })
+    const editor = view.getByRole("textbox", { name: "Shape text" })
+    const text = "  one  two\n\nthree\tfour\nfive"
+    fireEvent.input(editor, { target: { value: text } })
+    const geometry = () => {
+      const rect = view.container.querySelector('[data-shape="intake"] rect')!
+      return ["x", "y", "width", "height"].map((name) => rect.getAttribute(name))
+    }
+    const draft = geometry()
+    fireEvent.keyDown(editor, { key: "Enter" })
+    expect(geometry()).toEqual(draft)
+    const rows = Array.from(view.container.querySelectorAll('[data-shape="intake"] tspan'))
+    expect(Number(rows[2]!.getAttribute("y")) - Number(rows[0]!.getAttribute("y"))).toBe(28)
+    expect(it.patches).toHaveLength(1)
+    const committed = applyOpsLocally(board, it.patches[0]!.ops)!
+    expect(committed.shapes.find((shape) => shape.id === "intake")).toMatchObject({ text })
+    expect(view.container.querySelector('[data-shape="intake"] [data-label]')?.getAttribute("xml:space")).toBe("preserve")
+  })
+
+  test("linked title grows and keeps every authored line on save", () => {
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection: ["w"] } })} resolveSession={it.resolveSession} />)
+    fireEvent.keyDown(document.body, { key: "Enter" })
+    const editor = view.getByRole("textbox", { name: "Shape text" }) as HTMLTextAreaElement
+    const text = "  first  title\nsecond\nthird\nfourth"
+    fireEvent.input(editor, { target: { value: text } })
+    expect(view.container.querySelector('[data-shape="w"] [data-card="title"]')).toBeNull()
+    expect(editor.style.fontSize).toBeTruthy()
+    fireEvent.keyDown(editor, { key: "Enter" })
+    const lines = Array.from(view.container.querySelectorAll('[data-shape="w"] [data-card="title"]'), (line) => line.textContent)
+    expect(lines.join("")).toBe(text.replaceAll("\n", ""))
+    expect(view.container.querySelector('[data-shape="w"] [data-card="state"]')).not.toBeNull()
+  })
+
   test("a printable key replaces selected text before tool shortcuts; composition does not save", () => {
     const it = world()
     const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection: ["note"] } })} />)
@@ -203,7 +257,7 @@ describe("the Board", () => {
       (line) => line.textContent ?? "",
     )
     expect(lines.length).toBeGreaterThan(1)
-    expect(lines.join(" ")).toBe(prose)
+    expect(lines.join("")).toBe(prose)
   })
 
   test("an arrow at a shape the board no longer holds draws nothing", () => {
