@@ -17,6 +17,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import ts from "typescript"
+import { buildContextViewModule } from "./context-view"
 
 import {
   installContextTypes,
@@ -134,7 +135,15 @@ beforeAll(() => {
   writeFileSync(
     join(contextDirectory, "tend.view.tsx"),
     [
-      `import { Row, type RegionProps } from "tend/kit"`,
+      `import { Row, DefaultConversationFooter, type ConversationPresentation, type ConversationFooterProps, type DeskProps, type RegionProps } from "tend/kit"`,
+      `function Footer(props: ConversationFooterProps) {`,
+      `  const cost: number | null | undefined = props.stats?.cost`,
+      `  const provider: string | null | undefined = props.modelIdentity?.provider`,
+      `  void cost; void provider`,
+      `  return <DefaultConversationFooter {...props} />`,
+      `}`,
+      `export const conversation = { Footer, Activity: null } satisfies ConversationPresentation`,
+      `export function Desk({ Conversation }: DeskProps) { return <Conversation sessionId="sample" presentation={{ InitialLoading: null }} /> }`,
       ``,
       `type Region = { headline: string }`,
       ``,
@@ -154,6 +163,13 @@ beforeAll(() => {
 })
 
 describe("install-context-types", () => {
+  test("the authored conversation export builds through the served view pipeline", async () => {
+    const source = await buildContextViewModule(join(contextDirectory, "tend.view.tsx"))
+    expect(source).toContain("conversation")
+    expect(source).toContain("DefaultConversationFooter")
+    expect(source).not.toMatch(/from ["']tend\/kit["']/)
+  })
+
   test("a context and view written to the served surfaces typecheck clean", () => {
     expect(diagnose()).toEqual([])
   })

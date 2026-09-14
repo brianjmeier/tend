@@ -107,6 +107,19 @@ export {
 } from "./file-editor-model"
 export { Composer, MailTurn, OptionCard, Prose, sendsOnEnter, Trace, UserTurn, type TraceKind } from "./chat"
 export {
+  DefaultConversationFooter,
+  DefaultConversationActivity,
+  DefaultConversationInitialLoading,
+  DefaultConversationWidget,
+  type ConversationPresentation,
+  type ConversationFooterProps,
+  type ConversationActivityProps,
+  type ConversationInitialLoadingProps,
+  type ConversationWidgetProps,
+  type ConversationStats,
+  type ConversationModelIdentity,
+} from "./conversation"
+export {
   Banner,
   Confirm,
   Menu,

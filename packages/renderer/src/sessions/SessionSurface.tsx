@@ -27,6 +27,9 @@ import {
   type SetStateAction,
 } from "react"
 
+import { ConversationPart, DefaultConversationFooter, DefaultConversationActivity, DefaultConversationInitialLoading, resolveConversationPresentation, type ConversationPresentation, type ConversationFooterProps } from "../../../kit/src/conversation"
+import { useConversationPresentation } from "../contexts/RegionView"
+import { ConversationWidgets } from "./ConversationWidgets"
 import { ConversationDetail } from "./ConversationDetail"
 import type { ConversationContentRef } from "../../../protocol/src/conversation-pages"
 import { speakWithBoards, type BoardsMemory } from "../boards/board-delta"
@@ -68,7 +71,7 @@ import { moreFactsOf, printFactsOf } from "./print-line"
 import { LevelSlider, ModelMenu, modelKey } from "./model-menu"
 import { loadStash, saveStash, stashRestore, stashToggle } from "./stash"
 import { childrenOf, glanceOf, type SubagentFacts } from "./subagents"
-import { Ask, ContentContext, DividerRow, Entry, InlineRemainder, isAsker, LiveTailRows, QueuedRow, SkeletonRows, TailLoader, type ContentPort } from "./Transcript"
+import { Ask, ContentContext, DividerRow, Entry, InlineRemainder, isAsker, LiveTailRows, QueuedRow, type ContentPort } from "./Transcript"
 import { useAgentPalette, useChatController, useChatModel, type ModelChoice } from "./use-chat"
 
 /** The transcript's page: how many entries 'show earlier' reveals. */
@@ -222,6 +225,8 @@ function useAttachments(
 }
 
 export type SessionSurfaceProps = {
+  readonly presentation?: ConversationPresentation
+
   readonly client: TendClientPort
   readonly session: TendBoardSession
   /** Selected in its pane. Recently deselected tabs retain their stream briefly. */
@@ -268,8 +273,10 @@ export function SessionSurface(props: SessionSurfaceProps) {
     props.session.id,
     props.active !== false,
   )
+  const owner = useConversationPresentation(props.context, props.client.fetchViewBundle)
+  const parts = resolveConversationPresentation(owner?.presentation, props.presentation)
   if (controller === null) return <div className={cx("flex min-h-0 flex-1 flex-col", props.className)} />
-  return <Connected {...props} controller={controller} />
+  return <Connected {...props} controller={controller} parts={parts} presentationError={owner?.error} />
 }
 
 function Connected({
@@ -289,7 +296,9 @@ function Connected({
   now,
   recents,
   controller,
-}: SessionSurfaceProps & { readonly controller: ChatController }) {
+  parts,
+  presentationError,
+}: SessionSurfaceProps & { readonly controller: ChatController; readonly parts: ReturnType<typeof resolveConversationPresentation>; readonly presentationError: string | undefined }) {
   const phone = useScreen().kind === "phone"
   /* The window's one minute clock: the child rows re-read their ages on its
      tick and hold no timer of their own (ledger 210 #11). A caller may still
@@ -809,7 +818,9 @@ function Connected({
   )
 
   /* The session's live word has the same position regardless of children. */
-  const leaf = busy ? <TailLoader word={model.status === "compacting" ? "compacting" : "working"} /> : null
+  const identity = { sessionId, epoch: model.epoch }
+  const activityFacts = { ...identity, status: model.status === "compacting" ? "compacting" as const : "running" as const }
+  const leaf = busy ? <ConversationPart component={parts.Activity} facts={activityFacts} fallback={<DefaultConversationActivity {...activityFacts} />} label="activity" /> : null
 
   /* The strip over the composer, inside the composer's own centred column —
      which a resting session draws too, under its Revive, so the children
@@ -912,7 +923,7 @@ function Connected({
   if (drawer === undefined || drawer.open || seenEntries.current === 0) seenEntries.current = model.entries.length
   const unseen = Math.max(0, model.entries.length - seenEntries.current)
   const lost = model.exit !== null || model.connection === "lost" || model.connection === "over"
-  const loading = model.connection === "connecting" && model.entries.length === 0 && model.live === null
+  const loading = !model.synced && !lost && model.entries.length === 0 && model.live === null
   const needsYou = pendingAsks.length > 0
   /* The asks on the page: the pending ones, then the answered ones the
      daemon already dropped, still wearing their answer. Each renders ONCE,
@@ -978,6 +989,24 @@ function Connected({
       onAnswer={(_requestId, response, letter) => void answer(request, response, letter).catch(() => {})}
     />
   )
+
+  const footerFacts: ConversationFooterProps = {
+    ...identity, phone, bare: drawer !== undefined,
+    model: shortModel(model.modelName ?? session.conversation?.model ?? ""),
+    level: model.thinkingLevel ?? "", facts,
+    modelIdentity: model.modelIdentity ?? null, thinkingLevel: model.thinkingLevel,
+    stats: model.stats, statusLines: model.statusLines,
+    more: popover === "more" ? <div ref={floating}><Menu label="More" items={moreItems} width={260} /></div> : undefined,
+    modelOpen: popover === "model", levelOpen: popover === "level",
+    onModel: () => setPopover(held => held === "model" ? null : "model"),
+    onLevel: () => setPopover(held => held === "level" ? null : "level"),
+    onMore: () => setPopover(held => held === "more" ? null : "more"),
+  }
+  const visibleDetails = model.details?.filter(item => item.field !== "widgets")
+  const widgets = (placement: "aboveEditor" | "belowEditor") => <ConversationWidgets
+    widgets={model.widgets ?? []} placement={placement} component={parts.Widget} {...identity}
+    deferred={model.details?.find(item => item.field === "widgets")?.content} onOpen={setDetail}
+  />
 
   return (
     <ChatLinkMachineProvider value={linkMachine}>
@@ -1083,10 +1112,11 @@ function Connected({
             (Brian's ruling, supersedes ledger 53); below the cap it takes
             the pane's width minus the 20px padding. */}
         <div className="mx-auto w-full max-w-[800px]" data-column="">
-          {loading ? <SkeletonRows /> : null}
-          {model.details?.length ? <div className="my-3 text-meta" role="status">
+          {presentationError ? <p className="text-meta text-muted" role="status">Custom conversation unavailable. Showing defaults. {presentationError}</p> : null}
+          {loading ? <ConversationPart component={parts.InitialLoading} facts={identity} fallback={<DefaultConversationInitialLoading {...identity} />} label="initial loading" /> : null}
+          {visibleDetails?.length ? <div className="my-3 text-meta" role="status">
             <p>Some current data is too large for this view. Open its full content below.</p>
-            {model.details.map(item => <button className="mr-3 underline" type="button" key={item.field} onClick={() => setDetail(item.content)}>Open {item.field}</button>)}
+            {visibleDetails.map(item => <button className="mr-3 underline" type="button" key={item.field} onClick={() => setDetail(item.content)}>Open {item.field}</button>)}
           </div> : null}
           {start > 0 ? (
             <DividerRow onToggle={() => { captureAnchor(); setReveal((held) => ({ boundary, count: (held.boundary === boundary ? held.count : 0) + PAGE })) }}>
@@ -1156,7 +1186,9 @@ function Connected({
           {composerLead === undefined ? null : <div className={phone ? "px-3" : ""} data-composer-lead="">{composerLead}</div>}
           {deckStands ? strip(workersDeck()) : null}
           {leaf === null ? null : strip(leaf)}
+          {widgets("aboveEditor")}
           {controlsDeferred ? <div className="py-3 text-meta" role="status">Conversation controls are unavailable while their full data is deferred.{running ? <button className="ml-3 underline" type="button" onClick={abortRun}>Stop</button> : null}</div> : <Composer
+            footer={<ConversationPart component={parts.Footer} facts={footerFacts} fallback={<DefaultConversationFooter {...footerFacts} />} label="footer" />}
             padding="pb-[6px] pt-2"
             phone={phone}
             bare={drawer !== undefined}
@@ -1202,6 +1234,7 @@ function Connected({
             onKeyDown={onKeyDown}
             onPaste={onPaste}
           />}
+          {widgets("belowEditor")}
           </div>
           </div>
         </>

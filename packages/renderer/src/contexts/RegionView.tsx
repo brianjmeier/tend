@@ -1,4 +1,5 @@
 import type { ContextPresenter } from "../../../protocol/src/presentation"
+import type { ConversationPresentation } from "../../../kit/src/conversation"
 /**
  * The renderer's half of the §8 view pipeline: a context whose snapshot
  * carries `view` gets its own React rendered here instead of the default
@@ -44,6 +45,7 @@ type ViewComponent = ComponentType<RegionProps>
 type DeskComponent = ComponentType<DeskProps>
 /** A view module: the region it default-exports, and the desk it may. */
 export type ViewModule = {
+  readonly conversation?: ConversationPresentation
   readonly present?: ContextPresenter
   readonly Region: ViewComponent
   readonly Desk: DeskComponent | null
@@ -91,10 +93,11 @@ const importViewModule = async (source: string): Promise<ViewModule> => {
   } finally {
     URL.revokeObjectURL(url)
   }
-  const { default: component, Desk, present } = module as {
+  const { default: component, Desk, present, conversation } = module as {
     default?: unknown
     Desk?: unknown
     present?: unknown
+    conversation?: unknown
   }
   if (!isViewComponent(component)) {
     throw new ViewModuleError(
@@ -106,7 +109,15 @@ const importViewModule = async (source: string): Promise<ViewModule> => {
   if (Desk !== undefined && !isViewComponent(Desk)) {
     throw new ViewModuleError("The view module's Desk export is not a React component.")
   }
+  if (conversation !== undefined) {
+    if (typeof conversation !== "object" || conversation === null || Array.isArray(conversation)
+      || Object.keys(conversation).some(key => !["Footer", "Activity", "InitialLoading", "Widget"].includes(key))
+      || Object.values(conversation).some(value => value !== undefined && value !== null && !isViewComponent(value))) {
+      throw new ViewModuleError("The view module's conversation export must contain valid presentation components.")
+    }
+  }
   return {
+    ...(conversation === undefined ? {} : { conversation: conversation as ConversationPresentation }),
     ...(typeof present === "function" ? { present: present as ContextPresenter } : {}),
     Region: component as ViewComponent,
     Desk: Desk === undefined ? null : (Desk as DeskComponent),
@@ -123,6 +134,23 @@ export const loadView = (
   loadedViews.set(href, loading)
   loading.catch(() => loadedViews.delete(href))
   return loading
+}
+
+/** Uses the same immutable view import as the region and desk. It never owns
+ * a conversation subscription, and an import replacement never keys the host. */
+export function useConversationPresentation(context: TendBoardContext, fetchViewBundle: TendClientPort["fetchViewBundle"]) {
+  const href = context.view?.href ?? null
+  const [loaded, setLoaded] = useState<{ href: string; presentation?: ConversationPresentation; error?: string } | null>(null)
+  useEffect(() => {
+    if (href === null) return
+    let disposed = false
+    void loadView(href, fetchViewBundle).then(
+      module => { if (!disposed) setLoaded({ href, ...(module.conversation === undefined ? {} : { presentation: module.conversation }) }) },
+      error => { if (!disposed) setLoaded({ href, error: speakable(error) }) },
+    )
+    return () => { disposed = true }
+  }, [href, fetchViewBundle, context.updatedRevision])
+  return href !== null && loaded?.href === href ? loaded : null
 }
 
 /** A region's inert hand on the stage — a harness rendering a view with no

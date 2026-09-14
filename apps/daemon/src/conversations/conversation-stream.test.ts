@@ -78,6 +78,22 @@ describe("the conversation stream source", () => {
     expect(await w.read()).toMatchObject({ type: "progress", revision: 2 })
   })
 
+  test("a widget is current-epoch snapshot state and an epoch greeting discards an older queued snapshot", async () => {
+    const old = { ...stateAt(2), widgets: [{ key: "old", placement: "aboveEditor" as const, lines: ["old"] }] }
+    const fresh = { ...stateAt(1, 2), widgets: [{ key: "fresh", placement: "belowEditor" as const, lines: ["fresh"] }] }
+    const w = world({ greeting: [{ type: "hello", epoch: 1 }, { type: "snapshot", state: old }] })
+    expect(await w.read()).toMatchObject({ type: "hello", epoch: 1 })
+    expect(await w.read()).toMatchObject({ type: "snapshot", state: { widgets: old.widgets } })
+    w.emit({ type: "snapshot", state: old })
+    w.emit({ type: "hello", epoch: 2 })
+    w.emit({ type: "snapshot", state: fresh })
+    /* Already-enqueued bytes remain ordered before the new greeting. */
+    expect(await w.read()).toMatchObject({ type: "snapshot", state: { widgets: old.widgets } })
+    expect(await w.read()).toMatchObject({ type: "hello", epoch: 2 })
+    expect(await w.read()).toMatchObject({ type: "snapshot", state: { epoch: 2, widgets: fresh.widgets } })
+    await w.cancel()
+  })
+
   test("a resting session with nothing retained greets with the record's epoch", async () => {
     const w = world()
     expect(await w.read()).toMatchObject({ type: "hello", epoch: 7 })

@@ -83,11 +83,36 @@ describe("bounded conversation pages", () => {
     expect(beside.assistantMessageEvent.delta).toBe("hi")
     const small = { type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "hi" } }
     expect(pager.progress(small)).toBe(small)
+    const widgetPaint = { type: "extension_ui_request", method: "setWidget" }
+    /* Accepted and refused large values have the same harmless paint. The
+       authoritative snapshot alone carries widget identity and content. */
+    expect(pager.progress({ type: "extension_ui_request", method: "setWidget", widgetKey: "accepted", widgetLines: ["x".repeat(60 * 1024)] }))
+      .toEqual(widgetPaint)
+    expect(pager.progress({ type: "extension_ui_request", method: "setWidget", widgetKey: "refused", widgetLines: ["x".repeat(70 * 1024)] }))
+      .toEqual(widgetPaint)
+    expect(Buffer.byteLength(JSON.stringify(widgetPaint))).toBeLessThanOrEqual(8 * 1024)
   })
   test("huge turns and controls remain bounded and every cursor advances", () => {
     const pager = createConversationPager(); const source = state(2000); source.messages = source.messages.map(m => ({ ...m, role: "assistant", content: "x".repeat(4000) })); source.draft = "x".repeat(1000000)
     const page = pager.snapshot("s", source); expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(512 * 1024); expect(page.page.details?.some(d => d.field === "draft")).toBe(true)
     const older = pager.read("s", source, { read: "older", cursor: page.page.before! }); expect("page" in older && older.page.end === page.page.start).toBe(true)
+  })
+  test("defers the complete widget control value and invalidates its detail after replacement", () => {
+    const pager = createConversationPager({ incarnation: "widgets" }); const source = state(0)
+    source.widgets = [{ key: "long", placement: "aboveEditor", lines: ["😀".repeat(40000)] }]
+    const page = pager.snapshot("s", source)
+    expect(page.widgets).toEqual([])
+    const reference = page.page.details?.find(detail => detail.field === "widgets")?.content
+    expect(reference).toBeDefined()
+    const parts: Buffer[] = []; let offset: number | null = 0
+    while (offset !== null) {
+      const answer = pager.read("s", source, { read: "content", contentId: reference!.id, offset })
+      if (!("kind" in answer)) throw Error()
+      parts.push(Buffer.from(answer.data, "base64")); offset = answer.nextOffset
+    }
+    expect(JSON.parse(Buffer.concat(parts).toString())).toEqual(source.widgets)
+    const replaced = { ...source, widgets: [{ key: "long", placement: "belowEditor" as const, lines: ["changed"] }] }
+    expect(() => pager.read("s", replaced, { read: "content", contentId: reference!.id })).toThrow("referenced content changed")
   })
 })
 

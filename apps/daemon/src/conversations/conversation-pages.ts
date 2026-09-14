@@ -27,7 +27,7 @@ const CONTROL_BYTES = 128 * 1024
 const ROW_OVERHEAD = 640
 const CONTROL_FIELDS = [
   "draft", "pendingRequests", "queue", "statusLines", "model",
-  "thinkingLevel", "stats", "exit", "forkMessages",
+  "thinkingLevel", "stats", "exit", "forkMessages", "widgets",
 ] as const
 
 type SourceFacts = { version: string; byteLength: number }
@@ -435,8 +435,14 @@ export const createConversationPager = (
        still paints its head where it belongs, and only an event with no
        message to shape costs the live paint its footing. */
     progress: (event: unknown): unknown => {
-      if (Buffer.byteLength(json(event)) <= CONVERSATION_MESSAGE_PREVIEW_BYTES) return event
       const record = object(event)
+      /* Widget state is authoritative only in the coarse snapshot that follows
+         an accepted replacement. A refusal also needs no renderer paint: keep
+         the generic event visible without reflecting opaque identity or text. */
+      if (record?.type === "extension_ui_request" && record.method === "setWidget") {
+        return { type: "extension_ui_request", method: "setWidget" }
+      }
+      if (Buffer.byteLength(json(event)) <= CONVERSATION_MESSAGE_PREVIEW_BYTES) return event
       const message = record === undefined ? undefined : object(record.message)
       if (message !== undefined) {
         /* The delta itself is the live paint; an accumulated message riding

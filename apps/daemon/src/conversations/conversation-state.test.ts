@@ -70,6 +70,57 @@ describe("an extension's status line", () => {
   })
 })
 
+describe("an extension's editor widgets", () => {
+  const widget = (widgetKey: unknown, widgetLines: unknown, widgetPlacement?: unknown) => ({
+    type: "extension_ui_request", method: "setWidget", widgetKey, widgetLines,
+    ...(widgetPlacement === undefined ? {} : { widgetPlacement }),
+  }) as unknown as Event
+
+  test("uses global opaque keys, defaults above, and replaces or moves in place", () => {
+    let reduction = reduceConversationEvent(initialConversationState(1), widget("", []))
+    expect(reduction.state.widgets).toEqual([{ key: "", placement: "aboveEditor", lines: [] }])
+    reduction = reduceConversationEvent(reduction.state, widget("other", ["two"], "belowEditor"))
+    reduction = reduceConversationEvent(reduction.state, widget("", ["\x1b[31mplain\x1b[0m"], "belowEditor"))
+    expect(reduction.state.widgets).toEqual([
+      { key: "", placement: "belowEditor", lines: ["plain"] },
+      { key: "other", placement: "belowEditor", lines: ["two"] },
+    ])
+    expect(reduction.coarse).toBe(true)
+  })
+
+  test("undefined removes while an empty array stands and exact changes are no-ops", () => {
+    const standing = reduceConversationEvent(initialConversationState(1), widget("clock", [])).state
+    expect(reduceConversationEvent(standing, widget("clock", [])).state).toBe(standing)
+    const removed = reduceConversationEvent(standing, widget("clock", undefined))
+    expect(removed.state.widgets).toEqual([])
+    expect(reduceConversationEvent(removed.state, widget("missing", undefined)).state).toBe(removed.state)
+  })
+
+  test("refuses malformed and over-limit replacements with bounded diagnostics", () => {
+    const standing = reduceConversationEvent(initialConversationState(1), widget("clock", ["kept"])).state
+    for (const event of [
+      widget(7, ["bad"]),
+      widget("clock", ["ok", 7]),
+      widget("é".repeat(65), ["bad"]),
+      widget("clock", ["x".repeat(64 * 1024 + 1)]),
+    ]) {
+      const refused = reduceConversationEvent(standing, event)
+      expect(refused.state).toBe(standing)
+      expect(refused.diagnostic?.length).toBeGreaterThan(0)
+      expect(refused.diagnostic?.length).toBeLessThanOrEqual(160)
+    }
+  })
+
+  test("bounds the standing set and its complete canonical JSON", () => {
+    let held = initialConversationState(1)
+    for (let n = 0; n < 64; n++) held = reduceConversationEvent(held, widget(`w${n}`, ["x"])).state
+    expect(reduceConversationEvent(held, widget("overflow", ["x"]))).toMatchObject({ state: held, diagnostic: expect.any(String) })
+    const huge = reduceConversationEvent(initialConversationState(1), widget("huge", Array.from({ length: 17 }, () => "x".repeat(64 * 1024))))
+    expect(huge.state.widgets).toEqual([])
+    expect(huge.diagnostic).toBeDefined()
+  })
+})
+
 describe("the steer and follow-up queues", () => {
   test("land from pi's queue_update as the snapshot queue — coarsely", () => {
     /* pi 0.84 names the lists `steering`/`followUp` (agent-session.d.ts);

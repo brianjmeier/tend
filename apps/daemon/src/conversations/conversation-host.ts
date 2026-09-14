@@ -83,7 +83,7 @@ import {
   type PiRpcClient,
 } from "./pi-rpc-client"
 import { CONVERSATION_COMPACTION_TIMEOUT_MS } from "./timeouts"
-import { report as defaultReport } from "../runtime/report"
+import { report as defaultReport, type Report } from "../runtime/report"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
 
 const LOCAL_MACHINE_ID = "local"
@@ -476,6 +476,22 @@ type Running = {
   /** When the summary last reached the writer — the heartbeat throttle's
    *  clock, so a long streaming turn still moves the durable revision. */
   summaryWrittenAt?: number
+  /** Event-driven throttle only; no timer or second lifecycle owner. */
+  diagnosticReportedAt?: number
+}
+
+const CONVERSATION_DIAGNOSTIC_INTERVAL_MS = 60_000
+
+export const reportConversationDiagnostic = (
+  entry: { diagnosticReportedAt?: number },
+  diagnostic: string | undefined,
+  report: Report,
+  now = Date.now(),
+): void => {
+  if (diagnostic === undefined) return
+  if (entry.diagnosticReportedAt !== undefined && now - entry.diagnosticReportedAt < CONVERSATION_DIAGNOSTIC_INTERVAL_MS) return
+  entry.diagnosticReportedAt = now
+  report(`[tend] ${diagnostic}`)
 }
 
 /** `lastActiveAt` moves on a coarse turn of the conversation — a run
@@ -816,8 +832,9 @@ export const createConversationHost = (options: {
     // A compaction read can still be in flight when the held prompt starts.
     // Its older facts must not replace messages delivered by the next turn.
     if (event.type === "agent_start" || event.type === "message_end") entry.reconcileGeneration += 1
-    const { state, coarse } = reduceConversationEvent(entry.state, event)
+    const { state, coarse, diagnostic } = reduceConversationEvent(entry.state, event)
     entry.state = state
+    reportConversationDiagnostic(entry, diagnostic, defaultReport)
     broadcast(entry.sessionId, {
       type: "progress",
       revision: state.revision,

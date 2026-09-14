@@ -312,6 +312,7 @@ export function Composer({
   padding = "px-4 pb-[6px] pt-2",
   phone,
   bare,
+  footer,
 }: {
   /** 'Message…' everywhere; 'Answer, or steer…' while the session needs
    *  you; 'Steer <child>…' on a subagent's own line (h3). */
@@ -360,6 +361,8 @@ export function Composer({
   readonly phone?: boolean
   /** The sheet's chat drawer (M5, ledger 245): the pill alone, no print line. */
   readonly bare?: boolean
+  /** Replace the print line; undefined uses its default, null hides it. */
+  readonly footer?: ReactNode
 }) {
   const [draft, setDraft] = useState("")
   const text = value ?? draft
@@ -409,38 +412,7 @@ export function Composer({
             </Press>
           )}
         </div>
-        {bare ? <div className="h-2" /> : (
-        <div className="relative flex h-[34px] items-center gap-[6px] px-1 text-meta text-faint" data-print-line="">
-          {model === "" ? null : (
-            <Press kind="ghost" size="sm" onClick={onModel} className={cx(modelOpen && "bg-selected")} title="Model">
-              {model}
-            </Press>
-          )}
-          {level === "" ? null : (
-            <Press kind="ghost" size="sm" onClick={onLevel} className={cx(levelOpen && "bg-selected")} title="Thinking">
-              {level}
-            </Press>
-          )}
-          <span className="flex-1" />
-          <span className="inline-flex items-center gap-[8px] font-mono text-[10.5px]">
-            {state === undefined || word === undefined ? null : (
-              <>
-                <StateDot state={state} size={6} />
-                {word}
-              </>
-            )}
-            {facts.map((fact) => (
-              <span key={fact}>{fact}</span>
-            ))}
-          </span>
-          {onMore === undefined ? null : (
-            <>
-              <IconButton name="dots" label="Print line" size={12} box={20} active={more !== undefined} onClick={onMore} />
-              {more === undefined ? null : <div className="absolute bottom-full right-0 z-[3] mb-1">{more}</div>}
-            </>
-          )}
-        </div>
-        )}
+        {footer === undefined ? <ComposerFooter {...{ phone, bare, model, level, facts, state, word, more, modelOpen, levelOpen, onModel, onLevel, onMore }} /> : footer}
       </div>
     )
   }
@@ -504,6 +476,64 @@ export function Composer({
           )}
         </div>
       </div>
+      {footer === undefined ? <ComposerFooter {...{ phone, bare, model, level, facts, state, word, more, modelOpen, levelOpen, onModel, onLevel, onMore }} /> : footer}
+    </div>
+  )
+}
+
+/** The composer's existing print line, independent of draft and transport. */
+export type ComposerFooterProps = {
+  readonly phone?: boolean
+  readonly bare?: boolean
+  readonly model: string
+  readonly level: string
+  readonly facts?: readonly string[]
+  readonly state?: DotState
+  readonly word?: string
+  readonly more?: ReactNode
+  readonly modelOpen?: boolean
+  readonly levelOpen?: boolean
+  readonly onModel?: () => void
+  readonly onLevel?: () => void
+  readonly onMore?: () => void
+}
+
+export function ComposerFooter({ phone, bare, model, level, facts = [], state, word, more, modelOpen, levelOpen, onModel, onLevel, onMore }: ComposerFooterProps) {
+  if (phone) return <>
+        {bare ? <div className="h-2" /> : (
+        <div className="relative flex h-[34px] items-center gap-[6px] px-1 text-meta text-faint" data-print-line="">
+          {model === "" ? null : (
+            <Press kind="ghost" size="sm" onClick={onModel} className={cx(modelOpen && "bg-selected")} title="Model">
+              {model}
+            </Press>
+          )}
+          {level === "" ? null : (
+            <Press kind="ghost" size="sm" onClick={onLevel} className={cx(levelOpen && "bg-selected")} title="Thinking">
+              {level}
+            </Press>
+          )}
+          <span className="flex-1" />
+          <span className="inline-flex items-center gap-[8px] font-mono text-[10.5px]">
+            {state === undefined || word === undefined ? null : (
+              <>
+                <StateDot state={state} size={6} />
+                {word}
+              </>
+            )}
+            {facts.map((fact) => (
+              <span key={fact}>{fact}</span>
+            ))}
+          </span>
+          {onMore === undefined ? null : (
+            <>
+              <IconButton name="dots" label="Print line" size={12} box={20} active={more !== undefined} onClick={onMore} />
+              {more === undefined ? null : <div className="absolute bottom-full right-0 z-[3] mb-1">{more}</div>}
+            </>
+          )}
+        </div>
+        )}
+  </>
+  return (
       <div className="relative flex items-center gap-[10px] px-[6px] pt-[5px] font-mono text-[10.5px] text-faint" data-print-line="">
         {state === undefined || word === undefined ? null : (
           <>
@@ -523,6 +553,5 @@ export function Composer({
           </>
         )}
       </div>
-    </div>
   )
 }

@@ -64,6 +64,22 @@ const accessibleText = (root: Element): string => {
 }
 
 describe("the desk before its view (UX-10, Loaders row 15)", () => {
+  test("a foreign session inherits its owner presentation and keeps a local override", async () => {
+    const owner = { ...prs, id: "widget-owner", view: { href: "/views/owner-conversation", fingerprint: "owner" } }
+    const desk = { ...prs, id: "foreign-desk", sessions: [] }
+    const client = createFakeTendClient({ status: "ready" } as never)
+    const fetched: string[] = []
+    const localClient = { ...client, fetchViewBundle: async (href: string) => { fetched.push(href); return `export default function Region(){return null}; export const conversation={Footer:()=>"Owner footer"}` } }
+    const Conversation = conversationFor(localClient, () => [desk, owner], () => noStage, () => undefined, () => undefined, () => true)
+    const tree = (custom: boolean) => <TendViewProvider runtime={{ context: desk, titleId: "foreign-title" }}><Conversation sessionId="sess-hand" {...(custom ? { presentation: { Footer: () => <span>Local footer</span> } } : {})} /></TendViewProvider>
+    const view = render(tree(false))
+    await waitFor(() => expect(view.queryByText("Owner footer") !== null).toBe(true))
+    const editor = view.getByRole("textbox")
+    view.rerender(tree(true))
+    expect(view.getByText("Local footer")).toBeDefined()
+    expect(view.getByRole("textbox") === editor).toBe(true)
+    expect(fetched).toEqual([owner.view.href])
+  })
   const withView = (href: string): TendBoardContext => ({ ...prs, view: { href, fingerprint: href.slice(-6) } })
   const held = () => {
     const pending = new Map<string, { resolve: (source: string) => void; reject: (failure: unknown) => void }>()

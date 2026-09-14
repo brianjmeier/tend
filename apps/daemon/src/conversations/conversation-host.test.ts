@@ -16,6 +16,7 @@ import { CONVERSATION_DRAFT_MAX_BYTES } from "../../../../packages/tend/src/inde
 import {
   createConversationHost,
   isStoredTranscript,
+  reportConversationDiagnostic,
   type AgentProgramSpawn,
   type ConversationHost,
 } from "./conversation-host"
@@ -34,6 +35,21 @@ const fakeProgram: AgentProgramSpawn = {
     args: [FAKE_PI, "--mode", "rpc", "--session", sessionFile],
   }),
 }
+
+test("widget refusal diagnostics are fixed, bounded and throttled per conversation", () => {
+  const entry: { diagnosticReportedAt?: number } = {}
+  const lines: string[] = []
+  const reporter = (message: string) => { lines.push(message) }
+  reportConversationDiagnostic(entry, "Pi setWidget was ignored because a line exceeded 64 KiB.", reporter, 1_000)
+  reportConversationDiagnostic(entry, "Pi setWidget was ignored because its key or lines were malformed.", reporter, 1_001)
+  reportConversationDiagnostic(entry, "Pi setWidget was ignored because widget state exceeded 1 MiB.", reporter, 61_000)
+  expect(lines).toEqual([
+    "[tend] Pi setWidget was ignored because a line exceeded 64 KiB.",
+    "[tend] Pi setWidget was ignored because widget state exceeded 1 MiB.",
+  ])
+  expect(lines.every(line => line.length <= 160)).toBe(true)
+  expect(lines.join(" ")).not.toContain("widget-secret")
+})
 
 const slowCompactProgram: AgentProgramSpawn = {
   id: "fake-pi-slow-compact",
@@ -658,6 +674,7 @@ describe("the conversation host", () => {
         ? true
         : undefined
     }, "the status line on the record")
+    expect(host.transcript(id)?.widgets).toEqual([])
   })
 
   test("a spawn's link lands in the record's own commit, and leaves with a child that never stood", async () => {
