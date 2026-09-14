@@ -71,7 +71,7 @@ import { moreFactsOf, printFactsOf } from "./print-line"
 import { LevelSlider, ModelMenu, modelKey } from "./model-menu"
 import { loadStash, saveStash, stashRestore, stashToggle } from "./stash"
 import { childrenOf, glanceOf, type SubagentFacts } from "./subagents"
-import { Ask, ContentContext, DividerRow, Entry, InlineRemainder, isAsker, LiveTailRows, QueuedRow, type ContentPort } from "./Transcript"
+import { Ask, ContentContext, ToolPresentationContext, DividerRow, Entry, InlineRemainder, isAsker, LiveTailRows, QueuedRow, type ContentPort } from "./Transcript"
 import { useAgentPalette, useChatController, useChatModel, type ModelChoice } from "./use-chat"
 
 /** The transcript's page: how many entries 'show earlier' reveals. */
@@ -1096,6 +1096,7 @@ function Connected({
       {head === undefined ? null : <div className={cx("flex-none", chatHidden && "hidden")} data-conversation-head="">{head}</div>}
       <ContentContext.Provider value={contentPort}>
       <AnnotationContext.Provider value={annotationPort}>
+      <ToolPresentationContext.Provider value={{ ...identity, component: parts.ToolBody }}>
       <div
         ref={scroller}
         className={cx("min-h-0 flex-1 overflow-y-auto [overflow-anchor:none] pt-[14px] phone:pt-3", phone ? "px-4" : "px-5", chatHidden && "hidden")}
@@ -1158,6 +1159,7 @@ function Connected({
           ))}
         </div>
       </div>
+      </ToolPresentationContext.Provider>
       </AnnotationContext.Provider>
       </ContentContext.Provider>
       {!alive ? (

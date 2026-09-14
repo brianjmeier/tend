@@ -111,7 +111,7 @@ const importViewModule = async (source: string): Promise<ViewModule> => {
   }
   if (conversation !== undefined) {
     if (typeof conversation !== "object" || conversation === null || Array.isArray(conversation)
-      || Object.keys(conversation).some(key => !["Footer", "Activity", "InitialLoading", "Widget"].includes(key))
+      || Object.keys(conversation).some(key => !["Footer", "Activity", "InitialLoading", "Widget", "ToolBody"].includes(key))
       || Object.values(conversation).some(value => value !== undefined && value !== null && !isViewComponent(value))) {
       throw new ViewModuleError("The view module's conversation export must contain valid presentation components.")
     }

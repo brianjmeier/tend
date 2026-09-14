@@ -1,3 +1,4 @@
+import { PiConversationToolBody } from "@ui/conversation-pi"
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import {
 	Banner,
@@ -1016,3 +1017,6 @@ function DoneAsk({ sessionId, done, dispatch }: { readonly sessionId: string; re
 		</div>
 	);
 }
+
+/** This context explicitly chooses the shared Pi presentation. */
+export const conversation = { ToolBody: PiConversationToolBody }

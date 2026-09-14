@@ -7,119 +7,20 @@
  * they happened. Composed from the kit; the rules are the pure files'.
  */
 
-import { createContext, memo, useContext, useEffect, useRef, useState, type ReactNode } from "react"
+import { createContext, memo, useContext, useEffect, useRef, useState, type ReactNode, type ComponentType } from "react"
 
 import { splitBoardDelta } from "../boards/board-delta"
 import { Markdown, ProseLinks } from "../chat/chat-markdown"
 import type { PendingRequest } from "../chat/chat-protocol"
 import type { ConversationContentRef } from "../../../protocol/src/conversation-pages"
 import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/chat-session"
-import { AnnotatableDiff, numberDiffLines, type NumberedDiffLine } from "../chat/DiffAnnotation"
+import { AnnotatableDiff } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, type PromptBlock } from "../chat/prompt-blocks"
-import { cx, FOCUS_RING, Icon, MailTurn, OptionCard, StateDot, Trace, UserTurn, type TraceKind } from "../../../kit/src/index"
+import { cx, FOCUS_RING, Icon, MailTurn, OptionCard, StateDot, Trace, UserTurn } from "../../../kit/src/index"
+import { ConversationPart, DefaultConversationToolBody, type ConversationToolBodyProps, type ConversationToolFacts } from "../../../kit/src/conversation"
 import { askOf, nextCardOf, type AskFacts } from "./option-cards"
 
 /* ————— traces: one folded row per step of the agent's process ————— */
-
-const FILE_KEYS = ["path", "file", "filePath"] as const
-const ARG_KEYS = [...FILE_KEYS, "command", "pattern", "query", "url"] as const
-
-/** The first of `keys` the call carries as words. */
-const argAt = (tool: ToolCallView, keys: readonly string[]): string => {
-  for (const key of keys) {
-    const value = tool.args[key]
-    if (typeof value === "string" && value !== "") return value
-  }
-  return ""
-}
-
-const fileOf = (tool: ToolCallView): string => argAt(tool, FILE_KEYS)
-
-/** pi loads a skill by reading its `SKILL.md` (pi docs/skills.md): the
- *  directory holding that file is the skill, and its name is the skill's. */
-const skillOf = (tool: ToolCallView): string => /([^/]+)\/SKILL\.md$/.exec(fileOf(tool))?.[1] ?? ""
-
-const traceKindOf = (tool: ToolCallView): TraceKind => {
-  const name = tool.toolName.toLowerCase()
-  if (name === "tend") return "mcp"
-  if (name.includes("read") && skillOf(tool) !== "") return "skill"
-  if (["read", "ls", "glob", "grep", "rg", "find", "list"].some((word) => name.includes(word))) return "read"
-  if (["edit", "write", "apply", "patch"].some((word) => name.includes(word))) return "edit"
-  if (name.includes("bash") || name.includes("shell") || name.includes("exec")) return "bash"
-  if (name.includes("fetch") || name.includes("web") || name.includes("browser")) return "web"
-  return "mcp"
-}
-
-/** The one-line DATA summary of a call (never a sentence): the tend tool's
- *  command, a skill's name, else the first path-like argument. */
-const argOf = (tool: ToolCallView, kind: TraceKind): string => {
-  const args = tool.args
-  if (kind === "skill") return skillOf(tool)
-  if (tool.toolName === "tend" && typeof args.command === "string") {
-    const input = args.input
-    const first = typeof input === "object" && input !== null ? Object.values(input).find((value): value is string => typeof value === "string") : undefined
-    return first === undefined ? args.command : `${args.command} · ${first}`
-  }
-  const named = argAt(tool, ARG_KEYS)
-  if (named !== "") return named
-  /* An MCP call names its server and tool: both print, as drawn. */
-  return Object.values(args)
-    .filter((value): value is string => typeof value === "string" && value !== "")
-    .slice(0, 2)
-    .join(" · ")
-}
-
-const diffTextOf = (tool: ToolCallView): string | null => {
-  const diff = tool.details?.diff
-  return typeof diff === "string" && diff !== "" ? diff : null
-}
-
-type EditPair = { readonly oldText: string; readonly newText: string }
-const editPairsOf = (tool: ToolCallView): EditPair[] => {
-  const edits = tool.args.edits
-  if (Array.isArray(edits)) {
-    return edits
-      .map((edit) => edit as Record<string, unknown>)
-      .filter((edit) => typeof edit.oldText === "string" || typeof edit.newText === "string")
-      .map((edit) => ({ oldText: String(edit.oldText ?? ""), newText: String(edit.newText ?? "") }))
-  }
-  if (typeof tool.args.oldText === "string" || typeof tool.args.newText === "string") {
-    return [{ oldText: String(tool.args.oldText ?? ""), newText: String(tool.args.newText ?? "") }]
-  }
-  return []
-}
-
-/* pi's old/new pairs carry no numbering: old then new, anchored on the file
-   alone, the quoted line doing the pointing. */
-const pairLines = (pairs: readonly EditPair[]): NumberedDiffLine[] =>
-  pairs.flatMap((pair) => [
-    ...(pair.oldText === "" ? [] : pair.oldText.split("\n").map((line): NumberedDiffLine => ({ text: `-${line}`, tone: "removed", anchor: null }))),
-    ...(pair.newText === "" ? [] : pair.newText.split("\n").map((line): NumberedDiffLine => ({ text: `+${line}`, tone: "added", anchor: null }))),
-  ])
-
-const diffCounts = (diff: string | null, pairs: readonly EditPair[]): string | undefined => {
-  let added = 0
-  let removed = 0
-  if (diff !== null) {
-    for (const line of diff.split("\n")) {
-      if (line.startsWith("+") && !line.startsWith("+++")) added += 1
-      else if (line.startsWith("-") && !line.startsWith("---")) removed += 1
-    }
-  } else if (pairs.length > 0) {
-    for (const pair of pairs) {
-      removed += pair.oldText === "" ? 0 : pair.oldText.split("\n").length
-      added += pair.newText === "" ? 0 : pair.newText.split("\n").length
-    }
-  } else {
-    return undefined
-  }
-  return `+${added} −${removed}`
-}
-
-const tailOf = (text: string, lines: number): string => {
-  const all = text.split("\n")
-  return all.length <= lines ? text : all.slice(-lines).join("\n")
-}
 
 /** A tool's output, as the machine printed it. */
 function Output({ children }: { readonly children: string }) {
@@ -205,47 +106,65 @@ export function InlineRemainder({ omitted, content }: {
   )
 }
 
-/** The row's verb: the tend tool by name, an MCP call by its own tool's
- *  name, everything else by its kind. */
-const labelOf = (tool: ToolCallView, kind: TraceKind): string => {
-  if (tool.toolName === "tend") return "tend"
-  return kind === "mcp" ? tool.toolName : kind
+export const ToolPresentationContext = createContext<{
+  readonly sessionId: string
+  readonly epoch: number | null
+  readonly component: ComponentType<ConversationToolBodyProps> | null
+}>({ sessionId: "", epoch: null, component: DefaultConversationToolBody })
+
+const literalText = (value: unknown): string => {
+  if (typeof value === "string") return value
+  if (value === undefined) return "(not supplied)"
+  try { return JSON.stringify(value, null, 2) ?? String(value) } catch { return "(unreadable value)" }
 }
 
-function ToolTrace({ tool, quiet }: { readonly tool: ToolCallView; readonly quiet?: boolean }) {
-  const kind = traceKindOf(tool)
-  /* tri-state: null = the row decides (running / failed open), a choice wins */
+/** Paint a bounded preview while retaining every locally supplied character. */
+function LiteralValue({ value }: { readonly value: unknown }) {
+  const [expanded, setExpanded] = useState(false)
+  const text = literalText(value)
+  return <><Output>{expanded ? text : text.slice(0, 8192)}</Output>{text.length > 8192 ? <button type="button" onClick={() => setExpanded(value => !value)}>{expanded ? "Show preview" : "Show all supplied content"}</button> : null}</>
+}
+
+function GenericToolBody({ tool }: { readonly tool: ConversationToolFacts }) {
+  return <div data-generic-tool-body="">
+    {tool.call === null ? null : <><p className="text-meta text-faint">Arguments{tool.call.completeness === "preview" ? " · preview" : ""}</p><LiteralValue value={tool.call.arguments} /></>}
+    {tool.result === null ? null : <><p className="text-meta text-faint">Result{tool.result.completeness === "preview" ? " · preview" : ""}</p><LiteralValue value={tool.result.content} />{tool.result.details === undefined || tool.result.details === null ? null : <><p className="text-meta text-faint">Details</p><LiteralValue value={tool.result.details} /></>}</>}
+    {tool.partialText ? <><p className="text-meta text-faint">Progress · preview</p><LiteralValue value={tool.partialText} /></> : null}
+  </div>
+}
+
+function ToolTrace({ tool, entryKey }: { readonly tool: ToolCallView; readonly entryKey: string }) {
+  const presentation = useContext(ToolPresentationContext)
+  const port = useContext(ContentContext)
+  const [showOriginal, setShowOriginal] = useState(false)
   const [choice, setChoice] = useState<boolean | null>(null)
-  const running = !tool.done
+  const running = !tool.done && tool.hasCall !== false
   const open = choice ?? (running || tool.isError)
-  const diff = kind === "edit" ? diffTextOf(tool) : null
-  const pairs = kind === "edit" && diff === null ? editPairsOf(tool) : []
-  const output = tool.done ? tool.resultText : tool.partial
-  let word: string | undefined
-  if (tool.isError) word = "failed"
-  else if (running) word = "running"
-  else if (kind === "edit") word = diffCounts(diff, pairs)
-  else if (waitingOf(tool) !== null) word = countOf(waitingOf(tool)!)
-  return (
-    <Trace
-      kind={kind}
-      label={labelOf(tool, kind)}
-      arg={quiet ? "" : argOf(tool, kind)}
-      word={word}
-      {...(tool.isError ? { tone: "error" as const } : {})}
-      open={open}
-      onToggle={() => setChoice(!open)}
-    >
-      {diff !== null ? <AnnotatableDiff file={fileOf(tool)} lines={numberDiffLines(diff)} /> : null}
-      {pairs.length > 0 ? <AnnotatableDiff file={fileOf(tool)} lines={pairLines(pairs)} /> : null}
-      {output !== null && output !== "" && (kind !== "edit" || diff === null) ? (
-        /* A head the page truncated stays head-first: its own last lines are
-           not the end of anything. */
-        <Output>{waitingOf(tool) === null ? tailOf(output, running ? 16 : 60) : output}</Output>
-      ) : null}
-      <InlineRemainder omitted={waitingOf(tool)} content={tool.content} />
-    </Trace>
-  )
+  const hasResult = "resultContent" in tool || tool.resultText !== null
+  const facts: ConversationToolFacts = {
+    sessionId: presentation.sessionId, epoch: presentation.epoch, entryKey,
+    toolCallId: tool.toolCallId || null, toolName: tool.toolName || null,
+    call: tool.hasCall === false ? null : { arguments: tool.args, completeness: tool.callCompleteness ?? "preview" },
+    result: !hasResult ? null : {
+      content: "resultContent" in tool ? tool.resultContent : tool.resultText,
+      details: "resultDetails" in tool ? tool.resultDetails : tool.details,
+      isError: tool.resultIsError ?? null,
+      completeness: tool.resultCompleteness ?? "preview",
+    },
+    partialText: tool.partial,
+    phase: hasResult ? "completed" : running ? "running" : "unknown",
+  }
+  const fallback = <GenericToolBody tool={facts} />
+  return <Trace kind="mcp" label={tool.toolName || "Tool result"} arg={tool.toolCallId || undefined}
+    word={tool.isError ? "failed" : running ? "running" : waitingOf(tool) !== null ? countOf(waitingOf(tool)!) : undefined}
+    {...(tool.isError ? { tone: "error" as const } : {})} open={open} onToggle={() => setChoice(!open)}>
+    <ConversationPart component={presentation.component} facts={{ tool: facts, fallback, Diff: AnnotatableDiff }} fallback={fallback} label="tool body" />
+    {/* Raw access and status belong to the host, outside the authored boundary. */}
+    <details className="my-1 text-meta text-muted" onToggle={event => setShowOriginal(event.currentTarget.open)}><summary className="cursor-pointer">Original tool data</summary>{showOriginal ? fallback : null}</details>
+    {tool.callContent && port ? <button type="button" onClick={() => port.open(tool.callContent!)}>Open original call</button> : null}
+    {tool.content && port ? <button type="button" onClick={() => port.open(tool.content!)}>Open original result</button> : null}
+    <InlineRemainder omitted={waitingOf(tool)} content={tool.content} />
+  </Trace>
 }
 
 function Thinking({ parts }: { readonly parts: readonly string[] }) {
@@ -351,21 +270,20 @@ function AgentParts({
   thinkingParts,
   textParts,
   tools,
-  hostsAsk,
+  entryKey,
 }: {
   readonly thinkingParts: readonly string[]
   readonly textParts: readonly string[]
   readonly tools: readonly ToolCallView[]
-  readonly hostsAsk?: boolean
+  readonly entryKey: string
 }) {
   return (
     <>
       <Thinking parts={thinkingParts} />
       {textParts.map((text, index) => (text.trim() === "" ? null : <Markdown key={`t${index}`} text={text} />))}
       {tools.map((tool) => (
-        /* The ask's cards under this turn say the question (h3): the asking
-           tool's own arg line would print it twice (ledger 269). */
-        <ToolTrace key={tool.toolCallId} tool={tool} quiet={hostsAsk === true && isAsker(tool)} />
+        /* Every actual tool keeps its own row and literal identity. */
+        <ToolTrace key={tool.toolCallId} tool={tool} entryKey={entryKey} />
       ))}
     </>
   )
@@ -402,7 +320,7 @@ function EntryRow({ entry, onFork, hostsAsk, onCheckDelivery, checkingDelivery }
     case "assistant":
       return (
         <div data-turn="agent">
-          <AgentParts thinkingParts={entry.thinkingParts} textParts={entry.textParts} tools={entry.tools} {...(hostsAsk === undefined ? {} : { hostsAsk })} />
+          <AgentParts entryKey={entry.key} thinkingParts={entry.thinkingParts} textParts={entry.textParts} tools={entry.tools} />
           {/* An abort is the hand's own Esc, not a failure: one muted row,
               never pi's sentence in red (ledger 191, h8). */}
           {entry.stopReason === "aborted" ? (
@@ -414,6 +332,8 @@ function EntryRow({ entry, onFork, hostsAsk, onCheckDelivery, checkingDelivery }
           ) : null}
         </div>
       )
+    case "tool-result":
+      return <ToolTrace tool={entry.tool} entryKey={entry.key} />
     case "bash":
       return (
         <Trace kind="bash" label="bash" arg={entry.command} word={entry.exitCode === null || entry.exitCode === 0 ? undefined : `exit ${entry.exitCode}`}>
@@ -438,7 +358,7 @@ export const Entry = memo(EntryRow)
 export function LiveTailRows({ live }: { readonly live: LiveTail }) {
   return (
     <div data-turn="agent">
-      <AgentParts thinkingParts={live.thinkingParts} textParts={live.textParts} tools={live.tools} />
+      <AgentParts entryKey="live" thinkingParts={live.thinkingParts} textParts={live.textParts} tools={live.tools} />
     </div>
   )
 }

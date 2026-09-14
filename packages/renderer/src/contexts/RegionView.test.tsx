@@ -26,6 +26,12 @@ afterEach(cleanup)
 afterEach(resetViewFailures)
 
 describe("authored conversation presentation modules", () => {
+  test("a selected tool body is accepted and malformed selection is rejected", async () => {
+    const loaded = await loadView("/views/tool-body", async () => `export default function Region(){return null}; export const conversation={ToolBody:()=>null}`)
+    expect(typeof loaded.conversation?.ToolBody).toBe("function")
+    await expect(loadView("/views/tool-body-invalid", async () => `export default function Region(){return null}; export const conversation={ToolBody:3}`)).rejects.toThrow("conversation export")
+  })
+
   test("shares the existing import and adopts owner replacement without remounting children", async () => {
     const owner = aContext("conversation-owner", "one")
     const world = recordingClient(async href => `export default function Region() { return null }; export const conversation = { Footer: function Footer() { return ${JSON.stringify(href)} } }`)

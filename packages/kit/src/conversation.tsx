@@ -38,15 +38,43 @@ export type ConversationWidgetProps = ConversationIdentity & {
   }
 }
 
+/** Transport facts only. Preview values must not be treated as complete schemas. */
+export type ConversationToolFacts = ConversationIdentity & {
+  readonly entryKey: string
+  readonly toolCallId: string | null
+  readonly toolName: string | null
+  readonly call: { readonly arguments: unknown; readonly completeness: "complete" | "preview" } | null
+  readonly result: { readonly content: unknown; readonly details: unknown; readonly isError: boolean | null; readonly completeness: "complete" | "preview" } | null
+  readonly partialText: string | null
+  readonly phase: "running" | "completed" | "unknown"
+}
+/** Presentational lines only. Anchors name the supplied file: a new-side line,
+ * -N for an old-side line, or null when numbering is unavailable. The stable
+ * host component retains the session's existing annotation capability. */
+export type ConversationToolDiffProps = {
+  readonly file: string
+  readonly lines: readonly { readonly text: string; readonly tone: "added" | "removed" | "hunk" | "context"; readonly anchor: string | null }[]
+}
+export type ConversationToolBodyProps = {
+  readonly tool: ConversationToolFacts
+  readonly fallback: ReactNode
+  readonly Diff: ComponentType<ConversationToolDiffProps>
+}
+
 /** Omitted parts inherit; null deliberately hides a part. Shared authored
  * modules can be imported by any view, with local overrides at Conversation. */
 export type ConversationPresentation = {
+  readonly ToolBody?: ComponentType<ConversationToolBodyProps> | null | undefined
   readonly Footer?: ComponentType<ConversationFooterProps> | null | undefined
   readonly Activity?: ComponentType<ConversationActivityProps> | null | undefined
   readonly InitialLoading?: ComponentType<ConversationInitialLoadingProps> | null | undefined
   readonly Widget?: ComponentType<ConversationWidgetProps> | null | undefined
 }
 
+/** The generic body has no tool-name or argument-schema conventions. */
+export function DefaultConversationToolBody({ fallback }: ConversationToolBodyProps) {
+  return <>{fallback}</>
+}
 export function DefaultConversationFooter(props: ConversationFooterProps) {
   return <ComposerFooter {...props} />
 }
@@ -69,6 +97,7 @@ export function DefaultConversationWidget({ widget }: ConversationWidgetProps) {
 }
 export function resolveConversationPresentation(owner?: ConversationPresentation, local?: ConversationPresentation) {
   return {
+    ToolBody: local?.ToolBody !== undefined ? local.ToolBody : owner?.ToolBody !== undefined ? owner.ToolBody : DefaultConversationToolBody,
     Footer: local?.Footer !== undefined ? local.Footer : owner?.Footer !== undefined ? owner.Footer : DefaultConversationFooter,
     Activity: local?.Activity !== undefined ? local.Activity : owner?.Activity !== undefined ? owner.Activity : DefaultConversationActivity,
     InitialLoading: local?.InitialLoading !== undefined ? local.InitialLoading : owner?.InitialLoading !== undefined ? owner.InitialLoading : DefaultConversationInitialLoading,
