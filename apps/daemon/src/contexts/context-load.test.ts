@@ -40,6 +40,28 @@ test("authenticated remote capture uses the canonical journal and replays after 
   await expect(next.loads.loadPublication("brian@dev.internal", createPublicationRequest(provision.grant, { ...input, destinationName: "other" }, capture), capture)).rejects.toThrow("different input")
 }, 30_000)
 
+test("publication retirement gates new admission and pins every restored terminal journal", async () => {
+  const setup = await world(), runtime = createDaemonRuntime(); runtimes.push(runtime)
+  const authority = await openSourcePublicationAuthority({ runtime, stateDirectory: setup.stateDirectory, machineId: "local" })
+  const provision = await authority.issue("brian@dev.internal", "author", "a".repeat(64))
+  const filesystem = openContextSourceFilesystem(), directory = filesystem.openRoot(setup.source)
+  const capture = filesystem.inspectTree(directory).source; directory.close(); filesystem.close()
+  const input = { ...setup.input, source: { machine: "brian@dev.internal", directory: "/remote/source", expectedManifest: capture.manifest } }
+  const request = createPublicationRequest(provision.grant, input, capture)
+  const owner = await setup.open({ verifyPublication: authority.verify })
+  await owner.loads.loadPublication("brian@dev.internal", request, capture)
+  const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
+  const gated = owner.loads.withPublicationAuthorityGate(async grantIds => {
+    expect(grantIds).toEqual([provision.grant.grantId]); entered.resolve(); await release.promise
+  })
+  await entered.promise
+  await expect(owner.loads.loadPublication("brian@dev.internal", request)).rejects.toBeInstanceOf(ContextLoadPendingError)
+  release.resolve(); await gated
+  await owner.runtime.dispose()
+  const restored = await setup.open({ verifyPublication: authority.verify })
+  await restored.loads.withPublicationAuthorityGate(async grantIds => expect(grantIds).toEqual([provision.grant.grantId]))
+}, 30_000)
+
 test("canonical SSH publication retains the execution host receipt across restart", async () => {
   const setup = await world()
   await writeFile(join(setup.source, "tend.context.ts"), controller().replace('{defineContext,local}', '{defineContext,ssh}').replace('machine:local({terminal})', 'machine:ssh({host:"dev-brian",terminal})'))

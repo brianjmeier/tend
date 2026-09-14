@@ -134,8 +134,104 @@ export const decodePublicationSettlement = (value: unknown, request: Publication
 }
 
 /** Carried only by the private managed hosting channel, never SDK input. */
-export type PublicationProvision = { readonly grant: PublicationGrant; readonly credential: string }
+export type PublicationProvision = {
+  /** Absent only for a strictly decoded legacy authority record. */
+  readonly version?: 2
+  readonly issuanceOrdinal?: number
+  readonly grant: PublicationGrant
+  readonly credential: string
+}
 export const decodePublicationProvision = (value: unknown): PublicationProvision => {
-  const record = exact(value, ["grant", "credential"])
-  return Object.freeze({ grant: decodePublicationGrant(record.grant), credential: publicationDigest(record.credential) })
+  if (!value || typeof value !== "object" || Array.isArray(value)) return invalid()
+  const raw = value as Record<string, unknown>, legacy = !Object.hasOwn(raw, "version")
+  const record = exact(value, legacy ? ["grant", "credential"] : ["version", "issuanceOrdinal", "grant", "credential"])
+  const grant = decodePublicationGrant(record.grant), credential = publicationDigest(record.credential)
+  if (legacy) return Object.freeze({ grant, credential })
+  if (record.version !== 2 || !Number.isSafeInteger(record.issuanceOrdinal) || (record.issuanceOrdinal as number) < 1) return invalid()
+  const issuanceOrdinal = record.issuanceOrdinal as number
+  const { grantId: _grantId, ...binding } = grant
+  if (grant.grantId !== publicationHash({ ...binding, issuanceOrdinal })) return invalid()
+  return Object.freeze({ version: 2, issuanceOrdinal, grant, credential })
+}
+
+export type PublicationAuthorityReconciliation = {
+  readonly version: 1
+  readonly peerRevision: number
+  readonly issuanceCutoff: number
+  readonly inventoryDigest: string
+  readonly issued: readonly PublicationProvisionDescriptor[]
+  readonly protectedGrantIds: readonly string[]
+}
+export type PublicationProvisionDescriptor = { readonly grantId: string; readonly issuanceOrdinal: number; readonly provisionDigest: string }
+export type PublicationOwnerRegistration = { readonly version: 1; readonly ownerId: string; readonly machineId: string; readonly credential: string }
+export const decodePublicationOwnerRegistration = (value: unknown): PublicationOwnerRegistration => {
+  const record = exact(value, ["version", "ownerId", "machineId", "credential"])
+  if (record.version !== 1 || typeof record.machineId !== "string" || !record.machineId || Buffer.byteLength(record.machineId) > 512 || /[\0\r\n]/.test(record.machineId)) return invalid()
+  return Object.freeze({ version: 1, ownerId: identifier(record.ownerId), machineId: record.machineId, credential: publicationDigest(record.credential) })
+}
+export type PublicationOwnerRegistrationAck = { readonly version: 1; readonly ownerId: string; readonly machineId: string }
+export const decodePublicationOwnerRegistrationAck = (value: unknown): PublicationOwnerRegistrationAck => {
+  const record = exact(value, ["version", "ownerId", "machineId"])
+  if (record.version !== 1 || typeof record.machineId !== "string" || !record.machineId || Buffer.byteLength(record.machineId) > 512 || /[\0\r\n]/.test(record.machineId)) return invalid()
+  return Object.freeze({ version: 1, ownerId: identifier(record.ownerId), machineId: record.machineId })
+}
+export const publicationProvisionDescriptor = (provision: PublicationProvision): PublicationProvisionDescriptor => Object.freeze({
+  grantId: provision.grant.grantId, issuanceOrdinal: provision.issuanceOrdinal ?? 0, provisionDigest: publicationHash(provision),
+})
+const decodeDescriptor = (value: unknown): PublicationProvisionDescriptor => {
+  const record = exact(value, ["grantId", "issuanceOrdinal", "provisionDigest"])
+  if (!Number.isSafeInteger(record.issuanceOrdinal) || (record.issuanceOrdinal as number) < 0) return invalid()
+  return Object.freeze({ grantId: identifier(record.grantId), issuanceOrdinal: record.issuanceOrdinal as number, provisionDigest: publicationDigest(record.provisionDigest) })
+}
+export type PublicationAuthorityProof = PublicationAuthorityReconciliation & {
+  readonly retainedGrantIds: readonly string[]
+  readonly proofDigest: string
+}
+export type PublicationAuthorityProofReply = {
+  readonly version: 1
+  readonly peerRevision: number
+  readonly issuanceCutoff: number
+  readonly inventoryDigest: string
+  readonly retainedGrantIds: readonly string[]
+  readonly proofDigest: string
+}
+const boundedIds = (value: unknown): readonly string[] => {
+  if (!Array.isArray(value) || value.length > 256) return invalid()
+  const ids = value.map(item => identifier(item))
+  if (new Set(ids).size !== ids.length) return invalid()
+  return Object.freeze(ids)
+}
+export const decodePublicationAuthorityReconciliation = (value: unknown): PublicationAuthorityReconciliation => {
+  const record = exact(value, ["version", "peerRevision", "issuanceCutoff", "inventoryDigest", "issued", "protectedGrantIds"])
+  if (record.version !== 1 || !Number.isSafeInteger(record.peerRevision) || (record.peerRevision as number) < 1 ||
+      !Number.isSafeInteger(record.issuanceCutoff) || (record.issuanceCutoff as number) < 0 || !Array.isArray(record.issued) || record.issued.length > 256) return invalid()
+  const issued = Object.freeze(record.issued.map(decodeDescriptor))
+  if (new Set(issued.map(item => item.grantId)).size !== issued.length) return invalid()
+  const protectedGrantIds = boundedIds(record.protectedGrantIds), inventoryDigest = publicationDigest(record.inventoryDigest)
+  if (inventoryDigest !== publicationHash(issued) || issued.some(item => item.issuanceOrdinal > (record.issuanceCutoff as number)) ||
+      protectedGrantIds.some(id => !issued.some(item => item.grantId === id))) return invalid()
+  return Object.freeze({ version: 1, peerRevision: record.peerRevision as number, issuanceCutoff: record.issuanceCutoff as number, inventoryDigest, issued, protectedGrantIds })
+}
+export const decodePublicationAuthorityProof = (value: unknown): PublicationAuthorityProof => {
+  const record = exact(value, ["version", "peerRevision", "issuanceCutoff", "inventoryDigest", "issued", "protectedGrantIds", "retainedGrantIds", "proofDigest"])
+  const request = decodePublicationAuthorityReconciliation({ version: record.version, peerRevision: record.peerRevision, issuanceCutoff: record.issuanceCutoff,
+    inventoryDigest: record.inventoryDigest, issued: record.issued, protectedGrantIds: record.protectedGrantIds })
+  const retainedGrantIds = boundedIds(record.retainedGrantIds), proofDigest = publicationDigest(record.proofDigest)
+  if (retainedGrantIds.some(id => !request.issued.some(item => item.grantId === id)) ||
+      request.protectedGrantIds.some(id => !retainedGrantIds.includes(id)) || proofDigest !== publicationHash({ ...request, retainedGrantIds })) return invalid()
+  return Object.freeze({ ...request, retainedGrantIds, proofDigest })
+}
+export const publicationAuthorityProofReply = (raw: unknown): PublicationAuthorityProofReply => {
+  const proof = decodePublicationAuthorityProof(raw)
+  return Object.freeze({ version: 1, peerRevision: proof.peerRevision, issuanceCutoff: proof.issuanceCutoff,
+    inventoryDigest: proof.inventoryDigest, retainedGrantIds: proof.retainedGrantIds, proofDigest: proof.proofDigest })
+}
+export const decodePublicationAuthorityProofReply = (value: unknown, rawRequest: unknown): PublicationAuthorityProof => {
+  const request = decodePublicationAuthorityReconciliation(rawRequest)
+  const record = exact(value, ["version", "peerRevision", "issuanceCutoff", "inventoryDigest", "retainedGrantIds", "proofDigest"])
+  const proof = decodePublicationAuthorityProof({ ...request, version: record.version, peerRevision: record.peerRevision,
+    issuanceCutoff: record.issuanceCutoff, inventoryDigest: record.inventoryDigest,
+    retainedGrantIds: record.retainedGrantIds, proofDigest: record.proofDigest })
+  if (proof.peerRevision !== request.peerRevision || proof.issuanceCutoff !== request.issuanceCutoff || proof.inventoryDigest !== request.inventoryDigest) return invalid()
+  return proof
 }

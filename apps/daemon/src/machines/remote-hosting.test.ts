@@ -1255,3 +1255,37 @@ test("publication activation returns the actual hosted generation and its retain
   expect(receipt.revision).toBe(revision)
   expect(await world.controller.activate({ ...activationInput(input), publicationReceipt: true } as never)).toEqual(receipt)
 })
+
+test("publication authority gate inventories active manifests, excludes unaccepted staging, and serializes activation", async () => {
+  const world = await openWorld(), active = syncInput(world.machineId, "a".repeat(64), "Active"), staged = syncInput(world.machineId, "b".repeat(64), "Staged")
+  await world.controller.sync(active); await world.controller.activate(activationInput(active)); await world.controller.sync(staged)
+  const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
+  const gated = world.controller.withPublicationAuthorityGate!(async references => {
+    try {
+      // The host's own tree fingerprint is machine-specific and never a grant
+      // generation; only the manifest's transferred fingerprint is referenced.
+      expect(world.host.publicationGeneration(active.contextId)?.fingerprint).not.toBe(active.fingerprint)
+      expect(references.filter(reference => reference.contextId === active.contextId)).toEqual([{ contextId: active.contextId, generation: active.fingerprint }])
+      expect(references).not.toContainEqual({ contextId: staged.contextId, generation: staged.fingerprint })
+    } finally { entered.resolve() }
+    await release.promise
+  })
+  await entered.promise
+  let activated = false
+  const waiting = world.controller.activate(activationInput(staged)).then(() => { activated = true })
+  await Promise.resolve(); expect(activated).toBe(false)
+  release.resolve(); await gated; await waiting
+  expect(activated).toBe(true)
+})
+
+test("publication authority gate excludes a synthetic removal tombstone", async () => {
+  const world = await openWorld(), active = syncInput(world.machineId, "a".repeat(64), "Active")
+  await world.controller.sync(active); await world.controller.activate(activationInput(active))
+  const removed = { machineId: world.machineId, contextId: active.contextId, fingerprint: "c".repeat(64),
+    transferDigest: digestEncodedContextTransferFiles([]), removed: true as const }
+  await world.controller.sync(removed); await world.controller.activate({ machineId: removed.machineId, contextId: removed.contextId,
+    fingerprint: removed.fingerprint, transferDigest: removed.transferDigest })
+  await world.controller.withPublicationAuthorityGate!(async references => {
+    expect(references).not.toContainEqual({ contextId: removed.contextId, generation: removed.fingerprint })
+  })
+})

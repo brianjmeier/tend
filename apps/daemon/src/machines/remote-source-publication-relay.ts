@@ -15,34 +15,26 @@ import type { CapturedContextSource } from "../contexts/context-source-snapshot"
 import { openContextSourceFilesystem } from "../contexts/context-source-filesystem"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import { writeOwnerFile } from "../state/owner-file"
-import { decodePublicationGrant, decodePublicationProvision, decodePublicationRequest, decodePublicationSettlement, publicationDigest, publicationHash, publicationLimits, validatePublicationCapture,
-  type PublicationProvision, type PublicationRequest } from "./remote-source-publication-protocol"
+import { decodePublicationOwnerRegistrationAck, decodePublicationSettlement, publicationAuthorityProofReply, publicationDigest, publicationHash, publicationLimits, validatePublicationCapture,
+  type PublicationProvision } from "./remote-source-publication-protocol"
+import { decodePublicationAuthorityProofReply } from "./remote-source-publication-protocol"
 import { reporterOf } from "../runtime/report"
+import { openSourcePublicationAuthority } from "./remote-source-publication-authority"
+export { openSourcePublicationAuthority } from "./remote-source-publication-authority"
 
-const authorityOwners = new Set<string>()
-const authorityBytes = 1024 * 1024, authorityGrants = 256
 const refused = (): never => { throw new Error("The source publication authority was refused.") }
-type AuthorityRecord = { readonly version: 1; readonly ownerId: string; readonly credential: string;
-  readonly issued: readonly PublicationProvision[]; readonly received: readonly PublicationProvision[] }
-const decodeAuthority = (value: unknown): AuthorityRecord => {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return refused()
-  const record = value as Record<string, unknown>
-  if (Object.keys(record).length !== 5 || record.version !== 1 || !Array.isArray(record.issued) || !Array.isArray(record.received) ||
-      record.issued.length > authorityGrants || record.received.length > authorityGrants) return refused()
-  const ownerId = publicationDigest(record.ownerId), credential = publicationDigest(record.credential)
-  const issued = record.issued.map(decodePublicationProvision), received = record.received.map(decodePublicationProvision)
-  if (issued.some(value => value.grant.ownerId !== ownerId || value.credential !== credential) ||
-      new Set(issued.map(value => value.grant.grantId)).size !== issued.length ||
-      new Set(received.map(value => `${value.grant.contextId}:${value.grant.generation}`)).size !== received.length) return refused()
-  return Object.freeze({ version: 1, ownerId, credential, issued: Object.freeze(issued), received: Object.freeze(received) })
-}
 
 /** Pulls only over already managed channels; the canonical journal owns every publication. */
 export const createSourcePublicationRelay = (options: {
   runtime: DaemonRuntime
   authority: Awaited<ReturnType<typeof openSourcePublicationAuthority>>
-  machines: { machineIds(): string[]; clientForMachine(machineId: string): DaemonChannelClient | undefined }
-  loads: { loadPublication(peerMachineId: string, request: unknown, capture?: CapturedContextSource): Promise<ContextLoadReceipt> }
+  machines: { machineIds(): string[]; clientForMachine(machineId: string): DaemonChannelClient | undefined;
+    connectForMachine?(machineId: string): Promise<DaemonChannelClient | undefined>
+    publicationAuthorityReferenceDigest?(machineId: string): string
+    withPublicationAuthorityGate?<T>(machineId: string, run: (references: readonly { contextId: string; generation: string }[]) => Promise<T>): Promise<T> }
+  loads: { loadPublication(peerMachineId: string, request: unknown, capture?: CapturedContextSource): Promise<ContextLoadReceipt>;
+    withPublicationAuthorityGate?<T>(run: (grantIds: readonly string[]) => Promise<T>): Promise<T>
+    publicationAuthorityReferenceDigest?(): string }
   pollIntervalMs?: number
   /** Where a failed poll pass is spoken; the daemon's stderr. */
   report?: (message: string, error: unknown) => void
@@ -52,19 +44,56 @@ export const createSourcePublicationRelay = (options: {
   const report = reporterOf(options.report)
   if (!Number.isSafeInteger(interval) || interval < 0) throw new Error("The publication relay interval is invalid.")
   let active: Promise<void> | undefined, started = false, failure: unknown
+  const reconciliationTriggers = new Map<string, string>()
+  const connectedClients = new Map<string, DaemonChannelClient>()
   scope.own(async () => { await active?.catch(() => {}) })
   const pollOnce = (): Promise<void> => {
     if (!scope.accepting) return Promise.reject(new ContextLoadPendingError("Publication relay is shutting down."))
     if (active) return active
     const run = (async () => {
-      const owner = options.authority.owner(), errors: unknown[] = []
-      for (const peerMachineId of options.machines.machineIds()) {
+      const owner = options.authority.owner(), errors: unknown[] = [], named = new Set(options.machines.machineIds())
+      for (const peerMachineId of new Set([...named, ...options.authority.peerMachineIds()])) {
         if (!scope.accepting) break
-        const client = options.machines.clientForMachine(peerMachineId)
-        if (!client) continue
-        const rpc = (method: string, input: Record<string, unknown>, maximumResponseBytes = 128 * 1024) => client.rpc(`source-publications.${method}`, input,
-          { signal: abort.signal, publicationCredential: owner.credential, maximumResponseBytes })
         try {
+          // A peer only the ledger remembers is not dialed: its grants wait for
+          // a configuration that names the machine again, or a channel that is
+          // already open.
+          const client = options.machines.clientForMachine(peerMachineId) ?? (named.has(peerMachineId) ? await options.machines.connectForMachine?.(peerMachineId) : undefined)
+          if (!client) continue
+          if (connectedClients.get(peerMachineId) !== client) reconciliationTriggers.delete(peerMachineId)
+          connectedClients.set(peerMachineId, client)
+          const rpc = (method: string, input: Record<string, unknown>, maximumResponseBytes = 128 * 1024) => client.rpc(`source-publications.${method}`, input,
+            { signal: abort.signal, publicationCredential: owner.credential, maximumResponseBytes })
+          if (client.registerPublicationOwner === undefined) return refused()
+          const registered = decodePublicationOwnerRegistrationAck(await client.registerPublicationOwner({ version: 1, ownerId: owner.ownerId, machineId: peerMachineId, credential: owner.credential }, { signal: abort.signal }))
+          if (registered.ownerId !== owner.ownerId || registered.machineId !== peerMachineId) return refused()
+          const reconcile = async () => {
+            if (!options.machines.withPublicationAuthorityGate || !options.loads.withPublicationAuthorityGate) return refused()
+            if (!options.authority.peerMachineIds().includes(peerMachineId) && options.authority.pending()?.machineId !== peerMachineId) return
+            const remoteReferences = await rpc("references", {})
+            if (!remoteReferences || typeof remoteReferences !== "object" || Array.isArray(remoteReferences) ||
+                Object.keys(remoteReferences).sort().join(",") !== "digest,version" || (remoteReferences as { version?: unknown }).version !== 1) return refused()
+            if (!options.machines.publicationAuthorityReferenceDigest || !options.loads.publicationAuthorityReferenceDigest) return refused()
+            const machineReferences = options.machines.publicationAuthorityReferenceDigest(peerMachineId)
+            const loadReferences = options.loads.publicationAuthorityReferenceDigest()
+            const remoteReferenceDigest = publicationDigest((remoteReferences as { digest?: unknown }).digest)
+            const readOnlyTrigger = publicationHash({ authority: options.authority.reconciliationTrigger(peerMachineId),
+              machineReferences, loadReferences, remoteReferences: remoteReferenceDigest })
+            if (options.authority.pending() === undefined && reconciliationTriggers.get(peerMachineId) === readOnlyTrigger) return
+            await options.machines.withPublicationAuthorityGate(peerMachineId, references => options.loads.withPublicationAuthorityGate!(async loadGrantIds => {
+              const protectedGrantIds = [...new Set([...options.authority.issuedGrantIdsFor(peerMachineId, loadGrantIds), ...options.authority.issuedGrantIds(peerMachineId, references)])]
+              const pending = options.authority.pending()
+              if (pending && pending.machineId !== peerMachineId) throw new Error(`Publication recovery is pending for ${pending.machineId}.`)
+              const request = pending ? (({ machineId: _machineId, ...prepared }) => prepared)(pending) : await options.authority.prepare(peerMachineId, protectedGrantIds)
+              const proof = decodePublicationAuthorityProofReply(await rpc("reconcile-authority", request, 128 * 1024), request)
+              await options.authority.commit(proof)
+              reconciliationTriggers.set(peerMachineId, publicationHash({ authority: options.authority.reconciliationTrigger(peerMachineId),
+                machineReferences, loadReferences, remoteReferences: remoteReferenceDigest }))
+            }))
+          }
+          // A lost proof reply leaves the local grant unusable until its durable
+          // transaction commits, so replay it before reading or verifying work.
+          await reconcile()
           const list = await rpc("list", {})
           if (!Array.isArray(list) || list.length > publicationLimits.records) return refused()
           const seen = new Set<string>()
@@ -96,7 +125,13 @@ export const createSourcePublicationRelay = (options: {
             const answer = decodePublicationSettlement(await rpc("settle", { key, settlement }), request)
             if (publicationHash(answer) !== publicationHash(settlement)) return refused()
           }
-        } catch (error) { errors.push(error) }
+          if (list.some(item => item && typeof item === "object" && (item as { status?: unknown }).status === "pending")) reconciliationTriggers.delete(peerMachineId)
+          await reconcile()
+        } catch (error) {
+          reconciliationTriggers.delete(peerMachineId)
+          connectedClients.delete(peerMachineId)
+          errors.push(error)
+        }
       }
       if (errors.length === 1) throw errors[0]
       if (errors.length) throw new AggregateError(errors, "Source publication relay has pending peers.")
@@ -130,109 +165,12 @@ export const createSourcePublicationRelay = (options: {
   }
 }
 
-/** One bounded private authority file, retained across both daemon restarts. */
-export const openSourcePublicationAuthority = async (options: { runtime: DaemonRuntime; stateDirectory: string; machineId: string }) => {
-  const path = join(options.stateDirectory, "source-publication-authority.json"), filesystem = openContextSourceFilesystem()
-  let stopped = false, fenced = false, rootKey: string | undefined, active: Promise<unknown> | undefined, closing: Promise<void> | undefined
-  let record!: AuthorityRecord
-  const started = Promise.withResolvers<void>(); void started.promise.catch(() => {})
-  const close = (): Promise<void> => {
-    stopped = true
-    return closing ??= (async () => {
-      await started.promise.catch(() => {}); await active?.catch(() => {})
-      filesystem.close(); if (rootKey) authorityOwners.delete(rootKey)
-    })()
-  }
-  options.runtime.own(close)
-  const assertOpen = () => { if (stopped || fenced) throw new Error("Publication authority is closed or needs restart reconciliation.") }
-  const identity = async () => {
-    const stat = await lstat(options.stateDirectory, { bigint: true })
-    if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== BigInt(process.getuid!()) || (stat.mode & 0o777n) !== 0o700n) return refused()
-    return `${stat.dev}:${stat.ino}`
-  }
-  const guard = async () => {
-    try { if (await identity() !== rootKey) return refused() }
-    catch (error) { fenced = true; throw error }
-  }
-  const persist = async (next: AuthorityRecord) => {
-    const normalized = decodeAuthority(next), text = JSON.stringify(normalized)
-    if (Buffer.byteLength(text) > authorityBytes) throw new Error("Publication authority capacity exhausted.")
-    try { await guard(); await writeOwnerFile(path, text, 0o600); await guard() }
-    catch (error) { fenced = true; throw error }
-    record = normalized
-  }
-  const serialize = <T>(run: () => Promise<T>): Promise<T> => {
-    try { assertOpen() } catch (error) { return Promise.reject(error) }
-    if (active) return Promise.reject(new Error("Publication authority is busy; retry."))
-    const result = (async () => { await guard(); assertOpen(); return run() })()
-    active = result
-    void result.then(() => { active = undefined }, () => { active = undefined })
-    return result
-  }
-  try {
-    assertOpen(); const key = await identity()
-    if (authorityOwners.has(key)) throw new Error("Publication authority already has a live owner.")
-    filesystem.openRoot(options.stateDirectory); rootKey = key; authorityOwners.add(key)
-    const exists = await lstat(path).then(() => true).catch(error => { if ((error as NodeJS.ErrnoException).code === "ENOENT") return false; throw error })
-    if (exists) {
-      const bytes = await readStableRegularFile({ path, maximumSize: authorityBytes,
-        accepts: stat => stat.uid === process.getuid!() && (stat.mode & 0o777) === 0o600 && stat.nlink === 1, refused: () => new Error("The source publication authority file is invalid.") })
-      record = decodeAuthority(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)))
-      await guard()
-    } else await persist({ version: 1, ownerId: randomBytes(32).toString("hex"), credential: randomBytes(32).toString("hex"), issued: [], received: [] })
-    if (options.machineId === "local" ? record.received.length !== 0 : record.issued.length !== 0 || record.received.some(value => value.grant.peerMachineId !== options.machineId)) return refused()
-    assertOpen(); started.resolve()
-  } catch (error) { started.reject(error); await close(); throw error }
-  return {
-    issue: (peerMachineId: string, contextId: string, generation: string): Promise<PublicationProvision> => serialize(async () => {
-      if (options.machineId !== "local" || peerMachineId === "local") return refused()
-      const binding = { ownerId: record.ownerId, peerMachineId, contextId, generation }
-      const grant = decodePublicationGrant({ ...binding, grantId: publicationHash(binding), sourceRoot: "/",
-        destinationScope: { kind: "contexts-root-children" }, operations: ["create", "replace"] })
-      const prior = record.issued.find(value => value.grant.grantId === grant.grantId)
-      if (prior) return prior
-      if (record.issued.length === authorityGrants) throw new Error("Publication authority capacity exhausted.")
-      const provision = decodePublicationProvision({ grant, credential: record.credential })
-      await persist({ ...record, issued: [...record.issued, provision] })
-      return provision
-    }),
-    accept: (raw: unknown, expected: { machineId: string; contextId: string; fingerprint: string }): Promise<void> => serialize(async () => {
-      const provision = decodePublicationProvision(raw), { grant } = provision
-      if (options.machineId === "local" || expected.machineId !== options.machineId || grant.peerMachineId !== options.machineId ||
-          grant.contextId !== expected.contextId || grant.generation !== expected.fingerprint) return refused()
-      const prior = record.received.find(value => value.grant.contextId === grant.contextId && value.grant.generation === grant.generation)
-      if (prior) { if (publicationHash(prior) !== publicationHash(provision)) return refused(); return }
-      if (record.received.some(value => value.grant.contextId === grant.contextId && value.grant.ownerId !== grant.ownerId)) return refused()
-      if (record.received.length === authorityGrants) throw new Error("Publication authority capacity exhausted.")
-      await persist({ ...record, received: [...record.received, provision] })
-    }),
-    received: (contextId: string, generation: string): PublicationProvision => {
-      assertOpen()
-      return record.received.find(value => value.grant.contextId === contextId && value.grant.generation === generation) ?? refused()
-    },
-    verify: (peerMachineId: string, raw: unknown): PublicationRequest => {
-      assertOpen(); const request = decodePublicationRequest(raw)
-      if (options.machineId !== "local" || request.grant.peerMachineId !== peerMachineId) return refused()
-      const provision = record.issued.find(value => value.grant.grantId === request.grant.grantId)
-      if (!provision || publicationHash(provision.grant) !== publicationHash(request.grant)) return refused()
-      return request
-    },
-    authorizeOwner: async (credential: unknown): Promise<{ ownerId: string; peerMachineId: string }> => {
-      assertOpen(); await guard(); assertOpen()
-      const supplied = Buffer.from(publicationDigest(credential), "hex")
-      const provision = record.received.find(value => timingSafeEqual(Buffer.from(value.credential, "hex"), supplied))
-      if (!provision) return refused()
-      return { ownerId: provision.grant.ownerId, peerMachineId: provision.grant.peerMachineId }
-    },
-    owner: () => { assertOpen(); if (options.machineId !== "local") return refused(); return Object.freeze({ ownerId: record.ownerId, credential: record.credential }) },
-    close,
-  }
-}
 
 export const openSourcePublicationOrigin = async (options: { runtime: DaemonRuntime; stateDirectory: string; machineId: string; authority: Awaited<ReturnType<typeof openSourcePublicationAuthority>> }) => {
   if (options.machineId === "local") return refused()
   const filesystem = openContextSourceFilesystem()
   const credentials = new WeakMap<object, { grant: PublicationProvision["grant"]; lease: Pick<MutationLease, "assertLive"> }>()
+  let authorityGate: undefined | (<T>(run: (references: readonly { contextId: string; generation: string }[]) => Promise<T>) => Promise<T>)
   let stopped = false
   options.runtime.own(() => { stopped = true; filesystem.close() })
   const custody = await openContextSourcePublications({ runtime: options.runtime, directory: join(options.stateDirectory, "source-publications"),
@@ -271,8 +209,23 @@ export const openSourcePublicationOrigin = async (options: { runtime: DaemonRunt
         throw error
       } finally { credentials.delete(credential) }
     },
-    dispatch: async (method: "list" | "read" | "settle", credential: unknown, raw: unknown): Promise<unknown> => {
+    wireAuthorityGate: (gate: typeof authorityGate) => {
+      if (authorityGate || !gate) throw new Error("Publication authority reconciliation was already wired or is unavailable.")
+      authorityGate = gate
+    },
+    dispatch: async (method: "list" | "read" | "settle" | "references" | "reconcile-authority", credential: unknown, raw: unknown): Promise<unknown> => {
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) return refused()
+      if (method === "references" || method === "reconcile-authority") {
+        if (!authorityGate || (method === "reconcile-authority" && Object.keys(raw as object).length === 0)) return refused()
+        if (method === "references" && Object.keys(raw as object).length !== 0) return refused()
+        return custody.withPublicationAuthorityGate(credential, (authenticated, custodyReferences) => authorityGate!(async hostingReferences => {
+          const hostingGrantIds = options.authority.receivedGrantIdsForReferences(authenticated, credential, hostingReferences)
+          const custodyGrantIds = options.authority.receivedGrantIdsFor(authenticated, credential, custodyReferences)
+          if (method === "references") return { version: 1, digest: publicationHash([...new Set([...custodyGrantIds, ...hostingGrantIds])].sort()) }
+          const proof = await options.authority.prove(raw, [...new Set([...custodyGrantIds, ...hostingGrantIds])], authenticated, credential)
+          return publicationAuthorityProofReply(proof)
+        }))
+      }
       const input = raw as Record<string, unknown>, keys = method === "list" ? [] : method === "read" ? ["key"] : ["key", "settlement"]
       if (Object.keys(input).length !== keys.length || keys.some(key => !Object.hasOwn(input, key))) return refused()
       if (method === "list") return custody.list(credential)

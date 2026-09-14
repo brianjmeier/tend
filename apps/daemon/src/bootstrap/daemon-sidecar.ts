@@ -428,6 +428,7 @@ const boot = bootDaemonWithRollback({
           })
     if (remoteHosting !== undefined) {
       runtime.own(() => remoteHosting.stop())
+      publicationOrigin?.wireAuthorityGate(remoteHosting.withPublicationAuthorityGate!)
     }
 
     /* Hosting IS the port (§6): move legality, arrivals and the session
@@ -443,6 +444,10 @@ const boot = bootDaemonWithRollback({
       hosting,
       sessions,
     })
+    // Complete one bounded recovery attempt before opening the local wire so
+    // exact historical replays cannot race the authority gate. An offline peer
+    // remains a reported/background retry and does not prevent daemon startup.
+    await publicationRelay?.pollOnce().catch(() => undefined)
     publicationRelay?.start()
     runtime.checkpoint()
 
@@ -537,6 +542,7 @@ const boot = bootDaemonWithRollback({
       socketPath,
       traces,
       ...(publicationOrigin === undefined ? {} : { publicationRpc: publicationOrigin.dispatch }),
+      ...(machineId === "local" ? {} : { registerPublicationOwner: publicationAuthority.registerOwner }),
       ...(artifactGeneration === undefined ? {} : { artifactGeneration }),
       writer,
       snapshots: snapshotProjections.desktop,

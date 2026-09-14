@@ -2669,6 +2669,34 @@ test("publication custody accepts only its private owner header and bounds reque
   expect(calls).toBe(1)
 })
 
+test("publication owner registration is admitted only on the private socket without authorization", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-publication-registration-")), socketPath = join(directory, "tend.sock")
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+  const registration = { version: 1, ownerId: "owner", machineId: "remote", credential: "c".repeat(64) }
+  let calls = 0
+  const server = await startDaemonServer({ scope: runtime.scope("services"), socketPath, writer, procedures: {}, registerPublicationOwner: async input => {
+    calls++
+    expect(input).toEqual(registration)
+    return { version: 1, ownerId: "owner", machineId: "remote" }
+  } })
+  running.push({ server, writer })
+  const path = "/v1/source-publications/register-owner"
+  const accepted = await call(socketPath, path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(registration) })
+  expect(accepted.status).toBe(200)
+  expect(await accepted.json()).toEqual({ version: 1, ownerId: "owner", machineId: "remote" })
+  const authorized = await call(socketPath, path, { method: "POST", headers: { authorization: `Tend-Publication ${registration.credential}` }, body: JSON.stringify(registration) })
+  expect(authorized.status).toBe(400)
+  const emptyAuthorization = await call(socketPath, path, { method: "POST", headers: { authorization: "" }, body: JSON.stringify(registration) })
+  expect(emptyAuthorization.status).toBe(400)
+  const gateway = await server.arm.wire(new Request(`http://tend.local${path}`, { method: "POST", body: JSON.stringify(registration) }), path, { deviceId: "phone", name: "Phone" })
+  expect(gateway.status).toBe(400)
+  const alias = await call(socketPath, "/v1/rpc/source-publications.register-owner", { method: "POST", body: JSON.stringify(registration) })
+  expect(alias.status).toBe(400)
+  const internalAlias = await call(socketPath, "/v1/rpc/@register-publication-owner", { method: "POST", body: JSON.stringify(registration) })
+  expect(internalAlias.status).toBe(400)
+  expect(calls).toBe(1)
+})
+
 test("publication timeout refuses a valid JSON prefix whose request body never finished", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-publication-timeout-")), socketPath = join(directory, "tend.sock")
   const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
@@ -2694,6 +2722,25 @@ test("publication timeout refuses a valid JSON prefix whose request body never f
     expect(refused.status).toBe(400); await refused.arrayBuffer()
     expect(calls).toBe(0)
     expect(deadlineCancelled).toBe(true)
+  } finally { try { source?.close() } catch {} }
+})
+
+test("publication owner registration timeout cancels its body and never dispatches", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-publication-registration-timeout-")), socketPath = join(directory, "tend.sock")
+  const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: directory })
+  const deadline = Promise.withResolvers<() => void>()
+  let calls = 0, source: ReadableStreamDefaultController<Uint8Array> | undefined
+  const server = await startDaemonServer({ scope: runtime.scope("services"), socketPath, writer, procedures: {},
+    registerPublicationOwner: async () => { calls++; return {} },
+    schedulePublicationBodyTimeout: (expired, milliseconds) => { expect(milliseconds).toBe(5_000); deadline.resolve(expired); return () => {} },
+  })
+  running.push({ server, writer })
+  try {
+    const response = fetch("http://tend.local/v1/source-publications/register-owner", { unix: socketPath, method: "POST",
+      body: new ReadableStream<Uint8Array>({ start(controller) { source = controller; controller.enqueue(new TextEncoder().encode('{"version":1')) } }) })
+    ;(await deadline.promise)()
+    const refused = await response
+    expect(refused.status).toBe(400); await refused.arrayBuffer(); expect(calls).toBe(0)
   } finally { try { source?.close() } catch {} }
 })
 

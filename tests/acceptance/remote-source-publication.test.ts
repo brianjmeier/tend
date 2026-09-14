@@ -25,7 +25,7 @@ return tend.contexts.load({requestId:input.requestId,source:{machine:${JSON.stri
 
 const configurationDaemonSource = (paths: { state: string; contexts: string; socket: string; remoteSocket: string; loseAck: string; lostAck: string; interruptRetirement: string; retired: string }) => {
   const module = (path: string) => JSON.stringify(join(daemonSource, path))
-  return `import {existsSync} from "node:fs"; import {writeFile,unlink} from "node:fs/promises";
+  return `import {existsSync} from "node:fs"; import {mkdir,writeFile,unlink} from "node:fs/promises"; import {join} from "node:path";
 import {createDaemonRuntime} from ${module("runtime/daemon-runtime.ts")};
 import {openStateWriter} from ${module("state/state-writer.ts")};
 import {createSessionHost} from ${module("sessions/session-host.ts")};
@@ -48,7 +48,7 @@ const client=createDaemonChannelClient({socketPath:paths.remoteSocket,machineId:
 const response=await fetch(url,init);
 if(String(url).endsWith("/source-publications.settle")&&existsSync(paths.loseAck)){await response.arrayBuffer();await unlink(paths.loseAck);await writeFile(paths.lostAck,"settled");throw new Error("injected lost settlement acknowledgement")}
 return response}});
-const remote=createRemoteContextCoordinator({runtime,stateDirectory:paths.state,merger,issuePublication:authority.issue,collectSnapshot:directory=>collectContextTransferSnapshot(directory,runtime),
+let generationSnapshot;const remote=createRemoteContextCoordinator({runtime,stateDirectory:paths.state,merger,issuePublication:authority.issue,collectSnapshot:directory=>generationSnapshot?.directory===directory?generationSnapshot.snapshot:collectContextTransferSnapshot(directory,runtime),
 gateway:{resolve:async()=>({id:${JSON.stringify(peer)},label:"DevBox",deployDaemon:async()=>client,wrapAttach:command=>command}),stop:async()=>{}}});
 const retirePublication=remote.retirePublication;
 remote.retirePublication=async contextId=>{await retirePublication(contextId);if(existsSync(paths.interruptRetirement)){await unlink(paths.interruptRetirement);await writeFile(paths.retired,"retired-before-exchange");throw new Error("injected failure after remote retirement before source exchange")}};
@@ -59,7 +59,13 @@ runtime.own(()=>hosting.stop());sessions.wireHosting(hosting);
 loads=createContextLoadService({runtime,stateDirectory:paths.state,contextsRoot:paths.contexts,hosting,remoteExecution:true,verifyPublication:authority.verify});
 const relay=createSourcePublicationRelay({runtime,authority,machines:remote,loads,pollIntervalMs:50});
 await reconcileDaemonBeforeServing({sourcePublications:loads,hosting,remoteHosting:undefined,sessions});await hosting.tick();
-const procedures=buildProcedures({sessions,loadContext:input=>loads.load({kind:"user"},input),drawContext:hosting.drawContext,actionTools:hosting.actionTools,reloadContext:hosting.reload,releaseMachinePin:hosting.releaseMachinePin});
+const procedures={...buildProcedures({sessions,loadContext:input=>loads.load({kind:"user"},input),drawContext:hosting.drawContext,actionTools:hosting.actionTools,reloadContext:hosting.reload,releaseMachinePin:hosting.releaseMachinePin}),
+"test.publication-generations":async input=>{const count=input.count,startOrdinal=input.startOrdinal,directory=join(paths.state,"generation-source"),started=Date.now();await mkdir(directory,{recursive:true});
+for(let ordinal=startOrdinal;ordinal<startOrdinal+count;ordinal++){const source=${JSON.stringify(childSource.replace("published-child", "generation-cycle"))}.replace("captured-before-offline","generation-"+ordinal);await writeFile(join(directory,"tend.context.ts"),source);await Bun.sleep(2);
+const snapshot=await collectContextTransferSnapshot(directory,runtime);generationSnapshot={directory,snapshot};const transient=error=>error instanceof Error&&(error.message.startsWith("Publication permissions are full")||error.message.includes("Publication authority reconciliation is busy")),generationDeadline=Date.now()+15000;let synced=false;for(let attempt=0;!synced&&Date.now()<generationDeadline;attempt++){try{await remote.syncContext({directoryName:"generation-cycle",directory,contextId:"generation-cycle",title:"Generation cycle",host:"dev-brian",terminalId:"fake",fingerprint:snapshot.fingerprint.whole});synced=true}catch(error){if(!transient(error))throw new Error('generation '+ordinal+': '+(error instanceof Error?error.message:String(error)));await Bun.sleep(20)}}
+if(!synced)throw new Error('generation '+ordinal+' did not recover publication capacity within 15 seconds');let activated;for(let attempt=0;!activated&&Date.now()<generationDeadline;attempt++){try{activated=await remote.publicationReceipt("generation-cycle",snapshot.fingerprint.whole,"generation-"+ordinal)}catch(error){if(!transient(error))throw new Error('generation '+ordinal+' activation: '+(error instanceof Error?error.message:String(error)));await Bun.sleep(20)}}if(!activated)throw new Error('generation '+ordinal+' did not acquire activation admission within 15 seconds');if(activated.fingerprint!==snapshot.fingerprint.whole)throw new Error('generation '+ordinal+' activated another fingerprint');await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,elapsedMs:Date.now()-started}));}
+return {...authority.inspect(),activations:count,elapsedMs:Date.now()-started}}};
+await relay.pollOnce().catch(()=>{});
 const server=await startDaemonServer({scope:runtime.scope("services"),socketPath:paths.socket,writer,snapshots:merger,procedures,resolveProcedure:makeActionProcedureResolver(hosting.invokeAction)});runtime.own(()=>server.stop());
 relay.start();console.log("ready");
 let stopping;process.on("SIGTERM",()=>{stopping??=runtime.dispose().then(()=>process.exit(0),error=>{console.error(error);process.exit(1)})});
@@ -72,8 +78,9 @@ test("offline authored publication survives two daemon restarts and a lost ackno
   const macSocket = join(root, "mac.sock"), remoteSocket = join(root, "dev.sock"), authoring = join(root, "dev-authoring")
   const loseAck = join(root, "lose-ack"), lostAck = join(root, "lost-ack"), worker = join(root, "configuration-daemon.ts")
   const interruptRetirement = join(root, "interrupt-retirement"), retired = join(root, "retired")
-  for (const path of [macState, macContexts, remoteState, remoteContexts, join(macContexts, "author")]) await mkdir(path, { mode: 0o700 })
+  for (const path of [macState, macContexts, remoteState, remoteContexts, join(macContexts, "author"), join(macContexts, "session-holder")]) await mkdir(path, { mode: 0o700 })
   await writeFile(join(macContexts, "author", "tend.context.ts"), authorSource(authoring))
+  await writeFile(join(macContexts, "session-holder", "tend.context.ts"), `import {defineContext,local} from "tend"; ${terminal} export default defineContext({id:"session-holder",title:"Session Holder",machine:local({terminal})})`)
   await writeFile(worker, configurationDaemonSource({ state: macState, contexts: macContexts, socket: macSocket, remoteSocket, loseAck, lostAck, interruptRetirement, retired }))
   const manifest = join(root, "artifact-manifest"); await writeFile(manifest, `runtime ${"a".repeat(64)}\ndaemon ${"b".repeat(64)}\n`, { mode: 0o600 })
   type Owned = { child: ReturnType<typeof Bun.spawn>; output: Promise<string>; errors: Promise<string>; stop(): Promise<void> }
@@ -92,7 +99,7 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     owned.add(processOwner)
     for (let attempt = 0; attempt < 300; attempt++) {
       const response = await fetch("http://tend.local/v1/health", { unix: socket }).catch(() => undefined)
-      if (response?.ok) { await response.arrayBuffer(); return processOwner }
+      if (response?.ok) { await response.arrayBuffer(); await Bun.sleep(25); return processOwner }
       await response?.arrayBuffer()
       if (child.exitCode !== null) throw new Error(`daemon exited ${child.exitCode}: ${await errors}`)
       await Bun.sleep(25)
@@ -138,10 +145,18 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     expect(receipt.activation).toEqual({ machine: peer, fingerprint: activated.fingerprint, revision: activated.activatedRevision })
     expect(await readFile(lostAck, "utf8")).toBe("settled")
     expect((await rpc("actions.published-child.version", {})).value).toEqual({ version: "captured-before-offline", calls: 1 })
-    expect((await rpc("actions.author.publish", { ...publication, write: false, invocationId: "replay-without-activation" })).value).toEqual(receipt)
+    const replayWithoutActivation = await rpc("actions.author.publish", { ...publication, write: false, invocationId: "replay-without-activation" })
+    expect(replayWithoutActivation.status, replayWithoutActivation.text).toBe(200)
+    expect(replayWithoutActivation.value).toEqual(receipt)
     expect((await rpc("actions.published-child.version", {})).value).toEqual({ version: "captured-before-offline", calls: 2 })
     await mac.stop(); await devbox.stop(); devbox = await startRemote(); mac = await startMac()
-    expect((await rpc("actions.author.publish", { ...publication, write: false, invocationId: "both-restarted" })).value).toEqual(receipt)
+    let bothRestarted = await rpc("actions.author.publish", { ...publication, write: false, invocationId: "both-restarted" })
+    for (let attempt = 0; bothRestarted.status === 500 && attempt < 200; attempt++) {
+      await Bun.sleep(25)
+      bothRestarted = await rpc("actions.author.publish", { ...publication, write: false, invocationId: `both-restarted-${attempt}` })
+    }
+    expect(bothRestarted.status, bothRestarted.text).toBe(200)
+    expect(bothRestarted.value).toEqual(receipt)
     const changed = await rpc("actions.author.publish", { ...publication, write: false, destinationName: "different", invocationId: "changed-input" })
     expect(changed.status).toBe(400); expect(changed.text).toContain("different input")
     await mkdir(authoring); await writeFile(join(authoring, "tend.context.ts"), childSource.replace("captured-before-offline", "changed-after-intent"))
@@ -165,7 +180,14 @@ test("offline authored publication survives two daemon restarts and a lost ackno
         await Bun.sleep(50)
         answer = await rpc("actions.author.publish", { ...replacement, write: false, invocationId: `${requestId}-${attempt}` })
       }
-      expect(answer.status, answer.text).toBe(200)
+      if (answer.status !== 200) {
+        const names = await readdir(macState)
+        const pendingPath = join(macState, "source-publication-authority.pending.json")
+        const pending = names.includes("source-publication-authority.pending.json") ? await readFile(pendingPath, "utf8") : "absent"
+        const remoteGrant = await readFile(join(remoteState, "source-publication-authority.json"), "utf8")
+        const remotePeers = await Promise.all((await readdir(join(remoteState, "source-publication-authority-peers"))).map(async name => [name, await readFile(join(remoteState, "source-publication-authority-peers", name), "utf8")]))
+        throw new Error(`replacement ${requestId} remained ${answer.status}: ${answer.text}; pending=${pending}; remoteGrant=${remoteGrant}; remotePeers=${JSON.stringify(remotePeers)}`)
+      }
       return { input: replacement, receipt: answer.value as ContextLoadReceipt }
     }
     const remoteReplacement = await replace(receipt, "remote-replace", "remote-replacement")
@@ -192,13 +214,119 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     expect(refusal.status).toBe(400); expect(refusal.text).toContain("expected-source")
     await mac.stop(); await devbox.stop(); devbox = await startRemote(); mac = await startMac()
     for (const completed of [remoteReplacement, identicalRemote, localReplacement, returnedRemote]) {
-      expect((await rpc("actions.author.publish", { ...completed.input, write: false, invocationId: `historical-${completed.input.requestId}` })).value).toEqual(completed.receipt)
+      let historical = await rpc("actions.author.publish", { ...completed.input, write: false, invocationId: `historical-${completed.input.requestId}` })
+      for (let attempt = 0; historical.status === 500 && attempt < 200; attempt++) {
+        await Bun.sleep(25)
+        historical = await rpc("actions.author.publish", { ...completed.input, write: false, invocationId: `historical-${completed.input.requestId}-${attempt}` })
+      }
+      expect(historical.status, historical.text).toBe(200)
+      expect(historical.value).toEqual(completed.receipt)
     }
-    expect((await rpc("actions.author.publish", { ...stale, invocationId: "historical-refusal" })).value).toEqual(refusal.value)
+    let historicalRefusal = await rpc("actions.author.publish", { ...stale, invocationId: "historical-refusal" })
+    for (let attempt = 0; historicalRefusal.status === 500 && attempt < 200; attempt++) {
+      await Bun.sleep(25); historicalRefusal = await rpc("actions.author.publish", { ...stale, invocationId: `historical-refusal-${attempt}` })
+    }
+    expect(historicalRefusal.status, historicalRefusal.text).toBe(400)
+    expect(historicalRefusal.value).toEqual(refusal.value)
+    const generationCount = Number(process.env.TEND_TEST_PUBLICATION_GENERATIONS ?? 260)
+    let liveSession: Awaited<ReturnType<typeof rpc>> | undefined, archivedSession: Awaited<ReturnType<typeof rpc>> | undefined
+    let activations = 0, generations: Awaited<ReturnType<typeof rpc>> | undefined
+    for (let startOrdinal = 1; startOrdinal <= generationCount; startOrdinal += 10) {
+      const batchCount = Math.min(10, generationCount - startOrdinal + 1)
+      generations = await rpc("test.publication-generations", { count: batchCount, startOrdinal }, {}, macSocket)
+      expect(generations.status, `generation batch ${startOrdinal}: ${generations.text}`).toBe(200)
+      activations += generations.value.activations
+      if (startOrdinal === 1) {
+        liveSession = await rpc("sessions.spawn", { contextId: "session-holder", displayName: "Live through generations", launch: { executable: "/bin/true", args: [] } }, {}, macSocket)
+        expect(liveSession.status, liveSession.text).toBe(200)
+        archivedSession = await rpc("sessions.spawn", { contextId: "session-holder", displayName: "Archived through generations", launch: { executable: "/bin/true", args: [] } }, {}, macSocket)
+        expect(archivedSession.status, archivedSession.text).toBe(200)
+        expect((await rpc("sessions.archive", { id: archivedSession.value.id }, {}, macSocket)).status).toBe(200)
+        expect((await rpc("sessions.attach", { id: liveSession.value.id }, {}, macSocket)).status).toBe(200)
+      }
+    }
+    if (generationCount > 256) expect(generations!.value.nextOrdinal).toBeGreaterThan(256)
+    expect(activations).toBe(generationCount)
+    expect(generations!.value.issued).toBeLessThanOrEqual(256)
+    const remoteAuthority = JSON.parse(await readFile(join(remoteState, "source-publication-authority.json"), "utf8"))
+    expect(remoteAuthority.received.length).toBeLessThanOrEqual(256)
+    expect((await rpc("actions.generation-cycle.version", {}, {}, remoteSocket)).value).toEqual({ version: `generation-${generationCount}`, calls: 1 })
+    expect((await rpc("sessions.attach", { id: liveSession!.value.id }, {}, macSocket)).status).toBe(200)
+    expect((await rpc("sessions.archived", {}, {}, macSocket)).value.sessions.some((session: { id: string }) => session.id === archivedSession!.value.id)).toBe(true)
+    await mac.stop(); await devbox.stop(); devbox = await startRemote(); mac = await startMac()
+    const recoveredGeneration = await rpc("test.publication-generations", { count: 1, startOrdinal: generationCount }, {}, macSocket)
+    expect(recoveredGeneration.status, recoveredGeneration.text).toBe(200)
+    const restartedGeneration = await rpc("actions.generation-cycle.version", {}, {}, remoteSocket)
+    expect(restartedGeneration.status, restartedGeneration.text).toBe(200)
+    expect(restartedGeneration.value).toEqual({ version: `generation-${generationCount}`, calls: 1 })
+    expect((await rpc("sessions.attach", { id: liveSession!.value.id }, {}, macSocket)).status).toBe(200)
+    expect((await rpc("sessions.archived", {}, {}, macSocket)).value.sessions.some((session: { id: string }) => session.id === archivedSession!.value.id)).toBe(true)
+    expect((await rpc("actions.author.publish", { ...returnedRemote.input, write: false, invocationId: "post-generations-replay" })).value).toEqual(returnedRemote.receipt)
   } finally {
     const results = await Promise.allSettled([...owned].map(process => process.stop()))
     await rm(root, { recursive: true })
     const errors = results.flatMap(result => result.status === "rejected" ? [result.reason] : [])
     if (errors.length) throw new AggregateError(errors, "Owned daemon cleanup failed.")
+  }
+}, 900_000)
+
+test("two authority-owner processes stress 300 storage transitions", async () => {
+  const root = await mkdtemp(join(await realpath(tmpdir()), "tend-authority-generations-"))
+  const localState = join(root, "local"), remoteState = join(root, "remote"), worker = join(root, "authority-worker.ts")
+  await mkdir(localState, { mode: 0o700 }); await mkdir(remoteState, { mode: 0o700 })
+  const authorityModule = JSON.stringify(join(daemonSource, "machines/remote-source-publication-authority.ts"))
+  const runtimeModule = JSON.stringify(join(daemonSource, "runtime/daemon-runtime.ts"))
+  await writeFile(worker, `import {createInterface} from "node:readline";
+import {createDaemonRuntime} from ${runtimeModule};import {openSourcePublicationAuthority} from ${authorityModule};
+const runtime=createDaemonRuntime(),authority=await openSourcePublicationAuthority({runtime,stateDirectory:process.argv[2],machineId:process.argv[3]});
+for await(const line of createInterface({input:process.stdin})){const message=JSON.parse(line);try{let result;
+if(message.method==="owner")result=authority.owner();else if(message.method==="register")result=await authority.registerOwner(message.input);
+else if(message.method==="issue")result=await authority.issue(message.peer,message.contextId,message.generation);
+else if(message.method==="accept")result=await authority.accept(message.input,message.expected);
+else if(message.method==="prepare")result=await authority.prepare(message.peer,message.protectedIds);
+else if(message.method==="prove")result=await authority.prove(message.input,message.protectedIds,message.authenticated,message.credential);
+else if(message.method==="commit")result=await authority.commit(message.input);else if(message.method==="inspect")result=authority.inspect();
+console.log(JSON.stringify({id:message.id,result}));}catch(error){console.log(JSON.stringify({id:message.id,error:error instanceof Error?error.message:String(error)}));}}
+await runtime.dispose();`)
+  const spawn = (state: string, machine: string) => {
+    const child = Bun.spawn([process.execPath, worker, state, machine], { stdin: "pipe", stdout: "pipe", stderr: "pipe" })
+    const writer = child.stdin, reader = child.stdout.pipeThrough(new TextDecoderStream()).getReader()
+    let buffered = "", nextId = 0
+    const call = async (method: string, fields: Record<string, unknown> = {}) => {
+      const id = ++nextId
+      writer.write(`${JSON.stringify({ id, method, ...fields })}\n`); await writer.flush()
+      for (;;) {
+        const newline = buffered.indexOf("\n")
+        if (newline >= 0) {
+          const answer = JSON.parse(buffered.slice(0, newline)); buffered = buffered.slice(newline + 1)
+          if (answer.id !== id) throw new Error("authority worker response order changed")
+          if (answer.error) throw new Error(answer.error)
+          return answer.result
+        }
+        const chunk = await reader.read(); if (chunk.done) throw new Error("authority worker exited early")
+        buffered += chunk.value
+      }
+    }
+    const stop = async () => { writer.end(); await child.exited; const errors = await new Response(child.stderr).text(); expect(child.exitCode, errors).toBe(0) }
+    return { call, stop }
+  }
+  const local = spawn(localState, "local"), remote = spawn(remoteState, peer)
+  try {
+    const owner = await local.call("owner") as { ownerId: string; credential: string }
+    await remote.call("register", { input: { version: 1, ownerId: owner.ownerId, machineId: peer, credential: owner.credential } })
+    for (let ordinal = 1; ordinal <= 300; ordinal++) {
+      const generation = ordinal.toString(16).padStart(64, "0")
+      const provision = await local.call("issue", { peer, contextId: "author", generation })
+      await remote.call("accept", { input: provision, expected: { machineId: peer, contextId: "author", fingerprint: generation } })
+      const request = await local.call("prepare", { peer, protectedIds: [] })
+      const proof = await remote.call("prove", { input: request, protectedIds: [], authenticated: { ownerId: owner.ownerId, peerMachineId: peer }, credential: owner.credential })
+      await local.call("commit", { input: proof })
+    }
+    const inspected = await local.call("inspect") as { issued: number; nextOrdinal: number }
+    expect(inspected).toMatchObject({ issued: 0, nextOrdinal: 301 })
+  } finally {
+    const stopped = await Promise.allSettled([local.stop(), remote.stop()]); await rm(root, { recursive: true })
+    const failures = stopped.flatMap(result => result.status === "rejected" ? [result.reason] : [])
+    if (failures.length) throw new AggregateError(failures, "Authority worker cleanup failed.")
   }
 }, 60_000)

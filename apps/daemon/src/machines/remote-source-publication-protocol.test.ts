@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { createContextSourceManifest } from "../contexts/context-source-snapshot"
 import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
-import { createPublicationRequest, decodePublicationGrant, decodePublicationSettlement, type PublicationSettlement } from "./remote-source-publication-protocol"
+import { createPublicationRequest, decodePublicationAuthorityProof, decodePublicationAuthorityProofReply, decodePublicationGrant, decodePublicationSettlement, publicationAuthorityProofReply, publicationHash, type PublicationSettlement } from "./remote-source-publication-protocol"
 import * as journal from "../contexts/context-source-journal-format"
 
 const bytes = [{ path: "tend.context.ts", bytes: Buffer.from("export default {}") }]
@@ -30,6 +30,28 @@ test("canonical admission retains the verified publication binding and rejects c
   const completed = { version: 1, requestKey: journal.requestKey(authority, admitted.requestId), inputDigest: admitted.inputDigest, facts, phase: "completed", receipt } satisfies journal.Progress
   expect(journal.progress(completed, journal.admission(admitted))).toEqual(completed)
   expect(() => journal.progress({ ...completed, receipt: { ...receipt, activation: { fingerprint: "b".repeat(64), revision: 83 } } }, journal.admission(admitted))).toThrow()
+})
+
+test("compact authority proof replies reconstruct the exact full proof within the 128 KiB wire bound", () => {
+  const issued = Array.from({ length: 256 }, (_, index) => ({ grantId: `${index.toString(16).padStart(4, "0")}${"g".repeat(124)}`,
+    issuanceOrdinal: Number.MAX_SAFE_INTEGER - index, provisionDigest: index.toString(16).padStart(64, "0") }))
+  issued.sort((left, right) => left.issuanceOrdinal - right.issuanceOrdinal)
+  const protectedGrantIds = issued.map(item => item.grantId)
+  const request = { version: 1 as const, peerRevision: Number.MAX_SAFE_INTEGER, issuanceCutoff: Number.MAX_SAFE_INTEGER,
+    inventoryDigest: publicationHash(issued), issued, protectedGrantIds }
+  const full = decodePublicationAuthorityProof({ ...request, retainedGrantIds: protectedGrantIds,
+    proofDigest: publicationHash({ ...request, retainedGrantIds: protectedGrantIds }) })
+  const reply = publicationAuthorityProofReply(full)
+  expect(Buffer.byteLength(JSON.stringify(reply))).toBeLessThanOrEqual(128 * 1024)
+  expect(decodePublicationAuthorityProofReply(reply, request)).toEqual(full)
+  for (const changed of [
+    { ...reply, peerRevision: reply.peerRevision - 1 },
+    { ...reply, issuanceCutoff: reply.issuanceCutoff - 1 },
+    { ...reply, inventoryDigest: "f".repeat(64) },
+    { ...reply, retainedGrantIds: reply.retainedGrantIds.slice(1) },
+    { ...reply, proofDigest: "f".repeat(64) },
+    { ...reply, unknown: true },
+  ]) expect(() => decodePublicationAuthorityProofReply(changed, request)).toThrow()
 })
 
 test("publication input cannot exceed its verified grant or replace intended bytes", () => {
