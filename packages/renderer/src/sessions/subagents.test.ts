@@ -129,6 +129,20 @@ test("wire parentId takes precedence over an outdated authored relationship", ()
   expect(childrenOf(presentation, "new-parent", sessions, NOW).map((row) => row.sessionId)).toEqual([child.id])
 })
 
+test("a dead wire-only child is resting while an authored returned child keeps its declared state", () => {
+  const wireChild = { ...session("wire", "Wire child", "idle"), parentId: "p", alive: false }
+  const authoredChild = { ...session("c3", "Authored child", "idle"), parentId: "p", alive: false }
+  const presentation = presentWorkers({ draw: roster, sessions: [authoredChild] })
+  const rows = childrenOf(presentation, "p", new Map([
+    [wireChild.id, wireChild],
+    [authoredChild.id, authoredChild],
+  ]), NOW)
+  expect(rows.filter((row) => row.sessionId === "c3" || row.sessionId === "wire").map((row) => [row.sessionId, row.state, row.word])).toEqual([
+    ["c3", "returned", "returned"],
+    ["wire", "resting", "resting"],
+  ])
+})
+
 describe("the deck's folded glance", () => {
   const fact = (slot: string, state: LifeState, word: string): SubagentFacts => ({ slot, sessionId: slot, name: slot, state, word, age: "1m" })
 

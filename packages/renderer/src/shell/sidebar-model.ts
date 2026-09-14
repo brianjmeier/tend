@@ -4,8 +4,9 @@
  * sessions or the navigation rows their authored view supplies.
  * Pure: a snapshot and this person's folds go in, sections come out.
  *
- * Row order is the page's (needs you, then live, then resting); a section
- * shows up to `budget` top-level rows and counts the rest as '+ N more'.
+ * Authored navigation keeps its declared row order. The generic fallback
+ * orders rows needs you, then live, then resting. A section shows up to
+ * `budget` top-level rows and counts the rest as '+ N more'.
  */
 
 import { ICONS, type IconName, type LifeState } from "../../../kit/src/index"
@@ -245,12 +246,14 @@ export const sidebarSections = ({
               return children.length === 0 ? rowOf(session) : { ...rowOf(session), children }
             })
         : authoredRows.filter(row => authoredParent(row) === undefined).map(nestAuthored)
-    const ordered = [...rows].sort((a, b) => STATE_RANK[a.state] - STATE_RANK[b.state])
+    const ordered = navigation === undefined
+      ? [...rows].sort((a, b) => STATE_RANK[a.state] - STATE_RANK[b.state])
+      : rows
     const isExpanded = expanded.has(context.id)
     const shown = isExpanded ? ordered : ordered.slice(0, budget)
-    /* The context's own grouping, over the rows this section is showing:
-       the state order still decides INSIDE a group (h2 — what needs you
-       first), and a row no group names keeps its place after them. */
+    /* The context's own grouping, over the rows this section is showing.
+       Each group keeps the row order chosen above; a row no group names
+       keeps its place after the declared groups. */
     const grouping = context.presentation?.grouping
     const groups: SidebarGroupModel[] | undefined =
       grouping === undefined
@@ -264,9 +267,8 @@ export const sidebarSections = ({
             }
             const held = new Map(grouping.map((group) => [group.id, [] as SidebarRowModel[]]))
             const loose: SidebarRowModel[] = []
-            /* The ROWS keep the column's own order (needs you, then live,
-               then resting — h2): the context says where a row is filed, and
-               the sidebar still says what to look at first. */
+            /* Rows keep the column order chosen above while the context says
+               where each one is filed. */
             for (const row of shown) {
               const group = row.sessionId === undefined ? undefined : where.get(row.sessionId)
               if (group === undefined) loose.push(row)

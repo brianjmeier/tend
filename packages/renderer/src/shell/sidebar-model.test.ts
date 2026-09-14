@@ -327,6 +327,22 @@ test("authored navigation keeps a child visible when its parent is filtered out"
   expect(section?.rows.map(row => row.name)).toEqual(["Child"])
 })
 
+test("authored navigation keeps its mixed-state order through budgeting and expansion", () => {
+  const navigation = { label: "Custom", rows: [
+    { id: "rest", title: "Authored rest", target: { desk: "rest" }, state: "resting" as const },
+    { id: "need", title: "Authored need", target: { desk: "need" }, state: "needs" as const },
+    { id: "work", title: "Authored work", target: { desk: "work" }, state: "working" as const },
+  ] }
+  const custom: TendBoardContext = { ...context("custom", "Custom", []), presentation: { navigation } }
+  const options: Parameters<typeof sidebarSections>[0] = { contexts: [custom], machinePins: new Map(), folded: new Set(), budget: 2, expanded: new Set() }
+  const [limited] = sidebarSections({ ...options, expanded: new Set() })
+  expect(limited?.rows.map((row) => row.name)).toEqual(["Authored rest", "Authored need"])
+  expect(limited?.hidden).toBe(1)
+  const [expanded] = sidebarSections({ ...options, expanded: new Set(["custom"]) })
+  expect(expanded?.rows.map((row) => row.name)).toEqual(["Authored rest", "Authored need", "Authored work"])
+  expect(expanded?.hidden).toBe(0)
+})
+
 /* UX-09 (TDA-01): a context whose view failed wears the cue beside its
    count — the state dot in red, the word for a reader, the sentence as the
    tooltip — and only while the context still names the bundle that failed. */
@@ -422,5 +438,36 @@ describe("the groups a context files its rows under", () => {
 
   test("a context that publishes no grouping keeps the one flat list", () => {
     expect(filed(undefined).groups).toBeUndefined()
+  })
+
+  test("authored rows keep their order within the author's explicit group sequence", () => {
+    const sessions = [session("w-1", "One"), session("w-2", "Two"), session("w-3", "Three")]
+    const custom: TendBoardContext = { ...context("custom", "Custom", sessions), presentation: {
+        navigation: { label: "Custom", rows: [
+          { id: "two", title: "Two", target: { session: "w-2" }, state: "resting" },
+          { id: "one", title: "One", target: { session: "w-1" }, state: "needs" },
+          { id: "three", title: "Three", target: { session: "w-3" }, state: "working" },
+        ] },
+        grouping: [
+          { id: "second", label: "Second", sessions: ["w-3"] },
+          { id: "first", label: "First", sessions: ["w-1", "w-2"] },
+        ],
+      } }
+    const options: Parameters<typeof sidebarSections>[0] = {
+      contexts: [custom],
+      machinePins: new Map(),
+      folded: new Set(),
+      expanded: new Set(),
+      budget: 2,
+    }
+    const [limited] = sidebarSections({ ...options, expanded: new Set() })
+    expect(limited?.groups?.map((group) => [group.label, group.rows.map((row) => row.name)])).toEqual([
+      ["First", ["Two", "One"]],
+    ])
+    const [expanded] = sidebarSections({ ...options, expanded: new Set(["custom"]) })
+    expect(expanded?.groups?.map((group) => [group.label, group.rows.map((row) => row.name)])).toEqual([
+      ["Second", ["Three"]],
+      ["First", ["Two", "One"]],
+    ])
   })
 })
