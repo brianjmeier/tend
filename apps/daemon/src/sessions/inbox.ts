@@ -35,7 +35,6 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 import { expectKeys, type Refuse } from "../../../../packages/boards/src/board-geometry"
 import { isInboxKind, isRecord, type InboxKind,
   isIsoStamp,
-  JOIN_KEY_NAME,
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import type {
   ContextRecord,
@@ -122,16 +121,12 @@ export const emptyInboxRecord = (): InboxRecord => ({
 export const declaredAttentionOf = (row: { kind: InboxKind; unresolved?: boolean }): boolean =>
   row.unresolved ?? row.kind === "needs"
 
-/** `worker:9f1c… · Fix PR #3129` → `Fix PR #3129`: a display name still
- *  wearing its join key speaks its goal (the same rule the renderer's
- *  `goalOfName` applies); an unnamed session speaks its id. */
+/** A session speaks its literal display name; an unnamed session speaks its id. */
 export const spokenNameOf = (session: {
   id: string
   displayName: string
 }): string => {
-  const name = session.displayName.length > 0 ? session.displayName : session.id
-  const match = JOIN_KEY_NAME.exec(name)
-  return match === null ? name : match[1]!
+  return session.displayName.length > 0 ? session.displayName : session.id
 }
 
 const WHAT_CLIP = 120

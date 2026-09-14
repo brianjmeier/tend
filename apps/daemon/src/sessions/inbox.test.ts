@@ -123,9 +123,9 @@ const roster = {
 }
 
 describe("spoken names", () => {
-  test("a join key gives way to the goal; an unnamed session speaks its id", () => {
-    expect(spokenNameOf({ id: "x", displayName: "worker:9f1c · Fix PR #3129" })).toBe("Fix PR #3129")
-    expect(spokenNameOf({ id: "x", displayName: "tend:abc · the goal" })).toBe("the goal")
+  test("a legacy-pattern name is literal; an unnamed session speaks its id", () => {
+    expect(spokenNameOf({ id: "x", displayName: "worker:9f1c · Fix PR #3129" })).toBe("worker:9f1c · Fix PR #3129")
+    expect(spokenNameOf({ id: "x", displayName: "tend:abc · the goal" })).toBe("tend:abc · the goal")
     expect(spokenNameOf({ id: "x", displayName: "Extract Sprint" })).toBe("Extract Sprint")
     expect(spokenNameOf({ id: "sess-1", displayName: "" })).toBe("sess-1")
   })
@@ -148,9 +148,9 @@ describe("the sources", () => {
     expect(inbox.items[0]).toEqual({
       id: "needs:c-deadline:2",
       kind: "needs",
-      title: "deadline worker",
+      title: "worker:s-d · deadline worker",
       what: "asks: two scopes — which one?",
-      source: "Workers · Extract Sprint Grooming › deadline worker",
+      source: "Workers · Extract Sprint Grooming › worker:s-d · deadline worker",
       contextId: "workers",
       at: new Date(NOW).toISOString(),
       read: false,

@@ -105,7 +105,7 @@ describe("the children that count as inside", () => {
 describe("children off the roster", () => {
   test("a live child hangs under its parent; a returned one leaves the tree (page 1)", () => {
     const parent = session("p", "Extract", { conversation: glance("running") })
-    const live = session("c1", "rank worker", { conversation: glance("running") })
+    const live = session("c1", "worker:s-rank · rank worker", { conversation: glance("running") })
     const returned = session("c3", "spike worker", { alive: false, conversation: glance("exited") })
     const draw = {
       workers: [
@@ -121,7 +121,7 @@ describe("children off the roster", () => {
       expanded: new Set(),
     })
     expect(section?.rows.map((row) => row.name)).toEqual(["Extract"])
-    expect(section?.rows[0]?.children?.map((row) => row.name)).toEqual(["rank worker"])
+    expect(section?.rows[0]?.children?.map((row) => row.name)).toEqual(["worker:s-rank · rank worker"])
     expect(section?.count).toBe(1)
   })
 })
@@ -153,6 +153,16 @@ describe("sections", () => {
       conversation: { ...glance("idle"), boards: { b: { name: "b", revision: 1, shapes: [] } } },
     }),
   ])
+
+  test("renamed legacy-pattern names stay literal and empty names fall back to the id", () => {
+    const [section] = sidebarSections({
+      contexts: [context("workers", "Workers", [session("renamed", "worker:new-key · Renamed literally"), session("empty-id", "")])],
+      machinePins: new Map(),
+      folded: new Set(),
+      expanded: new Set(),
+    })
+    expect(section?.rows.map((row) => row.name)).toEqual(["worker:new-key · Renamed literally", "empty-id"])
+  })
 
   test("rows are sessions, ordered needs you · live · resting, with a board glyph", () => {
     const [section] = sidebarSections({

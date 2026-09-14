@@ -16,7 +16,6 @@ import type {
   TendContextAction,
 } from "../../../protocol/src/client"
 import type { ViewFailureReport } from "../contexts/view-failures"
-import { goalOfName } from "../sessions/names"
 import { ageOf, childrenIndexOf } from "../sessions/subagents"
 import { deskTab, sessionDeskTab } from "./tab-id"
 
@@ -194,7 +193,7 @@ export const sidebarSections = ({
     const rowOf = (session: TendBoardSession): SidebarRowModel => ({
       /* One way in (DK-09): the row opens the session's own desk. */
       tab: sessionDeskTab(context.id, session.id),
-      name: session.displayName.length > 0 ? goalOfName(session.displayName) : session.id,
+      name: session.displayName.length > 0 ? session.displayName : session.id,
       state: sessionState(session),
       sessionId: session.id,
       ...(session.createdAt === undefined ? {} : { age: ageOf(session.createdAt, clock) }),

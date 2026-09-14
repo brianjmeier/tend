@@ -1,6 +1,6 @@
 /**
  * The Archive page (h6): rows grouped by context, a search, and session
- * archive actions on hover; titles are the goal, never the slot id. Built
+ * archive actions on hover; session titles are literal. Built
  * from the kit and h6's words — not drawn (ledger).
  */
 
@@ -8,7 +8,6 @@ import { useState } from "react"
 
 import { Banner, Confirm, cx, EmptyState, FOCUS_RING, Icon, PageHeader, Plate, Press, type PaneNav } from "../../../kit/src/index"
 import type { TendBoardContext } from "../../../protocol/src/client"
-import { goalOfName } from "../sessions/names"
 import type { ArchiveRow, ArchiveSessionRow, ArchiveSurface } from "./use-archive"
 
 export function ArchivePage({
@@ -128,7 +127,7 @@ export function ArchivePage({
                   <Icon name={row.kind === "session" ? "leaf" : "shapes"} size={phone ? 14 : 13} />
                 </span>
                 <span className="min-w-0 flex-1 truncate text-row-title font-medium text-ink phone:text-[15px] phone:font-normal" title={row.kind === "session" ? row.id : row.boardId}>
-                  {goalOfName(row.title)}
+                  {row.title}
                 </span>
                 <span className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 phone:opacity-100">
                   <Press kind="quiet" size="sm" disabled={busy} onClick={() => onRestore(row)}>

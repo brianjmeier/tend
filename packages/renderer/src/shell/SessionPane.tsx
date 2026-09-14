@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { Menu, SessionHeader, type MenuEntry, type PaneNav } from "../../../kit/src/index"
 import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/client"
-import { goalOfName, shortMachine, shortModel } from "../sessions/names"
+import { shortMachine, shortModel } from "../sessions/names"
 import { ageOf } from "../sessions/subagents"
 import { useNow } from "./clock"
 import { sessionMenuItems, type SessionMenuFacts } from "./menus"
@@ -100,8 +100,7 @@ export function SessionPane({
   useDismiss(menu !== "closed", inside, close)
 
   const state = lost ? "lost" : sessionState(session)
-  /* The goal, never the join key (h6, h11); the id stays a copy verb away. */
-  const name = session.displayName.length > 0 ? goalOfName(session.displayName) : session.id
+  const name = session.displayName.length > 0 ? session.displayName : session.id
   /* 'N inside': the LIVE children the context's roster hangs under this
      session — the same rule the sidebar and the plates count by (ledger
      119 a / 280); a returned child has left the tree, and one whose seat is
