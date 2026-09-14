@@ -42,6 +42,13 @@ const bootstrapPayload = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 })
 
+const initialSources = {
+  available: [
+    { name: "Context builder", directory: "/Applications/Tend.app/Contents/Resources/context-builder" },
+  ],
+  outcome: { status: "complete" as const },
+}
+
 const envelope = (streamId: string, sequence: number) => ({
   protocolVersion: 1,
   daemonInstanceId: "d-1",
@@ -465,6 +472,63 @@ describe("createTauriTendClient", () => {
     expect(state.snapshot?.contexts[0].draw).toEqual({ anything: ["opaque"] })
     expect(settingsOf(state)).toEqual(settings)
     expect(world.statuses()).toEqual(["connecting", "ready"])
+  })
+
+  test("accepts an older bootstrap with no initial-source metadata", async () => {
+    const world = await started()
+    expect(world.client.getState().initialSources).toBeUndefined()
+  })
+
+  test("carries initial-source metadata through boot, ready, and settings changes", async () => {
+    const chosen: TendSettings = { ...settings, appearance: "dark" }
+    const world = await connected({
+      bootstrap: () => bootstrapPayload({ initialSources }),
+      settingsUpdate: () => chosen,
+    })
+    expect(world.client.getState()).toMatchObject({ status: "connecting", initialSources })
+
+    world.streams[0].emit(helloLine())
+    world.streams[0].emit(statusLine())
+    world.streams[0].emit(snapshotLine(board(3)))
+    expect(world.client.getState()).toMatchObject({ status: "ready", initialSources })
+
+    await world.client.updateSettings(chosen)
+    expect(world.client.getState()).toMatchObject({ status: "ready", initialSources, settings: chosen })
+  })
+
+  test("incomplete initial-source metadata does not prevent daemon readiness", async () => {
+    const incomplete = {
+      ...initialSources,
+      outcome: { status: "incomplete", detail: "One bundled source could not be copied." },
+    }
+    const world = await started({ bootstrap: () => bootstrapPayload({ initialSources: incomplete }) })
+    expect(world.client.getState()).toMatchObject({ status: "ready", initialSources: incomplete })
+  })
+
+  test("a later bootstrap without initial-source metadata clears it", async () => {
+    const world = await started({ bootstrap: () => bootstrapPayload({ initialSources }) })
+    world.invokeBootstrap = bootstrapPayload
+    world.streams[0].close()
+    await settle()
+    expect(world.client.getState().initialSources).toBeUndefined()
+  })
+
+  test.each([
+    null,
+    undefined,
+    { available: [], outcome: { status: "unknown" } },
+    { available: [{ name: "", directory: "/safe" }], outcome: { status: "complete" } },
+    { available: [{ name: "Unsafe\nname", directory: "/safe" }], outcome: { status: "complete" } },
+    { available: [{ name: "Source", directory: "relative/source" }], outcome: { status: "complete" } },
+    { available: [{ name: "Source", directory: "/safe/../escape" }], outcome: { status: "complete" } },
+    { available: [], outcome: { status: "incomplete", detail: "bad\u0000detail" } },
+    { available: [], outcome: { status: "incomplete", detail: undefined } },
+    { available: [], outcome: { status: "complete", extra: true } },
+    { available: [], outcome: { status: "complete" }, extra: true },
+  ])("refuses malformed present initial-source metadata %#", async malformed => {
+    const world = await connected({ bootstrap: () => bootstrapPayload({ initialSources: malformed }) })
+    expect(issueOf(world.client.getState()).code).toBe("protocol-unavailable")
+    expect(world.streams).toEqual([])
   })
 
   test("a bootstrap the shell refuses is named as the local service, with a retry to offer", async () => {

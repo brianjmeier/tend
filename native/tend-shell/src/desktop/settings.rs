@@ -1,4 +1,8 @@
-use crate::desktop::{atomic_file::replace_private_file, issue::Issue};
+use crate::desktop::{
+    atomic_file::replace_private_file,
+    initial_sources::{InitialSources, InitialSourcesMetadata},
+    issue::Issue,
+};
 use std::{
     fs,
     path::{Component, Path, PathBuf},
@@ -137,6 +141,7 @@ pub struct SettingsStore {
     path: PathBuf,
     defaults: TendSettings,
     save_lock: Arc<Mutex<()>>,
+    initial_sources: Option<InitialSources>,
 }
 
 impl SettingsStore {
@@ -145,10 +150,24 @@ impl SettingsStore {
             path,
             defaults,
             save_lock: Arc::new(Mutex::new(())),
+            initial_sources: None,
         }
     }
 
+    pub fn with_initial_sources(mut self, initial_sources: InitialSources) -> Self {
+        self.initial_sources = Some(initial_sources);
+        self
+    }
+
+    pub(crate) fn initial_sources_metadata(&self) -> Option<InitialSourcesMetadata> {
+        self.initial_sources.as_ref()?.metadata()
+    }
+
     pub fn load_or_create(&self) -> Result<TendSettings, SettingsIssue> {
+        let _save_guard = self.save_lock.lock().map_err(|_| settings_unavailable())?;
+        if let Some(initial_sources) = &self.initial_sources {
+            initial_sources.initialize(&self.path, Path::new(&self.defaults.contexts_directory));
+        }
         match fs::metadata(&self.path) {
             Ok(metadata) if metadata.len() <= MAX_SETTINGS_BYTES && metadata.is_file() => {
                 let bytes = fs::read(&self.path).map_err(|_| settings_unavailable())?;
@@ -160,7 +179,7 @@ impl SettingsStore {
             }
             Ok(_) => Err(settings_invalid()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                self.save(&self.defaults)?;
+                self.save_unlocked(&self.defaults)?;
                 self.ensure_default_contexts_directory(&self.defaults)?;
                 Ok(self.defaults.clone())
             }
@@ -180,10 +199,11 @@ impl SettingsStore {
     }
 
     pub fn save(&self, settings: &TendSettings) -> Result<(), SettingsIssue> {
-        let _save_guard = self
-            .save_lock
-            .lock()
-            .map_err(|_| settings_unavailable())?;
+        let _save_guard = self.save_lock.lock().map_err(|_| settings_unavailable())?;
+        self.save_unlocked(settings)
+    }
+
+    fn save_unlocked(&self, settings: &TendSettings) -> Result<(), SettingsIssue> {
         validate_settings(settings).map_err(|_| settings_invalid())?;
         let parent = self.path.parent().ok_or_else(settings_unavailable)?;
         fs::create_dir_all(parent).map_err(|_| settings_unavailable())?;

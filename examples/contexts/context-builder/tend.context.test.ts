@@ -15,7 +15,8 @@ import { conversationTestKit } from "tend/testing"
 
 import { TESTING_REFUSAL, bunCompiler, compileDetailOf, sharedUiRootsFor, type Compiler } from "./compile"
 import { digestOf, rewriteIdentity, stateOf } from "./builder"
-import contextBuilder, { contextBuilderContext, builderPrompt, BUILDER_SESSION_NAME } from "./tend.context"
+import { installedDraftsRoot, installedTemplatesRoot } from "./configuration"
+import contextBuilder, { contextBuilderContext, builderPrompt, builderRoots, BUILDER_SESSION_NAME } from "./tend.context"
 import guidance from "./guidance"
 import { declaredIdOf, declaredTitleOf, descriptionOf, listTemplates } from "./templates"
 import type { BuilderDraw, DraftRow, TemplateRow } from "./types"
@@ -159,6 +160,24 @@ const compilerHarness = async () => {
 }
 
 describe("the Context builder context", () => {
+  test("copy-owned installation roots preserve environment precedence and the ordinary drafts fallback", () => {
+    expect({ installedTemplatesRoot, installedDraftsRoot }).toEqual({
+      installedTemplatesRoot: null,
+      installedDraftsRoot: null,
+    })
+    expect(builderRoots({}, "/home/person")).toEqual({
+      templatesRoot: null,
+      draftsRoot: "/home/person/.local/state/tend/context-drafts",
+    })
+    expect(builderRoots({
+      TEND_CONTEXT_TEMPLATES: "/chosen/templates",
+      TEND_CONTEXT_DRAFTS: "/chosen/drafts",
+    }, "/home/person")).toEqual({
+      templatesRoot: "/chosen/templates",
+      draftsRoot: "/chosen/drafts",
+    })
+  })
+
   test("the shipped Builder serves its selected guidance through Pi", () => {
     expect(contextBuilder.machine.agent?.id).toBe("pi")
     expect(contextBuilder.machine.agent?.files?.["tend-pairing.md"]).toBe(guidance)

@@ -1443,6 +1443,7 @@ export function Shell({
             {...(phone ? { section: tabRef.section ?? null, onSection: (section) => openTab(section === null ? SETTINGS_TAB : settingsTab(section), "replace", path) } : {})}
             client={client}
             settings={state.settings}
+            {...(state.initialSources === undefined ? {} : { initialSources: state.initialSources })}
             contexts={contexts}
             pins={snapshot?.machinePins ?? []}
             reloading={reloading}

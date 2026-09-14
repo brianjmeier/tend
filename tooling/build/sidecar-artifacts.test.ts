@@ -152,6 +152,7 @@ test("Tauri carries the split Linux artifacts and their descriptor, never a mono
     "binaries/tend-daemon-linux-x64.mjs": "tend-daemon-linux-x64.mjs",
     "binaries/tend-linux-x64.artifact.json":
       "tend-linux-x64.artifact.json",
+    "binaries/tend-context-sources/": "tend-context-sources",
   })
   expect(JSON.stringify(config.bundle.resources)).not.toContain(
     '"binaries/tend-daemon-linux-x64"',
@@ -164,6 +165,7 @@ test("every generated sidecar artifact stays out of source control", async () =>
     "native/tend-shell/binaries/tend-bun-linux-x64.gz",
     "native/tend-shell/binaries/tend-daemon-linux-x64.mjs",
     "native/tend-shell/binaries/tend-linux-x64.artifact.json",
+    "native/tend-shell/binaries/tend-context-sources/manifest.json",
   ]
   for (const path of generated) {
     const check = Bun.spawnSync(["git", "check-ignore", "--quiet", path], {

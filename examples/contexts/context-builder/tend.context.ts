@@ -15,6 +15,7 @@ import { zellij } from "tend/terminals"
 
 import { createBuilder, type ActivateInput, type Builder, type CreateInput } from "./builder"
 import { bunCompiler, type Compiler } from "./compile"
+import { installedDraftsRoot, installedTemplatesRoot } from "./configuration"
 import guidance from "./guidance"
 import type { BuilderDraw } from "./types"
 
@@ -30,6 +31,14 @@ export type ContextBuilderConfiguration = {
 }
 
 export const BUILDER_SESSION_NAME = "Context builder"
+
+export const builderRoots = (
+  environment: Readonly<Record<string, string | undefined>>,
+  home: string,
+) => ({
+  templatesRoot: environment.TEND_CONTEXT_TEMPLATES ?? installedTemplatesRoot,
+  draftsRoot: environment.TEND_CONTEXT_DRAFTS ?? installedDraftsRoot ?? join(home, ".local", "state", "tend", "context-drafts"),
+})
 
 /** The first prompt of a builder conversation: the interview, then the
  *  authored tools, in the order the guidance teaches. */
@@ -117,6 +126,5 @@ export function contextBuilderContext(config: ContextBuilderConfiguration) {
 export default contextBuilderContext({
   terminal: zellij(),
   agent: pi({ guidance: { source: guidance } }),
-  templatesRoot: process.env.TEND_CONTEXT_TEMPLATES ?? null,
-  draftsRoot: process.env.TEND_CONTEXT_DRAFTS ?? join(homedir(), ".local", "state", "tend", "context-drafts"),
+  ...builderRoots(process.env, homedir()),
 })

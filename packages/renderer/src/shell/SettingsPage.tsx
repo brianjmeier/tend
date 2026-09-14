@@ -21,7 +21,7 @@
 import { useEffect, useRef, useState } from "react"
 
 import { Banner, cx, EmptyState, FOCUS_RING, Icon, Kbd, PageHeader, Plate, Press, Segmented, StateDot, type IconName, type LifeState, type PaneNav } from "../../../kit/src/index"
-import type { TendBoardContext, TendBoardMachinePin, TendClientPort, TendSettings } from "../../../protocol/src/client"
+import type { TendBoardContext, TendBoardMachinePin, TendClientPort, TendSettings, TendInitialSources } from "../../../protocol/src/client"
 import type { DirectorySuggestionsPort } from "../platform/directory-suggestions"
 import { openExternalHref } from "../platform/external-links"
 import { shortMachine } from "../sessions/names"
@@ -86,10 +86,9 @@ export const newContextOffer = (contextsDirectory: string | undefined): string =
   return `New context… copies the shipped Context builder template into ${destination} — a copy, never a link; it refuses over an existing directory — and opens its page once the context is active.`
 }
 
-/** Where the template lives, said as it is: the daemon names the contexts
- *  directory and copies through `contexts.load`, but nothing tells Tend
- *  where a checkout is — so the field asks, once. */
-export const NEW_CONTEXT_TEMPLATE = "The shipped template is examples/contexts/context-builder in a Tend checkout; Tend does not know where yours is, so the field asks."
+/** Source selection fills the ordinary load field; only the explicit press
+ *  copies through `contexts.load`. Native metadata may offer packaged paths. */
+export const NEW_CONTEXT_TEMPLATE = "Choose an available source below, or enter a Context builder source directory on the machine holding your configuration. Choosing a path does not copy it."
 
 /** The daemon takes an absolute path only; the page says so before it asks. */
 export const NEW_CONTEXT_ABSOLUTE = "The shipped template's directory must be an absolute path."
@@ -267,6 +266,7 @@ function DocsLink() {
 export function SettingsPage({
   client,
   settings,
+  initialSources,
   contexts,
   pins,
   reloading,
@@ -285,6 +285,7 @@ export function SettingsPage({
 }: {
   readonly client: TendClientPort
   readonly settings: TendSettings | undefined
+  readonly initialSources?: TendInitialSources
   /** The snapshot's contexts: the Contexts list and the machines' tenants. */
   readonly contexts: readonly TendBoardContext[]
   readonly pins: readonly TendBoardMachinePin[]
@@ -342,6 +343,7 @@ export function SettingsPage({
   const [record, setRecord] = useState(() => readNewContextRecord(storage ?? (typeof window === "undefined" ? undefined : window.localStorage)))
   const pendingCopy = record.pending
   const [template, setTemplate] = useState(pendingCopy?.directory ?? "")
+  const [sourceSelection, setSourceSelection] = useState(0)
   const [installing, setInstalling] = useState(false)
   const [loadFailure, setLoadFailure] = useState<string | null>(null)
   /* The attempt the last send carried, so the banner's Retry sends it again. */
@@ -499,6 +501,15 @@ export function SettingsPage({
                 })
               )}
             </section>
+            {initialSources?.outcome.status === "incomplete" ? (
+              <section aria-label="Initial source setup" className={phone ? "px-4" : "px-[10px]"}>
+                <Banner tone="lost">
+                  <p className="m-0">Initial source setup is incomplete. It will not retry automatically.</p>
+                  {initialSources.outcome.detail === undefined ? null : <p className="m-0">{initialSources.outcome.detail}</p>}
+                  <p className="m-0">Review the copied files before using New context… to continue.</p>
+                </Banner>
+              </section>
+            ) : null}
             {/* New context… (CB-01; TDA-04 moved adding here): the one
                 affordance every entry lands on. With the shipped builder
                 discovered the press opens its page; without it the field
@@ -519,7 +530,19 @@ export function SettingsPage({
               </section>
             ) : (
               <section aria-label="New context" className={cx("grid gap-[10px]", phone ? "px-4" : "px-[10px]")} data-new-context="absent">
+                {initialSources === undefined || initialSources.available.length === 0 ? null : (
+                  <div className="flex flex-wrap gap-2" aria-label="Available context sources">
+                    {initialSources.available.map((source) => (
+                      <Press key={source.directory} kind="quiet" size={pressSize} disabled={installing} title={source.directory}
+                        label={`Use ${source.name} source`}
+                        onClick={() => { setTemplate(source.directory); setSourceSelection((value) => value + 1) }}>
+                        Use {source.name} source
+                      </Press>
+                    ))}
+                  </div>
+                )}
                 <PathField
+                  key={sourceSelection}
                   label="Shipped template"
                   name="templateDirectory"
                   defaultValue={template}

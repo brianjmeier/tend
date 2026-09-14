@@ -38,6 +38,7 @@ import type {
   TendAttachmentPort,
   TendClientPort,
   TendClientState,
+  TendInitialSources,
   TendMailboxPage,
   TendReloadReceipt,
   TendSettings,
@@ -64,6 +65,7 @@ export interface NativeBootstrapResult {
   readonly socketPath: string
   readonly settings: TendSettings
   readonly loginAutostartEnabled: boolean
+  readonly initialSources?: TendInitialSources
   readonly daemon:
     | { readonly status: "joined" | "spawned" | "restarted" }
     | {
@@ -132,6 +134,23 @@ const isNonEmptyString = (value: unknown): value is string =>
 
 const isUnambiguousAbsolutePath = (value: unknown): value is string =>
   isNonEmptyString(value) && value.startsWith("/") && !value.includes("\0")
+
+const containsControlCharacter = (value: string): boolean =>
+  /[\u0000-\u001f\u007f-\u009f]/u.test(value)
+
+const isPlainText = (value: unknown, maximumLength: number): value is string =>
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= maximumLength &&
+  value.trim().length > 0 &&
+  !containsControlCharacter(value)
+
+const isSafeLocalPosixDirectory = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.startsWith("/") &&
+  value.length <= 4_096 &&
+  !containsControlCharacter(value) &&
+  value.split("/").every((part, index) => index === 0 || (part !== "." && part !== ".."))
 
 const isByte = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 255
@@ -465,6 +484,47 @@ const decodeNativeDaemon = (
   }
 }
 
+const decodeInitialSources = (value: unknown): TendInitialSources => {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ["available", "outcome"]) ||
+    !Array.isArray(value.available) ||
+    !isRecord(value.outcome)
+  ) {
+    throw new Error("invalid initial sources")
+  }
+  const outcomeKeys = ["status"]
+  const hasDetail = Object.hasOwn(value.outcome, "detail")
+  if (hasDetail) outcomeKeys.push("detail")
+  if (
+    !hasExactKeys(value.outcome, outcomeKeys) ||
+    (value.outcome.status !== "complete" &&
+      value.outcome.status !== "skipped-existing" &&
+      value.outcome.status !== "incomplete") ||
+    (hasDetail && !isPlainText(value.outcome.detail, 512))
+  ) {
+    throw new Error("invalid initial sources")
+  }
+  const available = value.available.map((source) => {
+    if (
+      !isRecord(source) ||
+      !hasExactKeys(source, ["name", "directory"]) ||
+      !isPlainText(source.name, 128) ||
+      !isSafeLocalPosixDirectory(source.directory)
+    ) {
+      throw new Error("invalid initial sources")
+    }
+    return { name: source.name, directory: source.directory }
+  })
+  return {
+    available,
+    outcome: {
+      status: value.outcome.status,
+      ...(hasDetail ? { detail: value.outcome.detail as string } : {}),
+    },
+  }
+}
+
 const decodeNativeBootstrap = (value: unknown): NativeBootstrapResult => {
   const keys = [
     "protocolVersion",
@@ -473,6 +533,10 @@ const decodeNativeBootstrap = (value: unknown): NativeBootstrapResult => {
     "daemon",
     "loginAutostartEnabled",
   ]
+  const hasInitialSources = isRecord(value) && Object.hasOwn(value, "initialSources")
+  if (hasInitialSources) {
+    keys.push("initialSources")
+  }
   if (
     !isRecord(value) ||
     !hasExactKeys(value, keys) ||
@@ -488,6 +552,9 @@ const decodeNativeBootstrap = (value: unknown): NativeBootstrapResult => {
     settings: decodeNativeSettings(value.settings),
     daemon: decodeNativeDaemon(value.daemon),
     loginAutostartEnabled: value.loginAutostartEnabled,
+    ...(hasInitialSources
+      ? { initialSources: decodeInitialSources(value.initialSources) }
+      : {}),
   }
 }
 
@@ -508,6 +575,7 @@ export const createTauriTendClient = (
   }
 
   let state: TendClientState = { status: "connecting" }
+  let initialSources: TendInitialSources | undefined
   let initialStart: Promise<void> | undefined
   let retryAttempt: Promise<void> | undefined
   let automaticRecovery: AutomaticRecovery | undefined
@@ -522,8 +590,20 @@ export const createTauriTendClient = (
   }
 
   const publish = (nextState: TendClientState) => {
-    state = nextState
+    state = initialSources === undefined
+      ? nextState
+      : { ...nextState, initialSources }
     notify()
+  }
+
+  const replaceInitialSources = (next: TendInitialSources | undefined) => {
+    initialSources = next
+    if (next === undefined) {
+      const { initialSources: _previous, ...withoutInitialSources } = state
+      state = withoutInitialSources as TendClientState
+      return
+    }
+    state = { ...state, initialSources: next }
   }
 
   const abortError = (): Error => {
@@ -813,6 +893,7 @@ export const createTauriTendClient = (
     if (silentRecovery !== undefined && automaticRecovery !== silentRecovery) {
       return false
     }
+    replaceInitialSources(result.initialSources)
     if (result.daemon.status === "unavailable") {
       /* The shell giving up on a crashing daemon is news even mid-recovery:
          the automatic retries would otherwise end on the generic "lost". */

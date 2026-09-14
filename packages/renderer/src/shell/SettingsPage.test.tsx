@@ -16,7 +16,7 @@ import { setScreenWidth } from "../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
-import { createFakeTendClient, type TendBoardContext, type TendBoardMachinePin, type TendBoardSession, type TendContextLoadReceipt, type TendContextLoadRequest, type TendSettings } from "../../../protocol/src/client"
+import { createFakeTendClient, type TendBoardContext, type TendBoardMachinePin, type TendBoardSession, type TendContextLoadReceipt, type TendContextLoadRequest, type TendSettings, type TendInitialSources } from "../../../protocol/src/client"
 import { BUILDER_CONTEXT_ID, DOCS_HREF } from "./palette-index"
 import { NEW_CONTEXT_CAPACITY, NEW_CONTEXT_STORE_KEY, readNewContextRecord, unresolvedNewContextAttempts } from "./new-context-request"
 import { BUILDER_INSTALLED, contextStanding, KEYS, machineRows, NEW_CONTEXT_ABSOLUTE, NEW_CONTEXT_AT_CAPACITY, NEW_CONTEXT_PENDING, NEW_CONTEXT_TEMPLATE, NEW_CONTEXT_UNRECORDED, newContextOffer, releaseSentence, SettingsPage } from "./SettingsPage"
@@ -75,6 +75,7 @@ const mount = (
     readonly reloading?: ReadonlySet<string>
     readonly releasing?: ReadonlySet<string>
     readonly phone?: boolean
+    readonly initialSources?: TendInitialSources
     /** The daemon's answer to `contexts.load`; every request is recorded in `calls.loaded` first. */
     readonly loadContext?: (request: TendContextLoadRequest) => Promise<TendContextLoadReceipt>
     /** Where the page keeps the New context… record; absent, the window's local storage. */
@@ -98,6 +99,7 @@ const mount = (
       client={client}
       {...(facts.storage === undefined ? {} : { storage: facts.storage })}
       settings={client.getState().settings}
+      {...(facts.initialSources === undefined ? {} : { initialSources: facts.initialSources })}
       contexts={facts.contexts ?? contexts}
       pins={facts.pins ?? pins}
       reloading={facts.reloading ?? new Set()}
@@ -347,6 +349,53 @@ describe("Contexts (TDA-18)", () => {
       name: (directory: string) => fireEvent.input(within(section).getByRole("combobox", { name: "Shipped template" }), { target: { value: directory } }),
     }
   }
+
+  test("incomplete initial setup stays visible and choosing packaged source only fills the explicit copy field", async () => {
+    const directory = "/Applications/Tend.app/Contents/Resources/tend-context-sources/context-builder"
+    const { view, calls } = mount("contexts", {
+      contexts: [],
+      initialSources: {
+        available: [{ name: "Context builder", directory }],
+        outcome: { status: "incomplete", detail: "Source delivery was interrupted." },
+      },
+      loadContext: async () => receipt(),
+    })
+    expect(view.getByText("Source delivery was interrupted.")).not.toBeNull()
+    expect(calls.loaded).toEqual([])
+    const { section, press } = newContext(view)
+    expect(press.disabled).toBe(true)
+    fireEvent.click(view.getByRole("button", { name: "Use Context builder source" }))
+    expect((within(section).getByRole("combobox", { name: "Shipped template" }) as HTMLInputElement).value).toBe(directory)
+    expect(calls.loaded).toEqual([])
+    fireEvent.click(press)
+    await waitFor(() => expect(calls.opened).toEqual([BUILDER_CONTEXT_ID]))
+    expect(calls.loaded).toHaveLength(1)
+    expect(calls.loaded[0]?.source).toEqual({ machine: "local", directory })
+  })
+
+  test("packaged source availability does not replace a pending copy or resurrect a removed context", async () => {
+    const pendingDirectory = "/Users/sample/my-context-source"
+    const first = mount("contexts", { contexts: [], loadContext: async () => { throw new Error("unconfirmed") } })
+    const firstCopy = newContext(first.view)
+    firstCopy.name(pendingDirectory)
+    fireEvent.click(firstCopy.press)
+    await waitFor(() => expect(first.view.getByText("unconfirmed")).not.toBeNull())
+    first.view.unmount()
+    const { view, calls } = mount("contexts", {
+      contexts: [],
+      initialSources: { available: [{ name: "Context builder", directory: "/package/context-builder" }], outcome: { status: "complete" } },
+      loadContext: async () => receipt(),
+    })
+    expect((within(newContext(view).section).getByRole("combobox", { name: "Shipped template" }) as HTMLInputElement).value).toBe(pendingDirectory)
+    expect(calls.loaded).toEqual([])
+  })
+
+  test("a phone without native source metadata keeps the explicit host source field", () => {
+    const { view, calls } = mount("contexts", { contexts: [], phone: true })
+    expect(view.queryByRole("button", { name: /Use .* source/ })).toBeNull()
+    expect(newContext(view).press.disabled).toBe(true)
+    expect(calls.loaded).toEqual([])
+  })
 
   test("New context… offers the shipped builder as a copy into the contexts directory: the offer names the destination, the field asks where the template is — Tend does not know — and the press waits for it (CB-01)", () => {
     const { view, calls } = mount("contexts")
