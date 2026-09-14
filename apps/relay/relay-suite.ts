@@ -295,5 +295,82 @@ export const runRelaySuite = (
       await until(() => it.chunks.length === 1)
       expect(it.chunks[0]).toEqual({ id: opened.id, data: new Uint8Array([1, 2, 3]) })
     })
+
+    test.if(facts.machineRoutes === true)(
+      "a machine cannot register a pairing code or appear in lookup",
+      async () => {
+        const relay = await relayOn()
+        const it = await machine(relay, MACHINE_A, "machine-a-secret-long-enough")
+        const closed = new Promise<{ code: number; reason: string }>((resolve) => {
+          it.socket.addEventListener("close", (event) => {
+            resolve({ code: event.code, reason: event.reason })
+          })
+        })
+        const code = "MACH1234"
+        it.socket.send(JSON.stringify({
+          t: "code",
+          digest: await sha256Hex(code),
+          expiresAt: Date.now() + 60_000,
+        } satisfies RelayControl))
+        expect((await closed).code).toBe(4403)
+
+        const lookup = await fetch(`${relay.url}/pair-lookup`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ code }),
+        })
+        expect(lookup.status).toBe(404)
+      },
+    )
+
+    test.if(facts.machineRoutes === true)(
+      "home and machine owners with the same raw id keep separate sealed pipes",
+      async () => {
+        const relay = await relayOn()
+        const homeEndpoint = await home(relay, HOME_A, "a-secret-long-enough")
+        const machineEndpoint = await machine(
+          relay,
+          HOME_A,
+          "machine-c-secret-long-enough",
+        )
+        const homePhone = await pipe(relay, `/h/${HOME_A}/pipe`)
+        const machinePhone = await pipe(
+          relay,
+          `/i/${INSTALLATION_A}/m/${HOME_A}/pipe`,
+        )
+        await until(
+          () =>
+            homeEndpoint.controls.some((control) => control.t === "pipe-open") &&
+            machineEndpoint.controls.some((control) => control.t === "pipe-open"),
+        )
+        const homePipe = homeEndpoint.controls.find(
+          (control) => control.t === "pipe-open",
+        ) as Extract<RelayControl, { t: "pipe-open" }>
+        const machinePipe = machineEndpoint.controls.find(
+          (control) => control.t === "pipe-open",
+        ) as Extract<RelayControl, { t: "pipe-open" }>
+
+        const homeDown = new Uint8Array([0x10, 0x11])
+        const machineDown = new Uint8Array([0x20, 0x21])
+        homePhone.socket.send(homeDown)
+        machinePhone.socket.send(machineDown)
+        await until(
+          () => homeEndpoint.chunks.length === 1 && machineEndpoint.chunks.length === 1,
+        )
+        expect(homeEndpoint.chunks).toEqual([{ id: homePipe.id, data: homeDown }])
+        expect(machineEndpoint.chunks).toEqual([{
+          id: machinePipe.id,
+          data: machineDown,
+        }])
+
+        const homeUp = new Uint8Array([0x12, 0x13])
+        const machineUp = new Uint8Array([0x22, 0x23])
+        homeEndpoint.socket.send(encodeChunk(homePipe.id, homeUp))
+        machineEndpoint.socket.send(encodeChunk(machinePipe.id, machineUp))
+        await until(() => homePhone.bytes.length === 1 && machinePhone.bytes.length === 1)
+        expect(homePhone.bytes).toEqual([homeUp])
+        expect(machinePhone.bytes).toEqual([machineUp])
+      },
+    )
   })
 }
