@@ -1,3 +1,4 @@
+import { MACHINE_SEAL_BINDING_PATH, MACHINE_SEAL_BINDING_MAX_BYTES, decodeMachineSealBinding, decodeMachineSealBindingRequest, type MachineSealBindingRequest, type MachineSealBinding } from "../machines/machine-endpoint"
 import { STREAM_OBJECT_ACCEPT, STREAM_INPUT_MAX_BYTES, isStreamObjectContentType } from "../../../../packages/protocol/src/stream-objects"
 /** Strict client for one local Unix socket, whether native or SSH-forwarded. */
 
@@ -47,6 +48,7 @@ type UnixFetch = (
 
 export type DaemonChannelClient = {
   registerPublicationOwner?(input: { readonly version: 1; readonly ownerId: string; readonly machineId: string; readonly credential: string }, options?: { readonly signal?: AbortSignal }): Promise<{ readonly version: 1; readonly ownerId: string; readonly machineId: string }>
+  readMachineSealBinding?(input: MachineSealBindingRequest, options?: { readonly signal?: AbortSignal }): Promise<MachineSealBinding>
   rpc(
     name: string,
     input: Record<string, unknown>,
@@ -541,6 +543,27 @@ export const createDaemonChannelClient = (options: {
           answer.ownerId !== input.ownerId || answer.machineId !== input.machineId) throw unavailable()
       return { version: 1, ownerId: input.ownerId, machineId: input.machineId }
     }),
+    readMachineSealBinding: async (input, callOptions) => {
+      const expected = decodeMachineSealBindingRequest(input)
+      if (expected === undefined || expected.machineId !== options.machineId) throw unavailable()
+      const generation = options.transportFailure?.snapshot()
+      return bounded(callOptions?.signal, async signal => {
+        if (signal.aborted) throw unavailable()
+        const response = await request(MACHINE_SEAL_BINDING_PATH, {
+          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(expected), signal,
+        }, generation)
+        if (response.status !== 200 || contentType(response) !== "application/json") {
+          await discardResponse(response)
+          throw unavailable()
+        }
+        const text = await readResponseBody(signal, generation, () => responseText(response, signal, MACHINE_SEAL_BINDING_MAX_BYTES))
+        let value: unknown
+        try { value = JSON.parse(text) } catch { throw unavailable() }
+        const binding = decodeMachineSealBinding(value, expected)
+        if (binding === undefined) throw unavailable()
+        return binding
+      })
+    },
     rpc: async (name, input, callOptions) => {
       if (!namePattern.test(name) || !isRecord(input)) throw unavailable()
       if (

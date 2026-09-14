@@ -1382,3 +1382,39 @@ test("a machine failure carries its reason and cause behind the unchanged speaka
   expect(failure.cause).toBe(cause)
   expect(new MachineUnavailable({ machineId: "brian@dev.internal" }).cause).toBeUndefined()
 })
+
+const machineSealRequest = { version: 1 as const, machineId: "brian@dev.internal", installationId: "a".repeat(26), machineRouteId: "b".repeat(26) }
+const machineSealReply = { ...machineSealRequest, fingerprint: "c".repeat(32), daemonInstanceId: "remote-instance" }
+test("machine seal read uses the dedicated private route and carries no bearer", async () => {
+  const client = createDaemonChannelClient({ socketPath: "/tmp/private-machine.sock", machineId: machineSealRequest.machineId, fetch: async (url, init) => {
+    expect(String(url)).toBe("http://tend.local/v1/machines/seal-binding")
+    expect(init.unix).toBe("/tmp/private-machine.sock")
+    expect(new Headers(init.headers).has("authorization")).toBe(false)
+    expect(JSON.parse(String(init.body))).toEqual(machineSealRequest)
+    return Response.json(machineSealReply)
+  } })
+  expect(await client.readMachineSealBinding!(machineSealRequest)).toEqual(machineSealReply)
+})
+test("machine seal read refuses mismatched, malformed, oversized, or non-JSON replies", async () => {
+  const replies = [
+    { ...machineSealReply, machineId: "wrong@host.internal" }, { ...machineSealReply, installationId: "d".repeat(26) },
+    { ...machineSealReply, machineRouteId: "d".repeat(26) }, { ...machineSealReply, daemonInstanceId: "" },
+    { ...machineSealReply, fingerprint: "bad" }, { ...machineSealReply, secret: "extra" },
+  ]
+  for (const reply of [...replies, " ".repeat(2049), "<html>"]) {
+    const client = createDaemonChannelClient({ socketPath: "/tmp/private-machine.sock", machineId: machineSealRequest.machineId, fetch: async () =>
+      typeof reply === "string" ? new Response(reply, { headers: { "content-type": reply === "<html>" ? "text/html" : "application/json" } }) : Response.json(reply) })
+    await expect(client.readMachineSealBinding!(machineSealRequest)).rejects.toBeInstanceOf(MachineUnavailable)
+  }
+})
+test("machine seal read deadline drains the response body and reports only its captured transport", async () => {
+  let cancelled = 0
+  const reported: number[] = []
+  const client = createDaemonChannelClient({ socketPath: "/tmp/private-machine.sock", machineId: machineSealRequest.machineId, requestTimeoutMs: 5,
+    transportFailure: { snapshot: () => 17, report: generation => { reported.push(generation) } },
+    fetch: async () => new Response(new ReadableStream({ cancel() { cancelled++ } }), { headers: { "content-type": "application/json" } }),
+  })
+  await expect(client.readMachineSealBinding!(machineSealRequest)).rejects.toBeInstanceOf(MachineUnavailable)
+  expect(cancelled).toBe(1)
+  expect(reported).toEqual([17])
+})

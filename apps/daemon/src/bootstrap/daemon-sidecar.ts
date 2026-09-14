@@ -536,7 +536,14 @@ const boot = bootDaemonWithRollback({
           })
         : undefined
 
+    let machineGatewayReady = false
     const server = await startDaemonServer({
+      machineSealBinding: () => {
+        if (!machineGatewayReady || machineCredential === undefined || gateway === undefined || !gateway.status().enabled) return undefined
+        const fingerprint = gateway.status().fingerprint
+        if (fingerprint === null) return undefined
+        return { version: 1, machineId, installationId: machineCredential.installationId, machineRouteId: machineCredential.machineRouteId, fingerprint }
+      },
       conversationPager,
       scope: runtime.scope("services"),
       socketPath,
@@ -587,6 +594,7 @@ const boot = bootDaemonWithRollback({
     await socketEndpoint.capture()
     runtime.checkpoint()
     if (gateway !== undefined) await gateway.open(server.arm)
+    machineGatewayReady = true
     runtime.checkpoint()
     const machineEndpoint =
       machineCredential === undefined || gateway === undefined
@@ -597,6 +605,7 @@ const boot = bootDaemonWithRollback({
             machineId,
             relayUrl: await relayUrlForStateDirectory(stateDirectory),
             answer: gateway.answerFromAway,
+            openSealedPipe: gateway.openSealedPipe,
             credential: machineCredential,
           })
     runtime.checkpoint()

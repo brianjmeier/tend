@@ -160,6 +160,10 @@ const open = async (attempt) => {
     await openSealed({ lines: [pipeUrlOf(destination.base)], fingerprint }, fragment, remember);
     return;
   }
+  if (destination.kind === "machine") {
+    fail("Open a trusted machine link from Tend on your computer to connect securely.");
+    return;
+  }
   if (await probeTendPage(destination.base)) {
     try {
       await prepareConnection(destination.base);
@@ -320,8 +324,16 @@ window.addEventListener("online", reopenNow);
 
 const acceptIncomingMachineAddress = (incoming) => {
   const target = parseIncomingMachineAddress(incoming, RELAY_ORIGIN);
-  if (target === null) return false;
-  const destination = pageDestination(target);
+  if (target === null) {
+    if (incoming === null || incoming === undefined || incoming === "") return false;
+    fail("This machine link needs a trusted fingerprint from Tend on your computer.");
+    return true;
+  }
+  if (!canSeal) {
+    fail("This machine connection needs the Tend app's secure connection support.");
+    return true;
+  }
+  const destination = { kind: "sealed", lines: [pipeUrlOf(target.base)], fingerprint: sealFingerprintOf(target.fragment) };
   destinations.remember(destination);
   if (!opening) void open({ destination });
   return true;

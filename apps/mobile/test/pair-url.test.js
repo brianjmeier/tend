@@ -85,7 +85,7 @@ describe("parseIncomingMachineAddress", () => {
   test("accepts this relay's exact direct machine route", () => {
     expect(
       parseIncomingMachineAddress(
-        "https://tend-relay.tend-relay.workers.dev/i/s4bxaw6gfqo3joeiuby64khe4b/m/o6v7jaozchxo4ft6w3hvjg4g43/",
+        "https://tend-relay.tend-relay.workers.dev/i/s4bxaw6gfqo3joeiuby64khe4b/m/o6v7jaozchxo4ft6w3hvjg4g43/#key=abcdefghijklmnopqrstuvwxyz234567",
         "https://tend-relay.tend-relay.workers.dev",
       ),
     ).toEqual({
@@ -93,7 +93,7 @@ describe("parseIncomingMachineAddress", () => {
         "https://tend-relay.tend-relay.workers.dev/i/s4bxaw6gfqo3joeiuby64khe4b/m/o6v7jaozchxo4ft6w3hvjg4g43/",
       base:
         "https://tend-relay.tend-relay.workers.dev/i/s4bxaw6gfqo3joeiuby64khe4b/m/o6v7jaozchxo4ft6w3hvjg4g43/",
-      fragment: "",
+      fragment: "#key=abcdefghijklmnopqrstuvwxyz234567",
     });
   });
 
@@ -111,12 +111,20 @@ describe("parseIncomingMachineAddress", () => {
     }
   });
 
+  test("a machine handoff requires exactly one well-formed pin and no other fields", () => {
+    const relay = "https://tend-relay.tend-relay.workers.dev";
+    const base = `${relay}/i/s4bxaw6gfqo3joeiuby64khe4b/m/o6v7jaozchxo4ft6w3hvjg4g43/`;
+    for (const fragment of ["", "#key=short", "#key=abcdefghijklmnopqrstuvwxyz234567&key=abcdefghijklmnopqrstuvwxyz234567", "#key=abcdefghijklmnopqrstuvwxyz234567&other=1", "#other=1&key=abcdefghijklmnopqrstuvwxyz234567"]) {
+      expect(parseIncomingMachineAddress(base + fragment, relay)).toBeNull();
+    }
+  });
+
   test("unwraps the simulator's registered Tend launch URL", () => {
     const direct =
       "https://tend-relay.tend-relay.workers.dev/i/s4bxaw6gfqo3joeiuby64khe4b/m/o6v7jaozchxo4ft6w3hvjg4g43/";
     expect(
       parseIncomingMachineAddress(
-        `tend://open?url=${encodeURIComponent(direct)}`,
+        `tend://open?url=${encodeURIComponent(`${direct}#key=abcdefghijklmnopqrstuvwxyz234567`)}`,
         "https://tend-relay.tend-relay.workers.dev",
       )?.base,
     ).toBe(direct);

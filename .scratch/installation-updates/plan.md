@@ -1,9 +1,18 @@
 # Installation and updates — launch supervision
 
-Current status (2026-09-14): ACTIVE LD-07a implementation after direct Brian
-Wrangler authorization and successful normal install. Earlier paused/pending
-notes below are dated history, not the current stop. Dependency inventory is in
-dependency-decision.md and dependencies.json. No PR or acceptance yet.
+Current status (2026-09-14): LD-07a completed and merged as PR #186,
+`c61b51a1ad6383197685a2e929186ccb186960bc`, after refreshed independent
+111-test real Bun/workerd gate. Brian instructed "go until you are done" for the
+installation/update lane. LD-07b daemon cleanup is in progress on
+`codex/installation-ld07-daemon-cleanup`, based on that verified main.
+Historical blocked/pending notes below are chronology, not current checkpoints.
+
+Current reservations: daemon relay-link/home-link tests, machine-link tests,
+phone-gateway source/tests, home-link comment only, README and architecture/mobile
+docs. Builder has released shared build/native ownership with preservation of its
+pending #179 first-install source/receipt/recovery contract. REL-01 exact release
+workflow/tooling/sidecar paths are allocated; updater exact contract follows in
+updater-design.md. Public signing credentials/release proof remain external gates.
 
 Supervisor task: 01a09d6d-8c88-7de3-b2c2-4507862a76d8.
 Base: 41c5be931eb079b3cf4daf2d8c3848e1e0fec884 (clean, verified).

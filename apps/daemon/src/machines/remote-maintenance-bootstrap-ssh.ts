@@ -1,3 +1,6 @@
+import { createDaemonChannelClient } from "../transport/daemon-channel-client"
+import { openSealedLine, type SealedLine, type SealSocket } from "../phone/seal-client"
+import { MACHINE_SEAL_BINDING_MAX_BYTES, type MachineSealBinding } from "./machine-endpoint"
 /** Production SSH adapter for the explicit D037 maintenance bootstrap. */
 
 import { readFile } from "node:fs/promises"
@@ -212,61 +215,121 @@ const proveAdoptionEventually = async (input: {
   throw failure ?? new Error("The persistent Tend service did not become ready.")
 }
 
+/** Read a finite control answer without letting a remote body grow unbounded. */
+const readControlJson = async (response: Response): Promise<unknown> => {
+  const reader = response.body?.getReader()
+  if (reader === undefined) throw new Error("The machine control answer is empty.")
+  const chunks: Uint8Array[] = []; let size = 0
+  try {
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > MACHINE_SEAL_BINDING_MAX_BYTES) throw new Error("The machine control answer exceeds its bound.")
+      chunks.push(value)
+    }
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, size)))
+  } finally { try { await reader.cancel() } finally { reader.releaseLock() } }
+}
+
 export const probePhoneEndpoint = async (input: {
   readonly baseUrl: string
   readonly expectedGeneration: string
-  readonly fetch: typeof globalThis.fetch
+  readonly binding: MachineSealBinding
   readonly sleep: (milliseconds: number) => Promise<void>
+  readonly openLine?: (url: string, fingerprint: string) => Promise<SealedLine>
 }): Promise<void> => {
-  /* Restoring context processes can delay the first machine uplink even after
-     the local daemon is healthy. Keep every route assertion strict, but allow
-     the same three-minute startup envelope as the user-facing reconnect. */
-  for (let attempt = 0; attempt < 720; attempt += 1) {
-    const sameOrigin = { "sec-fetch-site": "same-origin" }
-    const health = await input.fetch(`${input.baseUrl}v1/health`, {
-      headers: sameOrigin,
-    }).catch(() => undefined)
-    if (health?.ok) {
-      const value = await health.json().catch(() => undefined)
-      const nonce = await input.fetch(`${input.baseUrl}v1/session/nonce`, {
-        headers: sameOrigin,
-      }).catch(() => undefined)
-      const board = await input.fetch(`${input.baseUrl}v1/board/stream`, {
-        headers: sameOrigin,
-      }).catch(() => undefined)
-      const boardBody = await board?.json().catch(() => undefined)
-      const pair = await input.fetch(`${input.baseUrl}v1/pair`, {
-        method: "POST",
-        headers: { ...sameOrigin, "content-type": "application/json" },
-        body: "{}",
-      }).catch(() => undefined)
-      const app = await input.fetch(input.baseUrl, {
-        headers: { accept: "text/html" },
-      }).catch(() => undefined)
-      if (
-        isRecord(value) &&
-        value.status === "ready" &&
-        value.gateway === true &&
-        value.buildId === TEND_BUILD_ID &&
-        value.artifactGeneration === input.expectedGeneration &&
-        nonce?.status === 200 &&
-        board?.status === 401 &&
-        isRecord(boardBody) &&
-        isRecord(boardBody.error) &&
-        boardBody.error.code === "device-unpaired" &&
-        pair?.status === 404 &&
-        app?.status === 200 &&
-        (app.headers.get("content-type") ?? "").startsWith("text/html")
-      ) {
-        await app.body?.cancel().catch(() => undefined)
-        return
-      }
-      await app?.body?.cancel().catch(() => undefined)
-    }
+  const base = new URL(input.baseUrl)
+  if (base.pathname !== `/i/${input.binding.installationId}/m/${input.binding.machineRouteId}/` || base.search !== "" || base.hash !== "") {
+    throw new Error("The machine phone route does not match its trusted binding.")
+  }
+  base.protocol = base.protocol === "https:" ? "wss:" : "ws:"
+  base.pathname += "pipe"
+  const openLine = input.openLine ?? ((url, fingerprint) => openSealedLine({ socket: new WebSocket(url) as unknown as SealSocket, fingerprint, handshakeTimeoutMs: 5_000 }))
+  const deadline = Date.now() + 180_000
+  for (let attempt = 0; attempt < 720 && Date.now() < deadline; attempt += 1) {
+    let line: SealedLine | undefined
+    try {
+      line = await openLine(base.toString(), input.binding.fingerprint)
+      const signal = AbortSignal.timeout(5_000)
+      const health = await line.fetch("/v1/health", { signal })
+      const value = await readControlJson(health)
+      const board = await line.fetch("/v1/board/stream", { signal })
+      const refused = await readControlJson(board)
+      if (health.status === 200 && isRecord(value) && value.status === "ready" && value.gateway === true &&
+          value.daemonInstanceId === input.binding.daemonInstanceId && value.buildId === TEND_BUILD_ID &&
+          value.artifactGeneration === input.expectedGeneration && board.status === 401 && isRecord(refused) &&
+          isRecord(refused.error) && refused.error.code === "device-unpaired") return
+    } catch { /* Reconnect only with the same SSH-observed pin; the relay cannot replace it. */ }
+    finally { if (line !== undefined) { line.close(); await line.closed } }
     await input.sleep(250)
   }
-  throw new Error("The devbox phone endpoint did not become ready.")
+  throw new Error("The devbox sealed phone endpoint did not become ready.")
 }
+
+/** Runs on the stopped target. Only the public projection crosses SSH; the
+ * existing remote seal remains inside its private gateway document. */
+export const publishMachineGatewayCommand = (input: {
+  readonly runtimePath: string; readonly path: string; readonly ownerUid: string; readonly contents: string
+}): Readonly<{ argv: readonly string[]; stdin: string }> => ({
+  argv: [input.runtimePath, "--eval", String.raw`
+const { lstat, open, rename, unlink } = await import("node:fs/promises");
+const { dirname } = await import("node:path");
+const [path, uidText] = process.argv.slice(-2); const uid = Number(uidText);
+const refuse = () => { throw new Error("The remote gateway projection was refused.") };
+const exact = (x, keys) => x && typeof x === "object" && !Array.isArray(x) && Object.keys(x).length === keys.length && keys.every(k => Object.hasOwn(x,k));
+const same = (a,b) => a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs;
+const privateFile = s => s.isFile() && !s.isSymbolicLink() && s.uid === uid && (s.mode & 511) === 384 && s.nlink === 1 && s.size <= 1048576;
+const parent = dirname(path), directory = await lstat(parent);
+if (!directory.isDirectory() || directory.isSymbolicLink() || directory.uid !== uid || (directory.mode & 511) !== 448) refuse();
+const reader = Bun.stdin.stream().getReader(); let size=0; const chunks=[];
+for (;;) { const {value,done}=await reader.read(); if(done) break; size+=value.length; if(size>1048576) refuse(); chunks.push(value); }
+const projection = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+if (!exact(projection,["enabled","port","devices"]) || projection.enabled !== true || !Number.isInteger(projection.port) || !Array.isArray(projection.devices)) refuse();
+let before; try { before = await lstat(path) } catch(e) { if(e.code !== "ENOENT") throw e }
+let seal;
+if (before !== undefined) {
+  if (!privateFile(before)) refuse();
+  const handle = await open(path,"r"); let raw;
+  try {
+    if (!same(before,await handle.stat())) refuse();
+    const buffer=Buffer.alloc(1048577); let length=0;
+    for (;;) { const {bytesRead}=await handle.read(buffer,length,buffer.length-length,length); if(bytesRead===0) break; length+=bytesRead; if(length>1048576) refuse(); }
+    raw=buffer.subarray(0,length);
+    if (!same(before,await handle.stat())) refuse();
+  } finally { await handle.close() }
+  const current=JSON.parse(raw.toString("utf8"));
+  if (!current || typeof current!=="object" || Array.isArray(current) || typeof current.enabled !== "boolean" || !Number.isInteger(current.port) || !Array.isArray(current.devices) || Object.keys(current).some(k => !["enabled","port","devices","seal"].includes(k))) refuse();
+  seal=current.seal;
+  if (seal !== undefined) {
+    if (!exact(seal,["privateJwk","publicJwk"]) || "d" in seal.publicJwk || seal.privateJwk.x !== seal.publicJwk.x || seal.privateJwk.y !== seal.publicJwk.y) refuse();
+    await crypto.subtle.importKey("jwk",seal.privateJwk,{name:"ECDH",namedCurve:"P-256"},false,["deriveBits"]);
+    await crypto.subtle.importKey("jwk",seal.publicJwk,{name:"ECDH",namedCurve:"P-256"},false,[]);
+  }
+}
+const next=JSON.stringify({...projection,...(seal===undefined?{}:{seal})})+"\n";
+if(Buffer.byteLength(next)>1048576) refuse();
+const stage=path+".incoming-"+crypto.randomUUID();
+const handle=await open(stage,"wx",384); const staged=await handle.stat();
+try {
+  try { await handle.writeFile(next); await handle.sync() } finally { await handle.close() }
+  const stageNow=await lstat(stage); if(stageNow.dev!==staged.dev || stageNow.ino!==staged.ino || !privateFile(stageNow)) refuse();
+  const now=await lstat(parent); if(now.dev!==directory.dev || now.ino!==directory.ino) refuse();
+  if(before !== undefined) { if(!same(before,await lstat(path))) refuse() }
+  else { try { await lstat(path); refuse() } catch(e) { if(e.code!=="ENOENT") throw e } }
+  await rename(stage,path);
+  const dir=await open(parent,"r"); try { await dir.sync() } finally { await dir.close() }
+} finally {
+  let remaining; try { remaining=await lstat(stage) } catch(e) { if(e.code!=="ENOENT") throw e }
+  if(remaining!==undefined) {
+    if(remaining.dev!==staged.dev || remaining.ino!==staged.ino) refuse();
+    await unlink(stage);
+  }
+}
+process.stdout.write("tend-machine-gateway-published\n");
+`, input.path, input.ownerUid],
+  stdin: input.contents,
+})
 
 export const bootstrapRemoteOverSsh = async (options: {
   readonly host: string
@@ -383,6 +446,7 @@ export const bootstrapRemoteOverSsh = async (options: {
       artifacts.descriptor.daemonBundle.sha256,
     )
     const url = machineBaseUrl(relayUrl, intent)
+    let machineBinding: MachineSealBinding | undefined
     await runRemoteMaintenanceCutover({
       authority,
       enrolled: intent.enrolled,
@@ -519,11 +583,11 @@ export const bootstrapRemoteOverSsh = async (options: {
         return outcome
       },
       publishGateway: async () => {
-        const publication = publishPrivateRemoteFileCommand({
+        const publication = publishMachineGatewayCommand({
+          runtimePath: service.daemon.active.runtimePath,
           path: `${service.daemon.stateDirectory}/gateway.json`,
           ownerUid: account.uid,
           contents: encodeGatewayDocument(machineGateway),
-          token: token(),
         })
         await requireSuccess(connection, publication.argv, publication.stdin)
       },
@@ -559,16 +623,25 @@ export const bootstrapRemoteOverSsh = async (options: {
           generation,
           sleep,
         })
+        await connection.forward(localSocketPath, service.daemon.socket.path)
+        const client = createDaemonChannelClient({ socketPath: localSocketPath, machineId: connection.id })
+        if (client.readMachineSealBinding === undefined) throw new Error("The managed machine binding read is unavailable.")
+        const binding = await client.readMachineSealBinding({ version: 1, machineId: connection.id, installationId: intent.installationId, machineRouteId: intent.machineRouteId })
+        const health = await fetch("http://tend.local/v1/health", { unix: localSocketPath, signal: AbortSignal.timeout(5_000) })
+        const identity = await readControlJson(health)
+        if (!health.ok || !isRecord(identity) || identity.daemonInstanceId !== binding.daemonInstanceId || identity.buildId !== TEND_BUILD_ID || identity.artifactGeneration !== generation) throw new Error("The observed machine changed during sealed adoption.")
         await probePhoneEndpoint({
+          binding,
           baseUrl: url,
           expectedGeneration: generation,
-          fetch,
           sleep,
         })
+        machineBinding = binding
       },
     })
+    if (machineBinding === undefined) throw new Error("The machine seal was not observed.")
     report("phone endpoint: app, session door, and daemon route are ready")
-    return { status: "ready", machineId: connection.id, url }
+    return { status: "ready", machineId: connection.id, url: `${url}#key=${machineBinding.fingerprint}` }
   } finally {
     await runtime.dispose()
   }

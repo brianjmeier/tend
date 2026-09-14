@@ -9,6 +9,11 @@ import { mintSealKey, sealFingerprint } from "../../../apps/daemon/src/phone/sea
 import { openSealedDoor } from "../../../apps/daemon/src/phone/sealed-door"
 import { createDaemonRuntime } from "../../../apps/daemon/src/runtime/daemon-runtime"
 
+if (process.argv.includes("--browser-acceptance")) {
+  await browserAcceptance()
+  process.exit(0)
+}
+
 const key = await mintSealKey(crypto.subtle)
 const fingerprint = await sealFingerprint(crypto.subtle, key.publicJwk)
 const encoder = new TextEncoder()
@@ -16,6 +21,11 @@ let aborted = 0
 
 const answer = async (request: Request): Promise<Response> => {
   const url = new URL(request.url)
+  if (url.pathname === "/v1/session" && request.method === "POST") {
+    return Response.json({ deviceId: "fixture", expiresAt: Date.now() + 3_600_000 }, {
+      headers: { "set-cookie": `tend_session=${"a".repeat(64)}; Path=/v1; Max-Age=3600; HttpOnly; SameSite=Strict` },
+    })
+  }
   if (url.pathname === "/v1/health") {
     return Response.json({ ok: true, seen: Object.fromEntries(request.headers) })
   }
@@ -107,7 +117,7 @@ const server = Bun.serve<Data>({
   port: 0,
   idleTimeout: 0,
   fetch: (request, bunServer) => {
-    if (new URL(request.url).pathname === "/pipe") {
+    if (new URL(request.url).pathname === "/pipe" || /^\/(?:h\/[a-z2-7]{26}|i\/[a-z2-7]{26}\/m\/[a-z2-7]{26})\/pipe$/.test(new URL(request.url).pathname)) {
       return bunServer.upgrade(request, { data: {} }) ? undefined : new Response("upgrade", { status: 426 })
     }
     return new Response("the pipe is at /pipe", { status: 404 })
@@ -149,4 +159,115 @@ try {
 } finally {
   try { await runtime.dispose() }
   finally { await server.stop(true) }
+}
+
+
+/** Real Chromium storage, the production native Held/proxy, and real gateways.
+ * Run explicitly after cargo builds interop; never installs a browser or app. */
+async function browserAcceptance(): Promise<void> {
+  const { strict: assert } = await import("node:assert")
+  const { mkdtemp, rm } = await import("node:fs/promises")
+  const { join, resolve } = await import("node:path")
+  const { chromium } = await import("playwright")
+  const { createPhoneGateway } = await import("../../../apps/daemon/src/phone/phone-gateway")
+  const { createMachineLink } = await import("../../../apps/daemon/src/phone/relay-link")
+  const { startRelay } = await import("../../../apps/relay/relay")
+  const { createMemoryMachineFenceRegistry } = await import("../../../apps/relay/machine-fence")
+  const { sha256Hex } = await import("../../../packages/protocol/src/frames")
+  const root = await mkdtemp("/tmp/tend-browser-origin-")
+  const repository = resolve(import.meta.dir, "../../..")
+  const binaries = [...new Bun.Glob("interop-*").scanSync(join(repository, ".cache/cargo/debug/deps"))].filter(name => /^interop-[a-f0-9]+$/.test(name))
+  assert.equal(binaries.length, 1, "build the current native interop test first")
+  const binary = join(repository, ".cache/cargo/debug/deps", binaries[0]!)
+  const build = await Bun.build({ entrypoints: [join(repository, "packages/renderer/src/shell/device-credential.ts")], target: "browser" })
+  assert.equal(build.success, true)
+  const library = await build.outputs[0]!.text()
+  const html = `<!doctype html><title>Tend credential continuity fixture</title><script type="module">
+import { createDeviceCredentialPort, createIndexedDbKeyVault, createStorageDeviceStore } from '/device-credential.js';
+const vault=createIndexedDbKeyVault(indexedDB);
+const credential=createDeviceCredentialPort({subtle:crypto.subtle,vault,store:createStorageDeviceStore(localStorage)});
+window.fixture={
+ remembered:()=>credential.remembered(),
+ pair:async(code)=>{const enrol=await credential.enrol();const response=await fetch('/v1/pair',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code,name:'Browser phone',publicKey:enrol.publicKey})});if(!response.ok)throw Error(await response.text());const value=await response.json();await enrol.remember(value.deviceId,value.token);return value.deviceId;},
+ session:async()=>{const device=credential.remembered();if(!device)return {unpaired:true};const {nonce}=await(await fetch('/v1/session/nonce')).json();const proof=await credential.prove(device,nonce);const response=await fetch('/v1/session',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({deviceId:device.deviceId,proof})});if(!response.ok)throw Error(await response.text());const protectedResponse=await fetch('/v1/protected');const pair=await vault.load(device.deviceId);return {status:protectedResponse.status,body:await protectedResponse.json(),deviceId:device.deviceId,extractable:pair.privateKey.extractable};}
+};
+</script>`
+  const installation = "a".repeat(26), otherInstallation = "b".repeat(26), route = "c".repeat(26), secret = "d".repeat(64)
+  const fences = createMemoryMachineFenceRegistry()
+  await fences.enroll({ installationId: installation, machineRouteId: route, generation: 0, secretDigest: await sha256Hex(secret) })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, machineFences: fences })
+  const relayUrl = `ws://127.0.0.1:${relay.port}/hosts`
+  const endpoints: Array<{ stop(): Promise<void> }> = []
+  const documents = new Map<string, any>()
+  const seenCookies = new Map<string, string[]>()
+  const startGateway = async (name: string, home?: string, initial?: any) => {
+    const runtime = createDaemonRuntime()
+    const scope = runtime.scope("services")
+    let document = initial ?? { enabled: true, port: 7420, devices: [], ...(home ? { home: { id: home, secret: "e".repeat(64) } } : {}) }
+    const gateway = await createPhoneGateway({ scope, placement: "relay-only",
+      document: { load: async () => document, save: async next => { document = next; documents.set(name, document) } },
+      ...(home ? { relay: { url: relayUrl } } : {}),
+      phoneApp: { file: async path => path === "/" || path === "/index.html" ? { body: html, contentType: "text/html", cacheControl: "no-store" } : path === "/device-credential.js" ? { body: library, contentType: "text/javascript", cacheControl: "no-store" } : undefined },
+    })
+    await gateway.open({ health: () => Response.json({ status: "ready" }), wire: async (request, path, phone) => {
+      if (path !== "/v1/protected") return new Response(null, { status: 404 })
+      const cookies = seenCookies.get(name) ?? []; cookies.push(request.headers.get("cookie") ?? ""); seenCookies.set(name, cookies)
+      return Response.json({ endpoint: name, deviceId: phone.deviceId })
+    } })
+    let link: ReturnType<typeof createMachineLink> | undefined
+    if (!home) {
+      link = createMachineLink({ scope, relayUrl, identity: { installationId: installation, machineRouteId: route, generation: 0, secret }, answer: gateway.answerFromAway, openSealedPipe: gateway.openSealedPipe })
+      link.connect()
+    }
+    const ready = Date.now() + 5_000
+    while ((link?.status().state ?? gateway.status().away.state) !== "connected") { assert(Date.now() < ready); await Bun.sleep(10) }
+    documents.set(name, document)
+    const endpoint = { gateway, pin: gateway.status().fingerprint!, line: `ws://127.0.0.1:${relay.port}/${home ? `h/${home}` : `i/${installation}/m/${route}`}/pipe`, stop: () => runtime.dispose() }
+    endpoints.push(endpoint)
+    return endpoint
+  }
+  let native: ReturnType<typeof startNative> | undefined
+  function startNative() {
+    const child = Bun.spawn([binary, "native_origin_browser_fixture", "--ignored", "--nocapture"], { env: { ...process.env, TEND_ORIGIN_FIXTURE_ROOT: join(root, "native") }, stdin: "pipe", stdout: "pipe", stderr: "pipe" })
+    const ready = Promise.withResolvers<void>(); const replies: Array<(value: any) => void> = []
+    const output = (async () => { let buffered = ""; for await (const chunk of child.stdout) { buffered += new TextDecoder().decode(chunk); for (;;) { const newline = buffered.indexOf("\n"); if(newline < 0) break; const line = buffered.slice(0,newline); buffered=buffered.slice(newline+1); if(line.includes("TEND_ORIGIN_READY"))ready.resolve(); const marker=line.indexOf("TEND_ORIGIN_REPLY "); if(marker>=0) replies.shift()!(JSON.parse(line.slice(marker+18))); } } })()
+    const stderr = new Response(child.stderr).text()
+    return { child, ready: ready.promise, call: async (command: object) => { await ready.promise; const response = new Promise<any>(resolve => replies.push(resolve)); child.stdin.write(JSON.stringify(command)+"\n"); await child.stdin.flush(); return Promise.race([response, Bun.sleep(15_000).then(async () => { throw new Error(`Native control timed out: ${await Promise.race([stderr, Promise.resolve("")])}`) })]); }, stop: async () => { child.stdin.write('{"stop":true}\n'); await child.stdin.end(); assert.equal(await child.exited,0,await stderr); await output } }
+  }
+  let browser: Awaited<ReturnType<typeof chromium.launchPersistentContext>> | undefined
+  const openBrowser = () => chromium.launchPersistentContext(join(root,"browser"), { executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true })
+  try {
+    const home = await startGateway("home", installation)
+    const other = await startGateway("other", otherInstallation)
+    native = startNative(); await native.ready
+    const select = (endpoint: { line: string; pin: string }) => native!.call({ lines: [endpoint.line], fingerprint: endpoint.pin })
+    const first = await select(home); assert.equal(typeof first.url,"string",JSON.stringify(first))
+    browser = await openBrowser(); let page = await browser.newPage()
+    const mount = async (url: string) => { await page.goto(url); await page.waitForFunction(() => !!(window as any).fixture) }
+    await mount(first.url)
+    const deviceId = await page.evaluate(code => (window as any).fixture.pair(code), home.gateway.mintCode().code!.code)
+    const paired = await page.evaluate(() => (window as any).fixture.session()); assert.equal(paired.status,200); assert.equal(paired.extractable,false)
+    const machine = await startGateway("machine", undefined, { enabled: true, port: 7420, devices: documents.get("home").devices })
+    await page.goto("about:blank")
+    const selected = await select(machine); assert.equal(selected.url,first.url)
+    await home.stop()
+    await mount(selected.url)
+    const moved = await page.evaluate(() => (window as any).fixture.session()); assert.equal(moved.status,200); assert.equal(moved.deviceId,deviceId); assert.equal(moved.extractable,false); assert.equal(moved.body.endpoint,"machine")
+    assert.notEqual(seenCookies.get("home")!.at(-1),seenCookies.get("machine")!.at(-1))
+    const forged = await fetch(`${selected.url}v1/protected`, { headers: { origin: new URL(selected.url).origin, "sec-fetch-site":"same-origin" } }); assert.equal(forged.status,401)
+    const browserCookies = await browser.cookies(); assert(browserCookies.every(cookie => cookie.name !== "tend_session")); assert(browserCookies.some(cookie => cookie.name.startsWith("tend_proxy_session_")))
+    await page.goto("about:blank"); const another = await select(other); assert.notEqual(another.url,first.url); await mount(another.url); assert.equal(await page.evaluate(() => (window as any).fixture.remembered()),null)
+    await page.goto("about:blank"); const back = await select(machine); assert.equal(back.url,first.url); await mount(back.url); assert.equal((await page.evaluate(() => (window as any).fixture.session())).deviceId,deviceId)
+    await browser.close(); browser=undefined; await native.stop(); native=undefined
+    native=startNative();await native.ready
+    const reopened=await select(machine);assert.equal(reopened.url,first.url)
+    browser=await openBrowser();page=await browser.newPage();await mount(reopened.url)
+    const cold=await page.evaluate(() => (window as any).fixture.session());assert.equal(cold.deviceId,deviceId);assert.equal(cold.status,200);assert.equal(cold.extractable,false)
+    await machine.stop(); const restarted=await startGateway("machine",undefined,documents.get("machine"));assert.equal(restarted.pin,machine.pin)
+    await page.reload();await page.waitForFunction(() => !!(window as any).fixture)
+    const renewed=await page.evaluate(() => (window as any).fixture.session());assert.equal(renewed.deviceId,deviceId);assert.equal(renewed.status,200)
+    console.log(JSON.stringify({ browser:"Chromium", native:"production Held + proxy", sameOrigin:true, pairedOnce:true, nonextractable:true, cachedColdReopen:true, machineRestart:true, unrelatedInstallationIsolated:true, forgedLocalRequestStatus:forged.status }))
+  } finally {
+    await browser?.close(); await native?.stop(); for(const endpoint of endpoints.reverse())await endpoint.stop(); await relay.stop(); await rm(root,{recursive:true,force:true})
+  }
 }

@@ -305,9 +305,7 @@ export const sessionCookieOf = (cookieHeader: string | null): string | undefined
  *  page script (an authored view included) can read it, SameSite=Strict
  *  so no other site can ride it, scoped to `/v1` so the app's own assets
  *  never see it, Secure whenever the phone reached the daemon over https. */
-/** `base` is the path the page lives under when a relay carries it
- *  (`/h/<hostId>`), empty at home: the cookie must never leave that path. */
-export const sessionCookieLine = (sessionId: string, secure: boolean, base = ""): string =>
-  `${SESSION_COOKIE}=${sessionId}; Path=${base}/v1; Max-Age=${SESSION_TTL_MS / 1000}; HttpOnly; SameSite=Strict${
+export const sessionCookieLine = (sessionId: string, secure: boolean): string =>
+  `${SESSION_COOKIE}=${sessionId}; Path=/v1; Max-Age=${SESSION_TTL_MS / 1000}; HttpOnly; SameSite=Strict${
     secure ? "; Secure" : ""
   }`

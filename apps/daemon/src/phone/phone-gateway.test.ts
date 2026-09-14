@@ -7,7 +7,7 @@ import { join } from "node:path"
 
 import type { LinkSocket } from "./home-link"
 import { digestSecret } from "./device-sessions"
-import { mintSealKey } from "./seal"
+import { mintSealKey, sealFingerprint } from "./seal"
 
 import {
   createPhoneGateway,
@@ -231,6 +231,24 @@ const fakeSockets = () => {
 const fakeRoutes = (): ArmRoutes => ({
   wire: async () => new Response("wired"),
   health: () => Response.json({ status: "ready" }),
+})
+
+test("the gateway serves unchanged launcher assets regardless of an obsolete relay base header", async () => {
+  const html = "<html><head><title>Tend</title></head><body>app</body></html>"
+  const gateway = await createPhoneGateway({
+    scope: fixtureScope(),
+    document: { load: async () => ({ enabled: false, port: DEFAULT_GATEWAY_PORT, devices: [] }), save: async () => {} },
+    phoneApp: { file: async () => ({ body: new Blob([html]), contentType: "text/html", cacheControl: "no-store" }) },
+  })
+  await gateway.open(fakeRoutes())
+  for (const path of ["/", "/index.html"]) {
+    const response = await gateway.answerFromAway(new Request(`http://home${path}`, {
+      headers: { "x-tend-base": `/h/${"a".repeat(26)}` },
+    }))
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe(html)
+  }
+  await gateway.stop()
 })
 
 describe("the host", () => {
@@ -483,13 +501,15 @@ describe("the host", () => {
        authenticated heartbeat does, without touching the daemon wire. */
     const opened = await gateway.answerFromAway(new Request("http://home/v1/session", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-tend-base": `/h/${"a".repeat(26)}` },
       body: JSON.stringify({
         deviceId: paired.deviceId,
         proof: { kind: "secret", secret: paired.token },
       }),
     }))
     expect(opened.status).toBe(200)
+    expect(opened.headers.get("set-cookie")).toContain("Path=/v1;")
+    expect(opened.headers.get("set-cookie")).not.toContain("/h/")
     expect(gateway.status().devices[0]?.connected).toBe(false)
     const cookie = opened.headers.get("set-cookie")?.split(";")[0]
     const heartbeat = await gateway.answerFromAway(new Request("http://home/v1/session/heartbeat", {
@@ -616,7 +636,15 @@ describe("the home link on the host", () => {
         )
       ).status,
     ).toBe(200)
-    expect(saves).toBe(0)
+    expect(saves).toBe(1)
+    expect(gateway.status().fingerprint).toMatch(/^[a-z2-7]{32}$/)
+    // Machine authority is a local fact, never inferred from a relay path header.
+    for (const headers of [new Headers(), new Headers({ "x-tend-base": `/h/${"a".repeat(26)}` })]) {
+      const pairing = await gateway.answerFromAway(new Request("http://home/v1/pair", {
+        method: "POST", headers,
+      }))
+      expect(pairing.status).toBe(404)
+    }
     await gateway.stop()
   })
 
@@ -964,4 +992,35 @@ test("gateway stop cancels and unlocks an admitted unfinished request body", asy
   await Promise.all([answering, stopping])
   expect(cancelledByStop).toBe(true)
   expect(body.locked).toBe(false)
+})
+
+test("machine pipes refuse before open and after disable; disabling drains admitted carriers", async () => {
+  const gateway = await createPhoneGateway({ scope: fixtureScope(), placement: "relay-only", document: { load: async () => ({ enabled: true, port: 7420, devices: [], seal: TEST_SEAL }), save: async () => {} } })
+  let closes = 0
+  const carrier = { send: () => true, close: () => { closes++ } }
+  gateway.openSealedPipe(carrier)
+  expect(closes).toBe(1)
+  await gateway.open(fakeRoutes())
+  const door = gateway.openSealedPipe(carrier)
+  expect(closes).toBe(1)
+  await gateway.setEnabled(false)
+  expect(closes).toBe(2)
+  gateway.openSealedPipe(carrier)
+  expect(closes).toBe(3)
+  await door.close()
+  await gateway.stop()
+})
+
+test("a throwing carrier close cannot leave the old key published after durable rekey", async () => {
+  let saved: Parameters<NonNullable<Parameters<typeof createPhoneGateway>[0]["document"]>["save"]>[0] | undefined
+  const gateway = await createPhoneGateway({ scope: fixtureScope(), placement: "relay-only", document: { load: async () => ({ enabled: true, port: 7420, devices: [], seal: TEST_SEAL }), save: async value => { saved = value } } })
+  await gateway.open(fakeRoutes())
+  const before = gateway.status().fingerprint
+  const door = gateway.openSealedPipe({ send: () => true, close: () => { throw new Error("carrier close failed") } })
+  await expect(gateway.rekey()).rejects.toThrow("gateway pipes")
+  expect(saved?.seal).toBeDefined()
+  expect(gateway.status().fingerprint).toBe(await sealFingerprint(crypto.subtle, saved!.seal!.publicJwk))
+  expect(gateway.status().fingerprint).not.toBe(before)
+  await door.close()
+  await gateway.stop()
 })

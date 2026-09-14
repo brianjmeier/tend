@@ -95,11 +95,13 @@ and sends input and resize events; it does not run a local shell.
 - **Relay** — one TypeScript program in two runtimes. The Cloudflare Worker is
   the default; the Bun build runs on any machine you own.
   Settings › Connections is a single URL field, so bringing your own relay is one
-  edit. A relay remembers nothing and any relay serves any home.
+  edit. The relay retains authentication and ownership fences plus connection
+  metadata; application requests and responses travel inside sealed pipes.
 
-A phone without the launcher can still open `https://<relay>/h/<home>/` in a
-browser; that path is read by the relay, since TLS ends there, and it is one
-home per phone. The launcher's sealed line is the recommended way.
+A browser opening a relay URL receives installation and pairing guidance. The
+relay does not serve or forward the phone app, APIs, assets, or conversation
+content. Install the mobile launcher and scan the pairing QR to use the sealed
+connection. Direct LAN access remains available.
 
 The detail — doors, frames, identity, bounds — is in
 [`docs/architecture.md` §10](docs/architecture.md#10-the-phone-path-gateway-lines-seal-relay-launcher),

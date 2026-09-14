@@ -62,7 +62,7 @@ const startTestDaemon = async (
   artifactGeneration?: ArtifactGeneration,
   streaming: Pick<
     Parameters<typeof startDaemonServer>[0],
-    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "keepaliveMs" | "traces"
+    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "keepaliveMs" | "traces" | "machineSealBinding"
   > = {},
   testRuntime = runtime,
 ) => {
@@ -3182,3 +3182,84 @@ test("a procedure declaring object encoding negotiates compressed bounded answer
   expect(failure.status).toBe(400)
   expect(await failure.json()).toEqual({ error: { code: "stale-cursor", message: "Timeline changed." } })
 })
+
+const sealRequest = { version: 1 as const, machineId: "brian@dev.internal", installationId: "a".repeat(26), machineRouteId: "b".repeat(26) }
+const sealPath = "/v1/machines/seal-binding"
+test("machine seal binding is an exact public read on the private socket alone", async () => {
+  let calls = 0
+  const { server, socketPath } = await startTestDaemon({}, undefined, {}, undefined, { machineSealBinding: () => {
+    calls++
+    return { ...sealRequest, fingerprint: "c".repeat(32) }
+  } })
+  const init = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(sealRequest) }
+  const result = await call(socketPath, sealPath, init)
+  expect(result.status).toBe(200)
+  expect(result.headers.get("cache-control")).toBe("no-store")
+  const health = await (await call(socketPath, "/v1/health")).json()
+  expect(await result.json()).toEqual({ ...sealRequest, fingerprint: "c".repeat(32), daemonInstanceId: health.daemonInstanceId })
+  const count = calls
+  for (const authorization of ["", "Bearer agent", "Tend-Forwarded agent", `Tend-Publication ${"a".repeat(64)}`, "Bearer phone"]) {
+    expect((await call(socketPath, sealPath, { ...init, headers: { ...init.headers, authorization } })).status).toBe(403)
+  }
+  expect((await server.arm.wire(new Request(`http://tend.local${sealPath}`, init), sealPath, { deviceId: "phone", name: "Phone" })).status).toBe(403)
+  expect(calls).toBe(count)
+  for (const field of ["machineId", "installationId", "machineRouteId"] as const) {
+    const replacement = field === "machineId" ? "someone@else.internal" : "z".repeat(26)
+    expect((await call(socketPath, sealPath, { ...init, body: JSON.stringify({ ...sealRequest, [field]: replacement }) })).status).toBe(409)
+  }
+  for (const body of ["{}", "null", "{", JSON.stringify({ ...sealRequest, secret: "never" })]) {
+    expect((await call(socketPath, sealPath, { ...init, body })).status).toBe(400)
+  }
+  expect((await call(socketPath, sealPath, { ...init, body: " ".repeat(2049) })).status).toBe(413)
+  expect((await call(socketPath, `${sealPath}?other=1`, init)).status).toBe(400)
+  expect((await call(socketPath, `${sealPath}/`, init)).status).toBe(404)
+  expect((await call(socketPath, "/v1/rpc/machine-seal-binding", init)).status).toBe(400)
+})
+
+test("machine seal binding refuses an unavailable owner or invalid public key", async () => {
+  for (const machineSealBinding of [undefined, () => undefined, () => ({ ...sealRequest, fingerprint: "invalid" })]) {
+    const { socketPath } = await startTestDaemon({}, undefined, {}, undefined, { machineSealBinding })
+    expect((await call(socketPath, sealPath, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(sealRequest) })).status).toBe(machineSealBinding === undefined || machineSealBinding() === undefined ? 503 : 409)
+  }
+})
+
+for (const retirement of ["timeout", "shutdown", "cancel-failure"] as const) {
+  test(`machine seal binding ${retirement} drains an unfinished body without publishing its prefix`, async () => {
+    const owner = createDaemonRuntime()
+    const directory = await mkdtemp(join(tmpdir(), "tend-machine-binding-body-"))
+    const socketPath = join(directory, "tend.sock")
+    const writer = await openStateWriter({ scope: owner.scope("writer"), stateDirectory: directory })
+    const admitted = Promise.withResolvers<void>()
+    let expire: (() => void) | undefined, calls = 0, cancelled = 0
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(new TextEncoder().encode(JSON.stringify(sealRequest))) },
+      cancel() { cancelled++; if (retirement === "cancel-failure") throw new Error("body cancel refused") },
+    })
+    const server = await startDaemonServer({
+      scope: owner.scope("services"), writer, socketPath, procedures: {},
+      machineSealBinding: () => { calls++; return { ...sealRequest, fingerprint: "c".repeat(32) } },
+      schedulePublicationBodyTimeout: (callback) => { expire = callback; admitted.resolve(); return () => {} },
+      listen: options => Bun.serve({ ...options, fetch(request: Request) {
+        return options.fetch(new Request(request.url, { method: "POST", headers: request.headers, body, signal: request.signal }))
+      } } as unknown as Bun.Serve.Options<undefined>),
+    })
+    try {
+      const response = call(socketPath, sealPath, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })
+      await admitted.promise
+      let stopping: Promise<void> | undefined
+      if (retirement === "shutdown") stopping = server.stop()
+      else expire!()
+      const status = await response.then(result => result.status, () => 500)
+      expect(status).toBe(retirement === "timeout" ? 400 : 500)
+      await stopping
+      expect(calls).toBe(0)
+      expect(cancelled).toBe(1)
+      expect(body.locked).toBe(false)
+    } finally {
+      const outcomes = await Promise.allSettled([server.stop(), owner.dispose()])
+      if (retirement !== "cancel-failure") {
+        expect(outcomes.every(outcome => outcome.status === "fulfilled")).toBe(true)
+      }
+    }
+  })
+}

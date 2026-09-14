@@ -5,14 +5,17 @@
  * reach is the product behavior.
  */
 import { expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { startRelay } from "../../../relay/relay"
 import { createMemoryMachineFenceRegistry } from "../../../relay/machine-fence"
 import { sha256Hex } from "../../../../packages/protocol/src/frames"
 import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
+import { mintSealKey } from "./seal"
 import { digestSecret, proofMessage } from "./device-sessions"
+import { openSealedLine, type SealedLine, type SealSocket } from "./seal-client"
+import { createDaemonChannelClient } from "../transport/daemon-channel-client"
 import { machineEndpointCredentialPath } from "../machines/machine-endpoint-credential"
 
 const MAC_HOME = "abcdefghijklmnopqrstuvwxyz"
@@ -191,12 +194,11 @@ const rpc = (
   })
 
 const phoneRpc = (
-  relayUrl: string,
-  homeId: string,
+  line: SealedLine,
   name: string,
   body: Record<string, unknown>,
 ): Promise<Response> =>
-  fetch(`${relayUrl}/h/${homeId}/v1/rpc/${name}`, {
+  line.fetch(`/v1/rpc/${name}`, {
     method: "POST",
     headers: {
       authorization: `Bearer ${PHONE_TOKEN}`,
@@ -205,6 +207,16 @@ const phoneRpc = (
     },
     body: JSON.stringify(body),
   })
+
+const homeLine = async (sidecar: Sidecar, relayPort: number, home: string): Promise<SealedLine> => {
+  const status = await rpc(sidecar, "gateway.status", {})
+  const { fingerprint } = await status.json() as { fingerprint: string }
+  expect(fingerprint).toMatch(/^[a-z2-7]{32}$/)
+  return openSealedLine({
+    socket: new WebSocket(`ws://127.0.0.1:${relayPort}/h/${home}/pipe`) as unknown as SealSocket,
+    fingerprint,
+  })
+}
 
 const readBoardSnapshot = async (response: Response): Promise<{
   readonly contexts: ReadonlyArray<{
@@ -325,9 +337,8 @@ test("without an explicit remote selection, the Mac remains the only phone home"
     await eventually(() => {
       expect(relay.connectedHomes()).toEqual([MAC_HOME])
     })
-    const health = await fetch(`${relay.url}/h/${MAC_HOME}/v1/health`, {
-      headers: { "sec-fetch-site": "same-origin" },
-    })
+    const line = await homeLine(local, relay.port, MAC_HOME)
+    const health = await line.fetch("/v1/health")
     expect(health.status).toBe(200)
     expect(await health.json()).toMatchObject({
       status: "ready",
@@ -378,6 +389,7 @@ test("an explicitly selected devbox is reachable straight through the relay with
     await eventually(() => {
       expect(relay.connectedHomes()).toEqual([MAC_HOME])
     })
+    const line = await homeLine(remote, relay.port, MAC_HOME)
     for (const [name, input] of [
       ["host.sync", context],
       [
@@ -390,7 +402,7 @@ test("an explicitly selected devbox is reachable straight through the relay with
         },
       ],
     ] as const) {
-      const refused = await phoneRpc(relay.url, MAC_HOME, name, input)
+      const refused = await phoneRpc(line, name, input)
       expect(refused.status, name).toBe(400)
       expect(await refused.json(), name).toEqual({
         error: {
@@ -418,10 +430,9 @@ test("an explicitly selected devbox is reachable straight through the relay with
       url: null,
       away: { state: "connected" },
     })
-    expect((await phoneRpc(relay.url, MAC_HOME, "tools", {})).status).toBe(200)
+    expect((await phoneRpc(line, "tools", {})).status).toBe(200)
     const spawned = await phoneRpc(
-      relay.url,
-      MAC_HOME,
+      line,
       "sessions.spawn",
       {
         contextId: "workers",
@@ -433,7 +444,7 @@ test("an explicitly selected devbox is reachable straight through the relay with
     const spawnedSession = (await spawned.json()) as { readonly id?: unknown }
     expect(spawnedSession.id).toEqual(expect.any(String))
 
-    const stream = await fetch(`${relay.url}/h/${MAC_HOME}/v1/board/stream`, {
+    const stream = await line.fetch("/v1/board/stream", {
       headers: {
         authorization: `Bearer ${PHONE_TOKEN}`,
         "sec-fetch-site": "same-origin",
@@ -494,7 +505,32 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
     generation: 0,
     secret: REMOTE_SECRET,
   }
-  const healthUrl = `${relay.url}/i/${MAC_HOME}/m/${REMOTE_ROUTE}/v1/health`
+  let line: SealedLine | undefined
+  let pinnedFingerprint: string | undefined
+  const cachedLine = (fingerprint = pinnedFingerprint!, route = REMOTE_ROUTE) => openSealedLine({
+    socket: new WebSocket(`ws://127.0.0.1:${relay.port}/i/${MAC_HOME}/m/${route}/pipe`) as unknown as SealSocket,
+    fingerprint, handshakeTimeoutMs: 1_000,
+  })
+  const authenticate = async (target: SealedLine): Promise<string> => {
+    const challenge = await target.fetch("/v1/session/nonce")
+    const { nonce } = await challenge.json() as { nonce: string }
+    const ts = Date.now()
+    const signature = Buffer.from(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, phoneKeys.privateKey,
+      new TextEncoder().encode(proofMessage(nonce, "phone-key", ts)))).toString("base64url")
+    const response = await target.fetch("/v1/session", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ deviceId: "phone-key", proof: { kind: "signature", nonce, ts, signature } }) })
+    expect(response.status).toBe(200)
+    return response.headers.get("set-cookie")!
+  }
+  const connect = async (sidecar: Sidecar): Promise<SealedLine> => {
+    const client = createDaemonChannelClient({ socketPath: sidecar.socketPath, machineId: REMOTE_MACHINE })
+    const binding = await client.readMachineSealBinding!({ version: 1, machineId: REMOTE_MACHINE, installationId: MAC_HOME, machineRouteId: REMOTE_ROUTE })
+    if (pinnedFingerprint !== undefined) expect(binding.fingerprint).toBe(pinnedFingerprint)
+    pinnedFingerprint = binding.fingerprint
+    const health = await fetch("http://tend.local/v1/health", { unix: sidecar.socketPath })
+    expect((await health.json()).daemonInstanceId).toBe(binding.daemonInstanceId)
+    return cachedLine()
+  }
 
   try {
     remote = await spawnSidecar({
@@ -502,6 +538,7 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
       relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
       machineId: REMOTE_MACHINE,
       machineCredential: credential,
+      gatewayBind: "203.0.113.1",
       gatewayDocument: {
         enabled: true,
         port: 7420,
@@ -515,8 +552,9 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
         ],
       },
     })
+    await eventually(async () => { line = await connect(remote!) })
     await eventually(async () => {
-      const response = await fetch(healthUrl, {
+      const response = await line!.fetch("/v1/health", {
         headers: { "sec-fetch-site": "same-origin" },
       })
       expect(response.status).toBe(200)
@@ -526,8 +564,10 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
       })
     })
     expect(relay.connectedHomes()).toEqual([])
-    const machineBase = `${relay.url}/i/${MAC_HOME}/m/${REMOTE_ROUTE}`
-    const unpaired = await fetch(`${machineBase}/v1/board/stream`, {
+    await expect(cachedLine("z".repeat(32))).rejects.toThrow()
+    await expect(cachedLine(pinnedFingerprint!, "z".repeat(26))).rejects.toThrow()
+    expect((await rpc(remote!, "gateway.status", {})).status).toBe(400)
+    const unpaired = await line!.fetch(`/v1/board/stream`, {
       headers: { "sec-fetch-site": "same-origin" },
     })
     expect(unpaired.status).toBe(401)
@@ -536,7 +576,7 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
     })
     expect(
       (
-        await fetch(`${machineBase}/v1/pair`, {
+        await line!.fetch(`/v1/pair`, {
           method: "POST",
           headers: {
             "content-type": "application/json",
@@ -546,7 +586,7 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
         })
       ).status,
     ).toBe(404)
-    const challenge = await fetch(`${machineBase}/v1/session/nonce`, {
+    const challenge = await line!.fetch(`/v1/session/nonce`, {
       headers: { "sec-fetch-site": "same-origin" },
     })
     expect(challenge.status).toBe(200)
@@ -559,7 +599,7 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
         new TextEncoder().encode(proofMessage(nonce, "phone-key", ts)),
       ),
     ).toString("base64url")
-    const session = await fetch(`${machineBase}/v1/session`, {
+    const session = await line!.fetch(`/v1/session`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -573,11 +613,11 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
     expect(session.status).toBe(200)
     const cookie = session.headers.get("set-cookie")
     expect(cookie).toContain(
-      `Path=/i/${MAC_HOME}/m/${REMOTE_ROUTE}/`,
+      "Path=/v1",
     )
     expect(
       (
-        await fetch(`${machineBase}/v1/rpc/tools`, {
+        await line!.fetch(`/v1/rpc/tools`, {
           method: "POST",
           headers: {
             cookie: cookie!,
@@ -588,7 +628,7 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
         })
       ).status,
     ).toBe(200)
-    const board = await fetch(`${machineBase}/v1/board/stream`, {
+    const board = await line!.fetch(`/v1/board/stream`, {
       headers: {
         cookie: cookie!,
         "sec-fetch-site": "same-origin",
@@ -596,28 +636,51 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
     })
     expect(board.status).toBe(200)
     expect((await readBoardSnapshot(board)).contexts).toEqual([])
+    expect((await line!.fetch("/v1/machines/seal-binding", { method: "POST", headers: { cookie: cookie!, "content-type": "application/json" }, body: JSON.stringify({ version: 1, machineId: REMOTE_MACHINE, installationId: MAC_HOME, machineRouteId: REMOTE_ROUTE }) })).status).toBe(403)
 
     expect(await stopSidecar(remote)).toEqual({ exitCode: 0, forced: false })
     remote = undefined
-    await eventually(async () => {
-      expect((await fetch(healthUrl)).status).toBe(502)
-    })
+    await line!.closed
+    line = undefined
 
     remote = await spawnSidecar({
       root,
       relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
       machineId: REMOTE_MACHINE,
     })
+    await eventually(async () => { line = await cachedLine() })
     await eventually(async () => {
       expect(
         (
-          await fetch(healthUrl, {
+          await line!.fetch("/v1/health", {
             headers: { "sec-fetch-site": "same-origin" },
           })
         ).status,
       ).toBe(200)
     })
+    const reopenedCookie = await authenticate(line!)
+    const reopenedBoard = await line!.fetch("/v1/board/stream", { headers: { cookie: reopenedCookie } })
+    expect(reopenedBoard.status).toBe(200)
+    expect((await readBoardSnapshot(reopenedBoard)).contexts).toEqual([])
+
+    // A durable rekey invalidates the cached pin. A new trusted handoff is required.
+    expect(await stopSidecar(remote)).toEqual({ exitCode: 0, forced: false })
+    remote = undefined
+    await line!.closed
+    line = undefined
+    const gatewayPath = join(root, "state", "gateway.json")
+    const gateway = JSON.parse(await readFile(gatewayPath, "utf8"))
+    await writeFile(gatewayPath, JSON.stringify({ ...gateway, seal: await mintSealKey(crypto.subtle), devices: [] }), { mode: 0o600 })
+    remote = await spawnSidecar({ root, relayUrl: `ws://127.0.0.1:${relay.port}/hosts`, machineId: REMOTE_MACHINE })
+    await expect(cachedLine()).rejects.toThrow()
+    const oldPin = pinnedFingerprint
+    pinnedFingerprint = undefined
+    await eventually(async () => { line = await connect(remote!) })
+    expect(pinnedFingerprint).not.toBe(oldPin)
+    expect((await line!.fetch("/v1/health")).status).toBe(200)
+    expect((await line!.fetch("/v1/board/stream")).status).toBe(401)
   } finally {
+    line?.close()
     await stopSidecar(remote)
     await relay.stop()
     await rm(root, { recursive: true, force: true })
