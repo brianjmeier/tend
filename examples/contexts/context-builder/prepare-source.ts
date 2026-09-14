@@ -238,7 +238,7 @@ export const prepareContextSources = async (
         throw new Error("The packaged configuration slot is ambiguous.")
       }
       const value = slot.value === "examplesRoot" ? examples : drafts
-      configuration = configuration.replace(placeholder, JSON.stringify(value))
+      configuration = configuration.replace(placeholder, () => JSON.stringify(value))
     }
     await writeFile(configurationPath, configuration, { flag: "w" })
     await syncTree(staged)

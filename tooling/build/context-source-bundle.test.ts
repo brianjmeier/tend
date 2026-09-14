@@ -140,7 +140,7 @@ test.each(["prepared", "initial-copy"] as const)(
     const oldPath = process.env.PATH
     try {
       const bundle = join(root, "package")
-      const output = join(root, "new recovery")
+      const output = join(root, delivery === "prepared" ? "new recovery-$&-$`-$'-$$" : "new recovery")
       const bin = join(root, "bin")
       await mkdir(bin)
       await writeFile(join(bin, "gh"), "#!/bin/sh\nexit 1\n")

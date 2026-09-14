@@ -52,6 +52,21 @@ test("prepares one complete user-owned Builder tree with real examples and absol
   }
 })
 
+test.each(["$&", "$`", "$'", "$$"])("configuration preserves literal replacement token %s in the chosen path", async (token) => {
+  try {
+    const f = await fixture()
+    const output = join(f.root, `recovery-${token}`)
+    const result = await prepareContextSources({ source: f.source, output })
+    const configuration = await import(pathToFileURL(join(result.contextBuilder, "configuration.ts")).href)
+    expect(configuration.installedTemplatesRoot).toBe(join(output, "examples"))
+    expect(configuration.installedDraftsRoot).toBe(join(output, "drafts"))
+    expect((await listTemplates(configuration.installedTemplatesRoot)).map(row => row.id))
+      .toEqual(["pr-babysitters", "shells"])
+  } finally {
+    await clean()
+  }
+})
+
 test("missing or corrupt packaged bytes refuse before creating output", async () => {
   try {
     for (const corruption of ["missing", "changed"] as const) {
