@@ -24,11 +24,13 @@ import {
   isBoxKind,
   isLineKind,
   renderedArrowRoute,
+  routeMidpoint,
   smoothBoardPoints,
   type BoardAnchor,
   type BoardPoint,
   type BoardShape,
 } from "../../../boards/src/board-geometry"
+import { boardArrowLabel, boardShapeBounds, type BoardBounds } from "../../../boards/src/board-layout"
 import type { BoardOp } from "../../../tend/src/index"
 
 export type Tool =
@@ -83,8 +85,8 @@ export const CLICK_SLOP = 3
 export const PATH_MIN_STEP = 2
 /** The room a pointer has to be near a line to be on it. */
 const LINE_REACH = 6
-/** A text shape's extent for hit testing, unmeasured. */
-const TEXT_HIT = { w: 120, h: 14 }
+/** A little room around the painted text for a pointer to reach it. */
+const TEXT_REACH = 3
 /** What a duplicate is offset by. */
 export const DUPLICATE_OFFSET = { x: 10, y: 10 } as const
 export type Corner = "nw" | "ne" | "sw" | "se"
@@ -154,6 +156,16 @@ export const insideBox = (shape: BoxShape, point: BoardPoint): boolean => {
   return shape.kind === "ellipse" ? nx * nx + ny * ny <= 1 : Math.abs(nx) + Math.abs(ny) <= 1
 }
 
+const insideBounds = (bounds: BoardBounds, point: BoardPoint, margin: number): boolean =>
+  point.x >= bounds.x0 - margin && point.x <= bounds.x1 + margin &&
+  point.y >= bounds.y0 - margin && point.y <= bounds.y1 + margin
+
+const connectorLabelBounds = (shape: LineShape, route: readonly BoardPoint[], shapes: readonly BoardShape[]): BoardBounds | undefined => {
+  if (!shape.text?.trim()) return undefined
+  const label = boardArrowLabel(shape, routeMidpoint(route), shapes)
+  return { x0: label.x - label.width / 2, y0: label.y - label.height / 2, x1: label.x + label.width / 2, y1: label.y + label.height / 2 }
+}
+
 /** The shape under a point, topmost first — the same order the drawing
  *  paints them in reverse. `ends` resolves arrows and lines the way the
  *  canvas draws them, so a hit on one is a hit on the line actually shown. */
@@ -175,21 +187,18 @@ export const hitShape = (
         /* A card is a rect to the finger (DK-04). */
         if (point.x >= shape.x && point.x <= shape.x + shape.w && point.y >= shape.y && point.y <= shape.y + shape.h) return shape
         break
-      case "text":
-        if (
-          point.x >= shape.x &&
-          point.x <= shape.x + TEXT_HIT.w &&
-          point.y >= shape.y - TEXT_HIT.h / 2 &&
-          point.y <= shape.y + TEXT_HIT.h / 2
-        ) {
-          return shape
-        }
+      case "text": {
+        const bounds = boardShapeBounds(shape)
+        if (bounds !== undefined && insideBounds(bounds, point, TEXT_REACH)) return shape
         break
+      }
       case "arrow":
       case "line": {
         const line = ends(shape)
         if (line === undefined) break
         const route = renderedArrowRoute(shape, line.from, line.to)
+        const label = connectorLabelBounds(shape, route, shapes)
+        if (label !== undefined && insideBounds(label, point, TEXT_REACH)) return shape
         for (let at = 1; at < route.length; at += 1) {
           if (distanceToSegment(point, route[at - 1]!, route[at]!) <= reach) return shape
         }
@@ -540,8 +549,8 @@ export const duplicateOps = (
   return { ops, ids: [...copies.values()] }
 }
 
-/** The extent of some shapes: boxes by their box, text by a nominal line,
- *  paths by their points, lines by their resolved ends. */
+/** The extent of some shapes: boxes by their box, text by its wrapped
+ *  footprint, paths by their points, connectors by their route and label. */
 export const extentOf = (world: PenWorld, ids: ReadonlySet<string>): Box | undefined => {
   let minX = Number.POSITIVE_INFINITY
   let minY = Number.POSITIVE_INFINITY
@@ -563,10 +572,14 @@ export const extentOf = (world: PenWorld, ids: ReadonlySet<string>): Box | undef
         take(shape.x, shape.y)
         take(shape.x + shape.w, shape.y + shape.h)
         break
-      case "text":
-        take(shape.x, shape.y - TEXT_HIT.h / 2)
-        take(shape.x + TEXT_HIT.w, shape.y + TEXT_HIT.h / 2)
+      case "text": {
+        const bounds = boardShapeBounds(shape)
+        if (bounds !== undefined) {
+          take(bounds.x0, bounds.y0)
+          take(bounds.x1, bounds.y1)
+        }
         break
+      }
       case "path":
         for (const point of shape.points) take(point.x, point.y)
         break
@@ -574,7 +587,13 @@ export const extentOf = (world: PenWorld, ids: ReadonlySet<string>): Box | undef
       case "line": {
         const ends = world.ends(shape)
         if (ends === undefined) break
-        for (const point of renderedArrowRoute(shape, ends.from, ends.to)) take(point.x, point.y)
+        const route = renderedArrowRoute(shape, ends.from, ends.to)
+        for (const point of route) take(point.x, point.y)
+        const label = connectorLabelBounds(shape, route, world.shapes)
+        if (label !== undefined) {
+          take(label.x0, label.y0)
+          take(label.x1, label.y1)
+        }
         break
       }
     }

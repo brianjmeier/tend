@@ -16,7 +16,7 @@ describe("the sheet's keys", () => {
     expect(sheetCommandOf({ key: "v" }, false)).toEqual({ kind: "tool", tool: "select" })
     expect(sheetCommandOf({ key: "c" }, false)).toEqual({ kind: "colour" })
     expect(sheetCommandOf({ key: " " }, false)).toEqual({ kind: "space", down: true })
-    expect(sheetCommandOf({ key: "Enter" }, false)).toEqual({ kind: "open-linked" })
+    expect(sheetCommandOf({ key: "Enter" }, false)).toEqual({ kind: "edit-text" })
     expect(sheetCommandOf({ key: "ArrowLeft", shiftKey: true }, false)).toEqual({ kind: "nudge", dx: -10, dy: 0 })
     expect(sheetCommandOf({ key: "!", code: "Digit1", shiftKey: true }, false)).toEqual({ kind: "fit" })
   })

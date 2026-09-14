@@ -17,7 +17,7 @@ export type SheetCommand =
   | { readonly kind: "duplicate" }
   | { readonly kind: "undo" }
   | { readonly kind: "redo" }
-  | { readonly kind: "open-linked" }
+  | { readonly kind: "edit-text" }
   | { readonly kind: "space"; readonly down: boolean }
   | { readonly kind: "nudge"; readonly dx: number; readonly dy: number }
   | { readonly kind: "fit" }
@@ -85,7 +85,7 @@ export const sheetCommandOf = (event: SheetKeyEvent, editable: boolean): SheetCo
   }
   if (command || event.altKey === true) return null
   if (event.key === " ") return { kind: "space", down: true }
-  if (event.key === "Enter") return { kind: "open-linked" }
+  if (event.key === "Enter") return { kind: "edit-text" }
   if (event.key === "Delete" || event.key === "Backspace") return { kind: "delete" }
   const nudge = NUDGE[event.key]
   if (nudge !== undefined) {

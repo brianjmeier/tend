@@ -83,6 +83,71 @@ const world = (answer: () => Promise<void> = () => Promise.resolve()) => {
 }
 
 describe("the Board", () => {
+  test("a printable key replaces selected text before tool shortcuts; composition does not save", () => {
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection: ["note"] } })} />)
+    fireEvent.keyDown(document.body, { key: "r" })
+    const editor = view.getByRole("textbox", { name: "Shape text" }) as HTMLTextAreaElement
+    expect(editor.value).toBe("r")
+    fireEvent.input(editor, { target: { value: "review\nthen publish" } })
+    fireEvent.keyDown(editor, { key: "Enter", isComposing: true })
+    expect(it.patches).toHaveLength(0)
+    fireEvent.keyDown(editor, { key: "Enter", shiftKey: true })
+    expect(it.patches).toHaveLength(0)
+    fireEvent.keyDown(editor, { key: "Escape" })
+    fireEvent.blur(editor)
+    expect(it.patches).toHaveLength(0)
+  })
+
+  test("arrow Enter edits its label and click-away commits once", () => {
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection: ["a1"] } })} />)
+    fireEvent.keyDown(document.body, { key: "Enter" })
+    const editor = view.getByRole("textbox", { name: "Shape text" }) as HTMLTextAreaElement
+    expect(editor.value).toBe("then")
+    fireEvent.input(editor, { target: { value: "review\nthen\npublish" } })
+    expect(it.patches).toHaveLength(0)
+    fireEvent.blur(editor)
+    expect(it.patches).toHaveLength(1)
+    expect(it.patches[0]?.ops).toEqual([{ op: "set", id: "a1", fields: { text: "review\nthen\npublish" } }])
+  })
+
+  test("selected labels preserve fit shortcuts and ignore composition entry", () => {
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection: ["note"] } })} />)
+    fireEvent.keyDown(document.body, { key: "!", code: "Digit1", shiftKey: true })
+    expect(view.queryByRole("textbox", { name: "Shape text" })).toBeNull()
+    fireEvent.keyDown(document.body, { key: "r", isComposing: true })
+    expect(view.queryByRole("textbox", { name: "Shape text" })).toBeNull()
+    fireEvent.keyDown(document.body, { key: "r", metaKey: true })
+    expect(view.queryByRole("textbox", { name: "Shape text" })).toBeNull()
+  })
+
+  test("composition Escape stays in the editor and Enter saves once after composition", () => {
+    const it = world()
+    const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection: ["note"] } })} />)
+    fireEvent.keyDown(document.body, { key: "Enter" })
+    const editor = view.getByRole("textbox", { name: "Shape text" })
+    fireEvent.input(editor, { target: { value: "new label" } })
+    fireEvent.keyDown(editor, { key: "Escape", isComposing: true })
+    expect(view.queryByRole("textbox", { name: "Shape text" })).toBeTruthy()
+    expect(it.patches).toHaveLength(0)
+    fireEvent.keyDown(editor, { key: "Enter" })
+    fireEvent.blur(editor)
+    expect(it.patches).toHaveLength(1)
+  })
+
+  test("Enter does not edit paths or multiple selected shapes", () => {
+    for (const selection of [["scribble"], ["intake", "note"]]) {
+      const it = world()
+      const view = render(<BoardCanvas client={it.client} session={session({ plan: { ...board, selection } })} />)
+      fireEvent.keyDown(document.body, { key: "Enter" })
+      expect(view.queryByRole("textbox", { name: "Shape text" })).toBeNull()
+      expect(it.patches).toHaveLength(0)
+      view.unmount()
+    }
+  })
+
   test("draws every kind as geometry with the author's text, and the selection as a highlight", () => {
     const it = world()
     const illustrated: BoardRecord = {
@@ -397,10 +462,10 @@ describe("the Board", () => {
     expect(within(island).getByRole("button", { name: "Unlink" })).toBeTruthy()
   })
 
-  test("Enter on one selected linked shape opens its session", () => {
+  test("Enter edits a selected linked label and preserves explicit opening", () => {
     const opened: string[] = []
     const it = world()
-    render(
+    const view = render(
       <BoardCanvas
         client={it.client}
         session={session({ plan: { ...board, selection: ["w"] } })}
@@ -409,6 +474,10 @@ describe("the Board", () => {
       />,
     )
     fireEvent.keyDown(document.body, { key: "Enter" })
+    expect(opened).toEqual([])
+    expect((view.getByRole("textbox", { name: "Shape text" }) as HTMLTextAreaElement).value).toBe("worker")
+    fireEvent.keyDown(view.getByRole("textbox", { name: "Shape text" }), { key: "Escape" })
+    fireEvent.click(view.getByRole("button", { name: "Open beside" }))
     expect(opened).toEqual(["sess-w1 beside"])
   })
 
