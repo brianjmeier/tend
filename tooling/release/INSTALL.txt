@@ -5,7 +5,8 @@ signed, notarized DMG and drag Tend into Applications.
 
 Linux: choose linux-arm64 or linux-x64 for your computer. Install the .deb or
 .rpm with your package manager, or mark the AppImage executable and run it.
-These builds target Ubuntu 22.04 / Debian 12 or newer.
+The x64 build uses Ubuntu 22.04; the ARM64 build uses Ubuntu 24.04.
+ARM64 compatibility with older distributions has not been verified.
 AppImage may require FUSE 2. Your configured terminal (e.g. zellij or tmux)
 must be installed separately.
 

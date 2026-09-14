@@ -19,7 +19,7 @@ Every successful release gets:
 | `Tend-<version>-linux-x64.AppImage` | Linux x64, Ubuntu 22.04 / Debian 12 baseline |
 | `Tend-<version>-linux-x64.deb` | Debian / Ubuntu x64 |
 | `Tend-<version>-linux-x64.rpm` | Fedora / RPM-based Linux x64 |
-| `Tend-<version>-linux-arm64.AppImage` | Linux ARM64 |
+| `Tend-<version>-linux-arm64.AppImage` | Linux ARM64, built on Ubuntu 24.04 |
 | `Tend-<version>-linux-arm64.deb` | Debian / Ubuntu ARM64 |
 | `Tend-<version>-linux-arm64.rpm` | Fedora / RPM-based Linux ARM64 |
 | `Tend-<version>-android-universal.apk` | Android, ARM64 / ARMv7 / x86 / x64 |
@@ -210,6 +210,9 @@ bun tooling/release/release.ts build v0.0.1-alpha.13 macos-arm64
 # Targets: macos-arm64, macos-x64, linux-x64, linux-arm64, android, ios
 # Output: .cache/release/
 ```
+
+Linux ARM64 builds use Ubuntu 24.04; older ARM64 distributions have not been
+verified. Linux x64 builds use Ubuntu 22.04.
 
 Build on the target's runner architecture: macOS ARM64 / x64 and Linux ARM64 /
 x64 for their respective desktop builds, Linux x64 for Android, and macOS ARM64 for iOS. Use
