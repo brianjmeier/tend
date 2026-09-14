@@ -89,7 +89,8 @@ export type MessageAuthor =
   | { kind: "agent"; sessionId: string }
   | { kind: "context"; contextId: string }
 
-/** One message in a session's mailbox — durable, ordered, author-stamped. */
+/** One coordination message in a session's mailbox — durable, ordered,
+ *  author-stamped. */
 export type SessionMessage = {
   id: string
   /** Per-mailbox, monotonic from 1. */
@@ -97,15 +98,15 @@ export type SessionMessage = {
   from: MessageAuthor
   body: string
   createdAt: string
-  /** Who the note is for. Absent = the session itself (a hand speaking to
-   *  a hand — internal, never news to a person); `{ kind: "user" }` =
-   *  addressed to the person, the one mail the Inbox lists (rulings 2). */
+  /** Who the message is for. Absent = the session itself; `{ kind: "user" }`
+   *  addresses the person. The addressee remains durable message metadata;
+   *  it does not imply a native Inbox presentation. */
   to?: MessageAddressee
 }
 
 export type MessageAddressee = { kind: "user" }
 
-/** What a mail wait answers when it stops parking (§5). */
+/** What a coordination-message wait answers when it stops parking (§5). */
 export type SessionAwaitAnswer =
   | { kind: "message"; revision: number }
   | { kind: "session"; state: SessionAwaitState }
@@ -372,16 +373,16 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  the recipient on its own — a running agent gets it at the end of its
      *  turn, a settled one takes it as its next turn, and a resting one is
      *  revived to hear it — so nothing has to poll a mailbox to be reached
-     *  through it. Mail grants no additional authority; human conversation
-     *  uses sessions.prompt. */
+     *  through it. Coordination messages grant no additional authority;
+     *  ordinary human conversation uses sessions.prompt. */
     send(input: { id: string; body: string; to?: "user" }): Promise<void>
-    /** Read: a mailbox page in revision order. An agent reads only its own
-     *  inbox (its `id` is implied and another is refused); the user and
-     *  context code may address any session. */
+    /** Read: a page of coordination messages in revision order. An agent
+     *  reads only its own mailbox (its `id` is implied and another is
+     *  refused); the user and context code may address any session. */
     messages(input?: SessionMessagesInput): Promise<SessionMessagesAnswer>
-    /** Read: park until mail arrives past a revision, a session's lifecycle
-     *  reaches a state, or the bounded wait times out. Never polls, never
-     *  holds the state writer. */
+    /** Read: park until a coordination message arrives past a revision, a
+     *  session's lifecycle reaches a state, or the bounded wait times out.
+     *  Never polls, never holds the state writer. */
     await(input: SessionAwaitInput): Promise<SessionAwaitAnswer>
     /** Verb: speak into a conversation session — a prompt, a steer, or a
      *  queued follow-up. Refused for terminal sessions and resting ones. */
@@ -799,7 +800,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.send",
     kind: "verb",
     description:
-      "Send a durable message to a session's mailbox. The author is stamped from your credential. Once it is committed the daemon delivers it to the recipient itself: a running agent is handed it at the end of its turn, a settled one takes it as its next turn, and a resting recipient is revived to hear it.",
+      "Send a durable coordination message to a session's mailbox. The author is stamped from your credential. Once it is committed the daemon delivers it to the recipient itself: a running agent is handed it at the end of its turn, a settled one takes it as its next turn, and a resting recipient is revived to hear it. Ordinary human conversation uses sessions.prompt.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -807,7 +808,7 @@ export const TEND_TOOL_DEFINITIONS = [
       properties: {
         id: nonEmptyStringToolSchema,
         body: messageBodyToolSchema,
-        /* Addressed to the person: the one mail the Inbox lists. */
+        /* Addressed to the person; retained as durable message metadata. */
         to: { type: "string", enum: ["user"] },
       },
     },
@@ -1042,7 +1043,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.messages",
     kind: "read",
     description:
-      "Read a mailbox page in revision order. A session credential reads only its own inbox.",
+      "Read a page of coordination messages in revision order. A session credential reads only its own mailbox.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -1061,7 +1062,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.await",
     kind: "read",
     description:
-      "Park until mail arrives past a revision, a session reaches a lifecycle state, or the wait times out.",
+      "Park until a coordination message arrives past a revision, a session reaches a lifecycle state, or the wait times out.",
     input: {
       type: "object",
       additionalProperties: false,

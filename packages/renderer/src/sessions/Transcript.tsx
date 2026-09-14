@@ -393,8 +393,8 @@ function EntryRow({ entry, onFork, hostsAsk, onCheckDelivery, checkingDelivery }
         </UserTurn>
       )
     case "mail":
-      /* Mail prints as mail (WC-04): the sender's own words, in the mail
-         voice, never in the person's turn. */
+      /* Messages preserve the delivered sender's words and provenance
+         separately from ordinary human chat (WC-04). */
       return (
         <MailTurn>
           <Markdown text={entry.text} />

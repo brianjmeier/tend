@@ -75,8 +75,8 @@ describe("an aborted turn (ledger 191, h8)", () => {
 /* WC-04: mail is agent-to-agent coordination. It rides the transcript as
    words because words are how an agent hears anything, but a reader must
    never take it for the person in this conversation speaking. */
-describe("delivered mail prints as mail, not as the person's turn", () => {
-  test("it wears the mail voice and not the user's own block", () => {
+describe("delivered coordination prints as Messages", () => {
+  test("it keeps its sender and separate presentation", () => {
     const view = render(
       <Entry
         entry={{
@@ -90,7 +90,7 @@ describe("delivered mail prints as mail, not as the person's turn", () => {
 
     const mail = view.container.querySelector('[data-turn="mail"]')
     expect(mail).not.toBeNull()
-    expect(mail!.textContent).toContain("mail")
+    expect(mail!.textContent).toContain("Messages")
     expect(mail!.textContent).toContain("from session sess-judge")
     expect(mail!.textContent).toContain("lane one is green")
     /* The person's turn is the right-aligned block; mail is not it, and

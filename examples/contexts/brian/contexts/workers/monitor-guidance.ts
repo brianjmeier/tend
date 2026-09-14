@@ -4,7 +4,7 @@ import { withSkill } from "./board-guidance";
 
 export const monitorGuidance = `---
 name: brian-worker-monitors
-description: Add a Tend monitor (actions.workers.addMonitor) whenever you are waiting on an external condition — CI, a review, a merge, a deploy, a job, a database row, a URL — instead of polling or sleeping in the conversation; it runs while you rest and mails you on change.
+description: Add a Tend monitor (actions.workers.addMonitor) whenever you are waiting on an external condition — CI, a review, a merge, a deploy, a job, a database row, a URL — instead of polling or sleeping in the conversation; it runs while you rest and sends you a coordination message on change.
 ---
 
 Monitors are a first-class capability of this Workers context: you can hand
@@ -16,9 +16,9 @@ turn open, burns tokens, and can still miss the moment.
 
 A monitor is a small check you write once and Tend runs for you, every ~30
 seconds, inside the Workers context on the machine hosting it — while this
-conversation is asleep. When its status changes, you receive mail, and mail
-wakes a resting Worker. So after adding a monitor, say what you are waiting
-for and end your turn; do not poll.
+conversation is asleep. When its status changes, you receive a coordination
+message, and that message wakes a resting Worker. So after adding a monitor,
+say what you are waiting for and end your turn; do not poll.
 
 ## Contract
 
@@ -74,15 +74,15 @@ a failure and completion are alerts, because either is the moment to act.
   clears a pause).
 - \`removeMonitor { monitorId }\` — delete it.
 
-notify decides the mail: \`"change"\` (default) mails you when the status
-differs from the previous run; \`"alert"\` mails on every alert; \`"never"\`
-never mails (read it with listMonitors). Mail reads
+notify decides the coordination messages: \`"change"\` (default) sends one when
+the status differs from the previous run; \`"alert"\` sends one on every alert;
+\`"never"\` sends none (read the status with listMonitors). A message reads
 \`[monitor <name>] <status>: <summary>\`.
 
-A monitor that errors three runs in a row is paused, and you get one mail
-saying why; fix it (remove and add again) or enable it again. Your monitors
-are deleted when you are dismissed. Remove a monitor as soon as you no
-longer need it.
+A monitor that errors three runs in a row is paused, and you get one message
+saying why; fix it (remove and add again) or enable it again. Your monitors are
+deleted when you are dismissed. Remove a monitor as soon as you no longer need
+it.
 `;
 
 export const withMonitorGuidance = (agent: AgentProgram): AgentProgram =>

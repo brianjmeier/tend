@@ -69,8 +69,8 @@ exactly.
   running agent is handed it at the end of its turn, a settled one takes
   it as its next turn, and a resting one is revived through the ordinary
   revive path to hear it. Delivery is the daemon's, never the sender's, and
-  it is labelled as mail rather than as the person speaking. It grants no
-  other capability.
+  the transcript presents it under **Messages** with its author rather than
+  as ordinary human chat. It grants no other capability.
 - **Lifecycle owner** — the context recorded on a session at spawn when
   its spawning context declares a `sessionLifecycle` section (§6). The
   one archive/kill/restore implementation dispatches that context's
@@ -1015,18 +1015,15 @@ type DefaultCardDraw = {
 The convention belongs to whoever holds the file: copy the card, change
 the shape.
 
-The mail affordances are published, not imposed (amended 2026-08-13;
-the 2026-08-12 amendment mounted them on the default card, and the UI
-rework deliberately unmounted them — the default card glances, it does
-not converse). `tend/ui` exports `SessionMail`: a small unread summary
-from the snapshot's `mail: { revision, count }`, a drawer that fetches
-bodies through `sessions.messages` only when opened, and a user send
-affordance wired to the `sessions.send` verb. Any view that wants a
-mailbox mounts it; the default card does not. Message typography
-extends the two voices wherever it is mounted: user and context mail
-print, agent mail wears the hand — authorship is wire truth either
-way. All of it is droppable source under this section's deal; none of
-it knows what a Worker is.
+**Messages presentation amendment — 2026-09-13.** The durable mail API keeps
+its public names, schemas, bounds, authorship, and delivery behavior. Delivered
+coordination appears in the transcript under **Messages**, separate from the
+user's ordinary chat through the conversation composer and `sessions.prompt`.
+There is currently no `SessionMail` export, native mailbox drawer, unread
+badge, or mailbox composer. The optional `to: user` addressee remains durable
+metadata and does not promise native Inbox visibility. The generic authored
+`inbox(draw)` projector remains a separate context-owned attention contract,
+retained pending a future migration decision.
 
 The same deal covers every adapter Tend ships: the zellij and tmux
 terminals (`tend/terminals`) are free defaults implemented purely against
@@ -1606,9 +1603,8 @@ possible.
   the pi program adapter, the agent slot wearing the hand.
 - **Collaboration primitives** (amendment, 2026-08-12). The action
   caller with `access: "user"` enforcement, the mail verb and its two
-  reads with the §5 bounds, the published `SessionMail` affordance
-  (amended 2026-08-13: the default card glances; a view that wants the
-  mailbox mounts it), and
+  reads with the §5 bounds, delivered coordination presented under
+  **Messages** with its wire-stamped author (amended 2026-09-13), and
   the session lifecycle hooks with their recorded owner — landed in
   law order: caller identity, then mail, then lifecycle dispatch, each
   proven across app, context, API, and agent projections of the same

@@ -104,17 +104,15 @@ export function Trace({
   )
 }
 
-/** Mail that arrived in this lane, printed as mail: left-aligned, held by
- *  a rule, under the accent 'mail' label the Inbox row wears. It is nobody's
- *  turn in this conversation — the person's bubble sits on the right and
- *  looks nothing like this, which is the whole point: coordination between
- *  agents must never read as the user speaking. */
+/** Delivered coordination messages keep their stamped sender and a separate
+ *  left-aligned presentation. The public component name remains MailTurn;
+ *  the visible channel is Messages. Human discussion uses ordinary chat. */
 export function MailTurn({ children }: { readonly children: ReactNode }) {
   return (
     <div className="my-[10px] flex min-w-0 flex-col gap-1" data-turn="mail">
       <div className="flex items-center gap-1.5 text-meta text-accent">
         <Icon name="inbox" size={12} />
-        <span className="font-medium">mail</span>
+        <span className="font-medium">Messages</span>
       </div>
       <div className="min-w-0 max-w-[88%] border-l-2 border-line-strong pl-3 text-prose leading-[1.5] text-muted [overflow-wrap:anywhere] phone:text-touch">
         {children}
