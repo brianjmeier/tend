@@ -339,8 +339,8 @@ export type BoardsRecord = Record<string, BoardRecord>
 /* The bounds. A board is a drawing someone reads, not a log: over any of
    these the patch refuses speakably rather than dropping a stroke. */
 export const BOARDS_MAX_PER_SESSION = 8
-/** A context's boards are keyed by what the context draws about (prs: one
- *  per PR), so the shelf is wider than a conversation's. */
+/** A context's boards are keyed by what the context draws about (a workspace
+ *  may keep a notes board), so the shelf is wider than a conversation's. */
 export const BOARDS_MAX_PER_CONTEXT = 64
 export const BOARD_MAX_SHAPES = 500
 export const BOARD_MAX_PATH_POINTS = 2_000

@@ -307,7 +307,7 @@ describe("decodeBoard and decodeBoards", () => {
       revision: 1,
       shapes: [shapes[0]!],
       selection: ["a"],
-      selectedBy: { context: "prs" },
+      selectedBy: { context: "workspace" },
     }
     for (const record of [byUser, bySession, byContext]) {
       const decoded = decodeBoard(JSON.parse(JSON.stringify(record)), "b", refuse)

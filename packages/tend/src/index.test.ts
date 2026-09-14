@@ -130,6 +130,15 @@ test("the catalogue is twenty writes and five reads, each wearing its kind", () 
   ])
 })
 
+test("the public board catalogue uses a neutral context-board example", () => {
+  for (const name of ["board.patch", "board.read"] as const) {
+    const description = TEND_TOOL_DEFINITIONS.find((entry) => entry.name === name)!.description
+    expect(description).toContain('{"context": "workspace", "board": "notes"}')
+    expect(description).not.toContain('"context": "prs"')
+    expect(description).not.toContain('"board": "pr:3075"')
+  }
+})
+
 test("coordination messages are served to agents with nothing implied away", () => {
   const messageEntries = TEND_TOOL_DEFINITIONS.filter(({ name }) =>
     ["sessions.send", "sessions.messages", "sessions.await"].includes(name),
