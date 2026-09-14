@@ -1,4 +1,5 @@
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
+import { UPLOAD_DEADLINE_FLOOR_MS } from "../../../../packages/protocol/src/request-limits"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 let runtime: DaemonRuntime
 let expectedRuntimeFailure: unknown
@@ -800,12 +801,14 @@ const fakeWorld = (
   },
 ) => {
   const calls: Array<{ name: string; input: Record<string, unknown> }> = []
+  const deadlines: Array<{ name: string; deadlineMs: number | undefined }> = []
   const client: DaemonChannelClient = {
     openConversationStream: async () => {
       throw new Error("no conversation stream in this fixture")
     },
-    rpc: async (name, input) => {
+    rpc: async (name, input, callOptions) => {
       calls.push({ name, input })
+      deadlines.push({ name, deadlineMs: callOptions?.deadlineMs })
       if (name === "host.sync") {
         return {
           fingerprint: input.fingerprint,
@@ -854,8 +857,24 @@ const fakeWorld = (
     collectFiles: options?.collectFiles ?? (async () => [...transferredFiles]),
     sleep: async () => {},
   })
-  return { calls, coordinator, merger }
+  return { calls, deadlines, coordinator, merger }
 }
+
+test("a source transfer rides the upload deadline, not the control-command budget", async () => {
+  const world = fakeWorld([null])
+  await world.coordinator.syncContext({
+    directoryName: "workers-home",
+    directory: "/contexts/workers-home",
+    contextId: "workers",
+    title: "Workers",
+    host: "dev-brian",
+    terminalId: "fake",
+    fingerprint: "fp-1",
+  })
+  const sync = world.deadlines.find((call) => call.name === "host.sync")
+  expect(sync?.deadlineMs).toBeGreaterThanOrEqual(UPLOAD_DEADLINE_FLOOR_MS)
+  expect(world.deadlines.find((call) => call.name === "host.activate")?.deadlineMs).toBeUndefined()
+})
 
 test("first remote discovery syncs complete bytes and explicitly activates on the hosting daemon", async () => {
   const world = fakeWorld([null])

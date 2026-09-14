@@ -7,7 +7,7 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { inboxOf, page, seen, seenPr } from "./testing/board";
+import { drawOf, inboxOf, page, seen, seenPr } from "./testing/board";
 import { ME, NOW, type Plate, type Pull, type Thread, type World, type WorldPull } from "./testing/world";
 
 const OLDER = "a".repeat(40);
@@ -22,6 +22,21 @@ const waiting3220: Pull = { number: 3220, requestedReviewers: ["reviewer-beta"],
 const author3467: Pull = { number: 3467, ci: "green", isApproved: true, waitingHours: 3467 };
 const approvedWithoutMe3380: Pull = { number: 3380, myReviewAt: OLDER, head: "d".repeat(40), isApproved: true, waitingHours: 3380 };
 const market = world(asked3473, stale3394, volunteers3303, waiting3220, author3467, approvedWithoutMe3380);
+
+/* The daemon refuses a draw that carries `undefined` anywhere; a cleared slot is `null`. */
+const undefinedPaths = (value: unknown, path = "row"): string[] => {
+	if (value === null || typeof value !== "object") return [];
+	return Object.entries(value as Record<string, unknown>).flatMap(([key, entry]) =>
+		entry === undefined ? [`${path}.${key}`] : undefinedPaths(entry, `${path}.${key}`));
+};
+
+describe("a row is carried as JSON", () => {
+	test("no field of a fresh row is undefined — the daemon refuses the draw otherwise; a cleared slot reads null", () => {
+		const rows = drawOf(market).rows;
+		expect(rows.flatMap((row) => undefinedPaths(row, `row#${row.number}`))).toEqual([]);
+		expect(rows.map((row) => [row.pending, row.actionError])).toEqual(rows.map(() => [null, null]));
+	});
+});
 
 describe("others' PRs file by what Brian owes them", () => {
 	test("an ask is Needs you, so is a re-review his old approval no longer covers; a PR short of an approval with green CI that he never reviewed is one to volunteer for; the rest wait in Later, in their fold", () => {

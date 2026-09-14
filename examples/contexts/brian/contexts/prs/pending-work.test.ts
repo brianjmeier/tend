@@ -14,6 +14,8 @@ const row = (overrides: Partial<Row> = {}): Row => ({
 	isMine: false,
 	isDraft: false,
 	isMuted: false,
+	pending: null,
+	actionError: null,
 	waitingHours: 2,
 	parent: null,
 	alsoAsked: [],
@@ -56,6 +58,20 @@ describe("optimistic PR work", () => {
 		}
 	});
 
+	test("a refused press leaves null, never undefined, in the row it hands back", async () => {
+		const store = createPendingWork();
+		const original = row({ number: 44 });
+		const receipt = deferred<object>();
+		const running = store.run(original, "review", () => receipt.promise);
+		expect(store.project([original])[0].actionError).toBeNull();
+		receipt.reject(new Error("GitHub said no"));
+		await running.catch(() => {});
+		const [refused] = store.project([original]);
+		expect(refused.pending).toBeNull();
+		expect(refused.actionError).toBe("Could not start review for #44. GitHub said no");
+		expect(Object.entries(refused).filter(([, value]) => value === undefined)).toEqual([]);
+	});
+
 	test("authority replaces pending only when a worker starts or an outcome arrives", async () => {
 		const original = row();
 		const store = createPendingWork();
@@ -80,7 +96,7 @@ describe("optimistic PR work", () => {
 
 		expect(store.project([original])[0]).toMatchObject({
 			plate: "needsYou",
-			pending: undefined,
+			pending: null,
 			press: "review",
 			actionError: "Could not start review for #42. daemon unavailable",
 		});

@@ -1,6 +1,7 @@
 /// <reference path="./css-text.d.ts" />
 
 import { createHash } from "node:crypto"
+import { CARRIED_UI_DIRECTORY } from "../../../../packages/protocol/src/context-view-surface"
 import { readdir, readFile, realpath, stat } from "node:fs/promises"
 import { extname, relative, resolve, sep } from "node:path"
 import { compile } from "tailwindcss"
@@ -47,7 +48,7 @@ const compareText = (left: string, right: string): number =>
   left < right ? -1 : left > right ? 1 : 0
 
 const isSkippedDirectory = (name: string): boolean =>
-  name === "node_modules" || (name.startsWith(".") && name !== ".tend-ui")
+  name === "node_modules" || (name.startsWith(".") && name !== CARRIED_UI_DIRECTORY)
 
 const isMissingOrLinkCycle = (error: unknown): boolean => {
   const code = (error as NodeJS.ErrnoException)?.code

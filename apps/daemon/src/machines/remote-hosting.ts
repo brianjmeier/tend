@@ -7,6 +7,7 @@
  * smaller than the filesystem work hidden here.
  */
 
+import { CARRIED_UI_DIRECTORY } from "../../../../packages/protocol/src/context-view-surface"
 import {
   lstat,
   mkdir,
@@ -249,11 +250,13 @@ const decodePath = (path: unknown): string[] => {
   const parts = path.split("/")
   if (
     parts.some(
-      (part) =>
+      (part, index) =>
         part.length === 0 ||
         part === "." ||
         part === ".." ||
-        part.startsWith(".") ||
+        // The carried shared-ui copy is the one dot directory a transfer
+        // legitimately holds; the view resolves the alias from it first.
+        (part.startsWith(".") && !(index === 0 && part === CARRIED_UI_DIRECTORY)) ||
         part.toLowerCase().endsWith(".bak"),
     )
   ) {

@@ -38,8 +38,8 @@ export function createPendingWork() {
       return rows.map((row) => {
         const entry = snapshot.get(row.number);
         if (entry === undefined) return row.pending ? { ...row, plate: "working", press: null } : row;
-        if (entry.error !== undefined) return { ...entry.row, pending: undefined, actionError: entry.error };
-        return { ...row, plate: "working", pending: entry.kind, actionError: undefined, press: null, headline: `Pending ${entry.kind}`, headlineTone: "none" };
+        if (entry.error !== undefined) return { ...entry.row, pending: null, actionError: entry.error };
+        return { ...row, plate: "working", pending: entry.kind, actionError: null, press: null, headline: `Pending ${entry.kind}`, headlineTone: "none" };
       });
     },
   };

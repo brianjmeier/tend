@@ -28,13 +28,13 @@ export type Memory = {
   failedAt: Head | null
   retriedAt: Head | null
   mutedAt: Head | "*" | null
-  pending?: "fix" | "review" | null
-  actionError?: string | null
+  pending: "fix" | "review" | null
+  actionError: string | null
   pressed: boolean
   /** The lane's mode at tick time; persisted as off. */
   mode: Mode
 }
-export const EMPTY_MEMORY: Memory = { session: null, question: null, instruction: null, draft: null, handledAt: null, failedAt: null, retriedAt: null, mutedAt: null, pressed: false, mode: "off" }
+export const EMPTY_MEMORY: Memory = { session: null, question: null, instruction: null, draft: null, handledAt: null, failedAt: null, retriedAt: null, mutedAt: null, pending: null, actionError: null, pressed: false, mode: "off" }
 
 export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null }
 
