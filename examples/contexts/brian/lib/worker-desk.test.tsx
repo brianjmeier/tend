@@ -2491,3 +2491,38 @@ test("historical return waits for restored drafts and refuses selecting into the
   expect(second.view.container.textContent).not.toContain("Revealed line")
   expect(editorOf(second.view.container).state.selection.main.empty).toBe(true)
 })
+
+for (const matches of [true, false]) test(`conflict Reload saved ${matches ? "admits its matching" : "refuses the old"} historical receipt`, async () => {
+  const daemon = fakeDaemon()
+  const older = matches ? "b".repeat(64) : cueRevision
+  const newer = matches ? cueRevision : "b".repeat(64)
+  daemon.files.set(historicalCue.target.path, { revision: older, text: "old saved text\n" })
+  const { view } = mountDesk({ daemon, toolBody: GenericBody, Conversation: CueConversation, desk: { ...FILE_AND_CHAT, file: historicalCue.target.path } })
+  await view.findByText("Saved")
+  const editor = editorOf(view.container)
+  act(() => type(editor, "my draft"))
+  await view.findByText(/Unsaved · v/)
+  fireEvent.click(view.getByRole("button", { name: "Save", exact: true }))
+  await waitFor(() => expect(daemon.saves).toHaveLength(1))
+  const saved = { revision: newer, text: "new saved text\n" }
+  daemon.files.set(historicalCue.target.path, saved)
+  daemon.saves[0]!.answer.resolve({ kind: "conflict", saved })
+  await view.findByText("Conflict")
+  fireEvent.click(view.getByRole("button", { name: "Reveal file" }))
+  await view.findByText(/open buffer does not match this historical cue/)
+  expect(editor.state.doc.toString()).toContain("my draft")
+  expect(daemon.of("filesRead")).toHaveLength(1)
+  fireEvent.click(view.getByRole("button", { name: "Reload saved" }))
+  await view.findByText("Saved")
+  expect(editor.state.doc.toString()).toBe(saved.text)
+  fireEvent.click(view.getByRole("button", { name: "Reveal file" }))
+  if (matches) {
+    await view.findByText("Revealed line 1 of prefetch.ts.")
+    expect(daemon.of("filesRead")).toHaveLength(2)
+    expect(daemon.of("filesRead")[1]!.input).toMatchObject({ expectedRootPath: "/work", expectedRevision: newer })
+  } else {
+    await view.findByText(/open buffer does not match this historical cue/)
+    expect(daemon.of("filesRead")).toHaveLength(1)
+    expect(view.container.textContent).not.toContain("Revealed line")
+  }
+})

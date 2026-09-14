@@ -285,7 +285,9 @@ function transportFor(sessionId: string, editorId: string, lsp: boolean, dispatc
     },
     save: async ({ resource, expectedRevision, text }, signal) => {
       const result = decodeSaveAnswer(await call("filesSave", { ...identity(resource), expectedRevision, text }, signal))
-      if (result.kind === "saved") history.revisions.set(resourceKey(resource), result.revision)
+      // A conflict supplies the saved copy that Reload saved will adopt.
+      // Until adoption, dirty/conflict status still refuses historical return.
+      history.revisions.set(resourceKey(resource), result.kind === "saved" ? result.revision : result.saved.revision)
       return result
     },
     ...(lsp

@@ -61,3 +61,22 @@ bun install --frozen-lockfile in the isolated checkout; no manifest/lock changes
 Used existing Bun, TypeScript, Vite, React, CodeMirror, Testing Library and
 happy-dom; CUA supplied browser interaction. Dependency choice/alternatives for
 existing frozen installs remain in coordinator backlog/dependency-decisions.md.
+
+## Review repair — conflict Reload saved
+
+Reviewer found P2 at original head 6b90d843: the transport recorded reads and
+successful saves but not conflict.saved. Reload saved adopted that saved copy
+inside FileEditor while the authored guard retained the previous revision.
+
+Two real WorkerDesk/FileEditor/CodeMirror regressions failed before repair:
+a matching receipt incorrectly refused after Reload saved; the old receipt
+performed an unnecessary read before refusing. The save adapter now records the
+conflict's saved revision as the candidate that Reload saved adopts. Existing
+dirty/conflict/saving gates prevent using it before adoption; exact backend root
+and revision guards remain. No core/editor API changes.
+
+Final combined six-file suite after repair: 148 pass, 0 fail, 1,202 assertions,
+including real authored bundle. Examples type check and git diff --check pass.
+Prior desktop/phone QA and full type/dependency/build evidence remain applicable;
+this review repair is additionally covered by the real editor component tests,
+not a new live-daemon or native-device claim. Dependency impact: none.
