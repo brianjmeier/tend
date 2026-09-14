@@ -18,6 +18,7 @@ import { join } from "node:path"
 
 import ts from "typescript"
 import { buildContextViewModule } from "./context-view"
+import { collectContextTransferSnapshotInProcess } from "./context-discovery"
 
 import {
   installContextTypes,
@@ -135,14 +136,18 @@ beforeAll(() => {
   writeFileSync(
     join(contextDirectory, "tend.view.tsx"),
     [
-      `import { Row, DefaultConversationFooter, type ConversationPresentation, type ConversationFooterProps, type DeskProps, type RegionProps } from "tend/kit"`,
+      `import { Row, DefaultConversationFooter, type ConversationPresentation, type ConversationFooterProps, type ConversationToolBodyProps, type DeskProps, type RegionProps } from "tend/kit"`,
       `function Footer(props: ConversationFooterProps) {`,
       `  const cost: number | null | undefined = props.stats?.cost`,
       `  const provider: string | null | undefined = props.modelIdentity?.provider`,
       `  void cost; void provider`,
       `  return <DefaultConversationFooter {...props} />`,
       `}`,
-      `export const conversation = { Footer, Activity: null } satisfies ConversationPresentation`,
+      `function ToolBody({ tool, fallback, Diff }: ConversationToolBodyProps) {`,
+      `  const raw: unknown = tool.call?.arguments; void raw`,
+      `  return <>{fallback}<Diff file="sample.ts" lines={[{ text: "+sample", tone: "added", anchor: "1" }]} /></>`,
+      `}`,
+      `export const conversation = { Footer, ToolBody, Activity: null } satisfies ConversationPresentation`,
       `export function Desk({ Conversation }: DeskProps) { return <Conversation sessionId="sample" presentation={{ InitialLoading: null }} /> }`,
       ``,
       `type Region = { headline: string }`,
@@ -163,6 +168,30 @@ beforeAll(() => {
 })
 
 describe("install-context-types", () => {
+  test("the adapter is captured through an owned shared-ui copy, while escaping relatives refuse", async () => {
+    const root = mkdtempSync(join(tmpdir(), "tend-tool-adapter-capture-"))
+    const context = join(root, "contexts", "demo")
+    mkdirSync(context, { recursive: true })
+    mkdirSync(join(root, "ui"))
+    const adapter = readFileSync(join(import.meta.dir, "../../../../examples/ui/conversation-pi.tsx"), "utf8")
+    writeFileSync(join(root, "ui", "conversation-pi.tsx"), adapter)
+    writeFileSync(join(context, "tend.context.ts"), "export default {}")
+    const view = (specifier: string) => `import { PiConversationToolBody } from "${specifier}"; export const conversation = { ToolBody: PiConversationToolBody }; export default () => null`
+    writeFileSync(join(context, "tend.view.tsx"), view("../../ui/conversation-pi"))
+    await expect(collectContextTransferSnapshotInProcess(context)).rejects.toThrow("outside that context")
+    writeFileSync(join(context, "tend.view.tsx"), view("@ui/conversation-pi"))
+    const captured = await collectContextTransferSnapshotInProcess(context)
+    expect(captured.files.find(file => file.path === ".tend-ui/conversation-pi.tsx")).toBeDefined()
+    expect(await buildContextViewModule(join(context, "tend.view.tsx"))).toContain("PiConversationToolBody")
+  })
+
+  test("the selected shared Pi adapter bundles through the real Workers view", async () => {
+    const source = await buildContextViewModule(join(import.meta.dir, "../../../../examples/contexts/brian/contexts/workers/tend.view.tsx"))
+    expect(source).toContain("PiConversationToolBody")
+    expect(source).toContain("ToolBody")
+    expect(source).not.toMatch(/from ["']@ui\//)
+  })
+
   test("the authored conversation export builds through the served view pipeline", async () => {
     const source = await buildContextViewModule(join(contextDirectory, "tend.view.tsx"))
     expect(source).toContain("conversation")

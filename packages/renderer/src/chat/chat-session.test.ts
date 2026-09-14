@@ -789,6 +789,153 @@ describe("the chat controller", () => {
     expect(w.controller.getModel().interrupted).toBe(false)
   })
 
+  test("tool snapshots preserve raw call and result facts with independent completeness", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotAt(1, [
+      {
+        role: "assistant",
+        deferred: true,
+        content: [{ type: "toolCall", id: "call-1", name: "opaque_tool", arguments: { nested: { value: 1 }, clipped: "head…" } }],
+      },
+      {
+        role: "toolResult",
+        toolCallId: "call-1",
+        toolName: "opaque_tool",
+        content: [{ type: "text", text: "readable" }, { type: "data", value: [1, 2, 3] }],
+        details: ["opaque", { receipt: 7 }],
+        isError: true,
+      },
+    ]))
+    w.flush()
+    const entry = w.controller.getModel().entries[0]
+    expect(entry?.kind).toBe("assistant")
+    if (entry?.kind !== "assistant") throw new Error("expected assistant")
+    expect(entry.tools).toHaveLength(1)
+    expect(entry.tools[0]).toMatchObject({
+      toolCallId: "call-1",
+      toolName: "opaque_tool",
+      hasCall: true,
+      args: { nested: { value: 1 }, clipped: "head…" },
+      callCompleteness: "preview",
+      resultContent: [{ type: "text", text: "readable" }, { type: "data", value: [1, 2, 3] }],
+      resultDetails: ["opaque", { receipt: 7 }],
+      resultIsError: true,
+      resultCompleteness: "complete",
+      resultText: "readable",
+      isError: true,
+      done: true,
+    })
+  })
+
+  test("preview references stay attached to the call and result that owns them", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit({ kind: "snapshot", state: {
+      epoch: 1,
+      revision: 1,
+      status: "idle",
+      messages: [
+        { role: "assistant", deferred: true, content: [{ type: "toolCall", id: "c", name: "tool", arguments: { value: "head…" } }] },
+        { role: "toolResult", deferred: true, toolCallId: "c", content: [{ type: "text", text: "result head" }] },
+      ],
+      page: {
+        timeline: { sessionId: "sess-1", incarnation: "one", epoch: 1, generation: 1 },
+        mode: "recent",
+        entries: [
+          { key: "call-entry", entryId: "assistant-id", order: 0, version: "1", content: { id: "whole-call", byteLength: 200_000 } },
+          { key: "result-entry", entryId: "result-id", order: 1, version: "1", content: { id: "whole-result", byteLength: 300_000 } },
+        ],
+        before: null, after: null, start: 0, end: 2, total: 2, continuedTurn: false,
+      },
+    } })
+    w.flush()
+    const entry = w.controller.getModel().entries[0]
+    if (entry?.kind !== "assistant") throw new Error("expected assistant")
+    expect(entry.tools[0]).toMatchObject({
+      callCompleteness: "preview",
+      callContent: { id: "whole-call", byteLength: 200_000 },
+      resultCompleteness: "preview",
+      content: { id: "whole-result", byteLength: 300_000 },
+    })
+  })
+
+  test("orphan tool results retain identity and opaque result facts as their own row", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotAt(1, [{
+      role: "toolResult",
+      toolCallId: "off-page-call",
+      toolName: "literal_name",
+      content: { structured: true },
+      details: "literal detail",
+      isError: false,
+    }]))
+    w.flush()
+    expect(w.controller.getModel().entries).toEqual([expect.objectContaining({
+      kind: "tool-result",
+      entryId: null,
+      tool: expect.objectContaining({
+        toolCallId: "off-page-call",
+        toolName: "literal_name",
+        hasCall: false,
+        resultContent: { structured: true },
+        resultDetails: "literal detail",
+        resultIsError: false,
+        resultCompleteness: "complete",
+        done: true,
+      }),
+    })])
+  })
+
+  test("streaming tools keep raw complete args and result while partial paint remains cumulative", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "running", messages: [] } })
+    w.emit({ kind: "progress", revision: 2, event: { type: "message_update", assistantMessageEvent: { type: "toolcall_end", contentIndex: 0, toolCall: { id: "live", name: "literal", arguments: { raw: [1, 2] } } } } })
+    w.emit({ kind: "progress", revision: 3, event: { type: "tool_execution_start", toolCallId: "live", toolName: "literal", args: { raw: [1, 2] } } })
+    w.emit({ kind: "progress", revision: 4, event: { type: "tool_execution_update", toolCallId: "live", partialResult: { content: [{ type: "text", text: "first" }] } } })
+    w.emit({ kind: "progress", revision: 5, event: { type: "tool_execution_update", toolCallId: "live", partialResult: { content: [{ type: "text", text: "replacement" }] } } })
+    w.emit({ kind: "progress", revision: 6, event: { type: "tool_execution_end", toolCallId: "live", result: { content: { answer: 42 }, details: 0 }, isError: false } })
+    w.flush()
+    expect(w.controller.getModel().live?.tools[0]).toMatchObject({
+      hasCall: true,
+      args: { raw: [1, 2] },
+      callCompleteness: "complete",
+      partial: "replacement",
+      resultContent: { answer: 42 },
+      resultDetails: 0,
+      resultIsError: false,
+      resultCompleteness: "complete",
+      done: true,
+    })
+  })
+
+  test("a streamed result folds once under its actual call and the snapshot keeps one owner", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "running", messages: [] } })
+    const assistant = { role: "assistant", content: [{ type: "toolCall", id: "joined", name: "literal", arguments: { attempt: true } }] }
+    const result = { role: "toolResult", toolCallId: "joined", toolName: "literal", content: [{ type: "text", text: "done" }], details: { receipt: 1 } }
+    w.emit({ kind: "progress", revision: 2, event: { type: "message_end", message: assistant } })
+    w.emit({ kind: "progress", revision: 3, event: { type: "message_end", message: result } })
+    w.flush()
+    expect(w.controller.getModel().entries).toHaveLength(1)
+    const folded = w.controller.getModel().entries[0]
+    if (folded?.kind !== "assistant") throw new Error("expected assistant")
+    expect(folded.tools).toHaveLength(1)
+    expect(folded.tools[0]?.resultContent).toEqual(result.content)
+
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 4, status: "idle", messages: [assistant, result] } })
+    w.flush()
+    expect(w.controller.getModel().entries).toHaveLength(1)
+    const settled = w.controller.getModel().entries[0]
+    if (settled?.kind !== "assistant") throw new Error("expected assistant")
+    expect(settled.tools).toHaveLength(1)
+    expect(settled.tools[0]?.resultDetails).toEqual({ receipt: 1 })
+    expect(settled.tools[0]?.resultIsError).toBeNull()
+  })
+
   test("a lost stream knocks again; the fresh greeting re-syncs", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })

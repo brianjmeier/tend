@@ -71,3 +71,9 @@ describe("public conversation presentation", () => {
     expect(view.getByRole("textbox") === editor).toBe(true)
   })
 })
+
+test("tool body selection inherits explicitly and null hides only its slot", () => {
+  const Body = () => <span>selected tool</span>
+  expect(resolveConversationPresentation({ ToolBody: Body }).ToolBody).toBe(Body)
+  expect(resolveConversationPresentation({ ToolBody: Body }, { ToolBody: null }).ToolBody).toBeNull()
+})

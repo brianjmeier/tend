@@ -1,3 +1,4 @@
+import { PiConversationToolBody } from "../../../examples/ui/conversation-pi"
 import { useEffect, useState } from "react"
 import { DefaultConversationFooter, Press, type ConversationFooterProps, type ConversationPresentation } from "../../../packages/kit/src/index"
 import { createFakeTendClient, type TendBoardContext, type TendBoardSession, type TendChatPort } from "../../../packages/protocol/src/client"
@@ -10,6 +11,7 @@ function CustomFooter(props: ConversationFooterProps) {
   </div>
 }
 const custom: ConversationPresentation = {
+  ToolBody: PiConversationToolBody,
   Footer: CustomFooter,
   Activity: ({ status }) => <div role="status" className="py-1 text-meta text-muted">{status === "compacting" ? "Custom compaction status" : "Custom working status"}</div>,
   InitialLoading: () => <div role="status" className="py-3 text-meta">Custom first connection…</div>,
@@ -27,7 +29,7 @@ export function ConfigurableChatFixture() {
     let status: "idle" | "running" | "compacting" = "idle"
     let ready = false
     let widgets: Array<{ key: string; placement: "aboveEditor" | "belowEditor"; lines: string[] }> = []
-    const messages: Array<{ role: string; content: string | Array<{ type: string; text: string }> }> = []
+    const messages: Array<Record<string, unknown>> = []
     const state = () => ({ epoch, revision, status, draft, messages: [...messages], widgets,
       model: { id: "fixture-model-complete-identity", provider: "fixture", name: "Fixture model" }, thinkingLevel: "high",
       stats: { contextUsage: { tokens: 41200, contextWindow: 1000000, percent: 4.12 }, tokens: { input: 50, cacheRead: 50 }, cost: 0.12 }, statusLines: { sample: "Extension status" } })
@@ -51,6 +53,12 @@ export function ConfigurableChatFixture() {
     return { client, session, context, subscriptions: () => subscriptions,
       connect() { ready = true; publish() },
       run() { ready = true; status = "running"; messages.push({ role: "assistant", content: [{ type: "text", text: "The same conversation keeps its draft while its presentation changes." }] }); publish() },
+      tools() { ready = true; status = "running"; messages.push(
+        { role: "assistant", content: [{ type: "toolCall", id: "edit-fixture", name: "edit", arguments: { path: "example.ts", oldText: "const value = 1", newText: "const value = 2" } }] },
+        { role: "toolResult", toolCallId: "edit-fixture", toolName: "edit", content: [{ type: "text", text: "Edited example.ts" }], isError: false },
+        { role: "assistant", content: [{ type: "toolCall", id: "unknown-fixture", name: "thread_read", arguments: { path: "/skills/example/SKILL.md", nested: { count: 4 } } }] },
+        { role: "toolResult", toolCallId: "unknown-fixture", toolName: "thread_read", content: [{ type: "text", text: "Literal failed result" }], isError: true },
+      ); publish() },
       stream() { revision++; for (const listener of listeners) listener.onLine({ kind: "progress", revision, event: { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Live text through the selected presentation. " } } }) },
       reconnect() { for (const listener of listeners) listener.onClosed() },
       compact() { status = "compacting"; publish() },
@@ -66,6 +74,7 @@ export function ConfigurableChatFixture() {
       <Press size="sm" onClick={() => setAppearance(value => value === "light" ? "dark" : "light")}>Toggle appearance</Press>
       <Press size="sm" onClick={held.connect}>Connect empty</Press>
       <Press size="sm" onClick={held.run}>Start work</Press>
+      <Press size="sm" onClick={held.tools}>Show tools</Press>
       <Press size="sm" onClick={held.stream}>Stream text</Press>
       <Press size="sm" onClick={held.reconnect}>Reconnect</Press>
       <Press size="sm" onClick={held.compact}>Compact</Press>

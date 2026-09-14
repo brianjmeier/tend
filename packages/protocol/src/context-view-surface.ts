@@ -157,6 +157,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "DefaultConversationActivity",
     "DefaultConversationInitialLoading",
     "DefaultConversationWidget",
+    "DefaultConversationToolBody",
     "Confirm",
     "EmptyState",
     "BOARD_CARD_DRAG_TYPE",

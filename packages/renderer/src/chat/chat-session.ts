@@ -57,6 +57,15 @@ export type ToolCallView = {
    *  and the reference the row expands it by. */
   omitted: { bytes: number; lines: number } | null
   content: ConversationContentRef | null
+  /** Raw bounded facts for authored bodies. Optional means the older source
+   *  did not observe the fact; an observed literal null remains null. */
+  hasCall?: boolean
+  callCompleteness?: "complete" | "preview"
+  callContent?: ConversationContentRef | null
+  resultContent?: unknown
+  resultDetails?: unknown
+  resultIsError?: boolean | null
+  resultCompleteness?: "complete" | "preview"
 }
 
 export type ChatEntry =
@@ -94,6 +103,7 @@ export type ChatEntry =
   | { kind: "bash"; key: string; command: string; output: string; exitCode: number | null }
   | { kind: "compaction"; key: string; summary: string }
   | { kind: "receipt"; key: string; label: string; body: string; omitted?: { bytes: number; lines: number } | null }
+  | { kind: "tool-result"; key: string; entryId: string | null; tool: ToolCallView }
 
 export type LiveTail = {
   textParts: string[]
@@ -194,6 +204,55 @@ const omittedOf = (message: PiMessage): { bytes: number; lines: number } | null 
   return { bytes: typeof held?.bytes === "number" ? held.bytes : 0, lines: typeof held?.lines === "number" ? held.lines : 0 }
 }
 
+const legacyDetailsOf = (details: unknown): Json | null =>
+  (details as Json | undefined) ?? null
+
+const completenessOf = (
+  message: PiMessage,
+  content: ConversationContentRef | null = null,
+): "complete" | "preview" =>
+  message.deferred === true || omittedOf(message) !== null || content !== null
+    ? "preview"
+    : "complete"
+
+const resultToolOf = (
+  message: PiMessage,
+  content: ConversationContentRef | null,
+): ToolCallView => ({
+  toolCallId: typeof message.toolCallId === "string" ? message.toolCallId : "",
+  toolName: typeof message.toolName === "string" ? message.toolName : "",
+  args: {},
+  partial: null,
+  resultText: textOf(message.content),
+  details: legacyDetailsOf(message.details),
+  isError: message.isError === true,
+  done: true,
+  omitted: omittedOf(message),
+  content,
+  hasCall: false,
+  resultContent: message.content,
+  resultDetails: message.details,
+  resultIsError: typeof message.isError === "boolean" ? message.isError : null,
+  resultCompleteness: completenessOf(message, content),
+})
+
+const applyResult = (
+  owner: ToolCallView,
+  message: PiMessage,
+  content: ConversationContentRef | null,
+): void => {
+  owner.resultText = textOf(message.content)
+  owner.details = legacyDetailsOf(message.details)
+  owner.isError = message.isError === true
+  owner.done = true
+  owner.omitted = omittedOf(message)
+  owner.content = content
+  owner.resultContent = message.content
+  owner.resultDetails = message.details
+  owner.resultIsError = typeof message.isError === "boolean" ? message.isError : null
+  owner.resultCompleteness = completenessOf(message, content)
+}
+
 const entryFromMessage = (
   message: PiMessage,
   key: string,
@@ -245,6 +304,8 @@ const entryFromMessage = (
             done: true,
             omitted: null,
             content: null,
+            hasCall: true,
+            callCompleteness: completenessOf(message),
           })),
         stopReason: message.stopReason ?? null,
         errorMessage: typeof message.errorMessage === "string" ? message.errorMessage : null,
@@ -294,26 +355,28 @@ const reduceMessages = (
       if (owner !== undefined) {
         /* A deferred result folds under its call like any other: it reads by
            its own head, and says what is still waiting behind it. */
-        owner.resultText = textOf(message.content)
-        owner.details = (message.details as Json | undefined) ?? null
-        owner.isError = message.isError === true
-        owner.done = true
-        owner.omitted = omittedOf(message)
-        owner.content = refAt(index) ?? null
+        applyResult(owner, message, refAt(index) ?? null)
       } else {
         // Paging and assistant previews can omit a tool call while its result
         // is loaded. Keep that independent message readable by its stable key;
         // reducing again folds it once if the complete owner later arrives.
-        entries.push({ kind: "receipt", key: keyAt(index),
-          label: message.deferred ? "Deferred tool result" : "Tool result",
-          body: textOf(message.content) || JSON.stringify(message), omitted: omittedOf(message) })
+        entries.push({
+          kind: "tool-result",
+          key: keyAt(index),
+          entryId: messageEntryIds[index] ?? null,
+          tool: resultToolOf(message, refAt(index) ?? null),
+        })
       }
       return
     }
     const entry = entryFromMessage(message, keyAt(index), messageEntryIds[index] ?? null)
     if (entry === null) return
     if (entry.kind === "assistant") {
-      for (const tool of entry.tools) toolOwners.set(tool.toolCallId, tool)
+      for (const tool of entry.tools) {
+        tool.callContent = refAt(index) ?? null
+        tool.callCompleteness = completenessOf(message, tool.callContent)
+        toolOwners.set(tool.toolCallId, tool)
+      }
     }
     entries.push(entry)
   })
@@ -852,6 +915,8 @@ export const createChatController = (
             done: false,
             omitted: null,
             content: null,
+            hasCall: true,
+            callCompleteness: "complete",
           })
         }
         break
@@ -892,6 +957,10 @@ export const createChatController = (
           tool.details = live.details
           tool.isError = live.isError
           tool.done = live.done
+          tool.resultContent = live.resultContent
+          tool.resultDetails = live.resultDetails
+          tool.resultIsError = live.resultIsError
+          tool.resultCompleteness = live.resultCompleteness
           liveTools.set(tool.toolCallId, tool)
         } else if (live === undefined) {
           /* No execution record yet: the call streamed but has not ended —
@@ -1074,6 +1143,10 @@ export const createChatController = (
                 tool.details = seen.details
                 tool.isError = seen.isError
                 tool.done = seen.done
+                tool.resultContent = seen.resultContent
+                tool.resultDetails = seen.resultDetails
+                tool.resultIsError = seen.resultIsError
+                tool.resultCompleteness = seen.resultCompleteness
               } else {
                 tool.done = false
               }
@@ -1090,13 +1163,21 @@ export const createChatController = (
           }
           folded = [...folded, entry]
         }
-        if (message.role === "toolResult" && typeof message.toolCallId === "string") {
-          const owner = liveTools.get(message.toolCallId)
+        if (message.role === "toolResult") {
+          const owner = typeof message.toolCallId === "string" ? liveTools.get(message.toolCallId) : undefined
           if (owner !== undefined) {
-            owner.resultText = textOf(message.content)
-            owner.details = (message.details as Json | undefined) ?? null
-            owner.isError = message.isError === true
-            owner.done = true
+            applyResult(owner, message, null)
+          } else {
+            const orphan: ChatEntry = { kind: "tool-result", key: nextKey("f"), entryId: null, tool: resultToolOf(message, null) }
+            foldedBytes += utf8.encode(JSON.stringify(orphan)).byteLength
+            if (foldedBytes > CONVERSATION_PAINT_BYTES) {
+              folded = []
+              foldedBytes = 0
+              interruptPaint()
+              reconcile()
+              break
+            }
+            folded = [...folded, orphan]
           }
         }
         publish()
@@ -1118,6 +1199,8 @@ export const createChatController = (
             done: false,
             omitted: null,
             content: null,
+            hasCall: true,
+            callCompleteness: "complete",
           })
         }
         publish()
@@ -1141,9 +1224,13 @@ export const createChatController = (
         if (tool !== undefined) {
           const result = event.result as { content?: unknown; details?: unknown } | undefined
           tool.resultText = textOf(result?.content)
-          tool.details = (result?.details as Json | undefined) ?? null
+          tool.details = legacyDetailsOf(result?.details)
           tool.isError = event.isError === true
           tool.done = true
+          tool.resultContent = result?.content
+          tool.resultDetails = result?.details
+          tool.resultIsError = typeof event.isError === "boolean" ? event.isError : null
+          tool.resultCompleteness = "complete"
           refreshFoldedOwning(id)
           publish()
         }

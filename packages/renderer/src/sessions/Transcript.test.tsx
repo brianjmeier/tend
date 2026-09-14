@@ -3,9 +3,11 @@ import "../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 
+import { PiConversationToolBody } from "../../../../examples/ui/conversation-pi"
+import { AnnotationContext } from "../chat/DiffAnnotation"
 import type { ChatEntry } from "../chat/chat-session"
 import { installExternalLinkPort } from "../platform/external-links"
-import { ContentContext, Entry, LEAF_PHRASES, TailLoader, type ContentPort } from "./Transcript"
+import { ContentContext, ToolPresentationContext, Entry, LEAF_PHRASES, TailLoader, type ContentPort } from "./Transcript"
 
 afterEach(() => {
   cleanup()
@@ -130,36 +132,12 @@ describe("addresses in a person's own words", () => {
   })
 })
 
-/* pi loads a skill by reading its SKILL.md (pi docs/skills.md). A person
-   scanning the transcript wants to see 'the agent picked up a skill', not
-   another file read with a long path. */
-describe("a skill load is its own trace, not a file read", () => {
-  const readEntry = (path: string): ChatEntry => ({
-    kind: "assistant",
-    key: "a",
-    textParts: [],
-    thinkingParts: [],
-    tools: [{ toolCallId: "t", toolName: "read", args: { path }, partial: null, resultText: "", details: null, isError: false, done: true, omitted: null, content: null }],
-    stopReason: "stop",
-    errorMessage: null,
-    model: null,
-  })
-
-  test("a read of SKILL.md prints as a skill row named after the skill's directory", () => {
-    const view = render(<Entry entry={readEntry("/Users/maria/.pi/agent/skills/brave-search/SKILL.md")} />)
-    expect(view.container.querySelector('[data-trace="skill"]')).not.toBeNull()
-    expect(view.container.querySelector('[data-trace="read"]')).toBeNull()
-    expect(view.getByText("skill")).toBeDefined()
-    expect(view.getByText("brave-search")).toBeDefined()
-    expect(view.queryByText("/Users/maria/.pi/agent/skills/brave-search/SKILL.md")).toBeNull()
-  })
-
-  test("any other read stays a read", () => {
-    const view = render(<Entry entry={readEntry("/repo/skills/README.md")} />)
-    expect(view.container.querySelector('[data-trace="read"]')).not.toBeNull()
-    expect(view.container.querySelector('[data-trace="skill"]')).toBeNull()
-    expect(view.getByText("/repo/skills/README.md")).toBeDefined()
-  })
+test("generic tools keep literal names and arguments without Pi conventions", () => {
+  const view = render(<Entry entry={{ kind: "assistant", key: "a", textParts: [], thinkingParts: [], tools: [{ toolCallId: "t", toolName: "thread_read", args: { path: "/skills/search/SKILL.md", count: 3 }, partial: null, resultText: "result", details: null, isError: false, done: false, omitted: null, content: null }], stopReason: null, errorMessage: null, model: null }} />)
+  expect(view.getByText("thread_read")).toBeDefined()
+  expect(view.container.querySelector('[data-trace="skill"]')).toBeNull()
+  expect(view.container.textContent).toContain('/skills/search/SKILL.md')
+  expect(view.container.textContent).toContain('"count": 3')
 })
 
 describe("a tool result the page carried head-first", () => {
@@ -201,4 +179,76 @@ describe("a tool result the page carried head-first", () => {
     await waitFor(() => expect(view.getByText("The referenced content changed")).toBeDefined())
     expect(view.getByText("line 0\nline 1", { normalizer: text => text })).toBeDefined()
   })
+})
+
+
+describe("selected tool body custody", () => {
+  const tool = { toolCallId: "actual-call", toolName: "custom_edit", args: { count: 42 }, callCompleteness: "complete" as const, resultContent: ["literal", 7], resultDetails: { nested: true }, resultIsError: true, resultCompleteness: "complete" as const, partial: null, resultText: "refusal", details: null, isError: true, done: true, omitted: null, content: { id: "result-ref", byteLength: 10 } }
+  const entry: ChatEntry = { kind: "assistant", key: "entry-key", textParts: [], thinkingParts: [], tools: [tool], stopReason: null, errorMessage: null, model: null }
+  test("custom bodies receive literal identity, and null cannot hide host refusal or original access", () => {
+    const seen: unknown[] = [], opened: string[] = []
+    const Body = (props: import("../../../kit/src/conversation").ConversationToolBodyProps) => { seen.push(props.tool); return <p>Authored body</p> }
+    const tree = (component: typeof Body | null) => <ContentContext.Provider value={{ read: async () => ({ text: "original", complete: true, byteLength: 8 }), open: ref => { opened.push(ref.id) } }}><ToolPresentationContext.Provider value={{ sessionId: "actual-session", epoch: 9, component }}><Entry entry={entry} /></ToolPresentationContext.Provider></ContentContext.Provider>
+    const view = render(tree(Body))
+    expect(seen[0]).toMatchObject({ sessionId: "actual-session", epoch: 9, entryKey: "entry-key", toolCallId: "actual-call", toolName: "custom_edit", call: { arguments: { count: 42 }, completeness: "complete" }, result: { content: ["literal", 7], details: { nested: true }, isError: true }, phase: "completed" })
+    expect(view.getByText("failed")).toBeDefined()
+    view.rerender(tree(null))
+    expect(view.queryByText("Authored body")).toBeNull()
+    expect(view.getByText("failed")).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Open original result" }))
+    expect(opened).toEqual(["result-ref"])
+    const detail = view.container.querySelector("details")!
+    detail.open = true
+    fireEvent(detail, new window.Event("toggle"))
+    expect(view.container.textContent).toContain('"count": 42')
+  })
+  test("throwing selection falls back to raw values and a replacement recovers", () => {
+    const Broken = () => { throw new Error("bad authored tool") }
+    const Healthy = () => <p>Recovered body</p>
+    const tree = (component: typeof Healthy) => <ToolPresentationContext.Provider value={{ sessionId: "s", epoch: 1, component }}><Entry entry={entry} /></ToolPresentationContext.Provider>
+    const view = render(tree(Broken))
+    expect(view.getByText("Custom tool body unavailable. Showing the default.")).toBeDefined()
+    expect(view.container.textContent).toContain('"nested": true')
+    view.rerender(tree(Healthy))
+    expect(view.getByText("Recovered body")).toBeDefined()
+  })
+  test("orphan results stay visible without fabricated call facts", () => {
+    let facts: unknown
+    const Body = (props: import("../../../kit/src/conversation").ConversationToolBodyProps) => { facts = props.tool; return props.fallback }
+    const view = render(<ToolPresentationContext.Provider value={{ sessionId: "s", epoch: 1, component: Body }}><Entry entry={{ kind: "tool-result", key: "orphan", entryId: "history-id", tool: { ...tool, toolCallId: "", toolName: "", hasCall: false } }} /></ToolPresentationContext.Provider>)
+    expect(view.getByText("Tool result")).toBeDefined()
+    expect(facts).toMatchObject({ toolCallId: null, toolName: null, call: null, entryKey: "orphan" })
+  })
+  test("all supplied text remains available beyond the paint preview", () => {
+    const text = "x".repeat(9000) + "retained-tail"
+    const view = render(<Entry entry={{ ...entry, tools: [{ ...tool, resultContent: text, resultDetails: null }] }} />)
+    expect(view.container.textContent).not.toContain("retained-tail")
+    fireEvent.click(view.getByRole("button", { name: "Show all supplied content" }))
+    expect(view.container.textContent).toContain("retained-tail")
+  })
+})
+
+
+test("selected Pi edit uses the stable host annotation component and each session's port", async () => {
+  const sent: string[][] = [[], []]
+  const tool = { toolCallId: "edit-call", toolName: "edit", args: { path: "file.ts", oldText: "old", newText: "new" }, callCompleteness: "complete" as const, resultContent: "edited", resultDetails: null, resultCompleteness: "complete" as const, resultIsError: false, partial: null, resultText: "edited", details: null, isError: false, done: true, omitted: null, content: null }
+  const entry: ChatEntry = { kind: "assistant", key: "a", textParts: [], thinkingParts: [], tools: [tool], stopReason: null, errorMessage: null, model: null }
+  const tree = () => <>{sent.map((_, index) => <div key={index} data-session={index}><AnnotationContext.Provider value={{ send: async body => { sent[index]!.push(body) } }}><ToolPresentationContext.Provider value={{ sessionId: `session-${index}`, epoch: 1, component: PiConversationToolBody }}><Entry entry={entry} /></ToolPresentationContext.Provider></AnnotationContext.Provider></div>)}</>
+  const view = render(tree())
+  for (const button of view.getAllByRole("button", { name: /edit actual|edit edit-call/ })) fireEvent.click(button)
+  fireEvent.click(view.getAllByRole("button", { name: "Annotate line 2" })[0]!)
+  const note = view.getByRole("textbox", { name: "Annotation" }) as HTMLTextAreaElement
+  fireEvent.input(note, { target: { value: "keep this note" } })
+  view.rerender(tree())
+  expect(view.getByRole("textbox", { name: "Annotation" })).toBe(note)
+  expect(note.value).toBe("keep this note")
+  fireEvent.click(view.getByRole("button", { name: "Send" }))
+  await waitFor(() => expect(sent[0]).toHaveLength(1))
+  expect(sent[0]![0]).toContain("file.ts")
+  expect(sent[0]![0]).toContain("keep this note")
+  expect(sent[1]).toEqual([])
+  view.rerender(<Entry entry={entry} />)
+  fireEvent.click(view.getByRole("button", { name: /edit edit-call/ }))
+  expect(view.queryByRole("button", { name: "Annotate line 2" })).toBeNull()
+  expect(view.container.textContent).toContain('"oldText": "old"')
 })

@@ -645,7 +645,7 @@ describe("option cards, live (ledger 269)", () => {
   test("the freeform sentinel is never a card; the composer's words answer the select with the sentinel, then the follow-up input with the words", async () => {
     const { view, spoken } = mount(asking("r1", "Which scope?", ["Emit only", "Emit + deliver", "\u270f\ufe0f Type custom response..."]))
     await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(2))
-    expect(view.queryByText(/custom response/)).toBeNull()
+    expect(view.queryByRole("radio", { name: /custom response/ })).toBeNull()
     expect(field(view).placeholder).toBe("Answer, or steer…")
     fireEvent.input(field(view), { target: { value: "neither — split it" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
@@ -1007,11 +1007,14 @@ describe("authored conversation parts", () => {
     const props = { client, session: session("composition"), context: context(), sessions: new Map<string, TendBoardSession>() }
     let seen: ConversationFooterProps | undefined
     const CustomFooter = (facts: ConversationFooterProps) => { seen = facts; return <div>Authored footer<DefaultConversationFooter {...facts} /></div> }
-    const parts: ConversationPresentation = { Footer: CustomFooter, Activity: ({ status }) => <p>Authored {status}</p> }
+    const parts: ConversationPresentation = { ToolBody: ({ tool }) => <p>Selected tool {tool.toolName}</p>, Footer: CustomFooter, Activity: ({ status }) => <p>Authored {status}</p> }
     const view = render(<SessionSurface {...props} />)
     await waitFor(() => expect(field(view).value).toBe("Unsent words"))
     const editor = field(view)
+    act(() => pushProgress("composition", 2, { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Live prelude" } }))
+    act(() => pushProgress("composition", 3, { type: "tool_execution_start", toolCallId: "composition-tool", toolName: "literal_tool", args: { value: "original" } }))
     view.rerender(<SessionSurface {...props} presentation={parts} />)
+    await waitFor(() => expect(view.getByText("Selected tool literal_tool")).toBeDefined())
     expect(field(view)).toBe(editor)
     expect(editor.value).toBe("Unsent words")
     expect(view.getByText("Authored running")).toBeDefined()
@@ -1019,10 +1022,10 @@ describe("authored conversation parts", () => {
     expect(subscriptions).toBe(1)
     expect(seen?.modelIdentity?.name).toBe("Kimi K3")
     expect(seen?.modelIdentity?.provider).toBeNull()
-    act(() => pushProgress("composition", 2, { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Still streaming through custom parts" } }))
-    await waitFor(() => expect(view.getByText("Still streaming through custom parts")).toBeDefined())
+    act(() => pushProgress("composition", 4, { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Still streaming through custom parts" } }))
+    await waitFor(() => expect(view.getByText(/Still streaming through custom parts/)).toBeDefined())
     expect(field(view)).toBe(editor)
-    act(() => pushSnapshot("composition", { revision: 3, status: "compacting", draft: "Unsent words", messages: [{ role: "assistant", content: [{ type: "text", text: "Standing transcript" }] }], widgets: [{ key: "opaque", placement: "aboveEditor", lines: ["Standing widget"] }], pendingRequests: [{ id: "ask-composition", method: "input", title: "Your answer" }] }))
+    act(() => pushSnapshot("composition", { revision: 5, status: "compacting", draft: "Unsent words", messages: [{ role: "assistant", content: [{ type: "text", text: "Standing transcript" }] }], widgets: [{ key: "opaque", placement: "aboveEditor", lines: ["Standing widget"] }], pendingRequests: [{ id: "ask-composition", method: "input", title: "Your answer" }] }))
     await waitFor(() => expect(view.getByText("Authored compacting")).toBeDefined())
     expect(view.getByText("Standing widget")).toBeDefined()
     expect(field(view)).toBe(editor)
