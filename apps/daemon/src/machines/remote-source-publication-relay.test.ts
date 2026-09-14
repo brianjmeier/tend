@@ -22,6 +22,8 @@ const files = sourceBytes.map(file => ({ path: file.path, contents: file.bytes.t
 const capture = { manifest: createContextSourceManifest(sourceBytes), files, sourceDigest: digestEncodedContextTransferFiles(files) }
 const input = { requestId: "offline", source: { machine: peer, directory: "/new-authoring-directory", expectedManifest: capture.manifest },
   destinationName: "not-known-at-deployment", operation: { kind: "create" as const } }
+const registerPublicationOwner: NonNullable<DaemonChannelClient["registerPublicationOwner"]> = async value =>
+  ({ version: 1, ownerId: value.ownerId, machineId: value.machineId })
 const world = async () => {
   const root = await mkdtemp(join(await realpath(tmpdir()), "tend-publication-authority-")); roots.push(root)
   const mac = join(root, "mac"), devbox = join(root, "devbox")
@@ -38,6 +40,7 @@ test("the managed relay settles durable origin custody after a lost acknowledgem
   const provision = await mac.authority.issue(peer, "author", generation)
   await devbox.authority.accept(provision, { machineId: peer, contextId: "author", fingerprint: generation })
   const origin = await openSourcePublicationOrigin({ runtime: devbox.runtime, stateDirectory: setup.devbox, machineId: peer, authority: devbox.authority })
+  origin.wireAuthorityGate(run => run([]))
   const directory = join(setup.root, "source"); await mkdir(directory)
   await writeFile(join(directory, "tend.context.ts"), sourceBytes[0]!.bytes)
   const loadInput = { ...input, source: { ...input.source, directory } }
@@ -49,7 +52,7 @@ test("the managed relay settles durable origin custody after a lost acknowledgem
   let publications = 0, loseAcknowledgement = true
   const receipt = { requestId: input.requestId, contextId: "child", sourceDigest: capture.sourceDigest, destinationName: input.destinationName,
     activation: { machine: peer, fingerprint: "b".repeat(64), revision: 83 }, viewStatus: "failed" as const }
-  const client: DaemonChannelClient = { rpc: async (name, data, options) => {
+  const client: DaemonChannelClient = { registerPublicationOwner, rpc: async (name, data, options) => {
     expect(options?.publicationCredential).toBe(provision.credential)
     expect(options?.maximumResponseBytes).toBeGreaterThan(0)
     const method = name.slice("source-publications.".length) as "list" | "read" | "settle"
@@ -58,12 +61,12 @@ test("the managed relay settles durable origin custody after a lost acknowledgem
     return result
   }, view: async () => "", openConversationStream: async () => { throw new Error("unused") }, readSnapshots: async () => {} }
   const relay = createSourcePublicationRelay({ runtime: mac.runtime, authority: mac.authority,
-    machines: { machineIds: () => [peer], clientForMachine: () => client },
+    machines: { machineIds: () => [peer], clientForMachine: () => client, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: (_machine, run) => run([]) },
     loads: { loadPublication: async (machine, raw, source) => {
       const request = mac.authority.verify(machine, raw)
       if (request.input.requestId === "refused") throw new ContextLoadRefusedError("The expected context source changed.")
       expect(request.input).toEqual(loadInput); expect(source).toEqual(capture); publications++; return receipt
-    } },
+    }, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: run => run([]) },
     pollIntervalMs: 0 })
   await expect(relay.pollOnce()).rejects.toThrow("lost settlement acknowledgement")
   await relay.pollOnce()
@@ -81,11 +84,11 @@ test("a failed poll pass is reported to the daemon and latched, and the next pas
   let passes = 0
   const reports: [string, unknown][] = []
   const failure = new Error("the peer is unreachable")
-  const client: DaemonChannelClient = { rpc: async () => { passes += 1; throw failure },
+  const client: DaemonChannelClient = { registerPublicationOwner, rpc: async () => { passes += 1; throw failure },
     view: async () => "", openConversationStream: async () => { throw new Error("unused") }, readSnapshots: async () => {} }
   const relay = createSourcePublicationRelay({ runtime: mac.runtime, authority: mac.authority,
-    machines: { machineIds: () => [peer], clientForMachine: () => client },
-    loads: { loadPublication: async () => { throw new Error("must not publish") } },
+    machines: { machineIds: () => [peer], clientForMachine: () => client, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: (_machine, run) => run([]) },
+    loads: { loadPublication: async () => { throw new Error("must not publish") }, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: run => run([]) },
     pollIntervalMs: 1, report: (message, error) => reports.push([message, error]) })
   relay.start()
   const deadline = Date.now() + 5_000
@@ -103,15 +106,15 @@ test("a pass the relay's own shutdown aborted is not reported as a failure", asy
   const setup = await world(), mac = await setup.open(setup.mac, "local")
   const entered = Promise.withResolvers<void>()
   const reports: [string, unknown][] = []
-  const client: DaemonChannelClient = { rpc: async (_name, _input, options) => {
+  const client: DaemonChannelClient = { registerPublicationOwner, rpc: async (_name, _input, options) => {
       entered.resolve()
       /* A peer that answers only by acknowledging the abort. */
       await new Promise<never>((_, reject) => options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason), { once: true }))
     },
     view: async () => "", openConversationStream: async () => { throw new Error("unused") }, readSnapshots: async () => {} }
   const relay = createSourcePublicationRelay({ runtime: mac.runtime, authority: mac.authority,
-    machines: { machineIds: () => [peer], clientForMachine: () => client },
-    loads: { loadPublication: async () => { throw new Error("must not publish") } },
+    machines: { machineIds: () => [peer], clientForMachine: () => client, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: (_machine, run) => run([]) },
+    loads: { loadPublication: async () => { throw new Error("must not publish") }, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: run => run([]) },
     pollIntervalMs: 1, report: (message, error) => reports.push([message, error]) })
   relay.start()
   await entered.promise
@@ -122,11 +125,11 @@ test("a pass the relay's own shutdown aborted is not reported as a failure", asy
 test("relay shutdown aborts the managed request and joins its entered response before releasing custody", async () => {
   const setup = await world(), mac = await setup.open(setup.mac, "local")
   const entered = Promise.withResolvers<AbortSignal>(), released = Promise.withResolvers<void>()
-  const client: DaemonChannelClient = { rpc: async (_name, _input, options) => { entered.resolve(options!.signal!); await released.promise; return [] },
+  const client: DaemonChannelClient = { registerPublicationOwner, rpc: async (_name, _input, options) => { entered.resolve(options!.signal!); await released.promise; return [] },
     view: async () => "", openConversationStream: async () => { throw new Error("unused") }, readSnapshots: async () => {} }
   const relay = createSourcePublicationRelay({ runtime: mac.runtime, authority: mac.authority,
-    machines: { machineIds: () => [peer], clientForMachine: () => client },
-    loads: { loadPublication: async () => { throw new Error("must not publish") } }, pollIntervalMs: 0 })
+    machines: { machineIds: () => [peer], clientForMachine: () => client, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: (_machine, run) => run([]) },
+    loads: { loadPublication: async () => { throw new Error("must not publish") }, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: run => run([]) }, pollIntervalMs: 0 })
   const polling = relay.pollOnce(), signal = await entered.promise
   let stopped = false
   const closing = relay.stop().then(() => { stopped = true })
@@ -149,6 +152,64 @@ test("a managed hosting grant survives both daemon restarts and permits a previo
   expect(nextDevbox.authority.received("author", generation)).toEqual(provision)
   expect(nextMac.authority.verify(peer, request)).toEqual(request)
   expect(await nextDevbox.authority.authorizeOwner(provision.credential)).toEqual({ ownerId: provision.grant.ownerId, peerMachineId: peer })
+})
+
+test("relay automatically retires a replaced generation before bounded issue capacity is needed", async () => {
+  const setup = await world()
+  const macRuntime = createDaemonRuntime(), peerRuntime = createDaemonRuntime(); runtimes.push(macRuntime, peerRuntime)
+  const mac = await openSourcePublicationAuthority({ runtime: macRuntime, stateDirectory: setup.mac, machineId: "local", limits: { grants: 2 } })
+  const dev = await openSourcePublicationAuthority({ runtime: peerRuntime, stateDirectory: setup.devbox, machineId: peer, limits: { grants: 2 } })
+  const first = await mac.issue(peer, "author", generation), secondGeneration = "b".repeat(64), second = await mac.issue(peer, "author", secondGeneration)
+  await dev.accept(first, { machineId: peer, contextId: "author", fingerprint: generation }); await dev.accept(second, { machineId: peer, contextId: "author", fingerprint: secondGeneration })
+  const origin = await openSourcePublicationOrigin({ runtime: peerRuntime, stateDirectory: setup.devbox, machineId: peer, authority: dev })
+  let localReferences = [{ contextId: "author", generation: secondGeneration }], remoteReferences = [...localReferences]
+  origin.wireAuthorityGate(run => run(remoteReferences))
+  let reconciliations = 0
+  const client: DaemonChannelClient = { registerPublicationOwner, rpc: (name, data, options) => {
+      if (name === "source-publications.reconcile-authority") reconciliations += 1
+      return origin.dispatch(name.slice("source-publications.".length) as never, options?.publicationCredential, data)
+    },
+    view: async () => "", openConversationStream: async () => { throw new Error("unused") }, readSnapshots: async () => {} }
+  const relay = createSourcePublicationRelay({ runtime: macRuntime, authority: mac,
+    machines: { machineIds: () => [peer], clientForMachine: () => client, publicationAuthorityReferenceDigest: () => localReferences.length ? secondGeneration : "none", withPublicationAuthorityGate: (_machine, run) => run(localReferences) },
+    loads: { loadPublication: async () => { throw new Error("unused") }, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: run => run([]) }, pollIntervalMs: 0 })
+  await relay.pollOnce()
+  expect(mac.inspect().issued).toBe(1); expect(dev.inspect().received).toBe(1)
+  expect(reconciliations).toBe(1)
+  await relay.pollOnce()
+  expect(reconciliations).toBe(1)
+  localReferences = []
+  await relay.pollOnce()
+  expect(reconciliations).toBe(2); expect(mac.inspect().issued).toBe(1); expect(dev.inspect().received).toBe(1)
+  remoteReferences = []
+  await relay.pollOnce()
+  expect(reconciliations).toBe(3); expect(mac.inspect().issued).toBe(0); expect(dev.inspect().received).toBe(0)
+  expect((await mac.issue(peer, "author", "c".repeat(64))).issuanceOrdinal).toBe(3)
+})
+
+test("an unavailable authority peer does not starve a healthy peer reconciliation", async () => {
+  const setup = await world(), unavailable = "brian@offline", healthy = peer
+  const macRuntime = createDaemonRuntime(), healthyRuntime = createDaemonRuntime(); runtimes.push(macRuntime, healthyRuntime)
+  const mac = await openSourcePublicationAuthority({ runtime: macRuntime, stateDirectory: setup.mac, machineId: "local" })
+  const healthyAuthority = await openSourcePublicationAuthority({ runtime: healthyRuntime, stateDirectory: setup.devbox, machineId: healthy })
+  await mac.issue(unavailable, "offline", generation)
+  const provision = await mac.issue(healthy, "healthy", generation)
+  await healthyAuthority.accept(provision, { machineId: healthy, contextId: "healthy", fingerprint: generation })
+  const origin = await openSourcePublicationOrigin({ runtime: healthyRuntime, stateDirectory: setup.devbox, machineId: healthy, authority: healthyAuthority })
+  origin.wireAuthorityGate(run => run([]))
+  const healthyClient: DaemonChannelClient = { registerPublicationOwner,
+    rpc: (name, data, options) => origin.dispatch(name.slice("source-publications.".length) as never, options?.publicationCredential, data),
+    view: async () => "", openConversationStream: async () => { throw new Error("unused") }, readSnapshots: async () => {} }
+  const offline = new Error("offline peer unavailable")
+  const relay = createSourcePublicationRelay({ runtime: macRuntime, authority: mac,
+    machines: { machineIds: () => [unavailable, healthy], clientForMachine: machine => machine === healthy ? healthyClient : undefined,
+      connectForMachine: async machine => { if (machine === unavailable) throw offline; return healthyClient },
+      publicationAuthorityReferenceDigest: machine => machine, withPublicationAuthorityGate: (_machine, run) => run([]) },
+    loads: { loadPublication: async () => { throw new Error("unused") }, publicationAuthorityReferenceDigest: () => generation,
+      withPublicationAuthorityGate: run => run([]) }, pollIntervalMs: 0 })
+  await expect(relay.pollOnce()).rejects.toBe(offline)
+  expect(mac.inspect().issued).toBe(1)
+  expect(healthyAuthority.inspect().received).toBe(0)
 })
 
 test("claimed owner identities and scope-swapped grants cannot cross the managed publication binding", async () => {

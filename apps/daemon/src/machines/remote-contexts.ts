@@ -44,7 +44,7 @@ import type { AttachCommand } from "../../../../packages/tend/src/index"
 import { hasExactKeys, isRecord, TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 
 import { createRemoteContextOwnership } from "./remote-context-ownership"
-import type { PublicationProvision } from "./remote-source-publication-protocol"
+import { publicationHash, type PublicationProvision } from "./remote-source-publication-protocol"
 import type {
   HostedContext,
   RemoteActivationGeneration,
@@ -403,9 +403,12 @@ export type RemoteContextCoordinator = {
   }>
   clientForContext(contextId: string): DaemonChannelClient | undefined
   clientForMachine(machineId: string): DaemonChannelClient | undefined
+  connectForMachine(machineId: string): Promise<DaemonChannelClient | undefined>
   machineForContext(contextId: string): string | undefined
   terminalForContext(contextId: string): string | undefined
   machineIds(): string[]
+  withPublicationAuthorityGate<Result>(machineId: string, run: (references: readonly { contextId: string; generation: string }[]) => Promise<Result>): Promise<Result>
+  publicationAuthorityReferenceDigest(machineId: string): string
   wrapAttach(machineId: string, command: AttachCommand): AttachCommand
   views: ViewStore
   stop(): Promise<void>
@@ -496,6 +499,8 @@ export const createRemoteContextCoordinator = (options: {
   void ready.catch(() => undefined)
   const scope = options.runtime.scope("services").child(beginShutdown)
   const operations = scope.child()
+  let publicationAuthorityGated = false
+  let admittedOperations = 0
 
   // The scope memoizes its closing Promise before running this admission
   // callback, so every explicit or root-driven stop observes the same one.
@@ -529,8 +534,11 @@ export const createRemoteContextCoordinator = (options: {
   const admit = <T>(
     operation: (signal: AbortSignal) => Promise<T>,
     afterStop: () => Promise<T>,
+    authorityOperation = false,
   ): Promise<T> => {
     if (!scope.accepting) return afterStop()
+    if (publicationAuthorityGated && !authorityOperation) return Promise.reject(new Error("Publication authority reconciliation is busy; retry."))
+    admittedOperations += 1
     const controller = new AbortController()
     const reply = Promise.withResolvers<T>()
     void reply.promise.catch(() => undefined)
@@ -539,6 +547,7 @@ export const createRemoteContextCoordinator = (options: {
     operations.runFork(Effect.promise(async () => {
       try { reply.resolve(await operation(controller.signal)) }
       catch (error) { reply.reject(error) }
+      finally { admittedOperations -= 1 }
     }).pipe(Effect.uninterruptible), () => controller.abort())
     return reply.promise
   }
@@ -845,6 +854,16 @@ export const createRemoteContextCoordinator = (options: {
     }
   }).then(readyCompletion.resolve, readyCompletion.reject)
 
+  const publicationReferences = (machineId: string) => {
+    const references = new Map<string, { contextId: string; generation: string }>()
+    for (const declaration of ownership.values()) if (declaration.machine.id === machineId) references.set(`${declaration.contextId}:${declaration.fingerprint}`, { contextId: declaration.contextId, generation: declaration.fingerprint })
+    for (const retained of ownership.suspendedValues()) if (retained.machineId === machineId) references.set(`${retained.contextId}:${retained.fingerprint}`, { contextId: retained.contextId, generation: retained.fingerprint })
+    for (const hosted of contexts.values()) if (hosted.machine.id === machineId) {
+      references.set(`${hosted.contextId}:${hosted.syncedFingerprint}`, { contextId: hosted.contextId, generation: hosted.syncedFingerprint })
+      if (hosted.activeFingerprint) references.set(`${hosted.contextId}:${hosted.activeFingerprint}`, { contextId: hosted.contextId, generation: hosted.activeFingerprint })
+    }
+    return [...references.values()]
+  }
   return {
     ready: () => ready,
     ownershipForSource: (directoryName) => {
@@ -933,7 +952,17 @@ export const createRemoteContextCoordinator = (options: {
       }
       const candidateMachine = await options.gateway.resolve(input.host)
       if (stopped || !current()) return
-      const publication = await options.issuePublication?.(candidateMachine.id, input.contextId, input.fingerprint)
+      let publication: PublicationProvision | undefined
+      try { publication = await options.issuePublication?.(candidateMachine.id, input.contextId, input.fingerprint) }
+      catch (error) {
+        if (!(error instanceof Error) || !error.message.startsWith("Publication permissions are full while recovery waits for ")) throw error
+        // Establish the trusted managed channel after a full-authority refusal.
+        // The relay can register and retire old grants before the exact sync is
+        // retried, without publishing an ownership declaration for an ungranted
+        // generation.
+        await supervisorFor(candidateMachine).supervisor.connect()
+        throw error
+      }
       if (stopped || !current()) return
       const retained = ownership.suspended(input.contextId)
       if (retained !== undefined && (
@@ -1362,6 +1391,14 @@ export const createRemoteContextCoordinator = (options: {
     },
     clientForMachine: (machineId) =>
       machines.get(machineId)?.supervisor.currentClient(),
+    connectForMachine: (machineId) => admit(async () => {
+      const existing = machines.get(machineId)
+      if (existing) return existing.supervisor.connect()
+      const machine = await options.gateway.resolve(machineId)
+      if (!scope.accepting) return undefined
+      if (machine.id !== machineId) rejectDuplicateSource()
+      return supervisorFor(machine).supervisor.connect()
+    }, async () => undefined),
     rearm: (reason) => {
       if (stopped) return
       defaultReport(`[tend] connections re-armed (${reason}): ${machines.size} machine(s) start their redial over.`)
@@ -1377,6 +1414,20 @@ export const createRemoteContextCoordinator = (options: {
       for (const entry of ownership.suspendedValues()) ids.add(entry.machineId)
       return [...ids].sort((left, right) => left.localeCompare(right))
     },
+    withPublicationAuthorityGate: async (machineId, run) => {
+      if (!scope.accepting) throw new Error("Publication authority reconciliation is shutting down.")
+      if (publicationAuthorityGated || admittedOperations !== 0) throw new Error("Remote context ownership is busy; publication recovery will retry.")
+      publicationAuthorityGated = true
+      const references = publicationReferences(machineId)
+      return admit(async () => {
+        try { return await run(Object.freeze(references)) }
+        finally { publicationAuthorityGated = false }
+      }, async () => {
+        publicationAuthorityGated = false
+        throw new Error("Publication authority reconciliation is shutting down.")
+      }, true)
+    },
+    publicationAuthorityReferenceDigest: machineId => publicationHash(publicationReferences(machineId).sort((left, right) => `${left.contextId}:${left.generation}`.localeCompare(`${right.contextId}:${right.generation}`))),
     wrapAttach: (machineId, command) => {
       const machine = machines.get(machineId)?.machine
       if (machine === undefined) {

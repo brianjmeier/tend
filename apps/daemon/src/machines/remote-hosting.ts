@@ -72,6 +72,7 @@ export type RemoteHostingController = {
     activeFingerprint: string | null
   }>
   activate(input: HostActivateInput): Promise<HostActivationReceipt>
+  withPublicationAuthorityGate?<Result>(run: (references: readonly { contextId: string; generation: string }[]) => Promise<Result>): Promise<Result>
   stop(): Promise<void>
 }
 
@@ -1189,5 +1190,38 @@ export const startRemoteHostingController = (options: {
   // callback, so explicit and root-driven stops observe the same one.
   const stop = (): Promise<void> => scope.close()
 
-  return { ready, sync, activate, stop }
+  const withPublicationAuthorityGate = <Result>(run: (references: readonly { contextId: string; generation: string }[]) => Promise<Result>): Promise<Result> =>
+    serialized(async () => {
+      await validateRoots()
+      const references = new Map<string, { contextId: string; generation: string }>()
+      const retain = (manifest: HostManifest | undefined) => {
+        // Removal tombstones carry a synthetic coordination fingerprint and
+        // never receive a source-publication grant. Real staged, rollback and
+        // active source manifests remain pinned below.
+        if (!manifest || manifest.removed === true) return
+        references.set(`${manifest.contextId}:${manifest.fingerprint}`, { contextId: manifest.contextId, generation: manifest.fingerprint })
+      }
+      for (const name of await readdir(options.contextsRoot)) {
+        if (!contextName.test(name)) throw refused()
+        const manifest = await readManifest(join(options.contextsRoot, name), uid)
+        if (!manifest) throw refused()
+        retain(manifest)
+      }
+      for (const name of await readdir(stagingRoot)) {
+        if (!stagedDirectory.test(name) && !transactionDirectory.test(name)) throw refused()
+        const manifest = await readManifest(join(stagingRoot, name), uid)
+        if (!manifest) throw refused()
+        // A plain staged source exists before host.activate durably accepts its
+        // provision, so it is not yet a remote authority reference. Transaction
+        // directories are rollback survivors of an admitted activation.
+        if (transactionDirectory.test(name)) retain(manifest)
+      }
+      for (const context of options.writer.current().contexts) {
+        const generation = options.hosting.publicationGeneration(context.id)
+        if (generation) references.set(`${context.id}:${generation.fingerprint}`, { contextId: context.id, generation: generation.fingerprint })
+      }
+      return run(Object.freeze([...references.values()]))
+    })
+
+  return { ready, sync, activate, withPublicationAuthorityGate, stop }
 }

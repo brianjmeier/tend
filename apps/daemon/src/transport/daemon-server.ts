@@ -283,7 +283,9 @@ export const startDaemonServer = async (options: {
   gatewaySnapshots?: SnapshotSource
   procedures: Record<string, Procedure>
   /** Private managed-channel custody, outside the SDK and invocation ledger. */
-  publicationRpc?: (method: "list" | "read" | "settle", credential: string, input: unknown) => Promise<unknown>
+  publicationRpc?: (method: "list" | "read" | "settle" | "references" | "reconcile-authority", credential: string, input: unknown) => Promise<unknown>
+  /** Trusted managed socket only; deliberately outside the generic RPC bridge. */
+  registerPublicationOwner?: (input: unknown) => Promise<unknown>
   listen?: DaemonListen
   /** Own one publication-body deadline and return its timer cancellation. */
   schedulePublicationBodyTimeout?: (expired: () => void, milliseconds: number) => () => void
@@ -1083,8 +1085,10 @@ export const startDaemonServer = async (options: {
     name: string,
     lifetime: RpcLifetime,
     phone?: PairedPhone,
+    registration = false,
   ): Promise<Response> => {
-    const publication = /^source-publications\.(list|read|settle)$/.exec(name)
+    if (registration) return registerPublicationOwner(request, lifetime, phone)
+    const publication = /^source-publications\.(list|read|settle|references|reconcile-authority)$/.exec(name)
     if (publication) {
       const credential = /^Tend-Publication ([0-9a-f]{64})$/.exec(request.headers.get("authorization") ?? "")?.[1]
       if (phone !== undefined || credential === undefined || options.publicationRpc === undefined) return errorResponse("Source publication ownership is required.")
@@ -1105,7 +1109,8 @@ export const startDaemonServer = async (options: {
           const { done, value } = await reader.read()
           if (done) break
           size += value.byteLength
-          if (size > 16 * 1024) throw new Error("The source publication request exceeds its bound.")
+          const maximumPublicationBody = publication[1] === "reconcile-authority" ? 128 * 1024 : 16 * 1024
+          if (size > maximumPublicationBody) throw new Error("The source publication request exceeds its bound.")
           chunks.push(value)
         }
         if (timedOut) throw new Error("The source publication request timed out.")
@@ -1120,7 +1125,7 @@ export const startDaemonServer = async (options: {
         if (cancelled === false) return infrastructureResponse()
       }
       if (invalid || timedOut || lifetime.signal.aborted) return errorResponse("The source publication request is invalid or exceeds its bound.")
-      try { return Response.json(await options.publicationRpc(publication[1] as "list" | "read" | "settle", credential, input)) }
+      try { return Response.json(await options.publicationRpc(publication[1] as "list" | "read" | "settle" | "references" | "reconcile-authority", credential, input)) }
       catch (error) { return errorResponse(speakable(error)) }
     }
     const diagnosticOutcome = decodeDiagnosticHeaders(request.headers)
@@ -1136,6 +1141,41 @@ export const startDaemonServer = async (options: {
     }
     trace?.finish(response.status, lifetime.signal.aborted)
     return response
+  }
+
+  const registerPublicationOwner = async (request: Request, lifetime: RpcLifetime, phone?: PairedPhone): Promise<Response> => {
+    if (phone !== undefined || request.headers.has("authorization") || options.registerPublicationOwner === undefined) return errorResponse("Source publication registration is unavailable.")
+    const reader = request.body?.getReader()
+    if (!reader) return errorResponse("A source publication registration body is required.")
+    const chunks: Uint8Array[] = []; let size = 0
+    let timedOut = false, invalid = false
+    let cancellation: Promise<boolean> | undefined
+    const cancelBody = () => cancellation ??= reader.cancel().then(() => true, error => { lifetime.cleanupFailure = { error }; return false })
+    lifetime.cancelBody = cancelBody
+    const expire = () => { timedOut = true; cancellation = cancelBody() }
+    const cancelTimeout = options.schedulePublicationBodyTimeout
+      ? options.schedulePublicationBodyTimeout(expire, 5_000)
+      : (() => { const timeout = setTimeout(expire, 5_000); return () => clearTimeout(timeout) })()
+    let input: unknown
+    try {
+      for (;;) {
+        const { done, value } = await reader.read(); if (done) break
+        size += value.byteLength; if (size > 4 * 1024) throw new Error("bounded")
+        chunks.push(value)
+      }
+      if (timedOut) throw new Error("timed out")
+      input = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, size)))
+    } catch { invalid = true; cancellation = cancelBody() }
+    finally {
+      cancelTimeout()
+      const cancelled = await cancellation
+      reader.releaseLock()
+      lifetime.cancelBody = undefined
+      if (cancelled === false) return infrastructureResponse()
+    }
+    if (invalid || timedOut || lifetime.signal.aborted) return errorResponse("The source publication registration is invalid or exceeds its bound.")
+    try { return Response.json(await options.registerPublicationOwner(input)) }
+    catch (error) { return errorResponse(speakable(error)) }
   }
 
   /** The envelope past the arm's door: the body, the caller, the procedure. */
@@ -1227,6 +1267,7 @@ export const startDaemonServer = async (options: {
     request: Request,
     name: string,
     phone?: PairedPhone,
+    registration = false,
   ): Promise<Response> => {
     if (!acceptingRpc || !handlers.accepting) return Promise.resolve(infrastructureResponse())
     const abort = new AbortController()
@@ -1241,7 +1282,7 @@ export const startDaemonServer = async (options: {
     request.signal.addEventListener("abort", cancel, { once: true })
     owner.runFork(Effect.promise(async () => {
       try {
-        reply.resolve(await handleRpc(request, name, lifetime, phone))
+        reply.resolve(await handleRpc(request, name, lifetime, phone, registration))
       } catch (error) { reply.reject(error) }
       finally {
         try {
@@ -1276,6 +1317,10 @@ export const startDaemonServer = async (options: {
     arm: WireArm,
     phone?: PairedPhone,
   ): Promise<Response> => {
+    if (request.method === "POST" && pathname === "/v1/source-publications/register-owner") {
+      if (arm !== "socket") return errorResponse("Source publication registration is unavailable.")
+      return admitRpc(request, "", phone, true)
+    }
     if (pathname.startsWith(ATTACHMENT_ROUTE_PREFIX)) {
       if (!acceptingRpc) return infrastructureResponse()
       // The network arm has already authenticated the device. On the private

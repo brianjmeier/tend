@@ -11,7 +11,7 @@ import { openContextSourceFilesystem } from "./context-source-filesystem"
 import type { CapturedContextSource } from "./context-source-snapshot"
 import { openContextSourceJournal, readContextSourceJournalAdmissions, type ContextSourceAdmissionSummary, type CreationResult, type ReplacementResult } from "./context-source-journal"
 import * as format from "./context-source-journal-format"
-import { validatePublicationCapture, type PublicationRequest } from "../machines/remote-source-publication-protocol"
+import { publicationHash, validatePublicationCapture, type PublicationRequest } from "../machines/remote-source-publication-protocol"
 
 export type ContextLoadOrigin = { readonly kind: "user" } | { readonly kind: "context"; readonly contextId: string }
 export class ContextLoadPendingError extends Error {}
@@ -264,6 +264,10 @@ export const createContextLoadService = (options: {
     active = run.then(() => {}, () => {})
     try { return await run } finally { active = undefined }
   }
+  const publicationGrantIds = () => [...new Set([...entries.values()].flatMap(entry => {
+    const grantId = entry.summary.admission.authority.publication?.grant.grantId
+    return grantId === undefined ? [] : [grantId]
+  }))].sort()
   return {
     load: (origin: ContextLoadOrigin, input: ContextLoadInput, lease?: MutationLease) => executeLoad(origin, input, lease),
     loadPublication: async (peerMachineId: string, raw: unknown, capture?: CapturedContextSource): Promise<ContextLoadReceipt> => {
@@ -273,6 +277,15 @@ export const createContextLoadService = (options: {
         { ...publication.input, requestId: `publication-${publication.key}` }, undefined, publication, capture)
       return { ...receipt, requestId: publication.input.requestId }
     },
+    withPublicationAuthorityGate: async <T>(run: (grantIds: readonly string[]) => Promise<T>): Promise<T> => {
+      assertOpen(); await start(); assertOpen()
+      if (active) throw new ContextLoadPendingError("Context loading is busy; publication recovery will retry.")
+      const grantIds = Object.freeze(publicationGrantIds())
+      const gated = (async () => { await guardRoot(); assertOpen(); return run(grantIds) })()
+      active = gated.then(() => {}, () => {})
+      try { return await gated } finally { active = undefined }
+    },
+    publicationAuthorityReferenceDigest: () => publicationHash(publicationGrantIds()),
     stop,
     restoreReservations: async () => { assertOpen(); await start(); for (const { journal } of entries.values()) { assertOpen(); await journal.restoreReservations() } },
   }

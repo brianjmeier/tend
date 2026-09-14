@@ -46,6 +46,7 @@ type UnixFetch = (
 ) => Promise<Response>
 
 export type DaemonChannelClient = {
+  registerPublicationOwner?(input: { readonly version: 1; readonly ownerId: string; readonly machineId: string; readonly credential: string }, options?: { readonly signal?: AbortSignal }): Promise<{ readonly version: 1; readonly ownerId: string; readonly machineId: string }>
   rpc(
     name: string,
     input: Record<string, unknown>,
@@ -528,6 +529,18 @@ export const createDaemonChannelClient = (options: {
   }
 
   return {
+    registerPublicationOwner: async (input, callOptions) => bounded(callOptions?.signal, async signal => {
+      if (input.version !== 1 || !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(input.ownerId) || Buffer.byteLength(input.ownerId) > 128 ||
+          typeof input.machineId !== "string" || !input.machineId || Buffer.byteLength(input.machineId) > 512 || /[\0\r\n]/.test(input.machineId) || !/^[0-9a-f]{64}$/.test(input.credential)) throw unavailable()
+      const transportGeneration = options.transportFailure?.snapshot()
+      const response = await request("/v1/source-publications/register-owner", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input), signal }, transportGeneration)
+      const body = await readResponseBody(signal, transportGeneration, () => responseText(response, signal, 4 * 1024))
+      let answer: unknown
+      try { answer = JSON.parse(body) } catch { throw unavailable() }
+      if (response.status !== 200 || !isRecord(answer) || Object.keys(answer).sort().join(",") !== "machineId,ownerId,version" || answer.version !== 1 ||
+          answer.ownerId !== input.ownerId || answer.machineId !== input.machineId) throw unavailable()
+      return { version: 1, ownerId: input.ownerId, machineId: input.machineId }
+    }),
     rpc: async (name, input, callOptions) => {
       if (!namePattern.test(name) || !isRecord(input)) throw unavailable()
       if (
@@ -537,7 +550,7 @@ export const createDaemonChannelClient = (options: {
         throw unavailable()
       }
       const publicationCredential = callOptions?.publicationCredential, maximumResponseBytes = callOptions?.maximumResponseBytes
-      if (publicationCredential !== undefined && (!/^source-publications\.(list|read|settle)$/.test(name) ||
+      if (publicationCredential !== undefined && (!/^source-publications\.(list|read|settle|references|reconcile-authority)$/.test(name) ||
           !/^[0-9a-f]{64}$/.test(publicationCredential) || callOptions?.forwardedAgent !== undefined)) throw unavailable()
       if (maximumResponseBytes !== undefined && (!Number.isSafeInteger(maximumResponseBytes) || maximumResponseBytes < 1 ||
           maximumResponseBytes > 100 * 1024 * 1024)) throw unavailable()

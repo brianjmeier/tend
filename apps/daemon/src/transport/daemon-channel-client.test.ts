@@ -1197,6 +1197,21 @@ test("publication reads bound streamed source bytes and keep the owner secret ou
   expect(calls).toBe(1)
 })
 
+test("publication owner registration uses its dedicated managed route without an authorization header", async () => {
+  const input = { version: 1 as const, ownerId: "owner", machineId: "remote", credential: "d".repeat(64) }
+  let calls = 0
+  const client = createDaemonChannelClient({ socketPath: "/tmp/publication-registration.sock", machineId: "remote", fetch: async (url, init) => {
+    calls++
+    expect(new URL(url instanceof Request ? url.url : url).pathname).toBe("/v1/source-publications/register-owner")
+    expect(init.method).toBe("POST")
+    expect(new Headers(init.headers).has("authorization")).toBe(false)
+    expect(JSON.parse(String(init.body))).toEqual(input)
+    return Response.json({ version: 1, ownerId: input.ownerId, machineId: input.machineId })
+  } })
+  expect(await client.registerPublicationOwner?.(input)).toEqual({ version: 1, ownerId: "owner", machineId: "remote" })
+  expect(calls).toBe(1)
+})
+
 
 for (const method of ["rpc", "view", "snapshots"] as const) {
   test(`${method} disposes a response refused at its headers`, async () => {

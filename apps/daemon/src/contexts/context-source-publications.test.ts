@@ -42,6 +42,38 @@ test("offline publication custody survives restart without recapturing source", 
   expect((await next.store.list(owner)).map(item => item.key)).toEqual([admitted.key])
 })
 
+test("authority proof gates custody admission and pins pending and settled replay", async () => {
+  const setup = await world(), { store } = await setup.open()
+  const pending = await store.admit(origin, setup.input, setup.capture)
+  const settled = await store.admit(origin, { ...setup.input, requestId: "settled" }, setup.capture)
+  await store.settle(owner, settled.key, rejection(settled))
+  const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
+  const gated = store.withPublicationAuthorityGate(owner, async (authenticated, grants) => {
+    expect(authenticated).toEqual({ ownerId: "owner", peerMachineId: "brian@devbox" })
+    expect(grants.map(grant => grant.grantId)).toEqual([setup.grant.grantId]); entered.resolve(); await release.promise
+  })
+  await entered.promise
+  await expect(store.admit(origin, { ...setup.input, requestId: "late" }, setup.capture)).rejects.toThrow("busy")
+  release.resolve(); await gated
+  expect((await store.read(owner, pending.key)).capture).toEqual(setup.capture)
+  expect((await store.read(owner, settled.key)).settlement).toEqual(rejection(settled))
+})
+
+test("authority proof receives every durable grant before authenticated peer filtering", async () => {
+  const setup = await world(), foreignOrigin = {}, foreignGrant = { ...setup.grant, ownerId: "foreign-owner", grantId: "foreign-grant",
+    contextId: "foreign-author" }
+  const { store } = await setup.open({ authorizeOrigin: async credential => {
+    if (credential === origin) return { grant: setup.grant, lease: { assertLive() {} } }
+    if (credential === foreignOrigin) return { grant: foreignGrant, lease: { assertLive() {} } }
+    throw new Error("origin refused")
+  } })
+  await store.admit(origin, setup.input, setup.capture)
+  await store.admit(foreignOrigin, { ...setup.input, requestId: "foreign", source: { ...setup.input.source, directory: "/authoring/foreign" } }, setup.capture)
+  await store.withPublicationAuthorityGate(owner, async (_authenticated, grants) => {
+    expect(grants.map(grant => grant.grantId).sort()).toEqual(["foreign-grant", "grant"])
+  })
+})
+
 test("claimed public identities cannot substitute for trusted origin or owner authorization", async () => {
   const setup = await world(), { store } = await setup.open()
   await expect(store.admit({ contextId: "author" }, setup.input, setup.capture)).rejects.toThrow("origin refused")

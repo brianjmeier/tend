@@ -103,6 +103,23 @@ test("publication deployment binds each active generation and returns the actual
   expect(requests).toHaveLength(count)
 })
 
+test("publication authority gate holds coordinator admission and is joined by shutdown", async () => {
+  const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
+  const coordinator = createRemoteContextCoordinator({ runtime, merger: createSnapshotMerger({ local: empty }),
+    gateway: { resolve: async () => { throw new Error("unused") }, stop: async () => {} }, collectFiles: async () => [] })
+  const gated = coordinator.withPublicationAuthorityGate("brian@dev.internal", async references => {
+    expect(references).toEqual([]); entered.resolve(); await release.promise
+  })
+  await entered.promise
+  await expect(coordinator.syncContext({ directoryName: "held", directory: "/held", contextId: "held", title: "Held",
+    host: "dev", terminalId: "fake", fingerprint: "a".repeat(64) })).rejects.toThrow("Publication authority reconciliation is busy")
+  let stopped = false
+  const closing = coordinator.stop().then(() => { stopped = true })
+  await Promise.resolve(); expect(stopped).toBe(false)
+  release.resolve(); await gated; await closing
+  expect(stopped).toBe(true)
+})
+
 const empty: SnapshotSource = {
   current: () => ({ revision: 0, contexts: [] }),
   subscribe: () => () => {},

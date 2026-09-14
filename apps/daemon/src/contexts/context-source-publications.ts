@@ -209,6 +209,12 @@ export const openContextSourcePublications = async (options: {
       }
       return entry.settlement
     }),
+    withPublicationAuthorityGate: <T>(credential: unknown, run: (owner: { ownerId: string; peerMachineId: string }, grants: readonly PublicationGrant[]) => Promise<T>): Promise<T> => serialize(async () => {
+      const owner = await ownerFor(credential)
+      const grants = Object.freeze([...new Map([...entries.values()]
+        .map(entry => [publicationHash(entry.request.grant), entry.request.grant])).values()])
+      return run(owner, grants)
+    }),
     reconcile: () => serialize(async () => {
       try { await reload(); await syncDirectory(directory); fenced = false }
       catch (error) { fenced = true; throw error }
