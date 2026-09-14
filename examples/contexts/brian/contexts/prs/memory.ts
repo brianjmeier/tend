@@ -63,6 +63,10 @@ export const remember = (memory: Memory, outcome: Outcome): Memory => {
   }
 }
 
+// A start the daemon refused is a failure at this head with no session to show for it: the second refusal there gives up.
+export const refused = (memory: Memory, head: Head, actionError: string): Memory =>
+  ({ ...memory, pending: null, actionError, failedAt: head, retriedAt: memory.failedAt === head ? head : memory.retriedAt })
+
 export const presses = {
   fix:      (m: Memory, words: string | null): Memory => ({ ...m, pressed: true, instruction: words ?? m.instruction, question: null }),
   review:   (m: Memory, words: string | null): Memory => ({ ...m, pressed: true, instruction: words ?? m.instruction, question: null }),

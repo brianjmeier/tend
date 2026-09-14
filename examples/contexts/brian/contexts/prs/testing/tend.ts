@@ -89,6 +89,7 @@ export const tendOf = async (world: World) => {
   let spawns = 0
   let whileAnswering: (() => Promise<void>) | null = null
   let refusingUntil = 0
+  let daemonRefusal: string | null = null
 
   const memoriesText = JSON.stringify({
     version: 2,
@@ -136,6 +137,7 @@ export const tendOf = async (world: World) => {
     roster: async () => [...roster.values()],
     workers: {
       delegate: async ({ goal, branch }) => {
+        if (daemonRefusal !== null) throw new Error(daemonRefusal)
         spawns += 1
         const session: Session = { id: `sess-${spawns}`, running: true, checkout: `/clones/${branch}`, startedAt: nowMs, lastActiveAt: nowMs }
         roster.set(session.id, session)
@@ -178,6 +180,8 @@ export const tendOf = async (world: World) => {
     whileGitHubAnswers: (meanwhile: () => Promise<void>) => { whileAnswering = meanwhile },
     /** GitHub refuses every read for this long: the budget is spent. */
     githubRefusesFor: (minutes: number) => { refusingUntil = nowMs + minutes * MINUTE_MS },
+    /** The daemon refuses every start until told otherwise: a workspace policy, a branch it cannot find. */
+    daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
     github: (number: number, over: Partial<Pull>) => { pulls.set(number, { ...pull(number), ...over }) },
     worker: (session: string, state: WorkerState) => {
       const live = roster.get(session)

@@ -52,6 +52,40 @@ describe("while GitHub refuses", () => {
 	});
 });
 
+describe("a start the daemon refuses", () => {
+	test("is a failure at that head: the second refusal gives up, and a new head is asked afresh", async () => {
+		const tend = await standing({ switches: { fixing: "auto" }, prs: [red(3075)] });
+		tend.daemonRefusesStarts("The branch is not on the remote.");
+		await tend.tick();
+		expect(row(tend, 3075)).toMatchObject({ plate: "yours", refusal: expect.stringContaining("The branch is not on the remote.") });
+		await tend.tick();
+		await tend.tick();
+		expect(row(tend, 3075)).toMatchObject({ plate: "needsYou", headline: "failed twice at this head", tone: "bad" });
+		tend.daemonRefusesStarts(null);
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		tend.github(3075, { head: PUSHED });
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 3075, session: "sess-1" }]);
+		expect(row(tend, 3075)).toMatchObject({ plate: "working", refusal: null });
+	});
+
+	test("a pressed Fix it refuses stays refused on its row until pressed again", async () => {
+		const tend = await standing({ prs: [red(3260)] });
+		tend.daemonRefusesStarts("Capacity is spent.");
+		await tend.press.fix(3260);
+		await tend.tick();
+		expect(row(tend, 3260)).toMatchObject({ press: "Fix", refusal: expect.stringContaining("Capacity is spent.") });
+		await tend.tick();
+		expect(row(tend, 3260)).toMatchObject({ press: "Fix", refusal: expect.stringContaining("Capacity is spent.") });
+		tend.daemonRefusesStarts(null);
+		await tend.press.fix(3260);
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 3260, session: "sess-1" }]);
+		expect(row(tend, 3260)).toMatchObject({ plate: "working", refusal: null });
+	});
+});
+
 describe("a pressed Fix", () => {
 	test("starts a worker on the next tick, on the PR's branch, Fixing off or not; the row is Working with Stop", async () => {
 		const tend = await standing({ prs: [red(3260, { branch: "brian/the-3260" })] });

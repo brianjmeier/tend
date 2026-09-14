@@ -2,7 +2,7 @@
 
 import { factsOf, mergedFactsOf, PULLS_QUERY, type GitHubFacts, type PullNode } from "./facts"
 import { activeWorkers, candidates, lanes, rereviewBrief, settle, startWorker, verdictFor, withinCapacity, type Io, type Lane } from "./lanes"
-import { decodeState, encodeState, EMPTY_MEMORY, presses, remember, type Memory, type Mode, type PullRequest, type Session, type Switches } from "./memory"
+import { decodeState, encodeState, EMPTY_MEMORY, presses, refused, remember, type Memory, type Mode, type PullRequest, type Session, type Switches } from "./memory"
 import { isMine, isRunning, isStalled, refusals } from "./rules"
 import { rowOf, type Row } from "./view"
 
@@ -126,17 +126,28 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
     state = { ...state, memories, prs: state.prs.map((pr) => ({ ...pr, memory: memories.get(pr.gh.number) ?? pr.memory })) }
   }
 
+  // A refusal was about the head it was written at; a new head is asked afresh.
+  const forgottenAtNewHeads = (memories: Map<number, Memory>, facts: GitHubFacts[]): Map<number, Memory> =>
+    new Map([...memories].map(([number, memory]) => {
+      const head = facts.find((gh) => gh.number === number)?.head
+      const before = prOf(number)?.gh.head
+      const hasMovedOn = memory.actionError !== null && head !== undefined && before !== undefined && before !== head
+      return [number, hasMovedOn ? { ...memory, actionError: null } : memory]
+    }))
+
   const refresh = async () => {
     const { nodes, budget } = await readAllPages()
-    const memories = await rosterMemories()
     const who = { me: io.settings.me, reviewBot: io.settings.reviewBot, now: io.now() }
     const facts = nodes.map((node) => factsOf(node, who))
+    const synced = await rosterMemories()
+    const memories = forgottenAtNewHeads(synced, facts)
     const open = withParents(facts, memories)
     const prs = [...open, ...goneWithASession(open, memories)]
     const fingerprint = fingerprintOf(prs)
     const unchanged = fingerprint === state.fingerprint
     const step = unchanged ? (Math.min(state.step + 1, 2) as Step) : 0
     state = { ...state, prs, memories, refreshedAt: io.now(), step, fingerprint, budget }
+    if ([...memories].some(([number, memory]) => memory !== synced.get(number))) await persist()
   }
 
   const isRefreshDue = () => io.now() >= state.restingUntil && io.now() - state.refreshedAt >= Math.max(CADENCE_MS[state.step], budgetFloorMs(state.budget, io.now()))
@@ -203,7 +214,7 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
       } catch (error) {
         // One PR's refusal is that PR's to show; the lane goes on to the others, and the board stays up.
         const previous = beforePress.get(pr.gh.number) ?? { ...pr.memory, pressed: false }
-        await write(pr.gh.number, { ...previous, pending: null, actionError: `Could not start ${lane.name} for #${pr.gh.number}: ${error instanceof Error ? error.message : String(error)}. Try again.` })
+        await write(pr.gh.number, refused(previous, pr.gh.head, `Could not start ${lane.name} for #${pr.gh.number}: ${error instanceof Error ? error.message : String(error)}. Try again.`))
         beforePress.delete(pr.gh.number)
       }
     }))
