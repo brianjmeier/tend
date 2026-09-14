@@ -138,6 +138,26 @@ const harness = async (compile: Compiler | undefined, load: (input: ContextLoadI
 
 const compiles: Compiler = async () => ({ status: "compiles" })
 
+const compilerHarness = async () => {
+  const fixture = await harness(undefined)
+  const compile = bunCompiler(fixture.tend, { bun: process.execPath })
+  await fixture.run("create", { id: "notes", template: "starter" })
+  const directory = join(fixture.draftsRoot, "notes")
+  const failing = async (): Promise<string> => {
+    const facts = await compile({ directory })
+    expect(facts.status).toBe("failed")
+    return facts.status === "failed" ? facts.detail : ""
+  }
+  return {
+    ...fixture,
+    compile,
+    directory,
+    entryPath: join(directory, "tend.context.ts"),
+    viewPath: join(directory, "tend.view.tsx"),
+    failing,
+  }
+}
+
 describe("the Context builder context", () => {
   test("start spawns one takeable builder conversation in the drafts root, for the user alone", async () => {
     const { context, run, kit, draftsRoot } = await harness(compiles)
@@ -400,50 +420,52 @@ describe("the Context builder context", () => {
     expect(compileDetailOf(`error: ${"y".repeat(2_000)}`).length).toBe(1_000)
   })
 
-  test("the shipped compiler fences a draft the way the daemon does, so a preview never says compiles for what activation refuses", async () => {
-    const { run, tend, root, draftsRoot } = await harness(undefined)
-    const compile = bunCompiler(tend, { bun: process.execPath })
-    await run("create", { id: "notes", template: "starter" })
-    const directory = join(draftsRoot, "notes")
-    const entryPath = join(directory, "tend.context.ts")
-    const viewPath = join(directory, "tend.view.tsx")
-    const failing = async (): Promise<string> => {
-      const facts = await compile({ directory })
-      expect(facts.status).toBe("failed")
-      return facts.status === "failed" ? facts.detail : ""
-    }
-
-    /* The view graph: `node:`, a bare builtin and the daemon SDK are refused
-       where the browser target would have stubbed them, naming the file. */
+  test("the shipped compiler gives direct and symlinked drafts the same node builtin refusal", async () => {
+    const { root, compile, directory, viewPath, failing } = await compilerHarness()
     await writeFile(viewPath, 'import { homedir } from "node:os"\nexport default () => homedir()\n')
     expect(await failing()).toBe("tend.view.tsx: tend.view.tsx -> node:os -- a view renders in the browser, where node:os does not exist; do that work in tend.context.ts and put its result in the draw.")
     const alias = join(root, "linked-draft")
     await symlink(directory, alias)
     expect(await compile({ directory: alias })).toEqual({ status: "failed", detail: await failing() })
+  })
+
+  test("the shipped compiler refuses a bare builtin in the view graph", async () => {
+    const { directory, viewPath, failing } = await compilerHarness()
     await writeFile(join(directory, "helper.ts"), 'import { platform } from "os"\nexport const where = platform\n')
     await writeFile(viewPath, 'import { where } from "./helper"\nexport default () => where()\n')
     expect(await failing()).toContain("helper.ts -> os -- a view renders in the browser")
+  })
+
+  test("the shipped compiler refuses the daemon SDK in a view", async () => {
+    const { viewPath, failing } = await compilerHarness()
     await writeFile(viewPath, 'import { defineContext } from "tend"\nexport default () => defineContext\n')
     expect(await failing()).toBe("tend.view.tsx: tend.view.tsx -> tend -- the daemon SDK does not reach the browser; a view receives its data through the draw and answers through dispatch.")
+  })
 
-    /* The shared layer resolves against the ui directory beside the drafts
-       root — the daemon's derivation for a directory at that depth — and a
-       missing component is the daemon's sentence. */
+  test("the shipped compiler resolves a shared UI component after it is created", async () => {
+    const { root, compile, directory, viewPath, failing } = await compilerHarness()
     expect(sharedUiRootsFor(directory)).toEqual([join(directory, ".tend-ui"), join(root, "ui")])
     await writeFile(viewPath, 'import { Thing } from "@ui/thing"\nexport default () => <Thing />\n')
     expect(await failing()).toBe(`tend.view.tsx: The view imports "@ui/thing", but ${join(root, "ui", "thing")}.tsx (or .ts) does not exist in the shared ui directory.`)
     await mkdir(join(root, "ui"))
     await writeFile(join(root, "ui", "thing.tsx"), 'import { EmptyState } from "tend/kit"\nexport const Thing = () => <EmptyState icon="file">thing</EmptyState>\n')
     expect(await compile({ directory })).toEqual({ status: "compiles" })
+  })
+
+  test("the shipped compiler refuses a shared component path that escapes its namespace", async () => {
+    const { viewPath, failing } = await compilerHarness()
     await writeFile(viewPath, 'import { Thing } from "@ui/../thing"\nexport default () => <Thing />\n')
     expect(await failing()).toContain('"@ui/../thing" is not a shared component path')
+  })
 
-    /* The entry: the test kit is refused by the daemon's sentence, and an
-       unknown door under tend/ is Bun's own refusal. (An import nothing
-       uses is elided as a type import before resolution — so it is used.) */
-    await writeFile(viewPath, STARTER_VIEW)
+  test("the shipped compiler refuses the testing kit in a context entry", async () => {
+    const { entryPath, failing } = await compilerHarness()
     await writeFile(entryPath, `import { conversationTestKit } from "tend/testing"\nexport const kit = conversationTestKit()\n${STARTER_ENTRY}`)
     expect(await failing()).toBe(`tend.context.ts: ${TESTING_REFUSAL}`)
+  })
+
+  test("the shipped compiler reports Bun's refusal for an unknown Tend entrypoint", async () => {
+    const { entryPath, failing } = await compilerHarness()
     await writeFile(entryPath, `import { nothing } from "tend/nothing"\nexport const some = nothing\n${STARTER_ENTRY}`)
     expect(await failing()).toMatch(/^tend\.context\.ts: Could not resolve: "tend\/nothing"/)
   })
