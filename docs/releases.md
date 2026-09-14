@@ -18,21 +18,27 @@ Every successful release gets:
 | `Tend-<version>-macos-x64.dmg` | macOS, Intel |
 | `Tend-<version>-linux-x64.AppImage` | Linux x64, Ubuntu 22.04 / Debian 12 baseline |
 | `Tend-<version>-linux-x64.deb` | Debian / Ubuntu x64 |
+| `Tend-<version>-linux-x64.rpm` | Fedora / RPM-based Linux x64 |
+| `Tend-<version>-linux-arm64.AppImage` | Linux ARM64, built on Ubuntu 24.04 |
+| `Tend-<version>-linux-arm64.deb` | Debian / Ubuntu ARM64 |
+| `Tend-<version>-linux-arm64.rpm` | Fedora / RPM-based Linux ARM64 |
 | `Tend-<version>-android-universal.apk` | Android, ARM64 / ARMv7 / x86 / x64 |
 | `TESTFLIGHT.txt` | Public TestFlight invitation link for iPhone / iPad |
-| `SHA256SUMS`, `INSTALL.txt` | Checksums and installation instructions |
+| `SHA256SUMS-<target>`, `INSTALL.txt` | Per-target checksums and installation instructions |
 
-The final job requires every platform to build and iOS to finish TestFlight
-submission. It verifies all five downloadable apps and the TestFlight link
-file before uploading anything to Releases. A tag without a
-release gets a draft with generated notes, which is published after uploads
-finish. Existing release notes are preserved. Prerelease tags create prereleases.
-GitHub's upload API is not atomic: an interrupted upload to an already published
-release can leave only some assets attached until retry. Reruns replace matching
-asset names and finish an interrupted draft; they do not create another release.
-Tag and release events for the same tag are serialized, though both events can
-build. Releases created by this workflow's `GITHUB_TOKEN` do not recursively
-trigger another workflow.
+One serialized job creates a missing release with generated notes. Existing
+releases and human-edited notes are left unchanged. Each desktop target then
+builds, verifies, checksums, and uploads only its own files. Android and
+TestFlight publish independently as well. A failed platform leaves that job red
+without withholding successful platforms. A rerun replaces only that target's
+named assets and checksum, and never creates a duplicate release. Tag and release
+events for the same tag are serialized. Releases created by this workflow's
+`GITHUB_TOKEN` do not recursively trigger another workflow.
+
+The release page exists with `INSTALL.txt` before the first build finishes. Its
+downloads are intentionally partial while jobs are running or when one target
+fails; an asset's presence and its matching per-target checksum are the record
+that target completed. The release page does not imply every platform succeeded.
 
 Build jobs retain intermediate Actions artifacts for seven days. The downloads
 attached to the GitHub release have no Actions-artifact expiration. A failed
@@ -179,9 +185,9 @@ need to be uninstalled before installing the first release-key build.
    committed version. Alternatively, publish a GitHub release for that tag.
    Tags accept `1.2.3` or `v1.2.3`, including prereleases such as `-alpha.13`.
    Other tag names fail with an explanation rather than shipping mislabeled apps.
-4. Watch **Actions → Release**. Once all five builds and TestFlight submission
-   pass, the release contains five app downloads, the TestFlight invitation
-   link, and checksum/install files. iOS availability still depends on beta review.
+4. Watch **Actions → Release**. Each successful platform appears with its own
+   checksum as soon as its job completes. Retry a failed target without replacing
+   another platform’s downloads. iOS availability still depends on beta review.
 
 ```sh
 bun tooling/release/release.ts check v0.0.1-alpha.13
@@ -201,12 +207,15 @@ entry point works in a clean checkout, with the credentials exported:
 
 ```sh
 bun tooling/release/release.ts build v0.0.1-alpha.13 macos-arm64
-# Targets: macos-arm64, macos-x64, linux-x64, android, ios
+# Targets: macos-arm64, macos-x64, linux-x64, linux-arm64, android, ios
 # Output: .cache/release/
 ```
 
-Build on the target's runner architecture: macOS ARM64 / x64 for their respective
-desktop builds, Linux x64 for Linux and Android, and macOS ARM64 for iOS. Use
+Linux ARM64 builds use Ubuntu 24.04; older ARM64 distributions have not been
+verified. Linux x64 builds use Ubuntu 22.04.
+
+Build on the target's runner architecture: macOS ARM64 / x64 and Linux ARM64 /
+x64 for their respective desktop builds, Linux x64 for Android, and macOS ARM64 for iOS. Use
 Bun 1.4.2 and Rust stable. Android uses JDK 17 and NDK 27.2.12479018. `setup.sh`
 installs toolchains only on disposable GitHub Actions runners. It refuses a
 normal local invocation. No install, launch, or daily-driver configuration

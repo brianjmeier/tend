@@ -11,6 +11,7 @@ import {
 export type DaemonCompileTarget =
   | "bun-darwin-arm64"
   | "bun-darwin-x64"
+  | "bun-linux-arm64"
   | "bun-linux-x64-baseline"
 
 export type SidecarArtifact = {
@@ -117,6 +118,8 @@ export const sidecarArtifacts = (
         ? "bun-darwin-x64"
         : platform === "linux" && architecture === "x64"
           ? "bun-linux-x64-baseline"
+          : platform === "linux" && architecture === "arm64"
+            ? "bun-linux-arm64"
           : undefined
   if (nativeTarget === undefined) {
     throw new Error(`Unsupported Tend desktop platform: ${platform}/${architecture}`)

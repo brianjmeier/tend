@@ -2,10 +2,10 @@ import { expect, test } from "bun:test"
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { expectedAssets } from "./release"
+import { targetAssets, type PublishTarget } from "./release"
 
-// Exercise the real publisher against a fake gh executable, never the network.
-async function publication(state: "missing" | "published" | "draft" | "forbidden", failUpload = false, incomplete = false) {
+const modulePath = JSON.stringify(new URL("./release.ts", import.meta.url).pathname)
+async function fakeGh(options: { state: "missing" | "published" | "draft" | "forbidden"; command: string; target?: PublishTarget; incomplete?: boolean }) {
   const dir = await mkdtemp(join(tmpdir(), "tend-publish-test-"))
   try {
     await mkdir(join(dir, "bin"))
@@ -16,63 +16,67 @@ async function publication(state: "missing" | "published" | "draft" | "forbidden
 import { appendFileSync } from "node:fs";
 const args = process.argv.slice(2);
 appendFileSync(process.env.TEST_LOG, JSON.stringify(args) + "\\n");
-if (args[0] === "api") {
-  if (process.env.TEST_STATE === "missing" || process.env.TEST_STATE === "forbidden") {
-    console.error(process.env.TEST_STATE === "missing" ? "gh: Not Found (HTTP 404)" : "gh: Forbidden (HTTP 403)");
-    process.exit(1);
-  }
-  console.log(JSON.stringify({ draft: process.env.TEST_STATE === "draft", body: "human release notes" }));
+if (args[0] === "api" && !["published", "draft"].includes(process.env.TEST_STATE)) {
+  console.error(process.env.TEST_STATE === "missing" ? "gh: Not Found (HTTP 404)" : "gh: Forbidden (HTTP 403)");
+  process.exit(1);
 }
-if (args[1] === "upload" && process.env.TEST_FAIL_UPLOAD === "true") process.exit(1);
+if (args[0] === "api") console.log(JSON.stringify({ draft: process.env.TEST_STATE === "draft", body: "human release notes" }));
 `)
     await chmod(gh, 0o755)
-    for (const name of expectedAssets("1.2.3").slice(incomplete ? 1 : 0)) await writeFile(join(dir, name), "artifact")
-    const script = `import { publish } from ${JSON.stringify(new URL("./release.ts", import.meta.url).pathname)}; await publish("v1.2.3", "1.2.3", ${JSON.stringify(dir)});`
-    const child = Bun.spawn([process.execPath, "--eval", script], {
-      env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}`, GH_TOKEN: "test-only", GITHUB_REPOSITORY: "test/tend", TEST_LOG: log, TEST_STATE: state, TEST_FAIL_UPLOAD: String(failUpload) },
+    if (options.target && !options.incomplete) {
+      for (const name of targetAssets(options.target, "1.2.3")) await writeFile(join(dir, name), name)
+    }
+    const expression = options.command === "prepare"
+      ? `import { prepare } from ${modulePath}; await prepare("v1.2.3", "1.2.3", ${JSON.stringify(dir)});`
+      : `import { publish } from ${modulePath}; await publish("v1.2.3", "1.2.3", ${JSON.stringify(options.target)}, ${JSON.stringify(dir)});`
+    const child = Bun.spawn([process.execPath, "--eval", expression], {
+      env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}`, GH_TOKEN: "test", GITHUB_REPOSITORY: "test/tend", TEST_LOG: log, TEST_STATE: options.state },
       stdout: "pipe", stderr: "pipe",
     })
-    const [code] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+    const code = await child.exited
     const calls = (await readFile(log, "utf8")).trim().split("\n").filter(Boolean).map(line => JSON.parse(line) as string[])
     return { code, calls }
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
+  } finally { await rm(dir, { recursive: true, force: true }) }
 }
 
-test("a new release stays draft until every asset uploads", async () => {
-  const { code, calls } = await publication("missing")
-  expect(code).toBe(0)
-  expect(calls.map(args => args.slice(0, 2).join(" "))).toEqual(["api repos/test/tend/releases/tags/v1.2.3", "release create", "release upload", "release edit"])
-  expect(calls[1]).toContain("--draft")
-  expect(calls[2]!.filter(arg => /Tend-1\.2\.3-/.test(arg))).toHaveLength(5)
-  expect(calls[2]!.some(arg => arg.endsWith("TESTFLIGHT.txt"))).toBe(true)
-  expect(calls[2]!.some(arg => arg.endsWith(".ipa"))).toBe(false)
-  expect(calls[3]).toContain("--draft=false")
-})
-
-test("an interrupted upload never publishes its draft", async () => {
-  const { code, calls } = await publication("missing", true)
-  expect(code).not.toBe(0)
-  expect(calls.some(args => args[1] === "edit")).toBe(false)
-})
-
-test("retrying a draft completes it, while an existing release preserves its metadata", async () => {
-  const draft = await publication("draft")
+test("release creation is one serialized operation and preserves an existing release's notes", async () => {
+  const created = await fakeGh({ state: "missing", command: "prepare" })
+  expect(created.code).toBe(0)
+  expect(created.calls.map(call => call.slice(0, 2).join(" "))).toEqual(["api repos/test/tend/releases/tags/v1.2.3", "release create"])
+  expect(created.calls[1]).toContain("--generate-notes")
+  expect(created.calls[1]).not.toContain("--draft")
+  const existing = await fakeGh({ state: "published", command: "prepare" })
+  expect(existing.code).toBe(0)
+  expect(existing.calls).toHaveLength(1)
+  const draft = await fakeGh({ state: "draft", command: "prepare" })
   expect(draft.code).toBe(0)
-  expect(draft.calls.some(args => args[1] === "create")).toBe(false)
   expect(draft.calls.at(-1)).toContain("--draft=false")
-  const published = await publication("published")
-  expect(published.code).toBe(0)
-  expect(published.calls).toHaveLength(2)
-  expect(published.calls[1]).toContain("--clobber")
+  expect(draft.calls.flat()).not.toContain("--generate-notes")
 })
 
-test("missing platform files and GitHub authorization errors cannot create a release", async () => {
-  const incomplete = await publication("missing", false, true)
-  expect(incomplete.code).not.toBe(0)
-  expect(incomplete.calls).toEqual([])
-  const forbidden = await publication("forbidden")
-  expect(forbidden.code).not.toBe(0)
-  expect(forbidden.calls).toHaveLength(1)
+test("each target verifies and clobbers only its own exact assets and checksum", async () => {
+  for (const target of ["macos-arm64", "linux-arm64"] satisfies PublishTarget[]) {
+    const result = await fakeGh({ state: "published", command: "publish", target })
+    expect(result.code).toBe(0)
+    const upload = result.calls[1]!
+    expect(upload).toContain("--clobber")
+    expect(upload.filter(name => name.includes("Tend-1.2.3-"))).toHaveLength(target.startsWith("linux") ? 3 : 1)
+    expect(upload.some(name => name.endsWith(`SHA256SUMS-${target}`))).toBe(true)
+    expect(upload.some(name => name.includes("macos-x64"))).toBe(false)
+  }
+})
+
+test("one missing target artifact fails before GitHub while another target can publish", async () => {
+  const missing = await fakeGh({ state: "published", command: "publish", target: "linux-x64", incomplete: true })
+  expect(missing.code).not.toBe(0)
+  expect(missing.calls).toEqual([])
+  const successful = await fakeGh({ state: "published", command: "publish", target: "macos-x64" })
+  expect(successful.code).toBe(0)
+  expect(successful.calls.at(-1)).toContain("--clobber")
+})
+
+test("authorization failure cannot create a release", async () => {
+  const denied = await fakeGh({ state: "forbidden", command: "prepare" })
+  expect(denied.code).not.toBe(0)
+  expect(denied.calls).toHaveLength(1)
 })

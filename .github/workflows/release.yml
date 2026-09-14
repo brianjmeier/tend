@@ -24,10 +24,27 @@ env:
   CARGO_TARGET_DIR: ${{ github.workspace }}/.cache/cargo
 
 jobs:
-  build:
-    name: Build ${{ matrix.target }}
+  prepare:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: 'refs/tags/${{ env.RELEASE_TAG }}', persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.2 }
+      - run: bun tooling/release/release.ts check "$RELEASE_TAG"
+      - name: Create the release once
+        run: bun tooling/release/release.ts prepare "$RELEASE_TAG"
+        env: { GH_TOKEN: '${{ github.token }}' }
+
+  desktop:
+    needs: prepare
+    name: Build and publish ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -35,30 +52,16 @@ jobs:
           - { target: macos-arm64, runner: macos-15 }
           - { target: macos-x64, runner: macos-15-intel }
           - { target: linux-x64, runner: ubuntu-22.04 }
-          - { target: android, runner: ubuntu-22.04 }
-          - { target: ios, runner: macos-26 }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: refs/tags/${{ env.RELEASE_TAG }}
-          persist-credentials: false
+        with: { ref: 'refs/tags/${{ env.RELEASE_TAG }}', persist-credentials: false }
       - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.2
-      - name: Check release identity
-        run: bun tooling/release/release.ts check "$RELEASE_TAG"
+        with: { bun-version: 1.4.2 }
       - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-java@v4
-        if: matrix.target == 'android'
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@v3
-        if: matrix.target == 'android'
-      - name: Prepare toolchain
-        run: bash tooling/release/setup.sh "${{ matrix.target }}"
+      - run: bash tooling/release/setup.sh "${{ matrix.target }}"
       - run: bun install --frozen-lockfile
-      - name: Build signed release artifacts
+      - name: Build signed desktop artifacts
         run: bun tooling/release/release.ts build "$RELEASE_TAG" "${{ matrix.target }}"
         env:
           APPLE_CERTIFICATE: ${{ startsWith(matrix.target, 'macos') && secrets.APPLE_CERTIFICATE || '' }}
@@ -67,39 +70,83 @@ jobs:
           APPLE_ID: ${{ startsWith(matrix.target, 'macos') && secrets.APPLE_ID || '' }}
           APPLE_PASSWORD: ${{ startsWith(matrix.target, 'macos') && secrets.APPLE_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
-          APPLE_DEVELOPMENT_TEAM: ${{ vars.APPLE_TEAM_ID }}
-          IOS_CERTIFICATE: ${{ matrix.target == 'ios' && secrets.IOS_CERTIFICATE || '' }}
-          IOS_CERTIFICATE_PASSWORD: ${{ matrix.target == 'ios' && secrets.IOS_CERTIFICATE_PASSWORD || '' }}
-          IOS_MOBILE_PROVISION: ${{ matrix.target == 'ios' && secrets.IOS_MOBILE_PROVISION || '' }}
-          ANDROID_KEYSTORE: ${{ matrix.target == 'android' && secrets.ANDROID_KEYSTORE || '' }}
-          ANDROID_KEY_ALIAS: ${{ matrix.target == 'android' && secrets.ANDROID_KEY_ALIAS || '' }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ matrix.target == 'android' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
-          ANDROID_KEY_PASSWORD: ${{ matrix.target == 'android' && secrets.ANDROID_KEY_PASSWORD || '' }}
+      - name: Publish this platform
+        run: bun tooling/release/release.ts publish "$RELEASE_TAG" "${{ matrix.target }}"
+        env: { GH_TOKEN: '${{ github.token }}' }
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: release-${{ matrix.target }}
           path: .cache/release/*
           include-hidden-files: true
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 7
           compression-level: 0
 
-  testflight:
-    needs: build
-    runs-on: macos-26
-    timeout-minutes: 60
+  android:
+    needs: prepare
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: refs/tags/${{ env.RELEASE_TAG }}
-          persist-credentials: false
+        with: { ref: 'refs/tags/${{ env.RELEASE_TAG }}', persist-credentials: false }
       - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.2
-      - uses: actions/download-artifact@v4
+        with: { bun-version: 1.4.2 }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+      - run: bash tooling/release/setup.sh android
+      - run: bun install --frozen-lockfile
+      - run: bun tooling/release/release.ts build "$RELEASE_TAG" android
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - run: bun tooling/release/release.ts publish "$RELEASE_TAG" android
+        env: { GH_TOKEN: '${{ github.token }}' }
+
+  ios:
+    needs: prepare
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: 'refs/tags/${{ env.RELEASE_TAG }}', persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.2 }
+      - uses: dtolnay/rust-toolchain@stable
+      - run: bash tooling/release/setup.sh ios
+      - run: bun install --frozen-lockfile
+      - run: bun tooling/release/release.ts build "$RELEASE_TAG" ios
+        env:
+          APPLE_DEVELOPMENT_TEAM: ${{ vars.APPLE_TEAM_ID }}
+          IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
+      - uses: actions/upload-artifact@v4
         with:
           name: release-ios
-          path: .cache/release
+          path: .cache/release/*
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  testflight:
+    needs: [prepare, ios]
+    if: always() && needs.prepare.result == 'success' && needs.ios.result == 'success'
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: 'refs/tags/${{ env.RELEASE_TAG }}', persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.2 }
+      - uses: actions/download-artifact@v4
+        with: { name: release-ios, path: .cache/release }
       - name: Upload and distribute through TestFlight
         run: bun tooling/release/testflight.ts "$RELEASE_TAG"
         env:
@@ -108,33 +155,5 @@ jobs:
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
           ASC_APP_ID: ${{ vars.ASC_APP_ID }}
           TESTFLIGHT_GROUP_ID: ${{ vars.TESTFLIGHT_GROUP_ID }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-testflight
-          path: .cache/release/TESTFLIGHT.txt
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
-
-  publish:
-    needs: [build, testflight]
-    runs-on: ubuntu-22.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: refs/tags/${{ env.RELEASE_TAG }}
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.2
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: release-*
-          path: .cache/release
-          merge-multiple: true
-      - name: Attach all platforms to the release
-        run: bun tooling/release/release.ts publish "$RELEASE_TAG"
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - run: bun tooling/release/release.ts publish "$RELEASE_TAG" testflight
+        env: { GH_TOKEN: '${{ github.token }}' }
