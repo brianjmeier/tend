@@ -2,6 +2,7 @@
 
 **Paused and deprioritized by Brian on 2026-09-14. Continue later.**
 This is unfinished exploration, not approved product art or a loader migration.
+Preservation PR: [draft #189](https://github.com/brianjmeier/tend/pull/189).
 Canonical backlog: [UX-10](../../backlog/ui-ux-audit-2026-09-04/issues/10-leaf-loader.md)
 and deferred [UX-11 learnings](../../backlog/ui-ux-audit-2026-09-04/issues/11-blender-workflow-learnings.md).
 
