@@ -778,10 +778,13 @@ mod tests {
     use super::*;
 
     fn fixture(name: &str) -> (PathBuf, InitialSources, PathBuf, PathBuf) {
-        let root = Path::new("/private/tmp").join(format!(
-            "tend-initial-sources-{}-{name}",
-            std::process::id()
-        ));
+        let root = std::env::temp_dir()
+            .canonicalize()
+            .expect("canonical platform temporary directory")
+            .join(format!(
+                "tend-initial-sources-{}-{name}",
+                std::process::id()
+            ));
         if root.exists() {
             fs::remove_dir_all(&root).expect("remove stale fixture");
         }
