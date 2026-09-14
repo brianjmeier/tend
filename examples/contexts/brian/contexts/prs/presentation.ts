@@ -12,7 +12,7 @@ export { GATE_LABEL }
 
 export const PLATE_LABEL: Readonly<Record<Plate, string>> = { needsYou: "Needs you", working: "Working", yours: "Yours", volunteers: "Volunteers", later: "Later", yourDrafts: "Your drafts", muted: "Muted" }
 
-export type PrsDrawLike = { readonly rows: readonly Row[]; readonly repository: string; readonly readAge: number | null; readonly switches: { readonly fixing: Mode; readonly reviewing: Mode } }
+export type PrsDrawLike = { readonly rows: readonly Row[]; readonly repository: string; readonly readAge: number | null; readonly restingUntil?: number | null; readonly switches: { readonly fixing: Mode; readonly reviewing: Mode } }
 
 const isRow = (value: unknown): value is Row => typeof value === "object" && value !== null && typeof (value as Row).number === "number" && typeof (value as Row).plate === "string"
 
@@ -109,6 +109,19 @@ const readAgeWord = (ms: number): string => {
   return minutes < 1 ? "just now" : `${minutes}m ago`
 }
 
+// The clock is UTC and says so: the daemon that reads GitHub keeps UTC while Brian's laptop is hours behind it.
+const clockWord = (moment: number): string => {
+  const when = new Date(moment)
+  return `${String(when.getUTCHours()).padStart(2, "0")}:${String(when.getUTCMinutes()).padStart(2, "0")} UTC`
+}
+
+/** The read's standing, as the subtitle's last clause: its age, and while GitHub's hourly budget is spent, when the next read comes. */
+export const readWord = (drawn: Pick<PrsDrawLike, "readAge" | "restingUntil">, now: number): string[] => {
+  const resting = drawn.restingUntil ?? null
+  const age = drawn.readAge === null ? [] : [`read ${readAgeWord(drawn.readAge)}`]
+  return resting === null || resting <= now ? age : [...age, `GitHub budget spent · next read ${clockWord(resting)}`]
+}
+
 export const MODES: readonly { readonly value: Mode; readonly label: string }[] = [{ value: "off", label: "off" }, { value: "ask", label: "ask" }, { value: "auto", label: "auto" }]
 const modeInput = (mode: boolean | string) => ({ mode })
 
@@ -119,7 +132,7 @@ export const presentPullRequests: ContextPresenter = ({ draw }) => {
   return {
     search: prSearchCatalog(prSearchRecords(drawn.rows), drawn.repository),
     navigation: { label: "Pull requests", rows: rows.map((row) => ({ id: String(row.number), title: prName(row), state: row.state, target: { desk: String(row.number) } })) },
-    subtitle: [drawn.repository, `${drawn.rows.length} open`, ...(drawn.readAge === null ? [] : [`read ${readAgeWord(drawn.readAge)}`])].join(" · "),
+    subtitle: [drawn.repository, `${drawn.rows.length} open`, ...readWord(drawn, Date.now())].join(" · "),
     menu: [
       ...(["reviewing", "fixing"] as const).map((action) => ({ id: action, label: action === "reviewing" ? "Reviewing" : "Fixing", action, control: { value: drawn.switches[action], options: MODES, input: modeInput } })),
       { id: "refresh", label: "Refresh", action: "refresh", input: {} },

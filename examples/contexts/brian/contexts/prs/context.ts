@@ -179,7 +179,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 			switches: state.switches,
 			repository,
 			readAge: state.refreshedAt === 0 ? null : Date.now() - state.refreshedAt,
-			restingUntil: state.restingUntil > Date.now() ? state.restingUntil : null,
+			restingUntil: standing.restingUntil(),
 			inbox: rows
 				.filter((row) => row.press === "answer" || row.press === "post")
 				.map((row) => ({ id: `pr:${row.number}`, kind: "pr", title: `#${row.number} ${row.title}`, what: row.headline, at: new Date().toISOString(), unresolved: true, target: { kind: "desk", key: String(row.number) } })),
