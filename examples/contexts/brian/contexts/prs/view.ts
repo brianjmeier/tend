@@ -15,8 +15,8 @@ export type Gate = { id: GateId; tone: Tone; facts: string[] }
 export type Row = {
   number: number; title: string; url: string; author: string; head: Head; branch: string; base: string
   isMine: boolean; isDraft: boolean; isMuted: boolean
-  pending?: "fix" | "review" | null
-  actionError?: string | null
+  pending: "fix" | "review" | null
+  actionError: string | null
   waitingHours: number
   parent: number | null
   alsoAsked: string[]
