@@ -26,7 +26,7 @@ import type {
 } from "../../../protocol/src/client"
 import type { ConversationStatus } from "../../../protocol/src/wire-vocabulary"
 import { deliveredMail } from "../../../protocol/src/conversation-pages"
-import { CONVERSATION_PAINT_BYTES, CONVERSATION_PAINT_MAX_PART_INDEX, CONVERSATION_PAINT_MAX_TOOLS, ConversationReadFailure, CONVERSATION_CONTENT_SEGMENT_BYTES, CONVERSATION_MAX_PARALLEL_READS, CONVERSATION_RENDERER_DETAIL_BYTES, sameConversationTimeline, type ConversationTimeline, type ConversationRead, type ConversationContentRef, type ConversationContentAnswer } from "../../../protocol/src/conversation-pages"
+import { CONVERSATION_PAINT_BYTES, CONVERSATION_PAINT_MAX_PART_INDEX, CONVERSATION_PAINT_MAX_TOOLS, ConversationReadFailure, CONVERSATION_CONTENT_SEGMENT_BYTES, CONVERSATION_MAX_PARALLEL_READS, CONVERSATION_RENDERER_DETAIL_BYTES, sameConversationTimeline, type ConversationTimeline, type ConversationRead, type ConversationContentRef, type ConversationContentAnswer, type ConversationWidget } from "../../../protocol/src/conversation-pages"
 import { createConversationHistory, type HistoryNavigation, type HistoryRow } from "./conversation-history"
 import { compactionStatus } from "../../../protocol/src/compaction-status"
 import { createChatDraft } from "./chat-draft"
@@ -141,6 +141,13 @@ export type ChatModel = {
   draftVersion: number
   checkingDelivery: boolean
   modelName: string | null
+  /** Pi's model fields exactly as the snapshot supplied them. Missing wire
+   *  fields stay null; display formatting must never manufacture identity. */
+  modelIdentity?: {
+    readonly provider: string | null
+    readonly id: string | null
+    readonly name: string | null
+  } | null
   thinkingLevel: string | null
   stats: ChatStats | null
   entries: ChatEntry[]
@@ -152,6 +159,7 @@ export type ChatModel = {
   queued: QueuedMessage[]
   pendingRequests: PendingRequest[]
   statusLines: string[]
+  widgets?: readonly ConversationWidget[]
   exit: { code: number | null; stderrTail: string } | null
   notices: { key: string; tone: string; message: string }[]
 }
@@ -344,6 +352,20 @@ const modelNameOf = (model: unknown): string | null => {
   return null
 }
 
+const modelIdentityOf = (model: unknown): NonNullable<ChatModel["modelIdentity"]> | null => {
+  if (typeof model === "string") {
+    return { provider: null, id: model, name: null }
+  }
+  if (typeof model !== "object" || model === null) return null
+  const record = model as Json
+  const provider = typeof record.provider === "string" ? record.provider : null
+  const id = typeof record.id === "string" ? record.id : null
+  const name = typeof record.name === "string" ? record.name : null
+  return provider === null && id === null && name === null
+    ? null
+    : { provider, id, name }
+}
+
 const statusOf = (value: unknown): ChatStatus =>
   value === "running" ||
   value === "compacting" ||
@@ -450,6 +472,7 @@ export const createChatController = (
     draftVersion: 0,
     checkingDelivery: false,
     modelName: null,
+    modelIdentity: null,
     thinkingLevel: null,
     stats: null,
     entries: [],
@@ -458,6 +481,7 @@ export const createChatController = (
     queued: [],
     pendingRequests: [],
     statusLines: [],
+    widgets: [],
     exit: null,
     notices: [],
   }
@@ -737,6 +761,7 @@ export const createChatController = (
       draft: draft.value,
       draftVersion: draft.version,
       modelName: modelNameOf(state.model),
+      modelIdentity: modelIdentityOf(state.model),
       thinkingLevel: state.thinkingLevel ?? null,
       stats: statsOf(state.stats),
       forkMessages: forkMessagesOf(state.forkMessages),
@@ -744,6 +769,7 @@ export const createChatController = (
         ? state.pendingRequests
         : [],
       statusLines: Object.values(state.statusLines ?? {}),
+      widgets: Array.isArray(state.widgets) ? state.widgets : [],
       exit: state.exit ?? null,
     }
     updateHistoryModel()
@@ -766,7 +792,7 @@ export const createChatController = (
     liveTools.clear()
     entryCache = []
     lastRevision = -1
-    model = { ...model, epoch, synced: false, exit: null, forkMessages: [] }
+    model = { ...model, epoch, synced: false, modelIdentity: null, widgets: [], exit: null, forkMessages: [] }
     publish()
   }
 

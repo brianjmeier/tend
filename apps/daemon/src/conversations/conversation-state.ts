@@ -21,6 +21,13 @@
  */
 
 import { GLANCE_LINE_MAX, HAND_STATUS_KEY, type AskKind, type ConversationAsk, type ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
+import {
+  CONVERSATION_WIDGET_KEY_MAX_BYTES,
+  CONVERSATION_WIDGET_LINE_MAX_BYTES,
+  CONVERSATION_WIDGET_MAX_COUNT,
+  CONVERSATION_WIDGETS_MAX_BYTES,
+  type ConversationWidget,
+} from "../../../../packages/protocol/src/conversation-pages"
 import type { ConversationSummary } from "../state/state-document"
 import type { ConversationForkMessage } from "../../../../packages/tend/src/index"
 import type { PiEvent } from "./pi-rpc-client"
@@ -72,6 +79,9 @@ export type ConversationState = {
   dialogTools: Record<string, string>
   /** `setStatus`-fed lines by key — the agent's hand on its own card. */
   statusLines: Record<string, string>
+  /** Pi extension lines around the editor. Keys are opaque and global across
+   *  the two placements, matching Pi's own widget maps. */
+  widgets: ConversationWidget[]
   /** pi's model/thinking/stats facts, refreshed at spawn and settle. */
   model: unknown
   thinkingLevel: string | null
@@ -95,6 +105,7 @@ export const initialConversationState = (
   runningTools: [],
   dialogTools: {},
   statusLines: {},
+  widgets: [],
   model: null,
   thinkingLevel: null,
   stats: null,
@@ -135,6 +146,58 @@ const askerOf = (
 export type Reduction = {
   state: ConversationState
   coarse: boolean
+  /** A bounded refusal fact for the host's diagnostic sink. It never contains
+   *  extension-controlled text. */
+  diagnostic?: string
+}
+
+const WIDGET_DIAGNOSTICS = {
+  shape: "Pi setWidget was ignored because its key or lines were malformed.",
+  key: "Pi setWidget was ignored because its key exceeded 128 UTF-8 bytes.",
+  line: "Pi setWidget was ignored because a line exceeded 64 KiB.",
+  count: "Pi setWidget was ignored because the conversation already has 64 widgets.",
+  bytes: "Pi setWidget was ignored because widget state exceeded 1 MiB.",
+} as const
+
+const sameWidget = (a: ConversationWidget, b: ConversationWidget): boolean =>
+  a.key === b.key && a.placement === b.placement &&
+  a.lines.length === b.lines.length && a.lines.every((line, index) => line === b.lines[index])
+
+const reduceWidget = (state: ConversationState, event: PiEvent): Reduction | undefined => {
+  if (event.type !== "extension_ui_request" || event.method !== "setWidget") return undefined
+  if (typeof event.widgetKey !== "string") return { state, coarse: false, diagnostic: WIDGET_DIAGNOSTICS.shape }
+  if (Buffer.byteLength(event.widgetKey) > CONVERSATION_WIDGET_KEY_MAX_BYTES) {
+    return { state, coarse: false, diagnostic: WIDGET_DIAGNOSTICS.key }
+  }
+  const index = state.widgets.findIndex(widget => widget.key === event.widgetKey)
+  const without = index < 0 ? state.widgets : state.widgets.filter((_, at) => at !== index)
+  if (event.widgetLines === undefined) {
+    return index < 0 ? { state, coarse: false } : {
+      state: { ...state, revision: state.revision + 1, widgets: without }, coarse: true,
+    }
+  }
+  if (!Array.isArray(event.widgetLines) || !event.widgetLines.every(line => typeof line === "string")) {
+    return { state, coarse: false, diagnostic: WIDGET_DIAGNOSTICS.shape }
+  }
+  const lines = event.widgetLines.map(line => plainStatusText(line as string))
+  if (lines.some(line => Buffer.byteLength(line) > CONVERSATION_WIDGET_LINE_MAX_BYTES)) {
+    return { state, coarse: false, diagnostic: WIDGET_DIAGNOSTICS.line }
+  }
+  if (index < 0 && without.length >= CONVERSATION_WIDGET_MAX_COUNT) {
+    return { state, coarse: false, diagnostic: WIDGET_DIAGNOSTICS.count }
+  }
+  const replacement: ConversationWidget = {
+    key: event.widgetKey,
+    placement: event.widgetPlacement === "belowEditor" ? "belowEditor" : "aboveEditor",
+    lines,
+  }
+  const widgets = [...without]
+  widgets.splice(index < 0 ? widgets.length : index, 0, replacement)
+  if (Buffer.byteLength(JSON.stringify(widgets)) > CONVERSATION_WIDGETS_MAX_BYTES) {
+    return { state, coarse: false, diagnostic: WIDGET_DIAGNOSTICS.bytes }
+  }
+  if (index >= 0 && sameWidget(state.widgets[index]!, replacement)) return { state, coarse: false }
+  return { state: { ...state, revision: state.revision + 1, widgets }, coarse: true }
 }
 
 const queueList = (value: unknown): unknown[] =>
@@ -144,6 +207,8 @@ export const reduceConversationEvent = (
   state: ConversationState,
   event: PiEvent,
 ): Reduction => {
+  const widget = reduceWidget(state, event)
+  if (widget !== undefined) return widget
   const compacting = compactionStatus(event)
   if (compacting !== undefined) {
     return { state: { ...state, revision: state.revision + 1, status: compacting }, coarse: true }

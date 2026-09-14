@@ -1,0 +1,392 @@
+{
+  "command": "bun test",
+  "exitCode": 130,
+  "termination": "Interrupted and joined after repeated environment failures; not a completed suite",
+  "observedCounts": {
+    "pass": 1624,
+    "fail": 95,
+    "skip": 62
+  },
+  "failures": [
+    {
+      "file": "apps/relay/machine-enrollment.test.ts",
+      "case": "(fail) an exact live home enrolls one idempotent machine that remains reachable after the home stops [0.53ms]"
+    },
+    {
+      "file": "apps/relay/machine-enrollment.test.ts",
+      "case": "(fail) an unconfigured relay program keeps the legacy local-home path and refuses only machine enrollment [0.17ms]"
+    },
+    {
+      "file": "apps/relay/machine-enrollment.test.ts",
+      "case": "(fail) the configured relay program preserves an enrolled devbox across a full restart [2.97ms]"
+    },
+    {
+      "file": "apps/relay/machine-enrollment.test.ts",
+      "case": "(fail) invalid enrollment input and a departed home create no machine fence [0.21ms]"
+    },
+    {
+      "file": "apps/relay/machine-enrollment.test.ts",
+      "case": "(fail) machine enrollment attempts are bounded per source address [0.09ms]"
+    },
+    {
+      "file": "apps/relay/machine-enrollment.test.ts",
+      "case": "(fail) malformed enrollment attempts consume the same source-address budget [0.08ms]"
+    },
+    {
+      "file": "apps/relay/machine-enrollment.test.ts",
+      "case": "(fail) a live home cannot replace a standing machine secret [0.24ms]"
+    },
+    {
+      "file": "apps/relay/machine-enrollment.test.ts",
+      "case": "(fail) authorization stays admitted when the home disconnects during the durable write [0.11ms]"
+    },
+    {
+      "file": "apps/relay/machine-enrollment.test.ts",
+      "case": "(fail) authority failures and dishonest accepted results fail closed without secrets [0.12ms]"
+    },
+    {
+      "file": "apps/relay/machine-enrollment.test.ts",
+      "case": "(fail) the private endpoint denies browsers, preflight, wrong media, and a streamed oversize body [0.12ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) relay ownership fence > an unfenced relay does not retain anonymous claims after departure [0.12ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) relay ownership fence > an unfenced relay keeps generationless A and offers no rotation [0.12ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) relay ownership fence > two relay instances accept exactly one concurrent first owner [0.10ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) relay ownership fence > malformed authentication generations never create a durable owner [0.11ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) relay ownership fence > only a registered generation-zero owner can rotate to generation one [0.12ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) relay ownership fence > invalid rotation targets retire their socket without changing the durable owner [1.41ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) relay ownership fence > an old authentication completing during rotation never becomes routable [0.19ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) relay ownership fence > a registered owner survives a Bun relay and registry restart [1.16ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) relay ownership fence > successor authentication recovers a durable rotation whose receipt was lost [1.08ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) relay ownership fence > a restarted generation-one owner can rotate again and only generation two survives [1.12ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) relay ownership fence > two Bun relays sharing a registry accept exactly one concurrent first owner [1.19ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) relay ownership fence > two SQLite-backed relays racing different successors persist one winner [1.19ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) machine relay authentication deadline > a timed-out authority result cannot publish its machine afterward [0.23ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) machine relay durable fence > a rotated machine owner survives a Bun relay and registry restart [1.46ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) the relay (bun) > an empty session heartbeat stays a 204 and releases its upstream answer [0.18ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) the relay (bun) > a home dials in, is greeted with its public origin, and answers a phone [0.13ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) the relay (bun) > a POST body rides base64 down the socket; a streamed answer arrives chunk by chunk [0.11ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) the relay (bun) > no home behind the id: 502 home-away; a malformed id: 404 [0.09ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) the relay (bun) > an HTML navigation to an absent home gets an inert same-address retry document [0.11ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) the relay (bun) > two homes are two doors; a second home cannot take a connected id [0.11ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) the relay (bun) > machine credentials are scoped to one pre-enrolled route while peers remain independent [0.14ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) the relay (bun) > a machine route carries its phone app and sessions but cannot acquire pairing authority [0.18ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) the relay (bun) > legacy and machine routes with the same raw id remain separate owners [0.10ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) the relay (bun) > machine rotation advances only its tuple and retires the predecessor [0.12ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) the relay (bun) > a departed home remains fenced to its registered owner [0.12ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) the relay (bun) > a phone that hangs up aborts the home's answer [0.10ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) the relay (bun) > a home that leaves mid-answer ends the phone's stream; a fresh request says home-away [0.08ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) the relay (bun) > in path mode /v1 requires proof from this home's page; pairing is rate-limited per address [0.10ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) the relay (bun) > a typed code finds its home \u2014 and only while a live digest stands [0.13ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) the relay (bun) > a pipe is carried to the home frame for frame, unread, and closes from either end [0.13ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) the relay (bun) > a pipe to an absent home closes as home-away; when the home leaves, its pipes close the same way [0.08ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) the relay (bun) > a home's ping is answered with a pong \u2014 its own heartbeat, on either runtime [0.07ms]"
+    },
+    {
+      "file": "apps/relay/relay.test.ts",
+      "case": "(fail) the relay (bun) > the first frame must be auth [0.07ms]"
+    },
+    {
+      "file": "tests/acceptance/worker-context-continuation.test.ts",
+      "case": "(fail) authored creation returns actual readiness before a missing destination is used [124.42ms]"
+    },
+    {
+      "file": "tests/acceptance/worker-context-continuation.test.ts",
+      "case": "(fail) a real scoped worker creates, moves with its history and spawns a distinct briefed child [128.89ms]"
+    },
+    {
+      "file": "tests/acceptance/worker-context-continuation.test.ts",
+      "case": "(fail) interruption after readiness recovers the saved receipt and continues without another source or worker [115.50ms]"
+    },
+    {
+      "file": "tests/acceptance/worker-context-continuation.test.ts",
+      "case": "(fail) a worker moves into an already-active destination installed from source, without contexts.load or a creation policy, keeping identity and custody [135.36ms]"
+    },
+    {
+      "file": "tests/acceptance/worker-context-continuation.test.ts",
+      "case": "(fail) a worker cannot route after partial source [130.33ms]"
+    },
+    {
+      "file": "tests/acceptance/worker-context-continuation.test.ts",
+      "case": "(fail) a worker cannot route after activation throws [139.27ms]"
+    },
+    {
+      "file": "tests/acceptance/worker-context-continuation.test.ts",
+      "case": "(fail) a child accepted before resource setup failed is recovered, and concurrent retry does not spawn twice [133.79ms]"
+    },
+    {
+      "file": "tests/acceptance/worker-context-continuation.test.ts",
+      "case": "(fail) removing a historical creation refuses a later source edit [130.13ms]"
+    },
+    {
+      "file": "tests/acceptance/worker-context-continuation.test.ts",
+      "case": "(fail) cleanup refuses while another authored generation owns resource setup, then retries without an orphan [126.79ms]"
+    },
+    {
+      "file": "tests/acceptance/worker-context-continuation.test.ts",
+      "case": "(fail) ordinary reload keeps a previous authored operation exclusive until it settles [120.29ms]"
+    },
+    {
+      "file": "tests/acceptance/worker-context-continuation.test.ts",
+      "case": "(fail) authored Pause aborts a real active conversation despite busy claims and persists admission through restart [109.96ms]"
+    },
+    {
+      "file": "tests/acceptance/worker-context-continuation.test.ts",
+      "case": "(fail) Pause reports actual ownership refusal for a claimed child that moved to another context [111.69ms]"
+    },
+    {
+      "file": "tests/acceptance/worker-context-continuation.test.ts",
+      "case": "(fail) destination setup is explicit after committed move and captures one policy per request [111.48ms]"
+    },
+    {
+      "file": "tests/acceptance/worker-context-continuation.test.ts",
+      "case": "(fail) arrival failure preserves committed custody and explicit setup recovers a real model refusal [117.67ms]"
+    },
+    {
+      "file": "tests/acceptance/worker-context-continuation.test.ts",
+      "case": "(fail) setup held across move cannot configure an obsolete session scope [112.05ms]"
+    },
+    {
+      "file": "tests/acceptance/worker-context-continuation.test.ts",
+      "case": "(fail) setup held across reload cannot configure an obsolete session scope [124.48ms]"
+    },
+    {
+      "file": "tests/acceptance/worker-context-continuation.test.ts",
+      "case": "(fail) authored move to absent destination preserves identity and custody [117.79ms]"
+    },
+    {
+      "file": "tests/acceptance/worker-context-continuation.test.ts",
+      "case": "(fail) authored move to incompatible destination preserves identity and custody [118.88ms]"
+    },
+    {
+      "file": "tests/acceptance/delivery-coordinator.test.ts",
+      "case": "(fail) real hosting frames a refused coordinator helper without aborting reconciliation [124.39ms]"
+    },
+    {
+      "file": "tests/acceptance/delivery-coordinator.test.ts",
+      "case": "(fail) self-contained coordinator helpers survive real capture, activation and restart without external source [128.30ms]"
+    },
+    {
+      "file": "tests/acceptance/delivery-coordinator.test.ts",
+      "case": "(fail) a dependent worker is admitted only after a different reviewer accepts the exact submission [130.86ms]"
+    },
+    {
+      "file": "tests/acceptance/delivery-coordinator.test.ts",
+      "case": "(fail) exclusive paths and canonical claim identity survive restart and incompatible source edits [125.73ms]"
+    },
+    {
+      "file": "tests/acceptance/delivery-coordinator.test.ts",
+      "case": "(fail) a stale review racing a newer submission cannot accept it or unblock dependencies [122.23ms]"
+    },
+    {
+      "file": "tests/acceptance/remote-source-publication.test.ts",
+      "case": "(fail) offline authored publication survives two daemon restarts and a lost acknowledgement with actual remote activation [187.27ms]"
+    },
+    {
+      "file": "tests/acceptance/world.test.ts",
+      "case": "(fail) world cleanup restores process state even when an acquired owner fails [123.39ms]"
+    },
+    {
+      "file": "tooling/verification/runtime-resources.behavior.test.ts",
+      "case": "(fail) one untimed streams cycle retires every observed resource [283.16ms]"
+    },
+    {
+      "file": "tooling/verification/runtime-resources.behavior.test.ts",
+      "case": "(fail) one untimed ssh stand-in cycle retires every observed resource [304.63ms]"
+    },
+    {
+      "file": "tooling/verification/packaged-daemon.behavior.test.ts",
+      "case": "(fail) a ready child is terminated, joined, and its output and endpoint cleanup are recorded [12.04ms]"
+    },
+    {
+      "file": "tooling/verification/packaged-daemon.behavior.test.ts",
+      "case": "(fail) HTTP 200 with an oversized body cannot pass readiness [17.87ms]"
+    },
+    {
+      "file": "tooling/verification/packaged-daemon.behavior.test.ts",
+      "case": "(fail) a ready child cannot pass with ignore-term shutdown [11.58ms]"
+    },
+    {
+      "file": "tooling/verification/packaged-daemon.behavior.test.ts",
+      "case": "(fail) a ready child cannot pass with nonzero shutdown [10.04ms]"
+    },
+    {
+      "file": "tooling/verification/packaged-daemon.behavior.test.ts",
+      "case": "(fail) exercise sees a live private daemon and loopback gateway seed, then its failure still joins cleanup [8.84ms]"
+    },
+    {
+      "file": "tooling/verification/packaged-daemon.behavior.test.ts",
+      "case": "(fail) exercise deadline aborts and awaits its teardown before daemon cleanup [8.63ms]"
+    },
+    {
+      "file": "tooling/verification/packaged-daemon.behavior.test.ts",
+      "case": "(fail) paired orchestration builds before minting and accepts one new enrollment for each native device [9.80ms]"
+    },
+    {
+      "file": "tooling/verification/packaged-daemon.behavior.test.ts",
+      "case": "(fail) paired native failure stays failed after owned daemon and relay teardown [8.91ms]"
+    },
+    {
+      "file": "tooling/verification/packaged-daemon.behavior.test.ts",
+      "case": "(fail) paired enrollment failure stays failed after owned daemon and relay teardown [8.43ms]"
+    },
+    {
+      "file": "tooling/verification/packaged-daemon.behavior.test.ts",
+      "case": "(fail) native cancellation joins owned cleanup before the enclosing daemon shuts down [5004.99ms]"
+    },
+    {
+      "file": "tooling/benchmarks/mobile-streaming-performance.test.ts",
+      "case": "(fail) opening a ten-times-longer conversation stays within the same mobile download budget [2.25ms]"
+    },
+    {
+      "file": "tooling/benchmarks/mobile-streaming-performance.test.ts",
+      "case": "(fail) a cold recent view is usable within 1.5s on a 120ms, 128KiB/s fragmented mobile link [1.74ms]"
+    },
+    {
+      "file": "tooling/benchmarks/mobile-streaming-performance.test.ts",
+      "case": "(fail) a large board on a slow link does not block a conversation read or replace the last complete board [1.20ms]"
+    },
+    {
+      "file": "tooling/benchmarks/mobile-streaming-performance.test.ts",
+      "case": "(fail) repeated mobile view close/reopen cycles stop downloads and recover useful content without replaying history [1.64ms]"
+    },
+    {
+      "file": "tooling/benchmarks/mobile-streaming-performance.test.ts",
+      "case": "(fail) opening part of a huge result fits a mobile interaction budget without downloading the whole result [1.24ms]"
+    },
+    {
+      "file": "tooling/benchmarks/mobile-streaming-performance.test.ts",
+      "case": "(fail) retiring mobile history and content reads stops their download [2.84ms]"
+    },
+    {
+      "file": "apps/mobile/test/appearance.test.js",
+      "case": "(fail) the launcher uses the current Tend dark palette without accent controls [0.12ms]"
+    },
+    {
+      "file": "docs/redesign/design/generate.test.ts",
+      "case": "(fail) Bun generators retain every reviewed artboard byte and assemble both canvases [251.11ms]"
+    },
+    {
+      "file": "packages/tend/src/terminals.test.ts",
+      "case": "(fail) tmux against the real binary > spawn preserves an explicit PATH when tmux updates PATH from its client [13.74ms]"
+    },
+    {
+      "file": "packages/tend/src/terminals.test.ts",
+      "case": "(fail) tmux against the real binary > spawn \u2192 alive \u2192 kill \u2192 not alive [8.19ms]"
+    },
+    {
+      "file": "tooling/verification/fault-harness/real-socket.test.ts",
+      "case": "(fail) fault harness over the unix-socket stand-in > (unnamed) [192.43ms]"
+    },
+    {
+      "file": "tooling/verification/fault-harness/real-socket.test.ts",
+      "case": "(fail) fault harness over the unix-socket stand-in > (unnamed) [0.12ms]"
+    },
+    {
+      "file": "tooling/verification/fault-harness/cases.test.ts",
+      "case": "(fail) a home the relay refuses enters a terminal state, says why, and stops dialing [0.86ms]"
+    },
+    {
+      "file": "tooling/verification/fault-harness/cases.test.ts",
+      "case": "(fail) a phone's line to a home that is away is closed home-away, before and during [0.39ms]"
+    },
+    {
+      "file": "tooling/verification/fault-harness/cases.test.ts",
+      "case": "(fail) the Bun relay's hosts door closes a silent socket 4401 through the core's grace [0.22ms]"
+    }
+  ]
+}

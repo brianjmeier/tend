@@ -18,12 +18,73 @@ import { StrictMode } from "react"
 import { buildContextViewModule } from "../../../../apps/daemon/src/contexts/context-view"
 import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/client"
 import { installExternalLinkPort } from "../platform/external-links"
-import { loadView, RegionView } from "./RegionView"
+import { loadView, RegionView, useConversationPresentation } from "./RegionView"
 import { readViewFailures, resetViewFailures } from "./view-failures"
 import { TendViewProvider } from "../../../kit/src/index"
 
 afterEach(cleanup)
 afterEach(resetViewFailures)
+
+describe("authored conversation presentation modules", () => {
+  test("shares the existing import and adopts owner replacement without remounting children", async () => {
+    const owner = aContext("conversation-owner", "one")
+    const world = recordingClient(async href => `export default function Region() { return null }; export const conversation = { Footer: function Footer() { return ${JSON.stringify(href)} } }`)
+    function Host({ context }: { context: TendBoardContext }) {
+      const loaded = useConversationPresentation(context, world.client.fetchViewBundle)
+      const Footer = loaded?.presentation?.Footer
+      return <><input aria-label="Preserved draft" defaultValue="unsent" />{Footer ? <Footer sessionId="s" epoch={1} model="" level="" modelIdentity={null} thinkingLevel={null} stats={null} statusLines={[]} /> : null}</>
+    }
+    const view = render(<Host context={owner} />)
+    const editor = view.getByRole("textbox")
+    await waitFor(() => expect(view.queryByText(owner.view!.href) !== null).toBe(true))
+    await loadView(owner.view!.href, world.client.fetchViewBundle)
+    expect(world.fetched).toEqual([owner.view!.href])
+    const next = aContext("conversation-owner", "two")
+    view.rerender(<Host context={next} />)
+    await waitFor(() => expect(view.queryByText(next.view!.href) !== null).toBe(true))
+    expect(view.getByRole("textbox") === editor).toBe(true)
+    expect((editor as HTMLInputElement).value).toBe("unsent")
+  })
+
+  test("a later owner revision retries a failed import at the same fingerprint", async () => {
+    const owner = aContext("retry-conversation-owner", "same")
+    let attempts = 0
+    const fetch = async () => { if (++attempts === 1) throw new Error("temporary failure"); return `export default function Region(){return null}; export const conversation={Footer:()=>"ready"}` }
+    function Host({ context }: { context: TendBoardContext }) {
+      const loaded = useConversationPresentation(context, fetch)
+      return <p>{loaded?.error ?? (loaded?.presentation ? "recovered" : "default")}</p>
+    }
+    const view = render(<Host context={owner} />)
+    await waitFor(() => expect(view.queryByText("temporary failure") !== null).toBe(true))
+    view.rerender(<Host context={{ ...owner, updatedRevision: 2 }} />)
+    await waitFor(() => expect(view.queryByText("recovered") !== null).toBe(true))
+    expect(attempts).toBe(2)
+  })
+
+  test("invalid conversation parts fail explicitly instead of becoming a silent default", async () => {
+    await expect(loadView("/views/conversation-invalid", async () => `export default function Region() { return null }; export const conversation = { Footer: 3 }`)).rejects.toThrow("conversation export")
+  })
+
+  test("a late previous owner's import cannot replace the current owner or its fallback", async () => {
+    const previous = Promise.withResolvers<string>()
+    const first = aContext("late-conversation-owner", "first")
+    const second = aContext("current-conversation-owner", "second")
+    const fetch = (href: string) => href === first.view!.href ? previous.promise : Promise.reject(new Error("owner bundle unavailable"))
+    function Host({ context }: { context: TendBoardContext }) {
+      const loaded = useConversationPresentation(context, fetch)
+      return <p>{loaded?.error ?? (loaded?.presentation ? "custom" : "default")}</p>
+    }
+    const view = render(<Host context={first} />)
+    view.rerender(<Host context={second} />)
+    await waitFor(() => expect(view.queryByText("owner bundle unavailable") !== null).toBe(true))
+    await act(async () => {
+      previous.resolve(`export default function Region(){return null}; export const conversation={Footer:()=>"stale"}`)
+      await loadView(first.view!.href, fetch)
+    })
+    expect(view.queryByText("custom")).toBeNull()
+    expect(view.getByText("owner bundle unavailable")).toBeDefined()
+  })
+})
 
 const aSession = (id: string, displayName: string): TendBoardSession => ({
   id,

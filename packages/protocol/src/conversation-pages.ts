@@ -16,6 +16,17 @@ export const CONVERSATION_PAINT_BYTES = 512 * 1024
 export const CONVERSATION_PAINT_MAX_PART_INDEX = 4096
 export const CONVERSATION_PAINT_MAX_TOOLS = 128
 
+export const CONVERSATION_WIDGET_KEY_MAX_BYTES = 128
+export const CONVERSATION_WIDGET_MAX_COUNT = 64
+export const CONVERSATION_WIDGET_LINE_MAX_BYTES = 64 * 1024
+export const CONVERSATION_WIDGETS_MAX_BYTES = 1024 * 1024
+
+export type ConversationWidget = {
+  key: string
+  placement: "aboveEditor" | "belowEditor"
+  lines: string[]
+}
+
 /** What the daemon appends to a prompt that carried files (written by
  *  `conversation-host`, read back here so one definition serves both the
  *  enrichment and the identity that must survive it). */

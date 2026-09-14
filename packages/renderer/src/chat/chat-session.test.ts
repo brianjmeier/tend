@@ -635,6 +635,160 @@ describe("the chat controller", () => {
     expect(entries[0]?.kind === "user" && entries[0].text).toBe("new life")
   })
 
+  test("snapshot model identity keeps only literal wire facts across reconnect and epoch changes", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit({
+      kind: "snapshot",
+      state: {
+        epoch: 1,
+        revision: 1,
+        status: "idle",
+        messages: [],
+        model: { provider: "openai", id: "gpt-5.6-sol", name: "Sol" },
+      },
+    })
+    expect(w.controller.getModel()).toMatchObject({
+      modelName: "Sol",
+      modelIdentity: { provider: "openai", id: "gpt-5.6-sol", name: "Sol" },
+    })
+
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 2, status: "idle", messages: [], model: { name: "Display only" } } })
+    expect(w.controller.getModel()).toMatchObject({
+      modelName: "Display only",
+      modelIdentity: { provider: null, id: null, name: "Display only" },
+    })
+
+    w.emit({ kind: "hello", epoch: 2 })
+    expect(w.controller.getModel().modelIdentity).toBeNull()
+    w.emit({ kind: "snapshot", state: { epoch: 2, revision: 1, status: "idle", messages: [], model: "literal-model-id" } })
+    expect(w.controller.getModel()).toMatchObject({
+      modelName: null,
+      modelIdentity: { provider: null, id: "literal-model-id", name: null },
+    })
+  })
+
+  test("snapshot widgets replace wholesale, omission clears them, and stale snapshots cannot restore them", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit({ kind: "snapshot", state: {
+      epoch: 1,
+      revision: 3,
+      status: "idle",
+      messages: [],
+      widgets: [
+        { key: "branch", placement: "aboveEditor", lines: ["first"] },
+        { key: "usage", placement: "belowEditor", lines: ["42%"] },
+      ],
+    } })
+    expect(w.controller.getModel().widgets).toEqual([
+      { key: "branch", placement: "aboveEditor", lines: ["first"] },
+      { key: "usage", placement: "belowEditor", lines: ["42%"] },
+    ])
+
+    w.emit({ kind: "snapshot", state: {
+      epoch: 1,
+      revision: 4,
+      status: "idle",
+      messages: [],
+      widgets: [{ key: "branch", placement: "belowEditor", lines: ["replacement"] }],
+    } })
+    expect(w.controller.getModel().widgets).toEqual([
+      { key: "branch", placement: "belowEditor", lines: ["replacement"] },
+    ])
+
+    w.emit({ kind: "snapshot", state: {
+      epoch: 1,
+      revision: 3,
+      status: "idle",
+      messages: [],
+      widgets: [{ key: "stale", placement: "aboveEditor", lines: ["old"] }],
+    } })
+    expect(w.controller.getModel().widgets).toEqual([
+      { key: "branch", placement: "belowEditor", lines: ["replacement"] },
+    ])
+
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 5, status: "idle", messages: [] } })
+    expect(w.controller.getModel().widgets).toEqual([])
+  })
+
+  test("widget deferral exposes its detail without deferring editor controls", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit({ kind: "snapshot", state: {
+      epoch: 1,
+      revision: 1,
+      status: "idle",
+      messages: [],
+      draft: "ordinary draft",
+      widgets: [],
+      page: {
+        timeline: { sessionId: "sess-1", incarnation: "one", epoch: 1, generation: 1 },
+        mode: "recent",
+        entries: [],
+        before: null,
+        after: null,
+        start: 0,
+        end: 0,
+        total: 0,
+        continuedTurn: false,
+        details: [{ field: "widgets", content: { id: "widgets", byteLength: 200_000 } }],
+      },
+    } })
+    expect(w.controller.getModel()).toMatchObject({
+      widgets: [],
+      draft: "ordinary draft",
+      controlsDeferred: false,
+      details: [{ field: "widgets", content: { id: "widgets", byteLength: 200_000 } }],
+    })
+  })
+
+  test("a new epoch clears widgets before its authoritative snapshot", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "idle", messages: [], widgets: [{ key: "old", placement: "aboveEditor", lines: ["old"] }] } })
+    w.emit({ kind: "hello", epoch: 1 })
+    expect(w.controller.getModel().widgets).toHaveLength(1)
+    w.emit({ kind: "hello", epoch: 2 })
+    expect(w.controller.getModel().widgets).toEqual([])
+  })
+
+  test("setWidget progress reveals no payload and only an accepted snapshot changes widgets", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit({ kind: "snapshot", state: {
+      epoch: 1,
+      revision: 1,
+      status: "running",
+      messages: [],
+      widgets: [{ key: "branch", placement: "aboveEditor", lines: ["main"] }],
+    } })
+    const before = w.controller.getModel().widgets
+
+    /* Refused and accepted writes have the same bounded progress paint. It
+       carries no widget value, so neither can mutate authoritative state. */
+    w.emit({ kind: "progress", revision: 2, event: { type: "extension_ui_request", method: "setWidget" } })
+    expect(w.controller.getModel().widgets).toBe(before)
+    expect(w.controller.getModel().interrupted).toBe(false)
+
+    w.emit({ kind: "progress", revision: 3, event: { type: "extension_ui_request", method: "setWidget" } })
+    expect(w.controller.getModel().widgets).toBe(before)
+    expect(w.controller.getModel().interrupted).toBe(false)
+
+    w.emit({ kind: "snapshot", state: {
+      epoch: 1,
+      revision: 3,
+      status: "running",
+      messages: [],
+      widgets: [{ key: "branch", placement: "belowEditor", lines: ["accepted"] }],
+    } })
+    expect(w.controller.getModel().widgets).toEqual([
+      { key: "branch", placement: "belowEditor", lines: ["accepted"] },
+    ])
+    expect(w.controller.getModel().interrupted).toBe(false)
+  })
+
   test("a lost stream knocks again; the fresh greeting re-syncs", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })

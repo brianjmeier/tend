@@ -9,7 +9,6 @@
 
 import { createContext, memo, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 
-import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import { splitBoardDelta } from "../boards/board-delta"
 import { Markdown, ProseLinks } from "../chat/chat-markdown"
 import type { PendingRequest } from "../chat/chat-protocol"
@@ -17,7 +16,7 @@ import type { ConversationContentRef } from "../../../protocol/src/conversation-
 import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/chat-session"
 import { AnnotatableDiff, numberDiffLines, type NumberedDiffLine } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, type PromptBlock } from "../chat/prompt-blocks"
-import { cx, FOCUS_RING, Icon, Loader, MailTurn, OptionCard, StateDot, Trace, UserTurn, type TraceKind } from "../../../kit/src/index"
+import { cx, FOCUS_RING, Icon, MailTurn, OptionCard, StateDot, Trace, UserTurn, type TraceKind } from "../../../kit/src/index"
 import { askOf, nextCardOf, type AskFacts } from "./option-cards"
 
 /* ————— traces: one folded row per step of the agent's process ————— */
@@ -524,72 +523,4 @@ export function Ask({
 
 /* ————— the loading rows (h8) ————— */
 
-export const LEAF_PHRASES: readonly string[] = [
-  "Meditating",
-  "Drifting gently",
-  "Following the breeze",
-  "Listening to the rain",
-  "Gathering thoughts",
-  "Watching clouds pass",
-  "Tending",
-  "Steeping quietly",
-  "Tracing the current",
-  "Floating downstream",
-  "Wandering softly",
-  "Breathing with the trees",
-  "Unfolding slowly",
-  "Finding the rhythm",
-  "Warming in the sun",
-  "Arranging pebbles",
-  "Waiting for the tide",
-  "Moving with the wind",
-  "Letting ideas settle",
-  "Resting in the shade",
-]
-
-const nextLeafPhrase = (current: string, random: () => number): string => {
-  const currentIndex = LEAF_PHRASES.indexOf(current)
-  const slot = Math.floor(Math.abs(random()) * (LEAF_PHRASES.length - 1)) % (LEAF_PHRASES.length - 1)
-  return LEAF_PHRASES[slot >= currentIndex ? slot + 1 : slot]!
-}
-
-/** The transcript before its first page: one leaf in the wind over three
- *  STILL bars (UX-10, TDA-27 — the bars used to pulse against the leaf). */
-export function SkeletonRows() {
-  return (
-    <div role="status" aria-label="Loading" className="flex flex-col gap-3 py-2">
-      <Loader size="sm" quiet />
-      {[220, 360, 300].map((width) => (
-        <div key={width} aria-hidden="true" className="h-3 rounded-chip bg-hover" style={{ width }} />
-      ))}
-    </div>
-  )
-}
-
-/** The live tail: one leaf with unhurried working words. The actual lifecycle
- *  state remains the stable screen-reader label and the header's concern. */
-export function TailLoader({
-  word,
-  random = Math.random,
-  rotateEveryMs = 6_000,
-}: {
-  readonly word: string
-  readonly random?: () => number
-  readonly rotateEveryMs?: number
-}) {
-  const [phrase, setPhrase] = useState<string>("Tending")
-  useEffect(() => {
-    if (word === "compacting" || reducedMotionIsRequested()) return
-    const timer = window.setInterval(() => {
-      setPhrase((current) => nextLeafPhrase(current, random))
-    }, rotateEveryMs)
-    return () => window.clearInterval(timer)
-  }, [word, random, rotateEveryMs])
-
-  return (
-    <div role="status" aria-label={word} className="flex h-6 items-center gap-2" data-tail-loader="">
-      <Loader size="sm" quiet />
-      <span aria-hidden="true" className="font-mono text-fact text-faint" data-leaf-phrase="">{word === "compacting" ? "Compacting…" : phrase}</span>
-    </div>
-  )
-}
+export { LEAF_PHRASES, SkeletonRows, TailLoader } from "../../../kit/src/conversation"

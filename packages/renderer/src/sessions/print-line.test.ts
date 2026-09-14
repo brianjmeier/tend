@@ -44,6 +44,14 @@ describe("the print line", () => {
     expect(printFactsOf(model({ stats: { ...zero, contextTokens: 900 } }), ["41k · $0.12"])).toEqual(["900 · $0.00"])
   })
 
+  test("raw zero and null statistics remain facts on the chat model", () => {
+    const stats = { contextTokens: 0, contextWindow: null, contextPercent: 0, cost: null, cacheHitPercent: 0 }
+    const current = model({ stats })
+    expect(current.stats).toEqual(stats)
+    expect(printFactsOf(current)).toEqual(["0 (0%)"])
+    expect(moreFactsOf(current)).toEqual(["cache 0%"])
+  })
+
   test("the ⋯ keeps secondary cache and extension facts after context moves onto the line", () => {
     expect(
       moreFactsOf(model({ stats: { contextTokens: 41_200, contextWindow: 1_000_000, contextPercent: 4, cost: 0.12, cacheHitPercent: 40 }, statusLines: ["lsp: 2 servers"] })),

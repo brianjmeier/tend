@@ -1,4 +1,4 @@
-import type { ConversationPage } from "../../../protocol/src/conversation-pages"
+import type { ConversationPage, ConversationWidget } from "../../../protocol/src/conversation-pages"
 /**
  * The pi shapes the chat renderer reads — deliberately tolerant. Every
  * field the renderer does not read stays `unknown`; pi may grow fields and
@@ -79,6 +79,7 @@ export type ConversationSnapshot = {
   queue?: { steering?: unknown[]; followUp?: unknown[] }
   pendingRequests?: PendingRequest[]
   statusLines?: Record<string, string>
+  widgets?: ConversationWidget[]
   model?: unknown
   thinkingLevel?: string | null
   stats?: unknown

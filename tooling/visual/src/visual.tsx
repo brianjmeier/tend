@@ -21,6 +21,7 @@ import { createVisualTendClient } from "./visual-client"
 import type { WorkspaceTree } from "../../../packages/renderer/src/boards/workspace-layout"
 import { installScreenMark } from "../../../packages/kit/src/screen"
 import { ChatSendFixture } from "./chat-send-fixture"
+import { ConfigurableChatFixture } from "./configurable-chat-fixture"
 
 installScreenMark()
 
@@ -30,7 +31,9 @@ const rootElement = document.querySelector("#root")
 if (rootElement === null) throw new Error("Tend visual root is missing")
 
 /* Page 3 M1: the phone's pairing screen, on its own. */
-if (stateName === "design-adoption") {
+if (stateName === "configurable-chat") {
+  createRoot(rootElement).render(<ConfigurableChatFixture />)
+} else if (stateName === "design-adoption") {
   createRoot(rootElement).render(<DesignAdoptionFixture />)
 } else if (stateName === "chat-send") {
   createRoot(rootElement).render(<ChatSendFixture />)

@@ -13,6 +13,7 @@ import { setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import type { ReactNode } from "react"
+import { DefaultConversationFooter, type ConversationPresentation, type ConversationFooterProps } from "../../../kit/src/conversation"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { createFakeTendClient, type TendBoardContext, type TendBoardSession, type TendChatPort } from "../../../protocol/src/client"
@@ -994,4 +995,62 @@ test("a deep history window can return to the newest messages and keep following
   await view.findByText("history-609")
   incoming.onLine({ kind: "snapshot", state: { ...paged(601,611), revision: 2 } })
   await view.findByText("history-610")
+})
+
+
+describe("authored conversation parts", () => {
+  test("parts change during work without replacing the editor, draft, ask or subscription", async () => {
+    const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0 }
+    const port = chatPort({ revision: 1, status: "running", messages: [{ role: "assistant", content: [{ type: "text", text: "Standing transcript" }] }], draft: "Unsent words", pendingRequests: [{ id: "ask-composition", method: "input", title: "Your answer" }] }, spoken)
+    let subscriptions = 0
+    const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context()] } }, { chat: { ...port, subscribe: (...args) => { subscriptions++; return port.subscribe(...args) } } })
+    const props = { client, session: session("composition"), context: context(), sessions: new Map<string, TendBoardSession>() }
+    let seen: ConversationFooterProps | undefined
+    const CustomFooter = (facts: ConversationFooterProps) => { seen = facts; return <div>Authored footer<DefaultConversationFooter {...facts} /></div> }
+    const parts: ConversationPresentation = { Footer: CustomFooter, Activity: ({ status }) => <p>Authored {status}</p> }
+    const view = render(<SessionSurface {...props} />)
+    await waitFor(() => expect(field(view).value).toBe("Unsent words"))
+    const editor = field(view)
+    view.rerender(<SessionSurface {...props} presentation={parts} />)
+    expect(field(view)).toBe(editor)
+    expect(editor.value).toBe("Unsent words")
+    expect(view.getByText("Authored running")).toBeDefined()
+    expect(view.getByText("Standing transcript")).toBeDefined()
+    expect(subscriptions).toBe(1)
+    expect(seen?.modelIdentity?.name).toBe("Kimi K3")
+    expect(seen?.modelIdentity?.provider).toBeNull()
+    act(() => pushProgress("composition", 2, { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Still streaming through custom parts" } }))
+    await waitFor(() => expect(view.getByText("Still streaming through custom parts")).toBeDefined())
+    expect(field(view)).toBe(editor)
+    act(() => pushSnapshot("composition", { revision: 3, status: "compacting", draft: "Unsent words", messages: [{ role: "assistant", content: [{ type: "text", text: "Standing transcript" }] }], widgets: [{ key: "opaque", placement: "aboveEditor", lines: ["Standing widget"] }], pendingRequests: [{ id: "ask-composition", method: "input", title: "Your answer" }] }))
+    await waitFor(() => expect(view.getByText("Authored compacting")).toBeDefined())
+    expect(view.getByText("Standing widget")).toBeDefined()
+    expect(field(view)).toBe(editor)
+    view.rerender(<SessionSurface {...props} presentation={{ Footer: null, Activity: null }} />)
+    expect(view.queryByText("Authored footer")).toBeNull()
+    expect(editor.value).toBe("Unsent words")
+    fireEvent.keyDown(editor, { key: "Enter" })
+    await waitFor(() => expect(spoken.responses).toEqual([{ requestId: "ask-composition", response: { value: "Unsent words" } }]))
+    expect(spoken.prompts).toEqual([])
+    expect(subscriptions).toBe(1)
+  })
+
+  test("initial loading remains until the first snapshot, and widgets surround the same editable composer", async () => {
+    let handlers: StreamHandlers | undefined
+    const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", contextsDirectory: "/tmp" }, snapshot: { revision: 1, contexts: [context()] } }, { chat: { ...chatPort({}, { prompts: [], responses: [], forks: [], aborts: 0 }), subscribe: (_id, next) => { handlers = next; queueMicrotask(() => next.onLine({ kind: "hello", epoch: 1 })); return () => {} } } })
+    const view = render(<SessionSurface client={client} session={session("first-page")} context={context()} sessions={new Map()} presentation={{ InitialLoading: () => <p role="status">Authored first page</p> }} />)
+    await waitFor(() => expect(view.getByText("Authored first page")).toBeDefined())
+    const editor = field(view)
+    act(() => handlers!.onLine({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "idle", draft: "", messages: [], widgets: [{ key: "", placement: "aboveEditor", lines: ["Upper opaque widget"] }, { key: "lower", placement: "belowEditor", lines: ["Lower opaque widget"] }] } }))
+    await waitFor(() => expect(view.queryByText("Authored first page")).toBeNull())
+    expect(field(view)).toBe(editor)
+    const upper = view.getByText("Upper opaque widget"), lower = view.getByText("Lower opaque widget")
+    expect(upper.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+    expect(editor.compareDocumentPosition(lower) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+    fireEvent.change(editor, { target: { value: "Still editable" } })
+    expect(editor.value).toBe("Still editable")
+    act(() => handlers!.onLine({ kind: "hello", epoch: 2 }))
+    await waitFor(() => expect(view.queryByText("Upper opaque widget")).toBeNull())
+    expect(view.queryByText("Lower opaque widget")).toBeNull()
+  })
 })

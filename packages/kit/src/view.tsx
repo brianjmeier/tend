@@ -28,6 +28,7 @@ import {
 import { createPortal } from "react-dom"
 
 import type { ContextSearchPreview } from "../../protocol/src/presentation"
+import type { ConversationPresentation } from "./conversation"
 import type { BoardAddress, TendBoardContext, TendBoardSession, TendMailboxPage } from "../../protocol/src/client"
 import {
   EMPTY_SELECTION,
@@ -199,6 +200,9 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
     readonly attach?: () => string | null
     readonly head?: ReactNode
     readonly composerLead?: ReactNode
+    /** Partial overrides of the session owner's authored conversation parts.
+     * Omitted parts inherit; null hides a part without replacing its host. */
+    readonly presentation?: ConversationPresentation
   }>
   /** The shell's whiteboard for any board on the board: a conversation's
    *  by session, or a context's own by `{ context }` — a PR's drawing that
