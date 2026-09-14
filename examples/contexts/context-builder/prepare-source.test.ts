@@ -1,21 +1,51 @@
 import { expect, test } from "bun:test"
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { dirname, join } from "node:path"
 import { pathToFileURL } from "node:url"
 
-import { writeContextSourceBundle } from "../../../tooling/build/context-source-bundle"
 import { listTemplates } from "./templates"
 import { prepareContextSources } from "./prepare-source"
 
-const projectRoot = resolve(import.meta.dir, "../../..")
 const roots: string[] = []
 
 const fixture = async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "tend-prepare-source-")))
   roots.push(root)
   const source = join(root, "package")
-  await writeContextSourceBundle(projectRoot, source)
+  // Keep this fixture inside the copyable context. The build-tool suite covers
+  // the real package producer; these cases exercise preparation independently.
+  const files = [
+    { path: "context-builder/prepare-source.ts", utf8: await readFile(new URL("./prepare-source.ts", import.meta.url), "utf8") },
+    { path: "context-builder/configuration.ts", utf8: await readFile(new URL("./configuration.ts", import.meta.url), "utf8") },
+    { path: "context-builder/tend.context.ts", utf8: 'export default defineContext({ id: "context-builder", title: "Context builder" })\n' },
+    { path: "shells/tend.context.ts", utf8: 'export default { id: "shells", title: "Shells" }\n' },
+    { path: "shells/README.md", utf8: "# Shells\n\nOne action and one button open the same plain login shell.\n" },
+    { path: "pr-babysitters/tend.context.ts", utf8: 'export default { id: "pr-babysitters", title: "PR Babysitters" }\n' },
+    { path: "pr-babysitters/README.md", utf8: "# PR Babysitters\n\nYour open pull requests are drawn with their stack and CI state, and wait for\n" },
+  ]
+  for (const file of files) {
+    const destination = join(source, file.path)
+    await mkdir(dirname(destination), { recursive: true })
+    await writeFile(destination, file.utf8)
+  }
+  await writeFile(join(source, "manifest.json"), JSON.stringify({
+    version: 1,
+    files,
+    initialCopies: [
+      { sourcePrefix: "context-builder", destination: { root: "contexts", path: "context-builder" } },
+      { sourcePrefix: "pr-babysitters", destination: { root: "examples", path: "pr-babysitters" } },
+      { sourcePrefix: "shells", destination: { root: "examples", path: "shells" } },
+    ],
+    configuration: {
+      path: "context-builder/configuration.ts",
+      slots: [
+        { placeholder: "__TEND_INSTALLED_DRAFTS_ROOT__", value: "draftsRoot" },
+        { placeholder: "__TEND_INSTALLED_TEMPLATES_ROOT__", value: "examplesRoot" },
+      ],
+    },
+    preparation: { script: "context-builder/prepare-source.ts" },
+  }))
   return { root, source, output: join(root, "prepared") }
 }
 
@@ -23,7 +53,7 @@ const clean = async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true })
 }
 
-test("prepares one complete user-owned Builder tree with real examples and absolute configuration", async () => {
+test("prepares one complete user-owned Builder tree with example fixtures and absolute configuration", async () => {
   try {
     const f = await fixture()
     const manifestBefore = await readFile(join(f.source, "manifest.json"))
