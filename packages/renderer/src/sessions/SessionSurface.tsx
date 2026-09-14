@@ -31,13 +31,14 @@ import { ConversationPart, DefaultConversationFooter, DefaultConversationActivit
 import { useConversationPresentation } from "../contexts/RegionView"
 import { ConversationWidgets } from "./ConversationWidgets"
 import { ConversationDetail } from "./ConversationDetail"
+import { CONVERSATION_DRAFT_MAX_BYTES } from "../../../protocol/src/wire-vocabulary"
 import type { ConversationContentRef } from "../../../protocol/src/conversation-pages"
 import { speakWithBoards, type BoardsMemory } from "../boards/board-delta"
 import { readBoardPreferences, setWorkersFolded, subscribeBoardPreferences } from "../boards/board-preferences"
 import type { PendingRequest } from "../chat/chat-protocol"
 import type { ChatController, ChatEntry } from "../chat/chat-session"
 import { ChatLinkMachineProvider, ChatLinkNoticeProvider, type ChatLinkMachine } from "../chat/chat-markdown"
-import { AnnotationContext, type AnnotationPort } from "../chat/DiffAnnotation"
+import { AnnotationContext, annotationText, type DiffNote, type AnnotationPort } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, withPromptBlock } from "../chat/prompt-blocks"
 import type { PiCommandInfo } from "../chat/chat-protocol"
 import type { TendBoardContext, TendBoardSession, TendClientPort, TendModelRef, TendUploadedFile } from "../../../protocol/src/client"
@@ -382,8 +383,22 @@ function Connected({
   useEffect(() => {
     setAnswered({})
   }, [model.epoch])
-  /* A note on a diff line is mail to this session (DiffAnnotation). */
-  const annotationPort = useMemo<AnnotationPort>(() => ({ send: (body) => client.sessions.send(sessionId, body) }), [client, sessionId])
+  /* Pending review stays with its originating session until explicitly appended
+     to the controller's ordinary draft. Refs fence duplicate clicks before paint. */
+  const noteQueues = useRef(new Map<string, readonly DiffNote[]>())
+  const [, redrawNotes] = useState(0)
+  const notes = noteQueues.current.get(sessionId) ?? []
+  const updateNotes = (next: readonly DiffNote[]) => {
+    noteQueues.current.set(sessionId, next)
+    redrawNotes(version => version + 1)
+  }
+  const annotationPort = useMemo<AnnotationPort>(() => ({ collect: (note) => {
+    const held = noteQueues.current.get(sessionId) ?? []
+    const key = JSON.stringify(note)
+    if (held.some(existing => JSON.stringify(existing) === key)) return
+    noteQueues.current.set(sessionId, [...held, note])
+    redrawNotes(version => version + 1)
+  } }), [sessionId])
   const contentPort = useMemo<ContentPort>(() => ({
     read: (content, signal) => controller.readContentText(content, signal),
     open: (content) => setDetail(content),
@@ -452,6 +467,29 @@ function Connected({
      same draft stays visible until the person reviews and submits a target. */
   const freeformAsk = pendingAsks.map(askOf).find((candidate) => candidate.freeform)
   const [awaitingFreeform, setAwaitingFreeform] = useState<string | null>(null)
+  const noteTransferReason = ask !== undefined || freeformAsk !== undefined || awaitingFreeform !== null
+    ? "Answer the current question before adding notes to the draft."
+    : model.controlsDeferred || model.details?.some(item => item.field === "draft")
+      ? "The full draft and controls must be available before adding notes."
+      : null
+  const transferNotes = () => {
+    const held = noteQueues.current.get(sessionId) ?? []
+    if (held.length === 0) return
+    const current = controller.getModel()
+    const waiting = current.pendingRequests.filter(request => answered[request.id] === undefined)
+      .map(askOf).some(candidate => candidate.composerAnswers || candidate.freeform)
+    if (waiting || awaitingFreeform !== null || current.controlsDeferred || current.details?.some(item => item.field === "draft")) return
+    const next = current.draft + (current.draft === "" ? "" : "\n\n") + held.map(annotationText).join("\n\n")
+    if (new TextEncoder().encode(next).byteLength > CONVERSATION_DRAFT_MAX_BYTES) {
+      toast("These notes exceed the 16 KiB draft limit. Shorten the draft or remove a note; nothing was added.")
+      return
+    }
+    controller.draft(next)
+    if (controller.getModel().draft !== next) return
+    updateNotes([])
+    textarea.current?.focus()
+  }
+
   const send = (mode: "send" | "follow-up") => {
     const words = draft.trim()
     if (words === "" && attachments.length === 0) return
@@ -1090,8 +1128,9 @@ function Connected({
           to show is not buried under a strip. */}
       {head === undefined ? null : <div className={cx("flex-none", chatHidden && "hidden")} data-conversation-head="">{head}</div>}
       <ContentContext.Provider value={contentPort}>
-      <AnnotationContext.Provider value={annotationPort}>
+      <AnnotationContext.Provider key={sessionId} value={annotationPort}>
       <ToolPresentationContext.Provider value={{ ...identity, component: parts.ToolBody }}>
+
       <div
         ref={scroller}
         className={cx("min-h-0 flex-1 overflow-y-auto [overflow-anchor:none] pt-[14px] phone:pt-3", phone ? "px-4" : "px-5", chatHidden && "hidden")}
@@ -1181,6 +1220,20 @@ function Connected({
           <div className={cx("flex-none", !phone && "px-5")} data-composer-column="">
           <div className={phone ? "" : "mx-auto w-full max-w-[800px]"}>
           {composerLead === undefined ? null : <div className={phone ? "px-3" : ""} data-composer-lead="">{composerLead}</div>}
+          {notes.length > 0 ? <section aria-label="Review notes" className="mb-2 grid gap-2 rounded-tab border border-line bg-surface p-3">
+            <div className="text-meta text-muted">{notes.length} {notes.length === 1 ? "note" : "notes"} to review · not sent</div>
+            <ol className="m-0 grid max-h-64 list-none gap-2 overflow-y-auto p-0">
+              {notes.map((note, index) => <li key={JSON.stringify(note)} className="flex min-w-0 items-start gap-2">
+                <pre className="m-0 min-w-0 flex-1 whitespace-pre-wrap text-fact [overflow-wrap:anywhere]">{annotationText(note)}</pre>
+                <Press kind="ghost" size="sm" onClick={() => updateNotes((noteQueues.current.get(sessionId) ?? []).filter(item => item !== note))}>Remove note {index + 1}</Press>
+              </li>)}
+            </ol>
+            {noteTransferReason === null ? null : <p role="status" className="text-meta text-muted">{noteTransferReason}</p>}
+            <div className="flex justify-end gap-2">
+              <Press kind="ghost" size="sm" onClick={() => updateNotes([])}>Discard notes</Press>
+              <Press kind="primary" size="sm" disabled={noteTransferReason !== null} onClick={transferNotes}>Add notes to draft</Press>
+            </div>
+          </section> : null}
           {deckStands ? strip(workersDeck()) : null}
           {leaf === null ? null : strip(leaf)}
           {widgets("aboveEditor")}
