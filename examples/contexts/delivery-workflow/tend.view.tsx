@@ -687,7 +687,7 @@ export default function DeliveryView({ draw, sessions, dispatch, stage }: Region
           })
         }
         onRequest={(prefill) => {
-          if (prefill?.goal !== undefined) setBrief(prefill.goal)
+          if (prefill?.prompt !== undefined) setBrief(prefill.prompt)
         }}
       >
         <IntakeField label="Chunk key">

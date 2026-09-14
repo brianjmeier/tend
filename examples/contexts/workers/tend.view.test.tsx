@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/re
 import { useState } from "react"
 import { TendViewProvider, type IntakeRequest, type RegionProps, type TendBoardContext } from "tend/kit"
 
-import WorkersView from "./tend.view"
+import WorkersView, { present } from "./tend.view"
 import type { WorkerCard } from "./types"
 
 afterEach(cleanup)
@@ -145,7 +145,11 @@ describe("the Workers intake", () => {
   test("Delegate… from a shape opens the intake on the box's words and dispatches goal and link exactly", async () => {
     const { calls, dispatch } = recorder()
     let consumed = 0
-    const view = render(<Harness intakeRequest={{ id: 1, prefill: { goal: "Deliver the diff", link } }} dispatch={dispatch} consumed={() => { consumed++ }} />)
+    const boardIntake = present({ draw: null, sessions: [] }).boardIntake!
+    const prefill = boardIntake({ session: link.session, board: link.board, shape: { id: link.shape, kind: "rect", x: 0, y: 0, w: 120, h: 80, text: "  Deliver the diff  " } }) as NonNullable<IntakeRequest["prefill"]>
+    expect(prefill).toEqual({ prompt: "Deliver the diff", link })
+    expect(boardIntake({ session: link.session, board: link.board, shape: { id: "empty", kind: "rect", x: 0, y: 0, w: 120, h: 80, text: "  " } })).toEqual({ link: { ...link, shape: "empty" } })
+    const view = render(<Harness intakeRequest={{ id: 1, prefill }} dispatch={dispatch} consumed={() => { consumed++ }} />)
 
     const goal = view.getByRole("textbox", { name: "Goal" }) as HTMLTextAreaElement
     expect(goal.value).toBe("Deliver the diff")
