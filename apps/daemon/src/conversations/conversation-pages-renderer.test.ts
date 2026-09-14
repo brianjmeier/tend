@@ -43,11 +43,11 @@ test("results outside their owner's page remain readable and reconcile once when
   try {
     const before = w.controller.getModel().entries
     expect(before.length).toBeGreaterThan(0)
-    const orphan = before.find(entry => entry.kind === "receipt" && entry.body === "IMPORTANT_RESULT")
+    const orphan = before.find(entry => entry.kind === "tool-result" && entry.tool.resultText === "IMPORTANT_RESULT")
     expect(orphan).toBeDefined()
     await w.controller.loadHistory("older")
     const after = w.controller.getModel().entries
-    expect(JSON.stringify(after).split("IMPORTANT_RESULT")).toHaveLength(2)
+    expect(after.filter(entry => JSON.stringify(entry).includes("IMPORTANT_RESULT"))).toHaveLength(1)
     expect(after.some(entry => entry.kind === "assistant" && entry.tools.some(tool => tool.resultText === "IMPORTANT_RESULT"))).toBe(true)
     expect(after.some(entry => entry.key === orphan!.key)).toBe(false)
   } finally { w.close() }
