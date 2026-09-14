@@ -5,8 +5,12 @@ import { join, resolve } from "node:path"
 const root = resolve(import.meta.dir, "../..")
 const native = join(root, "native/tend-shell")
 const output = join(root, ".cache/release")
-const targets = ["macos-arm64", "macos-x64", "linux-x64", "android", "ios"] as const
+const targets = ["macos-arm64", "macos-x64", "linux-x64", "linux-arm64", "android", "ios"] as const
 type Target = typeof targets[number]
+export type PublishTarget = Exclude<Target, "ios"> | "testflight"
+
+export const requiresMobileValidation = (command: string | undefined, target: string | undefined): boolean =>
+  command === "build" && (target === "android" || target === "ios")
 
 export function releaseVersion(tag: string, committed: string): string {
   const version = tag.replace(/^v/, "")
@@ -18,13 +22,21 @@ export function releaseVersion(tag: string, committed: string): string {
 }
 
 export function expectedAssets(version: string): string[] {
-  return ["macos-arm64.dmg", "macos-x64.dmg", "linux-x64.AppImage", "linux-x64.deb", "android-universal.apk"]
-    .map(suffix => `Tend-${version}-${suffix}`).concat("TESTFLIGHT.txt")
+  return (["macos-arm64", "macos-x64", "linux-x64", "linux-arm64", "android", "testflight"] as PublishTarget[])
+    .flatMap(target => targetAssets(target, version))
 }
 
-export async function verifyAssets(directory: string, version: string): Promise<string> {
+export function targetAssets(target: PublishTarget, version: string): string[] {
+  if (target === "testflight") return ["TESTFLIGHT.txt"]
+  if (target === "android") return [`Tend-${version}-android-universal.apk`]
+  if (target.startsWith("macos")) return [`Tend-${version}-${target}.dmg`]
+  return ["AppImage", "deb", "rpm"].map(extension => `Tend-${version}-${target}.${extension}`)
+}
+
+export async function verifyAssets(directory: string, version: string, target?: PublishTarget): Promise<string> {
   const sums: string[] = []
-  for (const name of expectedAssets(version)) {
+  const names = target === undefined ? expectedAssets(version) : targetAssets(target, version)
+  for (const name of names) {
     const file = join(directory, name)
     const info = await stat(file)
     if (!info.isFile() || info.size === 0) throw new Error(`Release artifact is empty or not a file: ${name}`)
@@ -53,11 +65,11 @@ async function collect(pattern: string, destination: string) {
 async function build(target: Target, version: string) {
   const host = `${process.platform}-${process.arch}`
   const expectedHost = target.startsWith("macos") ? target.replace("macos", "darwin")
-    : target === "ios" ? "darwin-arm64" : "linux-x64"
+    : target === "ios" ? "darwin-arm64" : target === "linux-arm64" ? "linux-arm64" : "linux-x64"
   if (host !== expectedHost) throw new Error(`${target} requires ${expectedHost}, got ${host}`)
   await mkdir(output, { recursive: true })
   const prefix = `Tend-${version}-`
-  if (target.startsWith("macos") || target === "linux-x64") {
+  if (target.startsWith("macos") || target.startsWith("linux")) {
     const mac = target.startsWith("macos")
     const config: Record<string, unknown> = mac ? { bundle: { macOS: { signingIdentity: process.env.APPLE_SIGNING_IDENTITY } } } : {}
     if (mac) {
@@ -66,8 +78,8 @@ async function build(target: Target, version: string) {
     }
     await run(["bun", "run", "build:mobile"])
     await run(["bun", "run", "build:sidecar"])
-    await run(["bun", "run", "tauri", "build", "--ci", "--bundles", mac ? "dmg" : "appimage,deb", "--config", JSON.stringify(config)])
-    for (const extension of mac ? ["dmg"] : ["AppImage", "deb"]) {
+    await run(["bun", "run", "tauri", "build", "--ci", "--bundles", mac ? "dmg" : "appimage,deb,rpm", "--config", JSON.stringify(config)])
+    for (const extension of mac ? ["dmg"] : ["AppImage", "deb", "rpm"]) {
       await collect(`.cache/cargo/release/bundle/**/*.${extension}`, `${prefix}${target}.${extension}`)
     }
   } else {
@@ -80,7 +92,20 @@ async function build(target: Target, version: string) {
   }
 }
 
-async function validate(tag: string) {
+export function validateMobileVersions(
+  version: string,
+  android: { version?: unknown; bundle?: { android?: { versionCode?: unknown } } },
+  ios: { version?: unknown; bundle?: { iOS?: { bundleVersion?: unknown } } },
+): void {
+  const counter = android.bundle?.android?.versionCode
+  if (android.version !== version.split("-")[0] || ios.version !== android.version
+    || !Number.isSafeInteger(counter) || (counter as number) <= 1096 || (counter as number) > 2_100_000_000
+    || ios.bundle?.iOS?.bundleVersion !== String(counter)) {
+    throw new Error("Mobile numeric versions and explicit Android/iOS build counters must agree; see docs/releases.md")
+  }
+}
+
+async function validate(tag: string, mobile: boolean) {
   const desktop = await Bun.file(join(native, "tauri.conf.json")).json()
   const cargo = Bun.TOML.parse(await readFile(join(native, "Cargo.toml"), "utf8")) as { package: { version: string } }
   const wire = await readFile(join(root, "packages/protocol/src/wire-vocabulary.ts"), "utf8")
@@ -88,43 +113,56 @@ async function validate(tag: string) {
   if (cargo.package.version !== version || !wire.includes(`export const TEND_BUILD_ID = "${version}"`)) {
     throw new Error("Desktop, Cargo and TEND_BUILD_ID versions must agree before tagging")
   }
-  const android = await Bun.file(join(native, "tauri.android.conf.json")).json()
-  const ios = await Bun.file(join(native, "tauri.ios.conf.json")).json()
-  const counter = android.bundle.android.versionCode
-  if (android.version !== version.split("-")[0] || ios.version !== android.version
-    || !Number.isSafeInteger(counter) || counter <= 1096 || counter > 2_100_000_000
-    || ios.bundle.iOS.bundleVersion !== String(counter)) {
-    throw new Error("Mobile numeric versions and explicit Android/iOS build counters must agree; see docs/releases.md")
+  if (mobile) {
+    const android = await Bun.file(join(native, "tauri.android.conf.json")).json()
+    const ios = await Bun.file(join(native, "tauri.ios.conf.json")).json()
+    validateMobileVersions(version, android, ios)
   }
   return version
 }
 
-export async function publish(tag: string, version: string, directory = output) {
-  // Validate every platform before contacting GitHub. A failed matrix never publishes a partial set.
-  await writeFile(join(directory, "SHA256SUMS"), await verifyAssets(directory, version))
-  await copyFile(join(import.meta.dir, "INSTALL.txt"), join(directory, "INSTALL.txt"))
-  requireEnv("GH_TOKEN", "GITHUB_REPOSITORY")
-  const repo = process.env.GITHUB_REPOSITORY!
+const inspectRelease = async (tag: string, repo: string) => {
   const view = Bun.spawn(["gh", "api", `repos/${repo}/releases/tags/${tag}`], { stdout: "pipe", stderr: "pipe" })
   const [status, body, error] = await Promise.all([view.exited, new Response(view.stdout).text(), new Response(view.stderr).text()])
+  return { status, body, error }
+}
+
+export async function prepare(tag: string, version: string, directory = output) {
+  requireEnv("GH_TOKEN", "GITHUB_REPOSITORY")
+  const repo = process.env.GITHUB_REPOSITORY!
+  const { status, body, error } = await inspectRelease(tag, repo)
   if (status !== 0) {
     if (!error.includes("HTTP 404")) throw new Error(`Cannot inspect GitHub release: ${error}`)
-    // Create a draft first: interruption while uploading leaves a recoverable draft.
-    await run(["gh", "release", "create", tag, "--repo", repo, "--verify-tag", "--draft", "--title", `Tend ${version}`, "--generate-notes", ...(version.includes("-") ? ["--prerelease"] : [])])
-  }
-  await run(["gh", "release", "upload", tag, "--repo", repo, "--clobber", ...[...expectedAssets(version), "SHA256SUMS", "INSTALL.txt"].map(name => join(directory, name))])
-  if (status !== 0 || JSON.parse(body).draft) {
+    await mkdir(directory, { recursive: true })
+    const install = join(directory, "INSTALL.txt")
+    await copyFile(join(import.meta.dir, "INSTALL.txt"), install)
+    await run(["gh", "release", "create", tag, install, "--repo", repo, "--verify-tag", "--title", `Tend ${version}`, "--generate-notes", ...(version.includes("-") ? ["--prerelease"] : [])])
+  } else if ((JSON.parse(body) as { draft?: boolean }).draft) {
     await run(["gh", "release", "edit", tag, "--repo", repo, "--draft=false"])
   }
 }
 
+export async function publish(tag: string, version: string, target: PublishTarget, directory = output) {
+  const checksum = `SHA256SUMS-${target}`
+  await writeFile(join(directory, checksum), await verifyAssets(directory, version, target))
+  requireEnv("GH_TOKEN", "GITHUB_REPOSITORY")
+  const repo = process.env.GITHUB_REPOSITORY!
+  const release = await inspectRelease(tag, repo)
+  if (release.status !== 0) throw new Error(`Cannot inspect GitHub release: ${release.error}`)
+  await run(["gh", "release", "upload", tag, "--repo", repo, "--clobber", ...[...targetAssets(target, version), checksum].map(name => join(directory, name))])
+}
+
 if (import.meta.main) {
   const [command, tag, target] = Bun.argv.slice(2)
-  if (!tag || !["check", "build", "publish"].includes(command!)) throw new Error("Usage: bun tooling/release/release.ts <check|build|publish> <tag> [macos-arm64|macos-x64|linux-x64|android|ios]")
-  const version = await validate(tag)
+  if (!tag || !["check", "build", "prepare", "publish"].includes(command!)) throw new Error("Usage: bun tooling/release/release.ts <check|build|prepare|publish> <tag> [macos-arm64|macos-x64|linux-x64|linux-arm64|android|ios|testflight]")
+  const version = await validate(tag, requiresMobileValidation(command, target))
   if (command === "build") {
     if (!targets.includes(target as Target)) throw new Error("Unknown release target")
     await build(target as Target, version)
-  } else if (command === "publish") await publish(tag, version)
+  } else if (command === "prepare") await prepare(tag, version)
+  else if (command === "publish") {
+    if (![...targets.filter(each => each !== "ios"), "testflight"].includes(target as PublishTarget)) throw new Error("Unknown publish target")
+    await publish(tag, version, target as PublishTarget)
+  }
   else console.log(`Release ${version}: version checks passed`)
 }

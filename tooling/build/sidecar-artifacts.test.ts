@@ -50,15 +50,18 @@ test("Linux desktop carries native x64 sidecars", () => {
   expect(artifacts.nativeCli.outfile).toEndWith("tend-x86_64-unknown-linux-gnu")
 })
 
-test("an unsupported shell build cannot silently emit the wrong native daemon", () => {
-  expect(() =>
-    sidecarArtifacts(
-      "/checkout/tend",
-      "aarch64-unknown-linux-gnu",
-      "linux",
-      "arm64",
-    ),
-  ).toThrow("Unsupported Tend desktop platform")
+test("Linux ARM64 uses native ARM64 sidecars while carrying the unchanged SSH runtime", () => {
+  const artifacts = sidecarArtifacts(
+    "/checkout/tend",
+    "aarch64-unknown-linux-gnu",
+    "linux",
+    "arm64",
+  )
+  expect(artifacts.nativeDaemon.compileTarget).toBe("bun-linux-arm64")
+  expect(artifacts.nativeCli.compileTarget).toBe("bun-linux-arm64")
+  expect(artifacts.nativeDaemon.outfile).toEndWith("tend-daemon-aarch64-unknown-linux-gnu")
+  expect(artifacts.linuxRuntime.compileTarget).toBe("bun-linux-x64-baseline")
+  expect(artifacts.linuxRuntime.archiveOutfile).toEndWith("tend-bun-linux-x64.gz")
 })
 
 test("the carried linux runtime is deterministic gzip and materially smaller than its executable", () => {

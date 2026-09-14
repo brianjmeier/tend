@@ -4,7 +4,7 @@ set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == "true" ]] || { echo "Provisioning is only for GitHub Actions runners" >&2; exit 1; }
 case "${1:-}" in
   macos-arm64|macos-x64) ;;
-  linux-x64)
+  linux-x64|linux-arm64)
     sudo apt-get update
     sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
       libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev patchelf libfuse2
