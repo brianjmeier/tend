@@ -25,6 +25,8 @@ pub(crate) enum InitialSourcesOutcome {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct InitialSourcesMetadata {
     pub(crate) available: Vec<AvailableInitialSource>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) preparation: Option<InitialSourcePreparation>,
     pub(crate) outcome: InitialSourcesMetadataOutcome,
 }
 
@@ -33,6 +35,13 @@ pub(crate) struct InitialSourcesMetadata {
 pub(crate) struct AvailableInitialSource {
     pub(crate) name: String,
     pub(crate) directory: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct InitialSourcePreparation {
+    pub(crate) script: String,
+    pub(crate) source_directory: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -58,6 +67,13 @@ struct Bundle {
     files: Vec<BundleFile>,
     initial_copies: Vec<InitialCopy>,
     configuration: Configuration,
+    preparation: Preparation,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Preparation {
+    script: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -150,23 +166,30 @@ impl InitialSources {
 
     pub(crate) fn metadata(&self) -> Option<InitialSourcesMetadata> {
         let current = self.outcome();
-        let available = (|| {
+        let preparation = (|| {
             assert_safe_existing_ancestors(&self.bundle_directory).ok()?;
+            require_absolute_clean(&self.bundle_directory, "source bundle directory").ok()?;
             let manifest_path = self.bundle_directory.join("manifest.json");
             let bytes = read_regular_limited(&manifest_path, MAX_BUNDLE_BYTES, "source manifest").ok()?;
             let bundle: Bundle = serde_json::from_slice(&bytes).ok()?;
             validate_bundle(&bundle).ok()?;
-            Some(bundle.initial_copies.iter().filter_map(|copy| {
-                if !matches!(copy.destination.root, DestinationRoot::Contexts) {
-                    return None;
-                }
-                Some(AvailableInitialSource {
-                    name: copy.destination.path.clone(),
-                    directory: self.bundle_directory.join(&copy.source_prefix).to_string_lossy().into_owned(),
-                })
-            }).collect())
+            let script = self.bundle_directory.join(clean_relative(&bundle.preparation.script, "preparation script").ok()?);
+            assert_safe_existing_ancestors(&script).ok()?;
+            let expected = bundle
+                .files
+                .iter()
+                .find(|file| file.path == bundle.preparation.script)?;
+            if read_regular_limited(&script, MAX_BUNDLE_BYTES, "preparation script").ok()?
+                != expected.utf8.as_bytes()
+            {
+                return None;
+            }
+            Some(InitialSourcePreparation {
+                script: script.to_string_lossy().into_owned(),
+                source_directory: self.bundle_directory.to_string_lossy().into_owned(),
+            })
         })();
-        if available.is_none() && current == InitialSourcesOutcome::Pending {
+        if preparation.is_none() && current == InitialSourcesOutcome::Pending {
             return None;
         }
         let outcome = match current {
@@ -191,7 +214,11 @@ impl InitialSources {
                 detail: Some("Initial source delivery has not run."),
             },
         };
-        Some(InitialSourcesMetadata { available: available.unwrap_or_default(), outcome })
+        Some(InitialSourcesMetadata {
+            available: Vec::new(),
+            preparation,
+            outcome,
+        })
     }
 
     pub(crate) fn initialize(&self, settings_path: &Path, contexts_root: &Path) {
@@ -332,6 +359,12 @@ fn validate_bundle(bundle: &Bundle) -> io::Result<()> {
     if !paths.contains(&bundle.configuration.path) {
         return Err(invalid_data(
             "configuration source is absent from the bundle",
+        ));
+    }
+    clean_relative(&bundle.preparation.script, "preparation script")?;
+    if !paths.contains(&bundle.preparation.script) {
+        return Err(invalid_data(
+            "preparation script is absent from the bundle",
         ));
     }
     let mut destinations = BTreeSet::new();
@@ -806,12 +839,18 @@ mod tests {
             "export default {};",
         )
         .expect("builder source");
+        fs::write(
+            bundle.join("context-builder/prepare-source.ts"),
+            "export {};",
+        )
+        .expect("preparation source");
         fs::write(bundle.join("shells/tend.context.ts"), "export default {};")
             .expect("shell source");
         fs::write(bundle.join("manifest.json"), serde_json::to_vec(&serde_json::json!({
             "version": 1,
             "files": [
                 {"path":"context-builder/configuration.ts","utf8":configuration_source},
+                {"path":"context-builder/prepare-source.ts","utf8":"export {};"},
                 {"path":"context-builder/tend.context.ts","utf8":"export default {};"},
                 {"path":"shells/tend.context.ts","utf8":"export default {};"}
             ],
@@ -822,7 +861,8 @@ mod tests {
             "configuration":{"path":"context-builder/configuration.ts","slots":[
                 {"placeholder":"__EXAMPLES__","value":"examplesRoot"},
                 {"placeholder":"__DRAFTS__","value":"draftsRoot"}
-            ]}
+            ]},
+            "preparation":{"script":"context-builder/prepare-source.ts"}
         })).expect("bundle json")).expect("bundle manifest");
         let receipt = data.join("initial-sources.json");
         let initial = InitialSources::new(bundle, receipt, data);
@@ -840,6 +880,21 @@ mod tests {
         assert!(
             root.join("config/examples/shells/tend.context.ts")
                 .is_file()
+        );
+        let metadata = initial.metadata().expect("source metadata");
+        assert!(
+            metadata.available.is_empty(),
+            "raw packaged source is never offered as loadable input"
+        );
+        assert_eq!(
+            metadata.preparation,
+            Some(InitialSourcePreparation {
+                script: root
+                    .join("bundle/context-builder/prepare-source.ts")
+                    .to_string_lossy()
+                    .into_owned(),
+                source_directory: root.join("bundle").to_string_lossy().into_owned(),
+            })
         );
         let configuration = fs::read_to_string(contexts.join("context-builder/configuration.ts"))
             .expect("configuration");
@@ -985,8 +1040,33 @@ mod tests {
         initial.initialize(&settings, &contexts);
         let metadata = initial.metadata().expect("failed delivery metadata");
         assert!(metadata.available.is_empty());
+        assert!(metadata.preparation.is_none());
         assert_eq!(metadata.outcome.status, "incomplete");
         assert_eq!(metadata.outcome.detail, Some("Initial source delivery failed."));
+        assert!(!contexts.exists());
+        fs::remove_dir_all(root).expect("cleanup");
+    }
+
+    #[test]
+    fn preparation_metadata_refuses_paths_outside_the_manifest_inventory() {
+        let (root, initial, settings, contexts) = fixture("unsafe-preparation");
+        let manifest_path = initial.bundle_directory.join("manifest.json");
+        let mut manifest: serde_json::Value = serde_json::from_slice(
+            &fs::read(&manifest_path).expect("read manifest"),
+        )
+        .expect("decode manifest");
+        manifest["preparation"]["script"] = serde_json::json!("../prepare-source.ts");
+        fs::write(
+            &manifest_path,
+            serde_json::to_vec(&manifest).expect("encode manifest"),
+        )
+        .expect("write malformed manifest");
+        assert!(initial.metadata().is_none());
+        initial.initialize(&settings, &contexts);
+        let metadata = initial.metadata().expect("failed delivery remains visible");
+        assert!(metadata.available.is_empty());
+        assert!(metadata.preparation.is_none());
+        assert_eq!(metadata.outcome.status, "incomplete");
         assert!(!contexts.exists());
         fs::remove_dir_all(root).expect("cleanup");
     }

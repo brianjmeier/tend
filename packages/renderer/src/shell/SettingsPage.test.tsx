@@ -390,6 +390,29 @@ describe("Contexts (TDA-18)", () => {
     expect(calls.loaded).toEqual([])
   })
 
+  test("preparation instructions are read-only, quote package paths, and retain a pending load", async () => {
+    const first = mount("contexts", { contexts: [], loadContext: async () => { throw new Error("unconfirmed") } })
+    const prior = newContext(first.view)
+    prior.name("/Users/sample/prepared/context-builder")
+    fireEvent.click(prior.press)
+    await waitFor(() => expect(first.view.getByText("unconfirmed")).not.toBeNull())
+    first.view.unmount()
+    const { view, calls } = mount("contexts", {
+      contexts: [],
+      initialSources: {
+        available: [],
+        preparation: { script: "/Applications/Tend's app/prepare-source.ts", sourceDirectory: "/Applications/Tend's app/source" },
+        outcome: { status: "incomplete" },
+      },
+    })
+    const instructions = view.getByRole("region", { name: "Prepare editable source" })
+    expect(instructions.textContent).toContain("bun run '/Applications/Tend'\"'\"'s app/prepare-source.ts'")
+    expect(instructions.querySelector("button")).toBeNull()
+    expect(view.queryByRole("button", { name: /Use .* source/ })).toBeNull()
+    expect((within(newContext(view).section).getByRole("combobox", { name: "Shipped template" }) as HTMLInputElement).value).toBe("/Users/sample/prepared/context-builder")
+    expect(calls.loaded).toEqual([])
+  })
+
   test("a phone without native source metadata keeps the explicit host source field", () => {
     const { view, calls } = mount("contexts", { contexts: [], phone: true })
     expect(view.queryByRole("button", { name: /Use .* source/ })).toBeNull()

@@ -1,3 +1,9 @@
+import { cp, chmod, mkdir, realpath, writeFile } from "node:fs/promises"
+import { createDaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtime"
+import { openStateWriter } from "../../apps/daemon/src/state/state-writer"
+import { startContextHosting } from "../../apps/daemon/src/contexts/context-hosting"
+import { createContextLoadService } from "../../apps/daemon/src/contexts/context-load"
+import { reconcileDaemonBeforeServing } from "../../apps/daemon/src/bootstrap/daemon-boot"
 import { expect, test } from "bun:test"
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -5,7 +11,9 @@ import { join, posix, resolve } from "node:path"
 
 import {
   buildContextSourceBundle,
+  contextSourceDerivations,
   contextSourceInventory,
+  contextSourceRewrites,
   writeContextSourceBundle,
   type ContextSourceBundle,
 } from "./context-source-bundle"
@@ -32,11 +40,26 @@ test("the source bundle is deterministic and carries every file in the selected 
   expect(bundle.version).toBe(1)
   expect(bundle.files.map((file) => file.path)).toEqual(contextSourceInventory)
   for (const directory of ["context-builder", "shells", "pr-babysitters"]) {
-    expect(bundle.files.filter((file) => file.path.startsWith(`${directory}/`)).map((file) => file.path.slice(directory.length + 1)))
+    expect(bundle.files.filter((file) => file.path.startsWith(`${directory}/`) && !file.path.includes("/ui/")).map((file) => file.path.slice(directory.length + 1)))
       .toEqual(await filesIn(resolve(projectRoot, "examples/contexts", directory)))
   }
   expect(bundle.files.filter((file) => file.path.startsWith("guidance/")).map((file) => file.path.slice("guidance/".length)))
     .toEqual(await filesIn(resolve(projectRoot, "examples/guidance")))
+})
+
+test("packaged views carry exact canonical helper bytes through explicit import mappings", async () => {
+  const bundle = decode(await buildContextSourceBundle(projectRoot))
+  for (const derivation of contextSourceDerivations) {
+    expect(bundle.files.find((file) => file.path === derivation.path)?.utf8)
+      .toBe(await readFile(resolve(projectRoot, derivation.source), "utf8"))
+  }
+  for (const rewrite of contextSourceRewrites) {
+    const canonical = await readFile(resolve(projectRoot, "examples/contexts", rewrite.path), "utf8")
+    expect(canonical.split(rewrite.quotedSpecifier)).toHaveLength(2)
+    const packaged = bundle.files.find((file) => file.path === rewrite.path)!.utf8
+    expect(packaged).toBe(canonical.replace(rewrite.quotedSpecifier, rewrite.replacement))
+    expect(packaged).not.toContain(rewrite.quotedSpecifier)
+  }
 })
 
 test("the bundled resource materializes editable source for ordinary recovery loads", async () => {
@@ -69,11 +92,13 @@ test("the generic copy plan activates only Builder and keeps the other examples 
       { placeholder: "__TEND_INSTALLED_TEMPLATES_ROOT__", value: "examplesRoot" },
     ],
   })
+  expect(bundle.preparation).toEqual({ script: "context-builder/prepare-source.ts" })
   const configuration = bundle.files.find((file) => file.path === bundle.configuration.path)!.utf8
   for (const slot of bundle.configuration.slots) {
     expect(configuration.match(new RegExp(slot.placeholder, "g"))?.length).toBe(1)
     expect(configuration).toContain(JSON.stringify(slot.placeholder))
   }
+  expect(bundle.files.some((file) => file.path === bundle.preparation.script)).toBe(true)
 })
 
 test("every carried relative import resolves inside the explicit bundle", async () => {
@@ -103,3 +128,102 @@ test("the inventory contains only safe public UTF-8 source paths", async () => {
   expect(bundle.files.some((file) => file.path === "README.md")).toBe(true)
   expect(bundle.files.some((file) => file.path === "guidance/guidance.test.ts")).toBe(true)
 })
+
+/** Real compiler, canonical public load and hosting; no live provider or session launch.
+ * The initial-copy case mirrors manifest configuration substitution; native
+ * publication itself is covered by the native initial_sources suite. */
+test.each(["prepared", "initial-copy"] as const)(
+  "%s source loads through the public user service and creates a selected draft without changing prior copies",
+  async (delivery) => {
+    const root = await mkdtemp(join(await realpath(tmpdir()), "tend-recovery-load-"))
+    const runtime = createDaemonRuntime()
+    const oldPath = process.env.PATH
+    try {
+      const bundle = join(root, "package")
+      const output = join(root, "new recovery")
+      const bin = join(root, "bin")
+      await mkdir(bin)
+      await writeFile(join(bin, "gh"), "#!/bin/sh\nexit 1\n")
+      await chmod(join(bin, "gh"), 0o700)
+      process.env.PATH = `${bin}:${oldPath ?? ""}`
+      const stateDirectory = join(root, "state")
+      const contextsRoot = join(root, "contexts")
+      for (const path of [stateDirectory, contextsRoot, join(root, "old/examples/shells")]) {
+        await mkdir(path, { recursive: true, mode: 0o700 })
+      }
+      const receipt = join(root, "old/initial-sources.json")
+      const oldSource = join(root, "old/examples/shells/tend.context.ts")
+      await writeFile(receipt, '{"status":"attempted"}')
+      await writeFile(oldSource, "user-owned bytes")
+      await writeContextSourceBundle(projectRoot, bundle)
+      if (delivery === "prepared") {
+        const child = Bun.spawn([
+          process.execPath, "run", join(bundle, "context-builder/prepare-source.ts"),
+          "--source", bundle, "--output", output,
+        ], { stdout: "pipe", stderr: "pipe" })
+        const [code, stderr] = await Promise.all([
+          child.exited, new Response(child.stderr).text(), new Response(child.stdout).text(),
+        ])
+        expect(code, stderr).toBe(0)
+      } else {
+        const manifest = decode(await readFile(join(bundle, "manifest.json")))
+        for (const copy of manifest.initialCopies) {
+          const destination = join(output, copy.destination.root === "examples" ? "examples" : "", copy.destination.path)
+          await cp(join(bundle, copy.sourcePrefix), destination, { recursive: true })
+        }
+        const configurationPath = join(output, manifest.configuration.path)
+        let configuration = await readFile(configurationPath, "utf8")
+        for (const slot of manifest.configuration.slots) {
+          const directory = join(output, slot.value === "examplesRoot" ? "examples" : "drafts")
+          configuration = configuration.replace(JSON.stringify(slot.placeholder), JSON.stringify(directory))
+        }
+        await writeFile(configurationPath, configuration)
+      }
+      const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
+      let loads!: ReturnType<typeof createContextLoadService>
+      const hosting = startContextHosting({
+        runtime, writer, contextsRoot, stateDirectory, pollIntervalMs: 0,
+        loadContext: (contextId, input, lease) => loads.load({ kind: "context", contextId }, input, lease),
+      })
+      runtime.own(() => hosting.stop())
+      loads = createContextLoadService({ runtime, stateDirectory, contextsRoot, hosting })
+      await reconcileDaemonBeforeServing({
+        sourcePublications: loads, hosting, remoteHosting: undefined,
+        sessions: { pollOnce: async () => {}, startPolling() {} },
+      })
+      const loaded = await loads.load({ kind: "user" }, {
+        requestId: "prepared-builder", source: { machine: "local", directory: join(output, "context-builder") },
+        destinationName: "context-builder", operation: { kind: "create" },
+      })
+      expect(loaded.contextId).toBe("context-builder")
+      expect(loaded.viewStatus).toBe("built")
+      for (const id of ["shells", "pr-babysitters"]) {
+        const example = await loads.load({ kind: "user" }, {
+          requestId: `example-${id}`, source: { machine: "local", directory: join(output, "examples", id) },
+          destinationName: id, operation: { kind: "create" },
+        })
+        expect(example.contextId).toBe(id)
+        expect(example.viewStatus).toBe("built")
+      }
+      const templates = async () => await hosting.invokeAction("context-builder", "listTemplates", {}) as { id: string }[]
+      expect((await templates()).map(row => row.id).sort()).toEqual(["pr-babysitters", "shells"])
+      await hosting.invokeAction("context-builder", "create", { id: "my-shell", template: "shells", title: "My shell" })
+      expect(await readFile(join(output, "drafts/my-shell/tend.context.ts"), "utf8")).toContain("my-shell")
+      expect(await readFile(receipt, "utf8")).toBe('{"status":"attempted"}')
+      expect(await readFile(oldSource, "utf8")).toBe("user-owned bytes")
+      await rm(join(output, "examples/shells"), { recursive: true })
+      expect((await templates()).map(row => row.id)).toEqual(["pr-babysitters"])
+      await rm(join(output, "examples"), { recursive: true })
+      await expect(templates()).rejects.toThrow("cannot be read")
+    } finally {
+      try {
+        await runtime.dispose()
+      } finally {
+        if (oldPath === undefined) delete process.env.PATH
+        else process.env.PATH = oldPath
+        await rm(root, { recursive: true, force: true })
+      }
+    }
+  },
+  30_000,
+)

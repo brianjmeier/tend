@@ -48,6 +48,12 @@ export interface TendInitialSources {
     readonly status: "complete" | "skipped-existing" | "incomplete"
     readonly detail?: string
   }
+  /** A packaged, inert source-preparation utility and the source tree it
+   * reads. The renderer may show these paths; it never invokes the script. */
+  readonly preparation?: {
+    readonly script: string
+    readonly sourceDirectory: string
+  }
 }
 
 export type TendChatConfigure = ConversationControlChange

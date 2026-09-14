@@ -43,10 +43,12 @@ const bootstrapPayload = (overrides: Record<string, unknown> = {}) => ({
 })
 
 const initialSources = {
-  available: [
-    { name: "Context builder", directory: "/Applications/Tend.app/Contents/Resources/context-builder" },
-  ],
+  available: [],
   outcome: { status: "complete" as const },
+  preparation: {
+    script: "/Applications/Tend.app/Contents/Resources/context-sources/prepare-source.ts",
+    sourceDirectory: "/Applications/Tend.app/Contents/Resources/context-sources",
+  },
 }
 
 const envelope = (streamId: string, sequence: number) => ({
@@ -525,6 +527,11 @@ describe("createTauriTendClient", () => {
     { available: [], outcome: { status: "incomplete", detail: undefined } },
     { available: [], outcome: { status: "complete", extra: true } },
     { available: [], outcome: { status: "complete" }, extra: true },
+    { available: [], outcome: { status: "complete" }, preparation: undefined },
+    { available: [], outcome: { status: "complete" }, preparation: { script: "relative.ts", sourceDirectory: "/safe" } },
+    { available: [], outcome: { status: "complete" }, preparation: { script: "/safe/../escape.ts", sourceDirectory: "/safe" } },
+    { available: [], outcome: { status: "complete" }, preparation: { script: "/safe/prepare.ts", sourceDirectory: "relative" } },
+    { available: [], outcome: { status: "complete" }, preparation: { script: "/safe/prepare.ts", sourceDirectory: "/safe", extra: true } },
   ])("refuses malformed present initial-source metadata %#", async malformed => {
     const world = await connected({ bootstrap: () => bootstrapPayload({ initialSources: malformed }) })
     expect(issueOf(world.client.getState()).code).toBe("protocol-unavailable")

@@ -485,11 +485,19 @@ const decodeNativeDaemon = (
 }
 
 const decodeInitialSources = (value: unknown): TendInitialSources => {
+  const keys = ["available", "outcome"]
+  const hasPreparation = isRecord(value) && Object.hasOwn(value, "preparation")
+  if (hasPreparation) keys.push("preparation")
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, ["available", "outcome"]) ||
+    !hasExactKeys(value, keys) ||
     !Array.isArray(value.available) ||
-    !isRecord(value.outcome)
+    !isRecord(value.outcome) ||
+    (hasPreparation &&
+      (!isRecord(value.preparation) ||
+        !hasExactKeys(value.preparation, ["script", "sourceDirectory"]) ||
+        !isSafeLocalPosixDirectory(value.preparation.script) ||
+        !isSafeLocalPosixDirectory(value.preparation.sourceDirectory)))
   ) {
     throw new Error("invalid initial sources")
   }
@@ -522,6 +530,14 @@ const decodeInitialSources = (value: unknown): TendInitialSources => {
       status: value.outcome.status,
       ...(hasDetail ? { detail: value.outcome.detail as string } : {}),
     },
+    ...(hasPreparation
+      ? {
+          preparation: {
+            script: (value.preparation as Record<string, unknown>).script as string,
+            sourceDirectory: (value.preparation as Record<string, unknown>).sourceDirectory as string,
+          },
+        }
+      : {}),
   }
 }
 

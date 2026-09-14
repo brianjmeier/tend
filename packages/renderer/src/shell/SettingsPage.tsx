@@ -88,7 +88,12 @@ export const newContextOffer = (contextsDirectory: string | undefined): string =
 
 /** Source selection fills the ordinary load field; only the explicit press
  *  copies through `contexts.load`. Native metadata may offer packaged paths. */
-export const NEW_CONTEXT_TEMPLATE = "Choose an available source below, or enter a Context builder source directory on the machine holding your configuration. Choosing a path does not copy it."
+export const NEW_CONTEXT_TEMPLATE = "Enter a prepared Context builder source directory on the machine holding your configuration. Choosing a path does not copy it."
+
+const shellQuote = (value: string): string => `'${value.replaceAll("'", "'\"'\"'")}'`
+
+const preparationExample = (source: NonNullable<TendInitialSources["preparation"]>): string =>
+  `bun run ${shellQuote(source.script)} --source ${shellQuote(source.sourceDirectory)} --output '/absolute/path/to/new recovery'`
 
 /** The daemon takes an absolute path only; the page says so before it asks. */
 export const NEW_CONTEXT_ABSOLUTE = "The shipped template's directory must be an absolute path."
@@ -510,6 +515,14 @@ export function SettingsPage({
                 </Banner>
               </section>
             ) : null}
+            {initialSources?.preparation === undefined ? null : (
+              <section aria-label="Prepare editable source" className={cx("grid gap-2 text-meta text-muted", phone ? "px-4" : "px-[10px]")}>
+                <p className="m-0">To recover source, inspect the packaged preparation script, then run it in a terminal on this machine. Bun is required. Replace the example output path with a new directory inside an existing folder you choose.</p>
+                <pre className="m-0 whitespace-pre-wrap break-all rounded-press bg-surface p-2 font-mono text-fact text-ink">{preparationExample(initialSources.preparation)}</pre>
+                <p className="m-0">This creates editable source with its examples and drafts paths configured. It refuses an existing output directory and leaves earlier copies in place. Tend does not run this command.</p>
+                <p className="m-0">Enter the prepared directory’s context-builder subdirectory below, then use New context… to load it. If the builder is already installed, review its configuration.ts and point it at the prepared examples and drafts instead; New context… opens the existing builder.</p>
+              </section>
+            )}
             {/* New context… (CB-01; TDA-04 moved adding here): the one
                 affordance every entry lands on. With the shipped builder
                 discovered the press opens its page; without it the field

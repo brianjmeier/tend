@@ -21,13 +21,17 @@ export type ContextSourceBundle = {
       readonly value: "examplesRoot" | "draftsRoot"
     }[]
   }
+  readonly preparation: {
+    readonly script: string
+  }
 }
 
 const contextFiles = {
   "context-builder": [
     "README.md", "builder.ts", "compile.ts", "configuration.ts", "guidance.ts",
-    "publications.test.ts", "publications.ts", "templates.ts", "tend.context.test.ts",
-    "tend.context.ts", "tend.view.test.tsx", "tend.view.tsx", "test-dom.ts", "types.ts",
+    "prepare-source.test.ts", "prepare-source.ts", "publications.test.ts",
+    "publications.ts", "templates.ts", "tend.context.test.ts", "tend.context.ts",
+    "tend.view.test.tsx", "tend.view.tsx", "test-dom.ts", "types.ts",
   ],
   shells: [
     "README.md", "tend.context.test.ts", "tend.context.ts", "tend.view.test.tsx",
@@ -40,6 +44,31 @@ const contextFiles = {
   ],
 } as const
 
+export const contextSourceDerivations = [
+  { path: "context-builder/ui/session-rows.tsx", source: "examples/ui/session-rows.tsx" },
+  { path: "shells/ui/session-rows.tsx", source: "examples/ui/session-rows.tsx" },
+  { path: "pr-babysitters/ui/pull-request-stack.tsx", source: "examples/ui/pull-request-stack.tsx" },
+  { path: "pr-babysitters/ui/session-rows.tsx", source: "examples/ui/session-rows.tsx" },
+] as const
+
+export const contextSourceRewrites = [
+  {
+    path: "context-builder/tend.view.tsx",
+    quotedSpecifier: '"@ui/session-rows"',
+    replacement: '"./ui/session-rows"',
+  },
+  {
+    path: "shells/tend.view.tsx",
+    quotedSpecifier: '"@ui/session-rows"',
+    replacement: '"./ui/session-rows"',
+  },
+  {
+    path: "pr-babysitters/tend.view.tsx",
+    quotedSpecifier: '"@ui/pull-request-stack"',
+    replacement: '"./ui/pull-request-stack"',
+  },
+] as const
+
 export const contextSourceInventory = [
   "README.md",
   ...Object.entries(contextFiles).flatMap(([directory, files]) =>
@@ -50,6 +79,7 @@ export const contextSourceInventory = [
   "guidance/guidance.test.ts",
   "guidance/pairing.ts",
   "guidance/workflow.ts",
+  ...contextSourceDerivations.map((entry) => entry.path),
 ].sort()
 
 const safeRelativePath = (path: string): boolean =>
@@ -69,10 +99,21 @@ export const buildContextSourceBundle = async (
 ): Promise<Uint8Array> => {
   const files = await Promise.all(contextSourceInventory.map(async (path) => {
     if (!safeRelativePath(path)) throw new Error(`Unsafe context source path: ${path}`)
-    const source = path.startsWith("guidance/")
-      ? join(projectRoot, "examples", path)
-      : join(projectRoot, "examples", "contexts", path)
-    return { path, utf8: decodeUtf8(await readFile(source), path) }
+    const derivation = contextSourceDerivations.find((entry) => entry.path === path)
+    const source = derivation === undefined
+      ? path.startsWith("guidance/")
+        ? join(projectRoot, "examples", path)
+        : join(projectRoot, "examples", "contexts", path)
+      : join(projectRoot, derivation.source)
+    let utf8 = decodeUtf8(await readFile(source), path)
+    const rewrite = contextSourceRewrites.find((entry) => entry.path === path)
+    if (rewrite !== undefined) {
+      if (utf8.split(rewrite.quotedSpecifier).length !== 2) {
+        throw new Error(`Context source ${path} does not contain exactly one ${rewrite.quotedSpecifier} import.`)
+      }
+      utf8 = utf8.replace(rewrite.quotedSpecifier, rewrite.replacement)
+    }
+    return { path, utf8 }
   }))
 
   const bundle: ContextSourceBundle = {
@@ -90,6 +131,7 @@ export const buildContextSourceBundle = async (
         { placeholder: "__TEND_INSTALLED_TEMPLATES_ROOT__", value: "examplesRoot" },
       ],
     },
+    preparation: { script: "context-builder/prepare-source.ts" },
   }
   return new TextEncoder().encode(`${JSON.stringify(bundle)}\n`)
 }
