@@ -55,6 +55,16 @@ const context = (
   ...extra,
 })
 
+test("sidebar rows carry subtitles only from verified session targets", () => {
+  const held = session("s1", "Literal name", { subtitle: "Wire subtitle" })
+  const fallback = sidebarSections({ contexts: [context("c", "C", [held])], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows[0]
+  expect(fallback.subtitle).toBe("Wire subtitle")
+  const authored = context("c", "C", [held], { presentation: { navigation: { label: "C", rows: [{ id: "r", title: "Authored", subtitle: "Authored subtitle", target: { session: "s1" } }] } } })
+  expect(sidebarSections({ contexts: [authored], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows[0]!.subtitle).toBe("Authored subtitle")
+  const desk = context("c", "C", [held], { presentation: { navigation: { label: "C", rows: [{ id: "r", title: "Desk", target: { desk: "s1" } }] } } })
+  expect(sidebarSections({ contexts: [desk], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows[0]!.subtitle).toBeUndefined()
+})
+
 /* Ledger 119 (a) / 280: ONE rule for 'N inside' on the whole screen. */
 describe("the children that count as inside", () => {
   test("the live ones only — a returned roster child is inside nothing", () => {

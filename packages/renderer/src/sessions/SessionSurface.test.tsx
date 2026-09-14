@@ -431,7 +431,7 @@ describe("the transcript", () => {
       {
         draw,
         also: [
-          { ...session("c1"), displayName: "rank the boxes", conversation: { ...session("c1").conversation!, status: "running", model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "ranking by project now" } },
+          { ...session("c1"), displayName: "rank the boxes", subtitle: "Ranked separately", conversation: { ...session("c1").conversation!, status: "running", model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "ranking by project now" } },
           /* A needs-you child: the hand narrates something else, the card
              prints the QUESTION (ledger 127). */
           { ...session("c2"), displayName: "scope THE-4335", conversation: { ...session("c2").conversation!, status: "waiting", pendingRequests: 1, model: "moonshot/Kimi K3", thinkingLevel: "xhigh", statusLine: "MCP: 0/3 servers", question: "two scopes for THE-4335 — which one?" } },
@@ -444,6 +444,7 @@ describe("the transcript", () => {
        the last line in sans — no steer line, no small view (G22b). */
     expect(card.querySelector("[data-state-chip='working']")?.textContent).toBe("working")
     expect(within(card).getByText("rank the boxes")).toBeDefined()
+    expect(within(card).getByText("Ranked separately")).toBeDefined()
     expect(within(card).getByText("Kimi K3")).toBeDefined()
     /* The effort chip, beside the model (ledger 223). */
     expect(within(card).getByText("xhigh")).toBeDefined()

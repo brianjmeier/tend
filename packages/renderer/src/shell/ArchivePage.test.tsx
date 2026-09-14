@@ -10,11 +10,11 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { ArchivePage } from "./ArchivePage"
-import type { ArchiveRow, ArchiveSurface } from "./use-archive"
+import type { ArchiveRow, ArchiveSessionRow, ArchiveSurface } from "./use-archive"
 
 afterEach(cleanup)
 
-const session = (id: string, title: string): ArchiveRow => ({
+const session = (id: string, title: string): ArchiveSessionRow => ({
   kind: "session",
   key: `session:${id}`,
   contextId: "toolwrights",
@@ -67,10 +67,11 @@ const renderPage = (
 describe("the archive page", () => {
   test("lists reachable rows under a banner naming the unreachable machine", () => {
     const surface: ArchiveSurface = {
-      ...ready([session("s1", "worker:9f1c · Loop backoff")]),
+      ...ready([{ ...session("s1", "worker:9f1c · Loop backoff"), subtitle: "Archived description" }]),
       unreachable: [{ machineId: "brian@dev-brian", detail: 'The machine "brian@dev-brian" is unreachable.' }],
     }
     const { view, restored, retried } = renderPage(surface)
+    expect(view.getByText("Archived description")).toBeDefined()
 
     expect(view.getByRole("alert").textContent).toContain('The machine "brian@dev-brian" is unreachable.')
     const title = view.getByText("worker:9f1c · Loop backoff")

@@ -28,6 +28,7 @@ export type SidebarRowModel = {
   /** The tab the row opens. */
   readonly tab: string
   readonly name: string
+  readonly subtitle?: string
   readonly state: LifeState
   /** '5h' · '41m' — the session's age off the wire (ledger 18 a); empty
    *  for an authored row and for a record without its clock. */
@@ -195,6 +196,7 @@ export const sidebarSections = ({
       /* One way in (DK-09): the row opens the session's own desk. */
       tab: sessionDeskTab(context.id, session.id),
       name: session.displayName.length > 0 ? session.displayName : session.id,
+      ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
       state: sessionState(session),
       sessionId: session.id,
       ...(session.createdAt === undefined ? {} : { age: ageOf(session.createdAt, clock) }),
@@ -211,12 +213,21 @@ export const sidebarSections = ({
       const parent = tree.get(session.id)?.parent
       return parent !== undefined && parent !== session.id && known.has(parent)
     }
-    const authoredRows: SidebarRowModel[] = (navigation?.rows ?? []).map((row) => ({
+    const authoredRows: SidebarRowModel[] = (navigation?.rows ?? []).map((row) => {
+      const targetSessionId = "session" in row.target ? row.target.session : undefined
+      const targetSession = targetSessionId === undefined
+        ? undefined
+        : context.sessions.find((session) => session.id === targetSessionId)
+      return {
       tab: "session" in row.target ? sessionDeskTab(context.id, row.target.session) : deskTab(context.id, row.target.desk),
       name: row.title,
+      ...(row.subtitle !== undefined
+        ? { subtitle: row.subtitle }
+        : targetSession?.subtitle === undefined ? {} : { subtitle: targetSession.subtitle }),
       state: row.state ?? "settled",
       ...("session" in row.target ? { sessionId: row.target.session } : row.sessionId === undefined ? {} : { sessionId: row.sessionId }),
-    }))
+      }
+    })
     const authoredIds = new Set(authoredRows.flatMap(row => row.sessionId === undefined ? [] : [row.sessionId]))
     const authoredParent = (row: SidebarRowModel): string | undefined => {
       if (row.sessionId === undefined) return undefined

@@ -14,10 +14,11 @@ import { useArchive } from "./use-archive"
 
 afterEach(cleanup)
 
-const archived = (id: string, displayName: string): TendArchivedSession => ({
+const archived = (id: string, displayName: string, subtitle?: string): TendArchivedSession => ({
   contextId: "toolwrights",
   id,
   displayName,
+  ...(subtitle === undefined ? {} : { subtitle }),
 })
 
 const sessions = (
@@ -64,6 +65,11 @@ function ArchiveHarness({ sessionPort }: { readonly sessionPort: TendSessionVerb
 }
 
 describe("the archive surface", () => {
+  test("keeps an archived session subtitle in its row model", async () => {
+    const { result } = renderHook(() => useArchive(clientWith(sessions({ archived: async () => [archived("s1", "Literal", "Saved detail")] })), undefined))
+    await waitFor(() => expect(result.current.surface.phase).toBe("ready"))
+    expect(result.current.surface.phase === "ready" ? result.current.surface.rows[0] : undefined).toMatchObject({ kind: "session", subtitle: "Saved detail" })
+  })
   test("deletes one session and reads the archive again", async () => {
     const shelf = [archived("s1", "Loop backoff")]
     const deleted: string[] = []

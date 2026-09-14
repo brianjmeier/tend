@@ -807,6 +807,7 @@ function Connected({
       <SubagentCard
         key={child.slot}
         name={child.name}
+        subtitle={child.subtitle}
         state={child.state}
         word={child.word}
         age={child.age}

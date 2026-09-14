@@ -117,9 +117,10 @@ export function ArchivePage({
               <div
                 key={row.key}
                 className={cx(
-                  "group flex h-[38px] items-center gap-3 rounded-press border-b border-line pl-3 pr-2 hover:bg-hover",
+                  "group flex items-center gap-3 rounded-press border-b border-line pl-3 pr-2 hover:bg-hover",
                   /* The phone's row (G2, g-q2 a): 44px, Restore always in view. */
-                  "phone:h-11 phone:gap-[10px] phone:rounded-none phone:border-0 phone:px-4",
+                  "phone:gap-[10px] phone:rounded-none phone:border-0 phone:px-4",
+                  row.kind === "session" && row.subtitle !== undefined ? "min-h-[54px] py-2 phone:min-h-[60px]" : "h-[38px] phone:h-11",
                   FOCUS_RING,
                 )}
               >
@@ -128,6 +129,7 @@ export function ArchivePage({
                 </span>
                 <span className="min-w-0 flex-1 truncate text-row-title font-medium text-ink phone:text-[15px] phone:font-normal" title={row.kind === "session" ? row.id : row.boardId}>
                   {row.title}
+                  {row.kind !== "session" || row.subtitle === undefined ? null : <span data-session-subtitle="" title={row.subtitle} className="block truncate text-meta font-normal text-muted">{row.subtitle}</span>}
                 </span>
                 <span className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 phone:opacity-100">
                   <Press kind="quiet" size="sm" disabled={busy} onClick={() => onRestore(row)}>

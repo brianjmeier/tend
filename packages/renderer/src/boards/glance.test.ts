@@ -32,6 +32,10 @@ const session = (
   }) as unknown as TendBoardSession
 
 describe("the glance", () => {
+  test("carries a subtitle only from a session that is actually present", () => {
+    expect(glanceOf("sess-w1", { ...session("idle"), subtitle: "Rank the release feed" }, undefined).subtitle).toBe("Rank the release feed")
+    expect(glanceOf("sess-w1", undefined, "rank worker").subtitle).toBeUndefined()
+  })
   test("prints the state word and the agent's hand line, in the state's tone", () => {
     expect(glanceOf("sess-w1", session("running", "ranking the feed"), undefined)).toEqual({
       tone: "running",

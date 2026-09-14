@@ -55,7 +55,7 @@ export const synchronizeWorkers = async (
 ): Promise<void> => {
   const tickets = await readTickets()
   const activeIdentifiers = new Set(tickets.map(({ identifier }) => identifier))
-  const sessionByIdentifier = new Map<string, Pick<ContextProps["sessions"][number], "id" | "displayName" | "alive">>(
+  const sessionByIdentifier = new Map<string, Pick<ContextProps["sessions"][number], "id" | "displayName" | "subtitle" | "alive">>(
     ctx.sessions.flatMap((session) => {
       const identifier = identifierFrom(session.displayName)
       return identifier === undefined ? [] : [[identifier, session] as const]
@@ -67,8 +67,8 @@ export const synchronizeWorkers = async (
     const existing = sessionByIdentifier.get(ticket.identifier)
     if (existing !== undefined) {
       if (!existing.alive) await tend.sessions.revive(existing.id)
-      if (existing.displayName !== expectedName) {
-        await tend.sessions.rename(existing.id, { displayName: expectedName })
+      if (existing.displayName !== expectedName || existing.subtitle !== ticket.title) {
+        await tend.sessions.rename(existing.id, { displayName: expectedName, subtitle: ticket.title })
       }
       await tend.sessions.draw(existing.id, cardFor(ticket))
       continue
@@ -76,11 +76,13 @@ export const synchronizeWorkers = async (
 
     const spawned = await tend.sessions.spawn({
       displayName: expectedName,
+      subtitle: ticket.title,
       conversation: conversationFor(ticket),
     })
     sessionByIdentifier.set(ticket.identifier, {
       id: spawned.id,
       displayName: expectedName,
+      subtitle: ticket.title,
       alive: true,
     })
     await tend.sessions.draw(spawned.id, cardFor(ticket))
@@ -142,6 +144,7 @@ export const delegateWorker = async (
   if (goal.length === 0) throw new Error("A worker needs a goal.")
   const spawned = await tend.sessions.spawn({
     displayName: displayNameForGoal(goal),
+    subtitle: goal,
     conversation: { prompt: goal },
     ...(input.link === undefined ? {} : { link: input.link }),
   })

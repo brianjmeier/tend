@@ -1469,6 +1469,7 @@ export const createWorkerDelegation = ({
 			}
 			const session = await tend.sessions.spawn({
 				displayName: boundedDisplayName(workerIdentity(slot), goalTitle(entry.goal)),
+				subtitle: entry.goal,
 				conversation: {
 					cwd: provisioned.workspace.cwd,
 					...(launch.interactive === true

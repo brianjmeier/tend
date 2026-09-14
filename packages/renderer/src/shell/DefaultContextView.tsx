@@ -140,6 +140,7 @@ const rowOf = (session: TendBoardSession, now: number, stage: RegionStage | unde
     ...(stage?.focusRow === undefined ? {} : { onFocus: () => stage.focusRow!(session.id), onBlur: () => stage.focusRow!(null) }),
     menuOpen: stage?.menuFor === session.id,
     name: session.displayName.length > 0 ? session.displayName : session.id,
+    ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
     state,
     word: STATE_WORD[state],
     age: session.createdAt === undefined ? "" : ageOf(session.createdAt, now),

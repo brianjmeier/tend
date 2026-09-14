@@ -143,6 +143,7 @@ export function SessionPane({
     <>
       <SessionHeader
         name={name}
+        subtitle={session.subtitle}
         /* The crumb's age moves with the shell's clock (ledger 210 #11). */
         meta={crumbOf(session, context, now)}
         state={state}

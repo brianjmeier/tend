@@ -58,6 +58,11 @@ const rowNames = (view: ReturnType<typeof mount>): string[] =>
     .flatMap((row) => (row.className.includes("pl-3") ? [row.textContent ?? ""] : []))
 
 describe("the default interior's rows", () => {
+  test("default rows carry the persisted subtitle independently of the agent line", () => {
+    const view = mount(context([session("p", "Literal", { subtitle: "Persisted description", conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, statusLine: "Agent line" } })]), START)
+    expect(view.getByText("Persisted description")).toBeDefined()
+    expect(view.getByText("Agent line")).toBeDefined()
+  })
   test("a live child rides under its parent as 'N inside'; a returned one stands", () => {
     const parent = session("p", "Extract")
     const rank = session("c1", "rank worker", { parentId: "p" })

@@ -1163,6 +1163,7 @@ export function Shell({
         return {
           /* The session's literal display name (h6, h11). */
           label: session.displayName.length > 0 ? session.displayName : session.id,
+          ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
           /* A shell (no conversation) is a terminal tab (page 5 G7). */
           kind: tabRef.kind === "terminal" || session.conversation === undefined ? "term" : "session",
           state: lostTerminals.has(session.id) ? "lost" : sessionState(session),
@@ -1189,10 +1190,18 @@ export function Shell({
            spelling holds the bare id, and that tab keeps its name too. */
         const of = sessionOfKey(tabRef.key) ?? tabRef.key
         const session = sessionsById.get(of)?.session
+        /* Only Tend's canonical session route, verified in this context,
+           supplies metadata. The legacy bare-key name fallback above
+           cannot turn an arbitrary authored desk into a session. */
+        const canonicalId = sessionOfKey(tabRef.key)
+        const verifiedSession = canonicalId === null ? undefined : contextsById.get(tabRef.contextId)?.sessions.find((candidate) => candidate.id === canonicalId)
+        const sessionRow = verifiedSession === undefined ? undefined : [...(presentation?.navigation?.rows ?? []), ...(presentation?.search?.flatMap((section) => section.rows) ?? [])].find((candidate) => "session" in candidate.target && candidate.target.session === verifiedSession.id)
+        const subtitle = row?.subtitle ?? sessionRow?.subtitle ?? verifiedSession?.subtitle
         const state = row?.state ?? (session === undefined ? undefined : lostTerminals.has(session.id) ? "lost" : sessionState(session))
         return {
           label: row?.title ?? (session === undefined ? (presentation?.search === undefined ? undefined : contextsById.get(tabRef.contextId)?.title) ?? tabRef.key : session.displayName.length > 0 ? session.displayName : session.id),
           kind: "desk",
+          ...(subtitle === undefined ? {} : { subtitle }),
           ...(state === undefined ? {} : { state }),
         }
       }

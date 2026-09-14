@@ -56,6 +56,7 @@ test.each([
   { navigation: { label: "Items", rows: null } },
   { navigation: { label: "Items", rows: [{ id: "x", title: "X", target: null }] } },
   { navigation: { label: "Items", rows: [{ id: "x", title: "X", target: { desk: "x" }, state: "unknown" }] } },
+  { navigation: { label: "Items", rows: [{ id: "x", title: "X", subtitle: null, target: { desk: "x" } }] } },
   { menu: [{ id: "x", label: "X", action: "run", control: { value: true } }] },
   { menu: [{ id: "x", label: "X", action: "run", control: { value: "one", input: () => ({}), options: [null] } }] },
   { relatedSessions: [{ id: "x", parent: "s1", sessionId: null }] },
@@ -76,6 +77,14 @@ test("a nonempty configuration key remains an opaque presentation fact", () => {
   const presented = presentContext(value, () => ({ configurationKey: "opaque-key" }))
   expect(presented.presentation?.configurationKey).toBe("opaque-key")
   expect(presented.sessions).toBe(value.sessions)
+})
+
+test("navigation accepts an optional literal subtitle", () => {
+  const value = context()
+  const absent = presentContext(value, () => ({ navigation: { label: "Items", rows: [{ id: "a", title: "A", target: { session: "s1" } }] } }))
+  expect(absent.presentation?.navigation?.rows[0]?.subtitle).toBeUndefined()
+  const literal = presentContext(value, () => ({ navigation: { label: "Items", rows: [{ id: "a", title: "A", subtitle: "Authored detail", target: { session: "s1" } }] } }))
+  expect(literal.presentation?.navigation?.rows[0]?.subtitle).toBe("Authored detail")
 })
 
 test("a transient view load failure retries on the next reading revision", async () => {

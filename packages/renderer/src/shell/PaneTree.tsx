@@ -19,6 +19,7 @@ import {
 
 export type TabFacts = {
   readonly label: string
+  readonly subtitle?: string
   readonly kind: TabKind
   readonly state?: LifeState
 }
@@ -129,6 +130,7 @@ function Pane({
                 key={tabId}
                 tabId={tabId}
                 label={facts.label}
+                subtitle={facts.subtitle}
                 kind={facts.kind}
                 {...(facts.state === undefined ? {} : { state: facts.state })}
                 active={tabId === active}
