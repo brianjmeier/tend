@@ -1,4 +1,6 @@
 import { PiConversationToolBody } from "@ui/conversation-pi"
+import { FileCueBody } from "./lib/desk-cue-renderer"
+import type { ConversationToolBodyProps } from "tend/kit"
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import {
 	Banner,
@@ -979,7 +981,7 @@ export function Desk(props: DeskProps<WorkerRegion, WorkerCard>) {
 		if (worker?.done === undefined) return undefined;
 		return <DoneAsk sessionId={session.id} done={worker.done} dispatch={props.dispatch} />;
 	};
-	return <WorkerDesk {...props} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} treeMoved={draw?.treeMoved ?? {}} crumb={crumb} head={head} />;
+	return <WorkerDesk {...props} toolBody={WorkersToolBody} draw={draw} sessions={sessions} files={files} reveal={draw?.reveal ?? {}} treeMoved={draw?.treeMoved ?? {}} crumb={crumb} head={head} />;
 }
 
 /**
@@ -1018,5 +1020,9 @@ function DoneAsk({ sessionId, done, dispatch }: { readonly sessionId: string; re
 	);
 }
 
-/** This context explicitly chooses the shared Pi presentation. */
-export const conversation = { ToolBody: PiConversationToolBody }
+/** Stable authored composition: readable receipts in every opening, with
+ * explicit Pi fallback. The desk binds its own return callback per opening. */
+function WorkersToolBody(props: ConversationToolBodyProps) {
+  return <FileCueBody {...props} Next={PiConversationToolBody} />
+}
+export const conversation = { ToolBody: WorkersToolBody }

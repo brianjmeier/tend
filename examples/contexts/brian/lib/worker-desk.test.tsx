@@ -15,14 +15,14 @@ import "./test-dom"
 import { setScreenWidth } from "./test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { useEffect, useState, type ReactNode } from "react"
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { useEffect, useState, type ReactNode, type ComponentType } from "react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { BOARD_CARD_DRAG_TYPE, cardKindType } from "tend/kit"
 import { acceptCompletion, currentCompletions, startCompletion } from "@codemirror/autocomplete"
 import { EditorView } from "@codemirror/view"
 
-import { memoryDraftStore, type DeskProps, type DraftStore, type RegionLayout, type RegionStage } from "tend/kit"
+import { memoryDraftStore, type DeskProps, type DraftStore, type RegionLayout, type RegionStage, type ConversationToolBodyProps } from "tend/kit"
 import {
   FIRST_DESK,
   openInArrangement,
@@ -318,7 +318,11 @@ function mountDesk({
   onArrangement,
   rememberDesk,
   boards,
+  toolBody,
+  Conversation = FakeConversation,
 }: {
+  readonly toolBody?: ComponentType<ConversationToolBodyProps>
+  readonly Conversation?: Mounted["Conversation"]
   readonly daemon: ReturnType<typeof fakeDaemon>
   readonly region?: DeskDraw
   readonly staged?: string
@@ -352,10 +356,11 @@ function mountDesk({
     dispatch: daemon.dispatch,
     stage: stageOf(opened, staged),
     staged,
-    Conversation: FakeConversation,
+    Conversation,
     ...(boards === null ? {} : { Boards: FakeBoards }),
   }
   const extra = {
+    ...(toolBody === undefined ? {} : { toolBody }),
     ...(drafts === undefined ? {} : { drafts }),
     ...(arrangement === undefined ? {} : { arrangement }),
     ...(onArrangement === undefined ? {} : { onArrangement }),
@@ -2379,4 +2384,145 @@ describe("at 834×1194 (the iPad's portrait)", () => {
     expect(rail.className).toContain("h-11")
     expect(onRail(view)).toEqual(["files"])
   })
+})
+
+const cueRevision = "a".repeat(64)
+const historicalCue = { kind: "file-cue", version: 1, sessionId: pi.id, at: "2026-09-14T08:00:00.000Z", target: { machine: "dev-example", root: "monorepo", rootPath: "/work", path: "apps/dashboard/prefetch.ts", range: { start: { line: 1, column: 0 }, end: { line: 1, column: 6 } } }, observedRevision: cueRevision }
+const GenericBody = () => <span>Generic body</span>
+const CueConversation: Mounted["Conversation"] = ({ sessionId, presentation }) => {
+  const Body = presentation?.ToolBody
+  return Body ? <Body tool={{ sessionId, epoch: 1, entryKey: "receipt", toolCallId: "cue", toolName: "tend", call: null, result: { content: [], details: historicalCue, isError: false, completeness: "complete" }, partialText: null, phase: "completed" }} fallback={<GenericBody />} Diff={() => null} /> : <GenericBody />
+}
+
+test("historical cue arrival opens nothing; explicit return uses the guarded editor read", async () => {
+  const daemon = fakeDaemon()
+  daemon.files.set(historicalCue.target.path, { revision: cueRevision, text: "export const prefetch = true\n" })
+  const { view } = mountDesk({ daemon, toolBody: GenericBody, Conversation: CueConversation })
+  expect(daemon.of("filesRead")).toHaveLength(0)
+  fireEvent.click(view.getByRole("button", { name: "Reveal file" }))
+  await waitFor(() => expect(editorOf(view.container).state.doc.toString()).toContain("prefetch"))
+  expect(daemon.of("filesRead")[0]?.input).toMatchObject({ expectedRootPath: "/work", expectedRevision: cueRevision, path: historicalCue.target.path })
+})
+
+test("a changed historical target refuses without presenting a successful reveal", async () => {
+  const daemon = fakeDaemon()
+  const dispatch = daemon.dispatch
+  daemon.dispatch = async (action, input) => {
+    if (action === "filesRead" && "expectedRevision" in input) throw new Error("The historical file revision changed")
+    return dispatch(action, input)
+  }
+  const { view } = mountDesk({ daemon, toolBody: GenericBody, Conversation: CueConversation })
+  fireEvent.click(view.getByRole("button", { name: "Reveal file" }))
+  await view.findByText(/historical file revision changed/)
+  expect(view.container.textContent).not.toContain("Revealed lines")
+})
+
+test("historical return to an open dirty buffer refuses and preserves all edits", async () => {
+  const daemon = fakeDaemon()
+  daemon.files.set(historicalCue.target.path, { revision: cueRevision, text: "export const prefetch = true\n" })
+  const { view } = mountDesk({ daemon, toolBody: GenericBody, Conversation: CueConversation })
+  fireEvent.click(view.getByRole("button", { name: "Reveal file" }))
+  await waitFor(() => expect(editorOf(view.container).state.doc.toString()).toContain("prefetch"))
+  type(editorOf(view.container), "// local unsaved words")
+  await view.findByText(/Unsaved · v/)
+  const words = editorOf(view.container).state.doc.toString()
+  const reads = daemon.of("filesRead").length
+  fireEvent.click(view.getByRole("button", { name: "Reveal file" }))
+  await view.findByText(/open buffer does not match this historical cue/)
+  expect(editorOf(view.container).state.doc.toString()).toBe(words)
+  expect(daemon.of("filesRead")).toHaveLength(reads)
+})
+
+test("return to an already open clean file revalidates root and revision without replacing the editor", async () => {
+  const daemon = fakeDaemon()
+  daemon.files.set(historicalCue.target.path, { revision: cueRevision, text: "export const prefetch = true\n" })
+  const { view } = mountDesk({ daemon, toolBody: GenericBody, Conversation: CueConversation })
+  fireEvent.click(view.getByRole("button", { name: "Reveal file" }))
+  await waitFor(() => expect(editorOf(view.container).state.doc.toString()).toContain("prefetch"))
+  const editor = editorOf(view.container)
+  await view.findByText("Saved")
+  fireEvent.click(view.getByRole("button", { name: "Reveal file" }))
+  await waitFor(() => expect(daemon.of("filesRead")).toHaveLength(2))
+  expect(daemon.of("filesRead")[1]?.input).toMatchObject({ expectedRootPath: "/work", expectedRevision: cueRevision })
+  expect(editorOf(view.container)).toBe(editor)
+})
+
+test("a late same-file verification cannot select into a newly edited buffer", async () => {
+  const daemon = fakeDaemon()
+  const file = { revision: cueRevision, text: "export const prefetch = true\n" }
+  daemon.files.set(historicalCue.target.path, file)
+  const answer = deferred<object>()
+  const dispatch = daemon.dispatch
+  let reads = 0
+  daemon.dispatch = async (action, input) => {
+    if (action === "filesRead" && ++reads === 2) return answer.promise
+    return dispatch(action, input)
+  }
+  const { view } = mountDesk({ daemon, toolBody: GenericBody, Conversation: CueConversation })
+  fireEvent.click(view.getByRole("button", { name: "Reveal file" }))
+  await view.findByText("Revealed line 1 of prefetch.ts.")
+  fireEvent.click(view.getByRole("button", { name: "Reveal file" }))
+  await waitFor(() => expect(reads).toBe(2))
+  const editor = editorOf(view.container)
+  type(editor, "// changed")
+  await view.findByText(/Unsaved · v/)
+  const selected = selection(editor)
+  answer.resolve(file)
+  await view.findByText(/open buffer changed while checking/)
+  expect(editor.state.doc.toString()).toContain("// changed")
+  expect(selection(editor)).toEqual(selected)
+})
+
+test("historical return waits for restored drafts and refuses selecting into them", async () => {
+  const daemon = fakeDaemon()
+  daemon.files.set(historicalCue.target.path, { revision: cueRevision, text: "export const prefetch = true\n" })
+  const drafts = memoryDraftStore()
+  const first = mountDesk({ daemon, drafts, toolBody: GenericBody, Conversation: CueConversation })
+  fireEvent.click(first.view.getByRole("button", { name: "Reveal file" }))
+  await first.view.findByText("Saved")
+  act(() => type(editorOf(first.view.container), "// remembered draft"))
+  await waitFor(() => expect(editorStatus(first.view)).toContain("memory"))
+  const words = editorOf(first.view.container).state.doc.toString()
+  first.view.unmount()
+  const second = mountDesk({ daemon, drafts, toolBody: GenericBody, Conversation: CueConversation })
+  fireEvent.click(second.view.getByRole("button", { name: "Reveal file" }))
+  await second.view.findByText(/open buffer does not match this historical cue/)
+  expect(editorOf(second.view.container).state.doc.toString()).toBe(words)
+  expect(second.view.container.textContent).not.toContain("Revealed line")
+  expect(editorOf(second.view.container).state.selection.main.empty).toBe(true)
+})
+
+for (const matches of [true, false]) test(`conflict Reload saved ${matches ? "admits its matching" : "refuses the old"} historical receipt`, async () => {
+  const daemon = fakeDaemon()
+  const older = matches ? "b".repeat(64) : cueRevision
+  const newer = matches ? cueRevision : "b".repeat(64)
+  daemon.files.set(historicalCue.target.path, { revision: older, text: "old saved text\n" })
+  const { view } = mountDesk({ daemon, toolBody: GenericBody, Conversation: CueConversation, desk: { ...FILE_AND_CHAT, file: historicalCue.target.path } })
+  await view.findByText("Saved")
+  const editor = editorOf(view.container)
+  act(() => type(editor, "my draft"))
+  await view.findByText(/Unsaved · v/)
+  fireEvent.click(view.getByRole("button", { name: /^Save$/ }))
+  await waitFor(() => expect(daemon.saves).toHaveLength(1))
+  const saved = { revision: newer, text: "new saved text\n" }
+  daemon.files.set(historicalCue.target.path, saved)
+  daemon.saves[0]!.answer.resolve({ kind: "conflict", saved })
+  await view.findByText("Conflict")
+  fireEvent.click(view.getByRole("button", { name: "Reveal file" }))
+  await view.findByText(/open buffer does not match this historical cue/)
+  expect(editor.state.doc.toString()).toContain("my draft")
+  expect(daemon.of("filesRead")).toHaveLength(1)
+  fireEvent.click(view.getByRole("button", { name: "Reload saved" }))
+  await view.findByText("Saved")
+  expect(editor.state.doc.toString()).toBe(saved.text)
+  fireEvent.click(view.getByRole("button", { name: "Reveal file" }))
+  if (matches) {
+    await view.findByText("Revealed line 1 of prefetch.ts.")
+    expect(daemon.of("filesRead")).toHaveLength(2)
+    expect(daemon.of("filesRead")[1]!.input).toMatchObject({ expectedRootPath: "/work", expectedRevision: newer })
+  } else {
+    await view.findByText(/open buffer does not match this historical cue/)
+    expect(daemon.of("filesRead")).toHaveLength(1)
+    expect(view.container.textContent).not.toContain("Revealed line")
+  }
 })

@@ -41,7 +41,7 @@
  * until the human removes it or the editor actually opens another file.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type ComponentType } from "react"
 
 import {
   Banner,
@@ -70,6 +70,7 @@ import {
   useScreen,
   webStorageDraftStore,
   type DeskProps,
+  type ConversationToolBodyProps,
   type DeskRegion,
   type DraftStore,
   carryCard,
@@ -82,6 +83,8 @@ import {
   type MenuItem,
   type RegionLayout,
 } from "tend/kit"
+
+import { DeskCueContext, DeskCueToolBody } from "./desk-cue-renderer"
 
 import {
   TEND_FILE_HEADER,
@@ -97,6 +100,7 @@ import {
   type DeskPosition,
   type DeskRange,
   type DeskReveal,
+  type FileCueReceipt,
   type DeskRoot,
 } from "./desk-types"
 
@@ -120,6 +124,8 @@ type Dispatch = Props["dispatch"]
 
 /** What the shared desk asks of its owner beside the kit's Desk props. */
 export type WorkerDeskProps = Props & {
+  /** Explicit owner-selected tool fallback; omitted leaves presentation unchanged. */
+  readonly toolBody?: ComponentType<ConversationToolBodyProps>
   /** Per session: its root, the word for it, and completion. */
   readonly files: Readonly<Record<string, DeskFiles>>
   /** Per session: the agent's cue. */
@@ -255,7 +261,12 @@ const cancelled = (signal: AbortSignal) => {
  *  number sent; it is then handed back as the buffer version the
  *  controller asked with, whose own stale checks (version and text
  *  unchanged since the request, same open) stand untouched. */
-function transportFor(sessionId: string, editorId: string, lsp: boolean, dispatchRef: { readonly current: Dispatch }, wire: { current: number }): FileEditorTransport {
+type HistoricalReads = {
+  pending: FileCueReceipt | null
+  readonly revisions: Map<string, string>
+}
+const cueResource = (receipt: FileCueReceipt): FileEditorResource => ({ machine: receipt.target.machine, root: receipt.target.root, path: receipt.target.path })
+function transportFor(sessionId: string, editorId: string, lsp: boolean, dispatchRef: { readonly current: Dispatch }, wire: { current: number }, history: HistoricalReads): FileEditorTransport {
   const identity = (resource: FileEditorResource) => ({ sessionId, machine: resource.machine, root: resource.root, path: resource.path })
   const call = async (action: string, input: object, signal: AbortSignal): Promise<unknown> => {
     cancelled(signal)
@@ -264,8 +275,21 @@ function transportFor(sessionId: string, editorId: string, lsp: boolean, dispatc
     return answer
   }
   return {
-    load: async (resource, signal) => decodeReadAnswer(await call("filesRead", identity(resource), signal)),
-    save: async ({ resource, expectedRevision, text }, signal) => decodeSaveAnswer(await call("filesSave", { ...identity(resource), expectedRevision, text }, signal)),
+    load: async (resource, signal) => {
+      const receipt = history.pending
+      const guards = receipt !== null && sameResource(cueResource(receipt), resource)
+        ? { expectedRootPath: receipt.target.rootPath, expectedRevision: receipt.observedRevision } : {}
+      const loaded = decodeReadAnswer(await call("filesRead", { ...identity(resource), ...guards }, signal))
+      history.revisions.set(resourceKey(resource), loaded.revision)
+      return loaded
+    },
+    save: async ({ resource, expectedRevision, text }, signal) => {
+      const result = decodeSaveAnswer(await call("filesSave", { ...identity(resource), expectedRevision, text }, signal))
+      // A conflict supplies the saved copy that Reload saved will adopt.
+      // Until adoption, dirty/conflict status still refuses historical return.
+      history.revisions.set(resourceKey(resource), result.kind === "saved" ? result.revision : result.saved.revision)
+      return result
+    },
     ...(lsp
       ? {
           complete: async (request, signal) => {
@@ -419,6 +443,7 @@ function SessionDesk({
   Boards,
   session,
   drafts,
+  toolBody,
 }: WorkerDeskProps & { readonly session: DeskSession }) {
   const files = allFiles[session.id]
   /* The one root this Worker stands on, or none while it has no workspace.
@@ -451,7 +476,9 @@ function SessionDesk({
   /* The completion wire sequence lives as long as the editor identity does,
      whatever happens to the transport or the buffer. */
   const wire = useRef(0)
-  const transport = useMemo(() => transportFor(session.id, editorId, lsp, dispatchRef, wire), [session.id, editorId, lsp])
+  const history = useRef<HistoricalReads>({ pending: null, revisions: new Map() })
+  const returnSerial = useRef(0)
+  const transport = useMemo(() => transportFor(session.id, editorId, lsp, dispatchRef, wire, history.current), [session.id, editorId, lsp])
 
   /* What this Worker's desk was left on (DK-08). The daemon keeps the bytes
      beside the session; the shell hands them over with the session's other
@@ -635,6 +662,8 @@ function SessionDesk({
   const [missing, setMissing] = useState<ReadonlySet<string>>(() => new Set<string>())
 
   const openFile = (next: FileEditorResource) => {
+    returnSerial.current++
+    history.current.pending = null
     if (requested !== null && sameResource(requested, next)) {
       /* The file already asked for. Open, it stays as it is — a second press
          never reloads a buffer, clean or dirty. Unread, it is asked for
@@ -650,6 +679,7 @@ function SessionDesk({
 
   const isNotOnDisk = (message: string | undefined) => /ENOENT|no such file/i.test(message ?? "")
   const onOpened = ({ resource, outcome }: { readonly resource: FileEditorResource; readonly outcome: { readonly kind: "opened" | "failed" | "refused"; readonly reason?: string; readonly message?: string } }) => {
+    if (outcome.kind !== "opened" && history.current.pending !== null && sameResource(cueResource(history.current.pending), resource)) history.current.pending = null
     if (outcome.kind === "refused") {
       /* The cue's open, if this was it, did not happen: a later ordinary
          open of that file is the human's press, not the cue's. */
@@ -748,6 +778,66 @@ function SessionDesk({
   const fileWord = fileUnread ? "unread" : ""
   const [editorStatus, setEditorStatus] = useState<FileEditorStatus | null>(null)
   const status = requested === null ? null : editorStatus
+  const currentEditor = useRef({ requested, shown, status })
+  currentEditor.current = { requested, shown, status }
+  useEffect(() => () => { returnSerial.current++ }, [])
+  const revealReceipt = (receipt: FileCueReceipt) => {
+    if (receipt.sessionId !== session.id || receipt.target.machine !== session.machine) {
+      setFilesStatus(said("This cue belongs to another session or machine.", true))
+      return
+    }
+    const target = cueResource(receipt)
+    const cue: DeskReveal = { root: target.root, path: target.path, at: receipt.at, by: "agent", ...(receipt.target.range ? { range: receipt.target.range } : {}) }
+    const held = currentEditor.current
+    if (held.requested !== null && sameResource(held.requested, target)
+      && (!held.status?.ready || !sameResource(held.status.resource, target))) {
+      setFilesStatus(said("This file is still opening. Try the historical cue again when it is ready.", true))
+      return
+    }
+    if (held.shown !== null && sameResource(held.shown, target) && held.status?.ready) {
+      if (held.requested === null || !sameResource(held.requested, target)) {
+        setFilesStatus(said("Another file is opening. Try this historical cue again afterward.", true))
+        return
+      }
+      if (held.status.dirty || held.status.conflict || held.status.saving || history.current.revisions.get(resourceKey(target)) !== receipt.observedRevision) {
+        setFilesStatus(said("The open buffer does not match this historical cue. Keep or discard your edits before returning.", true))
+        return
+      }
+      const attempt = ++returnSerial.current
+      void dispatchRef.current("filesRead", { sessionId: session.id, ...target, expectedRootPath: receipt.target.rootPath, expectedRevision: receipt.observedRevision })
+        .then(value => {
+          const now = currentEditor.current
+          if (attempt !== returnSerial.current || now.shown === null || !sameResource(now.shown, target) || now.requested === null || !sameResource(now.requested, target)) return
+          const read = decodeReadAnswer(value)
+          if (read.revision !== receipt.observedRevision || now.status?.dirty || now.status?.conflict || now.status?.saving
+            || history.current.revisions.get(resourceKey(target)) !== receipt.observedRevision) {
+            setFilesStatus(said("The open buffer changed while checking this historical cue.", true))
+            return
+          }
+          revealCue(cue)
+        }).catch(error => { if (attempt === returnSerial.current) setFilesStatus(said(refusalOf(error), true)) })
+      return
+    }
+    // Opening may restore a local draft. Wait for the editor's ready status
+    // before giving it a historical selection or claiming a successful return.
+    openRegion("files")
+    openFile(target)
+    setReveal(undefined)
+    cueOpening.current = null
+    history.current.pending = receipt
+  }
+  useEffect(() => {
+    const receipt = history.current.pending
+    if (receipt === null || !status?.ready || shown === null || requested === null) return
+    const target = cueResource(receipt)
+    if (!sameResource(status.resource, target) || !sameResource(shown, target) || !sameResource(requested, target)) return
+    history.current.pending = null
+    if (status.dirty || status.conflict || status.saving || history.current.revisions.get(resourceKey(target)) !== receipt.observedRevision) {
+      setFilesStatus(said("The open buffer does not match this historical cue. Keep or discard your edits before returning.", true))
+      return
+    }
+    revealCue({ root: target.root, path: target.path, at: receipt.at, by: "agent", ...(receipt.target.range ? { range: receipt.target.range } : {}) })
+  }, [status, shown, requested])
   /* The row's word, by the row's rule (WK-02): the desk says of a Worker
      exactly what its row on the board said — settled, working, needs you,
      resting — never a second, process-only vocabulary. */
@@ -1225,7 +1315,9 @@ function SessionDesk({
       ...(chatActivity ? { dot: "unread" as const } : {}),
       node: (
         <div data-desk-chat="" className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <DeskCueContext.Provider value={{ Next: toolBody, onReveal: revealReceipt }}>
         <Conversation
+          {...(toolBody === undefined ? {} : { presentation: { ToolBody: DeskCueToolBody } })}
           sessionId={session.id}
           attach={attach}
           {...(headNode === undefined ? {} : { head: headNode })}
@@ -1250,6 +1342,7 @@ function SessionDesk({
           </div>
           )}
         />
+        </DeskCueContext.Provider>
         </div>
       ),
     },

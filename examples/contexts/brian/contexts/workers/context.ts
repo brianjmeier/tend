@@ -50,6 +50,11 @@ export const FOREIGN_WORKSPACE =
 
 /** The file actions' shared input (backend-contract.md): the whole identity. */
 const fileReference = { sessionId: "string", machine: "string", root: "string", path: "string" } as const;
+const filesReadInput = {
+	...fileReference,
+	expectedRootPath: { type: "string", optional: true, description: "Refuse if the configured root no longer resolves to this canonical path." },
+	expectedRevision: { type: "string", optional: true, description: "Refuse if the bytes read no longer have this SHA-256 revision." },
+} as const;
 const revealInput = {
 	root: { type: "string", optional: true, description: "Omit: your own workspace." },
 	path: { type: "string", description: "The file, relative to your workspace root." },
@@ -835,7 +840,7 @@ export const createWorkersContext = (
 			filesRead: {
 				description: "Read exact UTF-8 from a file of a Worker's own workspace. User only.",
 				access: "user",
-				input: fileReference,
+				input: filesReadInput,
 				run: (tend, input: FilesReadInput, ctx) => pairing(tend).read(input, ctx),
 			},
 			filesSave: {

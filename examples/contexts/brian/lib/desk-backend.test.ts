@@ -11,7 +11,7 @@
  */
 
 import { afterEach, expect, test } from "bun:test"
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ActionProps, ContextProps, Tend } from "tend"
@@ -19,7 +19,7 @@ import type { ActionProps, ContextProps, Tend } from "tend"
 import { createDeskBackend, NO_WORKSPACE, type DeskRoot } from "./desk-backend"
 import { isVerifiedPlatform } from "./file-authoring/rooted-read"
 import { isProvenProcessGroupPlatform, UNPROVEN_PROCESS_GROUP } from "./file-authoring/typescript-completion"
-import type { DeskReveal } from "./desk-types"
+import type { DeskReveal, FileCueReceipt } from "./desk-types"
 
 const nativeTest = isVerifiedPlatform() ? test : test.skip
 const garbage: string[] = []
@@ -110,11 +110,25 @@ nativeTest("a save at the expected revision lands; at a stale one it is a confli
 })
 
 nativeTest("a reveal is the caller's own session's cue: the user is refused, an agent cues itself whatever it names, its own root is the default, and the cue leaves with the session", async () => {
-  const { backend, ctx, agent, cued } = fixture()
+  const { backend, ctx, agent, cued, roots, file } = fixture()
   await expect(backend.reveal({ path: "a.ts" }, ctx)).rejects.toThrow("agent")
   /* The cue lands on the caller, never on a session the input might name. */
   const one = await backend.reveal({ path: "a.ts", note: "look here", startLine: 1, startColumn: 0, endLine: 1, endColumn: 3 }, agent("one"))
-  expect(one.sessionId).toBe("one")
+  expect(one).toEqual({
+    kind: "file-cue",
+    version: 1,
+    sessionId: "one",
+    at: expect.any(String),
+    target: {
+      machine: "local",
+      root: "worker:one",
+      rootPath: roots.one!.absolutePath,
+      path: "a.ts",
+      range: { start: { line: 1, column: 0 }, end: { line: 1, column: 3 } },
+    },
+    observedRevision: (await backend.read(file("one"), ctx)).revision,
+    note: "look here",
+  } satisfies FileCueReceipt)
   expect(cued).toEqual([["one", "two", "foreign", "pending"]])
   const standing = backend.reveals(ctx.sessions)
   expect(standing.one).toMatchObject({ root: "worker:one", path: "a.ts", by: "agent", note: "look here", range: { start: { line: 1, column: 0 }, end: { line: 1, column: 3 } } } satisfies Partial<DeskReveal>)
@@ -130,6 +144,76 @@ nativeTest("a reveal is the caller's own session's cue: the user is refused, an 
   await expect(backend.reveal({ path: "a.ts", startLine: 9, startColumn: 0, endLine: 9, endColumn: 1 }, agent("one"))).rejects.toThrow()
   /* The cue is pruned once its session has left the board. */
   expect(Object.keys(backend.reveals(ctx.sessions.filter((session) => session.id !== "one")))).toEqual([])
+})
+
+nativeTest("a reveal resolves its default root once and reports the admitted canonical mapping and distinct supplied revision", async () => {
+  const rootPath = tempRoot("pair-cue-")
+  const alternatePath = tempRoot("pair-cue-explicit-")
+  writeFileSync(join(rootPath, "a.ts"), "actual\n")
+  writeFileSync(join(alternatePath, "a.ts"), "alternate\n")
+  let rootCalls = 0
+  const backend = createDeskBackend(tend, {
+    rootFor: () => {
+      rootCalls++
+      return [
+        { name: "project", label: "Project", absolutePath: `${rootPath}/` },
+        { name: "alternate", label: "Alternate", absolutePath: alternatePath },
+      ]
+    },
+  })
+  const ctx: ActionProps = {
+    id: "workers",
+    title: "Workers",
+    machine: "brian@dev.internal",
+    sessions: [{ id: "one", machine: "brian@dev.internal", displayName: "one", alive: true }],
+    caller: { kind: "agent", sessionId: "one" },
+  }
+  const claimed = "a".repeat(64)
+  const receipt = await backend.reveal({ path: "a.ts", revision: claimed }, ctx)
+  expect(rootCalls).toBe(1)
+  expect(receipt.target).toEqual({ machine: "brian@dev.internal", root: "project", rootPath, path: "a.ts" })
+  expect(receipt.observedRevision).toBe((await backend.read({ sessionId: "one", machine: "brian@dev.internal", root: "project", path: "a.ts" }, { ...ctx, caller: { kind: "user" } })).revision)
+  expect(receipt.revision).toBe(claimed)
+  expect(receipt.observedRevision).not.toBe(receipt.revision)
+
+  const explicit = await backend.reveal({ root: "alternate", path: "a.ts" }, ctx)
+  expect(rootCalls).toBe(3) // one default reveal, the ordinary verification read, one explicit reveal
+  expect(explicit.target).toEqual({ machine: "brian@dev.internal", root: "alternate", rootPath: alternatePath, path: "a.ts" })
+})
+
+nativeTest("guarded reads refuse a rebound root, changed or missing bytes, while ordinary reads retain parity", async () => {
+  const { backend, ctx, file, roots } = fixture()
+  const initial = await backend.read(file("one"), ctx)
+  const guarded = { ...file("one"), expectedRootPath: roots.one!.absolutePath, expectedRevision: initial.revision }
+  expect(await backend.read(guarded, ctx)).toEqual(initial)
+
+  const replacement = tempRoot("pair-rebound-")
+  writeFileSync(join(replacement, "a.ts"), "one\n")
+  roots.one = { ...roots.one!, absolutePath: replacement }
+  await expect(backend.read(guarded, ctx)).rejects.toThrow("root mapping changed")
+  expect((await backend.read(file("one"), ctx)).text).toBe("one\n")
+
+  roots.one = { ...roots.one!, absolutePath: guarded.expectedRootPath }
+  writeFileSync(join(roots.one.absolutePath, "a.ts"), "changed\n")
+  await expect(backend.read(guarded, ctx)).rejects.toThrow("source revision changed")
+  expect((await backend.read(file("one"), ctx)).text).toBe("changed\n")
+
+  unlinkSync(join(roots.one.absolutePath, "a.ts"))
+  await expect(backend.read(guarded, ctx)).rejects.toThrow()
+})
+
+nativeTest("invalid reveal inputs and a failed cue callback produce no successful receipt", async () => {
+  const { backend, agent } = fixture()
+  await expect(backend.reveal({ path: "a.ts", startLine: 1 }, agent("one"))).rejects.toThrow("complete range")
+  await expect(backend.reveal({ path: "../a.ts" }, agent("one"))).rejects.toThrow()
+
+  const rootPath = tempRoot("pair-cue-failure-")
+  writeFileSync(join(rootPath, "a.ts"), "one\n")
+  const failed = createDeskBackend(tend, {
+    rootFor: () => ({ name: "project", label: "Project", absolutePath: rootPath }),
+    cued: async () => { throw new Error("redraw failed") },
+  })
+  await expect(failed.reveal({ path: "a.ts" }, agent("one"))).rejects.toThrow("redraw failed")
 })
 
 /* DK-12: Tend watches no filesystem, so an agent saying it moved its own

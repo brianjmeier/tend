@@ -41,6 +41,7 @@ import type {
   FilesReadInput,
   FilesSaveAnswer,
   FilesSaveInput,
+  FileCueReceipt,
   DeskFiles,
   DeskLsp,
   DeskReveal,
@@ -139,9 +140,9 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
     return roots
   }
 
-  /** The one authority rule: on this board, on this machine, a root this
-   *  session has. Answers the roots to open. */
-  const authority = async (input: FilesListInput & { machine?: string }, ctx: ActionProps): Promise<Record<string, string>> => {
+  /** The stable half of the one authority rule, checked before asking the
+   * owner for any workspace mapping. */
+  const sessionAuthority = (input: { sessionId: string; machine?: string; path: string }, ctx: ActionProps): string => {
     const machineId = ctx.machine
     if (typeof machineId !== "string" || machineId.length === 0) throw new Error("The context’s execution machine is unavailable")
     boundedString(input.sessionId, "Session id", 128)
@@ -150,24 +151,46 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
     if (session.machine !== machineId || (input.machine !== undefined && input.machine !== session.machine)) {
       throw new Error(`The file machine does not match this context’s machine (${machineId})`)
     }
-    boundedString(input.root, "Root name", 64)
     boundedString(input.path, "Relative path", 1024)
-    const roots = await rootsOf(input.sessionId, ctx)
+    return machineId
+  }
+
+  const configuredFor = (rootName: string, roots: readonly DeskRoot[] | null): Record<string, string> => {
+    boundedString(rootName, "Root name", 64)
     if (roots === null) throw new Error(NO_WORKSPACE)
-    if (!roots.some((root) => root.name === input.root)) throw new Error("The file root is not this session’s")
+    if (!roots.some((root) => root.name === rootName)) throw new Error("The file root is not this session’s")
     const configured: Record<string, string> = Object.create(null)
     for (const root of roots) configured[root.name] = root.absolutePath
     return configured
   }
 
-  const read = async (input: FilesReadInput, ctx: ActionProps): Promise<FilesReadAnswer> => {
-    const configured = await authority(input, ctx)
+  /** The one authority rule: on this board, on this machine, a root this
+   *  session has. Answers the roots to open. */
+  const authority = async (input: FilesListInput & { machine?: string }, ctx: ActionProps): Promise<Record<string, string>> => {
+    sessionAuthority(input, ctx)
+    return configuredFor(input.root, await rootsOf(input.sessionId, ctx))
+  }
+
+  const canonicalRootPath = (path: string): string => `/${path.split("/").filter(Boolean).join("/")}`
+
+  const readConfigured = (input: FilesReadInput, configured: Readonly<Record<string, string>>): { source: FilesReadAnswer; rootPath: string } => {
+    if (input.expectedRootPath !== undefined) boundedString(input.expectedRootPath, "Expected root path", 4096)
+    if (input.expectedRevision !== undefined) revision(input.expectedRevision)
     const roots = openRoots(configured)
     try {
-      return answer(readReference(roots, input))
+      const rootPath = canonicalRootPath(configured[input.root]!)
+      if (input.expectedRootPath !== undefined && input.expectedRootPath !== rootPath) throw new Error("The file root mapping changed")
+      const source = answer(readReference(roots, input))
+      if (input.expectedRevision !== undefined && input.expectedRevision !== source.revision) throw new Error("The file source revision changed")
+      return { source, rootPath }
     } finally {
       roots.close()
     }
+  }
+
+  const read = async (input: FilesReadInput, ctx: ActionProps): Promise<FilesReadAnswer> => {
+    const configured = await authority(input, ctx)
+    return readConfigured(input, configured).source
   }
 
   return {
@@ -263,17 +286,16 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
     },
     /** The agent's cue for its own session — never another's: the session
      *  is the caller's, whatever the input says. */
-    async reveal(input: RevealInput, ctx: ActionProps): Promise<{ sessionId: string; at: string }> {
+    async reveal(input: RevealInput, ctx: ActionProps): Promise<FileCueReceipt> {
       if (ctx.caller.kind !== "agent") throw new Error("A reveal is the agent’s cue.")
       const sessionId = ctx.caller.sessionId
-      let root = input.root
-      if (root === undefined) {
-        const roots = await rootsOf(sessionId, ctx)
-        if (roots === null) throw new Error(NO_WORKSPACE)
-        root = roots[0]!.name
-      }
-      const file = { ...input, root, sessionId, machine: ctx.machine }
-      const source = await read(file, ctx)
+      const machine = sessionAuthority({ sessionId, machine: ctx.machine, path: input.path }, ctx)
+      const available = await rootsOf(sessionId, ctx)
+      if (available === null) throw new Error(NO_WORKSPACE)
+      const root = input.root ?? available[0]!.name
+      const configured = configuredFor(root, available)
+      const file: FilesReadInput = { root, path: input.path, sessionId, machine }
+      const { source, rootPath } = readConfigured(file, configured)
       if (input.revision !== undefined) revision(input.revision)
       if (input.note !== undefined) boundedString(input.note, "Reveal note", 2048)
       const points = [input.startLine, input.startColumn, input.endLine, input.endColumn]
@@ -294,7 +316,16 @@ export function createDeskBackend(tend: Pick<Tend, "manage">, configuration: Des
         ...(input.revision === undefined ? {} : { revision: input.revision }),
       })
       await configuration.cued?.(ctx)
-      return { sessionId, at }
+      return {
+        kind: "file-cue",
+        version: 1,
+        sessionId,
+        at,
+        target: { machine, root, rootPath, path: input.path, ...(range ? { range } : {}) },
+        observedRevision: source.revision,
+        ...(input.revision === undefined ? {} : { revision: input.revision }),
+        ...(input.note === undefined ? {} : { note: input.note }),
+      }
     },
 
     /** The agent says it moved its own working tree (DK-12) — a checkout,
