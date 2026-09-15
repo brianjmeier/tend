@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import type { TendChatPort, TendChatStreamLine } from "../../../protocol/src/client"
 import { ConversationReadFailure, type ConversationPage } from "../../../protocol/src/conversation-pages"
-import { createChatController } from "./chat-session"
+import { createChatController, type ToolCallView } from "./chat-session"
 const snapshot = (start: number, end: number, revision: number, mode: ConversationPage["mode"] = "recent", generation = 1) => ({ epoch: 1, revision, status: "idle", draft: `draft-${revision}`, messages: Array.from({ length: end - start }, (_, n) => ({ role: "user", content: `row-${start+n}` })), page: { timeline: { sessionId: "s", incarnation: "one", epoch: 1, generation }, mode, entries: Array.from({ length: end-start }, (_, n) => ({ key: `k${start+n}`, entryId: `e${start+n}`, version: "1", order: start+n })), before: start ? `before-${start}` : null, after: null, start, end, total: end, continuedTurn: false } })
 const harness = (read: TendChatPort["transcript"], schedule: (run: () => void) => void = run => run()) => {
   let emit!: (line: TendChatStreamLine) => void; let failure!: (message: string) => void; let close!: () => void; let subscribes = 0
@@ -81,8 +81,36 @@ test("a deferred tool result folds under its call and its remainder reads in pla
   expect(tool?.done).toBe(true)
   expect(tool?.omitted).toEqual({ bytes: 4096, lines: 120 })
   expect(tool?.content?.id).toBe("k1")
-  // And what the page left behind is reachable as text, not as raw JSON.
-  expect(await w.controller.readContentText(tool!.content!)).toMatchObject({ text: "line 0\nline 1\nline 2", complete: true })
+  // And what the page left behind comes back as the result itself, whole.
+  expect(await w.controller.completeEntry(tool!.content!)).toEqual({ complete: true })
+  const wholeTool = w.controller.getModel().entries[0]!.kind === "assistant" ? (w.controller.getModel().entries[0] as { tools: ToolCallView[] }).tools[0]! : undefined
+  expect(wholeTool?.resultText).toBe("line 0\nline 1\nline 2")
+  expect(wholeTool?.omitted).toBeNull()
+  expect(wholeTool?.content).toBeNull()
+  expect(w.controller.getModel().contentRefs).toEqual({})
+  w.controller.stop()
+})
+
+test("rows asking together for the same entry share one read, and the reads go one at a time", async () => {
+  const whole = (n: number) => JSON.stringify({ role: "assistant", content: [{ type: "text", text: `answer ${n}` }] })
+  let inFlight = 0, most = 0
+  const reads: string[] = []
+  const w = harness(async (_id, query) => {
+    if (query?.read !== "content") throw Error()
+    inFlight += 1; most = Math.max(most, inFlight); reads.push(query.contentId)
+    await new Promise(r => setTimeout(r, 2)); inFlight -= 1
+    const n = Number(query.contentId.slice(1))
+    return { kind: "content", contentId: query.contentId, data: Buffer.from(whole(n)).toString("base64"), offset: 0, nextOffset: null, byteLength: Buffer.byteLength(whole(n)) }
+  })
+  const state = snapshot(0,6,1)
+  const page = { ...state.page, entries: state.page.entries.map(entry => ({ ...entry, content: { id: entry.key, byteLength: Buffer.byteLength(whole(Number(entry.key.slice(1)))) } })) }
+  w.emit({ ...state, messages: state.page.entries.map(() => ({ role: "assistant", deferred: true, omitted: { bytes: 9, lines: 0 }, content: [{ type: "text", text: "answer" }] })), page })
+  const refs = w.controller.getModel().contentRefs!
+  await Promise.all([...Object.values(refs), ...Object.values(refs)].map(reference => w.controller.completeEntry(reference)))
+  expect(reads).toEqual(["k0", "k1", "k2", "k3", "k4", "k5"])
+  expect(most).toBe(1)
+  expect(w.controller.getModel().entries.map(entry => entry.kind === "assistant" ? entry.textParts[0] : "")).toEqual(["answer 0", "answer 1", "answer 2", "answer 3", "answer 4", "answer 5"])
+  expect(w.controller.getModel().contentRefs).toEqual({})
   w.controller.stop()
 })
 
@@ -90,8 +118,8 @@ test("an entry past the renderer's budget is refused whole, never returned in pa
   const huge = 9 * 1024 * 1024
   let reads = 0
   const w = harness(async (_id, query) => { if (query?.read === "content") reads++; throw Error("no segment should be asked for") })
-  const answer = await w.controller.readContentText({ id: "ref", byteLength: huge })
-  expect(answer).toEqual({ text: "", complete: false, byteLength: huge })
+  const answer = await w.controller.completeEntry({ id: "ref", byteLength: huge })
+  expect(answer).toEqual({ complete: false })
   expect(reads).toBe(0)
   w.controller.stop()
 })

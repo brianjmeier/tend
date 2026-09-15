@@ -1024,19 +1024,48 @@ test("a deferred draft is explicit and cannot be edited as a truncated draft", a
   expect(view.getByText(/Conversation controls are unavailable/)).toBeDefined()
 })
 
-test("deferred entry opens exact JSON in the bounded content viewer", async () => {
-  const snapshot = paged(20,21); const content = JSON.stringify({ unknown: "full original" })
-  const { view } = mount({ ...snapshot, page: { ...snapshot.page, entries: [{ ...snapshot.page.entries[0], content: { id: "entry-ref", byteLength: content.length } }] } }, { transcript: async (_id, query) => ({ kind: "content", contentId: "entry-ref", offset: 0, nextOffset: null, byteLength: content.length, data: btoa(content) }) })
-  fireEvent.click(await view.findByRole("button", { name: "Show the rest of this entry" }))
+test("a head-first assistant turn comes back whole on its own, as the turn", async () => {
+  const snapshot = paged(20,21)
+  const whole = JSON.stringify({ role: "assistant", content: [{ type: "thinking", thinking: "long deliberation" }, { type: "text", text: "The head of the answer.\n\nAnd the rest of the answer." }] })
+  const shown = { role: "assistant", deferred: true, omitted: { bytes: 4096, lines: 2 }, content: [{ type: "thinking", thinking: "long" }, { type: "text", text: "The head of the answer." }] }
+  const queries: unknown[] = []
+  const { view } = mount(
+    { ...snapshot, messages: [shown], page: { ...snapshot.page, entries: [{ ...snapshot.page.entries[0], content: { id: "entry-ref", byteLength: Buffer.byteLength(whole) } }] } },
+    { transcript: async (_id, query) => { queries.push(query); return { kind: "content", contentId: "entry-ref", offset: 0, nextOffset: null, byteLength: Buffer.byteLength(whole), data: btoa(whole) } } },
+  )
+  await view.findByText("And the rest of the answer.")
+  expect(queries).toEqual([{ read: "content", contentId: "entry-ref", offset: 0 }])
+  expect(view.queryByRole("button", { name: /show the rest/ })).toBeNull()
+  expect(view.queryByRole("button", { name: "Show the rest of this entry" })).toBeNull()
+  expect(view.queryByRole("dialog")).toBeNull()
+})
+
+test("a head-first entry that is no turn completes in place on a press, never as JSON", async () => {
+  const snapshot = paged(20,21)
+  const whole = JSON.stringify({ role: "compactionSummary", summary: "Everything so far, in full." })
+  const { view } = mount(
+    { ...snapshot, messages: [{ role: "compactionSummary", deferred: true, omitted: { bytes: 20, lines: 0 }, summary: "Everything so far" }], page: { ...snapshot.page, entries: [{ ...snapshot.page.entries[0], content: { id: "entry-ref", byteLength: Buffer.byteLength(whole) } }] } },
+    { transcript: async () => ({ kind: "content", contentId: "entry-ref", offset: 0, nextOffset: null, byteLength: Buffer.byteLength(whole), data: btoa(whole) }) },
+  )
+  expect(view.queryByRole("button", { name: "Show the rest of this entry" })).toBeNull()
+  fireEvent.click(await view.findByRole("button", { name: "+1 KB — show the rest" }))
+  fireEvent.click(await view.findByText("compacted context"))
+  expect(view.queryByRole("button", { name: /show the rest/ })).toBeNull()
+  await view.findByText(/Everything so far, in full\./)
+  expect(view.queryByRole("dialog")).toBeNull()
+})
+
+test("an entry past the renderer's budget opens exactly in the bounded content viewer", async () => {
+  const snapshot = paged(20,21); const byteLength = 9 * 1024 * 1024; const segment = "x".repeat(65536)
+  const { view } = mount(
+    { ...snapshot, messages: [{ role: "compactionSummary", deferred: true, omitted: { bytes: byteLength, lines: 0 }, summary: "A summary" }], page: { ...snapshot.page, entries: [{ ...snapshot.page.entries[0], content: { id: "entry-ref", byteLength } }] } },
+    { transcript: async () => ({ kind: "content", contentId: "entry-ref", offset: 0, nextOffset: 65536, byteLength, data: btoa(segment) }) },
+  )
+  fireEvent.click(await view.findByRole("button", { name: /show the rest/ }))
+  fireEvent.click(await view.findByRole("button", { name: "open the full content" }))
   const dialog = await view.findByRole("dialog", { name: "Full conversation content" })
-  const text = await within(dialog).findByText(content)
-  text.focus()
-  fireEvent.keyDown(text, { key: "Tab" })
-  const close = within(dialog).getByRole("button", { name: "Close" })
-  expect(document.activeElement).toBe(close)
-  fireEvent.keyDown(close, { key: "Tab", shiftKey: true })
-  expect(document.activeElement).toBe(text)
-  fireEvent.click(close)
+  await within(dialog).findByText(segment)
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }))
   expect(view.queryByRole("dialog", { name: "Full conversation content" })).toBeNull()
 })
 

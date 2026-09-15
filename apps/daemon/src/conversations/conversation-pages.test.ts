@@ -48,6 +48,18 @@ describe("bounded conversation pages", () => {
     if (!("kind" in answer)) throw Error()
     expect(Buffer.from(answer.data, "base64").toString()).toContain("line 0")
   })
+  test("an assistant's words spend the head budget before its thinking does", () => {
+    const pager = createConversationPager(); const source = state(1)
+    const answer = Array.from({ length: 60 }, (_, n) => `answer line ${n}`).join("\n")
+    source.messages = [{ role: "assistant", content: [
+      { type: "thinking", thinking: "deliberation ".repeat(800) },
+      { type: "text", text: answer },
+    ] }] as never
+    const shown = pager.snapshot("s", source).messages[0] as { deferred: boolean; content: Array<{ type: string; text?: string; thinking?: string }> }
+    expect(shown.deferred).toBe(true)
+    expect(shown.content[1]!.text).toBe(answer)
+    expect(shown.content[0]!.thinking!.length).toBeLessThan(800 * 13)
+  })
   test("an image's bytes step aside so the words beside it still read", () => {
     const pager = createConversationPager(); const source = state(1)
     const words = "Inspect this screenshot."

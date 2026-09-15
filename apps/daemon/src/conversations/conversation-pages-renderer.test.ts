@@ -115,11 +115,15 @@ test("a board-attached prompt lands once, in its own words, without stopping the
     // …and in his own order, above the answer.
     expect(running.entries.findIndex(entry => entry.kind === "user"))
       .toBeLessThan(running.entries.findIndex(entry => entry.kind === "assistant"))
-    // The remainder is still reachable, and it is Tend that says so.
+    // The page carried the head and Tend said so — and the words come back
+    // whole, as his turn, from the entry's own reference.
     const omitted = users[0]!.kind === "user" ? users[0]!.omitted : null
     expect(omitted!.bytes).toBeGreaterThan(0)
-    const reference = w.controller.getModel().contentRefs![users[0]!.key]!
-    expect(await w.controller.readContentText(reference)).toMatchObject({ text: spoken, complete: true })
+    expect(await w.controller.completeEntry(w.controller.getModel().contentRefs![users[0]!.key]!)).toEqual({ complete: true })
+    const whole = w.controller.getModel().entries.find(entry => entry.kind === "user")
+    expect(whole?.kind === "user" ? whole.text : "").toBe(spoken)
+    expect(whole?.kind === "user" ? whole.omitted : undefined).toBeNull()
+    expect(w.controller.getModel().contentRefs).toEqual({})
 
     w.publish([user, assistant], 4, "idle")
     const settled = w.controller.getModel()

@@ -26,7 +26,7 @@ import type {
 } from "../../../protocol/src/client"
 import type { ConversationStatus } from "../../../protocol/src/wire-vocabulary"
 import { deliveredMail } from "../../../protocol/src/conversation-pages"
-import { CONVERSATION_PAINT_BYTES, CONVERSATION_PAINT_MAX_PART_INDEX, CONVERSATION_PAINT_MAX_TOOLS, ConversationReadFailure, CONVERSATION_CONTENT_SEGMENT_BYTES, CONVERSATION_MAX_PARALLEL_READS, CONVERSATION_RENDERER_DETAIL_BYTES, sameConversationTimeline, type ConversationTimeline, type ConversationRead, type ConversationContentRef, type ConversationContentAnswer, type ConversationWidget } from "../../../protocol/src/conversation-pages"
+import { CONVERSATION_PAINT_BYTES, CONVERSATION_PAINT_MAX_PART_INDEX, CONVERSATION_PAINT_MAX_TOOLS, ConversationReadFailure, CONVERSATION_CONTENT_SEGMENT_BYTES, CONVERSATION_MAX_PARALLEL_READS, CONVERSATION_RENDERER_DETAIL_BYTES, CONVERSATION_RENDERER_HISTORY_BYTES, sameConversationTimeline, type ConversationTimeline, type ConversationRead, type ConversationContentRef, type ConversationContentAnswer, type ConversationWidget } from "../../../protocol/src/conversation-pages"
 import { createConversationHistory, type HistoryNavigation, type HistoryRow } from "./conversation-history"
 import { compactionStatus } from "../../../protocol/src/compaction-status"
 import { createChatDraft } from "./chat-draft"
@@ -95,6 +95,7 @@ export type ChatEntry =
       stopReason: string | null
       errorMessage: string | null
       model: string | null
+      omitted?: { bytes: number; lines: number } | null
     }
   /** Mail the daemon delivered into this lane. It rides pi's transcript as
    *  a user message because words are how an agent hears anything — but it
@@ -324,6 +325,7 @@ const entryFromMessage = (
         stopReason: message.stopReason ?? null,
         errorMessage: typeof message.errorMessage === "string" ? message.errorMessage : null,
         model: typeof message.model === "string" ? message.model : null,
+        omitted: omittedOf(message),
       }
     }
     case "toolResult":
@@ -475,9 +477,12 @@ export type ChatController = {
   loadHistory: (direction: "older" | "newer", cursor?: string) => Promise<void>
   pinHistory: (keys: readonly string[]) => void
   readContent: (reference: ConversationContentRef, offset?: number, signal?: AbortSignal) => Promise<{ text: string; offset: number; nextOffset: number | null; byteLength: number }>
-  /** The whole entry behind a preview, as one text — or an explicit refusal
-   *  when it is past the renderer's budget, never a piece of one. */
-  readContentText: (reference: ConversationContentRef, signal?: AbortSignal) => Promise<{ text: string; complete: boolean; byteLength: number }>
+  /** An entry the page carried head-first, made whole in place: read back
+   *  and re-reduced, so its row renders as if the page had carried it — a
+   *  turn as the turn, a tool result folded under its call with its details.
+   *  `complete: false` says the entry is past the renderer's budget and
+   *  belongs to the bounded viewer instead, never a piece of it. */
+  completeEntry: (reference: ConversationContentRef) => Promise<{ complete: boolean }>
   subscribe: (listener: () => void) => () => void
   /** Hold composer words durably. Writes debounce and coalesce; clearing is immediate. */
   draft: (draft: string) => void
@@ -568,6 +573,15 @@ export const createChatController = (
   const utf8 = new TextEncoder()
   let historyRows: HistoryRow[] = []
   let sourceKeys = new Map<string, string>()
+  /* Entries read back whole, by the content they replaced: a content id is
+     scoped to its revision, so a rewritten row never wears a stale body.
+     Bounded like the history it overlays; the oldest read leaves first. */
+  const completed = new Map<string, { message: PiMessage; bytes: number }>()
+  let completedBytes = 0
+  /* One read per content, and one at a time: rows ask together when a page
+     lands, and the read pool is four wide. */
+  const completing = new Map<string, Promise<{ complete: boolean }>>()
+  let completingLast: Promise<unknown> = Promise.resolve()
   let readFence = 0
   let activeReads = 0
   const reads = new Set<AbortController>()
@@ -710,7 +724,12 @@ export const createChatController = (
     }
   }
   const reduceHistory = (): void => {
-    historyRows = history.rows()
+    historyRows = history.rows().map(row => {
+      const whole = row.metadata.content === undefined ? undefined : completed.get(row.metadata.content.id)
+      if (whole === undefined) return row
+      const { content: _content, ...metadata } = row.metadata
+      return { ...row, message: whole.message, metadata }
+    })
     confirmed = reduceConfirmed(
       historyRows.map(row => row.message),
       historyRows.map(row => row.metadata.entryId),
@@ -735,7 +754,7 @@ export const createChatController = (
           // Compaction/reconciliation replaces history, not the running session
           // or its custody of messages awaiting delivery confirmation.
           invalidateReads()
-          history.clear(); historyRows = []; sourceKeys.clear()
+          history.clear(); historyRows = []; sourceKeys.clear(); completed.clear(); completedBytes = 0
           entryCache = []
           model = { ...model, history: undefined, contentRefs: {}, details: [], controlsDeferred: false }
         }
@@ -857,7 +876,7 @@ export const createChatController = (
 
   const resetForEpoch = (epoch: number): void => {
     invalidateReads()
-    history.clear(); historyRows = []; sourceKeys.clear()
+    history.clear(); historyRows = []; sourceKeys.clear(); completed.clear(); completedBytes = 0
     liveBytes = 0
     foldedBytes = 0
     model = { ...model, history: undefined, contentRefs: {}, details: [], controlsDeferred: false, interrupted: false }
@@ -1428,6 +1447,44 @@ export const createChatController = (
     return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, end)), offset, nextOffset: offset + end < reference.byteLength ? offset + end : null, byteLength: reference.byteLength }
   }
 
+  /** Never a piece of one: an entry past the renderer's own budget is
+   *  REFUSED here, whole, and the row routes the reader to the bounded
+   *  viewer — half a JSON document standing in for the entry would read
+   *  like the entry while silently dropping its tail. */
+  const completeEntry: ChatController["completeEntry"] = (reference) => {
+    if (reference.byteLength > CONVERSATION_RENDERER_DETAIL_BYTES) return Promise.resolve({ complete: false })
+    if (completed.has(reference.id)) return Promise.resolve({ complete: true })
+    const held = completing.get(reference.id)
+    if (held !== undefined) return held
+    const read = completingLast.then(() => readEntryWhole(reference), () => readEntryWhole(reference))
+    completingLast = read
+    completing.set(reference.id, read)
+    const forget = () => { completing.delete(reference.id) }
+    void read.then(forget, forget)
+    return read
+  }
+  const readEntryWhole = async (reference: ConversationContentRef): Promise<{ complete: boolean }> => {
+    let raw = ""
+    let offset: number | null = 0
+    while (offset !== null) {
+      const page = await readContent(reference, offset)
+      raw += page.text
+      offset = page.nextOffset
+    }
+    const parsed = JSON.parse(raw) as unknown
+    if (typeof parsed !== "object" || parsed === null) throw new Error("The entry could not be read as a message")
+    completed.set(reference.id, { message: parsed as PiMessage, bytes: reference.byteLength })
+    completedBytes += reference.byteLength
+    for (const [id, held] of completed) {
+      if (completedBytes <= CONVERSATION_RENDERER_HISTORY_BYTES || id === reference.id) break
+      completed.delete(id)
+      completedBytes -= held.bytes
+    }
+    reduceHistory()
+    publish()
+    return { complete: true }
+  }
+
   return {
     getModel: () => model,
     pinHistory: keys => history.pin(keys.map(key => sourceKeys.get(key) ?? key)),
@@ -1458,33 +1515,7 @@ export const createChatController = (
       }
     },
     readContent,
-    /** The whole entry behind a preview, as the row reads it: its segments
-     *  joined once, and the pi text inside them if the JSON parses.
-     *
-     *  Never a piece of one. An entry past the renderer's own budget is
-     *  REFUSED here, whole, and the row routes the reader to the bounded
-     *  viewer — half a JSON document returned as a string would read like
-     *  the answer while silently dropping its tail. */
-    readContentText: async (reference, signal) => {
-      if (reference.byteLength > CONVERSATION_RENDERER_DETAIL_BYTES) {
-        return { text: "", complete: false, byteLength: reference.byteLength }
-      }
-      let raw = ""
-      let offset: number | null = 0
-      while (offset !== null) {
-        const page = await readContent(reference, offset, signal)
-        raw += page.text
-        offset = page.nextOffset
-      }
-      try {
-        const parsed = JSON.parse(raw) as unknown
-        const record = typeof parsed === "object" && parsed !== null ? parsed as Json : undefined
-        const body = typeof record?.output === "string" ? record.output
-          : typeof record?.summary === "string" ? record.summary
-          : textOf(record?.content)
-        return { text: body === "" ? raw : body, complete: true, byteLength: reference.byteLength }
-      } catch { return { text: raw, complete: true, byteLength: reference.byteLength } }
-    },
+    completeEntry,
     subscribe: (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -1640,7 +1671,7 @@ export const createChatController = (
       stopped = true
       finishPublication()
       invalidateReads()
-      history.clear(); historyRows = []; sourceKeys.clear()
+      history.clear(); historyRows = []; sourceKeys.clear(); completed.clear(); completedBytes = 0
       if (retryTimer !== null) clearTimeout(retryTimer)
       unsubscribe()
     },

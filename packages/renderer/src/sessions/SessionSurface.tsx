@@ -402,7 +402,7 @@ function Connected({
     redrawNotes(version => version + 1)
   } }), [sessionId])
   const contentPort = useMemo<ContentPort>(() => ({
-    read: (content, signal) => controller.readContentText(content, signal),
+    complete: (content) => controller.completeEntry(content),
     open: (content) => setDetail(content),
   }), [controller])
   /* The machine the words' file links belong to: the session's own id, and
@@ -1178,15 +1178,15 @@ function Connected({
             ...shown.flatMap((entry) => [
               <div key={entry.key} data-entry-key={entry.key} data-turn={entry.kind === "assistant" ? "agent" : undefined}>
                 <Entry entry={entry} onCheckDelivery={checkDelivery} checkingDelivery={model.checkingDelivery} {...(asksUnder.has(entry.key) ? { hostsAsk: true } : {})} {...(busy || !alive ? {} : { onFork: (entryId: string) => void forkAt(entryId) })} />
-                {/* A turn the page carried head-first says so in Tend's own
-                    words, under the row and never inside it. */}
-                {"omitted" in entry && entry.omitted != null && model.contentRefs?.[entry.key]
+                {/* An entry the page carried head-first says so in Tend's own
+                    words, under the row and never inside it, and the rest
+                    comes back as the entry itself. A turn's words never wait
+                    for a press. */}
+                {model.contentRefs?.[entry.key]
                   ? <div className={entry.kind === "user" ? "flex justify-end" : undefined}>
-                      <InlineRemainder omitted={entry.omitted} content={model.contentRefs[entry.key]!} />
+                      <InlineRemainder omitted={"omitted" in entry ? entry.omitted : null} content={model.contentRefs[entry.key]!} eager={entry.kind === "user" || entry.kind === "assistant" || entry.kind === "mail"} />
                     </div>
-                  : model.contentRefs?.[entry.key]
-                    ? <button className="my-2 text-meta underline" type="button" onClick={() => setDetail(model.contentRefs![entry.key]!)}>Show the rest of this entry</button>
-                    : null}
+                  : null}
                 {model.history?.gaps.filter(gap => gap.afterKey === entry.key).map(gap => <DividerRow key={gap.cursor} onToggle={() => { if (!model.history?.loading) void loadHistory("newer", gap.cursor) }}>Load messages in this gap</DividerRow>)}
               </div>,
               ...(asksUnder.get(entry.key) ?? []).map(askNode),

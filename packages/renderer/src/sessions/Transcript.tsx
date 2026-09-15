@@ -31,10 +31,13 @@ function Output({ children }: { readonly children: string }) {
   )
 }
 
-/** What the row needs to finish reading an entry whose page carried only
- *  its head: the read verb, already bound to this conversation. */
+/** What the row needs to finish an entry whose page carried only its head:
+ *  the complete verb, already bound to this conversation. */
 export type ContentPort = {
-  readonly read: (content: ConversationContentRef, signal?: AbortSignal) => Promise<{ text: string; complete: boolean; byteLength: number }>
+  /** Read the whole entry back and re-reduce it, so the row re-renders as
+   *  if the page had carried it. `complete: false`: past what a row can
+   *  hold. */
+  readonly complete: (content: ConversationContentRef) => Promise<{ complete: boolean }>
   /** Where a reader goes when the entry is past what a row can hold: the
    *  bounded viewer, which pages the original exactly. */
   readonly open: (content: ConversationContentRef) => void
@@ -49,58 +52,52 @@ const waitingOf = (tool: ToolCallView): { bytes: number; lines: number } | null 
   return omitted != null && (omitted.bytes > 0 || omitted.lines > 0) ? omitted : null
 }
 
-const countOf = (omitted: { bytes: number; lines: number }): string =>
-  omitted.lines > 0 ? `+${omitted.lines.toLocaleString()} line${omitted.lines === 1 ? "" : "s"}`
+const countOf = (omitted: { bytes: number; lines: number } | null | undefined): string | null =>
+  omitted == null || (omitted.bytes === 0 && omitted.lines === 0) ? null
+    : omitted.lines > 0 ? `+${omitted.lines.toLocaleString()} line${omitted.lines === 1 ? "" : "s"}`
     : `+${Math.max(1, Math.round(omitted.bytes / 1024)).toLocaleString()} KB`
 
-/** The tail of an entry the page did not carry: pulled in place, under the
- *  head that is already on screen. Tend's own words, never the author's. */
-export function InlineRemainder({ omitted, content }: {
+/** The tail of an entry the page did not carry, under the head that is
+ *  already on screen: one press and the entry comes back whole, in its own
+ *  shape — never as JSON. A turn's words never wait for the press: the row
+ *  asks as soon as it stands, and the press is only its retry. Tend's own
+ *  words, never the author's. */
+export function InlineRemainder({ omitted, content, eager = false }: {
   readonly omitted: { bytes: number; lines: number } | null | undefined
   readonly content: ConversationContentRef | null | undefined
+  readonly eager?: boolean
 }) {
   const port = useContext(ContentContext)
-  const [rest, setRest] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(eager && content != null && port !== null)
   const [oversized, setOversized] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
-  if (omitted == null || (omitted.bytes === 0 && omitted.lines === 0)) return null
-  if (rest !== null) return <Output>{rest}</Output>
-  if (oversized && content != null && port !== null) {
+  const complete = (): void => {
+    if (content == null || port === null) return
+    setLoading(true); setFailed(null)
+    void port.complete(content).then(
+      (answer) => { setLoading(false); if (!answer.complete) setOversized(true) },
+      (error: unknown) => { setFailed(error instanceof Error ? error.message : "The rest of this entry could not be read"); setLoading(false) },
+    )
+  }
+  useEffect(() => { if (eager) complete() }, [eager, content?.id])
+  const count = countOf(omitted)
+  if (content == null || port === null) {
+    return count === null ? null : <p className="my-1 font-mono text-fact text-faint">{`${count} not shown`}</p>
+  }
+  const link = cx("cursor-pointer border-0 bg-transparent p-0 font-mono text-fact text-faint underline", FOCUS_RING)
+  if (oversized) {
     return (
       <p className="my-1 font-mono text-fact text-faint">
         {`${Math.round(content.byteLength / (1024 * 1024))} MB is too much for this row — `}
-        <button type="button" className={cx("cursor-pointer border-0 bg-transparent p-0 font-mono text-fact text-faint underline", FOCUS_RING)} onClick={() => port.open(content)}>
-          open the full content
-        </button>
+        <button type="button" className={link} onClick={() => port.open(content)}>open the full content</button>
       </p>
     )
   }
-  const reachable = content != null && port !== null
   return (
     <p className="my-1 font-mono text-fact text-faint">
-      {reachable ? (
-        <button
-          type="button"
-          className={cx("cursor-pointer border-0 bg-transparent p-0 font-mono text-fact text-faint underline", FOCUS_RING)}
-          disabled={loading}
-          onClick={() => {
-            setLoading(true); setFailed(null)
-            void port.read(content!).then(
-              (answer) => {
-                setLoading(false)
-                /* Past the row's budget: the viewer pages it exactly, and
-                   the reader is told so rather than handed a piece. */
-                if (!answer.complete) { setOversized(true); return }
-                setRest(answer.text)
-              },
-              (error: unknown) => { setFailed(error instanceof Error ? error.message : "The rest of this output could not be read"); setLoading(false) },
-            )
-          }}
-        >
-          {loading ? "Reading…" : `${countOf(omitted)} — show the rest`}
-        </button>
-      ) : `${countOf(omitted)} not shown`}
+      <button type="button" className={link} disabled={loading} onClick={complete}>
+        {loading ? "Reading…" : count === null ? "show the rest" : `${count} — show the rest`}
+      </button>
       {failed === null ? null : <span className="ml-2 text-red">{failed}</span>}
     </p>
   )
