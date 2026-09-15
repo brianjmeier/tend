@@ -1162,7 +1162,7 @@ describe("authored conversation parts", () => {
     const upper = view.getByText("Upper opaque widget"), lower = view.getByText("Lower opaque widget")
     expect(upper.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
     expect(editor.compareDocumentPosition(lower) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
-    fireEvent.change(editor, { target: { value: "Still editable" } })
+    fireEvent.input(editor, { target: { value: "Still editable" } })
     expect(editor.value).toBe("Still editable")
     act(() => handlers!.onLine({ kind: "hello", epoch: 2 }))
     await waitFor(() => expect(view.queryByText("Upper opaque widget")).toBeNull())
