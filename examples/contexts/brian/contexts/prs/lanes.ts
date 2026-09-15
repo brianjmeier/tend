@@ -1,16 +1,15 @@
-// lanes.ts — a lane is a name, a switch, a list of rules and one way to start a worker. Imports facts, memory, rules.
+// lanes.ts — a lane is a name, a switch, a list of rules and one way to start a worker. Imports facts, memory, rules, lib/lanes.
 
 import { short, threadsAwaitingAuthor } from "./facts"
 import type { Head, GitHubFacts } from "./facts"
-import type { Mode, Outcome, PullRequest, Report, Review, Session, Verdict } from "./memory"
-import { doesOweFix, doesPass, hasHeadSettled, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCiGreenToReview, isMerged, isMine, isNotBusy, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isReviewBotBehind, isReviewWanted, isRunning, type Rule } from "./rules"
+import { startWorker as startLaneWorker, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
+import type { LaneName, Mode, Outcome, PullRequest, Report, Review, Switches, SwitchName, Verdict } from "./memory"
+import { doesOweFix, hasHeadSettled, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCiGreenToReview, isMerged, isMine, isNotBusy, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isReviewBotBehind, isReviewWanted } from "./rules"
 
 export type Settings = { me: string; reviewBot: string; owner: string; repo: string; workspaceRepo: string; capacity: number; statePath: string }
 
-export type Io = {
+export type Io = LaneIo<Report> & {
   settings: Settings
-  now: () => number
-  file: { read: (path: string) => Promise<string | null>; write: (path: string, text: string) => Promise<void> }
   github: {
     graphql: (query: string, variables: Record<string, unknown>) => Promise<unknown>
     post: (number: number, review: Review, at: Head, verdict: Verdict) => Promise<unknown>
@@ -18,19 +17,10 @@ export type Io = {
     setDraft?: (number: number, draft: boolean) => Promise<void>
     comment: (number: number, body: string) => Promise<void>
   }
-  roster: () => Promise<Session[]>
-  workers: {
-    /** The remembered session when the daemon still has it — on the board, or back from the archive — else a new one started on the goal. */
-    findOrCreate: (remembered: Session | null, input: { goal: string; branch: string }) => Promise<{ session: Session; isNew: boolean }>
-    send: (session: Session, body: string) => Promise<void>
-    /** Off the board, into the archive: what it said is kept, and nothing is sent to it again. */
-    stop: (session: Session) => Promise<void>
-    retire: (session: Session) => Promise<void>
-  }
-  reports: { take: (session: Session) => Promise<Report | null> }
 }
 
-export type Lane = { name: string; switch: "fixing" | "reviewing" | null; needsWorker: boolean; rules: Rule[]; work: (pr: PullRequest, io: Io) => Promise<Outcome> }
+export type Lane = LaneOf<PullRequest, Review, Io, SwitchName, LaneName>
+export { activeWorkers, candidates, withinCapacity } from "./lib/lanes/lane"
 
 const lines = (parts: Array<string | false | null>) => parts.filter((part): part is string => typeof part === "string").join("\n")
 
@@ -86,17 +76,7 @@ export const rereviewBrief = (pr: PullRequest, draft: Review) => lines([
   REVIEW_LEASH[pr.memory.mode],
 ])
 
-export const startWorker = async (pr: PullRequest, io: Io, brief: string): Promise<Outcome> => {
-  const session = await wakeOrDelegate(pr, io, brief)
-  const now = io.now()
-  return { kind: "started", session: { ...session, running: true, startedAt: now, lastActiveAt: now }, head: pr.gh.head }
-}
-
-const wakeOrDelegate = async (pr: PullRequest, io: Io, brief: string): Promise<Session> => {
-  const { session, isNew } = await io.workers.findOrCreate(pr.memory.session, { goal: brief, branch: pr.gh.headRef })
-  if (!isNew) await io.workers.send(session, brief)
-  return session
-}
+export const startWorker = (pr: PullRequest, io: Io, brief: string): Promise<Outcome> => startLaneWorker(pr, io, brief, pr.gh.head, pr.gh.headRef)
 
 // GitHub's reasons come first in every lane, the switch last: the row's headline is the leading refusal.
 const mine = [isMine, isOpen]
@@ -138,7 +118,7 @@ export const nudgeLane: Lane = {
   work: async (pr, io) => {
     const ask = pr.gh.reviewBotReviewedAt === null ? "please review" : "I pushed, please rereview"
     await io.github.comment(pr.gh.number, `@${io.settings.reviewBot} ${ask}`)
-    return { kind: "commented" }
+    return { kind: "acted" }
   },
 }
 
@@ -146,24 +126,20 @@ export const lanes: Lane[] = [fixLane, reviewLane, nudgeLane, cleanupLane]
 
 export const verdictFor = (gh: GitHubFacts, review: Review): Verdict => (gh.isAdr ? "COMMENT" : review.verdict)
 
-export const settle = async (pr: PullRequest, report: Report, io: Io): Promise<Outcome> => {
+export const settle = async (pr: PullRequest, report: Report, switches: Switches, io: Io): Promise<Outcome> => {
   const session = { ...pr.memory.session!, running: false }
   switch (report.kind) {
-    case "pushed":   return { kind: "pushed", session, head: report.head }
+    case "pushed":   return { kind: "handled", session, stamp: report.head, by: "fix" }
     case "question": return { kind: "question", session, question: report.question }
-    case "nothing":  return { kind: "nothing", session, head: pr.gh.head }
-    case "failed":   return { kind: "failed", session, head: pr.gh.head }
+    case "nothing":  return { kind: "handled", session, stamp: pr.gh.head, by: null }
+    case "failed":   return { kind: "failed", session, stamp: pr.gh.head }
     case "reviewed": {
-      if (pr.memory.mode !== "auto") return { kind: "drafted", session, draft: report }
+      if (switches.reviewing !== "auto") return { kind: "drafted", session, draft: report }
       await io.github.post(pr.gh.number, report, report.head, verdictFor(pr.gh, report))
-      return { kind: "reviewed", session, head: report.head }
+      return { kind: "handled", session, stamp: report.head, by: "review" }
     }
   }
 }
 
 const depthOf = (pr: PullRequest): number => (pr.parent === null ? 0 : 1 + depthOf(pr.parent))
 export const stackOrder = (prs: PullRequest[]) => [...prs].sort((a, b) => depthOf(a) - depthOf(b) || a.gh.number - b.gh.number)
-
-export const candidates = (lane: Lane, prs: PullRequest[], me: string) => stackOrder(prs.filter((pr) => doesPass(lane.rules, pr, me)))
-export const activeWorkers = (prs: PullRequest[]) => prs.filter((pr) => isRunning(pr.memory.session)).length
-export const withinCapacity = (prs: PullRequest[], capacity: number, active: number) => prs.slice(0, Math.max(0, capacity - active))

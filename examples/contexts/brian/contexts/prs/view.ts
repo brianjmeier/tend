@@ -2,7 +2,8 @@
 
 import { short, threadsAwaitingAuthor, type GitHubFacts, type Head } from "./facts"
 import { fixLane, reviewLane } from "./lanes"
-import type { Mode, PullRequest, Review, Session, Switches } from "./memory"
+import type { LaneName, Mode, PullRequest, Review, Session, Switches } from "./memory"
+import { pick, pickAll } from "./lib/lanes/rules"
 import { doesOweFix, hasGivenUp, isAsked, isCiGreenToReview, isMine, isMuted, isNotReviewedAtHead, isOpen, isReviewWanted, isRunning, leadingRefusal, refusals, type Holds } from "./rules"
 
 export type Plate = "needsYou" | "working" | "yours" | "volunteers" | "later" | "yourDrafts" | "muted"
@@ -17,7 +18,7 @@ export const GATE_LABEL: Readonly<Record<GateId, string>> = { ci: "CI", review: 
 export type Row = {
   number: number; title: string; url: string; author: string; head: Head; branch: string; base: string
   isMine: boolean; isDraft: boolean; isMuted: boolean
-  pending: "fix" | "review" | null
+  pending: LaneName | null
   actionError: string | null
   waitingHours: number
   parent: number | null
@@ -44,10 +45,6 @@ const hasReviewedAnOlderHead = (gh: GitHubFacts) => gh.myLastReviewAt !== null &
 
 type OnFacts = (gh: GitHubFacts, me: string) => boolean
 const always: OnFacts = () => true
-
-// Every table below ends with an `always` entry, so picking from it is total.
-const pick = <T extends { holds: OnFacts }>(table: T[], gh: GitHubFacts, me: string): T => table.find((entry) => entry.holds(gh, me)) ?? table[table.length - 1]!
-const pickAll = <T extends { holds: OnFacts }>(table: T[], gh: GitHubFacts, me: string): T[] => table.filter((entry) => entry.holds(gh, me))
 
 type GateRule = { tone: Tone; holds: OnFacts; says: (gh: GitHubFacts, me: string) => string }
 const gate = (tone: Tone, holds: OnFacts, says: GateRule["says"]): GateRule => ({ tone, holds, says })
@@ -132,7 +129,6 @@ const rereviewHeadline = (gh: GitHubFacts) => `re-review due · you reviewed ${s
 
 // A situation on Brian's own PR reads its Next — headline and tone alike — off the row's one `nextsOf` (simplify, 2026-09-13): `next` stands for both.
 type Situation = { holds: Holds; plate: Plate; press: Press; headline: ((pr: PullRequest, me: string) => string) | "next"; tone: Tone | "next"; gate?: GateId }
-const pickBy = <T extends { holds: Holds }>(table: T[], pr: PullRequest, me: string): T => table.find((entry) => entry.holds(pr, me)) ?? table[table.length - 1]!
 
 // Read top-down; the first situation that holds is the row. Order is the priority.
 // The tone is the headline's source's (R15): an obligation on Brian warns, a failure is bad, a live lane ok, a Next its gate's.
@@ -172,8 +168,8 @@ const HOUR_MS = 3_600_000
 export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: number): Row => {
   const { gh, memory } = bare
   const pr = underMode(bare, switches.fixing)
-  const situation = pickBy(SITUATIONS, pr, me)
-  const laterGroup = situation.plate === "later" ? pickBy(LATER, pr, me).group : null
+  const situation = pick(SITUATIONS, pr, me)
+  const laterGroup = situation.plate === "later" ? pick(LATER, pr, me).group : null
   const mine = isMine.holds(pr, me)
   const [nearest, ...later] = nextsOf(pr, me)
   return {

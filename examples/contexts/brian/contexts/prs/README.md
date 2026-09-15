@@ -11,7 +11,10 @@ question, Brian's words, a drafted review, one head stamp, a mute, a press.
 facts ← memory ← rules ← lanes ← view ← store ← context
 ```
 
-Each file imports only from the ones to its left.
+Each file imports only from the ones to its left. `memory`, `rules`, `lanes`
+and `store` are the PR-shaped face of [`lib/lanes`](../../lib/lanes/README.md),
+the store the Backlog context shares: what is GitHub's stays here — the query,
+the gates, the stack tree, the budget, Post and Auto merge.
 
 - **facts.ts** — GitHub's answer, reshaped. One GraphQL query (`PULLS_QUERY`)
   returns every open PR with what the rules need: CI, conflicts, the review

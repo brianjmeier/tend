@@ -1,27 +1,21 @@
-// store.ts — the one mutable cell: a GitHub snapshot, the memories, the switches. Imports facts, memory, rules, lanes, view.
+// store.ts — the lane store over one GitHub query: its read, its budget, the stack tree, and the presses only a PR has. Imports facts, memory, rules, lanes, view, lib/lanes.
 
 import { factsOf, mergedFactsOf, PULLS_QUERY, type GitHubFacts, type PullNode } from "./facts"
-import { activeWorkers, candidates, lanes, rereviewBrief, settle, startWorker, verdictFor, withinCapacity, type Io, type Lane } from "./lanes"
-import { decodeState, encodeState, EMPTY_MEMORY, presses, refused, remember, type Memory, type Mode, type PullRequest, type Session, type Switches } from "./memory"
-import { isMine, isRunning, isStalled, refusals } from "./rules"
+import { lanes, rereviewBrief, settle, stackOrder, startWorker, verdictFor, type Io } from "./lanes"
+import { makeLaneStore, Resting, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
+import { EMPTY_MEMORY, presses, remember, STATE, SWITCHES, type LaneName, type Memory, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
+import { isMine } from "./rules"
 import { rowOf, type Row } from "./view"
 
-export const CADENCE_MS = [60_000, 120_000, 240_000] as const
-type Step = 0 | 1 | 2
+export { CADENCE_MS } from "./lib/lanes/store"
 
 // GitHub prices a GraphQL hour per user, and this reader shares it with every worker and with Brian's own laptop: the store spends at most its share, spread evenly over what is left of the hour.
 export const BUDGET_SHARE = 0.5
 export type Budget = { cost: number; remaining: number; limit: number; resetAt: number }
 
-export class GitHubRateLimited extends Error { constructor(readonly resetAt: number) { super("GitHub rate limit") } }
+export class GitHubRateLimited extends Resting { constructor(readonly resetAt: number) { super(resetAt) } }
 
-export type StoreState = {
-  prs: PullRequest[]
-  memories: Map<number, Memory>
-  switches: Switches
-  refreshedAt: number; step: Step; restingUntil: number; fingerprint: string
-  budget: Budget | null
-}
+export type StoreState = LaneStoreState<PullRequest, Review, LaneName, SwitchName, number> & { prs: PullRequest[]; budget: Budget | null }
 
 // The least time between reads: the hour's remaining share spread over the reads it affords; none at all once the share is spent; nothing once the hour has turned and the budget is unknown again.
 export const budgetFloorMs = (budget: Budget | null, now: number): number => {
@@ -49,248 +43,97 @@ type Page = { rateLimit?: { cost: number; remaining: number; limit: number; rese
 export type Store = ReturnType<typeof makeStore>
 
 export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
-  let state: StoreState = { prs: [], memories: new Map(), switches: { fixing: "off", reviewing: "off" }, refreshedAt: 0, step: 0, restingUntil: 0, fingerprint: "", budget: null, ...initial }
-
-  const beforePress = new Map<number, Memory>()
-  const read = () => state
-  const rows = (): Row[] => state.prs.filter((pr) => !pr.gh.isMerged).map((pr) => rowOf(pr, io.settings.me, state.switches, io.now()))
-  const memoryOf = (number: number) => state.memories.get(number) ?? EMPTY_MEMORY
-  const prOf = (number: number) => state.prs.find((pr) => pr.gh.number === number)
-
-  const persist = () => io.file.write(io.settings.statePath, encodeState(state.memories, state.switches))
-
-  const write = async (number: number, memory: Memory) => {
-    const memories = new Map(state.memories).set(number, memory)
-    state = { ...state, memories, prs: state.prs.map((pr) => (pr.gh.number === number ? { ...pr, memory } : pr)) }
-    await persist()
-  }
-
-  const setSwitch = async (lane: keyof Switches, mode: Mode) => {
-    state = { ...state, switches: { ...state.switches, [lane]: mode } }
-    await persist()
-  }
-
-  const underMode = (pr: PullRequest, mode: Mode): PullRequest => ({ ...pr, memory: { ...pr.memory, mode } })
-
-  const load = async () => {
-    const text = await io.file.read(io.settings.statePath)
-    if (text === null) return
-    const loaded = decodeState(text)
-    state = { ...state, memories: loaded.memories, switches: loaded.switches }
-  }
+  let budget: Budget | null = initial.budget ?? null
+  const { prs, budget: _, ...laneInitial } = initial
 
   // The budget a read reports is the whole read's: every page's cost, and the remaining after the last.
-  const readAllPages = async (): Promise<{ nodes: PullNode[]; budget: Budget | null }> => {
+  const readAllPages = async (): Promise<GitHubFacts[]> => {
     const variables = { owner: io.settings.owner, name: io.settings.repo, me: io.settings.me, bot: io.settings.reviewBot }
     const nodes: PullNode[] = []
-    let budget: Budget | null = null
+    let read: Budget | null = null
     let after: string | null = null
     do {
       const page = (await io.github.graphql(PULLS_QUERY, { ...variables, after })) as Page
       nodes.push(...page.repository.pullRequests.nodes)
-      const spent: number = budget?.cost ?? 0
-      if (page.rateLimit !== undefined) budget = { ...page.rateLimit, cost: spent + page.rateLimit.cost, resetAt: Date.parse(page.rateLimit.resetAt) }
+      const spent: number = read?.cost ?? 0
+      if (page.rateLimit !== undefined) read = { ...page.rateLimit, cost: spent + page.rateLimit.cost, resetAt: Date.parse(page.rateLimit.resetAt) }
       after = page.repository.pullRequests.pageInfo.hasNextPage ? page.repository.pullRequests.pageInfo.endCursor : null
     } while (after !== null)
-    return { nodes, budget }
-  }
-
-  // A session the roster no longer lists is gone for good: the next start delegates afresh.
-  const withRoster = (memory: Memory, roster: Map<string, Session>): Memory => {
-    if (memory.session === null) return memory
-    const live = roster.get(memory.session.id)
-    if (live === undefined) return { ...memory, session: null }
-    return { ...memory, session: { ...memory.session, running: live.running, lastActiveAt: Math.max(live.lastActiveAt, memory.session.lastActiveAt) } }
-  }
-
-  // The sessions the roster showed stopped since the last read; the ones that filed no report quit on their own.
-  let stoppedNow = new Set<number>()
-  const hasStopped = (before: Memory | undefined, synced: Memory) =>
-    before !== undefined && synced.session !== null && isRunning(before.session) && !synced.session.running
-
-  const goneWithASession = (open: PullRequest[], memories: Map<number, Memory>): PullRequest[] =>
-    [...memories]
-      .filter(([number, memory]) => memory.session !== null && !open.some((pr) => pr.gh.number === number))
-      .map(([number, memory]) => ({ gh: mergedFactsOf(prOf(number)?.gh, number), memory, parent: null }))
-
-  // The roster is the daemon's, not GitHub's: it is read on every tick, so a worker that quit or was archived is seen even while GitHub is resting.
-  const rosterMemories = async (): Promise<Map<number, Memory>> => {
-    const roster = new Map((await io.roster()).map((session) => [session.id, session]))
-    const memories = new Map([...state.memories].map(([number, memory]) => [number, withRoster(memory, roster)]))
-    for (const [number, memory] of memories) if (hasStopped(state.memories.get(number), memory)) stoppedNow.add(number)
-    return memories
-  }
-
-  const syncRoster = async () => {
-    const memories = await rosterMemories()
-    state = { ...state, memories, prs: state.prs.map((pr) => ({ ...pr, memory: memories.get(pr.gh.number) ?? pr.memory })) }
-  }
-
-  // A refusal was about the head it was written at; a new head is asked afresh.
-  const forgottenAtNewHeads = (memories: Map<number, Memory>, facts: GitHubFacts[]): Map<number, Memory> =>
-    new Map([...memories].map(([number, memory]) => {
-      const head = facts.find((gh) => gh.number === number)?.head
-      const before = prOf(number)?.gh.head
-      const hasMovedOn = memory.actionError !== null && head !== undefined && before !== undefined && before !== head
-      return [number, hasMovedOn ? { ...memory, actionError: null } : memory]
-    }))
-
-  const refresh = async () => {
-    const { nodes, budget } = await readAllPages()
+    budget = read
     const who = { me: io.settings.me, reviewBot: io.settings.reviewBot, now: io.now() }
-    const facts = nodes.map((node) => factsOf(node, who))
-    const synced = await rosterMemories()
-    const memories = forgottenAtNewHeads(synced, facts)
-    const open = withParents(facts, memories)
-    const prs = [...open, ...goneWithASession(open, memories)]
-    const fingerprint = fingerprintOf(prs)
-    const unchanged = fingerprint === state.fingerprint
-    const step = unchanged ? (Math.min(state.step + 1, 2) as Step) : 0
-    state = { ...state, prs, memories, refreshedAt: io.now(), step, fingerprint, budget }
-    if ([...memories].some(([number, memory]) => memory !== synced.get(number))) await persist()
+    return nodes.map((node) => factsOf(node, who))
   }
 
-  const isRefreshDue = () => io.now() >= state.restingUntil && io.now() - state.refreshedAt >= Math.max(CADENCE_MS[state.step], budgetFloorMs(state.budget, io.now()))
-  const quicken = () => { state = { ...state, step: 0, refreshedAt: 0 } }
+  const source: Source<GitHubFacts, PullRequest, Review, LaneName, number> = {
+    read: readAllPages,
+    build: withParents,
+    keyOf: (pr) => pr.gh.number,
+    stampOf: (pr) => pr.gh.head,
+    ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null }),
+    fingerprint: fingerprintOf,
+    label: (number) => `#${number}`,
+    order: stackOrder,
+    isListed: (pr) => !pr.gh.isMerged,
+  }
 
-  const refreshUnlessResting = async () => {
-    try { await refresh() }
-    catch (error) {
-      if (!(error instanceof GitHubRateLimited)) throw error
+  const core = makeLaneStore<GitHubFacts, PullRequest, Review, LaneName, SwitchName, number, Report, Io>({
+    io,
+    source,
+    lanes,
+    switches: SWITCHES,
+    state: STATE,
+    settle,
+    pace: {
+      floorMs: (now) => budgetFloorMs(budget, now),
+      restingUntil: (now) => (budgetFloorMs(budget, now) === Infinity ? budget!.resetAt : null),
       // The reset GitHub named on the last read outranks a guessed rest.
-      state = { ...state, restingUntil: Math.max(error.resetAt, state.budget?.resetAt ?? 0) }
-      await syncRoster()
-    }
-  }
+      restAfter: (resting) => Math.max(resting.until, budget?.resetAt ?? 0),
+    },
+  }, { ...laneInitial, ...(prs === undefined ? {} : { subjects: prs }) })
 
-  // When the next read can happen, if not on the cadence: GitHub's rest after a refusal, or the hour's turn once the share is spent.
-  const restingUntil = (): number | null => {
-    if (state.restingUntil > io.now()) return state.restingUntil
-    return budgetFloorMs(state.budget, io.now()) === Infinity ? state.budget!.resetAt : null
-  }
-
-  const settleReports = async () => {
-    const withSession = state.prs.filter((pr) => pr.memory.session !== null)
-    for (const pr of withSession) {
-      const report = await io.reports.take(pr.memory.session!)
-      if (report === null) continue
-      stoppedNow.delete(pr.gh.number)
-      await write(pr.gh.number, remember(pr.memory, await settle(underMode(pr, state.switches.reviewing), report, io)))
-    }
-  }
-
-  // A session that stopped and filed nothing quit on its own: a failure at the head it was on.
-  const settleQuits = async () => {
-    const quit = state.prs.filter((pr) => stoppedNow.has(pr.gh.number) && pr.memory.session !== null && !pr.memory.session.running)
-    stoppedNow = new Set()
-    for (const pr of quit) await write(pr.gh.number, remember(pr.memory, { kind: "failed", session: pr.memory.session!, head: pr.gh.head }))
-  }
-
-  // A stopped session has left the board: the failure is at this head, and the one retry there starts afresh.
-  const reapStalled = async () => {
-    const stalled = state.prs.filter((pr) => pr.memory.session !== null && isStalled(pr.memory.session, io.now()))
-    for (const pr of stalled) {
-      await io.workers.stop(pr.memory.session!)
-      await write(pr.gh.number, remember(pr.memory, { kind: "failed", session: null, head: pr.gh.head }))
-    }
-  }
-
-  const tickLane = async (lane: Lane) => {
-    const mode = lane.switch === null ? "off" : state.switches[lane.switch]
-    const prs = state.prs.map((pr) => underMode(pr, mode))
-    for (const pr of prs.filter((pr) => pr.memory.pending === lane.name)) {
-      const reasons = refusals(lane.rules, pr, io.settings.me)
-      if (reasons.length) {
-        const previous = beforePress.get(pr.gh.number) ?? { ...pr.memory, pressed: false }
-        await write(pr.gh.number, { ...previous, pending: null, actionError: `Could not start ${lane.name} for #${pr.gh.number}: ${reasons.map((rule) => rule.reason).join(", ")}. Refresh and try again.` })
-        beforePress.delete(pr.gh.number)
-      }
-    }
-    const picked = candidates(lane, state.prs.map((pr) => underMode(pr, mode)), io.settings.me)
-    const batch = lane.needsWorker ? withinCapacity(picked, io.settings.capacity, activeWorkers(prs)) : picked
-    await Promise.all(batch.map(async (pr) => {
-      try {
-        await write(pr.gh.number, remember(pr.memory, await lane.work(pr, io)))
-        beforePress.delete(pr.gh.number)
-      } catch (error) {
-        // One PR's refusal is that PR's to show; the lane goes on to the others, and the board stays up.
-        const previous = beforePress.get(pr.gh.number) ?? { ...pr.memory, pressed: false }
-        await write(pr.gh.number, refused(previous, pr.gh.head, `Could not start ${lane.name} for #${pr.gh.number}: ${error instanceof Error ? error.message : String(error)}. Try again.`))
-        beforePress.delete(pr.gh.number)
-      }
-    }))
-  }
-
-  // The roster is read before the reports are: a report filed while GitHub answered is a report, not a quit.
-  const tick = async () => {
-    if (isRefreshDue()) await refreshUnlessResting()
-    else await syncRoster()
-    await settleReports()
-    await settleQuits()
-    await reapStalled()
-    for (const lane of lanes) await tickLane(lane)
-  }
-
-  // Words for a PR with a worker on it reach that worker now, resting or not; otherwise they ride the next brief.
-  const speakOrPress = async (n: number, words: string | null, press: (memory: Memory, words: string | null) => Memory) => {
-    const memory = memoryOf(n)
-    if (words !== null && memory.session !== null) return io.workers.send(memory.session, words)
-    if (isRunning(memory.session) || memory.pending) return
-    const next = press(memory, words)
-    const lane = lanes.find((lane) => lane.name === (press === presses.review ? "review" : "fix"))!
-    const pr = prOf(n)
-    if (!pr) throw new Error(`PR #${n} is no longer on the board. Refresh and try again.`)
-    const reasons = refusals(lane.rules, { ...pr, memory: next }, io.settings.me)
-    if (reasons.length && words !== null) { await write(n, next); quicken(); return }
-    if (reasons.length) throw new Error(`Cannot ${lane.name} #${n}: ${reasons.map((rule) => rule.reason).join(", ")}. Refresh the PR and try again.`)
-    if (memory.pending) return
-    beforePress.set(n, memory)
-    await write(n, { ...next, pending: lane.name as "fix" | "review", actionError: null })
-    quicken()
-  }
+  const read = (): StoreState => ({ ...core.read(), prs: core.read().subjects, budget })
+  const rows = (): Row[] => core.listed().map((pr) => rowOf(pr, io.settings.me, core.read().switches, io.now()))
+  const underReviewing = (pr: PullRequest): PullRequest => ({ ...pr, memory: { ...pr.memory, mode: core.read().switches.reviewing } })
 
   const actions = {
-    fix:       (n: number, words: string | null = null) => speakOrPress(n, words, presses.fix),
-    review:    (n: number, words: string | null = null) => speakOrPress(n, words, presses.review),
-    send:      (n: number, words: string) => speakOrPress(n, words, presses.fix),
-    answer:    (n: number, text: string) => write(n, presses.answer(memoryOf(n), text)),
+    fix:       (n: number, words: string | null = null) => core.actions.press(n, "fix", words),
+    review:    (n: number, words: string | null = null) => core.actions.press(n, "review", words),
+    send:      (n: number, words: string) => core.actions.press(n, "fix", words),
+    answer:    core.actions.answer,
     mute:      (n: number) => {
-      const pr = prOf(n)
-      return write(n, presses.mute(memoryOf(n), pr?.gh.head ?? "", pr !== undefined && isMine.holds(pr, io.settings.me)))
+      const pr = core.subjectOf(n)
+      const mine = pr !== undefined && isMine.holds(pr, io.settings.me)
+      return core.actions.mute(n, mine ? "*" : pr?.gh.head ?? "")
     },
-    unmute:    (n: number) => write(n, presses.unmute(memoryOf(n))),
-    discard:   (n: number) => write(n, presses.discard(memoryOf(n))),
-    stop:      async (n: number) => {
-      const session = memoryOf(n).session
-      if (isRunning(session)) await io.workers.stop(session!)
-      await write(n, presses.stopped(memoryOf(n)))
-    },
+    unmute:    core.actions.unmute,
+    discard:   core.actions.discard,
+    stop:      core.actions.stop,
     // A draft of a head that moved is never posted: the reviewer looks at the diff since, and the draft waits for its replacement.
     post:      async (n: number) => {
-      const pr = prOf(n)
-      const draft = memoryOf(n).draft
+      const pr = core.subjectOf(n)
+      const draft = core.memoryOf(n).draft
       if (pr === undefined || draft === null) throw new Error(`#${n} has no draft to post`)
       if (draft.head !== pr.gh.head) {
-        const reviewing = underMode(pr, state.switches.reviewing)
-        return write(n, remember(pr.memory, await startWorker(reviewing, io, rereviewBrief(reviewing, draft))))
+        const reviewing = underReviewing(pr)
+        return core.write(n, remember(pr.memory, await startWorker(reviewing, io, rereviewBrief(reviewing, draft))))
       }
       await io.github.post(n, draft, draft.head, verdictFor(pr.gh, draft))
-      await write(n, presses.postDone(memoryOf(n), draft.head))
-      quicken()
+      await core.write(n, presses.postDone(core.memoryOf(n), draft.head, "review"))
+      core.quicken()
     },
     setDraft: async (n: number, draft: boolean) => {
-      const pr = prOf(n)
+      const pr = core.subjectOf(n)
       if (!pr || !isMine.holds(pr, io.settings.me)) throw new Error("Only your pull requests can be changed between draft and ready here.")
       if (!io.github.setDraft) throw new Error("Changing draft status is unavailable. Refresh and try again.")
       await io.github.setDraft(n, draft)
-      state = { ...state, prs: state.prs.map((item) => item.gh.number === n ? { ...item, gh: { ...item.gh, isDraft: draft } } : item) }
-      quicken()
+      core.amend(n, (item) => ({ ...item, gh: { ...item.gh, isDraft: draft } }))
+      core.quicken()
     },
-    autoMerge: async (n: number, on: boolean) => { await io.github.autoMerge(n, on); quicken() },
+    autoMerge: async (n: number, on: boolean) => { await io.github.autoMerge(n, on); core.quicken() },
     // A Worker that opened the PR hands its session over: the PR is watched from that session on.
-    adopt:     (n: number, session: Session) => write(n, presses.adopt(memoryOf(n), session)),
-    setSwitch,
+    adopt:     (n: number, session: Session) => core.actions.adopt(n, session),
+    setSwitch: core.actions.setSwitch,
   }
 
-  return { read, rows, load, refresh, quicken, tick, isRefreshDue, restingUntil, actions }
+  return { read, rows, load: core.load, refresh: core.refresh, quicken: core.quicken, tick: core.tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, actions }
 }
