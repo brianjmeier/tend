@@ -31,10 +31,13 @@ function Output({ children }: { readonly children: string }) {
   )
 }
 
-/** What the row needs to finish reading an entry whose page carried only
- *  its head: the read verb, already bound to this conversation. */
+/** What the row needs to finish an entry whose page carried only its head:
+ *  the complete verb, already bound to this conversation. */
 export type ContentPort = {
-  readonly read: (content: ConversationContentRef, signal?: AbortSignal) => Promise<{ text: string; complete: boolean; byteLength: number }>
+  /** Read the whole entry back and re-reduce it, so the row re-renders as
+   *  if the page had carried it. `complete: false`: past what a row can
+   *  hold. */
+  readonly complete: (content: ConversationContentRef) => Promise<{ complete: boolean }>
   /** Where a reader goes when the entry is past what a row can hold: the
    *  bounded viewer, which pages the original exactly. */
   readonly open: (content: ConversationContentRef) => void
@@ -44,63 +47,52 @@ export const ContentContext = createContext<ContentPort | null>(null)
 
 /** What a page left behind, when it left anything: a row built by hand (a
  *  fixture, an older cache) may carry no such fact at all. */
-const waitingOf = (tool: ToolCallView): { bytes: number; lines: number } | null => {
-  const omitted = tool.omitted
-  return omitted != null && (omitted.bytes > 0 || omitted.lines > 0) ? omitted : null
-}
+const waitingOf = (omitted: { bytes: number; lines: number } | null | undefined): { bytes: number; lines: number } | null =>
+  omitted != null && (omitted.bytes > 0 || omitted.lines > 0) ? omitted : null
 
 const countOf = (omitted: { bytes: number; lines: number }): string =>
   omitted.lines > 0 ? `+${omitted.lines.toLocaleString()} line${omitted.lines === 1 ? "" : "s"}`
     : `+${Math.max(1, Math.round(omitted.bytes / 1024)).toLocaleString()} KB`
 
-/** The tail of an entry the page did not carry: pulled in place, under the
- *  head that is already on screen. Tend's own words, never the author's. */
-export function InlineRemainder({ omitted, content }: {
+/** The tail of an entry the page did not carry, under the head that is
+ *  already on screen: one press and the entry comes back whole, in its own
+ *  shape — never as JSON. An eager row asks as soon as it stands, and the
+ *  press is only its retry. Tend's own words, never the author's. */
+export function InlineRemainder({ omitted, content, eager = false }: {
   readonly omitted: { bytes: number; lines: number } | null | undefined
   readonly content: ConversationContentRef | null | undefined
+  readonly eager?: boolean
 }) {
   const port = useContext(ContentContext)
-  const [rest, setRest] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(eager)
   const [oversized, setOversized] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
-  if (omitted == null || (omitted.bytes === 0 && omitted.lines === 0)) return null
-  if (rest !== null) return <Output>{rest}</Output>
-  if (oversized && content != null && port !== null) {
+  const complete = (): void => {
+    if (content == null || port === null) return
+    setLoading(true); setFailed(null)
+    void port.complete(content).then(
+      (answer) => { setLoading(false); if (!answer.complete) setOversized(true) },
+      (error: unknown) => { setFailed(error instanceof Error ? error.message : "The rest of this entry could not be read"); setLoading(false) },
+    )
+  }
+  useEffect(() => { if (eager) complete() }, [eager, content?.id])
+  const waiting = waitingOf(omitted)
+  if (content == null || port === null) {
+    return waiting === null ? null : <p className="my-1 font-mono text-fact text-faint">{`${countOf(waiting)} not shown`}</p>
+  }
+  const link = cx("cursor-pointer border-0 bg-transparent p-0 font-mono text-fact text-faint underline", FOCUS_RING)
+  if (oversized) {
     return (
       <p className="my-1 font-mono text-fact text-faint">
         {`${Math.round(content.byteLength / (1024 * 1024))} MB is too much for this row — `}
-        <button type="button" className={cx("cursor-pointer border-0 bg-transparent p-0 font-mono text-fact text-faint underline", FOCUS_RING)} onClick={() => port.open(content)}>
-          open the full content
-        </button>
+        <button type="button" className={link} onClick={() => port.open(content)}>open the full content</button>
       </p>
     )
   }
-  const reachable = content != null && port !== null
+  const label = waiting === null ? "show the rest" : `${countOf(waiting)} — show the rest`
   return (
     <p className="my-1 font-mono text-fact text-faint">
-      {reachable ? (
-        <button
-          type="button"
-          className={cx("cursor-pointer border-0 bg-transparent p-0 font-mono text-fact text-faint underline", FOCUS_RING)}
-          disabled={loading}
-          onClick={() => {
-            setLoading(true); setFailed(null)
-            void port.read(content!).then(
-              (answer) => {
-                setLoading(false)
-                /* Past the row's budget: the viewer pages it exactly, and
-                   the reader is told so rather than handed a piece. */
-                if (!answer.complete) { setOversized(true); return }
-                setRest(answer.text)
-              },
-              (error: unknown) => { setFailed(error instanceof Error ? error.message : "The rest of this output could not be read"); setLoading(false) },
-            )
-          }}
-        >
-          {loading ? "Reading…" : `${countOf(omitted)} — show the rest`}
-        </button>
-      ) : `${countOf(omitted)} not shown`}
+      <button type="button" className={link} disabled={loading} onClick={complete}>{loading ? "Reading…" : label}</button>
       {failed === null ? null : <span className="ml-2 text-red">{failed}</span>}
     </p>
   )
@@ -155,15 +147,21 @@ function ToolTrace({ tool, entryKey }: { readonly tool: ToolCallView; readonly e
     phase: hasResult ? "completed" : running ? "running" : "unknown",
   }
   const fallback = <GenericToolBody tool={facts} />
+  const waiting = waitingOf(tool.omitted)
+  const wordOf = (): string | undefined => {
+    if (tool.isError) return "failed"
+    if (running) return "running"
+    return waiting === null ? undefined : countOf(waiting)
+  }
   return <Trace kind="mcp" label={tool.toolName || "Tool result"} arg={tool.toolCallId || undefined}
-    word={tool.isError ? "failed" : running ? "running" : waitingOf(tool) !== null ? countOf(waitingOf(tool)!) : undefined}
+    word={wordOf()}
     {...(tool.isError ? { tone: "error" as const } : {})} open={open} onToggle={() => setChoice(!open)}>
     <ConversationPart component={presentation.component} facts={{ tool: facts, fallback, Diff: AnnotatableDiff }} fallback={fallback} label="tool body" />
     {/* Raw access and status belong to the host, outside the authored boundary. */}
     <details className="my-1 text-meta text-muted" onToggle={event => setShowOriginal(event.currentTarget.open)}><summary className="cursor-pointer">Original tool data</summary>{showOriginal ? fallback : null}</details>
     {tool.callContent && port ? <button type="button" onClick={() => port.open(tool.callContent!)}>Open original call</button> : null}
     {tool.content && port ? <button type="button" onClick={() => port.open(tool.content!)}>Open original result</button> : null}
-    <InlineRemainder omitted={waitingOf(tool)} content={tool.content} />
+    <InlineRemainder omitted={tool.omitted} content={tool.content} />
   </Trace>
 }
 

@@ -115,23 +115,33 @@ const shapeBlocks = (blocks: unknown[], budget: number): { blocks: unknown[]; om
   let left = budget
   let omittedBytes = 0
   let omittedLines = 0
-  const shaped = blocks.map(block => {
+  const cutField = (b: Record<string, unknown>, field: "text" | "thinking"): Record<string, unknown> => {
+    const cut = head(typeof b[field] === "string" ? b[field] as string : "", left)
+    left = Math.max(0, left - Buffer.byteLength(cut.text))
+    omittedBytes += cut.omittedBytes
+    omittedLines += cut.omittedLines
+    return { ...b, [field]: cut.text }
+  }
+  /* The words spend the budget first, wherever they stand: thinking takes
+     only what the words left, so a long deliberation never cuts the answer
+     it produced. */
+  const words = blocks.map(block => {
     const b = object(block)
-    const field = b?.type === "text" ? "text" : b?.type === "thinking" ? "thinking" : null
+    return b?.type === "text" ? cutField(b, "text") : block
+  })
+  const shaped = words.map(block => {
+    const b = object(block)
     /* An image is bytes, not words: the block stays (the row still counts
        it) and its payload does not, so the text preview keeps its budget. */
     if (b?.type === "image") return { type: "image", deferred: true, ...(typeof b.mimeType === "string" ? { mimeType: b.mimeType } : {}) }
     /* An unknown block is not trusted to be small: its own long strings
        are trimmed, so one stranger cannot spend the whole entry's budget. */
     if (b === undefined) return block
-    if (field === null) return b.type === "toolCall" ? block : Object.fromEntries(
+    if (b.type === "thinking") return cutField(b, "thinking")
+    if (b.type === "text" || b.type === "toolCall") return block
+    return Object.fromEntries(
       Object.entries(b).map(([key, held]) =>
         [key, typeof held === "string" && held.length > 512 ? `${held.slice(0, 512)}…` : held]))
-    const cut = head(typeof b[field] === "string" ? b[field] as string : "", left)
-    left = Math.max(0, left - Buffer.byteLength(cut.text))
-    omittedBytes += cut.omittedBytes
-    omittedLines += cut.omittedLines
-    return { ...b, [field]: cut.text }
   })
   return { blocks: shaped, omittedBytes, omittedLines }
 }
