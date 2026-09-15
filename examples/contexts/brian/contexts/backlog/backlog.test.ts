@@ -53,6 +53,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
   let sessions = 0
   let builders = 0
   let file: string | null = null
+  let reads = 0
   const io: Io = {
     settings: { me: ME, capacity: 10, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" },
     now: () => now,
@@ -62,7 +63,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     asks: () => [],
     tickets: {
       name: "Linear · THE",
-      list: async () => listed,
+      list: async () => { reads += 1; return listed },
       read: async (id) => { const found = listed.find((candidate) => candidate.id === id); if (found === undefined) throw new Error(`${id} is not on Linear.`); return found },
       search: async (words) => listed.filter((candidate) => candidate.text.includes(words)),
       facets: async () => ({ members: [], projects: [], cycles: [] }),
@@ -108,6 +109,8 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
   await store.refresh()
   return {
     store, happened, io,
+    /** How many times Linear has been listed. */
+    reads: () => reads,
     row: (id: string) => {
       const row = store.rows().find((candidate) => candidate.id === id)
       if (row === undefined) throw new Error(`${id} is not on the page.`)
@@ -158,8 +161,6 @@ const specced = async (tend: Tend, id: string) => {
   const session = started(tend).find((event) => event.ticket === id)!.session
   tend.report(session, { kind: "spec", body: "the spec" })
   await tend.tick()
-  // The posted spec is an act on the ticket: Start waits for the read that follows.
-  await tend.tick(0.5)
   await tend.store.actions.setSwitch("speccing", "off")
   return session
 }
@@ -364,8 +365,6 @@ describe("starting", () => {
     tend.report("sess-1", { kind: "spec", body: "the spec" })
     await tend.tick()
     expect(commented(tend)).toEqual([{ kind: "commented", ticket: "THE-1", body: "the spec" }])
-    expect(delegated(tend)).toEqual([])
-    await tend.tick(0.5)
     expect(delegated(tend)).toMatchObject([{ ticket: "THE-1", refs: [{ kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1" }] }])
     expect(delegated(tend)[0]!.goal).toContain("Build ticket THE-1: Emit Deadline events.")
     expect(tend.row("THE-1")).toMatchObject({ plate: "now", headline: "Building", press: null })
@@ -427,15 +426,24 @@ describe("starting", () => {
     expect(tend.row("THE-1")).toMatchObject({ headline: "Building", pending: null })
   })
 
-  test("between two reads of Linear: a spec posted to the ticket is an act on it, so Start waits for a read that began after the post, then asks Workers for the builder", async () => {
+  test("a spec posted to the ticket is an act on it: Linear is read again in the same tick before Start looks, so the builder is asked for now, off a listing that has the spec", async () => {
     const tend = await standing([{ id: "THE-1", status: "inProgress" }], { starting: "auto" })
     await tend.tick()
+    const readsBefore = tend.reads()
     tend.report("sess-1", { kind: "spec", body: "the spec" })
     await tend.tick(0.5)
     expect(commented(tend)).toHaveLength(1)
-    expect(delegated(tend)).toEqual([])
-    await tend.tick(2)
+    expect(tend.reads()).toBe(readsBefore + 1)
     expect(delegated(tend)).toMatchObject([{ ticket: "THE-1" }])
+  })
+
+  test("a tick that changes nothing on Linear reads it once at most", async () => {
+    const tend = await standing([{ id: "THE-1", status: "backlog" }])
+    const readsBefore = tend.reads()
+    await tend.tick(0.5)
+    expect(tend.reads()).toBe(readsBefore)
+    await tend.tick(2)
+    expect(tend.reads()).toBe(readsBefore + 1)
   })
 
   test("a press of Start goes ahead without a spec — a press is Brian's will — and on a Next ticket moves it into Now first", async () => {
@@ -466,7 +474,6 @@ describe("starting", () => {
     expect(commented(tend)).toHaveLength(1)
     tend.report("sess-1", { kind: "spec", body: "the spec, with answers" })
     await tend.tick()
-    await tend.tick(0.5)
     expect(commented(tend)).toHaveLength(2)
     expect(delegated(tend)).toHaveLength(2)
   })

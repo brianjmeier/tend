@@ -43,7 +43,13 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   else holds an Io), an `acted` outcome or a `handled` one that `acted`
   stamps on its own, and `isCaughtUp` stands first in every lane of a
   source Tend writes to. The rule cannot be forgotten per lane or per verb:
-  a new verb that writes through the wrapped Io is covered.
+  a new verb that writes through the wrapped Io is covered. The stamps are
+  ordered by what happened, not the clock alone — an act is after the last
+  read began, a read after the last read — so two in one millisecond still
+  read in order. What a tick does once behind an act is the `Pace`'s
+  `afterAct`: `read` the source again at once, before the lanes look, so
+  they see the act in the same tick (Backlog — Linear prices nothing), or
+  `wait` for the cadence (prs — GitHub's hour is priced).
   `startWorker(subject, lane, …)` wakes the lane's own session, else the one
   the store's `handoff` hands over, else delegates a new one.
 - **store.ts** — the tick, one at a time (a second tick meanwhile joins the

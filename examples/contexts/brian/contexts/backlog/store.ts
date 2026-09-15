@@ -4,7 +4,7 @@ import { withAsks } from "./asks"
 import { lanes, proposalWaitsText, settle, startLane, type Io } from "./lanes"
 import { fresh, pressed } from "./lib/lanes/lane"
 import { reasonsOf, stops } from "./lib/lanes/rules"
-import { makeLaneStore, type Source } from "./lib/lanes/store"
+import { makeLaneStore, ON_CADENCE, type Source } from "./lib/lanes/store"
 import { EMPTY_MEMORY, presses, STATE, SWITCHES, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
 import { isNow, stampOf } from "./rules"
 import type { Draft, Patch, Ticket } from "./sources/contract"
@@ -23,12 +23,8 @@ export const withMemories = (tickets: Ticket[], memories: Map<string, Memory>): 
 export type Store = ReturnType<typeof makeStore>
 
 export const makeStore = (outer: Io) => {
-  // Every change Tend makes to a ticket is stamped at this boundary, so no lane and no verb can forget to: the ticket's lanes wait for a read that began after it, and the next tick reads — the source prices nothing. Everyone writes through this store's `io`.
-  const acting: typeof core.acting = (change) => async (...args) => {
-    const result = await core.acting(change)(...args)
-    core.quicken()
-    return result
-  }
+  // Every change Tend makes to a ticket is stamped at this boundary, so no lane and no verb can forget to: the ticket's lanes wait for a read that began after it. Everyone writes through this store's `io`.
+  const acting: typeof core.acting = (change) => (...args) => core.acting(change)(...args)
   const io: Io = {
     ...outer,
     tickets: {
@@ -51,7 +47,8 @@ export const makeStore = (outer: Io) => {
   }
 
   // Every lane starts its own session: the spec worker's conversation stays the ticket's, and a builder is asked for afresh. The one seam to try continuity at.
-  const core = makeLaneStore<Ticket, Subject, Proposal, LaneName, SwitchName, string, Report, Io>({ io, source, lanes, switches: SWITCHES, state: STATE, settle, handoff: fresh() })
+  // The source prices nothing: a ticket Tend changed is read again in the same tick, so the lanes see the act now.
+  const core = makeLaneStore<Ticket, Subject, Proposal, LaneName, SwitchName, string, Report, Io>({ io, source, lanes, switches: SWITCHES, state: STATE, settle, handoff: fresh(), pace: { ...ON_CADENCE, afterAct: "read" } })
 
   const rows = (): Row[] => core.listed().map((s) => rowOf(s, io.settings.me, core.read().switches, io.now()))
 

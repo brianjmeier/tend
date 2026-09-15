@@ -132,8 +132,6 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
         roster.set(spec.id, { ...spec, running: false })
       } else await store.actions.start(id)
       await tick()
-      // The posted spec is an act on the ticket: Start waits for the read that follows.
-      await tick()
       const session = store.memoryOf(id).sessions.start
       if (session === undefined) throw new Error(`No builder on ${id}.`)
       const named = `builder-${session.id}`

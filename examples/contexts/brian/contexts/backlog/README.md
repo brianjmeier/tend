@@ -79,8 +79,10 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   once with the lib's `acting`, so every write to a ticket — a lane's, a
   verb's, the asks' adapter's — stamps the act and quickens the next read,
   and `isCaughtUp` (first in Spec and Start) holds the lanes off the ticket
-  until a read that began after it: `Pending start · the source has not
-  caught up`, one tick.
+  until a read that began after it — which the tick makes at once (`afterAct:
+  "read"`, Linear prices nothing), so a spec posted and the builder asked
+  for are one tick. A press of Start stands `Pending start · the source has
+  not caught up` only until the read it quickened.
 - **actions.ts** — the agents' verbs as pure functions over `{store, io,
   caller}`, no Tend import: `read` (the ticket with comments, children,
   blockers, and what Tend remembers), `search`, `comment`, `create`, `split`,

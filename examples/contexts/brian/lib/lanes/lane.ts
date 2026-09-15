@@ -55,7 +55,7 @@ export const memoryRules = <S extends Remembered<unknown, L>, L extends string =
 const readAtOf = <S extends Remembered<unknown>>(subject: S) => subject.readAt ?? Infinity
 const memoryRulesOf = <S extends Remembered<unknown, L>, L extends string = string>(stampOf: (subject: S) => Stamp, source: string) => ({
   /** A read older than Tend's last act on the subject answers nothing yet: a press stands pending behind the next read. First in every lane of a source Tend writes to. */
-  isCaughtUp:        wait<S>("isCaughtUp",        `${source} has not caught up`, (s) => readAtOf(s) > s.memory.actedAt),
+  isCaughtUp:        wait<S>("isCaughtUp",        `${source} has not caught up`, (s) => readAtOf(s) >= s.memory.actedAt),
   isNotMuted:        rule<S>("isNotMuted",        "muted",                     (s) => !isMutedAt(s.memory, stampOf(s))),
   isNotBusy:         rule<S>("isNotBusy",         "a worker is on it",         (s) => !isBusy(s.memory)),
   hasSession:        rule<S>("hasSession",        "no worker",                 (s) => sessionsOf(s.memory).length > 0),

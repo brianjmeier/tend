@@ -27,13 +27,14 @@ export type Source<F, S extends Remembered<D, L>, D, L extends string, K extends
   isListed?: (subject: S) => boolean
 }
 
-/** Pacing beyond the cadence — a source that prices its reads sets these; the rest read on the cadence alone. */
+/** Pacing beyond the cadence — a source that prices its reads sets these; the rest read on the cadence alone. `afterAct`: what a tick does once Tend has changed a subject on the source — `read` it again at once, so the lanes see the act in the same tick (a source that prices nothing), or `wait` for the cadence (one that does). */
 export type Pace = {
   floorMs: (now: number) => number
   restingUntil: (now: number) => number | null
   restAfter: (resting: Resting, now: number) => number
+  afterAct?: "read" | "wait"
 }
-const ON_CADENCE: Pace = { floorMs: () => 0, restingUntil: () => null, restAfter: (resting) => resting.until }
+export const ON_CADENCE: Pace = { floorMs: () => 0, restingUntil: () => null, restAfter: (resting) => resting.until, afterAct: "wait" }
 
 /** The session a report came from, and the lane whose worker it is. */
 export type Filed<L extends string> = { lane: L; session: Session }
@@ -84,8 +85,14 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     await persist()
   }
 
-  /** Tend changed the subject on the source: its lanes wait for a read that begins after. */
-  const acted = (key: K) => write(key, { ...memoryOf(key), actedAt: io.now() })
+  /** Tend changed the subject on the source: its lanes wait for a read that begins after. The stamps are ordered by what happened, not by the clock alone — an act is after the last read began, a read after the last read — so two in one millisecond still read in order. */
+  let lastReadAt = 0
+  let hasActedSinceRead = false
+  const acted = (key: K) => {
+    hasActedSinceRead = true
+    return write(key, { ...memoryOf(key), actedAt: Math.max(io.now(), lastReadAt + 1) })
+  }
+  const isBehindAnAct = () => pace.afterAct === "read" && hasActedSinceRead
   /** A write to the source, stamped as an act on its subject — the context wraps every function that changes a subject on the source with this, once, where its Io is built, so no lane and no verb can forget to. */
   const acting = <Args extends unknown[], Result>(change: (key: K, ...args: Args) => Promise<Result>) => async (key: K, ...args: Args): Promise<Result> => {
     const result = await change(key, ...args)
@@ -158,7 +165,9 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
 
   // The read is stamped with when it began: an act after that is not in it, and every subject it produced says so.
   const refresh = async () => {
-    const readAt = io.now()
+    const readAt = Math.max(io.now(), lastReadAt + 1)
+    lastReadAt = readAt
+    hasActedSinceRead = false
     const facts = await source.read()
     const synced = await rosterMemories()
     const memories = forgottenAtNewStamps(synced, source.build(facts, synced))
@@ -285,13 +294,14 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     }))
   }
 
-  // The roster is read before the reports are: a report filed while the source answered is a report, not a quit.
+  // The roster is read before the reports are: a report filed while the source answered is a report, not a quit. A source read again after an act is read before the lanes look, so they see the act now.
   const pass = async () => {
-    if (isRefreshDue()) await refreshUnlessResting()
+    if (isRefreshDue() || isBehindAnAct()) await refreshUnlessResting()
     else await syncRoster()
     await settleReports()
     await settleQuits()
     await reapStalled()
+    if (isBehindAnAct()) await refreshUnlessResting()
     for (const lane of lanes) await tickLane(lane)
   }
 
