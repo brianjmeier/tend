@@ -38,6 +38,24 @@ describe("the conversation test kit", () => {
     ])
   })
 
+  test("a lane spawned on a subject carries its refs, and a rename replaces them whole", async () => {
+    const kit = conversationTestKit()
+    const onTicket = { kind: "ticket", id: "TEN-12", target: { context: "backlog", desk: "TEN-12" } }
+    const { id } = await kit.sessions.spawn({
+      displayName: "builder",
+      refs: [onTicket],
+      conversation: { prompt: "go" },
+    })
+    expect(kit.props()[0]).toMatchObject({ refs: [onTicket] })
+    await kit.sessions.rename(id, { displayName: "builder" })
+    expect(kit.props()[0]).toMatchObject({ refs: [onTicket] })
+    await kit.sessions.rename(id, { displayName: "builder", refs: [onTicket, { kind: "pr", id: "41" }] })
+    expect(kit.props()[0]!.refs).toEqual([onTicket, { kind: "pr", id: "41" }])
+    await kit.sessions.rename(id, { displayName: "builder", subtitle: "on 41", refs: null })
+    expect(kit.props()[0]).toMatchObject({ subtitle: "on 41" })
+    expect(kit.props()[0]).not.toHaveProperty("refs")
+  })
+
   test("settle and rest script a lane's life; revive raises the epoch", async () => {
     const kit = conversationTestKit()
     const { id } = await kit.sessions.spawn({

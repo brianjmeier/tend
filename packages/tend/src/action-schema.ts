@@ -182,13 +182,21 @@ const normalize = (node: SchemaNode): NormalizedNode =>
   typeof node === "string" ? { type: node } : node
 
 export type ToolJsonSchema = {
-  readonly type?: "object" | "array" | "string" | "number" | "boolean" | readonly ["string", "null"]
+  readonly type?:
+    | "object"
+    | "array"
+    | "string"
+    | "number"
+    | "boolean"
+    | readonly ["string", "null"]
+    | readonly ["array", "null"]
   readonly description?: string
   readonly enum?: readonly (string | number | null)[]
   readonly minLength?: number
   readonly maxLength?: number
   readonly pattern?: string
   readonly items?: ToolJsonSchema
+  readonly maxItems?: number
   readonly properties?: Readonly<Record<string, ToolJsonSchema>>
   readonly required?: readonly string[]
   readonly additionalProperties?: boolean | ToolJsonSchema
@@ -292,16 +300,18 @@ const decodeToolNode = (
 ): unknown => {
   if (schema.type === undefined) return value
   if (Array.isArray(schema.type)) {
+    const [present] = schema.type
     if (value === null) {
       if (schema.enum !== undefined && !schema.enum.includes(null)) {
         speakably(`${path} must be one of ${schema.enum.map((member) => JSON.stringify(member)).join(", ")}.`)
       }
       return null
     }
-    if (typeof value !== "string") {
-      speakably(`${path} must be a string or null.`)
+    const holdsPresent = present === "array" ? Array.isArray(value) : typeof value === present
+    if (!holdsPresent) {
+      speakably(`${path} must be ${present === "array" ? "an array" : `a ${present}`} or null.`)
     }
-    return decodeToolNode({ ...schema, type: "string" }, value, path, propertyName)
+    return decodeToolNode({ ...schema, type: present }, value, path, propertyName)
   }
   if (schema.type === "array") {
     if (!Array.isArray(value)) {
@@ -309,6 +319,9 @@ const decodeToolNode = (
         speakably("The launch args must be an array of strings.")
       }
       speakably(`${path} must be an array.`)
+    }
+    if (schema.maxItems !== undefined && value.length > schema.maxItems) {
+      speakably(`${path} carries at most ${schema.maxItems} entries.`)
     }
     return decodeArrayItems(value, (entry, index) =>
       schema.items === undefined
@@ -421,6 +434,9 @@ const decodeToolNode = (
       schema.pattern !== undefined &&
       !new RegExp(schema.pattern, "u").test(value as string)
     if (violatesLength || violatesPattern) {
+      if (schema.description !== undefined) {
+        speakably(`${path}: ${schema.description}`)
+      }
       if (path.endsWith(".displayName")) {
         speakably(
           "The display name must be one trimmed line, at most 80 characters.",

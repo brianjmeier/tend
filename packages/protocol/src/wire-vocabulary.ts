@@ -282,6 +282,21 @@ export const CONVERSATION_SUMMARY_OPTIONAL_KEYS = Object.freeze([
   "ask",
 ] as const)
 
+/** What a session is on, as the wire carries it: a subject by kind and id,
+ *  where it lives outside Tend (`url`) and the desk inside Tend that stands
+ *  for it (`target`). The same three hostile decoders check a ref against
+ *  these lists; the bounds on each field are the SDK's tool schema. */
+export interface WireSessionRef {
+  readonly kind: string
+  readonly id: string
+  readonly url?: string
+  readonly target?: { readonly context: string; readonly desk: string }
+}
+
+export const SESSION_REF_REQUIRED_KEYS = Object.freeze(["kind", "id"] as const)
+export const SESSION_REF_OPTIONAL_KEYS = Object.freeze(["url", "target"] as const)
+export const SESSION_REF_TARGET_KEYS = Object.freeze(["context", "desk"] as const)
+
 /** The shape of a pending ask, beside its words (R10): a row that cannot
  *  open the dialog can still answer it — a select by one of its options,
  *  a permission by yes or no, free text by a reply, a secret by words

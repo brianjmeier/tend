@@ -334,10 +334,13 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  runtime refusal. */
     spawn(
       input:
-        | { displayName: string; subtitle?: string; launch: Launch; conversation?: never; link?: SpawnLink; parent?: string }
+        | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; conversation?: never; link?: SpawnLink; parent?: string }
         | {
             displayName: string
             subtitle?: string
+            /** What this session is on (§4): the subjects it refs. Set at
+             *  spawn, replaced whole on rename. */
+            refs?: SessionRef[]
             conversation: ConversationSpawnDetails
             launch?: never
             link?: SpawnLink
@@ -370,8 +373,9 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: permanently delete every archived session this caller owns. */
     deleteArchived(): Promise<{ deleted: number; skipped: number }>
     /** Verb: rename a session's authored identity. An omitted subtitle is
-     *  preserved, `null` clears it, and a string replaces it. */
-    rename(id: string, identity: { displayName: string; subtitle?: string | null }): Promise<void>
+     *  preserved, `null` clears it, and a string replaces it. Omitted refs
+     *  are preserved; a list replaces them whole; `null` or `[]` clears. */
+    rename(id: string, identity: SessionIdentity): Promise<void>
     /** Verb: send a coordination message to a session's mailbox. The author
      *  is stamped from the caller's credential, never from input. The send
      *  ends at a durable commit; the daemon then delivers the message to
@@ -517,6 +521,24 @@ export type BoardPatchAnswer = {
   cards?: BoardCardReach[]
 }
 
+/** What a session is on: a subject it refs by kind and id — a chip beside
+ *  its name. `url` is where the subject lives outside Tend; `target` is the
+ *  desk inside Tend that stands for it (another context's, usually), filled
+ *  by the ref's author. Tend prints and opens refs; it never reads a kind. */
+export type SessionRef = {
+  kind: string
+  id: string
+  url?: string
+  target?: { context: string; desk: string }
+}
+
+/** Rename's identity object: what a session says about itself. */
+export type SessionIdentity = {
+  displayName: string
+  subtitle?: string | null
+  refs?: SessionRef[] | null
+}
+
 /** A spawn's link (Q13): the shape on a board that will stand for the new
  *  session. The one accept writes the session and the link together, so
  *  the shape gains its session the instant the session exists. */
@@ -607,6 +629,60 @@ const displayNameToolSchema = {
     "^(?![\\s\\S]*[\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029])\\S(?:[\\s\\S]*\\S)?$",
 } as const satisfies ToolJsonSchema
 
+const sessionRefToolSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["kind", "id"],
+  properties: {
+    kind: {
+      type: "string",
+      pattern: "^[a-z][a-z0-9-]{0,39}$",
+      description: "One lowercase word of letters, digits and dashes, at most 40 characters.",
+    },
+    id: {
+      type: "string",
+      minLength: 1,
+      maxLength: 200,
+      pattern: "^[^\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029]+$",
+      description: "One line of at most 200 characters.",
+    },
+    url: {
+      type: "string",
+      maxLength: 2048,
+      pattern: "^https?://\\S+$",
+      description: "An http(s) address of at most 2048 characters.",
+    },
+    target: {
+      type: "object",
+      additionalProperties: false,
+      required: ["context", "desk"],
+      properties: {
+        context: {
+          type: "string",
+          minLength: 1,
+          maxLength: 80,
+          pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+          description: "A context id.",
+        },
+        desk: {
+          type: "string",
+          minLength: 1,
+          maxLength: 200,
+          description: "A desk key of at most 200 characters.",
+        },
+      },
+    },
+  },
+} as const satisfies ToolJsonSchema
+
+const SESSION_REFS_AT_MOST = 8
+
+const sessionRefsToolSchema = {
+  type: "array",
+  items: sessionRefToolSchema,
+  maxItems: SESSION_REFS_AT_MOST,
+} as const satisfies ToolJsonSchema
+
 const messageBodyToolSchema = {
   type: "string",
   minLength: 1,
@@ -651,6 +727,7 @@ export const TEND_TOOL_DEFINITIONS = [
         contextId: nonEmptyStringToolSchema,
         displayName: displayNameToolSchema,
         subtitle: { type: "string" },
+        refs: sessionRefsToolSchema,
         /* Exactly one of launch/conversation — a union the schema subset
            cannot spell; the implementation refuses the rest. */
         launch: launchToolSchema,
@@ -800,6 +877,7 @@ export const TEND_TOOL_DEFINITIONS = [
         id: nonEmptyStringToolSchema,
         displayName: displayNameToolSchema,
         subtitle: { type: ["string", "null"] },
+        refs: { ...sessionRefsToolSchema, type: ["array", "null"] },
       },
     },
   },
@@ -1244,6 +1322,7 @@ export type ContextProps = {
     machine: string
     displayName: string
     subtitle?: string
+    refs?: SessionRef[]
     alive: boolean
     /** Present exactly when the session is a conversation. */
     conversation?: ConversationGlance
@@ -1512,7 +1591,7 @@ export type ActionSection<Region, Card> = {
 export type ArrivalSection<Region, Card> = {
   run(
     tend: Tend<Region, Card>,
-    session: { id: string; displayName: string; subtitle?: string; alive: boolean },
+    session: { id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean },
     ctx: ContextProps,
   ): Promise<void> | void
 }
@@ -1535,14 +1614,14 @@ export type SessionLifecycleSection<Region, Card> = {
     tend: Tend<Region, Card>,
     event: {
       reason: SessionRemovalReason
-      session: { id: string; displayName: string; subtitle?: string; alive: boolean }
+      session: { id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean }
     },
     ctx: ContextProps,
   ): Promise<void> | void
 
   restore?(
     tend: Tend<Region, Card>,
-    session: { id: string; displayName: string; subtitle?: string },
+    session: { id: string; displayName: string; subtitle?: string; refs?: SessionRef[] },
     ctx: ContextProps,
   ): Promise<void> | void
 }
@@ -1572,7 +1651,9 @@ export type ContextInboxItem = {
   target?:
     | { kind: "session"; id: string }
     | { kind: "page" }
-    | { kind: "desk"; key: string }
+    /** Another context's desk when `context` is named; this context's
+     *  otherwise. */
+    | { kind: "desk"; key: string; context?: string }
 }
 
 export type ContextConfig<Region = unknown, Card = unknown> = {
