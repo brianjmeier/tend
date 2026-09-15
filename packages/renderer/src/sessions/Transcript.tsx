@@ -47,28 +47,24 @@ export const ContentContext = createContext<ContentPort | null>(null)
 
 /** What a page left behind, when it left anything: a row built by hand (a
  *  fixture, an older cache) may carry no such fact at all. */
-const waitingOf = (tool: ToolCallView): { bytes: number; lines: number } | null => {
-  const omitted = tool.omitted
-  return omitted != null && (omitted.bytes > 0 || omitted.lines > 0) ? omitted : null
-}
+const waitingOf = (omitted: { bytes: number; lines: number } | null | undefined): { bytes: number; lines: number } | null =>
+  omitted != null && (omitted.bytes > 0 || omitted.lines > 0) ? omitted : null
 
-const countOf = (omitted: { bytes: number; lines: number } | null | undefined): string | null =>
-  omitted == null || (omitted.bytes === 0 && omitted.lines === 0) ? null
-    : omitted.lines > 0 ? `+${omitted.lines.toLocaleString()} line${omitted.lines === 1 ? "" : "s"}`
+const countOf = (omitted: { bytes: number; lines: number }): string =>
+  omitted.lines > 0 ? `+${omitted.lines.toLocaleString()} line${omitted.lines === 1 ? "" : "s"}`
     : `+${Math.max(1, Math.round(omitted.bytes / 1024)).toLocaleString()} KB`
 
 /** The tail of an entry the page did not carry, under the head that is
  *  already on screen: one press and the entry comes back whole, in its own
- *  shape — never as JSON. A turn's words never wait for the press: the row
- *  asks as soon as it stands, and the press is only its retry. Tend's own
- *  words, never the author's. */
+ *  shape — never as JSON. An eager row asks as soon as it stands, and the
+ *  press is only its retry. Tend's own words, never the author's. */
 export function InlineRemainder({ omitted, content, eager = false }: {
   readonly omitted: { bytes: number; lines: number } | null | undefined
   readonly content: ConversationContentRef | null | undefined
   readonly eager?: boolean
 }) {
   const port = useContext(ContentContext)
-  const [loading, setLoading] = useState(eager && content != null && port !== null)
+  const [loading, setLoading] = useState(eager)
   const [oversized, setOversized] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   const complete = (): void => {
@@ -80,9 +76,9 @@ export function InlineRemainder({ omitted, content, eager = false }: {
     )
   }
   useEffect(() => { if (eager) complete() }, [eager, content?.id])
-  const count = countOf(omitted)
+  const waiting = waitingOf(omitted)
   if (content == null || port === null) {
-    return count === null ? null : <p className="my-1 font-mono text-fact text-faint">{`${count} not shown`}</p>
+    return waiting === null ? null : <p className="my-1 font-mono text-fact text-faint">{`${countOf(waiting)} not shown`}</p>
   }
   const link = cx("cursor-pointer border-0 bg-transparent p-0 font-mono text-fact text-faint underline", FOCUS_RING)
   if (oversized) {
@@ -93,11 +89,10 @@ export function InlineRemainder({ omitted, content, eager = false }: {
       </p>
     )
   }
+  const label = waiting === null ? "show the rest" : `${countOf(waiting)} — show the rest`
   return (
     <p className="my-1 font-mono text-fact text-faint">
-      <button type="button" className={link} disabled={loading} onClick={complete}>
-        {loading ? "Reading…" : count === null ? "show the rest" : `${count} — show the rest`}
-      </button>
+      <button type="button" className={link} disabled={loading} onClick={complete}>{loading ? "Reading…" : label}</button>
       {failed === null ? null : <span className="ml-2 text-red">{failed}</span>}
     </p>
   )
@@ -152,15 +147,21 @@ function ToolTrace({ tool, entryKey }: { readonly tool: ToolCallView; readonly e
     phase: hasResult ? "completed" : running ? "running" : "unknown",
   }
   const fallback = <GenericToolBody tool={facts} />
+  const waiting = waitingOf(tool.omitted)
+  const wordOf = (): string | undefined => {
+    if (tool.isError) return "failed"
+    if (running) return "running"
+    return waiting === null ? undefined : countOf(waiting)
+  }
   return <Trace kind="mcp" label={tool.toolName || "Tool result"} arg={tool.toolCallId || undefined}
-    word={tool.isError ? "failed" : running ? "running" : waitingOf(tool) !== null ? countOf(waitingOf(tool)!) : undefined}
+    word={wordOf()}
     {...(tool.isError ? { tone: "error" as const } : {})} open={open} onToggle={() => setChoice(!open)}>
     <ConversationPart component={presentation.component} facts={{ tool: facts, fallback, Diff: AnnotatableDiff }} fallback={fallback} label="tool body" />
     {/* Raw access and status belong to the host, outside the authored boundary. */}
     <details className="my-1 text-meta text-muted" onToggle={event => setShowOriginal(event.currentTarget.open)}><summary className="cursor-pointer">Original tool data</summary>{showOriginal ? fallback : null}</details>
     {tool.callContent && port ? <button type="button" onClick={() => port.open(tool.callContent!)}>Open original call</button> : null}
     {tool.content && port ? <button type="button" onClick={() => port.open(tool.content!)}>Open original result</button> : null}
-    <InlineRemainder omitted={waitingOf(tool)} content={tool.content} />
+    <InlineRemainder omitted={tool.omitted} content={tool.content} />
   </Trace>
 }
 

@@ -1180,11 +1180,10 @@ function Connected({
                 <Entry entry={entry} onCheckDelivery={checkDelivery} checkingDelivery={model.checkingDelivery} {...(asksUnder.has(entry.key) ? { hostsAsk: true } : {})} {...(busy || !alive ? {} : { onFork: (entryId: string) => void forkAt(entryId) })} />
                 {/* An entry the page carried head-first says so in Tend's own
                     words, under the row and never inside it, and the rest
-                    comes back as the entry itself. A turn's words never wait
-                    for a press. */}
+                    comes back as the entry itself, unasked. */}
                 {model.contentRefs?.[entry.key]
                   ? <div className={entry.kind === "user" ? "flex justify-end" : undefined}>
-                      <InlineRemainder omitted={"omitted" in entry ? entry.omitted : null} content={model.contentRefs[entry.key]!} eager={entry.kind === "user" || entry.kind === "assistant" || entry.kind === "mail"} />
+                      <InlineRemainder omitted={"omitted" in entry ? entry.omitted : null} content={model.contentRefs[entry.key]!} eager />
                     </div>
                   : null}
                 {model.history?.gaps.filter(gap => gap.afterKey === entry.key).map(gap => <DividerRow key={gap.cursor} onToggle={() => { if (!model.history?.loading) void loadHistory("newer", gap.cursor) }}>Load messages in this gap</DividerRow>)}

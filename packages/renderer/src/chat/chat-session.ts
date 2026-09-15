@@ -574,14 +574,15 @@ export const createChatController = (
   let historyRows: HistoryRow[] = []
   let sourceKeys = new Map<string, string>()
   /* Entries read back whole, by the content they replaced: a content id is
-     scoped to its revision, so a rewritten row never wears a stale body.
-     Bounded like the history it overlays; the oldest read leaves first. */
+     scoped to its revision, so a rewritten row never wears a stale body. */
   const completed = new Map<string, { message: PiMessage; bytes: number }>()
   let completedBytes = 0
-  /* One read per content, and one at a time: rows ask together when a page
-     lands, and the read pool is four wide. */
-  const completing = new Map<string, Promise<{ complete: boolean }>>()
-  let completingLast: Promise<unknown> = Promise.resolve()
+  /* One at a time: rows ask together when a page lands, and the read pool
+     is four wide. */
+  let completing: Promise<unknown> = Promise.resolve()
+  const forgetHistory = (): void => {
+    history.clear(); historyRows = []; sourceKeys.clear(); completed.clear(); completedBytes = 0
+  }
   let readFence = 0
   let activeReads = 0
   const reads = new Set<AbortController>()
@@ -754,7 +755,7 @@ export const createChatController = (
           // Compaction/reconciliation replaces history, not the running session
           // or its custody of messages awaiting delivery confirmation.
           invalidateReads()
-          history.clear(); historyRows = []; sourceKeys.clear(); completed.clear(); completedBytes = 0
+          forgetHistory()
           entryCache = []
           model = { ...model, history: undefined, contentRefs: {}, details: [], controlsDeferred: false }
         }
@@ -876,7 +877,7 @@ export const createChatController = (
 
   const resetForEpoch = (epoch: number): void => {
     invalidateReads()
-    history.clear(); historyRows = []; sourceKeys.clear(); completed.clear(); completedBytes = 0
+    forgetHistory()
     liveBytes = 0
     foldedBytes = 0
     model = { ...model, history: undefined, contentRefs: {}, details: [], controlsDeferred: false, interrupted: false }
@@ -1453,30 +1454,28 @@ export const createChatController = (
    *  like the entry while silently dropping its tail. */
   const completeEntry: ChatController["completeEntry"] = (reference) => {
     if (reference.byteLength > CONVERSATION_RENDERER_DETAIL_BYTES) return Promise.resolve({ complete: false })
-    if (completed.has(reference.id)) return Promise.resolve({ complete: true })
-    const held = completing.get(reference.id)
-    if (held !== undefined) return held
-    const read = completingLast.then(() => readEntryWhole(reference), () => readEntryWhole(reference))
-    completingLast = read
-    completing.set(reference.id, read)
-    const forget = () => { completing.delete(reference.id) }
-    void read.then(forget, forget)
+    const read = completing.catch(() => undefined).then(() => completed.has(reference.id) ? { complete: true } : readEntryWhole(reference))
+    completing = read
     return read
   }
   const readEntryWhole = async (reference: ConversationContentRef): Promise<{ complete: boolean }> => {
-    let raw = ""
+    const segments: string[] = []
     let offset: number | null = 0
     while (offset !== null) {
       const page = await readContent(reference, offset)
-      raw += page.text
+      segments.push(page.text)
       offset = page.nextOffset
     }
-    const parsed = JSON.parse(raw) as unknown
+    const parsed = JSON.parse(segments.join("")) as unknown
     if (typeof parsed !== "object" || parsed === null) throw new Error("The entry could not be read as a message")
     completed.set(reference.id, { message: parsed as PiMessage, bytes: reference.byteLength })
     completedBytes += reference.byteLength
+    /* Bounded like the history it overlays — but a body a loaded row still
+       wears is never dropped, or the row would only ask for it again. */
+    const worn = new Set(history.rows().flatMap(row => row.metadata.content === undefined ? [] : [row.metadata.content.id]))
     for (const [id, held] of completed) {
-      if (completedBytes <= CONVERSATION_RENDERER_HISTORY_BYTES || id === reference.id) break
+      if (completedBytes <= CONVERSATION_RENDERER_HISTORY_BYTES) break
+      if (worn.has(id)) continue
       completed.delete(id)
       completedBytes -= held.bytes
     }
@@ -1671,7 +1670,7 @@ export const createChatController = (
       stopped = true
       finishPublication()
       invalidateReads()
-      history.clear(); historyRows = []; sourceKeys.clear(); completed.clear(); completedBytes = 0
+      forgetHistory()
       if (retryTimer !== null) clearTimeout(retryTimer)
       unsubscribe()
     },

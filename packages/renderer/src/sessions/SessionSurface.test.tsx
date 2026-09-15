@@ -1040,7 +1040,7 @@ test("a head-first assistant turn comes back whole on its own, as the turn", asy
   expect(view.queryByRole("dialog")).toBeNull()
 })
 
-test("a head-first entry that is no turn completes in place on a press, never as JSON", async () => {
+test("a head-first entry that is no turn comes back whole too, never as JSON", async () => {
   const snapshot = paged(20,21)
   const whole = JSON.stringify({ role: "compactionSummary", summary: "Everything so far, in full." })
   const { view } = mount(
@@ -1048,7 +1048,6 @@ test("a head-first entry that is no turn completes in place on a press, never as
     { transcript: async () => ({ kind: "content", contentId: "entry-ref", offset: 0, nextOffset: null, byteLength: Buffer.byteLength(whole), data: btoa(whole) }) },
   )
   expect(view.queryByRole("button", { name: "Show the rest of this entry" })).toBeNull()
-  fireEvent.click(await view.findByRole("button", { name: "+1 KB — show the rest" }))
   fireEvent.click(await view.findByText("compacted context"))
   expect(view.queryByRole("button", { name: /show the rest/ })).toBeNull()
   await view.findByText(/Everything so far, in full\./)
@@ -1061,7 +1060,6 @@ test("an entry past the renderer's budget opens exactly in the bounded content v
     { ...snapshot, messages: [{ role: "compactionSummary", deferred: true, omitted: { bytes: byteLength, lines: 0 }, summary: "A summary" }], page: { ...snapshot.page, entries: [{ ...snapshot.page.entries[0], content: { id: "entry-ref", byteLength } }] } },
     { transcript: async () => ({ kind: "content", contentId: "entry-ref", offset: 0, nextOffset: 65536, byteLength, data: btoa(segment) }) },
   )
-  fireEvent.click(await view.findByRole("button", { name: /show the rest/ }))
   fireEvent.click(await view.findByRole("button", { name: "open the full content" }))
   const dialog = await view.findByRole("dialog", { name: "Full conversation content" })
   await within(dialog).findByText(segment)
