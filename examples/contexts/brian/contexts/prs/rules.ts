@@ -15,7 +15,6 @@ export { doesPass, leadingRefusal, PASSES, refusals, stops, waits } from "./lib/
 export { isBusy, isRunning, isStalled } from "./lib/lanes/memory"
 
 const headOf = (pr: PullRequest) => pr.gh.head
-const readAtOf = (pr: PullRequest) => pr.gh.readAt
 export const isMuted = (pr: PullRequest) => isMutedAt(pr.memory, headOf(pr))
 export const hasGivenUp = (pr: PullRequest) => hasGivenUpAt(pr.memory, headOf(pr))
 export const isAsked = (pr: PullRequest, me: string) => pr.gh.requestedReviewers.includes(me)
@@ -28,7 +27,7 @@ export const isClaimedByUs = (pr: PullRequest, me: string) => isClaimAlive(pr) &
 const isReviewedAtHead = (pr: PullRequest) => pr.gh.myLastReviewAt === pr.gh.head
 const wasDequeued = (pr: PullRequest) => pr.gh.dequeuedReason !== null
 
-export const { isCaughtUp, isNotMuted, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isNotGivenUp, isAllowed } = memoryRules<PullRequest, LaneName>({ stampOf: headOf, readAtOf, source: "GitHub" })
+export const { isCaughtUp, isNotMuted, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isNotGivenUp, isAllowed } = memoryRules<PullRequest, LaneName>({ stampOf: headOf, source: "GitHub" })
 
 export const isMine              = rule("isMine",              "theirs",                (pr, me) => pr.gh.author === me)
 export const isNotMine           = rule("isNotMine",           "yours",                 (pr, me) => pr.gh.author !== me)

@@ -84,8 +84,14 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     await persist()
   }
 
-  /** Tend changed the subject on the source: its lanes wait for a read that begins after. A context wraps its source's writes with this, so no lane can forget to. */
+  /** Tend changed the subject on the source: its lanes wait for a read that begins after. */
   const acted = (key: K) => write(key, { ...memoryOf(key), actedAt: io.now() })
+  /** A write to the source, stamped as an act on its subject — the context wraps every function that changes a subject on the source with this, once, where its Io is built, so no lane and no verb can forget to. */
+  const acting = <Args extends unknown[], Result>(change: (key: K, ...args: Args) => Promise<Result>) => async (key: K, ...args: Args): Promise<Result> => {
+    const result = await change(key, ...args)
+    await acted(key)
+    return result
+  }
   const didAct = (outcome: Outcome<D, L>) => outcome.kind === "acted" || (outcome.kind === "handled" && outcome.acted === true)
 
   /** The source's facts about one subject, changed by a press the source will confirm on the next read. */
@@ -150,12 +156,14 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
       return [key, hasMovedOn ? { ...memory, actionError: null } : memory]
     }))
 
+  // The read is stamped with when it began: an act after that is not in it, and every subject it produced says so.
   const refresh = async () => {
+    const readAt = io.now()
     const facts = await source.read()
     const synced = await rosterMemories()
     const memories = forgottenAtNewStamps(synced, source.build(facts, synced))
     const open = source.build(facts, memories)
-    const subjects = [...open, ...ghostsWithASession(open, memories)]
+    const subjects = [...open, ...ghostsWithASession(open, memories)].map((subject): S => ({ ...subject, readAt }))
     const fingerprint = source.fingerprint(subjects)
     const unchanged = fingerprint === state.fingerprint
     const step = unchanged ? (Math.min(state.step + 1, 2) as Step) : 0
@@ -181,13 +189,13 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     return pace.restingUntil(io.now())
   }
 
-  // A report settles over the subject as it stands now: two of its sessions may report in one tick, the second onto the first's memory.
+  // A report settles over the subject as it stands now: two of its sessions may report in one tick, the second onto the first's memory — and settling may act on the source, so the outcome folds into the memory as it stands after.
   const settleReport = async (key: K, lane: L, session: Session, report: R) => {
     stoppedNow.get(key)?.delete(lane)
     const standing = subjectOf(key)
     if (standing === undefined) return
     const outcome = await spec.settle(standing, report, { lane, session }, state.switches, io)
-    await write(key, remember(standing.memory, outcome, lane))
+    await write(key, remember(memoryOf(key), outcome, lane))
     if (didAct(outcome)) await acted(key)
   }
   const settleReports = async () => {
@@ -348,5 +356,5 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     setSwitch,
   }
 
-  return { read, listed, load, refresh, quicken, tick, isRefreshDue, restingUntil, write, amend, acted, memoryOf, subjectOf, ownedSessions, actions }
+  return { read, listed, load, refresh, quicken, tick, isRefreshDue, restingUntil, write, amend, acting, memoryOf, subjectOf, ownedSessions, actions }
 }

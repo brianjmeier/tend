@@ -5,7 +5,7 @@ import { pressed } from "./lib/lanes/lane"
 import { pick } from "./lib/lanes/rules"
 import { currentSession, type LaneName, type Proposal, type Session, type Subject, type Switches, type WornRef } from "./memory"
 import { PLATE_OF_STATUS } from "./page"
-import { hasBuilder, hasChangedSinceSpec, hasGivenUp, isMuted, isSpeccedFor, isSpeccing, ME, refusals, type Holds } from "./rules"
+import { hasBuilder, hasChangedSinceSpec, hasGivenUp, isMuted, isSpeccedFor, isSpeccing, ME, stops, waits, type Holds } from "./rules"
 import type { Priority, Status } from "./sources/contract"
 
 export type Plate = "now" | "next" | "later" | "notNow"
@@ -64,9 +64,17 @@ const draftHeadline = (draft: Proposal | null) => (draft === null ? "" : DRAFT_H
 type Situation = { holds: Holds; press: Press; headline: (s: Subject, me: string) => string; tone: Tone; state: RowState }
 
 // Read top-down; the first situation that holds is the row. Order is the priority. State words are capitalized where they stand as a state. In review outranks a builder still remembered: the ticket is with its pull request now.
+const LANE_OF = { spec: specLane, start: startLane } as const
+/** A pending press says what it stands behind, in the rules' words; a wait is one time lifts. */
+const pendingHeadline = (subject: Subject, me: string): string => {
+  const lane = subject.memory.pending === null ? undefined : LANE_OF[subject.memory.pending as keyof typeof LANE_OF]
+  const behind = lane === undefined ? [] : waits(lane.rules, subject, me).map((rule) => rule.reason)
+  return [`Pending ${subject.memory.pending}`, ...behind].join(" · ")
+}
+
 export const SITUATIONS: Situation[] = [
   { holds: (s) => isMuted(s),                press: "unmute", headline: () => "Not now",                          tone: "none", state: "resting" },
-  { holds: (s) => Boolean(s.memory.pending), press: "stop",   headline: () => "Pending",                          tone: "warn", state: "working" },
+  { holds: (s) => Boolean(s.memory.pending), press: "stop",   headline: pendingHeadline,                          tone: "warn", state: "working" },
   { holds: asksYou,                          press: "answer", headline: (s) => `Asks you · ${s.memory.question}`, tone: "warn", state: "needs" },
   { holds: wantsTo("spec"),                  press: "go",     headline: () => "Wants to spec",                    tone: "warn", state: "needs" },
   { holds: wantsTo("start"),                 press: "go",     headline: () => "Wants to build",                   tone: "warn", state: "needs" },
@@ -103,7 +111,7 @@ export const rowOf = (subject: Subject, me: string, switches: Switches, now: num
   const situation = pick(SITUATIONS, subject, me)
   const speccing: Subject = { ...subject, memory: { ...memory, mode: specModeOf(switches, subject) } }
   const starting: Subject = asStarted({ ...subject, memory: { ...memory, mode: switches.starting } })
-  const startRefusals = refusals(startLane.rules, pressed(starting), me).map((rule) => rule.reason)
+  const startRefusals = stops(startLane.rules, pressed(starting), me).map((rule) => rule.reason)
   const press = situation.press === "start" && startRefusals.length > 0 ? null : situation.press
   return {
     id: ticket.id, title: ticket.title, url: ticket.url, project: ticket.project, parent: ticket.parent,
@@ -120,7 +128,7 @@ export const rowOf = (subject: Subject, me: string, switches: Switches, now: num
     question: memory.question, draft: memory.draft, instruction: memory.instruction,
     sessions: memory.sessions, session: currentSession(memory),
     whyNot: {
-      spec: refusals(specLane.rules, pressed(speccing), me).map((rule) => rule.reason),
+      spec: stops(specLane.rules, pressed(speccing), me).map((rule) => rule.reason),
       start: startRefusals,
     },
   }

@@ -212,7 +212,9 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
     }
     return store
   }
-  const worldOf = (standing: Store): verbs.World => ({ store: standing, io: ioOf() })
+  // Every write to a ticket goes through the store's Io, which stamps it: the verbs and the asks' adapter never hold an Io of their own.
+  const worldOf = (standing: Store): verbs.World => ({ store: standing, io: standing.io })
+  const ticketsOfStore = () => (store === null ? ioOf() : store.io).tickets
 
   const drawOf = (standing: Store): BacklogDraw => {
     const state = standing.read()
@@ -243,7 +245,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
   const askVerbs = askActions<BacklogDraw, WorkerCard>({
     record: asks,
     // A question for the reporter goes onto the ticket at once, whatever the lane's mode: the answer is read as the next comment after it.
-    adapters: { ticket: ticketAdapter((id, text) => ioOf().tickets.comment(id, text)) },
+    adapters: { ticket: ticketAdapter((id, text) => ticketsOfStore().comment(id, text)) },
     otherwise: async (tend, input) => {
       await tend.sessions.respond({ id: input.sessionId, requestId: input.requestId, response: responseIn(input) })
       return {}

@@ -51,14 +51,10 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const { prs, budget: _, ...laneInitial } = initial
 
   // Every change Tend makes on GitHub is stamped at this boundary, so no lane can forget to: the PR's lanes wait for a read that began after it.
-  const acting = <Args extends unknown[], Result>(change: (number: number, ...args: Args) => Promise<Result>) => async (number: number, ...args: Args): Promise<Result> => {
-    const result = await change(number, ...args)
-    await core.acted(number)
-    return result
-  }
+  const acting: typeof core.acting = (change) => (...args) => core.acting(change)(...args)
   const io: Io = { ...outer, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), setDraft: outer.github.setDraft && acting(outer.github.setDraft) } }
 
-  // The budget a read reports is the whole read's: every page's cost, and the remaining after the last. The read is stamped with when it began: an act after that is not in it.
+  // The budget a read reports is the whole read's: every page's cost, and the remaining after the last.
   const readAllPages = async (): Promise<GitHubFacts[]> => {
     const who = { me: io.settings.me, reviewBot: io.settings.reviewBot, now: io.now() }
     const variables = { owner: io.settings.owner, name: io.settings.repo, me: io.settings.me, bot: io.settings.reviewBot }

@@ -12,7 +12,7 @@ export type Holds = LaneHolds<Subject>
 export type Rule = LaneRule<Subject>
 const rule = (name: string, reason: string, holds: Holds): Rule => laneRule(name, reason, holds)
 
-export { leadingRefusal, refusals } from "./lib/lanes/rules"
+export { leadingRefusal, refusals, stops, waits } from "./lib/lanes/rules"
 export { isBusy, isRunning } from "./lib/lanes/memory"
 
 /** The ticket's text, hashed: the stamp a spec was written at, compared to say `changed since spec`; never what decides specced. */
@@ -28,7 +28,7 @@ export const isSpeccing = (subject: Subject) => isRunning(subject.memory.session
 const NOW: readonly Status[] = ["inProgress", "inReview"]
 export const isNow = (status: Status) => NOW.includes(status)
 
-export const { isNotMuted, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isNotHandled, isNotGivenUp, isAllowed } = memoryRules<Subject, LaneName>(stampOf)
+export const { isCaughtUp, isNotMuted, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isNotHandled, isNotGivenUp, isAllowed } = memoryRules<Subject, LaneName>(stampOf)
 
 export const isListed     = rule("isListed",     "gone from the source", (s) => !s.ticket.isGone)
 export const isGone       = rule("isGone",       "still listed",         (s) => s.ticket.isGone)

@@ -158,6 +158,8 @@ const specced = async (tend: Tend, id: string) => {
   const session = started(tend).find((event) => event.ticket === id)!.session
   tend.report(session, { kind: "spec", body: "the spec" })
   await tend.tick()
+  // The posted spec is an act on the ticket: Start waits for the read that follows.
+  await tend.tick(0.5)
   await tend.store.actions.setSwitch("speccing", "off")
   return session
 }
@@ -221,7 +223,7 @@ describe("what a row says", () => {
     expect(tend.row("THE-1")).toMatchObject({ headline: "Wants to spec", state: "needs" })
     expect(needsYou(tend.row("THE-1"))).toBe(true)
     await tend.store.actions.go("THE-1")
-    expect(tend.row("THE-1")).toMatchObject({ headline: "Pending", state: "working" })
+    expect(tend.row("THE-1")).toMatchObject({ headline: "Pending spec", state: "working" })
     await tend.tick()
     expect(tend.row("THE-1")).toMatchObject({ headline: "Speccing", state: "working" })
     tend.report("sess-1", { kind: "spec", body: "the spec" })
@@ -254,7 +256,7 @@ describe("speccing", () => {
     await tend.tick()
     expect(started(tend)).toEqual([])
     await tend.store.actions.spec("THE-1")
-    expect(tend.row("THE-1")).toMatchObject({ press: "stop", headline: "Pending", pending: "spec" })
+    expect(tend.row("THE-1")).toMatchObject({ press: "stop", headline: "Pending spec", pending: "spec" })
     await tend.tick()
     expect(started(tend)).toMatchObject([{ ticket: "THE-1", session: "sess-1", branch: "brian/the-1" }])
     expect(started(tend)[0]!.goal).toContain("Spec ticket THE-1: Accept net-new Deadline notifications.")
@@ -362,6 +364,8 @@ describe("starting", () => {
     tend.report("sess-1", { kind: "spec", body: "the spec" })
     await tend.tick()
     expect(commented(tend)).toEqual([{ kind: "commented", ticket: "THE-1", body: "the spec" }])
+    expect(delegated(tend)).toEqual([])
+    await tend.tick(0.5)
     expect(delegated(tend)).toMatchObject([{ ticket: "THE-1", refs: [{ kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1" }] }])
     expect(delegated(tend)[0]!.goal).toContain("Build ticket THE-1: Emit Deadline events.")
     expect(tend.row("THE-1")).toMatchObject({ plate: "now", headline: "Building", press: null })
@@ -412,6 +416,28 @@ describe("starting", () => {
     expect(delegated(tend)).toEqual([])
   })
 
+  // The loop ticks every 30 seconds; Linear is read every minute at best. What Tend wrote between two reads is not in the listing yet.
+  test("a press of Start that moved the ticket stands pending behind the read it quickened, and the builder is asked for once that read lands", async () => {
+    const tend = await standing([{ id: "THE-1", status: "prioritized" }])
+    await tend.store.actions.start("THE-1")
+    expect(updated(tend)).toEqual([{ kind: "updated", ticket: "THE-1", patch: { status: "inProgress" } }])
+    expect(tend.row("THE-1")).toMatchObject({ plate: "now", pending: "start", headline: "Pending start · the source has not caught up" })
+    await tend.tick(0.5)
+    expect(delegated(tend)).toMatchObject([{ ticket: "THE-1" }])
+    expect(tend.row("THE-1")).toMatchObject({ headline: "Building", pending: null })
+  })
+
+  test("between two reads of Linear: a spec posted to the ticket is an act on it, so Start waits for a read that began after the post, then asks Workers for the builder", async () => {
+    const tend = await standing([{ id: "THE-1", status: "inProgress" }], { starting: "auto" })
+    await tend.tick()
+    tend.report("sess-1", { kind: "spec", body: "the spec" })
+    await tend.tick(0.5)
+    expect(commented(tend)).toHaveLength(1)
+    expect(delegated(tend)).toEqual([])
+    await tend.tick(2)
+    expect(delegated(tend)).toMatchObject([{ ticket: "THE-1" }])
+  })
+
   test("a press of Start goes ahead without a spec — a press is Brian's will — and on a Next ticket moves it into Now first", async () => {
     const tend = await standing([{ id: "THE-1", status: "prioritized" }])
     expect(tend.row("THE-1")).toMatchObject({ plate: "next", press: "spec", isSpecced: false })
@@ -440,6 +466,7 @@ describe("starting", () => {
     expect(commented(tend)).toHaveLength(1)
     tend.report("sess-1", { kind: "spec", body: "the spec, with answers" })
     await tend.tick()
+    await tend.tick(0.5)
     expect(commented(tend)).toHaveLength(2)
     expect(delegated(tend)).toHaveLength(2)
   })

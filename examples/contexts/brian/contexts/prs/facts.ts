@@ -26,8 +26,6 @@ export type GitHubFacts = {
   headAgeMs: number
   reviewBotReviewedAt: Head | null
   hasNudgedThisHead: boolean
-  /** When the read that produced these facts began: anything Tend did after is not in them. */
-  readAt: number
   reviewClaim: Claim | null
 }
 
@@ -119,7 +117,6 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     headAgeMs: who.now - committedAt,
     reviewBotReviewedAt: node.botReviews.nodes[0]?.commit?.oid ?? null,
     hasNudgedThisHead: myLastNudge !== undefined && Date.parse(myLastNudge.createdAt) > committedAt,
-    readAt: who.now,
     reviewClaim: claimOf(node.comments.nodes, node.headRefOid, who.now),
     threads: node.reviewThreads.nodes.map(threadOf),
   }
@@ -169,7 +166,7 @@ const dequeuedReasonOf = (event: QueueEvent | undefined, entry: unknown, committ
 export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number): GitHubFacts => ({
   ...(previous ?? { ...NO_FACTS }), number, isMerged: true,
 })
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdictAt: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, readAt: 0, reviewClaim: null }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdictAt: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null }
 
 // A thread is the author's while the reviewer had the last word. Resolving is the reviewer's
 // signal, not the author's, so "unresolved" alone never means "not handled".

@@ -3,7 +3,7 @@
 import { withAsks } from "./asks"
 import { lanes, proposalWaitsText, settle, startLane, type Io } from "./lanes"
 import { fresh, pressed } from "./lib/lanes/lane"
-import { reasonsOf, refusals } from "./lib/lanes/rules"
+import { reasonsOf, stops } from "./lib/lanes/rules"
 import { makeLaneStore, type Source } from "./lib/lanes/store"
 import { EMPTY_MEMORY, presses, STATE, SWITCHES, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
 import { isNow, stampOf } from "./rules"
@@ -22,7 +22,23 @@ export const withMemories = (tickets: Ticket[], memories: Map<string, Memory>): 
 
 export type Store = ReturnType<typeof makeStore>
 
-export const makeStore = (io: Io) => {
+export const makeStore = (outer: Io) => {
+  // Every change Tend makes to a ticket is stamped at this boundary, so no lane and no verb can forget to: the ticket's lanes wait for a read that began after it, and the next tick reads — the source prices nothing. Everyone writes through this store's `io`.
+  const acting: typeof core.acting = (change) => async (...args) => {
+    const result = await core.acting(change)(...args)
+    core.quicken()
+    return result
+  }
+  const io: Io = {
+    ...outer,
+    tickets: {
+      get name() { return outer.tickets.name },
+      list: outer.tickets.list, read: outer.tickets.read, search: outer.tickets.search, facets: outer.tickets.facets, create: outer.tickets.create,
+      comment: acting(outer.tickets.comment),
+      update: acting(outer.tickets.update),
+    },
+  }
+
   const source: Source<Ticket, Subject, Proposal, LaneName, string> = {
     read: () => io.tickets.list(io.filter()),
     build: (tickets, memories) => withAsks(withMemories(tickets, memories), io.asks()),
@@ -72,8 +88,8 @@ export const makeStore = (io: Io) => {
     if (session !== undefined) await io.workers.send(session, words)
   }
 
-  /** What Start would still refuse once the press has moved the ticket into Now: asked before anything is written to the source. */
-  const whyNotStart = (subject: Subject) => refusals(startLane.rules, pressed(asStarted(subject)), io.settings.me)
+  /** What Start would still refuse once the press has moved the ticket into Now — a wait is not a refusal, the press stands behind it: asked before anything is written to the source. */
+  const whyNotStart = (subject: Subject) => stops(startLane.rules, pressed(asStarted(subject)), io.settings.me)
 
   const actions = {
     // Spec again is a press of Brian's will: the standing spec is undone, and the worker is told to spec afresh.
@@ -121,5 +137,5 @@ export const makeStore = (io: Io) => {
     setSwitch: core.actions.setSwitch,
   }
 
-  return { read: core.read, rows, listed: core.listed, subjectOf: core.subjectOf, memoryOf: core.memoryOf, load: core.load, refresh: core.refresh, quicken: core.quicken, tick: core.tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, actions }
+  return { io, read: core.read, rows, listed: core.listed, subjectOf: core.subjectOf, memoryOf: core.memoryOf, load: core.load, refresh: core.refresh, quicken: core.quicken, tick: core.tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, actions }
 }

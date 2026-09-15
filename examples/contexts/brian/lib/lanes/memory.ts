@@ -49,7 +49,8 @@ export type Memory<D, L extends string = string> = {
 export const emptyMemory = <D, L extends string = string>(): Memory<D, L> =>
   ({ sessions: {}, question: null, instruction: null, draft: null, handled: {}, refs: [], acted: {}, actedAt: 0, failedAt: null, retriedAt: null, mutedAt: null, watch: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off", wants: null })
 
-export type Remembered<D, L extends string = string> = { memory: Memory<D, L> }
+/** A subject as the store holds it: its memory, and when the read that produced it began — the store stamps `readAt`, so a rule can tell a read that predates Tend's last act on the subject. */
+export type Remembered<D, L extends string = string> = { memory: Memory<D, L>; readAt?: number }
 
 export type Outcome<D, L extends string = string> =
   /** `from`: the lane that handed the session over — it moves, one session standing in one lane. */
