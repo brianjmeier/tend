@@ -175,6 +175,7 @@ export const regionPropsOf = (
     id: session.id,
     displayName: session.displayName,
     ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
+    ...(session.refs === undefined ? {} : { refs: session.refs.map((ref) => ({ ...ref, ...(ref.target === undefined ? {} : { target: { ...ref.target } }) })) }),
     alive: session.alive,
     machine: session.machine,
     terminal: session.terminal,

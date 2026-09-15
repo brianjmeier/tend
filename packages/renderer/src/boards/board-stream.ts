@@ -28,7 +28,7 @@ import {
   TEND_BUILD_ID,
   isInboxKind,
 } from "../../../protocol/src/wire-vocabulary"
-import { decodeConversationAsk } from "../../../protocol/src/decode"
+import { decodeConversationAsk, decodeSessionRefs } from "../../../protocol/src/decode"
 import type {
   TendBoardContext,
   TendBoardConversation,
@@ -199,12 +199,12 @@ const decodeConversation = (
 const decodeSession = (value: unknown, where: string): TendBoardSession => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
-  /* `conversation` absent = terminal; `subtitle` is the SDK's second
-     identity line (`rename(id, { displayName, subtitle })`). */
+  /* `conversation` absent = terminal; `subtitle` and `refs` are the SDK's
+     identity lines (`rename(id, { displayName, subtitle, refs })`). */
   expectKeys(
     record,
     ["id", "displayName", "alive", "machine", "terminal", "mail", "card"],
-    ["conversation", "createdAt", "lastActiveAt", "parentId", "desk", "subtitle"],
+    ["conversation", "createdAt", "lastActiveAt", "parentId", "desk", "subtitle", "refs"],
     where,
   )
   if (!isRecord(record.card)) refuse(`${where}.card must be an object`)
@@ -217,6 +217,7 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
     id: expectString(record.id, `${where}.id`),
     displayName: expectString(record.displayName, `${where}.displayName`),
     ...(Object.hasOwn(record, "subtitle") ? { subtitle: expectString(record.subtitle, `${where}.subtitle`) } : {}),
+    ...(Object.hasOwn(record, "refs") ? { refs: decodeSessionRefs(record.refs, `${where}.refs`, refuse) } : {}),
     alive: expectBoolean(record.alive, `${where}.alive`),
     machine: expectString(record.machine, `${where}.machine`),
     terminal: expectString(record.terminal, `${where}.terminal`),

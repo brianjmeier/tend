@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
-import { Menu, SessionHeader, type MenuEntry, type PaneNav } from "../../../kit/src/index"
+import { Menu, SessionHeader, type MenuEntry, type PaneNav, type RefChip } from "../../../kit/src/index"
 import type { TendBoardContext, TendBoardSession } from "../../../protocol/src/client"
 import { shortMachine, shortModel } from "../sessions/names"
 import { ageOf } from "../sessions/subagents"
@@ -53,6 +53,7 @@ export function SessionPane({
   sheetOpen,
   link,
   parent,
+  refs,
   nav,
   phone,
   inset,
@@ -74,6 +75,8 @@ export function SessionPane({
   readonly link?: { readonly board: string; readonly box: string; readonly title?: string; readonly onJump?: () => void }
   /** A child's parent (G22b): the jump-back chip in the crumb. */
   readonly parent?: { readonly name: string; readonly onJump: () => void }
+  /** What the session is on: the shell's chips for its refs. */
+  readonly refs?: readonly RefChip[]
   /** The phone's bar carries the pane's trail (G21). */
   readonly nav?: PaneNav
   readonly phone?: boolean
@@ -155,6 +158,7 @@ export function SessionPane({
         sheetOpen={sheetOpen}
         link={link}
         parent={parent}
+        refs={refs}
         nav={nav}
         phone={phone}
         inset={inset}

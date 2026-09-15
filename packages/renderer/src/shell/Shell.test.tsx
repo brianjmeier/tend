@@ -17,6 +17,7 @@ import { readBoardPreferences, reloadBoardPreferences } from "../boards/board-pr
 import { ClockContext, makeMinuteClock, MINUTE_MS } from "./clock"
 import { manualTimers } from "./manual-timers.test-support"
 import { resetViewFailures } from "../contexts/view-failures"
+import { installExternalLinkPort } from "../platform/external-links"
 import { DOCS_HREF } from "./palette-index"
 import {
   createFakeTendClient,
@@ -32,6 +33,7 @@ afterEach(() => {
   reloadBoardPreferences()
   resetViewFailures()
   setScreenWidth(1440)
+  installExternalLinkPort()
 })
 
 const session = (id: string, displayName: string, alive = true): TendBoardSession => ({
@@ -235,6 +237,59 @@ describe("the sidebar and the panes", () => {
     fireEvent.contextMenu(rowOf(view, "Extract Sprint"))
     fireEvent.click(view.getByRole("menuitem", { name: /Open beside/ }))
     expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"])
+  })
+
+  /* ————— L1: what a session is on ————— */
+
+  test("a session on a subject wears its chip; pressing it opens that subject's desk in another context, beside on ⌘", () => {
+    const onPr = { kind: "pr", id: "#3075", url: "https://github.com/o/r/pull/3075", target: { context: "prs", desk: "3075" } }
+    const builder = { ...session("w1", "Extract Sprint"), refs: [onPr] }
+    const state: TendClientState = {
+      ...world(),
+      snapshot: {
+        revision: 1,
+        contexts: [
+          context("workers", "Workers", [builder, session("w2", "Assess Deadline")]),
+          context("prs", "Pull requests", [], { icon: "git", draw: { yourCall: [{ pr: 3075, title: "workspace document registry" }], reviewing: [], fixing: [], yours: [] } }),
+        ],
+        machinePins: [],
+      },
+    }
+    leftAs({ active: "d:workers/session:w1", tree: { kind: "tile", tabs: ["d:workers/session:w1"], active: "d:workers/session:w1" } })
+    const view = render(<TendApp client={createFakeTendClient(state)} />)
+    ;(view.container.querySelector("[data-pane-path]") as HTMLElement).getBoundingClientRect = () => box(244, 0, 1196, 900)
+
+    const chip = view.container.querySelector<HTMLElement>("[data-ref-chip]")!
+    expect(chip.textContent).toBe("#3075")
+    expect(chip.title).toBe("https://github.com/o/r/pull/3075")
+    /* The glyph is the PR context's own. */
+    expect(chip.querySelector("svg")?.classList.contains("lucide-git-fork")).toBe(true)
+
+    fireEvent.click(chip, { metaKey: true })
+    expect(tabIds(view)).toEqual(["d:workers/session:w1", "d:prs/3075"])
+    expect(panes(view)).toBe(2)
+  })
+
+  test("a chip with only a url opens the browser, and a ref with neither is a chip that says its id", () => {
+    const opened: string[] = []
+    installExternalLinkPort({ open: async (href) => { opened.push(href) } })
+    const builder = { ...session("w1", "Extract Sprint"), refs: [{ kind: "ticket", id: "TEN-12", url: "https://linear.app/t/TEN-12" }, { kind: "run", id: "wf-7" }] }
+    const state: TendClientState = {
+      ...world(),
+      snapshot: { revision: 1, contexts: [context("workers", "Workers", [builder])], machinePins: [] },
+    }
+    leftAs({ active: "d:workers/session:w1", tree: { kind: "tile", tabs: ["d:workers/session:w1"], active: "d:workers/session:w1" } })
+    const view = render(<TendApp client={createFakeTendClient(state)} />)
+
+    const [linear, run] = [...view.container.querySelectorAll<HTMLElement>("[data-ref-chip]")]
+    expect(linear!.querySelector("svg")?.classList.contains("lucide-external-link")).toBe(true)
+    fireEvent.click(linear!)
+    expect(opened).toEqual(["https://linear.app/t/TEN-12"])
+    expect(tabIds(view)).toEqual(["d:workers/session:w1"])
+    expect(run!.textContent).toBe("wf-7")
+    fireEvent.click(run!)
+    expect(opened).toEqual(["https://linear.app/t/TEN-12"])
+    expect(tabIds(view)).toEqual(["d:workers/session:w1"])
   })
 
   test("a Pull requests row opens a desk tab; the section has no +", () => {

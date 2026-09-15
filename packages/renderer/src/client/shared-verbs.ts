@@ -10,6 +10,7 @@
 import type { BoardPatchInput } from "../../../tend/src/index"
 import { decodeGatewayStatus } from "../../../protocol/src/phone-gateway-wire"
 import { decodeInbox } from "../boards/board-stream"
+import { decodeSessionRefs } from "../../../protocol/src/decode"
 import type {
   TendBoardViewerFace,
   TendArchiveListing,
@@ -106,6 +107,10 @@ const decodeDeleteArchivedResult = (value: unknown): TendDeleteArchivedResult =>
   }
 }
 
+const malformedArchive = (): never => {
+  throw new Error("The daemon answered a malformed archived-sessions list.")
+}
+
 const decodeArchivedSessions = (
   value: unknown,
 ): readonly TendArchivedSession[] => {
@@ -127,6 +132,7 @@ const decodeArchivedSessions = (
       id: entry.id,
       displayName: entry.displayName,
       ...(entry.subtitle === undefined ? {} : { subtitle: entry.subtitle }),
+      ...(entry.refs === undefined ? {} : { refs: decodeSessionRefs(entry.refs, "sessions.archived.refs", malformedArchive) }),
     }
   })
 }

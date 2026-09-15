@@ -65,6 +65,8 @@ export type RegionProps<Region = unknown, Card = unknown> = {
     id: string
     displayName: string
     subtitle?: string
+    /** What the session is on: `{kind, id, url?, target?}` chips. */
+    refs?: Array<{ kind: string; id: string; url?: string; target?: { context: string; desk: string } }>
     alive: boolean
     machine: string
     terminal: string
@@ -142,6 +144,11 @@ export type RegionStage = {
    *  IS a session (the Workers page) calls `open` below with `sessionKey`
    *  and reaches the same tab. Absent in a harness or on the phone. */
   readonly openSession?: (sessionId: string, how: SessionOpening) => void
+  /** Take me to a desk in another context (the desk a session's ref
+   *  targets, say): `open` above lands on this context's desks alone, and
+   *  `openSession` on a session's, so this is the hand for a desk that is
+   *  neither. In place unless told otherwise. Absent in a harness. */
+  readonly openDesk?: (target: { readonly context: string; readonly desk: string }, how?: SessionOpening) => void
   /** The ⋯ menu the session header carries, anchored at the row's press —
    *  shell furniture a view cannot build. Its own placements (Split right /
    *  down, Rename, Open board) land on the session's desk, which is where
