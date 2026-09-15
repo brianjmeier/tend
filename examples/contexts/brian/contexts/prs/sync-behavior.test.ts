@@ -42,7 +42,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
     file: { read: async () => null, write: async () => {} },
     github: { graphql: async () => { throw new Error("unexpected refresh") }, post: async () => {}, autoMerge: async () => {}, comment: async () => {}, setDraft: async (_n, draft) => { draftCalls.push(draft) } },
     roster: async () => [], reports: { take: async () => null },
-    workers: { delegate: async () => { if (fail) throw new Error("Host is offline"); return { id: "worker", running: true, startedAt: 100, lastActiveAt: 100, checkout: "" } }, send: async () => {}, stop: async () => {}, retire: async () => {} },
+    workers: { findOrCreate: async () => { if (fail) throw new Error("Host is offline"); return { session: { id: "worker", running: true, startedAt: 100, lastActiveAt: 100, checkout: "" }, isNew: true } }, send: async () => {}, stop: async () => {}, retire: async () => {} },
   }
   const store = makeStore(io, { prs: [{ gh, memory: EMPTY_MEMORY, parent: null }], refreshedAt: 100 })
   await store.actions.review(1)
@@ -74,10 +74,10 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
     github: { graphql: async () => { throw new Error("unexpected refresh") }, post: async () => {}, autoMerge: async () => {}, comment: async () => {} },
     roster: async () => [], reports: { take: async () => null },
     workers: {
-      delegate: async ({ branch }) => {
-        if (branch === one.headRef) throw new Error(`The session "sess-gone" does not exist.`)
+      findOrCreate: async (_remembered, { branch }) => {
+        if (branch === one.headRef) throw new Error("The workspace policy refuses this branch.")
         started.push(2)
-        return { id: "worker", running: true, startedAt: 100, lastActiveAt: 100, checkout: "" }
+        return { session: { id: "worker", running: true, startedAt: 100, lastActiveAt: 100, checkout: "" }, isNew: true }
       },
       send: async () => {}, stop: async () => {}, retire: async () => {},
     },
@@ -85,6 +85,6 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
   const store = makeStore(io, { prs: [{ gh: one, memory: EMPTY_MEMORY, parent: null }, { gh: two, memory: EMPTY_MEMORY, parent: null }], switches: { fixing: "auto", reviewing: "off" }, refreshedAt: 100 })
   await store.tick()
   expect(started).toEqual([2])
-  expect(store.rows().find((row) => row.number === 1)?.actionError).toContain('The session "sess-gone" does not exist.')
+  expect(store.rows().find((row) => row.number === 1)?.actionError).toContain("The workspace policy refuses this branch.")
   expect(store.rows().find((row) => row.number === 2)).toMatchObject({ plate: "working", actionError: null })
 })

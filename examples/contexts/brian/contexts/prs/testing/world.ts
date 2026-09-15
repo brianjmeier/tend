@@ -144,6 +144,7 @@ export type Happened =
 	| { kind: "cloned"; pr: number }
 	| { kind: "spoken"; session: string; words: string }
 	| { kind: "woken"; session: string }
+	| { kind: "restored"; session: string }
 	| { kind: "stopped"; session: string }
 	| { kind: "posted"; pr: number; head: string; event: string }
 	| { kind: "commented"; pr: number; body: string }

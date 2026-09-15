@@ -10,6 +10,7 @@ import { defineContext, type ActionProps, type ContextProps, type InferActionInp
 
 import { callerOf } from "./lib/caller";
 import { budgetedRunner, sharedRateLimitGate } from "./lib/github-budget";
+import { findOrCreateSession } from "./lib/find-or-create-session";
 import { createManagedCommandRunner, runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./lib/managed-command";
 import { createProfileWorkers } from "./lib/profile-workers";
 import { promptSessionContinuation, sendSessionContinuation } from "./lib/session-continuation";
@@ -136,16 +137,22 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 			});
 		},
 		workers: {
-			delegate: async ({ goal, branch }) => {
+			findOrCreate: async (remembered, { goal, branch }) => {
 				const { tend, ctx } = current();
-				const worker = await delegation.delegate(tend, workerContext(ctx), {
-					role: "background",
-					goal,
-					origin: { kind: "context", contextId: "prs", goal: goal.split("\n")[0] ?? goal },
-					workspace: { mode: "isolated", repository: managedRepositoryOf(settings.workspaceRepo), branch },
-				});
+				const delegate = async () => {
+					const worker = await delegation.delegate(tend, workerContext(ctx), {
+						role: "background",
+						goal,
+						origin: { kind: "context", contextId: "prs", goal: goal.split("\n")[0] ?? goal },
+						workspace: { mode: "isolated", repository: managedRepositoryOf(settings.workspaceRepo), branch },
+					});
+					return { id: worker.sessionId };
+				};
+				const provided = await findOrCreateSession(tend.sessions, remembered?.id ?? null, delegate);
 				const now = Date.now();
-				return { id: worker.sessionId, running: true, checkout: "", startedAt: now, lastActiveAt: now };
+				if (provided.how === "found") return { session: remembered!, isNew: false };
+				if (provided.how === "restored") return { session: { ...remembered!, running: false }, isNew: false };
+				return { session: { id: provided.id, running: true, checkout: "", startedAt: now, lastActiveAt: now }, isNew: true };
 			},
 			send: (session, body) =>
 				session.running

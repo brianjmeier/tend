@@ -76,6 +76,28 @@ describe("Review on a PR a session of ours already reviewed", () => {
 		expect(spoken(tend)[1]).toMatchObject({ session: "sess-old", words: expect.stringContaining("look hard at the retry loop") });
 	});
 
+	test("a session the daemon lost after the roster listed it is replaced: a fresh reviewer starts and nothing is said to the lost one", async () => {
+		const tend = await standing({ prs: [reviewedBefore("resting")] });
+		tend.daemonLoses("sess-old");
+		await tend.press.review(3462);
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 3462, session: "sess-1" }]);
+		expect(spoken(tend)).toEqual([]);
+		expect((await tend.remembered(3462)).session).toBe("sess-1");
+		expect(row(tend, 3462)).toMatchObject({ plate: "working", headline: "reviewing" });
+	});
+
+	test("a session archived after the roster listed it is restored and sent the brief — no new worker", async () => {
+		const tend = await standing({ prs: [reviewedBefore("resting")] });
+		tend.daemonArchives("sess-old");
+		await tend.press.review(3462);
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		expect(tend.happened.filter((event) => event.kind === "restored")).toEqual([{ kind: "restored", session: "sess-old" }]);
+		expect(spoken(tend)).toMatchObject([{ session: "sess-old", words: expect.stringContaining("Review PR #3462") }]);
+		expect((await tend.remembered(3462)).session).toBe("sess-old");
+	});
+
 	test("an archived session is gone: a fresh reviewer starts and the old one hears nothing", async () => {
 		const tend = await standing({ prs: [reviewedBefore("archived")] });
 		await tend.press.review(3462);

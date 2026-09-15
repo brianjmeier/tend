@@ -42,7 +42,7 @@ describe("a store reading a budgeted GitHub", () => {
       file: { read: async () => null, write: async () => {} },
       github: { graphql: async () => { reads += 1; return answers() }, post: async () => {}, autoMerge: async () => {}, comment: async () => {} },
       roster: async () => [], reports: { take: async () => null },
-      workers: { delegate: async () => { throw new Error("no workers") }, send: async () => {}, stop: async () => {}, retire: async () => {} },
+      workers: { findOrCreate: async () => { throw new Error("no workers") }, send: async () => {}, stop: async () => {}, retire: async () => {} },
     }
     const store = makeStore(io)
     await store.refresh()

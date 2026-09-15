@@ -90,6 +90,8 @@ export const tendOf = async (world: World) => {
   let whileAnswering: (() => Promise<void>) | null = null
   let refusingUntil = 0
   let daemonRefusal: string | null = null
+  const lost = new Set<string>()
+  const shelved = new Set<string>()
 
   const memoriesText = JSON.stringify({
     version: 2,
@@ -136,15 +138,23 @@ export const tendOf = async (world: World) => {
     },
     roster: async () => [...roster.values()],
     workers: {
-      delegate: async ({ goal, branch }) => {
+      findOrCreate: async (remembered, { goal, branch }) => {
+        if (remembered !== null && roster.has(remembered.id) && !lost.has(remembered.id) && !shelved.has(remembered.id)) return { session: remembered, isNew: false }
+        if (remembered !== null && shelved.has(remembered.id)) {
+          shelved.delete(remembered.id)
+          roster.set(remembered.id, { ...remembered, running: false })
+          happened.push({ kind: "restored", session: remembered.id })
+          return { session: { ...remembered, running: false }, isNew: false }
+        }
         if (daemonRefusal !== null) throw new Error(daemonRefusal)
         spawns += 1
         const session: Session = { id: `sess-${spawns}`, running: true, checkout: `/clones/${branch}`, startedAt: nowMs, lastActiveAt: nowMs }
         roster.set(session.id, session)
         happened.push({ kind: "started", pr: Number(/#(\d+)/.exec(goal)?.[1] ?? 0), session: session.id, checkout: session.checkout, goal })
-        return session
+        return { session, isNew: true }
       },
       send: async (session, body) => {
+        if (lost.has(session.id)) throw new Error(`The session "${session.id}" does not exist.`)
         happened.push({ kind: "spoken", session: session.id, words: body })
         const live = roster.get(session.id)
         if (live !== undefined) roster.set(session.id, { ...live, running: true, lastActiveAt: nowMs })
@@ -181,6 +191,10 @@ export const tendOf = async (world: World) => {
     githubRefusesFor: (minutes: number) => { refusingUntil = nowMs + minutes * MINUTE_MS },
     /** The daemon refuses every start until told otherwise: a workspace policy, a branch it cannot find. */
     daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
+    /** The daemon no longer has this session at all, though the roster still lists it — it was killed after the roster was read. */
+    daemonLoses: (session: string) => { lost.add(session) },
+    /** The daemon moved this session to the archive after the roster was read. */
+    daemonArchives: (session: string) => { shelved.add(session) },
     github: (number: number, over: Partial<Pull>) => { pulls.set(number, { ...pull(number), ...over }) },
     worker: (session: string, state: WorkerState) => {
       const live = roster.get(session)

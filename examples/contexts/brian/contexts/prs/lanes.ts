@@ -20,7 +20,8 @@ export type Io = {
   }
   roster: () => Promise<Session[]>
   workers: {
-    delegate: (input: { goal: string; branch: string }) => Promise<Session>
+    /** The remembered session when the daemon still has it — on the board, or back from the archive — else a new one started on the goal. */
+    findOrCreate: (remembered: Session | null, input: { goal: string; branch: string }) => Promise<{ session: Session; isNew: boolean }>
     send: (session: Session, body: string) => Promise<void>
     /** Off the board, into the archive: what it said is kept, and nothing is sent to it again. */
     stop: (session: Session) => Promise<void>
@@ -92,9 +93,9 @@ export const startWorker = async (pr: PullRequest, io: Io, brief: string): Promi
 }
 
 const wakeOrDelegate = async (pr: PullRequest, io: Io, brief: string): Promise<Session> => {
-  if (pr.memory.session === null) return io.workers.delegate({ goal: brief, branch: pr.gh.headRef })
-  await io.workers.send(pr.memory.session, brief)
-  return pr.memory.session
+  const { session, isNew } = await io.workers.findOrCreate(pr.memory.session, { goal: brief, branch: pr.gh.headRef })
+  if (!isNew) await io.workers.send(session, brief)
+  return session
 }
 
 // GitHub's reasons come first in every lane, the switch last: the row's headline is the leading refusal.

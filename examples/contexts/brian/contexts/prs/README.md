@@ -47,6 +47,10 @@ Each file imports only from the ones to its left.
   head, on the same session; one that stalls is archived and a fresh worker
   starts once at that head. A second failure there gives the PR back to
   Brian (`failed twice at this head`), and his press re-arms one try.
+  A start asks the daemon for the session, never memory alone
+  (`lib/find-or-create-session.ts`): the remembered one when it is still on
+  the board, the same one restored when it is in the archive, and a new one
+  only when the daemon has neither — a start always has a session to go on.
 - **view.ts** — a PR's situation, read top-down from `SITUATIONS`: the first
   that holds gives the plate, the press standing on the row and the headline.
   `NEXT` is the first failing gate as the action; the four gates carry their
