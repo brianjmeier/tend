@@ -118,6 +118,9 @@ const hoverVerbsOf = (row: Row): Verb[] => [
 	...(!row.pending && row.press !== "review" && row.whyNot.review.length === 0 ? [{ id: "review", label: "Review", icon: "eye" as const, action: "review", input: { pr: row.number } }] : []),
 	...(row.isMuted || row.plate === "working" ? [] : [{ id: "mute", label: "Mute", title: row.isMine ? "Hide this PR and pause automatic work until you unmute it. Pending reviews and questions still need your attention." : "Hide this PR and pause automatic work until its head changes or you unmute it. Pending reviews still need your attention.", icon: "bell_off" as const, action: "mute", input: { pr: row.number } }]),
 	...(row.isMuted && row.press !== "unmute" ? [{ id: "unmute", label: "Unmute", icon: "bell_off" as const, action: "unmute", input: { pr: row.number } }] : []),
+	...(row.watch === "ask" ? [] : [{ id: "watch", label: "Watch", title: row.isMine ? "Tend fixes this PR at every red head on its own, whatever the Fixing switch, and shows you each push before it lands." : "Tend reviews this PR at every new head on its own, whatever the Reviewing switch, and shows you each review before it is posted.", icon: "hand" as const, action: "watch", input: { pr: row.number, how: "ask" } }]),
+	...(row.watch === "auto" ? [] : [{ id: "watch-auto", label: row.isMine ? "Watch & push" : "Watch & post", title: row.isMine ? "Tend fixes this PR at every red head and pushes on its own, whatever the Fixing switch." : "Tend reviews this PR at every new head and posts on its own, whatever the Reviewing switch.", icon: "sparkles" as const, action: "watch", input: { pr: row.number, how: "auto" } }]),
+	...(row.watch === null ? [] : [{ id: "unwatch", label: "Unwatch", icon: "x" as const, action: "unwatch", input: { pr: row.number } }]),
 	...(row.session?.running === true && row.press !== "stop" ? [{ id: "stop", label: "Stop", icon: "square" as const, action: "stop", input: { pr: row.number }, danger: true as const }] : []),
 ];
 

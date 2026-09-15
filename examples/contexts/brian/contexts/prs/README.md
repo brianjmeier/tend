@@ -22,7 +22,7 @@ Each file imports only from the ones to its left.
   already nudged the bot at this head, and any agent's standing review claim
   (below).
 - **memory.ts** — `Memory` (session · question · instruction · draft ·
-  handledAt · nudgedAt · actedAt · mutedAt · pressed) and the two ways it changes: `remember` over a
+  handledAt · nudgedAt · actedAt · mutedAt · watch · pressed) and the two ways it changes: `remember` over a
   worker's `Outcome`, and `presses` for Brian's. `prs.json` is the whole
   persisted state.
 - **rules.ts** — every reason a PR is or is not picked, as a named question
@@ -51,6 +51,20 @@ Each file imports only from the ones to its left.
   mode is `off` (nothing starts by itself), `ask` (workers start by
   themselves and always wait for approval before posting reviews or pushing fixes) or `auto`
   (they start and finish alone); a press runs the lane under `ask`.
+
+  **The mode is per PR; the switch is its default.** Trust is case by case
+  — some PRs Brian wants to see before anything lands, some he wants kept
+  green without a look — so the lane's switch only decides for PRs he has
+  said nothing about. **Watch** (in the row's ⋯) is his word on one PR:
+  `memory.watch` is the mode that PR runs at, whatever the switch, until
+  Unwatch or the merge — `ask` (*Watch*: Tend keeps it moving and shows him
+  each push or review first) or `auto` (*Watch & push* / *Watch & post*:
+  it finishes alone). A watch survives its own pushes: the head it pushed
+  is its one shot, and the next red head wakes it again. This is how one PR
+  is babysat with Fixing off — not Fixing auto and a mute on everything
+  else. A watch lifts a mute; the row says `watching` (`· pushes alone` /
+  `· posts alone` at the loose leash) after its situation. `underMode` in
+  memory.ts is the one place the fallback is decided.
   - **fix** (Fixing): caught up · mine · open · unclaimed · owes a fix · not handled at
     this head · parent owes nothing · not given up at this head · pressed or
     mode on → a worker with `fixBrief`, in the PR's existing session when

@@ -2,7 +2,7 @@
 
 import { short, threadsAwaitingAuthor, type GitHubFacts, type Head } from "./facts"
 import { fixLane, reviewLane } from "./lanes"
-import type { Mode, PullRequest, Review, Session, Switches } from "./memory"
+import { underMode, type PullRequest, type Review, type Session, type Switches, type Watch } from "./memory"
 import { doesOweFix, hasGivenUp, isAsked, isCiGreenToReview, isClaimedByAnother, isHandledAtHead, isMine, isMuted, isNotReviewedAtHead, isOpen, isReviewWanted, isRunning, leadingRefusal, stops, waits, type Holds } from "./rules"
 
 export type Plate = "needsYou" | "working" | "yours" | "volunteers" | "later" | "yourDrafts" | "muted"
@@ -17,6 +17,8 @@ export const GATE_LABEL: Readonly<Record<GateId, string>> = { ci: "CI", review: 
 export type Row = {
   number: number; title: string; url: string; author: string; head: Head; branch: string; base: string
   isMine: boolean; isDraft: boolean; isMuted: boolean
+  /** Brian's watch on this PR, printed as the headline's last facts; null where the lane's switch decides. */
+  watch: Watch | null
   pending: "fix" | "review" | null
   /** What the pending press stands behind, in the rules' words; empty where the worker is about to start. */
   waits: string[]
@@ -180,9 +182,15 @@ const LATER: Later[] = [
   { group: "with-author", holds: () => true },
 ]
 
-const underMode = (pr: PullRequest, mode: Mode): PullRequest => ({ ...pr, memory: { ...pr.memory, mode } })
-
 const HOUR_MS = 3_600_000
+
+/** A watched row says so after its situation: `watching`, and at the loose leash what Tend finishes alone. */
+const watchWords = (pr: PullRequest, me: string): string[] => {
+  if (pr.memory.watch === null || isMuted(pr)) return []
+  if (pr.memory.watch === "ask") return ["watching"]
+  return ["watching", isMine.holds(pr, me) ? "pushes alone" : "posts alone"]
+}
+const withWatch = (headline: string, pr: PullRequest, me: string): string => [headline, ...watchWords(pr, me)].filter((fact) => fact.length > 0).join(" · ")
 
 // The rows the Inbox carries: the next move is Brian's — an answer, a Post, or a sign-off only he can give on GitHub.
 export const isWaitingOnBrian = (row: Row) => row.press === "answer" || row.press === "post" || (row.plate === "needsYou" && row.press === null)
@@ -196,13 +204,13 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
   const [nearest, ...later] = nextsOf(pr, me)
   return {
     number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,
-    isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr),
+    isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr), watch: memory.watch,
     pending: memory.pending, waits: waitsOf(pr, me), actionError: memory.actionError,
     waitingHours: (now - gh.openedAt) / HOUR_MS,
     parent: pr.parent?.gh.number ?? null,
     alsoAsked: gh.requestedReviewers.filter((login) => login !== me),
     plate: situation.plate, laterGroup, press: situation.press,
-    headline: situation.headline === "next" ? nearest.says(pr, me) : situation.headline(pr, me),
+    headline: withWatch(situation.headline === "next" ? nearest.says(pr, me) : situation.headline(pr, me), pr, me),
     headlineTone: situation.tone === "next" ? nearest.tone : situation.tone,
     headlineGate: situation.headline === "next" ? nearest.gate : situation.gate ?? null,
     next: mine ? gateSentence(nearest, pr, me) : null, then: mine ? later.map((entry) => gateSentence(entry, pr, me)) : [],

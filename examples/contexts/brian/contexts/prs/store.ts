@@ -2,7 +2,7 @@
 
 import { factsOf, mergedFactsOf, PULLS_QUERY, type GitHubFacts, type PullNode } from "./facts"
 import { activeWorkers, candidates, lanes, postReview, rereviewBrief, settle, startReviewer, withinCapacity, type Io, type Lane } from "./lanes"
-import { decodeState, encodeState, EMPTY_MEMORY, presses, refused, remember, type Memory, type Mode, type PullRequest, type Session, type Switches } from "./memory"
+import { decodeState, encodeState, EMPTY_MEMORY, presses, refused, remember, underMode, type Memory, type Mode, type PullRequest, type Session, type Switches, type Watch } from "./memory"
 import { isMine, isRunning, isStalled, stops } from "./rules"
 import { rowOf, type Row } from "./view"
 
@@ -79,8 +79,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     state = { ...state, switches: { ...state.switches, [lane]: mode } }
     await persist()
   }
-
-  const underMode = (pr: PullRequest, mode: Mode): PullRequest => ({ ...pr, memory: { ...pr.memory, mode } })
 
   const load = async () => {
     const text = await io.file.read(io.settings.statePath)
@@ -272,6 +270,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       return write(n, presses.mute(memoryOf(n), pr?.gh.head ?? "", pr !== undefined && isMine.holds(pr, io.settings.me)))
     },
     unmute:    (n: number) => write(n, presses.unmute(memoryOf(n))),
+    watch:     (n: number, how: Watch) => write(n, presses.watch(memoryOf(n), how)),
+    unwatch:   (n: number) => write(n, presses.unwatch(memoryOf(n))),
     discard:   (n: number) => write(n, presses.discard(memoryOf(n))),
     stop:      async (n: number) => {
       const session = memoryOf(n).session

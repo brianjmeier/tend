@@ -671,6 +671,87 @@ describe("between two reads of GitHub", () => {
 	});
 });
 
+// A watch is Brian's word on one PR: Tend keeps it moving on its own whatever the lane's switch, at the leash he chose, until Unwatch or the merge.
+describe("a PR Brian watches", () => {
+	const asked = (number: number, over: Partial<WorldPull> = {}): WorldPull => ({ number, ci: "green", requestedReviewers: [ME], ...over });
+
+	test("Watch & push with Fixing off: a fixer starts on its own and pushes; the head it pushed is its one shot, and the next red head wakes it again — the watch stands", async () => {
+		const tend = await standing({ prs: [red(1, { reviewBot: "reviewedHead" }), red(2, { reviewBot: "reviewedHead" })] });
+		await tend.press.watch(1, "auto");
+		await tend.tick();
+		expect(started(tend).map((event) => event.pr)).toEqual([1]);
+		expect(started(tend)[0]!.goal).toContain("Push when done.");
+		expect(row(tend, 1)).toMatchObject({ plate: "working", headline: "fixing · watching · pushes alone", watch: "auto" });
+		await tend.reports.fix("sess-1", { pr: 1, verdict: "fixed", pushed: PUSHED, head: PUSHED });
+		tend.worker("sess-1", "resting");
+		tend.github(1, { head: PUSHED, lastCommitBy: ME, ci: "running" });
+		await tend.tick();
+		expect(spoken(tend)).toEqual([]);
+		tend.github(1, { head: "f".repeat(40), lastCommitBy: ME, ci: "failing", failingChecks: ["unit"] });
+		await tend.tick();
+		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Fix PR #1") }]);
+		expect((await tend.remembered(1)).watch).toBe("auto");
+	});
+
+	test("Watch with Fixing off: the fixer starts on its own but shows Brian first", async () => {
+		const tend = await standing({ prs: [red(1, { reviewBot: "reviewedHead" })] });
+		await tend.press.watch(1, "ask");
+		await tend.tick();
+		expect(started(tend)[0]!.goal).toContain("Commit without pushing");
+		expect(row(tend, 1)).toMatchObject({ headline: "fixing · watching" });
+	});
+
+	test("Unwatch: the lane's switch decides again, and with Fixing off nothing starts at the next red head", async () => {
+		const tend = await standing({ prs: [red(1, { reviewBot: "reviewedHead", remembered: { watch: "auto" } })] });
+		await tend.press.unwatch(1);
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		expect(row(tend, 1)).toMatchObject({ plate: "needsYou", press: "Fix", watch: null });
+	});
+
+	test("Watch & post on theirs with Reviewing off: the reviewer starts and posts alone, and a new head that asks again is reviewed again", async () => {
+		const tend = await standing({ reviewBot: "coderabbitai", prs: [asked(7)] });
+		await tend.press.watch(7, "auto");
+		await tend.tick();
+		expect(started(tend).map((event) => event.pr)).toEqual([7]);
+		expect(row(tend, 7)).toMatchObject({ headline: "reviewing · watching · posts alone" });
+		await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(posted(tend)).toMatchObject([{ pr: 7, event: "APPROVE" }]);
+		tend.github(7, { head: PUSHED, myReviewAt: headOf(7), requestedReviewers: [ME] });
+		await tend.tick();
+		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Review PR #7") }]);
+	});
+
+	test("Watch on theirs at the held leash: the review waits as a draft", async () => {
+		const tend = await standing({ prs: [asked(7, { remembered: { watch: "ask" } })] });
+		await tend.tick();
+		await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(posted(tend)).toEqual([]);
+		expect(row(tend, 7)).toMatchObject({ plate: "needsYou", press: "Post" });
+	});
+
+	test("Watch lifts a mute: the PR is worked on again", async () => {
+		const tend = await standing({ prs: [red(1, { reviewBot: "reviewedHead", remembered: { muted: "atHead" } })] });
+		await tend.tick();
+		expect(row(tend, 1)).toMatchObject({ plate: "muted" });
+		await tend.press.watch(1, "auto");
+		await tend.tick();
+		expect(started(tend).map((event) => event.pr)).toEqual([1]);
+		expect(row(tend, 1)).toMatchObject({ isMuted: false });
+	});
+
+	test("the watch outranks the switch both ways: a watched PR at ask asks under Fixing auto", async () => {
+		const tend = await standing({ switches: { fixing: "auto" }, prs: [red(1, { reviewBot: "reviewedHead", remembered: { watch: "ask" } }), red(2, { reviewBot: "reviewedHead" })] });
+		await tend.tick();
+		expect(started(tend).find((event) => event.pr === 1)!.goal).toContain("Commit without pushing");
+		expect(started(tend).find((event) => event.pr === 2)!.goal).toContain("Push when done.");
+	});
+});
+
 describe("after a merge", () => {
 	test("the merged PR's worker is retired on the next tick and forgotten", async () => {
 		const tend = await standing({ prs: [mine(3129, { isMerged: true, remembered: { session: { id: "sess-a", state: "resting", role: "fix" } } })] });

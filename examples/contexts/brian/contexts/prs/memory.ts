@@ -10,6 +10,8 @@ export type Review = { kind: "reviewed"; head: Head; summary: string; verdict: V
 
 /** How far a lane may go on its own: never start · start, and always ask before posting or pushing · start and finish alone. */
 export type Mode = "off" | "ask" | "auto"
+/** How far Tend goes on one PR it is told to watch, whatever the lane's switch: ask before each push or review · push and post alone. */
+export type Watch = "ask" | "auto"
 export type Report =
   | { kind: "pushed"; head: Head; summary: string }
   | Review
@@ -32,15 +34,20 @@ export type Memory = {
   failedAt: Head | null
   retriedAt: Head | null
   mutedAt: Head | "*" | null
+  /** Brian's word on this one PR: Tend keeps it moving on its own, at this leash, until he says otherwise; null defers to the lane's switch. */
+  watch: Watch | null
   pending: "fix" | "review" | null
   actionError: string | null
   pressed: boolean
   /** The lane's mode at tick time; persisted as off. */
   mode: Mode
 }
-export const EMPTY_MEMORY: Memory = { session: null, question: null, instruction: null, draft: null, handledAt: null, nudgedAt: null, actedAt: 0, failedAt: null, retriedAt: null, mutedAt: null, pending: null, actionError: null, pressed: false, mode: "off" }
+export const EMPTY_MEMORY: Memory = { session: null, question: null, instruction: null, draft: null, handledAt: null, nudgedAt: null, actedAt: 0, failedAt: null, retriedAt: null, mutedAt: null, watch: null, pending: null, actionError: null, pressed: false, mode: "off" }
 
 export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null }
+
+/** The PR under the mode its lane runs it at this tick: Brian's watch on it, else the lane's switch. */
+export const underMode = (pr: PullRequest, fallback: Mode): PullRequest => ({ ...pr, memory: { ...pr.memory, mode: pr.memory.watch ?? fallback } })
 
 export type Outcome =
   | { kind: "started"; session: Session; head: Head }
@@ -77,6 +84,8 @@ export const presses = {
   answer:   (m: Memory, text: string): Memory => ({ ...m, pressed: true, instruction: text, question: null }),
   mute:     (m: Memory, head: Head, mine: boolean): Memory => ({ ...m, mutedAt: mine ? "*" : head }),
   unmute:   (m: Memory): Memory => ({ ...m, mutedAt: null }),
+  watch:    (m: Memory, how: Watch): Memory => ({ ...m, watch: how, mutedAt: null }),
+  unwatch:  (m: Memory): Memory => ({ ...m, watch: null }),
   discard:  (m: Memory): Memory => ({ ...m, draft: null }),
   postDone: (m: Memory, head: Head): Memory => ({ ...m, draft: null, handledAt: head }),
   stopped:  (m: Memory, wasRunning: boolean): Memory => ({ ...m, pressed: false, pending: null, actionError: null, session: wasRunning ? null : m.session }),

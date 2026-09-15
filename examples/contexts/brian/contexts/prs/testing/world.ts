@@ -97,6 +97,8 @@ export type Remembered = {
 	instruction?: string;
 	/** A worker of ours pushed, reviewed or found nothing to do at this head. */
 	isHandledAtHead?: boolean;
+	/** Brian's watch on this PR: ask shows him each push or review first, auto finishes alone. */
+	watch?: "ask" | "auto";
 };
 
 export type WorldPull = Pull & { remembered?: Remembered };
@@ -138,6 +140,7 @@ export type Seen = {
 	landsAfter: number | null;
 	alsoAsked: string[];
 	isMuted: boolean;
+	watch: "ask" | "auto" | null;
 	/** The red line under the row: a start that was refused, until the head moves or the next outcome. */
 	refusal: string | null;
 };
@@ -164,4 +167,5 @@ export type Memory = {
 	instructions: string[];
 	isWatched: boolean;
 	isMuted: boolean;
+	watch: "ask" | "auto" | null;
 };
