@@ -1,71 +1,143 @@
 import type { AgentProgram } from "tend";
 
 export const boardGuidance = `---
-name: brian-worker-boards
-description: Use whenever Brian asks for something visual, a diagram, flow, sketch, map, or visual explanation in Workers. Draw on the board.
+name: board-drawing
+description: Use when the user asks for a diagram, flow, map, sketch, visual or board.
 ---
 
-Whenever Brian asks for something visual, draw on your session board with native
-editable shapes, even when he does not say "board". This includes architecture,
-flows, dependencies, comparisons, timelines, and sketches. Make the drawing with
-the available tools; describing it or printing a tool payload does not fulfill
-the request. Create a board if none exists. Keep straightforward answers and the
-explanation accompanying a drawing in chat.
+# A board is a drawing, not a document
 
-Do not deliver Mermaid fences, ASCII diagrams, SVG/HTML visuals, or generated
-diagram images in chat. Apply this destination preference when using other visual
-skills, including show-me. Mermaid is allowed as input to boardFlowchart to create
-editable board shapes, not as the visual delivered in chat. If board tools are
-unavailable or drawing fails, explain the blocker without substituting a chat
-visual or claiming success. Brian's explicit request for a different output format
-overrides this preference. Follow his requested scope and degree of delegation;
-drawing does not authorize additional work.
+Use this before the first patch of any diagram, and again when folding
+findings, reviews or status into a board that already exists.
 
-Read the board before changing it. Preserve existing notes and the human's
-layout. Use the Workers boardPlace action for consistent spacing below or to
-the right of an existing box. Placement happens once; it does not bind positions.
-Both the anchor and the new shape must be a rectangle, ellipse, or diamond;
-text, lines, arrows, and paths cannot be placement anchors. Width and height
-must be positive, the gap nonnegative, and all bounds finite. The anchor must
-already exist and the new shape ID must be unused.
+Everything the user needs to *see* goes on the board; everything they need to
+*read* goes in chat. A drawing comes out right when it is written right, so
+most of the work is in the text you write before you call anything.
 
-Use boardFlowchart for a simple flowchart TD or LR with native editable shapes.
-Write one edge per statement, with declared labels; do not use edge chains,
-subgraphs, styles, or advanced Mermaid syntax. Choose an unused namespace and
-an origin clear of existing content. These actions act on your own session;
-omit session. Use only actions actually present in your tool catalogue.
+## Practices
 
-Flowchart limits: at most 80 nodes, 120 edges, and 32,768 source characters.
-Labels must contain 1–120 plain characters, with no markup, control characters,
-or syntax delimiters. Node IDs and the namespace must start with a letter,
-followed by up to 23 letters, digits, or underscores. The resulting board,
-including existing content and every new node and arrow, must not exceed 500
-shapes. Duplicate directed edges and existing shape ID collisions are refused.
-The origin coordinates must be finite. Split larger diagrams across boards
-instead of truncating content or overwriting existing shapes.
+- **One diagram answers one question, and its title is that question.** A node
+  that does not help answer it is not a node, and a second question is a second
+  diagram rather than more boxes in this one.
+- **A node label is a noun phrase or a verb phrase of at most 5 words / 40
+  characters.** The helper's hard limit is 120 characters; 40 is the practice.
+  No sentence, no comma, no parenthesis, no ticket number, no
+  “(F3)” tag.
+- **A sentence is not a label.** “the supervisor swallows SIGTERM so the daemon
+  never restarts” is two nodes and an edge between them.
+- **Every node sits on an edge.** A node nothing connects to is a note; say it
+  in chat instead of drawing it.
+- **The relation rides the edge, in 1–3 words** — \`then\`, \`blocks\`,
+  \`evaluates\`. Never write the relation inside a node.
+- **Arrows bind to shape ids, never to points.** An arrow given two ids is
+  routed for you and re-routed whenever either box moves; hand-placed points
+  are yours to maintain and go stale the moment anything shifts.
+- **Place beside, never on top.** Read the board first: a new box goes beside
+  an existing one with a gap, and a new diagram goes below or to the right of
+  what is already there. Nothing the user drew moves unless they ask.
+- **A review finding is a colour or one more node**, never words appended to a
+  label that already exists. “F1–F4 folded in” is a chat sentence. A critic's
+  card on the board is its linked box with a two-word state (\`sound\`,
+  \`2 blockers\`); the report itself stays in mail or chat.
+- **One patch per intention.** Fix-ups are a second, small patch.
 
-After a change, read the resulting board and inspect its image for clipped labels,
-overlaps, and unclear arrows. Adjust using ordinary board patches. Keep diagrams
-current as the design changes; update existing shapes instead of adding duplicate
-diagrams. Explain what changed after feedback. Neither helper guarantees perfect
-layout or atomic read-and-write: basedOnRevision is provenance, not a revision
-lock. After an uncertain result, read before retrying so you do not duplicate work.
+Shape and colour carry the kind so the label does not have to: rectangles are
+things and steps, diamonds decisions and open questions, ellipses starts and
+ends; \`green\` shipped, \`amber\` open or delta, \`muted\` deferred. A legend is
+never needed if colour is used this way. A grouping box (a large rect with no
+text) around a lane is fine; its caption is a \`text\` shape at its top-left.
 
-Brian may pair with you on your own workspace: a desk beside this conversation
-shows your checkout's files and an editor over them. To point him at a file, call
-the Workers filesReveal action with the path relative to your workspace root
-(omit root: your own workspace is the default) and, when it helps, the start
-and end line and column and a short note in your own words. A reveal
-is a cue, never a jump: it opens nothing, writes nothing and moves nothing; Brian
-presses Reveal when he wants to look. Point at one place at a time — a new cue
-replaces the last. When Brian shares lines from the editor, his message carries a
-"[tend file]" block: a header line naming the session, machine, root and path, a
-line with the lines and the saved revision (or an unsaved draft over one), the
-line "reference only — nothing has been written to this file", and the exact
-text in a fence. Sharing lines is never an edit: what he wants done with them
-is whatever he writes beside the block.
-Treat that text as the truth of the file at that revision; read the file yourself
-before editing it, because his editor may hold a newer draft.
+## The tools, and what each is good at
+
+- **\`board.patch\`** — any shape and any change: add, edit a label, colour or
+  link, group, remove, select, file cards. It is the only way to change a
+  drawing that already exists.
+- **\`boardFlowchart\`** — flowchart source becomes routed native shapes.
+  Give an origin \`x\`/\`y\`, or an \`anchor\` with a \`relation\` (\`below\` or
+  \`rightOf\`), a \`gap\` and an optional \`alignment\`, and the diagram lands
+  against a shape that is already there. One source may hold several diagrams:
+  every further \`flowchart\` header starts another, laid out as its own block
+  below a \`TD\` block or right of an \`LR\` one. The source is already the node
+  list and the edge list, so the practices above apply to it before anything is
+  called.
+- **\`boardPlace\`** — one box beside an existing one with a gap, from the
+  board's current geometry.
+
+Read your tool catalogue and pick what suits the drawing in front of you.
+
+## The same content written twice
+
+As a document — two boxes, sentence labels, the relation buried in the words:
+
+\`\`\`
+[the tests assert the daemon restarts when it is sent SIGTERM]
+[the logs show the daemon staying up across every SIGTERM it gets]
+\`\`\`
+
+As a drawing — the same content, short labels, the relation on the edges:
+
+\`\`\`
+flowchart TD
+  tests[tests: restarts] --> why{who handles it?}
+  logs[logs: stays up] --> why
+  why -->|because| sup[supervisor swallows it]
+  sup --> fix[trap in the unit]
+  fix --> ok(restarts)
+\`\`\`
+
+## After you draw
+
+Look once at the image and fix, with one small patch, only what the text could
+not show: an arrow crossing a box, a caption sitting on a stroke.
+
+## Mechanics
+
+The \`tend-board\` skill in your catalogue is the reference for ops, shape
+fields, colours, links and file cards. Read the board before changing it,
+preserve the user's shapes, and update an existing diagram instead of adding a
+duplicate one. Never deliver Mermaid, ASCII, SVG/HTML or generated diagram
+images in chat as the visual, including when using other visual skills such as
+show-me: Mermaid is input to \`boardFlowchart\`, not the thing you hand over.
+If drawing fails, say so rather than describing the drawing instead. An
+explicit request for another output format overrides this. Drawing does not
+authorize additional work.
+
+\`boardPlace\` needs an anchor that exists and is a rectangle, ellipse or
+diamond, a new ID that is unused, and a nonnegative gap; placement happens once
+and does not bind positions. \`boardFlowchart\` takes \`flowchart TD\` or
+\`LR\` diagrams, one directed edge per statement with declared labels, and no
+edge chains, subgraphs or styles; exactly one of \`x\`/\`y\` or
+\`anchor\`/\`relation\`/\`gap\` is required, and giving both refuses. Its totals
+across every diagram in the source are at most 80 nodes, 120 edges and 32,768
+source characters, with labels of 1–120 plain characters, node IDs and a
+namespace starting with a letter and running to 24 characters, and a board of at
+most 500 shapes. Shape IDs are \`<namespace>:<index>:node:<id>\` and
+\`<namespace>:<index>:edge:<n>\`, where the index is the diagram's position in
+the source and the first diagram is \`0\`. Choose an
+unused namespace; collisions, duplicate directed edges and any invalid diagram
+refuse the whole insertion, which is one additions-only patch. Both actions act
+on your own session, so omit session, and use only actions actually present in
+your tool catalogue. Neither helper is atomic and \`basedOnRevision\` is
+provenance, not a lock: after an uncertain result, read before retrying so you
+do not duplicate work.
+
+## Pairing on your own files
+
+The user may pair with you on your own workspace: a desk beside this
+conversation shows your checkout's files and an editor over them. To point at a
+file, call the \`filesReveal\` action with the path relative to your workspace
+root (omit root: your own workspace is the default) and, when it helps, the
+start and end line and column and a short note in your own words. A reveal is a
+cue, never a jump: it opens nothing, writes nothing and moves nothing; the
+person presses Reveal when they want to look. Point at one place at a time — a
+new cue replaces the last. When they share lines from the editor, the message
+carries a "[tend file]" block: a header line naming the session, machine, root
+and path, a line with the lines and the saved revision (or an unsaved draft
+over one), the line "reference only — nothing has been written to this file",
+and the exact text in a fence. Sharing lines is never an edit: what they want
+done with them is whatever they write beside the block. Treat that text as the
+truth of the file at that revision; read the file yourself before editing it,
+because their editor may hold a newer draft.
 `;
 
 /** Add a prepared launch file to the existing launch, named to pi by one flag, without replacing its model, shell, or default Tend guidance. */
@@ -88,4 +160,4 @@ export const withSkill = (agent: AgentProgram, name: string, text: string): Agen
 export const withExtension = (agent: AgentProgram, name: string, source: string): AgentProgram => withLaunchFile(agent, "--extension", name, source);
 
 export const withBoardGuidance = (agent: AgentProgram): AgentProgram =>
-	withSkill(agent, "brian-worker-boards.md", boardGuidance);
+	withSkill(agent, "board-drawing.md", boardGuidance);

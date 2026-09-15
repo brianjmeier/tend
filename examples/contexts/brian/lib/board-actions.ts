@@ -4,7 +4,7 @@ import { mermaidFlowchart } from "./board-authoring/mermaid-flowchart";
 
 const destination = {
 	board: { type: "string", description: "Session board ID." },
-	session: { type: "string", optional: true, description: "Users must select a Workers session. Agents omit this to use their own session." },
+	session: { type: "string", optional: true, description: "Users must select a session of this context. Agents omit this to use their own session." },
 } as const;
 
 const placementInput = {
@@ -22,19 +22,23 @@ const placementInput = {
 
 const flowchartInput = {
 	...destination,
-	source: { type: "string", description: "Simple flowchart TD or LR, one directed edge per statement; no styles, subgraphs or edge chains." },
+	source: { type: "string", description: "One or more flowchart TD or LR diagrams, one directed edge per statement; no styles, subgraphs or edge chains. Each further flowchart header starts another diagram, laid out as its own block." },
 	namespace: { type: "string", description: "Unique insertion prefix; collisions refuse instead of overwriting." },
-	x: { type: "number", description: "Origin in a clear area of the board." },
-	y: { type: "number" },
+	x: { type: "number", optional: true, description: "Origin in a clear area of the board. Give x and y, or an anchor with a relation and a gap." },
+	y: { type: "number", optional: true },
+	anchor: { type: "string", optional: true, description: "Place the diagram against this existing rectangle, ellipse or diamond instead of absolute coordinates." },
+	relation: { type: "string", enum: ["below", "rightOf"], optional: true, description: "Where the diagram goes relative to the anchor." },
+	gap: { type: "number", optional: true, description: "Space between the anchor and the diagram." },
+	alignment: { type: "string", enum: ["start", "center", "end"], optional: true, description: "How the diagram lines up with the anchor; start by default." },
 } as const;
 
 /** Context actions hold broader authority than agents: constrain the destination before reading or writing. */
 async function readDestination(tend: Pick<Tend, "board">, input: { session?: string; board: string }, ctx: ActionProps) {
 	const session = ctx.caller.kind === "agent" ? ctx.caller.sessionId : input.session;
 	if (!session || (ctx.caller.kind === "agent" && input.session !== undefined && input.session !== session)) {
-		throw new Error("Select your own session board; users must name a Workers session.");
+		throw new Error("Select your own session board; users must name a session of this context.");
 	}
-	if (!ctx.sessions.some((entry) => entry.id === session)) throw new Error("The session does not belong to this Workers context.");
+	if (!ctx.sessions.some((entry) => entry.id === session)) throw new Error("The session does not belong to this context.");
 	if (!input.board.trim()) throw new Error("A board ID is required.");
 	const target = { session, board: input.board };
 	const answer = await tend.board.read(target);
@@ -42,6 +46,37 @@ async function readDestination(tend: Pick<Tend, "board">, input: { session?: str
 	const board: BoardReadBoard = answer.boards[input.board] ?? { revision: 0, shapes: [] };
 	if (!("shapes" in board)) throw new Error("Expected a full board read, not an unchanged revision.");
 	return { target, board };
+}
+
+type OriginInput = { x?: number; y?: number; anchor?: string; relation?: string; gap?: number; alignment?: string };
+
+/** Absolute coordinates, or the anchor's geometry and the diagram's own size. Exactly one, complete. */
+function originOf(
+	input: OriginInput,
+	board: BoardReadBoard,
+	measure: () => { x: number; y: number; w: number; h: number },
+): { x: number; y: number } {
+	const isGiven = (fields: unknown[]) => fields.every((field) => field !== undefined);
+	const isAbsent = (fields: unknown[]) => fields.every((field) => field === undefined);
+	const absolute = [input.x, input.y];
+	const relative = [input.anchor, input.relation, input.gap];
+	const isAbsolute = isGiven(absolute) && isAbsent([...relative, input.alignment]);
+	const isRelative = isGiven(relative) && isAbsent(absolute);
+	if (isAbsolute === isRelative) {
+		throw new Error("Give a complete origin: x and y, or an anchor with a relation and a gap — one, not both.");
+	}
+	if (isAbsolute) return { x: input.x!, y: input.y! };
+	/* Measured from an origin of (0,0), so its x/y are how far the drawing reaches
+	   back past the origin — a self-cycle bends above and right of its own box. */
+	const measured = measure();
+	const placed = relativePlacement(board, {
+		anchor: input.anchor!,
+		relation: input.relation as "below" | "rightOf",
+		gap: input.gap!,
+		alignment: (input.alignment ?? "start") as "start" | "center" | "end",
+		size: { w: measured.w, h: measured.h },
+	});
+	return { x: placed.x - measured.x, y: placed.y - measured.y };
 }
 
 export const boardActions = {
@@ -63,9 +98,12 @@ export const boardActions = {
 		input: flowchartInput,
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof flowchartInput>, ctx: ActionProps) => {
 			const { target, board } = await readDestination(tend, input, ctx);
-			const plan = mermaidFlowchart(input.source, { destination: target, board, namespace: input.namespace, origin: { x: input.x, y: input.y } });
+			const draft = { destination: target, board, namespace: input.namespace };
+			const layOut = (origin: { x: number; y: number }) => mermaidFlowchart(input.source, { ...draft, origin });
+			const origin = originOf(input, board, () => layOut({ x: 0, y: 0 }).extent);
+			const plan = layOut(origin);
 			const result = await tend.board.patch(plan.patch);
-			return { basedOnRevision: plan.basedOnRevision, result };
+			return { basedOnRevision: plan.basedOnRevision, origin, result };
 		},
 	},
 } as const;

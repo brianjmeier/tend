@@ -10,6 +10,7 @@ import { defineContext, type ActionProps, type ContextProps, type InferActionInp
 
 import { callerOf } from "./lib/caller";
 import { budgetedRunner, sharedRateLimitGate } from "./lib/github-budget";
+import { boardActions } from "./lib/board-actions";
 import { findOrCreateSession } from "./lib/find-or-create-session";
 import { createManagedCommandRunner, runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./lib/managed-command";
 import { createProfileWorkers } from "./lib/profile-workers";
@@ -326,6 +327,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 					return requestWorkerPrBabysitting(tend as PrsTend, ctx, input.pr, caller.sessionId, settings, "prs");
 				},
 			},
+			...boardActions,
 		},
 	});
 };
