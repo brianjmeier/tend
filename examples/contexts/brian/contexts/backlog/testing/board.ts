@@ -46,6 +46,8 @@ const sessionOf = (id: string, state: "running" | "resting" | undefined, now: nu
 
 const questionsText = (questions: string[]) => ["The builder sent the ticket back to Spec with questions:", ...questions.map((question) => `- ${question}`)].join("\n")
 
+const WANTED_LANE = { spec: "spec", build: "start" } as const
+
 export const memoryOf = (given: WorldTicket, ticket: SourceTicket, world: World): Memory => {
   const remembered: Remembered = given.remembered ?? {}
   const now = nowOf(world)
@@ -61,7 +63,7 @@ export const memoryOf = (given: WorldTicket, ticket: SourceTicket, world: World)
     handled: specced ? { spec: remembered.changedSinceSpec === true ? "older" : stamp } : {},
     refs: remembered.pr === undefined ? [] : [{ kind: "pr", id: remembered.pr.id, ...(remembered.pr.url === undefined ? {} : { url: remembered.pr.url }) }],
     draft: remembered.draft === undefined ? null : { kind: "spec", body: remembered.draft.body },
-    wants: remembered.proposal === undefined ? null : remembered.proposal === "spec" ? "spec" : "start",
+    wants: remembered.proposal === undefined ? null : WANTED_LANE[remembered.proposal],
     question: remembered.ask?.question ?? null,
     instruction: remembered.backToSpec === undefined ? null : questionsText(remembered.backToSpec),
     failedAt: remembered.failedTwice === true ? stamp : null,

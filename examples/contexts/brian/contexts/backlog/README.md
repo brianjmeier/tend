@@ -139,9 +139,10 @@ another party, `body`, `cycle`, the posted `spec`), the two switches, the
 sources, the filter (`current` clauses, `isDefault`, `choices`, `listed`,
 `cost`), the read's age:
 
-- **presentation.ts** — what the shell reads: `stateOf` (the dot: `needs`
-  only for an ask to Brian, a proposal, a draft or a failure that gave up —
-  never a wait on another session), the sidebar's rows (`target: {desk: id}`),
+- **presentation.ts** — what the shell reads: the dot from `row.state`
+  (view.ts's situation table names it: `needs` only for an ask to Brian, a
+  proposal, a draft or a failure that gave up — never a wait on another
+  session), the sidebar's rows (`target: {desk: id}`),
   ⌘K's records with the row's verb and the one `Filter…` row, the subtitle
   (`Linear · THE · 48 listed · 19 no spec · spec ask · start off · read 12m
   ago`), the menu (Spec lane · Start lane · Refresh), `filterChipsOf` (the

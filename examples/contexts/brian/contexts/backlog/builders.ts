@@ -4,7 +4,7 @@ import { delegations, type Standing } from "./lib/delegate-requests"
 import type { Inbox } from "./lib/requests"
 import type { RosterEntry, WorkerLaunchRef } from "./lib/worker-roster"
 import type { Builders } from "./lanes"
-import type { Ref, Report, Session } from "./memory"
+import type { Ref, Report, Session, WornRef } from "./memory"
 
 export type BuilderWorld = {
   /** Workers' inbox, and this context's id — what the request is `from` and where the ticket ref's desk is. */
@@ -26,9 +26,6 @@ const withTarget = (ref: Ref, context: string): WorkerLaunchRef => ({ ...ref, ta
 
 /** One request as the store reads it: the session on it (by the request's handle until Workers names its id), a failure to file once, or nothing — the request is spent. */
 type Read = { session: Session; failed: string | null } | null
-
-/** A ref as the builder's session wears it: the ticket, and the pull request once it said done. */
-export type WornRef = { kind: string; id: string; url?: string }
 
 const sessionOf = (id: string, handle: string, running: boolean, now: number): Session => ({ id, handle, running, checkout: "", startedAt: now, lastActiveAt: now })
 
