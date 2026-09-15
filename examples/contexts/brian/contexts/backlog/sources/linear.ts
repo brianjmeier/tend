@@ -1,20 +1,17 @@
-// linear.ts — Linear as a TicketSource: one team's open issues, the rank read off the cycle, written back the same way. Imports contract, lib/decode, lib/managed-command.
+// linear.ts — Linear as a TicketSource: one team's open issues, status read off the state's type, priority off Linear's 0–4. The saved-filter query, comments in `text`, and the full `update` mapping are the linear-source lane's. Imports contract, lib/decode, lib/managed-command.
 
 import { boundedLine, isRecord, isTimestamp, stringOrNull } from "../lib/decode"
 import { runJson, type ManagedCommandRunner } from "../lib/managed-command"
-import type { Rank, Ticket, TicketSource } from "./contract"
+import type { Patch, Priority, Status, Ticket, TicketSource } from "./contract"
 
 export type LinearOptions = {
   runner: ManagedCommandRunner
   team: string
   /** The state types the backlog lists; Linear's own words. */
   states?: readonly string[]
-  /** A ticket in one of these state types and no cycle is new — not yet groomed or filed. */
-  newStates?: readonly string[]
 }
 
-const OPEN_STATES = ["triage", "backlog", "unstarted"] as const
-const NEW_STATES = ["triage", "backlog"] as const
+const OPEN_STATES = ["triage", "backlog", "unstarted", "started"] as const
 
 const ISSUES_QUERY = `query BacklogIssues($team: String!, $states: [String!]!, $after: String) {
   issues(
@@ -23,23 +20,19 @@ const ISSUES_QUERY = `query BacklogIssues($team: String!, $states: [String!]!, $
     after: $after
   ) {
     nodes {
-      identifier title description url updatedAt estimate
+      identifier title description url updatedAt priority
       project { name }
+      parent { identifier }
       assignee { isMe displayName }
-      state { type }
-      cycle { isActive isNext }
+      state { name type }
       inverseRelations { nodes { type issue { identifier } } }
     }
     pageInfo { hasNextPage endCursor }
   }
 }`
 
-const CYCLES_QUERY = `query BacklogCycles($team: String!) {
-  cycles(filter: { team: { key: { eq: $team } } }, first: 50) { nodes { id isActive isNext } }
-}`
-
-const FILE_MUTATION = `mutation BacklogFile($id: String!, $cycleId: String) {
-  issueUpdate(id: $id, input: { cycleId: $cycleId }) { success }
+const UPDATE_MUTATION = `mutation BacklogUpdate($id: String!, $input: IssueUpdateInput!) {
+  issueUpdate(id: $id, input: $input) { success }
 }`
 
 const COMMENT_MUTATION = `mutation BacklogComment($id: String!, $body: String!) {
@@ -50,13 +43,18 @@ const invalid = (): never => { throw new Error("Linear returned an invalid respo
 
 type Node = Record<string, unknown>
 
-const rankOf = (node: Node, newStates: readonly string[]): Rank | null => {
-  const cycle = isRecord(node.cycle) ? node.cycle : null
-  if (cycle?.isActive === true) return "now"
-  if (cycle?.isNext === true) return "next"
-  const state = isRecord(node.state) && typeof node.state.type === "string" ? node.state.type : ""
-  return newStates.includes(state) ? null : "later"
+/** Linear's state types, one status each; a `started` state named for review is In review — the linear-source lane maps each team's names. */
+const STATUS_OF_TYPE: Readonly<Record<string, Status>> = { triage: "triage", backlog: "backlog", unstarted: "prioritized", started: "inProgress", completed: "done", canceled: "done" }
+const statusOf = (state: Node): Status => {
+  const type = typeof state.type === "string" ? state.type : ""
+  const name = typeof state.name === "string" ? state.name : ""
+  if (type === "started" && /review/i.test(name)) return "inReview"
+  return STATUS_OF_TYPE[type] ?? "backlog"
 }
+
+const PRIORITY_OF_NUMBER: readonly Priority[] = ["none", "urgent", "high", "medium", "low"]
+const priorityOf = (value: unknown): Priority => (typeof value === "number" ? PRIORITY_OF_NUMBER[value] ?? "none" : "none")
+const numberOfPriority = (priority: Priority) => PRIORITY_OF_NUMBER.indexOf(priority)
 
 const blockersOf = (node: Node): string[] => {
   const relations = isRecord(node.inverseRelations) && Array.isArray(node.inverseRelations.nodes) ? node.inverseRelations.nodes : []
@@ -66,27 +64,50 @@ const blockersOf = (node: Node): string[] => {
     .filter((identifier): identifier is string => typeof identifier === "string")
 }
 
-export const decodeTicket = (node: unknown, newStates: readonly string[] = NEW_STATES): Ticket => {
-  if (!isRecord(node) || !boundedLine(node.identifier, 32) || !boundedLine(node.title, 500) || !isTimestamp(node.updatedAt)) return invalid()
+/** Brian is `me` whoever he is on Linear; anyone else by their display name; nobody null; a shape that is neither is refused. */
+const assigneeOf = (node: Node): string | null | undefined => {
+  if (!isRecord(node.assignee)) return null
+  if (node.assignee.isMe === true) return "me"
+  return stringOrNull(node.assignee.displayName)
+}
+
+export const decodeTicket = (node: unknown): Ticket => {
+  if (!isRecord(node) || !boundedLine(node.identifier, 32) || !boundedLine(node.title, 500) || !isTimestamp(node.updatedAt) || !isRecord(node.state)) return invalid()
   const project = isRecord(node.project) ? stringOrNull(node.project.name) : null
-  const assignee = isRecord(node.assignee) ? (node.assignee.isMe === true ? "me" : stringOrNull(node.assignee.displayName)) : null
-  if (project === undefined || assignee === undefined) return invalid()
+  const parent = isRecord(node.parent) ? stringOrNull(node.parent.identifier) : null
+  const assignee = assigneeOf(node)
+  if (project === undefined || parent === undefined || assignee === undefined) return invalid()
+  const body = typeof node.description === "string" ? node.description : ""
   return {
     id: node.identifier,
     title: node.title,
-    body: typeof node.description === "string" ? node.description : "",
+    body,
+    text: `${node.title}\n\n${body}`,
     url: typeof node.url === "string" ? node.url : null,
     project,
-    size: typeof node.estimate === "number" ? `${node.estimate} pts` : null,
+    parent,
+    priority: priorityOf(node.priority),
+    status: statusOf(node.state),
+    state: typeof node.state.name === "string" ? node.state.name : "",
     blockedBy: blockersOf(node),
     assignee,
-    rank: rankOf(node, newStates),
     updatedAt: node.updatedAt,
     isGone: false,
   }
 }
 
-export const linearSource = ({ runner, team, states = OPEN_STATES, newStates = NEW_STATES }: LinearOptions): TicketSource => {
+/** What Linear's issueUpdate takes as it stands; status, assignee and parent need the team's ids, which the linear-source lane reads. */
+const inputOf = (patch: Patch): Record<string, unknown> => {
+  const unmapped = (["status", "assignee", "parent"] as const).filter((field) => patch[field] !== undefined)
+  if (unmapped.length > 0) throw new Error(`Linear cannot yet write ${unmapped.join(", ")} from here.`)
+  return {
+    ...(patch.priority === undefined ? {} : { priority: numberOfPriority(patch.priority) }),
+    ...(patch.title === undefined ? {} : { title: patch.title }),
+    ...(patch.body === undefined ? {} : { description: patch.body }),
+  }
+}
+
+export const linearSource = ({ runner, team, states = OPEN_STATES }: LinearOptions): TicketSource => {
   const api = async (query: string, variables: Record<string, unknown>): Promise<Record<string, unknown>> => {
     const parsed = await runJson(runner, ["linear", "api", query, "--variables-json", JSON.stringify(variables)])
     if (!isRecord(parsed) || parsed.errors !== undefined || !isRecord(parsed.data)) return invalid()
@@ -101,27 +122,17 @@ export const linearSource = ({ runner, team, states = OPEN_STATES, newStates = N
       const issues = isRecord(data.issues) ? data.issues : invalid()
       const pageInfo = isRecord(issues.pageInfo) ? issues.pageInfo : invalid()
       if (!Array.isArray(issues.nodes)) return invalid()
-      tickets.push(...issues.nodes.map((node) => decodeTicket(node, newStates)))
+      tickets.push(...issues.nodes.map(decodeTicket))
       if (pageInfo.hasNextPage !== true) return tickets
       after = typeof pageInfo.endCursor === "string" ? pageInfo.endCursor : invalid()
     }
     return invalid()
   }
 
-  const cycleIdFor = async (rank: Rank): Promise<string | null> => {
-    if (rank === "later") return null
-    const data = await api(CYCLES_QUERY, { team })
-    const cycles = isRecord(data.cycles) && Array.isArray(data.cycles.nodes) ? data.cycles.nodes : invalid()
-    const wanted = rank === "now" ? "isActive" : "isNext"
-    const cycle = cycles.find((candidate): candidate is Node => isRecord(candidate) && candidate[wanted] === true)
-    if (cycle === undefined || typeof cycle.id !== "string") throw new Error(`Linear has no ${rank === "now" ? "active" : "next"} cycle for ${team}.`)
-    return cycle.id
-  }
-
   return {
     name: `Linear · ${team}`,
     list,
-    file: async (id, rank) => { await api(FILE_MUTATION, { id, cycleId: await cycleIdFor(rank) }) },
     comment: async (id, body) => { await api(COMMENT_MUTATION, { id, body }) },
+    update: async (id, patch) => { await api(UPDATE_MUTATION, { id, input: inputOf(patch) }) },
   }
 }
