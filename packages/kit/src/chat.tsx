@@ -386,12 +386,12 @@ export function Composer({
             disabled={disabled}
             placeholder={placeholder}
             value={text}
-            onInput={(event) => {
-              const next = (event.target as HTMLTextAreaElement).value
+            onChange={(event) => {
+              const next = event.target.value
               if (value === undefined) setDraft(next)
               onChange?.(next)
             }}
-            onKeyDownCapture={onKeyDown ?? defaultKeys}
+            onKeyDown={onKeyDown ?? defaultKeys}
             onPaste={onPaste}
             className="block max-h-[40vh] min-w-0 flex-1 resize-none border-0 bg-transparent p-0 py-[9px] font-sans text-[15px] leading-[1.4] text-ink outline-none field-sizing-content placeholder:text-faint"
           />
@@ -431,14 +431,12 @@ export function Composer({
           disabled={disabled}
           placeholder={placeholder}
           value={text}
-          /* onInput and the capture phase: both fire where React's
-             delegated onChange / onKeyDown do not (the ui test-dom). */
-          onInput={(event) => {
-            const next = (event.target as HTMLTextAreaElement).value
+          onChange={(event) => {
+            const next = event.target.value
             if (value === undefined) setDraft(next)
             onChange?.(next)
           }}
-          onKeyDownCapture={onKeyDown ?? defaultKeys}
+          onKeyDown={onKeyDown ?? defaultKeys}
           onPaste={onPaste}
           className="block max-h-[40vh] w-full resize-none border-0 bg-transparent px-3 pb-[2px] pt-[10px] font-sans text-prose leading-[1.4] text-ink outline-none field-sizing-content placeholder:text-faint"
         />

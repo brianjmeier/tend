@@ -5,6 +5,8 @@ export type Head = string
 export type Severity = "P1" | "P2" | "P3" | null
 export type ReviewState = "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "DISMISSED" | "PENDING"
 export type Thread = { isResolved: boolean; openedBy: string; openedByBot: boolean; openedIn: ReviewState; severity: Severity; lastBy: string }
+/** Another agent's (or our own) standing claim on the review of this head: who posted it, the agent's name in the marker, and how old it is. */
+export type Claim = { agent: string; by: string; ageMs: number }
 
 export type GitHubFacts = {
   number: number; title: string; url: string; author: string; head: Head; headRef: string; baseRef: string
@@ -15,6 +17,8 @@ export type GitHubFacts = {
   approvalsShort: number
   lastCommitBy: string
   myLastReviewAt: Head | null
+  /** The head of Brian's last approval or change request — a reply in a thread is a review too, but not a verdict. */
+  myLastVerdictAt: Head | null
   isApproved: boolean
   isAutoMergeOn: boolean
   isQueued: boolean
@@ -22,6 +26,9 @@ export type GitHubFacts = {
   headAgeMs: number
   reviewBotReviewedAt: Head | null
   hasNudgedThisHead: boolean
+  /** When the read that produced these facts began: anything Tend did after is not in them. */
+  readAt: number
+  reviewClaim: Claim | null
 }
 
 export type Who = { me: string; reviewBot: string; now: number }
@@ -44,6 +51,7 @@ export const PULLS_QUERY = `
           reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
           commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } author { user { login } } } } }
           myReviews: reviews(author: $me, last: 1) { nodes { commit { oid } } }
+          myVerdicts: reviews(author: $me, states: [APPROVED, CHANGES_REQUESTED], last: 1) { nodes { commit { oid } } }
           botReviews: reviews(author: $bot, last: 1) { nodes { commit { oid } } }
           latestReviews(first: 20) { nodes { author { login } state } }
           comments(last: 10) { nodes { author { login } body createdAt } }
@@ -68,6 +76,7 @@ export type PullNode = {
   reviewRequests: { nodes: { requestedReviewer: { login?: string } | null }[] }
   commits: { nodes: { commit: { committedDate: string; statusCheckRollup: { state: RollupState } | null; author: { user: { login: string } | null } } }[] }
   myReviews: { nodes: { commit: { oid: string } | null }[] }
+  myVerdicts: { nodes: { commit: { oid: string } | null }[] }
   botReviews: { nodes: { commit: { oid: string } | null }[] }
   latestReviews: { nodes: { author: { login: string } | null; state: ReviewState }[] }
   comments: { nodes: { author: { login: string }; body: string; createdAt: string }[] }
@@ -102,6 +111,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     requestedReviewers: node.reviewRequests.nodes.flatMap((request) => loginOf(request.requestedReviewer)),
     lastCommitBy: commit?.author.user?.login ?? "",
     myLastReviewAt: node.myReviews.nodes[0]?.commit?.oid ?? null,
+    myLastVerdictAt: node.myVerdicts.nodes[0]?.commit?.oid ?? null,
     isApproved: node.reviewDecision === "APPROVED",
     isAutoMergeOn: node.autoMergeRequest !== null,
     isQueued: node.mergeQueueEntry !== null,
@@ -109,9 +119,27 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     headAgeMs: who.now - committedAt,
     reviewBotReviewedAt: node.botReviews.nodes[0]?.commit?.oid ?? null,
     hasNudgedThisHead: myLastNudge !== undefined && Date.parse(myLastNudge.createdAt) > committedAt,
+    readAt: who.now,
+    reviewClaim: claimOf(node.comments.nodes, node.headRefOid, who.now),
     threads: node.reviewThreads.nodes.map(threadOf),
   }
 }
+
+// The review-claim protocol agreed with Alan (2026-09-14): an agent about to review leaves a comment carrying a marker, and withdraws it with a close marker; a claim is for one head, and a dead agent's claim decays after a day.
+//   <!-- tend:claim head=<40-hex> -->   <!-- prra:close head=<40-hex> -->
+export const CLAIM_TTL_MS = 24 * 3_600_000
+const MARKER = /<!--\s*([a-z0-9_-]+):(claim|close)\s+head=([0-9a-f]{40})\s*-->/i
+export const claimMarker = (agent: string, head: Head) => `<!-- ${agent}:claim head=${head} -->`
+export const closeMarker = (agent: string, head: Head) => `<!-- ${agent}:close head=${head} -->`
+
+type Comment = { author: { login: string }; body: string; createdAt: string }
+const claimOf = (comments: Comment[], head: Head, now: number): Claim | null =>
+  comments.reduce<Claim | null>((standing, comment) => {
+    const marker = MARKER.exec(comment.body)
+    if (marker === null || marker[3]!.toLowerCase() !== head.toLowerCase()) return standing
+    if (marker[2] === "close") return standing !== null && standing.agent === marker[1] ? null : standing
+    return { agent: marker[1]!, by: comment.author.login, ageMs: now - Date.parse(comment.createdAt) }
+  }, null)
 
 const threadOf = (node: ThreadNode): Thread => {
   const opening = node.opening.nodes[0]
@@ -141,7 +169,7 @@ const dequeuedReasonOf = (event: QueueEvent | undefined, entry: unknown, committ
 export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number): GitHubFacts => ({
   ...(previous ?? { ...NO_FACTS }), number, isMerged: true,
 })
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdictAt: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, readAt: 0, reviewClaim: null }
 
 // A thread is the author's while the reviewer had the last word. Resolving is the reviewer's
 // signal, not the author's, so "unresolved" alone never means "not handled".

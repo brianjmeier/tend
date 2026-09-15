@@ -10,7 +10,7 @@ import { decodeState, emptyMemory, encodeState, remember, presses, type Memory, 
 
 type Lane = "fix" | "review" | "cleanup"
 const LANES: readonly Lane[] = ["fix", "review", "cleanup"]
-const SPEC = { name: "prs.json", version: 3, keyOf: Number, switches: ["fixing", "reviewing"] as const, legacyLanes: LANES }
+const SPEC = { name: "prs.json", version: 3, keyOf: Number, switches: ["fixing", "reviewing"] as const, legacyLanes: LANES, legacyStamps: { nudgedAt: "cleanup" } as const }
 
 const session = (id: string, running = false): Session => ({ id, running, checkout: `/clones/${id}`, startedAt: 1, lastActiveAt: 2 })
 
@@ -38,6 +38,12 @@ describe("a file from before lanes kept their own sessions and stamps", () => {
     expect(memories.get(1)!.handled).toEqual({ fix: "h1", review: "h1", cleanup: "h1" })
     expect(memories.get(2)!.handled).toEqual({ fix: "h2" })
     expect(memories.get(3)!).toMatchObject({ handled: {}, sessions: {}, mutedAt: "*", wants: null })
+  })
+
+  test("a stamp it kept under its own name is the lane's the spec names, and the old name is gone", () => {
+    const { memories } = decodeState<null, "fixing", number, Lane>(v2({ "1": { nudgedAt: "h1", actedAt: 5, watch: "ask" } }), { ...SPEC, switches: ["fixing"] as const })
+    expect(memories.get(1)!).toMatchObject({ acted: { cleanup: "h1" }, actedAt: 5, watch: "ask" })
+    expect("nudgedAt" in memories.get(1)!).toBe(false)
   })
 })
 
@@ -84,10 +90,23 @@ describe("how a memory moves", () => {
     expect(presses.press(memory, "review", "again", "review")).toMatchObject({ wants: null, handled: {}, instruction: "again" })
   })
 
-  test("Stop forgets only the lanes named", () => {
+  test("Stop forgets only the running sessions of the lanes named; a resting one is kept", () => {
     let memory: Memory<null, Lane> = emptyMemory()
     memory = remember(memory, { kind: "started", session: session("ours", true), stamp: "h1" }, "fix")
     memory = remember(memory, { kind: "started", session: session("theirs", true), stamp: "h1" }, "review")
-    expect(presses.stopped(memory, ["fix"]).sessions).toEqual({ review: session("theirs", true) })
+    memory = remember(memory, { kind: "started", session: session("resting", false), stamp: "h1" }, "cleanup")
+    expect(presses.stopped(memory, ["fix", "cleanup"]).sessions).toEqual({ review: session("theirs", true), cleanup: session("resting", false) })
+  })
+
+  test("Watch and Mute are opposite words: each press ends the other", () => {
+    const watched = presses.watch(presses.mute(emptyMemory<null, Lane>(), "*"), "auto")
+    expect(watched).toMatchObject({ watch: "auto", mutedAt: null })
+    expect(presses.mute(watched, "h1")).toMatchObject({ watch: null, mutedAt: "h1" })
+  })
+
+  test("a lane that acted remembers the stamp it acted at, under its own name", () => {
+    const memory = remember(emptyMemory<null, Lane>(), { kind: "acted", stamp: "h1" }, "cleanup")
+    expect(memory.acted).toEqual({ cleanup: "h1" })
+    expect(remember(memory, { kind: "acted" }, "fix").acted).toEqual({ cleanup: "h1" })
   })
 })

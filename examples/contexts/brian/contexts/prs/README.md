@@ -14,40 +14,108 @@ facts ← memory ← rules ← lanes ← view ← store ← context
 Each file imports only from the ones to its left. `memory`, `rules`, `lanes`
 and `store` are the PR-shaped face of [`lib/lanes`](../../lib/lanes/README.md),
 the store the Backlog context shares: what is GitHub's stays here — the query,
-the gates, the stack tree, the budget, Post and Auto merge.
+the gates, the stack tree, the claims, the budget, Post and Auto merge.
 
 - **facts.ts** — GitHub's answer, reshaped. One GraphQL query (`PULLS_QUERY`)
   returns every open PR with what the rules need: CI, conflicts, the review
   decision, who is asked, the review threads (who opened them, in which
   review, with what severity badge, who had the last word), the last commit's
   author and age, the merge queue's entry and its last drop, Brian's and the
-  review bot's last reviewed heads, and whether Brian already nudged the bot at
-  this head.
+  review bot's last reviewed heads (and how Brian's stood), whether Brian
+  already nudged the bot at this head, and any agent's standing review claim
+  (below).
 - **memory.ts** — `Memory` (a session and a handled head per lane · question ·
-  instruction · draft · mutedAt · pressed) and the two ways it changes:
-  `remember` over a worker's `Outcome`, and `presses` for Brian's. `prs.json`
-  is the whole persisted state, version 3; a version 2 file's one session and
-  head are folded in on load (the store's `wokenWhicheverLane` handoff keeps
-  a PR's one session woken by Fix or Review alike).
+  instruction · draft · `acted` per lane · actedAt · mutedAt · watch ·
+  pressed) and the two ways it changes: `remember` over a worker's `Outcome`,
+  and `presses` for Brian's. `prs.json` is the whole persisted state, version
+  3; a version 2 file's one session and head are folded in on load, its
+  `nudgedAt` under the nudge lane (the store's `wokenWhicheverLane` handoff
+  keeps a PR's one session woken by Fix or Review alike).
 - **rules.ts** — every reason a PR is or is not picked, as a named question
   that carries its reason (`isNotMuted` → "muted", `doesOweFix` → "nothing
-  owed", …). A row's headline under Later is its leading refusal.
+  owed", …). A row's headline under Later is its leading refusal. A rule
+  made with `wait` (`isParentNotOwingFix` → "waiting for its parent",
+  `isCiGreenToReview` → "CI not green") refuses
+  in a way time lifts: a press it alone refuses stands pending behind it —
+  `Pending fix · waiting for its parent`, Stop lets it go — and the tick starts
+  the worker once it holds; every other refusal fails the press by name.
+
+  **The snapshot lags Tend's own acts.** The loop ticks every 30 seconds;
+  GitHub is read every one to four minutes, and not at all for the rest of
+  the hour once the budget is spent. A tick between two reads decides on the
+  snapshot the last tick acted on — and that is how the bot was asked eight
+  times on one PR, and how a worker was sent back to the head it had just
+  pushed. So every change Tend makes on GitHub is stamped at the `io.github`
+  boundary in the store (the lib's `acted`; a push a worker reports counts
+  too, as a `handled` outcome that `acted`), each read carries when it began
+  (`readAt`), and `isCaughtUp` — a `wait`, first in every lane — refuses a PR
+  until a read that began after its last act: `Pending fix · GitHub has not
+  caught up`. No lane stamps anything itself; a new act is covered by the
+  boundary. The head stamps (`handled` per lane, `acted.nudge`) are the
+  durable half: a read shows only the last ten comments, and a chatty bot can
+  push our ask out of them.
 - **lanes.ts** — a lane is a name, a mode, rules and one way to work. A
   mode is `off` (nothing starts by itself), `ask` (workers start by
   themselves and always wait for approval before posting reviews or pushing fixes) or `auto`
   (they start and finish alone); a press runs the lane under `ask`.
-  - **fix** (Fixing): mine · open · unclaimed · owes a fix · not handled at
+
+  **The mode is per PR; the switch is its default.** Trust is case by case
+  — some PRs Brian wants to see before anything lands, some he wants kept
+  green without a look — so the lane's switch only decides for PRs he has
+  said nothing about. **Watch** (in the row's ⋯) is his word on one PR:
+  `memory.watch` is the mode that PR runs at, whatever the switch, until
+  Unwatch or the merge — `ask` (*Watch*: Tend keeps it moving and shows him
+  each push or review first) or `auto` (*Watch & push* / *Watch & post*:
+  it finishes alone). A watch survives its own pushes: the head it pushed
+  is its one shot, and the next red head wakes it again. This is how one PR
+  is babysat with Fixing off — not Fixing auto and a mute on everything
+  else. Watch and Mute are opposite words, and each press ends the other:
+  a watch lifts a mute, a mute ends the watch (an unmute later leaves the
+  switch deciding). The row says `watching` (`· pushes alone` /
+  `· posts alone` at the loose leash) after its situation. The lib's
+  `underMode` is the one place the fallback is decided, and its store reads
+  every lane through it.
+  - **fix** (Fixing): caught up · mine · open · unclaimed · owes a fix · not handled at
     this head · parent owes nothing · not given up at this head · pressed or
     mode on → a worker with `fixBrief`, in the PR's existing session when
     there is one. Under `auto` it pushes; otherwise it commits without pushing and always asks whether to push.
-  - **review** (Reviewing): theirs · open · unclaimed · CI green · asked me or
-    short of an approval · not reviewed at this head · not given up at this
-    head · pressed or mode on → a worker with `reviewBrief`. Under `auto` the
-    review is posted as filed; otherwise every review waits as a draft for Post.
-  - **nudge**: mine · not muted · my push · the review bot has not reviewed this head ·
+  - **review** (Reviewing): caught up · theirs · open · unclaimed · CI green · asked me or
+    short of an approval · not claimed by another agent · not reviewed at this
+    head · not given up at this head · pressed or mode on → a claim comment on
+    the PR, then a worker with `reviewBrief`. Under `auto` the review is
+    posted as filed; otherwise every review waits as a draft for Post.
+    An ADR is never approved by the reviewer: an approving verdict is posted
+    as a COMMENT whose first line says so, and the row then stands under
+    Needs you (`ADR sign-off · read it and give the verdict yourself`, in the
+    Inbox) until GitHub shows an approval or change request of Brian's at
+    that head — a reply of his in a thread is a review too, but no verdict;
+    a REQUEST_CHANGES is posted as such.
+  - **nudge**: caught up · mine · not muted · my push · the review bot has not reviewed this head ·
     pushed 30+ minutes ago · not nudged at this head → one comment asking it
     to review (or rereview).
   - **cleanup**: merged with a session → retire it.
+
+  **Review claims** (the protocol agreed with Alan, 2026-09-14): an agent
+  about to review a PR leaves an issue comment carrying a marker, and
+  withdraws it with a close marker; a claim names one head and is dead after
+  24 hours, so a crashed agent never holds a PR:
+
+  ```
+  <!-- tend:claim head=<40-hex sha> -->
+  🤖 Automated review by tend (running as @brian) started at head 1234567 — …
+
+  <!-- tend:close head=<40-hex sha> -->
+  ```
+
+  `<agent>` is any `[a-z0-9_-]+` (`prra` for pr-review-agent). Tend reads the
+  last ten comments: a claim at this head by another login, younger than a
+  day and not closed by its agent, keeps the review lane off the PR — a
+  volunteer row waits under Later as `@login's agent is reviewing`; an ask
+  of Brian stays under Needs you with the agent named after it. Our own
+  standing claim is not repeated; a start the daemon refuses withdraws it.
+  The close after a posted review is best-effort — a review is never posted
+  twice over a comment GitHub refused; the claim decays. Brian's press
+  outranks a claim.
   A worker that fails or quits without a report is woken once more at that
   head, on the same session; one that stalls is archived and a fresh worker
   starts once at that head. A second failure there gives the PR back to

@@ -10,6 +10,7 @@ import { defineContext, type ActionProps, type ContextProps, type InferActionInp
 
 import { callerOf } from "./lib/caller";
 import { budgetedRunner, sharedRateLimitGate } from "./lib/github-budget";
+import { boardActions } from "./lib/board-actions";
 import { findOrCreateSession } from "./lib/find-or-create-session";
 import { createManagedCommandRunner, runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./lib/managed-command";
 import { createProfileWorkers } from "./lib/profile-workers";
@@ -19,9 +20,9 @@ import type { WorkflowProfile } from "./lib/workflow-profile";
 import { babysittingOf, registerBabysitter } from "./babysit";
 import { managedRepositoryOf, settingsOf } from "./settings";
 import type { Io, Settings } from "./lanes";
-import type { Mode, Report, Switches, Verdict } from "./memory";
+import type { Mode, Report, Switches, Verdict, Watch } from "./memory";
 import { GitHubRateLimited, makeStore, type Store } from "./store";
-import type { Row } from "./view";
+import { isWaitingOnBrian, type Row } from "./view";
 
 export type { Row } from "./view";
 
@@ -189,7 +190,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 			readAge: state.refreshedAt === 0 ? null : Date.now() - state.refreshedAt,
 			restingUntil: standing.restingUntil(),
 			inbox: rows
-				.filter((row) => row.press === "answer" || row.press === "post")
+				.filter(isWaitingOnBrian)
 				.map((row) => ({ id: `pr:${row.number}`, kind: "pr", title: `#${row.number} ${row.title}`, what: row.headline, at: new Date().toISOString(), unresolved: true, target: { kind: "desk", key: String(row.number) } })),
 		};
 	};
@@ -198,6 +199,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 	const wordsInput = { ...prInput, instruction: { type: "string", optional: true, description: "Brian's words for the worker, from the desk composer." } } as const;
 	const textInput = { ...prInput, text: { type: "string", description: "What Brian typed." } } as const;
 	const switchInput = { on: { type: "boolean", description: "true switches it on, false off." } } as const;
+	const watchInput = { ...prInput, how: { type: "string", enum: ["ask", "auto"], description: "ask: Tend keeps this pull request moving on its own and shows Brian each push or review first. auto: it pushes and posts alone." } } as const;
 	const modeInput = { mode: { type: "string", enum: ["off", "ask", "auto"], description: "off: nothing starts by itself. ask: workers start by themselves and always wait for Brian before posting reviews or pushing fixes. auto: they start and finish alone." } } as const;
 	const draftInput = { ...prInput, draft: { type: "boolean", description: "True to convert to draft; false to mark ready for review." } } as const;
 	const autoMergeInput = { ...prInput, ...switchInput } as const;
@@ -274,6 +276,16 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 				input: prInput, access: "user",
 				run: (tend, input: InferActionInput<typeof prInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.unmute(input.pr)),
 			},
+			watch: {
+				description: "Watch this pull request: Tend keeps it moving on its own whatever the lane's switch — fixing mine at every red head, reviewing theirs at every new one — until Unwatch or the merge. `how` is the leash: ask shows Brian each push or review first, auto pushes and posts alone.",
+				input: watchInput, access: "user",
+				run: (tend, input: InferActionInput<typeof watchInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.watch(input.pr, input.how as Watch)),
+			},
+			unwatch: {
+				description: "Stop watching this pull request; the lane's switch decides again.",
+				input: prInput, access: "user",
+				run: (tend, input: InferActionInput<typeof prInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.unwatch(input.pr)),
+			},
 			post: {
 				description: "Post the drafted review at the head it reviewed.",
 				input: prInput, access: "user",
@@ -294,12 +306,12 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 				run: (tend, input: InferActionInput<typeof autoMergeInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.autoMerge(input.pr, input.on)),
 			},
 			fixing: {
-				description: "How far fixing goes on its own: off, ask (every pull request of mine that owes a fix gets a worker, which always asks before pushing) or auto (it pushes).",
+				description: "How far fixing goes on its own for pull requests of mine I have not put a watch on: off, ask (every one that owes a fix gets a worker, which always asks before pushing) or auto (it pushes).",
 				input: modeInput, access: "user",
 				run: (tend, input: InferActionInput<typeof modeInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.setSwitch("fixing", input.mode as Mode)),
 			},
 			reviewing: {
-				description: "How far reviewing goes on its own: off, ask (every pull request that asks me, or wants an approval with green CI, gets a reviewer, whose review always waits for my approval) or auto (reviews are posted as filed).",
+				description: "How far reviewing goes on its own for pull requests I have not put a watch on: off, ask (every one that asks me, or wants an approval with green CI, gets a reviewer, whose review always waits for my approval) or auto (reviews are posted as filed).",
 				input: modeInput, access: "user",
 				run: (tend, input: InferActionInput<typeof modeInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.setSwitch("reviewing", input.mode as Mode)),
 			},
@@ -327,6 +339,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 					return babysitting.request(tend as PrsTend, ctx, input.pr, caller.sessionId);
 				},
 			},
+			...boardActions,
 		},
 	});
 };

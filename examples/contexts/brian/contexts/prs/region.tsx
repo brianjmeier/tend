@@ -111,13 +111,16 @@ const leadPressOf = (row: Row, lead: Verb | null, controls: Controls, onOpen: ()
 	);
 };
 
-/** The verbs under the pointer: Fix on his rows and Review on the others' where the lead does not already offer it and the lane would take the press — never a verb GitHub's facts refuse (nothing owed, CI not green) — Mute or Unmute, Stop in red while a worker is on it; where Stop stands Mute does not, the worker runs regardless. */
+/** The verbs under the pointer: Fix on his rows and Review on the others' where the lead does not already offer it and the lane would take the press — never a verb GitHub's facts refuse for good (nothing owed, not yours); a wait (CI not green, a parent owing a fix) takes the press and queues it — Mute or Unmute, Stop in red while a worker is on it; where Stop stands Mute does not, the worker runs regardless. */
 const hoverVerbsOf = (row: Row): Verb[] => [
 	...(row.isMine ? [{ id: "set-draft", label: row.isDraft ? "Mark ready for review" : "Convert to draft", icon: "git" as const, action: "set-draft", input: { pr: row.number, draft: !row.isDraft } }] : []),
 	...(!row.pending && row.press !== "fix" && row.whyNot.fix.length === 0 ? [{ id: "fix", label: "Fix", icon: "bolt" as const, action: "fix", input: { pr: row.number } }] : []),
 	...(!row.pending && row.press !== "review" && row.whyNot.review.length === 0 ? [{ id: "review", label: "Review", icon: "eye" as const, action: "review", input: { pr: row.number } }] : []),
-	...(row.isMuted || row.plate === "working" ? [] : [{ id: "mute", label: "Mute", title: row.isMine ? "Hide this PR and pause automatic work until you unmute it. Pending reviews and questions still need your attention." : "Hide this PR and pause automatic work until its head changes or you unmute it. Pending reviews still need your attention.", icon: "bell_off" as const, action: "mute", input: { pr: row.number } }]),
+	...(row.isMuted || row.plate === "working" ? [] : [{ id: "mute", label: "Mute", title: `${row.isMine ? "Hide this PR and pause automatic work until you unmute it. Pending reviews and questions still need your attention." : "Hide this PR and pause automatic work until its head changes or you unmute it. Pending reviews still need your attention."}${row.watch === null ? "" : " Ends the watch on it."}`, icon: "bell_off" as const, action: "mute", input: { pr: row.number } }]),
 	...(row.isMuted && row.press !== "unmute" ? [{ id: "unmute", label: "Unmute", icon: "bell_off" as const, action: "unmute", input: { pr: row.number } }] : []),
+	...(row.watch === "ask" ? [] : [{ id: "watch", label: "Watch", title: row.isMine ? "Tend fixes this PR at every red head on its own, whatever the Fixing switch, and shows you each push before it lands." : "Tend reviews this PR at every new head on its own, whatever the Reviewing switch, and shows you each review before it is posted.", icon: "hand" as const, action: "watch", input: { pr: row.number, how: "ask" } }]),
+	...(row.watch === "auto" ? [] : [{ id: "watch-auto", label: row.isMine ? "Watch & push" : "Watch & post", title: row.isMine ? "Tend fixes this PR at every red head and pushes on its own, whatever the Fixing switch." : "Tend reviews this PR at every new head and posts on its own, whatever the Reviewing switch.", icon: "sparkles" as const, action: "watch", input: { pr: row.number, how: "auto" } }]),
+	...(row.watch === null ? [] : [{ id: "unwatch", label: "Unwatch", icon: "x" as const, action: "unwatch", input: { pr: row.number } }]),
 	...(row.session?.running === true && row.press !== "stop" ? [{ id: "stop", label: "Stop", icon: "square" as const, action: "stop", input: { pr: row.number }, danger: true as const }] : []),
 ];
 
@@ -266,7 +269,7 @@ function Line({ node, depth, controls, stage, folds, onFold }: { readonly node: 
 				</span>
 				<span data-next="" className={cx("flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-meta", NARROW.next)}>
 					{row.pending ? (
-						<span role="status" className="inline-flex items-center gap-1 text-muted"><Loader size="sm" label="Pending" /> Pending {row.pending}</span>
+						<span role="status" className="inline-flex items-center gap-1 text-muted"><Loader size="sm" label="Pending" /> {row.headline}</span>
 					) : (
 						<>
 							{gateWord(row.headlineGate)}
@@ -690,7 +693,7 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsDr
 					<StackLinks rows={draw.rows} selected={row} stage={stage} />
 					{row.actionError ? <div role="alert" className="mt-4 text-note text-red">{row.actionError}</div> : null}
 					{hoverVerbsOf(row).map((verb) => controls.state(verbKey(verb, row.number)).failure ? <div role="alert" key={verb.id} className="mt-3 text-note text-red">{controls.state(verbKey(verb, row.number)).failure}</div> : null)}
-					{row.pending ? <div role="status" className="mt-5 text-note text-muted">Preparing the {row.pending === "review" ? "reviewer" : "fixer"}. Pending until the worker starts.</div> : <>
+					{row.pending ? <div role="status" className="mt-5 text-note text-muted">{pendingNote(row)}</div> : <>
 					{row.question !== null ? <QuestionCard key={`${row.number}:${row.question}`} row={row} controls={controls} /> : null}
 					{row.isMine
 						? row.next === null ? null : <NextCard next={row.next} then={row.then} gates={row.gates} press={primary === null ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" instruction={words} onRun={sent} />} />
@@ -710,6 +713,13 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsDr
 		</div>
 	);
 }
+
+/** Under a pending press: the worker is coming, or the press is queued behind what the row waits for. */
+const pendingNote = (row: Row): string => {
+	const worker = row.pending === "review" ? "reviewer" : "fixer";
+	if (row.waits.length === 0) return `Preparing the ${worker}. Pending until the worker starts.`;
+	return `Queued: ${row.waits.join(", ")}. The ${worker} starts once that clears; Stop lets the press go.`;
+};
 
 /** The composer before there is a conversation: the words ride the verb — Fix on his rows, Review on the others' — as the worker's instruction. */
 function FirstMessage({ row, controls, words, onWords }: { readonly row: Row; readonly controls: Controls; readonly words: string; readonly onWords: (words: string) => void }) {

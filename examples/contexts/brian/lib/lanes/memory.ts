@@ -12,6 +12,8 @@ export type Ref = { kind: string; id: string; url?: string }
 
 /** How far a lane may go on its own: never start · start, and always ask before posting or pushing · start and finish alone. */
 export type Mode = "off" | "ask" | "auto"
+/** How far Tend goes on one subject it is told to watch, whatever the lane's switch: ask before each push or post · finish alone. */
+export type Watch = "ask" | "auto"
 
 export type Memory<D, L extends string = string> = {
   /** One session per lane: the lane that started it remembers it, and the lane that wakes it is the one told to go on. */
@@ -23,10 +25,16 @@ export type Memory<D, L extends string = string> = {
   handled: Partial<Record<L, Stamp>>
   /** The refs handling left on the subject: they stand after the session that brought them is gone. */
   refs: Ref[]
+  /** The stamp each workerless lane last acted at — the bot asked at this head: a read shows only the last few comments, and a chatty bot can push the ask out of them. */
+  acted: Partial<Record<L, Stamp>>
+  /** When Tend last changed the subject on the source — a comment, a post, a push it was told of. The read is behind it until one begins after. */
+  actedAt: number
   /** The stamp a worker last failed or quit at, and the stamp it was already woken once at: a second failure there gives up. */
   failedAt: Stamp | null
   retriedAt: Stamp | null
   mutedAt: Stamp | "*" | null
+  /** Brian's word on this one subject: Tend keeps it moving on its own, at this leash, until he says otherwise; null defers to the lane's switch. */
+  watch: Watch | null
   pending: L | null
   actionError: string | null
   pressed: boolean
@@ -39,20 +47,21 @@ export type Memory<D, L extends string = string> = {
 }
 
 export const emptyMemory = <D, L extends string = string>(): Memory<D, L> =>
-  ({ sessions: {}, question: null, instruction: null, draft: null, handled: {}, refs: [], failedAt: null, retriedAt: null, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off", wants: null })
+  ({ sessions: {}, question: null, instruction: null, draft: null, handled: {}, refs: [], acted: {}, actedAt: 0, failedAt: null, retriedAt: null, mutedAt: null, watch: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off", wants: null })
 
 export type Remembered<D, L extends string = string> = { memory: Memory<D, L> }
 
 export type Outcome<D, L extends string = string> =
   /** `from`: the lane that handed the session over — it moves, one session standing in one lane. */
   | { kind: "started"; session: Session; stamp: Stamp; from?: L }
-  | { kind: "handled"; session: Session; stamp: Stamp; by: L; refs?: Ref[] }
+  /** `acted`: the handling changed the subject on the source — a push — so the next read must begin after it. */
+  | { kind: "handled"; session: Session; stamp: Stamp; by: L; refs?: Ref[]; acted?: boolean }
   | { kind: "drafted"; session: Session; draft: D }
   | { kind: "question"; session: Session; question: string }
   | { kind: "failed"; session: Session | null; stamp: Stamp }
   | { kind: "retired"; session: null }
-  /** The lane acted on the world and there is nothing to remember. */
-  | { kind: "acted" }
+  /** The lane acted on the source — a comment — and remembers at most the stamp it did so at. */
+  | { kind: "acted"; stamp?: Stamp }
   /** The lane would start, and asks first. */
   | { kind: "wants"; by: L }
   /** A worker of `lane` handed the subject back to `clears`: that lane's work is undone, and its next worker is told why. */
@@ -70,7 +79,7 @@ const withSession = <L extends string>(sessions: Partial<Record<L, Session>>, la
 
 // A press stands until the lane's expected outcome; a failure keeps it for one wake at that stamp, then lets go. The session an outcome carries is filed under the lane whose worker it is.
 export const remember = <D, L extends string>(memory: Memory<D, L>, outcome: Outcome<D, L>, lane: L): Memory<D, L> => {
-  if (outcome.kind === "acted") return { ...memory, mode: "off" }
+  if (outcome.kind === "acted") return { ...memory, mode: "off", acted: outcome.stamp === undefined ? memory.acted : { ...memory.acted, [lane]: outcome.stamp } }
   if (outcome.kind === "wants") return { ...memory, mode: "off", wants: outcome.by }
   if (outcome.kind === "retired") return { ...memory, mode: "off", pending: null, actionError: null, pressed: false, sessions: {}, draft: null, question: null, instruction: null, refs: [], failedAt: null, retriedAt: null }
   const sessions = withSession(memory.sessions, lane, outcome.session)
@@ -96,13 +105,16 @@ export const presses = {
   /** The lane's standing work is undone: its stamp forgotten. */
   undo:     <D, L extends string>(m: Memory<D, L>, lane: L): Memory<D, L> => ({ ...m, handled: without(m.handled, lane) }),
   answer:   <D, L extends string>(m: Memory<D, L>, text: string): Memory<D, L> => ({ ...m, pressed: true, pressedFor: null, instruction: text, question: null }),
-  mute:     <D, L extends string>(m: Memory<D, L>, at: Stamp | "*"): Memory<D, L> => ({ ...m, mutedAt: at }),
+  /** Watch and Mute are opposite words, and each press ends the other. */
+  mute:     <D, L extends string>(m: Memory<D, L>, at: Stamp | "*"): Memory<D, L> => ({ ...m, mutedAt: at, watch: null }),
   unmute:   <D, L extends string>(m: Memory<D, L>): Memory<D, L> => ({ ...m, mutedAt: null }),
+  watch:    <D, L extends string>(m: Memory<D, L>, how: Watch): Memory<D, L> => ({ ...m, watch: how, mutedAt: null }),
+  unwatch:  <D, L extends string>(m: Memory<D, L>): Memory<D, L> => ({ ...m, watch: null }),
   discard:  <D, L extends string>(m: Memory<D, L>): Memory<D, L> => ({ ...m, draft: null }),
   postDone: <D, L extends string>(m: Memory<D, L>, stamp: Stamp, by: L): Memory<D, L> => ({ ...m, draft: null, handled: { ...m.handled, [by]: stamp } }),
-  /** Stop forgets the sessions of the lanes named — the ones this store owns. */
+  /** Stop forgets the running sessions of the lanes named — the ones this store owns; a resting one is kept, there is nothing to stop. */
   stopped:  <D, L extends string>(m: Memory<D, L>, lanes: readonly L[]): Memory<D, L> =>
-    ({ ...m, pressed: false, pending: null, actionError: null, sessions: lanes.reduce((sessions, lane) => without(sessions, lane), m.sessions) }),
+    ({ ...m, pressed: false, pending: null, actionError: null, sessions: lanes.filter((lane) => isRunning(m.sessions[lane])).reduce((sessions, lane) => without(sessions, lane), m.sessions) }),
   adopt:    <D, L extends string>(m: Memory<D, L>, lane: L, session: Session): Memory<D, L> => ({ ...m, pressed: true, pressedFor: null, sessions: { ...m.sessions, [lane]: session } }),
 }
 
@@ -142,26 +154,31 @@ const modeOf = (value: unknown): Mode => {
 
 /** A memory from before sessions and stamps were kept per lane: one session, one stamp, and maybe the lane that made it. */
 type LegacyMemory<L extends string> = { session?: Session | null; handledAt?: Stamp | null; handledBy?: L | null; pending?: L | null }
-const isLegacy = (raw: object): raw is LegacyMemory<string> => "session" in raw || "handledAt" in raw
+/** The stamps a memory from before `acted` kept under their own names, and the lane each was: `{ nudgedAt: "nudge" }`. */
+export type LegacyStamps<L extends string> = Readonly<Record<string, L>>
+const isLegacy = (raw: object, stamps: LegacyStamps<string>): raw is LegacyMemory<string> => "session" in raw || "handledAt" in raw || Object.keys(stamps).some((field) => field in raw)
 
 // A session no lane claims was the lane that handled or was pressed for it, else the first legacy lane's; a stamp no lane claims was every lane's — a handler no memory names was every lane's.
-const foldLegacy = <D, L extends string>(raw: LegacyMemory<L> & Partial<Memory<D, L>>, lanes: readonly L[]): Memory<D, L> => {
+const foldLegacy = <D, L extends string>(raw: LegacyMemory<L> & Partial<Memory<D, L>> & Record<string, unknown>, lanes: readonly L[], stamps: LegacyStamps<L>): Memory<D, L> => {
   const { session, handledAt, handledBy, ...rest } = raw
   const claimed = handledBy ?? raw.pending ?? lanes[0]
   const sessions: Partial<Record<L, Session>> = session == null || claimed === undefined ? {} : { [claimed]: session } as Partial<Record<L, Session>>
   const stamped: L[] = handledBy == null ? [...lanes] : [handledBy]
   const handled = Object.fromEntries(handledAt == null ? [] : stamped.map((lane) => [lane, handledAt])) as Partial<Record<L, Stamp>>
-  return { ...emptyMemory<D, L>(), ...rest, sessions, handled }
+  const acted = Object.fromEntries(Object.entries(stamps).filter(([field]) => typeof raw[field] === "string").map(([field, lane]) => [lane, raw[field]])) as Partial<Record<L, Stamp>>
+  const kept = Object.fromEntries(Object.entries(rest).filter(([field]) => !(field in stamps)))
+  return { ...emptyMemory<D, L>(), ...kept, sessions, handled, acted }
 }
 
-export type StateSpec<W extends string, K extends Key, L extends string = string> = { name: string; version: number; keyOf: (key: string) => K; switches: readonly W[]; legacyLanes?: readonly L[] }
+export type StateSpec<W extends string, K extends Key, L extends string = string> = { name: string; version: number; keyOf: (key: string) => K; switches: readonly W[]; legacyLanes?: readonly L[]; legacyStamps?: LegacyStamps<L> }
 
 // An older file's switches are read as modes (a `true` from before modes is `ask`) and its memories folded per lane; a newer file is refused rather than misread.
 export const decodeState = <D, W extends string, K extends Key, L extends string = string>(text: string, spec: StateSpec<W, K, L>): { memories: Map<K, Memory<D, L>>; switches: Switches<W> } => {
   const raw = JSON.parse(text) as PersistedState<D, W>
   if (raw.version > spec.version) throw new Error(`${spec.name} is version ${raw.version}; this build reads ${spec.version}`)
   const lanes = spec.legacyLanes ?? []
-  const memoryOf = (memory: object): Memory<D, L> => (isLegacy(memory) ? foldLegacy<D, L>(memory as LegacyMemory<L> & Partial<Memory<D, L>>, lanes) : { ...emptyMemory<D, L>(), ...memory })
+  const stamps = spec.legacyStamps ?? {}
+  const memoryOf = (memory: object): Memory<D, L> => (isLegacy(memory, stamps) ? foldLegacy<D, L>(memory as LegacyMemory<L> & Partial<Memory<D, L>> & Record<string, unknown>, lanes, stamps) : { ...emptyMemory<D, L>(), ...memory })
   return {
     memories: new Map(Object.entries(raw.memories).map(([key, memory]) => [spec.keyOf(key), memoryOf(memory)])),
     switches: Object.fromEntries(spec.switches.map((name) => [name, modeOf(raw.switches?.[name])])) as Switches<W>,

@@ -2,9 +2,9 @@
 
 import { short, threadsAwaitingAuthor, type GitHubFacts, type Head } from "./facts"
 import { fixLane, reviewLane } from "./lanes"
-import { currentSession, type LaneName, type Mode, type PullRequest, type Review, type Session, type Switches } from "./memory"
+import { currentSession, underMode, type LaneName, type PullRequest, type Review, type Session, type Switches, type Watch } from "./memory"
 import { pick, pickAll } from "./lib/lanes/rules"
-import { doesOweFix, hasGivenUp, isAsked, isBusy, isCiGreenToReview, isMine, isMuted, isNotReviewedAtHead, isOpen, isReviewWanted, leadingRefusal, refusals, type Holds } from "./rules"
+import { doesOweFix, hasGivenUp, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isHandledAtHead, isMine, isMuted, isNotReviewedAtHead, isOpen, isReviewWanted, leadingRefusal, stops, waits, type Holds } from "./rules"
 
 export type Plate = "needsYou" | "working" | "yours" | "volunteers" | "later" | "yourDrafts" | "muted"
 export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted"
@@ -18,7 +18,11 @@ export const GATE_LABEL: Readonly<Record<GateId, string>> = { ci: "CI", review: 
 export type Row = {
   number: number; title: string; url: string; author: string; head: Head; branch: string; base: string
   isMine: boolean; isDraft: boolean; isMuted: boolean
+  /** Brian's watch on this PR, printed as the headline's last facts; null where the lane's switch decides. */
+  watch: Watch | null
   pending: LaneName | null
+  /** What the pending press stands behind, in the rules' words; empty where the worker is about to start. */
+  waits: string[]
   actionError: string | null
   waitingHours: number
   parent: number | null
@@ -34,7 +38,7 @@ export type Row = {
   next: string | null; then: string[]
   gates: Gate[]
   question: string | null; draft: Review | null; session: Session | null; instruction: string | null
-  /** What would still refuse the lane after a press: empty where Fix or Review starts something. */
+  /** What would still refuse the lane after a press — a wait is not counted, a press stands pending behind it: empty where Fix or Review starts or queues something. */
   whyNot: { fix: string[]; review: string[] }
 }
 
@@ -118,14 +122,28 @@ const gaveUpOnTheirs: Holds = (pr, me) => !isMine.holds(pr, me) && hasGivenUp(pr
 const isLeftToYou: Holds    = (pr, me) => isMine.holds(pr, me) && doesOweFix.holds(pr, me) && !pr.memory.pressed && pr.memory.mode === "off"
 const canLand: Holds        = (pr, me) => isMine.holds(pr, me) && isReadyToLand(pr.gh) && !isLanding(pr.gh)
 const isTheirsToReview: Holds = (pr, me) => !isMine.holds(pr, me) && isOpen.holds(pr, me) && isNotReviewedAtHead.holds(pr, me)
+// Our reviewer spoke on an ADR at this head; the verdict is Brian's to give, until GitHub shows his own at this head.
+const awaitsMyAdrSignOff: Holds = (pr, me) => !isMine.holds(pr, me) && isOpen.holds(pr, me) && pr.gh.isAdr && isHandledAtHead(pr) && pr.gh.myLastVerdictAt !== pr.gh.head
 const isAskedOfMe: Holds    = (pr, me) => isTheirsToReview(pr, me) && isAsked(pr, me)
 const isRereviewDue: Holds  = (pr, me) => isTheirsToReview(pr, me) && hasReviewedAnOlderHead(pr.gh) && pr.gh.approvalsShort > 0
 const isApprovedWithoutMe: Holds = (pr, me) => isTheirsToReview(pr, me) && hasReviewedAnOlderHead(pr.gh) && pr.gh.isApproved
 const canVolunteer: Holds   = (pr, me) => isTheirsToReview(pr, me) && isCiGreenToReview.holds(pr, me) && isReviewWanted.holds(pr, me)
+const isAnotherAgentsToVolunteerFor: Holds = (pr, me) => canVolunteer(pr, me) && isClaimedByAnother(pr, me)
+
+const LANE_OF = { fix: fixLane, review: reviewLane } as const
+const waitsOf = (pr: PullRequest, me: string): string[] => {
+  if (pr.memory.pending === null || !(pr.memory.pending in LANE_OF)) return []
+  return waits(LANE_OF[pr.memory.pending as keyof typeof LANE_OF].rules, pr, me).map((rule) => rule.reason)
+}
+const pendingHeadline = (pr: PullRequest, me: string) => [`Pending ${pr.memory.pending}`, ...waitsOf(pr, me)].join(" · ")
 
 const draftHeadline = (draft: Review | null) => draft === null ? "" : `draft · ${draft.verdict.toLowerCase().replace("_", " ")} · ${draft.findings.length} findings`
 const reviewSkipReason = (pr: PullRequest, me: string) => leadingRefusal(reviewLane.rules, pr, me).reason
 const rereviewHeadline = (gh: GitHubFacts) => `re-review due · you reviewed ${short(gh.myLastReviewAt!)} · head moved`
+const claimFacts = (pr: PullRequest, me: string): string[] => (isClaimedByAnother(pr, me) ? [`@${pr.gh.reviewClaim!.by}'s agent is reviewing`] : [])
+const claimedHeadline = (pr: PullRequest, me: string) => claimFacts(pr, me).join()
+const askedHeadline = (pr: PullRequest, me: string) => ["asked you", ...claimFacts(pr, me)].join(" · ")
+const ADR_SIGN_OFF = "ADR sign-off · read it and give the verdict yourself"
 
 // A situation on Brian's own PR reads its Next — headline and tone alike — off the row's one `nextsOf` (simplify, 2026-09-13): `next` stands for both.
 type Situation = { holds: Holds; plate: Plate; press: Press; headline: ((pr: PullRequest, me: string) => string) | "next"; tone: Tone | "next"; gate?: GateId }
@@ -134,7 +152,7 @@ type Situation = { holds: Holds; plate: Plate; press: Press; headline: ((pr: Pul
 // The tone is the headline's source's (R15): an obligation on Brian warns, a failure is bad, a live lane ok, a Next its gate's.
 export const SITUATIONS: Situation[] = [
   { holds: (pr) => isMuted(pr), plate: "muted", press: "unmute", headline: () => "muted", tone: "none" },
-  { holds: (pr) => Boolean(pr.memory.pending), plate: "working", press: "stop", headline: () => "Pending", tone: "warn" },
+  { holds: (pr) => Boolean(pr.memory.pending), plate: "working", press: "stop", headline: pendingHeadline, tone: "warn" },
   { holds: asksYou,      plate: "needsYou",   press: "answer",    headline: (pr) => `asks you · ${pr.memory.question}`,                    tone: "warn" },
   { holds: isWorking,    plate: "working",    press: "stop",      headline: (pr, me) => (isMine.holds(pr, me) ? "fixing" : "reviewing"), tone: "ok" },
   { holds: hasDraft,     plate: "needsYou",   press: "post",      headline: (pr) => draftHeadline(pr.memory.draft),                     tone: "warn" },
@@ -145,10 +163,12 @@ export const SITUATIONS: Situation[] = [
   { holds: isLeftToYou,  plate: "needsYou",   press: "fix",       headline: "next",                                                     tone: "next" },
   { holds: canLand,      plate: "yours",      press: "autoMerge", headline: "next",                                                     tone: "next" },
   { holds: isMine.holds, plate: "yours",      press: null,        headline: "next",                                                     tone: "next" },
+  { holds: awaitsMyAdrSignOff, plate: "needsYou", press: null,     headline: () => ADR_SIGN_OFF,                                          tone: "warn", gate: "review" },
   { holds: isMutedForMe, plate: "later",      press: "unmute",    headline: () => "muted",                                               tone: "none" },
-  { holds: isAskedOfMe,  plate: "needsYou",   press: "review",    headline: () => "asked you",                                           tone: "warn", gate: "review" },
+  { holds: isAskedOfMe,  plate: "needsYou",   press: "review",    headline: askedHeadline,                                               tone: "warn", gate: "review" },
   { holds: isRereviewDue, plate: "needsYou",  press: "review",    headline: (pr) => rereviewHeadline(pr.gh),                            tone: "warn", gate: "review" },
   { holds: isApprovedWithoutMe, plate: "later", press: null,      headline: () => "approved without you",                                tone: "none" },
+  { holds: isAnotherAgentsToVolunteerFor, plate: "later", press: null, headline: claimedHeadline,                                        tone: "none" },
   { holds: canVolunteer, plate: "volunteers", press: null,        headline: () => "",                                                    tone: "none" },
   { holds: () => true,   plate: "later",      press: null,        headline: (pr, me) => reviewSkipReason(pr, me),                        tone: "none" },
 ]
@@ -161,9 +181,18 @@ const LATER: Later[] = [
   { group: "with-author", holds: () => true },
 ]
 
-const underMode = (pr: PullRequest, mode: Mode): PullRequest => ({ ...pr, memory: { ...pr.memory, mode } })
-
 const HOUR_MS = 3_600_000
+
+/** A watched row says so after its situation: `watching`, and at the loose leash what Tend finishes alone. */
+const watchWords = (pr: PullRequest, me: string): string[] => {
+  if (pr.memory.watch === null || isMuted(pr)) return []
+  if (pr.memory.watch === "ask") return ["watching"]
+  return ["watching", isMine.holds(pr, me) ? "pushes alone" : "posts alone"]
+}
+const withWatch = (headline: string, pr: PullRequest, me: string): string => [headline, ...watchWords(pr, me)].filter((fact) => fact.length > 0).join(" · ")
+
+// The rows the Inbox carries: the next move is Brian's — an answer, a Post, or a sign-off only he can give on GitHub.
+export const isWaitingOnBrian = (row: Row) => row.press === "answer" || row.press === "post" || (row.plate === "needsYou" && row.press === null)
 
 export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: number): Row => {
   const { gh, memory } = bare
@@ -174,21 +203,21 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
   const [nearest, ...later] = nextsOf(pr, me)
   return {
     number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,
-    isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr),
-    pending: memory.pending, actionError: memory.actionError,
+    isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr), watch: memory.watch,
+    pending: memory.pending, waits: waitsOf(pr, me), actionError: memory.actionError,
     waitingHours: (now - gh.openedAt) / HOUR_MS,
     parent: pr.parent?.gh.number ?? null,
     alsoAsked: gh.requestedReviewers.filter((login) => login !== me),
     plate: situation.plate, laterGroup, press: situation.press,
-    headline: situation.headline === "next" ? nearest.says(pr, me) : situation.headline(pr, me),
+    headline: withWatch(situation.headline === "next" ? nearest.says(pr, me) : situation.headline(pr, me), pr, me),
     headlineTone: situation.tone === "next" ? nearest.tone : situation.tone,
     headlineGate: situation.headline === "next" ? nearest.gate : situation.gate ?? null,
     next: mine ? gateSentence(nearest, pr, me) : null, then: mine ? later.map((entry) => gateSentence(entry, pr, me)) : [],
     gates: gatesOf(gh, me),
     question: memory.question, draft: memory.draft, session: currentSession(memory), instruction: memory.instruction,
     whyNot: {
-      fix: refusals(fixLane.rules, pressed(pr), me).map((rule) => rule.reason),
-      review: refusals(reviewLane.rules, pressed(underMode(bare, switches.reviewing)), me).map((rule) => rule.reason),
+      fix: stops(fixLane.rules, pressed(pr), me).map((rule) => rule.reason),
+      review: stops(reviewLane.rules, pressed(underMode(bare, switches.reviewing)), me).map((rule) => rule.reason),
     },
   }
 }

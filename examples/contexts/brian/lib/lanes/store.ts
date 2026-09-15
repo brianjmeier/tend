@@ -1,8 +1,8 @@
 // store.ts — the one mutable cell: a read of the source, the memories, the switches — and the tick that works them. Imports rules, memory, lane.
 
 import { activeWorkers, asSeenBy, candidates, doesAskBeforeStarting, doesOwnSessions, fresh, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo } from "./lane"
-import { decodeState, emptyMemory, encodeState, isBusy, isRunning, isStalled, presses, refused, remember, sessionsOf, type Key, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
-import { reasonsOf, refusals } from "./rules"
+import { decodeState, emptyMemory, encodeState, isBusy, isRunning, isStalled, presses, refused, remember, sessionsOf, type Key, type LegacyStamps, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches, type Watch } from "./memory"
+import { reasonsOf, stops } from "./rules"
 
 export const CADENCE_MS = [60_000, 120_000, 240_000] as const
 type Step = 0 | 1 | 2
@@ -44,7 +44,7 @@ export type StoreSpec<F, S extends Remembered<D, L>, D, L extends string, W exte
   pace?: Pace
   lanes: Lane<S, D, Io, W, L>[]
   switches: readonly W[]
-  state: { name: string; version: number; keyOf: (key: string) => K; legacyLanes?: readonly L[] }
+  state: { name: string; version: number; keyOf: (key: string) => K; legacyLanes?: readonly L[]; legacyStamps?: LegacyStamps<L> }
   /** What a worker's report leads to, read under the switches as they stand. */
   settle: (subject: S, report: R, filed: Filed<L>, switches: Switches<W>, io: Io) => Promise<Outcome<D, L>>
   /** Which session a lane goes on with when it has none of its own; `fresh` unless the context says otherwise. */
@@ -83,6 +83,10 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     state = { ...state, memories, subjects: state.subjects.map((subject) => (source.keyOf(subject) === key ? withMemory(subject, memory) : subject)) }
     await persist()
   }
+
+  /** Tend changed the subject on the source: its lanes wait for a read that begins after. A context wraps its source's writes with this, so no lane can forget to. */
+  const acted = (key: K) => write(key, { ...memoryOf(key), actedAt: io.now() })
+  const didAct = (outcome: Outcome<D, L>) => outcome.kind === "acted" || (outcome.kind === "handled" && outcome.acted === true)
 
   /** The source's facts about one subject, changed by a press the source will confirm on the next read. */
   const amend = (key: K, change: (subject: S) => S) => {
@@ -182,7 +186,9 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     stoppedNow.get(key)?.delete(lane)
     const standing = subjectOf(key)
     if (standing === undefined) return
-    await write(key, remember(standing.memory, await spec.settle(standing, report, { lane, session }, state.switches, io), lane))
+    const outcome = await spec.settle(standing, report, { lane, session }, state.switches, io)
+    await write(key, remember(standing.memory, outcome, lane))
+    if (didAct(outcome)) await acted(key)
   }
   const settleReports = async () => {
     for (const subject of state.subjects) {
@@ -220,7 +226,9 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
 
   const couldNotStart = (lane: Lane<S, D, Io, W, L>, key: K, why: string) => `Could not start ${lane.name} for ${source.label(key)}: ${why}`
 
+  // Brian's watch on the subject outranks the lane's switch both ways.
   const modeFor = (lane: Lane<S, D, Io, W, L>, subject: S): Mode => {
+    if (subject.memory.watch !== null) return subject.memory.watch
     if (lane.modeOf !== undefined) return lane.modeOf(state.switches, subject)
     return lane.switch === null ? "off" : state.switches[lane.switch]
   }
@@ -237,8 +245,9 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
   const tickLane = async (lane: Lane<S, D, Io, W, L>) => {
     // The lane looks at each subject its own way — its mode, its press — but every outcome folds into the memory as it stands.
     const subjects = state.subjects.map((subject) => asSeenBy(subject, lane.name, modeFor(lane, subject)))
+    // A pending press fails on a stop; behind a wait it stands until time lifts it.
     for (const subject of subjects.filter((subject) => subject.memory.pending === lane.name)) {
-      const reasons = refusals(lane.rules, subject, io.settings.me)
+      const reasons = stops(lane.rules, subject, io.settings.me)
       const key = source.keyOf(subject)
       if (reasons.length) {
         const previous = beforePress.get(key) ?? { ...memoryOf(key), pressed: false }
@@ -257,6 +266,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
       try {
         const outcome = await lane.work(subject, io, handoff)
         await write(key, remember(memoryOf(key), outcome, lane.name))
+        if (didAct(outcome)) await acted(key)
         beforePress.delete(key)
       } catch (error) {
         // One subject's refusal is that subject's to show; the lane goes on to the others, and the board stays up.
@@ -268,13 +278,21 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
   }
 
   // The roster is read before the reports are: a report filed while the source answered is a report, not a quit.
-  const tick = async () => {
+  const pass = async () => {
     if (isRefreshDue()) await refreshUnlessResting()
     else await syncRoster()
     await settleReports()
     await settleQuits()
     await reapStalled()
     for (const lane of lanes) await tickLane(lane)
+  }
+
+  // One tick at a time: a start takes minutes (the clone), and a second tick meanwhile would start the same subject again, since the session is remembered only once the start returns.
+  let ticking: Promise<void> | null = null
+  const tick = () => {
+    if (ticking !== null) return ticking
+    ticking = pass().finally(() => { ticking = null })
+    return ticking
   }
 
   const laneNamed = (name: L) => {
@@ -297,7 +315,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     if (isBusy(memory) || memory.pending) return
     const next = presses.press(memory, laneName, words, undoes)
     if (!subject) throw new Error(`${source.label(key)} is no longer on the board. Refresh and try again.`)
-    const reasons = refusals(lane.rules, withMemory(subject, next), io.settings.me)
+    const reasons = stops(lane.rules, withMemory(subject, next), io.settings.me)
     if (reasons.length && words !== null) { await write(key, next); quicken(); return }
     if (reasons.length) throw new Error(`Cannot ${lane.name} ${source.label(key)}: ${reasonsOf(reasons)}. Refresh and try again.`)
     beforePress.set(key, memory)
@@ -316,10 +334,13 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     answer:  (key: K, text: string) => write(key, presses.answer(memoryOf(key), text)),
     mute:    (key: K, at: Stamp | "*") => write(key, presses.mute(memoryOf(key), at)),
     unmute:  (key: K) => write(key, presses.unmute(memoryOf(key))),
+    watch:   (key: K, how: Watch) => write(key, presses.watch(memoryOf(key), how)),
+    unwatch: (key: K) => write(key, presses.unwatch(memoryOf(key))),
     discard: (key: K) => write(key, presses.discard(memoryOf(key))),
     // Stop is ours to say only over our own workers; another context's stay theirs.
     stop:    async (key: K) => {
       for (const session of ownedSessions(memoryOf(key)).filter(isRunning)) await io.workers.stop(session)
+      beforePress.delete(key)
       await write(key, presses.stopped(memoryOf(key), ownedLanes))
     },
     // A Worker that took the subject up on its own hands its session over: it is watched from that session on, as the lane's.
@@ -327,5 +348,5 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     setSwitch,
   }
 
-  return { read, listed, load, refresh, quicken, tick, isRefreshDue, restingUntil, write, amend, memoryOf, subjectOf, ownedSessions, actions }
+  return { read, listed, load, refresh, quicken, tick, isRefreshDue, restingUntil, write, amend, acted, memoryOf, subjectOf, ownedSessions, actions }
 }

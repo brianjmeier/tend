@@ -1,7 +1,7 @@
 # WB-02 — Place shapes relative to existing shapes
 
 ID: WB-02
-Status: ready-for-agent
+Status: built — evidence below
 Type: task
 Priority: unprioritized
 Blocked by: none (ticket dependencies)
@@ -18,10 +18,12 @@ An authoring helper resolves a small agreed set of relative placements into ordi
 
 ## Acceptance criteria
 
-- [ ] Implement below and rightOf with explicit gap/alignment against a supplied board revision; demonstrate both in a representative drawing task.
-- [ ] Demonstrate placing a shape below or to the right of an existing shape with predictable spacing.
-- [ ] A missing or invalid anchor produces a clear refusal without partially changing the board.
-- [ ] Stored board data remains ordinary editable geometry; placement interpretation stays outside the daemon.
+- [x] Implement below and rightOf with explicit gap/alignment against a supplied board revision; demonstrate both in a representative drawing task. — `examples/board-authoring/relative-placement.ts`, covered by `relative-placement.test.ts` and `tests/acceptance/board-authoring.test.ts`.
+- [x] Demonstrate placing a shape below or to the right of an existing shape with predictable spacing. — The `boardPlace` action; in #210 the same rules also place a whole flowchart against an anchor (`examples/contexts/brian/lib/board-actions.test.ts`).
+- [x] A missing or invalid anchor produces a clear refusal without partially changing the board. — A missing, ambiguous or non-box anchor, a negative gap and non-finite bounds all refuse before any patch is issued.
+- [x] Stored board data remains ordinary editable geometry; placement interpretation stays outside the daemon. — The helper returns plain geometry; the daemon sees only `board.patch`, and placement is one-time rather than a retained constraint.
+
+Availability (#210): the helper is shared at `examples/contexts/brian/lib/board-authoring/` and `boardPlace` is published by every context in that profile whose agents hold a session board — Workers and PRs. Completion evidence is the try-it step: a new conversation in either context, asked to add a box beside an existing one.
 
 ## Open questions / prerequisites
 

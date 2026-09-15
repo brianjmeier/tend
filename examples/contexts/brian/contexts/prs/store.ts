@@ -1,10 +1,10 @@
 // store.ts — the lane store over one GitHub query: its read, its budget, the stack tree, and the presses only a PR has. Imports facts, memory, rules, lanes, view, lib/lanes.
 
 import { factsOf, mergedFactsOf, PULLS_QUERY, type GitHubFacts, type PullNode } from "./facts"
-import { lanes, rereviewBrief, settle, stackOrder, startWorker, verdictFor, type Io } from "./lanes"
+import { lanes, postReview, rereviewBrief, settle, stackOrder, startReviewer, type Io } from "./lanes"
 import type { Handoff } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
-import { EMPTY_MEMORY, presses, remember, STATE, SWITCHES, type LaneName, type Memory, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
+import { EMPTY_MEMORY, presses, remember, STATE, SWITCHES, underMode, type LaneName, type Memory, type PullRequest, type Report, type Review, type Session, type SwitchName, type Watch } from "./memory"
 import { isMine } from "./rules"
 import { rowOf, type Row } from "./view"
 
@@ -46,12 +46,21 @@ const wokenWhicheverLane: Handoff<PullRequest, LaneName> = (from, _to, pr) => pr
 
 export type Store = ReturnType<typeof makeStore>
 
-export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
+export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   let budget: Budget | null = initial.budget ?? null
   const { prs, budget: _, ...laneInitial } = initial
 
-  // The budget a read reports is the whole read's: every page's cost, and the remaining after the last.
+  // Every change Tend makes on GitHub is stamped at this boundary, so no lane can forget to: the PR's lanes wait for a read that began after it.
+  const acting = <Args extends unknown[], Result>(change: (number: number, ...args: Args) => Promise<Result>) => async (number: number, ...args: Args): Promise<Result> => {
+    const result = await change(number, ...args)
+    await core.acted(number)
+    return result
+  }
+  const io: Io = { ...outer, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), setDraft: outer.github.setDraft && acting(outer.github.setDraft) } }
+
+  // The budget a read reports is the whole read's: every page's cost, and the remaining after the last. The read is stamped with when it began: an act after that is not in it.
   const readAllPages = async (): Promise<GitHubFacts[]> => {
+    const who = { me: io.settings.me, reviewBot: io.settings.reviewBot, now: io.now() }
     const variables = { owner: io.settings.owner, name: io.settings.repo, me: io.settings.me, bot: io.settings.reviewBot }
     const nodes: PullNode[] = []
     let read: Budget | null = null
@@ -64,7 +73,6 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
       after = page.repository.pullRequests.pageInfo.hasNextPage ? page.repository.pullRequests.pageInfo.endCursor : null
     } while (after !== null)
     budget = read
-    const who = { me: io.settings.me, reviewBot: io.settings.reviewBot, now: io.now() }
     return nodes.map((node) => factsOf(node, who))
   }
 
@@ -98,7 +106,7 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
 
   const read = (): StoreState => ({ ...core.read(), prs: core.read().subjects, budget })
   const rows = (): Row[] => core.listed().map((pr) => rowOf(pr, io.settings.me, core.read().switches, io.now()))
-  const underReviewing = (pr: PullRequest): PullRequest => ({ ...pr, memory: { ...pr.memory, mode: core.read().switches.reviewing } })
+  const underReviewing = (pr: PullRequest): PullRequest => underMode(pr, core.read().switches.reviewing)
 
   const actions = {
     fix:       (n: number, words: string | null = null) => core.actions.press(n, "fix", words),
@@ -111,6 +119,8 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
       return core.actions.mute(n, mine ? "*" : pr?.gh.head ?? "")
     },
     unmute:    core.actions.unmute,
+    watch:     (n: number, how: Watch) => core.actions.watch(n, how),
+    unwatch:   core.actions.unwatch,
     discard:   core.actions.discard,
     stop:      core.actions.stop,
     // A draft of a head that moved is never posted: the reviewer looks at the diff since, and the draft waits for its replacement.
@@ -120,9 +130,9 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
       if (pr === undefined || draft === null) throw new Error(`#${n} has no draft to post`)
       if (draft.head !== pr.gh.head) {
         const reviewing = underReviewing(pr)
-        return core.write(n, remember(pr.memory, await startWorker(reviewing, "review", io, rereviewBrief(reviewing, draft), wokenWhicheverLane), "review"))
+        return core.write(n, remember(pr.memory, await startReviewer(reviewing, io, rereviewBrief(reviewing, draft), wokenWhicheverLane), "review"))
       }
-      await io.github.post(n, draft, draft.head, verdictFor(pr.gh, draft))
+      await postReview(pr, draft, io)
       await core.write(n, presses.postDone(core.memoryOf(n), draft.head, "review"))
       core.quicken()
     },

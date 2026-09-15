@@ -94,12 +94,12 @@ export default defineContext({ id: 'drawing', title: 'Drawing', machine: local({
       }
     }
     await expectOk(world, "board.patch", { ...target, ops: [
-      { op: "set", id: "review:node:A", fields: { x: 650, text: "Edited request" } },
-      { op: "set", id: "review:edge:0", fields: { text: "Check" } },
+      { op: "set", id: "review:0:node:A", fields: { x: 650, text: "Edited request" } },
+      { op: "set", id: "review:0:edge:0", fields: { text: "Check" } },
     ] })
     const edited = await read()
-    expect(edited.shapes.find((shape: { id: string }) => shape.id === "review:node:A")).toMatchObject({ x: 650, text: "Edited request" })
-    expect(edited.shapes.find((shape: { id: string }) => shape.id === "review:edge:0")).toMatchObject({ text: "Check" })
+    expect(edited.shapes.find((shape: { id: string }) => shape.id === "review:0:node:A")).toMatchObject({ x: 650, text: "Edited request" })
+    expect(edited.shapes.find((shape: { id: string }) => shape.id === "review:0:edge:0")).toMatchObject({ text: "Check" })
     for (const [name, input] of [
       ["place", { anchor: "missing", relation: "below", newId: "bad", gap: 20, alignment: "center" }],
       ["diagram", { source: "flowchart TD\nA[Unsafe]\nclick A call()", namespace: "invalid" }],

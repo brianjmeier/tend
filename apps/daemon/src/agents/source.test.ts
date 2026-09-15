@@ -316,9 +316,25 @@ describe("the tend-board skill", () => {
       "Arrows route themselves",
       'route: "auto"',
       'route: "hand"',
+      /* The practices an agent writes to before it calls anything, always on,
+         and the tool catalogue it chooses from — no route is prescribed. */
+      "flowchart TD",
+      "the node list and the edge list",
+      "One diagram answers one question",
+      "at most 5 words / 40",
+      "A sentence is not a label",
+      "Every node sits on an edge",
+      "bind to shape ids, never to points",
+      "Place beside, never on top",
+      "a colour or one more node",
+      "The tools, and what each is good at",
+      "pick what suits the drawing",
+      "The same content written twice",
     ]) {
       expect(written).toContain(named)
     }
+    /* The image is the last check, not the first, and it is one line. */
+    expect(written).toMatch(/Look once at the image/)
     expect(written).toMatch(/Look at it only at key moments/)
     expect(written).toMatch(/when the user asks you in plain words/)
     expect(written).not.toContain("Diagram, don't write")
@@ -326,5 +342,13 @@ describe("the tend-board skill", () => {
     expect(pairing).toBe(TEND_PAIRING_SKILL)
     expect(pairing).toContain("Diagram, don't write")
     expect(pairing).toContain("One idea per box")
+    /* The pairing skill points at the numbers; it does not restate them. */
+    expect(pairing).toContain("the `tend-board` skill")
+    /* No skill ranks the ways to draw or caps a diagram by node count. */
+    for (const source of [written, pairing]) {
+      expect(source).not.toMatch(/\b(first|second) way\b/)
+      expect(source).not.toMatch(/at most 12 nodes/i)
+    }
+    expect(pairing).not.toContain("40 characters")
   })
 })

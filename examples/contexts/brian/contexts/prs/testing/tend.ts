@@ -49,9 +49,13 @@ const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => {
     reviewRequests: { nodes: (pull.requestedReviewers ?? []).map((login) => ({ requestedReviewer: { login: loginOf(login, dev) } })) },
     commits: { nodes: [{ commit: { committedDate: iso(committedAt), statusCheckRollup: ci === "unknown" ? null : { state: ROLLUP[ci] }, author: { user: { login: loginOf(pull.lastCommitBy ?? pull.author ?? "reviewer-alpha", dev) } } } }] },
     myReviews: { nodes: pull.myReviewAt === undefined ? [] : [{ commit: { oid: pull.myReviewAt } }] },
+    myVerdicts: { nodes: pull.myVerdictAt === undefined ? [] : [{ commit: { oid: pull.myVerdictAt } }] },
     botReviews: { nodes: botReviewedAt === null ? [] : [{ commit: { oid: botReviewedAt } }] },
     latestReviews: { nodes: [...(pull.changesRequestedBy ?? []).map((login) => ({ author: { login: loginOf(login, dev) }, state: "CHANGES_REQUESTED" as const })), ...(pull.reviewBot === "changesRequested" ? [{ author: { login: bot }, state: "CHANGES_REQUESTED" as const }] : [])] },
-    comments: { nodes: pull.hasNudgedThisHead ? [{ author: { login: dev }, body: `@${bot} I pushed, please rereview`, createdAt: iso(committedAt + MINUTE_MS) }] : [] },
+    comments: { nodes: [
+      ...(pull.hasNudgedThisHead ? [{ author: { login: dev }, body: `@${bot} I pushed, please rereview`, createdAt: iso(committedAt + MINUTE_MS) }] : []),
+      ...claimCommentsOf(pull, head, dev, now),
+    ] },
     reviewThreads: {
       nodes: (pull.threads ?? []).map((thread) => ({
         isResolved: thread.isResolved ?? false,
@@ -60,6 +64,21 @@ const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => {
       })),
     },
   }
+}
+
+/** The claim protocol's comments, as another agent (or we) would have left them. */
+const claimCommentsOf = (pull: WorldPull, head: string, dev: string, now: number): PullNode["comments"]["nodes"] => {
+  const claim = pull.reviewClaim
+  if (claim === undefined) return []
+  const agent = claim.agent ?? "prra"
+  const at = claim.atOlderHead ? OLDER_HEAD : head
+  const by = loginOf(claim.by, dev)
+  const claimedAt = now - (claim.hoursAgo ?? 1) * HOUR_MS
+  return [
+    { author: { login: by }, body: `<!-- ${agent}:claim head=${at} -->\n🤖 Automated review by ${agent} started at head ${at.slice(0, 7)}.`, createdAt: iso(claimedAt) },
+    ...(claim.isClosed ? [{ author: { login: by }, body: `<!-- ${agent}:close head=${at} -->\n🤖 ${agent}'s review is posted.`, createdAt: iso(claimedAt + MINUTE_MS) }] : []),
+    ...(claim.closedBy === undefined ? [] : [{ author: { login: claim.closedBy }, body: `<!-- ${claim.closedBy}:close head=${at} -->`, createdAt: iso(claimedAt + MINUTE_MS) }]),
+  ]
 }
 
 export type ReviewReport = { pr: number; event?: "APPROVE" | "REQUEST_CHANGES" | "COMMENT"; head?: string; needsBrian?: boolean }
@@ -88,8 +107,10 @@ export const tendOf = async (world: World) => {
   const files = new Map<string, string>()
   let spawns = 0
   let whileAnswering: (() => Promise<void>) | null = null
+  let whileStarting: (() => Promise<void>) | null = null
   let refusingUntil = 0
   let daemonRefusal: string | null = null
+  let commentRefusal: string | null = null
   const lost = new Set<string>()
   const shelved = new Set<string>()
 
@@ -111,6 +132,7 @@ export const tendOf = async (world: World) => {
         draft: remembered.draft === undefined ? null : { kind: "reviewed", head: remembered.draft.head ?? head, summary: "one finding", verdict: remembered.draft.event, findings: Array.from({ length: remembered.draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), needsBrian: true },
         instruction: remembered.instruction ?? null,
         mutedAt: remembered.muted === undefined ? null : isMine ? "*" : remembered.muted === "atHead" ? head : OLDER_HEAD,
+        watch: remembered.watch ?? null,
       }
       return [[String(candidate.number), memory]]
     })),
@@ -133,9 +155,12 @@ export const tendOf = async (world: World) => {
         if (meanwhile !== null) await meanwhile()
         return { repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: "" }, nodes: [...pulls.values()].filter((candidate) => !candidate.isMerged).map((candidate) => nodeOf(candidate, world, nowMs)) } } }
       },
-      post: async (number, _review, at, verdict) => { happened.push({ kind: "posted", pr: number, head: at, event: verdict }) },
+      post: async (number, review, at, verdict) => { happened.push({ kind: "posted", pr: number, head: at, event: verdict, body: review.summary }) },
       autoMerge: async (number, on) => { happened.push({ kind: "autoMerge", pr: number, on }) },
-      comment: async (number, body) => { happened.push({ kind: "commented", pr: number, body }) },
+      comment: async (number, body) => {
+        if (commentRefusal !== null) throw new Error(commentRefusal)
+        happened.push({ kind: "commented", pr: number, body })
+      },
     },
     roster: async () => [...roster.values()],
     workers: {
@@ -148,6 +173,9 @@ export const tendOf = async (world: World) => {
           return { session: { ...remembered, running: false }, isNew: false }
         }
         if (daemonRefusal !== null) throw new Error(daemonRefusal)
+        const meanwhile = whileStarting
+        whileStarting = null
+        if (meanwhile !== null) await meanwhile()
         spawns += 1
         const session: Session = { id: `sess-${spawns}`, running: true, checkout: `/clones/${branch}`, startedAt: nowMs, lastActiveAt: nowMs }
         roster.set(session.id, session)
@@ -185,13 +213,24 @@ export const tendOf = async (world: World) => {
       nowMs += 4 * MINUTE_MS
       await store.tick()
     },
+    /** The next tick, half a minute on: sooner than GitHub is read again, so the snapshot is the one the last tick acted on. */
+    tickSoon: async () => {
+      nowMs += MINUTE_MS / 2
+      await store.tick()
+    },
     wait: (minutes: number) => { nowMs += minutes * MINUTE_MS },
     /** What happens out in the world while GitHub is still answering the next read. */
     whileGitHubAnswers: (meanwhile: () => Promise<void>) => { whileAnswering = meanwhile },
+    /** What happens while the daemon is still standing the next worker up — the clone takes minutes. */
+    whileDaemonStarts: (meanwhile: () => Promise<void>) => { whileStarting = meanwhile },
+    /** Brian's Refresh: read GitHub again now, as the context's `refresh` action does. */
+    refresh: async () => { store.quicken(); await store.tick() },
     /** GitHub refuses every read for this long: the budget is spent. */
     githubRefusesFor: (minutes: number) => { refusingUntil = nowMs + minutes * MINUTE_MS },
     /** The daemon refuses every start until told otherwise: a workspace policy, a branch it cannot find. */
     daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
+    /** GitHub refuses every comment until told otherwise: a secondary rate limit on back-to-back content. */
+    githubRefusesComments: (reason: string | null) => { commentRefusal = reason },
     /** The daemon no longer has this session at all, though the roster still lists it — it was killed after the roster was read. */
     daemonLoses: (session: string) => { lost.add(session) },
     /** The daemon moved this session to the archive after the roster was read. */
@@ -213,6 +252,8 @@ export const tendOf = async (world: World) => {
       answer: (pr: number, words: string) => store.actions.answer(pr, words),
       mute: (pr: number) => store.actions.mute(pr),
       unmute: (pr: number) => store.actions.unmute(pr),
+      watch: (pr: number, how: "ask" | "auto") => store.actions.watch(pr, how),
+      unwatch: (pr: number) => store.actions.unwatch(pr),
       autoMerge: (pr: number, on: boolean) => store.actions.autoMerge(pr, on),
       switch: (name: "fixing" | "reviewing", mode: Mode) => store.actions.setSwitch(name, mode),
     },
@@ -242,6 +283,7 @@ export const tendOf = async (world: World) => {
         instructions: memory?.instruction == null ? [] : [memory.instruction],
         isWatched: memory?.pressed === true || session !== null,
         isMuted: memory?.mutedAt != null,
+        watch: memory?.watch ?? null,
       }
     },
     dispose: () => {},

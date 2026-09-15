@@ -147,22 +147,23 @@ describe("a tool result the page carried head-first", () => {
     omitted: { bytes: 9000, lines: 240 }, content: { id: "k1", byteLength: 9000 },
   }
   const opened: string[] = []
-  const row = (read: ContentPort["read"]) => render(
-    <ContentContext.Provider value={{ read, open: (content) => void opened.push(content.id) }}>
+  const row = (complete: ContentPort["complete"]) => render(
+    <ContentContext.Provider value={{ complete, open: (content) => void opened.push(content.id) }}>
       <Entry entry={{ kind: "assistant", key: "a1", textParts: [], thinkingParts: [], tools: [tool], stopReason: null, errorMessage: null, model: null }} />
     </ContentContext.Provider>,
   )
-  test("says what is waiting and pulls it in under the head, in place", async () => {
-    const view = row(async () => ({ text: "line 0\nline 1\nline 2\nline 3", complete: true, byteLength: 9000 }))
+  test("says what is waiting and asks for the entry whole, in place", async () => {
+    const completed: string[] = []
+    const view = row(async (content) => { completed.push(content.id); return { complete: true } })
     fireEvent.click(view.getByRole("button", { name: /bash/ }))
     expect(view.getByText("line 0\nline 1", { normalizer: text => text })).toBeDefined()
     fireEvent.click(view.getByRole("button", { name: "+240 lines — show the rest" }))
-    await waitFor(() => expect(view.getByText("line 0\nline 1\nline 2\nline 3", { normalizer: text => text })).toBeDefined())
+    await waitFor(() => expect(completed).toEqual(["k1"]))
     // The row stayed the row: no dialog stood between the hand and the text.
     expect(view.queryByRole("dialog")).toBeNull()
   })
   test("a remainder past the row's budget routes to the viewer instead of a piece of itself", async () => {
-    const view = row(async () => ({ text: "", complete: false, byteLength: 9 * 1024 * 1024 }))
+    const view = row(async () => ({ complete: false }))
     fireEvent.click(view.getByRole("button", { name: /bash/ }))
     fireEvent.click(view.getByRole("button", { name: "+240 lines — show the rest" }))
     const open = await view.findByRole("button", { name: "open the full content" })
@@ -188,7 +189,7 @@ describe("selected tool body custody", () => {
   test("custom bodies receive literal identity, and null cannot hide host refusal or original access", () => {
     const seen: unknown[] = [], opened: string[] = []
     const Body = (props: import("../../../kit/src/conversation").ConversationToolBodyProps) => { seen.push(props.tool); return <p>Authored body</p> }
-    const tree = (component: typeof Body | null) => <ContentContext.Provider value={{ read: async () => ({ text: "original", complete: true, byteLength: 8 }), open: ref => { opened.push(ref.id) } }}><ToolPresentationContext.Provider value={{ sessionId: "actual-session", epoch: 9, component }}><Entry entry={entry} /></ToolPresentationContext.Provider></ContentContext.Provider>
+    const tree = (component: typeof Body | null) => <ContentContext.Provider value={{ complete: async () => ({ complete: true }), open: ref => { opened.push(ref.id) } }}><ToolPresentationContext.Provider value={{ sessionId: "actual-session", epoch: 9, component }}><Entry entry={entry} /></ToolPresentationContext.Provider></ContentContext.Provider>
     const view = render(tree(Body))
     expect(seen[0]).toMatchObject({ sessionId: "actual-session", epoch: 9, entryKey: "entry-key", toolCallId: "actual-call", toolName: "custom_edit", call: { arguments: { count: 42 }, completeness: "complete" }, result: { content: ["literal", 7], details: { nested: true }, isError: true }, phase: "completed" })
     expect(view.getByText("failed")).toBeDefined()

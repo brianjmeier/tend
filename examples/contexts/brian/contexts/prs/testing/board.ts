@@ -9,7 +9,7 @@ import type { GitHubFacts, Thread as Fact } from "../facts"
 import { EMPTY_MEMORY, type Memory, type PullRequest, type Session } from "../memory"
 import { flatten, pageOf, PLATES } from "../page"
 import { withParents } from "../store"
-import { rowOf, type Press, type Row } from "../view"
+import { isWaitingOnBrian, rowOf, type Press, type Row } from "../view"
 import { DEV, headOf, loginOf, ME, NOW, type InboxSeen, type Plate, type Seen, type Thread, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
@@ -52,6 +52,7 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     approvalsShort: pull.isApprovalShort ? 1 : 0,
     lastCommitBy: loginOf(pull.lastCommitBy ?? pull.author ?? "reviewer-alpha", dev),
     myLastReviewAt: pull.myReviewAt ?? null,
+    myLastVerdictAt: pull.myVerdictAt ?? null,
     isApproved: pull.isApproved ?? false,
     isAutoMergeOn: pull.isAutoMergeOn ?? false,
     isQueued: pull.isQueued ?? false,
@@ -59,7 +60,15 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     headAgeMs: (pull.headAgeMinutes ?? 60) * 60_000,
     reviewBotReviewedAt: pull.reviewBot === "reviewedHead" ? head : pull.reviewBot === "reviewedOlderHead" ? OLDER_HEAD : null,
     hasNudgedThisHead: pull.hasNudgedThisHead ?? false,
+    readAt: now,
+    reviewClaim: claimOf(pull, dev),
   }
+}
+
+const claimOf = (pull: WorldPull, dev: string): GitHubFacts["reviewClaim"] => {
+  const claim = pull.reviewClaim
+  if (claim === undefined || claim.isClosed || claim.atOlderHead) return null
+  return { agent: claim.agent ?? "prra", by: loginOf(claim.by, dev), ageMs: (claim.hoursAgo ?? 1) * HOUR_MS }
 }
 
 const sessionOf = (pull: WorldPull, now: number): Session | null => {
@@ -83,7 +92,9 @@ export const memoryOf = (pull: WorldPull, world: World): Memory => {
     question: remembered.fix?.state === "question" ? remembered.fix.question ?? "" : null,
     instruction: remembered.instruction ?? null,
     draft: draft === undefined ? null : { kind: "reviewed", head: draft.head ?? head, summary: "", verdict: draft.event, findings: Array.from({ length: draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), needsBrian: true },
+    handled: remembered.isHandledAtHead ? { review: head } : {},
     mutedAt,
+    watch: remembered.watch ?? null,
   }
 }
 
@@ -112,6 +123,7 @@ const seenOf = (row: Row): Seen => ({
   landsAfter: row.parent,
   alsoAsked: row.alsoAsked,
   isMuted: row.isMuted,
+  watch: row.watch,
   refusal: row.actionError,
 })
 
@@ -149,7 +161,7 @@ export const page = (world: World): Record<Plate, number[]> => {
 /** What the page tells the Inbox: every row waiting on Brian's answer. */
 export const inboxOf = (world: World): InboxSeen[] =>
   rowsOf(world)
-    .filter((row) => row.press === "answer" || row.press === "post")
+    .filter(isWaitingOnBrian)
     .map((row) => ({ id: `pr:${row.number}`, what: row.headline, at: world.now ?? NOW, unresolved: true, target: { kind: "desk", key: String(row.number) } }))
 
 export { ME }

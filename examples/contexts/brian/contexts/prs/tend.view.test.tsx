@@ -267,7 +267,7 @@ describe("the Pull requests page", () => {
 		expect(within(green).getByRole("menuitem", { name: "Mute" })).toBeDefined();
 		/* The ⋯ in three groups (R9): the verbs · GitHub · Copy. */
 		expect(within(green).getAllByRole("separator")).toHaveLength(2);
-		expect(within(green).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Convert to draft", "Mute", "Open on GitHub", "Copy PR number"]);
+		expect(within(green).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Convert to draft", "Mute", "Watch", "Watch & push", "Open on GitHub", "Copy PR number"]);
 	});
 
 	test("a hover verb is offered only where the lane would take the press: Fix beside Auto merge on a green row that owes a fix, Review on a Volunteers row, neither where CI is not green or nobody asked", () => {

@@ -1,0 +1,3 @@
+# See the root bunfig.toml: the DOM stands before react-dom loads.
+[test]
+preload = ["../packages/renderer/test-support/test-dom.ts"]

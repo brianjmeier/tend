@@ -9,29 +9,43 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
 ```
 
 - **rules.ts** — a rule is a named question that carries its reason; a table
-  is read top-down and `pick` is total (the last entry always holds).
+  is read top-down and `pick` is total (the last entry always holds). A rule
+  made with `wait` refuses in a way time lifts: a press stands pending behind
+  it (`waits`) instead of failing (`stops`).
 - **memory.ts** — what only Tend knows about a subject: one session per lane,
   the stamp each lane handled it at, the `refs` handling left on it (a
   builder's pull request, kept after the builder is gone), a worker's
   question, Brian's words, a drafted `D`, a mute, a press and the lane it was for (`pressedFor`: only
   that lane reads the subject as pressed — two lanes may share one subject),
-  a waiting proposal (`wants`). `remember(memory, outcome, lane)` folds an
-  `Outcome` in under the lane whose worker it is; `presses` are Brian's. One versioned file holds the switches and every
+  a waiting proposal (`wants`), the stamp each workerless lane last `acted`
+  at, when Tend last changed the subject on the source (`actedAt`), and
+  Brian's `watch` on it (the mode it runs at whatever the switch; Watch and
+  Mute are opposite words, each press ends the other). `remember(memory,
+  outcome, lane)` folds an `Outcome` in under the lane whose worker it is;
+  `presses` are Brian's. One versioned file holds the switches and every
   memory; `decodeState` folds an older file's one `session`/`handledAt` in
   (`legacyLanes`: a session no lane claims goes to the lane that handled or
-  was pressed for it, else the first; a stamp no lane claims was every lane's).
+  was pressed for it, else the first; a stamp no lane claims was every lane's)
+  and its stamps kept under their own names (`legacyStamps: { nudgedAt: "nudge" }`).
 - **lane.ts** — a lane is a name, a switch, rules and one way to work.
-  `memoryRules(stampOf)` are the rules the memory answers (`isNotMuted`,
-  `isNotBusy`, `hasNoDraft`, `isNotHandled(lane, {durable})`, `isNotGivenUp`,
-  `isAllowed`); the source's rules come first in every lane, the switch last.
+  `memoryRules({stampOf, readAtOf, source})` are the rules the memory answers
+  (`isCaughtUp` — a wait: a read older than Tend's last act on the subject
+  answers nothing yet — `isNotMuted`, `isNotBusy`, `hasNoDraft`,
+  `isNotHandled(lane, {durable})`, `isNotGivenUp`, `isAllowed`); the source's
+  rules come first in every lane, the switch last.
   `startWorker(subject, lane, …)` wakes the lane's own session, else the one
   the store's `handoff` hands over, else delegates a new one.
-- **store.ts** — the tick: refresh when due (60 s → 120 s → 240 s while the
-  fingerprint holds; a press quickens), sync the roster, settle reports (told
-  which lane's session filed), count a silent stop as a failure, reap stalled
-  sessions, run every lane in order within capacity. `press` runs a lane under
-  ask and shows a refusal on the row; `go` is the press of the lane that
-  asked. A `Source` says how to read, build, key, stamp and ghost a subject;
+- **store.ts** — the tick, one at a time (a second tick meanwhile joins the
+  one under way — a start takes minutes): refresh when due (60 s → 120 s →
+  240 s while the fingerprint holds; a press quickens), sync the roster,
+  settle reports (told which lane's session filed), count a silent stop as a
+  failure, reap stalled sessions, run every lane in order within capacity,
+  each lane reading a subject under Brian's `watch` on it else its switch. A
+  pending press fails on a stop and stands behind a wait. `press` runs a lane
+  under ask and shows a refusal on the row; `go` is the press of the lane
+  that asked. `acted(key)` is what a context wraps its source's writes with,
+  so no lane can forget to stamp; an `acted` outcome, or a `handled` one that
+  `acted`, stamps on its own. A `Source` says how to read, build, key, stamp and ghost a subject;
   a `Pace` lets a priced source stretch the cadence.
 - **tree.ts** — `forestOf(rows, {keyOf, parentOf})`, `flatten`, `countOf`:
   rows nested under the row they belong to. The context puts its own

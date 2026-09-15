@@ -1,7 +1,7 @@
 // lane.ts — a lane is a name, a switch, a list of rules and one way to work; the rules Tend's own memory answers live here. Imports rules, memory.
 
 import { asReadBy, hasGivenUp, isBusy, isHandledBy, isHandledFor, isMutedAt, isRunning, sessionsOf, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
-import { doesPass, rule, type Rule } from "./rules"
+import { doesPass, rule, wait, type Rule } from "./rules"
 
 export type Workers = {
   /** The remembered session when the daemon still has it — on the board, or back from the archive — else a new one started on the goal. */
@@ -43,8 +43,17 @@ export type Lane<S, D, Io, W extends string = string, L extends string = string>
 export const doesOwnSessions = <S, D, Io>(lane: Pick<Lane<S, D, Io>, "ownsSessions">) => lane.ownsSessions !== false
 export const doesAskBeforeStarting = <S, D, Io>(lane: Pick<Lane<S, D, Io>, "asksBeforeStarting">) => lane.asksBeforeStarting === true
 
-/** The rules Tend's memory answers, for a subject whose stamp is read by `stampOf`. The source's reasons come first in every lane; these follow, the switch last. */
-export const memoryRules = <S extends Remembered<unknown, L>, L extends string = string>(stampOf: (subject: S) => Stamp) => ({
+/** How the store reads its source: the subject's stamp, and — for a source Tend writes to — when the read that produced the subject began, and the source's name for the row. */
+export type Reading<S> = { stampOf: (subject: S) => Stamp; readAtOf?: (subject: S) => number; source?: string }
+
+/** The rules Tend's memory answers, for a subject read as `reading` says. The source's reasons come first in every lane; these follow, the switch last. */
+export const memoryRules = <S extends Remembered<unknown, L>, L extends string = string>(reading: Reading<S> | ((subject: S) => Stamp)) => {
+  const { stampOf, readAtOf = () => Infinity, source = "the source" } = typeof reading === "function" ? { stampOf: reading } : reading
+  return memoryRulesOf<S, L>(stampOf, readAtOf, source)
+}
+const memoryRulesOf = <S extends Remembered<unknown, L>, L extends string = string>(stampOf: (subject: S) => Stamp, readAtOf: (subject: S) => number, source: string) => ({
+  /** A read older than Tend's last act on the subject answers nothing yet: a press stands pending behind the next read. */
+  isCaughtUp:        wait<S>("isCaughtUp",        `${source} has not caught up`, (s) => readAtOf(s) > s.memory.actedAt),
   isNotMuted:        rule<S>("isNotMuted",        "muted",                     (s) => !isMutedAt(s.memory, stampOf(s))),
   isNotBusy:         rule<S>("isNotBusy",         "a worker is on it",         (s) => !isBusy(s.memory)),
   hasSession:        rule<S>("hasSession",        "no worker",                 (s) => sessionsOf(s.memory).length > 0),
@@ -57,7 +66,8 @@ export const memoryRules = <S extends Remembered<unknown, L>, L extends string =
   isAllowed:         rule<S>("isAllowed",         "switch off",                (s) => s.memory.pressed || s.memory.mode !== "off"),
 })
 
-export const underMode = <S extends Remembered<D, L>, D, L extends string>(subject: S, mode: Mode): S => ({ ...subject, memory: { ...subject.memory, mode } })
+/** The subject under the mode its lane runs it at this tick: Brian's watch on it, else the lane's. */
+export const underMode = <S extends Remembered<D, L>, D, L extends string>(subject: S, fallback: Mode): S => ({ ...subject, memory: { ...subject.memory, mode: subject.memory.watch ?? fallback } })
 /** The subject as one lane looks at it: under the lane's mode, pressed only if the press was its. */
 export const asSeenBy = <S extends Remembered<D, L>, D, L extends string>(subject: S, lane: L, mode: Mode): S => ({ ...subject, memory: { ...asReadBy(subject.memory, lane), mode } })
 export const pressed = <S extends Remembered<D, L>, D, L extends string>(subject: S): S => ({ ...subject, memory: { ...subject.memory, pressed: true } })

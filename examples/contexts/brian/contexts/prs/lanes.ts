@@ -1,11 +1,11 @@
 // lanes.ts — a lane is a name, a switch, a list of rules and one way to start a worker. Imports facts, memory, rules, lib/lanes.
 
-import { short, threadsAwaitingAuthor } from "./facts"
+import { claimMarker, closeMarker, short, threadsAwaitingAuthor } from "./facts"
 import type { Head, GitHubFacts } from "./facts"
 import { fresh, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
 import type { Filed } from "./lib/lanes/store"
-import type { LaneName, Mode, Outcome, PullRequest, Report, Review, Switches, SwitchName, Verdict } from "./memory"
-import { doesOweFix, hasHeadSettled, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCiGreenToReview, isMerged, isMine, isNotBusy, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isReviewBotBehind, isReviewWanted } from "./rules"
+import { underMode, type LaneName, type Mode, type Outcome, type PullRequest, type Report, type Review, type Switches, type SwitchName, type Verdict } from "./memory"
+import { doesOweFix, hasHeadSettled, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isMerged, isMine, isNotBusy, isNotClaimedByAnother, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isReviewBotBehind, isReviewWanted } from "./rules"
 
 export type Settings = { me: string; reviewBot: string; owner: string; repo: string; workspaceRepo: string; capacity: number; statePath: string }
 
@@ -62,7 +62,7 @@ export const reviewBrief = (pr: PullRequest) => lines([
   `Review PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}.`,
   "Use the `review-pr` skill in Tend PR-context mode. Do not post to GitHub yourself; the PRs context posts.",
   pr.gh.myLastReviewAt !== null && `You reviewed ${short(pr.gh.myLastReviewAt)} before; review the diff since then.`,
-  pr.gh.isAdr && `- This is an ADR: comment only, never approve — its owners sign it off.`,
+  pr.gh.isAdr && `- This is an ADR: never approve — its owners read and sign it off themselves. Request changes or comment; an approving verdict is posted as a comment saying so.`,
   "Finish by filing `actions.prs.report` — the report is the completion boundary, never prose alone:",
   "- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES | COMMENT), `summary` (the review body), `findings` (one line each) and `needsBrian`;",
   "- kind `question` with `question` when a material clarification prevents a verdict;",
@@ -79,9 +79,39 @@ export const rereviewBrief = (pr: PullRequest, draft: Review) => lines([
 
 export const startWorker = (pr: PullRequest, lane: LaneName, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh()): Promise<Outcome> => startLaneWorker(pr, lane, io, brief, pr.gh.head, pr.gh.headRef, handoff)
 
-// GitHub's reasons come first in every lane, the switch last: the row's headline is the leading refusal.
-const mine = [isMine, isOpen]
-const theirs = [isNotMine, isOpen]
+// A review of ours is announced before it starts — the claim other agents read — unless our own claim already stands at this head; a start that fails withdraws it. Withdrawing is best-effort: a claim decays in a day by protocol, and a review already posted must never be posted again over a comment that failed.
+export const AGENT = "tend"
+const claimComment = (pr: PullRequest, me: string) => lines([
+  claimMarker(AGENT, pr.gh.head),
+  `🤖 Automated review by ${AGENT} (running as @${me}) started at head ${short(pr.gh.head)} — the verdict lands as a review; this claim expires after 24h.`,
+])
+const closeComment = (head: Head, why: string) => lines([closeMarker(AGENT, head), `🤖 ${AGENT}'s review of head ${short(head)} ${why}.`])
+const withdrawClaim = async (pr: PullRequest, io: Io, head: Head, why: string) => {
+  try { await io.github.comment(pr.gh.number, closeComment(head, why)) } catch { /* the claim decays */ }
+}
+export const startReviewer = async (pr: PullRequest, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh()): Promise<Outcome> => {
+  const isClaimedNow = !isClaimedByUs(pr, io.settings.me)
+  if (isClaimedNow) await io.github.comment(pr.gh.number, claimComment(pr, io.settings.me))
+  try { return await startWorker(pr, "review", io, brief, handoff) }
+  catch (error) {
+    if (isClaimedNow) await withdrawClaim(pr, io, pr.gh.head, "did not start")
+    throw error
+  }
+}
+
+// An ADR is signed off by its owners, never by an agent: an approving review lands as a comment that says so, and the page then asks Brian to read it himself.
+const ADR_NOTE = "🤖 **This is an ADR-gated PR, so this is not an approval.** The reviewing agent never approves an ADR — its owners read and sign it off themselves. The agent found nothing further to change."
+export const verdictFor = (gh: GitHubFacts, review: Review): Verdict => (gh.isAdr && review.verdict === "APPROVE" ? "COMMENT" : review.verdict)
+const toPost = (gh: GitHubFacts, review: Review): Review =>
+  verdictFor(gh, review) === review.verdict ? review : { ...review, summary: `${ADR_NOTE}\n\n${review.summary}` }
+export const postReview = async (pr: PullRequest, review: Review, io: Io): Promise<void> => {
+  await io.github.post(pr.gh.number, toPost(pr.gh, review), review.head, verdictFor(pr.gh, review))
+  await withdrawClaim(pr, io, review.head, "is posted")
+}
+
+// GitHub's reasons come first in every lane, the switch last: the row's headline is the leading refusal. A snapshot older than Tend's last act on the PR answers nothing yet.
+const mine = [isCaughtUp, isMine, isOpen]
+const theirs = [isCaughtUp, isNotMine, isOpen]
 const unclaimed = [isNotMuted, isNotBusy, hasNoOpenQuestion, hasNoDraft]
 
 export const fixLane: Lane = {
@@ -96,8 +126,8 @@ export const reviewLane: Lane = {
   name: "review",
   switch: "reviewing",
   needsWorker: true,
-  rules: [...theirs, ...unclaimed, isCiGreenToReview, isReviewWanted, isNotReviewedAtHead, isNotGivenUp, isAllowed],
-  work: (pr, io, handoff) => startWorker(pr, "review", io, reviewBrief(pr), handoff),
+  rules: [...theirs, ...unclaimed, isCiGreenToReview, isReviewWanted, isNotClaimedByAnother, isNotReviewedAtHead, isNotGivenUp, isAllowed],
+  work: (pr, io, handoff) => startReviewer(pr, io, reviewBrief(pr), handoff),
 }
 
 export const cleanupLane: Lane = {
@@ -119,24 +149,23 @@ export const nudgeLane: Lane = {
   work: async (pr, io) => {
     const ask = pr.gh.reviewBotReviewedAt === null ? "please review" : "I pushed, please rereview"
     await io.github.comment(pr.gh.number, `@${io.settings.reviewBot} ${ask}`)
-    return { kind: "acted" }
+    return { kind: "acted", stamp: pr.gh.head }
   },
 }
 
 export const lanes: Lane[] = [fixLane, reviewLane, nudgeLane, cleanupLane]
 
-export const verdictFor = (gh: GitHubFacts, review: Review): Verdict => (gh.isAdr ? "COMMENT" : review.verdict)
-
+// A push is the worker's act on GitHub, told to us by its report; a review is posted under the leash the PR runs at — Brian's watch on it, else the switch.
 export const settle = async (pr: PullRequest, report: Report, filed: Filed<LaneName>, switches: Switches, io: Io): Promise<Outcome> => {
   const session = { ...filed.session, running: false }
   switch (report.kind) {
-    case "pushed":   return { kind: "handled", session, stamp: report.head, by: "fix" }
+    case "pushed":   return { kind: "handled", session, stamp: report.head, by: "fix", acted: true }
     case "question": return { kind: "question", session, question: report.question }
     case "nothing":  return { kind: "handled", session, stamp: pr.gh.head, by: filed.lane }
     case "failed":   return { kind: "failed", session, stamp: pr.gh.head }
     case "reviewed": {
-      if (switches.reviewing !== "auto") return { kind: "drafted", session, draft: report }
-      await io.github.post(pr.gh.number, report, report.head, verdictFor(pr.gh, report))
+      if (underMode(pr, switches.reviewing).memory.mode !== "auto") return { kind: "drafted", session, draft: report }
+      await postReview(pr, report, io)
       return { kind: "handled", session, stamp: report.head, by: "review" }
     }
   }

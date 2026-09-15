@@ -54,3 +54,4 @@ Mermaid conversion implementation in those surfaces.
 - [WB-03 — Convert Mermaid diagrams into editable shapes](issues/03-mermaid-to-shapes.md)
 - [WB-04 — Pin file ranges onto a board](issues/04-file-evidence-cards.md)
 - [WB-05 — Pin browser snapshots onto a board](issues/05-page-evidence-cards.md)
+- [WB-06 — Editing a drawing through Mermaid, not only creating one with it](issues/06-mermaid-round-trip.md)
