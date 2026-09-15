@@ -5,7 +5,9 @@
  * lead, sub-issues inside their root, the two rails, the chips readout;
  * sorting as a write — a drop into another plate is a status, a drop into
  * a band the priority, the ghost saying so; keys that file and step; the
- * Backlog's own ⌘K; the phone's two-line rows.
+ * Backlog's own ⌘K; the phone's two-line rows. The desk: the crumb, the
+ * state word, the Next card per situation, the crew strip, the spec
+ * conversation or the composer whose verb is Spec or Start.
  */
 
 import { setScreenWidth } from "./lib/test-dom";
@@ -13,7 +15,7 @@ import { setScreenWidth } from "./lib/test-dom";
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
 
-import { TendViewProvider, type CommandCenterMode, type RegionStage, type TendViewRuntime } from "tend/kit";
+import { sessionKey, TendViewProvider, type CommandCenterMode, type RegionStage, type TendViewRuntime } from "tend/kit";
 
 import BacklogView from "./region";
 import { Desk } from "./tend.view";
@@ -411,5 +413,155 @@ describe("the phone", () => {
 		expect(view.container.querySelector("[data-column-headers]")).toBeNull();
 		fireEvent.click(row);
 		expect(happened).toEqual([{ kind: "opened", key: "THE-1" }]);
+	});
+});
+
+/* ————— the desk ————— */
+
+const mountDesk = (staged: string, over: Partial<World> = {}, happened: Happened[] = []) => {
+	const { stage } = stageOf(happened);
+	const drawn = drawOf({ ...world, ...over });
+	const view = render(
+		<TendViewProvider runtime={runtimeOf(drawn)}>
+			<Desk draw={drawn} sessions={[]} frame={null} dispatch={async (action, input) => { happened.push({ kind: "dispatched", action, input }); return {}; }} stage={stage} staged={staged} Conversation={FakeConversation} />
+		</TendViewProvider>,
+	);
+	return { view, happened };
+};
+
+describe("the ticket desk", () => {
+	test("the header: the crumb with the id linked to Linear, the plate and the place in it, the state word with its dot, Open beside, ⋯ with Open in Linear", () => {
+		const { view, happened } = mountDesk("THE-1");
+		expect(view.container.querySelector("[data-desk='THE-1']")).not.toBeNull();
+		expect(view.getByLabelText("THE-1 in Linear").getAttribute("href")).toBe("https://linear.app/the/issue/THE-1");
+		expect(view.container.querySelector("[data-position]")?.textContent).toBe("Now · 4 of 8");
+		expect(view.container.querySelector("[data-state-word]")?.textContent).toBe("Specced");
+		fireEvent.click(view.getByLabelText("Open beside"));
+		expect(happened).toEqual([{ kind: "dispatched", action: "refresh", input: {} }, { kind: "opened", key: "THE-1", how: "beside" }]);
+		fireEvent.click(view.getByLabelText("More"));
+		expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toContain("Open in Linear");
+	});
+
+	test("the facts: Priority · Project · Status with its plate · Cycle · Sub-issues · Assignee", () => {
+		const { view } = mountDesk("THE-10", { tickets: tickets.map((ticket) => (ticket.id === "THE-10" ? { ...ticket, cycle: 42, project: "Tend" } : ticket)) });
+		expect(view.container.querySelector("[data-facts]")?.textContent).toBe("PriorityNoneProjectTendStatusIn progress · NowCycle42Sub-issues2 · 1 buildingAssigneeMe");
+	});
+
+	test("asks you: the Next card wears the dot in its eyebrow and the amber border, the question and Yes · No; an answer dispatches `answer` for the asking session", async () => {
+		const { view, happened } = mountDesk("THE-2");
+		const next = view.container.querySelector("[data-next]") as HTMLElement;
+		expect(next.getAttribute("data-state")).toBe("needs");
+		expect(next.className).toContain("border-amber");
+		expect(next.textContent).toContain("Asks you");
+		expect(next.textContent).toContain("Keep the old name as an alias?");
+		fireEvent.click(within(next).getByText("Yes"));
+		await Promise.resolve();
+		expect(dispatched(happened)).toContainEqual({ action: "answer", input: { sessionId: "builder-2", requestId: "ask-2", value: "Yes" } });
+	});
+
+	test("spec drafted: the draft with Post and Discard, the Next card leading with Post", () => {
+		const { view, happened } = mountDesk("THE-4");
+		const draft = view.container.querySelector("[data-draft='THE-4']") as HTMLElement;
+		expect(draft.textContent).toContain("## Spec\nSplit it.");
+		fireEvent.click(within(draft).getByText("Post"));
+		fireEvent.click(within(draft).getByText("Discard"));
+		expect(dispatched(happened).slice(1)).toEqual([{ action: "post", input: { id: "THE-4" } }, { action: "discard", input: { id: "THE-4" } }]);
+		expect(within(view.container.querySelector("[data-next]") as HTMLElement).getByText("Post")).toBeDefined();
+	});
+
+	test("wants to build: Go under ask, the card needing Brian", () => {
+		const { view, happened } = mountDesk("THE-3");
+		const next = view.container.querySelector("[data-next]") as HTMLElement;
+		expect(next.textContent).toContain("Wants to build");
+		expect(next.getAttribute("data-state")).toBe("needs");
+		fireEvent.click(within(next).getByText("Go"));
+		expect(dispatched(happened).slice(1)).toEqual([{ action: "go", input: { id: "THE-3" } }]);
+	});
+
+	test("building: a quiet card with no border and no press; the crew strip's builder opens beside through the shell's session door", () => {
+		const { view, happened } = mountDesk("THE-11");
+		const next = view.container.querySelector("[data-next]") as HTMLElement;
+		expect(next.textContent).toContain("Building");
+		expect(next.getAttribute("data-state")).toBe("working");
+		expect(next.className).not.toContain("border-amber");
+		expect(next.querySelector("button")).toBeNull();
+		const strip = view.container.querySelector("[data-crew-strip]") as HTMLElement;
+		expect(strip.querySelector("[data-crew='builder']")?.textContent).toBe("builderbuilding · Workers");
+		fireEvent.click(strip.querySelector("[data-crew='builder']") as HTMLElement);
+		expect(happened.at(-1)).toEqual({ kind: "sessionOpened", id: "builder-11", how: "beside" });
+	});
+
+	test("specced in Now: the composer's verb is Start and the words ride it; no spec: Spec", () => {
+		const specced = mountDesk("THE-10");
+		const composer = specced.view.container.querySelector("[data-first-message='THE-10'] textarea") as HTMLTextAreaElement;
+		fireEvent.input(composer, { target: { value: "Start on the decoder first" } });
+		fireEvent.click(within(specced.view.container.querySelector("[data-first-message='THE-10']") as HTMLElement).getByRole("button", { name: "Start" }));
+		expect(dispatched(specced.happened).slice(1)).toEqual([{ action: "start", input: { id: "THE-10", instruction: "Start on the decoder first" } }]);
+		const unspecced = mountDesk("THE-6");
+		expect(within(unspecced.view.container.querySelector("[data-first-message='THE-6']") as HTMLElement).getByText("Spec")).toBeDefined();
+	});
+
+	test("back to spec: the builder's questions stand on the card, and Spec leads", () => {
+		const { view } = mountDesk("THE-9");
+		const next = view.container.querySelector("[data-next]") as HTMLElement;
+		expect(next.textContent).toContain("Back to spec");
+		expect(next.textContent).toContain("Which relay?");
+		expect(within(next).getByText("Spec")).toBeDefined();
+	});
+
+	test("the spec conversation stands where the spec worker is on the board, with the crew strip in its head; the reviewer chip opens the PR's desk beside", () => {
+		const { view, happened } = mountDesk("THE-1", { tickets: tickets.map((ticket) => (ticket.id === "THE-1" ? { ...ticket, remembered: { ...ticket.remembered, pr: { id: "#212" } } } : ticket)) });
+		const conversation = view.container.querySelector("[data-conversation='spec-1']") as HTMLElement;
+		expect(conversation).not.toBeNull();
+		const strip = conversation.querySelector("[data-crew-strip]") as HTMLElement;
+		expect(strip.querySelector("[data-crew='spec']")?.textContent).toBe("specresting · here");
+		expect(strip.querySelector("[data-crew='reviewer']")?.textContent).toBe("reviewer#212 · Pull requests");
+		fireEvent.click(strip.querySelector("[data-crew='reviewer']") as HTMLElement);
+		expect(happened.at(-1)).toEqual({ kind: "deskOpened", context: "prs", desk: "212", how: "beside" });
+		expect(view.container.querySelector("[data-first-message]")).toBeNull();
+	});
+
+	test("a spec worker gone from the board says so, and the composer stands with the way to a new one", () => {
+		const { view } = mountDesk("THE-1", { tickets: tickets.map((ticket) => (ticket.id === "THE-1" ? { ...ticket, remembered: { ...ticket.remembered, sessions: { spec: { id: "spec-gone" } } } } : ticket)) });
+		expect(view.getByRole("status").textContent).toBe("The spec worker is no longer on the board — Spec starts a new one.");
+		expect(view.container.querySelector("[data-conversation]")).toBeNull();
+		expect(view.container.querySelector("[data-first-message='THE-1']")).not.toBeNull();
+	});
+
+	test("the Spec card reads the posted spec and when it was posted; the Ticket section the body with Open in Linear", () => {
+		const { view } = mountDesk("THE-1", { tickets: tickets.map((ticket) => (ticket.id === "THE-1" ? { ...ticket, body: "Stream every board delta." } : ticket)) });
+		const spec = view.container.querySelector("[data-spec]") as HTMLElement;
+		expect(spec.textContent).toContain("posted to Linear 2h ago");
+		expect(spec.textContent).toContain("Stream it.");
+		const body = view.container.querySelector("[data-ticket-body]") as HTMLElement;
+		expect(body.textContent).toContain("Stream every board delta.");
+		expect(within(body).getByText("Open in Linear").getAttribute("href")).toBe("https://linear.app/the/issue/THE-1");
+	});
+
+	test("Sub-issues: Split presses Spec with the split instruction; each child opens", () => {
+		const { view, happened } = mountDesk("THE-10");
+		const section = view.container.querySelector("[data-sub-issues]") as HTMLElement;
+		expect(section.querySelectorAll("[data-sub-issue]")).toHaveLength(2);
+		fireEvent.click(within(section).getByText("Split"));
+		const split = dispatched(happened).find((event) => event.action === "spec");
+		expect(split?.input).toEqual({ id: "THE-10", instruction: expect.stringContaining("Split this ticket into sub-issues") });
+		fireEvent.click(within(section.querySelector("[data-sub-issue='THE-12']") as HTMLElement).getByText("Open"));
+		expect(happened.at(-1)).toEqual({ kind: "opened", key: "THE-12" });
+	});
+
+	test("a ticket not on the page says so, with the way back; a key naming a session is that worker's conversation", () => {
+		const { view } = mountDesk("THE-404");
+		expect(view.getByText("THE-404 is not on the page")).toBeDefined();
+		fireEvent.click(view.getByText("Back to the board"));
+		const worker = mountDesk(sessionKey("spec-1"));
+		expect(worker.view.container.querySelector("[data-conversation]")?.getAttribute("data-conversation")).toBe("spec-1");
+		expect(mountDesk(sessionKey("w-gone")).view.getByText("This worker is no longer on the board")).toBeDefined();
+	});
+
+	test("the phone stacks the desk", () => {
+		setScreenWidth(390);
+		const { view } = mountDesk("THE-2");
+		expect(view.container.querySelector("[data-desk='THE-2']")).not.toBeNull();
+		expect(view.container.querySelector("[data-crew-strip]")?.className).toContain("phone:flex-col");
 	});
 });
