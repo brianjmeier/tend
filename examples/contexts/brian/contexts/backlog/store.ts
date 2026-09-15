@@ -4,7 +4,7 @@ import { withAsks } from "./asks"
 import { lanes, proposalWaitsText, settle, startLane, type Io } from "./lanes"
 import { fresh, pressed } from "./lib/lanes/lane"
 import { reasonsOf, stops } from "./lib/lanes/rules"
-import { makeLaneStore, ON_CADENCE, type Source } from "./lib/lanes/store"
+import { makeLaneStore, type Acting, type Source } from "./lib/lanes/store"
 import { EMPTY_MEMORY, presses, STATE, SWITCHES, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
 import { isNow, stampOf } from "./rules"
 import type { Draft, Patch, Ticket } from "./sources/contract"
@@ -20,20 +20,14 @@ const goneTicket = (id: string, before: Ticket | undefined): Ticket =>
 export const withMemories = (tickets: Ticket[], memories: Map<string, Memory>): Subject[] =>
   tickets.map((ticket) => ({ ticket, memory: memories.get(ticket.id) ?? EMPTY_MEMORY }))
 
+/** The base with these members changed and the rest reached through it as they are — a getter stays a getter, read when asked, not now. */
+const over = <T extends object>(base: T, changes: Partial<T>): T => Object.create(base, Object.getOwnPropertyDescriptors(changes)) as T
+
 export type Store = ReturnType<typeof makeStore>
 
 export const makeStore = (outer: Io) => {
   // Every change Tend makes to a ticket is stamped at this boundary, so no lane and no verb can forget to: the ticket's lanes wait for a read that began after it. Everyone writes through this store's `io`.
-  const acting: typeof core.acting = (change) => (...args) => core.acting(change)(...args)
-  const io: Io = {
-    ...outer,
-    tickets: {
-      get name() { return outer.tickets.name },
-      list: outer.tickets.list, read: outer.tickets.read, search: outer.tickets.search, facets: outer.tickets.facets, create: outer.tickets.create,
-      comment: acting(outer.tickets.comment),
-      update: acting(outer.tickets.update),
-    },
-  }
+  const stamped = (acting: Acting<string>): Io => ({ ...outer, tickets: over(outer.tickets, { comment: acting(outer.tickets.comment), update: acting(outer.tickets.update) }) })
 
   const source: Source<Ticket, Subject, Proposal, LaneName, string> = {
     read: () => io.tickets.list(io.filter()),
@@ -48,15 +42,15 @@ export const makeStore = (outer: Io) => {
 
   // Every lane starts its own session: the spec worker's conversation stays the ticket's, and a builder is asked for afresh. The one seam to try continuity at.
   // The source prices nothing: a ticket Tend changed is read again in the same tick, so the lanes see the act now.
-  const core = makeLaneStore<Ticket, Subject, Proposal, LaneName, SwitchName, string, Report, Io>({ io, source, lanes, switches: SWITCHES, state: STATE, settle, handoff: fresh(), pace: { ...ON_CADENCE, afterAct: "read" } })
+  const core = makeLaneStore<Ticket, Subject, Proposal, LaneName, SwitchName, string, Report, Io>({ io: stamped, source, lanes, switches: SWITCHES, state: STATE, settle, handoff: fresh(), pace: { afterAct: "read" } })
+  const io = core.io
 
   const rows = (): Row[] => core.listed().map((s) => rowOf(s, io.settings.me, core.read().switches, io.now()))
 
-  // A press writes to the source, amends the row before the source confirms it, and quickens the next read.
+  // A press writes to the source and amends the row before the source confirms it; the write quickens the next read.
   const update = async (id: string, patch: Patch) => {
     await io.tickets.update(id, patch)
     core.amend(id, (s) => ({ ...s, ticket: { ...s.ticket, ...patch } }))
-    core.quicken()
   }
 
   // A ticket Tend creates is Brian's; the source names it and the next read lists it.
@@ -120,7 +114,6 @@ export const makeStore = (outer: Io) => {
       await (APPLY[draft.kind] as (id: string, proposal: Proposal) => Promise<void>)(id, draft)
       await core.write(id, presses.discard(core.memoryOf(id)))
       await tellProposer(id, draft, `Brian posted your ${draft.kind} on ${id}; it is on ${io.tickets.name} now.`)
-      core.quicken()
     },
     discard: async (id: string) => {
       const draft = core.memoryOf(id).draft

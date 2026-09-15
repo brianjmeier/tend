@@ -32,17 +32,21 @@ export type Pace = {
   floorMs: (now: number) => number
   restingUntil: (now: number) => number | null
   restAfter: (resting: Resting, now: number) => number
-  afterAct?: "read" | "wait"
+  afterAct: "read" | "wait"
 }
-export const ON_CADENCE: Pace = { floorMs: () => 0, restingUntil: () => null, restAfter: (resting) => resting.until, afterAct: "wait" }
+const ON_CADENCE: Pace = { floorMs: () => 0, restingUntil: () => null, restAfter: (resting) => resting.until, afterAct: "wait" }
+
+/** A write to the source, stamped as an act on its subject: the store hands this to the context, which wraps every function that changes a subject on the source with it — once, where its Io is built — so no lane and no verb can forget to. */
+export type Acting<K> = <Args extends unknown[], Result>(change: (key: K, ...args: Args) => Promise<Result>) => (key: K, ...args: Args) => Promise<Result>
 
 /** The session a report came from, and the lane whose worker it is. */
 export type Filed<L extends string> = { lane: L; session: Session }
 
 export type StoreSpec<F, S extends Remembered<D, L>, D, L extends string, W extends string, K extends Key, R, Io extends LaneIo<R>> = {
-  io: Io
+  /** The world, with its source's writes wrapped in `acting` — a context that writes to its source builds its Io from it. */
+  io: Io | ((acting: Acting<K>) => Io)
   source: Source<F, S, D, L, K>
-  pace?: Pace
+  pace?: Partial<Pace>
   lanes: Lane<S, D, Io, W, L>[]
   switches: readonly W[]
   state: { name: string; version: number; keyOf: (key: string) => K; legacyLanes?: readonly L[]; legacyStamps?: LegacyStamps<L> }
@@ -60,8 +64,8 @@ export type StoreState<S, D, L extends string, W extends string, K extends Key> 
 }
 
 export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string, W extends string, K extends Key, R, Io extends LaneIo<R>>(spec: StoreSpec<F, S, D, L, W, K, R, Io>, initial: Partial<StoreState<S, D, L, W, K>> = {}) => {
-  const { io, source, lanes } = spec
-  const pace = spec.pace ?? ON_CADENCE
+  const { source, lanes } = spec
+  const pace: Pace = { ...ON_CADENCE, ...spec.pace }
   const handoff = spec.handoff ?? fresh<S, L>()
   const offSwitches = Object.fromEntries(spec.switches.map((name) => [name, "off"])) as Switches<W>
   let state: StoreState<S, D, L, W, K> = { subjects: [], memories: new Map(), switches: offSwitches, refreshedAt: 0, step: 0, restingUntil: 0, fingerprint: "", ...initial }
@@ -85,21 +89,27 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     await persist()
   }
 
-  /** Tend changed the subject on the source: its lanes wait for a read that begins after. The stamps are ordered by what happened, not by the clock alone — an act is after the last read began, a read after the last read — so two in one millisecond still read in order. */
-  let lastReadAt = 0
-  let hasActedSinceRead = false
-  const acted = (key: K) => {
-    hasActedSinceRead = true
-    return write(key, { ...memoryOf(key), actedAt: Math.max(io.now(), lastReadAt + 1) })
+  /** Later than every stamp handed out before, and never behind the clock: an act and the read that follows it are ordered even within one millisecond. */
+  let clock = 0
+  const stamp = () => (clock = Math.max(io.now(), clock + 1))
+
+  // Tend changed the subject on the source: its lanes wait for a read that begins after — which a source that prices nothing makes on the next tick, before the lanes look.
+  const withAct = (memory: Memory<D, L>): Memory<D, L> => {
+    if (pace.afterAct === "read") quicken()
+    return { ...memory, actedAt: stamp() }
   }
-  const isBehindAnAct = () => pace.afterAct === "read" && hasActedSinceRead
-  /** A write to the source, stamped as an act on its subject — the context wraps every function that changes a subject on the source with this, once, where its Io is built, so no lane and no verb can forget to. */
-  const acting = <Args extends unknown[], Result>(change: (key: K, ...args: Args) => Promise<Result>) => async (key: K, ...args: Args): Promise<Result> => {
+  const acting: Acting<K> = (change) => async (key, ...args) => {
     const result = await change(key, ...args)
-    await acted(key)
+    await write(key, withAct(memoryOf(key)))
     return result
   }
-  const didAct = (outcome: Outcome<D, L>) => outcome.kind === "acted" || (outcome.kind === "handled" && outcome.acted === true)
+  const io: Io = typeof spec.io === "function" ? spec.io(acting) : spec.io
+  /** An act Tend was told of rather than made — a worker's push — is stamped off its outcome; one Tend made was stamped at the boundary. */
+  const didAct = (outcome: Outcome<D, L>) => outcome.kind === "handled" && outcome.acted === true
+  const remembered = (key: K, outcome: Outcome<D, L>, lane: L): Memory<D, L> => {
+    const memory = remember(memoryOf(key), outcome, lane)
+    return didAct(outcome) ? withAct(memory) : memory
+  }
 
   /** The source's facts about one subject, changed by a press the source will confirm on the next read. */
   const amend = (key: K, change: (subject: S) => S) => {
@@ -165,9 +175,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
 
   // The read is stamped with when it began: an act after that is not in it, and every subject it produced says so.
   const refresh = async () => {
-    const readAt = Math.max(io.now(), lastReadAt + 1)
-    lastReadAt = readAt
-    hasActedSinceRead = false
+    const readAt = stamp()
     const facts = await source.read()
     const synced = await rosterMemories()
     const memories = forgottenAtNewStamps(synced, source.build(facts, synced))
@@ -204,8 +212,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     const standing = subjectOf(key)
     if (standing === undefined) return
     const outcome = await spec.settle(standing, report, { lane, session }, state.switches, io)
-    await write(key, remember(memoryOf(key), outcome, lane))
-    if (didAct(outcome)) await acted(key)
+    await write(key, remembered(key, outcome, lane))
   }
   const settleReports = async () => {
     for (const subject of state.subjects) {
@@ -282,8 +289,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
       const key = source.keyOf(subject)
       try {
         const outcome = await lane.work(subject, io, handoff)
-        await write(key, remember(memoryOf(key), outcome, lane.name))
-        if (didAct(outcome)) await acted(key)
+        await write(key, remembered(key, outcome, lane.name))
         beforePress.delete(key)
       } catch (error) {
         // One subject's refusal is that subject's to show; the lane goes on to the others, and the board stays up.
@@ -294,14 +300,14 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     }))
   }
 
-  // The roster is read before the reports are: a report filed while the source answered is a report, not a quit. A source read again after an act is read before the lanes look, so they see the act now.
+  // The roster is read before the reports are: a report filed while the source answered is a report, not a quit. A read a settled report quickened happens before the lanes look.
   const pass = async () => {
-    if (isRefreshDue() || isBehindAnAct()) await refreshUnlessResting()
+    if (isRefreshDue()) await refreshUnlessResting()
     else await syncRoster()
     await settleReports()
     await settleQuits()
     await reapStalled()
-    if (isBehindAnAct()) await refreshUnlessResting()
+    if (isRefreshDue()) await refreshUnlessResting()
     for (const lane of lanes) await tickLane(lane)
   }
 
@@ -366,5 +372,5 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     setSwitch,
   }
 
-  return { read, listed, load, refresh, quicken, tick, isRefreshDue, restingUntil, write, amend, acting, memoryOf, subjectOf, ownedSessions, actions }
+  return { io, read, listed, load, refresh, quicken, tick, isRefreshDue, restingUntil, write, amend, memoryOf, subjectOf, ownedSessions, actions }
 }

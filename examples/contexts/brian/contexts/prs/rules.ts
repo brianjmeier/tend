@@ -27,7 +27,7 @@ export const isClaimedByUs = (pr: PullRequest, me: string) => isClaimAlive(pr) &
 const isReviewedAtHead = (pr: PullRequest) => pr.gh.myLastReviewAt === pr.gh.head
 const wasDequeued = (pr: PullRequest) => pr.gh.dequeuedReason !== null
 
-export const { isCaughtUp, isNotMuted, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isNotGivenUp, isAllowed } = memoryRules<PullRequest, LaneName>({ stampOf: headOf, source: "GitHub" })
+export const { isCaughtUp, isNotMuted, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isNotGivenUp, isAllowed } = memoryRules<PullRequest, LaneName>(headOf, "GitHub")
 
 export const isMine              = rule("isMine",              "theirs",                (pr, me) => pr.gh.author === me)
 export const isNotMine           = rule("isNotMine",           "yours",                 (pr, me) => pr.gh.author !== me)

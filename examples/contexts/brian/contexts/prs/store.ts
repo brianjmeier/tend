@@ -3,7 +3,7 @@
 import { factsOf, mergedFactsOf, PULLS_QUERY, type GitHubFacts, type PullNode } from "./facts"
 import { lanes, postReview, rereviewBrief, settle, stackOrder, startReviewer, type Io } from "./lanes"
 import type { Handoff } from "./lib/lanes/lane"
-import { makeLaneStore, Resting, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
+import { makeLaneStore, Resting, type Acting, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
 import { EMPTY_MEMORY, presses, remember, STATE, SWITCHES, underMode, type LaneName, type Memory, type PullRequest, type Report, type Review, type Session, type SwitchName, type Watch } from "./memory"
 import { isMine } from "./rules"
 import { rowOf, type Row } from "./view"
@@ -51,8 +51,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const { prs, budget: _, ...laneInitial } = initial
 
   // Every change Tend makes on GitHub is stamped at this boundary, so no lane can forget to: the PR's lanes wait for a read that began after it.
-  const acting: typeof core.acting = (change) => (...args) => core.acting(change)(...args)
-  const io: Io = { ...outer, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), setDraft: outer.github.setDraft && acting(outer.github.setDraft) } }
+  const stamped = (acting: Acting<number>): Io => ({ ...outer, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), setDraft: outer.github.setDraft && acting(outer.github.setDraft) } })
 
   // The budget a read reports is the whole read's: every page's cost, and the remaining after the last.
   const readAllPages = async (): Promise<GitHubFacts[]> => {
@@ -85,7 +84,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   }
 
   const core = makeLaneStore<GitHubFacts, PullRequest, Review, LaneName, SwitchName, number, Report, Io>({
-    io,
+    io: stamped,
     source,
     lanes,
     switches: SWITCHES,
@@ -99,6 +98,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       restAfter: (resting) => Math.max(resting.until, budget?.resetAt ?? 0),
     },
   }, { ...laneInitial, ...(prs === undefined ? {} : { subjects: prs }) })
+  const io = core.io
 
   const read = (): StoreState => ({ ...core.read(), prs: core.read().subjects, budget })
   const rows = (): Row[] => core.listed().map((pr) => rowOf(pr, io.settings.me, core.read().switches, io.now()))

@@ -200,21 +200,19 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
     reports: { take: async (session) => mailbox.get(session.id)?.shift() ?? builders.take(session) },
   })
 
-  let store: Store | null = null
+  // One store, one Io: every write to a ticket goes through the store's, which stamps it — the verbs and the asks' adapter never hold an Io of their own.
+  const store: Store = makeStore(ioOf())
+  let loaded: Promise<void> | null = null
   /** The ticket whose lane is starting a session: the branch the lane asked for is the ticket's own. */
-  const subjectsOnBranch = (branch: string): Subject[] => (store === null ? [] : store.read().subjects.filter((subject) => branchOf(subject, settings) === branch))
+  const subjectsOnBranch = (branch: string): Subject[] => store.read().subjects.filter((subject) => branchOf(subject, settings) === branch)
   const storeOf = async (tend: BacklogTend, ctx: ContextProps): Promise<Store> => {
     latest.tend = tend
     latest.ctx = ctx
-    if (store === null) {
-      store = makeStore(ioOf())
-      await store.load()
-    }
+    loaded ??= store.load()
+    await loaded
     return store
   }
-  // Every write to a ticket goes through the store's Io, which stamps it: the verbs and the asks' adapter never hold an Io of their own.
   const worldOf = (standing: Store): verbs.World => ({ store: standing, io: standing.io })
-  const ticketsOfStore = () => (store === null ? ioOf() : store.io).tickets
 
   const drawOf = (standing: Store): BacklogDraw => {
     const state = standing.read()
@@ -225,7 +223,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
     return {
       rows: rows.map((row) => ({ ...row, refs: wornOnce([...row.refs, ...builders.refsOf(row.sessions.start?.id ?? null)]), ask: rowAskOf(open, row), wait: rowWaitOf(open, row) })),
       switches: state.switches,
-      sources: [ioOf().tickets.name],
+      sources: [standing.io.tickets.name],
       filter: {
         current: selected.clauses.map(clauseDrawn),
         saved: saved.clauses.map(clauseDrawn),
@@ -245,7 +243,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
   const askVerbs = askActions<BacklogDraw, WorkerCard>({
     record: asks,
     // A question for the reporter goes onto the ticket at once, whatever the lane's mode: the answer is read as the next comment after it.
-    adapters: { ticket: ticketAdapter((id, text) => ticketsOfStore().comment(id, text)) },
+    adapters: { ticket: ticketAdapter((id, text) => store.io.tickets.comment(id, text)) },
     otherwise: async (tend, input) => {
       await tend.sessions.respond({ id: input.sessionId, requestId: input.requestId, response: responseIn(input) })
       return {}

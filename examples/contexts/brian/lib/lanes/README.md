@@ -28,7 +28,7 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   was pressed for it, else the first; a stamp no lane claims was every lane's)
   and its stamps kept under their own names (`legacyStamps: { nudgedAt: "nudge" }`).
 - **lane.ts** — a lane is a name, a switch, rules and one way to work.
-  `memoryRules({stampOf, source})` are the rules the memory answers
+  `memoryRules(stampOf, source)` are the rules the memory answers
   (`isCaughtUp` — a wait: a read older than Tend's last act on the subject
   answers nothing yet — `isNotMuted`, `isNotBusy`, `hasNoDraft`,
   `isNotHandled(lane, {durable})`, `isNotGivenUp`, `isAllowed`); the source's
@@ -37,19 +37,18 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   **The read lags Tend's own acts.** The loop ticks every 30 s; the source
   is read on the cadence. A tick between two reads decides on the read the
   last tick acted on — the review bot asked eight times on one PR. So the
-  store stamps every subject it builds with when its read began (`readAt`),
-  every write to the source goes through the store's `acting` (the context
-  wraps its source's write functions once, where its Io is built — nothing
-  else holds an Io), an `acted` outcome or a `handled` one that `acted`
-  stamps on its own, and `isCaughtUp` stands first in every lane of a
-  source Tend writes to. The rule cannot be forgotten per lane or per verb:
-  a new verb that writes through the wrapped Io is covered. The stamps are
-  ordered by what happened, not the clock alone — an act is after the last
-  read began, a read after the last read — so two in one millisecond still
-  read in order. What a tick does once behind an act is the `Pace`'s
-  `afterAct`: `read` the source again at once, before the lanes look, so
-  they see the act in the same tick (Backlog — Linear prices nothing), or
-  `wait` for the cadence (prs — GitHub's hour is priced).
+  store stamps every subject it builds with when its read began (`readAt`);
+  the store builds the Io from the context's, with every function that
+  changes a subject on the source wrapped in its `acting` (`StoreSpec.io`
+  as a function of it — nothing else holds an Io); an act Tend was told of
+  rather than made — a worker's push, a `handled` outcome that `acted` —
+  is stamped off its outcome; and `isCaughtUp` stands first in every lane
+  of a source Tend writes to. The rule cannot be forgotten per lane or per
+  verb. One monotonic stamp orders acts and reads even within a
+  millisecond. What a tick does once behind an act is the `Pace`'s
+  `afterAct`: `read` — the act quickens the next read, which the tick makes
+  before the lanes look, so they see the act now (Backlog — Linear prices
+  nothing) — or `wait` for the cadence (prs — GitHub's hour is priced).
   `startWorker(subject, lane, …)` wakes the lane's own session, else the one
   the store's `handoff` hands over, else delegates a new one.
 - **store.ts** — the tick, one at a time (a second tick meanwhile joins the
@@ -60,9 +59,8 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   each lane reading a subject under Brian's `watch` on it else its switch. A
   pending press fails on a stop and stands behind a wait. `press` runs a lane
   under ask and shows a refusal on the row; `go` is the press of the lane
-  that asked. `acting(write)` wraps a function that changes a subject on the
-  source so the act is stamped; an `acted` outcome, or a `handled` one that
-  `acted`, stamps on its own. A `Source` says how to read, build, key, stamp and ghost a subject;
+  that asked. The store's `io` is the context's with its source's writes
+  wrapped: every one stamps the act on its subject. A `Source` says how to read, build, key, stamp and ghost a subject;
   a `Pace` lets a priced source stretch the cadence.
 - **tree.ts** — `forestOf(rows, {keyOf, parentOf})`, `flatten`, `countOf`:
   rows nested under the row they belong to. The context puts its own

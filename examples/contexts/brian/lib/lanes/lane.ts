@@ -43,19 +43,13 @@ export type Lane<S, D, Io, W extends string = string, L extends string = string>
 export const doesOwnSessions = <S, D, Io>(lane: Pick<Lane<S, D, Io>, "ownsSessions">) => lane.ownsSessions !== false
 export const doesAskBeforeStarting = <S, D, Io>(lane: Pick<Lane<S, D, Io>, "asksBeforeStarting">) => lane.asksBeforeStarting === true
 
-/** How the store reads its source: the subject's stamp, and the source's name as the row says it (`GitHub has not caught up`). */
-export type Reading<S> = { stampOf: (subject: S) => Stamp; source?: string }
-
-/** The rules Tend's memory answers, for a subject read as `reading` says. The source's reasons come first in every lane; these follow, the switch last. */
-export const memoryRules = <S extends Remembered<unknown, L>, L extends string = string>(reading: Reading<S> | ((subject: S) => Stamp)) => {
-  const { stampOf, source = "the source" } = typeof reading === "function" ? { stampOf: reading } : reading
-  return memoryRulesOf<S, L>(stampOf, source)
-}
 /** A subject the store stamped is as old as its read; one built by hand is as fresh as now. */
 const readAtOf = <S extends Remembered<unknown>>(subject: S) => subject.readAt ?? Infinity
-const memoryRulesOf = <S extends Remembered<unknown, L>, L extends string = string>(stampOf: (subject: S) => Stamp, source: string) => ({
+
+/** The rules Tend's memory answers, for a subject whose stamp is read by `stampOf`; `source` is its name as the row says it (`GitHub has not caught up`). The source's reasons come first in every lane; these follow, the switch last. */
+export const memoryRules = <S extends Remembered<unknown, L>, L extends string = string>(stampOf: (subject: S) => Stamp, source = "the source") => ({
   /** A read older than Tend's last act on the subject answers nothing yet: a press stands pending behind the next read. First in every lane of a source Tend writes to. */
-  isCaughtUp:        wait<S>("isCaughtUp",        `${source} has not caught up`, (s) => readAtOf(s) >= s.memory.actedAt),
+  isCaughtUp:        wait<S>("isCaughtUp",        `${source} has not caught up`, (s) => readAtOf(s) > s.memory.actedAt),
   isNotMuted:        rule<S>("isNotMuted",        "muted",                     (s) => !isMutedAt(s.memory, stampOf(s))),
   isNotBusy:         rule<S>("isNotBusy",         "a worker is on it",         (s) => !isBusy(s.memory)),
   hasSession:        rule<S>("hasSession",        "no worker",                 (s) => sessionsOf(s.memory).length > 0),
