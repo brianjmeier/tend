@@ -18,15 +18,21 @@ Each file imports only from the ones to its left.
   decision, who is asked, the review threads (who opened them, in which
   review, with what severity badge, who had the last word), the last commit's
   author and age, the merge queue's entry and its last drop, Brian's and the
-  review bot's last reviewed heads, and whether Brian already nudged the bot at
-  this head.
+  review bot's last reviewed heads (and how Brian's stood), whether Brian
+  already nudged the bot at this head, and any agent's standing review claim
+  (below).
 - **memory.ts** — `Memory` (session · question · instruction · draft ·
   handledAt · mutedAt · pressed) and the two ways it changes: `remember` over a
   worker's `Outcome`, and `presses` for Brian's. `prs.json` is the whole
   persisted state.
 - **rules.ts** — every reason a PR is or is not picked, as a named question
   that carries its reason (`isNotMuted` → "muted", `doesOweFix` → "nothing
-  owed", …). A row's headline under Later is its leading refusal.
+  owed", …). A row's headline under Later is its leading refusal. A rule
+  made with `wait` (`isParentNotOwingFix` → "waiting for its parent",
+  `isCiGreenToReview` → "CI not green") refuses
+  in a way time lifts: a press it alone refuses stands pending behind it —
+  `Pending fix · waiting for its parent`, Stop lets it go — and the tick starts
+  the worker once it holds; every other refusal fails the press by name.
 - **lanes.ts** — a lane is a name, a mode, rules and one way to work. A
   mode is `off` (nothing starts by itself), `ask` (workers start by
   themselves and always wait for approval before posting reviews or pushing fixes) or `auto`
@@ -36,16 +42,50 @@ Each file imports only from the ones to its left.
     mode on → a worker with `fixBrief`, in the PR's existing session when
     there is one. Under `auto` it pushes; otherwise it commits without pushing and always asks whether to push.
   - **review** (Reviewing): theirs · open · unclaimed · CI green · asked me or
-    short of an approval · not reviewed at this head · not given up at this
-    head · pressed or mode on → a worker with `reviewBrief`. Under `auto` the
-    review is posted as filed; otherwise every review waits as a draft for Post.
+    short of an approval · not claimed by another agent · not reviewed at this
+    head · not given up at this head · pressed or mode on → a claim comment on
+    the PR, then a worker with `reviewBrief`. Under `auto` the review is
+    posted as filed; otherwise every review waits as a draft for Post.
+    An ADR is never approved by the reviewer: an approving verdict is posted
+    as a COMMENT whose first line says so, and the row then stands under
+    Needs you (`ADR sign-off · read it and give the verdict yourself`, in the
+    Inbox) until GitHub shows an approval or change request of Brian's at
+    that head — a reply of his in a thread is a review too, but no verdict;
+    a REQUEST_CHANGES is posted as such.
   - **nudge**: mine · not muted · my push · the review bot has not reviewed this head ·
     pushed 30+ minutes ago · not nudged at this head → one comment asking it
     to review (or rereview).
   - **cleanup**: merged with a session → retire it.
-  A worker that fails, stalls or quits without a report is woken once more
-  at that head, on the same session; a second failure there gives the PR
-  back to Brian (`failed twice at this head`), and his press re-arms one try.
+
+  **Review claims** (the protocol agreed with Alan, 2026-09-14): an agent
+  about to review a PR leaves an issue comment carrying a marker, and
+  withdraws it with a close marker; a claim names one head and is dead after
+  24 hours, so a crashed agent never holds a PR:
+
+  ```
+  <!-- tend:claim head=<40-hex sha> -->
+  🤖 Automated review by tend (running as @brian) started at head 1234567 — …
+
+  <!-- tend:close head=<40-hex sha> -->
+  ```
+
+  `<agent>` is any `[a-z0-9_-]+` (`prra` for pr-review-agent). Tend reads the
+  last ten comments: a claim at this head by another login, younger than a
+  day and not closed by its agent, keeps the review lane off the PR — a
+  volunteer row waits under Later as `@login's agent is reviewing`; an ask
+  of Brian stays under Needs you with the agent named after it. Our own
+  standing claim is not repeated; a start the daemon refuses withdraws it.
+  The close after a posted review is best-effort — a review is never posted
+  twice over a comment GitHub refused; the claim decays. Brian's press
+  outranks a claim.
+  A worker that fails or quits without a report is woken once more at that
+  head, on the same session; one that stalls is archived and a fresh worker
+  starts once at that head. A second failure there gives the PR back to
+  Brian (`failed twice at this head`), and his press re-arms one try.
+  A start asks the daemon for the session, never memory alone
+  (`lib/find-or-create-session.ts`): the remembered one when it is still on
+  the board, the same one restored when it is in the archive, and a new one
+  only when the daemon has neither — a start always has a session to go on.
 - **view.ts** — a PR's situation, read top-down from `SITUATIONS`: the first
   that holds gives the plate, the press standing on the row and the headline.
   `NEXT` is the first failing gate as the action; the four gates carry their

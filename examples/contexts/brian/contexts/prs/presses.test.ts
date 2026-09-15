@@ -76,6 +76,28 @@ describe("Review on a PR a session of ours already reviewed", () => {
 		expect(spoken(tend)[1]).toMatchObject({ session: "sess-old", words: expect.stringContaining("look hard at the retry loop") });
 	});
 
+	test("a session the daemon lost after the roster listed it is replaced: a fresh reviewer starts and nothing is said to the lost one", async () => {
+		const tend = await standing({ prs: [reviewedBefore("resting")] });
+		tend.daemonLoses("sess-old");
+		await tend.press.review(3462);
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 3462, session: "sess-1" }]);
+		expect(spoken(tend)).toEqual([]);
+		expect((await tend.remembered(3462)).session).toBe("sess-1");
+		expect(row(tend, 3462)).toMatchObject({ plate: "working", headline: "reviewing" });
+	});
+
+	test("a session archived after the roster listed it is restored and sent the brief — no new worker", async () => {
+		const tend = await standing({ prs: [reviewedBefore("resting")] });
+		tend.daemonArchives("sess-old");
+		await tend.press.review(3462);
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		expect(tend.happened.filter((event) => event.kind === "restored")).toEqual([{ kind: "restored", session: "sess-old" }]);
+		expect(spoken(tend)).toMatchObject([{ session: "sess-old", words: expect.stringContaining("Review PR #3462") }]);
+		expect((await tend.remembered(3462)).session).toBe("sess-old");
+	});
+
 	test("an archived session is gone: a fresh reviewer starts and the old one hears nothing", async () => {
 		const tend = await standing({ prs: [reviewedBefore("archived")] });
 		await tend.press.review(3462);
@@ -108,7 +130,7 @@ describe("the draft carries the head the reviewer reviewed", () => {
 		expect((await tend.remembered(3462)).draft).toEqual({ head: REVIEWED_HEAD, event: "APPROVE" });
 		expect(row(tend, 3462)).toMatchObject({ plate: "needsYou", press: "Post" });
 		await tend.press.post(3462);
-		expect(posted(tend)).toEqual([{ kind: "posted", pr: 3462, head: REVIEWED_HEAD, event: "APPROVE" }]);
+		expect(posted(tend)).toMatchObject([{ kind: "posted", pr: 3462, head: REVIEWED_HEAD, event: "APPROVE" }]);
 		expect((await tend.remembered(3462)).draft).toBeNull();
 	});
 
@@ -136,7 +158,7 @@ describe("the draft carries the head the reviewer reviewed", () => {
 		await tend.tick();
 		expect((await tend.remembered(3462)).draft).toEqual({ head: REVIEWED_HEAD, event: "APPROVE" });
 		await tend.press.post(3462);
-		expect(posted(tend)).toEqual([{ kind: "posted", pr: 3462, head: REVIEWED_HEAD, event: "APPROVE" }]);
+		expect(posted(tend)).toMatchObject([{ kind: "posted", pr: 3462, head: REVIEWED_HEAD, event: "APPROVE" }]);
 	});
 
 	test("Post on a moved head with the reviewer gone starts a fresh one with the same ask", async () => {
@@ -232,6 +254,85 @@ describe("a Review that cannot start yet still keeps Brian's words", () => {
 	});
 });
 
+describe("Fix on a child whose parent still owes a fix", () => {
+	const red = (number: number, over: Partial<WorldPull> = {}): WorldPull => mine({ number, ci: "failing", failingChecks: ["unit"], ...over });
+	const stack = () => [red(1, { branch: "b/1", base: "main", head: PRIOR_HEAD }), red(2, { branch: "b/2", base: "b/1" })];
+
+	test("queues: the row is pending behind its parent, and the fixer starts once the parent owes nothing", async () => {
+		const tend = await standing({ prs: stack() });
+		await tend.press.fix(2);
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		expect(row(tend, 2)).toMatchObject({ plate: "working", headline: "Pending fix · waiting for its parent", press: "Stop", refusal: null });
+		await tend.tick();
+		expect(row(tend, 2)).toMatchObject({ plate: "working", headline: "Pending fix · waiting for its parent" });
+		tend.github(1, { ci: "green" });
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 2, goal: expect.stringContaining("Fix PR #2") }]);
+		expect(row(tend, 2)).toMatchObject({ plate: "working", headline: "fixing" });
+	});
+
+	test("Brian's words ride the queued press to the fixer", async () => {
+		const tend = await standing({ prs: stack() });
+		await tend.press.fix(2, "rebase onto b/1 once it is green");
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		expect(row(tend, 2)).toMatchObject({ plate: "working", headline: "Pending fix · waiting for its parent" });
+		tend.github(1, { ci: "green" });
+		await tend.tick();
+		expect(started(tend)[0]!.goal).toContain("Brian says: rebase onto b/1 once it is green");
+	});
+
+	test("Stop while queued lets the press go: nothing starts when the parent is done", async () => {
+		const tend = await standing({ prs: stack() });
+		await tend.press.fix(2);
+		await tend.tick();
+		await tend.press.stop(2);
+		expect(row(tend, 2)).toMatchObject({ plate: "needsYou", press: "Fix" });
+		tend.github(1, { ci: "green" });
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+	});
+
+	test("Stop while queued keeps a resting session of the PR's: the next Fix wakes it rather than starting afresh", async () => {
+		const tend = await standing({ prs: [stack()[0]!, { ...stack()[1]!, remembered: { session: { id: "sess-old", state: "resting", role: "fix" } } }] });
+		await tend.press.fix(2);
+		await tend.tick();
+		await tend.press.stop(2);
+		expect((await tend.remembered(2)).session).toBe("sess-old");
+		tend.github(1, { ci: "green" });
+		await tend.press.fix(2);
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		expect(spoken(tend)).toMatchObject([{ session: "sess-old", words: expect.stringContaining("Fix PR #2") }]);
+	});
+
+	test("a refusal that time does not lift still fails the press by name", async () => {
+		const tend = await standing({ prs: [mine({ number: 3, ci: "green" })] });
+		await expect(tend.press.fix(3)).rejects.toThrow("Cannot fix #3: nothing owed");
+	});
+});
+
+describe("Review on a PR whose CI is not green yet", () => {
+	test("queues: the row is pending behind CI, and the reviewer starts once it is green", async () => {
+		const tend = await standing({ prs: [theirs({ ci: "running" })] });
+		await tend.press.review(3462);
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		expect(row(tend, 3462)).toMatchObject({ plate: "working", headline: "Pending review · CI not green", press: "Stop" });
+		tend.github(3462, { ci: "green" });
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 3462, goal: expect.stringContaining("Review PR #3462") }]);
+	});
+
+	test("a failing CI queues the same way: the review waits for the fix, not for Brian", async () => {
+		const tend = await standing({ prs: [theirs({ ci: "failing", failingChecks: ["unit"] })] });
+		await tend.press.review(3462);
+		await tend.tick();
+		expect(row(tend, 3462)).toMatchObject({ plate: "working", headline: "Pending review · CI not green" });
+	});
+});
+
 describe("a failed session on the PR is woken, never replaced", () => {
 	test("Fix on a PR whose worker failed sends that session the brief in its checkout — no fresh worker", async () => {
 		const tend = await standing({ prs: [mine({ ci: "failing", remembered: { session: { id: "sess-fix", checkout: "/clones/fix-3462", state: "failed", role: "fix" } } })] });
@@ -291,15 +392,19 @@ describe("the presses that touch no worker", () => {
 		]);
 	});
 
-	test("Stop ends a working worker; the PR is his again, the session kept for the next press", async () => {
+	test("Stop ends a working worker; the PR is his again, the session forgotten, and the next press starts afresh", async () => {
 		const tend = await standing({ prs: [mine({ ci: "failing" })] });
 		await tend.press.fix(3462);
 		await tend.tick();
 		await tend.press.stop(3462);
 		expect(tend.happened.filter((event) => event.kind === "stopped")).toEqual([{ kind: "stopped", session: "sess-1" }]);
 		expect(row(tend, 3462)).toMatchObject({ plate: "needsYou", press: "Fix" });
-		expect((await tend.remembered(3462)).session).toBe("sess-1");
+		expect((await tend.remembered(3462)).session).toBeNull();
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
+		await tend.press.fix(3462);
+		await tend.tick();
+		expect(spoken(tend)).toEqual([]);
+		expect(started(tend).map((event) => event.session)).toEqual(["sess-1", "sess-2"]);
 	});
 });

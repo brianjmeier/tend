@@ -10,6 +10,7 @@ import { defineContext, type ActionProps, type ContextProps, type InferActionInp
 
 import { callerOf } from "./lib/caller";
 import { budgetedRunner, sharedRateLimitGate } from "./lib/github-budget";
+import { findOrCreateSession } from "./lib/find-or-create-session";
 import { createManagedCommandRunner, runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./lib/managed-command";
 import { createProfileWorkers } from "./lib/profile-workers";
 import { promptSessionContinuation, sendSessionContinuation } from "./lib/session-continuation";
@@ -20,7 +21,7 @@ import { managedRepositoryOf, settingsOf } from "./settings";
 import type { Io, Settings } from "./lanes";
 import type { Mode, Report, Switches, Verdict } from "./memory";
 import { GitHubRateLimited, makeStore, type Store } from "./store";
-import type { Row } from "./view";
+import { isWaitingOnBrian, type Row } from "./view";
 
 export type { Row } from "./view";
 
@@ -136,22 +137,28 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 			});
 		},
 		workers: {
-			delegate: async ({ goal, branch }) => {
+			findOrCreate: async (remembered, { goal, branch }) => {
 				const { tend, ctx } = current();
-				const worker = await delegation.delegate(tend, workerContext(ctx), {
-					role: "background",
-					goal,
-					origin: { kind: "context", contextId: "prs", goal: goal.split("\n")[0] ?? goal },
-					workspace: { mode: "isolated", repository: managedRepositoryOf(settings.workspaceRepo), branch },
-				});
+				const delegate = async () => {
+					const worker = await delegation.delegate(tend, workerContext(ctx), {
+						role: "background",
+						goal,
+						origin: { kind: "context", contextId: "prs", goal: goal.split("\n")[0] ?? goal },
+						workspace: { mode: "isolated", repository: managedRepositoryOf(settings.workspaceRepo), branch },
+					});
+					return { id: worker.sessionId };
+				};
+				const provided = await findOrCreateSession(tend.sessions, remembered?.id ?? null, delegate);
 				const now = Date.now();
-				return { id: worker.sessionId, running: true, checkout: "", startedAt: now, lastActiveAt: now };
+				if (provided.how === "found") return { session: remembered!, isNew: false };
+				if (provided.how === "restored") return { session: { ...remembered!, running: false }, isNew: false };
+				return { session: { id: provided.id, running: true, checkout: "", startedAt: now, lastActiveAt: now }, isNew: true };
 			},
 			send: (session, body) =>
 				session.running
 					? promptSessionContinuation(current().tend.sessions, { id: session.id, message: body, revive: false })
 					: sendSessionContinuation(current().tend.sessions, { id: session.id, body, revive: true }),
-			stop: (session) => current().tend.sessions.kill(session.id),
+			stop: (session) => current().tend.sessions.archive(session.id),
 			retire: async (session) => {
 				const { tend, ctx } = current();
 				await delegation.dismiss(tend, workerContext(ctx), { sessionId: session.id });
@@ -181,7 +188,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 			readAge: state.refreshedAt === 0 ? null : Date.now() - state.refreshedAt,
 			restingUntil: standing.restingUntil(),
 			inbox: rows
-				.filter((row) => row.press === "answer" || row.press === "post")
+				.filter(isWaitingOnBrian)
 				.map((row) => ({ id: `pr:${row.number}`, kind: "pr", title: `#${row.number} ${row.title}`, what: row.headline, at: new Date().toISOString(), unresolved: true, target: { kind: "desk", key: String(row.number) } })),
 		};
 	};

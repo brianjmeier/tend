@@ -45,6 +45,10 @@ export type Pull = {
 	waitingHours?: number;
 	/** The head Brian last reviewed. */
 	myReviewAt?: string;
+	/** The head of Brian's last approval or change request; a review that only commented is no verdict. */
+	myVerdictAt?: string;
+	/** An agent's claim comment on the review: whose, how old, whether it was closed, whether it was for an older head. */
+	reviewClaim?: { by: string; agent?: string; hoursAgo?: number; isClosed?: boolean; closedBy?: string; atOlderHead?: boolean };
 	/** Brian approved an earlier head. */
 	myApprovalIsStale?: boolean;
 	needsVolunteer?: boolean;
@@ -91,6 +95,8 @@ export type Remembered = {
 	hand?: string;
 	session?: Session;
 	instruction?: string;
+	/** A worker of ours pushed, reviewed or found nothing to do at this head. */
+	isHandledAtHead?: boolean;
 };
 
 export type WorldPull = Pull & { remembered?: Remembered };
@@ -144,8 +150,9 @@ export type Happened =
 	| { kind: "cloned"; pr: number }
 	| { kind: "spoken"; session: string; words: string }
 	| { kind: "woken"; session: string }
+	| { kind: "restored"; session: string }
 	| { kind: "stopped"; session: string }
-	| { kind: "posted"; pr: number; head: string; event: string }
+	| { kind: "posted"; pr: number; head: string; event: string; body: string }
 	| { kind: "commented"; pr: number; body: string }
 	| { kind: "autoMerge"; pr: number; on: boolean };
 

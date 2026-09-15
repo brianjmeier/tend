@@ -45,7 +45,7 @@ export type Outcome =
   | { kind: "drafted"; session: Session; draft: Review }
   | { kind: "question"; session: Session; question: string }
   | { kind: "nothing"; session: Session; head: Head }
-  | { kind: "failed"; session: Session; head: Head }
+  | { kind: "failed"; session: Session | null; head: Head }
   | { kind: "retired"; session: null }
   | { kind: "commented" }
 
@@ -75,7 +75,7 @@ export const presses = {
   unmute:   (m: Memory): Memory => ({ ...m, mutedAt: null }),
   discard:  (m: Memory): Memory => ({ ...m, draft: null }),
   postDone: (m: Memory, head: Head): Memory => ({ ...m, draft: null, handledAt: head }),
-  stopped:  (m: Memory): Memory => ({ ...m, pressed: false, pending: null, actionError: null, session: m.session && { ...m.session, running: false } }),
+  stopped:  (m: Memory, wasRunning: boolean): Memory => ({ ...m, pressed: false, pending: null, actionError: null, session: wasRunning ? null : m.session }),
   adopt:    (m: Memory, session: Session): Memory => ({ ...m, pressed: true, session }),
 }
 
