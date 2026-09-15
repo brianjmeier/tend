@@ -61,12 +61,13 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     reviewBotReviewedAt: pull.reviewBot === "reviewedHead" ? head : pull.reviewBot === "reviewedOlderHead" ? OLDER_HEAD : null,
     hasNudgedThisHead: pull.hasNudgedThisHead ?? false,
     reviewClaim: claimOf(pull, dev),
+    isRereviewAsked: pull.rereviewAsk !== undefined && !pull.rereviewAsk.beforeMyReview,
   }
 }
 
 const claimOf = (pull: WorldPull, dev: string): GitHubFacts["reviewClaim"] => {
   const claim = pull.reviewClaim
-  if (claim === undefined || claim.isClosed || claim.atOlderHead) return null
+  if (claim === undefined || claim.isClosed || claim.atOlderHead || claim.isReviewed) return null
   return { agent: claim.agent ?? "prra", by: loginOf(claim.by, dev), ageMs: (claim.hoursAgo ?? 1) * HOUR_MS }
 }
 

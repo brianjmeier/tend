@@ -27,6 +27,8 @@ export type GitHubFacts = {
   reviewBotReviewedAt: Head | null
   hasNudgedThisHead: boolean
   reviewClaim: Claim | null
+  /** The author asked Brian in a comment, after his last review, to look again — GitHub's re-request, typed. */
+  isRereviewAsked: boolean
 }
 
 export type Who = { me: string; reviewBot: string; now: number }
@@ -48,10 +50,10 @@ export const PULLS_QUERY = `
           labels(first: 20) { nodes { name } }
           reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
           commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } author { user { login } } } } }
-          myReviews: reviews(author: $me, last: 1) { nodes { commit { oid } } }
+          myReviews: reviews(author: $me, last: 1) { nodes { commit { oid } submittedAt } }
           myVerdicts: reviews(author: $me, states: [APPROVED, CHANGES_REQUESTED], last: 1) { nodes { commit { oid } } }
           botReviews: reviews(author: $bot, last: 1) { nodes { commit { oid } } }
-          latestReviews(first: 20) { nodes { author { login } state } }
+          latestReviews(first: 20) { nodes { author { login } state commit { oid } } }
           comments(last: 10) { nodes { author { login } body createdAt } }
           reviewThreads(first: 100) { nodes {
             isResolved
@@ -73,10 +75,10 @@ export type PullNode = {
   labels: { nodes: { name: string }[] }
   reviewRequests: { nodes: { requestedReviewer: { login?: string } | null }[] }
   commits: { nodes: { commit: { committedDate: string; statusCheckRollup: { state: RollupState } | null; author: { user: { login: string } | null } } }[] }
-  myReviews: { nodes: { commit: { oid: string } | null }[] }
+  myReviews: { nodes: { commit: { oid: string } | null; submittedAt: string | null }[] }
   myVerdicts: { nodes: { commit: { oid: string } | null }[] }
   botReviews: { nodes: { commit: { oid: string } | null }[] }
-  latestReviews: { nodes: { author: { login: string } | null; state: ReviewState }[] }
+  latestReviews: { nodes: { author: { login: string } | null; state: ReviewState; commit: { oid: string } | null }[] }
   comments: { nodes: { author: { login: string }; body: string; createdAt: string }[] }
   reviewThreads: { nodes: ThreadNode[] }
 }
@@ -117,12 +119,13 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     headAgeMs: who.now - committedAt,
     reviewBotReviewedAt: node.botReviews.nodes[0]?.commit?.oid ?? null,
     hasNudgedThisHead: myLastNudge !== undefined && Date.parse(myLastNudge.createdAt) > committedAt,
-    reviewClaim: claimOf(node.comments.nodes, node.headRefOid, who.now),
+    reviewClaim: claimOf(node.comments.nodes, node.headRefOid, who.now, reviewersAt(node, node.headRefOid)),
+    isRereviewAsked: node.comments.nodes.some(isRereviewAskOf(node.author.login, who.me, node.myReviews.nodes[0]?.submittedAt ?? EPOCH)),
     threads: node.reviewThreads.nodes.map(threadOf),
   }
 }
 
-// The review-claim protocol agreed with Alan (2026-09-14): an agent about to review leaves a comment carrying a marker, and withdraws it with a close marker; a claim is for one head, and a dead agent's claim decays after a day.
+// The review-claim protocol agreed with Alan (2026-09-14): an agent about to review leaves a comment carrying a marker; a claim is for one head, and a dead agent's claim decays after a day. The claimer's review landing at that head closes it — ours carries the close marker in its own body — and a close comment withdraws a claim no review followed.
 //   <!-- tend:claim head=<40-hex> -->   <!-- prra:close head=<40-hex> -->
 export const CLAIM_TTL_MS = 24 * 3_600_000
 const MARKER = /<!--\s*([a-z0-9_-]+):(claim|close)\s+head=([0-9a-f]{40})\s*-->/i
@@ -130,13 +133,23 @@ export const claimMarker = (agent: string, head: Head) => `<!-- ${agent}:claim h
 export const closeMarker = (agent: string, head: Head) => `<!-- ${agent}:close head=${head} -->`
 
 type Comment = { author: { login: string }; body: string; createdAt: string }
-const claimOf = (comments: Comment[], head: Head, now: number): Claim | null =>
-  comments.reduce<Claim | null>((standing, comment) => {
+const claimOf = (comments: Comment[], head: Head, now: number, reviewedAtHead: string[]): Claim | null => {
+  const claim = comments.reduce<Claim | null>((standing, comment) => {
     const marker = MARKER.exec(comment.body)
     if (marker === null || marker[3]!.toLowerCase() !== head.toLowerCase()) return standing
     if (marker[2] === "close") return standing !== null && standing.agent === marker[1] ? null : standing
     return { agent: marker[1]!, by: comment.author.login, ageMs: now - Date.parse(comment.createdAt) }
   }, null)
+  return claim !== null && reviewedAtHead.includes(claim.by) ? null : claim
+}
+const reviewersAt = (node: PullNode, head: Head): string[] =>
+  node.latestReviews.nodes.filter((review) => review.commit?.oid === head).flatMap((review) => loginOf(review.author))
+
+// The words pr-review-agent answers too (its REREVIEW_RE), so an author asks either agent the same way.
+const REREVIEW = /\bre-?review\b|\brereview\b|\banother round\b|\breview again\b/i
+const EPOCH = "1970-01-01T00:00:00Z"
+const isRereviewAskOf = (author: string, me: string, myLastReviewedAt: string) => (comment: Comment) =>
+  comment.author.login === author && Date.parse(comment.createdAt) > Date.parse(myLastReviewedAt) && new RegExp(`@${me}\\b`, "i").test(comment.body) && REREVIEW.test(comment.body)
 
 const threadOf = (node: ThreadNode): Thread => {
   const opening = node.opening.nodes[0]
@@ -166,7 +179,7 @@ const dequeuedReasonOf = (event: QueueEvent | undefined, entry: unknown, committ
 export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number): GitHubFacts => ({
   ...(previous ?? { ...NO_FACTS }), number, isMerged: true,
 })
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdictAt: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdictAt: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false }
 
 // A thread is the author's while the reviewer had the last word. Resolving is the reviewer's
 // signal, not the author's, so "unresolved" alone never means "not handled".

@@ -17,7 +17,7 @@ export { isBusy, isRunning, isStalled } from "./lib/lanes/memory"
 const headOf = (pr: PullRequest) => pr.gh.head
 export const isMuted = (pr: PullRequest) => isMutedAt(pr.memory, headOf(pr))
 export const hasGivenUp = (pr: PullRequest) => hasGivenUpAt(pr.memory, headOf(pr))
-export const isAsked = (pr: PullRequest, me: string) => pr.gh.requestedReviewers.includes(me)
+export const isAsked = (pr: PullRequest, me: string) => pr.gh.requestedReviewers.includes(me) || pr.gh.isRereviewAsked
 const isOurHeadCommit = (pr: PullRequest, me: string) => pr.gh.lastCommitBy === me
 // Fix and Review partition the PRs, so a head any lane handled is handled: the review lane's `nothing` at a head is a fix lane's too.
 export const isHandledAtHead = (pr: PullRequest) => Object.values(pr.memory.handled).includes(pr.gh.head)

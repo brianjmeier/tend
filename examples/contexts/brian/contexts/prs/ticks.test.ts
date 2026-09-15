@@ -504,14 +504,15 @@ describe("Reviewing ask or auto", () => {
 			expect(started(tend)).toMatchObject([{ pr: 7 }]);
 		});
 
-		test("a claim its agent closed, or one left at an older head, holds no one; a close by some other agent closes nothing", async () => {
+		test("a claim its agent closed — by a close comment, or by its review landing at that head — or one left at an older head, holds no one; a close by some other agent closes nothing", async () => {
 			const tend = await standing({ switches: { reviewing: "ask" }, prs: [
 				asked(7, { reviewClaim: { by: "alan", isClosed: true } }),
 				asked(8, { reviewClaim: { by: "alan", atOlderHead: true } }),
 				asked(9, { reviewClaim: { by: "alan", closedBy: "someone-else" } }),
+				asked(10, { reviewClaim: { by: "alan", isReviewed: true } }),
 			] });
 			await tend.tick();
-			expect(started(tend).map((event) => event.pr)).toEqual([7, 8]);
+			expect(started(tend).map((event) => event.pr)).toEqual([7, 8, 10]);
 		});
 
 		test("a start the daemon refuses withdraws the claim, and the retry claims afresh — never two claims standing", async () => {
@@ -527,20 +528,7 @@ describe("Reviewing ask or auto", () => {
 			expect(commented(tend)[2]!.body).toContain(`<!-- tend:claim head=${headOf(7)} -->`);
 		});
 
-		test("a close comment GitHub refuses never costs a second review: the review stands posted, the claim is left to decay", async () => {
-			const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7)] });
-			await tend.tick();
-			tend.githubRefusesComments("secondary rate limit");
-			await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
-			tend.worker("sess-1", "resting");
-			await tend.tick();
-			await tend.tick();
-			expect(posted(tend)).toHaveLength(1);
-			expect(started(tend)).toHaveLength(1);
-			expect(row(tend, 7).refusal).toBeNull();
-		});
-
-		test("a review of ours claims the PR at its head before the worker starts, and the posted review closes the claim", async () => {
+		test("a review of ours claims the PR at its head before the worker starts, and the posted review closes the claim in its own body — one comment per review, not two", async () => {
 			const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7)] });
 			await tend.tick();
 			expect(commented(tend).map((event) => event.pr)).toEqual([7]);
@@ -550,8 +538,8 @@ describe("Reviewing ask or auto", () => {
 			await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
 			tend.worker("sess-1", "resting");
 			await tend.tick();
-			expect(commented(tend).map((event) => event.pr)).toEqual([7, 7]);
-			expect(commented(tend)[1]!.body).toContain(`<!-- tend:close head=${headOf(7)} -->`);
+			expect(commented(tend).map((event) => event.pr)).toEqual([7]);
+			expect(posted(tend)[0]!.body.split("\n")[0]).toBe(`<!-- tend:close head=${headOf(7)} -->`);
 		});
 
 		test("our own standing claim neither holds us back nor is repeated; a day old, it is dead like anyone's and is made afresh", async () => {
@@ -566,6 +554,32 @@ describe("Reviewing ask or auto", () => {
 			await tend.press.review(7);
 			await tend.tick();
 			expect(started(tend)).toMatchObject([{ pr: 7 }]);
+		});
+	});
+
+	describe("the author's `@brian re-review` asks him, as GitHub's re-request button does", () => {
+		const EARLIER = "d".repeat(40);
+		const reviewed = (number: number, over: Partial<WorldPull> = {}): WorldPull => ({ number, ci: "green", changesRequestedBy: [ME], myReviewAt: EARLIER, ...over });
+
+		test("after his change request, the ask stands under Needs you as asked you, and a reviewer starts on the diff since his review", async () => {
+			const off = await standing({ prs: [reviewed(7, { rereviewAsk: {} }), reviewed(8)] });
+			await off.tick();
+			expect(row(off, 7)).toMatchObject({ plate: "needsYou", headline: "asked you" });
+			expect(row(off, 8).headline).not.toContain("asked you");
+			const tend = await standing({ switches: { reviewing: "auto" }, prs: [reviewed(7, { rereviewAsk: {} }), reviewed(8)] });
+			await tend.tick();
+			expect(started(tend).map((event) => event.pr)).toEqual([7]);
+			expect(started(tend)[0]!.goal).toContain(`You reviewed ${EARLIER.slice(0, 7)} before; review the diff since then.`);
+		});
+
+		test("an ask made before his last review, one by anyone but the author, or one naming someone else asks nothing", async () => {
+			const tend = await standing({ switches: { reviewing: "auto" }, prs: [
+				reviewed(7, { rereviewAsk: { beforeMyReview: true } }),
+				reviewed(8, { rereviewAsk: { by: "reviewer-beta" } }),
+				reviewed(9, { rereviewAsk: { words: "@alan re-review" } }),
+			] });
+			await tend.tick();
+			expect(started(tend)).toEqual([]);
 		});
 	});
 
