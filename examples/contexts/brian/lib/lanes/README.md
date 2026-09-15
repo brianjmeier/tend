@@ -11,8 +11,9 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
 - **rules.ts** — a rule is a named question that carries its reason; a table
   is read top-down and `pick` is total (the last entry always holds).
 - **memory.ts** — what only Tend knows about a subject: one session per lane,
-  the stamp each lane handled it at, a worker's question, Brian's words, a
-  drafted `D`, a mute, a press and the lane it was for (`pressedFor`: only
+  the stamp each lane handled it at, the `refs` handling left on it (a
+  builder's pull request, kept after the builder is gone), a worker's
+  question, Brian's words, a drafted `D`, a mute, a press and the lane it was for (`pressedFor`: only
   that lane reads the subject as pressed — two lanes may share one subject),
   a waiting proposal (`wants`). `remember(memory, outcome, lane)` folds an
   `Outcome` in under the lane whose worker it is; `presses` are Brian's. One versioned file holds the switches and every

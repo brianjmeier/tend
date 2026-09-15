@@ -3,7 +3,7 @@
 import { emptyMemory, type Memory as LaneMemory, type Outcome as LaneOutcome, type Switches as LaneSwitches } from "./lib/lanes/memory"
 import type { Draft, Patch, Ticket } from "./sources/contract"
 
-export type { Mode, Session, Stamp } from "./lib/lanes/memory"
+export type { Mode, Session, Stamp, Ref as WornRef } from "./lib/lanes/memory"
 export { currentSession, presses, remember } from "./lib/lanes/memory"
 
 /** What a spec worker files: the spec that goes onto the ticket as a comment. The posted Spec card reads that comment. */
@@ -39,4 +39,5 @@ export type Switches = LaneSwitches<SwitchName>
 /** A session's ref: what it is on. The ticket's, with its url; the owning context fills `target` when it opens the request. */
 export type Ref = { kind: "ticket"; id: string; url?: string }
 
-export const STATE = { name: "backlog.json", version: 1, keyOf: String }
+/** Version 2 remembers the refs a builder left on a ticket (its pull request); a version 1 file's tickets read back with none. */
+export const STATE = { name: "backlog.json", version: 2, keyOf: String }

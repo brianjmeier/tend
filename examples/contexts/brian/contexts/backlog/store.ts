@@ -1,13 +1,14 @@
 // store.ts — the lane store over one ticket source: its read (with the open asks folded in), its ghosts, the presses only a ticket has, and what Post does with each kind of proposal. Imports memory, rules, lanes, view, asks, sources/contract, lib/lanes.
 
 import { withAsks } from "./asks"
-import { lanes, settle, type Io } from "./lanes"
-import { fresh } from "./lib/lanes/lane"
+import { lanes, proposalWaitsText, settle, startLane, type Io } from "./lanes"
+import { fresh, pressed } from "./lib/lanes/lane"
+import { reasonsOf, refusals } from "./lib/lanes/rules"
 import { makeLaneStore, type Source } from "./lib/lanes/store"
 import { EMPTY_MEMORY, presses, STATE, SWITCHES, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
 import { isNow, stampOf } from "./rules"
 import type { Draft, Patch, Ticket } from "./sources/contract"
-import { rowOf, type Row } from "./view"
+import { asStarted, rowOf, type Row } from "./view"
 
 export const fingerprintOf = (subjects: Subject[]) =>
   subjects.map((s) => `${s.ticket.id}@${stampOf(s)}:${s.ticket.status}:${s.ticket.priority}:${s.ticket.parent}:${s.ticket.blockedBy.join("+")}`).join(" ")
@@ -71,13 +72,19 @@ export const makeStore = (io: Io) => {
     if (session !== undefined) await io.workers.send(session, words)
   }
 
+  /** What Start would still refuse once the press has moved the ticket into Now: asked before anything is written to the source. */
+  const whyNotStart = (subject: Subject) => refusals(startLane.rules, pressed(asStarted(subject)), io.settings.me)
+
   const actions = {
     // Spec again is a press of Brian's will: the standing spec is undone, and the worker is told to spec afresh.
     spec:    (id: string, words: string | null = null) => core.actions.press(id, "spec", words, { undoes: true }),
-    // A press of Start on a Next or Later ticket moves it into Now first; Start alone only ever picks Now.
+    // A press of Start on a Next or Later ticket moves it into Now first; Start alone only ever picks Now. A refused press writes nothing.
     start:   async (id: string, words: string | null = null) => {
       const subject = core.subjectOf(id)
-      if (subject !== undefined && !isNow(subject.ticket.status)) await update(id, { status: "inProgress" })
+      if (subject === undefined) throw new Error(`${id} is no longer on the board. Refresh and try again.`)
+      const refused = whyNotStart(subject)
+      if (refused.length > 0) throw new Error(`Cannot start ${id}: ${reasonsOf(refused)}. Refresh and try again.`)
+      if (!isNow(subject.ticket.status)) await update(id, { status: "inProgress" })
       return core.actions.press(id, "start", words)
     },
     go:      core.actions.go,
@@ -90,7 +97,7 @@ export const makeStore = (io: Io) => {
     propose: async (id: string, proposal: Proposal) => {
       if (core.subjectOf(id) === undefined) throw new Error(`${id} is no longer on the board.`)
       const standing = core.memoryOf(id).draft
-      if (standing !== null) throw new Error(`A proposal (${standing.kind}) already waits on ${id}; Brian posts or discards it first. End your turn and wait.`)
+      if (standing !== null) throw new Error(proposalWaitsText(id, standing))
       await core.write(id, { ...core.memoryOf(id), draft: proposal })
     },
     // Post applies the waiting proposal to the source; a ticket edited since a posted spec reads `changed since spec`, never unspecced.

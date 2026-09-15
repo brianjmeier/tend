@@ -4,7 +4,7 @@ import { startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type
 import type { Filed } from "./lib/lanes/store"
 import type { Ask } from "./lib/asks"
 import { branchOf, buildBrief, specBrief } from "./briefs"
-import type { LaneName, Mode, Outcome, Proposal, Ref, Report, Session, Subject, Switches, SwitchName } from "./memory"
+import type { LaneName, Mode, Outcome, Proposal, Ref, Report, Session, Subject, Switches, SwitchName, WornRef } from "./memory"
 import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotMuted, isNotSpecced, isNotStarted, isSpecced, isUnblocked, ME, stampOf } from "./rules"
 import type { Settings } from "./settings"
 import type { Filter, TicketSource } from "./sources/contract"
@@ -83,15 +83,37 @@ export const lanes: Lane[] = [specLane, startLane, cleanupLane]
 
 const questionsText = (questions: string[]) => ["The builder sent the ticket back to Spec with questions:", ...questions.map((question) => `- ${question}`)].join("\n")
 
+/** What a session is told when it would make a second proposal on a ticket, whichever way it tried. */
+export const proposalWaitsText = (id: string, standing: Proposal) => `A proposal (${standing.kind}) already waits on ${id}; Brian posts or discards it first. End your turn and wait.`
+
+const PR_NUMBER = /(\d+)$/
+const isUrl = (text: string) => /^https?:\/\//.test(text)
+/** The pull request as the builder named it — `#212`, `212` or its url — as the ref the ticket keeps. */
+export const prRefOf = (pr: string): WornRef | null => {
+  const named = pr.trim()
+  const match = PR_NUMBER.exec(named)
+  if (match === null) return null
+  return { kind: "pr", id: `#${match[1]}`, ...(isUrl(named) ? { url: named } : {}) }
+}
+const prRefsOf = (report: Extract<Report, { kind: "done" }>): WornRef[] => {
+  const ref = report.pr === undefined ? null : prRefOf(report.pr)
+  return ref === null ? [] : [ref]
+}
+
 export const settle = async (subject: Subject, report: Report, filed: Filed<LaneName>, switches: Switches, io: Io): Promise<Outcome> => {
   const session = { ...filed.session, running: false }
   const stamp = stampOf(subject)
   switch (report.kind) {
-    case "done":    return { kind: "handled", session, stamp, by: "start" }
+    case "done":    return { kind: "handled", session, stamp, by: "start", refs: prRefsOf(report) }
     case "nothing": return { kind: "handled", session, stamp, by: filed.lane }
     case "failed":  return { kind: "failed", session, stamp }
     case "unclear": return { kind: "cleared", session, clears: "spec", instruction: questionsText(report.questions) }
     case "spec": {
+      const standing = subject.memory.draft
+      if (standing !== null) {
+        await io.workers.send(session, proposalWaitsText(subject.ticket.id, standing))
+        return { kind: "acted" }
+      }
       if (specModeOf(switches, subject) !== "auto") return { kind: "drafted", session, draft: { ...report, by: filed.lane } }
       await io.tickets.comment(subject.ticket.id, report.body)
       return { kind: "handled", session, stamp, by: "spec" }

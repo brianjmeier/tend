@@ -7,6 +7,9 @@ export type Key = string | number
 /** A session on the subject. `handle` is the request it was asked through, while the daemon has not yet named its id: the roster answers by handle until then. */
 export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; handle?: string }
 
+/** What a worker left on the subject that outlives its session — a builder's pull request — in the shape a session wears it. */
+export type Ref = { kind: string; id: string; url?: string }
+
 /** How far a lane may go on its own: never start · start, and always ask before posting or pushing · start and finish alone. */
 export type Mode = "off" | "ask" | "auto"
 
@@ -18,6 +21,8 @@ export type Memory<D, L extends string = string> = {
   draft: D | null
   /** The stamp each lane handled the subject at — the one stamp only Tend knows: two lanes may work one subject in turn, and neither is done by the other's work. */
   handled: Partial<Record<L, Stamp>>
+  /** The refs handling left on the subject: they stand after the session that brought them is gone. */
+  refs: Ref[]
   /** The stamp a worker last failed or quit at, and the stamp it was already woken once at: a second failure there gives up. */
   failedAt: Stamp | null
   retriedAt: Stamp | null
@@ -34,14 +39,14 @@ export type Memory<D, L extends string = string> = {
 }
 
 export const emptyMemory = <D, L extends string = string>(): Memory<D, L> =>
-  ({ sessions: {}, question: null, instruction: null, draft: null, handled: {}, failedAt: null, retriedAt: null, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off", wants: null })
+  ({ sessions: {}, question: null, instruction: null, draft: null, handled: {}, refs: [], failedAt: null, retriedAt: null, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off", wants: null })
 
 export type Remembered<D, L extends string = string> = { memory: Memory<D, L> }
 
 export type Outcome<D, L extends string = string> =
   /** `from`: the lane that handed the session over — it moves, one session standing in one lane. */
   | { kind: "started"; session: Session; stamp: Stamp; from?: L }
-  | { kind: "handled"; session: Session; stamp: Stamp; by: L }
+  | { kind: "handled"; session: Session; stamp: Stamp; by: L; refs?: Ref[] }
   | { kind: "drafted"; session: Session; draft: D }
   | { kind: "question"; session: Session; question: string }
   | { kind: "failed"; session: Session | null; stamp: Stamp }
@@ -57,6 +62,9 @@ const without = <L extends string, V>(record: Partial<Record<L, V>>, lane: L): P
   const { [lane]: _, ...rest } = record
   return rest as Partial<Record<L, V>>
 }
+const isSameRef = (a: Ref, b: Ref) => a.kind === b.kind && a.id === b.id
+/** The refs as they stand with new ones folded in: a ref named again is the newer one. */
+const withRefs = (standing: Ref[], added: Ref[] = []): Ref[] => [...standing.filter((ref) => !added.some((next) => isSameRef(ref, next))), ...added]
 const withSession = <L extends string>(sessions: Partial<Record<L, Session>>, lane: L, session: Session | null): Partial<Record<L, Session>> =>
   session === null ? without(sessions, lane) : { ...sessions, [lane]: session }
 
@@ -64,7 +72,7 @@ const withSession = <L extends string>(sessions: Partial<Record<L, Session>>, la
 export const remember = <D, L extends string>(memory: Memory<D, L>, outcome: Outcome<D, L>, lane: L): Memory<D, L> => {
   if (outcome.kind === "acted") return { ...memory, mode: "off" }
   if (outcome.kind === "wants") return { ...memory, mode: "off", wants: outcome.by }
-  if (outcome.kind === "retired") return { ...memory, mode: "off", pending: null, actionError: null, pressed: false, sessions: {}, draft: null, question: null, instruction: null, failedAt: null, retriedAt: null }
+  if (outcome.kind === "retired") return { ...memory, mode: "off", pending: null, actionError: null, pressed: false, sessions: {}, draft: null, question: null, instruction: null, refs: [], failedAt: null, retriedAt: null }
   const sessions = withSession(memory.sessions, lane, outcome.session)
   const settled: Memory<D, L> = { ...memory, mode: "off", pending: null, actionError: null, pressed: false, wants: null, sessions, draft: null, question: null, instruction: null, failedAt: null, retriedAt: null }
   switch (outcome.kind) {
@@ -72,7 +80,7 @@ export const remember = <D, L extends string>(memory: Memory<D, L>, outcome: Out
     case "failed":   return { ...settled, pressed: memory.pressed && memory.retriedAt !== outcome.stamp, failedAt: outcome.stamp, retriedAt: memory.retriedAt, draft: memory.draft, instruction: memory.instruction }
     case "question": return { ...settled, question: outcome.question, instruction: memory.instruction }
     case "drafted":  return { ...settled, draft: outcome.draft }
-    case "handled":  return { ...settled, handled: { ...memory.handled, [outcome.by]: outcome.stamp } }
+    case "handled":  return { ...settled, handled: { ...memory.handled, [outcome.by]: outcome.stamp }, refs: withRefs(memory.refs, outcome.refs) }
     case "cleared":  return { ...settled, sessions: without(memory.sessions, lane), handled: without(memory.handled, outcome.clears), instruction: outcome.instruction }
   }
 }

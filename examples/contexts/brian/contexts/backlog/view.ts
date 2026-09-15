@@ -3,7 +3,7 @@
 import { specLane, specModeOf, startLane } from "./lanes"
 import { pressed } from "./lib/lanes/lane"
 import { pick } from "./lib/lanes/rules"
-import { currentSession, type LaneName, type Proposal, type Session, type Subject, type Switches } from "./memory"
+import { currentSession, type LaneName, type Proposal, type Session, type Subject, type Switches, type WornRef } from "./memory"
 import { PLATE_OF_STATUS } from "./page"
 import { hasBuilder, hasChangedSinceSpec, hasGivenUp, isMuted, isSpeccedFor, isSpeccing, ME, refusals, type Holds } from "./rules"
 import type { Priority, Status } from "./sources/contract"
@@ -11,13 +11,18 @@ import type { Priority, Status } from "./sources/contract"
 export type Plate = "now" | "next" | "later" | "notNow"
 export type Tone = "bad" | "warn" | "ok" | "none"
 export type Press = "spec" | "start" | "go" | "answer" | "post" | "stop" | "unmute" | null
+/** The row's life, the kit's words: needs — a press waits on Brian, or a worker failed twice · working — a lane is on it · broken — a start the daemon refused · resting otherwise; a wait on another party rests. */
+export type RowState = "needs" | "working" | "broken" | "resting"
 
 export { PLATE_OF_STATUS }
 
 export type Row = {
   id: string; title: string; url: string | null; project: string | null; parent: string | null
-  priority: Priority; status: Status; state: string
+  priority: Priority; status: Status
   plate: Plate
+  state: RowState
+  /** What the ticket's workers left on it and Tend keeps: the builder's pull request, after the builder has gone. */
+  refs: WornRef[]
   isMine: boolean; isMuted: boolean; isBlocked: boolean; blockedBy: readonly string[]
   /** Since the source last saw it change. */
   ageHours: number
@@ -56,27 +61,34 @@ const DRAFT_HEADLINES: Readonly<Record<Proposal["kind"], (draft: Proposal) => st
 }
 const draftHeadline = (draft: Proposal | null) => (draft === null ? "" : DRAFT_HEADLINES[draft.kind](draft))
 
-type Situation = { holds: Holds; press: Press; headline: (s: Subject, me: string) => string; tone: Tone }
+type Situation = { holds: Holds; press: Press; headline: (s: Subject, me: string) => string; tone: Tone; state: RowState }
 
-// Read top-down; the first situation that holds is the row. Order is the priority. State words are capitalized where they stand as a state.
+// Read top-down; the first situation that holds is the row. Order is the priority. State words are capitalized where they stand as a state. In review outranks a builder still remembered: the ticket is with its pull request now.
 export const SITUATIONS: Situation[] = [
-  { holds: (s) => isMuted(s),                press: "unmute", headline: () => "Not now",                          tone: "none" },
-  { holds: (s) => Boolean(s.memory.pending), press: "stop",   headline: () => "Pending",                          tone: "warn" },
-  { holds: asksYou,                          press: "answer", headline: (s) => `Asks you · ${s.memory.question}`, tone: "warn" },
-  { holds: wantsTo("spec"),                  press: "go",     headline: () => "Wants to spec",                    tone: "warn" },
-  { holds: wantsTo("start"),                 press: "go",     headline: () => "Wants to build",                   tone: "warn" },
-  { holds: hasDraft,                         press: "post",   headline: (s) => draftHeadline(s.memory.draft),     tone: "warn" },
-  { holds: isSpeccing,                       press: "stop",   headline: () => "Speccing",                         tone: "ok" },
-  { holds: hasBuilder,                       press: null,     headline: () => "Building",                         tone: "ok" },
-  { holds: (s) => hasGivenUp(s) && !isSpeccedFor(s), press: "spec", headline: () => "Failed twice",              tone: "bad" },
-  { holds: hasGivenUp,                       press: "start",  headline: () => "Failed twice",                     tone: "bad" },
-  { holds: isBackToSpec,                     press: "spec",   headline: () => "Back to spec",                     tone: "warn" },
-  { holds: (s) => !isSpeccedFor(s),          press: "spec",   headline: () => "No spec",                          tone: "none" },
-  { holds: isInReview,                       press: null,     headline: () => "In review",                        tone: "ok" },
-  { holds: isBlocked,                        press: null,     headline: blockedHeadline,                          tone: "warn" },
-  { holds: hasChangedSinceSpec,              press: "start",  headline: () => "Changed since spec",               tone: "warn" },
-  { holds: () => true,                       press: "start",  headline: () => "Specced",                          tone: "none" },
+  { holds: (s) => isMuted(s),                press: "unmute", headline: () => "Not now",                          tone: "none", state: "resting" },
+  { holds: (s) => Boolean(s.memory.pending), press: "stop",   headline: () => "Pending",                          tone: "warn", state: "working" },
+  { holds: asksYou,                          press: "answer", headline: (s) => `Asks you · ${s.memory.question}`, tone: "warn", state: "needs" },
+  { holds: wantsTo("spec"),                  press: "go",     headline: () => "Wants to spec",                    tone: "warn", state: "needs" },
+  { holds: wantsTo("start"),                 press: "go",     headline: () => "Wants to build",                   tone: "warn", state: "needs" },
+  { holds: hasDraft,                         press: "post",   headline: (s) => draftHeadline(s.memory.draft),     tone: "warn", state: "needs" },
+  { holds: isSpeccing,                       press: "stop",   headline: () => "Speccing",                         tone: "ok",   state: "working" },
+  { holds: isInReview,                       press: null,     headline: () => "In review",                        tone: "ok",   state: "resting" },
+  { holds: hasBuilder,                       press: null,     headline: () => "Building",                         tone: "ok",   state: "working" },
+  { holds: (s) => hasGivenUp(s) && !isSpeccedFor(s), press: "spec", headline: () => "Failed twice",              tone: "bad",  state: "needs" },
+  { holds: hasGivenUp,                       press: "start",  headline: () => "Failed twice",                     tone: "bad",  state: "needs" },
+  { holds: isBackToSpec,                     press: "spec",   headline: () => "Back to spec",                     tone: "warn", state: "resting" },
+  { holds: (s) => !isSpeccedFor(s),          press: "spec",   headline: () => "No spec",                          tone: "none", state: "resting" },
+  { holds: isBlocked,                        press: null,     headline: blockedHeadline,                          tone: "warn", state: "resting" },
+  { holds: hasChangedSinceSpec,              press: "start",  headline: () => "Changed since spec",               tone: "warn", state: "resting" },
+  { holds: () => true,                       press: "start",  headline: () => "Specced",                          tone: "none", state: "resting" },
 ]
+
+/** A start the daemon refused stands on a resting row as broken; a row that needs Brian or is being worked says so first. */
+const wasRefused: Holds = (s) => s.memory.actionError !== null
+const stateOf = (situation: Situation, s: Subject): RowState => (situation.state === "resting" && wasRefused(s, ME) ? "broken" : situation.state)
+
+/** Whether the row waits on Brian: what the daemon's inbox and ⌘K Needs you count. */
+export const needsYou = (row: Pick<Row, "state">) => row.state === "needs"
 
 const plateOf = (s: Subject): Plate => (isMuted(s) ? "notNow" : PLATE_OF_STATUS[s.ticket.status])
 
@@ -84,7 +96,7 @@ const HOUR_MS = 3_600_000
 const ageHoursOf = (updatedAt: string, now: number) => (updatedAt === "" ? 0 : Math.max(0, now - Date.parse(updatedAt)) / HOUR_MS)
 
 /** The ticket as a press of Start would leave it before the lane looks: in Now. */
-const asStarted = (s: Subject): Subject => ({ ...s, ticket: { ...s.ticket, status: s.ticket.status === "done" || s.ticket.status === "inReview" ? s.ticket.status : "inProgress" } })
+export const asStarted = (s: Subject): Subject => ({ ...s, ticket: { ...s.ticket, status: s.ticket.status === "done" || s.ticket.status === "inReview" ? s.ticket.status : "inProgress" } })
 
 export const rowOf = (subject: Subject, me: string, switches: Switches, now: number): Row => {
   const { ticket, memory } = subject
@@ -95,8 +107,10 @@ export const rowOf = (subject: Subject, me: string, switches: Switches, now: num
   const press = situation.press === "start" && startRefusals.length > 0 ? null : situation.press
   return {
     id: ticket.id, title: ticket.title, url: ticket.url, project: ticket.project, parent: ticket.parent,
-    priority: ticket.priority, status: ticket.status, state: ticket.state,
+    priority: ticket.priority, status: ticket.status,
     plate: plateOf(subject),
+    state: stateOf(situation, subject),
+    refs: memory.refs,
     isMine: ticket.assignee === ME, isMuted: isMuted(subject), isBlocked: ticket.blockedBy.length > 0, blockedBy: ticket.blockedBy,
     ageHours: ageHoursOf(ticket.updatedAt, now),
     pending: memory.pending, actionError: memory.actionError,
