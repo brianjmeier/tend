@@ -1,0 +1,419 @@
+{
+  "pages": [
+    {
+      "data": {
+        "issues": {
+          "nodes": [
+            {
+              "id": "issue-1",
+              "identifier": "THE-1",
+              "title": "Ticket 1 title",
+              "description": "Ticket 1 body.\n\n- Read the ticket and the code it names.",
+              "url": "https://linear.app/acme/issue/THE-1/ticket-1",
+              "updatedAt": "2026-09-15T15:26:18.214Z",
+              "priority": 0,
+              "project": {
+                "id": "project-1",
+                "name": "Project 1"
+              },
+              "parent": null,
+              "assignee": {
+                "id": "user-me",
+                "isMe": true,
+                "displayName": "me"
+              },
+              "state": {
+                "id": "state-in-review",
+                "name": "In Review",
+                "type": "started"
+              },
+              "cycle": {
+                "number": 27
+              },
+              "comments": {
+                "nodes": []
+              },
+              "inverseRelations": {
+                "nodes": []
+              }
+            },
+            {
+              "id": "issue-2",
+              "identifier": "THE-2",
+              "title": "Ticket 2 title",
+              "description": "Ticket 2 body.\n\n- The export needs a second pass.",
+              "url": "https://linear.app/acme/issue/THE-2/ticket-2",
+              "updatedAt": "2026-09-15T01:00:02.499Z",
+              "priority": 2,
+              "project": {
+                "id": "project-2",
+                "name": "Project 2"
+              },
+              "parent": null,
+              "assignee": {
+                "id": "user-1",
+                "isMe": false,
+                "displayName": "member-2"
+              },
+              "state": {
+                "id": "state-in-progress",
+                "name": "In Progress",
+                "type": "started"
+              },
+              "cycle": {
+                "number": 27
+              },
+              "comments": {
+                "nodes": [
+                  {
+                    "id": "comment-the-2-1",
+                    "body": "Comment 1 on THE-2.",
+                    "createdAt": "2026-09-15T00:58:55.960Z",
+                    "user": {
+                      "displayName": "member-3",
+                      "isMe": false
+                    }
+                  },
+                  {
+                    "id": "comment-the-2-2",
+                    "body": "Comment 2 on THE-2.",
+                    "createdAt": "2026-09-15T00:55:55.085Z",
+                    "user": {
+                      "displayName": "member-3",
+                      "isMe": false
+                    }
+                  },
+                  {
+                    "id": "comment-the-2-3",
+                    "body": "Comment 3 on THE-2.",
+                    "createdAt": "2026-09-15T00:49:29.785Z",
+                    "user": {
+                      "displayName": "member-3",
+                      "isMe": false
+                    }
+                  }
+                ]
+              },
+              "inverseRelations": {
+                "nodes": []
+              }
+            },
+            {
+              "id": "issue-3",
+              "identifier": "THE-3",
+              "title": "Ticket 3 title",
+              "description": "Ticket 3 body.\n\n- Handle the empty case.",
+              "url": "https://linear.app/acme/issue/THE-3/ticket-3",
+              "updatedAt": "2026-09-11T07:10:43.942Z",
+              "priority": 1,
+              "project": {
+                "id": "project-3",
+                "name": "Project 3"
+              },
+              "parent": null,
+              "assignee": {
+                "id": "user-2",
+                "isMe": false,
+                "displayName": "member-4"
+              },
+              "state": {
+                "id": "state-prioritized",
+                "name": "Prioritized",
+                "type": "unstarted"
+              },
+              "cycle": {
+                "number": 27
+              },
+              "comments": {
+                "nodes": []
+              },
+              "inverseRelations": {
+                "nodes": []
+              }
+            },
+            {
+              "id": "issue-4",
+              "identifier": "THE-4",
+              "title": "Ticket 4 title",
+              "description": "Ticket 4 body.\n\n- Link the run to its checkpoint.",
+              "url": "https://linear.app/acme/issue/THE-4/ticket-4",
+              "updatedAt": "2026-09-15T14:59:56.377Z",
+              "priority": 0,
+              "project": {
+                "id": "project-1",
+                "name": "Project 1"
+              },
+              "parent": null,
+              "assignee": {
+                "id": "user-me",
+                "isMe": true,
+                "displayName": "me"
+              },
+              "state": {
+                "id": "state-backlog",
+                "name": "Backlog",
+                "type": "backlog"
+              },
+              "cycle": null,
+              "comments": {
+                "nodes": []
+              },
+              "inverseRelations": {
+                "nodes": []
+              }
+            },
+            {
+              "id": "issue-5",
+              "identifier": "THE-5",
+              "title": "Ticket 5 title",
+              "description": "Ticket 5 body.\n\n- Retry once on a timeout.",
+              "url": "https://linear.app/acme/issue/THE-5/ticket-5",
+              "updatedAt": "2026-09-14T21:58:55.456Z",
+              "priority": 2,
+              "project": {
+                "id": "project-4",
+                "name": "Project 4"
+              },
+              "parent": null,
+              "assignee": {
+                "id": "user-3",
+                "isMe": false,
+                "displayName": "member-5"
+              },
+              "state": {
+                "id": "state-prioritized",
+                "name": "Prioritized",
+                "type": "unstarted"
+              },
+              "cycle": {
+                "number": 27
+              },
+              "comments": {
+                "nodes": []
+              },
+              "inverseRelations": {
+                "nodes": [
+                  {
+                    "type": "blocks",
+                    "issue": {
+                      "identifier": "THE-6",
+                      "state": {
+                        "type": "unstarted"
+                      }
+                    }
+                  },
+                  {
+                    "type": "related",
+                    "issue": {
+                      "identifier": "THE-7",
+                      "state": {
+                        "type": "unstarted"
+                      }
+                    }
+                  },
+                  {
+                    "type": "blocks",
+                    "issue": {
+                      "identifier": "THE-8",
+                      "state": {
+                        "type": "completed"
+                      }
+                    }
+                  },
+                  {
+                    "type": "blocks",
+                    "issue": {
+                      "identifier": "THE-9",
+                      "state": {
+                        "type": "completed"
+                      }
+                    }
+                  },
+                  {
+                    "type": "blocks",
+                    "issue": {
+                      "identifier": "THE-10",
+                      "state": {
+                        "type": "completed"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": true,
+            "endCursor": "cursor-page-1"
+          }
+        }
+      }
+    },
+    {
+      "data": {
+        "issues": {
+          "nodes": [
+            {
+              "id": "issue-6",
+              "identifier": "THE-11",
+              "title": "Ticket 11 title",
+              "description": "Ticket 11 body.\n\n- Read the ticket and the code it names.",
+              "url": "https://linear.app/acme/issue/THE-11/ticket-11",
+              "updatedAt": "2026-09-15T15:46:37.645Z",
+              "priority": 3,
+              "project": null,
+              "parent": null,
+              "assignee": {
+                "id": "user-4",
+                "isMe": false,
+                "displayName": "member-6"
+              },
+              "state": {
+                "id": "state-prioritized",
+                "name": "Prioritized",
+                "type": "unstarted"
+              },
+              "cycle": {
+                "number": 27
+              },
+              "comments": {
+                "nodes": []
+              },
+              "inverseRelations": {
+                "nodes": []
+              }
+            },
+            {
+              "id": "issue-7",
+              "identifier": "THE-12",
+              "title": "Ticket 12 title",
+              "description": "Ticket 12 body.\n\n- The export needs a second pass.",
+              "url": "https://linear.app/acme/issue/THE-12/ticket-12",
+              "updatedAt": "2026-09-15T13:03:45.322Z",
+              "priority": 4,
+              "project": {
+                "id": "project-5",
+                "name": "Project 5"
+              },
+              "parent": null,
+              "assignee": {
+                "id": "user-me",
+                "isMe": true,
+                "displayName": "me"
+              },
+              "state": {
+                "id": "state-in-progress",
+                "name": "In Progress",
+                "type": "started"
+              },
+              "cycle": {
+                "number": 27
+              },
+              "comments": {
+                "nodes": []
+              },
+              "inverseRelations": {
+                "nodes": []
+              }
+            },
+            {
+              "id": "issue-8",
+              "identifier": "THE-13",
+              "title": "Ticket 13 title",
+              "description": "Ticket 13 body.\n\n- Handle the empty case.",
+              "url": "https://linear.app/acme/issue/THE-13/ticket-13",
+              "updatedAt": "2026-09-15T13:03:10.034Z",
+              "priority": 2,
+              "project": {
+                "id": "project-5",
+                "name": "Project 5"
+              },
+              "parent": null,
+              "assignee": {
+                "id": "user-me",
+                "isMe": true,
+                "displayName": "me"
+              },
+              "state": {
+                "id": "state-in-progress",
+                "name": "In Progress",
+                "type": "started"
+              },
+              "cycle": {
+                "number": 27
+              },
+              "comments": {
+                "nodes": []
+              },
+              "inverseRelations": {
+                "nodes": [
+                  {
+                    "type": "blocks",
+                    "issue": {
+                      "identifier": "THE-12",
+                      "state": {
+                        "type": "started"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "issue-9",
+              "identifier": "THE-14",
+              "title": "Ticket 14 title",
+              "description": "Ticket 14 body.\n\n- Link the run to its checkpoint.",
+              "url": "https://linear.app/acme/issue/THE-14/ticket-14",
+              "updatedAt": "2026-09-11T17:39:03.114Z",
+              "priority": 2,
+              "project": {
+                "id": "project-6",
+                "name": "Project 6"
+              },
+              "parent": {
+                "identifier": "THE-15"
+              },
+              "assignee": null,
+              "state": {
+                "id": "state-backlog",
+                "name": "Backlog",
+                "type": "backlog"
+              },
+              "cycle": null,
+              "comments": {
+                "nodes": []
+              },
+              "inverseRelations": {
+                "nodes": [
+                  {
+                    "type": "blocks",
+                    "issue": {
+                      "identifier": "THE-16",
+                      "state": {
+                        "type": "backlog"
+                      }
+                    }
+                  },
+                  {
+                    "type": "blocks",
+                    "issue": {
+                      "identifier": "THE-17",
+                      "state": {
+                        "type": "backlog"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "cursor-page-2"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -13,7 +13,7 @@ export const fingerprintOf = (subjects: Subject[]) =>
 
 /** A ticket the source no longer lists, remembered by its last read — or, before any, by its name alone. */
 const goneTicket = (id: string, before: Ticket | undefined): Ticket =>
-  ({ ...(before ?? { id, title: id, body: "", text: "", url: null, project: null, parent: null, priority: "none", status: "backlog", state: "", blockedBy: [], assignee: null, updatedAt: "" }), isGone: true })
+  ({ ...(before ?? { id, title: id, body: "", text: "", url: null, project: null, parent: null, priority: "none", status: "backlog", state: "", cycle: null, blockedBy: [], assignee: null, updatedAt: "" }), isGone: true })
 
 export const withMemories = (tickets: Ticket[], memories: Map<string, Memory>): Subject[] =>
   tickets.map((ticket) => ({ ticket, memory: memories.get(ticket.id) ?? EMPTY_MEMORY }))
@@ -22,7 +22,7 @@ export type Store = ReturnType<typeof makeStore>
 
 export const makeStore = (io: Io) => {
   const source: Source<Ticket, Subject, Spec, LaneName, string> = {
-    read: io.tickets.list,
+    read: () => io.tickets.list(io.filter()),
     build: withMemories,
     keyOf: (s) => s.ticket.id,
     stampOf,

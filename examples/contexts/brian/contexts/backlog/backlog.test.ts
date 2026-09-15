@@ -13,7 +13,7 @@ import type { Io } from "./lanes"
 import type { Mode, Report, Session, SwitchName } from "./memory"
 import { countOf, flatten, pageOf, PLATES } from "./page"
 import type { Plate } from "./view"
-import type { Patch, Ticket } from "./sources/contract"
+import { DEFAULT_FILTER, type Patch, type Ticket } from "./sources/contract"
 import { makeStore } from "./store"
 
 const ME = "me"
@@ -37,7 +37,7 @@ const ticket = (given: Given & { hoursAgo?: number }): Ticket => {
   const title = rest.title ?? `Ticket ${rest.id}`
   const body = rest.body ?? ""
   return {
-    title, body, text: `${title}\n\n${body}`, url: `https://linear.app/the/issue/${rest.id}`, project: null, parent: null, priority: "none", status: "backlog", state: "Backlog", blockedBy: [], assignee: ME,
+    title, body, text: `${title}\n\n${body}`, url: `https://linear.app/the/issue/${rest.id}`, project: null, parent: null, priority: "none", status: "backlog", state: "Backlog", cycle: null, blockedBy: [], assignee: ME,
     updatedAt: new Date(NOW - hoursAgo * HOUR_MS).toISOString(), isGone: false,
     ...rest,
   }
@@ -58,10 +58,15 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     now: () => now,
     file: { read: async () => file, write: async (_path, text) => { file = text } },
     roster: async () => [...roster.values()],
+    filter: () => DEFAULT_FILTER,
     tickets: {
       name: "Linear · THE",
       list: async () => listed,
-      comment: async (id, body) => { happened.push({ kind: "commented", ticket: id, body }) },
+      read: async (id) => { const found = listed.find((candidate) => candidate.id === id); if (found === undefined) throw new Error(`${id} is not on Linear.`); return found },
+      search: async (words) => listed.filter((candidate) => candidate.text.includes(words)),
+      facets: async () => ({ members: [], projects: [], cycles: [] }),
+      create: async (draft) => { const id = `THE-${100 + listed.length}`; listed = [...listed, ticket({ id, ...draft, parent: draft.parent ?? null, priority: draft.priority ?? "none" })]; return id },
+      comment: async (id, body) => { happened.push({ kind: "commented", ticket: id, body }); return `c${happened.length}` },
       update: async (id, patch) => {
         listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch } : candidate))
         happened.push({ kind: "updated", ticket: id, patch })

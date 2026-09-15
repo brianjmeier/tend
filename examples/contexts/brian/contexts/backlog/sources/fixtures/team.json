@@ -1,0 +1,162 @@
+{
+  "data": {
+    "viewer": {
+      "id": "user-me",
+      "displayName": "me"
+    },
+    "team": {
+      "id": "team-the",
+      "key": "THE",
+      "name": "Acme",
+      "states": {
+        "nodes": [
+          {
+            "id": "state-triage",
+            "name": "Triage",
+            "type": "triage",
+            "position": 0
+          },
+          {
+            "id": "state-in-review",
+            "name": "In Review",
+            "type": "started",
+            "position": 1002
+          },
+          {
+            "id": "state-backlog",
+            "name": "Backlog",
+            "type": "backlog",
+            "position": 0
+          },
+          {
+            "id": "state-prioritized",
+            "name": "Prioritized",
+            "type": "unstarted",
+            "position": 1
+          },
+          {
+            "id": "state-done",
+            "name": "Done",
+            "type": "completed",
+            "position": 3
+          },
+          {
+            "id": "state-in-progress",
+            "name": "In Progress",
+            "type": "started",
+            "position": 2
+          },
+          {
+            "id": "state-duplicate",
+            "name": "Duplicate",
+            "type": "duplicate",
+            "position": 5
+          },
+          {
+            "id": "state-canceled",
+            "name": "Canceled",
+            "type": "canceled",
+            "position": 4
+          }
+        ]
+      },
+      "cycles": {
+        "nodes": [
+          {
+            "id": "cycle-26",
+            "number": 26,
+            "name": "Cycle 26",
+            "startsAt": "2026-08-24T07:00:00.000Z",
+            "endsAt": "2026-09-07T07:00:00.000Z",
+            "isActive": false,
+            "isNext": false,
+            "isPrevious": true
+          },
+          {
+            "id": "cycle-27",
+            "number": 27,
+            "name": "Cycle 27",
+            "startsAt": "2026-09-07T07:00:00.000Z",
+            "endsAt": "2026-09-21T07:00:00.000Z",
+            "isActive": true,
+            "isNext": false,
+            "isPrevious": false
+          },
+          {
+            "id": "cycle-28",
+            "number": 28,
+            "name": "Cycle 28",
+            "startsAt": "2026-09-21T07:00:00.000Z",
+            "endsAt": "2026-10-05T07:00:00.000Z",
+            "isActive": false,
+            "isNext": true,
+            "isPrevious": false
+          }
+        ]
+      },
+      "members": {
+        "nodes": [
+          {
+            "id": "user-me",
+            "displayName": "me",
+            "isMe": true,
+            "active": true
+          },
+          {
+            "id": "user-5",
+            "displayName": "member-7",
+            "isMe": false,
+            "active": true
+          },
+          {
+            "id": "user-6",
+            "displayName": "member-8",
+            "isMe": false,
+            "active": true
+          },
+          {
+            "id": "user-7",
+            "displayName": "member-9",
+            "isMe": false,
+            "active": true
+          }
+        ],
+        "pageInfo": {
+          "hasNextPage": false
+        }
+      },
+      "projects": {
+        "nodes": [
+          {
+            "id": "project-6",
+            "name": "Project 6",
+            "state": "backlog"
+          },
+          {
+            "id": "project-2",
+            "name": "Project 2",
+            "state": "started"
+          },
+          {
+            "id": "project-7",
+            "name": "Project 7",
+            "state": "backlog"
+          },
+          {
+            "id": "project-8",
+            "name": "Project 8",
+            "state": "planned"
+          },
+          {
+            "id": "project-9",
+            "name": "Project 9",
+            "state": "backlog"
+          }
+        ],
+        "pageInfo": {
+          "hasNextPage": false
+        }
+      }
+    }
+  }
+}

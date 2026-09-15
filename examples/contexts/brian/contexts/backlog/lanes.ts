@@ -4,7 +4,7 @@ import { startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type
 import type { Filed } from "./lib/lanes/store"
 import type { LaneName, Mode, Outcome, Ref, Report, Session, Spec, Subject, Switches, SwitchName } from "./memory"
 import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotMuted, isNotSpecced, isNotStarted, isSpecced, isUnblocked, ME, stampOf } from "./rules"
-import type { TicketSource } from "./sources/contract"
+import type { Filter, TicketSource } from "./sources/contract"
 
 export type Settings = { me: string; capacity: number; statePath: string; branch: string }
 
@@ -14,6 +14,8 @@ export type Builders = { delegate: (input: { ticket: string; goal: string; refs:
 export type Io = LaneIo<Report> & {
   settings: Settings
   tickets: TicketSource
+  /** The saved filter as it stands: it drives the source's read. */
+  filter: () => Filter
   builders: Builders
 }
 

@@ -12,10 +12,25 @@ sources/contract ← memory ← rules ← lanes ← view ← store ← context
 
 - **sources/contract.ts** — `Ticket` (`status` is one fine word: `triage ·
   backlog · prioritized · inProgress · inReview · done`; `priority` Linear's
-  five; `parent`; `text` is what a spec is written over), `Patch`, and
-  `TicketSource { list · comment · update(id, patch) }`. `sources/linear.ts`
-  fills it; the saved-filter query, comments in `text` and the full `update`
-  mapping are the linear-source lane's.
+  five; `parent`; `cycle` a number; `comments` oldest first; `text` is what a
+  spec is written over — title, body and the comments), `Patch`, `Draft`,
+  the saved `Filter` (clauses OR-ed, each an AND of assignee · cycle · status
+  · project; `DEFAULT_FILTER` is mine or the current cycle, open either way),
+  `Facets`, and `TicketSource { list(filter) · read · search · facets ·
+  comment → id · create → id · update(id, patch) }`.
+- **sources/linear.ts** — Linear as the source, over the `linear` CLI.
+  `linear-filter.ts` turns the saved filter into Linear's filter object
+  (`and: [team, or: [and: facets…]]`); statuses are the team's own state ids,
+  read once an hour with the cycles, members and projects (`facets()`), and
+  every read remembers each ticket's UUID so a write is one request. The
+  decoder refuses a state type it has no word for; a blocker already closed
+  blocks nothing; `search` covers every state (a duplicate is usually Done).
+  Not Linear's to hold: a mute, `specced`, refs, asks, the band-then-age order.
+  Dropped on purpose: estimates, labels, sub-issue sort order, Triage-vs-Backlog
+  as anything but `later`. Fixtures under `sources/fixtures` are recorded from
+  THE and sanitized; `BACKLOG_SMOKE=1` runs the adapter read-only against THE,
+  `BACKLOG_SMOKE=write` verifies the mutations once on tickets it makes and
+  cancels.
 - **memory.ts** — `Spec` (the draft), `Report = spec · done · nothing · failed
   · unclear` (a question for Brian goes through `lib/asks`, never a report),
   lanes `spec · start · cleanup`, switches `speccing · starting`.

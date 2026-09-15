@@ -31,7 +31,7 @@ let tick = 0
 const clock = () => new Date(NOW + tick++ * 60_000).toISOString()
 
 const ticket = (id: string, comments: TicketComment[] = []): Ticket => ({
-  id, title: `Ticket ${id}`, body: "", text: `Ticket ${id}`, url: `https://linear.app/the/issue/${id}`, project: null, parent: null, priority: "none", status: "inProgress", state: "In Progress", blockedBy: [], assignee: "me",
+  id, title: `Ticket ${id}`, body: "", text: `Ticket ${id}`, url: `https://linear.app/the/issue/${id}`, project: null, parent: null, priority: "none", status: "inProgress", state: "In Progress", cycle: null, blockedBy: [], assignee: "me",
   updatedAt: new Date(NOW).toISOString(), isGone: false, comments,
 })
 
