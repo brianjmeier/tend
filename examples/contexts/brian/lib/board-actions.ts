@@ -48,29 +48,30 @@ async function readDestination(tend: Pick<Tend, "board">, input: { session?: str
 	return { target, board };
 }
 
-/** Absolute coordinates, or the anchor's geometry and the diagram's own extent. Exactly one. */
+type OriginInput = { x?: number; y?: number; anchor?: string; relation?: string; gap?: number; alignment?: string };
+
+/** Absolute coordinates, or the anchor's geometry and the diagram's own size. Exactly one, complete. */
 function originOf(
-	input: { x?: number; y?: number; anchor?: string; relation?: string; gap?: number; alignment?: string },
+	input: OriginInput,
 	board: BoardReadBoard,
-	extentAt: (origin: { x: number; y: number }) => { w: number; h: number },
+	measure: () => { w: number; h: number },
 ): { x: number; y: number } {
-	const absolute = input.x !== undefined || input.y !== undefined;
-	const relative = input.anchor !== undefined || input.relation !== undefined || input.gap !== undefined;
-	if (absolute === relative) throw new Error("Give an origin x and y, or an anchor with a relation and a gap — not both.");
-	if (absolute) {
-		if (input.x === undefined || input.y === undefined) throw new Error("An absolute origin needs both x and y.");
-		return { x: input.x, y: input.y };
+	const isGiven = (fields: unknown[]) => fields.every((field) => field !== undefined);
+	const isAbsent = (fields: unknown[]) => fields.every((field) => field === undefined);
+	const absolute = [input.x, input.y];
+	const relative = [input.anchor, input.relation, input.gap];
+	const isAbsolute = isGiven(absolute) && isAbsent(relative);
+	const isRelative = isGiven(relative) && isAbsent(absolute);
+	if (isAbsolute === isRelative) {
+		throw new Error("Give a complete origin: x and y, or an anchor with a relation and a gap — one, not both.");
 	}
-	if (input.anchor === undefined || input.relation === undefined || input.gap === undefined) {
-		throw new Error("A relative origin needs an anchor, a relation and a gap.");
-	}
-	const size = extentAt({ x: 0, y: 0 });
+	if (isAbsolute) return { x: input.x!, y: input.y! };
 	const placed = relativePlacement(board, {
-		anchor: input.anchor,
+		anchor: input.anchor!,
 		relation: input.relation as "below" | "rightOf",
-		gap: input.gap,
+		gap: input.gap!,
 		alignment: (input.alignment ?? "start") as "start" | "center" | "end",
-		size,
+		size: measure(),
 	});
 	return { x: placed.x, y: placed.y };
 }
@@ -95,8 +96,9 @@ export const boardActions = {
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof flowchartInput>, ctx: ActionProps) => {
 			const { target, board } = await readDestination(tend, input, ctx);
 			const draft = { destination: target, board, namespace: input.namespace };
-			const origin = originOf(input, board, (at) => mermaidFlowchart(input.source, { ...draft, origin: at }).extent);
-			const plan = mermaidFlowchart(input.source, { ...draft, origin });
+			const layOut = (origin: { x: number; y: number }) => mermaidFlowchart(input.source, { ...draft, origin });
+			const origin = originOf(input, board, () => layOut({ x: 0, y: 0 }).extent);
+			const plan = layOut(origin);
 			const result = await tend.board.patch(plan.patch);
 			return { basedOnRevision: plan.basedOnRevision, origin, result };
 		},
