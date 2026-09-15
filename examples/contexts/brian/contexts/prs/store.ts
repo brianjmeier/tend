@@ -222,13 +222,21 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
   }
 
   // The roster is read before the reports are: a report filed while GitHub answered is a report, not a quit.
-  const tick = async () => {
+  const pass = async () => {
     if (isRefreshDue()) await refreshUnlessResting()
     else await syncRoster()
     await settleReports()
     await settleQuits()
     await reapStalled()
     for (const lane of lanes) await tickLane(lane)
+  }
+
+  // One tick at a time: a start takes minutes (the clone), and a second tick meanwhile would start the same PR again, since the session is remembered only once the start returns.
+  let ticking: Promise<void> | null = null
+  const tick = () => {
+    if (ticking !== null) return ticking
+    ticking = pass().finally(() => { ticking = null })
+    return ticking
   }
 
   // Words for a PR with a worker on it reach that worker now, resting or not; otherwise they ride the next brief.

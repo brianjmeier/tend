@@ -52,6 +52,21 @@ describe("while GitHub refuses", () => {
 	});
 });
 
+describe("while the daemon is still standing a worker up", () => {
+	test("a Refresh pressed meanwhile joins the tick under way: one worker, not two", async () => {
+		const tend = await standing({ switches: { fixing: "auto" }, prs: [red(3075)] });
+		let refreshed: Promise<void> = Promise.resolve();
+		tend.whileDaemonStarts(async () => {
+			refreshed = tend.refresh();
+			await new Promise((resolve) => setTimeout(resolve, 0));
+		});
+		await tend.tick();
+		await refreshed;
+		expect(started(tend)).toMatchObject([{ pr: 3075, session: "sess-1" }]);
+		expect(row(tend, 3075)).toMatchObject({ plate: "working", headline: "fixing" });
+	});
+});
+
 describe("a start the daemon refuses", () => {
 	test("is a failure at that head: the second refusal gives up, and a new head is asked afresh", async () => {
 		const tend = await standing({ switches: { fixing: "auto" }, prs: [red(3075)] });

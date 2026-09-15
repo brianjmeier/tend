@@ -107,6 +107,7 @@ export const tendOf = async (world: World) => {
   const files = new Map<string, string>()
   let spawns = 0
   let whileAnswering: (() => Promise<void>) | null = null
+  let whileStarting: (() => Promise<void>) | null = null
   let refusingUntil = 0
   let daemonRefusal: string | null = null
   let commentRefusal: string | null = null
@@ -170,6 +171,9 @@ export const tendOf = async (world: World) => {
           return { session: { ...remembered, running: false }, isNew: false }
         }
         if (daemonRefusal !== null) throw new Error(daemonRefusal)
+        const meanwhile = whileStarting
+        whileStarting = null
+        if (meanwhile !== null) await meanwhile()
         spawns += 1
         const session: Session = { id: `sess-${spawns}`, running: true, checkout: `/clones/${branch}`, startedAt: nowMs, lastActiveAt: nowMs }
         roster.set(session.id, session)
@@ -210,6 +214,10 @@ export const tendOf = async (world: World) => {
     wait: (minutes: number) => { nowMs += minutes * MINUTE_MS },
     /** What happens out in the world while GitHub is still answering the next read. */
     whileGitHubAnswers: (meanwhile: () => Promise<void>) => { whileAnswering = meanwhile },
+    /** What happens while the daemon is still standing the next worker up — the clone takes minutes. */
+    whileDaemonStarts: (meanwhile: () => Promise<void>) => { whileStarting = meanwhile },
+    /** Brian's Refresh: read GitHub again now, as the context's `refresh` action does. */
+    refresh: async () => { store.quicken(); await store.tick() },
     /** GitHub refuses every read for this long: the budget is spent. */
     githubRefusesFor: (minutes: number) => { refusingUntil = nowMs + minutes * MINUTE_MS },
     /** The daemon refuses every start until told otherwise: a workspace policy, a branch it cannot find. */
