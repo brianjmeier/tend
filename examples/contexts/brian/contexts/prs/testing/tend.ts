@@ -48,10 +48,13 @@ const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => {
     labels: { nodes: pull.isAdr ? [{ name: "adr" }] : [] },
     reviewRequests: { nodes: (pull.requestedReviewers ?? []).map((login) => ({ requestedReviewer: { login: loginOf(login, dev) } })) },
     commits: { nodes: [{ commit: { committedDate: iso(committedAt), statusCheckRollup: ci === "unknown" ? null : { state: ROLLUP[ci] }, author: { user: { login: loginOf(pull.lastCommitBy ?? pull.author ?? "reviewer-alpha", dev) } } } }] },
-    myReviews: { nodes: pull.myReviewAt === undefined ? [] : [{ commit: { oid: pull.myReviewAt } }] },
+    myReviews: { nodes: pull.myReviewAt === undefined ? [] : [{ commit: { oid: pull.myReviewAt }, state: pull.myReviewState ?? "APPROVED" }] },
     botReviews: { nodes: botReviewedAt === null ? [] : [{ commit: { oid: botReviewedAt } }] },
     latestReviews: { nodes: [...(pull.changesRequestedBy ?? []).map((login) => ({ author: { login: loginOf(login, dev) }, state: "CHANGES_REQUESTED" as const })), ...(pull.reviewBot === "changesRequested" ? [{ author: { login: bot }, state: "CHANGES_REQUESTED" as const }] : [])] },
-    comments: { nodes: pull.hasNudgedThisHead ? [{ author: { login: dev }, body: `@${bot} I pushed, please rereview`, createdAt: iso(committedAt + MINUTE_MS) }] : [] },
+    comments: { nodes: [
+      ...(pull.hasNudgedThisHead ? [{ author: { login: dev }, body: `@${bot} I pushed, please rereview`, createdAt: iso(committedAt + MINUTE_MS) }] : []),
+      ...claimCommentsOf(pull, head, dev, now),
+    ] },
     reviewThreads: {
       nodes: (pull.threads ?? []).map((thread) => ({
         isResolved: thread.isResolved ?? false,
@@ -60,6 +63,20 @@ const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => {
       })),
     },
   }
+}
+
+/** The claim protocol's comments, as another agent (or we) would have left them. */
+const claimCommentsOf = (pull: WorldPull, head: string, dev: string, now: number): PullNode["comments"]["nodes"] => {
+  const claim = pull.reviewClaim
+  if (claim === undefined) return []
+  const agent = claim.agent ?? "prra"
+  const at = claim.atOlderHead ? OLDER_HEAD : head
+  const by = loginOf(claim.by, dev)
+  const claimedAt = now - (claim.hoursAgo ?? 1) * HOUR_MS
+  return [
+    { author: { login: by }, body: `<!-- ${agent}:claim head=${at} -->\n🤖 Automated review by ${agent} started at head ${at.slice(0, 7)}.`, createdAt: iso(claimedAt) },
+    ...(claim.isClosed ? [{ author: { login: by }, body: `<!-- ${agent}:close head=${at} -->\n🤖 ${agent}'s review is posted.`, createdAt: iso(claimedAt + MINUTE_MS) }] : []),
+  ]
 }
 
 export type ReviewReport = { pr: number; event?: "APPROVE" | "REQUEST_CHANGES" | "COMMENT"; head?: string; needsBrian?: boolean }
@@ -132,7 +149,7 @@ export const tendOf = async (world: World) => {
         if (meanwhile !== null) await meanwhile()
         return { repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: "" }, nodes: [...pulls.values()].filter((candidate) => !candidate.isMerged).map((candidate) => nodeOf(candidate, world, nowMs)) } } }
       },
-      post: async (number, _review, at, verdict) => { happened.push({ kind: "posted", pr: number, head: at, event: verdict }) },
+      post: async (number, review, at, verdict) => { happened.push({ kind: "posted", pr: number, head: at, event: verdict, body: review.summary }) },
       autoMerge: async (number, on) => { happened.push({ kind: "autoMerge", pr: number, on }) },
       comment: async (number, body) => { happened.push({ kind: "commented", pr: number, body }) },
     },

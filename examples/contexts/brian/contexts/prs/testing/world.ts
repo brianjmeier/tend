@@ -43,8 +43,11 @@ export type Pull = {
 	/** The merge queue held it once and let it go. */
 	wasDequeued?: boolean;
 	waitingHours?: number;
-	/** The head Brian last reviewed. */
+	/** The head Brian last reviewed, and how. */
 	myReviewAt?: string;
+	myReviewState?: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED";
+	/** An agent's claim comment on the review: whose, how old, whether it was closed, whether it was for an older head. */
+	reviewClaim?: { by: string; agent?: string; hoursAgo?: number; isClosed?: boolean; atOlderHead?: boolean };
 	/** Brian approved an earlier head. */
 	myApprovalIsStale?: boolean;
 	needsVolunteer?: boolean;
@@ -91,6 +94,8 @@ export type Remembered = {
 	hand?: string;
 	session?: Session;
 	instruction?: string;
+	/** A worker of ours pushed, reviewed or found nothing to do at this head. */
+	isHandledAtHead?: boolean;
 };
 
 export type WorldPull = Pull & { remembered?: Remembered };
@@ -146,7 +151,7 @@ export type Happened =
 	| { kind: "woken"; session: string }
 	| { kind: "restored"; session: string }
 	| { kind: "stopped"; session: string }
-	| { kind: "posted"; pr: number; head: string; event: string }
+	| { kind: "posted"; pr: number; head: string; event: string; body: string }
 	| { kind: "commented"; pr: number; body: string }
 	| { kind: "autoMerge"; pr: number; on: boolean };
 

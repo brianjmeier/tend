@@ -10,7 +10,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { tendOf, type Tend } from "./testing/tend";
-import { ME, type World, type WorldPull } from "./testing/world";
+import { headOf, ME, type Happened, type World, type WorldPull } from "./testing/world";
 
 const stands: Tend[] = [];
 afterEach(() => {
@@ -29,8 +29,8 @@ const PUSHED = "e".repeat(40);
 const started = (tend: Tend) => tend.happened.filter((event) => event.kind === "started");
 const spoken = (tend: Tend) => tend.happened.filter((event) => event.kind === "spoken");
 const stopped = (tend: Tend) => tend.happened.filter((event) => event.kind === "stopped").map((event) => event.session);
-const posted = (tend: Tend) => tend.happened.filter((event) => event.kind === "posted");
-const commented = (tend: Tend) => tend.happened.filter((event) => event.kind === "commented");
+const posted = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "posted" }> => event.kind === "posted");
+const commented = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "commented" }> => event.kind === "commented");
 const row = (tend: Tend, number: number) => {
 	const seen = tend.seen().find((candidate) => candidate.number === number);
 	if (seen === undefined) throw new Error(`#${number} is not on the page.`);
@@ -430,14 +430,82 @@ describe("Reviewing ask or auto", () => {
 	});
 
 
-	test("an ADR is only ever commented on, whatever the reviewer concluded", async () => {
-		const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7, { isAdr: true })] });
-		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain("This is an ADR: comment only, never approve");
-		await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
-		tend.worker("sess-1", "resting");
-		await tend.tick();
-		expect(posted(tend)).toMatchObject([{ pr: 7, event: "COMMENT" }]);
+	describe("an ADR is signed off by its owners, never by the reviewer", () => {
+		test("an approving verdict lands as a comment that says why, and the PR then waits under Needs you for Brian's own sign-off until GitHub shows it", async () => {
+			const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7, { isAdr: true })] });
+			await tend.tick();
+			expect(started(tend)[0]!.goal).toContain("This is an ADR: never approve");
+			await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
+			tend.worker("sess-1", "resting");
+			await tend.tick();
+			expect(posted(tend)).toMatchObject([{ pr: 7, event: "COMMENT" }]);
+			expect(posted(tend)[0]!.body).toContain("This is an ADR-gated PR, so this is not an approval.");
+			tend.github(7, { myReviewAt: headOf(7), myReviewState: "COMMENTED" });
+			await tend.tick();
+			expect(row(tend, 7)).toMatchObject({ plate: "needsYou", headline: "ADR sign-off · the reviewer found nothing to change — read it and approve it yourself", headlineGate: "review", tone: "warn", press: null });
+			tend.github(7, { myReviewState: "APPROVED" });
+			await tend.tick();
+			expect(row(tend, 7).plate).not.toBe("needsYou");
+		});
+
+		test("changes it asks for are requested as such, and no sign-off is asked of Brian", async () => {
+			const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7, { isAdr: true })] });
+			await tend.tick();
+			await tend.reports.review("sess-1", { pr: 7, event: "REQUEST_CHANGES" });
+			tend.worker("sess-1", "resting");
+			await tend.tick();
+			expect(posted(tend)).toMatchObject([{ pr: 7, event: "REQUEST_CHANGES" }]);
+			expect(posted(tend)[0]!.body).not.toContain("ADR-gated");
+			tend.github(7, { myReviewAt: headOf(7), myReviewState: "CHANGES_REQUESTED" });
+			await tend.tick();
+			expect(row(tend, 7).plate).not.toBe("needsYou");
+		});
+	});
+
+	describe("agents share the reviewing by claim comments", () => {
+		test("a PR another agent claimed at this head is left to it, and the row says so; a claim older than a day is a dead agent's", async () => {
+			const tend = await standing({ switches: { reviewing: "ask" }, prs: [asked(7, { reviewClaim: { by: "alan", hoursAgo: 1 } })] });
+			await tend.tick();
+			expect(started(tend)).toEqual([]);
+			expect(row(tend, 7)).toMatchObject({ plate: "later", headline: "@alan's agent is reviewing", press: null });
+			tend.github(7, { reviewClaim: { by: "alan", hoursAgo: 25 } });
+			await tend.tick();
+			expect(started(tend)).toMatchObject([{ pr: 7 }]);
+		});
+
+		test("a claim its agent closed, or one left at an older head, holds no one", async () => {
+			const tend = await standing({ switches: { reviewing: "ask" }, prs: [asked(7, { reviewClaim: { by: "alan", isClosed: true } }), asked(8, { reviewClaim: { by: "alan", atOlderHead: true } })] });
+			await tend.tick();
+			expect(started(tend).map((event) => event.pr)).toEqual([7, 8]);
+		});
+
+		test("a review of ours claims the PR at its head before the worker starts, and the posted review closes the claim", async () => {
+			const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7)] });
+			await tend.tick();
+			expect(commented(tend).map((event) => event.pr)).toEqual([7]);
+			expect(commented(tend)[0]!.body).toContain(`<!-- tend:claim head=${headOf(7)} -->`);
+			expect(commented(tend)[0]!.body).toContain(`Automated review by tend (running as @brian) started at head ${headOf(7).slice(0, 7)}`);
+			expect(started(tend)).toMatchObject([{ pr: 7 }]);
+			await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
+			tend.worker("sess-1", "resting");
+			await tend.tick();
+			expect(commented(tend).map((event) => event.pr)).toEqual([7, 7]);
+			expect(commented(tend)[1]!.body).toContain(`<!-- tend:close head=${headOf(7)} -->`);
+		});
+
+		test("our own standing claim neither holds us back nor is repeated", async () => {
+			const tend = await standing({ switches: { reviewing: "ask" }, prs: [asked(7, { reviewClaim: { by: ME, agent: "tend" } })] });
+			await tend.tick();
+			expect(started(tend)).toMatchObject([{ pr: 7 }]);
+			expect(commented(tend)).toEqual([]);
+		});
+
+		test("Brian's press outranks another agent's claim", async () => {
+			const tend = await standing({ prs: [asked(7, { reviewClaim: { by: "alan" } })] });
+			await tend.press.review(7);
+			await tend.tick();
+			expect(started(tend)).toMatchObject([{ pr: 7 }]);
+		});
 	});
 
 	test("an ADR is reviewed while its approval gate keeps CI red — the gate waits on sign-off, not on a fix", async () => {

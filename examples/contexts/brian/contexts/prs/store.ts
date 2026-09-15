@@ -1,7 +1,7 @@
 // store.ts — the one mutable cell: a GitHub snapshot, the memories, the switches. Imports facts, memory, rules, lanes, view.
 
 import { factsOf, mergedFactsOf, PULLS_QUERY, type GitHubFacts, type PullNode } from "./facts"
-import { activeWorkers, candidates, lanes, rereviewBrief, settle, startWorker, verdictFor, withinCapacity, type Io, type Lane } from "./lanes"
+import { activeWorkers, candidates, lanes, postReview, rereviewBrief, settle, startReviewer, withinCapacity, type Io, type Lane } from "./lanes"
 import { decodeState, encodeState, EMPTY_MEMORY, presses, refused, remember, type Memory, type Mode, type PullRequest, type Session, type Switches } from "./memory"
 import { isMine, isRunning, isStalled, stops } from "./rules"
 import { rowOf, type Row } from "./view"
@@ -273,9 +273,9 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
       if (pr === undefined || draft === null) throw new Error(`#${n} has no draft to post`)
       if (draft.head !== pr.gh.head) {
         const reviewing = underMode(pr, state.switches.reviewing)
-        return write(n, remember(pr.memory, await startWorker(reviewing, io, rereviewBrief(reviewing, draft))))
+        return write(n, remember(pr.memory, await startReviewer(reviewing, io, rereviewBrief(reviewing, draft))))
       }
-      await io.github.post(n, draft, draft.head, verdictFor(pr.gh, draft))
+      await postReview(pr, draft, io)
       await write(n, presses.postDone(memoryOf(n), draft.head))
       quicken()
     },

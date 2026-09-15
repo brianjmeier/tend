@@ -18,8 +18,9 @@ Each file imports only from the ones to its left.
   decision, who is asked, the review threads (who opened them, in which
   review, with what severity badge, who had the last word), the last commit's
   author and age, the merge queue's entry and its last drop, Brian's and the
-  review bot's last reviewed heads, and whether Brian already nudged the bot at
-  this head.
+  review bot's last reviewed heads (and how Brian's stood), whether Brian
+  already nudged the bot at this head, and any agent's standing review claim
+  (below).
 - **memory.ts** — `Memory` (session · question · instruction · draft ·
   handledAt · mutedAt · pressed) and the two ways it changes: `remember` over a
   worker's `Outcome`, and `presses` for Brian's. `prs.json` is the whole
@@ -40,13 +41,36 @@ Each file imports only from the ones to its left.
     mode on → a worker with `fixBrief`, in the PR's existing session when
     there is one. Under `auto` it pushes; otherwise it commits without pushing and always asks whether to push.
   - **review** (Reviewing): theirs · open · unclaimed · CI green · asked me or
-    short of an approval · not reviewed at this head · not given up at this
-    head · pressed or mode on → a worker with `reviewBrief`. Under `auto` the
-    review is posted as filed; otherwise every review waits as a draft for Post.
+    short of an approval · not claimed by another agent · not reviewed at this
+    head · not given up at this head · pressed or mode on → a claim comment on
+    the PR, then a worker with `reviewBrief`. Under `auto` the review is
+    posted as filed; otherwise every review waits as a draft for Post.
+    An ADR is never approved by the reviewer: an approving verdict is posted
+    as a COMMENT whose first line says so, and the row then stands under
+    Needs you (`ADR sign-off · …`, in the Inbox) until GitHub shows Brian's
+    own verdict at that head; a REQUEST_CHANGES is posted as such.
   - **nudge**: mine · not muted · my push · the review bot has not reviewed this head ·
     pushed 30+ minutes ago · not nudged at this head → one comment asking it
     to review (or rereview).
   - **cleanup**: merged with a session → retire it.
+
+  **Review claims** (the protocol agreed with Alan, 2026-09-14): an agent
+  about to review a PR leaves an issue comment carrying a marker, and
+  withdraws it with a close marker; a claim names one head and is dead after
+  24 hours, so a crashed agent never holds a PR:
+
+  ```
+  <!-- tend:claim head=<40-hex sha> -->
+  🤖 Automated review by tend (running as @brian) started at head 1234567 — …
+
+  <!-- tend:close head=<40-hex sha> -->
+  ```
+
+  `<agent>` is any `[a-z0-9_-]+` (`prra` for pr-review-agent). Tend reads the
+  last ten comments: a claim at this head by another login, younger than a
+  day and not closed by its agent, keeps the review lane off the PR and files
+  the row under Later as `@login's agent is reviewing`. Our own standing claim
+  is not repeated. Brian's press outranks a claim.
   A worker that fails or quits without a report is woken once more at that
   head, on the same session; one that stalls is archived and a fresh worker
   starts once at that head. A second failure there gives the PR back to

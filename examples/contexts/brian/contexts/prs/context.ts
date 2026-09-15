@@ -21,7 +21,7 @@ import { managedRepositoryOf, settingsOf } from "./settings";
 import type { Io, Settings } from "./lanes";
 import type { Mode, Report, Switches, Verdict } from "./memory";
 import { GitHubRateLimited, makeStore, type Store } from "./store";
-import type { Row } from "./view";
+import { isWaitingOnBrian, type Row } from "./view";
 
 export type { Row } from "./view";
 
@@ -188,7 +188,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 			readAge: state.refreshedAt === 0 ? null : Date.now() - state.refreshedAt,
 			restingUntil: standing.restingUntil(),
 			inbox: rows
-				.filter((row) => row.press === "answer" || row.press === "post")
+				.filter(isWaitingOnBrian)
 				.map((row) => ({ id: `pr:${row.number}`, kind: "pr", title: `#${row.number} ${row.title}`, what: row.headline, at: new Date().toISOString(), unresolved: true, target: { kind: "desk", key: String(row.number) } })),
 		};
 	};

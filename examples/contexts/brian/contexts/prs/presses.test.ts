@@ -130,7 +130,7 @@ describe("the draft carries the head the reviewer reviewed", () => {
 		expect((await tend.remembered(3462)).draft).toEqual({ head: REVIEWED_HEAD, event: "APPROVE" });
 		expect(row(tend, 3462)).toMatchObject({ plate: "needsYou", press: "Post" });
 		await tend.press.post(3462);
-		expect(posted(tend)).toEqual([{ kind: "posted", pr: 3462, head: REVIEWED_HEAD, event: "APPROVE" }]);
+		expect(posted(tend)).toMatchObject([{ kind: "posted", pr: 3462, head: REVIEWED_HEAD, event: "APPROVE" }]);
 		expect((await tend.remembered(3462)).draft).toBeNull();
 	});
 
@@ -158,7 +158,7 @@ describe("the draft carries the head the reviewer reviewed", () => {
 		await tend.tick();
 		expect((await tend.remembered(3462)).draft).toEqual({ head: REVIEWED_HEAD, event: "APPROVE" });
 		await tend.press.post(3462);
-		expect(posted(tend)).toEqual([{ kind: "posted", pr: 3462, head: REVIEWED_HEAD, event: "APPROVE" }]);
+		expect(posted(tend)).toMatchObject([{ kind: "posted", pr: 3462, head: REVIEWED_HEAD, event: "APPROVE" }]);
 	});
 
 	test("Post on a moved head with the reviewer gone starts a fresh one with the same ask", async () => {

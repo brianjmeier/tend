@@ -1,9 +1,9 @@
 // lanes.ts — a lane is a name, a switch, a list of rules and one way to start a worker. Imports facts, memory, rules.
 
-import { short, threadsAwaitingAuthor } from "./facts"
+import { claimMarker, closeMarker, short, threadsAwaitingAuthor } from "./facts"
 import type { Head, GitHubFacts } from "./facts"
 import type { Mode, Outcome, PullRequest, Report, Review, Session, Verdict } from "./memory"
-import { doesOweFix, doesPass, hasHeadSettled, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCiGreenToReview, isMerged, isMine, isNotBusy, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isReviewBotBehind, isReviewWanted, isRunning, type Rule } from "./rules"
+import { doesOweFix, doesPass, hasHeadSettled, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCiGreenToReview, isMerged, isMine, isNotBusy, isNotClaimedByAnother, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isReviewBotBehind, isReviewWanted, isRunning, type Rule } from "./rules"
 
 export type Settings = { me: string; reviewBot: string; owner: string; repo: string; workspaceRepo: string; capacity: number; statePath: string }
 
@@ -71,7 +71,7 @@ export const reviewBrief = (pr: PullRequest) => lines([
   `Review PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}.`,
   "Use the `review-pr` skill in Tend PR-context mode. Do not post to GitHub yourself; the PRs context posts.",
   pr.gh.myLastReviewAt !== null && `You reviewed ${short(pr.gh.myLastReviewAt)} before; review the diff since then.`,
-  pr.gh.isAdr && `- This is an ADR: comment only, never approve — its owners sign it off.`,
+  pr.gh.isAdr && `- This is an ADR: never approve — its owners read and sign it off themselves. Request changes or comment; an approving verdict is posted as a comment saying so.`,
   "Finish by filing `actions.prs.report` — the report is the completion boundary, never prose alone:",
   "- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES | COMMENT), `summary` (the review body), `findings` (one line each) and `needsBrian`;",
   "- kind `question` with `question` when a material clarification prevents a verdict;",
@@ -90,6 +90,29 @@ export const startWorker = async (pr: PullRequest, io: Io, brief: string): Promi
   const session = await wakeOrDelegate(pr, io, brief)
   const now = io.now()
   return { kind: "started", session: { ...session, running: true, startedAt: now, lastActiveAt: now }, head: pr.gh.head }
+}
+
+// A review of ours is announced before it starts — the claim other agents read — unless our own claim already stands at this head.
+export const AGENT = "tend"
+const claimComment = (pr: PullRequest, me: string) => lines([
+  claimMarker(AGENT, pr.gh.head),
+  `🤖 Automated review by ${AGENT} (running as @${me}) started at head ${short(pr.gh.head)} — the verdict lands as a review; this claim expires after 24h.`,
+])
+const closeComment = (head: Head) => lines([closeMarker(AGENT, head), `🤖 ${AGENT}'s review of head ${short(head)} is posted.`])
+const hasOurClaim = (pr: PullRequest, me: string) => pr.gh.reviewClaim !== null && pr.gh.reviewClaim.by === me
+export const startReviewer = async (pr: PullRequest, io: Io, brief: string): Promise<Outcome> => {
+  if (!hasOurClaim(pr, io.settings.me)) await io.github.comment(pr.gh.number, claimComment(pr, io.settings.me))
+  return startWorker(pr, io, brief)
+}
+
+// An ADR is signed off by its owners, never by an agent: an approving review lands as a comment that says so, and the page then asks Brian to read it himself.
+const ADR_NOTE = "🤖 **This is an ADR-gated PR, so this is not an approval.** The reviewing agent never approves an ADR — its owners read and sign it off themselves. It found nothing further to change."
+export const verdictFor = (gh: GitHubFacts, review: Review): Verdict => (gh.isAdr && review.verdict === "APPROVE" ? "COMMENT" : review.verdict)
+const toPost = (gh: GitHubFacts, review: Review): Review =>
+  verdictFor(gh, review) === review.verdict ? review : { ...review, summary: `${ADR_NOTE}\n\n${review.summary}` }
+export const postReview = async (pr: PullRequest, review: Review, io: Io): Promise<void> => {
+  await io.github.post(pr.gh.number, toPost(pr.gh, review), review.head, verdictFor(pr.gh, review))
+  await io.github.comment(pr.gh.number, closeComment(review.head))
 }
 
 const wakeOrDelegate = async (pr: PullRequest, io: Io, brief: string): Promise<Session> => {
@@ -115,8 +138,8 @@ export const reviewLane: Lane = {
   name: "review",
   switch: "reviewing",
   needsWorker: true,
-  rules: [...theirs, ...unclaimed, isCiGreenToReview, isReviewWanted, isNotReviewedAtHead, isNotGivenUp, isAllowed],
-  work: (pr, io) => startWorker(pr, io, reviewBrief(pr)),
+  rules: [...theirs, ...unclaimed, isCiGreenToReview, isReviewWanted, isNotClaimedByAnother, isNotReviewedAtHead, isNotGivenUp, isAllowed],
+  work: (pr, io) => startReviewer(pr, io, reviewBrief(pr)),
 }
 
 export const cleanupLane: Lane = {
@@ -144,8 +167,6 @@ export const nudgeLane: Lane = {
 
 export const lanes: Lane[] = [fixLane, reviewLane, nudgeLane, cleanupLane]
 
-export const verdictFor = (gh: GitHubFacts, review: Review): Verdict => (gh.isAdr ? "COMMENT" : review.verdict)
-
 export const settle = async (pr: PullRequest, report: Report, io: Io): Promise<Outcome> => {
   const session = { ...pr.memory.session!, running: false }
   switch (report.kind) {
@@ -155,7 +176,7 @@ export const settle = async (pr: PullRequest, report: Report, io: Io): Promise<O
     case "failed":   return { kind: "failed", session, head: pr.gh.head }
     case "reviewed": {
       if (pr.memory.mode !== "auto") return { kind: "drafted", session, draft: report }
-      await io.github.post(pr.gh.number, report, report.head, verdictFor(pr.gh, report))
+      await postReview(pr, report, io)
       return { kind: "reviewed", session, head: report.head }
     }
   }

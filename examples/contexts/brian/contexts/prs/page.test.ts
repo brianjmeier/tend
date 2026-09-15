@@ -8,7 +8,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { drawOf, inboxOf, page, seen, seenPr } from "./testing/board";
-import { ME, NOW, type Plate, type Pull, type Thread, type World, type WorldPull } from "./testing/world";
+import { headOf, ME, NOW, type Plate, type Pull, type Thread, type World, type WorldPull } from "./testing/world";
 
 const OLDER = "a".repeat(40);
 const world = (...prs: WorldPull[]): World => ({ prs });
@@ -339,6 +339,14 @@ describe("the rows the Inbox is told about", () => {
 		expect(inboxOf(calls)).toEqual([
 			{ id: "pr:3470", what: "asks you · keep both columns?", at: NOW, unresolved: true, target: { kind: "desk", key: "3470" } },
 		]);
+	});
+
+	test("an ADR our reviewer commented on without asking for changes waits on Brian's own sign-off: in the Inbox until GitHub shows his verdict", () => {
+		const signOff = world({ number: 3445, isAdr: true, myReviewAt: headOf(3445), myReviewState: "COMMENTED", remembered: { isHandledAtHead: true } });
+		expect(seenPr(signOff, 3445)).toMatchObject({ plate: "needsYou", headline: "ADR sign-off · the reviewer found nothing to change — read it and approve it yourself", headlineGate: "review", press: null });
+		expect(inboxOf(signOff)).toMatchObject([{ id: "pr:3445", what: "ADR sign-off · the reviewer found nothing to change — read it and approve it yourself" }]);
+		const signed = world({ number: 3445, isAdr: true, myReviewAt: headOf(3445), myReviewState: "APPROVED", remembered: { isHandledAtHead: true } });
+		expect(inboxOf(signed)).toEqual([]);
 	});
 
 	test("no call, no row", () => {

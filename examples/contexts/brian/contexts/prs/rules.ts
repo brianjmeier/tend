@@ -1,6 +1,6 @@
 // rules.ts — the spec: every reason a PR is or is not picked, as a named question that carries its reason. Imports facts, memory.
 
-import { threadsAwaitingAuthor } from "./facts"
+import { CLAIM_TTL_MS, threadsAwaitingAuthor } from "./facts"
 import type { PullRequest, Session } from "./memory"
 
 export type Holds = (pr: PullRequest, me: string) => boolean
@@ -13,7 +13,9 @@ export const isRunning = (session: Session | null) => session?.running === true
 export const isMuted = (pr: PullRequest) => pr.memory.mutedAt === "*" || pr.memory.mutedAt === pr.gh.head
 export const isAsked = (pr: PullRequest, me: string) => pr.gh.requestedReviewers.includes(me)
 const isOurHeadCommit = (pr: PullRequest, me: string) => pr.gh.lastCommitBy === me
-const isHandledAtHead = (pr: PullRequest) => pr.memory.handledAt === pr.gh.head
+export const isHandledAtHead = (pr: PullRequest) => pr.memory.handledAt === pr.gh.head
+export const isClaimedByAnother = (pr: PullRequest, me: string) =>
+  pr.gh.reviewClaim !== null && pr.gh.reviewClaim.by !== me && pr.gh.reviewClaim.ageMs < CLAIM_TTL_MS
 const isReviewedAtHead = (pr: PullRequest) => pr.gh.myLastReviewAt === pr.gh.head
 const wasDequeued = (pr: PullRequest) => pr.gh.dequeuedReason !== null
 export const hasGivenUp = (pr: PullRequest) => pr.memory.failedAt === pr.gh.head && pr.memory.retriedAt === pr.gh.head
@@ -29,6 +31,7 @@ export const isCiGreenToReview   = rule("isCiGreenToReview",   "CI not green",  
 export const isReviewWanted      = rule("isReviewWanted",      "not asked",             (pr, me) => isAsked(pr, me) || pr.gh.approvalsShort > 0)
 export const isNotFixedAtHead    = rule("isNotFixedAtHead",    "handled at this head",  (pr) => pr.memory.pressed || wasDequeued(pr) || !isHandledAtHead(pr))
 export const isNotReviewedAtHead = rule("isNotReviewedAtHead", "reviewed at this head", (pr) => pr.memory.pressed || (!isReviewedAtHead(pr) && !isHandledAtHead(pr)))
+export const isNotClaimedByAnother = rule("isNotClaimedByAnother", "another agent is on it", (pr, me) => pr.memory.pressed || !isClaimedByAnother(pr, me))
 export const isNotBusy           = rule("isNotBusy",           "a worker is on it",     (pr) => !isRunning(pr.memory.session))
 export const hasSession          = rule("hasSession",          "no worker",             (pr) => pr.memory.session !== null)
 export const isNotGivenUp        = rule("isNotGivenUp",        "failed twice at this head", (pr) => pr.memory.pressed || !hasGivenUp(pr))
