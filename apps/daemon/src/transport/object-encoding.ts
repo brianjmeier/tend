@@ -1,14 +1,24 @@
 import { Effect } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { encodeStreamObject, encodeStreamObjectFailure, platformGzip, STREAM_BLOCK_BYTES, STREAM_BOARD_MAX_BYTES, StreamObjectError, type EncodeStreamObjectOptions, type StreamCodec } from "../../../../packages/protocol/src/stream-objects"
-import { report } from "../runtime/report"
+import { report, reporterOf, type Report } from "../runtime/report"
 
 /** One daemon-owned codec pool, shared by streams. No cache retains previous revisions. */
-export const createObjectEncodingRuntime = (options: { scope: DaemonScope; gzip?: StreamCodec }) => {
+export const createObjectEncodingRuntime = (options: { scope: DaemonScope; gzip?: StreamCodec; report?: Report }) => {
   type Job = { bytes: Uint8Array; options: Parameters<StreamCodec>[1]; abort: AbortController; resolve(value: Uint8Array): void; reject(error: unknown): void; detach(): void }
   const waiting: Job[] = [], running = new Set<Job>()
-  let closed = false
+  const speak = reporterOf(options.report)
+  let closed = false, overloadSpoken = false
+  const drainWakers: (() => void)[] = []
   const cancelled = () => new DOMException("Object encoding was cancelled.", "AbortError")
+  const full = () => running.size >= 2 && waiting.length >= 32
+  /* One line per overload episode — the counts at the moment the pool filled —
+     rather than one per caller the episode turned away. */
+  const speakOverload = (outcome: "refused" | "waiting") => {
+    if (overloadSpoken) return
+    overloadSpoken = true
+    speak(`[tend] object compression is full (${running.size} running, ${waiting.length} queued); a caller is ${outcome}.`, undefined)
+  }
   const scope = options.scope.child(() => {
     closed = true
     for (const job of waiting.splice(0)) { job.detach(); job.reject(cancelled()) }
@@ -29,13 +39,15 @@ export const createObjectEncodingRuntime = (options: { scope: DaemonScope; gzip?
       finally {
         job.detach(); running.delete(job)
         if (!closed && waiting.length) start(waiting.shift()!)
+        if (running.size === 0 && waiting.length === 0) overloadSpoken = false
+        for (const wake of drainWakers.splice(0)) wake()
       }
     }).pipe(Effect.uninterruptible))
   }
   const gzip: StreamCodec = (bytes, codecOptions) => {
     if (closed || !scope.accepting || codecOptions.signal?.aborted) return Promise.reject(cancelled())
     if (bytes.length > STREAM_BLOCK_BYTES) return Promise.reject(new StreamObjectError("resource-limit", "Object compression block exceeded its byte budget."))
-    if (running.size >= 2 && waiting.length >= 32) return Promise.reject(new StreamObjectError("resource-busy", "Object compression is busy. Retry when active jobs finish."))
+    if (full()) { speakOverload("refused"); return Promise.reject(new StreamObjectError("resource-busy", "Object compression is busy. Retry when active jobs finish.")) }
     const completion = Promise.withResolvers<Uint8Array>()
     const abort = new AbortController()
     const onAbort = () => {
@@ -49,7 +61,21 @@ export const createObjectEncodingRuntime = (options: { scope: DaemonScope; gzip?
     else waiting.push(job)
     return completion.promise
   }
-  return { gzip, close: () => scope.close(), get activeJobs() { return running.size }, get pendingJobs() { return waiting.length } }
+  /** A long-lived stream's block waits for the pool rather than losing its
+   * transfer to a full queue; its object is already inside the encode budget. */
+  const patient: StreamCodec = async (bytes, codecOptions) => {
+    while (full()) {
+      if (closed || codecOptions.signal?.aborted) throw cancelled()
+      speakOverload("waiting")
+      await new Promise<void>(resolve => {
+        const wake = () => { codecOptions.signal?.removeEventListener("abort", wake); resolve() }
+        drainWakers.push(wake)
+        codecOptions.signal?.addEventListener("abort", wake, { once: true })
+      })
+    }
+    return gzip(bytes, codecOptions)
+  }
+  return { gzip, patient, close: () => scope.close(), get activeJobs() { return running.size }, get pendingJobs() { return waiting.length } }
 }
 
 /** Publication only stores immutable object references. Serialization begins on pull.

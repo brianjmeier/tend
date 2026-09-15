@@ -653,7 +653,7 @@ export const startDaemonServer = async (options: {
       stopSubscription()
     }
     const latest = createLatestObjectStream({
-      gzip: objectEncoding.gzip,
+      gzip: objectEncoding.patient,
       maxObjectBytes: STREAM_BOARD_MAX_BYTES,
       // Stamp sequence only when a revision actually starts encoding. Pending
       // revisions may be coalesced before any work or wire identity is spent.
@@ -702,7 +702,7 @@ export const startDaemonServer = async (options: {
         snapshot: state => conversationPager.snapshot(sessionId, state),
         progress: event => conversationPager.progress(event),
         encode,
-      }), { gzip: objectEncoding.gzip, maxObjectBytes: STREAM_CHAT_MAX_BYTES }),
+      }), { gzip: objectEncoding.patient, maxObjectBytes: STREAM_CHAT_MAX_BYTES }),
       () => new Uint8Array([0x0a]),
       keepaliveMs,
     )
