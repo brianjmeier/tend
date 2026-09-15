@@ -3,6 +3,9 @@ import { defineContext, local, ssh, type ActionProps, type ContextProps, type In
 import { isForeign, withDeskFacts, workerRoot, type WorkerCard, type WorkersDraw, type WorkersProjection, type WorkspaceChoice } from "./controller";
 import { babysittingOf } from "./prs/babysit";
 import { settingsOf as prsSettingsOf } from "./prs/settings";
+import { isManagedRepository, type ManagedRepository } from "./lib/managed-workspaces";
+import { launchRequested } from "./lib/delegate-requests";
+import { requests } from "./lib/requests";
 import { callerOf } from "./lib/caller";
 import { originOf } from "./lib/caller";
 import { opt } from "./lib/decode";
@@ -119,6 +122,13 @@ const delegateInput = (profile: WorkflowProfile) =>
 				board: { type: "string" },
 				shape: { type: "string" },
 			},
+		},
+		refs: {
+			type: "array",
+			optional: true,
+			description:
+				"What the Worker is on — a ticket, a PR — worn as chips from the start: [{kind, id, url?}], at most eight.",
+			items: { type: "object", properties: { kind: "string", id: "string", url: { type: "string", optional: true } } },
 		},
 		workspace: {
 			type: "object",
@@ -289,6 +299,22 @@ const listMonitorsInput = {
 const setMonitorInput = { monitorId: "string", enabled: "boolean" } as const;
 const monitorIdInput = { monitorId: "string" } as const;
 
+/** A repository another context names for a Worker of its own; the same set the delegate tool offers. */
+const repositoryOf = (name: string): ManagedRepository => {
+	if (!isManagedRepository(name)) throw new Error(`The repository is not managed here: ${name}.`);
+	return name;
+};
+
+/** The session's refs with the pull request it opened added once: `#212`, at the PR's page, on PRs' desk. */
+const wearPr = (tend: Tend<WorkerRegion, WorkerCard>, ctx: ActionProps, sessionId: string, pr: number, prs: { owner: string; repo: string; context: string }) => {
+	const session = ctx.sessions.find((candidate) => candidate.id === sessionId);
+	if (session === undefined) throw new Error("The session is not on this board.");
+	const id = `#${pr}`;
+	const worn = session.refs ?? [];
+	if (worn.some((ref) => ref.kind === "pr" && ref.id === id)) return Promise.resolve();
+	return tend.sessions.rename(sessionId, { displayName: session.displayName, refs: [...worn, { kind: "pr", id, url: `https://github.com/${prs.owner}/${prs.repo}/pull/${pr}`, target: { context: prs.context, desk: String(pr) } }] });
+};
+
 const workspaceChoice = (
 	workspace: InferActionInput<ReturnType<typeof delegateInput>>["workspace"],
 ): WorkspaceChoice | undefined =>
@@ -311,6 +337,8 @@ export const createWorkersContext = (
 	const prsSettings = prsSettingsOf();
 	const babysitting = babysittingOf(prsSettings, { me: profile.state.contextId("workers"), prs: profile.state.contextId("prs") });
 	const login = prsSettings.me;
+	/* This context's inbox (lib/requests): what other contexts ask of it. */
+	const inbox = requests(profile.state.contextId("workers"));
 	const baseMachine = profile.execution.machine();
 	/* The folders, beside the roster in this context's private state. */
 	const folders = createFolderStore({ namespace: profile.state.namespace("workers") });
@@ -502,6 +530,20 @@ export const createWorkersContext = (
 					revive: (id) => tend.sessions.revive(id),
 					watch: async () => { throw new Error("Only PRs can bind the watch."); },
 				});
+				/* A Worker another context asked for (Backlog's builder) is
+				   launched here as this context's own, and the request answered
+				   with its slot; an unreadable inbox costs this tick's launches,
+				   never the loop. */
+				await quietly(launchRequested(inbox, async (request) => {
+					const accepted = await workerController.enqueue(tend, ctx, {
+						role: request.input.role,
+						goal: request.input.goal,
+						origin: { kind: "context", contextId: request.from, goal: request.input.goal.split("\n")[0] ?? request.input.goal },
+						workspace: { mode: "isolated", repository: repositoryOf(request.input.workspace.repository), branch: request.input.workspace.branch },
+						refs: request.input.refs,
+					});
+					return { slot: accepted.slot };
+				}));
 				const projection = await workerController.reconcile(tend, ctx);
 				/* The sweep never fails the loop either: a record that will not
 				   read is swept on the tick it reads again. */
@@ -561,8 +603,15 @@ export const createWorkersContext = (
 			babysit: {
 				description: "After opening your own PR, compact this session after the turn ends, move it into PRs, and watch using the same session and checkout. Use existing user authorization; if unspecified, ask once after opening the PR. End your turn after acceptance. The user may hand a Worker over the same way by naming its session.",
 				input: { pr: { type: "number" as const, description: "Your authored PR number." }, sessionId: { type: "string" as const, optional: true, description: "For the user: the Worker session to hand over. An agent hands over only itself." } },
-				run: (tend: Tend<WorkerRegion, WorkerCard>, input: { pr: number; sessionId?: string }, ctx: ActionProps) =>
-					babysitting.request(tend, ctx, input.pr, babysitterOf(callerOf(ctx.caller), input.sessionId)),
+				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { pr: number; sessionId?: string }, ctx: ActionProps) => {
+					const babysitter = babysitterOf(callerOf(ctx.caller), input.sessionId);
+					const accepted = await babysitting.request(tend, ctx, input.pr, babysitter);
+					/* The session wears the PR it opened from here on (the ruling:
+					   the owning context sets a ref after spawn, through its
+					   handle); a daemon that knows no refs keeps the handoff. */
+					await quietly(wearPr(tend, ctx, babysitter, input.pr, { owner: prsSettings.owner, repo: prsSettings.repo, context: profile.state.contextId("prs") }));
+					return accepted;
+				},
 			},
 			delegate: {
 				description:
@@ -587,6 +636,7 @@ export const createWorkersContext = (
 						...opt("thinkingLevel", input.thinkingLevel),
 						...opt("interactive", input.interactive),
 						...opt("link", input.link),
+						...opt("refs", input.refs),
 					});
 				},
 			},

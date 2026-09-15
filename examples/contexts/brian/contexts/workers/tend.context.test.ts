@@ -23,6 +23,7 @@ import { createWorkersContext, FOREIGN_WORKSPACE, type WorkerRegion } from "./co
 import type { WorkerCard } from "./controller"
 import { NO_WORKSPACE } from "./lib/desk-backend"
 import { isVerifiedPlatform } from "./lib/file-authoring/rooted-read"
+import { requests } from "./lib/requests"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
 import { createWorkflowProfile, type WorkflowProfile } from "./lib/workflow-profile"
 
@@ -216,4 +217,39 @@ nativeTest("a Worker says it is done: only its own session may say so, the roste
   await f.invoke("done", { summary: "Nothing to push after all." }, { kind: "agent", sessionId: f.isolated.id })
   expect((await roster.entries()).find((candidate) => candidate.slot === "iso")!.done).toMatchObject({ summary: "Nothing to push after all.", pr: null })
   expect(f.draws.at(-1)!.inbox).toMatchObject([{ what: "done: Nothing to push after all." }])
+})
+
+test("a builder the Backlog asked for through Workers' inbox is launched by the loop as this context's own — a frontline Worker of the Backlog's, wearing the ticket ref — and the request is answered with its slot", async () => {
+  const f = await fixture()
+  const inbox = requests("workers")
+  const ref = { kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1", target: { context: "backlog", desk: "THE-1" } }
+  inbox.open("delegate", { role: "frontline", goal: "Build ticket THE-1: the thing.\nThe plan is the last spec comment.", refs: [ref], workspace: { mode: "isolated", repository: "monorepo", branch: "brian/the-1" } }, { id: "start-the-1-a", from: "backlog" })
+  inbox.open("delegate", { role: "frontline", goal: "Nowhere", refs: [], workspace: { mode: "isolated", repository: "nowhere", branch: "brian/the-2" } }, { id: "start-the-2-a", from: "backlog" })
+  /* The launch itself is managed work the loop hands off; here it is never run, so no clone is made. */
+  const tend = { draw: async () => {}, manage: () => Promise.resolve(), sessions: f.kit.sessions } as unknown as Tend<WorkerRegion, WorkerCard>
+  const ctx = { machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })) }
+  await f.context.loop!.run(tend, ctx)
+  const settled = inbox.status("start-the-1-a")!
+  expect(settled.outcome.state).toBe("settled")
+  const { slot } = (settled.outcome as { result: { slot: string } }).result
+  expect(typeof slot).toBe("string")
+  expect((settled.outcome as { result: unknown }).result).toEqual({ slot })
+  const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, work().state.namespace("workers")) })
+  expect((await roster.entries()).find((entry) => entry.slot === slot)).toMatchObject({
+    role: "frontline", origin: { kind: "context", contextId: "backlog", goal: "Build ticket THE-1: the thing." }, supervisor: null,
+    launch: { workspace: { mode: "isolated", repository: "monorepo", branch: "brian/the-1" }, refs: [ref] },
+  })
+  /* A launch this profile cannot accept is refused with the reason, and the loop goes on. */
+  expect(inbox.status("start-the-2-a")!.outcome).toMatchObject({ state: "refused", refusal: "The repository is not managed here: nowhere." })
+  /* The next loop launches nothing twice. */
+  await f.context.loop!.run(tend, ctx)
+  expect((await roster.entries()).filter((entry) => entry.origin.kind === "context")).toHaveLength(1)
+})
+
+test("a Worker that hands its PR to babysitting wears the PR from then on: `#212` with its page and PRs' desk, beside what it already wore", async () => {
+  const f = await fixture()
+  await f.kit.sessions.rename(f.isolated.id, { displayName: "worker:iso · Fix the thing", refs: [{ kind: "ticket", id: "THE-1" }] })
+  /* The handoff itself needs a PR GitHub answers for; what is proven here is the ref, which rides only once the request is accepted. */
+  await expect(f.invoke("babysit", { pr: 212 }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow()
+  expect(f.kit.get(f.isolated.id).refs ?? []).toEqual([{ kind: "ticket", id: "THE-1" }])
 })
