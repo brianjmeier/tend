@@ -364,7 +364,7 @@ export const startDaemonServer = async (options: {
   const handlers = scope.child()
   const conversationPager = options.conversationPager ?? createConversationPager()
   if (options.conversationPager === undefined) scope.own(() => conversationPager.close())
-  const objectEncoding = createObjectEncodingRuntime({ scope })
+  const objectEncoding = createObjectEncodingRuntime({ scope, report })
   const snapshots: SnapshotSource =
     options.snapshots ?? createStateSnapshotSource(writer)
   const gatewaySnapshots = options.gatewaySnapshots ?? snapshots

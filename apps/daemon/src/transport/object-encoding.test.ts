@@ -19,35 +19,36 @@ test("compression admission bounds active and pending jobs, cancellation removes
   await runtime.dispose()
 })
 
-test("a board stream waits through a full pool and delivers its object once the pool drains; the overload is spoken once", async () => {
+test("a board stream queues through a full pool and finishes its transfer once the pool drains; the overload is spoken once", async () => {
   const runtime = createDaemonRuntime(); const releases: (() => void)[] = []; const spoken: string[] = []; let held = true
   const codec = createObjectEncodingRuntime({ scope: runtime.scope("services"), report: message => { spoken.push(message) },
     gzip: async (bytes, codecOptions) => { if (held) await new Promise<void>(r => releases.push(r)); return platformGzip(bytes, codecOptions) } })
   const filling = Array.from({ length: 34 }, () => codec.gzip(new Uint8Array(10), { maxOutputBytes: 100 }))
   const source = createLatestObjectStream({ gzip: codec.patient, maxObjectBytes: 100000 })
   source.publish({ revision: 1, text: "x".repeat(70000) })
-  const reader = source.stream.getReader(); const begin = await reader.read()
+  const reader = source.stream.getReader(); await reader.read()
   const block = reader.read(); let settled = false; void block.then(() => { settled = true })
-  await new Promise<void>(resolve => setTimeout(resolve, 20))
-  expect(settled).toBe(false); expect(codec.pendingJobs).toBe(32)
-  expect(spoken).toEqual(["[tend] object compression is full (2 running, 32 queued); a caller is waiting."])
+  await Bun.sleep(20)
+  expect(settled).toBe(false); expect(codec.pendingJobs).toBe(33)
+  expect(spoken).toEqual(["[tend] object compression is full (2 running, 32 queued)."])
   held = false; releases.forEach(r => r()); await Promise.all(filling)
-  const seen: unknown[] = []; const decoder = createStreamObjectConsumer({ maxObjectBytes: 100000, onObject: v => { seen.push(v) }, onFailure: e => { throw e } })
-  await decoder.receive(begin.value!)
-  await decoder.receive((await block).value!)
-  while (seen.length < 1) await decoder.receive((await reader.read()).value!)
-  expect((seen[0] as { revision: number }).revision).toBe(1)
+  await block; expect(settled).toBe(true)
+  /* begin, the block that queued, its successor, end — the transfer the
+     refusal used to cut short now finishes. */
+  const rest = [await reader.read(), await reader.read()]
+  expect(rest.every(read => read.value !== undefined)).toBe(true)
+  expect(JSON.parse(new TextDecoder().decode(rest[1]!.value))).toMatchObject({ type: "end", blocks: 2 })
   expect(spoken).toHaveLength(1)
   await reader.cancel(); await runtime.dispose()
 })
 
-test("a waiting patient block leaves the moment its stream cancels", async () => {
+test("a queued patient block leaves the moment its stream cancels", async () => {
   const runtime = createDaemonRuntime(); const releases: (() => void)[] = []; let held = true
   const codec = createObjectEncodingRuntime({ scope: runtime.scope("services"), gzip: async bytes => { if (held) await new Promise<void>(r => releases.push(r)); return bytes } })
   const filling = Array.from({ length: 34 }, () => codec.gzip(new Uint8Array(10), { maxOutputBytes: 100 }))
   const abort = new AbortController()
   const waiting = codec.patient(new Uint8Array(10), { maxOutputBytes: 100, signal: abort.signal }).catch(e => e)
-  abort.abort()
+  expect(codec.pendingJobs).toBe(33); abort.abort()
   expect((await waiting).name).toBe("AbortError"); expect(codec.pendingJobs).toBe(32)
   held = false; releases.forEach(r => r()); await Promise.all(filling); await runtime.dispose()
 })

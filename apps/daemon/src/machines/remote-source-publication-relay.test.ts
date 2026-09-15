@@ -107,7 +107,13 @@ test("a peer that stays down earns a growing pause, a success forgets it, and a 
   const reports: [string, unknown][] = [], delays: number[] = []
   const outcomes: ("down" | "up")[] = ["down", "down", "down", "up", "down"]
   const waits: (() => void)[] = []
-  const paused = () => new Promise<void>(resolve => { const tick = () => waits.length ? resolve() : setTimeout(tick, 1); tick() })
+  const paused = async (count: number) => {
+    const deadline = Date.now() + 5_000
+    while (delays.length < count) {
+      if (Date.now() > deadline) throw new Error(`the relay stopped after ${delays.length} of ${count} pauses`)
+      await Bun.sleep(1)
+    }
+  }
   const client: DaemonChannelClient = { registerPublicationOwner, rpc: async () => {
       const outcome = outcomes.shift() ?? "up"
       if (outcome === "down") throw new Error("the peer is unreachable")
@@ -124,16 +130,17 @@ test("a peer that stays down earns a growing pause, a success forgets it, and a 
       signal.addEventListener("abort", () => reject(signal.reason), { once: true })
     }) })
   relay.start()
-  const step = async () => { await paused(); waits.shift()!() }
-  await step(); await step(); await step()
+  const step = async (count: number) => { await paused(count); waits.shift()!() }
+  await step(1); await step(2); await step(3)
   expect(delays).toEqual([20, 40, 80])
-  await step()
+  /* The fourth pass succeeds: the ladder is forgotten and the pause is the
+     plain interval again, then a fresh failure starts the ladder over. */
+  await step(4)
   expect(delays).toEqual([20, 40, 80, 10])
-  await paused()
+  await paused(5)
   expect(delays).toEqual([20, 40, 80, 10, 20])
   relay.rearm()
-  waits.shift()
-  await paused()
+  await paused(6)
   expect(delays.at(-1)).toBe(10)
   await relay.stop()
   expect(reports.map(([message]) => message)).toEqual([
