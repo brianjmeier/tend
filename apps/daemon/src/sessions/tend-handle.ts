@@ -48,7 +48,9 @@ import type {
   SessionAwaitAnswer,
   SessionAwaitInput,
   SessionMessagesAnswer,
+  SessionIdentity,
   SessionMessagesInput,
+  SessionRef,
   Tend,
 } from "../../../../packages/tend/src/index"
 import type { ManagedWorkScope } from "../contexts/managed-work"
@@ -207,10 +209,11 @@ export const sameJsonPaint = (left: unknown, right: unknown): boolean => {
 export type SessionVerbs = {
   spawn(
     input:
-      | { displayName: string; subtitle?: string; launch: Launch; conversation?: never }
+      | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; conversation?: never }
       | {
           displayName: string
           subtitle?: string
+          refs?: SessionRef[]
           conversation: ConversationSpawnDetails
           launch?: never
         },
@@ -223,7 +226,7 @@ export type SessionVerbs = {
   restore(id: string): Promise<void>
   delete(id: string): Promise<void>
   deleteArchived(): Promise<{ deleted: number; skipped: number }>
-  rename(id: string, identity: { displayName: string; subtitle?: string | null }): Promise<void>
+  rename(id: string, identity: SessionIdentity): Promise<void>
   send(input: { id: string; body: string }): Promise<void>
   messages(input?: SessionMessagesInput): Promise<SessionMessagesAnswer>
   await(

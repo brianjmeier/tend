@@ -45,6 +45,7 @@ import {
   type ContextLoadInput,
   type ContextLoadReceipt,
   type Launch,
+  type SessionRef,
   type SpawnLink,
   type TendReadName,
   type TendToolName,
@@ -289,8 +290,8 @@ export const buildProcedures = (options: {
       /* The union rides whole: launch or conversation, exactly one —
          the host's validation is the arbiter. */
       const { contextId, ...spawn } = input as { contextId: string } & (
-        | { displayName: string; subtitle?: string; launch: Launch; link?: SpawnLink }
-        | { displayName: string; subtitle?: string; conversation: ConversationSpawnDetails; link?: SpawnLink }
+        | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; link?: SpawnLink }
+        | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails; link?: SpawnLink }
       )
       return user.spawnInto(contextId, spawn)
     },
@@ -353,6 +354,7 @@ export const buildProcedures = (options: {
         {
           displayName: body.displayName as string,
           ...(Object.hasOwn(body, "subtitle") ? { subtitle: body.subtitle as string | null } : {}),
+          ...(Object.hasOwn(body, "refs") ? { refs: body.refs as SessionRef[] | null } : {}),
         },
       )
     },

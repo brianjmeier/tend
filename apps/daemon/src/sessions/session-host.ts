@@ -32,7 +32,7 @@ import { mapConcurrent } from "../runtime/map-concurrent"
  */
 
 import { narrateCondition } from "../contexts/condition-narration"
-import { SESSION_DESK_MAX_BYTES } from "../state/state-document"
+import { SESSION_DESK_MAX_BYTES, cloneRefs } from "../state/state-document"
 import type { ContextDefaults, ContextRecord } from "../state/state-document"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
@@ -77,6 +77,8 @@ import type {
   ConversationContentAnswer,
   Launch,
   UploadedFile,
+  SessionIdentity,
+  SessionRef,
   SessionRemovalReason,
   Terminal,
 } from "../../../../packages/tend/src/index"
@@ -128,14 +130,53 @@ const exactlyOneOf = <Key extends string>(
 /** What a spawn asks for, discriminated: a terminal launch, or a
  *  conversation on the context's declared agent program. */
 type SpawnInput = (
-  | { kind: "terminal"; displayName: string; subtitle?: string; launch: Launch }
+  | { kind: "terminal"; displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch }
   | {
       kind: "conversation"
       displayName: string
       subtitle?: string
+      refs?: SessionRef[]
       conversation: ConversationSpawnDetails
     }
 ) & { link?: SpawnLink; parent?: string }
+
+/** Rename's identity object as a patch on the record, one rule per way a
+ *  line of identity can be given: absent keeps what stands, `null` (and an
+ *  empty list) clears it, a value replaces it. The name is always given. */
+type IdentityLine = "subtitle" | "refs"
+
+const IDENTITY_LINES: readonly IdentityLine[] = ["subtitle", "refs"]
+
+const isAbsent = (given: unknown): boolean => given === undefined
+
+const clearsLine = (given: unknown): boolean =>
+  given === null || (Array.isArray(given) && given.length === 0)
+
+const IDENTITY_RULES: readonly {
+  holds: (given: unknown) => boolean
+  value: (given: unknown, standing: unknown) => unknown
+}[] = [
+  { holds: isAbsent, value: (_given, standing) => standing },
+  { holds: clearsLine, value: () => undefined },
+  { holds: () => true, value: (given) => given },
+]
+
+const identityLineValue = (given: unknown, standing: unknown): unknown =>
+  IDENTITY_RULES.find((rule) => rule.holds(given))!.value(given, standing)
+
+const identityPatchOf =
+  (identity: SessionIdentity) =>
+  (session: SessionRecord): SessionRecord => {
+    const { subtitle: _subtitle, refs: _refs, ...bare } = session
+    const lines = IDENTITY_LINES
+      .map((line) => [line, identityLineValue(identity[line], session[line])] as const)
+      .filter(([, value]) => value !== undefined)
+    return {
+      ...bare,
+      displayName: identity.displayName,
+      ...(Object.fromEntries(lines) as Pick<SessionRecord, IdentityLine>),
+    }
+  }
 
 const validateSpawnInput = (input: unknown): SpawnInput => {
   const decoded = decodeTendToolInput(
@@ -150,14 +191,16 @@ const validateSpawnInput = (input: unknown): SpawnInput => {
   )
   const displayName = decoded.displayName as string
   const subtitle = decoded.subtitle === undefined ? {} : { subtitle: decoded.subtitle as string }
+  const refs = decoded.refs === undefined ? {} : { refs: decoded.refs as SessionRef[] }
   const link = decoded.link === undefined ? {} : { link: decoded.link as SpawnLink }
   const parent = decoded.parent === undefined ? {} : { parent: decoded.parent as string }
   return kind === "launch"
-    ? { kind: "terminal", displayName, ...subtitle, launch: decoded.launch as Launch, ...link, ...parent }
+    ? { kind: "terminal", displayName, ...subtitle, ...refs, launch: decoded.launch as Launch, ...link, ...parent }
     : {
         kind: "conversation",
         displayName,
         ...subtitle,
+        ...refs,
         conversation: decoded.conversation as ConversationSpawnDetails,
         ...link,
         ...parent,
@@ -172,8 +215,8 @@ export type UserSessionVerbs = {
   spawnInto(
     contextId: string,
     input:
-      | { displayName: string; subtitle?: string; launch: Launch; link?: SpawnLink; parent?: string }
-      | { displayName: string; subtitle?: string; conversation: ConversationSpawnDetails; link?: SpawnLink; parent?: string },
+      | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; link?: SpawnLink; parent?: string }
+      | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails; link?: SpawnLink; parent?: string },
   ): Promise<{ id: string }>
   kill(id: string): Promise<void>
   revive(id: string): Promise<void>
@@ -182,7 +225,7 @@ export type UserSessionVerbs = {
   restore(id: string): Promise<void>
   delete(id: string): Promise<void>
   deleteArchived(): Promise<{ deleted: number; skipped: number }>
-  rename(id: string, identity: { displayName: string; subtitle?: string | null }): Promise<void>
+  rename(id: string, identity: SessionIdentity): Promise<void>
   /** How this session's desk was left (DK-08). The daemon keeps the string
    *  beside the session and hands it back on the next snapshot; it never
    *  looks inside. `null` forgets. */
@@ -190,7 +233,7 @@ export type UserSessionVerbs = {
   /** The user's card draw lands in the context slot (§5). */
   draw(id: string, card: unknown): Promise<void>
   /** The Session-history drawer's read: the archived records. */
-  archived(): Array<{ contextId: string; id: string; displayName: string; subtitle?: string }>
+  archived(): Array<{ contextId: string; id: string; displayName: string; subtitle?: string; refs?: SessionRef[] }>
   prompt(input: ConversationPromptInput): Promise<void>
   draft(input: ConversationDraftInput): Promise<void>
   fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
@@ -1215,6 +1258,7 @@ export const createSessionHost = (options: {
           id,
           displayName: session.displayName,
           ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
+          ...(session.refs === undefined ? {} : { refs: cloneRefs(session.refs) }),
           alive: session.alive,
         },
       }),
@@ -1223,8 +1267,8 @@ export const createSessionHost = (options: {
   const spawnInto = async (
     contextId: string,
     rawInput:
-      | { displayName: string; subtitle?: string; launch: Launch }
-      | { displayName: string; subtitle?: string; conversation: ConversationSpawnDetails },
+      | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch }
+      | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails },
     lease?: MutationLease,
   ): Promise<{ id: string }> => {
     assertProcessAdmissionOpen()
@@ -1268,6 +1312,7 @@ export const createSessionHost = (options: {
       return conversationsOr().spawnInto(contextId, {
         displayName: input.displayName,
         ...(input.subtitle === undefined ? {} : { subtitle: input.subtitle }),
+        ...(input.refs === undefined ? {} : { refs: input.refs }),
         program,
         /* The retired-activation law, at the commit itself: a reload
            between this verb starting and the document accepting refuses. */
@@ -1290,7 +1335,7 @@ export const createSessionHost = (options: {
         ...(parent === undefined ? {} : { parent }),
       })
     }
-    const { displayName, subtitle, launch } = input
+    const { displayName, subtitle, refs, launch } = input
     const context = writer
       .current()
       .contexts.find((candidate) => candidate.id === contextId)
@@ -1355,6 +1400,7 @@ export const createSessionHost = (options: {
                         id,
                         displayName,
                         ...(subtitle === undefined ? {} : { subtitle }),
+                        ...(refs === undefined ? {} : { refs }),
                         alive: true,
                         machine: machineId,
                         terminal: terminal.id,
@@ -1714,6 +1760,7 @@ export const createSessionHost = (options: {
       id,
       displayName: found.session.displayName,
       ...(found.session.subtitle === undefined ? {} : { subtitle: found.session.subtitle }),
+      ...(found.session.refs === undefined ? {} : { refs: cloneRefs(found.session.refs) }),
       alive: found.session.alive,
     }).catch((error: unknown) =>
       report(`[tend] the arrival of "${id}" in "${targetContextId}" could not run:`, messageOf(error)))
@@ -1936,6 +1983,7 @@ export const createSessionHost = (options: {
               id,
               displayName: entry.session.displayName,
               ...(entry.session.subtitle === undefined ? {} : { subtitle: entry.session.subtitle }),
+              ...(entry.session.refs === undefined ? {} : { refs: cloneRefs(entry.session.refs) }),
             }),
         )
       }
@@ -2119,13 +2167,12 @@ export const createSessionHost = (options: {
 
   const renameSession = async (
     id: string,
-    identity: { displayName: string; subtitle?: string | null },
+    identity: SessionIdentity,
     withinContextId?: string,
     lease?: MutationLease,
   ) => {
     const decoded = decodeTendToolInput("sessions.rename", { id, ...identity })
-    const displayName = decoded.displayName as string
-    const subtitle = decoded.subtitle as string | null | undefined
+    const applyIdentity = identityPatchOf(decoded as SessionIdentity)
     const found = requireSession(id)
     requireOwnership(
       id,
@@ -2150,13 +2197,9 @@ export const createSessionHost = (options: {
         ...document,
         contexts: document.contexts.map((candidate) => ({
           ...candidate,
-          sessions: candidate.sessions.map((session) => {
-            if (session.id !== id) return session
-            if (subtitle === undefined) return { ...session, displayName }
-            if (subtitle !== null) return { ...session, displayName, subtitle }
-            const { subtitle: _removed, ...withoutSubtitle } = session
-            return { ...withoutSubtitle, displayName }
-          }),
+          sessions: candidate.sessions.map((session) =>
+            session.id === id ? applyIdentity(session) : session,
+          ),
         })),
       }
     })
@@ -2534,6 +2577,7 @@ export const createSessionHost = (options: {
           id: entry.session.id,
           displayName: entry.session.displayName,
           ...(entry.session.subtitle === undefined ? {} : { subtitle: entry.session.subtitle }),
+          ...(entry.session.refs === undefined ? {} : { refs: cloneRefs(entry.session.refs) }),
         })),
     }),
     resolveAgent,

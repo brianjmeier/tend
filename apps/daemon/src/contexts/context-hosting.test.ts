@@ -5159,7 +5159,9 @@ export default defineContext({
     async remove(_tend, event, ctx) {
       await appendFile(
         ${JSON.stringify(log)},
-        ${JSON.stringify(mark)} + ":" + event.reason + ":" + ctx.sessions.length + ":" + (event.session.subtitle ?? "none") + "\\n",
+        ${JSON.stringify(mark)} + ":" + event.reason + ":" + ctx.sessions.length + ":" + (event.session.subtitle ?? "none")
+          + (event.session.refs === undefined ? "" : ":" + event.session.refs.map((ref) => ref.kind + "/" + ref.id).join(",") + ":" + ctx.sessions.flatMap((session) => session.refs ?? []).map((ref) => ref.id).join(","))
+          + "\\n",
       )
     },
   },
@@ -5178,6 +5180,7 @@ export default defineContext({
     const { id } = await sessions.verbsFor("keepers").spawn({
       displayName: "Kept",
       subtitle: "Quiet identity",
+      refs: [{ kind: "ticket", id: "TEN-1", target: { context: "backlog", desk: "TEN-1" } }],
       launch: { executable: "sh" },
     })
 
@@ -5193,7 +5196,7 @@ export default defineContext({
 
     /* v2's hook ran, and its props were the owner's own — the one session
        it still had while the disposition waited. */
-    expect((await Bun.file(log).text()).trim()).toBe("v2:archive:1:Quiet identity")
+    expect((await Bun.file(log).text()).trim()).toBe("v2:archive:1:Quiet identity:ticket/TEN-1:TEN-1")
   })
 
   test("an owner that declares no restore hook simply has nothing to run", async () => {
