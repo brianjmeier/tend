@@ -39,7 +39,7 @@ const row = (tend: Tend, number: number) => {
 
 describe("while GitHub refuses", () => {
 	test("a worker archived in the meantime is not woken: the lane delegates afresh, and the rest is on the page", async () => {
-		const tend = await standing({ switches: { fixing: "auto" }, prs: [red(3075)] });
+		const tend = await standing({ switches: { fixing: "auto" }, prs: [red(3075, { reviewBot: "reviewedHead" })] });
 		await tend.tick();
 		expect(started(tend)).toMatchObject([{ pr: 3075, session: "sess-1" }]);
 		tend.githubRefusesFor(60);
@@ -612,6 +612,62 @@ describe("the review bot is nudged after a push it has not looked at", () => {
 		const tend = await standing({ reviewBot: "coderabbitai", prs: [pushed(over)] });
 		await tend.tick();
 		expect(commented(tend)).toEqual([]);
+	});
+});
+
+// The loop ticks every 30 seconds; GitHub is read every minute at best, and rests for the hour once the budget is spent. What Tend did between two reads is not in the snapshot yet.
+describe("between two reads of GitHub", () => {
+	const asked = (number: number): WorldPull => ({ number, ci: "green", requestedReviewers: [ME] });
+	const claimedByUs: Partial<WorldPull> = { reviewClaim: { by: ME, agent: "tend" } };
+
+	test("a worker that pushed is not sent back to the head it left: its PR waits for a read that began after the push", async () => {
+		const tend = await standing({ switches: { fixing: "ask" }, prs: [red(3260, { reviewBot: "reviewedHead" })] });
+		await tend.tick();
+		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED });
+		tend.worker("sess-1", "resting");
+		await tend.tickSoon();
+		await tend.tickSoon();
+		expect(started(tend)).toHaveLength(1);
+		expect(spoken(tend)).toEqual([]);
+		tend.github(3260, { head: PUSHED, lastCommitBy: ME, ci: "running" });
+		await tend.tick();
+		expect(spoken(tend)).toEqual([]);
+	});
+
+	test("a reviewer that quit is retried only once a read shows the claim it left, so a second claim is never posted", async () => {
+		const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7)] });
+		await tend.tick();
+		expect(commented(tend).map((event) => event.body.split("\n")[0])).toEqual([`<!-- tend:claim head=${headOf(7)} -->`]);
+		tend.worker("sess-1", "resting");
+		await tend.tickSoon();
+		await tend.tickSoon();
+		expect(started(tend)).toHaveLength(1);
+		expect(spoken(tend)).toEqual([]);
+		tend.github(7, claimedByUs);
+		await tend.tick();
+		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Review PR #7") }]);
+		expect(commented(tend)).toHaveLength(1);
+	});
+
+	test("the ask to the review bot is made once", async () => {
+		const tend = await standing({ reviewBot: "coderabbitai", prs: [mine(3260, { lastCommitBy: ME, reviewBot: "pending", headAgeMinutes: 31 })] });
+		await tend.tick();
+		await tend.tickSoon();
+		await tend.tickSoon();
+		expect(commented(tend)).toHaveLength(1);
+	});
+
+	test("a press in the window stands pending behind the read, and starts once it lands", async () => {
+		const tend = await standing({ switches: { fixing: "ask" }, prs: [red(3260, { reviewBot: "reviewedHead" })] });
+		await tend.tick();
+		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED });
+		tend.worker("sess-1", "resting");
+		await tend.tickSoon();
+		await tend.press.fix(3260);
+		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "Pending fix · GitHub has not caught up" });
+		tend.github(3260, { head: PUSHED, lastCommitBy: ME });
+		await tend.tick();
+		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Fix PR #3260") }]);
 	});
 });
 

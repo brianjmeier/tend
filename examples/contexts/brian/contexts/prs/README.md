@@ -22,7 +22,7 @@ Each file imports only from the ones to its left.
   already nudged the bot at this head, and any agent's standing review claim
   (below).
 - **memory.ts** — `Memory` (session · question · instruction · draft ·
-  handledAt · nudgedAt · mutedAt · pressed) and the two ways it changes: `remember` over a
+  handledAt · nudgedAt · actedAt · mutedAt · pressed) and the two ways it changes: `remember` over a
   worker's `Outcome`, and `presses` for Brian's. `prs.json` is the whole
   persisted state.
 - **rules.ts** — every reason a PR is or is not picked, as a named question
@@ -33,15 +33,29 @@ Each file imports only from the ones to its left.
   in a way time lifts: a press it alone refuses stands pending behind it —
   `Pending fix · waiting for its parent`, Stop lets it go — and the tick starts
   the worker once it holds; every other refusal fails the press by name.
+
+  **The snapshot lags Tend's own acts.** The loop ticks every 30 seconds;
+  GitHub is read every one to four minutes, and not at all for the rest of
+  the hour once the budget is spent. A tick between two reads decides on the
+  snapshot the last tick acted on — and that is how the bot was asked eight
+  times on one PR, and how a worker was sent back to the head it had just
+  pushed. So every change Tend makes on GitHub is stamped at the `io.github`
+  boundary in the store (`actedAt`; a push a worker reports counts too), each
+  read carries when it began (`readAt`), and `isCaughtUp` — a `wait`, first
+  in every lane — refuses a PR until a read that began after its last act:
+  `Pending fix · GitHub has not caught up`. No lane stamps anything itself;
+  a new act is covered by the boundary. The head stamps (`handledAt`,
+  `nudgedAt`) are the durable half: a read shows only the last ten comments,
+  and a chatty bot can push our ask out of them.
 - **lanes.ts** — a lane is a name, a mode, rules and one way to work. A
   mode is `off` (nothing starts by itself), `ask` (workers start by
   themselves and always wait for approval before posting reviews or pushing fixes) or `auto`
   (they start and finish alone); a press runs the lane under `ask`.
-  - **fix** (Fixing): mine · open · unclaimed · owes a fix · not handled at
+  - **fix** (Fixing): caught up · mine · open · unclaimed · owes a fix · not handled at
     this head · parent owes nothing · not given up at this head · pressed or
     mode on → a worker with `fixBrief`, in the PR's existing session when
     there is one. Under `auto` it pushes; otherwise it commits without pushing and always asks whether to push.
-  - **review** (Reviewing): theirs · open · unclaimed · CI green · asked me or
+  - **review** (Reviewing): caught up · theirs · open · unclaimed · CI green · asked me or
     short of an approval · not claimed by another agent · not reviewed at this
     head · not given up at this head · pressed or mode on → a claim comment on
     the PR, then a worker with `reviewBrief`. Under `auto` the review is
@@ -52,7 +66,7 @@ Each file imports only from the ones to its left.
     Inbox) until GitHub shows an approval or change request of Brian's at
     that head — a reply of his in a thread is a review too, but no verdict;
     a REQUEST_CHANGES is posted as such.
-  - **nudge**: mine · not muted · my push · the review bot has not reviewed this head ·
+  - **nudge**: caught up · mine · not muted · my push · the review bot has not reviewed this head ·
     pushed 30+ minutes ago · not nudged at this head → one comment asking it
     to review (or rereview).
   - **cleanup**: merged with a session → retire it.

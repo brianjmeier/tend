@@ -3,7 +3,7 @@
 import { claimMarker, closeMarker, short, threadsAwaitingAuthor } from "./facts"
 import type { Head, GitHubFacts } from "./facts"
 import type { Mode, Outcome, PullRequest, Report, Review, Session, Verdict } from "./memory"
-import { doesOweFix, doesPass, hasHeadSettled, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCiGreenToReview, isClaimedByUs, isMerged, isMine, isNotBusy, isNotClaimedByAnother, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isReviewBotBehind, isReviewWanted, isRunning, type Rule } from "./rules"
+import { doesOweFix, doesPass, hasHeadSettled, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isMerged, isMine, isNotBusy, isNotClaimedByAnother, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isReviewBotBehind, isReviewWanted, isRunning, type Rule } from "./rules"
 
 export type Settings = { me: string; reviewBot: string; owner: string; repo: string; workspaceRepo: string; capacity: number; statePath: string }
 
@@ -128,9 +128,9 @@ const wakeOrDelegate = async (pr: PullRequest, io: Io, brief: string): Promise<S
   return session
 }
 
-// GitHub's reasons come first in every lane, the switch last: the row's headline is the leading refusal.
-const mine = [isMine, isOpen]
-const theirs = [isNotMine, isOpen]
+// GitHub's reasons come first in every lane, the switch last: the row's headline is the leading refusal. A snapshot older than Tend's last act on the PR answers nothing yet.
+const mine = [isCaughtUp, isMine, isOpen]
+const theirs = [isCaughtUp, isNotMine, isOpen]
 const unclaimed = [isNotMuted, isNotBusy, hasNoOpenQuestion, hasNoDraft]
 
 export const fixLane: Lane = {

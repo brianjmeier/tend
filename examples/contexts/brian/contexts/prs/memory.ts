@@ -24,8 +24,10 @@ export type Memory = {
   draft: Review | null
   /** The head a worker of ours pushed, reviewed or found nothing to do at — the one head stamp only Tend knows. */
   handledAt: Head | null
-  /** The head Tend asked the review bot to look at, kept until GitHub's next read shows the comment. */
+  /** The head Tend asked the review bot to look at: a read shows the last ten comments, and a chatty bot can push the ask out of them. */
   nudgedAt: Head | null
+  /** When Tend last changed this PR on GitHub — a comment, a review, a push it was told of. The snapshot is behind it until a read begins after. */
+  actedAt: number
   /** The head a worker last failed or quit at, and the head it was already woken once at: a second failure there gives up. */
   failedAt: Head | null
   retriedAt: Head | null
@@ -36,7 +38,7 @@ export type Memory = {
   /** The lane's mode at tick time; persisted as off. */
   mode: Mode
 }
-export const EMPTY_MEMORY: Memory = { session: null, question: null, instruction: null, draft: null, handledAt: null, nudgedAt: null, failedAt: null, retriedAt: null, mutedAt: null, pending: null, actionError: null, pressed: false, mode: "off" }
+export const EMPTY_MEMORY: Memory = { session: null, question: null, instruction: null, draft: null, handledAt: null, nudgedAt: null, actedAt: 0, failedAt: null, retriedAt: null, mutedAt: null, pending: null, actionError: null, pressed: false, mode: "off" }
 
 export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null }
 

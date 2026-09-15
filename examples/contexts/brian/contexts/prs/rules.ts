@@ -21,6 +21,7 @@ const isReviewedAtHead = (pr: PullRequest) => pr.gh.myLastReviewAt === pr.gh.hea
 const wasDequeued = (pr: PullRequest) => pr.gh.dequeuedReason !== null
 export const hasGivenUp = (pr: PullRequest) => pr.memory.failedAt === pr.gh.head && pr.memory.retriedAt === pr.gh.head
 
+export const isCaughtUp          = wait("isCaughtUp",          "GitHub has not caught up", (pr) => pr.gh.readAt > pr.memory.actedAt)
 export const isMine              = rule("isMine",              "theirs",                (pr, me) => pr.gh.author === me)
 export const isNotMine           = rule("isNotMine",           "yours",                 (pr, me) => pr.gh.author !== me)
 export const isOpen              = rule("isOpen",              "draft",                 (pr) => !pr.gh.isDraft && !pr.gh.isMerged)
