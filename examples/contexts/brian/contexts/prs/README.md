@@ -62,7 +62,9 @@ Each file imports only from the ones to its left.
   it finishes alone). A watch survives its own pushes: the head it pushed
   is its one shot, and the next red head wakes it again. This is how one PR
   is babysat with Fixing off — not Fixing auto and a mute on everything
-  else. A watch lifts a mute; the row says `watching` (`· pushes alone` /
+  else. Watch and Mute are opposite words, and each press ends the other:
+  a watch lifts a mute, a mute ends the watch (an unmute later leaves the
+  switch deciding). The row says `watching` (`· pushes alone` /
   `· posts alone` at the loose leash) after its situation. `underMode` in
   memory.ts is the one place the fallback is decided.
   - **fix** (Fixing): caught up · mine · open · unclaimed · owes a fix · not handled at

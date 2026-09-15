@@ -744,6 +744,17 @@ describe("a PR Brian watches", () => {
 		expect(row(tend, 1)).toMatchObject({ isMuted: false });
 	});
 
+	test("Mute ends a watch: the muted PR is left alone, and no watch stands behind the mute", async () => {
+		const tend = await standing({ prs: [red(1, { reviewBot: "reviewedHead", remembered: { watch: "auto" } })] });
+		await tend.press.mute(1);
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		expect(row(tend, 1)).toMatchObject({ plate: "muted", watch: null });
+		await tend.press.unmute(1);
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+	});
+
 	test("the watch outranks the switch both ways: a watched PR at ask asks under Fixing auto", async () => {
 		const tend = await standing({ switches: { fixing: "auto" }, prs: [red(1, { reviewBot: "reviewedHead", remembered: { watch: "ask" } }), red(2, { reviewBot: "reviewedHead" })] });
 		await tend.tick();
