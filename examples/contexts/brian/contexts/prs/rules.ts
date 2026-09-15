@@ -11,14 +11,15 @@ export type Rule = LaneRule<PullRequest>
 const rule = (name: string, reason: string, holds: Holds): Rule => laneRule(name, reason, holds)
 
 export { doesPass, leadingRefusal, PASSES, refusals } from "./lib/lanes/rules"
-export { isRunning, isStalled } from "./lib/lanes/memory"
+export { isBusy, isRunning, isStalled } from "./lib/lanes/memory"
 
 const headOf = (pr: PullRequest) => pr.gh.head
 export const isMuted = (pr: PullRequest) => isMutedAt(pr.memory, headOf(pr))
 export const hasGivenUp = (pr: PullRequest) => hasGivenUpAt(pr.memory, headOf(pr))
 export const isAsked = (pr: PullRequest, me: string) => pr.gh.requestedReviewers.includes(me)
 const isOurHeadCommit = (pr: PullRequest, me: string) => pr.gh.lastCommitBy === me
-const isHandledAtHead = (pr: PullRequest) => pr.memory.handledAt === pr.gh.head
+// Fix and Review partition the PRs, so a head any lane handled is handled: the review lane's `nothing` at a head is a fix lane's too.
+const isHandledAtHead = (pr: PullRequest) => Object.values(pr.memory.handled).includes(pr.gh.head)
 const isReviewedAtHead = (pr: PullRequest) => pr.gh.myLastReviewAt === pr.gh.head
 const wasDequeued = (pr: PullRequest) => pr.gh.dequeuedReason !== null
 

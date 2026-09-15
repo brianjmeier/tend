@@ -2,9 +2,9 @@
 
 import { short, threadsAwaitingAuthor, type GitHubFacts, type Head } from "./facts"
 import { fixLane, reviewLane } from "./lanes"
-import type { LaneName, Mode, PullRequest, Review, Session, Switches } from "./memory"
+import { currentSession, type LaneName, type Mode, type PullRequest, type Review, type Session, type Switches } from "./memory"
 import { pick, pickAll } from "./lib/lanes/rules"
-import { doesOweFix, hasGivenUp, isAsked, isCiGreenToReview, isMine, isMuted, isNotReviewedAtHead, isOpen, isReviewWanted, isRunning, leadingRefusal, refusals, type Holds } from "./rules"
+import { doesOweFix, hasGivenUp, isAsked, isBusy, isCiGreenToReview, isMine, isMuted, isNotReviewedAtHead, isOpen, isReviewWanted, leadingRefusal, refusals, type Holds } from "./rules"
 
 export type Plate = "needsYou" | "working" | "yours" | "volunteers" | "later" | "yourDrafts" | "muted"
 export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted"
@@ -109,7 +109,7 @@ const nextsOf = (pr: PullRequest, me: string): [Next, ...Next[]] => {
 
 const asksYou: Holds        = (pr) => pr.memory.question !== null
 const hasDraft: Holds       = (pr) => pr.memory.draft !== null
-const isWorking: Holds      = (pr) => isRunning(pr.memory.session)
+const isWorking: Holds      = (pr) => isBusy(pr.memory)
 const isMutedByMe: Holds    = (pr, me) => isMine.holds(pr, me) && isMuted(pr)
 const isMutedForMe: Holds   = (pr, me) => !isMine.holds(pr, me) && isMuted(pr)
 const isMyDraft: Holds      = (pr, me) => isMine.holds(pr, me) && pr.gh.isDraft
@@ -185,7 +185,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     headlineGate: situation.headline === "next" ? nearest.gate : situation.gate ?? null,
     next: mine ? gateSentence(nearest, pr, me) : null, then: mine ? later.map((entry) => gateSentence(entry, pr, me)) : [],
     gates: gatesOf(gh, me),
-    question: memory.question, draft: memory.draft, session: memory.session, instruction: memory.instruction,
+    question: memory.question, draft: memory.draft, session: currentSession(memory), instruction: memory.instruction,
     whyNot: {
       fix: refusals(fixLane.rules, pressed(pr), me).map((rule) => rule.reason),
       review: refusals(reviewLane.rules, pressed(underMode(bare, switches.reviewing)), me).map((rule) => rule.reason),

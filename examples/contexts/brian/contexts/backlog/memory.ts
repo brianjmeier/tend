@@ -4,7 +4,7 @@ import { emptyMemory, type Memory as LaneMemory, type Outcome as LaneOutcome, ty
 import type { Ticket } from "./sources/contract"
 
 export type { Mode, Session, Stamp } from "./lib/lanes/memory"
-export { presses, remember } from "./lib/lanes/memory"
+export { currentSession, presses, remember } from "./lib/lanes/memory"
 
 /** What a groom worker files: the brief that goes onto the ticket, and the findings only Brian should weigh. */
 export type Brief = { kind: "brief"; stamp: Stamp; body: string; findings: string[] }

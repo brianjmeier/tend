@@ -17,7 +17,7 @@ export const isMuted = (subject: Subject) => isMutedAt(subject.memory, stampOf(s
 export const hasGivenUp = (subject: Subject) => hasGivenUpAt(subject.memory, stampOf(subject))
 export const isGroomedAtStamp = (subject: Subject) => isHandledBy(subject.memory, stampOf(subject), "groom")
 
-export const { isNotMuted, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isNotHandledBy, isNotGivenUp, isAllowed } = memoryRules<Subject, LaneName>(stampOf)
+export const { isNotMuted, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isNotHandled, isNotGivenUp, isAllowed } = memoryRules<Subject, LaneName>(stampOf)
 
 export const isNew       = rule("isNew",       "already filed",         (s) => s.ticket.rank === null)
 export const isInNow     = rule("isInNow",     "not in Now",            (s) => s.ticket.rank === "now")

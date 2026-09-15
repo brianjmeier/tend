@@ -1,7 +1,7 @@
 // store.ts — the one mutable cell: a read of the source, the memories, the switches — and the tick that works them. Imports rules, memory, lane.
 
-import { activeWorkers, candidates, underMode, withinCapacity, type Lane, type LaneIo } from "./lane"
-import { decodeState, emptyMemory, encodeState, isRunning, isStalled, presses, refused, remember, type Key, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { activeWorkers, asSeenBy, candidates, doesAskBeforeStarting, doesOwnSessions, fresh, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo } from "./lane"
+import { decodeState, emptyMemory, encodeState, isBusy, isRunning, isStalled, presses, refused, remember, sessionsOf, type Key, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { reasonsOf, refusals } from "./rules"
 
 export const CADENCE_MS = [60_000, 120_000, 240_000] as const
@@ -35,15 +35,20 @@ export type Pace = {
 }
 const ON_CADENCE: Pace = { floorMs: () => 0, restingUntil: () => null, restAfter: (resting) => resting.until }
 
+/** The session a report came from, and the lane whose worker it is. */
+export type Filed<L extends string> = { lane: L; session: Session }
+
 export type StoreSpec<F, S extends Remembered<D, L>, D, L extends string, W extends string, K extends Key, R, Io extends LaneIo<R>> = {
   io: Io
   source: Source<F, S, D, L, K>
   pace?: Pace
   lanes: Lane<S, D, Io, W, L>[]
   switches: readonly W[]
-  state: { name: string; version: number; keyOf: (key: string) => K }
+  state: { name: string; version: number; keyOf: (key: string) => K; legacyLanes?: readonly L[] }
   /** What a worker's report leads to, read under the switches as they stand. */
-  settle: (subject: S, report: R, switches: Switches<W>, io: Io) => Promise<Outcome<D, L>>
+  settle: (subject: S, report: R, filed: Filed<L>, switches: Switches<W>, io: Io) => Promise<Outcome<D, L>>
+  /** Which session a lane goes on with when it has none of its own; `fresh` unless the context says otherwise. */
+  handoff?: Handoff<S, L>
 }
 
 export type StoreState<S, D, L extends string, W extends string, K extends Key> = {
@@ -56,8 +61,13 @@ export type StoreState<S, D, L extends string, W extends string, K extends Key> 
 export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string, W extends string, K extends Key, R, Io extends LaneIo<R>>(spec: StoreSpec<F, S, D, L, W, K, R, Io>, initial: Partial<StoreState<S, D, L, W, K>> = {}) => {
   const { io, source, lanes } = spec
   const pace = spec.pace ?? ON_CADENCE
+  const handoff = spec.handoff ?? fresh<S, L>()
   const offSwitches = Object.fromEntries(spec.switches.map((name) => [name, "off"])) as Switches<W>
   let state: StoreState<S, D, L, W, K> = { subjects: [], memories: new Map(), switches: offSwitches, refreshedAt: 0, step: 0, restingUntil: 0, fingerprint: "", ...initial }
+
+  const ownedLanes: L[] = lanes.filter(doesOwnSessions).map((lane) => lane.name)
+  const isOwned = (lane: L) => ownedLanes.includes(lane)
+  const ownedSessions = (memory: Memory<D, L>): Session[] => sessionsOf(memory).filter(([lane]) => isOwned(lane)).map(([, session]) => session)
 
   const beforePress = new Map<K, Memory<D, L>>()
   const read = () => state
@@ -87,33 +97,38 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
   const load = async () => {
     const text = await io.file.read(io.settings.statePath)
     if (text === null) return
-    const loaded = decodeState<D, W, K>(text, { ...spec.state, switches: spec.switches })
-    state = { ...state, memories: loaded.memories as Map<K, Memory<D, L>>, switches: loaded.switches }
+    const loaded = decodeState<D, W, K, L>(text, { ...spec.state, switches: spec.switches })
+    state = { ...state, memories: loaded.memories, switches: loaded.switches }
   }
 
-  // A session the roster no longer lists is gone for good: the next start delegates afresh.
-  const withRoster = (memory: Memory<D, L>, roster: Map<string, Session>): Memory<D, L> => {
-    if (memory.session === null) return memory
-    const live = roster.get(memory.session.id)
-    if (live === undefined) return { ...memory, session: null }
-    return { ...memory, session: { ...memory.session, running: live.running, lastActiveAt: Math.max(live.lastActiveAt, memory.session.lastActiveAt) } }
+  // A session the roster no longer lists is gone for good: the next start delegates afresh. One asked for through a request is known by its handle until the daemon names its id.
+  const liveOf = (session: Session, roster: Session[]): Session | undefined =>
+    roster.find((live) => live.id === session.id) ?? roster.find((live) => session.handle !== undefined && live.handle === session.handle)
+  const withRoster = (memory: Memory<D, L>, roster: Session[]): Memory<D, L> => {
+    const sessions = sessionsOf(memory).flatMap(([lane, session]): [L, Session][] => {
+      const live = liveOf(session, roster)
+      if (live === undefined) return []
+      return [[lane, { ...session, id: live.id, running: live.running, lastActiveAt: Math.max(live.lastActiveAt, session.lastActiveAt) }]]
+    })
+    return { ...memory, sessions: Object.fromEntries(sessions) as Partial<Record<L, Session>> }
   }
 
-  // The sessions the roster showed stopped since the last read; the ones that filed no report quit on their own.
-  let stoppedNow = new Set<K>()
-  const hasStopped = (before: Memory<D, L> | undefined, synced: Memory<D, L>) =>
-    before !== undefined && synced.session !== null && isRunning(before.session) && !synced.session.running
+  // The sessions the roster showed stopped since the last read; the ones of our own lanes that filed no report quit on their own.
+  let stoppedNow = new Map<K, Set<L>>()
+  const noteStopped = (key: K, lane: L) => { stoppedNow.set(key, new Set(stoppedNow.get(key) ?? []).add(lane)) }
+  const lanesStopped = (before: Memory<D, L> | undefined, synced: Memory<D, L>): L[] =>
+    before === undefined ? [] : sessionsOf(synced).filter(([lane, session]) => isOwned(lane) && isRunning(before.sessions[lane]) && !session.running).map(([lane]) => lane)
 
   const ghostsWithASession = (open: S[], memories: Map<K, Memory<D, L>>): S[] =>
     [...memories]
-      .filter(([key, memory]) => memory.session !== null && !open.some((subject) => source.keyOf(subject) === key))
+      .filter(([key, memory]) => sessionsOf(memory).length > 0 && !open.some((subject) => source.keyOf(subject) === key))
       .map(([key, memory]) => source.ghost(key, subjectOf(key), memory))
 
   // The roster is the daemon's, not the source's: it is read on every tick, so a worker that quit or was archived is seen even while the source is resting.
   const rosterMemories = async (): Promise<Map<K, Memory<D, L>>> => {
-    const roster = new Map((await io.roster()).map((session) => [session.id, session]))
+    const roster = await io.roster()
     const memories = new Map([...state.memories].map(([key, memory]) => [key, withRoster(memory, roster)]))
-    for (const [key, memory] of memories) if (hasStopped(state.memories.get(key), memory)) stoppedNow.add(key)
+    for (const [key, memory] of memories) lanesStopped(state.memories.get(key), memory).forEach((lane) => noteStopped(key, lane))
     return memories
   }
 
@@ -162,56 +177,90 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     return pace.restingUntil(io.now())
   }
 
+  // A report settles over the subject as it stands now: two of its sessions may report in one tick, the second onto the first's memory.
+  const settleReport = async (key: K, lane: L, session: Session, report: R) => {
+    stoppedNow.get(key)?.delete(lane)
+    const standing = subjectOf(key)
+    if (standing === undefined) return
+    await write(key, remember(standing.memory, await spec.settle(standing, report, { lane, session }, state.switches, io), lane))
+  }
   const settleReports = async () => {
-    const withSession = state.subjects.filter((subject) => subject.memory.session !== null)
-    for (const subject of withSession) {
-      const report = await io.reports.take(subject.memory.session!)
-      if (report === null) continue
-      stoppedNow.delete(source.keyOf(subject))
-      await write(source.keyOf(subject), remember(subject.memory, await spec.settle(subject, report, state.switches, io)))
+    for (const subject of state.subjects) {
+      for (const [lane, session] of sessionsOf(subject.memory)) {
+        const report = await io.reports.take(session)
+        if (report !== null) await settleReport(source.keyOf(subject), lane, session, report)
+      }
     }
   }
 
-  // A session that stopped and filed nothing quit on its own: a failure at the stamp it was on.
+  // A session of our own that stopped and filed nothing quit on its own: a failure at the stamp it was on.
+  const settleQuit = async (key: K, lane: L) => {
+    const subject = subjectOf(key)
+    const session = subject?.memory.sessions[lane]
+    const hasQuit = subject !== undefined && session !== undefined && !session.running
+    if (hasQuit) await write(key, remember(subject.memory, { kind: "failed", session, stamp: source.stampOf(subject) }, lane))
+  }
   const settleQuits = async () => {
-    const quit = state.subjects.filter((subject) => stoppedNow.has(source.keyOf(subject)) && subject.memory.session !== null && !subject.memory.session.running)
-    stoppedNow = new Set()
-    for (const subject of quit) await write(source.keyOf(subject), remember(subject.memory, { kind: "failed", session: subject.memory.session!, stamp: source.stampOf(subject) }))
+    const quit = stoppedNow
+    stoppedNow = new Map()
+    for (const [key, lanes] of quit) for (const lane of lanes) await settleQuit(key, lane)
   }
 
-  // A stopped session has left the board: the failure is at this stamp, and the one retry there starts afresh.
+  // A stopped session has left the board: the failure is at this stamp, and the one retry there starts afresh. Only our own are ours to stop.
   const reapStalled = async () => {
-    const stalled = state.subjects.filter((subject) => subject.memory.session !== null && isStalled(subject.memory.session, io.now()))
-    for (const subject of stalled) {
-      await io.workers.stop(subject.memory.session!)
-      await write(source.keyOf(subject), remember(subject.memory, { kind: "failed", session: null, stamp: source.stampOf(subject) }))
+    for (const subject of state.subjects) {
+      const stalled = sessionsOf(subject.memory).filter(([lane, session]) => isOwned(lane) && isStalled(session, io.now()))
+      for (const [lane, session] of stalled) {
+        await io.workers.stop(session)
+        const standing = subjectOf(source.keyOf(subject)) ?? subject
+        await write(source.keyOf(subject), remember(standing.memory, { kind: "failed", session: null, stamp: source.stampOf(subject) }, lane))
+      }
     }
   }
 
   const couldNotStart = (lane: Lane<S, D, Io, W, L>, key: K, why: string) => `Could not start ${lane.name} for ${source.label(key)}: ${why}`
 
+  const modeFor = (lane: Lane<S, D, Io, W, L>, subject: S): Mode => {
+    if (lane.modeOf !== undefined) return lane.modeOf(state.switches, subject)
+    return lane.switch === null ? "off" : state.switches[lane.switch]
+  }
+
+  // Under ask, a lane that asks before starting records what it wants and waits for Go — one proposal per subject; a press goes ahead.
+  const isProposal = (lane: Lane<S, D, Io, W, L>, subject: S) => doesAskBeforeStarting(lane) && subject.memory.mode === "ask" && !subject.memory.pressed
+  const propose = async (lane: Lane<S, D, Io, W, L>, subject: S) => {
+    if (subject.memory.wants !== null) return
+    await write(source.keyOf(subject), remember(memoryOf(source.keyOf(subject)), { kind: "wants", by: lane.name }, lane.name))
+  }
+  // A proposal the lane no longer makes — the switch moved, the subject changed — is withdrawn.
+  const withdraw = (subject: S) => write(source.keyOf(subject), { ...memoryOf(source.keyOf(subject)), wants: null })
+
   const tickLane = async (lane: Lane<S, D, Io, W, L>) => {
-    const mode = lane.switch === null ? "off" : state.switches[lane.switch]
-    const subjects = state.subjects.map((subject) => underMode(subject, mode))
+    // The lane looks at each subject its own way — its mode, its press — but every outcome folds into the memory as it stands.
+    const subjects = state.subjects.map((subject) => asSeenBy(subject, lane.name, modeFor(lane, subject)))
     for (const subject of subjects.filter((subject) => subject.memory.pending === lane.name)) {
       const reasons = refusals(lane.rules, subject, io.settings.me)
       const key = source.keyOf(subject)
       if (reasons.length) {
-        const previous = beforePress.get(key) ?? { ...subject.memory, pressed: false }
+        const previous = beforePress.get(key) ?? { ...memoryOf(key), pressed: false }
         await write(key, { ...previous, pending: null, actionError: `${couldNotStart(lane, key, reasonsOf(reasons))}. Refresh and try again.` })
         beforePress.delete(key)
       }
     }
     const picked = candidates(lane, subjects, io.settings.me, source.order)
-    const batch = lane.needsWorker ? withinCapacity(picked, io.settings.capacity, activeWorkers(subjects)) : picked
+    const proposals = picked.filter((subject) => isProposal(lane, subject))
+    for (const subject of proposals) await propose(lane, subject)
+    for (const subject of subjects.filter((subject) => subject.memory.wants === lane.name && !proposals.includes(subject))) await withdraw(subject)
+    const starting = picked.filter((subject) => !isProposal(lane, subject))
+    const batch = lane.needsWorker ? withinCapacity(starting, io.settings.capacity, activeWorkers(subjects, ownedLanes)) : starting
     await Promise.all(batch.map(async (subject) => {
       const key = source.keyOf(subject)
       try {
-        await write(key, remember(subject.memory, await lane.work(subject, io)))
+        const outcome = await lane.work(subject, io, handoff)
+        await write(key, remember(memoryOf(key), outcome, lane.name))
         beforePress.delete(key)
       } catch (error) {
         // One subject's refusal is that subject's to show; the lane goes on to the others, and the board stays up.
-        const previous = beforePress.get(key) ?? { ...subject.memory, pressed: false }
+        const previous = beforePress.get(key) ?? { ...memoryOf(key), pressed: false }
         await write(key, refused(previous, source.stampOf(subject), `${couldNotStart(lane, key, error instanceof Error ? error.message : String(error))}. Try again.`))
         beforePress.delete(key)
       }
@@ -234,14 +283,19 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     return lane
   }
 
-  // Words for a subject with a worker on it reach that worker now, resting or not; otherwise they ride the next brief.
-  const press = async (key: K, laneName: L, words: string | null = null) => {
+  // Words for a subject with a worker of ours on it — the one the lane would wake — reach that worker now, resting or not; otherwise they ride the next brief. A press of a lane whose work stands for good (`undoes`) asks for it afresh.
+  const press = async (key: K, laneName: L, words: string | null = null, how: { undoes?: boolean } = {}) => {
     const memory = memoryOf(key)
-    if (words !== null && memory.session !== null) return io.workers.send(memory.session, words)
-    if (isRunning(memory.session) || memory.pending) return
-    const next = presses.press(memory, words)
     const lane = laneNamed(laneName)
     const subject = subjectOf(key)
+    const undoes = how.undoes === true ? laneName : null
+    const toWake = subject === undefined || !doesOwnSessions(lane) ? null : sessionToWake(subject, laneName, handoff).session
+    if (words !== null && toWake !== null) {
+      if (undoes !== null) await write(key, presses.undo(memory, undoes))
+      return io.workers.send(toWake, words)
+    }
+    if (isBusy(memory) || memory.pending) return
+    const next = presses.press(memory, laneName, words, undoes)
     if (!subject) throw new Error(`${source.label(key)} is no longer on the board. Refresh and try again.`)
     const reasons = refusals(lane.rules, withMemory(subject, next), io.settings.me)
     if (reasons.length && words !== null) { await write(key, next); quicken(); return }
@@ -253,19 +307,25 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
 
   const actions = {
     press,
+    /** Go is the press of the lane that asked. */
+    go:      (key: K) => {
+      const wanted = memoryOf(key).wants
+      if (wanted === null) throw new Error(`${source.label(key)} is not waiting for a go.`)
+      return press(key, wanted)
+    },
     answer:  (key: K, text: string) => write(key, presses.answer(memoryOf(key), text)),
     mute:    (key: K, at: Stamp | "*") => write(key, presses.mute(memoryOf(key), at)),
     unmute:  (key: K) => write(key, presses.unmute(memoryOf(key))),
     discard: (key: K) => write(key, presses.discard(memoryOf(key))),
+    // Stop is ours to say only over our own workers; another context's stay theirs.
     stop:    async (key: K) => {
-      const session = memoryOf(key).session
-      if (isRunning(session)) await io.workers.stop(session!)
-      await write(key, presses.stopped(memoryOf(key)))
+      for (const session of ownedSessions(memoryOf(key)).filter(isRunning)) await io.workers.stop(session)
+      await write(key, presses.stopped(memoryOf(key), ownedLanes))
     },
-    // A Worker that took the subject up on its own hands its session over: it is watched from that session on.
-    adopt:   (key: K, session: Session) => write(key, presses.adopt(memoryOf(key), session)),
+    // A Worker that took the subject up on its own hands its session over: it is watched from that session on, as the lane's.
+    adopt:   (key: K, lane: L, session: Session) => write(key, presses.adopt(memoryOf(key), lane, session)),
     setSwitch,
   }
 
-  return { read, listed, load, refresh, quicken, tick, isRefreshDue, restingUntil, write, amend, memoryOf, subjectOf, actions }
+  return { read, listed, load, refresh, quicken, tick, isRefreshDue, restingUntil, write, amend, memoryOf, subjectOf, ownedSessions, actions }
 }

@@ -76,9 +76,10 @@ export const memoryOf = (pull: WorldPull, world: World): Memory => {
   const head = pull.head ?? headOf(pull.number)
   const isMine = loginOf(pull.author ?? "reviewer-alpha", world.me ?? DEV) === (world.me ?? DEV)
   const mutedAt = remembered.muted === undefined ? null : isMine ? "*" : remembered.muted === "atHead" ? head : OLDER_HEAD
+  const session = sessionOf(pull, Date.parse(world.now ?? NOW))
   return {
     ...EMPTY_MEMORY,
-    session: sessionOf(pull, Date.parse(world.now ?? NOW)),
+    sessions: session === null ? {} : { [remembered.review === undefined ? "fix" : "review"]: session },
     question: remembered.fix?.state === "question" ? remembered.fix.question ?? "" : null,
     instruction: remembered.instruction ?? null,
     draft: draft === undefined ? null : { kind: "reviewed", head: draft.head ?? head, summary: "", verdict: draft.event, findings: Array.from({ length: draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), needsBrian: true },

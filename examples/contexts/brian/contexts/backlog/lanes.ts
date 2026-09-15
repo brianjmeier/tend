@@ -1,8 +1,9 @@
 // lanes.ts — groom a new ticket, start a ticket in Now, retire a worker whose ticket left the source. Imports memory, rules, sources/contract, lib/lanes.
 
 import { startWorker as startLaneWorker, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
+import type { Filed } from "./lib/lanes/store"
 import type { Brief, LaneName, Mode, Outcome, Report, Subject, Switches, SwitchName } from "./memory"
-import { hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isGone, isInNow, isListed, isMine, isNew, isNotBusy, isNotGivenUp, isNotHandledBy, isNotMuted, isUnblocked } from "./rules"
+import { hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isGone, isInNow, isListed, isMine, isNew, isNotBusy, isNotGivenUp, isNotHandled, isNotMuted, isUnblocked } from "./rules"
 import type { TicketSource } from "./sources/contract"
 
 export type Settings = { me: string; capacity: number; statePath: string; branch: string }
@@ -54,8 +55,8 @@ export const startBrief = (subject: Subject) => lines([
 
 const branchOf = (subject: Subject, io: Io) => `${io.settings.branch}/${subject.ticket.id.toLowerCase()}`
 
-export const startWorker = (subject: Subject, io: Io, brief: string): Promise<Outcome> =>
-  startLaneWorker(subject, io, brief, subject.ticket.updatedAt, branchOf(subject, io))
+export const startWorker = (subject: Subject, lane: LaneName, io: Io, brief: string): Promise<Outcome> =>
+  startLaneWorker(subject, lane, io, brief, subject.ticket.updatedAt, branchOf(subject, io))
 
 // The source's reasons come first in every lane, the switch last: the row's headline is the leading refusal.
 const unclaimed = [isNotMuted, isNotBusy, hasNoOpenQuestion, hasNoDraft]
@@ -64,16 +65,16 @@ export const groomLane: Lane = {
   name: "groom",
   switch: "grooming",
   needsWorker: true,
-  rules: [isListed, isNew, ...unclaimed, isNotHandledBy("groom"), isNotGivenUp, isAllowed],
-  work: (subject, io) => startWorker(subject, io, groomBrief(subject)),
+  rules: [isListed, isNew, ...unclaimed, isNotHandled("groom"), isNotGivenUp, isAllowed],
+  work: (subject, io) => startWorker(subject, "groom", io, groomBrief(subject)),
 }
 
 export const startLane: Lane = {
   name: "start",
   switch: "starting",
   needsWorker: true,
-  rules: [isListed, isInNow, isMine, isUnblocked, ...unclaimed, isNotHandledBy("start"), isNotGivenUp, isAllowed],
-  work: (subject, io) => startWorker(subject, io, startBrief(subject)),
+  rules: [isListed, isInNow, isMine, isUnblocked, ...unclaimed, isNotHandled("start"), isNotGivenUp, isAllowed],
+  work: (subject, io) => startWorker(subject, "start", io, startBrief(subject)),
 }
 
 export const cleanupLane: Lane = {
@@ -82,15 +83,15 @@ export const cleanupLane: Lane = {
   needsWorker: false,
   rules: [isGone, hasSession],
   work: async (subject, io) => {
-    await io.workers.retire(subject.memory.session!)
+    for (const session of Object.values(subject.memory.sessions)) await io.workers.retire(session)
     return { kind: "retired", session: null }
   },
 }
 
 export const lanes: Lane[] = [groomLane, startLane, cleanupLane]
 
-export const settle = async (subject: Subject, report: Report, switches: Switches, io: Io): Promise<Outcome> => {
-  const session = { ...subject.memory.session!, running: false }
+export const settle = async (subject: Subject, report: Report, filed: Filed<LaneName>, switches: Switches, io: Io): Promise<Outcome> => {
+  const session = { ...filed.session, running: false }
   const stamp = subject.ticket.updatedAt
   switch (report.kind) {
     case "done":     return { kind: "handled", session, stamp, by: "start" }

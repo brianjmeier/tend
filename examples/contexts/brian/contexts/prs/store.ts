@@ -2,6 +2,7 @@
 
 import { factsOf, mergedFactsOf, PULLS_QUERY, type GitHubFacts, type PullNode } from "./facts"
 import { lanes, rereviewBrief, settle, stackOrder, startWorker, verdictFor, type Io } from "./lanes"
+import type { Handoff } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
 import { EMPTY_MEMORY, presses, remember, STATE, SWITCHES, type LaneName, type Memory, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
 import { isMine } from "./rules"
@@ -39,6 +40,9 @@ export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>)
 }
 
 type Page = { rateLimit?: { cost: number; remaining: number; limit: number; resetAt: string }; repository: { pullRequests: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: PullNode[] } } }
+
+// A PR's remembered session is woken, not replaced, whichever lane wakes it: the fixer that pushed is the one told to review again.
+const wokenWhicheverLane: Handoff<PullRequest, LaneName> = (from, _to, pr) => pr.memory.sessions[from] ?? null
 
 export type Store = ReturnType<typeof makeStore>
 
@@ -83,6 +87,7 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
     switches: SWITCHES,
     state: STATE,
     settle,
+    handoff: wokenWhicheverLane,
     pace: {
       floorMs: (now) => budgetFloorMs(budget, now),
       restingUntil: (now) => (budgetFloorMs(budget, now) === Infinity ? budget!.resetAt : null),
@@ -115,7 +120,7 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
       if (pr === undefined || draft === null) throw new Error(`#${n} has no draft to post`)
       if (draft.head !== pr.gh.head) {
         const reviewing = underReviewing(pr)
-        return core.write(n, remember(pr.memory, await startWorker(reviewing, io, rereviewBrief(reviewing, draft))))
+        return core.write(n, remember(pr.memory, await startWorker(reviewing, "review", io, rereviewBrief(reviewing, draft), wokenWhicheverLane), "review"))
       }
       await io.github.post(n, draft, draft.head, verdictFor(pr.gh, draft))
       await core.write(n, presses.postDone(core.memoryOf(n), draft.head, "review"))
@@ -131,7 +136,7 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
     },
     autoMerge: async (n: number, on: boolean) => { await io.github.autoMerge(n, on); core.quicken() },
     // A Worker that opened the PR hands its session over: the PR is watched from that session on.
-    adopt:     (n: number, session: Session) => core.actions.adopt(n, session),
+    adopt:     (n: number, session: Session) => core.actions.adopt(n, "fix", session),
     setSwitch: core.actions.setSwitch,
   }
 

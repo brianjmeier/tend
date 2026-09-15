@@ -2,7 +2,8 @@
 
 import { short, threadsAwaitingAuthor } from "./facts"
 import type { Head, GitHubFacts } from "./facts"
-import { startWorker as startLaneWorker, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
+import { fresh, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
+import type { Filed } from "./lib/lanes/store"
 import type { LaneName, Mode, Outcome, PullRequest, Report, Review, Switches, SwitchName, Verdict } from "./memory"
 import { doesOweFix, hasHeadSettled, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCiGreenToReview, isMerged, isMine, isNotBusy, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isReviewBotBehind, isReviewWanted } from "./rules"
 
@@ -76,7 +77,7 @@ export const rereviewBrief = (pr: PullRequest, draft: Review) => lines([
   REVIEW_LEASH[pr.memory.mode],
 ])
 
-export const startWorker = (pr: PullRequest, io: Io, brief: string): Promise<Outcome> => startLaneWorker(pr, io, brief, pr.gh.head, pr.gh.headRef)
+export const startWorker = (pr: PullRequest, lane: LaneName, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh()): Promise<Outcome> => startLaneWorker(pr, lane, io, brief, pr.gh.head, pr.gh.headRef, handoff)
 
 // GitHub's reasons come first in every lane, the switch last: the row's headline is the leading refusal.
 const mine = [isMine, isOpen]
@@ -88,7 +89,7 @@ export const fixLane: Lane = {
   switch: "fixing",
   needsWorker: true,
   rules: [...mine, ...unclaimed, doesOweFix, isNotFixedAtHead, isParentNotOwingFix, isNotGivenUp, isAllowed],
-  work: (pr, io) => startWorker(pr, io, fixBrief(pr, io.settings.me)),
+  work: (pr, io, handoff) => startWorker(pr, "fix", io, fixBrief(pr, io.settings.me), handoff),
 }
 
 export const reviewLane: Lane = {
@@ -96,7 +97,7 @@ export const reviewLane: Lane = {
   switch: "reviewing",
   needsWorker: true,
   rules: [...theirs, ...unclaimed, isCiGreenToReview, isReviewWanted, isNotReviewedAtHead, isNotGivenUp, isAllowed],
-  work: (pr, io) => startWorker(pr, io, reviewBrief(pr)),
+  work: (pr, io, handoff) => startWorker(pr, "review", io, reviewBrief(pr), handoff),
 }
 
 export const cleanupLane: Lane = {
@@ -105,7 +106,7 @@ export const cleanupLane: Lane = {
   needsWorker: false,
   rules: [isMerged, hasSession],
   work: async (pr, io) => {
-    await io.workers.retire(pr.memory.session!)
+    for (const session of Object.values(pr.memory.sessions)) await io.workers.retire(session)
     return { kind: "retired", session: null }
   },
 }
@@ -126,12 +127,12 @@ export const lanes: Lane[] = [fixLane, reviewLane, nudgeLane, cleanupLane]
 
 export const verdictFor = (gh: GitHubFacts, review: Review): Verdict => (gh.isAdr ? "COMMENT" : review.verdict)
 
-export const settle = async (pr: PullRequest, report: Report, switches: Switches, io: Io): Promise<Outcome> => {
-  const session = { ...pr.memory.session!, running: false }
+export const settle = async (pr: PullRequest, report: Report, filed: Filed<LaneName>, switches: Switches, io: Io): Promise<Outcome> => {
+  const session = { ...filed.session, running: false }
   switch (report.kind) {
     case "pushed":   return { kind: "handled", session, stamp: report.head, by: "fix" }
     case "question": return { kind: "question", session, question: report.question }
-    case "nothing":  return { kind: "handled", session, stamp: pr.gh.head, by: null }
+    case "nothing":  return { kind: "handled", session, stamp: pr.gh.head, by: filed.lane }
     case "failed":   return { kind: "failed", session, stamp: pr.gh.head }
     case "reviewed": {
       if (switches.reviewing !== "auto") return { kind: "drafted", session, draft: report }

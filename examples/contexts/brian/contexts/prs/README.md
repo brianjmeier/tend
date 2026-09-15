@@ -23,10 +23,12 @@ the gates, the stack tree, the budget, Post and Auto merge.
   author and age, the merge queue's entry and its last drop, Brian's and the
   review bot's last reviewed heads, and whether Brian already nudged the bot at
   this head.
-- **memory.ts** — `Memory` (session · question · instruction · draft ·
-  handledAt · mutedAt · pressed) and the two ways it changes: `remember` over a
-  worker's `Outcome`, and `presses` for Brian's. `prs.json` is the whole
-  persisted state.
+- **memory.ts** — `Memory` (a session and a handled head per lane · question ·
+  instruction · draft · mutedAt · pressed) and the two ways it changes:
+  `remember` over a worker's `Outcome`, and `presses` for Brian's. `prs.json`
+  is the whole persisted state, version 3; a version 2 file's one session and
+  head are folded in on load (the store's `wokenWhicheverLane` handoff keeps
+  a PR's one session woken by Fix or Review alike).
 - **rules.ts** — every reason a PR is or is not picked, as a named question
   that carries its reason (`isNotMuted` → "muted", `doesOweFix` → "nothing
   owed", …). A row's headline under Later is its leading refusal.

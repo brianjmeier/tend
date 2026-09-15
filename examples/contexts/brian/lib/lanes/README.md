@@ -5,41 +5,69 @@ The Pull requests and Backlog contexts are both this shape; what differs
 between them is the source and the words.
 
 ```
-rules ← memory ← lane ← store
+rules ← memory ← lane ← store        tree (imports nothing; safe in a view)
 ```
 
 - **rules.ts** — a rule is a named question that carries its reason; a table
   is read top-down and `pick` is total (the last entry always holds).
-- **memory.ts** — what only Tend knows about a subject: the session on it, a
-  worker's question, Brian's words, a drafted `D`, the stamp a lane handled
-  it at and which lane, a mute, a press. `remember` folds an `Outcome` in;
-  `presses` are Brian's. One versioned file holds the switches and every
-  memory.
+- **memory.ts** — what only Tend knows about a subject: one session per lane,
+  the stamp each lane handled it at, a worker's question, Brian's words, a
+  drafted `D`, a mute, a press and the lane it was for (`pressedFor`: only
+  that lane reads the subject as pressed — two lanes may share one subject),
+  a waiting proposal (`wants`). `remember(memory, outcome, lane)` folds an
+  `Outcome` in under the lane whose worker it is; `presses` are Brian's. One versioned file holds the switches and every
+  memory; `decodeState` folds an older file's one `session`/`handledAt` in
+  (`legacyLanes`: a session no lane claims goes to the lane that handled or
+  was pressed for it, else the first; a stamp no lane claims was every lane's).
 - **lane.ts** — a lane is a name, a switch, rules and one way to work.
   `memoryRules(stampOf)` are the rules the memory answers (`isNotMuted`,
-  `isNotBusy`, `hasNoDraft`, `isNotHandledBy(lane)`, `isNotGivenUp`,
+  `isNotBusy`, `hasNoDraft`, `isNotHandled(lane, {durable})`, `isNotGivenUp`,
   `isAllowed`); the source's rules come first in every lane, the switch last.
-  `startWorker` wakes the remembered session or delegates a new one.
+  `startWorker(subject, lane, …)` wakes the lane's own session, else the one
+  the store's `handoff` hands over, else delegates a new one.
 - **store.ts** — the tick: refresh when due (60 s → 120 s → 240 s while the
-  fingerprint holds; a press quickens), sync the roster, settle reports, count
-  a silent stop as a failure, reap stalled sessions, run every lane in order
-  within capacity. `press` runs a lane under ask and shows a refusal on the
-  row. A `Source` says how to read, build, key, stamp and ghost a subject; a
-  `Pace` lets a priced source stretch the cadence.
+  fingerprint holds; a press quickens), sync the roster, settle reports (told
+  which lane's session filed), count a silent stop as a failure, reap stalled
+  sessions, run every lane in order within capacity. `press` runs a lane under
+  ask and shows a refusal on the row; `go` is the press of the lane that
+  asked. A `Source` says how to read, build, key, stamp and ghost a subject;
+  a `Pace` lets a priced source stretch the cadence.
+- **tree.ts** — `forestOf(rows, {keyOf, parentOf})`, `flatten`, `countOf`:
+  rows nested under the row they belong to. The context puts its own
+  isolation and orders on top (prs: a stack goes whole to its most urgent
+  plate; backlog: a sub-issue nests only on its parent's plate).
+
+## What a lane may say about itself
+
+- `ownsSessions` (default true) — a lane whose sessions belong to another
+  context (Backlog's builders are Workers') remembers them and reads them off
+  the roster, but the store never stops, reaps, retires or counts a quit of
+  one, and Stop leaves them be. A session asked for through a request is
+  remembered by its `handle` until the roster names its id.
+- `asksBeforeStarting` (default false) — under ask, the lane records what it
+  wants (`{kind: "wants", by: lane}`) and the row says `wants to spec` with
+  Go, instead of starting and asking before it posts (prs's ask). One
+  proposal per subject; a press goes ahead; a proposal the lane no longer
+  makes is withdrawn.
+- `modeOf(switches, subject)` — the lane's mode for one subject where it is
+  not simply its switch's: Backlog's spec lane runs in auto for a ticket
+  Start would take under auto.
+- `isNotHandled(lane, {durable: true})` — the lane's work stands until a press
+  or a worker undoes it (specced), never a stamp comparison; without
+  `durable`, handled at this stamp (fixed at this head).
+
+## The handoff seam
+
+`handoff(fromLane, toLane, subject)` answers which other lane's session a lane
+goes on with when it has none of its own. The lib ships `fresh` (never — every
+lane starts its own); prs keeps its rule as one function in its store — a PR's
+session is woken whichever lane wakes it. A handed-over session moves lanes
+(`started.from`). Continuity, compaction, prototype-first: one function swap.
 
 ## What a context keeps for itself
 
 The facts and how to read them (`facts.ts`, `PULLS_QUERY`, the Linear
 adapter), the rules over those facts, the briefs, the situation table and the
 page, and any press only its subject has — `post`, `setDraft`, `autoMerge`,
-`file`. The PRs' stack tree is its `build` and `order`; its GitHub budget is
-its `Pace`.
-
-## Two things the second context taught the first
-
-- `handledAt` is a stamp *and a lane*. PRs never needed the lane because Fix
-  and Review partition the PRs; Groom and Start work one ticket in turn, and
-  a groomed ticket is not a started one. A memory naming no lane is every
-  lane's, so older files read as before.
-- A subject's remembered session is woken, not replaced, whichever lane wakes
-  it: the groom worker that wrote the brief is the one told to do the work.
+`update`. The PRs' stack tree is its `order` over `tree.ts`; its GitHub
+budget is its `Pace`.

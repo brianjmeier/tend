@@ -3,7 +3,7 @@
 import { groomLane, startLane } from "./lanes"
 import { pressed } from "./lib/lanes/lane"
 import { pick } from "./lib/lanes/rules"
-import type { Brief, LaneName, Session, Subject, Switches } from "./memory"
+import { currentSession, type Brief, type LaneName, type Session, type Subject, type Switches } from "./memory"
 import { hasGivenUp, isGroomedAtStamp, isMuted, isRunning, leadingRefusal, refusals, type Holds } from "./rules"
 
 export type Plate = "new" | "now" | "next" | "later" | "notNow"
@@ -25,7 +25,7 @@ export type Row = {
 
 const asksYou: Holds   = (s) => s.memory.question !== null
 const hasDraft: Holds  = (s) => s.memory.draft !== null
-const isWorking: Holds = (s) => isRunning(s.memory.session)
+const isWorking: Holds = (s) => isRunning(currentSession(s.memory))
 const isNew = (s: Subject) => s.ticket.rank === null
 const isBlocked: Holds = (s) => s.ticket.blockedBy.length > 0
 const canStart: Holds  = (s, me) => refusals(startLane.rules, pressed(s), me).length === 0
@@ -67,7 +67,7 @@ export const rowOf = (subject: Subject, me: string, switches: Switches): Row => 
     plate: plateOf(subject),
     pending: memory.pending, actionError: memory.actionError,
     headline: situation.headline(subject, me), headlineTone: situation.tone, press: situation.press,
-    question: memory.question, draft: memory.draft, session: memory.session,
+    question: memory.question, draft: memory.draft, session: currentSession(memory),
     whyNot: {
       groom: refusals(groomLane.rules, pressed(grooming), me).map((rule) => rule.reason),
       start: refusals(startLane.rules, pressed(starting), me).map((rule) => rule.reason),
