@@ -36,6 +36,11 @@ describe("the spec brief", () => {
     expect(brief).not.toContain("findings")
   })
 
+  test("every ask is told to name the ticket it is about, so the row says Asks you whatever the session wears", () => {
+    const brief = specBrief(subject({ id: "THE-1" }, "ask"), SETTINGS)
+    expect(brief).toContain('`actions.backlog.ask` with `about: {kind: "ticket", id: "THE-1"}` on every ask')
+  })
+
   test("the leash is the lane's mode: under auto the spec lands as filed, under ask or a press it waits as a proposal", () => {
     expect(specBrief(subject({ id: "THE-1" }, "auto"), SETTINGS)).toContain("goes onto the ticket as filed")
     expect(specBrief(subject({ id: "THE-1" }, "ask"), SETTINGS)).toContain("waits for Brian on the desk as a proposal")
@@ -63,6 +68,11 @@ describe("the build brief", () => {
     expect(brief).toContain('`actions.backlog.update` the ticket with `{status: "done"}`')
     expect(brief).toContain("- kind `nothing` with `reason`")
     expect(brief).toContain("- kind `failed` with `reason`")
+  })
+
+  test("its one ask names the ticket it is about, beside whom it asks", () => {
+    const brief = buildBrief(subject({ id: "THE-4335" }, "auto"), SETTINGS)
+    expect(brief).toContain('`actions.backlog.ask` with `about: {kind: "ticket", id: "THE-4335"}` and `to: {kind: "you"}`')
   })
 
   test("the leash follows the start lane's mode", () => {

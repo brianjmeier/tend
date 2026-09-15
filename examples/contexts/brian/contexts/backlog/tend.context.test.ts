@@ -5,7 +5,9 @@
  * call what; a worker's report is filed and a person's refused; Brian's
  * update writes to the source and the draw shows it; the saved filter is a
  * file of its own that the draw reads back; a session's ask goes onto the
- * ticket as a comment and the next comment answers it as mail.
+ * ticket as a comment and the next comment answers it as mail; the spec
+ * session is spawned wearing its ticket; the daemon's inbox lists what the
+ * row says needs Brian.
  */
 
 import { afterEach, beforeEach, expect, test } from "bun:test"
@@ -16,6 +18,7 @@ import type { ActionProps, Tend } from "tend"
 import { conversationTestKit } from "tend/testing"
 
 import { createBacklogContext, type BacklogDraw } from "./context"
+import type { ManagedWorkspaces } from "./lib/managed-workspaces"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { DEFAULT_FILTER, type Patch, type Ticket, type TicketComment } from "./sources/contract"
@@ -48,8 +51,11 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   let listed = tickets.map(ticket)
   const happened: ({ kind: "commented"; ticket: string; body: string } | { kind: "updated"; ticket: string; patch: Patch })[] = []
   const profile = createWorkflowProfile()
+  /* A spec session's checkout, named and never cloned: the spawn is what is proven. */
+  const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
   const context = createBacklogContext(profile, { me: "me", capacity: 5, statePath: join(state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, {
     now: () => NOW,
+    workers: { workspacesFor: () => workspaces },
     tickets: () => ({
       name: "Linear · THE",
       list: async () => listed,
@@ -67,7 +73,12 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const tend = {
     draw: async (draw: BacklogDraw) => { draws.push(draw) },
     manage: () => ({ retire: async () => {} }),
-    sessions: { ...kit.sessions, send: async (input: { id: string; body: string }) => { kit.get(input.id); mail.push(input) } },
+    sessions: {
+      ...kit.sessions,
+      send: async (input: { id: string; body: string }) => { kit.get(input.id); mail.push(input) },
+      /* Where a session stands: on the board while the kit lists it. */
+      await: async ({ session }: { session: { id: string } }) => (kit.props().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
+    },
   } as unknown as Tend<BacklogDraw, WorkerCard>
   const machine = "brian@dev.internal"
   const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine, id: "backlog", title: "Backlog", sessions: kit.props().map((session) => ({ ...session, machine })), caller })
@@ -85,13 +96,12 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   }
 }
 
-test("who may call what: Brian's presses are his; update, report and ask are every agent's; the verbs are this context's agents'; refresh is the one titled verb", async () => {
+test("who may call what: Brian's presses are his; every verb an agent uses — read, search, comment, create, split, update, report, ask — reaches a builder that is Workers' session, the leash being the guard; refresh is the one titled verb", async () => {
   const f = await fixture()
   const actions = f.context.actions ?? {}
   const accessOf = (names: string[]) => names.map((name) => actions[name]?.access ?? "missing")
   expect(accessOf(["spec", "start", "go", "post", "discard", "stop", "notNow", "unmute", "setSwitch", "filters", "saveFilters", "resetFilters", "refresh", "answer"])).toEqual(Array(14).fill("user"))
-  expect(accessOf(["update", "report", "ask"])).toEqual(["all", "all", "all"])
-  expect(accessOf(["read", "search", "comment", "create", "split"])).toEqual(Array(5).fill("context"))
+  expect(Object.fromEntries(["read", "search", "comment", "create", "split", "update", "report", "ask"].map((name) => [name, actions[name]?.access ?? "missing"]))).toEqual({ read: "all", search: "all", comment: "all", create: "all", split: "all", update: "all", report: "all", ask: "all" })
   expect(Object.entries(actions).filter(([, action]) => action.title !== undefined).map(([name]) => name)).toEqual(["refresh"])
   expect(f.context.id).toBe("backlog")
   expect(f.context.machine.transport).toBe("ssh")
@@ -180,4 +190,31 @@ test("a session's ask to Brian stands on the ticket's row as Asks you, with the 
   expect(f.mail).toEqual([{ id: f.worker.id, body: `Brian answered your ask ${asked.id} — "Split into two PRs?"\nAnswer: Yes` }])
   await f.invoke("refresh", {})
   expect(f.lastDraw().rows[0]).toMatchObject({ headline: "No spec", ask: null })
+})
+
+test("the spec session Brian presses for is spawned wearing its ticket — THE-1, its page, this desk — so the sidebar nests it under the row and an ask of its own is about the ticket unasked", async () => {
+  const f = await fixture()
+  await f.loop()
+  await f.invoke("spec", { id: "THE-1" })
+  await f.loop()
+  const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
+  expect(spec.refs).toEqual([{ kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1", target: { context: "backlog", desk: "THE-1" } }])
+  expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Speccing", sessions: { spec: { id: spec.id } } })
+})
+
+test("the daemon's inbox lists every row that needs Brian as the row says it — a spec worker that failed twice among them — and nothing while none does", async () => {
+  const f = await fixture()
+  await f.loop()
+  expect(f.lastDraw().inbox).toEqual([])
+  await f.invoke("spec", { id: "THE-1" })
+  await f.loop()
+  const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
+  await f.invoke("report", { kind: "failed", reason: "no access to the repo" }, { kind: "agent", sessionId: spec.id })
+  await f.loop()
+  expect(f.lastDraw().rows[0]).toMatchObject({ headline: "Speccing", state: "working" })
+  expect(f.lastDraw().inbox).toEqual([])
+  await f.invoke("report", { kind: "failed", reason: "still no access" }, { kind: "agent", sessionId: spec.id })
+  await f.loop()
+  expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Failed twice", state: "needs" })
+  expect(f.lastDraw().inbox).toEqual([{ id: "ticket:THE-1", kind: "needs", title: "THE-1 Emit Deadline events", what: "Failed twice", at: new Date(NOW).toISOString(), unresolved: true, target: { kind: "desk", key: "THE-1" } }])
 })

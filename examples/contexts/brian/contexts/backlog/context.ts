@@ -1,4 +1,4 @@
-// context.ts — the only file that knows Tend. Builds the store's Io from Tend's seams and declares the context: Brian's presses, the agents' verbs, `report`, and `ask`/`answer` from lib/asks.
+// context.ts — the only file that knows Tend. Builds the store's Io from Tend's seams and declares the context: Brian's presses, the agents' verbs (every one `access: "all"` — a builder is a Workers session, and the daemon reaches an agent of another context only at `all`; the leash in actions.ts is the guard), `report`, and `ask`/`answer` from lib/asks.
 //
 //   sources/contract ← memory ← rules ← briefs ← lanes ← view ← store ← actions ← context
 //   builders · filters · report · asks beside (each imports only to its left)
@@ -10,9 +10,10 @@ import { defineContext, type ActionProps, type ActionSection, type ContextProps,
 
 import * as verbs from "./actions"
 import { askOnTicket, ticketAdapter, ticketAnswers, waitOnTicket, withAsks } from "./asks"
+import { branchOf } from "./briefs"
 import { buildersOf } from "./builders"
 import { choicesOf, clauseDrawn, filterChosen, filtersFile, type Filters } from "./filters"
-import type { Io } from "./lanes"
+import { refOf, type Io } from "./lanes"
 import { wordsOf, type Ask } from "./lib/asks"
 import { askActions, responseIn, settleAndDeliver } from "./lib/asks-actions"
 import { asksRecord, type AsksRecord } from "./lib/asks-record"
@@ -20,20 +21,20 @@ import { callerOf } from "./lib/caller"
 import { quietly } from "./lib/errors"
 import { findOrCreateSession } from "./lib/find-or-create-session"
 import { createManagedCommandRunner, type ManagedCommandHost } from "./lib/managed-command"
-import { createProfileWorkers } from "./lib/profile-workers"
+import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
 import { requests, type Inbox } from "./lib/requests"
 import { promptSessionContinuation, sendSessionContinuation } from "./lib/session-continuation"
 import type { WorkerCard, WorkerSummary, WorkerTend } from "./lib/worker-delegation"
-import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
+import { createWorkerRoster, defaultRosterRoot, type RosterEntry, type WorkerLaunchRef } from "./lib/worker-roster"
 import type { WorkflowProfile } from "./lib/workflow-profile"
-import type { Mode, Report, SwitchName } from "./memory"
+import type { Mode, Report, Subject, SwitchName, WornRef } from "./memory"
 import type { BacklogDrawLike, DrawnRow, FilterClause } from "./presentation"
 import { reportInput, reportOf, type ReportInput } from "./report"
 import { settingsOf, type Settings } from "./settings"
 import type { Facets, TicketSource } from "./sources/contract"
 import { linearSource } from "./sources/linear"
 import { makeStore, type Store } from "./store"
-import type { Row } from "./view"
+import { needsYou, type Row } from "./view"
 
 export type { Row } from "./view"
 export type BacklogDraw = BacklogDrawLike
@@ -43,13 +44,14 @@ type BacklogTend = Tend<BacklogDraw, WorkerCard> & WorkerTend & ManagedCommandHo
 /** A ticket that needs Brian, as the daemon's Inbox lists it. */
 type InboxItem = { id: string; kind: "needs"; title: string; what: string; at: string; unresolved: true; target: { kind: "desk"; key: string } }
 
-/** The seams a test stands in for: the source, Workers' inbox and roster, the asks record, the filters file. Production takes the profile's. */
+/** The seams a test stands in for: the source, Workers' inbox and roster, the asks record, the filters file, the spec sessions' workspaces. Production takes the profile's. */
 export type BacklogSeams = {
   tickets?: (tend: BacklogTend) => TicketSource
   inbox?: Inbox
   entries?: () => Promise<readonly RosterEntry[]>
   asks?: AsksRecord
   filters?: Filters
+  workers?: Pick<ProfileWorkersOptions, "workspacesFor">
   now?: () => number
 }
 
@@ -69,10 +71,17 @@ const rowWaitOf = (asks: readonly Ask[], row: Row): string | null => {
   return standing === null ? null : wordsOf(standing).text
 }
 
+const isSameRef = (one: WornRef) => (other: WornRef) => one.kind === other.kind && one.id === other.id
+/** Each ref once: what the ticket keeps first, then what its builder's session wears now. */
+const wornOnce = (refs: readonly WornRef[]): WornRef[] => refs.filter((ref, index) => refs.findIndex(isSameRef(ref)) === index)
+
+/** The ticket a spec session is spawned for, worn from spawn: the join the sidebar nests under and an ask's `about` falls back to. */
+const ticketRefOf = (subject: Subject, context: string): WorkerLaunchRef => ({ ...refOf(subject), target: { context, desk: subject.ticket.id } })
+
 export const createBacklogContext = (profile: WorkflowProfile, settings: Settings = settingsOf(), seams: BacklogSeams = {}) => {
   const contextId = profile.state.contextId("backlog")
   const workersId = profile.state.contextId("workers")
-  const { delegation } = createProfileWorkers(profile, { namespace: "backlog" })
+  const { delegation } = createProfileWorkers(profile, { namespace: "backlog", ...seams.workers })
   const now = seams.now ?? (() => Date.now())
   const stamp = () => new Date(now()).toISOString()
   const asks = seams.asks ?? asksRecord({ now: stamp })
@@ -168,6 +177,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
             goal,
             origin: { kind: "context", contextId, goal: goal.split("\n")[0] ?? goal },
             workspace: { mode: "isolated", repository: settings.workspaceRepo, branch },
+            refs: subjectsOnBranch(branch).map((subject) => ticketRefOf(subject, contextId)),
           })
           return { id: worker.sessionId }
         }
@@ -191,6 +201,8 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
   })
 
   let store: Store | null = null
+  /** The ticket whose lane is starting a session: the branch the lane asked for is the ticket's own. */
+  const subjectsOnBranch = (branch: string): Subject[] => (store === null ? [] : store.read().subjects.filter((subject) => branchOf(subject, settings) === branch))
   const storeOf = async (tend: BacklogTend, ctx: ContextProps): Promise<Store> => {
     latest.tend = tend
     latest.ctx = ctx
@@ -209,7 +221,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
     const selected = filters.selected()
     const saved = filters.saved()
     return {
-      rows: rows.map((row) => ({ ...row, refs: builders.refsOf(row.sessions.start?.id ?? null), ask: rowAskOf(open, row), wait: rowWaitOf(open, row) })),
+      rows: rows.map((row) => ({ ...row, refs: wornOnce([...row.refs, ...builders.refsOf(row.sessions.start?.id ?? null)]), ask: rowAskOf(open, row), wait: rowWaitOf(open, row) })),
       switches: state.switches,
       sources: [ioOf().tickets.name],
       filter: {
@@ -223,7 +235,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
       readAge: state.refreshedAt === 0 ? null : now() - state.refreshedAt,
       restingUntil: standing.restingUntil(),
       inbox: rows
-        .filter((row) => row.press === "answer" || row.press === "post" || row.press === "go")
+        .filter(needsYou)
         .map((row): InboxItem => ({ id: `ticket:${row.id}`, kind: "needs", title: `${row.id} ${row.title}`, what: row.headline, at: new Date(now()).toISOString(), unresolved: true, target: { kind: "desk", key: row.id } })),
     }
   }
@@ -390,27 +402,27 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
       },
       read: {
         description: "Read a ticket: title, body, comments, status, priority, project, parent, children, blockers, assignee — and what Tend remembers: specced, a waiting proposal, the sessions on it.",
-        input: idInput, access: "context",
+        input: idInput, access: "all",
         run: verb<InferActionInput<typeof idInput>>((world, _caller, input) => verbs.read(world, input.id)),
       },
       search: {
         description: "Search the source over every state, for duplicates before a spec — a duplicate is usually Done.",
-        input: searchInput, access: "context",
+        input: searchInput, access: "all",
         run: verb<InferActionInput<typeof searchInput>>((world, _caller, input) => verbs.search(world, input.words)),
       },
       comment: {
         description: "Comment on a ticket. Under your lane's ask, it waits for Brian as a proposal.",
-        input: commentInput, access: "context",
+        input: commentInput, access: "all",
         run: verb<InferActionInput<typeof commentInput>>((world, caller, input) => verbs.comment(world, caller, input.id, input.text)),
       },
       create: {
         description: "Create a ticket, assigned to Brian; a status is a follow-up update. Under your lane's ask, it waits for Brian as a proposal.",
-        input: createInput, access: "context",
+        input: createInput, access: "all",
         run: verb<InferActionInput<typeof createInput>>((world, caller, input) => verbs.create(world, caller, input)),
       },
       split: {
         description: "Split a ticket into sub-issues, one per pull request, each under it. Under your lane's ask, it waits for Brian as a proposal.",
-        input: splitInput, access: "context",
+        input: splitInput, access: "all",
         run: verb<InferActionInput<typeof splitInput>>((world, caller, input) => verbs.split(world, caller, input.id, input.children)),
       },
       report: {

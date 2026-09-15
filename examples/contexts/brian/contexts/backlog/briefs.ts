@@ -20,8 +20,11 @@ const BUILD_LEASH: Readonly<Record<Mode, string>> = {
   off: "Ask: a comment or update you make on the ticket waits for Brian on the desk as a proposal — one at a time, and you are not told when it lands, so never wait on it; go on with the build.",
 }
 
+/** Every ask names the ticket it is about: that is what puts `Asks you` on the ticket's row, whatever the session wears. */
+const aboutOf = (subject: Subject) => `about: {kind: "ticket", id: "${subject.ticket.id}"}`
+
 const asking = (settings: Settings, subject: Subject) => lines([
-  "Ask, don't assume — `actions.backlog.ask`, then end your turn; the answer reaches you as mail:",
+  `Ask, don't assume — \`actions.backlog.ask\` with \`${aboutOf(subject)}\` on every ask, then end your turn; the answer reaches you as mail:`,
   "- `to: {kind: \"you\"}` when only Brian can decide.",
   `- \`to: {kind: "ticket", id: "${subject.ticket.id}"}\` to ask the reporter on the ticket; the next comment answers.`,
   `- The product channel, ${channelOf(settings)}, for a product question: post the thread through your own Slack tool first — every post asks Brian's permission on your own dialog; accept the dialog and never work around it — then record it with \`to: {kind: "slack", channel: "${channelOf(settings)}", thread}\` and \`actions.backlog.comment\` the thread's link onto the ticket. If the Slack tool refuses or the post fails, report \`failed\` with the reason rather than skipping the thread.`,
@@ -49,7 +52,7 @@ export const buildBrief = (subject: Subject, settings: Settings) => lines([
   `Build ticket ${subject.ticket.id}: ${subject.ticket.title}.`,
   subject.ticket.body.length > 0 && `\n${subject.ticket.body}\n`,
   "The plan is the ticket's last spec comment: read it with `actions.backlog.read` before anything else. When the scope is not pinned, file `actions.backlog.report` with kind `unclear` and concrete `questions` — the ticket goes back to Spec with them — and end your turn; do not guess. For a small thing, ask instead:",
-  "- `actions.backlog.ask` with `to: {kind: \"you\"}` when only Brian can decide, or `to: {kind: \"ticket\", id: \"" + subject.ticket.id + "\"}` for the reporter; end your turn and the answer reaches you as mail.",
+  `- \`actions.backlog.ask\` with \`${aboutOf(subject)}\` and \`to: {kind: "you"}\` when only Brian can decide, or \`to: {kind: "ticket", id: "${subject.ticket.id}"}\` for the reporter; end your turn and the answer reaches you as mail.`,
   `Work on branch \`${branchOf(subject, settings)}\` from the default branch; commit only this ticket's change; test and typecheck the scope you touched. Start with \`git status\`.`,
   BUILD_LEASH[subject.memory.mode],
   "Open the pull request when the work is on it. Then, in the same turn: `actions.workers.babysit {pr}` to watch it from this session, and file `actions.backlog.report` with kind `done`, `summary` and `pr` — end your turn after both. When the pull request merges, `actions.backlog.update` the ticket with `{status: \"done\"}`.",

@@ -99,10 +99,17 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   the continuation helpers, a mailbox of reports by session id, the builders,
   the filters file, the asks record), Brian's presses (`spec · start · go ·
   post · discard · stop · notNow · unmute · setSwitch · filters ·
-  saveFilters · resetFilters · refresh`), `update` and `report` for every
-  agent (`access: "all"`), the verbs for this context's agents, `ask` and
-  `answer` mounted from `lib/asks` with the ticket adapter. The draw is
-  `presentation.ts`'s `BacklogDrawLike`.
+  saveFilters · resetFilters · refresh`), and every agent's verbs — `read ·
+  search · comment · create · split · update · report`, all `access: "all"`,
+  since the builder is a Workers session and the daemon lists a verb to an
+  agent of another context only at `all`; the leash in `actions.ts` is the
+  guard — with `ask` and `answer` mounted from `lib/asks` with the ticket
+  adapter. The spec session is spawned wearing the ticket's ref (`{kind:
+  "ticket", id, url, target: {context, desk}}`): the sidebar nests it under
+  the row, and an ask that names no `about` is about the ticket. The draw is
+  `presentation.ts`'s `BacklogDrawLike`; its rows carry the refs the ticket
+  keeps and the builder's session wears, each once, and the daemon's inbox
+  lists the rows `needsYou` says need Brian.
 - **view.ts** — `Row` and the situation table; state words capitalized where
   they stand as a state (`No spec` · `Speccing` · `Spec drafted` · `Specced`
   · `Changed since spec` · `Back to spec` · `Wants to spec` · `Wants to
