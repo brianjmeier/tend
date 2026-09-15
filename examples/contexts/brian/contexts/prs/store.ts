@@ -3,7 +3,7 @@
 import { factsOf, mergedFactsOf, PULLS_QUERY, type GitHubFacts, type PullNode } from "./facts"
 import { activeWorkers, candidates, lanes, rereviewBrief, settle, startWorker, verdictFor, withinCapacity, type Io, type Lane } from "./lanes"
 import { decodeState, encodeState, EMPTY_MEMORY, presses, refused, remember, type Memory, type Mode, type PullRequest, type Session, type Switches } from "./memory"
-import { isMine, isRunning, isStalled, refusals } from "./rules"
+import { isMine, isRunning, isStalled, stops } from "./rules"
 import { rowOf, type Row } from "./view"
 
 export const CADENCE_MS = [60_000, 120_000, 240_000] as const
@@ -199,7 +199,7 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
     const mode = lane.switch === null ? "off" : state.switches[lane.switch]
     const prs = state.prs.map((pr) => underMode(pr, mode))
     for (const pr of prs.filter((pr) => pr.memory.pending === lane.name)) {
-      const reasons = refusals(lane.rules, pr, io.settings.me)
+      const reasons = stops(lane.rules, pr, io.settings.me)
       if (reasons.length) {
         const previous = beforePress.get(pr.gh.number) ?? { ...pr.memory, pressed: false }
         await write(pr.gh.number, { ...previous, pending: null, actionError: `Could not start ${lane.name} for #${pr.gh.number}: ${reasons.map((rule) => rule.reason).join(", ")}. Refresh and try again.` })
@@ -232,6 +232,7 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
   }
 
   // Words for a PR with a worker on it reach that worker now, resting or not; otherwise they ride the next brief.
+  // A press only a wait refuses stands pending until the wait lifts; the tick starts it then.
   const speakOrPress = async (n: number, words: string | null, press: (memory: Memory, words: string | null) => Memory) => {
     const memory = memoryOf(n)
     if (words !== null && memory.session !== null) return io.workers.send(memory.session, words)
@@ -240,7 +241,7 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
     const lane = lanes.find((lane) => lane.name === (press === presses.review ? "review" : "fix"))!
     const pr = prOf(n)
     if (!pr) throw new Error(`PR #${n} is no longer on the board. Refresh and try again.`)
-    const reasons = refusals(lane.rules, { ...pr, memory: next }, io.settings.me)
+    const reasons = stops(lane.rules, { ...pr, memory: next }, io.settings.me)
     if (reasons.length && words !== null) { await write(n, next); quicken(); return }
     if (reasons.length) throw new Error(`Cannot ${lane.name} #${n}: ${reasons.map((rule) => rule.reason).join(", ")}. Refresh the PR and try again.`)
     if (memory.pending) return

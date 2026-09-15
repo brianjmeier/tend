@@ -254,6 +254,52 @@ describe("a Review that cannot start yet still keeps Brian's words", () => {
 	});
 });
 
+describe("Fix on a child whose parent still owes a fix", () => {
+	const red = (number: number, over: Partial<WorldPull> = {}): WorldPull => mine({ number, ci: "failing", failingChecks: ["unit"], ...over });
+	const stack = () => [red(1, { branch: "b/1", base: "main", head: PRIOR_HEAD }), red(2, { branch: "b/2", base: "b/1" })];
+
+	test("queues: the row is pending behind its parent, and the fixer starts once the parent owes nothing", async () => {
+		const tend = await standing({ prs: stack() });
+		await tend.press.fix(2);
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		expect(row(tend, 2)).toMatchObject({ plate: "working", headline: "Pending fix · waiting for its parent", press: "Stop", refusal: null });
+		await tend.tick();
+		expect(row(tend, 2)).toMatchObject({ plate: "working", headline: "Pending fix · waiting for its parent" });
+		tend.github(1, { ci: "green" });
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 2, goal: expect.stringContaining("Fix PR #2") }]);
+		expect(row(tend, 2)).toMatchObject({ plate: "working", headline: "fixing" });
+	});
+
+	test("Brian's words ride the queued press to the fixer", async () => {
+		const tend = await standing({ prs: stack() });
+		await tend.press.fix(2, "rebase onto b/1 once it is green");
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		expect(row(tend, 2)).toMatchObject({ plate: "working", headline: "Pending fix · waiting for its parent" });
+		tend.github(1, { ci: "green" });
+		await tend.tick();
+		expect(started(tend)[0]!.goal).toContain("Brian says: rebase onto b/1 once it is green");
+	});
+
+	test("Stop while queued lets the press go: nothing starts when the parent is done", async () => {
+		const tend = await standing({ prs: stack() });
+		await tend.press.fix(2);
+		await tend.tick();
+		await tend.press.stop(2);
+		expect(row(tend, 2)).toMatchObject({ plate: "needsYou", press: "Fix" });
+		tend.github(1, { ci: "green" });
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+	});
+
+	test("a refusal that time does not lift still fails the press by name", async () => {
+		const tend = await standing({ prs: [mine({ number: 3, ci: "green" })] });
+		await expect(tend.press.fix(3)).rejects.toThrow("Cannot fix #3: nothing owed");
+	});
+});
+
 describe("a failed session on the PR is woken, never replaced", () => {
 	test("Fix on a PR whose worker failed sends that session the brief in its checkout — no fresh worker", async () => {
 		const tend = await standing({ prs: [mine({ ci: "failing", remembered: { session: { id: "sess-fix", checkout: "/clones/fix-3462", state: "failed", role: "fix" } } })] });

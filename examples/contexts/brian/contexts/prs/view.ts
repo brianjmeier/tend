@@ -3,7 +3,7 @@
 import { short, threadsAwaitingAuthor, type GitHubFacts, type Head } from "./facts"
 import { fixLane, reviewLane } from "./lanes"
 import type { Mode, PullRequest, Review, Session, Switches } from "./memory"
-import { doesOweFix, hasGivenUp, isAsked, isCiGreenToReview, isMine, isMuted, isNotReviewedAtHead, isOpen, isReviewWanted, isRunning, leadingRefusal, refusals, type Holds } from "./rules"
+import { doesOweFix, hasGivenUp, isAsked, isCiGreenToReview, isMine, isMuted, isNotReviewedAtHead, isOpen, isReviewWanted, isRunning, leadingRefusal, stops, waits, type Holds } from "./rules"
 
 export type Plate = "needsYou" | "working" | "yours" | "volunteers" | "later" | "yourDrafts" | "muted"
 export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted"
@@ -18,6 +18,8 @@ export type Row = {
   number: number; title: string; url: string; author: string; head: Head; branch: string; base: string
   isMine: boolean; isDraft: boolean; isMuted: boolean
   pending: "fix" | "review" | null
+  /** What the pending press stands behind, in the rules' words; empty where the worker is about to start. */
+  waits: string[]
   actionError: string | null
   waitingHours: number
   parent: number | null
@@ -33,7 +35,7 @@ export type Row = {
   next: string | null; then: string[]
   gates: Gate[]
   question: string | null; draft: Review | null; session: Session | null; instruction: string | null
-  /** What would still refuse the lane after a press: empty where Fix or Review starts something. */
+  /** What would still refuse the lane after a press — a wait is not counted, a press stands pending behind it: empty where Fix or Review starts or queues something. */
   whyNot: { fix: string[]; review: string[] }
 }
 
@@ -126,6 +128,11 @@ const isRereviewDue: Holds  = (pr, me) => isTheirsToReview(pr, me) && hasReviewe
 const isApprovedWithoutMe: Holds = (pr, me) => isTheirsToReview(pr, me) && hasReviewedAnOlderHead(pr.gh) && pr.gh.isApproved
 const canVolunteer: Holds   = (pr, me) => isTheirsToReview(pr, me) && isCiGreenToReview.holds(pr, me) && isReviewWanted.holds(pr, me)
 
+// A pending press names what it stands behind: the lane's waits, which time lifts — none where the worker is about to start.
+const LANE_OF = { fix: fixLane, review: reviewLane } as const
+const waitsOf = (pr: PullRequest, me: string): string[] =>
+  pr.memory.pending === null ? [] : waits(LANE_OF[pr.memory.pending].rules, pr, me).map((rule) => rule.reason)
+const pendingHeadline = (pr: PullRequest, me: string) => [`Pending ${pr.memory.pending}`, ...waitsOf(pr, me)].join(" · ")
 const draftHeadline = (draft: Review | null) => draft === null ? "" : `draft · ${draft.verdict.toLowerCase().replace("_", " ")} · ${draft.findings.length} findings`
 const reviewSkipReason = (pr: PullRequest, me: string) => leadingRefusal(reviewLane.rules, pr, me).reason
 const rereviewHeadline = (gh: GitHubFacts) => `re-review due · you reviewed ${short(gh.myLastReviewAt!)} · head moved`
@@ -138,7 +145,7 @@ const pickBy = <T extends { holds: Holds }>(table: T[], pr: PullRequest, me: str
 // The tone is the headline's source's (R15): an obligation on Brian warns, a failure is bad, a live lane ok, a Next its gate's.
 export const SITUATIONS: Situation[] = [
   { holds: (pr) => isMuted(pr), plate: "muted", press: "unmute", headline: () => "muted", tone: "none" },
-  { holds: (pr) => Boolean(pr.memory.pending), plate: "working", press: "stop", headline: () => "Pending", tone: "warn" },
+  { holds: (pr) => Boolean(pr.memory.pending), plate: "working", press: "stop", headline: pendingHeadline, tone: "warn" },
   { holds: asksYou,      plate: "needsYou",   press: "answer",    headline: (pr) => `asks you · ${pr.memory.question}`,                    tone: "warn" },
   { holds: isWorking,    plate: "working",    press: "stop",      headline: (pr, me) => (isMine.holds(pr, me) ? "fixing" : "reviewing"), tone: "ok" },
   { holds: hasDraft,     plate: "needsYou",   press: "post",      headline: (pr) => draftHeadline(pr.memory.draft),                     tone: "warn" },
@@ -179,7 +186,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
   return {
     number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,
     isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr),
-    pending: memory.pending, actionError: memory.actionError,
+    pending: memory.pending, waits: waitsOf(pr, me), actionError: memory.actionError,
     waitingHours: (now - gh.openedAt) / HOUR_MS,
     parent: pr.parent?.gh.number ?? null,
     alsoAsked: gh.requestedReviewers.filter((login) => login !== me),
@@ -191,8 +198,8 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     gates: gatesOf(gh, me),
     question: memory.question, draft: memory.draft, session: memory.session, instruction: memory.instruction,
     whyNot: {
-      fix: refusals(fixLane.rules, pressed(pr), me).map((rule) => rule.reason),
-      review: refusals(reviewLane.rules, pressed(underMode(bare, switches.reviewing)), me).map((rule) => rule.reason),
+      fix: stops(fixLane.rules, pressed(pr), me).map((rule) => rule.reason),
+      review: stops(reviewLane.rules, pressed(underMode(bare, switches.reviewing)), me).map((rule) => rule.reason),
     },
   }
 }

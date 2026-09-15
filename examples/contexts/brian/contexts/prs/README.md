@@ -26,7 +26,11 @@ Each file imports only from the ones to its left.
   persisted state.
 - **rules.ts** — every reason a PR is or is not picked, as a named question
   that carries its reason (`isNotMuted` → "muted", `doesOweFix` → "nothing
-  owed", …). A row's headline under Later is its leading refusal.
+  owed", …). A row's headline under Later is its leading refusal. A rule
+  made with `wait` (`isParentNotOwingFix` → "waiting for its parent") refuses
+  in a way time lifts: a press it alone refuses stands pending behind it —
+  `Pending fix · waiting for its parent`, Stop lets it go — and the tick starts
+  the worker once it holds; every other refusal fails the press by name.
 - **lanes.ts** — a lane is a name, a mode, rules and one way to work. A
   mode is `off` (nothing starts by itself), `ask` (workers start by
   themselves and always wait for approval before posting reviews or pushing fixes) or `auto`

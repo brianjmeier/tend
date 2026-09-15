@@ -266,7 +266,7 @@ function Line({ node, depth, controls, stage, folds, onFold }: { readonly node: 
 				</span>
 				<span data-next="" className={cx("flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-meta", NARROW.next)}>
 					{row.pending ? (
-						<span role="status" className="inline-flex items-center gap-1 text-muted"><Loader size="sm" label="Pending" /> Pending {row.pending}</span>
+						<span role="status" className="inline-flex items-center gap-1 text-muted"><Loader size="sm" label="Pending" /> {row.headline}</span>
 					) : (
 						<>
 							{gateWord(row.headlineGate)}
@@ -690,7 +690,7 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsDr
 					<StackLinks rows={draw.rows} selected={row} stage={stage} />
 					{row.actionError ? <div role="alert" className="mt-4 text-note text-red">{row.actionError}</div> : null}
 					{hoverVerbsOf(row).map((verb) => controls.state(verbKey(verb, row.number)).failure ? <div role="alert" key={verb.id} className="mt-3 text-note text-red">{controls.state(verbKey(verb, row.number)).failure}</div> : null)}
-					{row.pending ? <div role="status" className="mt-5 text-note text-muted">Preparing the {row.pending === "review" ? "reviewer" : "fixer"}. Pending until the worker starts.</div> : <>
+					{row.pending ? <div role="status" className="mt-5 text-note text-muted">{pendingNote(row)}</div> : <>
 					{row.question !== null ? <QuestionCard key={`${row.number}:${row.question}`} row={row} controls={controls} /> : null}
 					{row.isMine
 						? row.next === null ? null : <NextCard next={row.next} then={row.then} gates={row.gates} press={primary === null ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" instruction={words} onRun={sent} />} />
@@ -710,6 +710,13 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsDr
 		</div>
 	);
 }
+
+/** Under a pending press: the worker is coming, or the press is queued behind what the row waits for. */
+const pendingNote = (row: Row): string => {
+	const worker = row.pending === "review" ? "reviewer" : "fixer";
+	if (row.waits.length === 0) return `Preparing the ${worker}. Pending until the worker starts.`;
+	return `Queued: ${row.waits.join(", ")}. The ${worker} starts once that clears; Stop lets the press go.`;
+};
 
 /** The composer before there is a conversation: the words ride the verb — Fix on his rows, Review on the others' — as the worker's instruction. */
 function FirstMessage({ row, controls, words, onWords }: { readonly row: Row; readonly controls: Controls; readonly words: string; readonly onWords: (words: string) => void }) {

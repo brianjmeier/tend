@@ -4,8 +4,10 @@ import { threadsAwaitingAuthor } from "./facts"
 import type { PullRequest, Session } from "./memory"
 
 export type Holds = (pr: PullRequest, me: string) => boolean
-export type Rule = { name: string; reason: string; holds: Holds }
-const rule = (name: string, reason: string, holds: Holds): Rule => ({ name, reason, holds })
+/** `doesWait`: the refusal is one time lifts — a press stands pending behind it instead of failing. */
+export type Rule = { name: string; reason: string; holds: Holds; doesWait: boolean }
+const rule = (name: string, reason: string, holds: Holds): Rule => ({ name, reason, holds, doesWait: false })
+const wait = (name: string, reason: string, holds: Holds): Rule => ({ ...rule(name, reason, holds), doesWait: true })
 
 export const isRunning = (session: Session | null) => session?.running === true
 export const isMuted = (pr: PullRequest) => pr.memory.mutedAt === "*" || pr.memory.mutedAt === pr.gh.head
@@ -37,7 +39,7 @@ export const isOurHead            = rule("isOurHead",            "not our push",
 export const isReviewBotBehind    = rule("isReviewBotBehind",    "review bot is current",  (pr) => pr.gh.reviewBotReviewedAt !== pr.gh.head)
 export const hasHeadSettled       = rule("hasHeadSettled",       "pushed just now",       (pr) => pr.gh.headAgeMs >= NUDGE_AFTER_MS)
 export const isNotNudgedThisHead  = rule("isNotNudgedThisHead",  "already asked",         (pr) => !pr.gh.hasNudgedThisHead)
-export const isParentNotOwingFix = rule("isParentNotOwingFix", "waiting for its parent",(pr, me) => pr.parent === null || !doesOweFix.holds(pr.parent, me))
+export const isParentNotOwingFix = wait("isParentNotOwingFix", "waiting for its parent", (pr, me) => pr.parent === null || !doesOweFix.holds(pr.parent, me))
 
 export const NUDGE_AFTER_MS = 30 * 60_000
 export const STALL_MS = 20 * 60_000
@@ -49,4 +51,6 @@ export const PASSES: Rule = rule("passes", "", () => true)
 
 export const doesPass = (rules: Rule[], pr: PullRequest, me: string) => rules.every((rule) => rule.holds(pr, me))
 export const refusals = (rules: Rule[], pr: PullRequest, me: string): Rule[] => rules.filter((rule) => !rule.holds(pr, me))
+export const stops = (rules: Rule[], pr: PullRequest, me: string): Rule[] => refusals(rules, pr, me).filter((rule) => !rule.doesWait)
+export const waits = (rules: Rule[], pr: PullRequest, me: string): Rule[] => refusals(rules, pr, me).filter((rule) => rule.doesWait)
 export const leadingRefusal = (rules: Rule[], pr: PullRequest, me: string): Rule => refusals(rules, pr, me)[0] ?? PASSES
