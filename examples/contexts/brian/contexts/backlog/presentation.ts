@@ -1,17 +1,17 @@
 // presentation.ts — the rows as the shell reads them: the sidebar, ⌘K, the subtitle, the menu — and the one drawn shape the page and the desk read (`BacklogDrawLike`). Imports page, sources/contract, lib/text; types from view and memory. Safe in a view bundle.
 
-import type { ContextMenuAction, ContextPresenter, ContextSearchRow, ContextSearchSection, ContextSearchVerb, LifeState } from "tend/kit"
+import type { ContextMenuAction, ContextPresenter, ContextSearchRow, ContextSearchSection, ContextSearchVerb } from "tend/kit"
 
 import { DAYS_FROM_HOURS } from "./lib/text"
-import type { Mode } from "./memory"
+import type { Mode, WornRef } from "./memory"
 import { countOf, flatten, pageOf, PLATES } from "./page"
 import { PRIORITIES, STATUSES, type Priority, type Status } from "./sources/contract"
 import type { Plate, Press, Row } from "./view"
 
 /* ——— what the daemon draws ——— */
 
-/** What a session is on, as the builder's session wears it: a `#212` with its url, set by Workers at the babysit handoff. */
-export type Ref = { readonly kind: string; readonly id: string; readonly url?: string }
+/** What the ticket keeps of its workers: the builder's `#212` with its url, remembered when the builder said it was done. */
+export type Ref = WornRef
 
 /** The open ask to Brian about the ticket, in the shape `lib/ask-answer` answers: the record's id, the asking session, the question and its choices. */
 export type RowAsk = { readonly id: string; readonly from: string; readonly question: string; readonly kind: "text" | "select" | "confirm"; readonly options: readonly string[] }
@@ -19,8 +19,8 @@ export type RowAsk = { readonly id: string; readonly from: string; readonly ques
 /** The spec as it stands on the ticket: the spec worker's last comment and when it was posted. */
 export type PostedSpec = { readonly body: string; readonly at: string }
 
-/** The situation's row (view.ts) plus what only the daemon's draw adds: the refs on the builder's session, the open ask to Brian, a wait on another party (`Waiting on builder` · `Asked on THE-1`) — a fact, never attention — and, for the desk, the ticket's body and the posted spec. */
-export type DrawnRow = Row & { readonly refs?: readonly Ref[]; readonly ask?: RowAsk | null; readonly wait?: string | null; readonly body?: string; readonly cycle?: number | null; readonly spec?: PostedSpec | null }
+/** The situation's row (view.ts) plus what only the daemon's draw adds: the open ask to Brian, a wait on another party (`Waiting on builder` · `Asked on THE-1`) — a fact, never attention — and, for the desk, the ticket's body and the posted spec. */
+export type DrawnRow = Row & { readonly ask?: RowAsk | null; readonly wait?: string | null; readonly body?: string; readonly cycle?: number | null; readonly spec?: PostedSpec | null }
 
 export type Facet = "assignee" | "cycle" | "status" | "project"
 export const FACETS: readonly Facet[] = ["assignee", "cycle", "status", "project"]
@@ -79,18 +79,12 @@ export const NOT_DONE: readonly Status[] = STATUSES.filter((status) => status !=
 /** '`THE-4335` title'. */
 export const ticketName = (row: Pick<Row, "id" | "title">): string => `${row.id} ${row.title}`
 
-/** The headline's first fact: the state word (`No spec` · `Speccing` · `Asks you`). */
-export const stateWord = (row: Pick<Row, "headline">): string => row.headline.split(" · ")[0] ?? ""
+const FACT_BREAK = " · "
 
-const NEEDS_PRESSES: ReadonlySet<Press> = new Set<Press>(["answer", "go", "post"])
-const WORKING_WORDS: ReadonlySet<string> = new Set(["Speccing", "Building", "Pending"])
-
-/** The dot before a row: amber only where Brian is needed — an ask to him, a proposal, a draft, a failure that gave up — green while a lane works, red for a start the daemon refused, hollow otherwise. A wait on another session is resting. */
-export const stateOf = (row: Pick<Row, "press" | "headline" | "pending" | "actionError">): LifeState => {
-  if (NEEDS_PRESSES.has(row.press) || stateWord(row) === "Failed twice") return "needs"
-  if (row.pending !== null || WORKING_WORDS.has(stateWord(row))) return "working"
-  if (row.actionError !== null) return "broken"
-  return "resting"
+/** The headline's first fact, the state as one word (`Asks you` · `No spec`); what follows the break is the detail. The row's life is `row.state`, never read off these words. */
+export const stateFactOf = (row: Pick<Row, "headline">): string => {
+  const at = row.headline.indexOf(FACT_BREAK)
+  return at === -1 ? row.headline : row.headline.slice(0, at)
 }
 
 /** Since the ticket last changed, as rows print ages: minutes under an hour, hours to a day, days past it. */
@@ -101,11 +95,11 @@ export const ageOf = (hours: number | null | undefined): string | undefined => {
   return `${Math.max(1, Math.round(hours / 24))}d`
 }
 
-/** The pull request the ticket's builder opened, as its session wears it. */
-export const prRefOf = (row: Pick<DrawnRow, "refs">): Ref | null => (row.refs ?? []).find((ref) => ref.kind === "pr") ?? null
+/** The pull request the ticket's builder opened, as the ticket keeps it. */
+export const prRefOf = (row: Pick<Row, "refs">): Ref | null => row.refs.find((ref) => ref.kind === "pr") ?? null
 
 /** The lead's word: the press's, or `Open PR` on an In review row whose builder opened one — an opening, never a dispatch. */
-export const leadWordOf = (row: Pick<DrawnRow, "press" | "status" | "refs">): string | null => {
+export const leadWordOf = (row: Pick<Row, "press" | "status" | "refs">): string | null => {
   if (row.press !== null) return PRESS_LABEL[row.press]
   return row.status === "inReview" && prRefOf(row) !== null ? "Open PR" : null
 }
@@ -192,11 +186,11 @@ export const backlogSearchRecords = (rows: readonly DrawnRow[]): ContextSearchRo
       id: `ticket:${row.id}`,
       title: ticketName(row),
       subtitle: row.project ?? STATUS_WORD[row.status],
-      word: stateWord(row),
-      state: stateOf(row),
+      word: stateFactOf(row),
+      state: row.state,
       ...(age === undefined ? {} : { age }),
       ...(verb === null ? {} : { verbs: [verb] }),
-      keywords: [row.id, PLATE_LABEL[row.plate], STATUS_WORD[row.status], ...(row.project === null ? [] : [row.project]), ...(row.refs ?? []).map((ref) => ref.id)],
+      keywords: [row.id, PLATE_LABEL[row.plate], STATUS_WORD[row.status], ...(row.project === null ? [] : [row.project]), ...row.refs.map((ref) => ref.id)],
       target: { desk: row.id },
       preview: { fields: [
         { label: "Status", value: `${STATUS_WORD[row.status]} · ${PLATE_LABEL[row.plate]}` },
@@ -234,11 +228,11 @@ export const readWord = (drawn: Pick<BacklogDrawLike, "readAge" | "restingUntil"
 }
 
 const isUnspecced = (row: Row) => !row.isSpecced && row.plate !== "notNow"
-const isNavigated = (row: Row) => row.plate === "now" || row.plate === "next" || stateOf(row) !== "resting"
+const isNavigated = (row: Row) => row.plate === "now" || row.plate === "next" || row.state !== "resting"
 
 /** The sidebar's rows: Now and Next in the page's order, and any row elsewhere that needs Brian or is worked; `needs` only where the ruling puts it. */
 export const backlogRowsOf = (rows: readonly DrawnRow[]) =>
-  rowsInOrder(rows).filter(isNavigated).map((row) => ({ id: row.id, title: ticketName(row), state: stateOf(row), target: { desk: row.id } }))
+  rowsInOrder(rows).filter(isNavigated).map((row) => ({ id: row.id, title: ticketName(row), state: row.state, target: { desk: row.id } }))
 
 const modeInput = (name: "speccing" | "starting") => (mode: boolean | string) => ({ name, mode })
 

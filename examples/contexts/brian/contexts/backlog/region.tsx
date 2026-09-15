@@ -50,8 +50,7 @@ import {
 	PRESS_LABEL,
 	PRIORITY_WORD,
 	prRefOf,
-	stateOf,
-	stateWord,
+	stateFactOf,
 	STATUS_OF_PLATE,
 	STATUS_WORD,
 	ticketName,
@@ -60,6 +59,7 @@ import {
 	type FilterChip,
 	type Ref,
 } from "./presentation";
+import type { LaneName, Proposal, Session } from "./memory";
 import { bandOfDrop, stepOf, type Banded } from "./priority";
 import type { Priority } from "./sources/contract";
 import type { Plate as PlateId, Press as PressId, Tone } from "./view";
@@ -147,9 +147,11 @@ const muteVerbsOf = (row: DrawnRow): Verb[] => {
 	return row.press === "unmute" ? [] : [{ id: "unmute", label: "Unmute", icon: "bell_off", action: "unmute", input: { id: row.id } }];
 };
 
+const specLabelOf = (row: DrawnRow): string => (row.isSpecced ? "Spec again" : "Spec");
+
 /** The verbs under the pointer: Spec and Start where the lead does not already offer them and the lane would take the press, Discard beside a draft, Not now or Unmute, Stop in red while the spec worker runs. */
 const hoverVerbsOf = (row: DrawnRow): Verb[] => [
-	...(row.pending === null && row.press !== "spec" && row.plate !== "notNow" ? [{ id: "spec", label: row.isSpecced ? "Spec again" : "Spec", icon: "pencil" as const, action: "spec", input: { id: row.id } }] : []),
+	...(row.pending === null && row.press !== "spec" && row.plate !== "notNow" ? [{ id: "spec", label: specLabelOf(row), icon: "pencil" as const, action: "spec", input: { id: row.id } }] : []),
 	...(row.pending === null && row.press !== "start" && row.whyNot.start.length === 0 && row.plate !== "notNow" ? [{ id: "start", label: "Start", icon: "bolt" as const, action: "start", input: { id: row.id } }] : []),
 	...(row.draft === null ? [] : [{ id: "discard", label: "Discard", icon: "x" as const, action: "discard", input: { id: row.id }, danger: true as const }]),
 	...muteVerbsOf(row),
@@ -341,7 +343,7 @@ function Line({ node, depth, controls, stage, hands, folds, onFold, keys, carryi
 				{...(rowProps === null ? {} : { onPointerEnter: rowProps.onPointerEnter, onPointerMove: rowProps.onPointerMove, "data-carry-key": rowProps["data-carry-key"] })}
 			>
 				<span className={cx("flex items-center", NARROW.grip)}>{carrying === null ? null : <Grip {...carrying.carry.grip(carrying.zone, row.id, row.id)} />}</span>
-				<StateDot state={stateOf(row)} className={NARROW.dot} />
+				<StateDot state={row.state} className={NARROW.dot} />
 				<PriorityBars priority={row.priority} className={NARROW.bars} />
 				<span className={cx("font-mono text-fact text-faint", NARROW.id)} onClick={(event) => event.stopPropagation()}>
 					{row.url === null ? row.id : <ExternalLink href={row.url} label={`${row.id} in Linear`} variant="visible">{row.id}</ExternalLink>}
@@ -386,7 +388,7 @@ function PhoneLine({ node, depth, stage }: { readonly node: Node; readonly depth
 	return (
 		<div data-ticket={row.id}>
 			<div data-ticket-row={row.id} data-phone-row="" className="grid min-h-[52px] grid-cols-[7px_minmax(0,1fr)] items-center gap-x-3 border-b border-line px-4 py-2" style={depth === 0 ? undefined : { paddingLeft: 16 + depth * 16 }} onClick={() => stage.open(row.id)}>
-				<StateDot state={stateOf(row)} />
+				<StateDot state={row.state} />
 				<span className="flex min-w-0 flex-col gap-[2px]">
 					<span className="flex min-w-0 items-baseline gap-2"><span className="font-mono text-fact text-faint">{row.id}</span><span className="truncate text-row-title font-medium text-ink">{row.title}</span></span>
 					<span className="truncate text-meta">{factsOf(row)}{ageOf(row.ageHours) === undefined ? null : <span className="text-faint"> · {ageOf(row.ageHours)}</span>}</span>
@@ -679,7 +681,7 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 					)}
 					{carried === undefined ? null : (
 						<CarryGhost at={carry.at} intent={intent}>
-							<StateDot state={stateOf(carried)} />
+							<StateDot state={carried.state} />
 							{ticketName(carried)}
 						</CarryGhost>
 					)}
@@ -700,9 +702,12 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 
 const NEEDS_BORDER = "border-amber";
 
+/** Who the ticket waits for while a lane's start is pending. */
+const PENDING_WORKER: Readonly<Record<LaneName, string>> = { spec: "spec worker", start: "builder", cleanup: "cleanup worker" };
+
 /** The desk's first card: NEXT with the state's dot in its eyebrow, the headline, the situation's words and its press — an amber border only when Brian is needed, the press quiet. */
 function NextCard({ row, controls, dispatch, stage, words, onSent }: { readonly row: DrawnRow; readonly controls: Controls; readonly dispatch: DeskProps["dispatch"]; readonly stage: Stage; readonly words: string; readonly onSent: () => void }) {
-	const state = stateOf(row);
+	const state = row.state;
 	const lead = row.pending ? null : leadOf(row);
 	const press = lead === null || lead.id === "stop" ? null : lead;
 	const [refusal, setRefusal] = useState<string | null>(null);
@@ -711,8 +716,8 @@ function NextCard({ row, controls, dispatch, stage, words, onSent }: { readonly 
 		<div data-next="" data-state={state} className={cx("mt-5 grid grid-cols-[44px_minmax(0,1fr)_auto] items-start gap-3 rounded-card border bg-surface px-[14px] py-3 shadow-card", state === "needs" ? NEEDS_BORDER : "border-line-strong")}>
 			<span className="inline-flex items-center gap-[6px] pt-[3px] text-eyebrow font-semibold uppercase tracking-[0.05em] text-faint"><StateDot state={state} />Next</span>
 			<span className="flex min-w-0 flex-col gap-2">
-				<span className="text-pane-title font-medium text-ink">{stateWord(row)}</span>
-				{row.pending ? <span role="status" className="text-meta text-muted">Pending until the {row.pending === "spec" ? "spec worker" : "builder"} starts.</span> : null}
+				<span className="text-pane-title font-medium text-ink">{stateFactOf(row)}</span>
+				{row.pending === null ? null : <span role="status" className="text-meta text-muted">Pending until the {PENDING_WORKER[row.pending]} starts.</span>}
 				{ask === null ? null : (
 					<span data-ask="" className="flex min-w-0 flex-col gap-2">
 						<span className="whitespace-pre-wrap text-prose text-ink">{ask.question}</span>
@@ -730,23 +735,24 @@ function NextCard({ row, controls, dispatch, stage, words, onSent }: { readonly 
 	);
 }
 
-/** A proposal as the desk reads it, whatever the store's exact shape: a spec's body, a comment's text, tickets to create, an update's patch. */
-type DraftLike = { readonly kind: string } & Partial<{ readonly body: string; readonly text: string; readonly tickets: readonly { readonly title: string; readonly body: string }[]; readonly id: string; readonly patch: object }>;
+type ProposalWords = { readonly title: string; readonly body: string };
+type ProposalOf<K extends Proposal["kind"]> = Extract<Proposal, { kind: K }>;
+const ticketText = (ticket: { readonly title: string; readonly body: string }) => `${ticket.title}\n${ticket.body}`;
 
-/** What each kind of proposal reads as on the desk: its title and its body. The table ends in the spec, which any other kind reads as. */
-const PROPOSAL_WORDS: readonly { readonly holds: (draft: DraftLike) => boolean; readonly words: (draft: DraftLike) => { readonly title: string; readonly body: string } }[] = [
-	{ holds: (draft) => draft.kind === "comment", words: (draft) => ({ title: "Proposes a comment", body: draft.text ?? "" }) },
-	{ holds: (draft) => draft.kind === "create", words: (draft) => ({ title: "Proposes tickets", body: (draft.tickets ?? []).map((ticket) => `${ticket.title}\n${ticket.body}`).join("\n\n") }) },
-	{ holds: (draft) => draft.kind === "update", words: (draft) => ({ title: `Proposes an update to ${draft.id ?? ""}`, body: JSON.stringify(draft.patch ?? {}, null, 2) }) },
-	{ holds: () => true, words: (draft) => ({ title: "Spec drafted", body: draft.body ?? "" }) },
-];
-const proposalWordsOf = (draft: DraftLike) => (PROPOSAL_WORDS.find((entry) => entry.holds(draft)) ?? PROPOSAL_WORDS[PROPOSAL_WORDS.length - 1]!).words(draft);
+/** What each kind of proposal reads as on the desk: its title and its body. */
+const PROPOSAL_WORDS: Readonly<{ [K in Proposal["kind"]]: (draft: ProposalOf<K>) => ProposalWords }> = {
+	spec: (draft) => ({ title: "Spec drafted", body: draft.body }),
+	comment: (draft) => ({ title: "Proposes a comment", body: draft.text }),
+	create: (draft) => ({ title: "Proposes tickets", body: draft.tickets.map(ticketText).join("\n\n") }),
+	update: (draft) => ({ title: `Proposes an update to ${draft.id}`, body: JSON.stringify(draft.patch, null, 2) }),
+};
+const proposalWordsOf = (draft: Proposal): ProposalWords => (PROPOSAL_WORDS[draft.kind] as (draft: Proposal) => ProposalWords)(draft);
 
 /** The proposal waiting for Brian — the drafted spec, most often — with Post and Discard. */
 function DraftCard({ row, controls }: { readonly row: DrawnRow; readonly controls: Controls }) {
 	const draft = row.draft;
 	if (draft === null) return null;
-	const words = proposalWordsOf(draft as DraftLike);
+	const words = proposalWordsOf(draft);
 	const post: Verb = { id: "post", label: "Post", icon: "send", action: "post", input: { id: row.id } };
 	const discard: Verb = { id: "discard", label: "Discard", icon: "x", action: "discard", input: { id: row.id }, danger: true };
 	return (
@@ -764,17 +770,24 @@ function DraftCard({ row, controls }: { readonly row: DrawnRow; readonly control
 	);
 }
 
+/** A builder is on the sub-issue and the lane with it: what the desk counts as building. */
+const isBuilding = (row: DrawnRow): boolean => row.state === "working" && row.sessions.start !== undefined;
+const buildingCountOf = (children: readonly DrawnRow[]): number => children.filter(isBuilding).length;
+const countWithBuilding = (children: readonly DrawnRow[]): string => {
+	const building = buildingCountOf(children);
+	return building === 0 ? `${children.length}` : `${children.length} · ${building} building`;
+};
+
 const SPLIT_INSTRUCTION = "Split this ticket into sub-issues: one per independently buildable piece, each with a title and a body, filed under this ticket through `actions.backlog.split`.";
 
 /** The sub-issues under the ticket: Split asks the spec worker to cut it; each child opens, or starts where the lane would take it. */
 function SubIssues({ row, children, controls, stage }: { readonly row: DrawnRow; readonly children: readonly DrawnRow[]; readonly controls: Controls; readonly stage: Stage }) {
 	const split: Verb = { id: "split", label: "Split", icon: "shapes", action: "spec", input: { id: row.id, instruction: SPLIT_INSTRUCTION } };
-	const building = children.filter((child) => stateWord(child) === "Building").length;
 	return (
 		<section data-sub-issues="" aria-label="Sub-issues" className="mt-[22px]">
 			<div className="flex items-center gap-3">
 				<h2 className="m-0 text-row-title font-semibold text-ink">Sub-issues</h2>
-				<span className="font-mono text-fact text-faint">{children.length}{building === 0 ? "" : ` · ${building} building`}</span>
+				<span className="font-mono text-fact text-faint">{countWithBuilding(children)}</span>
 				<span className="flex-1" />
 				<VerbPress verb={split} id={row.id} controls={controls} />
 			</div>
@@ -782,13 +795,13 @@ function SubIssues({ row, children, controls, stage }: { readonly row: DrawnRow;
 				<ul className="m-0 mt-2 list-none p-0">
 					{children.map((child) => (
 						<li key={child.id} data-sub-issue={child.id} className="flex items-center gap-3 border-t border-line py-2">
-							<StateDot state={stateOf(child)} />
+							<StateDot state={child.state} />
 							<button type="button" className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left" onClick={() => stage.open(child.id)}>
 								<span className="font-mono text-fact text-faint">{child.id}</span>
 								<span className="truncate text-ui text-ink">{child.title}</span>
 								<span className="truncate text-meta text-muted">{child.headline}</span>
 							</button>
-							{child.whyNot.start.length === 0 && child.press !== "start" && stateWord(child) !== "Building" ? <VerbPress verb={{ id: "start", label: "Start", icon: "bolt", action: "start", input: { id: child.id } }} id={child.id} controls={controls} /> : null}
+							{child.whyNot.start.length === 0 && child.press !== "start" && !isBuilding(child) ? <VerbPress verb={{ id: "start", label: "Start", icon: "bolt", action: "start", input: { id: child.id } }} id={child.id} controls={controls} /> : null}
 							{child.press === null || child.press === "answer" ? null : <VerbPress verb={leadOf(child) as Verb} id={child.id} controls={controls} />}
 							<Press kind="quiet" size="comfortable" icon="chevron_r" onClick={() => stage.open(child.id)}>Open</Press>
 						</li>
@@ -808,6 +821,9 @@ const specStampOf = (row: DrawnRow, now: number): string => {
 	return row.isSpecced ? "specced" : "no spec";
 };
 
+/** What stands where no spec was posted yet. */
+const specNoteOf = (row: DrawnRow): string => (row.isSpecced ? "The spec stands on the ticket." : "Nothing posted yet — Spec writes one.");
+
 /** The posted spec: the spec worker's last comment on the ticket, and when it was posted. */
 function SpecCard({ row, now }: { readonly row: DrawnRow; readonly now: number }) {
 	const spec = row.spec ?? null;
@@ -818,16 +834,36 @@ function SpecCard({ row, now }: { readonly row: DrawnRow; readonly now: number }
 				<span className="font-mono text-fact text-faint">{specStampOf(row, now)}</span>
 				{row.changedSinceSpec ? <span className="font-mono text-fact text-amber">changed since</span> : null}
 			</div>
-			{spec === null ? <p className="m-0 mt-2 text-meta text-muted">{row.isSpecced ? "The spec stands on the ticket." : "Nothing posted yet — Spec writes one."}</p> : <p className="m-0 mt-2 whitespace-pre-wrap text-prose leading-[1.45] text-ink">{spec.body}</p>}
+			{spec === null ? <p className="m-0 mt-2 text-meta text-muted">{specNoteOf(row)}</p> : <p className="m-0 mt-2 whitespace-pre-wrap text-prose leading-[1.45] text-ink">{spec.body}</p>}
 		</section>
 	);
 }
 
+/** Where a lane's session stands, as its crew chip says: the spec worker's here (on the board, running or resting) or gone; the builder's with Workers, building or resting. State words capitalized where they stand as one. */
+type Crew = { readonly session: Session | undefined; readonly onBoard: ReadonlySet<string> };
+type Standing = { readonly holds: (crew: Crew) => boolean; readonly fact: string };
+const hasNone = (crew: Crew) => crew.session === undefined;
+const isRunning = (crew: Crew) => crew.session !== undefined && crew.session.running;
+const isOffBoard = (crew: Crew) => crew.session !== undefined && !crew.onBoard.has(crew.session.id);
+const SPEC_STANDING: readonly Standing[] = [
+	{ holds: hasNone, fact: "none yet" },
+	{ holds: isOffBoard, fact: "Gone" },
+	{ holds: isRunning, fact: "Running · here" },
+	{ holds: () => true, fact: "Resting · here" },
+];
+const BUILDER_STANDING: readonly Standing[] = [
+	{ holds: hasNone, fact: "none yet" },
+	{ holds: isRunning, fact: "Building · Workers" },
+	{ holds: () => true, fact: "Resting · Workers" },
+];
+/** Every table ends in an entry that always holds, so the standing is total. */
+const standingOf = (table: readonly Standing[], crew: Crew): string => (table.find((entry) => entry.holds(crew)) ?? table[table.length - 1]).fact;
+
 /** The crew strip in the conversation's head: `spec` inline, `builder` beside through the shell's session door, `reviewer` the PR's desk in Pull requests beside — or the PR's page until a desk exists. */
 function CrewStrip({ row, onBoard, stage, hands }: { readonly row: DrawnRow; readonly onBoard: ReadonlySet<string>; readonly stage: Stage; readonly hands: Hands }) {
-	const spec = row.sessions.spec;
 	const builder = row.sessions.start;
 	const pr = prRefOf(row);
+	const openBuilder = builder === undefined || stage.openSession === undefined ? null : () => stage.openSession?.(builder.id, "beside");
 	const chip = (label: string, fact: string, icon: IconName, onPress: (() => void) | null) => (
 		<button key={label} type="button" data-crew={label} disabled={onPress === null} className="inline-flex h-7 cursor-pointer items-center gap-[6px] rounded-press border border-line bg-transparent px-2 text-note text-muted hover:bg-hover hover:text-ink disabled:cursor-default disabled:opacity-60" onClick={onPress ?? undefined}>
 			<Icon name={icon} size={12} />
@@ -837,8 +873,8 @@ function CrewStrip({ row, onBoard, stage, hands }: { readonly row: DrawnRow; rea
 	);
 	return (
 		<div data-crew-strip="" className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2 tablet:flex-col tablet:items-stretch phone:flex-col phone:items-stretch">
-			{chip("spec", spec === undefined ? "none yet" : onBoard.has(spec.id) ? (spec.running ? "running · here" : "resting · here") : "gone", "pencil", null)}
-			{chip("builder", builder === undefined ? "none yet" : `${builder.running ? "building" : "resting"} · Workers`, "bolt", builder === undefined || stage.openSession === undefined ? null : () => stage.openSession?.(builder.id, "beside"))}
+			{chip("spec", standingOf(SPEC_STANDING, { session: row.sessions.spec, onBoard }), "pencil", null)}
+			{chip("builder", standingOf(BUILDER_STANDING, { session: builder, onBoard }), "bolt", openBuilder)}
 			{chip("reviewer", pr === null ? "no PR yet" : `${pr.id} · Pull requests`, "eye", pr === null ? null : () => hands.openPr(row))}
 		</div>
 	);
@@ -849,7 +885,7 @@ const facts = (row: DrawnRow, children: readonly DrawnRow[]): { readonly label: 
 	...(row.project === null ? [] : [{ label: "Project", value: row.project }]),
 	{ label: "Status", value: `${STATUS_WORD[row.status]} · ${PLATE_LABEL[row.plate]}` },
 	...(row.cycle === null || row.cycle === undefined ? [] : [{ label: "Cycle", value: String(row.cycle) }]),
-	...(children.length === 0 ? [] : [{ label: "Sub-issues", value: `${children.length}${children.filter((child) => stateWord(child) === "Building").length === 0 ? "" : ` · ${children.filter((child) => stateWord(child) === "Building").length} building`}` }]),
+	...(children.length === 0 ? [] : [{ label: "Sub-issues", value: countWithBuilding(children) }]),
 	{ label: "Assignee", value: row.isMine ? assigneeWord("me") : "Someone else" },
 ];
 
@@ -880,7 +916,6 @@ function TicketDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<B
 	const plateRows = flatten(page[row.plate]);
 	const position = plateRows.findIndex((candidate) => candidate.id === row.id) + 1;
 	const children = draw.rows.filter((candidate) => candidate.parent === row.id);
-	const state = stateOf(row);
 	const pr = prRefOf(row);
 	const menuItems: MenuItem[] = ticketRows(row, [], { dispatch: (action, input) => controls.run(controlKey(action, row.id), action, input), open: (id, how) => stage.open(id, how), openPr: hands.openPr, openOutside: hands.openOutside, copy: hands.copy }).map((item) => ({ label: item.title, onSelect: () => { item.onSelect(); } }));
 	const spec = row.sessions.spec;
@@ -898,8 +933,8 @@ function TicketDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<B
 				<span data-position="" className="font-mono text-fact text-faint">{PLATE_LABEL[row.plate]} · {position} of {plateRows.length}</span>
 				<span className="flex-1" />
 				<span data-state-word="" className="inline-flex items-center gap-[6px] whitespace-nowrap text-note text-muted">
-					{row.pending ? <Loader size="sm" label="Pending" /> : <StateDot state={state} />}
-					{row.pending ? `Pending ${row.pending}` : stateWord(row)}
+					{row.pending ? <Loader size="sm" label="Pending" /> : <StateDot state={row.state} />}
+					{row.pending ? `Pending ${row.pending}` : stateFactOf(row)}
 				</span>
 				{pr === null ? null : <RefChip reference={pr} onOpen={() => hands.openPr(row)} />}
 				<IconButton name="split" label="Open beside" size={16} onClick={() => stage.open(row.id, "beside")} />

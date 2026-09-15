@@ -3,7 +3,7 @@
 import type { CommandCenterItem, CommandCenterMode, CommandCenterSection, IconName } from "tend/kit"
 
 import { searchTerms, searchText } from "./lib/search-fields"
-import { assigneeWord, FACETS, NOT_DONE, PLATE_LABEL, PRESS_LABEL, PRIORITY_WORD, prRefOf, stateOf, statusWordsOf, STATUS_OF_PLATE, STATUS_WORD, ticketName, type BacklogDrawLike, type DrawnRow, type Facet, type FilterClause, type FilterState } from "./presentation"
+import { assigneeWord, FACETS, NOT_DONE, PLATE_LABEL, PRESS_LABEL, PRIORITY_WORD, prRefOf, statusWordsOf, STATUS_OF_PLATE, STATUS_WORD, ticketName, type BacklogDrawLike, type DrawnRow, type Facet, type FilterClause, type FilterState } from "./presentation"
 import { stepOf } from "./priority"
 import { PRIORITIES, STATUSES, type Priority, type Status } from "./sources/contract"
 import type { Plate } from "./view"
@@ -141,7 +141,7 @@ export function backlogCommandCenter(options: CommandCenterOptions): CommandCent
   }
 
   const needsRows = (terms: readonly string[]): CommandCenterItem[] =>
-    draw.rows.filter((row) => stateOf(row) === "needs" && (terms.length === 0 || matches(`${ticketName(row)} ${row.headline}`, terms))).map((row) => ({
+    draw.rows.filter((row) => row.state === "needs" && (terms.length === 0 || matches(`${ticketName(row)} ${row.headline}`, terms))).map((row) => ({
       id: `needs:${row.id}`, title: ticketName(row), subtitle: row.headline, icon: "list" as const, onSelect: () => open(row.id),
     }))
 

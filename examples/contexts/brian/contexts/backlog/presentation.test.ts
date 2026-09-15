@@ -8,7 +8,7 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { backlogMenu, backlogRowsOf, backlogSearchCatalog, backlogSearchRecords, filterChipsOf, presentBacklog, stateOf, subtitleOf, verbOf, type FilterState } from "./presentation"
+import { backlogMenu, backlogRowsOf, backlogSearchCatalog, backlogSearchRecords, filterChipsOf, presentBacklog, subtitleOf, verbOf, type FilterState } from "./presentation"
 import { drawOf, rowsOf, seen, seenTicket } from "./testing/board"
 import { NOW, type World } from "./testing/world"
 
@@ -22,8 +22,8 @@ const world: World = {
     { id: "THE-4", title: "Split the queue", status: "inProgress", priority: "urgent", remembered: { draft: { body: "## Spec\nSplit it." } } },
     { id: "THE-5", title: "Retire Planner", status: "backlog", remembered: { failedTwice: true } },
     { id: "THE-6", title: "A ticket nobody read", status: "backlog", priority: "low", project: "Tend" },
-    /* Workers dismissed the builder once the PR was open: the row reads In review, the PR its chip. */
-    { id: "THE-7", title: "Ship the desk", status: "inReview", priority: "high", remembered: { specced: true, pr: { id: "#212", url: "https://github.com/acme/repo/pull/212" } } },
+    /* The builder opened its PR and is still remembered: the ticket is with its pull request now — In review, the PR its lead, the builder a crew chip. */
+    { id: "THE-7", title: "Ship the desk", status: "inReview", priority: "high", remembered: { specced: true, sessions: { start: { id: "builder-7", state: "resting" } }, pr: { id: "#212", url: "https://github.com/acme/repo/pull/212" } } },
     { id: "THE-8", title: "Waits on its builder", status: "inProgress", priority: "low", remembered: { specced: true, sessions: { spec: { id: "spec-8", state: "resting" }, start: { id: "builder-8" } }, wait: "Waiting on builder" } },
     { id: "THE-9", title: "Not this quarter", status: "backlog", remembered: { muted: true } },
     { id: "THE-10", title: "A start the daemon refused", status: "inProgress", remembered: { specced: true, refusal: "no seat free on dev-brian" } },
@@ -48,9 +48,17 @@ describe("the dot before a row", () => {
 
   test("a wait on another session is never attention: the row keeps its lane's dot and stays out of Needs you", () => {
     const waiting = seenTicket(world, "THE-8")
-    expect(waiting.dot).not.toBe("needs")
-    const row = rowsOf(world).find((candidate) => candidate.id === "THE-8")!
-    expect(stateOf({ ...row, press: null, headline: "Specced", pending: null })).toBe("resting")
+    expect(waiting.dot).toBe("working")
+    const record = backlogSearchRecords(rowsOf(world)).find((candidate) => candidate.id === "ticket:THE-8")!
+    expect(record.state).toBe("working")
+    expect(record.word).toBe("Building")
+  })
+
+  test("an In review ticket whose builder is still remembered is with its pull request: In review, resting, Open PR as its lead", () => {
+    const inReview = seenTicket(world, "THE-7")
+    expect(inReview.headline).toBe("In review")
+    expect(inReview.dot).toBe("resting")
+    expect(inReview.lead).toBe("Open PR")
   })
 })
 

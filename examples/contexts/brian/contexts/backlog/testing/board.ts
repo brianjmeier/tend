@@ -7,7 +7,7 @@
 
 import { EMPTY_MEMORY, type Memory, type Session, type Subject } from "../memory"
 import { countOf, flatten, pageOf, PLATES } from "../page"
-import { leadWordOf, NOT_DONE, stateOf, type BacklogDrawLike, type DrawnRow, type FilterClause } from "../presentation"
+import { leadWordOf, NOT_DONE, type BacklogDrawLike, type DrawnRow, type FilterClause } from "../presentation"
 import { stampOf } from "../rules"
 import type { Ticket as SourceTicket } from "../sources/contract"
 import { rowOf } from "../view"
@@ -59,6 +59,7 @@ export const memoryOf = (given: WorldTicket, ticket: SourceTicket, world: World)
       ...(sessions.start === undefined ? {} : { start: sessionOf(sessions.start.id, sessions.start.state, now) }),
     },
     handled: specced ? { spec: remembered.changedSinceSpec === true ? "older" : stamp } : {},
+    refs: remembered.pr === undefined ? [] : [{ kind: "pr", id: remembered.pr.id, ...(remembered.pr.url === undefined ? {} : { url: remembered.pr.url }) }],
     draft: remembered.draft === undefined ? null : { kind: "spec", body: remembered.draft.body },
     wants: remembered.proposal === undefined ? null : remembered.proposal === "spec" ? "spec" : "start",
     question: remembered.ask?.question ?? null,
@@ -78,7 +79,6 @@ const drawnOf = (given: WorldTicket, subject: Subject, world: World): DrawnRow =
   const ask = remembered.ask
   return {
     ...row,
-    refs: remembered.pr === undefined ? [] : [{ kind: "pr", id: remembered.pr.id, ...(remembered.pr.url === undefined ? {} : { url: remembered.pr.url }) }],
     ask: ask === undefined ? null : { id: ask.id ?? `ask-${given.id}`, from: ask.from ?? remembered.sessions?.start?.id ?? remembered.sessions?.spec?.id ?? "sess-asker", question: ask.question, kind: ask.kind ?? "text", options: ask.options ?? [] },
     wait: remembered.wait ?? null,
     body: subject.ticket.body,
@@ -128,7 +128,7 @@ const seenOf = (row: DrawnRow): Seen => ({
   lead: leadWordOf(row),
   priority: row.priority, status: row.status, parent: row.parent,
   isMuted: row.isMuted, refusal: row.actionError,
-  dot: stateOf(row),
+  dot: row.state,
 })
 
 /** Every row on the page, in the order the page draws them. */

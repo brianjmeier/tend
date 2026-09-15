@@ -36,7 +36,7 @@ export type Remembered = {
   pending?: "spec" | "start"
   refusal?: string
   muted?: boolean
-  /** The builder's session wears a #PR ref. */
+  /** The pull request the builder said it was done with; the ticket keeps it after the builder has gone. */
   pr?: { id: string; url?: string }
   /** A wait on another party, as the row prints it. */
   wait?: string
@@ -88,6 +88,6 @@ export type Seen = {
   parent: string | null
   isMuted: boolean
   refusal: string | null
-  /** The dot: needs · working · broken · resting. */
+  /** The row's life: needs · working · broken · resting. */
   dot: string
 }

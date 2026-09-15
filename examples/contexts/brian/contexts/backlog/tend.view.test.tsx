@@ -77,7 +77,7 @@ const tickets: WorldTicket[] = [
 	{ id: "THE-4", title: "Split the queue", status: "inProgress", priority: "urgent", remembered: { draft: { body: "## Spec\nSplit it." } } },
 	{ id: "THE-5", title: "Retire Planner", status: "backlog", remembered: { failedTwice: true } },
 	{ id: "THE-6", title: "A ticket nobody read", status: "backlog", priority: "low", project: "Tend" },
-	{ id: "THE-7", title: "Ship the desk", status: "inReview", priority: "high", remembered: { specced: true, pr: { id: "#212", url: "https://github.com/acme/repo/pull/212" } } },
+	{ id: "THE-7", title: "Ship the desk", status: "inReview", priority: "high", remembered: { specced: true, sessions: { start: { id: "builder-7", state: "resting" } }, pr: { id: "#212", url: "https://github.com/acme/repo/pull/212" } } },
 	{ id: "THE-8", title: "Not this quarter", status: "backlog", remembered: { muted: true } },
 	{ id: "THE-9", title: "Sent back by its builder", status: "inProgress", priority: "low", remembered: { backToSpec: ["Which relay?"] } },
 	{ id: "THE-10", title: "The board's children", status: "inProgress", priority: "none", remembered: { specced: true } },
@@ -486,7 +486,7 @@ describe("the ticket desk", () => {
 		expect(next.className).not.toContain("border-amber");
 		expect(next.querySelector("button")).toBeNull();
 		const strip = view.container.querySelector("[data-crew-strip]") as HTMLElement;
-		expect(strip.querySelector("[data-crew='builder']")?.textContent).toBe("builderbuilding · Workers");
+		expect(strip.querySelector("[data-crew='builder']")?.textContent).toBe("builderBuilding · Workers");
 		fireEvent.click(strip.querySelector("[data-crew='builder']") as HTMLElement);
 		expect(happened.at(-1)).toEqual({ kind: "sessionOpened", id: "builder-11", how: "beside" });
 	});
@@ -514,11 +514,26 @@ describe("the ticket desk", () => {
 		const conversation = view.container.querySelector("[data-conversation='spec-1']") as HTMLElement;
 		expect(conversation).not.toBeNull();
 		const strip = conversation.querySelector("[data-crew-strip]") as HTMLElement;
-		expect(strip.querySelector("[data-crew='spec']")?.textContent).toBe("specresting · here");
+		expect(strip.querySelector("[data-crew='spec']")?.textContent).toBe("specResting · here");
 		expect(strip.querySelector("[data-crew='reviewer']")?.textContent).toBe("reviewer#212 · Pull requests");
 		fireEvent.click(strip.querySelector("[data-crew='reviewer']") as HTMLElement);
 		expect(happened.at(-1)).toEqual({ kind: "deskOpened", context: "prs", desk: "212", how: "beside" });
 		expect(view.container.querySelector("[data-first-message]")).toBeNull();
+	});
+
+	test("in review with its builder still remembered: the state word is In review, the #PR chip stands in the header, the builder rests in Workers on the crew strip and Open PR leads", () => {
+		const { view, happened } = mountDesk("THE-7");
+		expect(view.container.querySelector("[data-state-word]")?.textContent).toBe("In review");
+		expect(view.container.querySelector("[data-state-word] [data-state]")?.getAttribute("data-state")).toBe("resting");
+		expect(view.container.querySelector("[data-ref-chip='#212']")).not.toBeNull();
+		const strip = view.container.querySelector("[data-crew-strip]") as HTMLElement;
+		expect(strip.querySelector("[data-crew='builder']")?.textContent).toBe("builderResting · Workers");
+		expect(strip.querySelector("[data-crew='reviewer']")?.textContent).toBe("reviewer#212 · Pull requests");
+		fireEvent.click(strip.querySelector("[data-crew='builder']") as HTMLElement);
+		expect(happened.at(-1)).toEqual({ kind: "sessionOpened", id: "builder-7", how: "beside" });
+		expect(within(view.container.querySelector("[data-next]") as HTMLElement).queryByRole("button")).toBeNull();
+		const page = mount(drawOf(world));
+		expect(leadOf(page.view, "THE-7")).toBe("Open PR");
 	});
 
 	test("a spec worker gone from the board says so, and the composer stands with the way to a new one", () => {
