@@ -300,6 +300,26 @@ describe("Fix on a child whose parent still owes a fix", () => {
 	});
 });
 
+describe("Review on a PR whose CI is not green yet", () => {
+	test("queues: the row is pending behind CI, and the reviewer starts once it is green", async () => {
+		const tend = await standing({ prs: [theirs({ ci: "running" })] });
+		await tend.press.review(3462);
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		expect(row(tend, 3462)).toMatchObject({ plate: "working", headline: "Pending review · CI not green", press: "Stop" });
+		tend.github(3462, { ci: "green" });
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 3462, goal: expect.stringContaining("Review PR #3462") }]);
+	});
+
+	test("a failing CI queues the same way: the review waits for the fix, not for Brian", async () => {
+		const tend = await standing({ prs: [theirs({ ci: "failing", failingChecks: ["unit"] })] });
+		await tend.press.review(3462);
+		await tend.tick();
+		expect(row(tend, 3462)).toMatchObject({ plate: "working", headline: "Pending review · CI not green" });
+	});
+});
+
 describe("a failed session on the PR is woken, never replaced", () => {
 	test("Fix on a PR whose worker failed sends that session the brief in its checkout — no fresh worker", async () => {
 		const tend = await standing({ prs: [mine({ ci: "failing", remembered: { session: { id: "sess-fix", checkout: "/clones/fix-3462", state: "failed", role: "fix" } } })] });

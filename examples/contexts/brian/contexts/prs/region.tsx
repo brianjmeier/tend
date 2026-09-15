@@ -111,7 +111,7 @@ const leadPressOf = (row: Row, lead: Verb | null, controls: Controls, onOpen: ()
 	);
 };
 
-/** The verbs under the pointer: Fix on his rows and Review on the others' where the lead does not already offer it and the lane would take the press — never a verb GitHub's facts refuse (nothing owed, CI not green) — Mute or Unmute, Stop in red while a worker is on it; where Stop stands Mute does not, the worker runs regardless. */
+/** The verbs under the pointer: Fix on his rows and Review on the others' where the lead does not already offer it and the lane would take the press — never a verb GitHub's facts refuse for good (nothing owed, not yours); a wait (CI not green, a parent owing a fix) takes the press and queues it — Mute or Unmute, Stop in red while a worker is on it; where Stop stands Mute does not, the worker runs regardless. */
 const hoverVerbsOf = (row: Row): Verb[] => [
 	...(row.isMine ? [{ id: "set-draft", label: row.isDraft ? "Mark ready for review" : "Convert to draft", icon: "git" as const, action: "set-draft", input: { pr: row.number, draft: !row.isDraft } }] : []),
 	...(!row.pending && row.press !== "fix" && row.whyNot.fix.length === 0 ? [{ id: "fix", label: "Fix", icon: "bolt" as const, action: "fix", input: { pr: row.number } }] : []),
