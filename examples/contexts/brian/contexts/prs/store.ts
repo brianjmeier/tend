@@ -232,7 +232,6 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
   }
 
   // Words for a PR with a worker on it reach that worker now, resting or not; otherwise they ride the next brief.
-  // A press only a wait refuses stands pending until the wait lifts; the tick starts it then.
   const speakOrPress = async (n: number, words: string | null, press: (memory: Memory, words: string | null) => Memory) => {
     const memory = memoryOf(n)
     if (words !== null && memory.session !== null) return io.workers.send(memory.session, words)
@@ -264,7 +263,8 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
     stop:      async (n: number) => {
       const session = memoryOf(n).session
       if (isRunning(session)) await io.workers.stop(session!)
-      await write(n, presses.stopped(memoryOf(n)))
+      beforePress.delete(n)
+      await write(n, presses.stopped(memoryOf(n), isRunning(session)))
     },
     // A draft of a head that moved is never posted: the reviewer looks at the diff since, and the draft waits for its replacement.
     post:      async (n: number) => {

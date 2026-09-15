@@ -53,7 +53,7 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     approvalsShort: pull.isApprovalShort ? 1 : 0,
     lastCommitBy: loginOf(pull.lastCommitBy ?? pull.author ?? "reviewer-alpha", dev),
     myLastReviewAt: pull.myReviewAt ?? null,
-    myLastReviewState: pull.myReviewAt === undefined ? null : pull.myReviewState ?? "APPROVED",
+    myLastVerdictAt: pull.myVerdictAt ?? null,
     isApproved: pull.isApproved ?? false,
     isAutoMergeOn: pull.isAutoMergeOn ?? false,
     isQueued: pull.isQueued ?? false,

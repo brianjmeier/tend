@@ -75,7 +75,7 @@ export const presses = {
   unmute:   (m: Memory): Memory => ({ ...m, mutedAt: null }),
   discard:  (m: Memory): Memory => ({ ...m, draft: null }),
   postDone: (m: Memory, head: Head): Memory => ({ ...m, draft: null, handledAt: head }),
-  stopped:  (m: Memory): Memory => ({ ...m, pressed: false, pending: null, actionError: null, session: null }),
+  stopped:  (m: Memory, wasRunning: boolean): Memory => ({ ...m, pressed: false, pending: null, actionError: null, session: wasRunning ? null : m.session }),
   adopt:    (m: Memory, session: Session): Memory => ({ ...m, pressed: true, session }),
 }
 

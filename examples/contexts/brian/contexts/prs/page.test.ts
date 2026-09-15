@@ -341,12 +341,21 @@ describe("the rows the Inbox is told about", () => {
 		]);
 	});
 
-	test("an ADR our reviewer commented on without asking for changes waits on Brian's own sign-off: in the Inbox until GitHub shows his verdict", () => {
-		const signOff = world({ number: 3445, isAdr: true, myReviewAt: headOf(3445), myReviewState: "COMMENTED", remembered: { isHandledAtHead: true } });
-		expect(seenPr(signOff, 3445)).toMatchObject({ plate: "needsYou", headline: "ADR sign-off · the reviewer found nothing to change — read it and approve it yourself", headlineGate: "review", press: null });
-		expect(inboxOf(signOff)).toMatchObject([{ id: "pr:3445", what: "ADR sign-off · the reviewer found nothing to change — read it and approve it yourself" }]);
-		const signed = world({ number: 3445, isAdr: true, myReviewAt: headOf(3445), myReviewState: "APPROVED", remembered: { isHandledAtHead: true } });
+	test("an ADR our reviewer spoke on waits on Brian's own verdict: in the Inbox until GitHub shows one of his at this head — a reply in a thread is not one", () => {
+		const signOff = world({ number: 3445, isAdr: true, myReviewAt: headOf(3445), remembered: { isHandledAtHead: true } });
+		expect(seenPr(signOff, 3445)).toMatchObject({ plate: "needsYou", headline: "ADR sign-off · read it and give the verdict yourself", headlineGate: "review", press: null });
+		expect(inboxOf(signOff)).toMatchObject([{ id: "pr:3445", what: "ADR sign-off · read it and give the verdict yourself" }]);
+		const signed = world({ number: 3445, isAdr: true, myReviewAt: headOf(3445), myVerdictAt: headOf(3445), remembered: { isHandledAtHead: true } });
 		expect(inboxOf(signed)).toEqual([]);
+	});
+
+	test("another agent's claim keeps the lane off a PR, not Brian's ask off his plate: the ask stays under Needs you naming the agent; a volunteer row waits under Later", () => {
+		const claimed = world(
+			{ number: 7, ci: "green", requestedReviewers: [ME], reviewClaim: { by: "alan" } },
+			{ number: 8, ci: "green", isApprovalShort: true, reviewClaim: { by: "alan" } },
+		);
+		expect(seenPr(claimed, 7)).toMatchObject({ plate: "needsYou", headline: "asked you · @alan's agent is reviewing", press: "Review" });
+		expect(seenPr(claimed, 8)).toMatchObject({ plate: "later", headline: "@alan's agent is reviewing", press: null });
 	});
 
 	test("no call, no row", () => {

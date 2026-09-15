@@ -48,8 +48,10 @@ Each file imports only from the ones to its left.
     posted as filed; otherwise every review waits as a draft for Post.
     An ADR is never approved by the reviewer: an approving verdict is posted
     as a COMMENT whose first line says so, and the row then stands under
-    Needs you (`ADR sign-off · …`, in the Inbox) until GitHub shows Brian's
-    own verdict at that head; a REQUEST_CHANGES is posted as such.
+    Needs you (`ADR sign-off · read it and give the verdict yourself`, in the
+    Inbox) until GitHub shows an approval or change request of Brian's at
+    that head — a reply of his in a thread is a review too, but no verdict;
+    a REQUEST_CHANGES is posted as such.
   - **nudge**: mine · not muted · my push · the review bot has not reviewed this head ·
     pushed 30+ minutes ago · not nudged at this head → one comment asking it
     to review (or rereview).
@@ -69,9 +71,13 @@ Each file imports only from the ones to its left.
 
   `<agent>` is any `[a-z0-9_-]+` (`prra` for pr-review-agent). Tend reads the
   last ten comments: a claim at this head by another login, younger than a
-  day and not closed by its agent, keeps the review lane off the PR and files
-  the row under Later as `@login's agent is reviewing`. Our own standing claim
-  is not repeated. Brian's press outranks a claim.
+  day and not closed by its agent, keeps the review lane off the PR — a
+  volunteer row waits under Later as `@login's agent is reviewing`; an ask
+  of Brian stays under Needs you with the agent named after it. Our own
+  standing claim is not repeated; a start the daemon refuses withdraws it.
+  The close after a posted review is best-effort — a review is never posted
+  twice over a comment GitHub refused; the claim decays. Brian's press
+  outranks a claim.
   A worker that fails or quits without a report is woken once more at that
   head, on the same session; one that stalls is archived and a fresh worker
   starts once at that head. A second failure there gives the PR back to

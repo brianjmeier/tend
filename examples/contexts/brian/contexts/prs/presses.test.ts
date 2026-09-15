@@ -294,6 +294,19 @@ describe("Fix on a child whose parent still owes a fix", () => {
 		expect(started(tend)).toEqual([]);
 	});
 
+	test("Stop while queued keeps a resting session of the PR's: the next Fix wakes it rather than starting afresh", async () => {
+		const tend = await standing({ prs: [stack()[0]!, { ...stack()[1]!, remembered: { session: { id: "sess-old", state: "resting", role: "fix" } } }] });
+		await tend.press.fix(2);
+		await tend.tick();
+		await tend.press.stop(2);
+		expect((await tend.remembered(2)).session).toBe("sess-old");
+		tend.github(1, { ci: "green" });
+		await tend.press.fix(2);
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		expect(spoken(tend)).toMatchObject([{ session: "sess-old", words: expect.stringContaining("Fix PR #2") }]);
+	});
+
 	test("a refusal that time does not lift still fails the press by name", async () => {
 		const tend = await standing({ prs: [mine({ number: 3, ci: "green" })] });
 		await expect(tend.press.fix(3)).rejects.toThrow("Cannot fix #3: nothing owed");

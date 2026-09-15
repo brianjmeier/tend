@@ -17,7 +17,8 @@ export type GitHubFacts = {
   approvalsShort: number
   lastCommitBy: string
   myLastReviewAt: Head | null
-  myLastReviewState: ReviewState | null
+  /** The head of Brian's last approval or change request — a reply in a thread is a review too, but not a verdict. */
+  myLastVerdictAt: Head | null
   isApproved: boolean
   isAutoMergeOn: boolean
   isQueued: boolean
@@ -47,7 +48,8 @@ export const PULLS_QUERY = `
           labels(first: 20) { nodes { name } }
           reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
           commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } author { user { login } } } } }
-          myReviews: reviews(author: $me, last: 1) { nodes { commit { oid } state } }
+          myReviews: reviews(author: $me, last: 1) { nodes { commit { oid } } }
+          myVerdicts: reviews(author: $me, states: [APPROVED, CHANGES_REQUESTED], last: 1) { nodes { commit { oid } } }
           botReviews: reviews(author: $bot, last: 1) { nodes { commit { oid } } }
           latestReviews(first: 20) { nodes { author { login } state } }
           comments(last: 10) { nodes { author { login } body createdAt } }
@@ -71,7 +73,8 @@ export type PullNode = {
   labels: { nodes: { name: string }[] }
   reviewRequests: { nodes: { requestedReviewer: { login?: string } | null }[] }
   commits: { nodes: { commit: { committedDate: string; statusCheckRollup: { state: RollupState } | null; author: { user: { login: string } | null } } }[] }
-  myReviews: { nodes: { commit: { oid: string } | null; state: ReviewState }[] }
+  myReviews: { nodes: { commit: { oid: string } | null }[] }
+  myVerdicts: { nodes: { commit: { oid: string } | null }[] }
   botReviews: { nodes: { commit: { oid: string } | null }[] }
   latestReviews: { nodes: { author: { login: string } | null; state: ReviewState }[] }
   comments: { nodes: { author: { login: string }; body: string; createdAt: string }[] }
@@ -106,7 +109,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     requestedReviewers: node.reviewRequests.nodes.flatMap((request) => loginOf(request.requestedReviewer)),
     lastCommitBy: commit?.author.user?.login ?? "",
     myLastReviewAt: node.myReviews.nodes[0]?.commit?.oid ?? null,
-    myLastReviewState: node.myReviews.nodes[0]?.state ?? null,
+    myLastVerdictAt: node.myVerdicts.nodes[0]?.commit?.oid ?? null,
     isApproved: node.reviewDecision === "APPROVED",
     isAutoMergeOn: node.autoMergeRequest !== null,
     isQueued: node.mergeQueueEntry !== null,
@@ -131,7 +134,7 @@ const claimOf = (comments: Comment[], head: Head, now: number): Claim | null =>
   comments.reduce<Claim | null>((standing, comment) => {
     const marker = MARKER.exec(comment.body)
     if (marker === null || marker[3]!.toLowerCase() !== head.toLowerCase()) return standing
-    if (marker[2] === "close") return standing?.agent === marker[1] ? null : standing
+    if (marker[2] === "close") return standing !== null && standing.agent === marker[1] ? null : standing
     return { agent: marker[1]!, by: comment.author.login, ageMs: now - Date.parse(comment.createdAt) }
   }, null)
 
@@ -163,7 +166,7 @@ const dequeuedReasonOf = (event: QueueEvent | undefined, entry: unknown, committ
 export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number): GitHubFacts => ({
   ...(previous ?? { ...NO_FACTS }), number, isMerged: true,
 })
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastReviewState: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdictAt: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null }
 
 // A thread is the author's while the reviewer had the last word. Resolving is the reviewer's
 // signal, not the author's, so "unresolved" alone never means "not handled".

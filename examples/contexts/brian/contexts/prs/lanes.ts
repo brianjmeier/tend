@@ -3,7 +3,7 @@
 import { claimMarker, closeMarker, short, threadsAwaitingAuthor } from "./facts"
 import type { Head, GitHubFacts } from "./facts"
 import type { Mode, Outcome, PullRequest, Report, Review, Session, Verdict } from "./memory"
-import { doesOweFix, doesPass, hasHeadSettled, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCiGreenToReview, isMerged, isMine, isNotBusy, isNotClaimedByAnother, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isReviewBotBehind, isReviewWanted, isRunning, type Rule } from "./rules"
+import { doesOweFix, doesPass, hasHeadSettled, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCiGreenToReview, isClaimedByUs, isMerged, isMine, isNotBusy, isNotClaimedByAnother, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isReviewBotBehind, isReviewWanted, isRunning, type Rule } from "./rules"
 
 export type Settings = { me: string; reviewBot: string; owner: string; repo: string; workspaceRepo: string; capacity: number; statePath: string }
 
@@ -92,27 +92,34 @@ export const startWorker = async (pr: PullRequest, io: Io, brief: string): Promi
   return { kind: "started", session: { ...session, running: true, startedAt: now, lastActiveAt: now }, head: pr.gh.head }
 }
 
-// A review of ours is announced before it starts — the claim other agents read — unless our own claim already stands at this head.
+// A review of ours is announced before it starts — the claim other agents read — unless our own claim already stands at this head; a start that fails withdraws it. Withdrawing is best-effort: a claim decays in a day by protocol, and a review already posted must never be posted again over a comment that failed.
 export const AGENT = "tend"
 const claimComment = (pr: PullRequest, me: string) => lines([
   claimMarker(AGENT, pr.gh.head),
   `🤖 Automated review by ${AGENT} (running as @${me}) started at head ${short(pr.gh.head)} — the verdict lands as a review; this claim expires after 24h.`,
 ])
-const closeComment = (head: Head) => lines([closeMarker(AGENT, head), `🤖 ${AGENT}'s review of head ${short(head)} is posted.`])
-const hasOurClaim = (pr: PullRequest, me: string) => pr.gh.reviewClaim !== null && pr.gh.reviewClaim.by === me
+const closeComment = (head: Head, why: string) => lines([closeMarker(AGENT, head), `🤖 ${AGENT}'s review of head ${short(head)} ${why}.`])
+const withdrawClaim = async (pr: PullRequest, io: Io, head: Head, why: string) => {
+  try { await io.github.comment(pr.gh.number, closeComment(head, why)) } catch { /* the claim decays */ }
+}
 export const startReviewer = async (pr: PullRequest, io: Io, brief: string): Promise<Outcome> => {
-  if (!hasOurClaim(pr, io.settings.me)) await io.github.comment(pr.gh.number, claimComment(pr, io.settings.me))
-  return startWorker(pr, io, brief)
+  const isClaimedNow = !isClaimedByUs(pr, io.settings.me)
+  if (isClaimedNow) await io.github.comment(pr.gh.number, claimComment(pr, io.settings.me))
+  try { return await startWorker(pr, io, brief) }
+  catch (error) {
+    if (isClaimedNow) await withdrawClaim(pr, io, pr.gh.head, "did not start")
+    throw error
+  }
 }
 
 // An ADR is signed off by its owners, never by an agent: an approving review lands as a comment that says so, and the page then asks Brian to read it himself.
-const ADR_NOTE = "🤖 **This is an ADR-gated PR, so this is not an approval.** The reviewing agent never approves an ADR — its owners read and sign it off themselves. It found nothing further to change."
+const ADR_NOTE = "🤖 **This is an ADR-gated PR, so this is not an approval.** The reviewing agent never approves an ADR — its owners read and sign it off themselves. The agent found nothing further to change."
 export const verdictFor = (gh: GitHubFacts, review: Review): Verdict => (gh.isAdr && review.verdict === "APPROVE" ? "COMMENT" : review.verdict)
 const toPost = (gh: GitHubFacts, review: Review): Review =>
   verdictFor(gh, review) === review.verdict ? review : { ...review, summary: `${ADR_NOTE}\n\n${review.summary}` }
 export const postReview = async (pr: PullRequest, review: Review, io: Io): Promise<void> => {
   await io.github.post(pr.gh.number, toPost(pr.gh, review), review.head, verdictFor(pr.gh, review))
-  await io.github.comment(pr.gh.number, closeComment(review.head))
+  await withdrawClaim(pr, io, review.head, "is posted")
 }
 
 const wakeOrDelegate = async (pr: PullRequest, io: Io, brief: string): Promise<Session> => {

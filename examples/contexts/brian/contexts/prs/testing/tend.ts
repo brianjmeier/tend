@@ -48,7 +48,8 @@ const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => {
     labels: { nodes: pull.isAdr ? [{ name: "adr" }] : [] },
     reviewRequests: { nodes: (pull.requestedReviewers ?? []).map((login) => ({ requestedReviewer: { login: loginOf(login, dev) } })) },
     commits: { nodes: [{ commit: { committedDate: iso(committedAt), statusCheckRollup: ci === "unknown" ? null : { state: ROLLUP[ci] }, author: { user: { login: loginOf(pull.lastCommitBy ?? pull.author ?? "reviewer-alpha", dev) } } } }] },
-    myReviews: { nodes: pull.myReviewAt === undefined ? [] : [{ commit: { oid: pull.myReviewAt }, state: pull.myReviewState ?? "APPROVED" }] },
+    myReviews: { nodes: pull.myReviewAt === undefined ? [] : [{ commit: { oid: pull.myReviewAt } }] },
+    myVerdicts: { nodes: pull.myVerdictAt === undefined ? [] : [{ commit: { oid: pull.myVerdictAt } }] },
     botReviews: { nodes: botReviewedAt === null ? [] : [{ commit: { oid: botReviewedAt } }] },
     latestReviews: { nodes: [...(pull.changesRequestedBy ?? []).map((login) => ({ author: { login: loginOf(login, dev) }, state: "CHANGES_REQUESTED" as const })), ...(pull.reviewBot === "changesRequested" ? [{ author: { login: bot }, state: "CHANGES_REQUESTED" as const }] : [])] },
     comments: { nodes: [
@@ -76,6 +77,7 @@ const claimCommentsOf = (pull: WorldPull, head: string, dev: string, now: number
   return [
     { author: { login: by }, body: `<!-- ${agent}:claim head=${at} -->\n🤖 Automated review by ${agent} started at head ${at.slice(0, 7)}.`, createdAt: iso(claimedAt) },
     ...(claim.isClosed ? [{ author: { login: by }, body: `<!-- ${agent}:close head=${at} -->\n🤖 ${agent}'s review is posted.`, createdAt: iso(claimedAt + MINUTE_MS) }] : []),
+    ...(claim.closedBy === undefined ? [] : [{ author: { login: claim.closedBy }, body: `<!-- ${claim.closedBy}:close head=${at} -->`, createdAt: iso(claimedAt + MINUTE_MS) }]),
   ]
 }
 
@@ -107,6 +109,7 @@ export const tendOf = async (world: World) => {
   let whileAnswering: (() => Promise<void>) | null = null
   let refusingUntil = 0
   let daemonRefusal: string | null = null
+  let commentRefusal: string | null = null
   const lost = new Set<string>()
   const shelved = new Set<string>()
 
@@ -151,7 +154,10 @@ export const tendOf = async (world: World) => {
       },
       post: async (number, review, at, verdict) => { happened.push({ kind: "posted", pr: number, head: at, event: verdict, body: review.summary }) },
       autoMerge: async (number, on) => { happened.push({ kind: "autoMerge", pr: number, on }) },
-      comment: async (number, body) => { happened.push({ kind: "commented", pr: number, body }) },
+      comment: async (number, body) => {
+        if (commentRefusal !== null) throw new Error(commentRefusal)
+        happened.push({ kind: "commented", pr: number, body })
+      },
     },
     roster: async () => [...roster.values()],
     workers: {
@@ -208,6 +214,8 @@ export const tendOf = async (world: World) => {
     githubRefusesFor: (minutes: number) => { refusingUntil = nowMs + minutes * MINUTE_MS },
     /** The daemon refuses every start until told otherwise: a workspace policy, a branch it cannot find. */
     daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
+    /** GitHub refuses every comment until told otherwise: a secondary rate limit on back-to-back content. */
+    githubRefusesComments: (reason: string | null) => { commentRefusal = reason },
     /** The daemon no longer has this session at all, though the roster still lists it — it was killed after the roster was read. */
     daemonLoses: (session: string) => { lost.add(session) },
     /** The daemon moved this session to the archive after the roster was read. */

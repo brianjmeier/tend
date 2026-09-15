@@ -43,11 +43,12 @@ export type Pull = {
 	/** The merge queue held it once and let it go. */
 	wasDequeued?: boolean;
 	waitingHours?: number;
-	/** The head Brian last reviewed, and how. */
+	/** The head Brian last reviewed. */
 	myReviewAt?: string;
-	myReviewState?: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED";
+	/** The head of Brian's last approval or change request; a review that only commented is no verdict. */
+	myVerdictAt?: string;
 	/** An agent's claim comment on the review: whose, how old, whether it was closed, whether it was for an older head. */
-	reviewClaim?: { by: string; agent?: string; hoursAgo?: number; isClosed?: boolean; atOlderHead?: boolean };
+	reviewClaim?: { by: string; agent?: string; hoursAgo?: number; isClosed?: boolean; closedBy?: string; atOlderHead?: boolean };
 	/** Brian approved an earlier head. */
 	myApprovalIsStale?: boolean;
 	needsVolunteer?: boolean;

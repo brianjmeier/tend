@@ -14,8 +14,9 @@ export const isMuted = (pr: PullRequest) => pr.memory.mutedAt === "*" || pr.memo
 export const isAsked = (pr: PullRequest, me: string) => pr.gh.requestedReviewers.includes(me)
 const isOurHeadCommit = (pr: PullRequest, me: string) => pr.gh.lastCommitBy === me
 export const isHandledAtHead = (pr: PullRequest) => pr.memory.handledAt === pr.gh.head
-export const isClaimedByAnother = (pr: PullRequest, me: string) =>
-  pr.gh.reviewClaim !== null && pr.gh.reviewClaim.by !== me && pr.gh.reviewClaim.ageMs < CLAIM_TTL_MS
+const isClaimAlive = (pr: PullRequest) => pr.gh.reviewClaim !== null && pr.gh.reviewClaim.ageMs < CLAIM_TTL_MS
+export const isClaimedByAnother = (pr: PullRequest, me: string) => isClaimAlive(pr) && pr.gh.reviewClaim!.by !== me
+export const isClaimedByUs = (pr: PullRequest, me: string) => isClaimAlive(pr) && pr.gh.reviewClaim!.by === me
 const isReviewedAtHead = (pr: PullRequest) => pr.gh.myLastReviewAt === pr.gh.head
 const wasDequeued = (pr: PullRequest) => pr.gh.dequeuedReason !== null
 export const hasGivenUp = (pr: PullRequest) => pr.memory.failedAt === pr.gh.head && pr.memory.retriedAt === pr.gh.head
