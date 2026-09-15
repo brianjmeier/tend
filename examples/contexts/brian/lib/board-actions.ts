@@ -4,7 +4,7 @@ import { mermaidFlowchart } from "./board-authoring/mermaid-flowchart";
 
 const destination = {
 	board: { type: "string", description: "Session board ID." },
-	session: { type: "string", optional: true, description: "Users must select a Workers session. Agents omit this to use their own session." },
+	session: { type: "string", optional: true, description: "Users must select a session of this context. Agents omit this to use their own session." },
 } as const;
 
 const placementInput = {
@@ -32,9 +32,9 @@ const flowchartInput = {
 async function readDestination(tend: Pick<Tend, "board">, input: { session?: string; board: string }, ctx: ActionProps) {
 	const session = ctx.caller.kind === "agent" ? ctx.caller.sessionId : input.session;
 	if (!session || (ctx.caller.kind === "agent" && input.session !== undefined && input.session !== session)) {
-		throw new Error("Select your own session board; users must name a Workers session.");
+		throw new Error("Select your own session board; users must name a session of this context.");
 	}
-	if (!ctx.sessions.some((entry) => entry.id === session)) throw new Error("The session does not belong to this Workers context.");
+	if (!ctx.sessions.some((entry) => entry.id === session)) throw new Error("The session does not belong to this context.");
 	if (!input.board.trim()) throw new Error("A board ID is required.");
 	const target = { session, board: input.board };
 	const answer = await tend.board.read(target);

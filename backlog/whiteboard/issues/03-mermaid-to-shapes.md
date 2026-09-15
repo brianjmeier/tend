@@ -1,7 +1,7 @@
 # WB-03 — Convert Mermaid diagrams into editable shapes
 
 ID: WB-03
-Status: ready-for-agent
+Status: built — evidence below
 Type: task
 Priority: unprioritized
 Blocked by: none (ticket dependencies)
@@ -18,10 +18,12 @@ A caller converts an agreed Mermaid subset into positioned native shapes that bo
 
 ## Acceptance criteria
 
-- [ ] Implement the documented flowchart subset: labeled nodes, directed edges, branches and cycles. Demonstrate conversion and subsequent native edits.
-- [ ] Labels, relationships and placement survive conversion into independently editable native shapes.
-- [ ] Unsupported or invalid input is reported clearly without partially altering the destination board.
-- [ ] Conversion and layout run outside the daemon; core stores geometry without interpreting workflow meaning.
+- [x] Implement the documented flowchart subset: labeled nodes, directed edges, branches and cycles. Demonstrate conversion and subsequent native edits. — `examples/board-authoring/mermaid-flowchart.ts`, documented in `examples/board-authoring/README.md`; `examples/board-authoring/mermaid-flowchart.test.ts` and `tests/acceptance/board-authoring.test.ts` cover branches, cycles, self-cycles and subsequent native edits of a converted drawing.
+- [x] Labels, relationships and placement survive conversion into independently editable native shapes. — The plan is `add` ops for ordinary shapes with namespaced IDs; the acceptance test edits a converted node and arrow with plain `set` ops without reparsing the source.
+- [x] Unsupported or invalid input is reported clearly without partially altering the destination board. — Edge chains, subgraphs, styles, duplicate directed edges, ID collisions, oversized diagrams and partial board reads all refuse before any patch is issued.
+- [x] Conversion and layout run outside the daemon; core stores geometry without interpreting workflow meaning. — The helper is a pure importable function in the examples; contexts call it from an authored action (`boardFlowchart`), and the daemon sees only `board.patch`.
+
+Availability (this PR): the helper is shared at `examples/contexts/brian/lib/board-authoring/` and the `boardFlowchart` / `boardPlace` actions are published by every context in that profile whose agents hold a session board — Workers and PRs. Completion evidence is the try-it step: a new conversation in either context, asked for a diagram, writes flowchart text and inserts it as native shapes.
 
 ## Open questions / prerequisites
 

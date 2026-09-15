@@ -16,7 +16,7 @@ import { projectWorkers, workerCard } from "./lib/worker-delegation";
 import { createProfileWorkers, workspaceTypeScript } from "./lib/profile-workers";
 import { createDeskBackend, type DeskBackend, type DeskRoot, type RevealInput } from "./lib/desk-backend";
 import type { FilesCompleteInput, FilesListInput, FilesReadInput, FilesSaveInput } from "./lib/desk-types";
-import { boardActions } from "./board-actions";
+import { boardActions } from "./lib/board-actions";
 import { withBoardGuidance } from "./board-guidance";
 import { withGcloudAuth } from "./gcloud-guidance";
 import { withMonitorGuidance } from "./monitor-guidance";
