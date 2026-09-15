@@ -54,26 +54,29 @@ type OriginInput = { x?: number; y?: number; anchor?: string; relation?: string;
 function originOf(
 	input: OriginInput,
 	board: BoardReadBoard,
-	measure: () => { w: number; h: number },
+	measure: () => { x: number; y: number; w: number; h: number },
 ): { x: number; y: number } {
 	const isGiven = (fields: unknown[]) => fields.every((field) => field !== undefined);
 	const isAbsent = (fields: unknown[]) => fields.every((field) => field === undefined);
 	const absolute = [input.x, input.y];
 	const relative = [input.anchor, input.relation, input.gap];
-	const isAbsolute = isGiven(absolute) && isAbsent(relative);
+	const isAbsolute = isGiven(absolute) && isAbsent([...relative, input.alignment]);
 	const isRelative = isGiven(relative) && isAbsent(absolute);
 	if (isAbsolute === isRelative) {
 		throw new Error("Give a complete origin: x and y, or an anchor with a relation and a gap — one, not both.");
 	}
 	if (isAbsolute) return { x: input.x!, y: input.y! };
+	/* Measured from an origin of (0,0), so its x/y are how far the drawing reaches
+	   back past the origin — a self-cycle bends above and right of its own box. */
+	const measured = measure();
 	const placed = relativePlacement(board, {
 		anchor: input.anchor!,
 		relation: input.relation as "below" | "rightOf",
 		gap: input.gap!,
 		alignment: (input.alignment ?? "start") as "start" | "center" | "end",
-		size: measure(),
+		size: { w: measured.w, h: measured.h },
 	});
-	return { x: placed.x, y: placed.y };
+	return { x: placed.x - measured.x, y: placed.y - measured.y };
 }
 
 export const boardActions = {

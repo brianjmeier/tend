@@ -107,11 +107,12 @@ entirely if any diagram in the source is invalid. `plan.extent` is the box the
 whole insertion occupies, which a caller can use to place it relative to
 existing content (see `relativePlacement`).
 
-The caller supplies a namespace for this insertion. IDs are deterministic:
-`request42:node:A` and `request42:edge:0`, where edges follow source order.
-When the source holds more than one diagram the identifiers carry its index —
-`request42:0:node:A`, `request42:1:node:A` — so the same node ID may appear in
-each diagram. Any
+The caller supplies a namespace for this insertion. IDs are deterministic and
+always carry the diagram's index, counting from zero: `request42:0:node:A` and
+`request42:0:edge:0`, where edges follow source order. A second diagram in the
+same source is `request42:1:node:A`, so the same node ID may appear in each
+diagram, and reusing a namespace collides whatever either insertion's diagram
+count is. Any
 collision with the supplied board refuses the entire plan; no existing shape is
 replaced and no silent numeric suffix is chosen. Reuse a namespace to reproduce
 a plan against the same read, or choose a fresh namespace for a second insertion.

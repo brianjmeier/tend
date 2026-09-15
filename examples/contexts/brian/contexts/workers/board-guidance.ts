@@ -20,7 +20,8 @@ most of the work is in the text you write before you call anything.
   that does not help answer it is not a node, and a second question is a second
   diagram rather than more boxes in this one.
 - **A node label is a noun phrase or a verb phrase of at most 5 words / 40
-  characters.** No sentence, no comma, no parenthesis, no ticket number, no
+  characters.** The helper's hard limit is 120 characters; 40 is the practice.
+  No sentence, no comma, no parenthesis, no ticket number, no
   “(F3)” tag.
 - **A sentence is not a label.** “the supervisor swallows SIGTERM so the daemon
   never restarts” is two nodes and an edge between them.
@@ -81,7 +82,7 @@ flowchart TD
   logs[logs: stays up] --> why
   why -->|because| sup[supervisor swallows it]
   sup --> fix[trap in the unit]
-  fix --> ok([restarts])
+  fix --> ok(restarts)
 \`\`\`
 
 ## After you draw
@@ -109,9 +110,10 @@ edge chains, subgraphs or styles; exactly one of \`x\`/\`y\` or
 \`anchor\`/\`relation\`/\`gap\` is required, and giving both refuses. Its totals
 across every diagram in the source are at most 80 nodes, 120 edges and 32,768
 source characters, with labels of 1–120 plain characters, node IDs and a
-namespace starting with a letter and running to 24 characters, and a board left
-under 500 shapes. Shape IDs are \`<namespace>:node:<id>\` for a single diagram
-and \`<namespace>:<index>:node:<id>\` when the source holds several. Choose an
+namespace starting with a letter and running to 24 characters, and a board of at
+most 500 shapes. Shape IDs are \`<namespace>:<index>:node:<id>\` and
+\`<namespace>:<index>:edge:<n>\`, where the index is the diagram's position in
+the source and the first diagram is \`0\`. Choose an
 unused namespace; collisions, duplicate directed edges and any invalid diagram
 refuse the whole insertion, which is one additions-only patch. Both actions act
 on your own session, so omit session, and use only actions actually present in

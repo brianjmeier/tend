@@ -61,7 +61,8 @@ so most of the work is in the text you write before you call anything.
   that does not help answer it is not a node, and a second question is a second
   diagram rather than more boxes in this one.
 - **A node label is a noun phrase or a verb phrase of at most 5 words / 40
-  characters.** No sentence, no comma, no parenthesis, no ticket number, no
+  characters.** The helper's hard limit is 120 characters; 40 is the practice.
+  No sentence, no comma, no parenthesis, no ticket number, no
   “(F3)” tag.
 - **A sentence is not a label.** “the supervisor swallows SIGTERM so the daemon
   never restarts” is two nodes and an edge between them.
@@ -115,7 +116,7 @@ flowchart TD
   logs[logs: stays up] --> why
   why -->|because| sup[supervisor swallows it]
   sup --> fix[trap in the unit]
-  fix --> ok([restarts])
+  fix --> ok(restarts)
 \`\`\`
 
 ### After you draw

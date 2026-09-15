@@ -34,13 +34,13 @@ test("converts labeled branches and a cycle to editable native nodes and bound a
   })
   expect(shapes.filter(shape => shape.kind !== "arrow").map(shape => "text" in shape && shape.text))
     .toEqual(["Receive request", "Valid?", "Publish", "Revise"])
-  expect(shapes.find(shape => shape.id === "review1:node:B")?.kind).toBe("diamond")
+  expect(shapes.find(shape => shape.id === "review1:0:node:B")?.kind).toBe("diamond")
   expect(shapes.filter(shape => shape.kind === "arrow").map(shape => [shape.from, shape.to, shape.text]))
     .toEqual([
-      ["review1:node:A", "review1:node:B", undefined],
-      ["review1:node:B", "review1:node:C", "yes"],
-      ["review1:node:B", "review1:node:D", "no"],
-      ["review1:node:D", "review1:node:A", undefined],
+      ["review1:0:node:A", "review1:0:node:B", undefined],
+      ["review1:0:node:B", "review1:0:node:C", "yes"],
+      ["review1:0:node:B", "review1:0:node:D", "no"],
+      ["review1:0:node:D", "review1:0:node:A", undefined],
     ])
   // Every result is plain native geometry: a later edit is independent of the source.
   const edited: Shape[] = structuredClone(shapes)
@@ -73,9 +73,11 @@ test("refuses unsupported or incomplete diagrams without altering the destinatio
   const before = structuredClone(input)
   for (const source of ["", "sequenceDiagram", "flowchart TD\nA --> B", "flowchart TD\nA[X]\nA[Y]",
     "flowchart TD\nA[X]\nclick A callback", "flowchart TD\nA[X]\nstyle A fill:red",
-    "flowchart TD\nA[<script>alert(1)</script>]", "flowchart TD\nA[X] --> B[Y] --> C[Z]",
+    "flowchart TD\nA[X] --> B[Y] --> C[Z]",
     "flowchart TD\nsubgraph S", "flowchart TD\nA[X] -.-> B[Y]", "flowchart TD\nA[X]\n%% comment",
   ]) expect(() => mermaidFlowchart(source, input)).toThrow()
+  expect(() => mermaidFlowchart("flowchart TD\nA[<script>alert(1)</script>]", input))
+    .toThrow('in "A[<script>alert(1)</script>]"')
   expect(input).toEqual(before)
 })
 
@@ -94,7 +96,7 @@ test("keeps a self-cycle visible and accepts plain quoted labels and ellipse nod
   const plan = mermaidFlowchart('flowchart TD; A("Retry later") -->|again| A', options())
   const [node, edge] = plan.patch.ops
   expect(node).toMatchObject({ op: "add", shape: { kind: "ellipse", text: "Retry later" } })
-  expect(edge).toMatchObject({ op: "add", shape: { kind: "arrow", from: "review1:node:A", to: "review1:node:A", text: "again", route: "hand" } })
+  expect(edge).toMatchObject({ op: "add", shape: { kind: "arrow", from: "review1:0:node:A", to: "review1:0:node:A", text: "again", route: "hand" } })
   if (edge?.op !== "add" || edge.shape.kind !== "arrow") throw new Error("expected arrow")
   expect(edge.shape.points?.length).toBeGreaterThan(1)
 })
@@ -116,16 +118,16 @@ test("the existing pure board patcher inserts and independently edits the conver
   const original = { architecture: input.board }
   const inserted = applyBoardPatch(original, "architecture", plan.patch.ops, () => false)!
   const changed = applyBoardPatch(inserted, "architecture", [
-    { op: "set", id: "review1:node:A", fields: { x: 40, text: "Changed independently" } },
-    { op: "set", id: "review1:edge:1", fields: { text: "approved" } },
+    { op: "set", id: "review1:0:node:A", fields: { x: 40, text: "Changed independently" } },
+    { op: "set", id: "review1:0:edge:1", fields: { text: "approved" } },
   ], () => false)!
   expect(changed.architecture!.revision).toBe(14)
   expect(changed.architecture!.shapes.find(shape => shape.id === "personal-note")).toEqual(input.board.shapes[0])
-  expect(changed.architecture!.shapes.find(shape => shape.id === "review1:node:A"))
+  expect(changed.architecture!.shapes.find(shape => shape.id === "review1:0:node:A"))
     .toMatchObject({ x: 40, text: "Changed independently" })
-  expect(changed.architecture!.shapes.find(shape => shape.id === "review1:edge:1"))
-    .toMatchObject({ from: "review1:node:B", to: "review1:node:C", text: "approved" })
-  expect(inserted.architecture!.shapes.find(shape => shape.id === "review1:node:A"))
+  expect(changed.architecture!.shapes.find(shape => shape.id === "review1:0:edge:1"))
+    .toMatchObject({ from: "review1:0:node:B", to: "review1:0:node:C", text: "approved" })
+  expect(inserted.architecture!.shapes.find(shape => shape.id === "review1:0:node:A"))
     .toMatchObject({ text: "Receive request" })
   expect(original.architecture.shapes).toHaveLength(1)
 })
@@ -167,16 +169,34 @@ A[Done]
   expect(plan.extent.h).toBeGreaterThanOrEqual(bottom(1) - 200)
 })
 
-test("a second diagram may repeat node IDs, and one diagram keeps the plain namespace", () => {
+test("every diagram is indexed, so a reused namespace collides at any diagram count", () => {
   const single = mermaidFlowchart("flowchart TD\nA[One] --> B[Two]", options())
   expect(single.patch.ops.flatMap(op => op.op === "add" ? [op.shape.id] : []))
-    .toEqual(["review1:node:A", "review1:node:B", "review1:edge:0"])
+    .toEqual(["review1:0:node:A", "review1:0:node:B", "review1:0:edge:0"])
   const pair = mermaidFlowchart("flowchart TD\nA[One] --> B[Two]\nflowchart TD\nA[One] --> B[Two]", options())
   expect(pair.patch.ops.flatMap(op => op.op === "add" ? [op.shape.id] : []))
     .toEqual([
       "review1:0:node:A", "review1:0:node:B", "review1:0:edge:0",
       "review1:1:node:A", "review1:1:node:B", "review1:1:edge:0",
     ])
+  const drawn = pair.patch.ops.flatMap(op => op.op === "add" ? [op.shape] : [])
+  expect(() => mermaidFlowchart("flowchart TD\nA[One] --> B[Two]", { ...options(), board: { revision: 13, shapes: drawn } }))
+    .toThrow("collision")
+})
+
+test("a self-cycle's bends are inside the reported extent, above and right of its box", () => {
+  const plan = mermaidFlowchart("flowchart TD\nA[Loop] --> A", options())
+  const bends = plan.patch.ops.flatMap(op =>
+    op.op === "add" && op.shape.kind === "arrow" ? op.shape.points ?? [] : [])
+  expect(bends.length).toBeGreaterThan(1)
+  for (const bend of bends) {
+    expect(bend.x).toBeGreaterThanOrEqual(plan.extent.x)
+    expect(bend.y).toBeGreaterThanOrEqual(plan.extent.y)
+    expect(bend.x).toBeLessThanOrEqual(plan.extent.x + plan.extent.w)
+    expect(bend.y).toBeLessThanOrEqual(plan.extent.y + plan.extent.h)
+  }
+  expect(Math.min(...bends.map(bend => bend.y))).toBeLessThan(200)
+  expect(plan.extent.y).toBeLessThan(200)
 })
 
 test("the bounds are totals across the diagrams, and one bad diagram refuses them all", () => {
@@ -186,7 +206,8 @@ test("the bounds are totals across the diagrams, and one bad diagram refuses the
     `flowchart TD\n${Array.from({ length: count }, (_, n) => `N${from + n}[Node]`).join("\n")}`
   expect(() => mermaidFlowchart(`${nodes(41, 0)}\n${nodes(41, 41)}`, input)).toThrow("80")
   expect(() => mermaidFlowchart("flowchart TD\nA[Fine]\nflowchart TD\nA[X] --> B[Y] --> C[Z]", input)).toThrow()
-  expect(() => mermaidFlowchart("flowchart TD\nA[Fine]\nflowchart TB\nA[X]", input)).toThrow()
+  expect(() => mermaidFlowchart("flowchart TD\nA[Fine]\nflowchart TB\nA[X]", input))
+    .toThrow("start with flowchart TD or flowchart LR")
   expect(() => mermaidFlowchart("A[X]\nflowchart TD\nA[X]", input)).toThrow("flowchart TD")
   expect(() => mermaidFlowchart("flowchart TD\nA[Fine]\nflowchart TD", input)).toThrow("labeled node")
   expect(input).toEqual(before)

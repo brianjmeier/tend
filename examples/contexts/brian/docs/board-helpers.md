@@ -29,7 +29,7 @@ The converter accepts `flowchart TD` or `LR`, one directed edge per statement,
 plain labels, rectangles, ellipses, diamonds, cycles, and branches. It refuses
 edge chains, subgraphs, styles, alternate arrows, and advanced Mermaid syntax.
 Limits: 80 nodes, 120 edges, 32,768 source characters, 120 characters per label,
-and 500 total board shapes. IDs use the namespace, such as `review1:node:A`.
+and 500 total board shapes. IDs use the namespace, such as `review1:0:node:A`.
 
 ## Several diagrams in one source
 
@@ -43,8 +43,8 @@ the first block sits at the resolved origin, and each next block follows the
 one before it — below a `TD` block, to the right of an `LR` block — with a
 120-pixel gap. Node IDs may repeat between diagrams, because shape IDs carry
 the diagram's index: `<namespace>:<index>:node:<id>` and
-`<namespace>:<index>:edge:<n>`. A source with a single diagram keeps the
-original `<namespace>:node:<id>`, so existing callers are unchanged.
+`<namespace>:<index>:edge:<n>`. A single diagram is indexed too, as `0`, so a
+namespace reused across insertions collides whatever each one's diagram count.
 
 The limits above are totals across every diagram in the source, and the result
 is still one additions-only patch: any invalid diagram, duplicate directed edge

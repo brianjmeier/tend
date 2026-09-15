@@ -24,10 +24,10 @@ export type FlowchartInput = {
 const refuse = (detail: string): never => { throw new Error(`Flowchart: ${detail}`) }
 const isFinitePlace = (...values: number[]): boolean => values.every(Number.isFinite)
 const identifier = /^[A-Za-z][A-Za-z0-9_]{0,23}$/
-const label = (raw: string): string => {
+const label = (raw: string, within: string): string => {
   const text = raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw
   if (text.trim().length === 0 || text.length > 120 || /[\[\]{}()<>|;"\\\x00-\x1f]/.test(text)) {
-    return refuse("labels must contain 1–120 plain characters, without markup or syntax delimiters.")
+    return refuse(`labels must contain 1–120 plain characters, without markup or syntax delimiters, in "${within}".`)
   }
   return text
 }
@@ -42,8 +42,9 @@ function sections(source: string): Section[] {
   const found: Section[] = []
   for (const statement of source.split(/[\r\n;]+/).map(line => line.trim()).filter(Boolean)) {
     const header = /^flowchart (TD|LR)$/.exec(statement)
+    const isBadHeader = header === null && /^flowchart(\s+\S+)?$/.test(statement)
     if (header !== null) found.push({ direction: header[1] as Direction, statements: [] })
-    else if (found.length === 0) return refuse("start with flowchart TD or flowchart LR.")
+    else if (isBadHeader || found.length === 0) return refuse("start with flowchart TD or flowchart LR.")
     else found[found.length - 1]!.statements.push(statement)
   }
   if (found.length === 0) return refuse("start with flowchart TD or flowchart LR.")
@@ -67,7 +68,7 @@ function parseSection(section: Section, budget: Budget): Graph {
     const id = match[1]!
     const bracket = brackets.find(candidate => match[candidate.group] !== undefined) ?? null
     if (bracket === null) return id
-    const node: Node = { id, text: label(match[bracket.group]!), kind: bracket.kind }
+    const node: Node = { id, text: label(match[bracket.group]!, token.trim()), kind: bracket.kind }
     const previous = nodes.get(id) ?? null
     if (previous !== null && (previous.text !== node.text || previous.kind !== node.kind)) {
       refuse(`conflicting declaration for ${id}.`)
@@ -88,7 +89,7 @@ function parseSection(section: Section, budget: Budget): Graph {
       if (target.startsWith("|")) {
         const end = target.indexOf("|", 1)
         if (end < 0) refuse("unclosed edge label.")
-        text = label(target.slice(1, end))
+        text = label(target.slice(1, end), statement)
         target = target.slice(end + 1).trim()
       }
       const to = reference(target)
@@ -169,11 +170,13 @@ const selfLoopPoints = (box: Box): Point[] => [
 function layoutArrows(
   graph: Graph, boxes: Map<string, Box>, prefix: string,
   nodeId: (id: string) => string, reserve: (id: string) => string,
-): Shape[] {
-  return graph.edges.map((edge, index): Shape => {
+): { shapes: Shape[]; bends: Point[] } {
+  const bends: Point[] = []
+  const shapes = graph.edges.map((edge, index): Shape => {
     const isSelfLoop = edge.from === edge.to
     const points = isSelfLoop ? selfLoopPoints(boxes.get(edge.from)!) : []
     if (!isFinitePlace(...points.flatMap(point => [point.x, point.y]))) refuse("layout coordinates overflow.")
+    bends.push(...points)
     return {
       id: reserve(`${prefix}:edge:${index}`), kind: "arrow",
       from: nodeId(edge.from), to: nodeId(edge.to), route: isSelfLoop ? "hand" : "auto",
@@ -181,13 +184,17 @@ function layoutArrows(
       ...(edge.text === undefined ? {} : { text: edge.text }),
     }
   })
+  return { shapes, bends }
 }
 
-const extentOf = (origin: Point, boxes: Box[]): Extent => ({
-  x: origin.x, y: origin.y,
-  w: Math.max(...boxes.map(box => box.x + box.w)) - origin.x,
-  h: Math.max(...boxes.map(box => box.y + box.h)) - origin.y,
-})
+/** Everything drawn, bends included: a self-cycle reaches above and right of its box. */
+const extentOf = (boxes: Box[], bends: Point[]): Extent => {
+  const xs = [...boxes.flatMap(box => [box.x, box.x + box.w]), ...bends.map(bend => bend.x)]
+  const ys = [...boxes.flatMap(box => [box.y, box.y + box.h]), ...bends.map(bend => bend.y)]
+  const x = Math.min(...xs)
+  const y = Math.min(...ys)
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }
+}
 
 /** One diagram, from one origin, plus the box extent it occupies. */
 function layoutDiagram(graph: Graph, origin: Point, prefix: string, reserve: (id: string) => string): {
@@ -196,7 +203,7 @@ function layoutDiagram(graph: Graph, origin: Point, prefix: string, reserve: (id
   const nodeId = (id: string) => `${prefix}:node:${id}`
   const boxes = layoutBoxes(graph, origin, nodeId, reserve)
   const arrows = layoutArrows(graph, boxes, prefix, nodeId, reserve)
-  return { shapes: [...boxes.values(), ...arrows], extent: extentOf(origin, [...boxes.values()]) }
+  return { shapes: [...boxes.values(), ...arrows.shapes], extent: extentOf([...boxes.values()], arrows.bends) }
 }
 
 const BLOCK_GAP = 120
@@ -220,10 +227,6 @@ const cover = (bounds: Extent, extent: Extent): Extent => {
   }
 }
 
-/** One diagram keeps the plain namespace; several are told apart by their index. */
-const diagramPrefix = (namespace: string, index: number, count: number): string =>
-  count === 1 ? namespace : `${namespace}:${index}`
-
 const reserverOver = (taken: readonly string[]): ((id: string) => string) => {
   const ids = new Set(taken)
   return (id: string) => {
@@ -241,7 +244,7 @@ function stackDiagrams(graphs: Graph[], namespace: string, origin: Point, reserv
   let at: Point = { x: origin.x, y: origin.y }
   let bounds: Extent = { x: origin.x, y: origin.y, w: 0, h: 0 }
   for (const [index, graph] of graphs.entries()) {
-    const placed = layoutDiagram(graph, at, diagramPrefix(namespace, index, graphs.length), reserve)
+    const placed = layoutDiagram(graph, at, `${namespace}:${index}`, reserve)
     shapes.push(...placed.shapes)
     bounds = cover(bounds, placed.extent)
     at = nextBlockOrigin(at, graph.direction, placed.extent)

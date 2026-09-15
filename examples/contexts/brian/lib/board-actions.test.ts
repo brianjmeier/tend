@@ -63,6 +63,7 @@ test("exactly one origin: both or neither refuses, and the board is never patche
 	]) {
 		await expect(flowchart(input)).rejects.toThrow();
 	}
+	await expect(flowchart({ board: "sheet", source, namespace: "ns", x: 0, y: 0, alignment: "center" })).rejects.toThrow("complete origin");
 	await expect(flowchart({ board: "sheet", source, namespace: "ns", anchor: "missing", relation: "below", gap: 10 })).rejects.toThrow("anchor");
 	await expect(flowchart({ board: "sheet", source, namespace: "ns", anchor: "note", relation: "below", gap: 10 })).rejects.toThrow("rect, ellipse or diamond");
 	expect(patches).toHaveLength(0);
@@ -77,6 +78,19 @@ test("several diagrams in one anchored call are one patch, stacked from the reso
 	const drawn = boxes(patches[0]!);
 	expect(drawn.map((box) => box.id)).toEqual(["ns:0:node:A", "ns:0:node:B", "ns:1:node:A"]);
 	expect(Math.min(...drawn.map((box) => box.y))).toBe(plan.y + plan.h + 20);
+});
+
+test("a self-cycle anchored below a box keeps its bends clear of the anchor", async () => {
+	const { patches, flowchart } = fixture();
+	const answer = await flowchart({ board: "sheet", source: "flowchart TD\nA[Loop] --> A", namespace: "ns", anchor: "plan", relation: "below", gap: 10 });
+	const bends = patches[0]!.ops.flatMap((op) => (op.op === "add" && op.shape.kind === "arrow" ? op.shape.points ?? [] : []));
+	expect(bends.length).toBeGreaterThan(1);
+	for (const bend of bends) {
+		expect(bend.y).toBeGreaterThanOrEqual(plan.y + plan.h + 10);
+		expect(bend.x).toBeGreaterThanOrEqual(plan.x);
+	}
+	/* The reported origin is the boxes', which sits below the bends the anchor had to clear. */
+	expect(answer.origin.y).toBeGreaterThan(plan.y + plan.h + 10);
 });
 
 test("an agent may not draw on another session's board", async () => {
