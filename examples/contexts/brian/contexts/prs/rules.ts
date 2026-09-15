@@ -21,6 +21,7 @@ const isReviewedAtHead = (pr: PullRequest) => pr.gh.myLastReviewAt === pr.gh.hea
 const wasDequeued = (pr: PullRequest) => pr.gh.dequeuedReason !== null
 export const hasGivenUp = (pr: PullRequest) => pr.memory.failedAt === pr.gh.head && pr.memory.retriedAt === pr.gh.head
 
+export const isCaughtUp          = wait("isCaughtUp",          "GitHub has not caught up", (pr) => pr.gh.readAt > pr.memory.actedAt)
 export const isMine              = rule("isMine",              "theirs",                (pr, me) => pr.gh.author === me)
 export const isNotMine           = rule("isNotMine",           "yours",                 (pr, me) => pr.gh.author !== me)
 export const isOpen              = rule("isOpen",              "draft",                 (pr) => !pr.gh.isDraft && !pr.gh.isMerged)
@@ -42,7 +43,7 @@ export const hasNoDraft          = rule("hasNoDraft",          "draft waits for 
 export const isOurHead            = rule("isOurHead",            "not our push",          isOurHeadCommit)
 export const isReviewBotBehind    = rule("isReviewBotBehind",    "review bot is current",  (pr) => pr.gh.reviewBotReviewedAt !== pr.gh.head)
 export const hasHeadSettled       = rule("hasHeadSettled",       "pushed just now",       (pr) => pr.gh.headAgeMs >= NUDGE_AFTER_MS)
-export const isNotNudgedThisHead  = rule("isNotNudgedThisHead",  "already asked",         (pr) => !pr.gh.hasNudgedThisHead)
+export const isNotNudgedThisHead  = rule("isNotNudgedThisHead",  "already asked",         (pr) => !pr.gh.hasNudgedThisHead && pr.memory.nudgedAt !== pr.gh.head)
 export const isParentNotOwingFix = wait("isParentNotOwingFix", "waiting for its parent", (pr, me) => pr.parent === null || !doesOweFix.holds(pr.parent, me))
 
 export const NUDGE_AFTER_MS = 30 * 60_000

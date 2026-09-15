@@ -211,6 +211,11 @@ export const tendOf = async (world: World) => {
       nowMs += 4 * MINUTE_MS
       await store.tick()
     },
+    /** The next tick, half a minute on: sooner than GitHub is read again, so the snapshot is the one the last tick acted on. */
+    tickSoon: async () => {
+      nowMs += MINUTE_MS / 2
+      await store.tick()
+    },
     wait: (minutes: number) => { nowMs += minutes * MINUTE_MS },
     /** What happens out in the world while GitHub is still answering the next read. */
     whileGitHubAnswers: (meanwhile: () => Promise<void>) => { whileAnswering = meanwhile },

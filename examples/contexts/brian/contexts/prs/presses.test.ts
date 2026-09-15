@@ -256,7 +256,7 @@ describe("a Review that cannot start yet still keeps Brian's words", () => {
 
 describe("Fix on a child whose parent still owes a fix", () => {
 	const red = (number: number, over: Partial<WorldPull> = {}): WorldPull => mine({ number, ci: "failing", failingChecks: ["unit"], ...over });
-	const stack = () => [red(1, { branch: "b/1", base: "main", head: PRIOR_HEAD }), red(2, { branch: "b/2", base: "b/1" })];
+	const stack = () => [red(1, { branch: "b/1", base: "main", head: PRIOR_HEAD }), red(2, { branch: "b/2", base: "b/1", reviewBot: "reviewedHead" })];
 
 	test("queues: the row is pending behind its parent, and the fixer starts once the parent owes nothing", async () => {
 		const tend = await standing({ prs: stack() });

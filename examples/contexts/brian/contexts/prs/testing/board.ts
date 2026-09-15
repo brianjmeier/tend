@@ -61,6 +61,7 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     headAgeMs: (pull.headAgeMinutes ?? 60) * 60_000,
     reviewBotReviewedAt: pull.reviewBot === "reviewedHead" ? head : pull.reviewBot === "reviewedOlderHead" ? OLDER_HEAD : null,
     hasNudgedThisHead: pull.hasNudgedThisHead ?? false,
+    readAt: now,
     reviewClaim: claimOf(pull, dev),
   }
 }

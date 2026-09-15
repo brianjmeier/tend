@@ -48,22 +48,32 @@ type Page = { rateLimit?: { cost: number; remaining: number; limit: number; rese
 
 export type Store = ReturnType<typeof makeStore>
 
-export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
+export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   let state: StoreState = { prs: [], memories: new Map(), switches: { fixing: "off", reviewing: "off" }, refreshedAt: 0, step: 0, restingUntil: 0, fingerprint: "", budget: null, ...initial }
 
   const beforePress = new Map<number, Memory>()
   const read = () => state
-  const rows = (): Row[] => state.prs.filter((pr) => !pr.gh.isMerged).map((pr) => rowOf(pr, io.settings.me, state.switches, io.now()))
   const memoryOf = (number: number) => state.memories.get(number) ?? EMPTY_MEMORY
   const prOf = (number: number) => state.prs.find((pr) => pr.gh.number === number)
 
   const persist = () => io.file.write(io.settings.statePath, encodeState(state.memories, state.switches))
 
+  // Every change Tend makes on GitHub is stamped here, at the boundary, so no lane can forget to: the PR's memory carries the act on its next write, and its lanes wait for a read that began after it.
+  const acted = new Map<number, number>()
   const write = async (number: number, memory: Memory) => {
-    const memories = new Map(state.memories).set(number, memory)
-    state = { ...state, memories, prs: state.prs.map((pr) => (pr.gh.number === number ? { ...pr, memory } : pr)) }
+    const stamped = { ...memory, actedAt: Math.max(memory.actedAt, acted.get(number) ?? 0) }
+    const memories = new Map(state.memories).set(number, stamped)
+    state = { ...state, memories, prs: state.prs.map((pr) => (pr.gh.number === number ? { ...pr, memory: stamped } : pr)) }
     await persist()
   }
+  const acting = <Args extends unknown[], Result>(change: (number: number, ...args: Args) => Promise<Result>) => async (number: number, ...args: Args): Promise<Result> => {
+    const result = await change(number, ...args)
+    acted.set(number, outer.now())
+    await write(number, memoryOf(number))
+    return result
+  }
+  const io: Io = { ...outer, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), setDraft: outer.github.setDraft && acting(outer.github.setDraft) } }
+  const rows = (): Row[] => state.prs.filter((pr) => !pr.gh.isMerged).map((pr) => rowOf(pr, io.settings.me, state.switches, io.now()))
 
   const setSwitch = async (lane: keyof Switches, mode: Mode) => {
     state = { ...state, switches: { ...state.switches, [lane]: mode } }
@@ -135,9 +145,10 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
       return [number, hasMovedOn ? { ...memory, actionError: null } : memory]
     }))
 
+  // The read is stamped with when it began: an act after that is not in it.
   const refresh = async () => {
-    const { nodes, budget } = await readAllPages()
     const who = { me: io.settings.me, reviewBot: io.settings.reviewBot, now: io.now() }
+    const { nodes, budget } = await readAllPages()
     const facts = nodes.map((node) => factsOf(node, who))
     const synced = await rosterMemories()
     const memories = forgottenAtNewHeads(synced, facts)
@@ -175,6 +186,8 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
       const report = await io.reports.take(pr.memory.session!)
       if (report === null) continue
       stoppedNow.delete(pr.gh.number)
+      // A push is the worker's act on GitHub, told to us by its report.
+      if (report.kind === "pushed") acted.set(pr.gh.number, io.now())
       await write(pr.gh.number, remember(pr.memory, await settle(underMode(pr, state.switches.reviewing), report, io)))
     }
   }
