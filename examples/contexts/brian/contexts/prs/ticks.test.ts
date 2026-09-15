@@ -576,13 +576,22 @@ describe("Reviewing ask or auto", () => {
 describe("the review bot is nudged after a push it has not looked at", () => {
 	const pushed = (over: Partial<WorldPull> = {}): WorldPull => mine(3260, { lastCommitBy: ME, reviewBot: "reviewedOlderHead", headAgeMinutes: 31, ...over });
 
-	test("half an hour after Brian's push, with the bot's review on an older head: one comment asking it to look again", async () => {
+	test("half an hour after Brian's push, with the bot's review on an older head: one comment asking it to look again, and none more while GitHub has not yet shown it", async () => {
 		const tend = await standing({ reviewBot: "coderabbitai", prs: [pushed()] });
 		await tend.tick();
 		expect(commented(tend)).toEqual([{ kind: "commented", pr: 3260, body: "@coderabbitai I pushed, please rereview" }]);
-		tend.github(3260, { hasNudgedThisHead: true });
+		await tend.tick();
 		await tend.tick();
 		expect(commented(tend)).toHaveLength(1);
+	});
+
+	test("a new push he makes at the settled age is asked about again, once", async () => {
+		const tend = await standing({ reviewBot: "coderabbitai", prs: [pushed()] });
+		await tend.tick();
+		tend.github(3260, { head: PUSHED });
+		await tend.tick();
+		await tend.tick();
+		expect(commented(tend).map((event) => event.pr)).toEqual([3260, 3260]);
 	});
 
 	test("half an hour after the push with no review from the bot at all: one comment asking it to review", async () => {

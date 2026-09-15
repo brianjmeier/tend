@@ -24,6 +24,8 @@ export type Memory = {
   draft: Review | null
   /** The head a worker of ours pushed, reviewed or found nothing to do at — the one head stamp only Tend knows. */
   handledAt: Head | null
+  /** The head Tend asked the review bot to look at, kept until GitHub's next read shows the comment. */
+  nudgedAt: Head | null
   /** The head a worker last failed or quit at, and the head it was already woken once at: a second failure there gives up. */
   failedAt: Head | null
   retriedAt: Head | null
@@ -34,7 +36,7 @@ export type Memory = {
   /** The lane's mode at tick time; persisted as off. */
   mode: Mode
 }
-export const EMPTY_MEMORY: Memory = { session: null, question: null, instruction: null, draft: null, handledAt: null, failedAt: null, retriedAt: null, mutedAt: null, pending: null, actionError: null, pressed: false, mode: "off" }
+export const EMPTY_MEMORY: Memory = { session: null, question: null, instruction: null, draft: null, handledAt: null, nudgedAt: null, failedAt: null, retriedAt: null, mutedAt: null, pending: null, actionError: null, pressed: false, mode: "off" }
 
 export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null }
 
@@ -47,11 +49,11 @@ export type Outcome =
   | { kind: "nothing"; session: Session; head: Head }
   | { kind: "failed"; session: Session | null; head: Head }
   | { kind: "retired"; session: null }
-  | { kind: "commented" }
+  | { kind: "commented"; head: Head }
 
 // A press stands until the lane's expected outcome; a failure keeps it for one wake at that head, then lets go.
 export const remember = (memory: Memory, outcome: Outcome): Memory => {
-  if (outcome.kind === "commented") return { ...memory, mode: "off" }
+  if (outcome.kind === "commented") return { ...memory, mode: "off", nudgedAt: outcome.head }
   const settled: Memory = { ...memory, mode: "off", pending: null, actionError: null, pressed: false, session: outcome.session, draft: null, question: null, instruction: null, failedAt: null, retriedAt: null }
   switch (outcome.kind) {
     case "started":  return { ...memory, mode: "off", pending: null, actionError: null, session: outcome.session, retriedAt: memory.failedAt === outcome.head ? outcome.head : memory.retriedAt }

@@ -168,7 +168,7 @@ export const nudgeLane: Lane = {
   work: async (pr, io) => {
     const ask = pr.gh.reviewBotReviewedAt === null ? "please review" : "I pushed, please rereview"
     await io.github.comment(pr.gh.number, `@${io.settings.reviewBot} ${ask}`)
-    return { kind: "commented" }
+    return { kind: "commented", head: pr.gh.head }
   },
 }
 

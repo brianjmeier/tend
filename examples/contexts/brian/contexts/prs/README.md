@@ -22,7 +22,7 @@ Each file imports only from the ones to its left.
   already nudged the bot at this head, and any agent's standing review claim
   (below).
 - **memory.ts** — `Memory` (session · question · instruction · draft ·
-  handledAt · mutedAt · pressed) and the two ways it changes: `remember` over a
+  handledAt · nudgedAt · mutedAt · pressed) and the two ways it changes: `remember` over a
   worker's `Outcome`, and `presses` for Brian's. `prs.json` is the whole
   persisted state.
 - **rules.ts** — every reason a PR is or is not picked, as a named question
