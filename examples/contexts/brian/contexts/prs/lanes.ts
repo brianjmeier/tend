@@ -22,6 +22,7 @@ export type Io = {
   workers: {
     delegate: (input: { goal: string; branch: string }) => Promise<Session>
     send: (session: Session, body: string) => Promise<void>
+    /** Off the board, into the archive: what it said is kept, and nothing is sent to it again. */
     stop: (session: Session) => Promise<void>
     retire: (session: Session) => Promise<void>
   }

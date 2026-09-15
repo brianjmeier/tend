@@ -151,8 +151,7 @@ export const tendOf = async (world: World) => {
       },
       stop: async (session) => {
         happened.push({ kind: "stopped", session: session.id })
-        const live = roster.get(session.id)
-        if (live !== undefined) roster.set(session.id, { ...live, running: false })
+        roster.delete(session.id)
       },
       retire: async (session) => {
         happened.push({ kind: "stopped", session: session.id })

@@ -291,15 +291,19 @@ describe("the presses that touch no worker", () => {
 		]);
 	});
 
-	test("Stop ends a working worker; the PR is his again, the session kept for the next press", async () => {
+	test("Stop ends a working worker; the PR is his again, the session forgotten, and the next press starts afresh", async () => {
 		const tend = await standing({ prs: [mine({ ci: "failing" })] });
 		await tend.press.fix(3462);
 		await tend.tick();
 		await tend.press.stop(3462);
 		expect(tend.happened.filter((event) => event.kind === "stopped")).toEqual([{ kind: "stopped", session: "sess-1" }]);
 		expect(row(tend, 3462)).toMatchObject({ plate: "needsYou", press: "Fix" });
-		expect((await tend.remembered(3462)).session).toBe("sess-1");
+		expect((await tend.remembered(3462)).session).toBeNull();
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
+		await tend.press.fix(3462);
+		await tend.tick();
+		expect(spoken(tend)).toEqual([]);
+		expect(started(tend).map((event) => event.session)).toEqual(["sess-1", "sess-2"]);
 	});
 });

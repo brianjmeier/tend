@@ -151,7 +151,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 				session.running
 					? promptSessionContinuation(current().tend.sessions, { id: session.id, message: body, revive: false })
 					: sendSessionContinuation(current().tend.sessions, { id: session.id, body, revive: true }),
-			stop: (session) => current().tend.sessions.kill(session.id),
+			stop: (session) => current().tend.sessions.archive(session.id),
 			retire: async (session) => {
 				const { tend, ctx } = current();
 				await delegation.dismiss(tend, workerContext(ctx), { sessionId: session.id });

@@ -186,11 +186,12 @@ export const makeStore = (io: Io, initial: Partial<StoreState> = {}) => {
     for (const pr of quit) await write(pr.gh.number, remember(pr.memory, { kind: "failed", session: pr.memory.session!, head: pr.gh.head }))
   }
 
+  // A stopped session has left the board: the failure is at this head, and the one retry there starts afresh.
   const reapStalled = async () => {
     const stalled = state.prs.filter((pr) => pr.memory.session !== null && isStalled(pr.memory.session, io.now()))
     for (const pr of stalled) {
       await io.workers.stop(pr.memory.session!)
-      await write(pr.gh.number, remember(pr.memory, { kind: "failed", session: { ...pr.memory.session!, running: false }, head: pr.gh.head }))
+      await write(pr.gh.number, remember(pr.memory, { kind: "failed", session: null, head: pr.gh.head }))
     }
   }
 

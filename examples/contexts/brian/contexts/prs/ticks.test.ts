@@ -180,18 +180,20 @@ describe("a pressed Fix", () => {
 		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed twice at this head" });
 	});
 
-	test("a worker silent for twenty minutes, or two hours old, is stopped and woken once; stalled again, the PR is his", async () => {
+	test("a worker silent for twenty minutes, or two hours old, is stopped and a fresh one started once; stalled again, the PR is his", async () => {
 		const stalled = await standing({ prs: [red(3260)] });
 		await stalled.press.fix(3260);
 		await stalled.tick();
 		stalled.wait(21);
 		await stalled.tick();
 		expect(stopped(stalled)).toEqual(["sess-1"]);
-		expect(spoken(stalled).map((event) => event.session)).toEqual(["sess-1"]);
+		expect(spoken(stalled)).toEqual([]);
+		expect(started(stalled).map((event) => event.session)).toEqual(["sess-1", "sess-2"]);
 		expect(row(stalled, 3260)).toMatchObject({ plate: "working" });
 		stalled.wait(21);
 		await stalled.tick();
-		expect(stopped(stalled)).toEqual(["sess-1", "sess-1"]);
+		expect(stopped(stalled)).toEqual(["sess-1", "sess-2"]);
+		expect((await stalled.remembered(3260)).session).toBeNull();
 		expect(row(stalled, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed twice at this head" });
 
 		const old = await standing({ prs: [red(3394)] });
@@ -202,8 +204,8 @@ describe("a pressed Fix", () => {
 			await old.tick();
 		}
 		expect(stopped(old)).toEqual(["sess-1"]);
-		expect(spoken(old)).toHaveLength(1);
-		expect(started(old)).toHaveLength(1);
+		expect(spoken(old)).toEqual([]);
+		expect(started(old)).toHaveLength(2);
 	});
 
 	test("Fix with words on a PR that owes nothing keeps the words; nothing starts until it owes something", async () => {

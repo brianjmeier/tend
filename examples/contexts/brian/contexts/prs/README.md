@@ -43,9 +43,10 @@ Each file imports only from the ones to its left.
     pushed 30+ minutes ago · not nudged at this head → one comment asking it
     to review (or rereview).
   - **cleanup**: merged with a session → retire it.
-  A worker that fails, stalls or quits without a report is woken once more
-  at that head, on the same session; a second failure there gives the PR
-  back to Brian (`failed twice at this head`), and his press re-arms one try.
+  A worker that fails or quits without a report is woken once more at that
+  head, on the same session; one that stalls is archived and a fresh worker
+  starts once at that head. A second failure there gives the PR back to
+  Brian (`failed twice at this head`), and his press re-arms one try.
 - **view.ts** — a PR's situation, read top-down from `SITUATIONS`: the first
   that holds gives the plate, the press standing on the row and the headline.
   `NEXT` is the first failing gate as the action; the four gates carry their
