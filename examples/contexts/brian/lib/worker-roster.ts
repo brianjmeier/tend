@@ -46,12 +46,16 @@ export type WorkerLaunchWorkspace =
 /** A shape to link at spawn (the daemon's SpawnLink): delegate from a shape. */
 export type WorkerLaunchLink = { session?: string; board: string; shape: string };
 
+/** What the Worker is on — a ticket, a PR — as its session wears it from spawn (the daemon's SessionRef): the chip prints the id, `url` is where it lives outside Tend, `target` the desk inside Tend that stands for it. */
+export type WorkerLaunchRef = { kind: string; id: string; url?: string; target?: { context: string; desk: string } };
+
 export type WorkerLaunch = {
 	workspace: WorkerLaunchWorkspace;
 	model?: string;
 	thinkingLevel?: string;
 	interactive?: boolean;
 	link?: WorkerLaunchLink;
+	refs?: WorkerLaunchRef[];
 };
 
 export type RosterEntry = {
@@ -256,14 +260,28 @@ const exactLaunchLink = (value: unknown): WorkerLaunchLink => {
 	};
 };
 
+const exactLaunchRef = (value: unknown): WorkerLaunchRef => {
+	const record = exactly(value, ["kind", "id"], ["url", "target"]);
+	const target = record.target === undefined ? undefined : exactly(record.target, ["context", "desk"]);
+	return {
+		kind: text(record.kind),
+		id: text(record.id),
+		...(record.url === undefined ? {} : { url: text(record.url) }),
+		...(target === undefined ? {} : { target: { context: text(target.context), desk: text(target.desk) } }),
+	};
+};
+
+const exactLaunchRefs = (value: unknown): WorkerLaunchRef[] => (Array.isArray(value) ? value.map(exactLaunchRef) : shape());
+
 const exactLaunch = (value: unknown): WorkerLaunch => {
-	const record = exactly(value, ["workspace"], ["model", "thinkingLevel", "interactive", "link"]);
+	const record = exactly(value, ["workspace"], ["model", "thinkingLevel", "interactive", "link", "refs"]);
 	return {
 		workspace: exactLaunchWorkspace(record.workspace),
 		...(record.model === undefined ? {} : { model: text(record.model) }),
 		...(record.thinkingLevel === undefined ? {} : { thinkingLevel: text(record.thinkingLevel) }),
 		...(record.interactive === undefined ? {} : { interactive: flag(record.interactive) }),
 		...(record.link === undefined ? {} : { link: exactLaunchLink(record.link) }),
+		...(record.refs === undefined ? {} : { refs: exactLaunchRefs(record.refs) }),
 	};
 };
 

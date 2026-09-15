@@ -126,10 +126,10 @@ is what it lists; the Inbox keeps the row until it is answered.
   files no `question` report; prs still reads `memory.question` from its own
   report.
 
-The mount, for the verbs-and-briefs lane, is three lines on `context.ts`:
-`askActions({record: asksRecord(), adapters: {ticket: ticketAdapter(post)}})`
-spread into `actions`, `ticketAnswers` + `settleAndDeliver` on every read,
-and `withAsks` in the store's `build`.
+The Backlog mounts it on `context.ts`: `askActions({record, adapters:
+{ticket: ticketAdapter(comment)}})` into `actions` (redrawn the moment an ask
+or an answer lands), `ticketAnswers` + `settleAndDeliver` on every read, and
+`withAsks` in the store's `build`.
 
 ## What is not here
 

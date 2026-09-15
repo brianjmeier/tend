@@ -1,11 +1,12 @@
-// store.ts — the lane store over one ticket source: its read, its ghosts, and the presses only a ticket has. Imports memory, rules, lanes, view, sources/contract, lib/lanes.
+// store.ts — the lane store over one ticket source: its read (with the open asks folded in), its ghosts, the presses only a ticket has, and what Post does with each kind of proposal. Imports memory, rules, lanes, view, asks, sources/contract, lib/lanes.
 
+import { withAsks } from "./asks"
 import { lanes, settle, type Io } from "./lanes"
 import { fresh } from "./lib/lanes/lane"
 import { makeLaneStore, type Source } from "./lib/lanes/store"
-import { EMPTY_MEMORY, presses, STATE, SWITCHES, type LaneName, type Memory, type Report, type Session, type Spec, type Subject, type SwitchName } from "./memory"
+import { EMPTY_MEMORY, presses, STATE, SWITCHES, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
 import { isNow, stampOf } from "./rules"
-import type { Patch, Ticket } from "./sources/contract"
+import type { Draft, Patch, Ticket } from "./sources/contract"
 import { rowOf, type Row } from "./view"
 
 export const fingerprintOf = (subjects: Subject[]) =>
@@ -21,9 +22,9 @@ export const withMemories = (tickets: Ticket[], memories: Map<string, Memory>): 
 export type Store = ReturnType<typeof makeStore>
 
 export const makeStore = (io: Io) => {
-  const source: Source<Ticket, Subject, Spec, LaneName, string> = {
+  const source: Source<Ticket, Subject, Proposal, LaneName, string> = {
     read: () => io.tickets.list(io.filter()),
-    build: withMemories,
+    build: (tickets, memories) => withAsks(withMemories(tickets, memories), io.asks()),
     keyOf: (s) => s.ticket.id,
     stampOf,
     ghost: (id, before, memory) => ({ ticket: goneTicket(id, before?.ticket), memory }),
@@ -33,7 +34,7 @@ export const makeStore = (io: Io) => {
   }
 
   // Every lane starts its own session: the spec worker's conversation stays the ticket's, and a builder is asked for afresh. The one seam to try continuity at.
-  const core = makeLaneStore<Ticket, Subject, Spec, LaneName, SwitchName, string, Report, Io>({ io, source, lanes, switches: SWITCHES, state: STATE, settle, handoff: fresh() })
+  const core = makeLaneStore<Ticket, Subject, Proposal, LaneName, SwitchName, string, Report, Io>({ io, source, lanes, switches: SWITCHES, state: STATE, settle, handoff: fresh() })
 
   const rows = (): Row[] => core.listed().map((s) => rowOf(s, io.settings.me, core.read().switches, io.now()))
 
@@ -42,6 +43,32 @@ export const makeStore = (io: Io) => {
     await io.tickets.update(id, patch)
     core.amend(id, (s) => ({ ...s, ticket: { ...s.ticket, ...patch } }))
     core.quicken()
+  }
+
+  // A ticket Tend creates is Brian's; the source names it and the next read lists it.
+  const create = async (ticket: Draft): Promise<string> => {
+    const id = await io.tickets.create(ticket)
+    core.quicken()
+    return id
+  }
+
+  /** What Post does with each kind of proposal; a spec is posted as a comment and marks the ticket specced at the text it stands at. */
+  const APPLY: { [K in Proposal["kind"]]: (id: string, proposal: Extract<Proposal, { kind: K }>) => Promise<void> } = {
+    spec: async (id, proposal) => {
+      const subject = core.subjectOf(id)
+      if (subject === undefined) throw new Error(`${id} is no longer on the board.`)
+      await io.tickets.comment(id, proposal.body)
+      await core.write(id, presses.postDone(core.memoryOf(id), stampOf(subject), "spec"))
+    },
+    comment: async (_id, proposal) => { await io.tickets.comment(proposal.id, proposal.text) },
+    create: async (_id, proposal) => { for (const ticket of proposal.tickets) await create(ticket) },
+    update: async (_id, proposal) => { await update(proposal.id, proposal.patch) },
+  }
+
+  // A session of ours that proposed hears what became of it; a builder is Workers' and is not spoken to from here — its brief says so. The spec itself is the worker's last word, so nothing follows it.
+  const tellProposer = async (id: string, draft: Proposal, words: string) => {
+    const session = draft.by === undefined || draft.kind === "spec" ? undefined : core.ownedSessions(core.memoryOf(id)).find((candidate) => candidate.id === core.memoryOf(id).sessions[draft.by!]?.id)
+    if (session !== undefined) await io.workers.send(session, words)
   }
 
   const actions = {
@@ -58,22 +85,34 @@ export const makeStore = (io: Io) => {
     // Not now is a mute for good; the source keeps the ticket, Tend keeps it off the page.
     notNow:  (id: string) => core.actions.mute(id, "*"),
     unmute:  core.actions.unmute,
-    discard: core.actions.discard,
     stop:    core.actions.stop,
-    // Post puts the drafted spec on the ticket and marks it specced at the text it stands at; a ticket edited since reads `changed since spec`, never unspecced.
+    // A write a session makes under a lane in ask waits here for Brian: one proposal per ticket, a second refused until he posts or discards the first.
+    propose: async (id: string, proposal: Proposal) => {
+      if (core.subjectOf(id) === undefined) throw new Error(`${id} is no longer on the board.`)
+      const standing = core.memoryOf(id).draft
+      if (standing !== null) throw new Error(`A proposal (${standing.kind}) already waits on ${id}; Brian posts or discards it first. End your turn and wait.`)
+      await core.write(id, { ...core.memoryOf(id), draft: proposal })
+    },
+    // Post applies the waiting proposal to the source; a ticket edited since a posted spec reads `changed since spec`, never unspecced.
     post:    async (id: string) => {
-      const subject = core.subjectOf(id)
       const draft = core.memoryOf(id).draft
-      if (subject === undefined || draft === null) throw new Error(`${id} has no spec to post`)
-      await io.tickets.comment(id, draft.body)
-      await core.write(id, presses.postDone(core.memoryOf(id), stampOf(subject), "spec"))
+      if (draft === null) throw new Error(`${id} has nothing to post`)
+      await (APPLY[draft.kind] as (id: string, proposal: Proposal) => Promise<void>)(id, draft)
+      await core.write(id, presses.discard(core.memoryOf(id)))
+      await tellProposer(id, draft, `Brian posted your ${draft.kind} on ${id}; it is on ${io.tickets.name} now.`)
       core.quicken()
     },
+    discard: async (id: string) => {
+      const draft = core.memoryOf(id).draft
+      await core.actions.discard(id)
+      if (draft !== null) await tellProposer(id, draft, `Brian discarded your ${draft.kind} on ${id}.`)
+    },
     update,
+    create,
     // A Worker that took the ticket up on its own hands its session over, as the lane's.
     adopt:   (id: string, lane: LaneName, session: Session) => core.actions.adopt(id, lane, session),
     setSwitch: core.actions.setSwitch,
   }
 
-  return { read: core.read, rows, load: core.load, refresh: core.refresh, quicken: core.quicken, tick: core.tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, actions }
+  return { read: core.read, rows, listed: core.listed, subjectOf: core.subjectOf, memoryOf: core.memoryOf, load: core.load, refresh: core.refresh, quicken: core.quicken, tick: core.tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, actions }
 }

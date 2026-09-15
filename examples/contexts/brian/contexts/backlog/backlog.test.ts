@@ -54,11 +54,12 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
   let builders = 0
   let file: string | null = null
   const io: Io = {
-    settings: { me: ME, capacity: 10, statePath: "backlog.json", branch: "brian" },
+    settings: { me: ME, capacity: 10, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" },
     now: () => now,
     file: { read: async () => file, write: async (_path, text) => { file = text } },
     roster: async () => [...roster.values()],
     filter: () => DEFAULT_FILTER,
+    asks: () => [],
     tickets: {
       name: "Linear · THE",
       list: async () => listed,
@@ -153,7 +154,7 @@ const specced = async (tend: Tend, id: string) => {
   await tend.store.actions.setSwitch("speccing", "auto")
   await tend.tick()
   const session = started(tend).find((event) => event.ticket === id)!.session
-  tend.report(session, { kind: "spec", body: "the spec", findings: [] })
+  tend.report(session, { kind: "spec", body: "the spec" })
   await tend.tick()
   await tend.store.actions.setSwitch("speccing", "off")
   return session
@@ -204,7 +205,7 @@ describe("speccing", () => {
     await tend.tick()
     expect(started(tend)).toMatchObject([{ ticket: "THE-1", session: "sess-1", branch: "brian/the-1" }])
     expect(started(tend)[0]!.goal).toContain("Spec ticket THE-1: Accept net-new Deadline notifications.")
-    expect(started(tend)[0]!.goal).toContain("waits for Brian as a draft")
+    expect(started(tend)[0]!.goal).toContain("waits for Brian on the desk as a proposal")
     expect(tend.row("THE-1")).toMatchObject({ plate: "later", press: "stop", headline: "Speccing" })
   })
 
@@ -216,10 +217,10 @@ describe("speccing", () => {
     await tend.store.actions.go("THE-1")
     await tend.tick()
     expect(started(tend)).toMatchObject([{ ticket: "THE-1", session: "sess-1" }])
-    tend.report("sess-1", { kind: "spec", body: "What: …\nWhere: …", findings: ["duplicate of THE-9?"] })
+    tend.report("sess-1", { kind: "spec", body: "What: …\nWhere: …" })
     await tend.tick()
     expect(commented(tend)).toEqual([])
-    expect(tend.row("THE-1")).toMatchObject({ press: "post", headline: "Spec drafted · 1 findings", headlineTone: "warn", isSpecced: false })
+    expect(tend.row("THE-1")).toMatchObject({ press: "post", headline: "Spec drafted", headlineTone: "warn", isSpecced: false })
     await tend.store.actions.post("THE-1")
     expect(commented(tend)).toEqual([{ kind: "commented", ticket: "THE-1", body: "What: …\nWhere: …" }])
     expect(tend.row("THE-1")).toMatchObject({ headline: "Specced", isSpecced: true, wants: null })
@@ -240,7 +241,7 @@ describe("speccing", () => {
   test("under auto, the spec goes straight onto the ticket", async () => {
     const tend = await standing([{ id: "THE-1" }], { speccing: "auto" })
     await tend.tick()
-    tend.report("sess-1", { kind: "spec", body: "the spec", findings: [] })
+    tend.report("sess-1", { kind: "spec", body: "the spec" })
     await tend.tick()
     expect(commented(tend)).toEqual([{ kind: "commented", ticket: "THE-1", body: "the spec" }])
     expect(tend.row("THE-1")).toMatchObject({ headline: "Specced", isSpecced: true })
@@ -287,9 +288,9 @@ describe("starting", () => {
     const tend = await standing([{ id: "THE-1", status: "inProgress", title: "Emit Deadline events" }], { starting: "auto" })
     await tend.tick()
     expect(started(tend)).toMatchObject([{ ticket: "THE-1", session: "sess-1" }])
-    expect(started(tend)[0]!.goal).toContain("posted to the ticket as filed")
+    expect(started(tend)[0]!.goal).toContain("goes onto the ticket as filed")
     expect(delegated(tend)).toEqual([])
-    tend.report("sess-1", { kind: "spec", body: "the spec", findings: [] })
+    tend.report("sess-1", { kind: "spec", body: "the spec" })
     await tend.tick()
     expect(commented(tend)).toEqual([{ kind: "commented", ticket: "THE-1", body: "the spec" }])
     expect(delegated(tend)).toMatchObject([{ ticket: "THE-1", refs: [{ kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1" }] }])
@@ -357,7 +358,7 @@ describe("starting", () => {
     expect(spoken(tend)[0]!.words).toContain("- which database?")
     expect(spoken(tend)[0]!.words).toContain("- emit only, or emit and deliver?")
     expect(commented(tend)).toHaveLength(1)
-    tend.report("sess-1", { kind: "spec", body: "the spec, with answers", findings: [] })
+    tend.report("sess-1", { kind: "spec", body: "the spec, with answers" })
     await tend.tick()
     expect(commented(tend)).toHaveLength(2)
     expect(delegated(tend)).toHaveLength(2)
@@ -460,7 +461,7 @@ describe("what is remembered", () => {
     await tend.tick()
     await tend.store.actions.go("THE-1")
     await tend.tick()
-    tend.report("sess-1", { kind: "spec", body: "the spec", findings: ["one"] })
+    tend.report("sess-1", { kind: "spec", body: "the spec" })
     await tend.tick()
     const saved = JSON.parse(tend.persisted()!) as { version: number; switches: unknown; memories: Record<string, { draft: unknown; sessions: unknown }> }
     expect(saved.version).toBe(1)

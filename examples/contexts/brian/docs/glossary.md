@@ -116,6 +116,11 @@ still different questions asked at different moments.
   (`Asked on THE-1` · `Asked #product`), answered by the ticket's next comment
   or Brian's paste. The Backlog files no `question` report — every question
   from a Backlog worker is an ask.
+- **Delegation** (`lib/delegate-requests.ts`) — the `delegate` request: a
+  context asks Workers for a Worker of its own (the Backlog's builder). Workers'
+  tick launches it as its own — clone, roster, lifecycle — and answers with the
+  slot; the asking context finds the session through Workers' roster and never
+  speaks to, stops or reaps it.
 - **Handoff** (`lib/pr-babysitting.ts`) — the `babysit` request: a Worker that
   opened a PR asks PRs to watch it from the same session and checkout. The
   source context compacts and moves the session; only PRs binds the watch and

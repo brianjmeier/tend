@@ -3,11 +3,12 @@
 One store over one ticket source, on [`lib/lanes`](../../lib/lanes/README.md).
 Linear is the memory of the ticket — its status, priority, text and comments;
 Tend remembers what Linear cannot: the spec session, whether the ticket is
-specced, a drafted spec, the builder Workers was asked for, a mute, a press.
+specced, a waiting proposal, the builder Workers was asked for, a mute, a press.
 
 ```
-sources/contract ← memory ← rules ← lanes ← view ← store ← context
-                                            page (view types + lib/lanes/tree)
+sources/contract ← memory ← rules ← briefs ← lanes ← view ← store ← actions ← context
+                                                     page (view types + lib/lanes/tree)
+                            settings · report · filters · builders · asks beside
 ```
 
 - **sources/contract.ts** — `Ticket` (`status` is one fine word: `triage ·
@@ -31,9 +32,25 @@ sources/contract ← memory ← rules ← lanes ← view ← store ← context
   THE and sanitized; `BACKLOG_SMOKE=1` runs the adapter read-only against THE,
   `BACKLOG_SMOKE=write` verifies the mutations once on tickets it makes and
   cancels.
-- **memory.ts** — `Spec` (the draft), `Report = spec · done · nothing · failed
-  · unclear` (a question for Brian goes through `lib/asks`, never a report),
-  lanes `spec · start · cleanup`, switches `speccing · starting`.
+- **memory.ts** — `Spec` (the body alone: the posted Spec card reads the
+  comment), `Proposal = spec · comment · create · update` (+ `by`, the lane
+  whose session proposed) — the one write waiting for Brian on the desk,
+  `Report = spec · done · nothing · failed · unclear` (a question for Brian
+  goes through `lib/asks`, never a report), lanes `spec · start · cleanup`,
+  switches `speccing · starting`.
+- **settings.ts** — `BACKLOG_*` with defaults: `me`, capacity, the state
+  path (`backlog/backlog.json`), the builders' branch prefix and repository,
+  the team, `BACKLOG_PRODUCT_CHANNEL`.
+- **briefs.ts** — what a spec worker and a builder are told: the verbs by
+  name, `ask` before assuming (`to: you` · the ticket · the product channel,
+  posted through the worker's own Slack tool behind its per-message
+  permission and recorded as `to: {slack}`), the leash for the lane's mode,
+  the branch, `unclear` when the scope is not pinned, `babysit` + `done` when
+  the PR is open, `update {status: "done"}` on merge, the report as the
+  completion boundary.
+- **report.ts** — `reportInput` and `reportOf`: `spec{body} · done{summary,
+  pr?} · nothing{reason} · failed{reason} · unclear{questions}`; a missing
+  field is refused by name.
 - **rules.ts** — the stamp is `sha256(text)` (never import from a view
   bundle). Specced is presence in `handled.spec`: a Spec press or a builder's
   `unclear` takes it away; a new comment says `changed since spec` and nothing
@@ -49,12 +66,43 @@ sources/contract ← memory ← rules ← lanes ← view ← store ← context
   A parent with open sub-issues is startable like any ticket. `settle` posts
   a spec under auto and drafts it under ask; `unclear` un-specs, forgets the
   builder and carries the questions to the spec session, which the next tick
-  wakes under its mode. The briefs are placeholders the verbs-and-briefs lane
-  replaces.
+  wakes under its mode.
 - **store.ts** — `handoff: fresh` (every lane its own session — the one seam
   to try continuity at); presses `spec · start · go · answer · post · discard
-  · stop · notNow · unmute · update · adopt · setSwitch`. `update` writes the
-  patch, amends the row and quickens.
+  · stop · notNow · unmute · update · create · propose · adopt · setSwitch`.
+  `update` writes the patch, amends the row and quickens; `propose` files a
+  session's write as the ticket's one waiting proposal; `post` applies it
+  through a `kind → apply` table (a spec is posted and marks specced) and
+  `discard` drops it — either way a spec session of ours hears what became
+  of it. The read folds the open asks in (`withAsks`).
+- **actions.ts** — the agents' verbs as pure functions over `{store, io,
+  caller}`, no Tend import: `read` (the ticket with comments, children,
+  blockers, and what Tend remembers), `search`, `comment`, `create`, `split`,
+  `update(id, patch)`. The one ask-mode rule: a write by a session of one of
+  our own lanes, while that lane is not in auto, waits on the caller's ticket
+  as its proposal; Brian, PRs' babysitter and a Workers session on the ticket
+  write straight through.
+- **filters.ts** — the saved ⌘K selection in its own file beside the
+  memories (`backlog.filters.json`): the selection `io.tickets.list` reads,
+  and the default Brian saved (the contract's until he does); the page's
+  clause shape ↔ the contract's, and the source's facets as ⌘K's choices.
+- **builders.ts** — how a builder is asked of Workers: a `delegate` request
+  in Workers' inbox (`lib/delegate-requests`) carrying the brief, the ticket
+  ref with the Backlog's desk as its target, and the branch; the session
+  stands by the request's handle until Workers launches it and its roster
+  names the session; Workers' `done` rests it and gives it the `#PR` ref;
+  a dismissed builder is forgotten; a refusal or a failed launch is the
+  builder's `failed` report, filed once.
+- **context.ts** — the only file that knows Tend: the Io from Tend's seams
+  (a managed `linear` runner on the Mac, `createProfileWorkers(profile,
+  {namespace: "backlog"})` for the spec sessions, `findOrCreateSession` and
+  the continuation helpers, a mailbox of reports by session id, the builders,
+  the filters file, the asks record), Brian's presses (`spec · start · go ·
+  post · discard · stop · notNow · unmute · setSwitch · filters ·
+  saveFilters · resetFilters · refresh`), `update` and `report` for every
+  agent (`access: "all"`), the verbs for this context's agents, `ask` and
+  `answer` mounted from `lib/asks` with the ticket adapter. The draw is
+  `presentation.ts`'s `BacklogDrawLike`.
 - **view.ts** — `Row` and the situation table; state words capitalized where
   they stand as a state (`No spec` · `Speccing` · `Spec drafted` · `Specced`
   · `Changed since spec` · `Back to spec` · `Wants to spec` · `Wants to
@@ -68,12 +116,61 @@ sources/contract ← memory ← rules ← lanes ← view ← store ← context
   `Asked on THE-1`; `withAsks` folds the open ask to Brian into
   `memory.question`, so `hasNoOpenQuestion` and the `Asks you · …` situation
   read the record. `Ticket.comments?: {id, body, at}[]` is the contract's seam
-  for it (the linear-source lane fills it). The mount — `askActions` on
-  `context.ts`, `ticketAnswers` on the read, `withAsks` in the store's build —
-  is the verbs-and-briefs lane's.
+  for it. A question for the reporter goes onto the ticket at once whatever
+  the lane's mode: its answer is read as the next comment after it.
 - **page.ts** — rows on their own status plate, ordered as ruled (inside Now:
   In review first, then priority bands Urgent → None, then the longest
   unchanged first; elsewhere bands then age), a sub-issue nested under its
-  parent only when both share a plate.
+  parent only when both share a plate. `PLATE_OF_STATUS` lives here, not in
+  view.ts: the page is safe in a view bundle and view.ts (through rules.ts)
+  reaches node.
+
+The view (`tend.view.tsx` → `region.tsx`), over `presentation.ts`'s
+`BacklogDrawLike` — the store's `Row` plus what the daemon's draw adds
+(`refs` the builder's session wears, the open `ask` to Brian, a `wait` on
+another party, `body`, `cycle`, the posted `spec`), the two switches, the
+sources, the filter (`current` clauses, `isDefault`, `choices`, `listed`,
+`cost`), the read's age:
+
+- **presentation.ts** — what the shell reads: `stateOf` (the dot: `needs`
+  only for an ask to Brian, a proposal, a draft or a failure that gave up —
+  never a wait on another session), the sidebar's rows (`target: {desk: id}`),
+  ⌘K's records with the row's verb and the one `Filter…` row, the subtitle
+  (`Linear · THE · 48 listed · 19 no spec · spec ask · start off · read 12m
+  ago`), the menu (Spec lane · Start lane · Refresh), `filterChipsOf` (the
+  clauses as chips with `or` between them, folded past four to `+N`, `✓
+  default` / `edited`, `947 listed · slow`), `leadWordOf` (`Open PR` on an
+  In review row with a PR).
+- **priority.ts** — `bandOfDrop` (the band of the row above the insertion
+  point, the top band at index 0, the row's own band and an empty plate →
+  null) and `stepOf`, shared by a drop and ⌘↑ ⌘↓.
+- **command-center.ts** — the Backlog's own ⌘K, opened by the Filters press,
+  `/` and the catalog's `Filter…` row: Needs you (while non-empty) · Filters
+  (a facet word opens its values inline; cycle relative by default, a literal
+  number after with its dates) · This ticket (the highlighted row's verbs) ·
+  Page (the lanes' modes, Refresh, the folds, Save as default / Reset) · Jump
+  to. Every filter choice dispatches `filters {clauses}` — every clause
+  narrowed the same way — so the daemon saves it and the next read is
+  narrower.
+- **region.tsx** — the page: Now · Next · Later · Not now (the last two
+  folded with `specced N · no spec M` inline), column headers on every open
+  plate, one 40px line per ticket (`grip · dot · priority bars · id↗ · title
+  · #PR · project · headline · age · lead · ⋯`), sub-issues indented inside
+  the title cell under a root wearing `N inside`, the rails SPEC · START
+  (`setSwitch {name, mode}`), the chips readout, Refresh. Sorting is a
+  write: a drop into another plate is `update(id, {status})` (`notNow` into
+  Not now, the band too when one was landed in), inside a plate the band
+  (`update(id, {priority})`), the ghost saying `Medium → Urgent · stays in
+  Now`; ↑↓ rove, ↵ / ⌘↵ open, 1 2 3 file, 0 mutes or unmutes, ⌘↑ ⌘↓ step —
+  no bare letters. The phone draws two-line rows. The desk: crumb · `Now · 1
+  of 4` · the state word with its dot · #PR · Open beside · ⋯; title · facts
+  · the Next card (the dot in its eyebrow, an amber border only when Brian is
+  needed, `AskAnswer` on an ask, the drafted proposal with Post / Discard) ·
+  Sub-issues (Split) · Spec (the posted spec) · Ticket · the spec
+  conversation with the crew strip in its head (`spec` inline, `builder`
+  beside through `stage.openSession`, `reviewer` the PR's desk beside through
+  `stage.openDesk`), or the composer whose verb is Spec or Start.
+- **testing/** — the world the view tests speak (`world.ts`) and its way onto
+  the page (`board.ts`: `drawOf` · `seen` · `page`).
 
 Tests: `cd examples && env -u CLAUDECODE bun test contexts/brian/contexts/backlog`.

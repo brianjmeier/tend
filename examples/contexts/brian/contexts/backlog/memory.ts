@@ -1,13 +1,21 @@
-// memory.ts — what only Tend knows about a ticket: a session per lane, whether it is specced, a drafted spec, a mute, a press. Imports sources/contract, lib/lanes.
+// memory.ts — what only Tend knows about a ticket: a session per lane, whether it is specced, a waiting proposal, a mute, a press. Imports sources/contract, lib/lanes.
 
 import { emptyMemory, type Memory as LaneMemory, type Outcome as LaneOutcome, type Switches as LaneSwitches } from "./lib/lanes/memory"
-import type { Ticket } from "./sources/contract"
+import type { Draft, Patch, Ticket } from "./sources/contract"
 
 export type { Mode, Session, Stamp } from "./lib/lanes/memory"
 export { currentSession, presses, remember } from "./lib/lanes/memory"
 
-/** What a spec worker files: the spec that goes onto the ticket as a comment, and the findings only Brian should weigh. */
-export type Spec = { kind: "spec"; body: string; findings: string[] }
+/** What a spec worker files: the spec that goes onto the ticket as a comment. The posted Spec card reads that comment. */
+export type Spec = { kind: "spec"; body: string }
+
+/** A write to the source that waits for Brian on the desk: a session under a lane in ask proposes, Post applies, Discard drops. One per ticket; `by` is the lane whose session proposed, told what became of it when the lane owns the session. */
+export type Proposal = (
+  | Spec
+  | { kind: "comment"; id: string; text: string }
+  | { kind: "create"; tickets: Draft[] }
+  | { kind: "update"; id: string; patch: Patch }
+) & { by?: LaneName }
 
 /** A worker's last word. A question for Brian goes through `lib/asks`, never a report; `unclear` sends the ticket back to Spec with the builder's questions. */
 export type Report =
@@ -18,8 +26,8 @@ export type Report =
   | { kind: "unclear"; questions: string[] }
 
 export type LaneName = "spec" | "start" | "cleanup"
-export type Memory = LaneMemory<Spec, LaneName>
-export type Outcome = LaneOutcome<Spec, LaneName>
+export type Memory = LaneMemory<Proposal, LaneName>
+export type Outcome = LaneOutcome<Proposal, LaneName>
 export const EMPTY_MEMORY: Memory = emptyMemory()
 
 export type Subject = { ticket: Ticket; memory: Memory }

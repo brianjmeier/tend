@@ -3,7 +3,7 @@
 import { specLane, specModeOf, startLane } from "./lanes"
 import { pressed } from "./lib/lanes/lane"
 import { pick } from "./lib/lanes/rules"
-import { currentSession, type LaneName, type Session, type Spec, type Subject, type Switches } from "./memory"
+import { currentSession, type LaneName, type Proposal, type Session, type Subject, type Switches } from "./memory"
 import { hasBuilder, hasChangedSinceSpec, hasGivenUp, isMuted, isSpeccedFor, isSpeccing, ME, refusals, type Holds } from "./rules"
 import type { Priority, Status } from "./sources/contract"
 
@@ -29,7 +29,7 @@ export type Row = {
   isSpecced: boolean; changedSinceSpec: boolean
   /** The lane waiting for Go, under ask. */
   wants: LaneName | null
-  question: string | null; draft: Spec | null; instruction: string | null
+  question: string | null; draft: Proposal | null; instruction: string | null
   sessions: Partial<Record<LaneName, Session>>
   /** The session the ticket is with now: the running one, else the latest. */
   session: Session | null
@@ -46,7 +46,15 @@ const isBackToSpec: Holds = (s) => !isSpeccedFor(s) && s.memory.instruction !== 
 const wantsTo = (lane: LaneName): Holds => (s) => s.memory.wants === lane
 
 const blockedHeadline = (s: Subject) => `Blocked by ${s.ticket.blockedBy.join(", ")}`
-const draftHeadline = (draft: Spec | null) => (draft === null ? "" : `Spec drafted · ${draft.findings.length} findings`)
+const ticketsWord = (count: number) => (count === 1 ? "a ticket" : `${count} tickets`)
+/** What waits for Post, by kind; the table ends in the spec. */
+const DRAFT_HEADLINES: Readonly<Record<Proposal["kind"], (draft: Proposal) => string>> = {
+  comment: () => "Proposes a comment",
+  create: (draft) => `Proposes ${ticketsWord((draft as Extract<Proposal, { kind: "create" }>).tickets.length)}`,
+  update: (draft) => `Proposes an update to ${(draft as Extract<Proposal, { kind: "update" }>).id}`,
+  spec: () => "Spec drafted",
+}
+const draftHeadline = (draft: Proposal | null) => (draft === null ? "" : DRAFT_HEADLINES[draft.kind](draft))
 
 type Situation = { holds: Holds; press: Press; headline: (s: Subject, me: string) => string; tone: Tone }
 
@@ -57,8 +65,8 @@ export const SITUATIONS: Situation[] = [
   { holds: asksYou,                          press: "answer", headline: (s) => `Asks you · ${s.memory.question}`, tone: "warn" },
   { holds: wantsTo("spec"),                  press: "go",     headline: () => "Wants to spec",                    tone: "warn" },
   { holds: wantsTo("start"),                 press: "go",     headline: () => "Wants to build",                   tone: "warn" },
-  { holds: isSpeccing,                       press: "stop",   headline: () => "Speccing",                         tone: "ok" },
   { holds: hasDraft,                         press: "post",   headline: (s) => draftHeadline(s.memory.draft),     tone: "warn" },
+  { holds: isSpeccing,                       press: "stop",   headline: () => "Speccing",                         tone: "ok" },
   { holds: hasBuilder,                       press: null,     headline: () => "Building",                         tone: "ok" },
   { holds: (s) => hasGivenUp(s) && !isSpeccedFor(s), press: "spec", headline: () => "Failed twice",              tone: "bad" },
   { holds: hasGivenUp,                       press: "start",  headline: () => "Failed twice",                     tone: "bad" },
