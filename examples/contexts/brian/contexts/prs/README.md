@@ -118,7 +118,9 @@ worker, resting or not) · `send` · `answer` · `stop` · `mute` · `unmute` ·
 review the diff since, and the draft waits for its replacement) · `discard` ·
 `set-draft` · `auto-merge` · `fixing` / `reviewing` (`mode`: off / ask / auto) · `refresh` ·
 `report` (a worker's: `pushed` / `reviewed` / `question` / `nothing` /
-`failed`) · `babysit` (a Worker hands its session over after opening a PR).
+`failed`) · `babysit` (a Worker hands its session over after opening a PR — a
+`babysit` request in this context's inbox, `lib/requests`; Workers compacts and
+moves the session, the tick here binds the watch).
 
 ## Settings
 

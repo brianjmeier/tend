@@ -96,6 +96,19 @@ still different questions asked at different moments.
 - **Lease** — a cross-repository claim on a PR, honoured by every developer's
   reviewer, so two people never review the same PR at once. Held in
   `example-org/ai-sharing`, TTL 30 minutes, renewed on the cadence tick.
+- **Request** (`lib/requests.ts`) — how one context asks another for work,
+  never by calling it: context A's code opens a durable request in B's inbox
+  (`requests(to).open(kind, input, {id, from})`), B's own tick reads
+  `pending(kind)` and `settle`s it with a result or a refusal, A's tick reads
+  `status(id)` back and `forget`s it. One directory per receiving context under
+  `$XDG_STATE_HOME/tend/requests/<context>`, one JSON per request, idempotent by
+  id, alive across restarts. Internal plumbing only — no action ever hands a
+  request to an agent; `babysit`, Backlog's Start and PRs' merged → done are
+  built on it.
+- **Handoff** (`lib/pr-babysitting.ts`) — the `babysit` request: a Worker that
+  opened a PR asks PRs to watch it from the same session and checkout. The
+  source context compacts and moves the session; only PRs binds the watch and
+  settles the request, which then stands as the PR's reservation.
 
 ---
 

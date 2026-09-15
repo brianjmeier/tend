@@ -1,34 +1,29 @@
-// babysit.ts — a Worker that opened the PR hands its session to the PRs context. Imports lanes (Settings) and Tend's lib.
+// babysit.ts — a Worker that opened the PR hands its session to the PRs context: a `babysit` request in PRs' inbox (lib/requests), never an agent's to see. Imports lanes (Settings) and Tend's lib.
 
-import { createPrBabysitting, type Babysitter } from "./lib/pr-babysitting";
+import { createPrBabysitting, type Advance, type Babysitter, type Handoff } from "./lib/pr-babysitting";
 import { createManagedCommandRunner, runChecked, type ManagedCommandHost } from "./lib/managed-command";
+import { requests } from "./lib/requests";
 import { createWorkerRoster, defaultRosterRoot, type WorkerRoster } from "./lib/worker-roster";
 import type { Settings } from "./lanes";
 
 type Context = { sessions: readonly { id: string }[] };
+/** Who stands where: this context's id, and the PRs context's — the inbox the handoff goes to. */
+export type Contexts = { me: string; prs: string };
 
-const handoffs = (settings: Settings) => `${settings.statePath}.handoffs`;
-
-export const babysittingOf = (settings: Settings) => {
-	const handoff = createPrBabysitting(handoffs(settings));
-	return {
-		...handoff,
-		/** The handed-over session joins the PRs roster, so the store's roster read sees it. */
-		register: (roster: WorkerRoster, item: Babysitter & { pr: number }) =>
-			roster.mutate((entries) => {
-				const existing = entries.find((entry) => entry.sessionId === item.sessionId);
-				if (existing !== undefined) return { entries, result: undefined };
-				return {
-					entries: [...entries, {
-						slot: item.slot, sessionId: item.sessionId, role: "frontline", supervisor: null, root: item.slot,
-						origin: { kind: "context", contextId: "prs", goal: `Babysit PR #${item.pr}` },
-						goal: `Babysit PR #${item.pr}`, workspace: { mode: "shared", cwd: item.checkout },
-					}],
-					result: undefined,
-				};
-			}),
-	};
-};
+/** The handed-over session joins the PRs roster, so the store's roster read sees it. */
+export const registerBabysitter = (roster: WorkerRoster, item: Handoff) =>
+	roster.mutate((entries) => {
+		const existing = entries.find((entry) => entry.sessionId === item.sessionId);
+		if (existing !== undefined) return { entries, result: undefined };
+		return {
+			entries: [...entries, {
+				slot: item.slot, sessionId: item.sessionId, role: "frontline", supervisor: null, root: item.slot,
+				origin: { kind: "context", contextId: "prs", goal: `Babysit PR #${item.pr}` },
+				goal: `Babysit PR #${item.pr}`, workspace: { mode: "shared", cwd: item.checkout },
+			}],
+			result: undefined,
+		};
+	});
 
 /** The calling Worker's checkout, and that it stands on this PR's branch in this repository. */
 const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, settings: Settings, pr: { number: number; headRefName: string; author: string; state: string }, source: string): Promise<Babysitter> => {
@@ -43,17 +38,22 @@ const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, setting
 	return { sessionId, slot: entry.slot, checkout, checkoutOwner: "workers" };
 };
 
-export const requestWorkerPrBabysitting = async (tend: ManagedCommandHost, ctx: Context, prNumber: number, babysitter: string, settings: Settings, source: string) => {
-	if (!ctx.sessions.some((session) => session.id === babysitter)) throw new Error("The babysitting session must belong to this context.");
-	return createPrBabysitting(handoffs(settings)).request({
-		pr: prNumber, sessionId: babysitter, source,
-		prepare: async () => {
-			const parsed = JSON.parse(await runChecked(createManagedCommandRunner(tend), ["gh", "pr", "view", String(prNumber), "--repo", `${settings.owner}/${settings.repo}`, "--json", "number,headRefName,author,state"])) as { number: number; headRefName: string; author: { login: string }; state: string };
-			if (parsed.author.login.toLowerCase() !== settings.me.toLowerCase()) throw new Error("Babysit is only available for your authored PRs.");
-			if (parsed.state !== "OPEN") throw new Error(`Pull request #${prNumber} is ${parsed.state.toLowerCase()}.`);
-			return babysitterOf(tend, babysitter, settings, { ...parsed, author: parsed.author.login }, source);
+/** The handoff as one context works it: a Worker's request into PRs' inbox, and this context's part of every tick — the source compacts and moves, PRs binds the watch. */
+export const babysittingOf = (settings: Settings, contexts: Contexts) => {
+	const handoff = createPrBabysitting(requests(contexts.prs));
+	return {
+		request: (tend: ManagedCommandHost, ctx: Context, prNumber: number, babysitter: string) => {
+			if (!ctx.sessions.some((session) => session.id === babysitter)) throw new Error("The babysitting session must belong to this context.");
+			return handoff.request({
+				pr: prNumber, sessionId: babysitter, source: contexts.me,
+				prepare: async () => {
+					const parsed = JSON.parse(await runChecked(createManagedCommandRunner(tend), ["gh", "pr", "view", String(prNumber), "--repo", `${settings.owner}/${settings.repo}`, "--json", "number,headRefName,author,state"])) as { number: number; headRefName: string; author: { login: string }; state: string };
+					if (parsed.author.login.toLowerCase() !== settings.me.toLowerCase()) throw new Error("Babysit is only available for your authored PRs.");
+					if (parsed.state !== "OPEN") throw new Error(`Pull request #${prNumber} is ${parsed.state.toLowerCase()}.`);
+					return babysitterOf(tend, babysitter, settings, { ...parsed, author: parsed.author.login }, contexts.me);
+				},
+			});
 		},
-	});
+		advance: (input: Omit<Advance, "contextId" | "destination">) => handoff.advance({ ...input, contextId: contexts.me, destination: contexts.prs }),
+	};
 };
-
-export const workerPrBabysitting = (settings: Settings) => createPrBabysitting(handoffs(settings));

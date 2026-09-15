@@ -1,7 +1,7 @@
 import { defineContext, local, ssh, type ActionProps, type ContextProps, type InferActionInput, type Tend } from "tend";
 
 import { isForeign, withDeskFacts, workerRoot, type WorkerCard, type WorkersDraw, type WorkersProjection, type WorkspaceChoice } from "./controller";
-import { requestWorkerPrBabysitting, workerPrBabysitting } from "./prs/babysit";
+import { babysittingOf } from "./prs/babysit";
 import { settingsOf as prsSettingsOf } from "./prs/settings";
 import { callerOf } from "./lib/caller";
 import { originOf } from "./lib/caller";
@@ -318,7 +318,7 @@ export const createWorkersContext = (
 ) => {
 	const { delegation: workerController, roster, monitors: monitorStore } = createProfileWorkers(profile);
 	const prsSettings = prsSettingsOf();
-	const babysitting = workerPrBabysitting(prsSettings);
+	const babysitting = babysittingOf(prsSettings, { me: profile.state.contextId("workers"), prs: profile.state.contextId("prs") });
 	const login = prsSettings.me;
 	const baseMachine = profile.execution.machine();
 	/* The folders, beside the roster in this context's private state. */
@@ -474,8 +474,8 @@ export const createWorkersContext = (
 		loop: {
 			every: "30s",
 			run: async (tend, ctx) => {
-				await babysitting?.advance({
-					contextId: profile.state.contextId("workers"), destination: profile.state.contextId("prs"), sessions: ctx.sessions,
+				await babysitting.advance({
+					sessions: ctx.sessions,
 					compact: (id) => tend.sessions.configure({ id, compact: true }),
 					move: (id) => tend.sessions.move(id, profile.state.contextId("prs")),
 					revive: (id) => tend.sessions.revive(id),
@@ -541,7 +541,7 @@ export const createWorkersContext = (
 				description: "After opening your own PR, compact this session after the turn ends, move it into PRs, and watch using the same session and checkout. Use existing user authorization; if unspecified, ask once after opening the PR. End your turn after acceptance. The user may hand a Worker over the same way by naming its session.",
 				input: { pr: { type: "number" as const, description: "Your authored PR number." }, sessionId: { type: "string" as const, optional: true, description: "For the user: the Worker session to hand over. An agent hands over only itself." } },
 				run: (tend: Tend<WorkerRegion, WorkerCard>, input: { pr: number; sessionId?: string }, ctx: ActionProps) =>
-					requestWorkerPrBabysitting(tend, ctx, input.pr, babysitterOf(callerOf(ctx.caller), input.sessionId), prsSettings, "workers"),
+					babysitting.request(tend, ctx, input.pr, babysitterOf(callerOf(ctx.caller), input.sessionId)),
 			},
 			delegate: {
 				description:
