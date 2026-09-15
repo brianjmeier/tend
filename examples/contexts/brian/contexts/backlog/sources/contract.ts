@@ -8,6 +8,9 @@ export const STATUSES: readonly Status[] = ["triage", "backlog", "prioritized", 
 export type Priority = "urgent" | "high" | "medium" | "low" | "none"
 export const PRIORITIES: readonly Priority[] = ["urgent", "high", "medium", "low", "none"]
 
+/** A comment as an ask's return path reads it (lib/asks): its id, its words and when it landed. */
+export type TicketComment = { id: string; body: string; at: string }
+
 export type Ticket = {
   /** `THE-4335` · `#212` · `CS-08` — the source's own name for it, unique within the source. */
   id: string
@@ -28,6 +31,8 @@ export type Ticket = {
   assignee: string | null
   /** When the source last saw it change; age is since then. */
   updatedAt: string
+  /** The comments, oldest first, when the adapter reads them: a question posted on the ticket is answered by the next one. */
+  comments?: readonly TicketComment[]
   /** The source no longer lists it; kept only while a session is on it. */
   isGone: boolean
 }
@@ -39,6 +44,7 @@ export type Patch = Partial<{ status: Status; priority: Priority; assignee: stri
 export type TicketSource = {
   name: string
   list: () => Promise<Ticket[]>
-  comment: (id: string, text: string) => Promise<void>
+  /** Posts a comment and answers its id, so the poster's own question is told from the reply that answers it. */
+  comment: (id: string, text: string) => Promise<string | void>
   update: (id: string, patch: Patch) => Promise<void>
 }

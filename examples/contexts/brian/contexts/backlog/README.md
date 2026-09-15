@@ -45,6 +45,17 @@ sources/contract ← memory ← rules ← lanes ← view ← store ← context
   · `Changed since spec` · `Back to spec` · `Wants to spec` · `Wants to
   build` · `Building` · `In review` · `Blocked by` · `Failed twice` · `Not
   now`). `PLATE_OF_STATUS` files a status onto `now · next · later`.
+- **asks.ts** — the ticket adapter for `lib/asks` (docs/asks.md):
+  `ticketAdapter(post)` posts a session's question on the ticket as a comment
+  in its name; `answerFrom` / `ticketAnswers` read the next comment as the
+  answer, for the store to settle with `settleAndDeliver` on every read;
+  `askOnTicket` is the row's `Asks you`, `waitOnTicket` the crew strip's
+  `Asked on THE-1`; `withAsks` folds the open ask to Brian into
+  `memory.question`, so `hasNoOpenQuestion` and the `Asks you · …` situation
+  read the record. `Ticket.comments?: {id, body, at}[]` is the contract's seam
+  for it (the linear-source lane fills it). The mount — `askActions` on
+  `context.ts`, `ticketAnswers` on the read, `withAsks` in the store's build —
+  is the verbs-and-briefs lane's.
 - **page.ts** — rows on their own status plate, ordered as ruled (inside Now:
   In review first, then priority bands Urgent → None, then the longest
   unchanged first; elsewhere bands then age), a sub-issue nested under its
