@@ -16,6 +16,8 @@
 import type {
   ConversationGlance,
   ConversationSpawnDetails,
+  SessionIdentity,
+  SessionRef,
   UploadedFile,
 } from "./index"
 
@@ -34,6 +36,7 @@ export type TestConversation = {
   id: string
   displayName: string
   subtitle?: string
+  refs?: SessionRef[]
   alive: boolean
   /** What the spawn asked for, verbatim. */
   details: ConversationSpawnDetails
@@ -58,8 +61,12 @@ export type ConversationTestKit = {
     spawn(input: {
       displayName: string
       subtitle?: string
+      refs?: SessionRef[]
       conversation: ConversationSpawnDetails
     }): Promise<{ id: string }>
+    /** The daemon's rename, on the lane: an omitted subtitle or refs is
+     *  preserved, `null` clears, a value replaces. */
+    rename(id: string, identity: SessionIdentity): Promise<void>
     prompt(input: {
       id: string
       message: string
@@ -90,6 +97,7 @@ export type ConversationTestKit = {
     machine: string
     displayName: string
     subtitle?: string
+    refs?: SessionRef[]
     alive: boolean
     conversation: ConversationGlance
   }[]
@@ -123,6 +131,9 @@ export const conversationTestKit = (): ConversationTestKit => {
         if (input.subtitle !== undefined && typeof input.subtitle !== "string") {
           speakably("A conversation subtitle must be a string.")
         }
+        if (input.refs !== undefined && !Array.isArray(input.refs)) {
+          speakably("A conversation's refs must be an array.")
+        }
         spawned += 1
         const id = `sess-test-${spawned}`
         const route = routeOf(input.conversation)
@@ -130,6 +141,7 @@ export const conversationTestKit = (): ConversationTestKit => {
           id,
           displayName: input.displayName,
           ...(input.subtitle === undefined ? {} : { subtitle: input.subtitle }),
+          ...(input.refs === undefined ? {} : { refs: input.refs.map((ref) => ({ ...ref })) }),
           alive: true,
           details: input.conversation,
           glance: {
@@ -152,6 +164,16 @@ export const conversationTestKit = (): ConversationTestKit => {
         })
         onBoard.add(id)
         return { id }
+      },
+      rename: async (id, identity) => {
+        const lane = get(id)
+        lane.displayName = identity.displayName
+        if (identity.subtitle === null) delete lane.subtitle
+        if (typeof identity.subtitle === "string") lane.subtitle = identity.subtitle
+        if (identity.refs === undefined) return
+        const refs = identity.refs ?? []
+        if (refs.length === 0) delete lane.refs
+        else lane.refs = refs.map((ref) => ({ ...ref }))
       },
       prompt: async ({ id, ...rest }) => {
         const lane = get(id)
@@ -229,6 +251,7 @@ export const conversationTestKit = (): ConversationTestKit => {
           machine: "local",
           displayName: lane.displayName,
           ...(lane.subtitle === undefined ? {} : { subtitle: lane.subtitle }),
+          ...(lane.refs === undefined ? {} : { refs: lane.refs.map((ref) => ({ ...ref })) }),
           alive: lane.alive,
           conversation: { ...lane.glance },
         })),

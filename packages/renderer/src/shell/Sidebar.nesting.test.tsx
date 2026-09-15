@@ -18,7 +18,7 @@ for (const phone of [false, true]) {
    onExpandSection: noop, onAdd: noop, onOpenPage: noop, onSectionMore: noop,
    onSectionMenu: noop, onRetryFrame: noop,
   }
-  const section: SidebarSectionModel = { contextId: "custom", title: "Custom", icon: "leaf", count: 1,
+  const section: SidebarSectionModel = { contextId: "custom", title: "Custom", icon: "leaf", count: 1, needsYou: 0,
    hidden: 0, add: false, pending: false, frame: null, open: true, expanded: false,
    rows: [{ tab: "d:custom/p", name: "Parent", state: "working", children: [
     { tab: "d:custom/c", name: "Child", state: "working", children: [
@@ -52,4 +52,43 @@ test("presentation validates explicit session identity without interpreting desk
  expect(validPresentation(presentation("session"))).toBe(true)
  expect(validPresentation(presentation(undefined))).toBe(true)
  expect(validPresentation(presentation(42))).toBe(false)
+})
+
+/* L1: the section header wears what needs Brian under it — the amber dot
+   with a count beside the row count — and a section with nothing to ask
+   wears no dot. A landed session from another context is drawn under its
+   subject's row, nested, and opens its own desk. */
+test("the Backlog header counts what needs Brian under it, and a landed Workers row opens its own desk from under the ticket", () => {
+  const opened: string[] = []
+  const noop = () => {}
+  const handlers: SidebarHandlers = {
+    onCollapse: noop, onJump: noop, onHome: noop, onArchive: noop,
+    onSettings: noop, onMachines: noop, onAddContext: noop, onRow: row => opened.push(row.tab),
+    onRowMenu: noop, onRowPointerDown: noop, onRowLongPress: noop, onToggleSection: noop,
+    onExpandSection: noop, onAdd: noop, onOpenPage: noop, onSectionMore: noop,
+    onSectionMenu: noop, onRetryFrame: noop,
+  }
+  const backlog: SidebarSectionModel = { contextId: "backlog", title: "Backlog", icon: "leaf", count: 2, needsYou: 2,
+    hidden: 0, add: false, pending: false, frame: null, open: true, expanded: false,
+    rows: [
+      { tab: "d:backlog/TEN-12", name: "TEN-12 · Deadline notifications", state: "needs", children: [
+        { tab: "d:workers/session:b1", name: "Builder", state: "needs", sessionId: "b1", subtitle: "Asks you" },
+      ] },
+      { tab: "d:backlog/TEN-13", name: "TEN-13", state: "settled" },
+    ],
+  }
+  const workers: SidebarSectionModel = { contextId: "workers", title: "Workers", icon: "users", count: 1, needsYou: 0,
+    hidden: 0, add: true, pending: false, frame: null, open: true, expanded: false,
+    rows: [{ tab: "d:workers/session:b2", name: "Other builder", state: "working", sessionId: "b2" }],
+  }
+  const view = render(<Sidebar sections={[backlog, workers]} activeTab={null} machines={1} openMenu={null} phone={false} handlers={handlers} />)
+  const backlogHeader = view.container.querySelector("[data-sidebar-section='backlog']")!
+  expect(backlogHeader.querySelector("[data-section-needs-you]")?.getAttribute("data-section-needs-you")).toBe("2")
+  expect(backlogHeader.querySelector("[data-section-needs-you]")?.textContent).toContain("2")
+  expect(backlogHeader.querySelector("[data-section-needs-you] [data-state='needs']")).not.toBeNull()
+  expect(view.container.querySelector("[data-sidebar-section='workers'] [data-section-needs-you]")).toBeNull()
+  const landed = view.getByText("Builder")
+  expect(landed.closest("[data-sidebar-depth]")?.getAttribute("data-sidebar-depth")).toBe("1")
+  fireEvent.click(landed)
+  expect(opened).toEqual(["d:workers/session:b1"])
 })

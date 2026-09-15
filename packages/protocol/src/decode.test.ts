@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { decoderWith, expectExactRecord, expectKeys, expectNonNegativeInteger, expectOneOf, type Refuse } from "./decode"
+import { decodeSessionRefs, decoderWith, expectExactRecord, expectKeys, expectNonNegativeInteger, expectOneOf, type Refuse } from "./decode"
 
 class Refusal extends Error {}
 const refuse: Refuse = (detail) => { throw new Refusal(detail) }
@@ -29,5 +29,21 @@ describe("decode primitives", () => {
     expect(decode.expectNullableString(null, "s")).toBeNull()
     expect(() => decode.expectNonEmptyString("", "s")).toThrow("s must be a non-empty string")
     expect(() => decode.expectSafeInteger(2 ** 60, "i")).toThrow("i must be an integer")
+  })
+})
+
+describe("a session's refs on the wire", () => {
+  test("a ref is its kind and id, a url and a target when carried, and nothing else", () => {
+    const onTicket = { kind: "ticket", id: "TEN-12", url: "https://linear.app/t/TEN-12", target: { context: "backlog", desk: "TEN-12" } }
+    expect(decodeSessionRefs([onTicket, { kind: "pr", id: "41" }], "refs", refuse)).toEqual([onTicket, { kind: "pr", id: "41" }])
+    expect(decodeSessionRefs([], "refs", refuse)).toEqual([])
+    expect(() => decodeSessionRefs({ kind: "pr", id: "41" }, "refs", refuse)).toThrow("refs must be an array")
+    expect(() => decodeSessionRefs([{ kind: "pr" }], "refs", refuse)).toThrow('refs[0] is missing "id"')
+    expect(() => decodeSessionRefs([{ id: "41" }], "refs", refuse)).toThrow('refs[0] is missing "kind"')
+    expect(() => decodeSessionRefs([{ kind: "pr", id: 41 }], "refs", refuse)).toThrow("refs[0].id must be a non-empty string")
+    expect(() => decodeSessionRefs([{ kind: "pr", id: "41", note: "x" }], "refs", refuse)).toThrow('refs[0] carries an unknown key "note"')
+    expect(() => decodeSessionRefs([{ kind: "pr", id: "41", url: 7 }], "refs", refuse)).toThrow("refs[0].url must be a string")
+    expect(() => decodeSessionRefs([{ kind: "pr", id: "41", target: { context: "prs", desk: "41", tab: "x" } }], "refs", refuse)).toThrow('refs[0].target carries an unknown key "tab"')
+    expect(() => decodeSessionRefs([{ kind: "pr", id: "41", target: { context: "prs" } }], "refs", refuse)).toThrow('refs[0].target is missing "desk"')
   })
 })

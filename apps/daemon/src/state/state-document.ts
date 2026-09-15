@@ -35,8 +35,9 @@ import {
   type ConversationAsk,
   type ConversationStatus,
   type FrameKind,
+  type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeConversationAsk, decoderWith } from "../../../../packages/protocol/src/decode"
+import { decodeConversationAsk, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import type { MessageAuthor, SessionMessage } from "../../../../packages/tend/src/index"
 import type { ContextInboxItem } from "../../../../packages/tend/src/index"
 import { emptyRecord } from "./state-records"
@@ -184,6 +185,8 @@ export type SessionRecord = {
   id: string
   displayName: string
   subtitle?: string
+  /** What the session is on — set at spawn, replaced whole on rename. */
+  refs?: WireSessionRef[]
   alive: boolean
   /** The owning context's Machine.id at spawn — the session's fact for life. */
   machine: string
@@ -400,6 +403,7 @@ export type WireSession = {
   id: string
   displayName: string
   subtitle?: string
+  refs?: WireSessionRef[]
   alive: boolean
   machine: string
   terminal: string
@@ -466,6 +470,10 @@ export const cloneContextDefaults = (
   ...(defaults.model === undefined ? {} : { model: { ...defaults.model } }),
 })
 
+/** A session's refs, copied so the wire never shares the document's own. */
+export const cloneRefs = (refs: readonly WireSessionRef[]): WireSessionRef[] =>
+  refs.map((ref) => ({ ...ref, ...(ref.target === undefined ? {} : { target: { ...ref.target } }) }))
+
 export const projectContext = (context: ContextRecord): WireContext => ({
   id: context.id,
   title: context.title,
@@ -486,6 +494,7 @@ export const projectContext = (context: ContextRecord): WireContext => ({
     id: session.id,
     displayName: session.displayName,
     ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
+    ...(session.refs === undefined ? {} : { refs: cloneRefs(session.refs) }),
     alive: session.alive,
     machine: session.machine,
     terminal: session.terminal,
@@ -924,6 +933,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
       "parentId",
       "desk",
       "subtitle",
+      "refs",
     ],
     where,
   )
@@ -931,6 +941,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
     id: expectString(record.id, `${where}.id`),
     displayName: expectString(record.displayName, `${where}.displayName`),
     ...(record.subtitle === undefined ? {} : { subtitle: expectString(record.subtitle, `${where}.subtitle`) }),
+    ...(record.refs === undefined ? {} : { refs: decodeSessionRefs(record.refs, `${where}.refs`, refuse) }),
     alive: expectBoolean(record.alive, `${where}.alive`),
     machine: expectString(record.machine, `${where}.machine`),
     terminal: expectString(record.terminal, `${where}.terminal`),

@@ -20,7 +20,7 @@ import type { Timers } from "../runtime/timers"
 import { makeTendHandle } from "./tend-handle"
 import { fakeTerminalSpawn, gatedTerminalSpawn } from "../test-support/test-terminal"
 import { reporter } from "../runtime/report"
-import type { Launch, RetirableTerminalSpawn, Terminal } from "../../../../packages/tend/src/index"
+import type { Launch, RetirableTerminalSpawn, SessionRef, Terminal } from "../../../../packages/tend/src/index"
 
 const ADAPTER_TIMEOUT = "The terminal adapter did not answer within 5 seconds."
 
@@ -1370,6 +1370,61 @@ describe("archive, restore, rename — amendment 01", () => {
     await host.verbsFor("workers").revive(id)
     expect(sessionsOf(writer, "workers")[0].alive).toBe(true)
     expect(fake.spawns.length).toBe(2)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a session spawned on a subject still says so after archive and restore, and in the drawer's list", async () => {
+    const { writer, host } = await openWorld()
+    const onTicket = { kind: "ticket", id: "TEN-12", url: "https://linear.app/t/TEN-12", target: { context: "backlog", desk: "TEN-12" } }
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Builder",
+      refs: [onTicket],
+      launch: { executable: "sh" },
+    })
+    expect(sessionsOf(writer, "workers")[0].refs).toEqual([onTicket])
+    await host.verbsFor("workers").archive(id)
+    expect(writer.current().archived[0].session.refs).toEqual([onTicket])
+    expect(host.userVerbs().archived()).toEqual([{ contextId: "workers", id, displayName: "Builder", refs: [onTicket] }])
+    await host.userVerbs().restore(id)
+    expect(sessionsOf(writer, "workers")[0].refs).toEqual([onTicket])
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a spawn's refs are bounded at the verb: a ninth ref or a ref of the wrong shape never costs a process", async () => {
+    const { writer, host, fake } = await openWorld()
+    const nine = Array.from({ length: 9 }, (_, index) => ({ kind: "ticket", id: `${index}` }))
+    await expect(host.verbsFor("workers").spawn({ displayName: "Too many", refs: nine, launch: { executable: "sh" } })).rejects.toThrow(/refs carries at most 8/)
+    await expect(host.verbsFor("workers").spawn({ displayName: "Bad kind", refs: [{ kind: "Ticket", id: "1" }], launch: { executable: "sh" } })).rejects.toThrow(/refs\[0\]\.kind/)
+    expect(fake.spawns).toEqual([])
+    expect(sessionsOf(writer, "workers")).toEqual([])
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("rename replaces a session's refs whole: absent keeps them, a list replaces, null and [] clear — each beside the subtitle", async () => {
+    const { writer, host } = await openWorld()
+    const onTicket = { kind: "ticket", id: "TEN-12" }
+    const onPr = { kind: "pr", id: "41", url: "https://github.com/o/r/pull/41", target: { context: "prs", desk: "41" } }
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Builder",
+      subtitle: "on the ticket",
+      refs: [onTicket],
+      launch: { executable: "sh" },
+    })
+    await host.verbsFor("workers").rename(id, { displayName: "Builder" })
+    expect(sessionsOf(writer, "workers")[0]).toMatchObject({ subtitle: "on the ticket", refs: [onTicket] })
+    await host.verbsFor("workers").rename(id, { displayName: "Builder", refs: [onTicket, onPr] })
+    expect(sessionsOf(writer, "workers")[0]).toMatchObject({ subtitle: "on the ticket", refs: [onTicket, onPr] })
+    await host.verbsFor("workers").rename(id, { displayName: "Builder", subtitle: null })
+    expect(sessionsOf(writer, "workers")[0]).not.toHaveProperty("subtitle")
+    expect(sessionsOf(writer, "workers")[0].refs).toEqual([onTicket, onPr])
+    await host.verbsFor("workers").rename(id, { displayName: "Builder", refs: [] })
+    expect(sessionsOf(writer, "workers")[0]).not.toHaveProperty("refs")
+    await host.verbsFor("workers").rename(id, { displayName: "Builder", subtitle: "again", refs: [onPr] })
+    await host.verbsFor("workers").rename(id, { displayName: "Builder", refs: null })
+    expect(sessionsOf(writer, "workers")[0]).toMatchObject({ displayName: "Builder", subtitle: "again" })
+    expect(sessionsOf(writer, "workers")[0]).not.toHaveProperty("refs")
+    await expect(host.verbsFor("planner").rename(id, { displayName: "Builder", refs: [onPr] })).rejects.toThrow(/workers/)
+    await expect(host.verbsFor("workers").rename(id, { displayName: "Builder", refs: [{ kind: "pr", id: "41", note: "x" }] as never })).rejects.toThrow(/refs\[0\] does not know the key "note"/)
     await runtime.dispose(); await writer.close()
   })
 
@@ -3744,7 +3799,7 @@ describe("session lifecycle hooks (§6)", () => {
   type RemovalCall = {
     contextId: string
     reason: "archive" | "kill" | "delete"
-    session: { id: string; displayName: string; subtitle?: string; alive: boolean }
+    session: { id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean }
     /** What the board still held while the hook was running. */
     onBoard: string[]
     killedTerminals: string[]
@@ -3755,7 +3810,7 @@ describe("session lifecycle hooks (§6)", () => {
     const removals: RemovalCall[] = []
     const restores: Array<{
       contextId: string
-      session: { id: string; displayName: string; subtitle?: string }
+      session: { id: string; displayName: string; subtitle?: string; refs?: SessionRef[] }
       archived: string[]
     }> = []
     const hooks = {
@@ -3812,10 +3867,12 @@ describe("session lifecycle hooks (§6)", () => {
     displayName = "Owned",
     contextId = "workers",
     subtitle?: string,
+    refs?: SessionRef[],
   ) => {
     const { id } = await world.host.verbsFor(contextId).spawn({
       displayName,
       ...(subtitle === undefined ? {} : { subtitle }),
+      ...(refs === undefined ? {} : { refs }),
       launch: { executable: "sh" },
     })
     return id
@@ -3823,7 +3880,7 @@ describe("session lifecycle hooks (§6)", () => {
 
   test("permanent deletion releases owned resources before dropping the archive", async () => {
     const world = await lifecycleWorld()
-    const id = await spawnOwned(world, "Owned", "workers", "Removal detail")
+    const id = await spawnOwned(world, "Owned", "workers", "Removal detail", [{ kind: "ticket", id: "TEN-1" }])
     await world.host.userVerbs().archive(id)
     world.hooks.onRemove = async (call) => {
       expect(call.reason).toBe("delete")
@@ -3833,6 +3890,7 @@ describe("session lifecycle hooks (§6)", () => {
     await world.host.userVerbs().delete(id)
     expect(world.hooks.removals.map(call => call.reason)).toEqual(["archive", "delete"])
     expect(world.hooks.removals.map(call => call.session.subtitle)).toEqual(["Removal detail", "Removal detail"])
+    expect(world.hooks.removals.map(call => call.session.refs)).toEqual([[{ kind: "ticket", id: "TEN-1" }], [{ kind: "ticket", id: "TEN-1" }]])
     expect(world.writer.current().archived).toHaveLength(0)
     await runtime.dispose(); await world.writer.close()
   })
@@ -4016,7 +4074,7 @@ describe("session lifecycle hooks (§6)", () => {
 
   test("restore runs the owner's restore hook before the archived record returns", async () => {
     const world = await lifecycleWorld()
-    const id = await spawnOwned(world, "Returning", "workers", "Restore detail")
+    const id = await spawnOwned(world, "Returning", "workers", "Restore detail", [{ kind: "ticket", id: "TEN-1" }])
     await world.host.userVerbs().archive(id)
 
     await world.host.userVerbs().restore(id)
@@ -4024,7 +4082,7 @@ describe("session lifecycle hooks (§6)", () => {
     expect(world.hooks.restores).toHaveLength(1)
     const [call] = world.hooks.restores
     expect(call.contextId).toBe("workers")
-    expect(call.session).toEqual({ id, displayName: "Returning", subtitle: "Restore detail" })
+    expect(call.session).toEqual({ id, displayName: "Returning", subtitle: "Restore detail", refs: [{ kind: "ticket", id: "TEN-1" }] })
     /* Still archived while the owner reprovisions. */
     expect(call.archived).toEqual([id])
     expect(sessionsOf(world.writer, "workers").map((session) => session.id)).toEqual([

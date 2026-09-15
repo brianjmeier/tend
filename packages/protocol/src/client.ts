@@ -25,7 +25,7 @@ import type {
   BoardPatchInput,
   ConversationControlChange,
 } from "../../tend/src/index"
-import type { ConversationAsk, ConversationStatus, FrameKind, InboxKind } from "./wire-vocabulary"
+import type { ConversationAsk, ConversationStatus, FrameKind, InboxKind, WireSessionRef } from "./wire-vocabulary"
 
 // ---------------------------------------------------------------------------
 // Settings — the shell's, decoded as served.
@@ -139,6 +139,8 @@ export interface TendBoardSession {
   readonly id: string
   readonly displayName: string
   readonly subtitle?: string
+  /** What the session is on: chips beside its name, each a desk to open. */
+  readonly refs?: WireSessionRef[]
   readonly alive: boolean
   /** The session's recorded machine — compared, never interpreted. */
   readonly machine: string
@@ -431,6 +433,7 @@ export interface TendArchivedSession {
   readonly id: string
   readonly displayName: string
   readonly subtitle?: string
+  readonly refs?: WireSessionRef[]
 }
 
 /** The archive as `sessions.archived` answers it: every archived session
@@ -499,7 +502,10 @@ export interface TendSessionVerbsPort {
   readonly restore: (id: string) => Promise<void>
   readonly delete: (id: string) => Promise<void>
   readonly deleteArchived: () => Promise<TendDeleteArchivedResult>
-  readonly rename: (id: string, identity: { displayName: string; subtitle?: string | null }) => Promise<void>
+  readonly rename: (
+    id: string,
+    identity: { displayName: string; subtitle?: string | null; refs?: WireSessionRef[] | null },
+  ) => Promise<void>
   /** Remember how this session's desk was left (DK-08): the desk's own
    *  bytes, stored beside the session and handed back on the next snapshot.
    *  `null` forgets it. Nothing on this side of the wire looks inside. */

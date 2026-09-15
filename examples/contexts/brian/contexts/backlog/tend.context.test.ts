@@ -1,0 +1,220 @@
+/**
+ * The Backlog context as the daemon drives it — through `actions.<name>.run`
+ * with the testing kit's sessions and an explicit caller — over a fake
+ * Linear, a private state root and Workers' inbox. What is proven: who may
+ * call what; a worker's report is filed and a person's refused; Brian's
+ * update writes to the source and the draw shows it; the saved filter is a
+ * file of its own that the draw reads back; a session's ask goes onto the
+ * ticket as a comment and the next comment answers it as mail; the spec
+ * session is spawned wearing its ticket; the daemon's inbox lists what the
+ * row says needs Brian.
+ */
+
+import { afterEach, beforeEach, expect, test } from "bun:test"
+import { mkdtempSync, realpathSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import type { ActionProps, Tend } from "tend"
+import { conversationTestKit } from "tend/testing"
+
+import { createBacklogContext, type BacklogDraw } from "./context"
+import type { ManagedWorkspaces } from "./lib/managed-workspaces"
+import type { WorkerCard } from "./lib/worker-delegation"
+import { createWorkflowProfile } from "./lib/workflow-profile"
+import { DEFAULT_FILTER, type Patch, type Ticket, type TicketComment } from "./sources/contract"
+
+const garbage: string[] = []
+let previousState: string | undefined
+beforeEach(() => { previousState = process.env.XDG_STATE_HOME })
+afterEach(() => {
+  if (previousState === undefined) delete process.env.XDG_STATE_HOME
+  else process.env.XDG_STATE_HOME = previousState
+  for (const path of garbage.splice(0)) rmSync(path, { recursive: true, force: true })
+})
+const temp = (prefix: string): string => {
+  const path = realpathSync(mkdtempSync(join(tmpdir(), prefix)))
+  garbage.push(path)
+  return path
+}
+
+const NOW = Date.parse("2026-09-15T10:00:00Z")
+
+const ticket = (given: Partial<Ticket> & { id: string }): Ticket => ({
+  title: `Ticket ${given.id}`, body: "", text: `Ticket ${given.id}`, url: `https://linear.app/the/issue/${given.id}`, project: "Deadlines", parent: null, priority: "none", status: "inProgress", state: "In Progress", cycle: 42, blockedBy: [], assignee: "me",
+  updatedAt: new Date(NOW - 3_600_000).toISOString(), isGone: false,
+  ...given,
+})
+
+const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "THE-1", title: "Emit Deadline events" }]) => {
+  const state = temp("tend-backlog-state-")
+  process.env.XDG_STATE_HOME = state
+  let listed = tickets.map(ticket)
+  const happened: ({ kind: "commented"; ticket: string; body: string } | { kind: "updated"; ticket: string; patch: Patch })[] = []
+  const profile = createWorkflowProfile()
+  /* A spec session's checkout, named and never cloned: the spawn is what is proven. */
+  const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
+  const context = createBacklogContext(profile, { me: "me", capacity: 5, statePath: join(state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, {
+    now: () => NOW,
+    workers: { workspacesFor: () => workspaces },
+    tickets: () => ({
+      name: "Linear · THE",
+      list: async () => listed,
+      read: async (id) => listed.find((candidate) => candidate.id === id)!,
+      search: async (words) => listed.filter((candidate) => candidate.text.includes(words)),
+      facets: async () => ({ members: [{ id: "u-me", name: "Brian", isMe: true }, { id: "u-alan", name: "Alan", isMe: false }], projects: [{ id: "p1", name: "Deadlines" }], cycles: [{ number: 42, name: "Cycle 42", startsAt: "2026-09-08", endsAt: "2026-09-21", isCurrent: true, isNext: false, isPrevious: false }] }),
+      comment: async (id, body) => { happened.push({ kind: "commented", ticket: id, body }); return `c${happened.length}` },
+      create: async () => "THE-100",
+      update: async (id, patch) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch } : candidate)); happened.push({ kind: "updated", ticket: id, patch }) },
+    }),
+  })
+  const kit = conversationTestKit()
+  const draws: BacklogDraw[] = []
+  const mail: { id: string; body: string }[] = []
+  const tend = {
+    draw: async (draw: BacklogDraw) => { draws.push(draw) },
+    manage: () => ({ retire: async () => {} }),
+    sessions: {
+      ...kit.sessions,
+      send: async (input: { id: string; body: string }) => { kit.get(input.id); mail.push(input) },
+      /* Where a session stands: on the board while the kit lists it. */
+      await: async ({ session }: { session: { id: string } }) => (kit.props().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
+    },
+  } as unknown as Tend<BacklogDraw, WorkerCard>
+  const machine = "brian@dev.internal"
+  const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine, id: "backlog", title: "Backlog", sessions: kit.props().map((session) => ({ ...session, machine })), caller })
+  const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }) => {
+    const action = context.actions?.[name]
+    if (action === undefined) throw new Error(`No action ${name}`)
+    return Promise.resolve(action.run(tend, input as never, ctx(caller)))
+  }
+  const loop = () => context.loop!.run(tend, ctx({ kind: "user" }))
+  const worker = await kit.sessions.spawn({ displayName: "worker:spc · Spec THE-1", conversation: {} })
+  return {
+    context, kit, draws, mail, happened, invoke, loop, worker, state,
+    linearComments: (id: string, comments: TicketComment[]) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, comments } : candidate)) },
+    lastDraw: () => draws.at(-1)!,
+  }
+}
+
+test("who may call what: Brian's presses are his; every verb an agent uses — read, search, comment, create, split, update, report, ask — reaches a builder that is Workers' session, the leash being the guard; refresh is the one titled verb", async () => {
+  const f = await fixture()
+  const actions = f.context.actions ?? {}
+  const accessOf = (names: string[]) => names.map((name) => actions[name]?.access ?? "missing")
+  expect(accessOf(["spec", "start", "go", "post", "discard", "stop", "notNow", "unmute", "setSwitch", "filters", "saveFilters", "resetFilters", "refresh", "answer"])).toEqual(Array(14).fill("user"))
+  expect(Object.fromEntries(["read", "search", "comment", "create", "split", "update", "report", "ask"].map((name) => [name, actions[name]?.access ?? "missing"]))).toEqual({ read: "all", search: "all", comment: "all", create: "all", split: "all", update: "all", report: "all", ask: "all" })
+  expect(Object.entries(actions).filter(([, action]) => action.title !== undefined).map(([name]) => name)).toEqual(["refresh"])
+  expect(f.context.id).toBe("backlog")
+  expect(f.context.machine.transport).toBe("ssh")
+})
+
+test("a worker's report is filed for the next tick; a person's is refused; a report missing its field is refused by name", async () => {
+  const f = await fixture()
+  expect(await f.invoke("report", { kind: "spec", body: "## What…" }, { kind: "agent", sessionId: f.worker.id })).toEqual({ accepted: true })
+  await expect(f.invoke("report", { kind: "spec", body: "## What…" })).rejects.toThrow("Only a worker files a report.")
+  await expect(f.invoke("report", { kind: "done" }, { kind: "agent", sessionId: f.worker.id })).rejects.toThrow("needs `summary`")
+  await expect(f.invoke("report", { kind: "unclear", questions: [] }, { kind: "agent", sessionId: f.worker.id })).rejects.toThrow("needs `questions`")
+})
+
+test("the loop reads the source and draws the page: rows on their plates, the switches, the source's name, the filter with its choices, the read's age", async () => {
+  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }, { id: "THE-2", status: "prioritized" }])
+  await f.loop()
+  const drawn = f.lastDraw()
+  expect(drawn.rows.map((row) => [row.id, row.plate, row.headline, row.project])).toEqual([["THE-1", "now", "No spec", "Deadlines"], ["THE-2", "next", "No spec", "Deadlines"]])
+  expect(drawn.rows[0]).toMatchObject({ refs: [], ask: null, wait: null })
+  expect(drawn.switches).toEqual({ speccing: "off", starting: "off" })
+  expect(drawn.sources).toEqual(["Linear · THE"])
+  expect(drawn.filter).toEqual({
+    current: [{ assignee: "me", cycle: "any", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }, { assignee: "anyone", cycle: "current", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }],
+    saved: [{ assignee: "me", cycle: "any", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }, { assignee: "anyone", cycle: "current", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }],
+    isDefault: true,
+    choices: { assignees: [{ id: "u-alan", name: "Alan" }], cycles: [{ number: 42, starts: "2026-09-08", ends: "2026-09-21", relative: "current" }], projects: ["Deadlines"] },
+    listed: 2,
+    cost: null,
+  })
+  expect(drawn.readAge).toBe(0)
+  expect(drawn.inbox).toEqual([])
+})
+
+test("Brian's update writes to the source and the draw shows the row where it landed; a lane's switch is drawn as set", async () => {
+  const f = await fixture()
+  await f.loop()
+  expect(await f.invoke("update", { id: "THE-1", patch: { status: "prioritized", priority: "high" } })).toEqual({ waits: false, result: { updated: { status: "prioritized", priority: "high" } } })
+  expect(f.happened).toEqual([{ kind: "updated", ticket: "THE-1", patch: { status: "prioritized", priority: "high" } }])
+  expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", plate: "next", priority: "high" })
+  await expect(f.invoke("update", { id: "THE-1", patch: {} })).rejects.toThrow("An update changes at least one of")
+  await f.invoke("setSwitch", { name: "speccing", mode: "ask" })
+  expect(f.lastDraw().switches).toEqual({ speccing: "ask", starting: "off" })
+})
+
+test("the saved filter is a file of its own beside the memories: a selection reads back edited, Save makes it the default, Reset returns to it", async () => {
+  const f = await fixture()
+  await f.loop()
+  await f.invoke("filters", { clauses: [{ assignee: "u-alan", cycle: "42", status: ["inProgress"], project: "Deadlines" }] })
+  expect(f.lastDraw().filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42", status: ["inProgress"], project: "Deadlines" }], isDefault: false })
+  expect(f.lastDraw().filter.saved).toHaveLength(2)
+  /* Another Backlog over the same state root reads the same selection: the file is the memory. */
+  const again = createBacklogContext(createWorkflowProfile(), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { tickets: () => ({ name: "L", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c", create: async () => "x", update: async () => {} }) })
+  const draws: BacklogDraw[] = []
+  await again.loop!.run({ draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: [] })
+  expect(draws.at(-1)!.filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42" }], isDefault: false })
+
+  await f.invoke("saveFilters", {})
+  expect(f.lastDraw().filter).toMatchObject({ isDefault: true, saved: [{ assignee: "u-alan", cycle: "42", status: ["inProgress"], project: "Deadlines" }] })
+  await f.invoke("filters", { clauses: DEFAULT_FILTER.clauses.map((clause) => ({ assignee: clause.assignee as string, cycle: clause.cycle as string, status: [...clause.status] })) })
+  expect(f.lastDraw().filter.isDefault).toBe(false)
+  await f.invoke("resetFilters", {})
+  expect(f.lastDraw().filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42" }], isDefault: true })
+})
+
+test("a session's ask on a ticket goes onto it as a comment in the session's name; the next comment answers it and reaches the session as mail; the row waits on the ticket meanwhile, with no dot", async () => {
+  const f = await fixture()
+  await f.loop()
+  const asked = (await f.invoke("ask", { to: { kind: "ticket", id: "THE-1" }, question: "Emit only, or emit and deliver?", about: { kind: "ticket", id: "THE-1" } }, { kind: "agent", sessionId: f.worker.id })) as { id: string; words: string }
+  expect(asked.words).toContain("Posted on THE-1")
+  expect(f.happened).toEqual([{ kind: "commented", ticket: "THE-1", body: "Question from worker:spc · Spec THE-1: Emit only, or emit and deliver?" }])
+  expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", wait: "Asked on THE-1", ask: null })
+  f.linearComments("THE-1", [{ id: "c1", body: "Question from worker:spc · Spec THE-1: Emit only, or emit and deliver?", at: "2026-09-15T10:00:00.000Z" }, { id: "c2", body: "Emit and deliver.", at: "2026-09-15T10:05:00.000Z" }])
+  await f.invoke("refresh", {})
+  expect(f.mail).toEqual([{ id: f.worker.id, body: `A comment on THE-1 answered your ask ${asked.id} — "Emit only, or emit and deliver?"\nAnswer: Emit and deliver.` }])
+  expect(f.lastDraw().rows[0]).toMatchObject({ wait: null })
+})
+
+test("a session's ask to Brian stands on the ticket's row as Asks you, with the row's answer; his answer settles it and reaches the session as mail", async () => {
+  const f = await fixture()
+  await f.loop()
+  const asked = (await f.invoke("ask", { to: { kind: "you" }, question: "Split into two PRs?", kind: "confirm", about: { kind: "ticket", id: "THE-1" } }, { kind: "agent", sessionId: f.worker.id })) as { id: string }
+  await f.invoke("refresh", {})
+  expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Asks you · Split into two PRs?", press: "answer", ask: { id: asked.id, from: f.worker.id, question: "Split into two PRs?", kind: "confirm", options: [] } })
+  expect(f.lastDraw().inbox).toEqual([{ id: "ticket:THE-1", kind: "needs", title: "THE-1 Emit Deadline events", what: "Asks you · Split into two PRs?", at: new Date(NOW).toISOString(), unresolved: true, target: { kind: "desk", key: "THE-1" } }])
+  await f.invoke("answer", { sessionId: f.worker.id, requestId: asked.id, confirmed: true })
+  expect(f.mail).toEqual([{ id: f.worker.id, body: `Brian answered your ask ${asked.id} — "Split into two PRs?"\nAnswer: Yes` }])
+  await f.invoke("refresh", {})
+  expect(f.lastDraw().rows[0]).toMatchObject({ headline: "No spec", ask: null })
+})
+
+test("the spec session Brian presses for is spawned wearing its ticket — THE-1, its page, this desk — so the sidebar nests it under the row and an ask of its own is about the ticket unasked", async () => {
+  const f = await fixture()
+  await f.loop()
+  await f.invoke("spec", { id: "THE-1" })
+  await f.loop()
+  const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
+  expect(spec.refs).toEqual([{ kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1", target: { context: "backlog", desk: "THE-1" } }])
+  expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Speccing", sessions: { spec: { id: spec.id } } })
+})
+
+test("the daemon's inbox lists every row that needs Brian as the row says it — a spec worker that failed twice among them — and nothing while none does", async () => {
+  const f = await fixture()
+  await f.loop()
+  expect(f.lastDraw().inbox).toEqual([])
+  await f.invoke("spec", { id: "THE-1" })
+  await f.loop()
+  const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
+  await f.invoke("report", { kind: "failed", reason: "no access to the repo" }, { kind: "agent", sessionId: spec.id })
+  await f.loop()
+  expect(f.lastDraw().rows[0]).toMatchObject({ headline: "Speccing", state: "working" })
+  expect(f.lastDraw().inbox).toEqual([])
+  await f.invoke("report", { kind: "failed", reason: "still no access" }, { kind: "agent", sessionId: spec.id })
+  await f.loop()
+  expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Failed twice", state: "needs" })
+  expect(f.lastDraw().inbox).toEqual([{ id: "ticket:THE-1", kind: "needs", title: "THE-1 Emit Deadline events", what: "Failed twice", at: new Date(NOW).toISOString(), unresolved: true, target: { kind: "desk", key: "THE-1" } }])
+})

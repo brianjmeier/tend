@@ -324,6 +324,7 @@ export function Sidebar({
             label={section.title}
             icon={section.icon}
             count={section.count}
+            needsYou={section.needsYou}
             machine={section.machine}
             open={section.open}
             add={section.add}

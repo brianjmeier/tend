@@ -150,7 +150,9 @@ reclaims its clone and its background subworkers' clones (the cascade above).
 With a PR, **Babysit #42 here** hands this very session to the PRs context —
 compacted, moved, watching the PR from the same checkout — through the same
 `babysit` handoff a Worker may request itself, which the user may now call by
-naming the session. For a fresh session on the PR there is no third press:
+naming the session. Once the request is accepted the session wears the PR as
+a ref (`#42`, its GitHub page, PRs' desk) beside whatever it already wore —
+set here, through this context's own handle, never by the agent. For a fresh session on the PR there is no third press:
 dismiss here, press Fix on the PR in Pull Requests, and the PRs context
 delegates one.
 
@@ -258,13 +260,43 @@ extension against a fake gcloud, the envelope pinned to the protocol's
 decoder) and the row's and desk's secret cases in `tend.view.test.tsx` and
 `packages/renderer/src/sessions/SessionSurface.test.tsx`.
 
+## Asks (`lib/asks`, docs/asks.md)
+
+A Worker that needs Brian's word before it goes on calls `ask({to: {kind:
+"you"}, question, kind, options?})` and ends its turn. The ask is one record
+shared by every context (`$XDG_STATE_HOME/tend/asks.json`); its row wears the
+amber dot and `Asks you`, the question is line two, and the answer is taken
+there in the ask's shape — a confirm as Yes · No — through this context's
+`answer`. That `answer` is one verb over a two-row table: a request the record
+knows is answered on the record and mailed to the Worker (`sessions.send`, so
+a resting Worker is revived to hear it); any other request is pi's dialog
+over `sessions.respond`, as before. The open asks ride the draw as `asks`,
+each one an inbox `needs` row with the row's Reply beside the roster's own.
+An ask on a ticket is the backlog context's (`actions.backlog.ask`): Workers
+delivers to no ticket and says so. A Slack question is posted by the Worker
+through its own Slack tool first, behind the permission, then recorded with
+`{kind: "slack", channel, thread}`; the Worker's own monitor watches the
+thread, and Brian's paste on the row (`Asked #product`, no dot) is the
+fallback.
+
 ## Hand-offs from other contexts
 
 `delegate` is served to every context's agents (`access: "all"`), so a lane
 working elsewhere — a PR review, a fix, Brian's hand on a PR — hands a task
 off by calling `actions.workers.delegate` with role `frontline`. The new
 Worker is a peer here: it does not report to the lane, and the lane stays on
-its own work. Its origin records the calling session.
+its own work. Its origin records the calling session. `refs` on the input
+(`[{kind, id, url?}]`, at most eight) are what the Worker is on — worn as chips
+from spawn, kept in the durable launch recipe.
+
+A context's own code cannot call an action, so it asks through this context's
+inbox instead (`lib/requests`, `lib/delegate-requests`): the Backlog opens a
+`delegate` request for a builder — the brief, the ticket ref pointing at its
+own desk, the branch — and the loop launches it as an ordinary frontline
+Worker with `origin: {kind: "context", contextId: "backlog"}`, answering the
+request with the slot. The builder is this context's: its clone, its
+lifecycle, its dismissal; the Backlog only reads where it stands. A
+repository this profile does not manage is refused with the reason.
 
 A session dragged onto Workers on the Board is adopted on arrival as a
 frontline Worker of the user's: its display name is its goal, its checkout is

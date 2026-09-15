@@ -29,6 +29,7 @@ const section = (groups?: SidebarSectionModel["groups"]): SidebarSectionModel =>
   title: "Workers",
   icon: "users",
   count: 3,
+  needsYou: 0,
   rows: [row("s:1", "Ship worker folders"), row("s:2", "Trace the reconnect"), row("s:3", "Nobody filed me")],
   ...(groups === undefined ? {} : { groups }),
   hidden: 0,

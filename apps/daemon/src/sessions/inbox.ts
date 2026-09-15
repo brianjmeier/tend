@@ -222,7 +222,8 @@ const targetOf = (value: unknown, context: ContextRecord): InboxTarget | null =>
     return { kind: "session", id: value.id }
   }
   if (value.kind === "desk" && typeof value.key === "string") {
-    return { kind: "desk", contextId: context.id, key: value.key }
+    const contextId = typeof value.context === "string" ? value.context : context.id
+    return { kind: "desk", contextId, key: value.key }
   }
   return null
 }
@@ -700,8 +701,12 @@ export const decodeContextInboxItems = (
         expectExact(row.target, ["kind", "id"], `${at}.target`, refuse)
         target = { kind: "session", id: expectString(row.target.id, `${at}.target.id`, refuse) }
       } else if (row.target.kind === "desk") {
-        expectExact(row.target, ["kind", "key"], `${at}.target`, refuse)
-        target = { kind: "desk", key: expectString(row.target.key, `${at}.target.key`, refuse) }
+        expectExact(row.target, ["kind", "key"], `${at}.target`, refuse, ["context"])
+        target = {
+          kind: "desk",
+          key: expectString(row.target.key, `${at}.target.key`, refuse),
+          ...(row.target.context === undefined ? {} : { context: expectString(row.target.context, `${at}.target.context`, refuse) }),
+        }
       } else refuse(`${at}.target.kind must be session, page, or desk`)
     }
     return {

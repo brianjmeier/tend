@@ -936,10 +936,15 @@ export function SidebarSection({
   onContextMenu,
   phone,
   cue,
+  needsYou,
 }: {
   readonly label: string
   readonly icon: IconName
   readonly count: number
+  /** How many rows under this section need the person: the attention dot
+   *  (amber) with the number beside the count, absent or zero draws
+   *  nothing. */
+  readonly needsYou?: number
   readonly machine?: string
   readonly open?: boolean
   /** Pull requests has no +: PRs come from GitHub. */
@@ -997,6 +1002,17 @@ export function SidebarSection({
         <span data-section-cue={cue.state} title={cue.sentence} className="inline-flex flex-none items-center">
           <StateDot state={cue.state} size={6} />
           <span className="sr-only">{cue.word}</span>
+        </span>
+      )}
+      {needsYou === undefined || needsYou === 0 ? null : (
+        <span
+          data-section-needs-you={needsYou}
+          title={`${needsYou} need${needsYou === 1 ? "s" : ""} you`}
+          className={cx("inline-flex flex-none items-center gap-1 font-mono font-normal text-amber", phone ? "text-[12px]" : "text-fact")}
+        >
+          <StateDot state="needs" size={6} />
+          {needsYou}
+          <span className="sr-only">need you</span>
         </span>
       )}
       <span className={cx("font-mono font-normal text-faint", phone ? "text-[12px]" : "text-fact")} data-count="">

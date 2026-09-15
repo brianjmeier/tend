@@ -481,3 +481,104 @@ describe("the groups a context files its rows under", () => {
     ])
   })
 })
+
+/* L1: a session on a subject is drawn under that subject's row — the first
+   ref in author order whose target is an authored navigation row on the
+   board — and leaves its home; nothing lands, it stays home. Drawn once. */
+describe("what a session is on", () => {
+  const onTicket = (desk: string) => ({ kind: "ticket", id: desk, url: `https://linear.app/t/${desk}`, target: { context: "backlog", desk } })
+  const backlog = (rows: readonly { id: string; title: string; state?: "needs" | "working" | "settled"; sessionId?: string }[], sessions: readonly TendBoardSession[] = []) =>
+    context("backlog", "Backlog", sessions, { icon: "leaf", presentation: { navigation: { label: "Backlog", rows: rows.map((row) => ({ id: row.id, title: row.title, target: { desk: row.id }, ...(row.state === undefined ? {} : { state: row.state }), ...(row.sessionId === undefined ? {} : { sessionId: row.sessionId }) })) } } })
+  const sections = (contexts: readonly TendBoardContext[], budget?: number) =>
+    sidebarSections({ contexts, machinePins: new Map(), folded: new Set(), expanded: new Set(), ...(budget === undefined ? {} : { budget }) })
+  const names = (rows: readonly { name: string; children?: readonly { name: string }[] }[] | undefined) =>
+    (rows ?? []).map((row) => [row.name, (row.children ?? []).map((child) => child.name)] as const)
+
+  test("a Workers session on a Backlog row is drawn once, under that row in Backlog, with Workers' own word", () => {
+    const builder = session("b1", "Builder", { refs: [onTicket("TEN-12")], conversation: glance("waiting", 1) })
+    const other = session("b2", "Other builder")
+    const workers: TendBoardContext = { ...context("workers", "Workers", [builder, other]), presentation: { navigation: { label: "Workers", rows: [
+      { id: "b1", title: "Builder", target: { session: "b1" }, state: "working", subtitle: "Asked by spec" },
+      { id: "b2", title: "Other builder", target: { session: "b2" }, state: "working" },
+    ] } } }
+    const [backlogSection, workersSection] = sections([backlog([{ id: "TEN-12", title: "TEN-12 · Deadline notifications", state: "settled" }, { id: "TEN-13", title: "TEN-13" }]), workers])
+    expect(names(backlogSection!.rows)).toEqual([["TEN-12 · Deadline notifications", ["Builder"]], ["TEN-13", []]])
+    /* The author's row moved: Workers' word and state, not the core's
+       reading of a pi dialog as needs. */
+    const landed = backlogSection!.rows[0]!.children![0]!
+    expect(landed).toMatchObject({ state: "working", subtitle: "Asked by spec", sessionId: "b1", tab: "d:workers/session:b1" })
+    expect(names(workersSection!.rows)).toEqual([["Other builder", []]])
+    expect(workersSection!.count).toBe(1)
+    expect(backlogSection!.count).toBe(2)
+  })
+
+  test("a session whose subject is filtered off stays in Workers; the first landing ref wins in author order; a ref for a session's own row is home", () => {
+    const stray = session("b1", "Stray builder", { refs: [onTicket("TEN-99")] })
+    const twice = session("b2", "Two subjects", { refs: [onTicket("TEN-99"), onTicket("TEN-13"), onTicket("TEN-12")] })
+    const workers = context("workers", "Workers", [stray, twice])
+    const spec = session("s1", "Spec", { refs: [onTicket("TEN-12")] })
+    const [backlogSection, workersSection] = sections([backlog([{ id: "TEN-12", title: "TEN-12", sessionId: "s1" }, { id: "TEN-13", title: "TEN-13" }], [spec]), workers])
+    expect(names(backlogSection!.rows)).toEqual([["TEN-12", []], ["TEN-13", ["Two subjects"]]])
+    expect(names(workersSection!.rows)).toEqual([["Stray builder", []]])
+    /* The generic row rode along: the session's own tab and state. */
+    expect(backlogSection!.rows[1]!.children![0]).toMatchObject({ tab: "d:workers/session:b2", sessionId: "b2", state: "settled" })
+  })
+
+  test("a landing that leads back to itself is no landing: both stay home", () => {
+    const a = session("a", "A", { refs: [{ kind: "x", id: "s", target: { context: "backlog", desk: "TEN-1" } }] })
+    const s = session("s", "S", { refs: [{ kind: "x", id: "a", target: { context: "workers", desk: "session:a" } }] })
+    const workers: TendBoardContext = { ...context("workers", "Workers", [a]), presentation: { navigation: { label: "Workers", rows: [{ id: "a", title: "A", target: { session: "a" } }] } } }
+    const [backlogSection, workersSection] = sections([backlog([{ id: "TEN-1", title: "TEN-1", sessionId: "s" }], [s]), workers])
+    expect(names(backlogSection!.rows)).toEqual([["TEN-1", []]])
+    expect(names(workersSection!.rows)).toEqual([["A", []]])
+  })
+
+  test("the Backlog header counts what needs Brian under it — the author's word where rows are published, the session's state where none are", () => {
+    const asking = session("b1", "Asking builder", { refs: [onTicket("TEN-12")], conversation: glance("waiting", 1) })
+    const quiet = session("b2", "Quiet builder", { refs: [onTicket("TEN-13")], conversation: glance("waiting", 1) })
+    const plain = context("plain", "Plain", [session("p1", "Needs a word", { conversation: glance("waiting", 1) }), session("p2", "Fine", { conversation: glance("running") })])
+    const workers: TendBoardContext = { ...context("workers", "Workers", [asking, quiet]), presentation: { navigation: { label: "Workers", rows: [
+      { id: "b1", title: "Asking builder", target: { session: "b1" }, state: "needs" },
+      { id: "b2", title: "Quiet builder", target: { session: "b2" }, state: "working", subtitle: "Asked by spec" },
+    ] } } }
+    const [backlogSection, workersSection, plainSection] = sections([
+      backlog([{ id: "TEN-12", title: "TEN-12", state: "needs" }, { id: "TEN-13", title: "TEN-13" }, { id: "TEN-14", title: "TEN-14", state: "needs" }]),
+      workers,
+      plain,
+    ])
+    /* TEN-12 itself, TEN-14, and the builder that asks — counted where it
+       is drawn; the one asked by spec is not attention, whatever pi says. */
+    expect(backlogSection!.needsYou).toBe(3)
+    expect(workersSection!.needsYou).toBe(0)
+    /* A context with no rows of its own: the session's state counts. */
+    expect(plainSection!.needsYou).toBe(1)
+  })
+
+  test("the phone budget of 4 still counts top-level rows alone; a landed child rides under its row for free", () => {
+    const builders = ["b1", "b2", "b3"].map((id) => session(id, id, { refs: [onTicket("TEN-1")] }))
+    const workers = context("workers", "Workers", builders)
+    const rows = ["TEN-1", "TEN-2", "TEN-3", "TEN-4", "TEN-5"].map((id) => ({ id, title: id }))
+    const [backlogSection, workersSection] = sections([backlog(rows), workers], 4)
+    expect(backlogSection!.rows.map((row) => row.name)).toEqual(["TEN-1", "TEN-2", "TEN-3", "TEN-4"])
+    expect(backlogSection!.rows[0]!.children!.map((row) => row.name)).toEqual(["b1", "b2", "b3"])
+    expect(backlogSection!.hidden).toBe(1)
+    expect(workersSection!.rows).toEqual([])
+    expect(workersSection!.open).toBe(false)
+  })
+
+  test("a session that lands carries its own live children along, and one landing on a landed row follows it", () => {
+    const builder = session("b1", "Builder", { refs: [onTicket("TEN-1")] })
+    const helper = session("h1", "Helper", { parentId: "b1" })
+    const reviewer = session("r1", "Reviewer", { refs: [{ kind: "session", id: "b1", target: { context: "workers", desk: "session:b1" } }] })
+    const workers: TendBoardContext = { ...context("workers", "Workers", [builder, helper]), presentation: { navigation: { label: "Workers", rows: [
+      { id: "b1", title: "Builder", target: { session: "b1" } },
+      { id: "h1", title: "Helper", target: { session: "h1" } },
+    ] } } }
+    const reviewers = context("reviewers", "Reviewers", [reviewer])
+    const [backlogSection, workersSection, reviewersSection] = sections([backlog([{ id: "TEN-1", title: "TEN-1" }]), workers, reviewers])
+    expect(names(backlogSection!.rows)).toEqual([["TEN-1", ["Builder"]]])
+    expect(backlogSection!.rows[0]!.children![0]!.children!.map((row) => row.name)).toEqual(["Helper", "Reviewer"])
+    expect(workersSection!.rows).toEqual([])
+    expect(reviewersSection!.rows).toEqual([])
+  })
+})

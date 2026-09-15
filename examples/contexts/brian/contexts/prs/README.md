@@ -11,7 +11,10 @@ question, Brian's words, a drafted review, one head stamp, a mute, a press.
 facts ← memory ← rules ← lanes ← view ← store ← context
 ```
 
-Each file imports only from the ones to its left.
+Each file imports only from the ones to its left. `memory`, `rules`, `lanes`
+and `store` are the PR-shaped face of [`lib/lanes`](../../lib/lanes/README.md),
+the store the Backlog context shares: what is GitHub's stays here — the query,
+the gates, the stack tree, the claims, the budget, Post and Auto merge.
 
 - **facts.ts** — GitHub's answer, reshaped. One GraphQL query (`PULLS_QUERY`)
   returns every open PR with what the rules need: CI, conflicts, the review
@@ -21,10 +24,13 @@ Each file imports only from the ones to its left.
   review bot's last reviewed heads (and how Brian's stood), whether Brian
   already nudged the bot at this head, and any agent's standing review claim
   (below).
-- **memory.ts** — `Memory` (session · question · instruction · draft ·
-  handledAt · nudgedAt · actedAt · mutedAt · watch · pressed) and the two ways it changes: `remember` over a
-  worker's `Outcome`, and `presses` for Brian's. `prs.json` is the whole
-  persisted state.
+- **memory.ts** — `Memory` (a session and a handled head per lane · question ·
+  instruction · draft · `acted` per lane · actedAt · mutedAt · watch ·
+  pressed) and the two ways it changes: `remember` over a worker's `Outcome`,
+  and `presses` for Brian's. `prs.json` is the whole persisted state, version
+  3; a version 2 file's one session and head are folded in on load, its
+  `nudgedAt` under the nudge lane (the store's `wokenWhicheverLane` handoff
+  keeps a PR's one session woken by Fix or Review alike).
 - **rules.ts** — every reason a PR is or is not picked, as a named question
   that carries its reason (`isNotMuted` → "muted", `doesOweFix` → "nothing
   owed", …). A row's headline under Later is its leading refusal. A rule
@@ -40,13 +46,14 @@ Each file imports only from the ones to its left.
   snapshot the last tick acted on — and that is how the bot was asked eight
   times on one PR, and how a worker was sent back to the head it had just
   pushed. So every change Tend makes on GitHub is stamped at the `io.github`
-  boundary in the store (`actedAt`; a push a worker reports counts too), each
-  read carries when it began (`readAt`), and `isCaughtUp` — a `wait`, first
-  in every lane — refuses a PR until a read that began after its last act:
-  `Pending fix · GitHub has not caught up`. No lane stamps anything itself;
-  a new act is covered by the boundary. The head stamps (`handledAt`,
-  `nudgedAt`) are the durable half: a read shows only the last ten comments,
-  and a chatty bot can push our ask out of them.
+  boundary in the store (the lib's `acted`; a push a worker reports counts
+  too, as a `handled` outcome that `acted`), each read carries when it began
+  (`readAt`), and `isCaughtUp` — a `wait`, first in every lane — refuses a PR
+  until a read that began after its last act: `Pending fix · GitHub has not
+  caught up`. No lane stamps anything itself; a new act is covered by the
+  boundary. The head stamps (`handled` per lane, `acted.nudge`) are the
+  durable half: a read shows only the last ten comments, and a chatty bot can
+  push our ask out of them.
 - **lanes.ts** — a lane is a name, a mode, rules and one way to work. A
   mode is `off` (nothing starts by itself), `ask` (workers start by
   themselves and always wait for approval before posting reviews or pushing fixes) or `auto`
@@ -65,8 +72,9 @@ Each file imports only from the ones to its left.
   else. Watch and Mute are opposite words, and each press ends the other:
   a watch lifts a mute, a mute ends the watch (an unmute later leaves the
   switch deciding). The row says `watching` (`· pushes alone` /
-  `· posts alone` at the loose leash) after its situation. `underMode` in
-  memory.ts is the one place the fallback is decided.
+  `· posts alone` at the loose leash) after its situation. The lib's
+  `underMode` is the one place the fallback is decided, and its store reads
+  every lane through it.
   - **fix** (Fixing): caught up · mine · open · unclaimed · owes a fix · not handled at
     this head · parent owes nothing · not given up at this head · pressed or
     mode on → a worker with `fixBrief`, in the PR's existing session when
@@ -183,7 +191,9 @@ worker, resting or not) · `send` · `answer` · `stop` · `mute` · `unmute` ·
 review the diff since, and the draft waits for its replacement) · `discard` ·
 `set-draft` · `auto-merge` · `fixing` / `reviewing` (`mode`: off / ask / auto) · `refresh` ·
 `report` (a worker's: `pushed` / `reviewed` / `question` / `nothing` /
-`failed`) · `babysit` (a Worker hands its session over after opening a PR).
+`failed`) · `babysit` (a Worker hands its session over after opening a PR — a
+`babysit` request in this context's inbox, `lib/requests`; Workers compacts and
+moves the session, the tick here binds the watch).
 
 ## Settings
 

@@ -1,7 +1,9 @@
 /**
- * ⌘K’s index: Verbs / Actions / Sessions / authored navigation / Contexts,
- * a section only when it has matches; a typed verb shows Actions alone;
- * a typed word ranks the sections by their best match (CK-01). Verbs
+ * ⌘K’s index: Needs you / Verbs / Actions / Sessions / authored navigation
+ * / Contexts, a section only when it has matches; a typed verb shows
+ * Actions alone; a typed word ranks the sections by their best match
+ * (CK-01) — Needs you stays first while it has rows: what needs the
+ * person across every context, each row drawn there alone. Verbs
  * (CK-04) are what the focused thing can do right now — the session under
  * the ring or in front of the pane, the authored row the pane holds, the
  * pane's own tabs — off the same lists the ⋯ menus draw from.
@@ -320,6 +322,16 @@ export const paletteSections = (
         })
       }),
     })))
+  /* Needs you (L1), across contexts: the author's rows that say `needs`
+     wherever a context publishes rows, and the sessions the core reads as
+     needs where it publishes none. A row here leaves its home section, so
+     it is drawn once. */
+  const needsYou: PaletteEntry[] = [
+    ...sessions.filter(isNeedsYou),
+    ...authored.flatMap((list) => list.rows.filter(isNeedsYou)),
+  ]
+  const drawnAsNeedsYou = new Set(needsYou.map((row) => row.id))
+  const isDrawnAtHome = (row: PaletteEntry): boolean => !drawnAsNeedsYou.has(row.id)
   const pages: PaletteEntry[] = world.contexts.map((context) => ({
     id: `page-${context.id}`,
     icon: contextIcon(context),
@@ -347,12 +359,16 @@ export const paletteSections = (
   const ranked = [
     ...(query.length === 0 ? [] : [section("Verbs", verbsOf())]),
     section("Actions", actions),
-    section("Sessions", sessions),
-    ...authored.map(({ label, rows }) => section(label, rows)),
+    section("Sessions", sessions.filter(isDrawnAtHome)),
+    ...authored.map(({ label, rows }) => section(label, rows.filter(isDrawnAtHome))),
     section("Contexts", pages),
   ].filter((entry) => entry.rows.length > 0)
   /* At rest (Home tab, nothing typed) the fixed order stands: Actions ›
      Sessions › authored lists › Contexts. */
   if (query.length > 0) ranked.sort((a, b) => b.best - a.best)
-  return ranked.map(({ label, rows }) => ({ label, rows }))
+  /* Needs you stands first, typed or not, and only while it has rows. */
+  const first = section("Needs you", needsYou)
+  return [...(first.rows.length === 0 ? [] : [first]), ...ranked].map(({ label, rows }) => ({ label, rows }))
 }
+
+const isNeedsYou = (row: PaletteEntry): boolean => row.state === "needs"

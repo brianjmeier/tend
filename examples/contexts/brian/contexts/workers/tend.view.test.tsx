@@ -756,6 +756,35 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     expect(a.calls).toHaveLength(1)
   })
 
+  test("an ask on the record (lib/asks): a resting Worker that asked Brian wears the amber dot and `Asks you`, the question is line two and Yes · No answer the ask's own id; a wait on a ticket wears no dot and still takes a paste", async () => {
+    const resting: Session = { ...session("w-split", "Migration builder"), alive: false, conversation: { program: "pi", status: "exited", revision: 3, epoch: 1, pendingRequests: 0 } as Session["conversation"], lastActiveAt: new Date(Date.now() - 3_600_000).toISOString() }
+    const waiting: Session = { ...session("w-export", "Export builder"), lastActiveAt: new Date(Date.now() - 3_600_000).toISOString() }
+    const asks = [
+      { id: "ask:split", from: { kind: "session" as const, id: resting.id }, about: { kind: "ticket", id: "THE-1" }, to: { kind: "you" as const }, question: "Split the migration into two PRs?", kind: "confirm" as const, options: [], askedAt: new Date().toISOString(), answer: null },
+      { id: "ask:export", from: { kind: "session" as const, id: waiting.id }, about: { kind: "ticket", id: "THE-2" }, to: { kind: "ticket" as const, id: "THE-2" }, question: "CSV or JSON?", kind: "text" as const, options: [], askedAt: new Date().toISOString(), answer: null },
+    ]
+    const a = answering()
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={{ ...regionOf([resting, waiting]), asks }} sessions={[resting, waiting]} frame={null} dispatch={a.dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    const row = rowOf(view, "Migration builder")
+    expect(within(row).getByText("Asks you")).toBeDefined()
+    expect(row.querySelector("[data-state]")?.getAttribute("data-state")).toBe("needs")
+    expect((row.querySelector("[data-hand]") as HTMLElement).textContent).toBe("Split the migration into two PRs?")
+    const lead = row.querySelector("[data-hand-lead]") as HTMLElement
+    expect(within(lead).getAllByRole("button").map((press) => press.textContent)).toEqual(["Yes", "No"])
+    fireEvent.click(within(lead).getByRole("button", { name: "Yes" }))
+    await waitFor(() => expect(a.calls).toEqual([{ sessionId: resting.id, requestId: "ask:split", value: "Yes" }]))
+    await act(async () => a.release())
+    /* The wait: the place in the word, no attention, a reply field for Brian's paste. */
+    const wait = rowOf(view, "Export builder")
+    expect(within(wait).getByText("Asked on THE-2")).toBeDefined()
+    expect(wait.querySelector("[data-state]")?.getAttribute("data-state")).toBe("settled")
+    expect(wait.querySelector("[data-reply]")).not.toBeNull()
+  })
+
   test("a secret ask: Allow here, then the next ask's address opens here once and a masked field answers it — the words never print", async () => {
     const opened: string[] = []
     const doorway: TendViewRuntime = { ...runtime, openExternal: (href) => { opened.push(href); return true } }

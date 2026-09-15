@@ -21,6 +21,44 @@ test("a built-in nullable string stays distinct from an optional field", () => {
   expect(() => decodeToolInput(schema, { subtitle: "x" }, "sessions.rename")).toThrow("non-empty string")
 })
 
+test("a built-in nullable array is null, a bounded list, or refused by name", () => {
+  const schema = {
+    type: "object",
+    additionalProperties: false,
+    required: [],
+    properties: { refs: { type: ["array", "null"], items: { type: "string" }, maxItems: 2 } },
+  } as const
+  expect(decodeToolInput(schema, {}, "verb")).toEqual({})
+  expect(decodeToolInput(schema, { refs: null }, "verb")).toEqual({ refs: null })
+  expect(decodeToolInput(schema, { refs: [] }, "verb")).toEqual({ refs: [] })
+  expect(decodeToolInput(schema, { refs: ["a", "b"] }, "verb")).toEqual({ refs: ["a", "b"] })
+  expect(() => decodeToolInput(schema, { refs: "a" }, "verb")).toThrow("verb.refs must be an array or null.")
+  expect(() => decodeToolInput(schema, { refs: ["a", "b", "c"] }, "verb")).toThrow("verb.refs carries at most 2 entries.")
+  expect(() => decodeToolInput(schema, { refs: ["a", 1] }, "verb")).toThrow("verb.refs[1] must be a string.")
+})
+
+test("maxItems bounds a plain array on its own", () => {
+  const schema = {
+    type: "object",
+    additionalProperties: false,
+    required: ["names"],
+    properties: { names: { type: "array", items: { type: "string" }, maxItems: 1 } },
+  } as const
+  expect(decodeToolInput(schema, { names: ["one"] }, "verb")).toEqual({ names: ["one"] })
+  expect(() => decodeToolInput(schema, { names: ["one", "two"] }, "verb")).toThrow("verb.names carries at most 1 entries.")
+})
+
+test("a bounded string with a description is refused with that description after its path", () => {
+  const schema = {
+    type: "object",
+    additionalProperties: false,
+    required: ["kind"],
+    properties: { kind: { type: "string", pattern: "^[a-z]+$", description: "Lowercase letters only." } },
+  } as const
+  expect(decodeToolInput(schema, { kind: "pr" }, "verb")).toEqual({ kind: "pr" })
+  expect(() => decodeToolInput(schema, { kind: "PR" }, "verb")).toThrow("verb.kind: Lowercase letters only.")
+})
+
 describe("validateInputSchema — the §6 grammar, exactly", () => {
   test("shorthand and object nodes are both spoken", () => {
     expect(() =>

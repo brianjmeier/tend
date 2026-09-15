@@ -371,6 +371,17 @@ describe("the decoders", () => {
     expect(() => decodeInboxRecord({ seen: {}, read: {}, kept: { a: { id: "a" } } }, "inbox", refuse)).toThrow('is missing "kind"')
   })
 
+  test("a row aimed at another context's desk names it, and lands there on the wire", () => {
+    const refuse = (detail: string): never => {
+      throw new Error(detail)
+    }
+    const wire = projectSnapshot(
+      documentOf([withItems("workers", "Workers", [], { inbox: [{ id: "1", kind: "pr", title: "#41", what: "opened", at: "2026-09-03T08:00:00Z", target: { kind: "desk", key: "41", context: "prs" } }] })]),
+    ).inbox!
+    expect(wire.items[0]!.target).toEqual({ kind: "desk", contextId: "prs", key: "41" })
+    expect(() => decodeContextInboxItems([{ id: "1", kind: "pr", title: "#41", what: "w", at: "2026-09-03T08:00:00Z", target: { kind: "desk", key: "41", context: 7 } }], "inbox", refuse)).toThrow("target.context")
+  })
+
   test("the wire inbox decodes exactly, item by item", () => {
     const refuse = (detail: string): never => {
       throw new Error(detail)

@@ -711,6 +711,29 @@ describe("createBoardStreamConsumer", () => {
     expect(world.failures[0]).toContain("contexts[0].sessions[0].subtitle must be a string")
   })
 
+  test("a session's refs ride the board; a line without them decodes the same; a ref the board cannot read is refused by name", () => {
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    opening(consumer)
+    const onTicket = { kind: "ticket", id: "TEN-12", url: "https://linear.app/t/TEN-12", target: { context: "backlog", desk: "TEN-12" } }
+    const onSubject = wireContext()
+    ;(onSubject.sessions[0] as Record<string, unknown>).refs = [onTicket, { kind: "pr", id: "41" }]
+    consumer.receive(snapshotLine({ revision: 1, contexts: [onSubject] }, 2))
+    expect(world.failures).toEqual([])
+    expect(world.snapshots[0]!.contexts[0]!.sessions[0]!.refs).toEqual([onTicket, { kind: "pr", id: "41" }])
+    consumer.receive(snapshotLine({ revision: 2, contexts: [wireContext()] }, 3))
+    expect(world.failures).toEqual([])
+    expect(world.snapshots[1]!.contexts[0]!.sessions[0]).not.toHaveProperty("refs")
+    const nameless = wireContext()
+    ;(nameless.sessions[0] as Record<string, unknown>).refs = [{ id: "41" }]
+    consumer.receive(snapshotLine({ revision: 3, contexts: [nameless] }, 4))
+    expect(world.failures[0]).toContain('contexts[0].sessions[0].refs[0] is missing "kind"')
+    const strayTarget = wireContext()
+    ;(strayTarget.sessions[0] as Record<string, unknown>).refs = [{ kind: "pr", id: "41", target: { context: "prs", desk: "41", tab: "x" } }]
+    consumer.receive(snapshotLine({ revision: 4, contexts: [strayTarget] }, 5))
+    expect(world.failures[1]).toContain('contexts[0].sessions[0].refs[0].target carries an unknown key "tab"')
+  })
+
   test("draw and both card slots are exempt — any JSON shape rides through", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)

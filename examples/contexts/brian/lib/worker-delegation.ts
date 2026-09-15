@@ -41,6 +41,7 @@ import {
 	type RosterEntry,
 	type WorkerLaunch,
 	type WorkerLaunchLink,
+	type WorkerLaunchRef,
 	type WorkerOrigin,
 	type WorkerRole,
 	type WorkerRoster,
@@ -91,6 +92,8 @@ export interface WorkerTend extends ManagedCommandHost {
 			};
 			/** The daemon's SpawnLink: the shape this session stands for. */
 			link?: WorkerLaunchLink;
+			/** What the session is on, worn as chips from the start. */
+			refs?: WorkerLaunchRef[];
 		}): Promise<{ id: string }>;
 		draw(id: string, card: Card): Promise<unknown>;
 		revive(id: string): Promise<unknown>;
@@ -152,6 +155,9 @@ export type DelegateWorkerInput = {
 	/** Delegate from a shape (h4): the shape links at spawn — it rides the
 	 *  durable launch so a resumed launch still links. */
 	link?: WorkerLaunchLink;
+	/** What the Worker is on — the ticket it builds — worn from spawn as the
+	 *  session's refs; rides the durable launch like the link. At most eight. */
+	refs?: WorkerLaunchRef[];
 };
 
 /**
@@ -295,6 +301,22 @@ const validLink = (link: WorkerLaunchLink): WorkerLaunchLink => {
 		board,
 		shape,
 	};
+};
+
+/** The daemon bounds a ref at the verb; the same bounds here, so a bad ref refuses the launch before anything durable is written. */
+const REFS_AT_MOST = 8;
+const REF_KIND = /^[a-z][a-z0-9-]{0,39}$/;
+const validRef = (ref: WorkerLaunchRef): WorkerLaunchRef => {
+	if (!REF_KIND.test(ref.kind)) throw new Error(`The ref kind "${ref.kind}" is not a lowercase word.`);
+	const id = boundedText(ref.id, "ref id", 200);
+	const url = ref.url === undefined ? undefined : boundedText(ref.url, "ref url", 2048);
+	if (url !== undefined && !/^https?:\/\/\S+$/.test(url)) throw new Error("The ref url must be an http(s) URL.");
+	const target = ref.target === undefined ? undefined : { context: boundedText(ref.target.context, "ref target context", 80), desk: boundedText(ref.target.desk, "ref target desk", 200) };
+	return { kind: ref.kind, id, ...(url === undefined ? {} : { url }), ...(target === undefined ? {} : { target }) };
+};
+const validRefs = (refs: WorkerLaunchRef[]): WorkerLaunchRef[] => {
+	if (refs.length > REFS_AT_MOST) throw new Error(`A Worker wears at most ${REFS_AT_MOST} refs.`);
+	return refs.map(validRef);
 };
 
 /**
@@ -1352,6 +1374,7 @@ export const createWorkerDelegation = ({
 			...(laneThinkingLevel === undefined ? {} : { thinkingLevel: laneThinkingLevel }),
 			...(input.interactive === undefined ? {} : { interactive: input.interactive }),
 			...(input.link === undefined ? {} : { link: validLink(input.link) }),
+			...(input.refs === undefined || input.refs.length === 0 ? {} : { refs: validRefs(input.refs) }),
 		};
 		// This atomic write is the acknowledgement boundary. No clone, remote
 		// command, or session process is touched before the recipe is durable.
@@ -1484,6 +1507,7 @@ export const createWorkerDelegation = ({
 					...(launch.thinkingLevel === undefined ? {} : { thinkingLevel: launch.thinkingLevel }),
 				},
 				...(launch.link === undefined ? {} : { link: launch.link }),
+				...(launch.refs === undefined ? {} : { refs: launch.refs }),
 				/* The tether on the wire (ledger 18 a / 57): a background Worker's
 				   parent is its supervisor when that supervisor is a rostered
 				   session of this context — a lane elsewhere delegates a peer. */

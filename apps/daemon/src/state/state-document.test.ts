@@ -32,6 +32,7 @@ const populatedDocument = (): StateDocument => ({
           id: "sess-a1",
           displayName: "PR #15",
           subtitle: "Review the parser",
+          refs: [{ kind: "pr", id: "15", url: "https://github.com/o/r/pull/15", target: { context: "prs", desk: "15" } }],
           alive: true,
           machine: "local",
           terminal: "zellij",
@@ -158,6 +159,7 @@ describe("projectSnapshot", () => {
               id: "sess-a1",
               displayName: "PR #15",
               subtitle: "Review the parser",
+              refs: [{ kind: "pr", id: "15", url: "https://github.com/o/r/pull/15", target: { context: "prs", desk: "15" } }],
               alive: true,
               machine: "local",
               terminal: "zellij",
@@ -190,6 +192,27 @@ describe("decodeStateDocument", () => {
     expect(() => decodeStateDocument(raw)).toThrow(/subtitle/)
     delete raw.contexts[0].sessions[0].subtitle
     expect(decodeStateDocument(raw).contexts[0]!.sessions[0]).not.toHaveProperty("subtitle")
+  })
+
+  test("a document from before refs reads unchanged, and a session's refs are read exactly or refused by name", () => {
+    const raw = JSON.parse(JSON.stringify(populatedDocument()))
+    delete raw.contexts[0].sessions[0].refs
+    expect(decodeStateDocument(raw).contexts[0]!.sessions[0]).not.toHaveProperty("refs")
+    raw.contexts[0].sessions[0].refs = [{ kind: "pr" }]
+    expect(() => decodeStateDocument(raw)).toThrow(/contexts\[0\]\.sessions\[0\]\.refs\[0\] is missing "id"/)
+    raw.contexts[0].sessions[0].refs = [{ kind: "pr", id: "15", target: { context: "prs", desk: "15", tab: "x" } }]
+    expect(() => decodeStateDocument(raw)).toThrow(/refs\[0\]\.target carries an unknown key "tab"/)
+    raw.contexts[0].sessions[0].refs = null
+    expect(() => decodeStateDocument(raw)).toThrow(/refs must be an array/)
+  })
+
+  test("the wire's copy of a session's refs is its own, not the document's", () => {
+    const document = populatedDocument()
+    const wire = projectSnapshot(document)
+    const projected = wire.contexts[0]!.sessions[0]!.refs![0]!
+    expect(projected).toEqual(document.contexts[0]!.sessions[0]!.refs![0]!)
+    expect(projected).not.toBe(document.contexts[0]!.sessions[0]!.refs![0]!)
+    expect(projected.target).not.toBe(document.contexts[0]!.sessions[0]!.refs![0]!.target)
   })
 
   test("a context without its recency stamp is refused: the ladder supplies it, the decoder never does", () => {

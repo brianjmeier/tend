@@ -9,9 +9,8 @@ import type { GitHubFacts, Thread as Fact } from "../facts"
 import { EMPTY_MEMORY, type Memory, type PullRequest, type Session } from "../memory"
 import { flatten, pageOf, PLATES } from "../page"
 import { withParents } from "../store"
-import { rowOf, type Press, type Row } from "../view"
+import { isWaitingOnBrian, rowOf, type Press, type Row } from "../view"
 import { DEV, headOf, loginOf, ME, NOW, type InboxSeen, type Plate, type Seen, type Thread, type World, type WorldPull } from "./world"
-import { isWaitingOnBrian } from "../view"
 
 const OLDER_HEAD = "f".repeat(40)
 const HOUR_MS = 3_600_000
@@ -61,7 +60,6 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     headAgeMs: (pull.headAgeMinutes ?? 60) * 60_000,
     reviewBotReviewedAt: pull.reviewBot === "reviewedHead" ? head : pull.reviewBot === "reviewedOlderHead" ? OLDER_HEAD : null,
     hasNudgedThisHead: pull.hasNudgedThisHead ?? false,
-    readAt: now,
     reviewClaim: claimOf(pull, dev),
   }
 }
@@ -86,13 +84,14 @@ export const memoryOf = (pull: WorldPull, world: World): Memory => {
   const head = pull.head ?? headOf(pull.number)
   const isMine = loginOf(pull.author ?? "reviewer-alpha", world.me ?? DEV) === (world.me ?? DEV)
   const mutedAt = remembered.muted === undefined ? null : isMine ? "*" : remembered.muted === "atHead" ? head : OLDER_HEAD
+  const session = sessionOf(pull, Date.parse(world.now ?? NOW))
   return {
     ...EMPTY_MEMORY,
-    session: sessionOf(pull, Date.parse(world.now ?? NOW)),
+    sessions: session === null ? {} : { [remembered.review === undefined ? "fix" : "review"]: session },
     question: remembered.fix?.state === "question" ? remembered.fix.question ?? "" : null,
     instruction: remembered.instruction ?? null,
     draft: draft === undefined ? null : { kind: "reviewed", head: draft.head ?? head, summary: "", verdict: draft.event, findings: Array.from({ length: draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), needsBrian: true },
-    handledAt: remembered.isHandledAtHead ? head : null,
+    handled: remembered.isHandledAtHead ? { review: head } : {},
     mutedAt,
     watch: remembered.watch ?? null,
   }

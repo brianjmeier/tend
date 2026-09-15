@@ -256,6 +256,21 @@ describe("the user's session procedures", () => {
     expect(writer.current().contexts[0].sessions[0]).toMatchObject({ displayName: "Set", subtitle: "Replacement" })
     await procedures["sessions.rename"]({ id: spawned.id, displayName: "Cleared", subtitle: null })
     expect(writer.current().contexts[0].sessions[0]).not.toHaveProperty("subtitle")
+    const onPr = { kind: "pr", id: "41", url: "https://github.com/o/r/pull/41", target: { context: "prs", desk: "41" } }
+    await procedures["sessions.rename"]({ id: spawned.id, displayName: "On a PR", refs: [onPr] })
+    expect(writer.current().contexts[0].sessions[0]).toMatchObject({ displayName: "On a PR", refs: [onPr] })
+    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Still on it" })
+    expect(writer.current().contexts[0].sessions[0]).toMatchObject({ refs: [onPr] })
+    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Off it", refs: null })
+    expect(writer.current().contexts[0].sessions[0]).not.toHaveProperty("refs")
+    const born = (await procedures["sessions.spawn"]({
+      contextId: "workers",
+      displayName: "Born on it",
+      refs: [onPr],
+      launch: { executable: "sh" },
+    })) as { id: string }
+    expect(writer.current().contexts[0].sessions.find((session) => session.id === born.id)).toMatchObject({ refs: [onPr] })
+    await procedures["sessions.kill"]({ id: born.id })
     await procedures["sessions.kill"]({ id: spawned.id })
     expect(writer.current().contexts[0].sessions).toEqual([])
     await runtime.dispose(); await writer.close()

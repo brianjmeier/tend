@@ -564,9 +564,16 @@ describe("session verbs before sessions land", () => {
     const tend = makeTendHandle({ contextId: "pr-babysitters", writer, sessionVerbs: verbs, managedWork: managedScope() })
     await tend.sessions.spawn({ displayName: "Name", subtitle: "Second line", launch: { executable: "sh" } })
     await tend.sessions.rename("s", { displayName: "Renamed", subtitle: null })
+    const onTicket = { kind: "ticket", id: "TEN-12", target: { context: "backlog", desk: "TEN-12" } }
+    await tend.sessions.spawn({ displayName: "Builder", refs: [onTicket], launch: { executable: "sh" } })
+    await tend.sessions.rename("s", { displayName: "Builder", refs: [onTicket, { kind: "pr", id: "41" }] })
+    await tend.sessions.rename("s", { displayName: "Builder", refs: null })
     expect(calls).toEqual([
       { displayName: "Name", subtitle: "Second line", launch: { executable: "sh" } },
       { id: "s", identity: { displayName: "Renamed", subtitle: null } },
+      { displayName: "Builder", refs: [onTicket], launch: { executable: "sh" } },
+      { id: "s", identity: { displayName: "Builder", refs: [onTicket, { kind: "pr", id: "41" }] } },
+      { id: "s", identity: { displayName: "Builder", refs: null } },
     ])
     await writer.close()
   })

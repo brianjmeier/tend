@@ -147,6 +147,39 @@ test("session subtitles are optional on spawn and nullable only as a rename inst
   expect(() => decodeTendToolInput("sessions.rename", { id: "s", displayName: "Name", subtitle: 1 })).toThrow("string or null")
 })
 
+test("a session's refs are bounded at the schema and each refusal names the ref", () => {
+  const spawnInput = { contextId: "work", displayName: "Name", launch: { executable: "sh" } }
+  const onSubject = { kind: "ticket", id: "TEN-12", url: "https://linear.app/t/TEN-12", target: { context: "backlog", desk: "TEN-12" } }
+  expect(decodeTendToolInput("sessions.spawn", { ...spawnInput, refs: [onSubject] })).toEqual({ ...spawnInput, refs: [onSubject] })
+  expect(decodeTendToolInput("sessions.spawn", { ...spawnInput, refs: [{ kind: "pr", id: "41" }] })).toEqual({ ...spawnInput, refs: [{ kind: "pr", id: "41" }] })
+  const refuse = (ref: unknown) => () => decodeTendToolInput("sessions.spawn", { ...spawnInput, refs: [ref] })
+  expect(refuse({ kind: "Ticket", id: "1" })).toThrow(/refs\[0\]\.kind/)
+  expect(refuse({ kind: "ticket", id: "x".repeat(201) })).toThrow(/refs\[0\]\.id.*200/)
+  expect(refuse({ kind: "ticket", id: "one\u0000two" })).toThrow(/refs\[0\]\.id/)
+  expect(refuse({ kind: "ticket", id: "1", url: "ftp://elsewhere" })).toThrow(/refs\[0\]\.url/)
+  expect(refuse({ kind: "ticket", id: "1", target: { context: "backlog", desk: "1", tab: "x" } })).toThrow(/refs\[0\]\.target does not know the key "tab"/)
+  expect(refuse({ kind: "ticket", id: "1", target: { context: "back log", desk: "1" } })).toThrow(/refs\[0\]\.target\.context/)
+  expect(refuse({ kind: "ticket" })).toThrow(/id must be a non-empty string/)
+  expect(refuse({ kind: "ticket", id: "1", note: "x" })).toThrow(/refs\[0\] does not know the key "note"/)
+  const nine = Array.from({ length: 9 }, (_, index) => ({ kind: "ticket", id: `${index}` }))
+  expect(() => decodeTendToolInput("sessions.spawn", { ...spawnInput, refs: nine })).toThrow(/refs carries at most 8/)
+  expect(decodeTendToolInput("sessions.spawn", { ...spawnInput, refs: nine.slice(0, 8) })).toMatchObject({ refs: nine.slice(0, 8) })
+})
+
+test("rename replaces a session's refs whole: absent preserves, a list replaces, null and [] clear", () => {
+  const rename = TEND_TOOL_DEFINITIONS.find(({ name }) => name === "sessions.rename")!
+  expect(rename.input.required).not.toContain("refs")
+  expect((rename.input.properties as Record<string, { type: unknown }>).refs.type).toEqual(["array", "null"])
+  const named = { id: "s", displayName: "Name" }
+  expect(decodeTendToolInput("sessions.rename", named)).toEqual(named)
+  expect(decodeTendToolInput("sessions.rename", { ...named, refs: [{ kind: "pr", id: "41" }] })).toEqual({ ...named, refs: [{ kind: "pr", id: "41" }] })
+  expect(decodeTendToolInput("sessions.rename", { ...named, refs: null })).toEqual({ ...named, refs: null })
+  expect(decodeTendToolInput("sessions.rename", { ...named, refs: [] })).toEqual({ ...named, refs: [] })
+  expect(() => decodeTendToolInput("sessions.rename", { ...named, refs: "pr 41" })).toThrow(/refs must be an array or null/)
+  const nine = Array.from({ length: 9 }, (_, index) => ({ kind: "ticket", id: `${index}` }))
+  expect(() => decodeTendToolInput("sessions.rename", { ...named, refs: nine })).toThrow(/at most 8/)
+})
+
 test("the public board catalogue uses a neutral context-board example", () => {
   for (const name of ["board.patch", "board.read"] as const) {
     const description = TEND_TOOL_DEFINITIONS.find((entry) => entry.name === name)!.description

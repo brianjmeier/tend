@@ -394,6 +394,18 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
               word="needs you"
             />
           </div>
+          <div className="mt-2 w-[760px] rounded-card border border-line bg-surface">
+            <SessionHeader
+              name="Builder on TEN-12"
+              meta="Workers · dev-brian · 12m"
+              state="working"
+              word="working"
+              refs={[
+                { label: "TEN-12", title: "https://linear.app/t/TEN-12", icon: "leaf", onJump: () => {} },
+                { label: "#41", title: "https://github.com/o/r/pull/41", icon: "external", onJump: () => {} },
+              ]}
+            />
+          </div>
         </Sec>
 
         <Sec title="List rows — worker row (dot · name · word · hand line · chips · age · hover verbs) and PR row (id · title · ≤3 facts · verb on hover · age)">

@@ -49,6 +49,7 @@ import type {
   TendClientPort,
   TendClientState,
 } from "../../../protocol/src/client"
+import type { WireSessionRef } from "../../../protocol/src/wire-vocabulary"
 import type { DirectorySuggestionsPort } from "../platform/directory-suggestions"
 import type { LifeState } from "../../../kit/src/index"
 import { openExternalHref } from "../platform/external-links"
@@ -69,6 +70,7 @@ import {
   type MenuEntry,
   type MenuItem,
   type PaneNav,
+  type RefChip,
 } from "../../../kit/src/index"
 import { useScreen } from "../../../kit/src/screen"
 import { Opening } from "./Opening"
@@ -120,7 +122,7 @@ import { SettingsPage, settingsSectionLabel, type SettingsSection } from "./Sett
 import { Sidebar } from "./Sidebar"
 import { railWidthOf, shellKindOf, windowInsetOf } from "./window-chrome"
 import { useNow } from "./clock"
-import { PHONE_SIDEBAR_ROW_BUDGET, sessionState, sidebarSections, type SidebarRowModel } from "./sidebar-model"
+import { PHONE_SIDEBAR_ROW_BUDGET, contextIcon, sessionState, sidebarSections, type SidebarRowModel } from "./sidebar-model"
 import {
   ARCHIVE_TAB,
   decodeTab,
@@ -225,11 +227,13 @@ const speakable = (error: unknown): string =>
 
 const nonce = (): string => Math.random().toString(36).slice(2, 8)
 
-/** The docs: the shell's door out when one is installed, the browser's own
- *  window otherwise (the harness). */
-const openDocs = (): void => {
-  if (!openExternalHref(DOCS_HREF)) window.open(DOCS_HREF, "_blank", "noopener,noreferrer")
+/** A link that leaves Tend: the shell's door out when one is installed,
+ *  the browser's own window otherwise (the harness). */
+const openOutside = (href: string): void => {
+  if (!openExternalHref(href)) window.open(href, "_blank", "noopener,noreferrer")
 }
+
+const openDocs = (): void => openOutside(DOCS_HREF)
 
 /** The resting stage's 'Open a context ⌄' is a menu button — the kit's quiet
  *  press look (primitives: quiet · md / touch), on a button that carries
@@ -898,6 +902,7 @@ export function Shell({
         const place = sessionPlace(sessionId)
         if (place !== null) openTab(place, how)
       },
+      openDesk: (target, how = "replace") => openTab(deskTab(target.context, target.desk), how),
       menuFor: rowMenu?.row.sessionId ?? null,
       focusRow: (sessionId) => {
         focusedRow.current = sessionId
@@ -1227,6 +1232,27 @@ export function Shell({
      slide-over (T3: the handle's inset). */
   const barOf = (nav: PaneNav) => ({ phone, nav: phone ? nav : undefined })
   /**
+   * A ref the session carries, as the chip in its header (L1): the id as
+   * the text, the url as the tooltip, and the glyph of where a press goes —
+   * the target context's own icon when the ref names a desk on the board,
+   * the door out when only a url is carried. A press opens the desk (beside
+   * on ⌘) or the url; a ref with neither is a chip that says its id.
+   */
+  const refChipOf = (ref: WireSessionRef, path: readonly number[]): RefChip => {
+    const label = ref.id
+    const title = ref.url === undefined ? {} : { title: ref.url }
+    const targetContext = ref.target === undefined ? undefined : contextsById.get(ref.target.context)
+    if (ref.target !== undefined && targetContext !== undefined) {
+      const { context, desk } = ref.target
+      return { label, ...title, icon: contextIcon(targetContext), onJump: (how) => openTab(deskTab(context, desk), how, path) }
+    }
+    if (ref.url !== undefined) {
+      const url = ref.url
+      return { label, ...title, icon: "external", onJump: () => openOutside(url) }
+    }
+    return { label, icon: "external" }
+  }
+  /**
    * A session, whole: the header with every verb over the chat, its sheet
    * and a shell's terminal. It is what a session tab holds, and — where a
    * context's view has no desk of its own — what that session's desk holds
@@ -1246,6 +1272,7 @@ export function Shell({
        the roster for older sessions. */
     const parentId = childrenIndexOf(context.presentation, context.sessions).get(session.id)?.parent
     const parent = parentId === undefined || parentId === session.id ? undefined : sessionsById.get(parentId)?.session
+    const refs = (session.refs ?? []).map((ref) => refChipOf(ref, path))
     return (
       <SessionPane
         key={session.id}
@@ -1257,6 +1284,7 @@ export function Shell({
         sheetOpen={sheetOpen(session)}
         {...(chip === undefined ? {} : { link: { board: chip.board, box: chip.box, title: `${chip.board} › ${chip.words}`, onJump: () => jumpToShape(chip) } })}
         {...(parent === undefined || sessionPlace(parent.id) === null ? {} : { parent: { name: parent.displayName.length > 0 ? parent.displayName : parent.id, onJump: () => openTab(sessionPlace(parent.id)!, "replace", path) } })}
+        {...(refs.length === 0 ? {} : { refs })}
         {...barOf(nav)}
         renameRequest={renameRequests[session.id] ?? 0}
         verbs={{

@@ -33,6 +33,7 @@ import type {
   FilesListEntry,
   DeskReveal,
 } from "../../../examples/contexts/brian/lib/desk-types"
+import type { BacklogDrawLike, DrawnRow } from "../../../examples/contexts/brian/contexts/backlog/presentation"
 
 /* The generated draws are pinned to 2026-09-03T12:00Z; the pages print ages
    against the clock, so every ISO instant inside them slides to now. */
@@ -1637,6 +1638,62 @@ const brianWorkersContext: TendBoardContext = {
 }
 const s2WorkersDeskContexts: readonly TendBoardContext[] = [brianWorkersContext, ...s2Contexts.slice(1)]
 
+/* state=backlog; layout=b1backlog stands Brian's Backlog page up (the view
+   built by fixture-views.ts from examples/contexts/brian/contexts/backlog/
+   tend.view.tsx as `brian-backlog`), layout=b2ticket the desk of THE-4335.
+   The draw is the one the context publishes: every row a situation — an
+   ask to Brian, a drafted spec, a proposal waiting for Go, a builder on it,
+   a PR in review with its chip, a sub-issue under its root, a mute — the
+   two lanes' modes, the saved filter and its choices, the read's age. */
+const BACKLOG_READ_AT = FIXTURE_NOW - 12 * 60_000
+const backlogRow = (over: Partial<DrawnRow> & Pick<DrawnRow, "id" | "title" | "status" | "plate" | "headline">): DrawnRow => ({
+  url: `https://linear.app/the/issue/${over.id}`, project: "Tend", parent: null, priority: "medium", state: "resting",
+  isMine: true, isMuted: false, isBlocked: false, blockedBy: [], ageHours: 5, pending: null, actionError: null,
+  headlineTone: "none", press: null, isSpecced: true, changedSinceSpec: false, wants: null,
+  question: null, draft: null, instruction: null, sessions: {}, session: null, whyNot: { spec: [], start: [] },
+  refs: [], ask: null, wait: null, body: "", cycle: 42, spec: null,
+  ...over,
+})
+const backlogSession = (id: string, running: boolean) => ({ id, running, checkout: "", startedAt: BACKLOG_READ_AT, lastActiveAt: BACKLOG_READ_AT })
+const backlogDraw: BacklogDrawLike = {
+  rows: [
+    backlogRow({ id: "THE-4335", title: "Deadline notifications: the scope", status: "inProgress", plate: "now", priority: "urgent", state: "needs", headline: "Asks you · Two scopes for the notifications — which one?", headlineTone: "warn", press: "answer", question: "Two scopes for the notifications — which one?", sessions: { spec: backlogSession("spec-4335", false), start: backlogSession("builder-4335", true) }, ask: { id: "ask-4335", from: "builder-4335", question: "Two scopes for the notifications — which one?", kind: "select", options: ["The narrow one", "The wide one"] }, body: "Notify the owner before a deadline lands. Two scopes were discussed: per ticket, or per project.", spec: { body: "## Spec\nOne notifier per project, fed by the board stream; a per-ticket subscription is a follow-up.", at: new Date(BACKLOG_READ_AT - 2 * 3_600_000).toISOString() }, ageHours: 1 }),
+    backlogRow({ id: "THE-4290", title: "Ship the ticket desk", status: "inReview", plate: "now", priority: "high", headline: "In review", headlineTone: "ok", refs: [{ kind: "pr", id: "#212", url: "https://github.com/acme/repo/pull/212" }], ageHours: 3 }),
+    backlogRow({ id: "THE-4312", title: "Stream the board over the socket", status: "inProgress", plate: "now", priority: "high", state: "working", headline: "Building", headlineTone: "ok", sessions: { start: backlogSession("builder-4312", true) }, ageHours: 2 }),
+    backlogRow({ id: "THE-4301", title: "Split the queue into lanes", status: "inProgress", plate: "now", priority: "high", state: "needs", headline: "Spec drafted", headlineTone: "warn", press: "post", isSpecced: false, draft: { kind: "spec", body: "## Spec\nOne queue per lane, the reaper on each." } as DrawnRow["draft"], sessions: { spec: backlogSession("spec-4301", false) }, ageHours: 4 }),
+    backlogRow({ id: "THE-4320", title: "Rename the relay", status: "inProgress", plate: "now", priority: "medium", headline: "Specced", press: "start", ageHours: 9 }),
+    backlogRow({ id: "THE-4321", title: "The relay's decoder", status: "inProgress", plate: "now", priority: "medium", parent: "THE-4320", state: "working", headline: "Building", headlineTone: "ok", sessions: { start: backlogSession("builder-4321", true) }, ageHours: 6 }),
+    backlogRow({ id: "THE-4318", title: "Sent back by its builder", status: "inProgress", plate: "now", priority: "low", headline: "Back to spec", headlineTone: "warn", press: "spec", isSpecced: false, instruction: "The builder sent the ticket back to Spec with questions:\n- Which relay?", ageHours: 26 }),
+    backlogRow({ id: "THE-4277", title: "Fold the sidebar under the subject", status: "prioritized", plate: "next", priority: "high", state: "needs", headline: "Wants to build", headlineTone: "warn", press: "go", wants: "start", ageHours: 30 }),
+    backlogRow({ id: "THE-4266", title: "Retire Planner", status: "prioritized", plate: "next", priority: "medium", headline: "No spec", press: "spec", isSpecced: false, ageHours: 50 }),
+    backlogRow({ id: "THE-4250", title: "A refused start", status: "prioritized", plate: "next", priority: "low", state: "broken", headline: "Specced", press: "start", actionError: "no seat free on dev-brian", ageHours: 70 }),
+    backlogRow({ id: "THE-4102", title: "A ticket nobody read", status: "backlog", plate: "later", priority: "none", project: "Relay", headline: "No spec", press: "spec", isSpecced: false, ageHours: 300 }),
+    backlogRow({ id: "THE-4001", title: "Not this quarter", status: "backlog", plate: "notNow", priority: "low", headline: "Not now", press: "unmute", isMuted: true, isSpecced: false, ageHours: 900 }),
+  ],
+  switches: { speccing: "ask", starting: "off" },
+  sources: ["Linear · THE"],
+  filter: {
+    current: [{ assignee: "me", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }, { cycle: "current", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }],
+    isDefault: true,
+    choices: { assignees: [{ id: "alan", name: "alan" }, { id: "mariana", name: "mariana" }], cycles: [{ number: 41, relative: "previous" }, { number: 42, relative: "current", starts: "2026-09-08", ends: "2026-09-21" }, { number: 43, relative: "next" }], projects: ["Tend", "Relay"] },
+    listed: 48, cost: "fast",
+  },
+  readAge: 12 * 60_000,
+  restingUntil: null,
+  inbox: [],
+}
+const backlogContexts: readonly TendBoardContext[] = [
+  ...s2Contexts,
+  {
+    ...context("backlog", "Backlog", [
+      s2Session("spec-4335", "THE-4335 · spec", "idle", since(2 * 60)),
+      s2Session("spec-4301", "THE-4301 · spec", "idle", since(4 * 60)),
+    ]),
+    draw: backlogDraw,
+    ...fixtureView("brian-backlog"),
+  },
+]
+
 /* DK-12: the same desk, with cards on its board that the desk CAN open and
    one it cannot. The Worker is on `local`; the third card names `laptop`,
    which is a fair thing for an agent to point at — a file on the box it was
@@ -2069,6 +2126,9 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
      `layout=g6intake` stands the page up. */
   "workers-mixed": ready(s2MixedWorkersContexts, "light", s2Pins, s2Inbox),
   "workers-mixed-dark": ready(s2MixedWorkersContexts, "dark", s2Pins, s2Inbox),
+  /* Brian's Backlog page (`layout=b1backlog`) and the desk of THE-4335 (`layout=b2ticket`). */
+  backlog: ready(backlogContexts, "light", s2Pins, s2Inbox),
+  "backlog-dark": ready(backlogContexts, "dark", s2Pins, s2Inbox),
 }
 
 export const visualStateNames: readonly string[] = Object.keys(visualStates)
@@ -2251,6 +2311,9 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "desk-workers-dropped-dark": workersDeskClientOptions,
   "workers-mixed": workersDeskClientOptions,
   "workers-mixed-dark": workersDeskClientOptions,
+  /* The Backlog's client: the spec worker's chat, the views; a dispatch answers so a press settles. */
+  backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
+  "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
 }
 
 /* The harness's client, wired once it exists, for the fixtures that

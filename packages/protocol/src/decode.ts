@@ -10,7 +10,18 @@
  * Imports only the vocabulary; no runtime, no DOM.
  */
 
-import { ASK_KINDS, GLANCE_LINE_MAX, hasExactKeys, isRecord, isWebAddress, type ConversationAsk } from "./wire-vocabulary"
+import {
+  ASK_KINDS,
+  GLANCE_LINE_MAX,
+  hasExactKeys,
+  isRecord,
+  isWebAddress,
+  SESSION_REF_OPTIONAL_KEYS,
+  SESSION_REF_REQUIRED_KEYS,
+  SESSION_REF_TARGET_KEYS,
+  type ConversationAsk,
+  type WireSessionRef,
+} from "./wire-vocabulary"
 
 export type Refuse = (detail: string) => never
 
@@ -141,4 +152,31 @@ export const decodeConversationAsk = (value: unknown, where: string, refuse: Ref
     return line
   })
   return { requestId, kind, options }
+}
+
+/** A session's refs, the same in all three decoders: a list of exact
+ *  records — kind · id · a url · a target naming a context and a desk —
+ *  every field a string. The bounds are the SDK's tool schema at the verb;
+ *  a decoder refuses only a shape it cannot read. */
+export const decodeSessionRefs = (value: unknown, where: string, refuse: Refuse): WireSessionRef[] => {
+  if (!Array.isArray(value)) refuse(`${where} must be an array`)
+  return value.map((entry, index) => {
+    const at = `${where}[${index}]`
+    const record = expectRecord(entry, at, refuse)
+    expectKeys(record, SESSION_REF_REQUIRED_KEYS, SESSION_REF_OPTIONAL_KEYS, at, refuse)
+    const kind = expectNonEmptyString(record.kind, `${at}.kind`, refuse)
+    const id = expectNonEmptyString(record.id, `${at}.id`, refuse)
+    const url = Object.hasOwn(record, "url") ? { url: expectString(record.url, `${at}.url`, refuse) } : {}
+    if (!Object.hasOwn(record, "target")) return { kind, id, ...url }
+    const target = expectExactRecord(record.target, SESSION_REF_TARGET_KEYS, `${at}.target`, refuse)
+    return {
+      kind,
+      id,
+      ...url,
+      target: {
+        context: expectNonEmptyString(target.context, `${at}.target.context`, refuse),
+        desk: expectNonEmptyString(target.desk, `${at}.target.desk`, refuse),
+      },
+    }
+  })
 }

@@ -18,6 +18,8 @@ export type WorkerInboxRow = {
 	at: string;
 	/** A `needs` row asks for Brian: it stands unresolved until he acts. */
 	unresolved?: true;
+	/** The row's Reply: a user-only action of this context and what to send it (an ask's `answer`). */
+	reply?: { action: string; input?: unknown };
 	target?: { kind: "session"; id: string };
 };
 

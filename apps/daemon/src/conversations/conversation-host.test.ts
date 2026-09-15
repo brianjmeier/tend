@@ -201,6 +201,16 @@ describe("the conversation host", () => {
     await expect(host.spawnInto("workers", { displayName: "Bad", subtitle: null as never, program: fakeProgram })).rejects.toThrow(/subtitle/)
   })
 
+  test("a conversation spawned on a subject records its refs; omission is absent", async () => {
+    const { host, writer } = await world()
+    const onTicket = { kind: "ticket", id: "TEN-12", target: { context: "backlog", desk: "TEN-12" } }
+    const named = await host.spawnInto("workers", { displayName: "Builder", refs: [onTicket], program: fakeProgram })
+    const plain = await host.spawnInto("workers", { displayName: "Plain", program: fakeProgram })
+    expect(recordOf(writer, named.id)).toMatchObject({ refs: [onTicket] })
+    expect(recordOf(writer, plain.id)).not.toHaveProperty("refs")
+    await expect(host.spawnInto("workers", { displayName: "Bad", refs: "TEN-12" as never, program: fakeProgram })).rejects.toThrow(/refs/)
+  })
+
   test("shutdown has one joined drain and refuses writes to a resting conversation", async () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Closed owner", program: fakeProgram })

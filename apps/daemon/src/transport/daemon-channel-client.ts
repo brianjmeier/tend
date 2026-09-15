@@ -31,7 +31,7 @@ import {
   TEND_BUILD_ID,
   isIsoStamp,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeConversationAsk, decoderWith } from "../../../../packages/protocol/src/decode"
+import { decodeConversationAsk, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { createStreamEnvelopeReader, STREAM_ENVELOPE_KEYS } from "../../../../packages/protocol/src/stream-envelope"
 import { createStreamObjectConsumer, decodeStreamObjectText, STREAM_BOARD_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
 import { decodeConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
@@ -180,7 +180,7 @@ const decodeSession = (value: unknown): WireSession => {
   if (!isRecord(value)) refuse()
   /* `conversation` (absent = terminal) and the clocks / parent are the
      optional session keys. */
-  const optional = ["conversation", "createdAt", "lastActiveAt", "parentId", "desk", "subtitle"].filter((key) =>
+  const optional = ["conversation", "createdAt", "lastActiveAt", "parentId", "desk", "subtitle", "refs"].filter((key) =>
     Object.hasOwn(value, key),
   )
   const record = exact(value, [...SESSION_KEYS, ...optional])
@@ -190,6 +190,7 @@ const decodeSession = (value: unknown): WireSession => {
     id: expectString(record.id),
     displayName: expectString(record.displayName),
     ...(Object.hasOwn(record, "subtitle") ? { subtitle: expectString(record.subtitle) } : {}),
+    ...(Object.hasOwn(record, "refs") ? { refs: decodeSessionRefs(record.refs, "refs", refuse) } : {}),
     alive: expectBoolean(record.alive),
     machine: expectString(record.machine),
     terminal: expectString(record.terminal),

@@ -8,7 +8,7 @@
 
 import type { PullNode } from "../facts"
 import type { Io } from "../lanes"
-import type { Memory as Remembered, Report, Session } from "../memory"
+import { currentSession, type Report, type Session } from "../memory"
 import { GitHubRateLimited, makeStore } from "../store"
 import { seenRows } from "./board"
 import { DEV, headOf, loginOf, NOW, type Happened, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
@@ -126,7 +126,8 @@ export const tendOf = async (world: World) => {
         const live: Session = { id: session.id, running: session.state === "running", checkout: checkoutOf(candidate.number, session), startedAt: nowMs, lastActiveAt: nowMs }
         if (session.state !== "archived") roster.set(session.id, live)
       }
-      const memory: Partial<Remembered> = {
+      /* Written as the version 2 file the installed app left behind — one `session` — so every test reads it through the migration. */
+      const memory = {
         session: session === undefined ? null : { id: session.id, running: session.state === "running", checkout: checkoutOf(candidate.number, session), startedAt: nowMs, lastActiveAt: nowMs },
         draft: remembered.draft === undefined ? null : { kind: "reviewed", head: remembered.draft.head ?? head, summary: "one finding", verdict: remembered.draft.event, findings: Array.from({ length: remembered.draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), needsBrian: true },
         instruction: remembered.instruction ?? null,
@@ -274,12 +275,13 @@ export const tendOf = async (world: World) => {
     /** What Tend remembers about a PR. */
     remembered: async (pr: number): Promise<Memory> => {
       const memory = store.read().memories.get(pr)
+      const session = memory === undefined ? null : currentSession(memory)
       return {
-        session: memory?.session?.id ?? null,
-        checkout: memory?.session?.checkout ?? null,
+        session: session?.id ?? null,
+        checkout: session?.checkout ?? null,
         draft: memory?.draft == null ? null : { head: memory.draft.head, event: memory.draft.verdict },
         instructions: memory?.instruction == null ? [] : [memory.instruction],
-        isWatched: memory?.pressed === true || memory?.session != null,
+        isWatched: memory?.pressed === true || session !== null,
         isMuted: memory?.mutedAt != null,
         watch: memory?.watch ?? null,
       }

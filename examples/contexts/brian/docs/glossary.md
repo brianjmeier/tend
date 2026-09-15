@@ -96,6 +96,35 @@ still different questions asked at different moments.
 - **Lease** — a cross-repository claim on a PR, honoured by every developer's
   reviewer, so two people never review the same PR at once. Held in
   `example-org/ai-sharing`, TTL 30 minutes, renewed on the cadence tick.
+- **Request** (`lib/requests.ts`) — how one context asks another for work,
+  never by calling it: context A's code opens a durable request in B's inbox
+  (`requests(to).open(kind, input, {id, from})`), B's own tick reads
+  `pending(kind)` and `settle`s it with a result or a refusal, A's tick reads
+  `status(id)` back and `forget`s it. One directory per receiving context under
+  `$XDG_STATE_HOME/tend/requests/<context>`, one JSON per request, idempotent by
+  id, alive across restarts. Internal plumbing only — no action ever hands a
+  request to an agent; `babysit`, Backlog's Start and PRs' merged → done are
+  built on it.
+- **Ask** (`lib/asks*.ts`, `docs/asks.md`) — a question with an answer slot:
+  who asked (a session), whom (`you` · a ticket · a Slack thread; a session
+  recipient is L7's), about what (a ref, `{kind, id, url?}`), and what came
+  back. One durable file shared by every context that mounts it,
+  `$XDG_STATE_HOME/tend/asks.json`, settled by id, once. An ask to you is the
+  row's `Asks you` with the attention dot, answered on the row through
+  `AskAnswer` (a confirm as Yes · No) by the context's user-only `answer`, and
+  delivered to the asker as mail; on a ticket or a thread it is a wait
+  (`Asked on THE-1` · `Asked #product`), answered by the ticket's next comment
+  or Brian's paste. The Backlog files no `question` report — every question
+  from a Backlog worker is an ask.
+- **Delegation** (`lib/delegate-requests.ts`) — the `delegate` request: a
+  context asks Workers for a Worker of its own (the Backlog's builder). Workers'
+  tick launches it as its own — clone, roster, lifecycle — and answers with the
+  slot; the asking context finds the session through Workers' roster and never
+  speaks to, stops or reaps it.
+- **Handoff** (`lib/pr-babysitting.ts`) — the `babysit` request: a Worker that
+  opened a PR asks PRs to watch it from the same session and checkout. The
+  source context compacts and moves the session; only PRs binds the watch and
+  settles the request, which then stands as the PR's reservation.
 
 ---
 

@@ -96,7 +96,8 @@ describe("⌘K's index", () => {
 
   test("sessions, PRs, plans and contexts each answer in their own section", () => {
     expect(labels(paletteSections("assess", world()))).toEqual({ Sessions: ["Assess Deadline"] })
-    expect(labels(paletteSections("3075", world()))).toEqual({ "Pull requests": ["#3075 workspace document registry"] })
+    /* The PR is Brian's call: it answers from Needs you, and from there alone (L1). */
+    expect(labels(paletteSections("3075", world()))).toEqual({ "Needs you": ["#3075 workspace document registry"] })
     expect(labels(paletteSections("notification", world()))).toEqual({ Plans: ["THE-4816 Notification architecture"] })
     expect(paletteSections("workers", world()).map((section) => section.label)).toEqual(["Contexts", "Actions", "Sessions"])
     expect(paletteSections("3075", world())[0]?.rows[0]?.run).toEqual({ kind: "open", tab: "d:prs/3075" })
@@ -115,13 +116,15 @@ describe("⌘K's index", () => {
        (Refresh pull requests names it), then the PR list that only answers
        by its context's name. */
     const pulls = paletteSections("pull requests", here)
-    expect(pulls.map((section) => section.label)).toEqual(["Contexts", "Actions", "Pull requests"])
-    expect(pulls[0]?.rows[0]?.label).toBe("Pull requests")
-    expect(pulls[1]?.rows[0]?.label).toBe("Refresh pull requests")
+    /* Needs you stands ahead of the ranking (L1): the one PR the list
+       held is Brian's call, so it answers from there and the list is empty. */
+    expect(pulls.map((section) => section.label)).toEqual(["Needs you", "Contexts", "Actions"])
+    expect(pulls[1]?.rows[0]?.label).toBe("Pull requests")
+    expect(pulls[2]?.rows[0]?.label).toBe("Refresh pull requests")
     /* A prefix of the title ranks the same way. */
-    expect(paletteSections("pull req", here)[0]?.label).toBe("Contexts")
-    /* Nothing typed keeps the fixed order, Actions first (the Home tab at rest). */
-    expect(paletteSections("", here)[0]?.label).toBe("Actions")
+    expect(paletteSections("pull req", here).map((section) => section.label)).toEqual(["Needs you", "Contexts", "Actions"])
+    /* Nothing typed keeps the fixed order, Actions first after Needs you (the Home tab at rest). */
+    expect(paletteSections("", here).map((section) => section.label).slice(0, 2)).toEqual(["Needs you", "Actions"])
     /* A word only sessions answer to is still Sessions, alone. */
     expect(paletteSections("assess", here).map((section) => section.label)).toEqual(["Sessions"])
   })
@@ -131,7 +134,7 @@ describe("⌘K's index", () => {
   })
 
   test("the verbs h2 lists are there: New worker…, Add a context…, Reload contexts, Restore from archive, Settings", () => {
-    const actions = paletteSections("", world({ pending: 2 }))[0]?.rows.map((row) => row.label)
+    const actions = paletteSections("", world({ pending: 2 })).find((section) => section.label === "Actions")?.rows.map((row) => row.label)
     expect(actions).toEqual(
       expect.arrayContaining(["New worker…", "Open shell…", "New plan…", "Add a context…", "Reload contexts", "Restore from archive", "Settings"]),
     )
@@ -182,7 +185,7 @@ describe("⌘K's index", () => {
   })
 
   test("Pull requests has no new-session verb", () => {
-    const news = paletteSections("", world())[0]?.rows.filter((row) => row.run.kind === "new-session")
+    const news = paletteSections("", world()).find((section) => section.label === "Actions")?.rows.filter((row) => row.run.kind === "new-session")
     expect(news?.map((row) => row.sub)).toEqual(["Workers", "Planner", "Shells"])
   })
 })
@@ -226,14 +229,16 @@ describe("an authored row's sub (CK-03)", () => {
       { id: "pr:3468", title: "#3468 the second", subtitle: "@alan", state: "needs", target: { desk: "3468" } },
       { id: "pr:3469", title: "#3469 the third", target: { desk: "3469" } },
       { id: "pr:3470", title: "#3470 the fourth", word: "working", age: "", target: { desk: "3470" } },
-    ])] }))[0]!.rows
+    ])] })).flatMap((section) => section.rows)
+    /* The row that needs Brian answers from Needs you, first (L1); the rest
+       keep their authored order under Pull requests. */
     expect(rows.map((row) => row.sub)).toEqual([
-      "@brianjmeier · needs volunteers · 3h",
       "@alan · needs you",
+      "@brianjmeier · needs volunteers · 3h",
       "Reviews",
       "Reviews · working",
     ])
-    expect(rows[0]?.state).toBe("resting")
+    expect(rows.map((row) => row.state)).toEqual(["needs", "resting", undefined, undefined])
     expect(authoredSub({ subtitle: "Workers", word: "done", age: "2d", state: "returned" }, "ctx")).toBe("Workers · done · 2d")
   })
 })
@@ -300,5 +305,46 @@ describe("Verbs (CK-04)", () => {
 
   test("at rest, nothing typed, the board's index stands: no Verbs section", () => {
     expect(paletteSections("", world({ session: focused })).map((section) => section.label)).not.toContain("Verbs")
+  })
+})
+
+/* L1: what needs Brian, across contexts, first — and nowhere else. */
+describe("Needs you (L1)", () => {
+  const needs = (id: string, displayName: string): TendBoardSession => ({
+    ...session(id, displayName),
+    conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1 },
+  })
+  const backlog = context("backlog", "Backlog", [], { presentation: { navigation: { label: "Backlog", rows: [
+    { id: "TEN-12", title: "TEN-12 · Deadline notifications", state: "needs", target: { desk: "TEN-12" } },
+    { id: "TEN-13", title: "TEN-13 · Quiet one", state: "working", target: { desk: "TEN-13" } },
+  ] } } })
+  const workers: TendBoardContext = { ...context("workers", "Workers", [needs("b1", "Asked builder"), session("b2", "Building")]), presentation: { navigation: { label: "Workers", rows: [
+    { id: "b1", title: "Asked builder", subtitle: "Asked by spec", state: "working", target: { session: "b1" } },
+    { id: "b2", title: "Building", state: "working", target: { session: "b2" } },
+  ] } } }
+  const plain = context("plain", "Plain", [needs("p1", "Plain ask"), session("p2", "Plain work")])
+
+  test("stands first at rest and when typing, gathering the author's needs rows and the core's for contexts without rows, each drawn once", () => {
+    const rest = paletteSections("", world({ contexts: [backlog, workers, plain] }))
+    expect(rest[0]?.label).toBe("Needs you")
+    expect(rest[0]?.rows.map((row) => row.label)).toEqual(["Plain ask", "TEN-12 · Deadline notifications"])
+    /* The asked builder is Workers' to word: no attention while its row says working. */
+    expect(labels(rest)["Workers"]).toEqual(["Asked builder", "Building"])
+    expect(labels(rest)["Backlog"]).toEqual(["TEN-13 · Quiet one"])
+    expect(labels(rest)["Sessions"]).toEqual(["Plain work"])
+    /* Its rows open the desks their sidebar entries open. */
+    expect(rest[0]?.rows.map((row) => row.run)).toEqual([
+      { kind: "open", tab: "d:plain/session:p1" },
+      { kind: "open", tab: "d:backlog/TEN-12" },
+    ])
+    const typed = paletteSections("deadline", world({ contexts: [backlog, workers, plain] }))
+    expect(typed.map((section) => section.label)).toEqual(["Needs you"])
+    expect(typed[0]?.rows.map((row) => row.label)).toEqual(["TEN-12 · Deadline notifications"])
+  })
+
+  test("is no section at all while nothing needs Brian", () => {
+    const quiet = { ...context("workers", "Workers", [session("b2", "Building")]), presentation: { navigation: { label: "Workers", rows: [{ id: "b2", title: "Building", state: "working" as const, target: { session: "b2" } }] } } }
+    const sections = paletteSections("", world({ contexts: [quiet, context("shells", "Shells")] }))
+    expect(sections.map((section) => section.label)).toEqual(["Actions", "Workers", "Contexts"])
   })
 })

@@ -1,8 +1,11 @@
 import { defineContext, local, ssh, type ActionProps, type ContextProps, type InferActionInput, type Tend } from "tend";
 
 import { isForeign, withDeskFacts, workerRoot, type WorkerCard, type WorkersDraw, type WorkersProjection, type WorkspaceChoice } from "./controller";
-import { requestWorkerPrBabysitting, workerPrBabysitting } from "./prs/babysit";
+import { babysittingOf } from "./prs/babysit";
 import { settingsOf as prsSettingsOf } from "./prs/settings";
+import { isManagedRepository, type ManagedRepository } from "./lib/managed-workspaces";
+import { launchRequested } from "./lib/delegate-requests";
+import { requests } from "./lib/requests";
 import { callerOf } from "./lib/caller";
 import { originOf } from "./lib/caller";
 import { opt } from "./lib/decode";
@@ -14,6 +17,10 @@ import { createMonitorRunner } from "./lib/monitor-runner";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { projectWorkers, workerCard } from "./lib/worker-delegation";
 import { createProfileWorkers, workspaceTypeScript } from "./lib/profile-workers";
+import { askActions, responseIn } from "./lib/asks-actions";
+import type { Ask } from "./lib/asks";
+import { asksRecord } from "./lib/asks-record";
+import { inboxRowsOf } from "./lib/asks-rows";
 import { createDeskBackend, type DeskBackend, type DeskRoot, type RevealInput } from "./lib/desk-backend";
 import type { FilesCompleteInput, FilesListInput, FilesReadInput, FilesSaveInput } from "./lib/desk-types";
 import { boardActions } from "./lib/board-actions";
@@ -43,7 +50,11 @@ import {
  *  reveal), its monitors, and the folders its Workers are filed in.
  *  Folders are this context's own record — Tend core never reads a field
  *  of them (concepts.md). */
-export type WorkerRegion = WorkersDraw & { folders?: FolderRecord };
+export type WorkerRegion = WorkersDraw & {
+	folders?: FolderRecord;
+	/** The open asks of the shared record (lib/asks): a row whose session asked reads its word and its answer off them. */
+	asks?: readonly Ask[];
+};
 
 /** The one refusal with words of its own: a foreign checkout has no Files here. */
 export const FOREIGN_WORKSPACE =
@@ -111,6 +122,13 @@ const delegateInput = (profile: WorkflowProfile) =>
 				board: { type: "string" },
 				shape: { type: "string" },
 			},
+		},
+		refs: {
+			type: "array",
+			optional: true,
+			description:
+				"What the Worker is on — a ticket, a PR — worn as chips from the start: [{kind, id, url?}], at most eight.",
+			items: { type: "object", properties: { kind: "string", id: "string", url: { type: "string", optional: true } } },
 		},
 		workspace: {
 			type: "object",
@@ -257,23 +275,6 @@ const stopTreeInput = {
 	},
 } as const;
 
-const answerInput = {
-	sessionId: { type: "string", description: "The Worker session whose dialog is answered." },
-	requestId: { type: "string", description: "The pending request, as the glance's ask names it." },
-	value: { type: "string", optional: true, description: "A select's chosen option, or the reply to a free-text ask." },
-	confirmed: { type: "boolean", optional: true, description: "A permission's answer: true allows, false denies." },
-} as const;
-
-/** The row's answer, in the daemon's one shape (`{value}` or `{confirmed}`,
- *  session-host.ts): a permission denied is `confirmed: false`, never a
- *  cancel — the agent hears no, not nothing (R10). */
-const responseOf = (input: InferActionInput<typeof answerInput>): { value: string } | { confirmed: boolean } => {
-	if (input.value !== undefined && input.confirmed !== undefined) throw new Error("Answer with a value or with confirmed, not both.");
-	if (input.value !== undefined) return { value: input.value };
-	if (input.confirmed !== undefined) return { confirmed: input.confirmed };
-	throw new Error("Answer with a value or with confirmed.");
-};
-
 /* ————— monitors (docs/worker-monitors.md): the four actions' inputs ————— */
 const addMonitorInput = {
 	name: { type: "string", description: "1–40 lowercase letters, digits and hyphens; unique among your monitors." },
@@ -298,6 +299,22 @@ const listMonitorsInput = {
 const setMonitorInput = { monitorId: "string", enabled: "boolean" } as const;
 const monitorIdInput = { monitorId: "string" } as const;
 
+/** A repository another context names for a Worker of its own; the same set the delegate tool offers. */
+const repositoryOf = (name: string): ManagedRepository => {
+	if (!isManagedRepository(name)) throw new Error(`The repository is not managed here: ${name}.`);
+	return name;
+};
+
+/** The session's refs with the pull request it opened added once: `#212`, at the PR's page, on PRs' desk. */
+const wearPr = (tend: Tend<WorkerRegion, WorkerCard>, ctx: ActionProps, sessionId: string, pr: number, prs: { owner: string; repo: string; context: string }) => {
+	const session = ctx.sessions.find((candidate) => candidate.id === sessionId);
+	if (session === undefined) throw new Error("The session is not on this board.");
+	const id = `#${pr}`;
+	const worn = session.refs ?? [];
+	if (worn.some((ref) => ref.kind === "pr" && ref.id === id)) return Promise.resolve();
+	return tend.sessions.rename(sessionId, { displayName: session.displayName, refs: [...worn, { kind: "pr", id, url: `https://github.com/${prs.owner}/${prs.repo}/pull/${pr}`, target: { context: prs.context, desk: String(pr) } }] });
+};
+
 const workspaceChoice = (
 	workspace: InferActionInput<ReturnType<typeof delegateInput>>["workspace"],
 ): WorkspaceChoice | undefined =>
@@ -318,11 +335,38 @@ export const createWorkersContext = (
 ) => {
 	const { delegation: workerController, roster, monitors: monitorStore } = createProfileWorkers(profile);
 	const prsSettings = prsSettingsOf();
-	const babysitting = workerPrBabysitting(prsSettings);
+	const babysitting = babysittingOf(prsSettings, { me: profile.state.contextId("workers"), prs: profile.state.contextId("prs") });
 	const login = prsSettings.me;
+	/* This context's inbox (lib/requests): what other contexts ask of it. */
+	const inbox = requests(profile.state.contextId("workers"));
 	const baseMachine = profile.execution.machine();
 	/* The folders, beside the roster in this context's private state. */
 	const folders = createFolderStore({ namespace: profile.state.namespace("workers") });
+	/* The asks: one record shared with every context that mounts them
+	   (lib/asks). Workers delivers to no ticket — a builder asks a ticket
+	   through the backlog context's own `ask`. */
+	const asks = asksRecord();
+	/** The record as the page draws it: an unreadable record costs the
+	 *  asks this draw, never the page — the next ask says why. */
+	const openAsksOrNone = (): readonly Ask[] => {
+		try {
+			return asks.openAsks();
+		} catch {
+			return [];
+		}
+	};
+	/* A request the record does not know is pi's dialog (R10): the row's
+	   answer rides `sessions.respond`, the verb the desk's cards and
+	   composer ride, so there is one way a dialog is answered. A denied
+	   permission is `confirmed: false`, never a cancel — the agent hears
+	   no, not nothing. */
+	const askVerbs = askActions<WorkerRegion, WorkerCard>({
+		record: asks,
+		otherwise: async (tend, input) => {
+			await tend.sessions.respond({ id: input.sessionId, requestId: input.requestId, response: responseIn(input) });
+			return {};
+		},
+	});
 
 	/* ————— monitors (docs/worker-monitors.md) ————— */
 
@@ -380,12 +424,7 @@ export const createWorkersContext = (
 				   un-group the page until the next loop. */
 				cued: async (ctx) => {
 					const projection = standing ?? projectWorkers(await roster.entries(), ctx.sessions);
-					await tend.draw({
-						...withDeskFacts(projection, ctx.sessions, backend!),
-						login,
-						monitors: standingMonitors,
-						folders: await foldersOrNone(),
-					});
+					await tend.draw(await regionOf(projection, ctx, backend!));
 				},
 			});
 			backends.set(tend, backend);
@@ -395,15 +434,25 @@ export const createWorkersContext = (
 	/** The record as the page draws it: an unreadable record costs the
 	 *  folders this draw, never the page — a filing's own refusal says why. */
 	const foldersOrNone = async (): Promise<FolderRecord> => (await quietly(folders.read())) ?? NO_FOLDERS;
-	/** Every draw of the region carries the pairing facts and the monitors. */
-	const publish = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps, projection: WorkersProjection) => {
-		standing = projection;
-		await tend.draw({
-			...withDeskFacts(projection, ctx.sessions, pairing(tend)),
+	/** The region as every draw carries it: the pairing facts, the monitors,
+	 *  the folders, and the record's open asks — each one to Brian from a
+	 *  session on this board an inbox row beside the roster's own. */
+	const regionOf = async (projection: WorkersProjection, ctx: ContextProps, backend: DeskBackend): Promise<WorkerRegion> => {
+		const open = openAsksOrNone();
+		const facts = withDeskFacts(projection, ctx.sessions, backend);
+		return {
+			...facts,
+			inbox: [...(facts.inbox ?? []), ...inboxRowsOf(open, ctx.sessions)],
 			login,
 			monitors: standingMonitors,
 			folders: await foldersOrNone(),
-		});
+			asks: open,
+		};
+	};
+	/** Every draw of the region carries the pairing facts and the monitors. */
+	const publish = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps, projection: WorkersProjection) => {
+		standing = projection;
+		await tend.draw(await regionOf(projection, ctx, pairing(tend)));
 	};
 
 	/* ————— folders (the page's fifth grouping) ————— */
@@ -474,13 +523,27 @@ export const createWorkersContext = (
 		loop: {
 			every: "30s",
 			run: async (tend, ctx) => {
-				await babysitting?.advance({
-					contextId: profile.state.contextId("workers"), destination: profile.state.contextId("prs"), sessions: ctx.sessions,
+				await babysitting.advance({
+					sessions: ctx.sessions,
 					compact: (id) => tend.sessions.configure({ id, compact: true }),
 					move: (id) => tend.sessions.move(id, profile.state.contextId("prs")),
 					revive: (id) => tend.sessions.revive(id),
 					watch: async () => { throw new Error("Only PRs can bind the watch."); },
 				});
+				/* A Worker another context asked for (Backlog's builder) is
+				   launched here as this context's own, and the request answered
+				   with its slot; an unreadable inbox costs this tick's launches,
+				   never the loop. */
+				await quietly(launchRequested(inbox, async (request) => {
+					const accepted = await workerController.enqueue(tend, ctx, {
+						role: request.input.role,
+						goal: request.input.goal,
+						origin: { kind: "context", contextId: request.from, goal: request.input.goal.split("\n")[0] ?? request.input.goal },
+						workspace: { mode: "isolated", repository: repositoryOf(request.input.workspace.repository), branch: request.input.workspace.branch },
+						refs: request.input.refs,
+					});
+					return { slot: accepted.slot };
+				}));
 				const projection = await workerController.reconcile(tend, ctx);
 				/* The sweep never fails the loop either: a record that will not
 				   read is swept on the tick it reads again. */
@@ -540,8 +603,15 @@ export const createWorkersContext = (
 			babysit: {
 				description: "After opening your own PR, compact this session after the turn ends, move it into PRs, and watch using the same session and checkout. Use existing user authorization; if unspecified, ask once after opening the PR. End your turn after acceptance. The user may hand a Worker over the same way by naming its session.",
 				input: { pr: { type: "number" as const, description: "Your authored PR number." }, sessionId: { type: "string" as const, optional: true, description: "For the user: the Worker session to hand over. An agent hands over only itself." } },
-				run: (tend: Tend<WorkerRegion, WorkerCard>, input: { pr: number; sessionId?: string }, ctx: ActionProps) =>
-					requestWorkerPrBabysitting(tend, ctx, input.pr, babysitterOf(callerOf(ctx.caller), input.sessionId), prsSettings, "workers"),
+				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { pr: number; sessionId?: string }, ctx: ActionProps) => {
+					const babysitter = babysitterOf(callerOf(ctx.caller), input.sessionId);
+					const accepted = await babysitting.request(tend, ctx, input.pr, babysitter);
+					/* The session wears the PR it opened from here on (the ruling:
+					   the owning context sets a ref after spawn, through its
+					   handle); a daemon that knows no refs keeps the handoff. */
+					await quietly(wearPr(tend, ctx, babysitter, input.pr, { owner: prsSettings.owner, repo: prsSettings.repo, context: profile.state.contextId("prs") }));
+					return accepted;
+				},
 			},
 			delegate: {
 				description:
@@ -566,6 +636,7 @@ export const createWorkersContext = (
 						...opt("thinkingLevel", input.thinkingLevel),
 						...opt("interactive", input.interactive),
 						...opt("link", input.link),
+						...opt("refs", input.refs),
 					});
 				},
 			},
@@ -787,16 +858,27 @@ export const createWorkersContext = (
 				) => workerController.stopTree(tend, ctx, input),
 			},
 
-			/* The row's answer (R10) rides the same verb the desk's cards and
-			   composer ride — `sessions.respond` — so there is one way a dialog
-			   is answered. User only: Tend relays an answer, never gives one. */
+			/* An agent's question with an answer slot (lib/asks): recorded,
+			   drawn on its row, answered there, and delivered as mail. Drawn
+			   the moment it lands, so the row never waits for the loop. */
+			ask: {
+				...askVerbs.ask,
+				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: never, ctx: ActionProps) => {
+					const asked = await askVerbs.ask.run(tend, input, ctx);
+					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
+					return asked;
+				},
+			},
+			/* The row's answer (R10): one verb — a request the record knows is
+			   answered on the record and mailed to the asker; any other is
+			   pi's dialog over `sessions.respond`. User only: Tend relays an
+			   answer, never gives one. */
 			answer: {
-				description: "Answer a Worker's pending dialog from its row: a select by one of its options, a permission by confirmed true or false, a free-text ask by a reply. User only.",
-				input: answerInput,
-				access: "user",
-				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof answerInput>, _ctx: ActionProps) => {
-					await tend.sessions.respond({ id: input.sessionId, requestId: input.requestId, response: responseOf(input) });
-					return {};
+				...askVerbs.answer,
+				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: never, ctx: ActionProps) => {
+					const answered = await askVerbs.answer.run(tend, input, ctx);
+					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
+					return answered;
 				},
 			},
 

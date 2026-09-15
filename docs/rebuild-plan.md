@@ -29,6 +29,16 @@ exactly.
   from the context that spawned it and are its own facts for life.
   `alive` says whether its process still runs; a dead session stays on
   the canvas, revivable from its recorded launch, until killed.
+- **Ref** — what a session is on: `{kind, id, url?, target?}`, at most
+  eight, set at spawn and replaced whole on rename's identity object
+  (`null` or `[]` clears). Tend prints each as a chip beside the session's
+  name — the id as its text, the url as its tooltip — and opens it:
+  `target: {context, desk}` names the desk inside Tend that stands for the
+  subject (filled by the ref's author; the chip wears that context's
+  icon), `url` alone is the door out. A ref whose target names an authored
+  navigation row nests the session under that row in the sidebar. Tend
+  never reads a `kind`; there is no claim, hand or link verb — "who is on
+  what" is a ref, never a field of the subject.
 - **Terminal** — the adapter that runs and holds sessions on a machine.
   Tend defines only the interface (§10); implementations are user-side
   code, written for whatever terminal the user lives in. zellij and tmux
@@ -362,6 +372,7 @@ export interface Tend<Region = unknown, Card = unknown> {
     spawn(input: {
       displayName: string
       subtitle?: string
+      refs?: SessionRef[]
       launch: { executable: string; args?: string[]; cwd?: string; env?: Record<string, string> }
     }): Promise<{ id: string }>
     /** Verb: kill a session — removes it from the canvas. */
@@ -387,8 +398,9 @@ export interface Tend<Region = unknown, Card = unknown> {
     delete(id: string): Promise<void>
     /** Verb: permanently delete every archived session this caller owns. */
     deleteArchived(): Promise<{ deleted: number; skipped: number }>
-    /** Verb: rename a session — literal display text and optional subtitle. */
-    rename(id: string, identity: { displayName: string; subtitle?: string | null }): Promise<void>
+    /** Verb: rename a session — literal display text, optional subtitle,
+     *  and the refs it is on (a whole list; `null` or `[]` clears). */
+    rename(id: string, identity: { displayName: string; subtitle?: string | null; refs?: SessionRef[] | null }): Promise<void>
     /** Verb: send a message to a session's mailbox. The author is stamped
      *  from the caller's credential, never from input. The send ends at the
      *  commit; the daemon then delivers the message to the recipient. */
@@ -422,6 +434,12 @@ export interface Tend<Region = unknown, Card = unknown> {
 // only an optional string; archive/restore retain it. ContextProps and lifecycle
 // session identities expose it without interpreting it as a goal or workflow key.
 // Name-only callers use rename(id, { displayName }); persisted names are not rewritten.
+// `refs` rides the same way: `SessionRef = {kind, id, url?, target?: {context, desk}}`,
+// bounded at the verb's schema (kind `^[a-z][a-z0-9-]{0,39}$`, id one line ≤ 200,
+// url http(s) ≤ 2048, target.context a context id, target.desk ≤ 200, at most 8);
+// omitted on rename preserves, a list replaces whole, null or [] clears. Stored as
+// an optional key beside subtitle (no document version), projected onto the wire,
+// decoded strictly by the board, the daemon-to-daemon channel and the document.
 
 export type MessageAuthor =
   | { kind: "user" }
@@ -741,7 +759,7 @@ Hosting behavior — Tend's, never authored:
   Schema — shorthand expands to its object node, mechanically.
 - **Arrivals.** Only a move triggers `arrival` (a spawn does not):
   `async run(tend, session, ctx)`, the moved session arriving as
-  `{id, displayName, subtitle?, alive}`. It runs after the move commits, and its
+  `{id, displayName, subtitle?, refs?, alive}`. It runs after the move commits, and its
   failure lands on the frame. Richer semantics (veto) are settled when
   first needed.
 - **Session lifecycle hooks** (amendment, 2026-08-12). A context whose
@@ -756,14 +774,14 @@ Hosting behavior — Tend's, never authored:
       tend: Tend<Region, Card>,
       event: {
         reason: SessionRemovalReason
-        session: { id: string; displayName: string; subtitle?: string; alive: boolean }
+        session: { id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean }
       },
       ctx: ContextProps,
     ): Promise<void> | void
 
     restore?(
       tend: Tend<Region, Card>,
-      session: { id: string; displayName: string; subtitle?: string },
+      session: { id: string; displayName: string; subtitle?: string; refs?: SessionRef[] },
       ctx: ContextProps,
     ): Promise<void> | void
   }
@@ -976,7 +994,7 @@ compiler-checked:
 type RegionProps<Region, Card> = {
   draw: Region | null
   sessions: Array<{
-    id: string; displayName: string; subtitle?: string; alive: boolean
+    id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean
     machine: string; terminal: string
     mail: { revision: number; count: number }  // the §5 summary — bodies stay behind sessions.messages
     card: { context: Card | null; agent: unknown }  // the agent's shape is its own

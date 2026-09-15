@@ -17,7 +17,7 @@ import { createProfileWorkers } from "./lib/profile-workers";
 import { promptSessionContinuation, sendSessionContinuation } from "./lib/session-continuation";
 import type { WorkerCard, WorkerSummary, WorkerTend } from "./lib/worker-delegation";
 import type { WorkflowProfile } from "./lib/workflow-profile";
-import { babysittingOf, requestWorkerPrBabysitting } from "./babysit";
+import { babysittingOf, registerBabysitter } from "./babysit";
 import { managedRepositoryOf, settingsOf } from "./settings";
 import type { Io, Settings } from "./lanes";
 import type { Mode, Report, Switches, Verdict, Watch } from "./memory";
@@ -75,7 +75,8 @@ export const reportOf = (input: InferActionInput<typeof reportInput>): Report =>
 
 export const createPrsContext = (profile: WorkflowProfile, settings: Settings = settingsOf()) => {
 	const { delegation, roster } = createProfileWorkers(profile, { namespace: "prs" });
-	const babysitting = babysittingOf(settings);
+	const contextId = profile.state.contextId("prs");
+	const babysitting = babysittingOf(settings, { me: contextId, prs: contextId });
 	const repository = `${settings.owner}/${settings.repo}`;
 	const runners = new WeakMap<object, ManagedCommandRunner>();
 	const gh = (tend: PrsTend, args: string[]) => {
@@ -211,7 +212,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 	};
 
 	return defineContext<PrsDraw, WorkerCard>({
-		id: profile.state.contextId("prs"),
+		id: contextId,
 		title: "Pull Requests",
 		icon: "git",
 		inbox: (draw) => draw.inbox,
@@ -221,12 +222,12 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 			run: async (tend, ctx) => {
 				const standing = await storeOf(tend as PrsTend, ctx);
 				await babysitting.advance({
-					contextId: "prs", destination: "prs", sessions: ctx.sessions,
-					move: (sessionId) => tend.sessions.move(sessionId, "prs"),
+					sessions: ctx.sessions,
+					move: (sessionId) => tend.sessions.move(sessionId, contextId),
 					compact: (sessionId) => tend.sessions.configure({ id: sessionId, compact: true }),
 					revive: (sessionId) => tend.sessions.revive(sessionId),
 					watch: async (item) => {
-						await babysitting.register(roster, item);
+						await registerBabysitter(roster, item);
 						const now = Date.now();
 						await standing.actions.adopt(item.pr, { id: item.sessionId, running: true, checkout: item.checkout, startedAt: now, lastActiveAt: now });
 					},
@@ -335,7 +336,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 				run: (tend, input: InferActionInput<typeof prInput>, ctx: ActionProps) => {
 					const caller = callerOf(ctx.caller);
 					if (caller.kind !== "agent") throw new Error("Babysit requires the calling Worker session.");
-					return requestWorkerPrBabysitting(tend as PrsTend, ctx, input.pr, caller.sessionId, settings, "prs");
+					return babysitting.request(tend as PrsTend, ctx, input.pr, caller.sessionId);
 				},
 			},
 			...boardActions,

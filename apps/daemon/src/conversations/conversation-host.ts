@@ -37,6 +37,7 @@ import type {
   ConversationControlChange,
   ConversationForkAnswer,
   ConversationForkMessage,
+  SessionRef,
   SpawnLink,
   UploadedFile,
 } from "../../../../packages/tend/src/index"
@@ -359,6 +360,7 @@ export type AgentProgramSpawn = AgentProgram
 export type ConversationSpawnInput = {
   displayName: string
   subtitle?: string
+  refs?: SessionRef[]
   program: AgentProgramSpawn
   /** Sent as the first prompt once the child stands. */
   prompt?: string
@@ -974,8 +976,12 @@ export const createConversationHost = (options: {
     if (input.subtitle !== undefined && typeof input.subtitle !== "string") {
       speakably("A conversation subtitle must be a string.")
     }
+    if (input.refs !== undefined && !Array.isArray(input.refs)) {
+      speakably("A conversation's refs must be an array.")
+    }
     const displayName = input.displayName
     const subtitle = input.subtitle
+    const refs = input.refs
     const context = writer
       .current()
       .contexts.find((candidate) => candidate.id === contextId)
@@ -1020,6 +1026,7 @@ export const createConversationHost = (options: {
                       id,
                       displayName,
                       ...(subtitle === undefined ? {} : { subtitle }),
+                      ...(refs === undefined ? {} : { refs }),
                       alive: true,
                       machine: machineId,
                       terminal: input.program.id,

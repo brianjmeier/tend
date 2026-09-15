@@ -80,7 +80,7 @@ export {
   type RowProps,
   type StepTone,
 } from "./rows"
-export { HeaderState, NavArrows, PageHeader, PaneTab, PaneTabs, SessionHeader, type HeaderStateAction, type HeaderStateProps, type PaneNav, type TabKind } from "./panes"
+export { HeaderState, NavArrows, PageHeader, PaneTab, PaneTabs, SessionHeader, type HeaderStateAction, type HeaderStateProps, type PaneNav, type RefChip, type TabKind } from "./panes"
 export { INTAKE_WIDTH, Intake, IntakeChoice, IntakeField, IntakeGrid, IntakeInput, IntakeText } from "./intake"
 export { trapTabKey, useDismiss, useOverlayFocus, useRestoreFocus } from "./use-dismiss"
 export { sessionKey, sessionOfKey } from "./session-key"

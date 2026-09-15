@@ -8,7 +8,7 @@
  * the same component, a width rule (h7).
  */
 
-import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react"
+import { Fragment, useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 
 import { cx } from "./cx"
 import { Icon, type IconName } from "./icons"
@@ -507,6 +507,16 @@ export function PageHeader({
   )
 }
 
+/** One chip in the session header's crumb line for a ref the session
+ *  carries: what to print, what to say on hover, which glyph, and where a
+ *  press goes — in place, or beside when ⌘ is held. */
+export type RefChip = {
+  readonly label: string
+  readonly title?: string
+  readonly icon: IconName
+  readonly onJump?: (how: "replace" | "beside") => void
+}
+
 export function SessionHeader({
   name,
   subtitle,
@@ -519,6 +529,7 @@ export function SessionHeader({
   sheetOpen,
   link,
   parent,
+  refs,
   phone,
   nav,
   inset,
@@ -551,6 +562,10 @@ export function SessionHeader({
   readonly link?: { readonly board: string; readonly box: string; readonly title?: string; readonly onJump?: () => void }
   /** A child's parent (G22b): the jump-back chip in the crumb line. */
   readonly parent?: { readonly name: string; readonly onJump?: () => void }
+  /** What the session is on: one chip per ref in the crumb line — the
+   *  glyph of the desk it opens (or the door out), the id as its text,
+   *  where it lives as its tooltip. ⌘ on the press asks for beside. */
+  readonly refs?: readonly RefChip[]
   /** The phone's bar (h7): ‹ › · name + crumb · state · sheet · ⋯ at 44px. */
   readonly phone?: boolean
   readonly nav?: PaneNav
@@ -644,6 +659,25 @@ export function SessionHeader({
               </button>
             </>
           )}
+          {(refs ?? []).map((ref, index) => (
+            <Fragment key={`${ref.label}-${index}`}>
+              <span className="text-faint">·</span>
+              <button
+                type="button"
+                data-ref-chip=""
+                title={ref.title ?? ref.label}
+                className={cx(
+                  "inline-flex min-w-0 max-w-[180px] flex-none items-center gap-[5px] rounded-[5px] border-0 bg-accent-wash py-px pl-[5px] pr-[7px] text-[11px] leading-[1.4] text-accent-text",
+                  ref.onJump === undefined ? "cursor-default" : "cursor-pointer hover:underline",
+                  FOCUS_RING,
+                )}
+                onClick={ref.onJump === undefined ? undefined : (event) => ref.onJump?.(event.metaKey || event.ctrlKey ? "beside" : "replace")}
+              >
+                <Icon name={ref.icon} size={11} />
+                <span className="truncate">{ref.label}</span>
+              </button>
+            </Fragment>
+          ))}
         </div>
       </div>
       {inside === undefined || inside === 0 || phone ? null : (

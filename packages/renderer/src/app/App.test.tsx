@@ -736,7 +736,8 @@ describe("a context's desk", () => {
     `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
     `export default (props) => runtime.createElement("div",`,
     `  { "data-planner-view": "", "data-stage-key": props.stage.key ?? "none" },`,
-    `  runtime.createElement("button", { type: "button", onClick: () => props.stage.open("#9") }, "Open #9"))`,
+    `  runtime.createElement("button", { type: "button", onClick: () => props.stage.open("#9") }, "Open #9"),`,
+    `  runtime.createElement("button", { type: "button", onClick: () => props.stage.openDesk({ context: "reviews", desk: "#7" }, "beside") }, "Open the review beside"))`,
   ].join("\n")
   const conversation: TendBoardSession = {
     ...aSession("sess-c1", "Fixing #7"),
@@ -923,6 +924,22 @@ describe("a context's desk", () => {
     ).toBe("none")
     /* No card wears the staged mark — a desk is not a session. */
     expect(view.container.querySelector(".session-card--staged")).toBeNull()
+  })
+
+  test("a view opens another context's desk through the stage's openDesk — beside when asked (L1)", async () => {
+    const view = renderBoard(deskClient())
+    await waitFor(() => expect(view.container.querySelector("[data-planner-view]")).not.toBeNull())
+    ;(view.container.querySelector("[data-pane-path]") as HTMLElement).getBoundingClientRect = () =>
+      ({ left: 244, top: 0, width: 1196, height: 900, right: 1440, bottom: 900, x: 244, y: 0, toJSON: () => ({}) }) as DOMRect
+
+    fireEvent.click(view.getByRole("button", { name: "Open the review beside" }))
+
+    await waitFor(() => expect(view.container.querySelector("[data-reviews-desk]")).not.toBeNull())
+    expect(view.container.querySelector("[data-reviews-desk]")!.getAttribute("data-reviews-desk")).toBe("#7")
+    expect(view.getByRole("region", { name: "Reviews · #7 on stage" })).toBeDefined()
+    /* Beside: the planner's page still stands in its own pane. */
+    expect(view.container.querySelectorAll("[data-pane-path]").length).toBe(2)
+    expect(view.container.querySelector("[data-planner-view]")).not.toBeNull()
   })
 
   test("a desk conversation streams an ordinary session owned by another context", async () => {

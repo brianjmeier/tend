@@ -33,6 +33,8 @@ const builds: readonly { readonly id: string; readonly viewPath: string; readonl
      `./lib` and `./profile` links resolve the way the daemon's compiler
      resolves them for his live setup. */
   { id: "brian-workers", viewPath: join(examplesDirectory, "brian", "contexts", "workers", "tend.view.tsx"), optional: true },
+  /* Brian's Backlog view (state=backlog). */
+  { id: "brian-backlog", viewPath: join(examplesDirectory, "brian", "contexts", "backlog", "tend.view.tsx"), optional: true },
 ]
 for (const { id, viewPath, optional } of builds) {
   if (optional && !existsSync(viewPath)) {

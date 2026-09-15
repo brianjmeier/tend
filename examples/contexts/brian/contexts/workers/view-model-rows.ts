@@ -11,6 +11,8 @@ import { cueChip, type DeskReveal } from "./lib/desk-types";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import { DAYS_FROM_HOURS, clip } from "./lib/text";
 import { ROW_WORD, sessionLife, type RowLife } from "./lib/worker-life";
+import type { Ask } from "./lib/asks";
+import { rowAskOf, type RowAsk } from "./lib/asks-rows";
 import type { ConversationAsk } from "tend/kit";
 
 import { shortSlot, type ScreenSession, type WorkerNode, type WorkersScreen } from "./view-model";
@@ -213,6 +215,17 @@ const rebubbled = (row: WorkerRow, children: WorkerRow[]): WorkerRow => bubbleOf
 export const dotOf = (row: Pick<WorkerRow, "life" | "work">): RowLife =>
 	row.work === "needs" && row.life !== "broken" ? "needs" : row.life;
 
+/** A row whose session has an ask out on the record (lib/asks) wears the
+ *  ask's word and answers it on its line — `Asks you` is Brian's, amber;
+ *  `Asked on THE-1` and `Asked #product` are waits the row can still take
+ *  a paste on. The record speaks before pi's dialog: a session with both
+ *  out is answered here first, and its dialog stands on the next draw. */
+const withRecordAsk = (row: WorkerRow, standing: RowAsk | null): WorkerRow => {
+	if (standing === null) return row;
+	const work: RowWork = standing.needsYou ? "needs" : row.work;
+	return { ...row, work, word: standing.word, own: { work, word: standing.word }, hand: standing.hand, ask: standing.ask };
+};
+
 /** The row's ask (R10): the glance's shape, when its question stands
  *  beside it — a wordless ask prints nothing to answer, and words without
  *  a shape came from a daemon that cannot take the row's answer. */
@@ -340,6 +353,7 @@ const rowOf = (
 	monitors: MonitorFacts,
 	now: number,
 	login: string | null,
+	asks: readonly Ask[],
 ): WorkerRow => {
 	const worker = bySlot.get(node.slot);
 	const session = node.sessionId === null ? undefined : sessions.get(node.sessionId);
@@ -350,7 +364,7 @@ const rowOf = (
 	const done = worker?.done;
 	const work = workOf({ life, ...(worker === undefined ? {} : { state: worker.state }), lastActiveAt: session?.lastActiveAt ?? at, now, ...(done === undefined ? {} : { done }) });
 	const word = done !== undefined ? doneWord(done) : wordOf(life, worker);
-	return bubbleOf({
+	return bubbleOf(withRecordAsk({
 		slot: node.slot,
 		sessionId: node.sessionId,
 		name: node.name,
@@ -368,18 +382,18 @@ const rowOf = (
 		at,
 		lastActiveAt: session?.lastActiveAt ?? null,
 		machine: session?.machine ?? null,
-		children: node.children.map((child) => rowOf(child, bySlot, sessions, reveal, monitors, now, login)),
-	});
+		children: node.children.map((child) => rowOf(child, bySlot, sessions, reveal, monitors, now, login, asks)),
+	}, rowAskOf(asks, node.sessionId)));
 };
 
 /** A session the roster does not place (an arrival, a moved conversation):
  *  a plain row, its name the goal once named. */
-const looseRowOf = (session: ScreenSession, reveal: Readonly<Record<string, DeskReveal>>, now: number): WorkerRow => {
+const looseRowOf = (session: ScreenSession, reveal: Readonly<Record<string, DeskReveal>>, now: number, asks: readonly Ask[]): WorkerRow => {
 	const displayName = session.displayName ?? session.id;
 	const life = sessionLife(session);
 	const work = workOf({ life, lastActiveAt: session.lastActiveAt ?? session.createdAt ?? null, now });
 	const word = ROW_WORD[life];
-	return {
+	return withRecordAsk({
 		slot: `session:${session.id}`,
 		sessionId: session.id,
 		name:
@@ -401,14 +415,15 @@ const looseRowOf = (session: ScreenSession, reveal: Readonly<Record<string, Desk
 		lastActiveAt: session.lastActiveAt ?? null,
 		machine: session.machine ?? null,
 		children: [],
-	};
+	}, rowAskOf(asks, session.id));
 };
 
 /** Every top-level row of the page, in the screen's order (newest first),
  *  loose sessions after the roster's. `reveal` is the draw's per-session
  *  cue map and `monitors` its per-session monitor facts; absent, no row
  *  wears a cue or a monitor. `now` is the idle rule's clock; `login` is
- *  Brian's own, which the branch chip drops (R3). */
+ *  Brian's own, which the branch chip drops (R3). `asks` are the record's
+ *  open asks (lib/asks); absent, no row has one out. */
 export const topRowsOf = (
 	screen: WorkersScreen,
 	workers: readonly WorkerSummary[],
@@ -417,15 +432,16 @@ export const topRowsOf = (
 	monitors: MonitorFacts = {},
 	now: number = Date.now(),
 	login: string | null = null,
+	asks: readonly Ask[] = [],
 ): WorkerRow[] => {
 	const bySlot = new Map(workers.map((worker) => [worker.slot, worker]));
 	const byId = new Map(sessions.map((session) => [session.id, session]));
 	const rostered = screen.tops.flatMap((top) =>
-		(top.kind === "worker" ? [top.node] : top.nodes).map((node) => rowOf(node, bySlot, byId, reveal, monitors, now, login)),
+		(top.kind === "worker" ? [top.node] : top.nodes).map((node) => rowOf(node, bySlot, byId, reveal, monitors, now, login, asks)),
 	);
 	const loose = screen.loose.flatMap((id) => {
 		const session = byId.get(id);
-		return session === undefined ? [] : [looseRowOf(session, reveal, now)];
+		return session === undefined ? [] : [looseRowOf(session, reveal, now, asks)];
 	});
 	return [...rostered, ...loose];
 };

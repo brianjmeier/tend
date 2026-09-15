@@ -1,0 +1,166 @@
+// asks.ts — one question with an answer slot: who asked, whom, about what, and
+// what came back. Imports the decode vocabulary and a kit type; safe in a view.
+
+import type { ConversationAsk } from "tend/kit";
+
+import { boundedLine, isRecord, isStringArray, isTimestamp } from "./decode";
+
+/** What an ask is about: a subject another context draws a row for (`{kind: "ticket", id: "THE-1"}`). The same shape a session refs. */
+export type Ref = { kind: string; id: string; url?: string };
+
+/** Everyone an ask can pass between. `to` takes you, a ticket or a Slack thread here; a session recipient is L7's, and adding it changes no other field. */
+export type Party =
+	| { kind: "you" }
+	| { kind: "session"; id: string }
+	/** `comment` is the question as posted, so the ticket's own reply is told from it. */
+	| { kind: "ticket"; id: string; comment?: string }
+	| { kind: "slack"; channel: string; thread: string };
+
+export type AskKind = "text" | "select" | "confirm";
+export const ASK_KINDS: readonly AskKind[] = ["text", "select", "confirm"];
+
+export type AskAnswer = {
+	by: Party;
+	at: string;
+	value: string | null;
+	confirmed: boolean | null;
+	/** When the asking session heard it; null until the mail lands, with the reason beside it while it will not. */
+	deliveredAt: string | null;
+	deliveryError: string | null;
+};
+
+export type Ask = {
+	id: string;
+	from: Party;
+	about: Ref | null;
+	to: Party;
+	question: string;
+	kind: AskKind;
+	options: readonly string[];
+	askedAt: string;
+	answer: AskAnswer | null;
+};
+
+export const QUESTION_CHARS = 2000;
+export const OPTION_CHARS = 200;
+export const OPTIONS_AT_MOST = 12;
+
+export const isOpen = (ask: Ask): boolean => ask.answer === null;
+export const isAnswered = (ask: Ask): boolean => ask.answer !== null;
+export const isTo = (kind: Party["kind"]) => (ask: Ask): boolean => ask.to.kind === kind;
+export const isFromSession = (sessionId: string) => (ask: Ask): boolean => ask.from.kind === "session" && ask.from.id === sessionId;
+export const isAbout = (ref: Pick<Ref, "kind" | "id">) => (ask: Ask): boolean => ask.about !== null && ask.about.kind === ref.kind && ask.about.id === ref.id;
+export const isUndelivered = (ask: Ask): boolean => ask.answer !== null && ask.answer.deliveredAt === null;
+
+const ID = /^[a-z0-9][a-z0-9._:-]{0,127}$/i;
+const REF_KIND = /^[a-z][a-z0-9-]{0,39}$/;
+
+export const isAskId = (value: unknown): value is string => typeof value === "string" && ID.test(value);
+
+const invalid = (what: string): never => {
+	throw new Error(`An ask's ${what} does not read as one.`);
+};
+
+export const decodeRef = (value: unknown): Ref => {
+	if (!isRecord(value) || typeof value.kind !== "string" || !REF_KIND.test(value.kind) || !boundedLine(value.id, 200)) return invalid("subject");
+	if (value.url !== undefined && !boundedLine(value.url, 2048)) return invalid("subject url");
+	return { kind: value.kind, id: value.id, ...(value.url === undefined ? {} : { url: value.url }) };
+};
+
+export const decodeParty = (value: unknown, what = "party"): Party => {
+	if (!isRecord(value)) return invalid(what);
+	if (value.kind === "you") return { kind: "you" };
+	if (value.kind === "session" && boundedLine(value.id, 200)) return { kind: "session", id: value.id };
+	if (value.kind === "ticket" && boundedLine(value.id, 200) && (value.comment === undefined || boundedLine(value.comment, 200))) {
+		return { kind: "ticket", id: value.id, ...(value.comment === undefined ? {} : { comment: value.comment }) };
+	}
+	if (value.kind === "slack" && boundedLine(value.channel, 200) && boundedLine(value.thread, 200)) return { kind: "slack", channel: value.channel, thread: value.thread };
+	return invalid(what);
+};
+
+const decodeAnswer = (value: unknown): AskAnswer | null => {
+	if (value === null) return null;
+	if (!isRecord(value) || !isTimestamp(value.at)) return invalid("answer");
+	if (!(typeof value.value === "string" || value.value === null) || !(typeof value.confirmed === "boolean" || value.confirmed === null)) return invalid("answer");
+	if (!(value.deliveredAt === null || isTimestamp(value.deliveredAt)) || !(value.deliveryError === null || typeof value.deliveryError === "string")) return invalid("delivery");
+	return { by: decodeParty(value.by, "answerer"), at: value.at, value: value.value, confirmed: value.confirmed, deliveredAt: value.deliveredAt, deliveryError: value.deliveryError };
+};
+
+const isAskKind = (value: unknown): value is AskKind => ASK_KINDS.includes(value as AskKind);
+
+export const decodeAsk = (value: unknown): Ask => {
+	if (!isRecord(value) || !isAskId(value.id)) return invalid("id");
+	if (typeof value.question !== "string" || value.question.trim() === "" || value.question.length > QUESTION_CHARS) return invalid("question");
+	if (!isAskKind(value.kind)) return invalid("kind");
+	if (!isStringArray(value.options) || value.options.length > OPTIONS_AT_MOST || !value.options.every((option) => boundedLine(option, OPTION_CHARS))) return invalid("options");
+	if (!isTimestamp(value.askedAt)) return invalid("time");
+	return {
+		id: value.id,
+		from: decodeParty(value.from, "asker"),
+		about: value.about === null || value.about === undefined ? null : decodeRef(value.about),
+		to: decodeParty(value.to, "recipient"),
+		question: value.question,
+		kind: value.kind,
+		options: [...value.options],
+		askedAt: value.askedAt,
+		answer: decodeAnswer(value.answer ?? null),
+	};
+};
+
+/** A confirm stands on the row as a Yes/No select: the kit's permission shape says Allow · Deny, which reads wrong for "Should I split this?". */
+export const CONFIRM_OPTIONS: readonly string[] = ["Yes", "No"];
+
+/** The ask as the row answers it (`AskAnswer`): the record's id is the request an answer names. */
+export const shapeOf = (ask: Pick<Ask, "id" | "kind" | "options">): ConversationAsk => {
+	if (ask.kind === "text") return { requestId: ask.id, kind: "text" };
+	if (ask.kind === "confirm") return { requestId: ask.id, kind: "select", options: [...CONFIRM_OPTIONS] };
+	return { requestId: ask.id, kind: "select", options: [...ask.options] };
+};
+
+/** The row's answer, in the daemon's one shape. */
+export type Response = { value: string } | { confirmed: boolean };
+
+/** What the row's answer records for this ask: a confirm's Yes/No press becomes `confirmed`, a select's press must be one of its options, and words answer a text ask. */
+export const responseOf = (ask: Pick<Ask, "kind" | "options">, response: Response): Pick<AskAnswer, "value" | "confirmed"> => {
+	if (ask.kind === "confirm") {
+		if ("confirmed" in response) return { value: null, confirmed: response.confirmed };
+		if (response.value === "Yes") return { value: null, confirmed: true };
+		if (response.value === "No") return { value: null, confirmed: false };
+		throw new Error("Answer a confirm with Yes or No.");
+	}
+	if (!("value" in response)) throw new Error("Answer with words, or one of the options.");
+	if (ask.kind === "select" && !ask.options.includes(response.value)) throw new Error(`Answer with one of: ${ask.options.join(", ")}.`);
+	return { value: response.value, confirmed: null };
+};
+
+/** The answer as words: the option or the reply, Yes or No for a confirm. */
+export const answerText = (answer: Pick<AskAnswer, "value" | "confirmed">): string => {
+	if (answer.value !== null) return answer.value;
+	if (answer.confirmed === true) return "Yes";
+	if (answer.confirmed === false) return "No";
+	return "";
+};
+
+type Words = { holds: (ask: Ask) => boolean; text: (ask: Ask) => string; needsYou: boolean };
+
+/** The state word a row wears for an ask, read top-down; the last entry always holds. Only an ask to you is attention. */
+const WORDS: readonly Words[] = [
+	{ holds: isAnswered, text: () => "Answered", needsYou: false },
+	{ holds: isTo("you"), text: () => "Asks you", needsYou: true },
+	{ holds: isTo("ticket"), text: (ask) => `Asked on ${(ask.to as { id: string }).id}`, needsYou: false },
+	{ holds: isTo("slack"), text: (ask) => `Asked #${(ask.to as { channel: string }).channel.replace(/^#/, "")}`, needsYou: false },
+	{ holds: () => true, text: () => "Asked", needsYou: false },
+];
+
+export type AskWords = { text: string; needsYou: boolean };
+
+export const wordsOf = (ask: Ask): AskWords => {
+	const entry = WORDS.find((candidate) => candidate.holds(ask)) ?? WORDS[WORDS.length - 1]!;
+	return { text: entry.text(ask), needsYou: entry.needsYou };
+};
+
+/** The open ask a session is waiting on, oldest first — the one its row shows. */
+export const openAskFrom = (asks: readonly Ask[], sessionId: string): Ask | null =>
+	asks.filter(isOpen).filter(isFromSession(sessionId)).sort(byAsking)[0] ?? null;
+
+export const byAsking = (left: Ask, right: Ask): number => left.askedAt.localeCompare(right.askedAt) || left.id.localeCompare(right.id);
