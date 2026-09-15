@@ -94,6 +94,7 @@ export const memoryOf = (pull: WorldPull, world: World): Memory => {
     draft: draft === undefined ? null : { kind: "reviewed", head: draft.head ?? head, summary: "", verdict: draft.event, findings: Array.from({ length: draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), needsBrian: true },
     handledAt: remembered.isHandledAtHead ? head : null,
     mutedAt,
+    watch: remembered.watch ?? null,
   }
 }
 
@@ -122,6 +123,7 @@ const seenOf = (row: Row): Seen => ({
   landsAfter: row.parent,
   alsoAsked: row.alsoAsked,
   isMuted: row.isMuted,
+  watch: row.watch,
   refusal: row.actionError,
 })
 

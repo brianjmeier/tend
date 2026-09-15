@@ -131,6 +131,7 @@ export const tendOf = async (world: World) => {
         draft: remembered.draft === undefined ? null : { kind: "reviewed", head: remembered.draft.head ?? head, summary: "one finding", verdict: remembered.draft.event, findings: Array.from({ length: remembered.draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), needsBrian: true },
         instruction: remembered.instruction ?? null,
         mutedAt: remembered.muted === undefined ? null : isMine ? "*" : remembered.muted === "atHead" ? head : OLDER_HEAD,
+        watch: remembered.watch ?? null,
       }
       return [[String(candidate.number), memory]]
     })),
@@ -250,6 +251,8 @@ export const tendOf = async (world: World) => {
       answer: (pr: number, words: string) => store.actions.answer(pr, words),
       mute: (pr: number) => store.actions.mute(pr),
       unmute: (pr: number) => store.actions.unmute(pr),
+      watch: (pr: number, how: "ask" | "auto") => store.actions.watch(pr, how),
+      unwatch: (pr: number) => store.actions.unwatch(pr),
       autoMerge: (pr: number, on: boolean) => store.actions.autoMerge(pr, on),
       switch: (name: "fixing" | "reviewing", mode: Mode) => store.actions.setSwitch(name, mode),
     },
@@ -278,6 +281,7 @@ export const tendOf = async (world: World) => {
         instructions: memory?.instruction == null ? [] : [memory.instruction],
         isWatched: memory?.pressed === true || memory?.session != null,
         isMuted: memory?.mutedAt != null,
+        watch: memory?.watch ?? null,
       }
     },
     dispose: () => {},
