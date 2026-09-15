@@ -7,6 +7,11 @@
  * Authored navigation keeps its declared row order. The generic fallback
  * orders rows needs you, then live, then resting. A section shows up to
  * `budget` top-level rows and counts the rest as '+ N more'.
+ *
+ * A session on a subject (its `refs`) is drawn under that subject's row
+ * when an authored navigation row on the board stands for it — the first
+ * such ref in author order — and leaves its home section; a session whose
+ * refs land nowhere stays home. Drawn once, everywhere.
  */
 
 import { ICONS, type IconName, type LifeState } from "../../../kit/src/index"
@@ -16,6 +21,7 @@ import type {
   TendBoardSession,
   TendContextAction,
 } from "../../../protocol/src/client"
+import type { ContextPresentation } from "../../../protocol/src/presentation"
 import type { ViewFailureReport } from "../contexts/view-failures"
 import { ageOf, childrenIndexOf } from "../sessions/subagents"
 import { deskTab, sessionDeskTab } from "./tab-id"
@@ -58,6 +64,11 @@ export type SidebarSectionModel = {
   readonly icon: IconName
   readonly machine?: string
   readonly count: number
+  /** How many rows under this section — its own and the ones that landed
+   *  here from other contexts, nested children included — need the
+   *  person: the author's word where a context publishes rows, the
+   *  session's state where it publishes none. */
+  readonly needsYou: number
   readonly rows: readonly SidebarRowModel[]
   /** The rows filed under the context's own groups, when it publishes
    *  them (`presentation.grouping`). The flat `rows` above stay the
@@ -183,15 +194,53 @@ export const sidebarSections = ({
   /** The renderer's failed views, by context: a cue only while the context
    *  still names the bundle that failed. */
   readonly viewFailures?: ReadonlyMap<string, ViewFailureReport>
-}): readonly SidebarSectionModel[] =>
-  contexts.map((context) => {
+}): readonly SidebarSectionModel[] => {
+  const clock = now ?? Date.now()
+  const homes = contexts.map((context) => homeOf(context, clock, detachedSessionIds))
+  const landings = landingsOf(homes)
+  const drawnElsewhere = new Set(landings.keys())
+  /* The rows that landed on a tab, each drawn as its home would draw it —
+     and carrying, in turn, whatever landed on it (the chain is acyclic:
+     `landingsOf` keeps no cycle). */
+  const arrivalsOf = (tab: string): readonly SidebarRowModel[] =>
+    [...landings.values()]
+      .filter((landing) => landing.tab === tab)
+      .map((landing) => landing.home.nestedRowOf(landing.session, drawnElsewhere, arrivalsOf))
+  return homes.map((home) => sectionOf(home, { folded, expanded, budget, machinePins, viewFailures, arrivalsOf, drawnElsewhere }))
+}
+
+/* ——— a context's rows, in its own terms ——— */
+
+type Home = {
+  readonly context: TendBoardContext
+  readonly navigation: ContextPresentation["navigation"]
+  readonly rowOf: (session: TendBoardSession) => SidebarRowModel
+  readonly isChild: (session: TendBoardSession) => boolean
+  /** The author's rows, in author order, each with the tab it opens. */
+  readonly authoredRows: readonly SidebarRowModel[]
+  readonly authoredParent: (row: SidebarRowModel) => string | undefined
+  /** A session's row as this context draws it at the top level — the
+   *  author's own row for it, nested as the author nests, or the generic
+   *  row with its live children folded under it — less the children drawn
+   *  elsewhere. */
+  readonly nestedRowOf: (session: TendBoardSession, drawnElsewhere: ReadonlySet<string>, arrivalsOf: ArrivalsOf) => SidebarRowModel
+  readonly nestAuthored: (row: SidebarRowModel, drawnElsewhere: ReadonlySet<string>, arrivalsOf: ArrivalsOf) => SidebarRowModel
+}
+
+/** The rows other contexts' sessions landed on a tab. */
+type ArrivalsOf = (tab: string) => readonly SidebarRowModel[]
+
+const homeOf = (
+  context: TendBoardContext,
+  clock: number,
+  detachedSessionIds: ReadonlySet<string>,
+): Home => {
     const navigation = context.presentation?.navigation
     /* The wire’s parentId (and explicit presentation, for older sessions) names each
        child's parent: a live child rides under it and does not count (h2);
        a returned one leaves the tree (page 1). */
     const tree = childrenIndexOf(context.presentation, context.sessions)
     const known = new Set(context.sessions.map((session) => session.id))
-    const clock = now ?? Date.now()
     const rowOf = (session: TendBoardSession): SidebarRowModel => ({
       /* One way in (DK-09): the row opens the session's own desk. */
       tab: sessionDeskTab(context.id, session.id),
@@ -242,21 +291,115 @@ export const sidebarSections = ({
       }
       return parent
     }
-    const nestAuthored = (row: SidebarRowModel): SidebarRowModel => {
-      if (row.sessionId === undefined) return row
-      const children = authoredRows.filter(child => authoredParent(child) === row.sessionId && tree.get(child.sessionId!)?.live === true).map(nestAuthored)
+    const isDrawnElsewhere = (row: SidebarRowModel, drawnElsewhere: ReadonlySet<string>): boolean =>
+      row.sessionId !== undefined && drawnElsewhere.has(row.sessionId)
+    const nestAuthored = (
+      row: SidebarRowModel,
+      drawnElsewhere: ReadonlySet<string>,
+      arrivalsOf: ArrivalsOf,
+    ): SidebarRowModel => {
+      const own = row.sessionId === undefined
+        ? []
+        : authoredRows
+            .filter(child => authoredParent(child) === row.sessionId && tree.get(child.sessionId!)?.live === true)
+            .filter((child) => !isDrawnElsewhere(child, drawnElsewhere))
+            .map((child) => nestAuthored(child, drawnElsewhere, arrivalsOf))
+      const children = [...own, ...arrivalsOf(row.tab)]
       return children.length ? { ...row, children } : row
     }
+    const genericRowOf = (session: TendBoardSession, drawnElsewhere: ReadonlySet<string>): SidebarRowModel => {
+      /* The same rule the page's chip and the plate count read. */
+      const children = insideChildrenOf(context, session.id)
+        .filter((child) => !drawnElsewhere.has(child.id))
+        .map(rowOf)
+      return children.length === 0 ? rowOf(session) : { ...rowOf(session), children }
+    }
+    const nestedRowOf = (session: TendBoardSession, drawnElsewhere: ReadonlySet<string>, arrivalsOf: ArrivalsOf): SidebarRowModel => {
+      const authored = authoredRows.find((row) => row.sessionId === session.id)
+      return authored === undefined ? genericRowOf(session, drawnElsewhere) : nestAuthored(authored, drawnElsewhere, arrivalsOf)
+    }
+    return { context, navigation, rowOf, isChild, authoredRows, authoredParent, nestedRowOf, nestAuthored }
+}
+
+/* ——— where a session is drawn ——— */
+
+type Landing = { readonly home: Home; readonly session: TendBoardSession; readonly tab: string }
+
+/** The tab a ref's target names, when it names one. */
+const targetTabOf = (ref: NonNullable<TendBoardSession["refs"]>[number]): string | undefined =>
+  ref.target === undefined ? undefined : deskTab(ref.target.context, ref.target.desk)
+
+/** The first ref, in author order, whose target is an authored navigation
+ *  row on the board — another session's own row, never this session's. */
+const landingTabOf = (session: TendBoardSession, rowsByTab: ReadonlyMap<string, SidebarRowModel>): string | undefined =>
+  (session.refs ?? [])
+    .map(targetTabOf)
+    .find((tab) => tab !== undefined && rowsByTab.has(tab) && rowsByTab.get(tab)!.sessionId !== session.id)
+
+/** A landing that leads back to itself — A under S's row, S under A's —
+ *  is no landing: both stay home, each drawn once. */
+const isLandingCycle = (sessionId: string, landings: ReadonlyMap<string, Landing>, rowsByTab: ReadonlyMap<string, SidebarRowModel>): boolean => {
+  const seen = new Set<string>()
+  let at: string | undefined = sessionId
+  while (at !== undefined && !seen.has(at)) {
+    seen.add(at)
+    const landing = landings.get(at)
+    at = landing === undefined ? undefined : rowsByTab.get(landing.tab)?.sessionId
+  }
+  return at !== undefined
+}
+
+const landingsOf = (homes: readonly Home[]): ReadonlyMap<string, Landing> => {
+  const rowsByTab = new Map(homes.flatMap((home) => home.authoredRows.map((row) => [row.tab, row] as const)))
+  const tentative = new Map<string, Landing>(
+    homes.flatMap((home) =>
+      home.context.sessions.flatMap((session) => {
+        const tab = landingTabOf(session, rowsByTab)
+        return tab === undefined ? [] : [[session.id, { home, session, tab }] as const]
+      }),
+    ),
+  )
+  return new Map([...tentative].filter(([sessionId]) => !isLandingCycle(sessionId, tentative, rowsByTab)))
+}
+
+/* ——— sections ——— */
+
+const needsYouOf = (rows: readonly SidebarRowModel[]): number =>
+  rows.reduce((count, row) => count + (row.state === "needs" ? 1 : 0) + needsYouOf(row.children ?? []), 0)
+
+const sectionOf = (
+  home: Home,
+  {
+    folded,
+    expanded,
+    budget,
+    machinePins,
+    viewFailures,
+    arrivalsOf,
+    drawnElsewhere,
+  }: {
+    readonly folded: ReadonlySet<string>
+    readonly expanded: ReadonlySet<string>
+    readonly budget: number
+    readonly machinePins: ReadonlyMap<string, TendBoardMachinePin>
+    readonly viewFailures?: ReadonlyMap<string, ViewFailureReport>
+    readonly arrivalsOf: ArrivalsOf
+    readonly drawnElsewhere: ReadonlySet<string>
+  },
+): SidebarSectionModel => {
+    const { context, navigation, authoredRows, authoredParent, isChild, nestAuthored } = home
+    const isDrawnHere = (session: TendBoardSession): boolean => !drawnElsewhere.has(session.id)
+    const isRowDrawnHere = (row: SidebarRowModel): boolean => row.sessionId === undefined || !drawnElsewhere.has(row.sessionId)
     const rows: SidebarRowModel[] =
       navigation === undefined
         ? context.sessions
             .filter((session) => !isChild(session))
-            .map((session) => {
-              /* The same rule the page's chip and the plate count read. */
-              const children = insideChildrenOf(context, session.id).map(rowOf)
-              return children.length === 0 ? rowOf(session) : { ...rowOf(session), children }
-            })
-        : authoredRows.filter(row => authoredParent(row) === undefined).map(nestAuthored)
+            .filter(isDrawnHere)
+            .map((session) => home.nestedRowOf(session, drawnElsewhere, arrivalsOf))
+        : authoredRows
+            .filter(row => authoredParent(row) === undefined)
+            .filter(isRowDrawnHere)
+            .map((row) => nestAuthored(row, drawnElsewhere, arrivalsOf))
     const ordered = navigation === undefined
       ? [...rows].sort((a, b) => STATE_RANK[a.state] - STATE_RANK[b.state])
       : rows
@@ -299,6 +442,7 @@ export const sidebarSections = ({
       icon: contextIcon(context),
       ...(pin === undefined ? {} : { machine: pin.pinned }),
       count: rows.length,
+      needsYou: needsYouOf(ordered),
       rows: shown,
       ...(groups === undefined ? {} : { groups }),
       hidden: ordered.length - shown.length,
@@ -311,7 +455,7 @@ export const sidebarSections = ({
       open: !folded.has(context.id) && rows.length > 0,
       expanded: isExpanded,
     }
-  })
+}
 
 const cueOf = (
   context: Pick<TendBoardContext, "view">,
