@@ -316,9 +316,18 @@ describe("the tend-board skill", () => {
       "Arrows route themselves",
       'route: "auto"',
       'route: "hand"',
+      /* The design rules an agent can count on its own patch, always on. */
+      "at most 5 words / 40 characters",
+      "at most 12 boxes",
+      "at least one arrow",
+      "One patch per diagram",
+      "nodes:",
+      "edges:",
+      "never lengthens a label",
     ]) {
       expect(written).toContain(named)
     }
+    expect(written).toMatch(/check the geometry first/)
     expect(written).toMatch(/Look at it only at key moments/)
     expect(written).toMatch(/when the user asks you in plain words/)
     expect(written).not.toContain("Diagram, don't write")
@@ -326,5 +335,8 @@ describe("the tend-board skill", () => {
     expect(pairing).toBe(TEND_PAIRING_SKILL)
     expect(pairing).toContain("Diagram, don't write")
     expect(pairing).toContain("One idea per box")
+    /* The pairing skill points at the numbers; it does not restate them. */
+    expect(pairing).toContain("are in the")
+    expect(pairing).not.toContain("40 characters")
   })
 })

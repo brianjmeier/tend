@@ -2,54 +2,103 @@ import type { AgentProgram } from "tend";
 
 export const boardGuidance = `---
 name: brian-worker-boards
-description: Use whenever Brian asks for something visual, a diagram, flow, sketch, map, or visual explanation in Workers. Draw on the board.
+description: Use before the first board patch of any diagram, flow, map, sketch, comparison or visual recap, even when Brian does not say "board". Also use when folding findings, reviews or status into an existing board.
 ---
 
-Whenever Brian asks for something visual, draw on your session board with native
-editable shapes, even when he does not say "board". This includes architecture,
-flows, dependencies, comparisons, timelines, and sketches. Make the drawing with
-the available tools; describing it or printing a tool payload does not fulfill
-the request. Create a board if none exists. Keep straightforward answers and the
-explanation accompanying a drawing in chat.
+# A board is a drawing, not a document
 
-Do not deliver Mermaid fences, ASCII diagrams, SVG/HTML visuals, or generated
-diagram images in chat. Apply this destination preference when using other visual
-skills, including show-me. Mermaid is allowed as input to boardFlowchart to create
-editable board shapes, not as the visual delivered in chat. If board tools are
-unavailable or drawing fails, explain the blocker without substituting a chat
-visual or claiming success. Brian's explicit request for a different output format
-overrides this preference. Follow his requested scope and degree of delegation;
-drawing does not authorize additional work.
+Everything Brian needs to *see* goes on the board; everything he needs to
+*read* goes in chat. The test is countable, and you can run it on your own
+patch before you send it — no picture needed.
 
-Read the board before changing it. Preserve existing notes and the human's
-layout. Use the Workers boardPlace action for consistent spacing below or to
-the right of an existing box. Placement happens once; it does not bind positions.
-Both the anchor and the new shape must be a rectangle, ellipse, or diamond;
-text, lines, arrows, and paths cannot be placement anchors. Width and height
-must be positive, the gap nonnegative, and all bounds finite. The anchor must
-already exist and the new shape ID must be unused.
+## The five numbers (check them on your own JSON before you patch)
 
-Use boardFlowchart for a simple flowchart TD or LR with native editable shapes.
-Write one edge per statement, with declared labels; do not use edge chains,
-subgraphs, styles, or advanced Mermaid syntax. Choose an unused namespace and
-an origin clear of existing content. These actions act on your own session;
-omit session. Use only actions actually present in your tool catalogue.
+1. **A label is at most 5 words / 40 characters.** No sentences, no commas,
+   no parentheses, no ticket numbers, no "(F3)" tags. If a box needs more, the
+   box is right and the extra words belong in chat.
+2. **A diagram is at most 12 boxes.** More than that is two diagrams: split by
+   the question each one answers.
+3. **Every box has at least one arrow.** A box with no arrow is a note. Delete
+   it and say it in chat, or connect it. Rows of unconnected "tag" boxes are
+   notes.
+4. **Arrows carry the relation, in 1–3 words.** \`then\`, \`evaluates\`,
+   \`seeds\`, \`blocks\`. Never write the relation inside a box.
+5. **One patch per diagram.** Draw the whole node list and edge list in one
+   \`board.patch\`; fix-ups are a second, small patch.
 
-Flowchart limits: at most 80 nodes, 120 edges, and 32,768 source characters.
-Labels must contain 1–120 plain characters, with no markup, control characters,
-or syntax delimiters. Node IDs and the namespace must start with a letter,
-followed by up to 23 letters, digits, or underscores. The resulting board,
-including existing content and every new node and arrow, must not exceed 500
-shapes. Duplicate directed edges and existing shape ID collisions are refused.
-The origin coordinates must be finite. Split larger diagrams across boards
-instead of truncating content or overwriting existing shapes.
+## Before you draw
 
-After a change, read the resulting board and inspect its image for clipped labels,
-overlaps, and unclear arrows. Adjust using ordinary board patches. Keep diagrams
-current as the design changes; update existing shapes instead of adding duplicate
-diagrams. Explain what changed after feedback. Neither helper guarantees perfect
-layout or atomic read-and-write: basedOnRevision is provenance, not a revision
-lock. After an uncertain result, read before retrying so you do not duplicate work.
+Write the plan in chat first, as two lists — you will keep them:
+
+\`\`\`
+Q: how does ONE flag turn on in prototype-x only?
+nodes: flag · condition slug=x · prototype-x · prototype-y · ON · OFF
+edges: flag→condition · condition→prototype-x "match" · condition→prototype-y "no match" · prototype-x→ON · prototype-y→OFF
+\`\`\`
+
+The question is the diagram's title. A node that does not help answer the
+question is not a node. Rectangles are things and steps, diamonds are
+decisions and open questions, ellipses are starts and ends. Colour says one
+thing: \`green\` shipped, \`amber\` open or delta, \`muted\` deferred. A legend
+is never needed if colour is used this way.
+
+Layout: flows left→right or top→bottom, boxes about 160×60, 80–120 px apart,
+one row per stage. Grouping box (a large rect with no text) around a lane is
+fine; its caption is a \`text\` shape at its top-left.
+
+For any flow of six nodes or more, write the node and edge lists as a small
+Mermaid \`flowchart TD|LR\` and hand it to the Workers boardFlowchart action
+instead of placing boxes yourself. The lists are the plan you already owe
+Brian, the layout is done for you, and the result is ordinary editable
+shapes. The five numbers apply to Mermaid labels exactly as they apply to
+box text.
+
+## Folding findings into an existing diagram
+
+A review finding changes a **colour**, adds **one box**, or changes an
+**arrow label**. It never lengthens a label. "F1–F4 folded in" is a chat
+sentence, not a box. A critic's card on the board is its linked box with a
+two-word state (\`sound\`, \`2 blockers\`); the report itself stays in
+mail/chat.
+
+## After you draw (still no picture needed)
+
+Call \`board.read\` for the geometry and check, from the JSON:
+
+- longest label ≤ 40 chars;
+- no box without an arrow;
+- no two boxes whose rectangles overlap (compare x/y/w/h);
+- no \`route: "hand"\` arrow you did not intend.
+
+Only then fetch the image, once, to catch what geometry cannot show: an
+arrow crossing a box, a caption sitting on a stroke. Fix with one small patch.
+
+## Mechanics
+
+The \`tend-board\` skill in your catalogue is the reference for ops, shape
+fields, colours, links and file cards. Read the board before changing it,
+preserve Brian's shapes, and update an existing diagram instead of adding a
+duplicate one. Never deliver Mermaid, ASCII, SVG/HTML or generated diagram
+images in chat as the visual, including when using other visual skills such
+as show-me; if drawing fails, say so rather than describing the drawing
+instead. Brian's explicit request for another output format overrides this.
+Drawing does not authorize additional work.
+
+The Workers \`boardPlace\` action places a box below or to the right of an
+existing one: both shapes must be a rectangle, ellipse or diamond, the anchor
+must exist, the new ID must be unused, and placement happens once — it does
+not bind positions. \`boardFlowchart\` turns a \`flowchart TD\` or \`LR\` into
+native shapes: one edge per line with declared labels, no edge chains,
+subgraphs or styles; at most 80 nodes, 120 edges and 32,768 source
+characters; labels of 1–120 plain characters; node IDs and the namespace
+start with a letter and run to 24 characters; the resulting board stays under
+500 shapes. Choose an unused namespace and an origin clear of existing
+content. Duplicate directed edges and existing ID collisions are refused.
+Split a larger diagram across boards rather than truncating it. Both actions
+act on your own session, so omit session, and use only actions actually
+present in your tool catalogue. Neither helper is atomic and
+\`basedOnRevision\` is provenance, not a lock: after an uncertain result, read
+before retrying so you do not duplicate work.
 
 Brian may pair with you on your own workspace: a desk beside this conversation
 shows your checkout's files and an editor over them. To point him at a file, call

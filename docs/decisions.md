@@ -1939,3 +1939,31 @@ New decisions are appended here before their implementation. Review findings
 that change product behavior, trust boundaries, ownership, or public wire
 contracts must either become a decision entry or be declined with the reason
 recorded here.
+
+### D046 — Board guidance is countable and always on; the image is the last check
+
+**Status:** Proposed on 2026-09-15 with this change; accepted on merge.
+
+**Decision:** The design rules for a drawing live in the always-on `tend-board`
+skill, not only in the on-demand pairing skill, and they are stated as numbers
+an agent can check on its own patch before sending it: at most 5 words / 40
+characters per label, at most 12 boxes per diagram, at least one arrow on every
+box, 1–3 words on an arrow, one patch per diagram. The node and edge lists are
+written in the reply before the patch. A review finding changes a colour, adds
+one box, or changes an arrow label; it never lengthens a label. Verification is
+geometry first — `board.read` JSON against those numbers — and the image once
+at the end for what geometry cannot show. The pairing skill keeps the reasoning
+and the recipes and points at the numbers rather than restating them.
+
+**Why:** Agents drew boards as documents (labels of 90–335 characters,
+unconnected tag rows, findings appended into labels) because the always-on
+skill was API mechanics and the design rules were in a skill they loaded only
+after being told. Aesthetic rules ("two short lines at most") also cannot be
+checked by a model that cannot read its own PNG; a character count in the patch
+JSON can.
+
+**Behavioral proof required:** The bundled `tend-board` source carries the five
+numbers, the node/edge plan, the findings rule, and the geometry-first check;
+the pairing source references them without restating them. A fresh conversation
+asked for a diagram lists nodes and edges first and draws labels within the
+limit.

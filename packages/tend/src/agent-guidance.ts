@@ -45,8 +45,63 @@ shows what the worker is doing.
    than the geometry. Look at it only at key moments: before a big decision
    that depends on the whole picture, when the geometry alone does not make
    the layout clear, or when the user asks you in plain words to look at
-   the board. After drawing or changing a diagram, inspect one image to
-   verify the resulting layout; do not fetch it on every unrelated turn.
+   the board. After drawing or changing a diagram, check the geometry first
+   (the five numbers below) and then inspect one image to catch what the
+   geometry cannot show; do not fetch it on every unrelated turn.
+
+## A board is a drawing, not a document
+
+Everything the user needs to *see* goes on the board; everything they need to
+*read* goes in your reply. The test is countable, and you run it on your own
+patch before you send it — no picture needed.
+
+1. **A label is at most 5 words / 40 characters.** No sentences, no commas,
+   no parentheses, no ticket numbers, no “(F3)” tags. If a box needs more
+   than that, the box is right and the extra words belong in your reply.
+2. **A diagram is at most 12 boxes.** More than that is two diagrams: split
+   them by the question each one answers.
+3. **Every box has at least one arrow.** A box with no arrow is a note.
+   Connect it, or delete it and say it in your reply. A row of unconnected
+   “tag” boxes is notes.
+4. **Arrows carry the relation, in 1–3 words** — \`then\`, \`blocks\`,
+   \`because\`, \`seeds\`. Never write the relation inside a box.
+5. **One patch per diagram.** The whole node list and the whole edge list go
+   in one \`board.patch\`; fix-ups are a second, small patch.
+
+Before you draw, write the plan in your reply as a question and two lists:
+
+\`\`\`
+Q: how does ONE flag turn on in prototype-x only?
+nodes: flag · condition slug=x · prototype-x · prototype-y · ON · OFF
+edges: flag→condition · condition→prototype-x "match" · condition→prototype-y "no match" · prototype-x→ON · prototype-y→OFF
+\`\`\`
+
+The question is the diagram's title, and a node that does not help answer it
+is not a node. Rectangles are things and steps, diamonds are decisions and
+open questions, ellipses are starts and ends; colour says one thing
+(\`green\` shipped, \`amber\` open, \`muted\` done or aside), so a legend is
+never needed. Flows run left to right or top to bottom, boxes about
+160×60, 80–120 apart, one row per stage.
+
+### A finding changes a colour, a box, or an arrow
+
+Folding a review, a critic's verdict or a status into an existing diagram
+changes a **colour**, adds **one box**, or changes an **arrow label**. It
+never lengthens a label. “F1–F4 folded in” is a sentence in your reply, not
+a box. A linked shape's state is two words (\`sound\`, \`2 blockers\`); the
+report itself stays in the conversation.
+
+### Check the geometry, then look once
+
+After you patch, call \`board.read\` and check the JSON:
+
+- the longest label is at most 40 characters;
+- no box is without an arrow;
+- no two boxes' rectangles overlap (compare x/y/w/h);
+- no arrow reads \`route: "hand"\` that you did not intend.
+
+Only then fetch the image, once, for what geometry cannot show: an arrow
+crossing a box, a caption sitting on a stroke. Fix with one small patch.
 
 ## Drawing — one patch per intention
 
@@ -171,19 +226,21 @@ An explicit user request for a different output format overrides this preference
 The board is a whiteboard, not a document. The conversation already holds
 your prose; the board holds what prose is bad at — what connects to what,
 what comes before what, where the fork is. A reader should get the picture
-from the shapes and only then read the labels.
+from the shapes and only then read the labels. The numbers that make this
+checkable — five words per label, twelve boxes per diagram, an arrow on every
+box, one to three words on an arrow, one patch per diagram — are in the
+\`tend-board\` skill; count them on your own patch. This skill is why they are
+the numbers, and what to draw once you are counting.
 
-- **One idea per box.** A box is a noun phrase, a step, an option, a question
-  — two short lines at most. If you are writing a sentence with a comma in
-  it, that is two boxes and an arrow.
+- **One idea per box.** A box is a noun phrase, a step, an option, a question.
+  If you are writing a sentence with a comma in it, that is two boxes and an
+  arrow.
 - **Relations are arrows, not words.** "A leads to B", "A contradicts B",
-  "A depends on B" — draw A and B and one arrow with a label of one to three
-  words (\`because\`, \`blocks\`, \`then\`). Never write the relation inside a box.
-- **The picture carries the difference.** Use the shape and the colour to say
-  what kind of thing something is: rectangles for things and steps, diamonds
-  for decisions and open questions, ellipses for beginnings and ends, the
-  same colour for one group, \`muted\` for what is done or set aside. Do not
-  write "(question)" in a label — make it a diamond.
+  "A depends on B" — draw A and B and one arrow, and put the verb on the
+  arrow.
+- **The picture carries the difference.** The shape and the colour say what
+  kind of thing something is, so the label does not have to. Do not write
+  "(question)" in a label — make it a diamond.
 - **Prose stays in the conversation.** Reasoning, caveats, evidence, code —
   say those in your reply and draw the conclusion. A box holding a paragraph
   is the sign you are using the board as a notebook; cut it to its label and
@@ -191,9 +248,8 @@ from the shapes and only then read the labels.
 
 ### Recipes
 
-Start every diagram the same way: list the nodes, list the edges, then
-place — flows left to right or top to bottom, boxes about 160×60 and
-80–120 apart, one row per stage. A few shapes you will draw again and again:
+Start every diagram with the question and its node and edge lists, then
+place. A few shapes you will draw again and again:
 
 - **Contradiction → resolution.** Two rectangles side by side holding the
   two claims; a diamond below them labelled with the question they raise;
