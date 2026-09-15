@@ -14,6 +14,10 @@ import { createMonitorRunner } from "./lib/monitor-runner";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { projectWorkers, workerCard } from "./lib/worker-delegation";
 import { createProfileWorkers, workspaceTypeScript } from "./lib/profile-workers";
+import { askActions, responseIn } from "./lib/asks-actions";
+import type { Ask } from "./lib/asks";
+import { asksRecord } from "./lib/asks-record";
+import { inboxRowsOf } from "./lib/asks-rows";
 import { createDeskBackend, type DeskBackend, type DeskRoot, type RevealInput } from "./lib/desk-backend";
 import type { FilesCompleteInput, FilesListInput, FilesReadInput, FilesSaveInput } from "./lib/desk-types";
 import { boardActions } from "./board-actions";
@@ -43,7 +47,11 @@ import {
  *  reveal), its monitors, and the folders its Workers are filed in.
  *  Folders are this context's own record — Tend core never reads a field
  *  of them (concepts.md). */
-export type WorkerRegion = WorkersDraw & { folders?: FolderRecord };
+export type WorkerRegion = WorkersDraw & {
+	folders?: FolderRecord;
+	/** The open asks of the shared record (lib/asks): a row whose session asked reads its word and its answer off them. */
+	asks?: readonly Ask[];
+};
 
 /** The one refusal with words of its own: a foreign checkout has no Files here. */
 export const FOREIGN_WORKSPACE =
@@ -257,23 +265,6 @@ const stopTreeInput = {
 	},
 } as const;
 
-const answerInput = {
-	sessionId: { type: "string", description: "The Worker session whose dialog is answered." },
-	requestId: { type: "string", description: "The pending request, as the glance's ask names it." },
-	value: { type: "string", optional: true, description: "A select's chosen option, or the reply to a free-text ask." },
-	confirmed: { type: "boolean", optional: true, description: "A permission's answer: true allows, false denies." },
-} as const;
-
-/** The row's answer, in the daemon's one shape (`{value}` or `{confirmed}`,
- *  session-host.ts): a permission denied is `confirmed: false`, never a
- *  cancel — the agent hears no, not nothing (R10). */
-const responseOf = (input: InferActionInput<typeof answerInput>): { value: string } | { confirmed: boolean } => {
-	if (input.value !== undefined && input.confirmed !== undefined) throw new Error("Answer with a value or with confirmed, not both.");
-	if (input.value !== undefined) return { value: input.value };
-	if (input.confirmed !== undefined) return { confirmed: input.confirmed };
-	throw new Error("Answer with a value or with confirmed.");
-};
-
 /* ————— monitors (docs/worker-monitors.md): the four actions' inputs ————— */
 const addMonitorInput = {
 	name: { type: "string", description: "1–40 lowercase letters, digits and hyphens; unique among your monitors." },
@@ -323,6 +314,31 @@ export const createWorkersContext = (
 	const baseMachine = profile.execution.machine();
 	/* The folders, beside the roster in this context's private state. */
 	const folders = createFolderStore({ namespace: profile.state.namespace("workers") });
+	/* The asks: one record shared with every context that mounts them
+	   (lib/asks). Workers delivers to no ticket — a builder asks a ticket
+	   through the backlog context's own `ask`. */
+	const asks = asksRecord();
+	/** The record as the page draws it: an unreadable record costs the
+	 *  asks this draw, never the page — the next ask says why. */
+	const openAsksOrNone = (): readonly Ask[] => {
+		try {
+			return asks.openAsks();
+		} catch {
+			return [];
+		}
+	};
+	/* A request the record does not know is pi's dialog (R10): the row's
+	   answer rides `sessions.respond`, the verb the desk's cards and
+	   composer ride, so there is one way a dialog is answered. A denied
+	   permission is `confirmed: false`, never a cancel — the agent hears
+	   no, not nothing. */
+	const askVerbs = askActions<WorkerRegion, WorkerCard>({
+		record: asks,
+		otherwise: async (tend, input) => {
+			await tend.sessions.respond({ id: input.sessionId, requestId: input.requestId, response: responseIn(input) });
+			return {};
+		},
+	});
 
 	/* ————— monitors (docs/worker-monitors.md) ————— */
 
@@ -380,12 +396,7 @@ export const createWorkersContext = (
 				   un-group the page until the next loop. */
 				cued: async (ctx) => {
 					const projection = standing ?? projectWorkers(await roster.entries(), ctx.sessions);
-					await tend.draw({
-						...withDeskFacts(projection, ctx.sessions, backend!),
-						login,
-						monitors: standingMonitors,
-						folders: await foldersOrNone(),
-					});
+					await tend.draw(await regionOf(projection, ctx, backend!));
 				},
 			});
 			backends.set(tend, backend);
@@ -395,15 +406,25 @@ export const createWorkersContext = (
 	/** The record as the page draws it: an unreadable record costs the
 	 *  folders this draw, never the page — a filing's own refusal says why. */
 	const foldersOrNone = async (): Promise<FolderRecord> => (await quietly(folders.read())) ?? NO_FOLDERS;
-	/** Every draw of the region carries the pairing facts and the monitors. */
-	const publish = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps, projection: WorkersProjection) => {
-		standing = projection;
-		await tend.draw({
-			...withDeskFacts(projection, ctx.sessions, pairing(tend)),
+	/** The region as every draw carries it: the pairing facts, the monitors,
+	 *  the folders, and the record's open asks — each one to Brian from a
+	 *  session on this board an inbox row beside the roster's own. */
+	const regionOf = async (projection: WorkersProjection, ctx: ContextProps, backend: DeskBackend): Promise<WorkerRegion> => {
+		const open = openAsksOrNone();
+		const facts = withDeskFacts(projection, ctx.sessions, backend);
+		return {
+			...facts,
+			inbox: [...(facts.inbox ?? []), ...inboxRowsOf(open, ctx.sessions)],
 			login,
 			monitors: standingMonitors,
 			folders: await foldersOrNone(),
-		});
+			asks: open,
+		};
+	};
+	/** Every draw of the region carries the pairing facts and the monitors. */
+	const publish = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ContextProps, projection: WorkersProjection) => {
+		standing = projection;
+		await tend.draw(await regionOf(projection, ctx, pairing(tend)));
 	};
 
 	/* ————— folders (the page's fifth grouping) ————— */
@@ -787,16 +808,27 @@ export const createWorkersContext = (
 				) => workerController.stopTree(tend, ctx, input),
 			},
 
-			/* The row's answer (R10) rides the same verb the desk's cards and
-			   composer ride — `sessions.respond` — so there is one way a dialog
-			   is answered. User only: Tend relays an answer, never gives one. */
+			/* An agent's question with an answer slot (lib/asks): recorded,
+			   drawn on its row, answered there, and delivered as mail. Drawn
+			   the moment it lands, so the row never waits for the loop. */
+			ask: {
+				...askVerbs.ask,
+				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: never, ctx: ActionProps) => {
+					const asked = await askVerbs.ask.run(tend, input, ctx);
+					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
+					return asked;
+				},
+			},
+			/* The row's answer (R10): one verb — a request the record knows is
+			   answered on the record and mailed to the asker; any other is
+			   pi's dialog over `sessions.respond`. User only: Tend relays an
+			   answer, never gives one. */
 			answer: {
-				description: "Answer a Worker's pending dialog from its row: a select by one of its options, a permission by confirmed true or false, a free-text ask by a reply. User only.",
-				input: answerInput,
-				access: "user",
-				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof answerInput>, _ctx: ActionProps) => {
-					await tend.sessions.respond({ id: input.sessionId, requestId: input.requestId, response: responseOf(input) });
-					return {};
+				...askVerbs.answer,
+				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: never, ctx: ActionProps) => {
+					const answered = await askVerbs.answer.run(tend, input, ctx);
+					await publish(tend, ctx, standing ?? (await workerController.reconcile(tend, ctx)));
+					return answered;
 				},
 			},
 

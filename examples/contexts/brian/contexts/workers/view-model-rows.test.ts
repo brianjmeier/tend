@@ -415,6 +415,29 @@ describe("topRowsOf", () => {
 		const doneRows = topRowsOf(screenOf([done], [doneSession]), [done], [doneSession], {}, {}, NOW);
 		expect([doneRows[0]!.work, doneRows[0]!.ask]).toEqual(["needs", null]);
 	});
+	test("an ask on the record (lib/asks) is the row's second line: to Brian it is amber `Asks you` with the question and a Yes/No select, whatever the process says; on a ticket or a thread it is a wait with the place in the word and a reply the row still takes", () => {
+		const resting = session("resting", { alive: false, lastActiveAt: ago(1), conversation: { status: "exited", pendingRequests: 0, statusLine: "waiting on Brian" } });
+		const waiting = session("waiting", { lastActiveAt: ago(1), conversation: { status: "idle", pendingRequests: 0 } });
+		const quiet = session("quiet", { lastActiveAt: ago(1) });
+		const workers = [worker("w-resting", "resting"), worker("w-waiting", "waiting"), worker("w-quiet", "quiet")];
+		const asks = [
+			{ id: "ask:1", from: { kind: "session" as const, id: "resting" }, about: { kind: "ticket", id: "THE-1" }, to: { kind: "you" as const }, question: "Split the migration into two PRs?", kind: "confirm" as const, options: [], askedAt: ago(1), answer: null },
+			{ id: "ask:2", from: { kind: "session" as const, id: "waiting" }, about: { kind: "ticket", id: "THE-2" }, to: { kind: "ticket" as const, id: "THE-2" }, question: "CSV or JSON?", kind: "text" as const, options: [], askedAt: ago(1), answer: null },
+			{ id: "ask:0", from: { kind: "session" as const, id: "quiet" }, about: null, to: { kind: "you" as const }, question: "Already answered?", kind: "text" as const, options: [], askedAt: ago(2), answer: { by: { kind: "you" as const }, at: ago(1), value: "Yes", confirmed: null, deliveredAt: ago(1), deliveryError: null } },
+		];
+		const rows = topRowsOf(screenOf(workers, [resting, waiting, quiet]), workers, [resting, waiting, quiet], {}, {}, NOW, null, asks);
+		expect(rows.map((each) => [each.slot, each.life, each.work, each.word, each.hand])).toEqual([
+			["w-resting", "resting", "needs", "Asks you", "Split the migration into two PRs?"],
+			["w-waiting", "settled", "done", "Asked on THE-2", "CSV or JSON?"],
+			["w-quiet", "settled", "done", "settled", null],
+		]);
+		expect(rows[0]!.ask).toEqual({ requestId: "ask:1", kind: "select", options: ["Yes", "No"] });
+		expect(rows[1]!.ask).toEqual({ requestId: "ask:2", kind: "text" });
+		expect(rows[2]!.ask).toBeNull();
+		expect(dotOf(rows[0]!)).toBe("needs");
+		expect(dotOf(rows[1]!)).toBe("settled");
+		expect(platesOf(rows, "state").map((plate) => [plate.label, plate.rows.map((row) => row.slot)])).toEqual([["Needs you", ["w-resting"]], ["Done", ["w-waiting", "w-quiet"]]]);
+	});
 	test("a loose session reads its own clock and its own words", () => {
 		const loose = session("loose", { lastActiveAt: ago(24 * 6), conversation: { status: "waiting", pendingRequests: 1, question: "Merge it?" } });
 		const rows = topRowsOf(screenOf([], [loose]), [], [loose], {}, {}, NOW);

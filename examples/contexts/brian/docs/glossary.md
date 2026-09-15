@@ -105,6 +105,17 @@ still different questions asked at different moments.
   id, alive across restarts. Internal plumbing only — no action ever hands a
   request to an agent; `babysit`, Backlog's Start and PRs' merged → done are
   built on it.
+- **Ask** (`lib/asks*.ts`, `docs/asks.md`) — a question with an answer slot:
+  who asked (a session), whom (`you` · a ticket · a Slack thread; a session
+  recipient is L7's), about what (a ref, `{kind, id, url?}`), and what came
+  back. One durable file shared by every context that mounts it,
+  `$XDG_STATE_HOME/tend/asks.json`, settled by id, once. An ask to you is the
+  row's `Asks you` with the attention dot, answered on the row through
+  `AskAnswer` (a confirm as Yes · No) by the context's user-only `answer`, and
+  delivered to the asker as mail; on a ticket or a thread it is a wait
+  (`Asked on THE-1` · `Asked #product`), answered by the ticket's next comment
+  or Brian's paste. The Backlog files no `question` report — every question
+  from a Backlog worker is an ask.
 - **Handoff** (`lib/pr-babysitting.ts`) — the `babysit` request: a Worker that
   opened a PR asks PRs to watch it from the same session and checkout. The
   source context compacts and moves the session; only PRs binds the watch and

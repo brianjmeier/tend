@@ -359,7 +359,7 @@ export default function WorkersView({
 	   rows and plates it had (the memos below key on it). */
 	const now = Math.floor(Date.now() / 60_000) * 60_000;
 	const login = draw?.login ?? null;
-	const rows = useMemo(() => topRowsOf(screen, draw?.workers ?? [], sessions, draw?.reveal ?? {}, draw?.monitors ?? {}, now, login), [screen, draw, sessions, now, login]);
+	const rows = useMemo(() => topRowsOf(screen, draw?.workers ?? [], sessions, draw?.reveal ?? {}, draw?.monitors ?? {}, now, login, draw?.asks ?? []), [screen, draw, sessions, now, login]);
 	const plates = useMemo(() => platesOf(rows, groupBy, draw?.folders), [rows, groupBy, draw?.folders]);
 	/* ————— folders (the page's fifth grouping) ————— */
 	const [renamingFolder, setRenamingFolder] = useState<{ readonly id: string; readonly value: string } | null>(null);
@@ -559,7 +559,9 @@ export default function WorkersView({
 	/* Keep the next task action visible; Archive and Rename remain in More. */
 	const pressesOf = (row: WorkerRow, id: string | null, openDesk: ((how: SessionOpening) => void) | undefined): Partial<RowProps> => {
 		if (id === null) return { lead: <Press kind="ghost" size="comfortable" icon="x" disabled={clearing} onClick={() => void clearSlots([row.slot])}>Clear</Press> };
-		if (row.life === "needs" && openDesk !== undefined) return needsProps(row, id, openDesk);
+		/* A record ask (lib/asks) answers on its line whatever the process
+		   says — a wait on a ticket or a thread takes Brian's paste too. */
+		if ((row.life === "needs" || row.ask !== null) && openDesk !== undefined) return needsProps(row, id, openDesk);
 		return {};
 	};
 	/* The row grammar, recursively: a child row is the same row, indented. */

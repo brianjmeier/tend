@@ -258,6 +258,25 @@ extension against a fake gcloud, the envelope pinned to the protocol's
 decoder) and the row's and desk's secret cases in `tend.view.test.tsx` and
 `packages/renderer/src/sessions/SessionSurface.test.tsx`.
 
+## Asks (`lib/asks`, docs/asks.md)
+
+A Worker that needs Brian's word before it goes on calls `ask({to: {kind:
+"you"}, question, kind, options?})` and ends its turn. The ask is one record
+shared by every context (`$XDG_STATE_HOME/tend/asks.json`); its row wears the
+amber dot and `Asks you`, the question is line two, and the answer is taken
+there in the ask's shape — a confirm as Yes · No — through this context's
+`answer`. That `answer` is one verb over a two-row table: a request the record
+knows is answered on the record and mailed to the Worker (`sessions.send`, so
+a resting Worker is revived to hear it); any other request is pi's dialog
+over `sessions.respond`, as before. The open asks ride the draw as `asks`,
+each one an inbox `needs` row with the row's Reply beside the roster's own.
+An ask on a ticket is the backlog context's (`actions.backlog.ask`): Workers
+delivers to no ticket and says so. A Slack question is posted by the Worker
+through its own Slack tool first, behind the permission, then recorded with
+`{kind: "slack", channel, thread}`; the Worker's own monitor watches the
+thread, and Brian's paste on the row (`Asked #product`, no dot) is the
+fallback.
+
 ## Hand-offs from other contexts
 
 `delegate` is served to every context's agents (`access: "all"`), so a lane

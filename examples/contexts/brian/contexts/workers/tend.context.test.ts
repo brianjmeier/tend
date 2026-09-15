@@ -54,7 +54,13 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
   const kit = conversationTestKit()
   const roster = createWorkerRoster({ root: defaultRosterRoot(process.env, profile.state.namespace("workers")) })
   const draws: WorkerRegion[] = []
-  const tend = { draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: kit.sessions } as unknown as Tend<WorkerRegion, WorkerCard>
+  /* The daemon's mail, as the kit does not carry it: every body sent, in order. */
+  const mail: { id: string; body: string }[] = []
+  const send = async (input: { id: string; body: string }) => {
+    kit.get(input.id)
+    mail.push(input)
+  }
+  const tend = { draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: { ...kit.sessions, send } } as unknown as Tend<WorkerRegion, WorkerCard>
   const spawn = (name: string) => kit.sessions.spawn({ displayName: name, conversation: {} })
   const isolated = await spawn("worker:iso · Fix the thing")
   const shared = await spawn("worker:shr · Read the thing")
@@ -82,7 +88,7 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
     return Promise.resolve(action.run(tend, input as never, ctx))
   }
   const file = (sessionId: string, root: string, path = "a.ts") => ({ sessionId, machine: sessionMachine, root, path })
-  return { context, kit, draws, invoke, file, isolated, shared, foreign, unrostered, clone, checkout }
+  return { context, kit, draws, mail, invoke, file, isolated, shared, foreign, unrostered, clone, checkout }
 }
 
 test("the five actions stand beside every Workers action that was there, with the desk's authority: four for the user, the cue for a context's agent", async () => {
@@ -112,6 +118,27 @@ test("a row's answer rides sessions.respond in the daemon's one shape (R10): an 
   await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: "r4", value: "a", confirmed: true })).rejects.toThrow("not both")
   /* A session not on the board is the daemon's refusal, not a swallowed one. */
   await expect(f.invoke("answer", { sessionId: "sess-nowhere", requestId: "r5", value: "a" })).rejects.toThrow("not on the board")
+})
+
+test("a Worker asks Brian (lib/asks): the ask stands on its row and in the inbox with the row's Reply; the row's answer settles it, mails the Worker, and pi's dialog is untouched", async () => {
+  const f = await fixture()
+  expect(f.context.actions?.ask?.access).toBe("all")
+  const asked = (await f.invoke("ask", { to: { kind: "you" }, question: "Split the migration into two PRs?", kind: "confirm" }, { kind: "agent", sessionId: f.isolated.id })) as { id: string; words: string }
+  expect(asked.words).toContain("End your turn")
+  /* Drawn the moment it lands: the region carries the open ask and its inbox row. */
+  const drawn = f.draws.at(-1)!
+  expect(drawn.asks).toMatchObject([{ id: asked.id, from: { kind: "session", id: f.isolated.id }, to: { kind: "you" }, kind: "confirm", answer: null }])
+  expect(drawn.inbox).toMatchObject([{ id: `ask:${asked.id}`, kind: "needs", title: "worker:iso · Fix the thing", what: "asks you: Split the migration into two PRs?", unresolved: true, reply: { action: "answer", input: { sessionId: f.isolated.id, requestId: asked.id } }, target: { kind: "session", id: f.isolated.id } }])
+  /* The row's Yes press is the answer; the Worker hears it as mail; the record settles; the row clears on the draw. */
+  await f.invoke("answer", { sessionId: f.isolated.id, requestId: asked.id, value: "Yes" })
+  expect(f.mail).toEqual([{ id: f.isolated.id, body: `Brian answered your ask ${asked.id} — "Split the migration into two PRs?"\nAnswer: Yes` }])
+  expect(f.kit.get(f.isolated.id).responses).toEqual([])
+  expect(f.draws.at(-1)!.asks).toEqual([])
+  expect(f.draws.at(-1)!.inbox).toEqual([])
+  /* A second answer to the same ask is refused with the accepted one. */
+  await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: asked.id, value: "No" })).rejects.toThrow("already answered: Yes")
+  /* Workers delivers to no ticket: a builder asks the ticket through the backlog context. */
+  await expect(f.invoke("ask", { to: { kind: "ticket", id: "THE-1" }, question: "?" }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow("Workers delivers no ask to a ticket")
 })
 
 
