@@ -1,9 +1,10 @@
-// view.ts — a ticket's situation, and the one record the page draws from it. The plate is the source's status; the situation gives the press and the headline. Imports memory, rules, lanes, lib/lanes.
+// view.ts — a ticket's situation, and the one record the page draws from it. The plate is the source's status (page.ts's table); the situation gives the press and the headline. Imports memory, rules, lanes, page, lib/lanes.
 
 import { specLane, specModeOf, startLane } from "./lanes"
 import { pressed } from "./lib/lanes/lane"
 import { pick } from "./lib/lanes/rules"
 import { currentSession, type LaneName, type Proposal, type Session, type Subject, type Switches } from "./memory"
+import { PLATE_OF_STATUS } from "./page"
 import { hasBuilder, hasChangedSinceSpec, hasGivenUp, isMuted, isSpeccedFor, isSpeccing, ME, refusals, type Holds } from "./rules"
 import type { Priority, Status } from "./sources/contract"
 
@@ -11,8 +12,7 @@ export type Plate = "now" | "next" | "later" | "notNow"
 export type Tone = "bad" | "warn" | "ok" | "none"
 export type Press = "spec" | "start" | "go" | "answer" | "post" | "stop" | "unmute" | null
 
-/** Now = In progress ∪ In review · Next = Prioritized · Later = Backlog and Triage. A done ticket the source still lists is as close to done as Now gets. */
-export const PLATE_OF_STATUS: Readonly<Record<Status, Plate>> = { triage: "later", backlog: "later", prioritized: "next", inProgress: "now", inReview: "now", done: "now" }
+export { PLATE_OF_STATUS }
 
 export type Row = {
   id: string; title: string; url: string | null; project: string | null; parent: string | null

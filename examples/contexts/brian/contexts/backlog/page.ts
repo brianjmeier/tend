@@ -1,10 +1,11 @@
-// page.ts — the rows filed onto the plates by status, ordered as ruled, sub-issues nested under a parent on the same plate. Imports view (types), lib/lanes/tree. Nothing here reaches node: safe in a view bundle.
+// page.ts — the rows filed onto the plates by status, ordered as ruled, sub-issues nested under a parent on the same plate. Imports view (types only), lib/lanes/tree, sources/contract. Nothing here reaches node: safe in a view bundle, which is why the plate table lives here and not in view.ts.
 
 import { countOf as countOfTree, flatten as flattenTree, forestOf, type Node as TreeNode } from "./lib/lanes/tree"
 import type { Plate, Row } from "./view"
-import { PRIORITIES } from "./sources/contract"
+import { PRIORITIES, type Status } from "./sources/contract"
 
-export { PLATE_OF_STATUS } from "./view"
+/** Now = In progress ∪ In review · Next = Prioritized · Later = Backlog and Triage. A done ticket the source still lists is as close to done as Now gets. */
+export const PLATE_OF_STATUS: Readonly<Record<Status, Plate>> = { triage: "later", backlog: "later", prioritized: "next", inProgress: "now", inReview: "now", done: "now" }
 
 export const PLATES: Plate[] = ["now", "next", "later", "notNow"]
 
@@ -28,5 +29,5 @@ export const pageOf = (rows: Row[]): Page =>
 
 export const flatten = (nodes: readonly Node[]): Row[] => flattenTree(nodes)
 
-/** The plate's rows, nested ones included: every row here sits on this plate. */
-export const countOf = (nodes: readonly Node[]) => countOfTree(nodes)
+/** The plate's rows, nested ones included: every row here sits on this plate — or those of them that answer to the question (`no spec`). */
+export const countOf = (nodes: readonly Node[], holds?: (row: Row) => boolean) => countOfTree(nodes, holds)

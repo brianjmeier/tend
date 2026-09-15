@@ -1,0 +1,694 @@
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import {
+	Banner,
+	CarryGhost,
+	type Carry,
+	type CarryZone,
+	Chip,
+	controlKey,
+	type Controls,
+	cx,
+	type DeskProps,
+	DropLine,
+	EmptyState,
+	ExternalLink,
+	Grip,
+	Icon,
+	IconButton,
+	type IconName,
+	Loader,
+	Menu,
+	menuGroups,
+	type MenuEntry,
+	type MenuItem,
+	Plate,
+	Press,
+	RegionActions,
+	type RegionProps,
+	Segmented,
+	StateDot,
+	useCarry,
+	useContextView,
+	useControls,
+	useDismiss,
+	useScreen,
+} from "tend/kit";
+
+import { backlogCommandCenter, type Folds } from "./command-center";
+import { countOf, flatten, pageOf, PLATES, type Node } from "./page";
+import {
+	ageOf,
+	filterChipsOf,
+	leadWordOf,
+	MODES,
+	PLATE_LABEL,
+	PRESS_LABEL,
+	PRIORITY_WORD,
+	prRefOf,
+	stateOf,
+	stateWord,
+	STATUS_OF_PLATE,
+	ticketName,
+	type BacklogDrawLike,
+	type DrawnRow,
+	type FilterChip,
+	type Ref,
+} from "./presentation";
+import { bandOfDrop, stepOf, type Banded } from "./priority";
+import type { Priority } from "./sources/contract";
+import type { Plate as PlateId, Press as PressId, Tone } from "./view";
+
+/* The PAGE: four plates — Now · Next · Later · Not now — each row filed by
+   the source's status (`plate`), Later and Not now folded with their
+   counts inline; ONE line of 40px per row — `grip · dot · priority bars ·
+   id↗ · title · refs · project · headline · age · lead · ⋯` — every column
+   but the title and the headline fixed, so nothing moves between rows or
+   under the pointer. Sub-issues indent inside the title cell, their root
+   wearing an `N inside` fold. Sorting is a write: a drop into another
+   plate is a status, a drop inside one the priority band it lands in
+   (the ghost says so); ⌘↑ ⌘↓ step the band, 1 2 3 0 file the row, ↑↓ rove.
+   The desk is the next slice. The view decides; this file is kit pieces over it. */
+
+type Stage = RegionProps["stage"];
+type Verb = { readonly id: string; readonly label: string; readonly icon: IconName; readonly action: string; readonly input: object; readonly danger?: true; readonly title?: string };
+type Hands = { readonly openPr: (row: DrawnRow) => void; readonly openOutside: (url: string) => void; readonly copy: (text: string) => void };
+
+const FOLDED_BY_DEFAULT: readonly PlateId[] = ["later", "notNow"];
+const PRESS_ICON: Readonly<Record<NonNullable<PressId>, IconName>> = { spec: "pencil", start: "bolt", go: "play", answer: "send", post: "send", stop: "square", unmute: "bell_off" };
+
+/* ——— the plates' fold state, remembered per context ——— */
+
+const foldKey = (contextId: string): string => `tend.backlog.${contextId}.plates.v1`;
+
+const readFolds = (contextId: string): ReadonlySet<PlateId> => {
+	try {
+		const raw = globalThis.localStorage?.getItem(foldKey(contextId));
+		const parsed: unknown = raw === null || raw === undefined ? null : JSON.parse(raw);
+		return new Set(Array.isArray(parsed) ? parsed.filter((id): id is PlateId => (PLATES as readonly string[]).includes(String(id))) : FOLDED_BY_DEFAULT);
+	} catch {
+		return new Set(FOLDED_BY_DEFAULT);
+	}
+};
+
+const writeFolds = (contextId: string, folds: ReadonlySet<PlateId>): void => {
+	try {
+		globalThis.localStorage?.setItem(foldKey(contextId), JSON.stringify([...folds]));
+	} catch {
+		/* No storage here: the fold lives for the render. */
+	}
+};
+
+/* ——— what a line prints ——— */
+
+const idOf = (row: DrawnRow): string => row.id;
+
+/** The press the row stands on, as the verb it dispatches — with its glyph; Answer is no verb: its lead opens the desk, where the ask is answered. */
+const leadOf = (row: DrawnRow): Verb | null => {
+	if (row.press === null || row.press === "answer") return null;
+	return { id: row.press, label: PRESS_LABEL[row.press], icon: PRESS_ICON[row.press], action: row.press, input: { id: row.id }, ...(row.press === "stop" ? { danger: true as const } : {}) };
+};
+
+const HIT_32 = "relative before:absolute before:-inset-[2px] before:content-['']";
+const LEAD = `w-[104px] ${HIT_32}`;
+const leadWord = (word: string): ReactNode => <span className="flex-1 text-center">{word}</span>;
+
+/** What stands at the line's end: the verb's press; on an Answer row a lead in the same glyph with the desk behind it; on an In review row whose builder opened a PR, Open PR. */
+const leadPressOf = (row: DrawnRow, lead: Verb | null, controls: Controls, stage: Stage, hands: Hands): ReactNode | undefined => {
+	if (lead !== null) return <VerbPress verb={lead} id={row.id} controls={controls} lead />;
+	if (row.press === "answer") {
+		return (
+			<Press kind="quiet" size="md" icon={PRESS_ICON.answer} className={LEAD} onClick={() => stage.open(row.id)}>
+				{leadWord(PRESS_LABEL.answer)}
+			</Press>
+		);
+	}
+	if (leadWordOf(row) === "Open PR") {
+		return (
+			<Press kind="quiet" size="md" icon="git" className={LEAD} onClick={() => hands.openPr(row)}>
+				{leadWord("Open PR")}
+			</Press>
+		);
+	}
+	return undefined;
+};
+
+/** Not now on a listed row; Unmute on a muted one where the lead is not already Unmute. */
+const muteVerbsOf = (row: DrawnRow): Verb[] => {
+	if (!row.isMuted) return [{ id: "notNow", label: "Not now", title: "Keep the ticket off the page until you unmute it.", icon: "bell_off", action: "notNow", input: { id: row.id } }];
+	return row.press === "unmute" ? [] : [{ id: "unmute", label: "Unmute", icon: "bell_off", action: "unmute", input: { id: row.id } }];
+};
+
+/** The verbs under the pointer: Spec and Start where the lead does not already offer them and the lane would take the press, Discard beside a draft, Not now or Unmute, Stop in red while the spec worker runs. */
+const hoverVerbsOf = (row: DrawnRow): Verb[] => [
+	...(row.pending === null && row.press !== "spec" && row.plate !== "notNow" ? [{ id: "spec", label: row.isSpecced ? "Spec again" : "Spec", icon: "pencil" as const, action: "spec", input: { id: row.id } }] : []),
+	...(row.pending === null && row.press !== "start" && row.whyNot.start.length === 0 && row.plate !== "notNow" ? [{ id: "start", label: "Start", icon: "bolt" as const, action: "start", input: { id: row.id } }] : []),
+	...(row.draft === null ? [] : [{ id: "discard", label: "Discard", icon: "x" as const, action: "discard", input: { id: row.id }, danger: true as const }]),
+	...muteVerbsOf(row),
+	...(row.sessions.spec?.running === true && row.press !== "stop" ? [{ id: "stop", label: "Stop", icon: "square" as const, action: "stop", input: { id: row.id }, danger: true as const }] : []),
+];
+
+const FACT_TONE: Readonly<Record<Tone, string>> = { bad: "text-red", warn: "text-amber", ok: "text-green", none: "text-muted" };
+/** The headline: the first fact in its tone, the rest muted, a wait on another party after them. */
+const factsOf = (row: DrawnRow): ReactNode => {
+	const facts = [...row.headline.split(" · ").filter((text) => text.length > 0), ...(row.wait === null || row.wait === undefined ? [] : [row.wait])];
+	return facts.map((text, index) => (
+		<span key={index}>
+			{index > 0 ? <span className="text-faint"> · </span> : null}
+			<span className={index > 0 ? "text-muted" : FACT_TONE[row.headlineTone]}>{text}</span>
+		</span>
+	));
+};
+
+const BARS_OF: Readonly<Record<Priority, number>> = { urgent: 4, high: 3, medium: 2, low: 1, none: 0 };
+const BAR_INK: Readonly<Record<Priority, string>> = { urgent: "bg-amber", high: "bg-muted", medium: "bg-muted", low: "bg-muted", none: "bg-muted" };
+
+/** Linear's priority as four bars: Urgent fills all four in amber, High three, Medium two, Low one, None hollow — spans, not a kit piece. */
+function PriorityBars({ priority, className }: { readonly priority: Priority; readonly className?: string }) {
+	const filled = BARS_OF[priority];
+	return (
+		<span role="img" aria-label={`Priority · ${PRIORITY_WORD[priority]}`} title={PRIORITY_WORD[priority]} data-priority={priority} className={cx("inline-flex h-[12px] items-end gap-[2px]", className)}>
+			{[1, 2, 3, 4].map((bar) => (
+				<span key={bar} aria-hidden="true" className={cx("inline-block w-[3px] rounded-[1px]", bar <= filled ? BAR_INK[priority] : "bg-line-strong")} style={{ height: 3 + bar * 2 }} />
+			))}
+		</span>
+	);
+}
+
+const verbKey = (verb: Verb, id: string): string => controlKey(verb.id, id);
+
+const runWithWords = (controls: Controls, key: string, action: string, input: object, onSent: (() => void) | undefined): void =>
+	controls.run(key, action, input, () => {
+		onSent?.();
+		return "";
+	});
+
+const LAUNCHES: ReadonlySet<string> = new Set(["spec", "start"]);
+const instructed = (verb: Verb, instruction: string | undefined): object => {
+	const text = instruction?.trim() ?? "";
+	return text === "" || !LAUNCHES.has(verb.id) ? verb.input : { ...verb.input, instruction: text };
+};
+
+function VerbPress({ verb, id, controls, kind, instruction, onRun, lead = false }: { readonly verb: Verb; readonly id: string; readonly controls: Controls; readonly kind?: "primary" | "quiet" | "ghost"; readonly instruction?: string; readonly onRun?: () => void; readonly lead?: boolean }) {
+	const key = verbKey(verb, id);
+	const state = controls.state(key);
+	return (
+		<Press
+			kind={kind ?? (verb.danger ? "danger" : "quiet")}
+			size={lead ? "md" : "comfortable"}
+			icon={verb.icon}
+			busy={state.busy === true}
+			{...(lead ? { className: LEAD } : {})}
+			{...((state.failure ?? verb.title) === undefined ? {} : { title: state.failure ?? verb.title })}
+			onClick={() => runWithWords(controls, key, verb.action, instructed(verb, instruction), onRun)}
+		>
+			{lead ? leadWord(verb.label) : verb.label}
+		</Press>
+	);
+}
+
+const verbItemsOf = (row: DrawnRow, controls: Controls): MenuItem[] =>
+	hoverVerbsOf(row).map((verb) => ({ label: verb.label, danger: verb.danger === true, onSelect: () => controls.run(verbKey(verb, row.id), verb.action, verb.input) }));
+
+/** The row's ⋯ in three groups: its verbs · Open in Linear / Open #PR · Copy id. */
+const rowMenuOf = (row: DrawnRow, controls: Controls, hands: Hands): MenuEntry[] => {
+	const pr = prRefOf(row);
+	return menuGroups(
+		verbItemsOf(row, controls),
+		[
+			...(row.url === null ? [] : [{ label: "Open in Linear", onSelect: () => hands.openOutside(row.url as string) }]),
+			...(pr === null ? [] : [{ label: `Open ${pr.id}`, onSelect: () => hands.openPr(row) }]),
+		],
+		[{ label: "Copy id", onSelect: () => hands.copy(row.id) }],
+	);
+};
+
+/** The #PR chip: the pull request the builder opened, opening its desk in Pull requests — beside on ⌘. */
+function RefChip({ reference, onOpen }: { readonly reference: Ref; readonly onOpen: (how?: "beside") => void }) {
+	return (
+		<button type="button" data-ref-chip={reference.id} title={reference.url ?? reference.id} className="inline-flex cursor-pointer border-0 bg-transparent p-0" onClick={(event) => { event.stopPropagation(); onOpen(event.metaKey ? "beside" : undefined); }}>
+			<Chip tone="accent">{reference.id}</Chip>
+		</button>
+	);
+}
+
+/* ——— the page ——— */
+
+/** The fold chip after a root's title: a chevron and `N inside` — the sub-issues under it on this plate. */
+function FoldChip({ count, open, onToggle }: { readonly count: number; readonly open: boolean; readonly onToggle: () => void }) {
+	const word = `${count} inside`;
+	return (
+		<button
+			type="button"
+			aria-expanded={open}
+			aria-label={open ? `Fold ${word}` : `Unfold ${word}`}
+			className="ml-2 inline-flex cursor-pointer items-center gap-[3px] border-0 bg-transparent p-0 font-mono text-fact text-muted phone:hidden @max-[640px]/backlog:hidden"
+			onClick={(event) => { event.stopPropagation(); onToggle(); }}
+		>
+			<Icon name={open ? "chevron_d" : "chevron_r"} size={11} />
+			{word}
+		</button>
+	);
+}
+
+const contains = (node: Node): number => node.children.reduce((sum, child) => sum + 1 + contains(child), 0);
+
+/* The line's columns: grip 12 · dot 7 · bars 20 · id 66 · title · refs · project 120 · headline · age 32 · lead 104 · ⋯ 28, 8px apart, on one 40px line. Under 1100px the headline goes under the title and the project goes; under 640px the bars and the refs go too, the acts narrowing to the lead and ⋯. */
+const LINE = cx(
+	"group grid h-10 items-center gap-x-2 rounded-press pl-1 pr-2 outline-none hover:bg-hover focus-visible:bg-hover",
+	"grid-cols-[12px_7px_20px_66px_minmax(0,1fr)_auto_120px_minmax(0,1.1fr)_32px_104px_28px]",
+	"@max-[1100px]/backlog:h-auto @max-[1100px]/backlog:grid-cols-[12px_7px_20px_66px_minmax(0,1fr)_auto_32px_104px_28px] @max-[1100px]/backlog:grid-rows-[20px_18px] @max-[1100px]/backlog:py-[6px]",
+	"@max-[640px]/backlog:grid-cols-[12px_7px_66px_minmax(0,1fr)_32px_104px_28px]",
+);
+const NARROW = {
+	grip: "@max-[1100px]/backlog:col-[1] @max-[1100px]/backlog:row-[1/3]",
+	dot: "@max-[1100px]/backlog:col-[2] @max-[1100px]/backlog:row-[1]",
+	bars: "@max-[1100px]/backlog:col-[3] @max-[1100px]/backlog:row-[1] @max-[640px]/backlog:hidden",
+	id: "@max-[1100px]/backlog:col-[4] @max-[1100px]/backlog:row-[1] @max-[640px]/backlog:col-[3]",
+	title: "@max-[1100px]/backlog:col-[5] @max-[1100px]/backlog:row-[1] @max-[640px]/backlog:col-[4]",
+	refs: "@max-[1100px]/backlog:col-[6] @max-[1100px]/backlog:row-[1] @max-[640px]/backlog:hidden",
+	project: "@max-[1100px]/backlog:hidden",
+	headline: "@max-[1100px]/backlog:col-[5] @max-[1100px]/backlog:row-[2] @max-[640px]/backlog:col-[4]",
+	age: "@max-[1100px]/backlog:col-[7] @max-[1100px]/backlog:row-[1] @max-[640px]/backlog:col-[5]",
+	lead: "@max-[1100px]/backlog:col-[8] @max-[1100px]/backlog:row-[1/3] @max-[640px]/backlog:col-[6]",
+	menu: "@max-[1100px]/backlog:col-[9] @max-[1100px]/backlog:row-[1/3] @max-[640px]/backlog:col-[7]",
+};
+
+/** The column headers on every open plate, on the same grid as its lines: Title · Project · Status · Age. */
+function ColumnHeaders() {
+	return (
+		<div data-column-headers="" aria-hidden="true" className={cx(LINE, "h-5 hover:bg-transparent @max-[1100px]/backlog:grid-rows-[20px] font-mono text-fact text-faint")}>
+			<span /><span /><span className={NARROW.bars} /><span className={NARROW.id} />
+			<span className={NARROW.title}>Title</span>
+			<span className={NARROW.refs} />
+			<span className={NARROW.project}>Project</span>
+			<span className={cx(NARROW.headline, "@max-[1100px]/backlog:hidden")}>Status</span>
+			<span className={cx("text-right", NARROW.age)}>Age</span>
+			<span className={NARROW.lead} /><span className={NARROW.menu} />
+		</div>
+	);
+}
+
+type Keys = {
+	readonly focused: string | null;
+	readonly onFocus: (id: string) => void;
+	readonly onKeyDown: (row: DrawnRow, event: ReactKeyboardEvent<HTMLElement>) => void;
+};
+
+type CarryHand = {
+	readonly carry: Carry;
+	readonly zone: PlateId;
+};
+
+function Line({ node, depth, controls, stage, hands, folds, onFold, keys, carrying }: { readonly node: Node; readonly depth: number; readonly controls: Controls; readonly stage: Stage; readonly hands: Hands; readonly folds: ReadonlySet<string>; readonly onFold: (id: string) => void; readonly keys: Keys; readonly carrying: CarryHand | null }) {
+	const row = node.row as DrawnRow;
+	const lead = row.pending ? null : leadOf(row);
+	const hovered = hoverVerbsOf(row);
+	const inside = contains(node);
+	const open = !folds.has(row.id);
+	const [menu, setMenu] = useState(false);
+	const menuRoot = useRef<HTMLSpanElement>(null);
+	useDismiss(menu, (target) => target instanceof Element && (menuRoot.current?.contains(target) === true || target.closest(`[data-menu-sheet][aria-label="${row.id}"]`) !== null), () => setMenu(false));
+	const chip = inside > 0 ? <FoldChip count={inside} open={open} onToggle={() => onFold(row.id)} /> : undefined;
+	const refusal = row.actionError ?? (lead === null ? undefined : controls.state(verbKey(lead, row.id)).failure) ?? hovered.map((verb) => controls.state(verbKey(verb, row.id)).failure).find(Boolean);
+	const leadPress = leadPressOf(row, lead, controls, stage, hands);
+	const pr = prRefOf(row);
+	const rowProps = carrying === null ? null : carrying.carry.rowProps(carrying.zone, row.id);
+	const line = (
+		<>
+			{rowProps?.insertBefore === true ? <DropLine /> : null}
+			<div
+				data-ticket-row={row.id}
+				tabIndex={keys.focused === row.id ? 0 : -1}
+				className={cx(LINE, (menu || keys.focused === row.id) && "bg-hover", rowProps?.lifted === true && "opacity-40")}
+				onClick={() => stage.open(row.id)}
+				onClickCapture={(event) => {
+					if (!event.metaKey || (event.target instanceof Element && event.target.closest("a, button, input, textarea, select, label") !== null)) return;
+					event.stopPropagation();
+					event.preventDefault();
+					stage.open(row.id, "tab");
+				}}
+				onFocus={(event) => { if (event.target === event.currentTarget) keys.onFocus(row.id); }}
+				onKeyDown={(event) => keys.onKeyDown(row, event)}
+				{...(rowProps === null ? {} : { onPointerEnter: rowProps.onPointerEnter, onPointerMove: rowProps.onPointerMove, "data-carry-key": rowProps["data-carry-key"] })}
+			>
+				<span className={cx("flex items-center", NARROW.grip)}>{carrying === null ? null : <Grip {...carrying.carry.grip(carrying.zone, row.id, row.id)} />}</span>
+				<StateDot state={stateOf(row)} className={NARROW.dot} />
+				<PriorityBars priority={row.priority} className={NARROW.bars} />
+				<span className={cx("font-mono text-fact text-faint", NARROW.id)} onClick={(event) => event.stopPropagation()}>
+					{row.url === null ? row.id : <ExternalLink href={row.url} label={`${row.id} in Linear`} variant="visible">{row.id}</ExternalLink>}
+				</span>
+				<span className={cx("flex min-w-0 items-center", NARROW.title)} style={depth === 0 ? undefined : { paddingLeft: depth * 16 }}>
+					{depth === 0 ? null : <Icon name="chevron_r" size={10} className="mr-1 flex-none text-faint" />}
+					<span className="truncate text-row-title font-medium text-ink">{row.title}</span>
+					{chip === undefined ? null : <span className="flex-none">{chip}</span>}
+				</span>
+				<span data-refs="" className={cx("flex items-center gap-1", NARROW.refs)} onClick={(event) => event.stopPropagation()}>
+					{pr === null ? null : <RefChip reference={pr} onOpen={() => hands.openPr(row)} />}
+				</span>
+				<span className={cx("truncate text-meta text-muted", NARROW.project)}>{row.project ?? ""}</span>
+				<span data-headline="" className={cx("flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-meta", NARROW.headline)}>
+					{row.pending ? (
+						<span role="status" className="inline-flex items-center gap-1 text-muted"><Loader size="sm" label="Pending" /> Pending {row.pending}</span>
+					) : (
+						<span className="truncate">{factsOf(row)}</span>
+					)}
+				</span>
+				<span className={cx("text-right font-mono text-fact tabular-nums text-faint", NARROW.age)}>{ageOf(row.ageHours) ?? ""}</span>
+				<span data-lead="" className={cx("flex items-center", NARROW.lead)} onClick={(event) => event.stopPropagation()}>{leadPress}</span>
+				<span ref={menuRoot} className={cx("relative flex items-center", NARROW.menu)} onClick={(event) => event.stopPropagation()}>
+					<IconButton name="dots" label={`More on ${row.id}`} size={13} box={28} active={menu} className={HIT_32} onClick={() => setMenu((held) => !held)} />
+					{menu ? <div className="absolute right-0 top-full z-[var(--z-menu)]" onClick={(event) => { event.stopPropagation(); setMenu(false); }}><Menu items={rowMenuOf(row, controls, hands)} label={row.id} /></div> : null}
+				</span>
+			</div>
+			{refusal === undefined ? null : <div role="alert" className="pl-[113px] text-note text-red">{refusal}</div>}
+		</>
+	);
+	return (
+		<div data-ticket={row.id} aria-busy={Boolean(row.pending) || undefined}>
+			{line}
+			{open ? node.children.map((child) => <Line key={child.row.id} node={child} depth={depth + 1} controls={controls} stage={stage} hands={hands} folds={folds} onFold={onFold} keys={keys} carrying={carrying} />) : null}
+		</div>
+	);
+}
+
+/** The phone's row: two lines — the title, then `headline · age` — no lead, no grip; a tap opens the desk. */
+function PhoneLine({ node, depth, stage }: { readonly node: Node; readonly depth: number; readonly stage: Stage }) {
+	const row = node.row as DrawnRow;
+	return (
+		<div data-ticket={row.id}>
+			<div data-ticket-row={row.id} data-phone-row="" className="grid min-h-[52px] grid-cols-[7px_minmax(0,1fr)] items-center gap-x-3 border-b border-line px-4 py-2" style={depth === 0 ? undefined : { paddingLeft: 16 + depth * 16 }} onClick={() => stage.open(row.id)}>
+				<StateDot state={stateOf(row)} />
+				<span className="flex min-w-0 flex-col gap-[2px]">
+					<span className="flex min-w-0 items-baseline gap-2"><span className="font-mono text-fact text-faint">{row.id}</span><span className="truncate text-row-title font-medium text-ink">{row.title}</span></span>
+					<span className="truncate text-meta">{factsOf(row)}{ageOf(row.ageHours) === undefined ? null : <span className="text-faint"> · {ageOf(row.ageHours)}</span>}</span>
+				</span>
+			</div>
+			{node.children.map((child) => <PhoneLine key={child.row.id} node={child} depth={depth + 1} stage={stage} />)}
+		</div>
+	);
+}
+
+/* ——— the header: the filters press and its readout, the rails, Refresh ——— */
+
+/** The chips readout beside the Filters press: the clauses' chips with `or` between them, the assignee chip wearing the users glyph, a cycle's number faint, the rest folded to `+N`, the standing and the cost. */
+function FilterReadout({ draw }: { readonly draw: BacklogDrawLike }) {
+	const readout = filterChipsOf(draw.filter);
+	const chip = (entry: FilterChip, index: number) => (
+		<Chip key={`${entry.facet}:${index}`} mono={false} className="gap-1" data-facet={entry.facet}>
+			{entry.facet === "assignee" ? <Icon name="users" size={11} /> : null}
+			{entry.text}
+			{entry.faint === undefined ? null : <span className="text-faint">{entry.faint}</span>}
+		</Chip>
+	);
+	return (
+		<span aria-label="Applied filters" data-filter-readout="" className="flex min-w-0 max-w-[520px] items-center gap-1 overflow-hidden whitespace-nowrap text-note text-muted tablet:max-w-[300px] phone:max-w-full phone:flex-wrap">
+			{readout.groups.map((group, index) => (
+				<span key={index} className="inline-flex items-center gap-1">
+					{index > 0 ? <span className="text-faint">or</span> : null}
+					{group.map(chip)}
+				</span>
+			))}
+			{readout.hidden > 0 ? <Chip mono={false}>+{readout.hidden}</Chip> : null}
+			<span data-filter-standing="" className={cx("font-mono text-fact", readout.standing === "edited" ? "text-amber" : "text-faint")}>{readout.standing}</span>
+			{readout.listed === null ? null : <span data-filter-cost="" className="font-mono text-fact text-faint">{readout.listed}</span>}
+		</span>
+	);
+}
+
+/* Each lane's mode is a rail: the lane's glyph and its word in the eyebrow voice, then off · ask · auto. */
+const RAIL: Readonly<Record<"speccing" | "starting", { readonly label: string; readonly word: string; readonly icon: IconName }>> = {
+	speccing: { label: "Spec lane", word: "Spec", icon: "pencil" },
+	starting: { label: "Start lane", word: "Start", icon: "bolt" },
+};
+function ModeRail({ draw, name, controls }: { readonly draw: BacklogDrawLike; readonly name: "speccing" | "starting"; readonly controls: Controls }) {
+	const key = `switch:${name}`;
+	const state = controls.state(key);
+	const rail = RAIL[name];
+	return (
+		<span data-switch={name} className="inline-flex h-7 items-center gap-2 whitespace-nowrap text-note">
+			<span data-rail-name="" className="inline-flex items-center gap-[6px] text-eyebrow uppercase text-muted">
+				<Icon name={rail.icon} size={14} />
+				{rail.word}
+			</span>
+			<Segmented label={rail.label} value={draw.switches[name]} options={MODES} onChange={(mode) => controls.run(key, "setSwitch", { name, mode })} />
+			{state.failure === undefined ? null : <span className="text-note text-red">{state.failure}</span>}
+		</span>
+	);
+}
+
+const readAgeWord = (ms: number | null): string => {
+	if (ms === null) return "not read yet";
+	const minutes = Math.round(ms / 60_000);
+	return minutes < 1 ? "read just now" : `read ${minutes}m ago`;
+};
+
+const ZONE_STATUS = STATUS_OF_PLATE;
+
+/** What letting go here does, in the ghost's words: `Medium → Urgent · stays in Now` · `Now → Next` · `stays Medium` · `Now → Not now`. */
+export const intentOf = (row: DrawnRow, from: PlateId, to: PlateId, places: readonly Banded[], before: string | null): string => {
+	if (to === "notNow") return from === to ? `stays in ${PLATE_LABEL.notNow}` : `${PLATE_LABEL[from]} → ${PLATE_LABEL.notNow}`;
+	const band = bandOfDrop(places, before, row.priority);
+	if (from === to) return band === null ? `stays ${PRIORITY_WORD[row.priority]}` : `${PRIORITY_WORD[row.priority]} → ${PRIORITY_WORD[band]} · stays in ${PLATE_LABEL[to]}`;
+	return band === null ? `${PLATE_LABEL[from]} → ${PLATE_LABEL[to]}` : `${PLATE_LABEL[from]} → ${PLATE_LABEL[to]} · ${PRIORITY_WORD[row.priority]} → ${PRIORITY_WORD[band]}`;
+};
+
+const hasOwnKey = (event: ReactKeyboardEvent<HTMLElement>): boolean => event.target === event.currentTarget;
+
+const handsOf = (stage: Stage): Hands => ({
+	openPr: (row) => {
+		const pr = prRefOf(row);
+		if (pr === null) return;
+		const desk = pr.id.replace(/^#/, "");
+		if (stage.openDesk !== undefined) stage.openDesk({ context: "prs", desk }, "beside");
+		else if (pr.url !== undefined) window.open(pr.url, "_blank", "noreferrer");
+	},
+	openOutside: (url) => void window.open(url, "_blank", "noreferrer"),
+	copy: (text) => void navigator.clipboard?.writeText(text),
+});
+
+export default function BacklogView({ draw, dispatch, stage, filtersOpen = false }: RegionProps<BacklogDrawLike> & { readonly filtersOpen?: boolean }) {
+	const context = useContextView();
+	const screen = useScreen();
+	const controls = useControls(dispatch);
+	const [folded, setFolded] = useState<ReadonlySet<PlateId>>(() => readFolds(context.id));
+	const [rowFolds, setRowFolds] = useState<ReadonlySet<string>>(new Set());
+	const [focused, setFocused] = useState<string | null>(null);
+	const rows = draw?.rows ?? [];
+	const screenOf = useMemo(() => (draw === null ? null : pageOf([...draw.rows])), [draw]);
+	const refresh = controls.state("refresh");
+	const hands = useMemo(() => handsOf(stage), [stage]);
+	const rowById = (id: string): DrawnRow | undefined => rows.find((row) => row.id === id);
+	const togglePlate = (id: PlateId) =>
+		setFolded((held) => {
+			const next = new Set(held);
+			if (next.has(id)) next.delete(id);
+			else next.add(id);
+			writeFolds(context.id, next);
+			return next;
+		});
+	const toggleRow = (id: string) =>
+		setRowFolds((held) => {
+			const next = new Set(held);
+			if (next.has(id)) next.delete(id);
+			else next.add(id);
+			return next;
+		});
+
+	/* Sorting is a write: one zone per plate; a drop into another plate is the plate's status (Not now a mute), into a band inside one the band. */
+	const zones: readonly CarryZone[] = useMemo(
+		() => (screenOf === null ? [] : PLATES.map((plate) => ({ zone: plate, label: PLATE_LABEL[plate], keys: flatten(screenOf[plate]).map(idOf) }))),
+		[screenOf],
+	);
+	const placesOf = (zone: PlateId, carried: string): Banded[] => (zones.find((candidate) => candidate.zone === zone)?.keys ?? []).filter((key) => key !== carried).map((key) => rowById(key)).filter((row): row is DrawnRow => row !== undefined);
+	const carry = useCarry({
+		zones,
+		enabled: screen.kind !== "phone",
+		onDrop: ({ key, from, to, before }) => {
+			const row = rowById(key);
+			if (row === undefined) return;
+			const source = from as PlateId;
+			const target = to as PlateId;
+			if (target === "notNow") {
+				if (source !== "notNow") controls.run(controlKey("notNow", key), "notNow", { id: key });
+				return;
+			}
+			const band = bandOfDrop(placesOf(target, key), before, row.priority);
+			if (source === target) {
+				if (band !== null) controls.run(controlKey("update", key), "update", { id: key, patch: { priority: band } });
+				return;
+			}
+			if (source === "notNow") controls.run(controlKey("unmute", key), "unmute", { id: key });
+			const status = ZONE_STATUS[target];
+			const patch = { ...(row.status === status ? {} : { status }), ...(band === null ? {} : { priority: band }) };
+			if (Object.keys(patch).length > 0) controls.run(controlKey("update", key), "update", { id: key, patch });
+		},
+	});
+	const inHand = carry.carried;
+	const carried = inHand === null ? undefined : rowById(inHand.key);
+	const intent = (() => {
+		if (inHand === null || carried === undefined || carry.target === null) return "";
+		const zone = carry.target.zone as PlateId;
+		const places = placesOf(zone, carried.id);
+		return intentOf(carried, inHand.from as PlateId, zone, places, places[carry.target.index]?.id ?? null);
+	})();
+
+	/* The row keys: ↑↓ rove, Esc leaves, ↵ opens, ⌘↵ beside, 1 2 3 file, 0 mutes or unmutes, ⌘↑ ⌘↓ step the band — one dispatch per keydown, none while the grip holds a row, no bare letters. */
+	const roving = (from: HTMLElement, by: 1 | -1) => {
+		const all = [...(from.closest("[data-backlog-page]")?.querySelectorAll<HTMLElement>("[data-ticket-row]") ?? [])];
+		const at = all.indexOf(from);
+		const next = all[at + by];
+		if (next !== undefined) next.focus();
+	};
+	const keys: Keys = {
+		focused,
+		onFocus: setFocused,
+		onKeyDown: (row, event) => {
+			if (!hasOwnKey(event) || carry.carried !== null) return;
+			const stepped = (direction: "up" | "down") => {
+				const next = stepOf(row.priority, direction);
+				if (next !== null) controls.run(controlKey("update", row.id), "update", { id: row.id, patch: { priority: next } });
+			};
+			const filed = (plate: keyof typeof STATUS_OF_PLATE) => {
+				const status = STATUS_OF_PLATE[plate];
+				if (row.status !== status) controls.run(controlKey("update", row.id), "update", { id: row.id, patch: { status } });
+			};
+			const handled: Readonly<Record<string, () => void>> = {
+				ArrowDown: () => (event.metaKey ? stepped("down") : roving(event.currentTarget, 1)),
+				ArrowUp: () => (event.metaKey ? stepped("up") : roving(event.currentTarget, -1)),
+				Escape: () => { event.currentTarget.blur(); setFocused(null); },
+				Enter: () => stage.open(row.id, event.metaKey ? "beside" : undefined),
+				"1": () => filed("now"),
+				"2": () => filed("next"),
+				"3": () => filed("later"),
+				"0": () => controls.run(controlKey(row.isMuted ? "unmute" : "notNow", row.id), row.isMuted ? "unmute" : "notNow", { id: row.id }),
+			};
+			const act = handled[event.key];
+			if (act === undefined) return;
+			event.preventDefault();
+			event.stopPropagation();
+			act();
+		},
+	};
+
+	/* The Backlog's own ⌘K: the Filters press, `/` on the page and the catalog's `Filter…` row open it. */
+	const dispose = useRef<(() => void) | undefined>(undefined);
+	const folds: Folds = { later: folded.has("later"), notNow: folded.has("notNow") };
+	const openCenter = () => {
+		if (draw === null) return;
+		dispose.current?.();
+		dispose.current = stage.openCommandCenter?.(backlogCommandCenter({
+			draw, highlighted: focused === null ? null : rowById(focused) ?? null, folds,
+			dispatch: (action, input) => controls.run(controlKey(action, String((input as { id?: string }).id ?? "page")), action, input),
+			open: (id, how) => stage.open(id, how),
+			openPr: hands.openPr, openOutside: hands.openOutside, copy: hands.copy,
+			fold: togglePlate,
+		}));
+	};
+	useEffect(() => {
+		if (filtersOpen) openCenter();
+		return () => dispose.current?.();
+		// An authored "filters" destination opens the mode once, at mount.
+	}, []);
+
+	return (
+		<>
+			{draw === null ? null : (
+				<RegionActions>
+					<div className="flex min-w-0 items-center gap-2 phone:flex-wrap">
+						<button type="button" aria-haspopup="dialog" aria-label="Filters" disabled={stage.openCommandCenter === undefined}
+							className="inline-flex h-7 flex-none cursor-pointer appearance-none items-center gap-1 whitespace-nowrap rounded-press border border-solid border-line bg-transparent px-2 text-note text-muted hover:bg-hover hover:text-ink focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-40"
+							onClick={openCenter}><Icon name="search" size={13} /> Filters</button>
+						<FilterReadout draw={draw} />
+					</div>
+					<ModeRail draw={draw} name="speccing" controls={controls} />
+					<ModeRail draw={draw} name="starting" controls={controls} />
+					<IconButton
+						name="refresh"
+						label="Refresh"
+						size={14}
+						disabled={refresh.busy === true}
+						title={draw.restingUntil === null || draw.restingUntil === undefined ? readAgeWord(draw.readAge) : `${readAgeWord(draw.readAge)} — resting until ${new Date(draw.restingUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
+						{...(draw.restingUntil === null || draw.restingUntil === undefined ? {} : { className: "text-amber" })}
+						onClick={() => controls.run("refresh", "refresh", {})}
+					/>
+				</RegionActions>
+			)}
+			{draw === null || screenOf === null ? (
+				<div aria-busy="true" className="flex flex-col gap-1 px-2 pt-3">
+					{[260, 340, 300].map((width) => (
+						<div key={width} className="flex h-[42px] items-center border-b border-line pl-[10px]">
+							<span className="h-3 animate-pulse rounded-chip bg-hover" style={{ width }} />
+						</div>
+					))}
+				</div>
+			) : (
+				<div
+					data-backlog-page=""
+					className="@container/backlog px-2 pb-2 pt-[2px] phone:px-0 phone:pt-0"
+					onKeyDown={(event) => {
+						if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey || (event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]") !== null)) return;
+						event.preventDefault();
+						openCenter();
+					}}
+				>
+					{refresh.failure === undefined ? null : (
+						<Banner tone="lost" onRetry={() => controls.run("refresh", "refresh", {})}>
+							{refresh.failure}
+						</Banner>
+					)}
+					{PLATES.map((id) => {
+						const nodes = screenOf[id];
+						/* An empty plate is not drawn — except while a row is in the hand, when it stands as a place to drop it. */
+						if (nodes.length === 0 && inHand === null) return null;
+						const open = !folded.has(id) || (id === "now" && rows.some((row) => row.pending));
+						const specless = countOf(nodes, (row) => !row.isSpecced);
+						return (
+							<div key={id} data-plate={id} {...(screen.kind === "phone" ? {} : { ...carry.zoneProps(id) })}>
+								<div className="sticky top-0 z-[1] flex flex-col bg-surface">
+									<Plate
+										label={PLATE_LABEL[id]}
+										count={countOf(nodes)}
+										{...(id === "later" || id === "notNow" ? { facts: [{ word: "specced", count: countOf(nodes) - specless }, { word: "no spec", count: specless }] } : {})}
+										open={open}
+										onToggle={() => togglePlate(id)}
+										dropping={carry.target?.zone === id}
+										className="min-w-0 flex-1"
+									/>
+									{open && screen.kind !== "phone" ? <ColumnHeaders /> : null}
+								</div>
+								{open ? nodes.map((node) => (screen.kind === "phone"
+									? <PhoneLine key={node.row.id} node={node} depth={0} stage={stage} />
+									: <Line key={node.row.id} node={node} depth={0} controls={controls} stage={stage} hands={hands} folds={rowFolds} onFold={toggleRow} keys={keys} carrying={{ carry, zone: id }} />
+								)) : null}
+								{open && carry.insertAtEnd(id) ? <DropLine /> : null}
+							</div>
+						);
+					})}
+					{PLATES.every((id) => screenOf[id].length === 0) ? <EmptyState icon="list">No tickets under this filter</EmptyState> : null}
+					{screen.kind === "phone" ? null : (
+						<p className="mt-3 px-3 font-mono text-fact text-faint phone:hidden">↑↓ move · 1 now 2 next 3 later 0 not now · ↵ open ⌘↵ open beside · ⌘↑ ⌘↓ priority</p>
+					)}
+					{carried === undefined ? null : (
+						<CarryGhost at={carry.at} intent={intent}>
+							<StateDot state={stateOf(carried)} />
+							{ticketName(carried)}
+						</CarryGhost>
+					)}
+					{carry.announcement === "" ? null : (
+						<div role="status" aria-live="polite" className="sr-only">
+							{carry.announcement}{intent === "" ? "" : ` — ${intent}`}
+						</div>
+					)}
+				</div>
+			)}
+		</>
+	);
+}
+
+/** The desk keyed `filters` is the page with its ⌘K open; the ticket desk is the next slice. */
+export function Desk(props: DeskProps<BacklogDrawLike>) {
+	if (props.staged === "filters") return <BacklogView {...props} filtersOpen />;
+	return <EmptyState icon="list" verb={<Press kind="quiet" size="sm" onClick={() => props.stage.close()}>Back to the board</Press>}>{props.staged} has no desk yet</EmptyState>;
+}
+
+export { presentBacklog as present } from "./presentation";
