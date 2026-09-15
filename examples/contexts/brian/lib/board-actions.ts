@@ -22,10 +22,14 @@ const placementInput = {
 
 const flowchartInput = {
 	...destination,
-	source: { type: "string", description: "Simple flowchart TD or LR, one directed edge per statement; no styles, subgraphs or edge chains." },
+	source: { type: "string", description: "One or more flowchart TD or LR diagrams, one directed edge per statement; no styles, subgraphs or edge chains. Each further flowchart header starts another diagram, laid out as its own block." },
 	namespace: { type: "string", description: "Unique insertion prefix; collisions refuse instead of overwriting." },
-	x: { type: "number", description: "Origin in a clear area of the board." },
-	y: { type: "number" },
+	x: { type: "number", optional: true, description: "Origin in a clear area of the board. Give x and y, or an anchor with a relation and a gap." },
+	y: { type: "number", optional: true },
+	anchor: { type: "string", optional: true, description: "Place the diagram against this existing rectangle, ellipse or diamond instead of absolute coordinates." },
+	relation: { type: "string", enum: ["below", "rightOf"], optional: true, description: "Where the diagram goes relative to the anchor." },
+	gap: { type: "number", optional: true, description: "Space between the anchor and the diagram." },
+	alignment: { type: "string", enum: ["start", "center", "end"], optional: true, description: "How the diagram lines up with the anchor; start by default." },
 } as const;
 
 /** Context actions hold broader authority than agents: constrain the destination before reading or writing. */
@@ -42,6 +46,33 @@ async function readDestination(tend: Pick<Tend, "board">, input: { session?: str
 	const board: BoardReadBoard = answer.boards[input.board] ?? { revision: 0, shapes: [] };
 	if (!("shapes" in board)) throw new Error("Expected a full board read, not an unchanged revision.");
 	return { target, board };
+}
+
+/** Absolute coordinates, or the anchor's geometry and the diagram's own extent. Exactly one. */
+function originOf(
+	input: { x?: number; y?: number; anchor?: string; relation?: string; gap?: number; alignment?: string },
+	board: BoardReadBoard,
+	extentAt: (origin: { x: number; y: number }) => { w: number; h: number },
+): { x: number; y: number } {
+	const absolute = input.x !== undefined || input.y !== undefined;
+	const relative = input.anchor !== undefined || input.relation !== undefined || input.gap !== undefined;
+	if (absolute === relative) throw new Error("Give an origin x and y, or an anchor with a relation and a gap — not both.");
+	if (absolute) {
+		if (input.x === undefined || input.y === undefined) throw new Error("An absolute origin needs both x and y.");
+		return { x: input.x, y: input.y };
+	}
+	if (input.anchor === undefined || input.relation === undefined || input.gap === undefined) {
+		throw new Error("A relative origin needs an anchor, a relation and a gap.");
+	}
+	const size = extentAt({ x: 0, y: 0 });
+	const placed = relativePlacement(board, {
+		anchor: input.anchor,
+		relation: input.relation as "below" | "rightOf",
+		gap: input.gap,
+		alignment: (input.alignment ?? "start") as "start" | "center" | "end",
+		size,
+	});
+	return { x: placed.x, y: placed.y };
 }
 
 export const boardActions = {
@@ -63,9 +94,11 @@ export const boardActions = {
 		input: flowchartInput,
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof flowchartInput>, ctx: ActionProps) => {
 			const { target, board } = await readDestination(tend, input, ctx);
-			const plan = mermaidFlowchart(input.source, { destination: target, board, namespace: input.namespace, origin: { x: input.x, y: input.y } });
+			const draft = { destination: target, board, namespace: input.namespace };
+			const origin = originOf(input, board, (at) => mermaidFlowchart(input.source, { ...draft, origin: at }).extent);
+			const plan = mermaidFlowchart(input.source, { ...draft, origin });
 			const result = await tend.board.patch(plan.patch);
-			return { basedOnRevision: plan.basedOnRevision, result };
+			return { basedOnRevision: plan.basedOnRevision, origin, result };
 		},
 	},
 } as const;

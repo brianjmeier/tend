@@ -23,7 +23,7 @@ A caller converts an agreed Mermaid subset into positioned native shapes that bo
 - [x] Unsupported or invalid input is reported clearly without partially altering the destination board. — Edge chains, subgraphs, styles, duplicate directed edges, ID collisions, oversized diagrams and partial board reads all refuse before any patch is issued.
 - [x] Conversion and layout run outside the daemon; core stores geometry without interpreting workflow meaning. — The helper is a pure importable function in the examples; contexts call it from an authored action (`boardFlowchart`), and the daemon sees only `board.patch`.
 
-Availability (this PR): the helper is shared at `examples/contexts/brian/lib/board-authoring/` and the `boardFlowchart` / `boardPlace` actions are published by every context in that profile whose agents hold a session board — Workers and PRs. Completion evidence is the try-it step: a new conversation in either context, asked for a diagram, writes flowchart text and inserts it as native shapes.
+Availability (#210): the helper is shared at `examples/contexts/brian/lib/board-authoring/` and the `boardFlowchart` / `boardPlace` actions are published by every context in that profile whose agents hold a session board — Workers and PRs. #210 also lets one source hold several diagrams, laid out as separate blocks in one refusable patch, and lets a diagram be placed against an existing shape instead of absolute coordinates. Completion evidence is the try-it step: a new conversation in either context, asked for a diagram, writes flowchart source and inserts it as native shapes.
 
 ## Open questions / prerequisites
 

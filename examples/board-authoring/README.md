@@ -58,7 +58,10 @@ flowchart TD
   D --> A
 ```
 
-- Header: exactly `flowchart TD` or `flowchart LR`.
+- Header: exactly `flowchart TD` or `flowchart LR`. A source may hold several
+  diagrams: every further header starts a new one, and the statements under it
+  belong to that diagram. There are no fences, and a statement before the first
+  header refuses.
 - Statements: one node declaration or one directed `-->` edge per line or
   semicolon. Blank lines are allowed. Edge chains must be separate statements.
 - IDs: a letter followed by up to 23 letters, digits or underscores.
@@ -72,7 +75,7 @@ flowchart TD
   escapes, or syntax delimiters: brackets, braces, parentheses, angle brackets,
   pipe, semicolon, backslash or embedded double quotes.
 - Bounds: 32,768 source characters, 80 nodes, 120 edges, and at most 500 shapes
-  after insertion. These keep one result within the existing 200-operation patch
+  after insertion, counted as totals across every diagram in the source. These keep one result within the existing 200-operation patch
   bound. The daemon still validates its final board size and all ordinary limits.
 
 All other syntax refuses before a patch is returned: scripts/HTML, `click`,
@@ -96,8 +99,19 @@ The destination is explicit and requires exactly one context or session owner.
 Pass the full current destination board read. For a deliberately new board,
 pass `{ revision: 0, shapes: [] }`; the helper does not discover board existence.
 
+Several diagrams in one source are laid out independently and placed as
+separate blocks: the first at `origin`, and each next one after the block
+before it — below a `TD` block, to the right of an `LR` block — with a
+120-pixel gap. The result is still one additions-only patch that refuses
+entirely if any diagram in the source is invalid. `plan.extent` is the box the
+whole insertion occupies, which a caller can use to place it relative to
+existing content (see `relativePlacement`).
+
 The caller supplies a namespace for this insertion. IDs are deterministic:
-`request42:node:A` and `request42:edge:0`, where edges follow source order. Any
+`request42:node:A` and `request42:edge:0`, where edges follow source order.
+When the source holds more than one diagram the identifiers carry its index —
+`request42:0:node:A`, `request42:1:node:A` — so the same node ID may appear in
+each diagram. Any
 collision with the supplied board refuses the entire plan; no existing shape is
 replaced and no silent numeric suffix is chosen. Reuse a namespace to reproduce
 a plan against the same read, or choose a fresh namespace for a second insertion.

@@ -129,3 +129,65 @@ test("the existing pure board patcher inserts and independently edits the conver
     .toMatchObject({ text: "Receive request" })
   expect(original.architecture.shapes).toHaveLength(1)
 })
+
+test("several diagrams in one source become separate blocks in one refusable patch", () => {
+  const source = `flowchart TD
+A[Plan] --> B[Build]
+flowchart LR
+A[Read] --> B[Write]
+flowchart TD
+A[Done]
+`
+  const plan = mermaidFlowchart(source, options())
+  const boxes = plan.patch.ops.flatMap(op => op.op === "add" && op.shape.kind !== "arrow" && "w" in op.shape ? [op.shape] : [])
+  /* The same node IDs in different diagrams are told apart by the diagram index. */
+  expect(boxes.map(box => box.id)).toEqual([
+    "review1:0:node:A", "review1:0:node:B",
+    "review1:1:node:A", "review1:1:node:B",
+    "review1:2:node:A",
+  ])
+  const block = (index: number) => boxes.filter(box => box.id.startsWith(`review1:${index}:`))
+  const bottom = (index: number) => Math.max(...block(index).map(box => box.y + box.h))
+  const right = (index: number) => Math.max(...block(index).map(box => box.x + box.w))
+  /* A TD block is followed below it; an LR block is followed to its right. */
+  expect(Math.min(...block(1).map(box => box.y))).toBe(bottom(0) + 120)
+  expect(Math.min(...block(1).map(box => box.x))).toBe(100)
+  expect(Math.min(...block(2).map(box => box.x))).toBe(right(1) + 120)
+  /* No block overlaps another, and the extent covers them all. */
+  for (const box of boxes) {
+    for (const other of boxes) {
+      if (box.id === other.id) continue
+      expect(box.x + box.w <= other.x || other.x + other.w <= box.x ||
+        box.y + box.h <= other.y || other.y + other.h <= box.y).toBe(true)
+    }
+  }
+  expect(plan.extent.x).toBe(100)
+  expect(plan.extent.y).toBe(200)
+  expect(plan.extent.w).toBeGreaterThanOrEqual(right(2) - 100)
+  expect(plan.extent.h).toBeGreaterThanOrEqual(bottom(1) - 200)
+})
+
+test("a second diagram may repeat node IDs, and one diagram keeps the plain namespace", () => {
+  const single = mermaidFlowchart("flowchart TD\nA[One] --> B[Two]", options())
+  expect(single.patch.ops.flatMap(op => op.op === "add" ? [op.shape.id] : []))
+    .toEqual(["review1:node:A", "review1:node:B", "review1:edge:0"])
+  const pair = mermaidFlowchart("flowchart TD\nA[One] --> B[Two]\nflowchart TD\nA[One] --> B[Two]", options())
+  expect(pair.patch.ops.flatMap(op => op.op === "add" ? [op.shape.id] : []))
+    .toEqual([
+      "review1:0:node:A", "review1:0:node:B", "review1:0:edge:0",
+      "review1:1:node:A", "review1:1:node:B", "review1:1:edge:0",
+    ])
+})
+
+test("the bounds are totals across the diagrams, and one bad diagram refuses them all", () => {
+  const input = options()
+  const before = structuredClone(input)
+  const nodes = (count: number, from: number) =>
+    `flowchart TD\n${Array.from({ length: count }, (_, n) => `N${from + n}[Node]`).join("\n")}`
+  expect(() => mermaidFlowchart(`${nodes(41, 0)}\n${nodes(41, 41)}`, input)).toThrow("80")
+  expect(() => mermaidFlowchart("flowchart TD\nA[Fine]\nflowchart TD\nA[X] --> B[Y] --> C[Z]", input)).toThrow()
+  expect(() => mermaidFlowchart("flowchart TD\nA[Fine]\nflowchart TB\nA[X]", input)).toThrow()
+  expect(() => mermaidFlowchart("A[X]\nflowchart TD\nA[X]", input)).toThrow("flowchart TD")
+  expect(() => mermaidFlowchart("flowchart TD\nA[Fine]\nflowchart TD", input)).toThrow("labeled node")
+  expect(input).toEqual(before)
+})
