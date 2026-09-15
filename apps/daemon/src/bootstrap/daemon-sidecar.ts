@@ -519,6 +519,7 @@ const boot = bootDaemonWithRollback({
         rearm: (reason) => {
           remoteContexts?.rearm(reason)
           gateway?.rearm(reason)
+          publicationRelay?.rearm()
         },
       },
     })

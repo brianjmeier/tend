@@ -2,7 +2,7 @@
 import { lstat } from "node:fs/promises"
 import { join } from "node:path"
 import { randomBytes, timingSafeEqual } from "node:crypto"
-import { Effect, Schedule } from "effect"
+import { Effect, Either, Queue } from "effect"
 import { decodeTendToolInput, type ContextLoadReceipt } from "../../../../packages/tend/src/index"
 import type { MutationLease } from "../sessions/tend-handle"
 import { ContextLoadPendingError, ContextLoadRefusedError } from "../contexts/context-load"
@@ -19,6 +19,7 @@ import { decodePublicationOwnerRegistrationAck, decodePublicationSettlement, pub
   type PublicationProvision } from "./remote-source-publication-protocol"
 import { decodePublicationAuthorityProofReply } from "./remote-source-publication-protocol"
 import { reporterOf } from "../runtime/report"
+import { loopFailureBackoff } from "../runtime/backoff-schedules"
 import { openSourcePublicationAuthority } from "./remote-source-publication-authority"
 export { openSourcePublicationAuthority } from "./remote-source-publication-authority"
 
@@ -36,6 +37,8 @@ export const createSourcePublicationRelay = (options: {
     withPublicationAuthorityGate?<T>(run: (grantIds: readonly string[]) => Promise<T>): Promise<T>
     publicationAuthorityReferenceDigest?(): string }
   pollIntervalMs?: number
+  /** The pause between passes; tests observe the delays a failing peer earns. */
+  wait?: (milliseconds: number, signal: AbortSignal) => Promise<void>
   /** Where a failed poll pass is spoken; the daemon's stderr. */
   report?: (message: string, error: unknown) => void
 }) => {
@@ -44,6 +47,12 @@ export const createSourcePublicationRelay = (options: {
   const report = reporterOf(options.report)
   if (!Number.isSafeInteger(interval) || interval < 0) throw new Error("The publication relay interval is invalid.")
   let active: Promise<void> | undefined, started = false, failure: unknown
+  /* A peer that stays down earns the §6 loop backoff, not a pass a second;
+     a success forgets the failures. A re-arm cuts the pause short. */
+  const backoff = loopFailureBackoff(interval)
+  const rearms = options.runtime.runSync(Queue.sliding<true>(1))
+  let spokenFailure: string | undefined, failedPasses = 0
+  const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error)
   const reconciliationTriggers = new Map<string, string>()
   const connectedClients = new Map<string, DaemonChannelClient>()
   scope.own(async () => { await active?.catch(() => {}) })
@@ -140,6 +149,23 @@ export const createSourcePublicationRelay = (options: {
     void run.then(() => { active = undefined; failure = undefined }, error => { active = undefined; failure = error })
     return run
   }
+  const pause = (delayMs: number) => options.wait === undefined
+    ? Effect.sleep(delayMs)
+    : foreignPromise(signal => options.wait!(delayMs, signal).catch(error => { if (!signal.aborted) throw error }), "settled")
+  /* The outage is spoken once when it begins and once when its reason changes;
+     a pass that fails the same way is the same news. Recovery is spoken once. */
+  const speak = (error: unknown) => {
+    failedPasses += 1
+    const message = messageOf(error)
+    if (message === spokenFailure) return
+    spokenFailure = message
+    report("[tend] a source publication relay pass failed:", error)
+  }
+  const recovered = () => {
+    if (failedPasses === 0) return
+    report(`[tend] the source publication relay recovered after ${failedPasses} failed pass(es).`, undefined)
+    failedPasses = 0; spokenFailure = undefined
+  }
   return {
     pollOnce,
     start: () => {
@@ -150,15 +176,28 @@ export const createSourcePublicationRelay = (options: {
          and latched for `failure()`, never carried silently to the next. A
          pass the relay's own shutdown aborted is the acknowledgement of that
          abort, not news: it is latched but not spoken. */
-      scope.runFork(Effect.repeat(
-        foreignPromise(() => pollOnce(), "settled").pipe(
-          Effect.catchAll(error => Effect.sync(() => {
-            failure = error
-            if (scope.accepting) report("[tend] a source publication relay pass failed:", error)
-          })),
-        ),
-        Schedule.spaced(interval),
-      ))
+      scope.runFork(Effect.gen(function*() {
+        while (scope.accepting) {
+          const passed = yield* Effect.either(foreignPromise(() => pollOnce(), "settled"))
+          if (!scope.accepting) return
+          let delayMs = interval
+          if (Either.isLeft(passed)) {
+            failure = passed.left
+            speak(passed.left)
+            delayMs = backoff.next()
+          } else {
+            backoff.reset()
+            recovered()
+          }
+          yield* Effect.raceFirst(pause(delayMs), Queue.take(rearms))
+        }
+      }).pipe(Effect.ensuring(Queue.shutdown(rearms))))
+    },
+    /** The link came back or the machine list changed: forget the failures and pass now. */
+    rearm: () => {
+      if (!scope.accepting) return
+      backoff.reset()
+      Queue.unsafeOffer(rearms, true)
     },
     stop: () => scope.close(),
     failure: () => failure,

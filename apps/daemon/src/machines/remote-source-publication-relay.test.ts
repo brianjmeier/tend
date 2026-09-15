@@ -102,6 +102,48 @@ test("a failed poll pass is reported to the daemon and latched, and the next pas
   expect(reports[0]).toEqual(["[tend] a source publication relay pass failed:", failure])
 })
 
+test("a peer that stays down earns a growing pause, a success forgets it, and a re-arm cuts it short", async () => {
+  const setup = await world(), mac = await setup.open(setup.mac, "local")
+  const reports: [string, unknown][] = [], delays: number[] = []
+  const outcomes: ("down" | "up")[] = ["down", "down", "down", "up", "down"]
+  const waits: (() => void)[] = []
+  const paused = () => new Promise<void>(resolve => { const tick = () => waits.length ? resolve() : setTimeout(tick, 1); tick() })
+  const client: DaemonChannelClient = { registerPublicationOwner, rpc: async () => {
+      const outcome = outcomes.shift() ?? "up"
+      if (outcome === "down") throw new Error("the peer is unreachable")
+      return []
+    },
+    view: async () => "", openConversationStream: async () => { throw new Error("unused") }, readSnapshots: async () => {} }
+  const relay = createSourcePublicationRelay({ runtime: mac.runtime, authority: mac.authority,
+    machines: { machineIds: () => [peer], clientForMachine: () => client, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: (_machine, run) => run([]) },
+    loads: { loadPublication: async () => { throw new Error("must not publish") }, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: run => run([]) },
+    pollIntervalMs: 10, report: (message, error) => reports.push([message, error]),
+    wait: (delayMs, signal) => new Promise<void>((resolve, reject) => {
+      delays.push(delayMs)
+      waits.push(resolve)
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true })
+    }) })
+  relay.start()
+  const step = async () => { await paused(); waits.shift()!() }
+  await step(); await step(); await step()
+  expect(delays).toEqual([20, 40, 80])
+  await step()
+  expect(delays).toEqual([20, 40, 80, 10])
+  await paused()
+  expect(delays).toEqual([20, 40, 80, 10, 20])
+  relay.rearm()
+  waits.shift()
+  await paused()
+  expect(delays.at(-1)).toBe(10)
+  await relay.stop()
+  expect(reports.map(([message]) => message)).toEqual([
+    "[tend] a source publication relay pass failed:",
+    "[tend] the source publication relay recovered after 3 failed pass(es).",
+    "[tend] a source publication relay pass failed:",
+    "[tend] the source publication relay recovered after 1 failed pass(es).",
+  ])
+})
+
 test("a pass the relay's own shutdown aborted is not reported as a failure", async () => {
   const setup = await world(), mac = await setup.open(setup.mac, "local")
   const entered = Promise.withResolvers<void>()
