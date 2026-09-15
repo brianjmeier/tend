@@ -1940,38 +1940,40 @@ that change product behavior, trust boundaries, ownership, or public wire
 contracts must either become a decision entry or be declined with the reason
 recorded here.
 
-### D046 — Board guidance is written to, not checked afterwards; the flowchart text is the plan
+### D046 — Board guidance states practices and a tool catalogue, and prescribes no route
 
 **Status:** Proposed on 2026-09-15 with this change; accepted on merge.
 
 **Decision:** The rules for a drawing live in the always-on `tend-board` skill,
-not only in the on-demand pairing skill, and they are rules about text the agent
-writes before it calls anything. For any diagram of four or more nodes the
-default authoring flow is a small Mermaid `flowchart TD|LR` written in the
-reply — that source is the node list and the edge list — handed to a flowchart
-action where a context publishes one (`boardFlowchart`), or transcribed into one
-`board.patch` where none exists. The numbers are written to, not verified
-afterwards: a node label is a noun or verb phrase of at most 5 words / 40
-characters, a sentence is a second node plus an edge label, a diagram answers
-one question and holds at most 12 nodes, every node sits on an edge, the
-relation rides the edge in 1–3 words, a review finding is a colour or one more
-node and never words appended to an existing label, one patch per diagram.
-`board.patch` is the stated second way — editing existing shapes, grouping,
-links, drawings of three nodes or fewer, and whatever the flowchart subset
-refuses — and the agent is told both. The image is one line at the end: look
-once, fix only what the text could not show. The pairing skill keeps the
-reasoning and the recipes and points at the numbers rather than restating them.
+not only in the on-demand pairing skill, and they are practices about the text
+an agent writes before it calls anything: one diagram answers one question and a
+second question is a second diagram; a node label is a noun or verb phrase of at
+most 5 words / 40 characters; a sentence is a second node plus an edge label;
+every node sits on an edge; the relation rides the edge in 1–3 words; arrows
+bind to shape ids, never to hand-placed points; a new box or diagram is placed
+beside existing content, never on top of it; a review finding is a colour or one
+more node and never words appended to an existing label; one patch per
+intention. The skill then lists the tools with what each is good at —
+`board.patch` for any shape and every change to a drawing that exists,
+`boardFlowchart` where a context publishes it for flowchart source becoming
+routed native shapes, `boardPlace` for one box beside another — **without
+ranking them and without a size threshold that routes the agent to one of
+them**. The agent reads its catalogue and picks. The image is one line at the
+end: look once, fix only what the text could not show.
 
 **Why:** Agents drew boards as documents (labels of 90–335 characters,
 unconnected tag rows, findings appended into labels) because the always-on skill
 was API mechanics and the design rules were in a skill they loaded only after
 being told. Telling an agent to draw and then inspect its own drawing does not
-help a model that cannot read its own PNG; writing the diagram as text first
-makes the rules checkable while writing, which is a text task any model can do,
-and delegating layout removes the overlaps hand-placement produces.
+help a model that cannot read its own PNG, so the rules are about the text. An
+earlier draft of this decision made flowchart source the default route for any
+diagram above four nodes; Brian rejected that on review — a capable model can
+write a great deal of Mermaid, including several diagrams at once, and a
+prescribed route caps it below what it can already do. Good practices plus an
+honest catalogue leave the choice where the evidence is.
 
 **Behavioral proof required:** The bundled `tend-board` source carries the
-flowchart-first flow, both ways to draw, the numbers, the finding rule and the
-one-line image check; the pairing source references them without restating them.
-A fresh conversation asked for a diagram writes flowchart text before any tool
-call and draws labels within the limit.
+practices, the tool catalogue and the one-line image check, and ranks no tool;
+the pairing source references the practices without restating them. A fresh
+conversation asked for a diagram draws labels within the limit, connects every
+node, and is free to choose how it draws.
