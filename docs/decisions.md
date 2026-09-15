@@ -1940,30 +1940,38 @@ that change product behavior, trust boundaries, ownership, or public wire
 contracts must either become a decision entry or be declined with the reason
 recorded here.
 
-### D046 — Board guidance is countable and always on; the image is the last check
+### D046 — Board guidance is written to, not checked afterwards; the flowchart text is the plan
 
 **Status:** Proposed on 2026-09-15 with this change; accepted on merge.
 
-**Decision:** The design rules for a drawing live in the always-on `tend-board`
-skill, not only in the on-demand pairing skill, and they are stated as numbers
-an agent can check on its own patch before sending it: at most 5 words / 40
-characters per label, at most 12 boxes per diagram, at least one arrow on every
-box, 1–3 words on an arrow, one patch per diagram. The node and edge lists are
-written in the reply before the patch. A review finding changes a colour, adds
-one box, or changes an arrow label; it never lengthens a label. Verification is
-geometry first — `board.read` JSON against those numbers — and the image once
-at the end for what geometry cannot show. The pairing skill keeps the reasoning
-and the recipes and points at the numbers rather than restating them.
+**Decision:** The rules for a drawing live in the always-on `tend-board` skill,
+not only in the on-demand pairing skill, and they are rules about text the agent
+writes before it calls anything. For any diagram of four or more nodes the
+default authoring flow is a small Mermaid `flowchart TD|LR` written in the
+reply — that source is the node list and the edge list — handed to a flowchart
+action where a context publishes one (`boardFlowchart`), or transcribed into one
+`board.patch` where none exists. The numbers are written to, not verified
+afterwards: a node label is a noun or verb phrase of at most 5 words / 40
+characters, a sentence is a second node plus an edge label, a diagram answers
+one question and holds at most 12 nodes, every node sits on an edge, the
+relation rides the edge in 1–3 words, a review finding is a colour or one more
+node and never words appended to an existing label, one patch per diagram.
+`board.patch` is the stated second way — editing existing shapes, grouping,
+links, drawings of three nodes or fewer, and whatever the flowchart subset
+refuses — and the agent is told both. The image is one line at the end: look
+once, fix only what the text could not show. The pairing skill keeps the
+reasoning and the recipes and points at the numbers rather than restating them.
 
 **Why:** Agents drew boards as documents (labels of 90–335 characters,
-unconnected tag rows, findings appended into labels) because the always-on
-skill was API mechanics and the design rules were in a skill they loaded only
-after being told. Aesthetic rules ("two short lines at most") also cannot be
-checked by a model that cannot read its own PNG; a character count in the patch
-JSON can.
+unconnected tag rows, findings appended into labels) because the always-on skill
+was API mechanics and the design rules were in a skill they loaded only after
+being told. Telling an agent to draw and then inspect its own drawing does not
+help a model that cannot read its own PNG; writing the diagram as text first
+makes the rules checkable while writing, which is a text task any model can do,
+and delegating layout removes the overlaps hand-placement produces.
 
-**Behavioral proof required:** The bundled `tend-board` source carries the five
-numbers, the node/edge plan, the findings rule, and the geometry-first check;
-the pairing source references them without restating them. A fresh conversation
-asked for a diagram lists nodes and edges first and draws labels within the
-limit.
+**Behavioral proof required:** The bundled `tend-board` source carries the
+flowchart-first flow, both ways to draw, the numbers, the finding rule and the
+one-line image check; the pairing source references them without restating them.
+A fresh conversation asked for a diagram writes flowchart text before any tool
+call and draws labels within the limit.

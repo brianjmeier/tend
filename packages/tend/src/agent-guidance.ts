@@ -45,63 +45,100 @@ shows what the worker is doing.
    than the geometry. Look at it only at key moments: before a big decision
    that depends on the whole picture, when the geometry alone does not make
    the layout clear, or when the user asks you in plain words to look at
-   the board. After drawing or changing a diagram, check the geometry first
-   (the five numbers below) and then inspect one image to catch what the
-   geometry cannot show; do not fetch it on every unrelated turn.
+   the board. A diagram you wrote to the rules below does not need an image
+   to be right; look at one afterwards to catch what the text could not show,
+   and do not fetch it on every unrelated turn.
 
 ## A board is a drawing, not a document
 
 Everything the user needs to *see* goes on the board; everything they need to
-*read* goes in your reply. The test is countable, and you run it on your own
-patch before you send it — no picture needed.
+*read* goes in your reply. A drawing comes out right when it is written right,
+so the work is in the text you write before you call anything — not in a
+check you run afterwards.
 
-1. **A label is at most 5 words / 40 characters.** No sentences, no commas,
-   no parentheses, no ticket numbers, no “(F3)” tags. If a box needs more
-   than that, the box is right and the extra words belong in your reply.
-2. **A diagram is at most 12 boxes.** More than that is two diagrams: split
-   them by the question each one answers.
-3. **Every box has at least one arrow.** A box with no arrow is a note.
-   Connect it, or delete it and say it in your reply. A row of unconnected
-   “tag” boxes is notes.
-4. **Arrows carry the relation, in 1–3 words** — \`then\`, \`blocks\`,
-   \`because\`, \`seeds\`. Never write the relation inside a box.
-5. **One patch per diagram.** The whole node list and the whole edge list go
-   in one \`board.patch\`; fix-ups are a second, small patch.
+### The flowchart text is the plan
 
-Before you draw, write the plan in your reply as a question and two lists:
+For any diagram of four nodes or more, write a small Mermaid \`flowchart TD\`
+or \`flowchart LR\` in your reply first — one directed edge per line, plain
+labels, no styles, subgraphs or edge chains:
 
 \`\`\`
-Q: how does ONE flag turn on in prototype-x only?
-nodes: flag · condition slug=x · prototype-x · prototype-y · ON · OFF
-edges: flag→condition · condition→prototype-x "match" · condition→prototype-y "no match" · prototype-x→ON · prototype-y→OFF
+flowchart LR
+  flag[flag] --> cond{slug = x?}
+  cond -->|match| px[prototype-x]
+  cond -->|no match| py[prototype-y]
+  px --> on([ON])
+  py --> off([OFF])
 \`\`\`
 
-The question is the diagram's title, and a node that does not help answer it
-is not a node. Rectangles are things and steps, diamonds are decisions and
-open questions, ellipses are starts and ends; colour says one thing
-(\`green\` shipped, \`amber\` open, \`muted\` done or aside), so a legend is
-never needed. Flows run left to right or top to bottom, boxes about
+That text **is** the node list and the edge list, and every rule below is a
+rule about the text — something you get right while writing it, with no
+picture and no geometry. Then hand the source to a flowchart action if your
+tool catalogue publishes one (contexts often publish \`boardFlowchart\`): it
+lays the source out and inserts native, editable shapes. With no such action,
+transcribe the same nodes and edges into one \`board.patch\`.
+
+### Write to these numbers
+
+- **A node label is a noun phrase or a verb phrase of at most 5 words / 40
+  characters.** No sentence, no comma, no parenthesis, no ticket number, no
+  “(F3)” tag.
+- **A sentence is not a label.** “the supervisor swallows SIGTERM so the
+  daemon never restarts” is two nodes and an edge: \`sup[supervisor swallows
+  SIGTERM] -->|so| stays[daemon stays up]\`.
+- **A diagram answers one question and its title is that question.** A node
+  that does not help answer it is not a node.
+- **At most 12 nodes.** More than that is two diagrams, split by the question
+  each one answers.
+- **Every node sits on an edge.** A node you never write on an edge line is a
+  note; say it in your reply instead of drawing it.
+- **The relation rides the edge, in 1–3 words** — \`-->|then|\`,
+  \`-->|blocks|\`, \`-->|because|\`. Never write the relation inside a node.
+- **A review finding is a colour or one more node**, never words appended to
+  a label that already exists. “F1–F4 folded in” is a sentence in your reply.
+- **One patch per diagram.** Fix-ups are a second, small patch.
+
+Shape and colour carry the kind so the label does not have to: rectangles
+\`[…]\` are things and steps, diamonds \`{…}\` decisions and open questions,
+ellipses \`([…])\` starts and ends; \`green\` shipped, \`amber\` open, \`muted\`
+done or aside. Flows run left to right or top to bottom, boxes about
 160×60, 80–120 apart, one row per stage.
 
-### A finding changes a colour, a box, or an arrow
+### The two ways to draw, and when each applies
 
-Folding a review, a critic's verdict or a status into an existing diagram
-changes a **colour**, adds **one box**, or changes an **arrow label**. It
-never lengthens a label. “F1–F4 folded in” is a sentence in your reply, not
-a box. A linked shape's state is two words (\`sound\`, \`2 blockers\`); the
-report itself stays in the conversation.
+The flowchart text is the first way and the default for a new diagram: it
+forces the node and edge lists, and the layout is done for you.
+\`board.patch\` is the second way, and it is the right one for placing one box
+beside another, editing the label, colour or link of a shape that already
+exists, grouping boxes, linking a box to a session, a drawing of three nodes
+or fewer, and anything the flowchart subset refuses — edge chains, subgraphs,
+styles, hand-routed arrows. Know both; reach for the first unless the work is
+in that list.
 
-### Check the geometry, then look once
+### The same content written twice
 
-After you patch, call \`board.read\` and check the JSON:
+As a document — two boxes, sentence labels, the relation buried in the words:
 
-- the longest label is at most 40 characters;
-- no box is without an arrow;
-- no two boxes' rectangles overlap (compare x/y/w/h);
-- no arrow reads \`route: "hand"\` that you did not intend.
+\`\`\`
+[the tests assert the daemon restarts when it is sent SIGTERM]
+[the logs show the daemon staying up across every SIGTERM it gets]
+\`\`\`
 
-Only then fetch the image, once, for what geometry cannot show: an arrow
-crossing a box, a caption sitting on a stroke. Fix with one small patch.
+As a drawing — the same content, six nodes, the relation on the edges:
+
+\`\`\`
+flowchart TD
+  tests[tests: restarts] --> why{who handles it?}
+  logs[logs: stays up] --> why
+  why -->|because| sup[supervisor swallows it]
+  sup --> fix[trap in the unit]
+  fix --> ok([restarts])
+\`\`\`
+
+### After you draw
+
+Look once at the image and fix, with one small patch, only what the text
+could not show: an arrow crossing a box, a caption sitting on a stroke.
 
 ## Drawing — one patch per intention
 
@@ -226,11 +263,12 @@ An explicit user request for a different output format overrides this preference
 The board is a whiteboard, not a document. The conversation already holds
 your prose; the board holds what prose is bad at — what connects to what,
 what comes before what, where the fork is. A reader should get the picture
-from the shapes and only then read the labels. The numbers that make this
-checkable — five words per label, twelve boxes per diagram, an arrow on every
-box, one to three words on an arrow, one patch per diagram — are in the
-\`tend-board\` skill; count them on your own patch. This skill is why they are
-the numbers, and what to draw once you are counting.
+from the shapes and only then read the labels. The numbers you write to —
+five words per label, twelve nodes per diagram, every node on an edge, one to
+three words on an edge, one patch per diagram — and the flowchart text that
+makes them easy to get right first time are in the \`tend-board\` skill. This
+skill is why they are the numbers, and what to draw once you are writing to
+them.
 
 - **One idea per box.** A box is a noun phrase, a step, an option, a question.
   If you are writing a sentence with a comma in it, that is two boxes and an
@@ -248,8 +286,8 @@ the numbers, and what to draw once you are counting.
 
 ### Recipes
 
-Start every diagram with the question and its node and edge lists, then
-place. A few shapes you will draw again and again:
+Start every diagram with the question it answers, written as flowchart text.
+A few shapes you will draw again and again:
 
 - **Contradiction → resolution.** Two rectangles side by side holding the
   two claims; a diamond below them labelled with the question they raise;
@@ -269,9 +307,10 @@ place. A few shapes you will draw again and again:
 
 ### Worked example
 
-The user says: "the tests claim the daemon restarts on SIGTERM, but the logs
-show it stays up — draw it". You reply with the two sentences that matter,
-and draw:
+The second way, for the diagram the \`tend-board\` skill writes as flowchart
+text. The user says: "the tests claim the daemon restarts on SIGTERM, but the
+logs show it stays up — draw it". You reply with the two sentences that
+matter, and draw:
 
 \`\`\`json
 {"command": "board.patch", "input": {"board": "sigterm", "ops": [
