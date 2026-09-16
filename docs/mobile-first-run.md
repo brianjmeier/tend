@@ -7,7 +7,7 @@ uses a sealed connection through that relay or directly over the LAN.
 ## Pair with the mobile app
 
 1. Install the Tend mobile launcher for your platform.
-2. On the computer, enable Settings › Phone and wait for the relay connection.
+2. On the computer, enable Settings › Connections and wait for the relay connection.
 3. In the mobile app, scan the pairing QR or enter its pairing code. Codes expire
    after ten minutes and can be used once. The invitation includes the daemon's
    seal-key fingerprint; the app pins it before opening the sealed connection.
@@ -19,7 +19,7 @@ The relay does not forward a phone page, API, asset or conversation in plaintext
 Adding that guidance page to the home screen does not install the mobile app.
 Direct LAN page access remains available separately from the sealed launcher.
 
-Settings › Phone can revoke a paired device. **New key** replaces the seal key,
+Settings › Connections can revoke a paired device. **New key** replaces the seal key,
 drops existing phone connections and requires pairing again. The native launcher
 keeps its selected destination; machine routes and pairing authority are distinct.
 See [Mobile connections](mobile-connections.md) before changing a machine route.
@@ -27,19 +27,24 @@ A machine endpoint without a seal key refuses a pipe; there is no plaintext fall
 
 ## Choose a relay
 
-Settings › Phone contains the relay URL. The default is
-`wss://tend-relay.tend-relay.workers.dev/hosts`. Enter another relay's `wss://…/hosts`
-URL to reconnect through it, or clear the field to restore the default.
+Settings › Connections contains the relay URL. The default is the app's own Worker,
+`wss://tend-relay.tend-relay.workers.dev/hosts`. Enter another relay's
+`wss://…/hosts` URL to reconnect through it, or clear the field to restore the
+default; the relay status beside the field says whether the daemon reached it.
+Three hosts ship — the Cloudflare Worker, Bun on Fly.io or a container, and Bun
+on a machine of your own for a LAN or a Tailscale network — each deployed with
+one command; see [Choose a host](../apps/relay/README.md#choose-a-host).
 
-The relay cannot decrypt sealed application content. It sees route identifiers,
-authentication controls, network addresses, timing and frame sizes, and retains
-ownership fences and abuse-control records. Choose an operator you trust with
-that metadata. Deployments and authentication settings are described in the
-[relay guide](../apps/relay/README.md).
+The relay reads no door: it cannot decrypt sealed application content, and no
+route carries anything in plaintext. It sees route identifiers, authentication
+controls, network addresses, timing and frame sizes, and retains ownership
+fences and abuse-control records; the Worker host's observability keeps logs
+of that metadata on the deploying account. Choose an operator you trust with
+it — which may be you.
 
 ## Direct connections and troubleshooting
 
-Settings › Phone and `tend gateway` show the current LAN addresses, relay status,
+Settings › Connections and `tend gateway` show the current LAN addresses, relay status,
 fingerprint and connection lines. Use those addresses rather than a fixed example
 IP. The paired app refreshes its available lines through `GET /v1/lines` and tries
 the nearest reachable line. Both the LAN `/pipe` and relay pipe carry sealed bytes.

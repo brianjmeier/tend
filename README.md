@@ -97,16 +97,21 @@ and sends input and resize events; it does not run a local shell.
 - **Launcher** — the Android/iOS shell. It holds the seal, keeps the line, and
   serves the daemon's page to its own webview from a local door, so the page
   fetches normally and knows nothing about relays.
-- **Relay** — one TypeScript program in two runtimes. The Cloudflare Worker is
-  the default; the Bun build runs on any machine you own.
-  Settings › Connections is a single URL field, so bringing your own relay is one
-  edit. The relay retains authentication and ownership fences plus connection
-  metadata; application requests and responses travel inside sealed pipes.
+- **Relay** — one TypeScript program with three shipped hosts, chosen the
+  way a context chooses its terminal: the Cloudflare Worker (free, the app's
+  default), Bun on Fly.io or any container, or Bun on a machine of your own —
+  a LAN box or a Tailscale node. Each deploys with one command and Settings ›
+  Phone is a single URL field, so bringing your own relay is one paste. The
+  catalogue is in [`apps/relay/README.md`](apps/relay/README.md).
 
-A browser opening a relay URL receives installation and pairing guidance. The
-relay does not serve or forward the phone app, APIs, assets, or conversation
-content. Install the mobile launcher and scan the pairing QR to use the sealed
-connection. Direct LAN access remains available.
+The relay reads no door. Every route it offers is a sealed pipe or an
+authentication control; the browser page door is gone. Application requests,
+responses, views and conversations travel inside the seal the phone pins from
+the pairing QR. The relay and its host see metadata — home and route ids,
+authentication outcomes, addresses, timing, frame sizes, the opaque ownership
+fences — and on the Worker host Cloudflare's observability retains logs of it.
+A browser opening a relay URL receives installation and pairing guidance only.
+Direct LAN access remains available.
 
 The detail — doors, frames, identity, bounds — is in
 [`docs/architecture.md` §10](docs/architecture.md#10-the-phone-path-gateway-lines-seal-relay-launcher),
