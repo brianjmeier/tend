@@ -29,6 +29,7 @@ const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => {
   const author = loginOf(pull.author ?? "reviewer-alpha", dev)
   const head = pull.head ?? headOf(pull.number)
   const committedAt = now - (pull.headAgeMinutes ?? 60) * MINUTE_MS
+  const myReviewedAt = committedAt + (pull.myReviewAt === head ? MINUTE_MS : -MINUTE_MS)
   const ci = pull.ci ?? "green"
   const botReviewedAt = pull.reviewBot === "reviewedHead" ? head : pull.reviewBot === "reviewedOlderHead" ? OLDER_HEAD : null
   return {
@@ -49,13 +50,19 @@ const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => {
     labels: { nodes: pull.isAdr ? [{ name: "adr" }] : [] },
     reviewRequests: { nodes: (pull.requestedReviewers ?? []).map((login) => ({ requestedReviewer: { login: loginOf(login, dev) } })) },
     commits: { nodes: [{ commit: { committedDate: iso(committedAt), statusCheckRollup: ci === "unknown" ? null : { state: ROLLUP[ci] }, author: { user: { login: loginOf(pull.lastCommitBy ?? pull.author ?? "reviewer-alpha", dev) } } } }] },
-    myReviews: { nodes: pull.myReviewAt === undefined ? [] : [{ commit: { oid: pull.myReviewAt } }] },
+    myReviews: { nodes: pull.myReviewAt === undefined ? [] : [{ commit: { oid: pull.myReviewAt }, submittedAt: iso(myReviewedAt) }] },
     myVerdicts: { nodes: pull.myVerdictAt === undefined ? [] : [{ commit: { oid: pull.myVerdictAt } }] },
     botReviews: { nodes: botReviewedAt === null ? [] : [{ commit: { oid: botReviewedAt } }] },
-    latestReviews: { nodes: [...(pull.changesRequestedBy ?? []).map((login) => ({ author: { login: loginOf(login, dev) }, state: "CHANGES_REQUESTED" as const })), ...(pull.reviewBot === "changesRequested" ? [{ author: { login: bot }, state: "CHANGES_REQUESTED" as const }] : [])] },
+    latestReviews: { nodes: [
+      ...(pull.changesRequestedBy ?? []).map((login) => ({ author: { login: loginOf(login, dev) }, state: "CHANGES_REQUESTED" as const, commit: null, submittedAt: null })),
+      ...(pull.reviewBot === "changesRequested" ? [{ author: { login: bot }, state: "CHANGES_REQUESTED" as const, commit: null, submittedAt: null }] : []),
+      ...(pull.myReviewAt === undefined ? [] : [{ author: { login: dev }, state: "COMMENTED" as const, commit: { oid: pull.myReviewAt }, submittedAt: iso(myReviewedAt) }]),
+      ...claimReviewsOf(pull, head, dev, now),
+    ] },
     comments: { nodes: [
       ...(pull.hasNudgedThisHead ? [{ author: { login: dev }, body: `@${bot} I pushed, please rereview`, createdAt: iso(committedAt + MINUTE_MS) }] : []),
       ...claimCommentsOf(pull, head, dev, now),
+      ...rereviewAsksOf(pull, dev, now, myReviewedAt),
     ] },
     reviewThreads: {
       nodes: (pull.threads ?? []).map((thread) => ({
@@ -80,6 +87,23 @@ const claimCommentsOf = (pull: WorldPull, head: string, dev: string, now: number
     ...(claim.isClosed ? [{ author: { login: by }, body: `<!-- ${agent}:close head=${at} -->\n🤖 ${agent}'s review is posted.`, createdAt: iso(claimedAt + MINUTE_MS) }] : []),
     ...(claim.closedBy === undefined ? [] : [{ author: { login: claim.closedBy }, body: `<!-- ${claim.closedBy}:close head=${at} -->`, createdAt: iso(claimedAt + MINUTE_MS) }]),
   ]
+}
+
+/** The claimer's review, landed at the head it claimed — a minute after the claim, or a minute before it. */
+const claimReviewsOf = (pull: WorldPull, head: string, dev: string, now: number): PullNode["latestReviews"]["nodes"] => {
+  const claim = pull.reviewClaim
+  if (claim === undefined || (!claim.isReviewed && !claim.wasReviewedBeforeClaim)) return []
+  const claimedAt = now - (claim.hoursAgo ?? 1) * HOUR_MS
+  const reviewedAt = claim.wasReviewedBeforeClaim ? claimedAt - MINUTE_MS : claimedAt + MINUTE_MS
+  return [{ author: { login: loginOf(claim.by, dev) }, state: "COMMENTED", commit: { oid: claim.atOlderHead ? OLDER_HEAD : head }, submittedAt: iso(reviewedAt) }]
+}
+
+/** An ask to look again, as the author types it. */
+const rereviewAsksOf = (pull: WorldPull, dev: string, now: number, myReviewedAt: number): PullNode["comments"]["nodes"] => {
+  const ask = pull.rereviewAsk
+  if (ask === undefined) return []
+  const askedAt = ask.beforeMyReview ? myReviewedAt - MINUTE_MS : now - 5 * MINUTE_MS
+  return [{ author: { login: loginOf(ask.by ?? pull.author ?? "reviewer-alpha", dev) }, body: ask.words ?? `@${dev} re-review`, createdAt: iso(askedAt) }]
 }
 
 /** `hold`: the reviewer holds the review for Brian; `why` its reason either way. */

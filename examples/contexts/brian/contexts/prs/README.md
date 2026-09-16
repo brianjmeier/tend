@@ -84,7 +84,8 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     there once more, until the fixer's next word at that head) · parent owes
     nothing · not given up at this head · pressed or switch on → a worker with
     `fixBrief`, in the PR's existing session when there is one.
-  - **review** (Reviewing): caught up · theirs · open · unclaimed · CI green · asked me,
+  - **review** (Reviewing): caught up · theirs · open · unclaimed · CI green · asked me (a
+    review request, or the author's `@me re-review` since my last review),
     short of an approval or standing on my change request (GitHub's decision
     stays CHANGES_REQUESTED, short of no approval, until I look again) · not
     claimed by another agent · not reviewed at this head · not given up at this
@@ -102,26 +103,34 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   - **cleanup**: merged with a session → retire it.
 
   **Review claims** (the protocol agreed with Alan, 2026-09-14): an agent
-  about to review a PR leaves an issue comment carrying a marker, and
-  withdraws it with a close marker; a claim names one head and is dead after
-  24 hours, so a crashed agent never holds a PR:
+  about to review a PR leaves an issue comment carrying a marker; a claim
+  names one head and is dead after 24 hours, so a crashed agent never holds
+  a PR. The claimer's review landing at that head closes it — ours carries
+  the close marker in its own body, so a review costs one comment, not two —
+  and a close comment withdraws a claim no review followed:
 
   ```
-  <!-- tend:claim head=<40-hex sha> -->
+  <!-- tend:claim head=<40-hex sha> -->    ← issue comment, before the worker starts
   🤖 Automated review by tend (running as @brian) started at head 1234567 — …
 
-  <!-- tend:close head=<40-hex sha> -->
+  <!-- tend:close head=<40-hex sha> -->    ← first line of the posted review
   ```
 
   `<agent>` is any `[a-z0-9_-]+` (`prra` for pr-review-agent). Tend reads the
-  last ten comments: a claim at this head by another login, younger than a
-  day and not closed by its agent, keeps the review lane off the PR — a
+  last ten comments and each reviewer's latest review: a claim at this head
+  by another login, younger than a day, not closed by its agent and with no
+  review of that login's at this head since the claim, keeps the review lane off the PR — a
   volunteer row waits under Later as `@login's agent is reviewing`; an ask
   of Brian stays under Needs you with the agent named after it. Our own
-  standing claim is not repeated; a start the daemon refuses withdraws it.
-  The close after a posted review is best-effort — a review is never posted
-  twice over a comment GitHub refused; the claim decays. Brian's press
-  outranks a claim.
+  standing claim is not repeated; a start the daemon refuses withdraws it by
+  a close comment, best-effort — the claim decays. Brian's press outranks a
+  claim.
+
+  **Re-review asks**: the author's comment mentioning `@me` with `re-review`,
+  `rereview`, `another round` or `review again` (the words pr-review-agent
+  answers), posted after my last review, asks me like GitHub's re-request
+  button does; a review of mine after it answers it. Like the button, it
+  does not reopen a head I already reviewed — Review does.
   A worker that fails or quits without a report is woken once more at that
   head, on the same session; one that stalls is archived and a fresh worker
   starts once at that head. A second failure there gives the PR back to

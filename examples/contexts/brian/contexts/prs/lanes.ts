@@ -85,7 +85,7 @@ export const rereviewBrief = (pr: PullRequest, draft: Review) => lines([
 
 export const startWorker = (pr: PullRequest, lane: LaneName, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh()): Promise<Outcome> => startLaneWorker(pr, lane, io, brief, pr.gh.head, pr.gh.headRef, handoff)
 
-// A review of ours is announced before it starts — the claim other agents read — unless our own claim already stands at this head; a start that fails withdraws it. Withdrawing is best-effort: a claim decays in a day by protocol, and a review already posted must never be posted again over a comment that failed.
+// A review of ours is announced before it starts — the claim other agents read — unless our own claim already stands at this head. The posted review closes it with the marker in its own body, never a second comment; a start that fails withdraws it by comment, best-effort, since a claim decays in a day by protocol.
 export const AGENT = "tend"
 const claimComment = (pr: PullRequest, me: string) => lines([
   claimMarker(AGENT, pr.gh.head),
@@ -110,9 +110,9 @@ const ADR_NOTE = "🤖 **This is an ADR-gated PR, so this is not an approval.** 
 export const verdictFor = (gh: GitHubFacts, review: Review): Verdict => (gh.isAdr && review.verdict === "APPROVE" ? "COMMENT" : review.verdict)
 const toPost = (gh: GitHubFacts, review: Review): Review =>
   verdictFor(gh, review) === review.verdict ? review : { ...review, summary: `${ADR_NOTE}\n\n${review.summary}` }
+const closing = (review: Review): Review => ({ ...review, summary: lines([closeMarker(AGENT, review.head), review.summary]) })
 export const postReview = async (pr: PullRequest, review: Review, io: Io): Promise<void> => {
-  await io.github.post(pr.gh.number, toPost(pr.gh, review), review.head, verdictFor(pr.gh, review))
-  await withdrawClaim(pr, io, review.head, "is posted")
+  await io.github.post(pr.gh.number, closing(toPost(pr.gh, review)), review.head, verdictFor(pr.gh, review))
 }
 
 // GitHub's reasons come first in every lane, the switch last: the row's headline is the leading refusal. A snapshot older than Tend's last act on the PR answers nothing yet.
