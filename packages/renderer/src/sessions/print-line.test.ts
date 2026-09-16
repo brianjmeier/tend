@@ -14,6 +14,7 @@ const model = (overrides: Partial<ChatModel> = {}): ChatModel => ({
   modelName: "Kimi K3",
   thinkingLevel: "xhigh",
   stats: null,
+  outputRate: null,
   entries: [],
   forkMessages: [],
   live: null,
@@ -34,6 +35,13 @@ describe("the print line", () => {
     expect(printFactsOf(model({ stats: { contextTokens: 900, contextWindow: null, contextPercent: null, cost: 12.4, cacheHitPercent: 3 } }))).toEqual([
       "900 · $12",
     ])
+  })
+
+  test("the provider's output pace on the last rated reply closes the line, rounded to a whole token", () => {
+    const stats = { contextTokens: 533, contextWindow: 1_000_000, contextPercent: 0.1, cost: 0, cacheHitPercent: null }
+    expect(printFactsOf(model({ stats, outputRate: 47.6 }))).toEqual(["533 / 1m (0.1%) · $0.00 · 48 tok/s"])
+    expect(printFactsOf(model({ stats, outputRate: null }))).toEqual(["533 / 1m (0.1%) · $0.00"])
+    expect(printFactsOf(model({ stats: null, outputRate: 48 }))).toEqual([])
   })
 
   test("the line keeps its last facts while a live session's stats read zero (after /compact or an abort)", () => {

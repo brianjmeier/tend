@@ -669,6 +669,24 @@ describe("the chat controller", () => {
     })
   })
 
+  test("the snapshot's last reply is the provider's output rate; an absent or unrateable one is no rate", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    expect(w.controller.getModel().outputRate).toBeNull()
+    w.emit({ kind: "snapshot", state: {
+      epoch: 1, revision: 2, status: "idle", messages: [],
+      lastReply: { outputTokens: 480, responseStartedAt: 1_000, endedAt: 11_000 },
+    } })
+    expect(w.controller.getModel().outputRate).toBe(48)
+    w.emit({ kind: "snapshot", state: {
+      epoch: 1, revision: 3, status: "idle", messages: [],
+      lastReply: { outputTokens: 12, responseStartedAt: 1_000, endedAt: 11_000 },
+    } })
+    expect(w.controller.getModel().outputRate).toBeNull()
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 4, status: "idle", messages: [], lastReply: "48 tok/s" } })
+    expect(w.controller.getModel().outputRate).toBeNull()
+  })
+
   test("snapshot widgets replace wholesale, omission clears them, and stale snapshots cannot restore them", () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })

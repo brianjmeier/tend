@@ -4,12 +4,15 @@ import { join } from "node:path"
 
 import { resolve } from "node:path"
 
+import { LAST_REPLY_STATUS_KEY as PROTOCOL_LAST_REPLY_STATUS_KEY } from "../../../../packages/protocol/src/provider-output-rate"
 import {
   createTendPiExtension,
   replayActionInvocation,
   TEND_TOOL_NAME,
   type PiCommandDefinition,
+  LAST_REPLY_STATUS_KEY,
   type PiExtensionApi,
+  type PiMessageEventHandler,
   type PiToolDefinition,
   type TendPiWire,
 } from "./pi-extension"
@@ -31,6 +34,8 @@ const TEND_FROM_CHECKOUT = resolve(import.meta.dir, "../../../cli/bin/tend")
 type PiHandlers = {
   session_start?: () => void | Promise<void>
   session_shutdown?: () => void | Promise<void>
+  message_start?: PiMessageEventHandler
+  message_end?: PiMessageEventHandler
 }
 
 type PiCommandRegistration = PiCommandDefinition & { readonly name: string }
@@ -94,9 +99,9 @@ const fakePi = (
     registerCommand: (name, command) => {
       commands.push({ name, ...command })
     },
-    on: (event, handler) => {
+    on: ((event: keyof PiHandlers, handler: never) => {
       handlers[event] = handler
-    },
+    }) as PiExtensionApi["on"],
   }
 }
 
@@ -1296,5 +1301,83 @@ describe("the shipped Pi program adapter", () => {
       "Tend's agent tools are unavailable.",
     )
     expect(String(refusal)).not.toContain(secret)
+  })
+})
+
+describe("the Pi adapter's clock on the provider", () => {
+  const clocked = () => {
+    const handlers: PiHandlers = {}
+    let clock = 0
+    const reports: Array<{ key: string; text: string | undefined }> = []
+    createTendPiExtension({
+      environment: {},
+      now: () => clock,
+    })(fakePi(handlers, [], [["read"]]))
+    const context = { ui: { setStatus: (key: string, text: string | undefined) => reports.push({ key, text }) } }
+    return {
+      at: (instant: number) => {
+        clock = instant
+      },
+      start: (message: unknown) => handlers.message_start!({ message }, context),
+      end: (message: unknown) => handlers.message_end!({ message }, context),
+      reports,
+    }
+  }
+  const assistant = (output: number, stopReason = "stop") => ({ role: "assistant", stopReason, usage: { input: 900, output } })
+
+  test("reports a finished reply's output tokens from the provider's response start to the reply's end", () => {
+    const pi = clocked()
+    pi.at(1_000)
+    pi.start(assistant(0))
+    pi.at(11_000)
+    pi.end(assistant(480))
+    expect(pi.reports).toEqual([
+      { key: LAST_REPLY_STATUS_KEY, text: JSON.stringify({ outputTokens: 480, responseStartedAt: 1_000, endedAt: 11_000 }) },
+    ])
+    expect(LAST_REPLY_STATUS_KEY).toBe(PROTOCOL_LAST_REPLY_STATUS_KEY)
+  })
+
+  test("the window opens when the response starts, not when visible text arrives, and a tool-calling reply counts", () => {
+    const pi = clocked()
+    pi.at(5_000)
+    pi.start(assistant(0))
+    pi.at(20_000)
+    pi.end(assistant(900, "toolUse"))
+    expect(pi.reports.map(({ text }) => JSON.parse(text!))).toEqual([
+      { outputTokens: 900, responseStartedAt: 5_000, endedAt: 20_000 },
+    ])
+  })
+
+  test("user and tool-result messages neither open nor close the window", () => {
+    const pi = clocked()
+    pi.at(1_000)
+    pi.start(assistant(0))
+    pi.at(2_000)
+    pi.start({ role: "toolResult" })
+    pi.end({ role: "toolResult" })
+    pi.at(3_000)
+    pi.end({ role: "user" })
+    pi.at(9_000)
+    pi.end(assistant(300))
+    expect(pi.reports.map(({ text }) => JSON.parse(text!))).toEqual([
+      { outputTokens: 300, responseStartedAt: 1_000, endedAt: 9_000 },
+    ])
+  })
+
+  test("an aborted or failed reply, one without usage, or one whose start was never seen, reports nothing", () => {
+    const pi = clocked()
+    pi.at(1_000)
+    pi.start(assistant(0))
+    pi.at(9_000)
+    pi.end(assistant(300, "aborted"))
+    pi.start(assistant(0))
+    pi.at(12_000)
+    pi.end(assistant(300, "error"))
+    pi.at(15_000)
+    pi.end(assistant(300))
+    pi.start(assistant(0))
+    pi.at(19_000)
+    pi.end({ role: "assistant", stopReason: "stop" })
+    expect(pi.reports).toEqual([])
   })
 })

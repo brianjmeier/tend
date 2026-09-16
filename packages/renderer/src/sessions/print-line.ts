@@ -25,8 +25,12 @@ const context = (stats: NonNullable<ChatModel["stats"]>): string | undefined => 
   return percent === undefined ? undefined : `context ${percent}`
 }
 
-/** '41.2k / 1m (4%) · $0.12' — the used context, model window, share and
- *  cost as one fact, as drawn. The wire
+const outputRate = (rate: number | null): string | undefined =>
+  rate === null ? undefined : `${Math.round(rate)} tok/s`
+
+/** '41.2k / 1m (4%) · $0.12 · 48 tok/s' — the used context, model window,
+ *  share, cost and the provider's output pace on the last rated reply as one
+ *  fact, as drawn. The wire
  *  reports zeros after a compaction or an abort while the session lives on;
  *  the line keeps `previous` (the last facts it printed) through them
  *  (ledger 76) rather than print '0 · $0.00' under a session that cost. */
@@ -38,6 +42,7 @@ export const printFactsOf = (model: ChatModel, previous: readonly string[] = [])
   const parts = [
     context(stats),
     stats.cost === null ? undefined : cost(stats.cost),
+    outputRate(model.outputRate),
   ].filter((part): part is string => part !== undefined)
   return parts.length === 0 ? [] : [parts.join(" · ")]
 }
