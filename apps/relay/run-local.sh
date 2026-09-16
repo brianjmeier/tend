@@ -4,7 +4,7 @@
 #   apps/relay/run-local.sh                                  → ws://<lan address>:7430/hosts
 #   TEND_RELAY_ADDRESS="$(tailscale ip -4)" apps/relay/run-local.sh   → the tailnet
 #   PORT=8080 apps/relay/run-local.sh                        → another port
-# Paste the printed /hosts URL into Settings › Phone (or, for a developer,
+# Paste the printed /hosts URL into Settings › Connections (or, for a developer,
 # TEND_RELAY_URL=… in the daemon's environment or <state directory>/relay.url).
 # The phone dials the same relay's sealed pipe; there is no browser page.
 # The pairing key path wants https, so a plain ws:// relay pairs over a
@@ -21,5 +21,5 @@ port="${PORT:-7430}"
 export PORT="$port"
 export TEND_RELAY_BIND="${TEND_RELAY_BIND:-0.0.0.0}"
 export TEND_RELAY_PUBLIC_URL="${TEND_RELAY_PUBLIC_URL:-http://$address:$port}"
-echo "[tend relay] paste into Settings › Phone: ws://$address:$port/hosts" >&2
+echo "[tend relay] paste into Settings › Connections: ws://$address:$port/hosts" >&2
 exec bun run relay-entry.ts

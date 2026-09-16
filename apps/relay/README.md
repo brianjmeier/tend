@@ -48,7 +48,7 @@ host ids; empty or absent accepts any home. It never grants browser access.
 
 The relay is one program (`relay-core.ts`) with three shipped hosts, the way
 a context chooses `zellij` or `tmux`: pick one, deploy it with one command,
-paste its `wss://…/hosts` URL into Settings › Phone, and the daemon dials it.
+paste its `wss://…/hosts` URL into Settings › Connections, and the daemon dials it.
 A phone or a home cannot tell the hosts apart — `relay-suite.ts` runs the same
 expectations against each — so the choice is about cost, reach and whose
 metadata log the relay lives in.
@@ -110,7 +110,7 @@ ALLOWED_HOMES = "<id>,<id>"
 ```
 
 Then point the daemon at it: paste `wss://tend-relay.<account>.workers.dev/hosts`
-into Settings › Phone, or for a developer `TEND_RELAY_URL=…` in the daemon's
+into Settings › Connections, or for a developer `TEND_RELAY_URL=…` in the daemon's
 environment or that URL in `<state directory>/relay.url`. The `*.workers.dev`
 hostname is the unfriendly, internal one — never the product's landing domain.
 
@@ -156,7 +156,7 @@ to paste. It picks the machine's first LAN address on macOS and Linux;
 override it with `TEND_RELAY_ADDRESS`, and the port with `PORT`.
 
 - **Same LAN.** Run it on any always-on box. Paste
-  `ws://<lan address>:7430/hosts` into Settings › Phone on the desktop. The
+  `ws://<lan address>:7430/hosts` into Settings › Connections on the desktop. The
   phone reaches the same relay when it is on that network; away from it, the
   phone's direct LAN line to the daemon is unavailable too, so a LAN-only
   relay is for a home that never leaves.
