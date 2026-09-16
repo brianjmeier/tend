@@ -1,10 +1,9 @@
-# Brian's Tend setup
+# Brian's Tend setup — reference snapshot
 
-The source of Brian's contexts, with example machine and organization names in
-place of the real ones. Changes are made here — tests beside the code, a PR on
-this repository — and mirrored into the installed configuration (the
-`ai-sharing` repository, `brian-setup/tend/`) after they merge, where the real
-names are restored. This directory is not what the app runs; the mirror is.
+A sanitized source snapshot of Brian's current setup, copied from ai-sharing on
+2026-09-13. It lets an agent with only this repository understand the authored
+workflow. This is an independent copy, not a live connection to Brian's setup.
+The live setup is managed separately; this directory contains only sanitized source.
 
 ## Start here
 
