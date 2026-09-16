@@ -1,6 +1,6 @@
 // view.ts — what the page is drawn from: every run newest first, each with its state (working · reported · gone), its findings as rows, its proposed edits as cards with what a person discarded, the facts the worker kept. Imports memory (types). Nothing here reaches node: safe in a view bundle.
 
-import type { Edit, Fact, Finding, Run, Severity, State } from "./memory"
+import type { Edit, Fact, Finding, Report, Run, Severity, State } from "./memory"
 
 export type RunState = "working" | "reported" | "gone"
 
@@ -17,15 +17,21 @@ const stateOf = (run: Run, sessions: readonly SessionGlance[]): RunState => {
   return sessions.some((session) => session.id === run.session && session.alive) ? "working" : "gone"
 }
 
-const drawnRun = (run: Run, sessions: readonly SessionGlance[]): DrawnRun => ({
-  id: run.id,
-  at: new Date(run.at).toISOString(),
-  session: run.session,
-  state: stateOf(run, sessions),
-  findings: (run.report?.findings ?? []).map((finding, index) => ({ ...finding, id: `${run.id}:f${index}` })),
-  edits: (run.report?.edits ?? []).map((edit, index) => ({ ...edit, id: `${run.id}:e${index}`, index, isDiscarded: run.discarded.includes(index) })),
-  facts: run.report?.facts ?? [],
-})
+/** A run still without its report draws as one that found nothing. */
+const NOTHING_YET: Report = { findings: [], edits: [], facts: [] }
+
+const drawnRun = (run: Run, sessions: readonly SessionGlance[]): DrawnRun => {
+  const report = run.report ?? NOTHING_YET
+  return {
+    id: run.id,
+    at: new Date(run.at).toISOString(),
+    session: run.session,
+    state: stateOf(run, sessions),
+    findings: report.findings.map((finding, index) => ({ ...finding, id: `${run.id}:f${index}` })),
+    edits: report.edits.map((edit, index) => ({ ...edit, id: `${run.id}:e${index}`, index, isDiscarded: run.discarded.includes(index) })),
+    facts: report.facts,
+  }
+}
 
 export const drawOf = (state: State, sessions: readonly SessionGlance[], window: { from: number; to: number }): RetrospectiveDraw => ({
   runs: [...state.runs].sort((a, b) => b.at - a.at).map((run) => drawnRun(run, sessions)),

@@ -1,6 +1,7 @@
-// brief.ts — what the retrospective worker is told: the brief verbatim (the ruling of 2026-09-15), the settings it reads the world through, the criteria as they stand, the ledger's window inlined one record per line, and the report as its last word. Imports lib/landing-judgment, lib/ledger (the record's type), memory, settings. No name inside: the person is "a person".
+// brief.ts — what the retrospective worker is told: the brief verbatim (the ruling of 2026-09-15), the settings it reads the world through, the criteria as they stand, the ledger's window inlined one record per line, and the report as its last word. Imports lib/landing-judgment, lib/lanes/memory (the record's word for no url), lib/ledger (the record's type), memory, settings. No name inside: the person is "a person".
 
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
+import { NO_URL } from "./lib/lanes/memory"
 import type { LedgerRecord } from "./lib/ledger"
 import { WINDOW } from "./memory"
 import type { Settings } from "./settings"
@@ -26,7 +27,7 @@ const REPORT_CONTRACT = "When you are done, file `actions.retrospective.report` 
 
 const date = (at: number): string => new Date(at).toISOString().slice(0, 10)
 
-const subjectOf = (record: LedgerRecord): string => (record.subject.url === "" ? `${record.subject.id} ${record.subject.title}` : `${record.subject.id} ${record.subject.title} (${record.subject.url})`)
+const subjectOf = (record: LedgerRecord): string => (record.subject.url === NO_URL ? `${record.subject.id} ${record.subject.title}` : `${record.subject.id} ${record.subject.title} (${record.subject.url})`)
 
 /** One record, one line: the day, where and which lane, the subject, whether it landed or held, the reason, at what stamp. */
 export const ledgerLine = (record: LedgerRecord): string => `- ${date(record.at)} · ${record.context} · ${record.lane} · ${subjectOf(record)} · ${record.land ? "landed" : "held"} · ${record.why} · at ${record.stamp}`

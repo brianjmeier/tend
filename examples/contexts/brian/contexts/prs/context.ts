@@ -204,8 +204,8 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 	};
 
 	const prInput = { pr: { type: "number", description: "The pull request number." } } as const;
-	const wordsInput = { ...prInput, instruction: { type: "string", optional: true, description: "Brian's words for the worker, from the desk composer." } } as const;
-	const textInput = { ...prInput, text: { type: "string", description: "What Brian typed." } } as const;
+	const wordsInput = { ...prInput, instruction: { type: "string", optional: true, description: "Your words for the worker, from the desk composer." } } as const;
+	const textInput = { ...prInput, text: { type: "string", description: "What you typed." } } as const;
 	const switchInput = { on: { type: "boolean", description: "true switches it on, false off." } } as const;
 	const modeInput = { mode: { type: "string", enum: ["off", "on"], description: "off: nothing starts by itself. on: workers start by themselves, and each decides whether its work lands or holds for your eyes, saying why." } } as const;
 	const draftInput = { ...prInput, draft: { type: "boolean", description: "True to convert to draft; false to mark ready for review." } } as const;

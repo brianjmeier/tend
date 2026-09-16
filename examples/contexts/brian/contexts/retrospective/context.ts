@@ -76,14 +76,14 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
     const brief = retrospectiveBrief(records, window, settings)
     const pending = unreportedRun(standing)
     const provided = await findOrCreateSession(tend.sessions, pending?.session ?? null, () => spawn(tend, ctx, brief))
-    if (provided.how === "created") {
-      const at = now()
-      const started: Run = { id: runIdOf(at), at, session: provided.id, report: null, discarded: [] }
-      await save({ runs: [started, ...standing.runs] })
-      return { run: started.id, spawned: [provided.id], records: records.length, words: `Retrospective started over ${records.length} ${records.length === 1 ? "record" : "records"}.` }
+    if (pending !== null && provided.how !== "created") {
+      await tend.sessions.send({ id: provided.id, body: brief })
+      return { run: pending.id, spawned: [], records: records.length, words: "The retrospective already on the run was told to run again." }
     }
-    await tend.sessions.send({ id: provided.id, body: brief })
-    return { run: pending!.id, spawned: [], records: records.length, words: "The retrospective already on the run was told to run again." }
+    const at = now()
+    const started: Run = { id: runIdOf(at), at, session: provided.id, report: null, discarded: [] }
+    await save({ runs: [started, ...standing.runs] })
+    return { run: started.id, spawned: [provided.id], records: records.length, words: `Retrospective started over ${records.length} ${records.length === 1 ? "record" : "records"}.` }
   }
 
   const discardInput = { run: { type: "string", description: "The run's id, as the page names it." }, edit: { type: "number", description: "The edit's index in the run's report, from 0." } } as const

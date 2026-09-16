@@ -46,6 +46,15 @@ const sessionOf = (id: string, state: "running" | "resting" | undefined, now: nu
 
 const questionsText = (questions: string[]) => ["The builder sent the ticket back to Spec with questions:", ...questions.map((question) => `- ${question}`)].join("\n")
 
+const HELD_FOR_YOUR_EYES = "held for your eyes"
+
+/** The worker's word as the world remembers it: given outright at this stamp, else the draft's own hold, else none. */
+const landingOf = (remembered: Remembered, stamp: string): Memory["landing"] => {
+  if (remembered.landing !== undefined) return { ...remembered.landing, stamp }
+  if (remembered.draft === undefined) return null
+  return { by: "spec", stamp, land: false, why: remembered.draft.why ?? HELD_FOR_YOUR_EYES }
+}
+
 export const memoryOf = (given: WorldTicket, ticket: SourceTicket, world: World): Memory => {
   const remembered: Remembered = given.remembered ?? {}
   const now = nowOf(world)
@@ -60,8 +69,8 @@ export const memoryOf = (given: WorldTicket, ticket: SourceTicket, world: World)
     },
     handled: { ...(specced ? { spec: remembered.changedSinceSpec === true ? "older" : stamp } : {}), ...(remembered.landing === undefined ? {} : { [remembered.landing.by]: stamp }) },
     refs: remembered.pr === undefined ? [] : [{ kind: "pr", id: remembered.pr.id, ...(remembered.pr.url === undefined ? {} : { url: remembered.pr.url }) }],
-    draft: remembered.draft === undefined ? null : { kind: "spec", body: remembered.draft.body, land: false, why: remembered.draft.why ?? "held for your eyes" },
-    landing: remembered.landing === undefined ? (remembered.draft === undefined ? null : { by: "spec", stamp, land: false, why: remembered.draft.why ?? "held for your eyes" }) : { ...remembered.landing, stamp },
+    draft: remembered.draft === undefined ? null : { kind: "spec", body: remembered.draft.body, land: false, why: remembered.draft.why ?? HELD_FOR_YOUR_EYES },
+    landing: landingOf(remembered, stamp),
     question: remembered.ask?.question ?? null,
     instruction: remembered.backToSpec === undefined ? null : questionsText(remembered.backToSpec),
     failedAt: remembered.failedTwice === true ? stamp : null,

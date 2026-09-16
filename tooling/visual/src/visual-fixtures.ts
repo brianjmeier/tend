@@ -106,8 +106,8 @@ type S2Mine = {
   word?: string
 }
 const S2_MINE: Readonly<Record<number, S2Mine>> = {
-  3119: { plate: "needsYou", next: "fix CI — ADR Approval Gate", tones: ["bad", "none", "ok", "warn"], tone: "critical", press: { kind: "fix", label: "Fix", action: "watch" }, visible: true },
-  3075: { plate: "needsYou", next: "rebase onto main — conflict", nextThen: ["answer @alanpog's change request", "fix CI — ADR Approval Gate"], tones: ["bad", "bad", "bad", "none"], tone: "critical", press: { kind: "fix", label: "Fix", action: "watch" }, visible: true },
+  3119: { plate: "needsYou", next: "fix CI — ADR Approval Gate", tones: ["bad", "none", "ok", "warn"], tone: "critical", press: { kind: "fix", label: "Fix", action: "fix" }, visible: true },
+  3075: { plate: "needsYou", next: "rebase onto main — conflict", nextThen: ["answer @alanpog's change request", "fix CI — ADR Approval Gate"], tones: ["bad", "bad", "bad", "none"], tone: "critical", press: { kind: "fix", label: "Fix", action: "fix" }, visible: true },
   3131: { plate: "yours", next: "ready to merge", tones: ["ok", "none", "ok", "warn"], tone: null, press: null, visible: false, word: "ready · lands after #3075" },
   3080: { plate: "yours", next: "ready to merge", tones: ["ok", "ok", "ok", "none"], tone: null, press: { kind: "merge", label: "Auto merge", action: "merge" }, visible: true },
   3307: { plate: "yours", next: "ready to merge", tones: ["ok", "ok", "ok", "none"], tone: null, press: { kind: "merge", label: "Auto merge", action: "merge" }, visible: true },
@@ -1563,7 +1563,7 @@ const S2_DESK_BRANCH = "brian/the-4289-foundation-workspace-document-registry"
 const S2_DESK_SHA = "d5965a5f0c3b8e2a41d7f9c6b0e1a2d3c4f5a6b7"
 const s2DeskRow3075 = {
   plate: "needsYou",
-  glance: { dot: "bad", word: "rebase onto main — conflict", verb: { kind: "fix", label: "Fix", action: "watch", input: { pr: 3075 } }, tone: "critical", verbVisible: true },
+  glance: { dot: "bad", word: "rebase onto main — conflict", verb: { kind: "fix", label: "Fix", action: "fix", input: { pr: 3075 } }, tone: "critical", verbVisible: true },
   steps: [
     { id: "ci", label: "CI", state: "hollow", tone: "bad", facts: [{ text: "✕ ADR Approval Gate", tone: "error" }, { text: "12 of 13 green" }, { text: "2h ago" }], hand: null },
     { id: "review", label: "Review", state: "hollow", tone: "bad", facts: [{ text: "changes requested · @alanpog", tone: "error" }, { text: "CodeRabbit approved" }, { text: "approved ×1" }], hand: null },
@@ -1585,7 +1585,7 @@ const s2DeskRow3075 = {
     sessionId: "lane-3075",
   },
   ctas: [
-    { kind: "fix", label: "Fix", action: "watch", input: { pr: 3075 } },
+    { kind: "fix", label: "Fix", action: "fix", input: { pr: 3075 } },
   ],
 }
 const s2DeskBoard = {
@@ -1707,11 +1707,16 @@ const backlogContexts: readonly TendBoardContext[] = [
    with their reasons, a red PR of his, a market ask — the two rails off ·
    on, the read's age. */
 const PRS_LANES_NOW = FIXTURE_NOW
-const prGates = (tones: readonly [PrRow["gates"][number]["tone"], PrRow["gates"][number]["tone"], PrRow["gates"][number]["tone"], PrRow["gates"][number]["tone"]]): PrRow["gates"] => [
-  { id: "ci", tone: tones[0], facts: [tones[0] === "bad" ? "✕ failing" : tones[0] === "ok" ? "✓ green" : "running"] },
-  { id: "review", tone: tones[1], facts: [tones[1] === "ok" ? "approved" : "waiting for a review"] },
-  { id: "rebase", tone: tones[2], facts: [tones[2] === "bad" ? "brian/branch → main · conflict" : "brian/branch → main"] },
-  { id: "land", tone: tones[3], facts: [tones[3] === "ok" ? "auto merge on" : "auto merge off"] },
+type PrGateTone = PrRow["gates"][number]["tone"]
+const CI_FACT: Readonly<Record<PrGateTone, string>> = { bad: "✕ failing", ok: "✓ green", warn: "running", none: "running" }
+const REVIEW_FACT: Readonly<Record<PrGateTone, string>> = { bad: "waiting for a review", ok: "approved", warn: "waiting for a review", none: "waiting for a review" }
+const REBASE_FACT: Readonly<Record<PrGateTone, string>> = { bad: "brian/branch → main · conflict", ok: "brian/branch → main", warn: "brian/branch → main", none: "brian/branch → main" }
+const LAND_FACT: Readonly<Record<PrGateTone, string>> = { bad: "auto merge off", ok: "auto merge on", warn: "auto merge off", none: "auto merge off" }
+const prGates = (tones: readonly [PrGateTone, PrGateTone, PrGateTone, PrGateTone]): PrRow["gates"] => [
+  { id: "ci", tone: tones[0], facts: [CI_FACT[tones[0]]] },
+  { id: "review", tone: tones[1], facts: [REVIEW_FACT[tones[1]]] },
+  { id: "rebase", tone: tones[2], facts: [REBASE_FACT[tones[2]]] },
+  { id: "land", tone: tones[3], facts: [LAND_FACT[tones[3]]] },
 ]
 const prRow = (over: Partial<PrRow> & Pick<PrRow, "number" | "title" | "plate" | "headline">): PrRow => ({
   url: `https://github.com/get-theo-ai/monorepo/pull/${over.number}`, author: "dev-brian", head: `${over.number}a1b2c3d4e5f6`, branch: `brian/the-${over.number}`, base: "main",
@@ -1723,13 +1728,13 @@ const prRow = (over: Partial<PrRow> & Pick<PrRow, "number" | "title" | "plate" |
 const prSession = (id: string, running: boolean): PrRow["session"] => ({ id, running, checkout: `/clones/${id}`, startedAt: PRS_LANES_NOW - 22 * 60_000, lastActiveAt: PRS_LANES_NOW - 60_000 })
 const prsLanesDraw: PrsDrawLike & { readonly inbox: readonly unknown[] } = {
   rows: [
-    prRow({ number: 5172, title: "fix(gc): portfolio matter import tolerates empty counsel rows", plate: "needsYou", headline: "fix ready · held: touches the deadline migration", headlineTone: "warn", press: "push", landing: { by: "fix", stamp: "5172a1b2c3d4e5f6", land: false, why: "touches the deadline migration" }, next: "CI · green on the fix", then: ["Review · waiting for approval"], gates: prGates(["ok", "none", "ok", "none"]), session: prSession("fix-5172", false), waitingHours: 3 }),
-    prRow({ number: 5188, title: "refactor(auth): route scopes read the organization role once", author: "alanpog", isMine: false, plate: "needsYou", headline: "review ready · held: disagrees with the reviewer's ask", headlineTone: "warn", press: "post", landing: { by: "review", stamp: "5188a1b2c3d4e5f6", land: false, why: "disagrees with the reviewer's ask" }, draft: { kind: "reviewed", head: "5188a1b2c3d4e5f6", summary: "The scope read is right; the reviewer's ask to cache it would hide a stale role.", verdict: "COMMENT", findings: ["`roleOf` is read twice per request — once here, once in the guard."], land: false, why: "disagrees with the reviewer's ask" }, whyNot: { fix: ["not yours"], review: [] }, waitingHours: 26 }),
+    prRow({ number: 5172, title: "fix(gc): portfolio matter import tolerates empty counsel rows", plate: "needsYou", headline: "Fix ready · held: touches the deadline migration", headlineTone: "warn", press: "push", landing: { by: "fix", stamp: "5172a1b2c3d4e5f6", land: false, why: "touches the deadline migration" }, next: "CI · green on the fix", then: ["Review · waiting for approval"], gates: prGates(["ok", "none", "ok", "none"]), session: prSession("fix-5172", false), waitingHours: 3 }),
+    prRow({ number: 5188, title: "refactor(auth): route scopes read the organization role once", author: "alanpog", isMine: false, plate: "needsYou", headline: "Review ready · held: disagrees with the reviewer's ask", headlineTone: "warn", press: "post", landing: { by: "review", stamp: "5188a1b2c3d4e5f6", land: false, why: "disagrees with the reviewer's ask" }, draft: { kind: "reviewed", head: "5188a1b2c3d4e5f6", summary: "The scope read is right; the reviewer's ask to cache it would hide a stale role.", verdict: "COMMENT", findings: ["`roleOf` is read twice per request — once here, once in the guard."], land: false, why: "disagrees with the reviewer's ask" }, whyNot: { fix: ["not yours"], review: [] }, waitingHours: 26 }),
     prRow({ number: 5166, title: "feat(pl): bellwether cohort view reads the MDL pipeline snapshot", plate: "needsYou", headline: "conflict with main", headlineTone: "bad", headlineGate: "rebase", press: "fix", next: "Rebase · conflict with main", then: ["Review · waiting for approval"], gates: prGates(["none", "none", "bad", "none"]), whyNot: { fix: [], review: ["yours"] }, waitingHours: 50 }),
     prRow({ number: 5201, title: "feat(ingest): stream CCI fingerprints through the queue", author: "tiago", isMine: false, plate: "needsYou", headline: "asked you", headlineTone: "warn", headlineGate: "review", press: "review", whyNot: { fix: ["not yours"], review: [] }, waitingHours: 31 }),
     prRow({ number: 5185, title: "feat(cci): dedupe processing units by workspace-scoped fingerprint", plate: "working", headline: "fixing", headlineTone: "ok", press: "stop", next: "CI · failing", then: [], gates: prGates(["bad", "none", "ok", "none"]), session: prSession("fix-5185", true), waitingHours: 1 }),
-    prRow({ number: 5190, title: "chore(ci): pin bun 1.3.2 in the runner image", plate: "landed", headline: "pushed · one-line bump, tests green", headlineTone: "ok", landing: { by: "fix", stamp: "5190a1b2c3d4e5f6", land: true, why: "one-line bump, tests green" }, next: "CI · running", then: ["Review · waiting for approval"], gates: prGates(["warn", "none", "ok", "none"]), session: prSession("fix-5190", false), waitingHours: 0.2 }),
-    prRow({ number: 5194, title: "docs(adr): workspace scoping for the GC portfolio", author: "mariana", isMine: false, plate: "landed", headline: "reviewed · one finding, already addressed on the thread", headlineTone: "ok", landing: { by: "review", stamp: "5194a1b2c3d4e5f6", land: true, why: "one finding, already addressed on the thread" }, session: prSession("review-5194", false), whyNot: { fix: ["not yours"], review: ["reviewed at this head"] }, waitingHours: 5 }),
+    prRow({ number: 5190, title: "chore(ci): pin bun 1.3.2 in the runner image", plate: "landed", headline: "Pushed · one-line bump, tests green", headlineTone: "ok", landing: { by: "fix", stamp: "5190a1b2c3d4e5f6", land: true, why: "one-line bump, tests green" }, next: "CI · running", then: ["Review · waiting for approval"], gates: prGates(["warn", "none", "ok", "none"]), session: prSession("fix-5190", false), waitingHours: 0.2 }),
+    prRow({ number: 5194, title: "docs(adr): workspace scoping for the GC portfolio", author: "mariana", isMine: false, plate: "landed", headline: "Reviewed · one finding, already addressed on the thread", headlineTone: "ok", landing: { by: "review", stamp: "5194a1b2c3d4e5f6", land: true, why: "one finding, already addressed on the thread" }, session: prSession("review-5194", false), whyNot: { fix: ["not yours"], review: ["reviewed at this head"] }, waitingHours: 5 }),
     prRow({ number: 5180, title: "feat(devservers): least-privilege sandbox-secret access", plate: "yours", headline: "ready — turn auto merge on", headlineTone: "ok", headlineGate: "land", press: "autoMerge", next: "Merge · ready — turn auto merge on", then: [], gates: prGates(["ok", "ok", "ok", "none"]), waitingHours: 9 }),
     prRow({ number: 5203, title: "chore(ci): split the e2e matrix by product", author: "kaio", isMine: false, plate: "volunteers", headline: "", whyNot: { fix: ["not yours"], review: [] }, waitingHours: 14 }),
     prRow({ number: 5150, title: "fix(pl): bellwether export loses the plaintiff's county", author: "kaio", isMine: false, plate: "later", laterGroup: "with-author", headline: "not asked", whyNot: { fix: ["not yours"], review: ["not asked"] }, waitingHours: 40 }),

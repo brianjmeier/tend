@@ -78,7 +78,7 @@ export const lanes: Lane[] = [specLane, startLane, cleanupLane]
 const questionsText = (questions: string[]) => ["The builder sent the ticket back to Spec with questions:", ...questions.map((question) => `- ${question}`)].join("\n")
 
 /** What a session is told when it would make a second proposal on a ticket, whichever way it tried. */
-export const proposalWaitsText = (id: string, standing: Proposal) => `A proposal (${standing.kind}) already waits on ${id}; Brian posts or discards it first. End your turn and wait.`
+export const proposalWaitsText = (id: string, standing: Proposal) => `A proposal (${standing.kind}) already waits on ${id}; a person posts or discards it first. End your turn and wait.`
 
 const PR_NUMBER = /(\d+)$/
 const isUrl = (text: string) => /^https?:\/\//.test(text)

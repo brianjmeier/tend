@@ -132,7 +132,7 @@ describe("a muted PR", () => {
 describe("a review Tend drafted", () => {
 	test("waits under Needs you for Post, the reviewer's reason for holding it on the row", () => {
 		const drafted = seenPr(world({ number: 3462, remembered: { draft: { event: "APPROVE", findings: 2, why: "first time reviewing this author" } } }), 3462);
-		expect(drafted).toMatchObject({ plate: "needsYou", headline: "review ready · held: first time reviewing this author", tone: "warn", press: "Post", landing: { land: false, why: "first time reviewing this author" } });
+		expect(drafted).toMatchObject({ plate: "needsYou", headline: "Review ready · held: first time reviewing this author", tone: "warn", press: "Post", landing: { land: false, why: "first time reviewing this author" } });
 	});
 
 	test("a review still running is Working, with Stop on the row", () => {
@@ -144,20 +144,20 @@ describe("a review Tend drafted", () => {
 describe("the worker's word on landing", () => {
 	test("a fix held for Brian needs him with Push, the reason on the row; pushed, it stands under Landed with its reason and no press", () => {
 		const held = seenPr(world(mine(3260, { ci: "failing", remembered: { landing: { by: "fix", land: false, why: "touches the deadline migration" } } })), 3260);
-		expect(held).toMatchObject({ plate: "needsYou", headline: "fix ready · held: touches the deadline migration", tone: "warn", press: "Push", landing: { land: false, why: "touches the deadline migration" } });
+		expect(held).toMatchObject({ plate: "needsYou", headline: "Fix ready · held: touches the deadline migration", tone: "warn", press: "Push", landing: { land: false, why: "touches the deadline migration" } });
 		const pushed = seenPr(world(mine(3260, { ci: "running", remembered: { landing: { by: "fix", land: true, why: "one-line version bump, tests green" } } })), 3260);
-		expect(pushed).toMatchObject({ plate: "landed", headline: "pushed · one-line version bump, tests green", tone: "ok", press: null });
+		expect(pushed).toMatchObject({ plate: "landed", headline: "Pushed · one-line version bump, tests green", tone: "ok", press: null });
 	});
 
 	test("a review posted at this head stands under Landed with its reason; an older head's landing says nothing", () => {
 		const reviewed = seenPr(world({ number: 3462, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "one finding, already addressed" } } }), 3462);
-		expect(reviewed).toMatchObject({ plate: "landed", headline: "reviewed · one finding, already addressed", tone: "ok", press: null });
+		expect(reviewed).toMatchObject({ plate: "landed", headline: "Reviewed · one finding, already addressed", tone: "ok", press: null });
 		expect(page(world(asked3473, { number: 3462, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "one finding" } } })).landed).toEqual([3462]);
 	});
 
 	test("a held fix and a held review are the Inbox's", () => {
 		const inbox = inboxOf(world(mine(3260, { ci: "failing", remembered: { landing: { by: "fix", land: false, why: "touches auth" } } }), { number: 3462, remembered: { draft: { event: "APPROVE", why: "first time" } } }));
-		expect(inbox.map((item) => [item.id, item.what])).toEqual([["pr:3260", "fix ready · held: touches auth"], ["pr:3462", "review ready · held: first time"]]);
+		expect(inbox.map((item) => [item.id, item.what])).toEqual([["pr:3260", "Fix ready · held: touches auth"], ["pr:3462", "Review ready · held: first time"]]);
 	});
 });
 

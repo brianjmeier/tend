@@ -2,7 +2,7 @@
 
 import { claimMarker, closeMarker, short, threadsAwaitingAuthor } from "./facts"
 import type { Head, GitHubFacts } from "./facts"
-import { landingJudgment } from "./lib/landing-judgment"
+import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { fresh, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
 import type { Filed } from "./lib/lanes/store"
 import type { LaneName, Outcome, PullRequest, Report, Review, SwitchName, Verdict } from "./memory"
@@ -32,8 +32,10 @@ const REVIEW_LANDING = "Landing here is the review being posted on GitHub as you
 
 const saidBy = (me: string, instruction: string | null) => instruction !== null && `\n@${me} says: ${instruction}`
 
+const FILE_THE_REPORT = "Finish by filing `actions.prs.report` — the report is the completion boundary, never prose alone:"
+
 const FIX_REPORT = [
-  "Finish by filing `actions.prs.report` — the report is the completion boundary, never prose alone:",
+  FILE_THE_REPORT,
   "- kind `pushed` with `head` (the full 40-hex SHA you pushed), `summary` and `why`;",
   "- kind `ready` with `summary` and `why` when you held the fix — committed, not pushed;",
   "- kind `question` with `question` when only a person can decide — one concrete question;",
@@ -42,7 +44,7 @@ const FIX_REPORT = [
 ]
 
 const REVIEW_REPORT = [
-  "Finish by filing `actions.prs.report` — the report is the completion boundary, never prose alone:",
+  FILE_THE_REPORT,
   "- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES | COMMENT), `summary` (the review body), `findings` (one line each), `land` and `why`;",
   "- kind `question` with `question` when a material clarification prevents a verdict;",
   "- kind `failed` with `reason` when you could not finish.",
@@ -57,7 +59,7 @@ export const fixBrief = (pr: PullRequest, me: string) => lines([
   pr.gh.hasChangesRequested && `- A reviewer requested changes; address them.`,
   threadsAwaitingAuthor(pr.gh, me).length > 0 && `- ${threadsAwaitingAuthor(pr.gh, me).length} review threads await your reply.`,
   `- Reply in every review thread you address; do not resolve human threads (resolve bot threads you fully addressed).`,
-  landingJudgment(),
+  LANDING_JUDGMENT,
   FIX_LANDING,
   ...FIX_REPORT,
   saidBy(me, pr.memory.instruction),
@@ -68,7 +70,7 @@ export const reviewBrief = (pr: PullRequest, me: string) => lines([
   "Use the `review-pr` skill in Tend PR-context mode. Do not post to GitHub yourself; the PRs context posts.",
   pr.gh.myLastReviewAt !== null && `You reviewed ${short(pr.gh.myLastReviewAt)} before; review the diff since then.`,
   pr.gh.isAdr && `- This is an ADR: never approve — its owners read and sign it off themselves. Request changes or comment; an approving verdict is posted as a comment saying so.`,
-  landingJudgment(),
+  LANDING_JUDGMENT,
   REVIEW_LANDING,
   ...REVIEW_REPORT,
   saidBy(me, pr.memory.instruction),
@@ -77,7 +79,7 @@ export const reviewBrief = (pr: PullRequest, me: string) => lines([
 export const rereviewBrief = (pr: PullRequest, draft: Review) => lines([
   `Your draft review of PR #${pr.gh.number} covers head ${short(draft.head)}. The head moved from ${short(draft.head)} to ${short(pr.gh.head)}.`,
   `Refetch, review the diff since ${short(draft.head)}, and file \`reviewed\` again at ${short(pr.gh.head)} with the findings that still hold, deciding afresh whether it lands or holds. Do not post to GitHub yourself.`,
-  landingJudgment(),
+  LANDING_JUDGMENT,
   REVIEW_LANDING,
 ])
 

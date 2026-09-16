@@ -18,8 +18,9 @@ export type Landing = { land: boolean; why: string }
 /** A landing as the memory keeps it: which lane's worker said it and at which stamp. A landed word stays on the row until the next stamp; a held one until Push, Post or Open. */
 export type Landed<L extends string = string> = Landing & { by: L; stamp: Stamp }
 
-/** One line of the ledger: a landing or a hold, by which lane on which subject, and the reason the retrospective reads a week later. */
+/** One line of the ledger: a landing or a hold, by which lane on which subject, and the reason the retrospective reads a week later. `NO_URL` is the record's word for a subject the source gives no url. */
 export type LedgerSubject = { id: string; url: string; title: string }
+export const NO_URL = ""
 export type LedgerRecord = { at: number; context: string; lane: string; subject: LedgerSubject; stamp: Stamp; land: boolean; why: string; session: string }
 
 export type Memory<D, L extends string = string> = {
@@ -116,7 +117,7 @@ export const refused = <D, L extends string>(memory: Memory<D, L>, stamp: Stamp,
   ({ ...memory, pending: null, actionError, failedAt: stamp, retriedAt: memory.failedAt === stamp ? stamp : memory.retriedAt })
 
 export const presses = {
-  /** A press is Brian's will: a press of a lane whose work stands for good (`undoes`) asks for it afresh. */
+  /** A press of a lane whose work stands for good (`undoes`) asks for it afresh. */
   press:    <D, L extends string>(m: Memory<D, L>, lane: L, words: string | null, undoes: L | null = null): Memory<D, L> =>
     ({ ...m, pressed: true, pressedFor: lane, instruction: words ?? m.instruction, question: null, handled: undoes === null ? m.handled : without(m.handled, undoes) }),
   /** The lane's standing work is undone: its stamp forgotten. */
@@ -146,6 +147,9 @@ export const isMutedAt = <D>(memory: Memory<D>, stamp: Stamp) => memory.mutedAt 
 export const isHandledBy = <D, L extends string>(memory: Memory<D, L>, stamp: Stamp, lane: L) => memory.handled[lane] === stamp
 /** The lane's work stands, whatever the stamp: specced is specced until undone. */
 export const isHandledFor = <D, L extends string>(memory: Memory<D, L>, lane: L) => memory.handled[lane] !== undefined
+/** The worker's word as the row reads it; a memory from before words were kept says nothing. */
+export const NO_WORD: Landing = { land: false, why: "" }
+export const wordOf = <D, L extends string>(memory: Memory<D, L>): Landing => memory.landing ?? NO_WORD
 /** The lane's worker landed its work at this stamp: the row says so, with the reason, until the stamp moves. */
 export const hasLandedAt = <D, L extends string>(memory: Memory<D, L>, stamp: Stamp, lane: L) => memory.landing !== null && memory.landing.land && memory.landing.by === lane && memory.landing.stamp === stamp
 /** The lane's worker holds its work at this stamp for a person's eyes: Push, Post or Open lets it go. */

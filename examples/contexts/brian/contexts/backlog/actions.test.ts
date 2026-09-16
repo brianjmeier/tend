@@ -198,10 +198,10 @@ describe("a spec worker that holds a write", () => {
     const tend = await standing([{ id: "THE-1" }, { id: "THE-9", status: "done" }], { speccing: "on" })
     const worker = await tend.specWorker("THE-1")
     const told = await comment(tend.world, worker, "THE-9", "Duplicate of THE-1 — closing there.", "it closes another ticket")
-    expect(told).toEqual({ waits: true, words: "Proposed on THE-1: it waits for Brian on the desk, who posts or discards it. End your turn." })
+    expect(told).toEqual({ waits: true, words: "Proposed on THE-1: it waits for a person on the desk, who posts or discards it. End your turn." })
     expect(commented(tend)).toEqual([])
     expect(tend.row("THE-1")).toMatchObject({ press: "post", headline: "Proposes a comment · held: it closes another ticket", headlineTone: "warn", draft: { kind: "comment", id: "THE-9", text: "Duplicate of THE-1 — closing there.", why: "it closes another ticket", by: "spec" } })
-    await expect(update(tend.world, worker, "THE-1", { priority: "high" }, "it raises the priority")).rejects.toThrow("A proposal (comment) already waits on THE-1; Brian posts or discards it first.")
+    await expect(update(tend.world, worker, "THE-1", { priority: "high" }, "it raises the priority")).rejects.toThrow("A proposal (comment) already waits on THE-1; a person posts or discards it first.")
     tend.rests(worker)
     await tend.tick()
     expect(tend.row("THE-1")).toMatchObject({ press: "post", headline: "Proposes a comment · held: it closes another ticket" })
@@ -209,7 +209,7 @@ describe("a spec worker that holds a write", () => {
     expect(commented(tend)).toEqual([{ kind: "commented", ticket: "THE-9", body: "Duplicate of THE-1 — closing there." }])
     expect(tend.row("THE-1")).toMatchObject({ draft: null, isSpecced: false })
     /* The worker hears what became of it, and goes on. */
-    expect(tend.spoken.at(-1)).toEqual({ session: (worker as { sessionId: string }).sessionId, words: "Brian posted your comment on THE-1; it is on Linear · THE now." })
+    expect(tend.spoken.at(-1)).toEqual({ session: (worker as { sessionId: string }).sessionId, words: "A person posted your comment on THE-1; it is on Linear · THE now." })
   })
 
   test("its update waits as a proposal Brian may discard, and Linear never hears of it", async () => {
@@ -221,7 +221,7 @@ describe("a spec worker that holds a write", () => {
     await tend.discard("THE-1")
     expect(updated(tend)).toEqual([])
     expect(tend.row("THE-1")).toMatchObject({ draft: null, priority: "none" })
-    expect(tend.spoken.at(-1)).toEqual({ session: (worker as { sessionId: string }).sessionId, words: "Brian discarded your update on THE-1." })
+    expect(tend.spoken.at(-1)).toEqual({ session: (worker as { sessionId: string }).sessionId, words: "A person discarded your update on THE-1." })
   })
 
   test("its split waits as one proposal of several tickets; Post creates them under the parent, assigned to Brian, and the page lists them", async () => {

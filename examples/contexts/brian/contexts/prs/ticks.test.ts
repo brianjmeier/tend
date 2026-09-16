@@ -10,7 +10,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { landingJudgment } from "./lib/landing-judgment";
+import { LANDING_JUDGMENT } from "./lib/landing-judgment";
 import { tendOf, type Tend } from "./testing/tend";
 import { headOf, ME, type Happened, type World, type WorldPull } from "./testing/world";
 
@@ -263,12 +263,12 @@ describe("a pressed Fix", () => {
 	test("the brief carries the landing judgment, switch on or pressed alike: the worker decides whether its fix lands or holds, never a setting", async () => {
 		const on = await standing({ switches: { fixing: "on" }, prs: [red(3260)] });
 		await on.tick();
-		expect(started(on)[0]!.goal).toContain(landingJudgment());
+		expect(started(on)[0]!.goal).toContain(LANDING_JUDGMENT);
 
 		const pressed = await standing({ prs: [red(3260)] });
 		await pressed.press.fix(3260);
 		await pressed.tick();
-		expect(started(pressed)[0]!.goal).toContain(landingJudgment());
+		expect(started(pressed)[0]!.goal).toContain(LANDING_JUDGMENT);
 	});
 });
 
@@ -298,7 +298,7 @@ describe("a fix worker's report", () => {
 		const tend = await reported({ pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED, why: "one-line fix, tests green" }, { head: PUSHED, lastCommitBy: ME, ci: "running" });
 		expect(started(tend)).toHaveLength(1);
 		expect(spoken(tend)).toEqual([]);
-		expect(row(tend, 3260)).toMatchObject({ plate: "landed", headline: "pushed · one-line fix, tests green", tone: "ok", press: null, landing: { land: true, why: "one-line fix, tests green" } });
+		expect(row(tend, 3260)).toMatchObject({ plate: "landed", headline: "Pushed · one-line fix, tests green", tone: "ok", press: null, landing: { land: true, why: "one-line fix, tests green" } });
 		expect(tend.ledger).toMatchObject([{ context: "prs", lane: "fix", subject: { id: "#3260" }, stamp: PUSHED, land: true, why: "one-line fix, tests green", session: "sess-1" }]);
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
@@ -323,7 +323,7 @@ describe("a fix worker's report", () => {
 
 	test("a fix held: the row needs Brian with Push and the worker's reason; Push tells the worker to push, its push lands, and the reason leaves the row with the next head", async () => {
 		const tend = await reported({ pr: 3260, verdict: "ready", why: "touches the deadline migration" });
-		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", headline: "fix ready · held: touches the deadline migration", tone: "warn", press: "Push" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", headline: "Fix ready · held: touches the deadline migration", tone: "warn", press: "Push" });
 		expect(tend.ledger).toMatchObject([{ lane: "fix", land: false, why: "touches the deadline migration" }]);
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
@@ -334,7 +334,7 @@ describe("a fix worker's report", () => {
 		tend.worker("sess-1", "resting");
 		tend.github(3260, { head: PUSHED, lastCommitBy: ME, ci: "running" });
 		await tend.tick();
-		expect(row(tend, 3260)).toMatchObject({ plate: "landed", headline: "pushed · pushed on Brian's word" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "landed", headline: "Pushed · pushed on Brian's word" });
 		tend.github(3260, { head: "f".repeat(40), lastCommitBy: ME, ci: "green" });
 		await tend.tick();
 		expect(row(tend, 3260)).toMatchObject({ plate: "yours" });
@@ -444,7 +444,7 @@ describe("Reviewing on", () => {
 	test("a review the reviewer lands is posted at once, at the head it reviewed, and the row stands under Landed with its reason", async () => {
 		const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7), asked(8)] });
 		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain(landingJudgment());
+		expect(started(tend)[0]!.goal).toContain(LANDING_JUDGMENT);
 		await tend.reports.review("sess-1", { pr: 7, event: "APPROVE", head: "7deadbeef".padEnd(40, "0"), why: "one finding, already addressed" });
 		await tend.reports.review("sess-2", { pr: 8, event: "REQUEST_CHANGES", why: "the same kind of change request landed on this repo last week" });
 		tend.worker("sess-1", "resting");
@@ -452,7 +452,7 @@ describe("Reviewing on", () => {
 		await tend.tick();
 		expect(posted(tend)).toMatchObject([{ kind: "posted", pr: 7, head: "7deadbeef".padEnd(40, "0"), event: "APPROVE" }, { pr: 8, event: "REQUEST_CHANGES" }]);
 		expect((await tend.remembered(7)).draft).toBeNull();
-		expect(row(tend, 7)).toMatchObject({ plate: "landed", headline: "reviewed · one finding, already addressed", tone: "ok" });
+		expect(row(tend, 7)).toMatchObject({ plate: "landed", headline: "Reviewed · one finding, already addressed", tone: "ok" });
 		expect(tend.ledger.map((record) => [record.subject.id, record.lane, record.land])).toEqual([["#7", "review", true], ["#8", "review", true]]);
 	});
 
@@ -468,7 +468,7 @@ describe("Reviewing on", () => {
 		await tend.tick();
 		expect(posted(tend)).toEqual([]);
 		expect(row(tend, 9)).toMatchObject({ plate: "needsYou", press: "Post" });
-		expect(row(tend, 7)).toMatchObject({ plate: "needsYou", headline: "review ready · held: first time reviewing this author", tone: "warn", press: "Post", landing: { land: false, why: "first time reviewing this author" } });
+		expect(row(tend, 7)).toMatchObject({ plate: "needsYou", headline: "Review ready · held: first time reviewing this author", tone: "warn", press: "Post", landing: { land: false, why: "first time reviewing this author" } });
 		expect(tend.ledger.map((record) => [record.subject.id, record.land, record.why])).toEqual([["#7", false, "first time reviewing this author"], ["#8", false, "it blocks a reviewer"], ["#9", false, "held for your eyes"]]);
 		await tend.press.post(7);
 		expect(posted(tend)).toMatchObject([{ pr: 7, event: "APPROVE" }]);

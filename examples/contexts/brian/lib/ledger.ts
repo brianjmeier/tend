@@ -10,7 +10,7 @@ export type { LedgerRecord, LedgerSubject } from "./lanes/memory"
 
 export const ledgerPath = (environment: Readonly<Record<string, string | undefined>>, context: string): string => stateRoot(environment, "ledger", `${context}.jsonl`)
 
-export const encodeRecord = (record: LedgerRecord): string => `${JSON.stringify(record)}\n`
+const encodeRecord = (record: LedgerRecord): string => `${JSON.stringify(record)}\n`
 
 /** Every record on the file, in the order written; a blank line is nothing. */
 export const decodeLedger = (text: string): LedgerRecord[] =>

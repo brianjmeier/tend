@@ -254,7 +254,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
   })
 
   const idInput = { id: { type: "string", description: "The ticket's id, as the source names it: THE-4335." } } as const
-  const wordsInput = { ...idInput, instruction: { type: "string", optional: true, description: "Brian's words for the worker, from the desk composer." } } as const
+  const wordsInput = { ...idInput, instruction: { type: "string", optional: true, description: "Your words for the worker, from the desk composer." } } as const
   const modeInput = { name: { type: "string", enum: ["speccing", "starting"], description: "Which lane." }, mode: { type: "string", enum: ["off", "on"], description: "off: nothing starts by itself. on: the lane starts on its own, and its worker decides whether the spec or the pull request lands or holds for your eyes, saying why." } } as const
   const clauseInput = {
     type: "object",
@@ -421,7 +421,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
         run: verb<InferActionInput<typeof commentInput>>((world, caller, input) => verbs.comment(world, caller, input.id, input.text, input.hold)),
       },
       create: {
-        description: "Create a ticket, assigned to Brian; a status is a follow-up update. With `hold`, it waits for a person as a proposal.",
+        description: "Create a ticket, assigned to the Backlog's owner; a status is a follow-up update. With `hold`, it waits for a person as a proposal.",
         input: createInput, access: "all",
         run: verb<InferActionInput<typeof createInput>>((world, caller, input) => verbs.create(world, caller, input, input.hold)),
       },

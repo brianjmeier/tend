@@ -9,7 +9,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { buildBrief, specBrief } from "./briefs"
-import { landingJudgment } from "./lib/landing-judgment"
+import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { EMPTY_MEMORY, type Mode, type Subject } from "./memory"
 import type { Settings } from "./settings"
 import type { Ticket } from "./sources/contract"
@@ -26,12 +26,11 @@ const HOLDS = ["It reaches someone.", "It is bigger than the ask.", "You disagre
 
 describe("the landing judgment", () => {
   test("lands by default, names the six holds, asks for shared memory first, and wants the specific fact as the why", () => {
-    const judgment = landingJudgment()
-    expect(judgment).toContain("Land by default. Hold when any of these is true, and name which:")
-    for (const hold of HOLDS) expect(judgment).toContain(`- ${hold}`)
-    expect(judgment).toContain("recall shared memory for this repo, this ticket and — on a review — this reviewer, if shared memory is available")
-    expect(judgment).toContain("file the report with `land` and a one-sentence `why`")
-    expect(judgment).toContain('not "risky" but "touches the deadline migration"')
+    expect(LANDING_JUDGMENT).toContain("Land by default. Hold when any of these is true, and name which:")
+    for (const hold of HOLDS) expect(LANDING_JUDGMENT).toContain(`- ${hold}`)
+    expect(LANDING_JUDGMENT).toContain("recall shared memory for this repo, this ticket and — on a review — this reviewer, if shared memory is available")
+    expect(LANDING_JUDGMENT).toContain("file the report with `land` and a one-sentence `why`")
+    expect(LANDING_JUDGMENT).toContain('not "risky" but "touches the deadline migration"')
   })
 })
 
@@ -60,7 +59,7 @@ describe("the spec brief", () => {
   test("the brief carries the landing judgment, switch on or pressed alike, and says what landing and holding is for a spec: a comment on the ticket, or a draft for a person to post", () => {
     for (const mode of ["on", "off"] as const) {
       const brief = specBrief(subject({ id: "THE-1" }, mode), SETTINGS)
-      expect(brief).toContain(landingJudgment())
+      expect(brief).toContain(LANDING_JUDGMENT)
       expect(brief).toContain("Landing here is the spec being commented on the ticket as you filed it: file `spec` with `land: true`.")
       expect(brief).toContain("Holding is filing `spec` with `land: false`")
     }
@@ -104,7 +103,7 @@ describe("the build brief", () => {
   test("the brief carries the landing judgment, switch on or pressed alike, and says what landing and holding is for a build: the pull request opened, or the branch pushed and held until a person says Open the pull request", () => {
     for (const mode of ["on", "off"] as const) {
       const brief = buildBrief(subject({ id: "THE-1" }, mode), SETTINGS)
-      expect(brief).toContain(landingJudgment())
+      expect(brief).toContain(LANDING_JUDGMENT)
       expect(brief).toContain("Landing here is opening the pull request")
       expect(brief).toContain("Holding is pushing the branch without opening the pull request: file `ready` with `summary`, `branch` and `why`")
       expect(brief).toContain("tells you `Open the pull request.`")

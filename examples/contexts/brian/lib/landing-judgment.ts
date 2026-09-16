@@ -13,5 +13,3 @@ export const LANDING_JUDGMENT = [
   "",
   "Either way, file the report with `land` and a one-sentence `why`. The reason is read a week later by the loop that tunes these criteria, so make it the specific fact, not the category: not \"risky\" but \"touches the deadline migration\"; not \"small\" but \"one-line version bump, tests green\".",
 ].join("\n")
-
-export const landingJudgment = (): string => LANDING_JUDGMENT

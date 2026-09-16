@@ -3,8 +3,8 @@
 import { emptyMemory, type Memory as LaneMemory, type Outcome as LaneOutcome, type Switches as LaneSwitches } from "./lib/lanes/memory"
 import type { Draft, Patch, Ticket } from "./sources/contract"
 
-export type { Landed, Landing, Mode, Session, Stamp, Ref as WornRef } from "./lib/lanes/memory"
-export { currentSession, hasLandedAt, isHeldAt, presses, remember } from "./lib/lanes/memory"
+export type { Landed, Mode, Session, Stamp, Ref as WornRef } from "./lib/lanes/memory"
+export { currentSession, hasLandedAt, isHeldAt, NO_URL, presses, remember, wordOf } from "./lib/lanes/memory"
 
 /** What a spec worker files: the spec that goes onto the ticket as a comment, and its word on landing — `land` comments it, else it waits as a draft and `why` says what held it. The posted Spec card reads that comment. */
 export type Spec = { kind: "spec"; body: string; land: boolean; why: string }

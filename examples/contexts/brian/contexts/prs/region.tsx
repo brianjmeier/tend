@@ -514,16 +514,16 @@ function NextCard({ next, then, gates, press }: { readonly next: string; readonl
 /** The desk speaks the worker's word where the row does: the fixer held its commit (Push) or pushed it. */
 const isWorkersWord = (row: Row): boolean => row.press === "push" || row.plate === "landed";
 
-/** The lane whose word the card carries, in the rail's own word: the fixer's on his own PR; a lane the rail does not name keeps its own. */
-const LANE_WORD: Readonly<Partial<Record<LaneName, string>>> = { fix: "Fix", review: "Review" };
+/** The lane whose word the card carries, in the rail's own word: the fixer's on his own PR. */
+const LANE_WORD: Readonly<Record<LaneName, string>> = { fix: "Fix", review: "Review", nudge: "Nudge", cleanup: "Cleanup" };
 
-/** The worker's word on his own PR at this head, above the Next card under the lane's eyebrow: `fix ready · held: <why>` with Push, amber-bordered while it needs him; `pushed · <why>` at rest once it landed. */
+/** The worker's word on his own PR at this head, above the Next card under the lane's eyebrow: `Fix ready · held: <why>` with Push, amber-bordered while it needs him; `Pushed · <why>` at rest once it landed. */
 function WorkerCard({ row, press }: { readonly row: Row; readonly press: ReactNode }) {
 	const [word = "", ...facts] = row.headline.split(" · ").filter((fact) => fact.length > 0);
 	const state = stateOf(row);
 	return (
 		<div data-worker-word="" data-state={state} className={cx("mt-5 grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 rounded-card border bg-surface px-[14px] py-3 shadow-card", state === "needs" ? "border-amber" : "border-line-strong")}>
-			<span className="inline-flex items-center gap-[6px] text-eyebrow font-semibold uppercase tracking-[0.05em] text-faint"><StateDot state={state} className={dotClassOf(state)} />{row.landing === null ? "" : LANE_WORD[row.landing.by] ?? row.landing.by}</span>
+			<span className="inline-flex items-center gap-[6px] text-eyebrow font-semibold uppercase tracking-[0.05em] text-faint"><StateDot state={state} className={dotClassOf(state)} />{row.landing === null ? "" : LANE_WORD[row.landing.by]}</span>
 			<span className="flex min-w-0 flex-col gap-1">
 				<span className="text-pane-title font-medium text-ink">{word}</span>
 				{facts.length === 0 ? null : <span className="text-meta text-muted">{facts.join(" · ")}</span>}
@@ -724,9 +724,8 @@ function PrDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<PrsDr
 					{row.pending ? <div role="status" className="mt-5 text-note text-muted">{pendingNote(row)}</div> : <>
 					{row.question !== null ? <QuestionCard key={`${row.number}:${row.question}`} row={row} controls={controls} /> : null}
 					{row.isMine && isWorkersWord(row) ? <WorkerCard row={row} press={primary === null ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" />} /> : null}
-					{row.isMine
-						? row.next === null ? null : <NextCard next={row.next} then={row.then} gates={row.gates} press={primary === null || isWorkersWord(row) ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" instruction={words} onRun={sent} />} />
-						: <LeadCard row={row} controls={controls} instruction={words} onRun={sent} />}
+					{row.isMine && row.next !== null ? <NextCard next={row.next} then={row.then} gates={row.gates} press={primary === null || isWorkersWord(row) ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" instruction={words} onRun={sent} />} /> : null}
+					{row.isMine ? null : <LeadCard row={row} controls={controls} instruction={words} onRun={sent} />}
 					<Gates gates={row.gates} {...(row.isMine ? { land: <AutoMergeSwitch row={row} controls={controls} /> } : {})} />
 					<DraftCard row={row} controls={controls} />
 					{conversation === null ? (

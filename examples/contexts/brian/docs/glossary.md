@@ -94,7 +94,7 @@ still different questions asked at different moments.
   the ticket, a pull request is opened. The worker decides, by the landing
   judgment (`lib/landing-judgment.ts`, one prompt in every lane brief), and
   files its report with `land: true` and one specific sentence `why`. The
-  row says the reason (`pushed · <why>`, `Specced · <why>`); prs gathers
+  row says the reason (`Pushed · <why>`, `Specced · <why>`); prs gathers
   landed rows under the **Landed** plate until the next head. Never a
   setting: the rail (`off · on`) says whether a lane starts, never what its
   worker may finish.

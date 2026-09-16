@@ -3,7 +3,7 @@
 import { specLane, startLane } from "./lanes"
 import { pressed } from "./lib/lanes/lane"
 import { pick } from "./lib/lanes/rules"
-import { currentSession, hasLandedAt, isHeldAt, type Landed, type LaneName, type Proposal, type Session, type Subject, type Switches, type WornRef } from "./memory"
+import { currentSession, hasLandedAt, isHeldAt, wordOf, type Landed, type LaneName, type Proposal, type Session, type Subject, type Switches, type WornRef } from "./memory"
 import { PLATE_OF_STATUS } from "./page"
 import { hasBuilder, hasChangedSinceSpec, hasGivenUp, isMuted, isSpeccedFor, isSpeccing, ME, stampOf, stops, waits, type Holds } from "./rules"
 import type { Priority, Status } from "./sources/contract"
@@ -54,10 +54,10 @@ const isBuildHeld: Holds = (s) => isHeldAt(s.memory, stampOf(s), "start")
 const hasBuildLanded: Holds = (s) => hasLandedAt(s.memory, stampOf(s), "start")
 const hasSpecLanded: Holds = (s) => hasLandedAt(s.memory, stampOf(s), "spec")
 /** The worker's reason after the state word, never a setting: `Build ready · held: touches the auth middleware`. */
-const heldHeadline = (word: string, s: Subject) => `${word} · held: ${s.memory.landing?.why ?? ""}`
+const heldHeadline = (word: string, s: Subject) => `${word} · held: ${wordOf(s.memory).why}`
 const prWord = (s: Subject) => s.memory.refs.find((ref) => ref.kind === "pr")?.id ?? null
-const builtHeadline = (s: Subject) => ["Built", prWord(s), s.memory.landing?.why ?? ""].filter((fact) => fact !== null && fact !== "").join(" · ")
-const speccedHeadline = (s: Subject) => (hasSpecLanded(s, ME) ? `Specced · ${s.memory.landing?.why ?? ""}` : "Specced")
+const builtHeadline = (s: Subject) => ["Built", prWord(s), wordOf(s.memory).why].filter((fact) => fact !== null && fact !== "").join(" · ")
+const speccedHeadline = (s: Subject, me: string) => (hasSpecLanded(s, me) ? `Specced · ${wordOf(s.memory).why}` : "Specced")
 
 const blockedHeadline = (s: Subject) => `Blocked by ${s.ticket.blockedBy.join(", ")}`
 const ticketsWord = (count: number) => (count === 1 ? "a ticket" : `${count} tickets`)

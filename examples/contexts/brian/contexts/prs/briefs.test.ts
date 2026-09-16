@@ -8,7 +8,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { fixBrief, reviewBrief, rereviewBrief } from "./lanes";
-import { landingJudgment } from "./lib/landing-judgment";
+import { LANDING_JUDGMENT } from "./lib/landing-judgment";
 import { EMPTY_MEMORY, type PullRequest, type Review } from "./memory";
 import { factsOf } from "./testing/board";
 import { DEV, ME, type Pull } from "./testing/world";
@@ -21,8 +21,8 @@ describe("the fix brief", () => {
 		expect(brief).toContain("Fix PR #3260 (brian/the-3260 → main)");
 		expect(brief).toContain("Rebase onto main; resolve conflicts.");
 		expect(brief).toContain("CI is failing; make it green.");
-		expect(brief).toContain(landingJudgment());
-		expect(brief.indexOf("CI is failing")).toBeLessThan(brief.indexOf(landingJudgment()));
+		expect(brief).toContain(LANDING_JUDGMENT);
+		expect(brief.indexOf("CI is failing")).toBeLessThan(brief.indexOf(LANDING_JUDGMENT));
 		expect(brief).toContain("Landing here is pushing: push the branch and file `pushed`.");
 		expect(brief).toContain("Holding is committing without pushing: leave the commits on the branch, do not push, and file `ready`");
 		expect(brief).toContain("tells you `Push it.`");
@@ -43,7 +43,7 @@ describe("the review brief", () => {
 		const brief = reviewBrief(pull({ number: 7, requestedReviewers: [ME] }), DEV);
 		expect(brief).toContain("Review PR #7 (reviewer-alpha/the-7 → main)");
 		expect(brief).toContain("Do not post to GitHub yourself; the PRs context posts.");
-		expect(brief).toContain(landingJudgment());
+		expect(brief).toContain(LANDING_JUDGMENT);
 		expect(brief).toContain("Landing here is the review being posted on GitHub as you filed it: file `reviewed` with `land: true`.");
 		expect(brief).toContain("Holding is filing `reviewed` with `land: false`: the review waits as a draft for a person to read and post.");
 		expect(brief).toContain("`findings` (one line each), `land` and `why`;");
@@ -61,7 +61,7 @@ describe("the review brief", () => {
 		const brief = rereviewBrief(pull({ number: 7, requestedReviewers: [ME], head: "b".repeat(40) }), draft);
 		expect(brief).toContain("The head moved from aaaaaaa to bbbbbbb.");
 		expect(brief).toContain("deciding afresh whether it lands or holds");
-		expect(brief).toContain(landingJudgment());
+		expect(brief).toContain(LANDING_JUDGMENT);
 		expect(brief).toContain("Landing here is the review being posted on GitHub");
 	});
 });

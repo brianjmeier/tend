@@ -31,7 +31,7 @@ const write = async <T>(world: World, caller: Caller, hold: Hold, proposal: Writ
   const at = laneOf(world.store, caller)
   if (hold === undefined || at === null) return { waits: false, result: await apply() }
   await world.store.actions.propose(at.subject.ticket.id, { ...proposal, why: hold, by: at.lane })
-  return { waits: true, words: `Proposed on ${at.subject.ticket.id}: it waits for Brian on the desk, who posts or discards it. End your turn.` }
+  return { waits: true, words: `Proposed on ${at.subject.ticket.id}: it waits for a person on the desk, who posts or discards it. End your turn.` }
 }
 
 /* ——— read ——— */

@@ -399,7 +399,7 @@ describe("the Pull requests page", () => {
 		await waitFor(() => expect(calls).toEqual([{ action: "unmute", input: { pr: 3473 } }, { action: "mute", input: { pr: 3220 } }]));
 	});
 
-	test("a fix held for Brian's eyes needs him: `fix ready` amber with the fixer's reason muted after it, the dot haloed, Push as the lead; pushed, the row stands on Landed between Working and Yours — `pushed` green, the reason after it, a hollow dot, no lead (land or hold)", async () => {
+	test("a fix held for Brian's eyes needs him: `Fix ready` amber with the fixer's reason muted after it, the dot haloed, Push as the lead; pushed, the row stands on Landed between Working and Yours — `Pushed` green, the reason after it, a hollow dot, no lead (land or hold)", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
 		const drawn = drawOf({ now: NOW, prs: [
 			mine(3260, { ci: "failing", remembered: { landing: { by: "fix", land: false, why: "touches the deadline migration" } } }),
@@ -412,7 +412,7 @@ describe("the Pull requests page", () => {
 		expect(headerOf(view, "landed").textContent).toBe("Landed1");
 		expect(headerOf(view, "landed").getAttribute("aria-expanded")).toBe("true");
 		const held = plateOf(view, "needsYou").querySelector('[data-pr="3260"]') as HTMLElement;
-		expect(within(held).getByText("fix ready").className).toContain("text-amber");
+		expect(within(held).getByText("Fix ready").className).toContain("text-amber");
 		expect(within(held).getByText("held: touches the deadline migration").className).toContain("text-muted");
 		expect(held.querySelector("[data-state]")?.getAttribute("data-state")).toBe("needs");
 		expect(held.querySelector("[data-state]")?.className).toContain("shadow-[0_0_0_3px_");
@@ -421,7 +421,7 @@ describe("the Pull requests page", () => {
 		fireEvent.click(push);
 		await waitFor(() => expect(calls).toEqual([{ action: "push", input: { pr: 3260 } }]));
 		const pushed = plateOf(view, "landed").querySelector('[data-pr="3190"]') as HTMLElement;
-		expect(within(pushed).getByText("pushed").className).toContain("text-green");
+		expect(within(pushed).getByText("Pushed").className).toContain("text-green");
 		expect(within(pushed).getByText("one-line version bump, tests green").className).toContain("text-muted");
 		expect(pushed.querySelector("[data-state]")?.getAttribute("data-state")).toBe("resting");
 		expect(pushed.querySelector("[data-state]")?.className).not.toContain("shadow-[0_0_0_3px_");
@@ -565,11 +565,11 @@ describe("the composer never drops Brian's words (Y1.1)", () => {
 const landingWorld = (over: Partial<WorldPull>): PrsDraw => drawOf({ now: NOW, repository: "acme/landing", prs: [mine(3260, over)] });
 
 describe("the desk speaks the worker's word on his own PR (land or hold)", () => {
-	test("a held fix leads the desk: the fixer's card amber-bordered with `fix ready`, the reason and Push — the Next card keeps its gate and gives up the press; the header says needs you", async () => {
+	test("a held fix leads the desk: the fixer's card amber-bordered with `Fix ready`, the reason and Push — the Next card keeps its gate and gives up the press; the header says needs you", async () => {
 		const calls: Array<{ action: string; input: unknown }> = [];
 		const view = deskOf(landingWorld({ ci: "failing", remembered: { landing: { by: "fix", land: false, why: "touches the deadline migration" } } }), "3260", async (action, input) => { calls.push({ action, input }); return {}; });
 		const word = view.container.querySelector("[data-worker-word]") as HTMLElement;
-		expect(word.textContent).toBe("Fixfix readyheld: touches the deadline migrationPush");
+		expect(word.textContent).toBe("FixFix readyheld: touches the deadline migrationPush");
 		expect(word.getAttribute("data-state")).toBe("needs");
 		expect(word.className).toContain("border-amber");
 		expect(within(word).getByRole("button", { name: "Push" }).className).toContain("bg-ink");
@@ -582,22 +582,22 @@ describe("the desk speaks the worker's word on his own PR (land or hold)", () =>
 		await waitFor(() => expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "push", input: { pr: 3260 } }]));
 	});
 
-	test("a pushed fix rests on the desk: the fixer's card quiet with `pushed` and the reason, no press; the header word is pushed", () => {
+	test("a pushed fix rests on the desk: the fixer's card quiet with `Pushed` and the reason, no press; the header word is Pushed", () => {
 		const view = deskOf(landingWorld({ ci: "running", remembered: { landing: { by: "fix", land: true, why: "one-line version bump, tests green" } } }), "3260");
 		const word = view.container.querySelector("[data-worker-word]") as HTMLElement;
-		expect(word.textContent).toBe("Fixpushedone-line version bump, tests green");
+		expect(word.textContent).toBe("FixPushedone-line version bump, tests green");
 		expect(word.getAttribute("data-state")).toBe("resting");
 		expect(word.className).not.toContain("border-amber");
 		expect(word.querySelector("button")).toBeNull();
-		expect((view.container.querySelector("[data-desk] > div") as HTMLElement).textContent).toContain("pushed");
+		expect((view.container.querySelector("[data-desk] > div") as HTMLElement).textContent).toContain("Pushed");
 		/* Nothing held, nothing landed: no card. */
 		expect(deskOf(landingWorld({ ci: "failing" })).container.querySelector("[data-worker-word]")).toBeNull();
 	});
 
-	test("a review posted at this head leads a market PR's desk with `reviewed` and the reason", () => {
+	test("a review posted at this head leads a market PR's desk with `Reviewed` and the reason", () => {
 		const view = deskOf(drawOf({ now: NOW, prs: [{ number: 3462, author: "reviewer-beta", requestedReviewers: [ME], waitingHours: 31, remembered: { landing: { by: "review", land: true, why: "one finding, already addressed" } } }] }), "3462");
 		const lead = view.container.querySelector("[data-lead]") as HTMLElement;
-		expect(lead.textContent).toBe("reviewed1d ago · one finding, already addressedMuteReview");
+		expect(lead.textContent).toBe("Reviewed1d ago · one finding, already addressedMuteReview");
 		expect(view.container.querySelector("[data-worker-word]")).toBeNull();
 	});
 });

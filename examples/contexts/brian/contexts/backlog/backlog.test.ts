@@ -15,7 +15,7 @@ import type { Mode, Report, Session, SwitchName } from "./memory"
 import { countOf, flatten, pageOf, PLATES } from "./page"
 import { needsYou, type Plate } from "./view"
 import { DEFAULT_FILTER, type Patch, type Ticket } from "./sources/contract"
-import { landingJudgment } from "./lib/landing-judgment"
+import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { makeStore } from "./store"
 
 const ME = "me"
@@ -272,7 +272,7 @@ describe("speccing", () => {
     await tend.tick()
     expect(started(tend)).toMatchObject([{ ticket: "THE-1", session: "sess-1", branch: "brian/the-1" }])
     expect(started(tend)[0]!.goal).toContain("Spec ticket THE-1: Accept net-new Deadline notifications.")
-    expect(started(tend)[0]!.goal).toContain(landingJudgment())
+    expect(started(tend)[0]!.goal).toContain(LANDING_JUDGMENT)
     expect(tend.row("THE-1")).toMatchObject({ plate: "later", press: "stop", headline: "Speccing" })
   })
 
@@ -297,13 +297,13 @@ describe("speccing", () => {
     await tend.tick()
     await tend.store.actions.propose("THE-1", { kind: "comment", id: "THE-1", text: "Is the API in scope?", why: "it asks the reporter a scope question", by: "spec" })
     expect(tend.row("THE-1")).toMatchObject({ headline: "Proposes a comment · held: it asks the reporter a scope question", press: "post" })
-    await expect(tend.store.actions.propose("THE-1", { kind: "update", id: "THE-1", patch: { priority: "high" }, why: "it raises the priority" })).rejects.toThrow("A proposal (comment) already waits on THE-1; Brian posts or discards it first. End your turn and wait.")
+    await expect(tend.store.actions.propose("THE-1", { kind: "update", id: "THE-1", patch: { priority: "high" }, why: "it raises the priority" })).rejects.toThrow("A proposal (comment) already waits on THE-1; a person posts or discards it first. End your turn and wait.")
     tend.report("sess-1", SPEC)
     await tend.tick()
     expect(tend.row("THE-1")).toMatchObject({ headline: "Proposes a comment · held: it asks the reporter a scope question", press: "post", isSpecced: false })
     expect(tend.row("THE-1").draft).toMatchObject({ kind: "comment", text: "Is the API in scope?" })
     expect(commented(tend)).toEqual([])
-    expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "A proposal (comment) already waits on THE-1; Brian posts or discards it first. End your turn and wait." }])
+    expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "A proposal (comment) already waits on THE-1; a person posts or discards it first. End your turn and wait." }])
   })
 
   test("a spec the worker lands goes straight onto the ticket, and the row says why until the ticket changes", async () => {
@@ -365,7 +365,7 @@ describe("starting", () => {
     await tend.store.actions.setSwitch("speccing", "on")
     await tend.tick()
     expect(started(tend)).toMatchObject([{ ticket: "THE-1", session: "sess-1" }])
-    expect(started(tend)[0]!.goal).toContain(landingJudgment())
+    expect(started(tend)[0]!.goal).toContain(LANDING_JUDGMENT)
     expect(delegated(tend)).toEqual([])
     tend.report("sess-1", SPEC)
     await tend.tick()

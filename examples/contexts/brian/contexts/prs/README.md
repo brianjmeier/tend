@@ -152,16 +152,16 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
 |---|---|---|---|
 | the worker asked a question | Needs you | Answer (opens the desk; the answer is typed there) | `asks you · …` |
 | a worker is on it | Working | Stop | `fixing` / `reviewing` |
-| the fixer held its commit | Needs you | Push | `fix ready · held: touches the deadline migration` |
-| the reviewer held its review | Needs you | Post | `review ready · held: first time reviewing this author` |
+| the fixer held its commit | Needs you | Push | `Fix ready · held: touches the deadline migration` |
+| the reviewer held its review | Needs you | Post | `Review ready · held: first time reviewing this author` |
 | the worker failed twice at this head | Needs you | Fix / Review | `failed twice at this head` |
 | mine, muted | Muted (collapsed) | Unmute | `muted · yours to finish` |
 | mine, a draft | Your drafts | Ready for review | `draft` |
 | mine, owes a fix, nobody on it | Needs you | Fix | the Next |
-| mine, the fixer pushed at this head | Landed | — | `pushed · one-line version bump, tests green` (until CI turns red there: the fixer is woken once more, and its `nothing` takes the word off the row) |
+| mine, the fixer pushed at this head | Landed | — | `Pushed · one-line version bump, tests green` (until CI turns red there: the fixer is woken once more, and its `nothing` takes the word off the row) |
 | mine, ready to arm | Yours | Auto merge | `ready — turn auto merge on` |
 | mine, otherwise | Yours | — | the Next |
-| theirs, the reviewer posted at this head | Landed | — | `reviewed · one finding, already addressed` |
+| theirs, the reviewer posted at this head | Landed | — | `Reviewed · one finding, already addressed` |
 | theirs, muted at this head | Muted (collapsed) | Unmute | `muted` |
 | theirs, asked me | Needs you | Review | `asked you` |
 | theirs, I reviewed an older head and it is short of an approval | Needs you | Review | `re-review due · you reviewed abc1234 · head moved` |

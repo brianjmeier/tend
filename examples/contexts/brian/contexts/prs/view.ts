@@ -2,7 +2,7 @@
 
 import { short, threadsAwaitingAuthor, type GitHubFacts, type Head } from "./facts"
 import { fixLane, reviewLane } from "./lanes"
-import { currentSession, hasLandedAt, isHeldAt, underMode, type Landed, type LaneName, type PullRequest, type Review, type Session, type Switches } from "./memory"
+import { currentSession, hasLandedAt, isHeldAt, underMode, wordOf, type Landed, type LaneName, type PullRequest, type Review, type Session, type Switches } from "./memory"
 import { pick, pickAll } from "./lib/lanes/rules"
 import { doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isHandledAtHead, isMine, isMuted, isNotReviewedAtHead, isOpen, isReviewWanted, leadingRefusal, stops, waits, type Holds } from "./rules"
 
@@ -139,16 +139,19 @@ const waitsOf = (pr: PullRequest, me: string): string[] => {
 }
 const pendingHeadline = (pr: PullRequest, me: string) => [`Pending ${pr.memory.pending}`, ...waitsOf(pr, me)].join(" · ")
 
-/** The worker's reason after the state word, never a setting: `fix ready · held: touches the deadline migration`. */
-const heldHeadline = (word: string, pr: PullRequest) => `${word} · held: ${pr.memory.landing?.why ?? ""}`
-const LANDED_WORD: Readonly<Partial<Record<LaneName, string>>> = { fix: "pushed", review: "reviewed" }
-const landedHeadline = (pr: PullRequest) => `${LANDED_WORD[pr.memory.landing?.by ?? "fix"] ?? "landed"} · ${pr.memory.landing?.why ?? ""}`
+/** The worker's reason after the state word, never a setting: `Fix ready · held: touches the deadline migration`, `Pushed · one-line bump, tests green`. */
+const heldHeadline = (word: string, pr: PullRequest) => `${word} · held: ${wordOf(pr.memory).why}`
+const landedHeadline = (word: string, pr: PullRequest) => `${word} · ${wordOf(pr.memory).why}`
 const isFixHeld: Holds = (pr, me) => isMine.holds(pr, me) && isHeldAt(pr.memory, pr.gh.head, "fix")
 const hasFixLanded: Holds = (pr, me) => isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "fix")
 const hasReviewLanded: Holds = (pr, me) => !isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "review")
 const reviewSkipReason = (pr: PullRequest, me: string) => leadingRefusal(reviewLane.rules, pr, me).reason
-const rereviewHeadline = (pr: PullRequest, me: string) =>
-  hasMyChangeRequest(pr, me) ? `re-review due · you requested changes at ${short(pr.gh.myLastVerdictAt!)} · head moved` : `re-review due · you reviewed ${short(pr.gh.myLastReviewAt!)} · head moved`
+const rereviewHeadline = (pr: PullRequest, me: string) => {
+  const { myLastVerdictAt, myLastReviewAt } = pr.gh
+  if (hasMyChangeRequest(pr, me) && myLastVerdictAt !== null) return `re-review due · you requested changes at ${short(myLastVerdictAt)} · head moved`
+  if (myLastReviewAt !== null) return `re-review due · you reviewed ${short(myLastReviewAt)} · head moved`
+  return "re-review due · head moved"
+}
 const claimFacts = (pr: PullRequest, me: string): string[] => (isClaimedByAnother(pr, me) ? [`@${pr.gh.reviewClaim!.by}'s agent is reviewing`] : [])
 const claimedHeadline = (pr: PullRequest, me: string) => claimFacts(pr, me).join()
 const askedHeadline = (pr: PullRequest, me: string) => ["asked you", ...claimFacts(pr, me)].join(" · ")
@@ -164,18 +167,18 @@ export const SITUATIONS: Situation[] = [
   { holds: (pr) => Boolean(pr.memory.pending), plate: "working", press: "stop", headline: pendingHeadline, tone: "warn" },
   { holds: asksYou,      plate: "needsYou",   press: "answer",    headline: (pr) => `asks you · ${pr.memory.question}`,                    tone: "warn" },
   { holds: isWorking,    plate: "working",    press: "stop",      headline: (pr, me) => (isMine.holds(pr, me) ? "fixing" : "reviewing"), tone: "ok" },
-  { holds: isFixHeld,    plate: "needsYou",   press: "push",      headline: (pr) => heldHeadline("fix ready", pr),                      tone: "warn" },
-  { holds: hasDraft,     plate: "needsYou",   press: "post",      headline: (pr) => heldHeadline("review ready", pr),                   tone: "warn" },
+  { holds: isFixHeld,    plate: "needsYou",   press: "push",      headline: (pr) => heldHeadline("Fix ready", pr),                      tone: "warn" },
+  { holds: hasDraft,     plate: "needsYou",   press: "post",      headline: (pr) => heldHeadline("Review ready", pr),                   tone: "warn" },
   { holds: gaveUpOnMine, plate: "needsYou",   press: "fix",       headline: () => "failed twice at this head",                           tone: "bad" },
   { holds: gaveUpOnTheirs, plate: "needsYou", press: "review",    headline: () => "failed twice at this head",                           tone: "bad" },
   { holds: isMutedByMe,  plate: "yours",      press: "unmute",    headline: () => "muted · yours to finish",                             tone: "none" },
   { holds: isMyDraft,    plate: "yourDrafts",      press: null,        headline: () => "draft",                                               tone: "none" },
   { holds: isLeftToYou,  plate: "needsYou",   press: "fix",       headline: "next",                                                     tone: "next" },
-  { holds: hasFixLanded, plate: "landed",     press: null,        headline: landedHeadline,                                              tone: "ok" },
+  { holds: hasFixLanded, plate: "landed",     press: null,        headline: (pr) => landedHeadline("Pushed", pr),                        tone: "ok" },
   { holds: canLand,      plate: "yours",      press: "autoMerge", headline: "next",                                                     tone: "next" },
   { holds: isMine.holds, plate: "yours",      press: null,        headline: "next",                                                     tone: "next" },
   { holds: awaitsMyAdrSignOff, plate: "needsYou", press: null,     headline: () => ADR_SIGN_OFF,                                          tone: "warn", gate: "review" },
-  { holds: hasReviewLanded, plate: "landed",  press: null,        headline: landedHeadline,                                              tone: "ok" },
+  { holds: hasReviewLanded, plate: "landed",  press: null,        headline: (pr) => landedHeadline("Reviewed", pr),                      tone: "ok" },
   { holds: isMutedForMe, plate: "later",      press: "unmute",    headline: () => "muted",                                               tone: "none" },
   { holds: isAskedOfMe,  plate: "needsYou",   press: "review",    headline: askedHeadline,                                               tone: "warn", gate: "review" },
   { holds: isRereviewDue, plate: "needsYou",  press: "review",    headline: rereviewHeadline,                                            tone: "warn", gate: "review" },
