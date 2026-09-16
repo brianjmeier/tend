@@ -26,6 +26,11 @@ const RECONNECT_DELAY_MS = 250
 const MAX_RECONNECT_DELAY_MS = 5_000
 const REFRESH_RETRY_DELAY_MS = 250
 const MAX_REFRESH_RETRY_DELAY_MS = 5_000
+/* A palette re-read is a `tend tools` subprocess. A busy board turns over
+   many times a minute across every agent on the machine while the palette
+   holds for hours, and a stale palette only earns a refusal — so revisions
+   inside this window count as one. */
+const REFRESH_PACE_MS = 30_000
 const ACTION_REPLAY_DELAY_MS = 250
 const MAX_ACTION_REPLAY_DELAY_MS = 5_000
 
@@ -92,7 +97,7 @@ export interface TendPiWire {
     invocationId: string,
     signal: AbortSignal | undefined,
   ): Promise<unknown>
-  /** Calls `changed` for every snapshot revision; answers a disposer. */
+  /** Calls `changed` for every committed board revision; answers a disposer. */
   watch(changed: () => void): () => void
 }
 
@@ -404,8 +409,14 @@ const createDefaultWire = (
       }, delay)
     }
 
+    let firstOpen = true
     const open = () => {
       if (stopped) return
+      /* The feed opens on the current revision, which the session-start read
+         already covers; a reopen's first line stands for whatever changed
+         while the feed was down. */
+      let current = firstOpen
+      firstOpen = false
       let finished = false
       const finish = () => {
         if (finished) return
@@ -416,7 +427,7 @@ const createDefaultWire = (
         {
           socketPath: credential.socketPath,
           method: "GET",
-          path: "/v1/board/stream",
+          path: "/v1/board/changes",
           headers: { accept: "application/x-ndjson" },
         },
         (incoming) => {
@@ -439,9 +450,10 @@ const createDefaultWire = (
               buffered = buffered.slice(newline + 1)
               try {
                 const event = JSON.parse(line) as { readonly type?: unknown }
-                if (event.type === "snapshot") {
+                if (event.type === "changed") {
                   reconnectDelay = RECONNECT_DELAY_MS
-                  changed()
+                  if (current) current = false
+                  else changed()
                 }
               } catch {
                 incoming.destroy()
@@ -503,6 +515,7 @@ export const createTendPiExtension = (
       refreshing?: Promise<void>
       retryDelayMs: number
       retryTimer?: unknown
+      paceTimer?: unknown
     }
     let connection: Connection | undefined
     let ownsTool = false
@@ -627,6 +640,23 @@ export const createTendPiExtension = (
       }, delay)
     }
 
+    /* The revisions that arrived inside the window are one re-read when it
+       ends; a read already under way takes them on its own loop. */
+    const pace = (current: Connection) => {
+      current.paceTimer = timers.setTimeout(() => {
+        current.paceTimer = undefined
+        if (
+          connection !== current ||
+          current.controller.signal.aborted ||
+          !current.refreshAgain ||
+          current.refreshing !== undefined
+        ) {
+          return
+        }
+        readOnRevision(current)
+      }, REFRESH_PACE_MS)
+    }
+
     const refresh = (
       current: Connection,
       reportFailure: boolean,
@@ -666,6 +696,11 @@ export const createTendPiExtension = (
       return reportFailure ? running : running.catch(() => {})
     }
 
+    const readOnRevision = (current: Connection) => {
+      void refresh(current, false)
+      pace(current)
+    }
+
     const disconnect = () => {
       const current = connection
       if (current !== undefined) deactivateTools(current)
@@ -674,6 +709,10 @@ export const createTendPiExtension = (
       if (current?.retryTimer !== undefined) {
         timers.clearTimeout(current.retryTimer)
         current.retryTimer = undefined
+      }
+      if (current?.paceTimer !== undefined) {
+        timers.clearTimeout(current.paceTimer)
+        current.paceTimer = undefined
       }
       current?.stopWatch()
     }
@@ -693,17 +732,18 @@ export const createTendPiExtension = (
         }
         current = started
         connection = started
-        /* Every board revision re-reads the catalogue through a `tend tools`
-           subprocess. The tool stays active across that read: taking it
-           away first left a window on every redraw in which the agent's
-           next call failed with "Tool tend not found". */
+        /* A board revision re-reads the catalogue through a `tend tools`
+           subprocess, at most once per pace window. The tool stays active
+           across that read: taking it away first left a window on every
+           redraw in which the agent's next call failed with "Tool tend not
+           found". */
         started.stopWatch = started.wire.watch(() => {
           if (connection !== started) return
-          if (started.retryTimer !== undefined) {
+          if (started.retryTimer !== undefined || started.paceTimer !== undefined || started.refreshing !== undefined) {
             started.refreshAgain = true
             return
           }
-          void refresh(started, false)
+          readOnRevision(started)
         })
         await refresh(started, true)
       } catch {

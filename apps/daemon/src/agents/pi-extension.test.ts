@@ -60,9 +60,9 @@ const fakeTimers = () => {
         timer.cleared = true
       },
     },
-    fireNext: () => {
-      const timer = timers.find(({ cleared, fired }) => !cleared && !fired)
-      if (timer === undefined) throw new Error("no retry timer is pending")
+    fireNext: (matches: (timer: Timer) => boolean = () => true) => {
+      const timer = timers.find((timer) => !timer.cleared && !timer.fired && matches(timer))
+      if (timer === undefined) throw new Error("no such timer is pending")
       timer.fired = true
       timer.run()
       return timer.delayMs
@@ -116,6 +116,10 @@ const withDefaultWireTool = async (
     controls: {
       reply(status: number, body: string): void
       stopServer(): Promise<void>
+      /** Palette reads the fake daemon has answered. */
+      toolReads(): number
+      /** A board revision on the open change feed; false while no feed is open. */
+      boardChanged(): boolean
     },
   ) => Promise<void>,
 ) => {
@@ -123,6 +127,9 @@ const withDefaultWireTool = async (
   const socketPath = join(directory, "tend.sock")
   let response = { status: 200, body: "{}" }
   let stopped = false
+  let toolReads = 0
+  let feed: ReadableStreamDefaultController<Uint8Array> | undefined
+  const line = (event: Record<string, unknown>) => new TextEncoder().encode(JSON.stringify(event) + "\n")
   const server = Bun.serve({
     unix: socketPath,
     fetch: (request) => {
@@ -130,7 +137,22 @@ const withDefaultWireTool = async (
       if (path === "/v1/health") {
         return Response.json({ status: "ready" })
       }
+      if (path === "/v1/board/changes") {
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start: (controller) => {
+              feed = controller
+              for (const event of [{ type: "hello" }, { type: "status", status: "ready" }, { type: "changed" }]) controller.enqueue(line(event))
+            },
+            cancel: () => {
+              feed = undefined
+            },
+          }),
+          { headers: { "content-type": "application/x-ndjson" } },
+        )
+      }
       if (path === "/v1/rpc/tools") {
+        toolReads += 1
         return Response.json({
           tools: [
             {
@@ -174,6 +196,12 @@ const withDefaultWireTool = async (
         response = { status, body }
       },
       stopServer,
+      toolReads: () => toolReads,
+      boardChanged: () => {
+        if (feed === undefined) return false
+        feed.enqueue(line({ type: "changed" }))
+        return true
+      },
     })
   } finally {
     await handlers.session_shutdown?.()
@@ -923,38 +951,48 @@ describe("the shipped Pi program adapter", () => {
     })(fakePi(handlers, [], active))
     await handlers.session_start?.()
 
+    /* The board-driven read also arms its pace window, which is not a retry. */
+    const isRetry = ({ delayMs }: { delayMs: number }) => delayMs !== 30_000
+    const retries = () => clock.pending().filter(isRetry)
+
     changed?.()
     await flush()
     /* Failing reads never take the standing tool away. */
     expect(active.at(-1)).toEqual(["read", "bash", TEND_TOOL_NAME])
     expect(listCalls).toBe(2)
-    expect(clock.pending()).toHaveLength(1)
+    expect(retries()).toHaveLength(1)
     for (let index = 0; index < 20; index += 1) changed?.()
     expect(listCalls).toBe(2)
-    expect(clock.pending()).toHaveLength(1)
+    expect(retries()).toHaveLength(1)
 
     const delays: number[] = []
     for (const expected of [250, 500, 1_000, 2_000, 4_000, 5_000]) {
-      delays.push(clock.fireNext())
+      delays.push(clock.fireNext(isRetry))
       await flush()
-      expect(clock.pending()).toHaveLength(1)
-      expect(clock.pending()[0]!.delayMs).toBe(
+      expect(retries()).toHaveLength(1)
+      expect(retries()[0]!.delayMs).toBe(
         Math.min(expected * 2, 5_000),
       )
     }
     failRefresh = false
-    delays.push(clock.fireNext())
+    delays.push(clock.fireNext(isRetry))
     await flush()
 
     expect(delays).toEqual([250, 500, 1_000, 2_000, 4_000, 5_000, 5_000])
     expect(maximumConcurrent).toBe(1)
-    expect(clock.pending()).toEqual([])
+    expect(clock.pending().map(({ delayMs }) => delayMs)).toEqual([30_000])
     expect(active.at(-1)).toEqual(["read", "bash", TEND_TOOL_NAME])
 
+    /* A revision inside the window waits for it; the read it earns then
+       fails into the backoff from its start. */
     failRefresh = true
     changed?.()
     await flush()
-    expect(clock.pending()[0]!.delayMs).toBe(250)
+    expect(listCalls).toBe(9)
+    expect(clock.fireNext()).toBe(30_000)
+    await flush()
+    expect(listCalls).toBe(10)
+    expect(retries()[0]!.delayMs).toBe(250)
     await handlers.session_shutdown?.()
     expect(clock.pending()).toEqual([])
   })
@@ -1121,6 +1159,70 @@ describe("the shipped Pi program adapter", () => {
     expect(registrations.map(({ name }) => name)).toEqual([TEND_TOOL_NAME])
     expect(commandsOf(registrations[0]!)).toEqual(["actions.reviewers.review"])
     await handlers.session_shutdown?.()
+  })
+
+  test("board revisions re-read the palette once per pace window", async () => {
+    const fake = fakeTimers()
+    let reads = 0
+    let watched: (() => void) | undefined
+    const wire: TendPiWire = {
+      listTools: async () => {
+        reads += 1
+        return { tools: [] }
+      },
+      invoke: async () => ({}),
+      watch: (changed) => {
+        watched = changed
+        return () => {
+          watched = undefined
+        }
+      },
+    }
+    const handlers: PiHandlers = {}
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+      },
+      connect: () => wire,
+      timers: fake.api,
+    })(fakePi(handlers, [], [["read"]]))
+    await handlers.session_start?.()
+    expect(reads).toBe(1)
+
+    watched?.()
+    await flush()
+    expect(reads).toBe(2)
+    expect(fake.pending().map(({ delayMs }) => delayMs)).toEqual([30_000])
+
+    watched?.()
+    watched?.()
+    await flush()
+    expect(reads).toBe(2)
+
+    expect(fake.fireNext()).toBe(30_000)
+    await flush()
+    expect(reads).toBe(3)
+    expect(fake.pending().map(({ delayMs }) => delayMs)).toEqual([30_000])
+
+    expect(fake.fireNext()).toBe(30_000)
+    await flush()
+    expect(reads).toBe(3)
+    expect(fake.pending()).toEqual([])
+
+    await handlers.session_shutdown?.()
+    expect(watched).toBeUndefined()
+  })
+
+  test("the daemon's change feed reaches the palette read over the socket", async () => {
+    await withDefaultWireTool(async (_tool, { toolReads, boardChanged }) => {
+      const deadline = Date.now() + 5_000
+      /* The feed's opening line is the board session_start already read. */
+      while (!boardChanged() && Date.now() < deadline) await Bun.sleep(20)
+      expect(toolReads()).toBe(1)
+      while (toolReads() < 2 && Date.now() < deadline) await Bun.sleep(20)
+      expect(toolReads()).toBe(2)
+    })
   })
 
   test("shutdown aborts an owned discovery request and settles session_start", async () => {

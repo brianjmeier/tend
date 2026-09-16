@@ -418,6 +418,30 @@ describe("/v1/board/stream", () => {
     await Promise.all([desktop.cancel(), phone.cancel()])
   })
 
+  test("/v1/board/changes says only that the board changed, in one line however large the board", async () => {
+    let current = { revision: 5, contexts: [{ id: "wide", note: "x".repeat(200 * 1024) }] } as unknown as ReturnType<SnapshotSource["current"]>
+    const subscribers = new Set<(snapshot: typeof current) => void>()
+    const snapshots: SnapshotSource = {
+      current: () => current,
+      subscribe: (subscriber) => {
+        subscribers.add(subscriber)
+        return () => subscribers.delete(subscriber)
+      },
+    }
+    const { socketPath } = await startTestDaemon({}, snapshots)
+    const changes = await readStreamLinesKeepOpen(await call(socketPath, "/v1/board/changes"), 3)
+    const stream = await readStreamLinesKeepOpen(await call(socketPath, "/v1/board/stream"), 3)
+
+    expect(changes.lines.map(({ type }) => type)).toEqual(["hello", "status", "changed"])
+    expect(changes.lines[2]).not.toHaveProperty("snapshot")
+    expect(stream.lines[2]).toMatchObject({ type: "begin" })
+
+    current = { ...current, revision: 6 }
+    for (const subscriber of subscribers) subscriber(current)
+    expect((await changes.read(1))[0]).toMatchObject({ type: "changed", sequence: 3 })
+    await Promise.all([changes.cancel(), stream.cancel()])
+  })
+
   test("can serve the reading daemon's merged snapshot source and revisions", async () => {
     let current = {
       revision: 41,
