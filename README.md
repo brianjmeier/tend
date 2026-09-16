@@ -13,7 +13,7 @@ draw, your context code can draw, and the other way round.
 
 ## Status
 
-**0.0.1-alpha.31** is the current alpha; the exact value is `TEND_BUILD_ID` in
+The current alpha is `TEND_BUILD_ID` in
 `packages/protocol/src/wire-vocabulary.ts`, and a build matches its daemon and
 SDK exactly (see [Versions](#versions-and-installing-an-older-build)). The
 earlier `0.1.x` development builds precede this reset; this is an actively
