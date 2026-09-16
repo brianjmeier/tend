@@ -14,7 +14,13 @@ export type RelayUnderTest = {
   readonly wsUrl: string
   readonly publicUrl: string
   homes(): Promise<readonly string[]>
+  /** The relay's own clock, for the stamps it compares against its time
+   *  (a pairing code's expiry); the wall clock unless the relay under test
+   *  runs on an injected one. */
+  readonly now?: () => number
 }
+/** The instant on the relay's own clock. */
+const nowOf = (relay: RelayUnderTest): number => (relay.now ?? Date.now)()
 export const HOME_A = "abcdefghijklmnopqrstuvwxyz"
 export const HOME_B = "zyxwvutsrqponmlkjihgfedcba"
 export const INSTALLATION_A = "bcdefghijklmnopqrstuvwxyza"
@@ -254,7 +260,7 @@ export const runRelaySuite = (
       it.socket.send(JSON.stringify({
         t: "code",
         digest: await sha256Hex(code),
-        expiresAt: Date.now() + 60_000,
+        expiresAt: nowOf(relay) + 60_000,
       } satisfies RelayControl))
       await Bun.sleep(25)
       const lookup = (value: string) => fetch(`${relay.url}/pair-lookup`, {
@@ -272,7 +278,7 @@ export const runRelaySuite = (
       it.socket.send(JSON.stringify({
         t: "code",
         digest: await sha256Hex(code),
-        expiresAt: Date.now() - 1,
+        expiresAt: nowOf(relay) - 1,
       } satisfies RelayControl))
       await Bun.sleep(25)
       let status = 404
@@ -384,7 +390,7 @@ export const runRelaySuite = (
         it.socket.send(JSON.stringify({
           t: "code",
           digest: await sha256Hex(code),
-          expiresAt: Date.now() + 60_000,
+          expiresAt: nowOf(relay) + 60_000,
         } satisfies RelayControl))
         expect((await closed).code).toBe(4403)
 

@@ -143,7 +143,15 @@ export const startRelay = (options: RelayOptions = {}): Relay => {
      a phone hears home-away instead of hanging. */
   let pinger: unknown
   const armPinger = () => {
-    pinger = timers.setTimeout(() => { core.sweep(); armPinger() }, RELAY_PING_INTERVAL_MS)
+    pinger = timers.setTimeout(() => {
+      /* A sweep that throws — a drop's report, say — must not end the
+         sweeps: the next one is armed whatever this one did. */
+      try {
+        core.sweep()
+      } finally {
+        armPinger()
+      }
+    }, RELAY_PING_INTERVAL_MS)
   }
   armPinger()
 

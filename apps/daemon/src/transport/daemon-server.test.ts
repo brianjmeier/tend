@@ -13,6 +13,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
+  bunListen,
   startDaemonServer,
   type DaemonServer,
   type Procedure,
@@ -31,7 +32,7 @@ import {
   TEND_BUILD_ID,
   type ArtifactGeneration,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
 import type { SnapshotSource } from "../state/snapshot-merge"
 import type { Terminal } from "../../../../packages/tend/src/index"
 import { encodeForwardedAgent } from "./daemon-forwarded-agent"
@@ -495,7 +496,7 @@ describe("/v1/board/stream", () => {
       timers: clock.timers,
       listen: (options) => {
         idleTimeout = options.idleTimeout
-        return Bun.serve(options as unknown as Bun.Serve.Options<undefined>)
+        return bunListen(options)
       },
     })
     const connection = createConnection(socketPath)
@@ -524,9 +525,14 @@ describe("/v1/board/stream", () => {
       )
       await waitFor('"revision":1')
 
-      /* The private socket asks Bun for no idle timeout at all, and a quiet
-         stream says "still here" on its own envelope: two keepalive periods
-         pass on the clock, the bare newlines arrive, and the line is up. */
+      /* What keeps a quiet line up is the daemon's: the listener asks Bun
+         for no idle timeout at all (`idleTimeout` is what the real server
+         above was started with), and a quiet stream says "still here" on
+         its own envelope — two keepalive periods pass on the clock, the
+         bare newlines arrive, and the next snapshot still lands. That Bun
+         honours `idleTimeout: 0` past its own 10 s default is Bun's, and
+         only real seconds can show it; that proof belongs to the gate run
+         (REL-02 `test:gate`), not to every `bun test`. */
       expect(idleTimeout).toBe(0)
       await clock.advance(2 * 60_000)
       await waitFor("\n\n")
@@ -2225,12 +2231,12 @@ describe("everything else", () => {
 
 
 /** The daemon's heartbeats on a clock the test holds: every armed timer
- *  is a keepalive (nothing else on this server arms one), so `armed()` is
- *  how many streams are kept alive right now, and nothing can be left
- *  holding Bun when a test goes red. */
-const observeHeartbeats = () => {
-  const clock = testClock()
-  return { timers: clock.timers, armed: clock.armed }
+ *  is a keepalive (nothing else on this server arms one), so the clock's
+ *  `armed()` is how many streams are kept alive right now, and nothing
+ *  can be left holding Bun when a test goes red. `fireHeartbeat` steps one
+ *  deadline by hand. */
+const fireHeartbeat = async (clock: TestClock) => {
+  if (!(await clock.next())) throw new Error("No heartbeat is armed.")
 }
 
 const proxyResponse = (server: DaemonServer) => {
@@ -2328,7 +2334,7 @@ test("forwarded conversation server stop aborts pending headers and joins the la
 })
 
 test("cancelling a kept-alive stream clears its timer immediately and joins the source reader", async () => {
-  const heartbeat = observeHeartbeats()
+  const heartbeat = testClock()
   const release = Promise.withResolvers<void>()
   let cancelled: unknown
   const reason = new Error("consumer left")
@@ -2360,7 +2366,7 @@ test("cancelling a kept-alive stream clears its timer immediately and joins the 
 })
 
 test("a kept-alive source error clears the heartbeat and preserves its error", async () => {
-  const heartbeat = observeHeartbeats()
+  const heartbeat = testClock()
   let upstream!: ReadableStreamDefaultController<Uint8Array>
   const source = new ReadableStream<Uint8Array>({ start(controller) { upstream = controller } })
   const { server } = await startTestDaemon({}, undefined, {}, undefined, {
@@ -2382,7 +2388,7 @@ test("a kept-alive source error clears the heartbeat and preserves its error", a
 })
 
 test("server stop closes kept-alive gateway streams and joins asynchronous source cancellation", async () => {
-  const heartbeat = observeHeartbeats()
+  const heartbeat = testClock()
   const release = Promise.withResolvers<void>()
   let cancelled = false
   const source = new ReadableStream<Uint8Array>({
@@ -2411,7 +2417,7 @@ test("server stop closes kept-alive gateway streams and joins asynchronous sourc
 })
 
 test("server stop joins a late proxy acquisition without publishing a stream", async () => {
-  const heartbeat = observeHeartbeats()
+  const heartbeat = testClock()
   const acquired = Promise.withResolvers<ReadableStream<Uint8Array>>()
   const entered = Promise.withResolvers<void>()
   const cancelled = Promise.withResolvers<void>()
@@ -2448,7 +2454,7 @@ test("server stop joins a late proxy acquisition without publishing a stream", a
 })
 
 test("server stop removes the board subscription and heartbeat on both arms", async () => {
-  const heartbeat = observeHeartbeats()
+  const heartbeat = testClock()
   const listeners = new Set<unknown>()
   let unsubscribeCalls = 0
   const source: SnapshotSource = {
@@ -2475,7 +2481,7 @@ test("server stop removes the board subscription and heartbeat on both arms", as
 })
 
 test("a kept-alive source finishing normally keeps its final bytes and releases the timer", async () => {
-  const heartbeat = observeHeartbeats()
+  const heartbeat = testClock()
   let source!: ReadableStream<Uint8Array>
   const { server } = await startTestDaemon({}, undefined, {}, undefined, {
     conversationStreamProxy: async () => source = new ReadableStream<Uint8Array>({
@@ -2497,7 +2503,7 @@ test("a kept-alive source finishing normally keeps its final bytes and releases 
 })
 
 test("a rejecting stream cancellation cannot skip another admitted stream drain", async () => {
-  const heartbeat = observeHeartbeats()
+  const heartbeat = testClock()
   const failingRuntime = createDaemonRuntime()
   const release = Promise.withResolvers<void>()
   const failure = new Error("proxy cancel failed")
@@ -2536,21 +2542,8 @@ test("a rejecting stream cancellation cannot skip another admitted stream drain"
   }
 })
 
-/** A heartbeat the test fires by hand: the daemon's keepalive on the
- *  test clock, stepped one deadline at a time. */
-const captureHeartbeats = () => {
-  const clock = testClock()
-  return {
-    timers: clock.timers,
-    async fire() {
-      if (!(await clock.next())) throw new Error("No heartbeat is armed.")
-    },
-    armed: clock.armed,
-  }
-}
-
 test("a slow board reader receives its opening frames before any heartbeat sequence", async () => {
-  const clock = captureHeartbeats()
+  const clock = testClock()
   const { server } = await startTestDaemon({}, undefined, {}, undefined, { keepaliveMs: 20, timers: clock.timers })
   const path = "/v1/board/stream"
   const response = await server.arm.wire(new Request(`http://tend.local${path}`), path,
@@ -2558,7 +2551,7 @@ test("a slow board reader receives its opening frames before any heartbeat seque
   try {
     // Let the real stream fill its output queue before the heartbeat expires.
     await Bun.sleep(0)
-    await clock.fire()
+    await fireHeartbeat(clock)
     const reader = response.body!.getReader()
     const frames: Array<{ type: string; sequence: number }> = []
     for (let index = 0; index < 3; index += 1) {
@@ -2569,7 +2562,7 @@ test("a slow board reader receives its opening frames before any heartbeat seque
     ])
     const next = reader.read()
     await Bun.sleep(0)
-    await clock.fire()
+    await fireHeartbeat(clock)
     expect(new TextDecoder().decode((await next).value)).toBe("\n")
     await reader.cancel()
   } finally {
@@ -2578,7 +2571,7 @@ test("a slow board reader receives its opening frames before any heartbeat seque
 })
 
 test("paused heartbeats stay bounded and resumed board reads receive the latest coalesced snapshot in order", async () => {
-  const clock = captureHeartbeats()
+  const clock = testClock()
   let current = { revision: 0, contexts: [] }
   const listeners = new Set<(snapshot: typeof current) => void>()
   const snapshots: SnapshotSource = {
@@ -2594,7 +2587,7 @@ test("paused heartbeats stay bounded and resumed board reads receive the latest 
     for (let revision = 1; revision <= 100; revision += 1) {
       current = { revision, contexts: [] }
       for (const listener of listeners) listener(current)
-      await clock.fire()
+      await fireHeartbeat(clock)
     }
     expect(clock.armed()).toBe(1)
     const reader = response.body!.getReader()
@@ -2608,7 +2601,7 @@ test("paused heartbeats stay bounded and resumed board reads receive the latest 
     expect(frames[2].snapshot.revision).toBe(100)
     const next = reader.read()
     await Bun.sleep(0)
-    await clock.fire()
+    await fireHeartbeat(clock)
     expect(new TextDecoder().decode((await next).value)).toBe("\n")
     await reader.cancel()
     expect(clock.armed()).toBe(0)
@@ -2641,7 +2634,7 @@ test("real heartbeat timers cannot overtake queued board frames while the consum
 test("a paused local conversation keeps its hello and snapshot ahead of heartbeat envelopes", async () => {
   const { initialConversationState } = await import("../conversations/conversation-state")
   const state = initialConversationState(1)
-  const clock = captureHeartbeats()
+  const clock = testClock()
   const { server, writer } = await startTestDaemon({}, undefined, {}, undefined, {
     keepaliveMs: 20,
     timers: clock.timers,
@@ -2669,7 +2662,7 @@ test("a paused local conversation keeps its hello and snapshot ahead of heartbea
     { deviceId: "phone", name: "Test" })
   try {
     await Bun.sleep(0)
-    for (let turn = 0; turn < 20; turn += 1) await clock.fire()
+    for (let turn = 0; turn < 20; turn += 1) await fireHeartbeat(clock)
     const reader = response.body!.getReader()
     const hello = JSON.parse(new TextDecoder().decode((await reader.read()).value))
     const snapshot = JSON.parse(new TextDecoder().decode((await reader.read()).value))
@@ -2677,7 +2670,7 @@ test("a paused local conversation keeps its hello and snapshot ahead of heartbea
     expect(snapshot).toMatchObject({ type: "snapshot", sequence: 1 })
     const next = reader.read()
     await Bun.sleep(0)
-    await clock.fire()
+    await fireHeartbeat(clock)
     expect(new TextDecoder().decode((await next).value)).toBe("\n")
     await reader.cancel()
   } finally {

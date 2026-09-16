@@ -23,13 +23,15 @@ import {
   RELAY_AUTH_GRACE_MS,
   RELAY_AUTH_OPERATION_MS,
   RELAY_AUTH_OPERATIONS_MAX,
+  RELAY_PING_INTERVAL_MS,
+  RELAY_PONG_GRACE_MS,
   type HomeSession,
   type HomeSocket,
   type PendingAuthentication,
   type RelayCore,
   type RelayCoreOptions,
 } from "./relay-core"
-import { testClock } from "../../packages/protocol/src/test-clock"
+import { testClock, type TestClock } from "../../packages/protocol/src/test-clock"
 import { RELAY_STOP_BOUND_MS, RELAY_STOP_GOODBYE_MS, startRelay as startBunRelay, type Relay, type RelayOptions } from "./relay"
 import { TEND_BUILD_ID } from "../../packages/protocol/src/wire-vocabulary"
 import {
@@ -45,16 +47,32 @@ import {
  *  hello is checked against what was configured, not against the constant
  *  it was derived from. */
 const BUILD = "0.0.1-test+bun-core"
-/** Every relay this file starts runs its grace, its pinger and its close
- *  bound on this clock; a test moves it by hand, and nothing waits on the
- *  wall clock. Tests in one file run in turn, so one clock serves them all. */
-const clock = testClock()
-const startRelay = (options: RelayOptions = {}): Relay =>
-  startBunRelay({ timers: clock.timers, wait: clock.wait, ...options })
-/** A relay's stop waits out its goodbye and its bound on the clock. */
+/** Every relay this file starts runs on a clock of its own — its `now`,
+ *  its grace and its pinger, and the bound on its stop — so a test moves
+ *  one relay's time without touching another's, and nothing waits on the
+ *  wall clock. The clock starts at the wall clock's instant so a stamp a
+ *  home sends (a pairing code's expiry) compares sensibly, and it moves
+ *  only when the test says so. */
+const clocks = new WeakMap<Relay, TestClock>()
+const startRelay = (options: RelayOptions = {}, clock = testClock({ now: Date.now() })): Relay => {
+  const relay = startBunRelay({ now: clock.now, timers: clock.timers, wait: clock.wait, ...options })
+  clocks.set(relay, clock)
+  return relay
+}
+const clockOf = (relay: Relay): TestClock => {
+  const clock = clocks.get(relay)
+  if (clock === undefined) throw new Error("This relay was not started on a test clock.")
+  return clock
+}
+/** How a socket was closed, once it is. */
+const closeOf = (socket: WebSocket): Promise<{ code: number; reason: string }> =>
+  new Promise((resolve) => {
+    socket.addEventListener("close", (event) => resolve({ code: event.code, reason: event.reason }))
+  })
+/** A relay's stop waits out its goodbye and its bound on its clock. */
 const stopRelay = async (relay: Relay): Promise<void> => {
   const stopping = relay.stop()
-  await clock.advance(RELAY_STOP_GOODBYE_MS + RELAY_STOP_BOUND_MS)
+  await clockOf(relay).advance(RELAY_STOP_GOODBYE_MS + RELAY_STOP_BOUND_MS)
   await stopping
 }
 
@@ -1469,6 +1487,68 @@ describe("relay ownership fence", () => {
   })
 })
 
+describe("relay keepalive on its clock", () => {
+  test("a socket that opens and says nothing holds the grace, and authenticating clears it", async () => {
+    const relay = startRelay({ hostname: "127.0.0.1", port: 0, publicUrl: "https://relay.test", allowedHomes: [HOME_A] })
+    running.push(relay)
+    const clock = clockOf(relay)
+    expect(clock.pending()).toEqual([RELAY_PING_INTERVAL_MS])
+
+    const silent = new WebSocket(`ws://127.0.0.1:${relay.port}/hosts`)
+    const closed = closeOf(silent)
+    await new Promise<void>((resolve) => silent.addEventListener("open", () => resolve()))
+    /* The relay armed the grace for this socket the moment it opened. */
+    expect(clock.pending()).toEqual([RELAY_AUTH_GRACE_MS, RELAY_PING_INTERVAL_MS])
+
+    const home = await dialHome(relay, "a-secret-long-enough")
+    /* The authenticated socket's grace is gone; the silent one's stands. */
+    expect(clock.pending()).toEqual([RELAY_AUTH_GRACE_MS, RELAY_PING_INTERVAL_MS])
+
+    await clock.advance(RELAY_AUTH_GRACE_MS)
+    expect(await closed).toEqual({ code: 4401, reason: "auth first" })
+    expect(clock.pending()).toEqual([RELAY_PING_INTERVAL_MS - RELAY_AUTH_GRACE_MS])
+    expect(relay.connectedHomes()).toEqual([HOME_A])
+    home.socket.close()
+  })
+
+  test("the sweep drops a home that fell silent, and a sweep that throws does not end the sweeps", async () => {
+    const clock = testClock({ now: Date.now() })
+    /* How far the relay's clock has run ahead of the clock the sweeps fire
+       on: the test's way of making a home silent, since a Bun WebSocket
+       answers every ping the relay sends. */
+    let ahead = 0
+    const reports: string[] = []
+    const relay = startRelay({
+      hostname: "127.0.0.1",
+      port: 0,
+      publicUrl: "https://relay.test",
+      allowedHomes: [HOME_A],
+      now: () => clock.now() + ahead,
+      report: (message) => {
+        reports.push(message)
+        if (reports.length === 1) throw new Error("the log is gone")
+      },
+    }, clock)
+    running.push(relay)
+    const home = await dialHome(relay, "a-secret-long-enough")
+    const closed = closeOf(home.socket)
+
+    /* The home falls silent after its hello; the sweep that notices throws
+       on its report — and the next sweep is armed all the same. */
+    ahead = RELAY_PONG_GRACE_MS + 1
+    await expect(clock.advance(RELAY_PING_INTERVAL_MS)).rejects.toThrow("the log is gone")
+    expect(reports).toHaveLength(1)
+    expect(clock.pending()).toEqual([RELAY_PING_INTERVAL_MS])
+    expect(relay.connectedHomes()).toEqual([HOME_A])
+
+    await clock.advance(RELAY_PING_INTERVAL_MS)
+    expect(reports).toHaveLength(2)
+    expect(await closed).toEqual({ code: 4408, reason: "silent" })
+    expect(relay.connectedHomes()).toEqual([])
+    await expectSealedPipeAway(relay)
+  })
+})
+
 describe("machine relay authentication deadline", () => {
   test("a timed-out authority result cannot publish its machine afterward", async () => {
     const registry = createMemoryMachineFenceRegistry()
@@ -1515,11 +1595,7 @@ describe("machine relay authentication deadline", () => {
       const control = JSON.parse(event.data) as RelayControl
       controls.push(control)
     })
-    const closed = new Promise<{ code: number; reason: string }>((resolve) => {
-      socket.addEventListener("close", (event) => {
-        resolve({ code: event.code, reason: event.reason })
-      })
-    })
+    const closed = closeOf(socket)
     await new Promise<void>((resolve) => {
       socket.addEventListener("open", () => resolve())
     })
@@ -1534,7 +1610,7 @@ describe("machine relay authentication deadline", () => {
     /* The admitted operation's budget runs out on the clock while the
        authority is still deciding. */
     await entered.promise
-    await clock.advance(10)
+    await clockOf(relay).advance(10)
     expect(await closed).toEqual({ code: 4409, reason: "machine authentication timed out" })
     expect(reports).toContain("[tend relay] machine authentication timed out")
     release.resolve()
@@ -2770,6 +2846,7 @@ runRelaySuite("bun", async () => {
     wsUrl: `ws://127.0.0.1:${relay.port}`,
     publicUrl: "https://relay.test",
     homes: async () => relay.connectedHomes(),
+    now: clockOf(relay).now,
   }
 }, {
   departedHomeFence: true,

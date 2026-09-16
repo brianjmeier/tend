@@ -274,7 +274,7 @@ export type DaemonListen = (options: Bun.Serve.UnixServeOptions<undefined> & {
 }) => Bun.Server<undefined>
 
 // Bun 1.3.5 types omit the runtime-supported Unix idleTimeout field.
-const bunListen: DaemonListen = options =>
+export const bunListen: DaemonListen = options =>
   Bun.serve(options as unknown as Bun.Serve.Options<undefined>)
 
 export const startDaemonServer = async (options: {
@@ -348,9 +348,9 @@ export const startDaemonServer = async (options: {
    *  proxy's idle limit never cuts it (the away link's edge closes after
    *  100 s of silence). Default a minute; tests shorten it. */
   keepaliveMs?: number
-  /** The clock the keepalive and the body-read bounds run on: the wall
-   *  clock in production, a test's own when it drives a heartbeat or a
-   *  bound by hand. */
+  /** The clock the stream keepalive runs on: the wall clock in production,
+   *  a test's own when it drives a heartbeat by hand. The publication
+   *  body-read bounds have their own seam, `schedulePublicationBodyTimeout`. */
   timers?: Timers
   /** The process-local trace capture (TEL-01). When present, every RPC that
    *  carries a valid diagnostic carrier records its arrival, authorization
@@ -1118,7 +1118,7 @@ export const startDaemonServer = async (options: {
       const expire = () => { timedOut = true; void cancelBody() }
       const cancelTimeout = options.schedulePublicationBodyTimeout
         ? options.schedulePublicationBodyTimeout(expire, 5_000)
-        : (() => { const timeout = timers.setTimeout(expire, 5_000); return () => timers.clearTimeout(timeout) })()
+        : (() => { const timeout = setTimeout(expire, 5_000); return () => clearTimeout(timeout) })()
       let input: unknown
       try {
         for (;;) {
@@ -1171,7 +1171,7 @@ export const startDaemonServer = async (options: {
     const expire = () => { timedOut = true; cancellation = cancelBody() }
     const cancelTimeout = options.schedulePublicationBodyTimeout
       ? options.schedulePublicationBodyTimeout(expire, 5_000)
-      : (() => { const timeout = timers.setTimeout(expire, 5_000); return () => timers.clearTimeout(timeout) })()
+      : (() => { const timeout = setTimeout(expire, 5_000); return () => clearTimeout(timeout) })()
     let input: unknown
     try {
       for (;;) {
@@ -1291,7 +1291,7 @@ export const startDaemonServer = async (options: {
     const expire = () => { timedOut = true; cancellation = cancel() }
     const cancelTimeout = options.schedulePublicationBodyTimeout
       ? options.schedulePublicationBodyTimeout(expire, 5_000)
-      : (() => { const timer = timers.setTimeout(expire, 5_000); return () => timers.clearTimeout(timer) })()
+      : (() => { const timer = setTimeout(expire, 5_000); return () => clearTimeout(timer) })()
     let input: unknown
     let invalidStatus: 400 | 413 | undefined
     try {
