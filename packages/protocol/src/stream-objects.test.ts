@@ -189,8 +189,8 @@ describe("the budget's two admissions", () => {
     const budget = createStreamObjectBudget(1000)
     const held = budget.reserve(800)
     const admitted: string[] = []
-    const big = budget.reservePatient(500).then(release => { admitted.push("big"); return release })
-    const small = budget.reservePatient(100).then(release => { admitted.push("small"); return release })
+    const big = budget.reserveOrWait(500).then(release => { admitted.push("big"); return release })
+    const small = budget.reserveOrWait(100).then(release => { admitted.push("small"); return release })
     await settle()
     expect(admitted).toEqual([])
     expect(budget.waitingCount).toBe(2)
@@ -203,7 +203,7 @@ describe("the budget's two admissions", () => {
   })
   test("an object larger than the whole budget is refused even by the waiting admission", async () => {
     const budget = createStreamObjectBudget(1000)
-    const refused = await budget.reservePatient(1001).catch(error => error as StreamObjectError)
+    const refused = await budget.reserveOrWait(1001).catch(error => error as StreamObjectError)
     expect((refused as StreamObjectError).code).toBe("resource-limit")
     expect(budget.waitingCount).toBe(0)
   })
@@ -211,7 +211,7 @@ describe("the budget's two admissions", () => {
     const budget = createStreamObjectBudget(1000)
     const held = budget.reserve(1000)
     const controller = new AbortController()
-    const waiter = budget.reservePatient(500, controller.signal)
+    const waiter = budget.reserveOrWait(500, controller.signal)
     expect(budget.waitingCount).toBe(1)
     controller.abort()
     expect((await waiter.catch(error => error as Error)).name).toBe("AbortError")

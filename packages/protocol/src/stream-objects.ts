@@ -17,32 +17,26 @@ export class StreamObjectError extends Error {
   constructor(readonly code: StreamObjectFailureCode, message: string) { super(message); this.name = "StreamObjectError" }
 }
 function refusal(code: StreamObjectFailureCode, message: string): never { throw new StreamObjectError(code, message) }
+const aborted = (signal?: AbortSignal) => signal?.reason ?? new DOMException("Aborted", "AbortError")
 export type StreamCodec = (bytes: Uint8Array, options: { maxOutputBytes: number; signal?: AbortSignal }) => Promise<Uint8Array>
 export type StreamObjectBudget = {
   readonly usedBytes: number
   reserve(bytes: number): () => void
-  /** The waiting admission. A one-shot answer can carry a refusal back to a
-   *  caller that will retry; a long-lived stream cannot — the refusal reaches
-   *  the desk as a dropped connection — so its object queues for room. */
-  reservePatient(bytes: number, signal?: AbortSignal): Promise<() => void>
-  readonly waitingCount: number
+  reserveOrWait(bytes: number, signal?: AbortSignal): Promise<() => void>
 }
 type BudgetWaiter = { readonly bytes: number; admit(release: () => void): void; refuse(error: unknown): void }
-export const createStreamObjectBudget = (maxBytes = STREAM_DECODE_MAX_BYTES): StreamObjectBudget => {
+export const createStreamObjectBudget = (maxBytes = STREAM_DECODE_MAX_BYTES): StreamObjectBudget & { readonly waitingCount: number } => {
   let used = 0
   const waiting: BudgetWaiter[] = []
   const isBeyondBudget = (bytes: number) => !Number.isSafeInteger(bytes) || bytes < 0 || bytes > maxBytes
   const doesFit = (bytes: number) => bytes <= maxBytes - used
-  const aborted = (signal?: AbortSignal) => signal?.reason ?? new DOMException("Aborted", "AbortError")
   const take = (bytes: number): (() => void) => {
     used += bytes; let released = false
-    return () => { if (!released) { released = true; used -= bytes; drain() } }
+    return () => { if (!released) { released = true; used -= bytes; admitInArrivalOrder() } }
   }
-  /* Strict arrival order, head of line only: a waiter that does not fit holds
-     the queue rather than letting smaller ones past. The board snapshot is the
-     largest object here, so best-fit would starve exactly the stream whose
-     death this admission exists to prevent. */
-  const drain = () => {
+  /* The board snapshot is the largest object here, so best-fit would starve
+     exactly the stream this admission exists to keep alive. */
+  const admitInArrivalOrder = () => {
     while (waiting.length > 0 && doesFit(waiting[0]!.bytes)) {
       const waiter = waiting.shift()!
       waiter.admit(take(waiter.bytes))
@@ -56,9 +50,7 @@ export const createStreamObjectBudget = (maxBytes = STREAM_DECODE_MAX_BYTES): St
       if (!doesFit(bytes)) refusal("resource-busy", "Stream memory is busy. Retry when active transfers finish.")
       return take(bytes)
     },
-    reservePatient(bytes, signal) {
-      /* An object larger than the whole budget is refused even here: no
-         departure can ever make room for it. */
+    reserveOrWait(bytes, signal) {
       if (isBeyondBudget(bytes)) return Promise.reject(new StreamObjectError("resource-limit", "Stream object exceeded the shared memory budget."))
       if (signal?.aborted) return Promise.reject(aborted(signal))
       if (waiting.length === 0 && doesFit(bytes)) return Promise.resolve(take(bytes))
@@ -77,7 +69,7 @@ export const createStreamObjectBudget = (maxBytes = STREAM_DECODE_MAX_BYTES): St
 }
 const sharedBudget = createStreamObjectBudget()
 const sharedEncodeBudget = createStreamObjectBudget(STREAM_ENCODE_MAX_BYTES)
-const abortCheck = (signal?: AbortSignal) => { if (signal?.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError") }
+const abortCheck = (signal?: AbortSignal) => { if (signal?.aborted) throw aborted(signal) }
 
 /** Consume transformed output incrementally: a gzip bomb is stopped at its first over-budget chunk. */
 const transform = async (bytes: Uint8Array, options: { maxOutputBytes: number; signal?: AbortSignal }, decompress: boolean): Promise<Uint8Array> => {
@@ -141,13 +133,13 @@ export async function* encodeStreamObject(value: unknown, options: EncodeStreamO
   if (size < STREAM_COMPRESSION_THRESHOLD) { yield utf8.encode(json + "\n"); return }
   // A block subarray keeps its entire object alive, including while awaiting
   // compression admission. Reserve that object until the generator retires.
+  const bytes = utf8.encode(json)
+  json = undefined
   const budget = options.budget ?? sharedEncodeBudget
   const release = options.whenBudgetFull === "wait"
-    ? await budget.reservePatient(size, options.signal)
+    ? await budget.reserveOrWait(size, options.signal)
     : budget.reserve(size)
   try {
-    const bytes = utf8.encode(json)
-    json = undefined
     const transferId = crypto.randomUUID()
     const base = { streamObjectVersion: STREAM_OBJECT_VERSION, transferId }
     const blocks = Math.ceil(bytes.length / STREAM_BLOCK_BYTES)

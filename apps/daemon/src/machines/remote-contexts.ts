@@ -483,7 +483,6 @@ export const createRemoteContextCoordinator = (options: {
     milliseconds: number,
     signal?: AbortSignal,
   ) => Promise<void>
-  /** A machine's link came up; passed to every supervisor this coordinator owns. */
   readonly onLinkUp?: () => void
 }): RemoteContextCoordinator => {
   const contexts = new Map<string, HostedContext>()

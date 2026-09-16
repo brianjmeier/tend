@@ -384,9 +384,6 @@ const boot = bootDaemonWithRollback({
             stateDirectory,
             issuePublication: publicationAuthority.issue,
             collectSnapshot: (directory) => collectContextTransferSnapshot(directory, runtime),
-            /* Read late: the relay is built after this coordinator, and a link
-               that comes up while the relay is sitting out a backoff it earned
-               against the same machine should cut that pause, not outlast it. */
             onLinkUp: () => publicationRelay?.rearm(),
           })
         : undefined

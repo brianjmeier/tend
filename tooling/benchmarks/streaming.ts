@@ -27,9 +27,8 @@ const measure = async (name: string, value: unknown, compressed: boolean) => {
   const sample = <T,>(release: T): T => { peakAssemblyBytes = Math.max(peakAssemblyBytes, reservations.usedBytes); return release }
   const budget = {
     get usedBytes() { return reservations.usedBytes },
-    get waitingCount() { return reservations.waitingCount },
     reserve(bytes: number) { return sample(reservations.reserve(bytes)) },
-    async reservePatient(bytes: number, signal?: AbortSignal) { return sample(await reservations.reservePatient(bytes, signal)) },
+    async reserveOrWait(bytes: number, signal?: AbortSignal) { return sample(await reservations.reserveOrWait(bytes, signal)) },
   }
   const consumer = createStreamObjectConsumer({ maxObjectBytes: STREAM_BOARD_MAX_BYTES, budget, onObject(v) { result = v }, onFailure(e) { error = e } })
   const start = performance.now(), iterator = encodeStreamObject(value, { maxObjectBytes: STREAM_BOARD_MAX_BYTES, ...(compressed ? { gzip: codec.gzip } : {}) })
