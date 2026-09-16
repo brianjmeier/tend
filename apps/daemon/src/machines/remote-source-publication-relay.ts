@@ -2,7 +2,7 @@
 import { lstat } from "node:fs/promises"
 import { join } from "node:path"
 import { randomBytes, timingSafeEqual } from "node:crypto"
-import { Effect, Schedule } from "effect"
+import { Effect, Either, Queue } from "effect"
 import { decodeTendToolInput, type ContextLoadReceipt } from "../../../../packages/tend/src/index"
 import type { MutationLease } from "../sessions/tend-handle"
 import { ContextLoadPendingError, ContextLoadRefusedError } from "../contexts/context-load"
@@ -19,6 +19,8 @@ import { decodePublicationOwnerRegistrationAck, decodePublicationSettlement, pub
   type PublicationProvision } from "./remote-source-publication-protocol"
 import { decodePublicationAuthorityProofReply } from "./remote-source-publication-protocol"
 import { reporterOf } from "../runtime/report"
+import { messageOf } from "../../../../packages/protocol/src/errors"
+import { loopFailureBackoff } from "../runtime/backoff-schedules"
 import { openSourcePublicationAuthority } from "./remote-source-publication-authority"
 export { openSourcePublicationAuthority } from "./remote-source-publication-authority"
 
@@ -36,6 +38,8 @@ export const createSourcePublicationRelay = (options: {
     withPublicationAuthorityGate?<T>(run: (grantIds: readonly string[]) => Promise<T>): Promise<T>
     publicationAuthorityReferenceDigest?(): string }
   pollIntervalMs?: number
+  /** The pause between passes; tests observe the delays a failing peer earns. */
+  wait?: (milliseconds: number, signal: AbortSignal) => Promise<void>
   /** Where a failed poll pass is spoken; the daemon's stderr. */
   report?: (message: string, error: unknown) => void
 }) => {
@@ -44,6 +48,9 @@ export const createSourcePublicationRelay = (options: {
   const report = reporterOf(options.report)
   if (!Number.isSafeInteger(interval) || interval < 0) throw new Error("The publication relay interval is invalid.")
   let active: Promise<void> | undefined, started = false, failure: unknown
+  const backoff = loopFailureBackoff(interval)
+  const pauseCuts = options.runtime.runSync(Queue.sliding<true>(1))
+  let spokenFailure: string | undefined, failedPasses = 0, inPause = false
   const reconciliationTriggers = new Map<string, string>()
   const connectedClients = new Map<string, DaemonChannelClient>()
   scope.own(async () => { await active?.catch(() => {}) })
@@ -140,25 +147,51 @@ export const createSourcePublicationRelay = (options: {
     void run.then(() => { active = undefined; failure = undefined }, error => { active = undefined; failure = error })
     return run
   }
+  const pause = (delayMs: number) => options.wait === undefined
+    ? Effect.sleep(delayMs)
+    : foreignPromise(signal => options.wait!(delayMs, signal).catch(error => { if (!signal.aborted) throw error }), "settled")
+  const speakFailureWhenItsReasonChanges = (error: unknown) => {
+    const message = messageOf(error)
+    if (message === spokenFailure) return
+    spokenFailure = message
+    report("[tend] a source publication relay pass failed:", error)
+  }
+  const recovered = () => {
+    if (failedPasses === 0) return
+    report(`[tend] the source publication relay recovered after ${failedPasses} failed pass(es).`, undefined)
+    failedPasses = 0; spokenFailure = undefined
+  }
   return {
     pollOnce,
     start: () => {
       if (started || interval === 0) return
       if (!scope.accepting) throw new ContextLoadPendingError("Publication relay is shutting down.")
       started = true
-      /* Each pass is a foreign wait the fiber joins; a failed pass is spoken
-         and latched for `failure()`, never carried silently to the next. A
-         pass the relay's own shutdown aborted is the acknowledgement of that
-         abort, not news: it is latched but not spoken. */
-      scope.runFork(Effect.repeat(
-        foreignPromise(() => pollOnce(), "settled").pipe(
-          Effect.catchAll(error => Effect.sync(() => {
-            failure = error
-            if (scope.accepting) report("[tend] a source publication relay pass failed:", error)
-          })),
-        ),
-        Schedule.spaced(interval),
-      ))
+      scope.runFork(Effect.gen(function*() {
+        while (scope.accepting) {
+          const passed = yield* Effect.either(foreignPromise(() => pollOnce(), "settled"))
+          if (!scope.accepting) return
+          let delayMs = interval
+          if (Either.isLeft(passed)) {
+            failure = passed.left
+            failedPasses += 1
+            speakFailureWhenItsReasonChanges(passed.left)
+            delayMs = backoff.next()
+          } else {
+            backoff.reset()
+            recovered()
+          }
+          inPause = true
+          yield* Effect.raceFirst(pause(delayMs), Queue.take(pauseCuts)).pipe(
+            Effect.ensuring(Effect.sync(() => { inPause = false })),
+          )
+        }
+      }).pipe(Effect.ensuring(Queue.shutdown(pauseCuts))))
+    },
+    rearm: () => {
+      if (!scope.accepting) return
+      backoff.reset()
+      if (inPause) Queue.unsafeOffer(pauseCuts, true)
     },
     stop: () => scope.close(),
     failure: () => failure,

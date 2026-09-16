@@ -364,7 +364,7 @@ export const startDaemonServer = async (options: {
   const handlers = scope.child()
   const conversationPager = options.conversationPager ?? createConversationPager()
   if (options.conversationPager === undefined) scope.own(() => conversationPager.close())
-  const objectEncoding = createObjectEncodingRuntime({ scope })
+  const objectEncoding = createObjectEncodingRuntime({ scope, report })
   const snapshots: SnapshotSource =
     options.snapshots ?? createStateSnapshotSource(writer)
   const gatewaySnapshots = options.gatewaySnapshots ?? snapshots
@@ -653,7 +653,7 @@ export const startDaemonServer = async (options: {
       stopSubscription()
     }
     const latest = createLatestObjectStream({
-      gzip: objectEncoding.gzip,
+      gzip: objectEncoding.patient,
       maxObjectBytes: STREAM_BOARD_MAX_BYTES,
       // Stamp sequence only when a revision actually starts encoding. Pending
       // revisions may be coalesced before any work or wire identity is spent.
@@ -702,7 +702,7 @@ export const startDaemonServer = async (options: {
         snapshot: state => conversationPager.snapshot(sessionId, state),
         progress: event => conversationPager.progress(event),
         encode,
-      }), { gzip: objectEncoding.gzip, maxObjectBytes: STREAM_CHAT_MAX_BYTES }),
+      }), { gzip: objectEncoding.patient, maxObjectBytes: STREAM_CHAT_MAX_BYTES }),
       () => new Uint8Array([0x0a]),
       keepaliveMs,
     )
