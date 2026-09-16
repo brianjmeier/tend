@@ -68,6 +68,7 @@ import { useNow } from "../shell/clock"
 import type { SessionOpening } from "../../../kit/src/index"
 import { admit, attachmentLabel, isImage, pastedFiles, uploadFromFile } from "./attachments"
 import { composerCommandOf, slashQueryOf } from "./composer-keys"
+import { useFileDrop } from "./file-drop"
 import { shortModel } from "./names"
 import { askOf, FREEFORM_SENTINEL, nextCardOf } from "./option-cards"
 import { placeholderOf } from "./placeholder"
@@ -349,6 +350,7 @@ function Connected({
     controller.draft(typeof next === "function" ? next(controller.getModel().draft) : next)
   }, [controller])
   const { attachments, setAttachments, encoding, attachFiles, discard } = useAttachments(client, session.machine, toast)
+  const { isDraggingFiles, dropHandlers } = useFileDrop(attachFiles)
   const { stash, setStash } = useStash(sessionId)
   const [slashIndex, setSlashIndex] = useState(0)
   const [slashDismissed, setSlashDismissed] = useState<string | null>(null)
@@ -1061,22 +1063,10 @@ function Connected({
         phone) — prints where every other refusal on this surface does. */}
     <ChatLinkNoticeProvider value={toast}>
     <div
-      className={cx("flex min-h-0 min-w-0 flex-1 flex-col", className)}
+      className={cx("relative flex min-h-0 min-w-0 flex-1 flex-col", className)}
       data-session-surface={sessionId}
       data-running={running ? "" : undefined}
-      onDragEnter={(event) => {
-        if (event.dataTransfer.types.includes("Files")) event.preventDefault()
-      }}
-      onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes("Files")) return
-        event.preventDefault()
-        event.dataTransfer.dropEffect = "copy"
-      }}
-      onDrop={(event) => {
-        if (!event.dataTransfer.types.includes("Files")) return
-        event.preventDefault()
-        attachFiles(event.dataTransfer.files)
-      }}
+      {...dropHandlers}
       onKeyDown={(event) => {
         /* Esc follows focus: with nothing closer claiming it, a live run aborts. */
         if (event.key === "Escape" && running && !event.defaultPrevented) {
@@ -1085,6 +1075,16 @@ function Connected({
         }
       }}
     >
+      {isDraggingFiles ? (
+        <div
+          data-file-drop=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center gap-2 rounded-card border border-dashed border-accent bg-surface/95 text-ui font-medium text-accent-text"
+        >
+          <Icon name="paperclip" size={16} />
+          Drop to attach
+        </div>
+      ) : null}
       {lost ? (
         <Banner tone="lost" {...(model.connection === "lost" ? { onRetry: () => void client.retry().catch((error: unknown) => toast(reasonOf(error, "Tend could not reconnect"))) } : {})}>
           {model.exit !== null
