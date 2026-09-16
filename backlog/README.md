@@ -103,6 +103,7 @@ Cutting and shipping a build. Setup lives in [`docs/releases.md`](../docs/releas
 | Ticket | Type | Status |
 | --- | --- | --- |
 | [REL-01 — Configure signing credentials and verify the first release](releases/issues/01-configure-release-credentials.md) | task | ready-for-human |
+| [REL-02 — The alpha gate runs in minutes, not half an hour](releases/issues/02-fast-alpha-gate.md) | task | ready-for-agent |
 
 ## Workflow visualization
 
