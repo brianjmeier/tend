@@ -89,7 +89,7 @@ const remoteAccount = async (
 ): Promise<RemoteAccount> => {
   const uidResult = await connection.runRemote(["id", "-u"])
   const uid = exactLine(uidResult, /^(0|[1-9][0-9]{0,9})\n$/)
-  if (uid === undefined) throw new Error("The devbox user id was refused.")
+  if (uid === undefined) throw new Error("The remote machine user id was refused.")
   const passwd = await connection.runRemote([
     "/bin/sh",
     "-c",
@@ -98,7 +98,7 @@ const remoteAccount = async (
     uid,
   ])
   if (passwd.exitCode !== 0 || !passwd.stdout.endsWith("\n")) {
-    throw new Error("The devbox login account was refused.")
+    throw new Error("The remote machine login account was refused.")
   }
   const fields = passwd.stdout.slice(0, -1).split(":")
   const [, , recordUid, , , home] = fields
@@ -108,7 +108,7 @@ const remoteAccount = async (
     home === undefined ||
     !/^\/[A-Za-z0-9_./-]{1,1023}$/.test(home)
   ) {
-    throw new Error("The devbox login account was refused.")
+    throw new Error("The remote machine login account was refused.")
   }
   return { uid, home }
 }
@@ -163,7 +163,7 @@ export const upgradeRemoteUserServiceOverSsh = async (options: {
         authorityResult.stdout,
       ) !== "persistent"
     ) {
-      throw new Error("The devbox does not have persistent Tend authority.")
+      throw new Error("The remote machine does not have persistent Tend authority.")
     }
     report(`preflight: ${connection.id} (persistent)`)
 

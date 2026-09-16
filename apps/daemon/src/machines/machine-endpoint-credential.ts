@@ -1,4 +1,4 @@
-/** One private, machine-bound relay credential installed on a devbox. */
+/** One private, machine-bound relay credential installed on a remote machine. */
 
 import type { Stats } from "node:fs"
 import { lstat } from "node:fs/promises"

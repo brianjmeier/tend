@@ -1,0 +1,7 @@
+{
+  "name": "tend",
+  "version": "0.0.1-alpha.34",
+  "private": true,
+  "description": "The Tend authoring surface: what a context file imports. Alpha; exact-build matching; no compatibility promise. Resolved by the daemon's build from source, never installed.",
+  "type": "module"
+}

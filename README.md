@@ -13,8 +13,13 @@ draw, your context code can draw, and the other way round.
 
 ## Status
 
-**0.0.1-alpha.2** is the current alpha. The earlier `0.1.x`
-development builds precede this reset; this is an actively evolving alpha.
+The current alpha is `TEND_BUILD_ID` in
+`packages/protocol/src/wire-vocabulary.ts`, and a build matches its daemon and
+SDK exactly (see [Versions](#versions-and-installing-an-older-build)). The
+earlier `0.1.x` development builds precede this reset; this is an actively
+evolving alpha with no compatibility promise between builds. To install a
+release and reach a first session, read
+[Getting started](docs/getting-started.md).
 
 Tend supports local daily-driver use: the native app starts one durable TypeScript daemon, discovers
 trusted context directories, renders their views and sessions, and carries the
@@ -138,9 +143,11 @@ counter and the same signing identity. Do not uninstall to reset the counter.
 
 ## Running it
 
-Use Bun 1.3.5 or newer when running the daemon or compiling sidecars; mobile
-terminal attachments require its PTY support. The sidecar build checks this
-capability before producing artifacts.
+Use Bun 1.4.2 or newer when running the daemon from a checkout or compiling
+sidecars (`release.yml` pins the same version); mobile terminal attachments
+require its PTY support, and `tooling/build/build-sidecar.ts` refuses an older
+Bun before producing artifacts. A packaged app carries its own runtime and needs
+no Bun on the desktop.
 
 ```sh
 bun install --frozen-lockfile
@@ -168,21 +175,29 @@ The visual harness needs no daemon — it renders from fixtures. Open
 
 ## Terminal interaction
 
-Session terminals run agent TUIs inside Zellij, which is an alternate-screen
-application, so the browser terminal keeps no scrollback of its own. Zellij's
-mouse reporting must stay on: the wheel then scrolls the pane scrollback that
-holds the agent transcript. With reporting off, xterm.js instead turns each
-wheel tick into an Up/Down arrow, which agent TUIs read as prompt history.
+A session's terminal is an authored choice, not a prerequisite of Tend. The
+SDK's terminal interface (`packages/tend/src/terminals.ts`) ships two adapters,
+`zellij` (≥ 0.44.1) and `tmux`, and a context names one in its `machine`
+(`local({ terminal })` or `ssh({ host, terminal })`); a user can also write
+their own adapter against the same interface. Each adapter addresses a private
+universe (`ZELLIJ_SOCKET_DIR=/tmp/tend-zellij-<uid>`, `tmux -L tend-<uid>`), so
+Tend never collides with your own multiplexer. Whichever the context chooses
+must be installed on the machine that runs the session; the desktop app does
+not bundle either.
 
-Two things keep that working, and both are load-bearing:
+Agent TUIs run inside the multiplexer, which is an alternate-screen application,
+so the browser terminal keeps no scrollback of its own: scrolling reads the
+multiplexer's own pane scrollback. Two zellij details are load-bearing for that:
 
 - **`native/tend-shell/src/desktop/attachment.rs` passes no attach-time mouse flag.** In zellij
   0.44.3, `zellij attach <id> options --mouse-mode <value>` disables mouse
   reporting for *any* value — `true` included. Omitting it is what leaves
-  reporting on. (A `mouse_mode` line in a creation layout has no effect on
-  attach clients either way.) Both verified empirically against a live client.
+  reporting on, so the wheel scrolls the transcript instead of becoming
+  Up/Down arrows that agent TUIs read as prompt history. (A `mouse_mode` line
+  in a creation layout has no effect on attach clients either way.) Both
+  verified empirically against a live client.
 - **`macOptionClickForcesSelection` is set on the xterm instance.** With
-  reporting on, plain drags go to zellij, so selecting text for Cmd+C is
+  reporting on, plain drags go to the multiplexer, so selecting text for Cmd+C is
   **Option+drag** on macOS. Shift+drag does not work there — xterm only honors
   Shift on non-Mac platforms.
 
