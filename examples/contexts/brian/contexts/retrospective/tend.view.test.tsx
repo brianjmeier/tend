@@ -169,10 +169,11 @@ describe("the Retrospective page", () => {
 		expect(happened.filter((event) => event.kind === "sessionOpened")).toHaveLength(3);
 	});
 
-	test("a reported run's findings stand on their plate, the worst first: the severity a chip of its own tone and word — never a dot — then Q, the subject, what went wrong, what happened since; a finding with a discussion wears the discussion's dot and word; the Q chip names its question", () => {
+	test("a reported run's findings stand on their plate, the worst first: the severity a chip of its own tone and word — never a dot — then Q, the subject, what went wrong, what happened since; a finding with a discussion wears the discussion's dot and word; the Q chip names its question; the chip tracks are fixed so every row's subject starts on the same line", () => {
 		const { view } = mount(drawOf([reported]));
 		expect(view.container.querySelector("[data-run-detail]")?.getAttribute("data-run-detail")).toBe(reported.id);
 		const lines = findingsOf(view);
+		expect(lines.every((line) => /\[grid-template-columns:\d+px_\d+px_/.test(line.className))).toBe(true);
 		expect(lines.map((line) => [line.getAttribute("data-severity"), ...chipsOf(line)[0]!, line.querySelector("[data-subject]")?.textContent])).toEqual([
 			["high", "red", "High", "#5190"],
 			["medium", "amber", "Medium", "#5172"],

@@ -43,7 +43,8 @@ type Stage = RegionProps["stage"];
 
 const EYEBROW = "inline-flex items-center gap-[6px] text-eyebrow font-semibold uppercase tracking-[0.05em] text-faint";
 const CARD = "mt-4 grid gap-2 rounded-card border border-line-strong bg-card px-4 py-3";
-const FINDING_ROW = "grid h-[40px] cursor-pointer items-center gap-x-[10px] border-b border-line px-3 [grid-template-columns:auto_auto_96px_minmax(0,2fr)_minmax(0,1fr)_auto] hover:bg-hover";
+/** The chip tracks are fixed — the severity's to `Medium`, the question's to `Q7` — so every row's subject, what and since start on the same line whatever chip the row wears. */
+const FINDING_ROW = "grid h-[40px] cursor-pointer items-center gap-x-[10px] border-b border-line px-3 [grid-template-columns:56px_30px_96px_minmax(0,2fr)_minmax(0,1fr)_auto] hover:bg-hover";
 
 function RunPress({ controls, kind = "quiet" }: { readonly controls: Controls; readonly kind?: "quiet" | "primary" }) {
 	const state = controls.state("run");

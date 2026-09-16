@@ -67,7 +67,8 @@ settings · presentation beside · region over the draw · tend.view wraps the d
   selects); the run's word with a door to its worker (**Open**); a reported
   run's Findings plate — one line per finding, the worst first, `severity ·
   Q<n> · subject · what · since · discussion`, the whole row the press to
-  the finding's desk (⌘-click as a tab); one card per proposed edit that
+  the finding's desk (⌘-click as a tab), its chip tracks fixed so every
+  row's subject starts on the same line; one card per proposed edit that
   stands (the criterion, the line as it stands struck through, the new
   line, the cases) with **Copy** and **Discard**; the Kept card listing the
   facts with their tags. `FindingHead`: the question as the eyebrow, the
