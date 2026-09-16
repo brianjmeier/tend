@@ -35,8 +35,11 @@ against the author.
 
 `apps/daemon/src/bootstrap/sidecar-entry.ts` is the packaged executable router. Its ordinary mode
 loads the long-lived `apps/daemon/src/bootstrap/daemon-sidecar.ts`; its other mode runs the
-short-lived discovery worker described below. The reading and hosting custody
-roles are detailed in §6.
+short-lived discovery worker described below. The router reads its mode flags
+from leaves, and the daemon reaches the worker client lazily
+(`contexts/context-discovery-worker-dispatch.ts`), so a worker child evaluates
+only the discovery and build modules it runs, never `effect` or the daemon's
+runtime. The reading and hosting custody roles are detailed in §6.
 
 The [daemon runtime decision](adr/2026-09-05-daemon-effect-runtime.md) selects
 consistent internal Effect ownership after the bounded supervisor comparison.

@@ -3,7 +3,7 @@ import {
   SIDECAR_ENTRY_SYMBOL_KEY,
 } from "../contexts/context-discovery-worker-protocol"
 import { CLI_MODE_FLAG } from "../../../cli/src/cli-launch"
-import { REMOTE_STATE_MIGRATION_MODE_FLAG } from "../machines/remote-state-migration-entry"
+import { REMOTE_STATE_MIGRATION_MODE_FLAG } from "../machines/remote-state-migration-mode"
 
 Reflect.set(globalThis, Symbol.for(SIDECAR_ENTRY_SYMBOL_KEY), true)
 

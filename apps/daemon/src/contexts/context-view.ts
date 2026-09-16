@@ -29,7 +29,7 @@ import {
   MAXIMUM_STATION_VIEW_BYTES,
   SHARED_UI_ALIAS,
 } from "../../../../packages/protocol/src/context-view-surface"
-import { MAXIMUM_DETAIL_LENGTH } from "./loop-host"
+import { MAXIMUM_DETAIL_LENGTH } from "./condition-narration"
 import { resolveSharedUiModule, sharedUiProbeRootsFor } from "./context-view-resolution"
 import {
   buildContextViewStyles,

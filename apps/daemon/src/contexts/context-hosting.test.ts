@@ -61,6 +61,7 @@ import {
 } from "../state/state-writer"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { MachineUnavailable } from "../machines/machine-failures"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 const running: Array<{ host: ContextHost; writer: StateWriter }> = []
 
@@ -3439,19 +3440,13 @@ describe("the walking skeleton", () => {
       releaseSync = resolve
     })
     let reconciliations = 0
-    let scheduledPolls = 0
+    const clock = testClock()
     const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
       pollIntervalMs: 500,
-      timers: {
-        setTimeout: (callback) => {
-          scheduledPolls += 1
-          return callback
-        },
-        clearTimeout: () => {},
-      },
+      timers: clock.timers,
       remoteContexts: {
         ready: async () => {},
         ownershipForSource: () => undefined,
@@ -3489,7 +3484,7 @@ describe("the walking skeleton", () => {
     await stopping
 
     expect(reconciliations).toBe(0)
-    expect(scheduledPolls).toBe(0)
+    expect(clock.armed()).toBe(0)
   })
 
   test("a post-wire first-convergence defect is owned, reported, and retried by polling", async () => {
@@ -3504,19 +3499,13 @@ describe("the walking skeleton", () => {
       contextId: string
       detail: string | null
     }> = []
-    const scheduled: Array<() => void> = []
+    const clock = testClock()
     const host = startContextHosting({ runtime,
       contextsRoot,
       stateDirectory,
       writer,
       pollIntervalMs: 500,
-      timers: {
-        setTimeout: (callback) => {
-          scheduled.push(callback)
-          return callback
-        },
-        clearTimeout: () => {},
-      },
+      timers: clock.timers,
       reportReconciliationFailure: (error) => {
         reported.push(error)
       },
@@ -3550,11 +3539,12 @@ describe("the walking skeleton", () => {
       contextId: "workers",
       detail: "remote convergence defect",
     })
-    expect(scheduled).toHaveLength(1)
+    expect(clock.armed()).toBe(1)
   })
 
-  /** A polled host whose timer never fires on its own: the test fires each
-   *  armed callback, so the cadence is observable one turn at a time. */
+  /** A polled host on the shared test clock: its poll arms there and fires
+   *  only when the test says so, so the cadence is observable one turn at
+   *  a time. `polls()` counts every arm so far; `fire()` is the next one. */
   const openPolledWorld = async (
     remote: Partial<NonNullable<Parameters<typeof startContextHosting>[0]["remoteContexts"]>> = {},
   ) => {
@@ -3563,7 +3553,8 @@ describe("the walking skeleton", () => {
     const stateDirectory = join(root, "state")
     await mkdir(contextsRoot, { recursive: true })
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory })
-    const scheduled: Array<() => void> = []
+    const clock = testClock()
+    let polls = 0
     const reported: unknown[] = []
     const host = startContextHosting({ runtime,
       contextsRoot,
@@ -3571,11 +3562,11 @@ describe("the walking skeleton", () => {
       writer,
       pollIntervalMs: 500,
       timers: {
-        setTimeout: (callback) => {
-          scheduled.push(callback)
-          return callback
+        setTimeout: (callback, delayMs) => {
+          polls += 1
+          return clock.timers.setTimeout(callback, delayMs)
         },
-        clearTimeout: () => {},
+        clearTimeout: clock.timers.clearTimeout,
       },
       reportReconciliationFailure: (error) => {
         reported.push(error)
@@ -3594,18 +3585,18 @@ describe("the walking skeleton", () => {
       },
     })
     running.push({ host, writer })
-    return { host, writer, scheduled, reported }
+    return { host, writer, reported, polls: () => polls, fire: () => clock.next() }
   }
 
   test("a polled pass in flight at root disposal is joined, not orphaned", async () => {
     const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
     let reconciliations = 0
-    const { host, scheduled } = await openPolledWorld({
+    const { host, polls, fire } = await openPolledWorld({
       reconcileSources: async () => { reconciliations += 1; entered.resolve(); await release.promise },
     })
     host.startPolling()
-    await eventually(() => expect(scheduled).toHaveLength(1))
-    scheduled[0]!()
+    await eventually(() => expect(polls()).toBe(1))
+    await fire()
     await entered.promise
     let disposed = false
     const disposing = runtime.dispose().then(() => { disposed = true })
@@ -3615,18 +3606,18 @@ describe("the walking skeleton", () => {
     await disposing
     expect(reconciliations).toBe(1)
     // The joined pass ends the cadence; shutdown arms nothing behind it.
-    expect(scheduled).toHaveLength(1)
+    expect(polls()).toBe(1)
   })
 
   test("a pass failing while root disposal joins it is still reported", async () => {
     const failure = new Error("remote convergence defect")
     const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
-    const { host, scheduled, reported } = await openPolledWorld({
+    const { host, polls, fire, reported } = await openPolledWorld({
       reconcileSources: async () => { entered.resolve(); await release.promise; throw failure },
     })
     host.startPolling()
-    await eventually(() => expect(scheduled).toHaveLength(1))
-    scheduled[0]!()
+    await eventually(() => expect(polls()).toBe(1))
+    await fire()
     await entered.promise
     const disposing = runtime.dispose()
     await Bun.sleep(0)
@@ -3640,15 +3631,15 @@ describe("the walking skeleton", () => {
   test("a pass failing while an owned stop joins it is reported and surfaced by shutdown", async () => {
     const failure = new Error("remote convergence defect")
     const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
-    const { host, writer, scheduled, reported } = await openPolledWorld({
+    const { host, writer, polls, fire, reported } = await openPolledWorld({
       reconcileSources: async () => { entered.resolve(); await release.promise; throw failure },
     })
     // The remote-machine shape: shutdown stops hosting through the hosting layer.
     runtime.own(() => host.stop(), "hosting")
     expectedRuntimeCleanupFailure = failure
     host.startPolling()
-    await eventually(() => expect(scheduled).toHaveLength(1))
-    scheduled[0]!()
+    await eventually(() => expect(polls()).toBe(1))
+    await fire()
     await entered.promise
     const disposing = runtime.dispose()
     await Bun.sleep(0)
@@ -3667,7 +3658,7 @@ describe("the walking skeleton", () => {
     const failure = new Error("remote convergence defect")
     let failNext = true
     let failed = Promise.withResolvers<void>()
-    const { host, scheduled, reported } = await openPolledWorld({
+    const { host, polls, fire, reported } = await openPolledWorld({
       reconcileSources: async () => {
         if (!failNext) return
         failNext = false
@@ -3682,36 +3673,36 @@ describe("the walking skeleton", () => {
     expect(reported).toEqual([])
     host.startPolling()
     await eventually(() => expect(reported).toEqual([failure]))
-    expect(scheduled).toHaveLength(1)
-    scheduled[0]!()
-    await eventually(() => expect(scheduled).toHaveLength(2))
+    expect(polls()).toBe(1)
+    await fire()
+    await eventually(() => expect(polls()).toBe(2))
     // A clean pass reports nothing: the latch was cleared, not re-read.
     expect(reported).toEqual([failure])
     failNext = true
     failed = Promise.withResolvers<void>()
-    scheduled[1]!()
+    await fire()
     await eventually(() => expect(reported).toEqual([failure, failure]))
-    expect(scheduled).toHaveLength(3)
+    expect(polls()).toBe(3)
   })
 
   test("a poll firing over a caller's pass joins it rather than running a second", async () => {
     const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
     let reconciliations = 0
-    const { host, scheduled } = await openPolledWorld({
+    const { host, polls, fire } = await openPolledWorld({
       reconcileSources: async () => { reconciliations += 1; entered.resolve(); await release.promise },
     })
     host.startPolling()
-    await eventually(() => expect(scheduled).toHaveLength(1))
+    await eventually(() => expect(polls()).toBe(1))
     const polling = host.tick()
     await entered.promise
-    scheduled[0]!()
+    await fire()
     expect(host.tick()).toBe(polling)
     await Bun.sleep(0)
     expect(reconciliations).toBe(1)
     release.resolve()
     await polling
     // The poll re-arms only once the pass it joined has settled.
-    await eventually(() => expect(scheduled).toHaveLength(2))
+    await eventually(() => expect(polls()).toBe(2))
     expect(reconciliations).toBe(1)
   })
 

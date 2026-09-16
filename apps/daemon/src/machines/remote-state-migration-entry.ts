@@ -6,11 +6,17 @@ import {
   remoteStateMigrationReceiptV1,
 } from "./remote-state-migration"
 
-export const REMOTE_STATE_MIGRATION_MODE_FLAG =
-  "--tend-remote-state-migration-v1"
-export const REMOTE_STATE_MIGRATION_LEGACY_EXIT = 20
-export const REMOTE_STATE_MIGRATION_PERSISTENT_EXIT = 21
-export const REMOTE_STATE_MIGRATION_CONFLICT_EXIT = 22
+import {
+  REMOTE_STATE_MIGRATION_CONFLICT_EXIT,
+  REMOTE_STATE_MIGRATION_LEGACY_EXIT,
+  REMOTE_STATE_MIGRATION_PERSISTENT_EXIT,
+} from "./remote-state-migration-mode"
+export {
+  REMOTE_STATE_MIGRATION_CONFLICT_EXIT,
+  REMOTE_STATE_MIGRATION_LEGACY_EXIT,
+  REMOTE_STATE_MIGRATION_MODE_FLAG,
+  REMOTE_STATE_MIGRATION_PERSISTENT_EXIT,
+} from "./remote-state-migration-mode"
 
 const exitFor = (
   authority: RemoteStateMigrationFailure["authority"],

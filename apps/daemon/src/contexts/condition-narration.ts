@@ -22,6 +22,13 @@ import type { StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type { FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
 
+/** The one line a recorded detail may fill. Anything composing a message
+ *  that must survive `clampDetail` (`loop-host.ts`) whole budgets against
+ *  this bound. Declared on this leaf so the view builder — evaluated in the
+ *  discovery worker child as well as the daemon — reads it without loading
+ *  the loop host's graph. */
+export const MAXIMUM_DETAIL_LENGTH = 240
+
 export const narrateCondition = async (
   writer: StateWriter,
   contextId: string,

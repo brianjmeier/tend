@@ -28,9 +28,8 @@ import type { StateWriter } from "../state/state-writer"
 import type { StationProps, Tend } from "../../../../packages/tend/src/index"
 
 
-/** The one line a recorded detail may fill. Anything composing a message
- *  that must survive `clampDetail` whole budgets against this bound. */
-export const MAXIMUM_DETAIL_LENGTH = 240
+import { MAXIMUM_DETAIL_LENGTH } from "./condition-narration"
+export { MAXIMUM_DETAIL_LENGTH }
 
 /** The one line of a failure that fits on a frame; the fallback is the
  *  caller's own sentence, because "The loop failed." is wrong on an

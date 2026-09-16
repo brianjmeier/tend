@@ -32,7 +32,7 @@ import * as tendTerminals from "../../../../packages/tend/src/terminals"
 import * as tendAgents from "../../../../packages/tend/src/agents"
 import { realTimers, type Timers } from "../runtime/timers"
 import { withDeadline } from "../runtime/deadline"
-import { invokeContextDiscoveryWorker } from "./context-discovery-worker-client"
+import { invokeContextDiscoveryWorker } from "./context-discovery-worker-dispatch"
 import { stationSettingsFilename } from "./station-settings"
 
 const TEND_SDK_SYMBOL_KEY = "tend.sdk"

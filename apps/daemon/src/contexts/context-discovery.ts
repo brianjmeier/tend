@@ -59,7 +59,7 @@ import {
   sharedUiProbeRootsFor,
   sharedUiRootFor,
 } from "./context-view-resolution"
-import { invokeContextDiscoveryWorker } from "./context-discovery-worker-client"
+import { invokeContextDiscoveryWorker } from "./context-discovery-worker-dispatch"
 import { digestEncodedContextTransferFiles } from "./context-transfer"
 
 export const CONTEXT_ENTRY_FILENAME = "tend.context.ts"

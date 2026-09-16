@@ -32,7 +32,7 @@ import { basename, dirname, join } from "node:path"
 import { startContextHosting, type ContextHost } from "../contexts/context-hosting"
 import { digestEncodedContextTransferFiles } from "../contexts/context-transfer"
 import { contextChangeLimits, createContextChangeLog } from "../contexts/context-change-log"
-import { startRemoteHostingController } from "./remote-hosting"
+import { DEFAULT_MAXIMUM_HOSTED_FILES, startRemoteHostingController } from "./remote-hosting"
 import { createSessionHost } from "../sessions/session-host"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 
@@ -62,7 +62,7 @@ export default defineContext({
 })
 `
 
-const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<void>) => {
+const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<void>, maximumFiles?: number) => {
   const root = await mkdtemp(join(tmpdir(), "tend-remote-host-rpc-"))
   const stateDirectory = join(root, "state")
   const contextsRoot = join(stateDirectory, "hosted-contexts")
@@ -93,6 +93,7 @@ const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<
     writer,
     syncManifestDirectory,
     changes,
+    maximumFiles,
   })
   running.push({ root, host, writer })
   return { root, stateDirectory, contextsRoot, writer, host, controller, machineId, changes }
@@ -190,14 +191,16 @@ describe("remote host.sync + host.activate", () => {
     expect(writer.current().revision).toBe(first.revision)
   })
 
-  test("sync and activation share the same inclusive 4,096-file bound", async () => {
-    const { controller, machineId } = await openWorld()
+  test("sync and activation share the same inclusive file bound, 4,096 by default", async () => {
+    expect(DEFAULT_MAXIMUM_HOSTED_FILES).toBe(4_096)
+    const maximumFiles = 8
+    const { controller, machineId } = await openWorld(undefined, maximumFiles)
     const files = [
       {
         path: "tend.context.ts",
         contents: Buffer.from(source("Boundary workers")).toString("base64"),
       },
-      ...Array.from({ length: 4_095 }, (_, index) => ({
+      ...Array.from({ length: maximumFiles - 1 }, (_, index) => ({
         path: `fixture-${index.toString().padStart(4, "0")}.txt`,
         contents: "",
       })),

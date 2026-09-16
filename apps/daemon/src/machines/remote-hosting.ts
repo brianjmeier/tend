@@ -123,7 +123,10 @@ const transactionDirectory =
   /^\.(incoming|previous)-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const stagedDirectory = /^[0-9a-f]{64}$/
 const transferDigestValue = /^[0-9a-f]{64}$/
-const maximumFiles = 4_096
+/** How many files one hosted transfer may carry, inclusive; sync and
+ *  activation share it. A test injects a small bound to prove the edge
+ *  without writing thousands of files. */
+export const DEFAULT_MAXIMUM_HOSTED_FILES = 4_096
 const maximumBytes = 64 * 1024 * 1024
 /* The manifest carries the owner's reading of the source: one path (≤ 512
    bytes), one digest and one length per transferred file, so its bound is
@@ -434,7 +437,11 @@ export const startRemoteHostingController = (options: {
   /** Where the owner's shipped history lands, so `contexts.history` answers here too. */
   changes?: ContextChangeLog
   acceptPublication?: (provision: PublicationProvision, expected: HostActivateInput) => Promise<void>
+  /** The inclusive file bound a transfer may carry; the production default
+   *  unless a test hands in a smaller one. */
+  maximumFiles?: number
 }): RemoteHostingController => {
+  const maximumFiles = options.maximumFiles ?? DEFAULT_MAXIMUM_HOSTED_FILES
   const writeManifestAtomically = (directory: string, manifest: HostManifest) =>
     persistManifest(directory, manifest, options.syncManifestDirectory)
   const uid = options.uid ?? process.getuid?.() ?? 0

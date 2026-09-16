@@ -12,7 +12,7 @@ import { buildContextSourceInProcess, loadContextBundle, settingsModuleSource } 
 import { stationSettingsFilename } from "./station-settings"
 import { buildContextViewModule } from "./context-view"
 import type { StyleCandidateFile } from "./context-view-styles"
-import { invokeContextDiscoveryWorker } from "./context-discovery-worker-client"
+import { invokeContextDiscoveryWorker } from "./context-discovery-worker-dispatch"
 import { STATION_ENTRY_FILENAMES } from "./context-discovery"
 import { decodeCapturedContextSource, type CapturedContextSource } from "./context-source-snapshot"
 
