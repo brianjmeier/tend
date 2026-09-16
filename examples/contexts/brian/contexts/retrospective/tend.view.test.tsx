@@ -113,7 +113,7 @@ describe("the Retrospective page", () => {
 		expect(view.container.querySelector("[data-run-word]")?.textContent).toContain("The worker left without filing a report.");
 	});
 
-	test("a reported run's findings stand on their plate, the worst first: the severity as the dot — red and amber haloed, low hollow — then Q, the subject, what went wrong, what happened since; the Q chip names its question", () => {
+	test("a reported run's findings stand on their plate, the worst first: the severity as the dot — red and amber haloed, low at rest with no halo, its Q chip and subject carrying the line — then Q, the subject, what went wrong, what happened since; the Q chip names its question", () => {
 		const { view } = mount(drawOf([reported]));
 		expect(view.container.querySelector("[data-run-detail]")?.getAttribute("data-run-detail")).toBe(reported.id);
 		const lines = findingsOf(view);

@@ -126,7 +126,7 @@ function StartingRow({ goal }: { readonly goal: string }) {
 		<div
 			aria-busy="true"
 			data-starting={goal}
-			className="grid h-[38px] grid-cols-[14px_minmax(160px,1fr)_110px] items-center gap-3 border-b border-line pl-3 pr-2"
+			className="grid h-[38px] grid-cols-[14px_minmax(160px,1fr)_110px] items-center gap-x-[10px] border-b border-line pl-3 pr-2"
 		>
 			<StateDot state="working" />
 			<span className="truncate text-row-title font-medium text-ink">{goal}</span>

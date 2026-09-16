@@ -5,7 +5,7 @@ import type { ContextPresenter, DotState } from "tend/kit"
 import type { Question, Severity } from "./memory"
 import type { DrawnEdit, DrawnRun, RetrospectiveDraw, RunState } from "./view"
 
-/** The dot a finding wears: low hollow, medium amber, high red. */
+/** The dot a finding wears: low at rest, medium amber, high red. */
 export const SEVERITY_DOT: Readonly<Record<Severity, DotState>> = { low: "resting", medium: "needs", high: "broken" }
 
 /** The seven questions, by their short names — the row says `Q2`, the title says which. */
