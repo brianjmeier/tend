@@ -112,7 +112,12 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   clause shape ↔ the contract's, and the source's facets as ⌘K's choices.
 - **builders.ts** — how a builder is asked of Workers: a `delegate` request
   in Workers' inbox (`lib/delegate-requests`) carrying the brief, the ticket
-  ref with the Backlog's desk as its target, and the branch; the session
+  ref with the Backlog's desk as its target, and a clone of the repository's
+  default branch — a workspace's `branch` is the remote branch it is cloned
+  from, and the ticket branch (`<prefix>/<ticket>`) does not exist until the
+  builder creates it, as the brief tells it to; the spec worker's clone is
+  the same. (Found live on alpha.31: the first Spec press failed with
+  `Remote branch brian/the-4853 not found`.) The session
   stands by the request's handle until Workers launches it and its roster
   names the session; Workers' `done` rests it and gives it the `#PR` ref;
   a dismissed builder is forgotten; a refusal or a failed launch is the

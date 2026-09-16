@@ -32,6 +32,7 @@ import type { Mode, Report, Subject, SwitchName, WornRef } from "./memory"
 import type { BacklogDrawLike, DrawnRow, FilterClause } from "./presentation"
 import { reportInput, reportOf, type ReportInput } from "./report"
 import { settingsOf, type Settings } from "./settings"
+import { managedDefaultBranch } from "./lib/managed-workspaces"
 import type { Facets, TicketSource } from "./sources/contract"
 import { linearSource } from "./sources/linear"
 import { makeStore, type Store } from "./store"
@@ -177,7 +178,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
             role: "background",
             goal,
             origin: { kind: "context", contextId, goal: goal.split("\n")[0] ?? goal },
-            workspace: { mode: "isolated", repository: settings.workspaceRepo, branch },
+            workspace: { mode: "isolated", repository: settings.workspaceRepo, branch: managedDefaultBranch(settings.workspaceRepo) },
             refs: subjectsOnBranch(branch).map((subject) => ticketRefOf(subject, contextId)),
           })
           return { id: worker.sessionId }
@@ -205,7 +206,7 @@ export const createBacklogContext = (profile: WorkflowProfile, settings: Setting
   // One store, one Io: every write to a ticket goes through the store's, which stamps it — the verbs and the asks' adapter never hold an Io of their own.
   const store: Store = makeStore(ioOf())
   let loaded: Promise<void> | null = null
-  /** The ticket whose lane is starting a session: the branch the lane asked for is the ticket's own. */
+  /** The ticket whose lane is starting a session: the branch the lane asked for is the ticket's own — the worker creates it from the default branch its clone stands on. */
   const subjectsOnBranch = (branch: string): Subject[] => store.read().subjects.filter((subject) => branchOf(subject, settings) === branch)
   const storeOf = async (tend: BacklogTend, ctx: ContextProps): Promise<Store> => {
     latest.tend = tend
