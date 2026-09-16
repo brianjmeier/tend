@@ -9,7 +9,7 @@ import { usePresentationMenu } from "./presentation-menu"
  * path · Close tab; authored presentation adds its own actions. The page scrolls; plates stick (the view's).
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react"
 
 import { IconButton, Menu, PageHeader, type HeaderStateProps, type PaneNav } from "../../../kit/src/index"
 import type { TendBoardContext, TendBoardMachinePin, TendBoardSession, TendClientPort } from "../../../protocol/src/client"
@@ -66,6 +66,32 @@ export const FRAME_WORD: Readonly<Record<string, string>> = {
 /** A frame in motion: its clock sweeps, it offers no Retry. */
 export const frameBusy = (kind: string): boolean => kind === "provisioning" || kind === "reconnecting"
 
+/** Where each context's page was left, so it comes back there — across a
+ *  tab switch, a remount, and a redraw that empties the page for a beat
+ *  (the box clamps to the top while the rows are away; ledger 322). */
+const scrollLeftAt = new Map<string, number>()
+
+const canHold = (box: HTMLElement, top: number): boolean => box.scrollHeight - box.clientHeight >= top
+
+const usePageScrollMemory = (contextId: string) => {
+  const box = useRef<HTMLDivElement | null>(null)
+  useLayoutEffect(() => {
+    const element = box.current
+    const left = scrollLeftAt.get(contextId)
+    if (element === null || left === undefined || element.scrollTop === left || !canHold(element, left)) return
+    element.scrollTop = left
+  })
+  const onScroll = useCallback(
+    (event: UIEvent<HTMLDivElement>) => {
+      const element = event.currentTarget
+      const isClamp = element.scrollHeight <= element.clientHeight
+      if (!isClamp) scrollLeftAt.set(contextId, element.scrollTop)
+    },
+    [contextId],
+  )
+  return { box, onScroll }
+}
+
 export function ContextPage({
   context,
   pin,
@@ -95,6 +121,7 @@ export function ContextPage({
   readonly renderBody: (host: HTMLElement | null) => ReactNode
 }) {
   const [host, setHost] = useState<HTMLElement | null>(null)
+  const scroll = usePageScrollMemory(context.id)
   const [menu, setMenu] = useState<"closed" | "open" | "model">("closed")
   const menuRef = useRef<HTMLDivElement | null>(null)
   const inside = useCallback(
@@ -219,7 +246,7 @@ export function ContextPage({
           className="flex flex-none items-center gap-2 px-4 pt-[10px] empty:hidden"
         />
       ) : null}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+      <div ref={scroll.box} onScroll={scroll.onScroll} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
         {renderBody(host)}
       </div>
     </>
