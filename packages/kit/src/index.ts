@@ -131,6 +131,7 @@ export {
   Menu,
   Palette,
   PaletteRow,
+  Suggestion,
   Toast,
   isMenuSeparator,
   menuGroups,

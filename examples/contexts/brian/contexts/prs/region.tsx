@@ -26,6 +26,7 @@ import {
 	type RegionProps,
 	Segmented,
 	StateDot,
+	Suggestion,
 	Switch,
 	useContextView,
 	useControls,
@@ -33,6 +34,7 @@ import {
 	useRuntime,
 } from "tend/kit";
 
+import { forestOf, members } from "./lib/lanes/tree";
 import { openOutside, type OpenExternal } from "./lib/open-outside";
 import { usePendingWork } from "./pending-work";
 import type { WorkerCard } from "./lib/worker-delegation";
@@ -369,6 +371,22 @@ function ModeRail({ draw, name, controls }: { readonly draw: PrsDraw; readonly n
 	);
 }
 
+/* Drafting the base of a stack offers to draft the PRs stacked on it (2026-09-16): the stack is one thing, whatever plates its members sit on, so the forest here is the store's edges over every row, never the page's. The other direction — drafting a child — offers nothing. */
+type StackSuggestion = { readonly base: number; readonly stacked: readonly number[] };
+const nodesOf = (nodes: readonly Node[]): Node[] => nodes.flatMap((node) => [node, ...nodesOf(node.children)]);
+/** The PRs of mine still ready for review stacked on the base, in the stack's own order. */
+const readyStackedOn = (base: number, rows: readonly Row[]): number[] => {
+	const node = nodesOf(forestOf(rows, { keyOf: (row) => row.number, parentOf: (row) => row.parent })).find((candidate) => candidate.row.number === base);
+	return node === undefined ? [] : members(node).slice(1).filter((row) => row.isMine && !row.isDraft).map((row) => row.number);
+};
+/** A PR of mine that turned draft between two draws — the switch's flip, or GitHub's word — with PRs still ready stacked on it. */
+const draftedStackOf = (before: readonly Row[], now: readonly Row[]): StackSuggestion | null => {
+	const wasDraft = new Map(before.map((row) => [row.number, row.isDraft]));
+	const drafted = now.filter((row) => row.isMine && row.isDraft && wasDraft.get(row.number) === false);
+	return drafted.map((row) => ({ base: row.number, stacked: readyStackedOn(row.number, now) })).find((found) => found.stacked.length > 0) ?? null;
+};
+const stackedWord = (count: number): string => (count === 1 ? "the PR" : `the ${count} PRs`);
+
 const readAgeWord = (ms: number | null): string => {
 	if (ms === null) return "not read yet";
 	const minutes = Math.round(ms / 60_000);
@@ -383,6 +401,17 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 	const [query, setQuery] = useState("");
 	const [folded, setFolded] = useState<ReadonlySet<PlateId>>(() => readFolds(context.id));
 	const [rowFolds, setRowFolds] = useState<ReadonlySet<number>>(new Set());
+	const drawnRows = useRef(pending.rows);
+	const [suggestion, setSuggestion] = useState<StackSuggestion | null>(null);
+	useEffect(() => {
+		const found = draftedStackOf(drawnRows.current, pending.rows);
+		drawnRows.current = pending.rows;
+		if (found !== null) setSuggestion(found);
+	}, [pending.rows]);
+	const draftStack = (stack: StackSuggestion) => {
+		stack.stacked.forEach((number) => controls.run(controlKey("set-draft", String(number)), "set-draft", { pr: number, draft: true }));
+		setSuggestion(null);
+	};
 	const screen = useMemo(() => (draw === null ? null : screenOf({ ...draw, rows: pending.rows }, query, filters)), [draw, query, filters, pending.rows]);
 	const refresh = controls.state("refresh");
 	const filtering = query.trim() !== "" || filters.authors.length > 0 || filters.statuses.length > 0;
@@ -419,6 +448,11 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 						onClick={() => controls.run("refresh", "refresh", {})}
 					/>
 				</RegionActions>
+			)}
+			{suggestion === null ? null : (
+				<Suggestion action={{ label: "Draft all", icon: "git", onPress: () => draftStack(suggestion) }} onDismiss={() => setSuggestion(null)}>
+					Draft {stackedWord(suggestion.stacked.length)} stacked on #{suggestion.base} too?
+				</Suggestion>
 			)}
 			{stage.key?.startsWith("filters") ? <div className="flex items-center gap-2 border-b border-line px-4 py-3 text-note"><button type="button" className="cursor-pointer border-0 bg-transparent text-muted hover:text-ink" onClick={() => stage.close()}>Pull requests</button><span className="text-faint">/ Filtered view</span></div> : null}
 			{draw === null || screen === null ? (

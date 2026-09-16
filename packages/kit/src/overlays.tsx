@@ -12,7 +12,7 @@ import { cx } from "./cx"
 import { useOverlayFocus } from "./use-dismiss"
 import { Icon, type IconName } from "./icons"
 import { Loader } from "./loader"
-import { FOCUS_RING, Kbd, Press, StateDot, type DotState } from "./primitives"
+import { FOCUS_RING, IconButton, Kbd, Press, StateDot, type DotState } from "./primitives"
 import { useScreen } from "./screen"
 
 /* ——— menu ——— */
@@ -784,6 +784,45 @@ export function Toast({ children, tone = "error" }: { readonly children: ReactNo
         <Icon name={tone === "error" ? "x" : "clock"} size={14} />
       </span>
       {children}
+    </div>
+  )
+}
+
+/* ——— a suggestion: bottom-right, one press with its glyph, gone by itself ——— */
+
+export function Suggestion({
+  children,
+  action,
+  onDismiss,
+  ttl = 8000,
+}: {
+  readonly children: ReactNode
+  readonly action: { readonly label: string; readonly icon: IconName; readonly onPress: () => void }
+  readonly onDismiss: () => void
+  /** How long it stands unattended, ms; the pointer over it holds it. */
+  readonly ttl?: number
+}) {
+  const [isHovered, setHovered] = useState(false)
+  const dismiss = useRef(onDismiss)
+  dismiss.current = onDismiss
+  useEffect(() => {
+    if (isHovered) return
+    const timer = setTimeout(() => dismiss.current(), ttl)
+    return () => clearTimeout(timer)
+  }, [isHovered, ttl])
+  return (
+    <div
+      role="status"
+      data-suggestion=""
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className="fixed bottom-4 right-4 z-[var(--z-drag)] inline-flex h-10 items-center gap-3 whitespace-nowrap rounded-card bg-surface pl-3 pr-1 text-ui text-ink shadow-pop phone:bottom-[calc(16px+env(safe-area-inset-bottom))]"
+    >
+      <span>{children}</span>
+      <Press kind="primary" size="sm" icon={action.icon} onClick={action.onPress}>
+        {action.label}
+      </Press>
+      <IconButton name="x" label="Dismiss" size={13} box={28} onClick={onDismiss} />
     </div>
   )
 }

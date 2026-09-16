@@ -235,6 +235,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "SubagentCard",
     "SubagentDeck",
     "TOOLS",
+    "Suggestion",
     "Toast",
     "ToolGlyph",
     "ToolStrip",

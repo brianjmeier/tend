@@ -16,8 +16,8 @@
 
 import { setScreenWidth } from "./lib/test-dom";
 
-import { afterEach, describe, expect, test } from "bun:test";
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, jest, test } from "bun:test";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 
 import { sessionKey, TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/kit";
 
@@ -473,6 +473,59 @@ describe("the Pull requests page", () => {
 		answer();
 		await waitFor(() => expect(within(ready()).getByRole("switch", { name: "Convert to draft" }).getAttribute("aria-checked")).toBe("false"));
 		expect(within(ready()).getByRole("alert").textContent).toContain("GitHub said the PR is already queued");
+	});
+});
+
+/* ————— drafting the base of a stack offers to draft the stack ————— */
+
+/** Brian's four-PR stack, every one ready for review: #3402 and #3407 on #3394 in turn, #3431 beside them on #3394. Its own repository each time: the optimistic flips live per context and repository. */
+const stackOf = (repository: string): PrsDraw => drawOf({ now: NOW, repository, prs: [
+	mine(3394, { branch: "brian/the-4932", base: "main", isApproved: true }),
+	mine(3402, { branch: "brian/the-4955", base: "brian/the-4932", isApproved: true }),
+	mine(3407, { branch: "brian/the-4943", base: "brian/the-4955", isApproved: true }),
+	mine(3431, { branch: "brian/the-5006", base: "brian/the-4932", isApproved: true }),
+] });
+/** The row's own Draft switch: its line comes before the lines nested under it. */
+const draftSwitchOf = (view: ReturnType<typeof render>, number: number) => within(view.container.querySelector(`[data-pr="${number}"]`) as HTMLElement).getAllByRole("switch", { name: "Convert to draft" })[0]!;
+
+describe("drafting the base of a stack", () => {
+	afterEach(() => jest.useRealTimers());
+
+	test("offers to draft the PRs stacked on it, bottom-right, with Draft all and its glyph; the press drafts each of them in the stack's order and the offer goes", async () => {
+		const calls: Array<{ action: string; input: object }> = [];
+		const view = pageOf(stackOf("acme/stack-base"), async (action, input) => { calls.push({ action, input }); return {}; });
+		expect(view.queryByRole("status")).toBeNull();
+		fireEvent.click(draftSwitchOf(view, 3394));
+		const offer = view.getByRole("status");
+		expect(offer.textContent).toContain("Draft the 3 PRs stacked on #3394 too?");
+		const press = within(offer).getByRole("button", { name: "Draft all" });
+		expect(press.querySelector("svg")).not.toBeNull();
+		fireEvent.click(press);
+		expect(view.queryByRole("status")).toBeNull();
+		await waitFor(() => expect(calls).toEqual([
+			{ action: "set-draft", input: { pr: 3394, draft: true } },
+			{ action: "set-draft", input: { pr: 3402, draft: true } },
+			{ action: "set-draft", input: { pr: 3407, draft: true } },
+			{ action: "set-draft", input: { pr: 3431, draft: true } },
+		]));
+	});
+
+	test("the offer leaves by itself after eight seconds, and x dismisses it sooner", () => {
+		jest.useFakeTimers();
+		const view = pageOf(stackOf("acme/stack-clock"));
+		fireEvent.click(draftSwitchOf(view, 3394));
+		expect(view.getByRole("status").textContent).toContain("stacked on #3394");
+		act(() => { jest.advanceTimersByTime(8_000) });
+		expect(view.queryByRole("status")).toBeNull();
+	});
+
+	test("drafting a PR at the top of the stack offers nothing: the other direction is common and has nothing to draft", async () => {
+		const calls: Array<{ action: string; input: object }> = [];
+		const view = pageOf(stackOf("acme/stack-leaf"), async (action, input) => { calls.push({ action, input }); return {}; });
+		fireEvent.click(draftSwitchOf(view, 3407));
+		expect(view.queryByRole("status")).toBeNull();
+		await waitFor(() => expect(calls).toEqual([{ action: "set-draft", input: { pr: 3407, draft: true } }]));
+		expect(view.queryByRole("status")).toBeNull();
 	});
 });
 
