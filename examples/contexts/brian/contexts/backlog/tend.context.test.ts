@@ -65,8 +65,9 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
       facets: async () => ({ members: [{ id: "u-me", name: "Brian", isMe: true }, { id: "u-alan", name: "Alan", isMe: false }], projects: [{ id: "p1", name: "Deadlines" }], cycles: [{ number: 42, name: "Cycle 42", startsAt: "2026-09-08", endsAt: "2026-09-21", isCurrent: true, isNext: false, isPrevious: false }] }),
       comment: async (id, body) => {
         happened.push({ kind: "commented", ticket: id, body })
-        listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text: `${candidate.text}\n\n${body}` } : candidate))
-        return `c${happened.length}`
+        const comment: TicketComment = { id: `c${happened.length}`, body, at: new Date(clock).toISOString() }
+        listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text: `${candidate.text}\n\n${body}`, comments: [...(candidate.comments ?? []), comment] } : candidate))
+        return comment.id
       },
       create: async () => "THE-100",
       update: async (id, patch) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch } : candidate)); happened.push({ kind: "updated", ticket: id, patch }) },
@@ -249,4 +250,27 @@ test("Spec stands is an action of the context: a ticket changed since its spec i
   expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Specced", isSpecced: true, changedSinceSpec: false })
   expect(f.happened.filter((event) => event.kind === "commented")).toHaveLength(before.comments)
   expect(f.kit.props()).toHaveLength(before.sessions)
+})
+
+test("the draw carries what the desk reads off the ticket: its description and cycle, and — once a spec is posted through the lane — the spec's text and its moment, still there after Spec stands", async () => {
+  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events", body: "Emit them on the bus.", text: "Emit Deadline events\n\nEmit them on the bus.", cycle: 42 }])
+  await f.loop()
+  expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", body: "Emit them on the bus.", cycle: 42, spec: null })
+  await f.invoke("spec", { id: "THE-1" })
+  await f.loop()
+  const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
+  f.pass(5)
+  await f.invoke("report", { kind: "spec", body: "## The spec\nOne file.", land: true, why: "the ticket is one file" }, { kind: "agent", sessionId: spec.id })
+  f.kit.rest(spec.id)
+  await f.loop()
+  const posted = { body: "## The spec\nOne file.", at: new Date(NOW + 5 * 60_000).toISOString() }
+  expect(f.lastDraw().rows[0]).toMatchObject({ headline: "Specced · the ticket is one file", spec: posted })
+  f.linearText("THE-1", "Emit Deadline events\n\nEmit them on the bus.\n\n## The spec\nOne file.\n\nwhat about the API?")
+  f.pass(2)
+  await f.loop()
+  expect(f.lastDraw().rows[0]).toMatchObject({ changedSinceSpec: true, spec: posted })
+  await f.invoke("keep", { id: "THE-1" })
+  f.pass(2)
+  await f.loop()
+  expect(f.lastDraw().rows[0]).toMatchObject({ changedSinceSpec: false, spec: posted })
 })

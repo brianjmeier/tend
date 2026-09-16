@@ -68,7 +68,13 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   makes (`stampWithComment`), and a read older than Tend's own act
   (`isCaughtUp`) says nothing about change. Found live on alpha.31: the first
   landed spec read `Changed since spec` at once. `hasNoBuilder` refuses a
-  second builder while one stands, press or not.
+  second builder while one stands, press or not. The memory keeps no spec
+  body: `postedSpecOf` reads the posted spec back from the ticket's comments
+  as the comment the spec lane's stamp names — the worker's landed word
+  first (it outlives Spec stands), then `handled.spec` — no later than Tend's
+  own last act on the ticket; a comment later than that is a person's. Null
+  where neither stamp names a comment (nothing posted, or Spec stands after
+  a build landed): the desk says so rather than guess.
 - **lanes.ts** — Spec picks any listed, unmuted, unspecced ticket while its
   switch is on, or pressed. Start requires Now, mine, unblocked and specced
   (a press bypasses specced; a press on a Next or Later ticket writes
@@ -150,6 +156,9 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   `Failed twice` · `Not now`); `held:` is lowercase after the state word,
   and the reason after a landing rides the row until the ticket's text
   changes. `PLATE_OF_STATUS` files a status onto `now · next · later`.
+  `drawnRowOf` is the row with the desk's facts off the ticket itself —
+  `body`, `cycle`, the posted `spec` — the one projection the store's
+  `rows()` draws and the tests' board builds, so the two cannot drift.
 - **asks.ts** — the ticket adapter for `lib/asks` (docs/asks.md):
   `ticketAdapter(post)` posts a session's question on the ticket as a comment
   in its name; `answerFrom` / `ticketAnswers` read the next comment as the
@@ -168,9 +177,10 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   reaches node.
 
 The view (`tend.view.tsx` → `region.tsx`), over `presentation.ts`'s
-`BacklogDrawLike` — the store's `Row` plus what the daemon's draw adds
-(`refs` the builder's session wears, the open `ask` to Brian, a `wait` on
-another party, `body`, `cycle`, the posted `spec`), the two switches, the
+`BacklogDrawLike` — the store's `Row` with the desk's facts (`body`,
+`cycle`, the posted `spec`) plus what the daemon's draw adds (`refs` the
+builder's session wears, the open `ask` to Brian, a `wait` on another
+party), the two switches, the
 sources, the filter (`current` clauses, `isDefault`, `choices`, `listed`,
 `cost`), the read's age:
 

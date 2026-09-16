@@ -116,7 +116,7 @@ const writeFolds = (contextId: string, folds: ReadonlySet<PlateId>): void => {
 
 /* ——— what a line prints ——— */
 
-const idOf = (row: DrawnRow): string => row.id;
+const idOf = (row: Pick<DrawnRow, "id">): string => row.id;
 
 /** The press the row stands on, as the verb it dispatches — with its glyph; Answer is no verb: its lead opens the desk, where the ask is answered. */
 const leadOf = (row: DrawnRow): Verb | null => {
@@ -860,7 +860,7 @@ const hoursSince = (at: string, now: number): number => Math.max(0, now - Date.p
 
 /** The Spec card's stamp: when the spec was posted, else whether one stands. */
 const specStampOf = (row: DrawnRow, now: number): string => {
-	const spec = row.spec ?? null;
+	const spec = row.spec;
 	if (spec !== null) return `posted to Linear ${ageOf(hoursSince(spec.at, now)) ?? "just now"} ago`;
 	return row.isSpecced ? "specced" : "no spec";
 };
@@ -870,7 +870,7 @@ const specNoteOf = (row: DrawnRow): string => (row.isSpecced ? "The spec stands 
 
 /** The posted spec: the spec worker's last comment on the ticket, and when it was posted — and, on a ticket changed since, Spec stands. */
 function SpecCard({ row, now, controls }: { readonly row: DrawnRow; readonly now: number; readonly controls: Controls }) {
-	const spec = row.spec ?? null;
+	const spec = row.spec;
 	return (
 		<section data-spec="" aria-label="Spec" className="mt-[22px]">
 			<div className="flex items-center gap-3">
@@ -929,7 +929,7 @@ const facts = (row: DrawnRow, children: readonly DrawnRow[]): { readonly label: 
 	{ label: "Priority", value: PRIORITY_WORD[row.priority] },
 	...(row.project === null ? [] : [{ label: "Project", value: row.project }]),
 	{ label: "Status", value: `${STATUS_WORD[row.status]} · ${PLATE_LABEL[row.plate]}` },
-	...(row.cycle === null || row.cycle === undefined ? [] : [{ label: "Cycle", value: String(row.cycle) }]),
+	...(row.cycle === null ? [] : [{ label: "Cycle", value: String(row.cycle) }]),
 	...(children.length === 0 ? [] : [{ label: "Sub-issues", value: countWithBuilding(children) }]),
 	{ label: "Assignee", value: row.isMine ? assigneeWord("me") : "Someone else" },
 ];
@@ -1015,7 +1015,7 @@ function TicketDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<B
 							<h2 className="m-0 text-row-title font-semibold text-ink">Ticket</h2>
 							{row.url === null ? null : <Link href={row.url} variant="accent" leaves label={`Open ${row.id} in Linear`} className="font-mono text-fact">Open in Linear</Link>}
 						</div>
-						<Prose>{row.body === undefined || row.body === "" ? "No description." : row.body}</Prose>
+						<Prose>{row.body === "" ? "No description." : row.body}</Prose>
 					</section>
 					{conversation === null ? (
 						<>

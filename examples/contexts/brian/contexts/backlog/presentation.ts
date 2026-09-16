@@ -6,7 +6,9 @@ import { DAYS_FROM_HOURS } from "./lib/text"
 import type { Mode, WornRef } from "./memory"
 import { countOf, flatten, pageOf, PLATES } from "./page"
 import { PRIORITIES, STATUSES, type Priority, type Status } from "./sources/contract"
-import type { Plate, Press, Row } from "./view"
+import type { DeskFacts, Plate, Press, Row } from "./view"
+
+export type { PostedSpec } from "./view"
 
 /* ——— what the daemon draws ——— */
 
@@ -16,11 +18,8 @@ export type Ref = WornRef
 /** The open ask to Brian about the ticket, in the shape `lib/ask-answer` answers: the record's id, the asking session, the question and its choices. */
 export type RowAsk = { readonly id: string; readonly from: string; readonly question: string; readonly kind: "text" | "select" | "confirm"; readonly options: readonly string[] }
 
-/** The spec as it stands on the ticket: the spec worker's last comment and when it was posted. */
-export type PostedSpec = { readonly body: string; readonly at: string }
-
-/** The situation's row (view.ts) plus what only the daemon's draw adds: the open ask to Brian, a wait on another party (`Waiting on builder` · `Asked on THE-1`) — a fact, never attention — and, for the desk, the ticket's body and the posted spec. */
-export type DrawnRow = Row & { readonly ask?: RowAsk | null; readonly wait?: string | null; readonly body?: string; readonly cycle?: number | null; readonly spec?: PostedSpec | null }
+/** The situation's row with the desk's facts (view.ts's `drawnRowOf`: the ticket's body, its cycle, the posted spec) plus what only the daemon's draw adds: the open ask to Brian, and a wait on another party (`Waiting on builder` · `Asked on THE-1`) — a fact, never attention. */
+export type DrawnRow = Row & DeskFacts & { readonly ask?: RowAsk | null; readonly wait?: string | null }
 
 export type Facet = "assignee" | "cycle" | "status" | "project"
 export const FACETS: readonly Facet[] = ["assignee", "cycle", "status", "project"]

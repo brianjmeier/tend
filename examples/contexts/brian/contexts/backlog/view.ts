@@ -5,8 +5,10 @@ import { pressed } from "./lib/lanes/lane"
 import { pick } from "./lib/lanes/rules"
 import { currentSession, hasLandedAt, heldWordOf, isHeldAt, wordOf, type Landed, type LaneName, type Proposal, type Session, type Subject, type Switches, type WornRef } from "./memory"
 import { PLATE_OF_STATUS } from "./page"
-import { hasBuilder, hasChangedSinceSpec, hasGivenUp, isMuted, isSpeccedFor, isSpeccing, ME, stampOf, stops, waits, type Holds } from "./rules"
+import { hasBuilder, hasChangedSinceSpec, hasGivenUp, isMuted, isSpeccedFor, isSpeccing, ME, postedSpecOf, stampOf, stops, waits, type Holds, type PostedSpec } from "./rules"
 import type { Priority, Status } from "./sources/contract"
+
+export type { PostedSpec } from "./rules"
 
 export type Plate = "now" | "next" | "later" | "notNow"
 export type Tone = "bad" | "warn" | "ok" | "none"
@@ -142,3 +144,10 @@ export const rowOf = (subject: Subject, me: string, switches: Switches, now: num
     },
   }
 }
+
+/** What the desk reads off the ticket beside the row: its description, its cycle, and the spec posted on it. */
+export type DeskFacts = { body: string; cycle: number | null; spec: PostedSpec | null }
+
+/** The row with the desk's facts — the one projection the daemon draws and the tests' board builds, so the two cannot drift. */
+export const drawnRowOf = (subject: Subject, me: string, switches: Switches, now: number): Row & DeskFacts =>
+  ({ ...rowOf(subject, me, switches, now), body: subject.ticket.body, cycle: subject.ticket.cycle, spec: postedSpecOf(subject) })

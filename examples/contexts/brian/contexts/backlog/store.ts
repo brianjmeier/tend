@@ -8,7 +8,7 @@ import { makeLaneStore, type Acting, type Source } from "./lib/lanes/store"
 import { EMPTY_MEMORY, NO_URL, presses, STATE, SWITCHES, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
 import { isNow, stampOf, stampWithComment } from "./rules"
 import type { Draft, Patch, Ticket } from "./sources/contract"
-import { asStarted, rowOf, type Row } from "./view"
+import { asStarted, drawnRowOf, type DeskFacts, type Row } from "./view"
 
 export const fingerprintOf = (subjects: Subject[]) =>
   subjects.map((s) => `${s.ticket.id}@${stampOf(s)}:${s.ticket.status}:${s.ticket.priority}:${s.ticket.parent}:${s.ticket.blockedBy.join("+")}`).join(" ")
@@ -45,7 +45,7 @@ export const makeStore = (outer: Io) => {
   const core = makeLaneStore<Ticket, Subject, Proposal, LaneName, SwitchName, string, Report, Io>({ io: stamped, source, lanes, switches: SWITCHES, state: STATE, ledger: { context: "backlog", subjectOf: (s) => ({ id: s.ticket.id, url: s.ticket.url ?? NO_URL, title: s.ticket.title }) }, settle, handoff: fresh(), pace: { afterAct: "read" } })
   const io = core.io
 
-  const rows = (): Row[] => core.listed().map((s) => rowOf(s, io.settings.me, core.read().switches, io.now()))
+  const rows = (): (Row & DeskFacts)[] => core.listed().map((s) => drawnRowOf(s, io.settings.me, core.read().switches, io.now()))
 
   // A press writes to the source and amends the row before the source confirms it; the write quickens the next read.
   const update = async (id: string, patch: Patch) => {

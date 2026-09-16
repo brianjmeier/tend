@@ -8,9 +8,9 @@
 import { EMPTY_MEMORY, type Memory, type Session, type Subject } from "../memory"
 import { countOf, flatten, pageOf, PLATES } from "../page"
 import { leadWordOf, NOT_DONE, type BacklogDrawLike, type DrawnRow, type FilterClause } from "../presentation"
-import { stampOf } from "../rules"
-import type { Ticket as SourceTicket } from "../sources/contract"
-import { rowOf } from "../view"
+import { stampOf, stampThrough } from "../rules"
+import type { Ticket as SourceTicket, TicketComment } from "../sources/contract"
+import { drawnRowOf } from "../view"
 import { ME, NOW, type Clause, type Plate, type Remembered, type Seen, type World, type WorldTicket } from "./world"
 
 const HOUR_MS = 3_600_000
@@ -19,15 +19,27 @@ export const STATE_NAME = { triage: "Triage", backlog: "Backlog", prioritized: "
 
 const nowOf = (world: World) => Date.parse(world.now ?? NOW)
 
+/** The posted spec is a comment on the ticket, as the source shows it; the memory names it by its stamp. */
+const specCommentId = (id: string) => `c-${id}-spec`
+const commentsOf = (given: WorldTicket, now: number): TicketComment[] => {
+  const at = (hoursAgo: number) => new Date(now - hoursAgo * HOUR_MS).toISOString()
+  const spoken = (given.comments ?? []).map((comment, index) => ({ id: `c-${given.id}-${index + 1}`, body: `${comment.by}: ${comment.body}`, at: at(comment.hoursAgo ?? 1) }))
+  const spec = given.remembered?.spec
+  const posted = spec === undefined ? [] : [{ id: specCommentId(given.id), body: spec.body, at: at(spec.hoursAgo ?? 2) }]
+  return [...spoken, ...posted].sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
+}
+/** A ticket changed since a posted spec carries a change after it; without a spec on it, the memory's stale stamp says so alone. */
+const changeOf = (given: WorldTicket): string[] => (given.remembered?.changedSinceSpec === true && given.remembered.spec !== undefined ? ["Edited since the spec."] : [])
+
 export const ticketOf = (given: WorldTicket, world: World): SourceTicket => {
   const now = nowOf(world)
   const title = given.title ?? `Ticket ${given.id}`
   const body = given.body ?? ""
-  const comments = (given.comments ?? []).map((comment, index) => ({ id: `c-${given.id}-${index + 1}`, body: `${comment.by}: ${comment.body}`, at: new Date(now - (comment.hoursAgo ?? 1) * HOUR_MS).toISOString() }))
+  const comments = commentsOf(given, now)
   const status = given.status ?? "backlog"
   return {
     id: given.id, title, body,
-    text: [title, body, ...comments.map((comment) => comment.body)].join("\n\n"),
+    text: [title, body, ...comments.map((comment) => comment.body), ...changeOf(given)].join("\n\n"),
     url: given.url ?? `https://linear.app/the/issue/${given.id}`,
     project: given.project ?? null,
     parent: given.parent ?? null,
@@ -55,6 +67,13 @@ const landingOf = (remembered: Remembered, stamp: string): Memory["landing"] => 
   return { by: "spec", stamp, land: false, why: remembered.draft.why ?? HELD_FOR_YOUR_EYES }
 }
 
+/** The stamp the spec lane handled the ticket at: through the posted spec's comment where one is on the ticket, else today's text — or a stale one, for a ticket changed since a spec it does not show. */
+const specStampOf = (given: WorldTicket, ticket: SourceTicket, stamp: string): string => {
+  const posted = (ticket.comments ?? []).findIndex((comment) => comment.id === specCommentId(given.id))
+  if (posted !== -1) return stampThrough(ticket, posted + 1)
+  return given.remembered?.changedSinceSpec === true ? "older" : stamp
+}
+
 export const memoryOf = (given: WorldTicket, ticket: SourceTicket, world: World): Memory => {
   const remembered: Remembered = given.remembered ?? {}
   const now = nowOf(world)
@@ -63,11 +82,12 @@ export const memoryOf = (given: WorldTicket, ticket: SourceTicket, world: World)
   const specced = remembered.specced === true || remembered.changedSinceSpec === true
   return {
     ...EMPTY_MEMORY,
+    actedAt: now,
     sessions: {
       ...(sessions.spec === undefined ? {} : { spec: sessionOf(sessions.spec.id, sessions.spec.state, now) }),
       ...(sessions.start === undefined ? {} : { start: sessionOf(sessions.start.id, sessions.start.state, now) }),
     },
-    handled: { ...(specced ? { spec: remembered.changedSinceSpec === true ? "older" : stamp } : {}), ...(remembered.landing === undefined ? {} : { [remembered.landing.by]: stamp }) },
+    handled: { ...(specced ? { spec: specStampOf(given, ticket, stamp) } : {}), ...(remembered.landing === undefined ? {} : { [remembered.landing.by]: stamp }) },
     refs: remembered.pr === undefined ? [] : [{ kind: "pr", id: remembered.pr.id, ...(remembered.pr.url === undefined ? {} : { url: remembered.pr.url }) }],
     draft: remembered.draft === undefined ? null : { kind: "spec", body: remembered.draft.body, land: false, why: remembered.draft.why ?? HELD_FOR_YOUR_EYES },
     landing: landingOf(remembered, stamp),
@@ -84,15 +104,12 @@ export const memoryOf = (given: WorldTicket, ticket: SourceTicket, world: World)
 const drawnOf = (given: WorldTicket, subject: Subject, world: World): DrawnRow => {
   const remembered = given.remembered ?? {}
   const switches = { speccing: world.switches?.speccing ?? "off", starting: world.switches?.starting ?? "off" } as const
-  const row = rowOf(subject, world.me ?? ME, switches, nowOf(world))
+  const row = drawnRowOf(subject, world.me ?? ME, switches, nowOf(world))
   const ask = remembered.ask
   return {
     ...row,
     ask: ask === undefined ? null : { id: ask.id ?? `ask-${given.id}`, from: ask.from ?? remembered.sessions?.start?.id ?? remembered.sessions?.spec?.id ?? "sess-asker", question: ask.question, kind: ask.kind ?? "text", options: ask.options ?? [] },
     wait: remembered.wait ?? null,
-    body: subject.ticket.body,
-    cycle: subject.ticket.cycle,
-    spec: remembered.spec === undefined ? null : { body: remembered.spec.body, at: new Date(nowOf(world) - (remembered.spec.hoursAgo ?? 2) * HOUR_MS).toISOString() },
   }
 }
 
