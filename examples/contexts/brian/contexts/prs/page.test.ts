@@ -80,6 +80,13 @@ describe("others' PRs file by what Brian owes them", () => {
 		expect(askedAgain).toMatchObject({ plate: "needsYou", press: "Review", headline: "asked you" });
 	});
 
+	test("a PR he requested changes on is a re-review due once the author pushes, the headline naming the head he asked at — GitHub shows no approval short while his change request stands; at that head still, it waits with the author", () => {
+		const pushedSince = seenPr(world({ number: 3510, changesRequestedBy: [ME], myReviewAt: OLDER, myVerdictAt: OLDER, head: "c".repeat(40) }), 3510);
+		expect(pushedSince).toMatchObject({ plate: "needsYou", press: "Review", headline: "re-review due · you requested changes at aaaaaaa · head moved", tone: "warn", headlineGate: "review" });
+		const stillThere = seenPr(world({ number: 3511, changesRequestedBy: [ME], myReviewAt: "c".repeat(40), myVerdictAt: "c".repeat(40), head: "c".repeat(40) }), 3511);
+		expect(stillThere).toMatchObject({ plate: "later", later: "with-author", headline: "reviewed at this head", press: null });
+	});
+
 	test("a PR Brian reviewed at this very head asks nothing more of him", () => {
 		const reviewed = seenPr(world({ number: 3500, myReviewAt: "c".repeat(40), head: "c".repeat(40), isApprovalShort: true }), 3500);
 		expect(reviewed).toMatchObject({ plate: "later", headline: "reviewed at this head" });

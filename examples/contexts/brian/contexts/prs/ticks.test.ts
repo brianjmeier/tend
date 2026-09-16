@@ -300,10 +300,25 @@ describe("a fix worker's report", () => {
 		expect(spoken(tend)).toEqual([]);
 		expect(row(tend, 3260)).toMatchObject({ plate: "landed", headline: "pushed · one-line fix, tests green", tone: "ok", press: null, landing: { land: true, why: "one-line fix, tests green" } });
 		expect(tend.ledger).toMatchObject([{ context: "prs", lane: "fix", subject: { id: "#3260" }, stamp: PUSHED, land: true, why: "one-line fix, tests green", session: "sess-1" }]);
-		tend.github(3260, { ci: "failing" });
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
 		expect(spoken(tend)).toEqual([]);
+	});
+
+	test("CI turning red at the head the worker pushed is a fix owed once more: the worker is woken at that head; nothing to do there, its pushed word leaves the row, and nothing more starts while CI stays red", async () => {
+		const tend = await reported({ pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED, why: "one-line fix, tests green" }, { head: PUSHED, lastCommitBy: ME, ci: "running" });
+		tend.github(3260, { ci: "failing" });
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining(`Fix PR #3260 (brian/the-3260 → main) at head ${PUSHED.slice(0, 7)}`) }]);
+		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "fixing" });
+		await tend.reports.fix("sess-1", { pr: 3260, verdict: "already-fixed", summary: "the unit job is flaky" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(row(tend, 3260)).toMatchObject({ plate: "yours", headline: "failing", headlineGate: "ci", landing: null });
+		await tend.tick();
+		expect(spoken(tend)).toHaveLength(1);
+		expect(started(tend)).toHaveLength(1);
 	});
 
 	test("a fix held: the row needs Brian with Push and the worker's reason; Push tells the worker to push, its push lands, and the reason leaves the row with the next head", async () => {
@@ -404,6 +419,19 @@ describe("Reviewing on", () => {
 		] });
 		await tend.tick();
 		expect(started(tend).map((event) => event.pr)).toEqual([6]);
+	});
+
+	test("a PR Brian's reviewer requested changes on comes back for review when the author pushes — GitHub shows no approval short while a change request stands — and not while the head he asked at is still the head, nor for another reviewer's change request", async () => {
+		const OLDER = "a".repeat(40);
+		const tend = await standing({ switches: { reviewing: "on" }, prs: [
+			{ number: 7, ci: "green", changesRequestedBy: [ME], myReviewAt: OLDER, myVerdictAt: OLDER },
+			{ number: 8, ci: "green", changesRequestedBy: [ME], myReviewAt: headOf(8), myVerdictAt: headOf(8) },
+			{ number: 9, ci: "green", changesRequestedBy: ["reviewer-beta"], myReviewAt: OLDER, myVerdictAt: OLDER },
+		] });
+		expect(row(tend, 7)).toMatchObject({ plate: "needsYou", headline: "re-review due · you requested changes at aaaaaaa · head moved", press: "Review" });
+		expect(row(tend, 8)).toMatchObject({ plate: "later", headline: "reviewed at this head" });
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 7, goal: expect.stringContaining("You reviewed aaaaaaa before") }]);
 	});
 
 	test("Reviewing off: nothing starts", async () => {

@@ -80,13 +80,16 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   ledger (`lib/ledger.ts`, `ledger/prs.jsonl` under the state root) for the
   retrospective to read a week later.
   - **fix** (Fixing): caught up · mine · open · unclaimed · owes a fix · not handled at
-    this head · parent owes nothing · not given up at this head · pressed or
-    switch on → a worker with `fixBrief`, in the PR's existing session when
-    there is one.
-  - **review** (Reviewing): caught up · theirs · open · unclaimed · CI green · asked me or
-    short of an approval · not claimed by another agent · not reviewed at this
-    head · not given up at this head · pressed or switch on → a claim comment on
-    the PR, then a worker with `reviewBrief`.
+    this head (or CI turned red at the head the fixer pushed — a fix is owed
+    there once more, until the fixer's next word at that head) · parent owes
+    nothing · not given up at this head · pressed or switch on → a worker with
+    `fixBrief`, in the PR's existing session when there is one.
+  - **review** (Reviewing): caught up · theirs · open · unclaimed · CI green · asked me,
+    short of an approval or standing on my change request (GitHub's decision
+    stays CHANGES_REQUESTED, short of no approval, until I look again) · not
+    claimed by another agent · not reviewed at this head · not given up at this
+    head · pressed or switch on → a claim comment on the PR, then a worker with
+    `reviewBrief`.
     An ADR is never approved by the reviewer: an approving verdict is posted
     as a COMMENT whose first line says so, and the row then stands under
     Needs you (`ADR sign-off · read it and give the verdict yourself`, in the
@@ -155,13 +158,14 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
 | mine, muted | Muted (collapsed) | Unmute | `muted · yours to finish` |
 | mine, a draft | Your drafts | Ready for review | `draft` |
 | mine, owes a fix, nobody on it | Needs you | Fix | the Next |
-| mine, the fixer pushed at this head | Landed | — | `pushed · one-line version bump, tests green` |
+| mine, the fixer pushed at this head | Landed | — | `pushed · one-line version bump, tests green` (until CI turns red there: the fixer is woken once more, and its `nothing` takes the word off the row) |
 | mine, ready to arm | Yours | Auto merge | `ready — turn auto merge on` |
 | mine, otherwise | Yours | — | the Next |
 | theirs, the reviewer posted at this head | Landed | — | `reviewed · one finding, already addressed` |
 | theirs, muted at this head | Muted (collapsed) | Unmute | `muted` |
 | theirs, asked me | Needs you | Review | `asked you` |
 | theirs, I reviewed an older head and it is short of an approval | Needs you | Review | `re-review due · you reviewed abc1234 · head moved` |
+| theirs, I requested changes at an older head and the author pushed | Needs you | Review | `re-review due · you requested changes at abc1234 · head moved` |
 | theirs, I reviewed an older head and it is approved anyway | Later | — | `approved without you` |
 | theirs, CI green and wanting an approval, never reviewed by me | Volunteers | — | nothing |
 | theirs, otherwise | Later | — | why not: `CI not green`, `not asked`, `reviewed at this head`, `draft` |

@@ -24,7 +24,9 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   reason and never a setting (`hasLandedAt` · `isHeldAt`). The rail is
   `Mode = off · on`. `remember(memory, outcome, lane)` folds an `Outcome` in
   under the lane whose worker it is — a `handled` or `drafted` outcome may
-  carry a `landing`; `presses` are Brian's. One versioned file holds the
+  carry a `landing`, and one that carries none leaves the last word standing
+  unless it is the same lane's newer word at the same stamp, which supersedes
+  it; `presses` are Brian's. One versioned file holds the
   switches and every memory; `decodeState` reads a `true`, `ask` or `auto`
   switch as `on`, drops the fields of gone features (`watch`, `wants`),
   folds an older file's one `session`/`handledAt` in (`legacyLanes`: a

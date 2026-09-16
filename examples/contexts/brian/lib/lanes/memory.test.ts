@@ -103,7 +103,7 @@ describe("how a memory moves", () => {
     expect(presses.press(memory, "review", "again", "review")).toMatchObject({ handled: {}, instruction: "again" })
   })
 
-  test("the worker's word on landing stands under its lane and stamp — a landing at the next stamp replaces it, a report that says nothing leaves it, a handing back and a retirement forget it", () => {
+  test("the worker's word on landing stands under its lane and stamp — a landing at the next stamp replaces it, another lane's report that says nothing leaves it, the same lane's newer word at that stamp supersedes it, a handing back and a retirement forget it", () => {
     let memory: Memory<null, Lane> = emptyMemory()
     memory = remember(memory, { kind: "handled", session: session("s"), stamp: "h1", by: "fix", landing: { land: false, why: "touches the deadline migration" } }, "fix")
     expect(memory.landing).toEqual({ by: "fix", stamp: "h1", land: false, why: "touches the deadline migration" })
@@ -113,6 +113,8 @@ describe("how a memory moves", () => {
     expect(memory.landing).toEqual({ by: "fix", stamp: "h2", land: true, why: "one-line version bump, tests green" })
     memory = remember(memory, { kind: "handled", session: session("s"), stamp: "h2", by: "review" }, "review")
     expect(memory.landing).toMatchObject({ by: "fix", stamp: "h2" })
+    expect(remember(memory, { kind: "handled", session: session("s"), stamp: "h2", by: "fix" }, "fix").landing).toBeNull()
+    expect(remember(memory, { kind: "handled", session: session("s"), stamp: "h3", by: "fix" }, "fix").landing).toMatchObject({ by: "fix", stamp: "h2" })
     expect(remember(memory, { kind: "cleared", session: session("s"), clears: "fix", instruction: "which database?" }, "review").landing).toBeNull()
     expect(remember(memory, { kind: "retired", session: null }, "cleanup").landing).toBeNull()
   })

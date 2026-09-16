@@ -4,7 +4,7 @@ import { short, threadsAwaitingAuthor, type GitHubFacts, type Head } from "./fac
 import { fixLane, reviewLane } from "./lanes"
 import { currentSession, hasLandedAt, isHeldAt, underMode, type Landed, type LaneName, type PullRequest, type Review, type Session, type Switches } from "./memory"
 import { pick, pickAll } from "./lib/lanes/rules"
-import { doesOweFix, hasGivenUp, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isHandledAtHead, isMine, isMuted, isNotReviewedAtHead, isOpen, isReviewWanted, leadingRefusal, stops, waits, type Holds } from "./rules"
+import { doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isHandledAtHead, isMine, isMuted, isNotReviewedAtHead, isOpen, isReviewWanted, leadingRefusal, stops, waits, type Holds } from "./rules"
 
 /** `landed`: the worker's work landed at this head — a push, a posted review — and the row says its reason until the head moves. */
 export type Plate = "needsYou" | "working" | "landed" | "yours" | "volunteers" | "later" | "yourDrafts" | "muted"
@@ -127,7 +127,7 @@ const isTheirsToReview: Holds = (pr, me) => !isMine.holds(pr, me) && isOpen.hold
 // Our reviewer spoke on an ADR at this head; the verdict is Brian's to give, until GitHub shows his own at this head.
 const awaitsMyAdrSignOff: Holds = (pr, me) => !isMine.holds(pr, me) && isOpen.holds(pr, me) && pr.gh.isAdr && isHandledAtHead(pr) && pr.gh.myLastVerdictAt !== pr.gh.head
 const isAskedOfMe: Holds    = (pr, me) => isTheirsToReview(pr, me) && isAsked(pr, me)
-const isRereviewDue: Holds  = (pr, me) => isTheirsToReview(pr, me) && hasReviewedAnOlderHead(pr.gh) && pr.gh.approvalsShort > 0
+const isRereviewDue: Holds  = (pr, me) => isTheirsToReview(pr, me) && hasReviewedAnOlderHead(pr.gh) && (pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr, me))
 const isApprovedWithoutMe: Holds = (pr, me) => isTheirsToReview(pr, me) && hasReviewedAnOlderHead(pr.gh) && pr.gh.isApproved
 const canVolunteer: Holds   = (pr, me) => isTheirsToReview(pr, me) && isCiGreenToReview.holds(pr, me) && isReviewWanted.holds(pr, me)
 const isAnotherAgentsToVolunteerFor: Holds = (pr, me) => canVolunteer(pr, me) && isClaimedByAnother(pr, me)
@@ -147,7 +147,8 @@ const isFixHeld: Holds = (pr, me) => isMine.holds(pr, me) && isHeldAt(pr.memory,
 const hasFixLanded: Holds = (pr, me) => isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "fix")
 const hasReviewLanded: Holds = (pr, me) => !isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "review")
 const reviewSkipReason = (pr: PullRequest, me: string) => leadingRefusal(reviewLane.rules, pr, me).reason
-const rereviewHeadline = (gh: GitHubFacts) => `re-review due · you reviewed ${short(gh.myLastReviewAt!)} · head moved`
+const rereviewHeadline = (pr: PullRequest, me: string) =>
+  hasMyChangeRequest(pr, me) ? `re-review due · you requested changes at ${short(pr.gh.myLastVerdictAt!)} · head moved` : `re-review due · you reviewed ${short(pr.gh.myLastReviewAt!)} · head moved`
 const claimFacts = (pr: PullRequest, me: string): string[] => (isClaimedByAnother(pr, me) ? [`@${pr.gh.reviewClaim!.by}'s agent is reviewing`] : [])
 const claimedHeadline = (pr: PullRequest, me: string) => claimFacts(pr, me).join()
 const askedHeadline = (pr: PullRequest, me: string) => ["asked you", ...claimFacts(pr, me)].join(" · ")
@@ -177,7 +178,7 @@ export const SITUATIONS: Situation[] = [
   { holds: hasReviewLanded, plate: "landed",  press: null,        headline: landedHeadline,                                              tone: "ok" },
   { holds: isMutedForMe, plate: "later",      press: "unmute",    headline: () => "muted",                                               tone: "none" },
   { holds: isAskedOfMe,  plate: "needsYou",   press: "review",    headline: askedHeadline,                                               tone: "warn", gate: "review" },
-  { holds: isRereviewDue, plate: "needsYou",  press: "review",    headline: (pr) => rereviewHeadline(pr.gh),                            tone: "warn", gate: "review" },
+  { holds: isRereviewDue, plate: "needsYou",  press: "review",    headline: rereviewHeadline,                                            tone: "warn", gate: "review" },
   { holds: isApprovedWithoutMe, plate: "later", press: null,      headline: () => "approved without you",                                tone: "none" },
   { holds: isAnotherAgentsToVolunteerFor, plate: "later", press: null, headline: claimedHeadline,                                        tone: "none" },
   { holds: canVolunteer, plate: "volunteers", press: null,        headline: () => "",                                                    tone: "none" },

@@ -81,9 +81,12 @@ const isSameRef = (a: Ref, b: Ref) => a.kind === b.kind && a.id === b.id
 const withRefs = (standing: Ref[], added: Ref[] = []): Ref[] => [...standing.filter((ref) => !added.some((next) => isSameRef(ref, next))), ...added]
 const withSession = <L extends string>(sessions: Partial<Record<L, Session>>, lane: L, session: Session | null): Partial<Record<L, Session>> =>
   session === null ? without(sessions, lane) : { ...sessions, [lane]: session }
-/** The landing an outcome carries, filed under the lane and stamp it was said at; an outcome that says nothing leaves the last word standing. */
-const withLanding = <L extends string>(standing: Landed<L> | null, landing: Landing | undefined, by: L, stamp: Stamp): Landed<L> | null =>
-  landing === undefined ? standing : { ...landing, by, stamp }
+/** The landing an outcome carries, filed under the lane and stamp it was said at. An outcome that says nothing about landing leaves the last word standing — unless it is the same lane's newer word at the same stamp, which supersedes it. */
+const withLanding = <L extends string>(standing: Landed<L> | null, landing: Landing | undefined, by: L, stamp: Stamp): Landed<L> | null => {
+  if (landing !== undefined) return { ...landing, by, stamp }
+  const isSuperseded = standing !== null && standing.by === by && standing.stamp === stamp
+  return isSuperseded ? null : standing
+}
 
 /** The landing an outcome carries, as the ledger records it; null where the outcome says nothing about landing. */
 export const landingOf = <D, L extends string>(outcome: Outcome<D, L>): (Landing & { stamp: Stamp; session: Session }) | null => {
