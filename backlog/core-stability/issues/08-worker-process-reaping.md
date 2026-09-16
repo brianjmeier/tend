@@ -1,7 +1,7 @@
 # CS-08 — Reap the processes a worker leaves behind
 
 ID: CS-08
-Status: ready-for-agent
+Status: ready-for-human
 Type: bug
 Priority: unprioritized
 Created: 2026-09-11
@@ -101,3 +101,5 @@ Verified on Darwin arm64: with `detached` removed the client test fails (the
 loop outlives its owner), with it the loop is gone within the close. The
 remote unit's `KillMode=process` (CS-04) is untouched — the daemon, not
 systemd, ends what it owns.
+
+2026-09-16 — Backlog sweep: built and merged; the one open criterion is the Linux proof on `dev-brian`, which only Brian's machine can give, so the status is ready-for-human until that measurement is recorded.

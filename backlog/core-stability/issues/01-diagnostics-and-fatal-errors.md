@@ -1,7 +1,7 @@
 # CS-01 — Persist daemon diagnostics and survive fatal errors
 
 ID: CS-01
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-09-09
 Spec: [Core stability](../spec.md)
@@ -183,3 +183,5 @@ Review verification (all inside the worktree, gates run by the reviewer):
 - `cargo check --lib --tests`, `cargo test` (135 lib, 10 interop, 2 doc),
   `cargo clippy --lib --tests` with the shared `CARGO_TARGET_DIR` — pass; the
   ten clippy warnings all sit on lines that predate this branch (`934a96cf`).
+
+2026-09-16 — Closed in the backlog sweep: every acceptance criterion above is checked, the work is merged on `main` and the review verification is recorded here; the index had still read ready-for-agent.

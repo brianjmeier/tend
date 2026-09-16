@@ -41,15 +41,15 @@ to encode it in either line.
 
 ## Acceptance criteria
 
-- [ ] `JOIN_KEY_NAME` deleted from protocol, daemon and renderer; the goal
-  parsers gone; `subtitle` carried end to end and shown on rows, cards, tabs
-  and the phone.
-- [ ] Tool-description examples use neutral words (`"context": "reviews"`,
-  `"board": "notes"`); the comment in `names.ts` uses a neutral host.
+- [x] `JOIN_KEY_NAME` deleted from protocol, daemon and renderer; the goal
+  parsers gone (#181); `subtitle` carried end to end (#198) and shown on rows, cards, tabs
+  and the phone (`.scratch/generic-core-launch/subtitle-ui-evidence.md`).
+- [x] Tool-description examples use neutral words (`"context": "reviews"`,
+  `"board": "notes"`); the comment in `names.ts` uses a neutral host (`30dd28a`).
 - [ ] Shipped examples spawn with `subtitle` where they used the join key;
   Brian's contexts follow in userland.
-- [ ] Persisted names that still wear a join key print verbatim; no
-  migration rewrites a user's names.
+- [x] Persisted names that still wear a join key print verbatim; no
+  migration rewrites a user's names (#181).
 
 ## Open questions / prerequisites
 
@@ -96,3 +96,5 @@ Brian's clarification that day: decoupling Tend from his workflow conventions is
 against Tend having concepts of its own. A worker and a context are Tend's — that is why the SDK can
 move a worker between contexts — and so are the conversation, the composer and the board. What this
 ticket removes is a *convention*, never the concept underneath it.
+
+2026-09-16 — Backlog sweep: three of four criteria landed in #181, #198 and `30dd28a` without the ticket being updated; `grep` finds no reader of `JOIN_KEY_NAME` or `goalOfName` on `main`. The one open criterion is the shipped examples spawning with `subtitle` where they used the join key — `examples/contexts/brian/contexts/{prs,backlog,tunnels}` already read `subtitle`; a reviewer confirms no shipped example still encodes a key into `displayName`, then closes this.

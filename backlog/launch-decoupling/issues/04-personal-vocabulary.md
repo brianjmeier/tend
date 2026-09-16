@@ -28,12 +28,12 @@ build that no longer exists, and the ADR set matches the code.
 ## Acceptance criteria
 
 - [ ] User-facing strings say "remote machine"; the Brian-attributed comments
-  become dated decision references or move to ADRs.
+  become dated decision references or move to ADRs (`b8921e6` moved the daemon's; the rest are listed below).
 - [ ] `AGENTS.md` and `README.md` version references match `TEND_BUILD_ID`.
-- [ ] ADR status lines are current; a short ADR records the paging and stream
-  bound decision.
-- [ ] `session-host.ts` gets the same header docstring the other big modules
-  carry.
+- [x] ADR status lines are current; a short ADR records the paging and stream
+  bound decision (`b8921e6`, 2026-09-14).
+- [x] `session-host.ts` gets the same header docstring the other big modules
+  carry (present on `main`: the §5 sessions header).
 
 ## Open questions / prerequisites
 
@@ -49,3 +49,5 @@ Brian's clarification that day: decoupling Tend from his workflow conventions is
 against Tend having concepts of its own. A worker and a context are Tend's — that is why the SDK can
 move a worker between contexts — and so are the conversation, the composer and the board. What this
 ticket removes is a *convention*, never the concept underneath it.
+
+2026-09-16 — Backlog sweep, what is left (no code changed). Thirteen "devbox" error strings remain in `machines/remote-maintenance-bootstrap-ssh.ts` (108, 117, 129, 267, 393, 398, 403, 432) and `machines/remote-user-service-upgrade.ts` (92, 101, 111, 166), plus four comments (`machine-endpoint-credential.ts:1`, `machine-endpoint-ledger.ts:1`, `pi-rpc-client.ts:35`, `App.tsx:519`); no test pins the strings, so this is a sed-sized slice. `AGENTS.md:66` still names the 0.1.8 app; `README.md:16` says alpha.2 against `TEND_BUILD_ID` alpha.31. `b8921e6` (2026-09-14) did the ADR work and moved the daemon's Brian-attributed comments; remaining comment references are `packages/protocol/src/wire-vocabulary.ts:117` ("Brian, notes 3"), `packages/renderer/src/shell/history.ts:2` ("Brian's ruling A") and `packages/renderer/src/boards/workspace-layout.ts:507` ("Brian's freebies"), which want a date or an ADR pointer; `keys.ts:23`, `kit/src/edit-menu.ts:2` and `apps/mobile/web/src/native-edit-menu.ts:16` already carry a date or ledger id. `session-host.ts` already carries its §5 header. Estimated one short agent slice; ranked in [launch priorities](../../launch-priorities.md).

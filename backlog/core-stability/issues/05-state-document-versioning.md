@@ -1,7 +1,7 @@
 # CS-05 — Version and quarantine the state document
 
 ID: CS-05
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-09-09
 Spec: [Core stability](../spec.md)
@@ -345,3 +345,5 @@ Verification (in the worktree, after the fixes):
 - `bun run check-deps` (boundaries + runtime ownership) and
   `bun run check-types:core`: green.
 - No Rust touched; Cargo gates not run.
+
+2026-09-16 — Closed in the backlog sweep: every acceptance criterion above is checked, the work is merged on `main` and the review verification is recorded here; the index had still read ready-for-agent.

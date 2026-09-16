@@ -1,7 +1,7 @@
 # CS-07 — Fault-injection harness for reconnect and restart
 
 ID: CS-07
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-09-09
 Blocked by: [CS-03](03-connection-deadlines-and-states.md)
@@ -332,3 +332,5 @@ and the panic now names the wait and the read's end. Under the same
 one-CPU constraint the test went 0/4 before and 10/10 after; the full
 `cargo test --test fault_harness --test interop`, `cargo test` and
 `cargo clippy --lib --tests` pass.
+
+2026-09-16 — Closed in the backlog sweep: every acceptance criterion above is checked, the work is merged on `main` and the review verification is recorded here; the index had still read ready-for-agent.

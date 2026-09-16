@@ -40,9 +40,28 @@ subprocesses and real file trees:
   per-file duration table in the output or a `tooling/test-durations.ts`).
 - The slow tests are split by what they need: the packaged-daemon gate and
   the real-tree bounds become `test:gate` (run before a bump, not on every
-  `bun test`); clock-driven waits move to `TestClock` / injected `wait` (the
-  house rule in `backlog/effect-runtime`); the 4,096-file bound is proven
-  once with the bound injected, not with 4,096 real files.
+  `bun test`); every clock-driven wait takes its time as an injected
+  dependency and the test fast-forwards it (the rule below); the 4,096-file
+  bound is proven once with the bound injected, not with 4,096 real files.
+
+## The rule for time (Brian, 2026-09-16)
+
+A test that waits for a real timeout to elapse is the defect, not the
+timeout. Time is a dependency of the code that waits, so it is handed in
+like any other: the owner takes `now: () => number` and
+`wait: (ms, signal) => Promise<void>` (or Effect's `Clock` where the owner
+is an Effect owner), defaulting to the wall clock in production, and the
+test hands in a controllable clock and advances it. **True dependency
+injection only — no Bun or Jest timer mocking, no `setSystemTime`,
+no patched globals.** The tree already does this in places
+(`runtime/liveness.ts`, `runtime/daemon-log.ts`, `machines/
+remote-machine-supervisor.ts`, `machines/remote-source-publication-relay.ts`,
+`transport/answer-frames.ts`, `state/state-document-store.ts`,
+`packages/renderer/src/shell/clock.ts`); the work is to find every wait that
+still reads the wall clock and give it the same seam. One shared test clock
+(a `now` that only moves when the test says, and a `wait` that resolves when
+`now` reaches its deadline, in `packages/protocol/src/timers.ts` or beside
+`tend/testing`) so each suite does not invent its own.
 - The tree runs sharded: `test:core`, `test:ui`, `test:examples` in parallel
   processes (a `tooling/test-shards.ts` that spawns one `bun test` per shard
   and merges the summaries), since Bun has no in-process parallelism.

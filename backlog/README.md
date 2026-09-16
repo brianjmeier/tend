@@ -17,7 +17,7 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**86 open tickets: 84 remaining in this delivery, 2 excluded future candidates** (recounted 2026-09-10: 91 ticket files, EFF-01–03, LD-06 and CH-07 done). EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**91 open tickets of 103 ticket files** (recounted 2026-09-16: 12 done — EFF-01–03, LD-06, CH-07 and CS-01–07; AG-01 and WC-01 excluded; DK-03/04/06/07/10–12 and WB-02/03 read "built" in their files and await closing). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
@@ -39,13 +39,14 @@ idiom, and a fault harness. Brian's focus after the audit.
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [CS-01 — Persist daemon diagnostics and survive fatal errors](core-stability/issues/01-diagnostics-and-fatal-errors.md) | task | ready-for-agent |
-| [CS-02 — Make the error model mechanical in Effect and Rust](core-stability/issues/02-error-model-rules.md) | task | ready-for-agent |
-| [CS-03 — Put a deadline on every connection wait and name the states](core-stability/issues/03-connection-deadlines-and-states.md) | task | ready-for-agent |
-| [CS-04 — Order build versions and refuse silent downgrade](core-stability/issues/04-version-skew.md) | task | ready-for-agent |
-| [CS-05 — Version and quarantine the state document](core-stability/issues/05-state-document-versioning.md) | task | ready-for-agent |
-| [CS-06 — Consolidate the stability idioms into shared modules](core-stability/issues/06-consolidate-idioms.md) | task | ready-for-agent |
-| [CS-07 — Fault-injection harness for reconnect and restart](core-stability/issues/07-fault-harness.md) | task | ready-for-agent |
+| [CS-01 — Persist daemon diagnostics and survive fatal errors](core-stability/issues/01-diagnostics-and-fatal-errors.md) | task | done |
+| [CS-02 — Make the error model mechanical in Effect and Rust](core-stability/issues/02-error-model-rules.md) | task | done |
+| [CS-03 — Put a deadline on every connection wait and name the states](core-stability/issues/03-connection-deadlines-and-states.md) | task | done |
+| [CS-04 — Order build versions and refuse silent downgrade](core-stability/issues/04-version-skew.md) | task | done |
+| [CS-05 — Version and quarantine the state document](core-stability/issues/05-state-document-versioning.md) | task | done |
+| [CS-06 — Consolidate the stability idioms into shared modules](core-stability/issues/06-consolidate-idioms.md) | task | done |
+| [CS-07 — Fault-injection harness for reconnect and restart](core-stability/issues/07-fault-harness.md) | task | done |
+| [CS-08 — Reap the processes a worker leaves behind](core-stability/issues/08-worker-process-reaping.md) | task | ready-for-human |
 
 ## Launch decoupling
 
@@ -63,7 +64,7 @@ assumes, and the chat-surface arc as rankable tickets.
 | [LD-04 — Remove personal vocabulary and stale versions from core and docs](launch-decoupling/issues/04-personal-vocabulary.md) | task | ready-for-agent |
 | [LD-05 — Generalize the Mac/devbox roles the backlog assumes](launch-decoupling/issues/05-machine-roles.md) | research | ready-for-agent |
 | [LD-06 — Bring the chat-surface arc into the backlog](launch-decoupling/issues/06-chat-surface-tickets.md) | task | done |
-| [LD-07 — Drop the relay's browser page door](launch-decoupling/issues/07-drop-page-door.md) | task | ready-for-agent |
+| [LD-07 — Drop the relay's browser page door](launch-decoupling/issues/07-drop-page-door.md) | task | needs-info |
 
 ## SDK generality
 
@@ -138,6 +139,7 @@ Resolve this gate before substantial telemetry implementation.
 | [EFF-03 — Migrate context activation and managed work](effect-runtime/issues/03-context-lifetimes.md) | task | done |
 | [EFF-04 — Migrate session, terminal and stream orchestration](effect-runtime/issues/04-session-and-stream-lifetimes.md) | task | ready-for-agent |
 | [EFF-05 — Finish the chosen runtime model and remove transitional machinery](effect-runtime/issues/05-complete-runtime-decision.md) | task | ready-for-agent |
+| [EFF-06 — An Effect-native pi client: the child as an acquired resource](effect-runtime/issues/06-effect-native-pi-client.md) | task | ready-for-agent |
 
 ## Technical telemetry
 
@@ -233,13 +235,16 @@ artboard.
 | --- | --- | --- |
 | [DK-01 — Size and tuck the desk's regions; retire the layout presets](desk/issues/01-peer-regions.md) | task | ready-for-agent |
 | [DK-02 — Open a file with no board, and give every region a door](desk/issues/02-open-a-region.md) | task | ready-for-agent |
-| [DK-03 — The file is an editor: a selection bubble, and the agent's cue as a mark](desk/issues/03-file-surface.md) | task | ready-for-agent |
-| [DK-04 — Drag a selection, or a whole file, onto the board](desk/issues/04-cards-are-a-drag.md) | task | ready-for-agent |
+| [DK-03 — The file is an editor: a selection bubble, and the agent's cue as a mark](desk/issues/03-file-surface.md) | task | built — evidence in ticket |
+| [DK-04 — Drag a selection, or a whole file, onto the board](desk/issues/04-cards-are-a-drag.md) | task | built — evidence in ticket |
 | [DK-05 — One destination from the Worker row, and the stage methods it deletes](desk/issues/05-one-destination.md) | task | ready-for-agent |
-| [DK-06 — The desk on iPad, both orientations](desk/issues/06-ipad.md) | task | ready-for-agent |
-| [DK-07 — One desk: the pairing contexts go, the Worker keeps it](desk/issues/07-one-desk.md) | task | ready-for-agent |
+| [DK-06 — The desk on iPad, both orientations](desk/issues/06-ipad.md) | task | built — evidence in ticket |
+| [DK-07 — One desk: the pairing contexts go, the Worker keeps it](desk/issues/07-one-desk.md) | task | built — evidence in ticket |
 | [DK-08 — A new Worker opens as a conversation, and the desk remembers what you opened](desk/issues/08-the-desk-remembers.md) | task | ready-for-agent |
-| [DK-09 — One way in: opening a session opens its desk, everywhere](desk/issues/09-one-way-in.md) | task | ready-for-agent |
+| [DK-09 — One way in: opening a session opens its desk, everywhere](desk/issues/09-one-way-in.md) | task | ready-for-human |
+| [DK-10 — Half the desk's classes never compile](desk/issues/10-classes-that-never-compile.md) | task | built — evidence in ticket |
+| [DK-11 — The row measures its own box](desk/issues/11-the-row-measures-itself.md) | task | built — evidence in ticket |
+| [DK-12 — A card may name a file that is not on disk](desk/issues/12-a-card-can-name-what-is-not-there.md) | task | built — evidence in ticket |
 
 ## Whiteboard
 
@@ -248,10 +253,12 @@ artboard.
 | Ticket | Type | Status |
 | --- | --- | --- |
 | [WB-01 — Start a session from a whiteboard shape](whiteboard/issues/01-spawn-from-shape.md) | task | ready-for-agent |
-| [WB-02 — Place shapes relative to existing shapes](whiteboard/issues/02-relative-placement.md) | task | ready-for-agent |
-| [WB-03 — Convert Mermaid diagrams into editable shapes](whiteboard/issues/03-mermaid-to-shapes.md) | task | ready-for-agent |
+| [WB-02 — Place shapes relative to existing shapes](whiteboard/issues/02-relative-placement.md) | task | built — evidence in ticket |
+| [WB-03 — Convert Mermaid diagrams into editable shapes](whiteboard/issues/03-mermaid-to-shapes.md) | task | built — evidence in ticket |
 | [WB-04 — Pin file ranges onto a board](whiteboard/issues/04-file-evidence-cards.md) | task | ready-for-agent |
 | [WB-05 — Pin browser snapshots onto a board](whiteboard/issues/05-page-evidence-cards.md) | task | needs-triage |
+| [WB-06 — Editing a drawing through Mermaid, not only creating one with it](whiteboard/issues/06-mermaid-round-trip.md) | task | needs-triage |
+| [WB-07 — The board helpers re-derive what the boards package already knows](whiteboard/issues/07-board-helper-reuse.md) | task | needs-triage |
 
 ## Workers collaboration
 
@@ -273,6 +280,7 @@ Inbox holds human attention and replies; Mail is agent-to-agent coordination.
 | --- | --- | --- |
 | [HR-01 — Prove authored human requests and reliable replies](human-requests/issues/01-authored-request-reply.md) | task | ready-for-agent |
 | [HR-02 — Resolve human requests across devices](human-requests/issues/02-requests-surface.md) | task | ready-for-agent |
+| [HR-03 — Stop flooding the human inbox with action failures](human-requests/issues/03-inbox-action-failure-noise.md) | task | needs-triage |
 
 ## Desktop and mobile UX
 
@@ -289,7 +297,8 @@ Inbox holds human attention and replies; Mail is agent-to-agent coordination.
 | [UX-07 — Verify keyboard and assistive navigation](ui-ux-audit-2026-09-04/issues/07-keyboard-accessibility.md) | research | ready-for-agent |
 | [UX-08 — Verify hierarchy, type scaling and contrast](ui-ux-audit-2026-09-04/issues/08-type-and-hierarchy.md) | task | ready-for-agent |
 | [UX-09 — Recover visibly from a failed context view](ui-ux-audit-2026-09-04/issues/09-context-view-recovery.md) | task | ready-for-agent |
-| [UX-10 — Make the wind-blown leaf Tend's shared loader](ui-ux-audit-2026-09-04/issues/10-leaf-loader.md) | task | ready-for-agent |
+| [UX-10 — Make the wind-blown leaf Tend's shared loader](ui-ux-audit-2026-09-04/issues/10-leaf-loader.md) | task | ready-for-agent (paused by Brian 2026-09-14) |
+| [UX-11 — Capture reusable Blender workflow learnings](ui-ux-audit-2026-09-04/issues/11-blender-workflow-learnings.md) | task | ready-for-agent (later) |
 
 ## Performance
 

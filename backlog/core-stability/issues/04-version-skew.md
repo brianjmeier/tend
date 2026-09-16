@@ -1,7 +1,7 @@
 # CS-04 — Order build versions and refuse silent downgrade
 
 ID: CS-04
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-09-09
 Spec: [Core stability](../spec.md)
@@ -298,3 +298,5 @@ was the guide, re-derived against the CS-05 tip.
 - `docs/architecture.md` carries both sections: the ladder paragraph is
   CS-05's, the §2 build-order paragraphs and the readiness paragraph are
   this ticket's, naming the typed state they ride on.
+
+2026-09-16 — Closed in the backlog sweep: every acceptance criterion above is checked, the work is merged on `main` and the review verification is recorded here; the index had still read ready-for-agent.
