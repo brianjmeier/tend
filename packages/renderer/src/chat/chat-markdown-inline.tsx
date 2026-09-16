@@ -32,10 +32,10 @@ const INLINE_PATTERN = new RegExp(
   ].join("|"),
 )
 
-/* Ledger 297: a file link is not a web link. It keeps the accent and its
-   underline on hover — the same anchor the drawings know — and wears the
-   mono fact voice behind a file glyph, so the path reads as a path and the
-   press reads as "this opens an editor", without a new drawing. */
+/* Ledger 297: a file link is not a web link. It keeps the link's voice
+   (ledger 322) and wears the mono fact voice behind a file glyph, so the
+   path reads as a path and the press reads as "this opens an editor",
+   without a new drawing. */
 const FILE_LINK_VOICE = "font-mono text-fact"
 
 /** The one anchor: an authored `[label](…)` and an address found in prose
@@ -56,11 +56,7 @@ const ChatAnchor = ({
       target="_blank"
       rel="noreferrer noopener"
       {...(file === null ? {} : { "data-file-link": "" })}
-      className={
-        file === null
-          ? "text-accent-text hover:underline"
-          : `text-accent-text hover:underline ${FILE_LINK_VOICE}`
-      }
+      className={file === null ? undefined : FILE_LINK_VOICE}
       onClick={(event) => {
         if (file !== null) {
           /* A file link is the shell's to open, never the browser's: a

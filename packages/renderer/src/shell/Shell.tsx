@@ -1236,7 +1236,8 @@ export function Shell({
    * the text, the url as the tooltip, and the glyph of where a press goes —
    * the target context's own icon when the ref names a desk on the board,
    * the door out when only a url is carried. A press opens the desk (beside
-   * on ⌘) or the url; a ref with neither is a chip that says its id.
+   * on ⌘) or the url — a url ref is a link, so ⌘-click and copy-link work
+   * too; a ref with neither is a chip that says its id.
    */
   const refChipOf = (ref: WireSessionRef, path: readonly number[]): RefChip => {
     const label = ref.id
@@ -1248,7 +1249,7 @@ export function Shell({
     }
     if (ref.url !== undefined) {
       const url = ref.url
-      return { label, ...title, icon: "external", onJump: () => openOutside(url) }
+      return { label, ...title, icon: "external", href: url, onJump: () => openOutside(url) }
     }
     return { label, icon: "external" }
   }

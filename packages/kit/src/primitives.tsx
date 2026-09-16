@@ -27,22 +27,27 @@ export type { LifeState } from "../../protocol/src/presentation"
 
 export type DotState = LifeState | "unread"
 
-/* h1: working = green pulsing · settled = green still · queued = green
-   hollow · needs you = amber · returned = faint hollow (+ a green ✓ before
-   the word) · resting = faint hollow · gone = faint hollow, card greyed ·
-   broken / failed / lost = red · unread = accent, Inbox rows only. */
+/* h1, ledger 322: a dot says live, done and fine, needs you, trouble or
+   new — working = green pulsing · settled = green still · needs you =
+   amber · broken / failed / lost = red · unread = accent, Inbox rows only.
+   Queued, returned (a green ✓ before the word), resting and gone keep the
+   track and draw nothing; the word carries them. */
+const SILENT = "border-transparent bg-transparent"
+
 const DOT_LOOK: Readonly<Record<DotState, string>> = {
   working: "border-green bg-green animate-working",
   settled: "border-green bg-green",
-  queued: "border-green bg-transparent",
+  queued: SILENT,
   needs: "border-amber bg-amber",
-  returned: "border-faint bg-transparent",
-  resting: "border-faint bg-transparent",
-  gone: "border-faint bg-transparent",
+  returned: SILENT,
+  resting: SILENT,
+  gone: SILENT,
   broken: "border-red bg-red",
   lost: "border-red bg-red",
   unread: "border-accent bg-accent",
 }
+
+const isSilent = (state: DotState): boolean => DOT_LOOK[state] === SILENT
 
 /** The word each state prints (h1) — beside a dot, or for a screen reader
  *  where only the dot is drawn. */
@@ -59,9 +64,6 @@ export const STATE_WORD: Readonly<Record<DotState, string>> = {
   unread: "unread",
 }
 
-export const isHollow = (state: DotState): boolean =>
-  state === "queued" || state === "returned" || state === "resting" || state === "gone"
-
 export function StateDot({
   state,
   size = 7,
@@ -75,6 +77,7 @@ export function StateDot({
     <span
       aria-hidden="true"
       data-state={state}
+      {...(isSilent(state) ? { "data-silent": "" } : {})}
       className={cx(
         "inline-block flex-none rounded-full border-[1.5px]",
         DOT_LOOK[state],

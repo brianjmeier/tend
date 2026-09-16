@@ -258,7 +258,7 @@ function DocsLink() {
   return (
     <a
       href={DOCS_HREF}
-      className={cx("rounded-chip text-accent-text hover:underline", FOCUS_RING)}
+      className={cx("rounded-chip", FOCUS_RING)}
       onClick={(event) => {
         if (openExternalHref(event.currentTarget.href)) event.preventDefault()
       }}

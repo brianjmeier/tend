@@ -619,7 +619,7 @@ const DOT_OF: Record<Glance["tone"], string> = {
   resting: "fill-transparent stroke-faint",
   gone: "fill-transparent stroke-faint",
 }
-const GLANCE_TEXT = "fill-muted font-mono stroke-none"
+const GLANCE_TEXT = "fill-muted font-mono font-semibold stroke-none"
 
 /** The glance beneath a shape with no interior: a dot in the session's
  *  tone and one mono line, a press on which opens the session. */

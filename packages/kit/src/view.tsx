@@ -21,6 +21,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ButtonHTMLAttributes,
   type ComponentType,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -42,7 +43,8 @@ import type { CarriedCard } from "./board-card"
 import type { IconName } from "./icons"
 import { Intake } from "./intake"
 import { Loader } from "./loader"
-import { Press } from "./primitives"
+import { cx } from "./cx"
+import { FOCUS_RING, Press } from "./primitives"
 import { useDismiss } from "./use-dismiss"
 
 /* The wire's own shapes a view reads (the same names `tend/ui` served). */
@@ -587,8 +589,10 @@ export function RegionActions({ children }: { readonly children: ReactNode }) {
 }
 
 /** A link that leaves Tend: the shell's one door out (`openExternal`) when
- *  it lends one, the browser's own otherwise. */
-export function ExternalLink({ href, children, className, label, variant = "quiet" }: { readonly href: string; readonly children: ReactNode; readonly className?: string; readonly label?: string; readonly variant?: "quiet" | "visible" }) {
+ *  it lends one, the browser's own otherwise. The voice is the base layer's
+ *  (ledger 322); `variant` is accepted for the views built on alpha.31 and
+ *  changes nothing. */
+export function ExternalLink({ href, children, className, label }: { readonly href: string; readonly children: ReactNode; readonly className?: string; readonly label?: string; readonly variant?: "quiet" | "visible" }) {
   const { openExternal } = useRuntime()
   return (
     <a
@@ -596,7 +600,7 @@ export function ExternalLink({ href, children, className, label, variant = "quie
       target="_blank"
       rel="noreferrer"
       aria-label={label}
-      className={className ?? (variant === "visible" ? "text-accent-text underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent" : "text-meta text-muted underline-offset-2 hover:underline")}
+      className={cx(FOCUS_RING, className)}
       onAuxClick={(event) => event.stopPropagation()}
       onClick={(event) => {
         event.stopPropagation()
@@ -605,6 +609,19 @@ export function ExternalLink({ href, children, className, label, variant = "quie
     >
       {children}
     </a>
+  )
+}
+
+/** An action that reads as a link — the link's voice on a button. */
+export function LinkButton({ children, className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      type="button"
+      className={cx("cursor-pointer border-0 bg-transparent p-0 font-semibold text-ink hover:underline underline-offset-[3px] decoration-[1.5px]", FOCUS_RING, className)}
+      {...rest}
+    >
+      {children}
+    </button>
   )
 }
 

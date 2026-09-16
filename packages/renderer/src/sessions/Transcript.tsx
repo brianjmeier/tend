@@ -16,7 +16,7 @@ import type { ConversationContentRef } from "../../../protocol/src/conversation-
 import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/chat-session"
 import { AnnotatableDiff } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, type PromptBlock } from "../chat/prompt-blocks"
-import { cx, FOCUS_RING, Icon, MailTurn, OptionCard, SecretField, StateDot, Trace, UserTurn } from "../../../kit/src/index"
+import { cx, FOCUS_RING, Icon, LinkButton, MailTurn, OptionCard, SecretField, StateDot, Trace, UserTurn } from "../../../kit/src/index"
 import { ConversationPart, DefaultConversationToolBody, type ConversationToolBodyProps, type ConversationToolFacts } from "../../../kit/src/conversation"
 import { askOf, nextCardOf, type AskFacts } from "./option-cards"
 
@@ -80,19 +80,19 @@ export function InlineRemainder({ omitted, content, eager = false }: {
   if (content == null || port === null) {
     return waiting === null ? null : <p className="my-1 font-mono text-fact text-faint">{`${countOf(waiting)} not shown`}</p>
   }
-  const link = cx("cursor-pointer border-0 bg-transparent p-0 font-mono text-fact text-faint underline", FOCUS_RING)
+  const link = "font-mono text-fact text-faint"
   if (oversized) {
     return (
       <p className="my-1 font-mono text-fact text-faint">
         {`${Math.round(content.byteLength / (1024 * 1024))} MB is too much for this row — `}
-        <button type="button" className={link} onClick={() => port.open(content)}>open the full content</button>
+        <LinkButton className={link} onClick={() => port.open(content)}>open the full content</LinkButton>
       </p>
     )
   }
   const label = waiting === null ? "show the rest" : `${countOf(waiting)} — show the rest`
   return (
     <p className="my-1 font-mono text-fact text-faint">
-      <button type="button" className={link} disabled={loading} onClick={complete}>{loading ? "Reading…" : label}</button>
+      <LinkButton className={link} disabled={loading} onClick={complete}>{loading ? "Reading…" : label}</LinkButton>
       {failed === null ? null : <span className="ml-2 text-red">{failed}</span>}
     </p>
   )
@@ -114,7 +114,7 @@ const literalText = (value: unknown): string => {
 function LiteralValue({ value }: { readonly value: unknown }) {
   const [expanded, setExpanded] = useState(false)
   const text = literalText(value)
-  return <><Output>{expanded ? text : text.slice(0, 8192)}</Output>{text.length > 8192 ? <button type="button" onClick={() => setExpanded(value => !value)}>{expanded ? "Show preview" : "Show all supplied content"}</button> : null}</>
+  return <><Output>{expanded ? text : text.slice(0, 8192)}</Output>{text.length > 8192 ? <LinkButton onClick={() => setExpanded(value => !value)}>{expanded ? "Show preview" : "Show all supplied content"}</LinkButton> : null}</>
 }
 
 function GenericToolBody({ tool }: { readonly tool: ConversationToolFacts }) {
@@ -159,8 +159,8 @@ function ToolTrace({ tool, entryKey }: { readonly tool: ToolCallView; readonly e
     <ConversationPart component={presentation.component} facts={{ tool: facts, fallback, Diff: AnnotatableDiff }} fallback={fallback} label="tool body" />
     {/* Raw access and status belong to the host, outside the authored boundary. */}
     <details className="my-1 text-meta text-muted" onToggle={event => setShowOriginal(event.currentTarget.open)}><summary className="cursor-pointer">Original tool data</summary>{showOriginal ? fallback : null}</details>
-    {tool.callContent && port ? <button type="button" onClick={() => port.open(tool.callContent!)}>Open original call</button> : null}
-    {tool.content && port ? <button type="button" onClick={() => port.open(tool.content!)}>Open original result</button> : null}
+    {tool.callContent && port ? <LinkButton onClick={() => port.open(tool.callContent!)}>Open original call</LinkButton> : null}
+    {tool.content && port ? <LinkButton onClick={() => port.open(tool.content!)}>Open original result</LinkButton> : null}
     <InlineRemainder omitted={tool.omitted} content={tool.content} />
   </Trace>
 }

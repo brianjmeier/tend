@@ -12,7 +12,7 @@ import "../../renderer/test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "@testing-library/react"
 
-import { HeaderState, PageHeader, SidebarSection } from "./index"
+import { HeaderState, PageHeader, SessionHeader, SidebarSection, type RefChip } from "./index"
 
 afterEach(cleanup)
 
@@ -233,5 +233,32 @@ describe("the header state slot", () => {
     expect(cue.querySelector('[data-state="broken"]')).not.toBeNull()
     expect(cue.textContent).toBe("view failed")
     expect(cue.nextElementSibling?.getAttribute("data-count")).toBe("")
+  })
+})
+
+describe("the session header's ref chips", () => {
+  const header = (ref: RefChip) =>
+    render(<SessionHeader name="Fix #212" meta="prs · dev-brian" state="working" word="working" refs={[ref]} />)
+
+  test("a ref chip with a url and no desk is a link", () => {
+    header({ label: "#212", icon: "external", href: "https://github.com/acme/tend/pull/212" })
+    const chip = document.querySelector("[data-ref-chip]") as HTMLAnchorElement
+    expect(chip.tagName).toBe("A")
+    expect(chip.href).toBe("https://github.com/acme/tend/pull/212")
+    expect(chip.textContent).toBe("#212")
+  })
+
+  test("a link chip's plain press goes through the shell's door; ⌘ asks for beside", () => {
+    const pressed: string[] = []
+    header({ label: "#212", icon: "external", href: "https://github.com/acme/tend/pull/212", onJump: (how) => pressed.push(how) })
+    const chip = document.querySelector("[data-ref-chip]") as HTMLAnchorElement
+    fireEvent.click(chip)
+    fireEvent.click(chip, { metaKey: true })
+    expect(pressed).toEqual(["replace", "beside"])
+  })
+
+  test("a ref chip that names a desk stays a button", () => {
+    header({ label: "THE-4853", icon: "git", onJump: () => {} })
+    expect((document.querySelector("[data-ref-chip]") as HTMLElement).tagName).toBe("BUTTON")
   })
 })

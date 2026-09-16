@@ -234,17 +234,20 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
           </Line>
         </Sec>
 
-        <Sec title="State dots — one language everywhere (sidebar, tabs, rows, headers, board cards)">
+        <Sec title="State dots — one language everywhere (sidebar, tabs, rows, headers, board cards); a dot only when something is going on">
           <Line gap={18}>
             <StateWord state="settled">settled</StateWord>
             <StateWord state="working">working (pulses)</StateWord>
             <StateWord state="needs">needs you</StateWord>
             <StateWord state="broken">broken · lost</StateWord>
+            <StateWord state="unread">unread (inbox only)</StateWord>
+          </Line>
+          <Line gap={18}>
             <StateWord state="queued">queued</StateWord>
+            <StateWord state="returned">returned</StateWord>
             <StateWord state="resting">resting</StateWord>
             <StateWord state="gone">gone (card greyed)</StateWord>
-            <StateWord state="unread">unread (inbox only)</StateWord>
-            <StateWord state="returned">returned</StateWord>
+            <span className="font-mono text-fact text-faint">no dot at rest</span>
           </Line>
         </Sec>
 

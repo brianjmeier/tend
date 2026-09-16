@@ -50,6 +50,7 @@ import {
   cx,
   FOCUS_RING,
   Icon,
+  LinkButton,
   Menu,
   PaletteRow,
   Press,
@@ -1164,7 +1165,7 @@ function Connected({
           {loading ? <ConversationPart component={parts.InitialLoading} facts={identity} fallback={<DefaultConversationInitialLoading {...identity} />} label="initial loading" /> : null}
           {visibleDetails?.length ? <div className="my-3 text-meta" role="status">
             <p>Some current data is too large for this view. Open its full content below.</p>
-            {visibleDetails.map(item => <button className="mr-3 underline" type="button" key={item.field} onClick={() => setDetail(item.content)}>Open {item.field}</button>)}
+            {visibleDetails.map(item => <LinkButton className="mr-3" key={item.field} onClick={() => setDetail(item.content)}>Open {item.field}</LinkButton>)}
           </div> : null}
           {start > 0 ? (
             <DividerRow onToggle={() => { captureAnchor(); setReveal((held) => ({ boundary, count: (held.boundary === boundary ? held.count : 0) + PAGE })) }}>
@@ -1249,8 +1250,8 @@ function Connected({
           {deckStands ? strip(workersDeck()) : null}
           {leaf === null ? null : strip(leaf)}
           {widgets("aboveEditor")}
-          {ask !== undefined ? <p className="px-3 text-meta text-muted" role="status">Answering: {ask.message ?? ask.title}. Review your draft, then send.</p> : awaitingFreeform !== null ? <div className="px-3 text-meta text-muted" role="status">Your draft is kept. Waiting for an input to review. <button type="button" className="underline" disabled={freeformAsk !== undefined} onClick={() => setAwaitingFreeform(null)}>Use as message</button></div> : null}
-          {controlsDeferred ? <div className="py-3 text-meta" role="status">Conversation controls are unavailable while their full data is deferred.{running ? <button className="ml-3 underline" type="button" onClick={abortRun}>Stop</button> : null}</div> : <Composer
+          {ask !== undefined ? <p className="px-3 text-meta text-muted" role="status">Answering: {ask.message ?? ask.title}. Review your draft, then send.</p> : awaitingFreeform !== null ? <div className="px-3 text-meta text-muted" role="status">Your draft is kept. Waiting for an input to review. <LinkButton disabled={freeformAsk !== undefined} onClick={() => setAwaitingFreeform(null)}>Use as message</LinkButton></div> : null}
+          {controlsDeferred ? <div className="py-3 text-meta" role="status">Conversation controls are unavailable while their full data is deferred.{running ? <LinkButton className="ml-3" onClick={abortRun}>Stop</LinkButton> : null}</div> : <Composer
             footer={<ConversationPart component={parts.Footer} facts={footerFacts} fallback={<DefaultConversationFooter {...footerFacts} />} label="footer" />}
             padding="pb-[6px] pt-2"
             phone={phone}
@@ -1361,9 +1362,9 @@ function ComposerChips({
       {encoding > 0 ? <Chip>attaching…</Chip> : null}
       {stash.map((text, index) => (
         <Chip key={`stash-${index}`} tone="accent" className="gap-1 pr-0">
-          <button type="button" className={cx("cursor-pointer truncate border-0 bg-transparent p-0 text-accent-text", FOCUS_RING)} title="Restore" onClick={() => onRestore(index)}>
+          <LinkButton className="truncate" title="Restore" onClick={() => onRestore(index)}>
             stashed · {text.slice(0, 60)}
-          </button>
+          </LinkButton>
           <button type="button" aria-label="Discard stashed message" className={cx("flex size-[18px] cursor-pointer items-center justify-center rounded-chip border-0 bg-transparent text-faint hover:text-ink", FOCUS_RING)} onClick={() => onForget(index)}>
             <Icon name="x" size={10} />
           </button>

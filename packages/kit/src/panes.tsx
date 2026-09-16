@@ -509,12 +509,61 @@ export function PageHeader({
 
 /** One chip in the session header's crumb line for a ref the session
  *  carries: what to print, what to say on hover, which glyph, and where a
- *  press goes — in place, or beside when ⌘ is held. */
+ *  press goes — in place, or beside when ⌘ is held. A chip with an `href`
+ *  is a link (⌘-click, middle-click and copy-link work); its plain press
+ *  still goes through `onJump` when the shell lends its door out. */
 export type RefChip = {
   readonly label: string
   readonly title?: string
   readonly icon: IconName
+  readonly href?: string
   readonly onJump?: (how: "replace" | "beside") => void
+}
+
+const REF_CHIP_LOOK =
+  "inline-flex min-w-0 max-w-[180px] flex-none items-center gap-[5px] rounded-[5px] border-0 bg-accent-wash py-px pl-[5px] pr-[7px] text-[11px] font-normal leading-[1.4] text-accent-text"
+
+const howOf = (event: MouseEvent<HTMLElement>): "replace" | "beside" => (event.metaKey || event.ctrlKey ? "beside" : "replace")
+
+function RefChipMark({ chip }: { readonly chip: RefChip }) {
+  const body = (
+    <>
+      <Icon name={chip.icon} size={11} />
+      <span className="truncate">{chip.label}</span>
+    </>
+  )
+  if (chip.href !== undefined) {
+    return (
+      <a
+        data-ref-chip=""
+        href={chip.href}
+        target="_blank"
+        rel="noreferrer"
+        title={chip.title ?? chip.label}
+        className={cx(REF_CHIP_LOOK, "hover:underline", FOCUS_RING)}
+        onAuxClick={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation()
+          if (chip.onJump === undefined) return
+          event.preventDefault()
+          chip.onJump(howOf(event))
+        }}
+      >
+        {body}
+      </a>
+    )
+  }
+  return (
+    <button
+      type="button"
+      data-ref-chip=""
+      title={chip.title ?? chip.label}
+      className={cx(REF_CHIP_LOOK, chip.onJump === undefined ? "cursor-default" : "cursor-pointer hover:underline", FOCUS_RING)}
+      onClick={chip.onJump === undefined ? undefined : (event) => chip.onJump?.(howOf(event))}
+    >
+      {body}
+    </button>
+  )
 }
 
 export function SessionHeader({
@@ -662,20 +711,7 @@ export function SessionHeader({
           {(refs ?? []).map((ref, index) => (
             <Fragment key={`${ref.label}-${index}`}>
               <span className="text-faint">·</span>
-              <button
-                type="button"
-                data-ref-chip=""
-                title={ref.title ?? ref.label}
-                className={cx(
-                  "inline-flex min-w-0 max-w-[180px] flex-none items-center gap-[5px] rounded-[5px] border-0 bg-accent-wash py-px pl-[5px] pr-[7px] text-[11px] leading-[1.4] text-accent-text",
-                  ref.onJump === undefined ? "cursor-default" : "cursor-pointer hover:underline",
-                  FOCUS_RING,
-                )}
-                onClick={ref.onJump === undefined ? undefined : (event) => ref.onJump?.(event.metaKey || event.ctrlKey ? "beside" : "replace")}
-              >
-                <Icon name={ref.icon} size={11} />
-                <span className="truncate">{ref.label}</span>
-              </button>
+              <RefChipMark chip={ref} />
             </Fragment>
           ))}
         </div>
