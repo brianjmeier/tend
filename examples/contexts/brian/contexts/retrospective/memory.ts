@@ -1,0 +1,75 @@
+// memory.ts — what only Tend knows about the retrospective: every run pressed for, the worker it spawned, the report the worker filed and which of its proposed edits a person discarded. Imports lib/decode. No Tend import; nothing here reaches node.
+
+import { isRecord, isString, isStringArray } from "./lib/decode"
+
+export const QUESTIONS = [1, 2, 3, 4, 5, 6, 7] as const
+export type Question = (typeof QUESTIONS)[number]
+
+export const SEVERITIES = ["low", "medium", "high"] as const
+export type Severity = (typeof SEVERITIES)[number]
+
+/** One answer to one of the seven questions, naming the PR or ticket: what went wrong, and what has happened since that says so. */
+export type Finding = { question: Question; subject: string; what: string; since: string; severity: Severity }
+
+/** One proposed edit to the landing judgment: the criterion by name, its line as it stands, the new line, the cases that argue it. A person posts it; the worker never edits the criteria. */
+export type Edit = { criterion: string; current: string; proposed: string; cases: string[] }
+
+/** A fact the worker wrote to shared memory: one self-contained sentence, tagged with the repo and the subject. */
+export type Fact = { tags: string[]; sentence: string }
+
+/** The worker's last word: the findings against the questions, the edits it proposes, the facts it kept. An empty list says plainly there were none. */
+export type Report = { findings: Finding[]; edits: Edit[]; facts: Fact[] }
+
+/** One press of Run: when, which session was spawned, what it filed, and the edits a person discarded (by their index in the report). */
+export type Run = { id: string; at: number; session: string; report: Report | null; discarded: number[] }
+
+export type State = { runs: Run[] }
+export const EMPTY_STATE: State = { runs: [] }
+
+export const STATE = { name: "retrospective.json", version: 1 }
+
+const DAY = 24 * 60 * 60 * 1000
+export const WINDOW = { days: 7, youngest: DAY }
+
+/** The run Brian's next press speaks to: the latest one still without a report. */
+export const unreportedRun = (state: State): Run | null => state.runs.find((run) => run.report === null) ?? null
+
+export const runOfSession = (state: State, session: string): Run | null => state.runs.find((run) => run.session === session) ?? null
+
+const isQuestion = (value: unknown): value is Question => typeof value === "number" && (QUESTIONS as readonly number[]).includes(value)
+const isSeverity = (value: unknown): value is Severity => typeof value === "string" && (SEVERITIES as readonly string[]).includes(value)
+
+const findingOf = (value: unknown): Finding => {
+  if (!isRecord(value) || !isQuestion(value.question) || !isString(value.subject) || !isString(value.what) || !isString(value.since) || !isSeverity(value.severity)) throw new Error("A finding in the file is not one.")
+  return { question: value.question, subject: value.subject, what: value.what, since: value.since, severity: value.severity }
+}
+
+const editOf = (value: unknown): Edit => {
+  if (!isRecord(value) || !isString(value.criterion) || !isString(value.current) || !isString(value.proposed) || !isStringArray(value.cases)) throw new Error("An edit in the file is not one.")
+  return { criterion: value.criterion, current: value.current, proposed: value.proposed, cases: value.cases }
+}
+
+const factOf = (value: unknown): Fact => {
+  if (!isRecord(value) || !isStringArray(value.tags) || !isString(value.sentence)) throw new Error("A fact in the file is not one.")
+  return { tags: value.tags, sentence: value.sentence }
+}
+
+const reportOf = (value: unknown): Report | null => {
+  if (value === null) return null
+  if (!isRecord(value) || !Array.isArray(value.findings) || !Array.isArray(value.edits) || !Array.isArray(value.facts)) throw new Error("A report in the file is not one.")
+  return { findings: value.findings.map(findingOf), edits: value.edits.map(editOf), facts: value.facts.map(factOf) }
+}
+
+const runOf = (value: unknown): Run => {
+  if (!isRecord(value) || !isString(value.id) || typeof value.at !== "number" || !isString(value.session)) throw new Error("A run in the file is not one.")
+  const discarded = Array.isArray(value.discarded) ? value.discarded.filter((index): index is number => typeof index === "number") : []
+  return { id: value.id, at: value.at, session: value.session, report: reportOf(value.report ?? null), discarded }
+}
+
+/** The file read back: its runs newest first. A file of another version is refused by its number. */
+export const decodeState = (value: unknown): State => {
+  if (!isRecord(value) || value.version !== STATE.version || !Array.isArray(value.runs)) throw new Error(`${STATE.name} is not version ${STATE.version}.`)
+  return { runs: value.runs.map(runOf).sort((a, b) => b.at - a.at) }
+}
+
+export const encodeState = (state: State): unknown => ({ version: STATE.version, runs: state.runs })

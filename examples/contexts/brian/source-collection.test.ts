@@ -13,3 +13,11 @@ test("the Workers context collects a self-contained source snapshot", async () =
     expect(files.has(`lib/file-authoring/${helper}.ts`)).toBe(true)
   }
 })
+
+test("the Retrospective context collects a self-contained source snapshot: its view bundle reaches the kit, never a tend value", async () => {
+  const snapshot = await collectContextTransferSnapshotInProcess(join(import.meta.dir, "contexts", "retrospective"))
+  const files = new Set(snapshot.files.map(file => file.path))
+  for (const own of ["tend.context.ts", "tend.view.tsx", "region.tsx", "view.ts", "presentation.ts", "brief.ts", "lib/ledger.ts", "lib/landing-judgment.ts"]) {
+    expect(files.has(own)).toBe(true)
+  }
+})

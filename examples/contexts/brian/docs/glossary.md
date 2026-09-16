@@ -124,7 +124,13 @@ still different questions asked at different moments.
   builder's gap, a scope blown past. It files findings against the seven
   questions, proposes edits to the criteria (quoting the line, the new line,
   the cases) for a person to post, and writes missing facts to shared memory.
-  It never edits the criteria itself.
+  It never edits the criteria itself. The page: the **Runs** list (one line
+  per press, the day and what it found), the **Findings** plate (`Q<n> ·
+  subject · what · since`, the severity as the dot), one card per proposed
+  edit with **Copy** (the proposal as the markdown a person files under
+  `.scratch/criteria-proposals/<date>.md`) and **Discard**, and the **Kept**
+  card listing the facts. Run while a worker is on it tells that worker
+  again; Run after a report starts a new run.
 - **Digest** — the market read's rows (`ReviewDigest`), the name kept from the
   watchdog feed it replaced on 2026-08-28.
 - **Lease** — a cross-repository claim on a PR, honoured by every developer's

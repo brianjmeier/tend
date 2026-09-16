@@ -1,0 +1,171 @@
+/**
+ * The Retrospective context as the daemon drives it — through
+ * `actions.<name>.run` with the testing kit's sessions and an explicit
+ * caller — over a private state root that holds both ledgers as
+ * lib/ledger.ts wrote them. What is proven: Run spawns one worker whose
+ * brief carries the ledger's window and nothing younger than a day; a
+ * second Run while it is on the run tells the same worker again and starts
+ * no second one; the worker's report is filed and drawn, a person's
+ * refused, a missing field refused by name; Discard drops a proposed edit
+ * and keeps the report; the loop draws and starts nothing; the file reads
+ * back into a fresh context.
+ */
+
+import { afterEach, beforeEach, expect, test } from "bun:test"
+import { mkdtempSync, realpathSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import type { ActionProps, Tend } from "tend"
+import { conversationTestKit } from "tend/testing"
+
+import { createRetrospectiveContext, type RetrospectiveDraw } from "./context"
+import { appendLedger, ledgerPath } from "./lib/ledger"
+import type { ManagedWorkspaces } from "./lib/managed-workspaces"
+import type { WorkerCard } from "./lib/worker-delegation"
+import { createWorkflowProfile } from "./lib/workflow-profile"
+import type { Settings } from "./settings"
+import { fixtureLedger, NOW, recordOf } from "./testing/ledger"
+
+const garbage: string[] = []
+let previousState: string | undefined
+beforeEach(() => { previousState = process.env.XDG_STATE_HOME })
+afterEach(() => {
+  if (previousState === undefined) delete process.env.XDG_STATE_HOME
+  else process.env.XDG_STATE_HOME = previousState
+  for (const path of garbage.splice(0)) rmSync(path, { recursive: true, force: true })
+})
+const temp = (prefix: string): string => {
+  const path = realpathSync(mkdtempSync(join(tmpdir(), prefix)))
+  garbage.push(path)
+  return path
+}
+
+const now = Date.parse(NOW)
+
+const finding = { question: 2, subject: "#5190", what: "The bump broke the relay handshake", since: "Reverted in #5203 a day later", severity: "high" } as const
+const edit = { criterion: "The evidence is thin.", current: "- The evidence is thin. Tests do not cover what you changed, CI has not spoken, or you could not verify it.", proposed: "- The evidence is thin. Tests do not cover what you changed, CI has not spoken on main, or you could not verify it.", cases: ["#5190"] }
+const fact = { tags: ["acme/repo", "relay"], sentence: "The relay's handshake test is skipped on CI." }
+const report = { findings: [finding], edits: [edit, { ...edit, criterion: "It is the first time.", cases: ["THE-4290"] }], facts: [fact] }
+
+const settingsOf = (state: string): Settings => ({ repo: "acme/repo", workspaceRepo: "monorepo", team: "THE", productChannel: "product", alertChannel: "alerts", statePath: join(state, "tend", "retrospective", "retrospective.json") })
+
+const fixture = async () => {
+  const state = temp("tend-retrospective-state-")
+  process.env.XDG_STATE_HOME = state
+  /* Both ledgers on the state root, as the prs and Backlog stores leave them. */
+  for (const record of fixtureLedger(now)) await appendLedger(ledgerPath(process.env, record.context), recordOf(record))
+  const profile = createWorkflowProfile()
+  /* The worker's checkout, named and never cloned: the spawn is what is proven. */
+  const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
+  const make = () => createRetrospectiveContext(profile, settingsOf(state), { now: () => now, workers: { workspacesFor: () => workspaces } })
+  const context = make()
+  const kit = conversationTestKit()
+  const draws: RetrospectiveDraw[] = []
+  const mail: { id: string; body: string }[] = []
+  const tend = {
+    draw: async (draw: RetrospectiveDraw) => { draws.push(draw) },
+    manage: () => ({ retire: async () => {} }),
+    sessions: {
+      ...kit.sessions,
+      send: async (input: { id: string; body: string }) => { kit.get(input.id); mail.push(input) },
+      restore: async (id: string) => { kit.get(id) },
+      await: async ({ session }: { session: { id: string } }) => (kit.props().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
+    },
+  } as unknown as Tend<RetrospectiveDraw, WorkerCard>
+  const machine = "brian@dev.internal"
+  const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine, id: "retrospective", title: "Retrospective", sessions: kit.props().map((session) => ({ ...session, machine })), caller })
+  const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }) => {
+    const action = context.actions?.[name]
+    if (action === undefined) throw new Error(`No action ${name}`)
+    return Promise.resolve(action.run(tend, input as never, ctx(caller)))
+  }
+  const loop = () => context.loop!.run(tend, ctx({ kind: "user" }))
+  const worker = () => kit.props().find((session) => session.displayName.includes("Retrospective"))!
+  return { context, kit, draws, mail, invoke, loop, worker, state, make, tend, ctx, lastDraw: () => draws.at(-1)! }
+}
+
+test("Run is a person's press and report the worker's; Run is the one titled verb; the context stands on the profile's machine", async () => {
+  const f = await fixture()
+  const actions = f.context.actions ?? {}
+  expect(Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, action.access ?? "context"]))).toEqual({ run: "user", discard: "user", report: "context" })
+  expect(Object.entries(actions).filter(([, action]) => action.title !== undefined).map(([name, action]) => [name, action.title])).toEqual([["run", "Run retrospective"]])
+  expect(f.context.id).toBe("retrospective")
+  expect(f.context.machine.transport).toBe("ssh")
+})
+
+test("Run spawns one worker whose brief carries the four records in the window, oldest first, and neither the one filed last night nor the one from the week before; the run is drawn as running", async () => {
+  const f = await fixture()
+  expect(await f.invoke("run", {})).toMatchObject({ records: 4, words: "Retrospective started over 4 records." })
+  const worker = f.worker()
+  const goal = f.kit.get(worker.id).prompts[0]!.message
+  expect(goal.startsWith("Retrospective on the landing judgment\n\nRead the ledger for the last seven days")).toBe(true)
+  const ids = ["THE-4290", "#5190", "#5172", "THE-4277"].map((id) => goal.indexOf(`· ${id} `))
+  expect(ids.every((index) => index >= 0)).toBe(true)
+  expect([...ids].sort((a, b) => a - b)).toEqual(ids)
+  expect(goal).not.toContain("#5201")
+  expect(goal).not.toContain("THE-4260")
+  expect(goal).toContain("repository acme/repo on GitHub, Linear team THE, Slack product channel #product and alert channel #alerts")
+  expect(f.lastDraw().runs).toEqual([{ id: `run-${new Date(now).toISOString()}`, at: new Date(now).toISOString(), session: worker.id, state: "working", findings: [], edits: [], facts: [] }])
+  expect(f.lastDraw().window).toEqual({ from: "2026-09-08T10:00:00.000Z", to: "2026-09-14T10:00:00.000Z" })
+})
+
+test("a second Run while the worker is on it tells the same worker again and starts no second run; the loop draws and starts nothing", async () => {
+  const f = await fixture()
+  await f.invoke("run", {})
+  const first = f.worker().id
+  expect(await f.invoke("run", {})).toMatchObject({ words: "The retrospective already on the run was told to run again." })
+  expect(f.kit.props()).toHaveLength(1)
+  expect(f.mail).toHaveLength(1)
+  expect(f.mail[0]).toMatchObject({ id: first })
+  expect(f.mail[0]!.body).toContain("Read the ledger for the last seven days")
+  expect(f.lastDraw().runs).toHaveLength(1)
+  const drawn = f.draws.length
+  await f.loop()
+  expect(f.draws).toHaveLength(drawn + 1)
+  expect(f.kit.props()).toHaveLength(1)
+})
+
+test("the worker's report is filed and drawn — the findings, the edits, the facts — a person's is refused, a report missing a field is refused by name, and a session that is on no run is refused", async () => {
+  const f = await fixture()
+  await f.invoke("run", {})
+  const worker = f.worker()
+  await expect(f.invoke("report", report)).rejects.toThrow("Only the retrospective worker files a report.")
+  await expect(f.invoke("report", { findings: [{ ...finding, since: "" }], edits: [], facts: [] }, { kind: "agent", sessionId: worker.id })).rejects.toThrow("Finding 1 needs `since`.")
+  await expect(f.invoke("report", { findings: [], edits: [] }, { kind: "agent", sessionId: worker.id })).rejects.toThrow("The report needs `facts`")
+  await expect(f.invoke("report", report, { kind: "agent", sessionId: "sess-nobody" })).rejects.toThrow("No retrospective run belongs to this session.")
+  expect(await f.invoke("report", report, { kind: "agent", sessionId: worker.id })).toEqual({ accepted: true })
+  const [run] = f.lastDraw().runs
+  expect(run).toMatchObject({ session: worker.id, state: "reported" })
+  expect(run!.findings).toEqual([{ ...finding, id: `${run!.id}:f0` }])
+  expect(run!.edits.map((one) => [one.criterion, one.index, one.isDiscarded])).toEqual([["The evidence is thin.", 0, false], ["It is the first time.", 1, false]])
+  expect(run!.facts).toEqual([fact])
+})
+
+test("Discard drops one proposed edit and keeps the report; a run or an edit that is not there is refused by name; Run after a report starts a new run above the old", async () => {
+  const f = await fixture()
+  await f.invoke("run", {})
+  const worker = f.worker()
+  await f.invoke("report", report, { kind: "agent", sessionId: worker.id })
+  const [run] = f.lastDraw().runs
+  expect(await f.invoke("discard", { run: run!.id, edit: 1 })).toEqual({ discarded: true })
+  expect(f.lastDraw().runs[0]!.edits.map((one) => one.isDiscarded)).toEqual([false, true])
+  expect(f.lastDraw().runs[0]!.findings).toHaveLength(1)
+  await expect(f.invoke("discard", { run: "run-never", edit: 0 })).rejects.toThrow("No run run-never.")
+  await expect(f.invoke("discard", { run: run!.id, edit: 5 })).rejects.toThrow(`Run ${run!.id} proposes no edit 5.`)
+  expect(await f.invoke("run", {})).toMatchObject({ words: "Retrospective started over 4 records." })
+  expect(f.kit.props()).toHaveLength(2)
+  expect(f.lastDraw().runs.map((one) => one.state)).toEqual(["working", "reported"])
+})
+
+test("the runs are a file of their own under the state root: a fresh context over the same root draws them back, the discard kept, a worker no longer on the board read as gone", async () => {
+  const f = await fixture()
+  await f.invoke("run", {})
+  const worker = f.worker()
+  await f.invoke("report", report, { kind: "agent", sessionId: worker.id })
+  await f.invoke("discard", { run: f.lastDraw().runs[0]!.id, edit: 0 })
+  await f.invoke("run", {})
+  const again = f.make()
+  const draws: RetrospectiveDraw[] = []
+  await again.loop!.run({ draw: async (draw: RetrospectiveDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<RetrospectiveDraw, WorkerCard>, { machine: "m", id: "retrospective", title: "Retrospective", sessions: [] })
+  expect(draws.at(-1)!.runs.map((one) => [one.state, one.edits.map((edit) => edit.isDiscarded)])).toEqual([["gone", []], ["reported", [true, false]]])
+})
