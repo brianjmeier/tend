@@ -4,7 +4,7 @@ import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runti
 let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
-import { afterEach, describe, expect, test, spyOn } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
 import { MachineUnavailable } from "../machines/machine-failures"
 import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises"
@@ -31,6 +31,7 @@ import {
   TEND_BUILD_ID,
   type ArtifactGeneration,
 } from "../../../../packages/protocol/src/wire-vocabulary"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import type { SnapshotSource } from "../state/snapshot-merge"
 import type { Terminal } from "../../../../packages/tend/src/index"
 import { encodeForwardedAgent } from "./daemon-forwarded-agent"
@@ -64,7 +65,7 @@ const startTestDaemon = async (
   artifactGeneration?: ArtifactGeneration,
   streaming: Pick<
     Parameters<typeof startDaemonServer>[0],
-    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "keepaliveMs" | "traces" | "machineSealBinding"
+    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "keepaliveMs" | "traces" | "machineSealBinding" | "timers" | "listen"
   > = {},
   testRuntime = runtime,
 ) => {
@@ -488,7 +489,15 @@ describe("/v1/board/stream", () => {
         return () => subscribers.delete(subscriber)
       },
     }
-    const { socketPath } = await startTestDaemon({}, snapshots)
+    const clock = testClock()
+    let idleTimeout: number | undefined
+    const { socketPath } = await startTestDaemon({}, snapshots, {}, undefined, {
+      timers: clock.timers,
+      listen: (options) => {
+        idleTimeout = options.idleTimeout
+        return Bun.serve(options as unknown as Bun.Serve.Options<undefined>)
+      },
+    })
     const connection = createConnection(socketPath)
     connection.setEncoding("utf8")
     let received = ""
@@ -515,7 +524,12 @@ describe("/v1/board/stream", () => {
       )
       await waitFor('"revision":1')
 
-      await Bun.sleep(22_000)
+      /* The private socket asks Bun for no idle timeout at all, and a quiet
+         stream says "still here" on its own envelope: two keepalive periods
+         pass on the clock, the bare newlines arrive, and the line is up. */
+      expect(idleTimeout).toBe(0)
+      await clock.advance(2 * 60_000)
+      await waitFor("\n\n")
       expect(connection.destroyed).toBe(false)
       current = { revision: 2, contexts: [] }
       for (const subscriber of subscribers) subscriber(current)
@@ -523,7 +537,7 @@ describe("/v1/board/stream", () => {
     } finally {
       connection.destroy()
     }
-  }, 30_000)
+  })
 
   test("opens with hello and status, then the current snapshot", async () => {
     const { socketPath } = await startTestDaemon(
@@ -2210,28 +2224,13 @@ describe("everything else", () => {
 })
 
 
+/** The daemon's heartbeats on a clock the test holds: every armed timer
+ *  is a keepalive (nothing else on this server arms one), so `armed()` is
+ *  how many streams are kept alive right now, and nothing can be left
+ *  holding Bun when a test goes red. */
 const observeHeartbeats = () => {
-  const pending = new Set<ReturnType<typeof setTimeout>>()
-  const schedule = globalThis.setTimeout
-  const clear = globalThis.clearTimeout
-  const setSpy = spyOn(globalThis, "setTimeout").mockImplementation(((...args: any[]) => {
-    const timer = Reflect.apply(schedule, globalThis, args)
-    if (args[1] === 60_000) pending.add(timer)
-    return timer
-  }) as typeof setTimeout)
-  const clearSpy = spyOn(globalThis, "clearTimeout").mockImplementation((timer) => {
-    pending.delete(timer as ReturnType<typeof setTimeout>)
-    Reflect.apply(clear, globalThis, [timer])
-  })
-  return {
-    pending,
-    restore() {
-      // A red regression must not leave its known orphan timer holding Bun.
-      for (const timer of pending) clear(timer)
-      setSpy.mockRestore()
-      clearSpy.mockRestore()
-    },
-  }
+  const clock = testClock()
+  return { timers: clock.timers, armed: clock.armed }
 }
 
 const proxyResponse = (server: DaemonServer) => {
@@ -2339,14 +2338,15 @@ test("cancelling a kept-alive stream clears its timer immediately and joins the 
   })
   const { server } = await startTestDaemon({}, undefined, {}, undefined, {
     conversationStreamProxy: async () => source,
+    timers: heartbeat.timers,
   })
   const reader = (await proxyResponse(server)).body!.getReader()
   try {
     await reader.read()
-    expect(heartbeat.pending.size).toBe(1)
+    expect(heartbeat.armed()).toBe(1)
     let finished = false
     const cancelling = reader.cancel(reason).then(() => { finished = true })
-    expect(heartbeat.pending.size).toBe(0)
+    expect(heartbeat.armed()).toBe(0)
     await Promise.resolve()
     expect(cancelled).toBe(reason)
     expect(finished).toBe(false)
@@ -2356,7 +2356,6 @@ test("cancelling a kept-alive stream clears its timer immediately and joins the 
   } finally {
     release.resolve()
     await reader.cancel()
-    heartbeat.restore()
   }
 })
 
@@ -2366,6 +2365,7 @@ test("a kept-alive source error clears the heartbeat and preserves its error", a
   const source = new ReadableStream<Uint8Array>({ start(controller) { upstream = controller } })
   const { server } = await startTestDaemon({}, undefined, {}, undefined, {
     conversationStreamProxy: async () => source,
+    timers: heartbeat.timers,
   })
   const reader = (await proxyResponse(server)).body!.getReader()
   const failure = new Error("remote read failed")
@@ -2373,11 +2373,10 @@ test("a kept-alive source error clears the heartbeat and preserves its error", a
     const read = reader.read()
     upstream.error(failure)
     await expect(read).rejects.toBe(failure)
-    expect(heartbeat.pending.size).toBe(0)
+    expect(heartbeat.armed()).toBe(0)
     await Promise.resolve()
     expect(source.locked).toBe(false)
   } finally {
-    heartbeat.restore()
     reader.releaseLock()
   }
 })
@@ -2391,13 +2390,14 @@ test("server stop closes kept-alive gateway streams and joins asynchronous sourc
   })
   const { server } = await startTestDaemon({}, undefined, {}, undefined, {
     conversationStreamProxy: async () => source,
+    timers: heartbeat.timers,
   })
   const reader = (await proxyResponse(server)).body!.getReader()
   try {
     const pending = reader.read()
     let finished = false
     const stopping = server.stop().then(() => { finished = true })
-    expect(heartbeat.pending.size).toBe(0)
+    expect(heartbeat.armed()).toBe(0)
     expect(cancelled).toBe(true)
     await expect(pending).resolves.toEqual({ value: undefined, done: true })
     expect(finished).toBe(false)
@@ -2407,7 +2407,6 @@ test("server stop closes kept-alive gateway streams and joins asynchronous sourc
   } finally {
     release.resolve()
     await reader.cancel()
-    heartbeat.restore()
   }
 })
 
@@ -2423,6 +2422,7 @@ test("server stop joins a late proxy acquisition without publishing a stream", a
   })
   const { server } = await startTestDaemon({}, undefined, {}, undefined, {
     conversationStreamProxy: async () => { opens += 1; entered.resolve(); return acquired.promise },
+    timers: heartbeat.timers,
   })
   try {
     const response = proxyResponse(server)
@@ -2433,7 +2433,7 @@ test("server stop joins a late proxy acquisition without publishing a stream", a
     expect(finished).toBe(false)
     acquired.resolve(source)
     await cancelled.promise
-    expect(heartbeat.pending.size).toBe(0)
+    expect(heartbeat.armed()).toBe(0)
     expect(finished).toBe(false)
     release.resolve()
     await stopping
@@ -2444,7 +2444,6 @@ test("server stop joins a late proxy acquisition without publishing a stream", a
   } finally {
     acquired.resolve(source)
     release.resolve()
-    heartbeat.restore()
   }
 })
 
@@ -2456,7 +2455,7 @@ test("server stop removes the board subscription and heartbeat on both arms", as
     current: () => ({ revision: 0, contexts: [] }),
     subscribe(listener) { listeners.add(listener); return () => { unsubscribeCalls += 1; listeners.delete(listener) } },
   }
-  const { server, socketPath } = await startTestDaemon({}, source)
+  const { server, socketPath } = await startTestDaemon({}, source, {}, undefined, { timers: heartbeat.timers })
   const desktop = await readStreamLinesKeepOpen(await call(socketPath, "/v1/board/stream"), 3)
   const phone = await readStreamLinesKeepOpen(await server.arm.wire(
     new Request("http://tend.local/v1/board/stream"), "/v1/board/stream",
@@ -2464,15 +2463,14 @@ test("server stop removes the board subscription and heartbeat on both arms", as
   ), 3)
   try {
     expect(listeners.size).toBe(2)
-    expect(heartbeat.pending.size).toBe(2)
+    expect(heartbeat.armed()).toBe(2)
     const stopping = server.stop()
-    expect(heartbeat.pending.size).toBe(0)
+    expect(heartbeat.armed()).toBe(0)
     expect(listeners.size).toBe(0)
     await stopping
     expect(unsubscribeCalls).toBe(2)
   } finally {
     await Promise.allSettled([desktop.cancel(), phone.cancel()])
-    heartbeat.restore()
   }
 })
 
@@ -2487,14 +2485,14 @@ test("a kept-alive source finishing normally keeps its final bytes and releases 
         controller.close()
       },
     }),
+    timers: heartbeat.timers,
   })
   try {
     expect(await (await proxyResponse(server)).text()).toBe("first\nlast\n")
-    expect(heartbeat.pending.size).toBe(0)
+    expect(heartbeat.armed()).toBe(0)
     await server.stop()
     expect(source.locked).toBe(false)
   } finally {
-    heartbeat.restore()
   }
 })
 
@@ -2513,6 +2511,7 @@ test("a rejecting stream cancellation cannot skip another admitted stream drain"
   let next = 0
   const { server, writer } = await startTestDaemon({}, undefined, {}, undefined, {
     conversationStreamProxy: async () => sources[next++]!,
+    timers: heartbeat.timers,
   }, failingRuntime)
   const first = (await proxyResponse(server)).body!.getReader()
   const second = (await proxyResponse(server)).body!.getReader()
@@ -2520,7 +2519,7 @@ test("a rejecting stream cancellation cannot skip another admitted stream drain"
     let finished = false
     const stopping = server.stop().finally(() => { finished = true })
     void stopping.catch(() => undefined)
-    expect(heartbeat.pending.size).toBe(0)
+    expect(heartbeat.armed()).toBe(0)
     expect(secondCancelled).toBe(true)
     await Promise.resolve()
     expect(finished).toBe(false)
@@ -2531,55 +2530,35 @@ test("a rejecting stream cancellation cannot skip another admitted stream drain"
   } finally {
     release.resolve()
     await Promise.allSettled([first.cancel(), second.cancel(), server.stop(), failingRuntime.dispose()])
-    heartbeat.restore()
     // This test has observed the expected shutdown rejection itself.
     running.splice(running.findIndex((entry) => entry.server === server), 1)
     await writer.close()
   }
 })
 
+/** A heartbeat the test fires by hand: the daemon's keepalive on the
+ *  test clock, stepped one deadline at a time. */
 const captureHeartbeats = () => {
-  const callbacks = new Map<ReturnType<typeof setTimeout>, () => void>()
-  const schedule = globalThis.setTimeout
-  const clear = globalThis.clearTimeout
-  const setSpy = spyOn(globalThis, "setTimeout").mockImplementation(((...args: any[]) => {
-    if (args[1] !== 20) return Reflect.apply(schedule, globalThis, args)
-    const handle = schedule(() => {}, 60_000)
-    callbacks.set(handle, args[0])
-    return handle
-  }) as typeof setTimeout)
-  const clearSpy = spyOn(globalThis, "clearTimeout").mockImplementation((handle) => {
-    callbacks.delete(handle as ReturnType<typeof setTimeout>)
-    Reflect.apply(clear, globalThis, [handle])
-  })
+  const clock = testClock()
   return {
-    fire() {
-      const next = callbacks.entries().next().value
-      if (next === undefined) throw new Error("No heartbeat is armed.")
-      const [handle, callback] = next
-      callbacks.delete(handle)
-      clear(handle)
-      callback()
+    timers: clock.timers,
+    async fire() {
+      if (!(await clock.next())) throw new Error("No heartbeat is armed.")
     },
-    get armed() { return callbacks.size },
-    restore() {
-      for (const handle of callbacks.keys()) clear(handle)
-      setSpy.mockRestore()
-      clearSpy.mockRestore()
-    },
+    armed: clock.armed,
   }
 }
 
 test("a slow board reader receives its opening frames before any heartbeat sequence", async () => {
   const clock = captureHeartbeats()
-  const { server } = await startTestDaemon({}, undefined, {}, undefined, { keepaliveMs: 20 })
+  const { server } = await startTestDaemon({}, undefined, {}, undefined, { keepaliveMs: 20, timers: clock.timers })
   const path = "/v1/board/stream"
   const response = await server.arm.wire(new Request(`http://tend.local${path}`), path,
     { deviceId: "phone", name: "Test" })
   try {
     // Let the real stream fill its output queue before the heartbeat expires.
     await Bun.sleep(0)
-    clock.fire()
+    await clock.fire()
     const reader = response.body!.getReader()
     const frames: Array<{ type: string; sequence: number }> = []
     for (let index = 0; index < 3; index += 1) {
@@ -2590,12 +2569,11 @@ test("a slow board reader receives its opening frames before any heartbeat seque
     ])
     const next = reader.read()
     await Bun.sleep(0)
-    clock.fire()
+    await clock.fire()
     expect(new TextDecoder().decode((await next).value)).toBe("\n")
     await reader.cancel()
   } finally {
     await server.stop()
-    clock.restore()
   }
 })
 
@@ -2607,7 +2585,7 @@ test("paused heartbeats stay bounded and resumed board reads receive the latest 
     current: () => current,
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener) } },
   }
-  const { server } = await startTestDaemon({}, snapshots, {}, undefined, { keepaliveMs: 20 })
+  const { server } = await startTestDaemon({}, snapshots, {}, undefined, { keepaliveMs: 20, timers: clock.timers })
   const path = "/v1/board/stream"
   const response = await server.arm.wire(new Request(`http://tend.local${path}`), path,
     { deviceId: "phone", name: "Test" })
@@ -2616,9 +2594,9 @@ test("paused heartbeats stay bounded and resumed board reads receive the latest 
     for (let revision = 1; revision <= 100; revision += 1) {
       current = { revision, contexts: [] }
       for (const listener of listeners) listener(current)
-      clock.fire()
+      await clock.fire()
     }
-    expect(clock.armed).toBe(1)
+    expect(clock.armed()).toBe(1)
     const reader = response.body!.getReader()
     const frames = []
     for (let index = 0; index < 3; index += 1) {
@@ -2630,13 +2608,12 @@ test("paused heartbeats stay bounded and resumed board reads receive the latest 
     expect(frames[2].snapshot.revision).toBe(100)
     const next = reader.read()
     await Bun.sleep(0)
-    clock.fire()
+    await clock.fire()
     expect(new TextDecoder().decode((await next).value)).toBe("\n")
     await reader.cancel()
-    expect(clock.armed).toBe(0)
+    expect(clock.armed()).toBe(0)
   } finally {
     await server.stop()
-    clock.restore()
   }
 })
 
@@ -2667,6 +2644,7 @@ test("a paused local conversation keeps its hello and snapshot ahead of heartbea
   const clock = captureHeartbeats()
   const { server, writer } = await startTestDaemon({}, undefined, {}, undefined, {
     keepaliveMs: 20,
+    timers: clock.timers,
     conversations: {
       subscribe(_id, listener) {
         listener({ type: "hello", epoch: 1 })
@@ -2691,7 +2669,7 @@ test("a paused local conversation keeps its hello and snapshot ahead of heartbea
     { deviceId: "phone", name: "Test" })
   try {
     await Bun.sleep(0)
-    for (let turn = 0; turn < 20; turn += 1) clock.fire()
+    for (let turn = 0; turn < 20; turn += 1) await clock.fire()
     const reader = response.body!.getReader()
     const hello = JSON.parse(new TextDecoder().decode((await reader.read()).value))
     const snapshot = JSON.parse(new TextDecoder().decode((await reader.read()).value))
@@ -2699,12 +2677,11 @@ test("a paused local conversation keeps its hello and snapshot ahead of heartbea
     expect(snapshot).toMatchObject({ type: "snapshot", sequence: 1 })
     const next = reader.read()
     await Bun.sleep(0)
-    clock.fire()
+    await clock.fire()
     expect(new TextDecoder().decode((await next).value)).toBe("\n")
     await reader.cancel()
   } finally {
     await server.stop()
-    clock.restore()
   }
 })
 

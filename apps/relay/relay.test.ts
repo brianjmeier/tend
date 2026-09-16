@@ -29,7 +29,8 @@ import {
   type RelayCore,
   type RelayCoreOptions,
 } from "./relay-core"
-import { startRelay, type Relay } from "./relay"
+import { testClock } from "../../packages/protocol/src/test-clock"
+import { RELAY_STOP_BOUND_MS, RELAY_STOP_GOODBYE_MS, startRelay as startBunRelay, type Relay, type RelayOptions } from "./relay"
 import { TEND_BUILD_ID } from "../../packages/protocol/src/wire-vocabulary"
 import {
   HOME_A,
@@ -44,11 +45,24 @@ import {
  *  hello is checked against what was configured, not against the constant
  *  it was derived from. */
 const BUILD = "0.0.1-test+bun-core"
+/** Every relay this file starts runs its grace, its pinger and its close
+ *  bound on this clock; a test moves it by hand, and nothing waits on the
+ *  wall clock. Tests in one file run in turn, so one clock serves them all. */
+const clock = testClock()
+const startRelay = (options: RelayOptions = {}): Relay =>
+  startBunRelay({ timers: clock.timers, wait: clock.wait, ...options })
+/** A relay's stop waits out its goodbye and its bound on the clock. */
+const stopRelay = async (relay: Relay): Promise<void> => {
+  const stopping = relay.stop()
+  await clock.advance(RELAY_STOP_GOODBYE_MS + RELAY_STOP_BOUND_MS)
+  await stopping
+}
+
 const running: Relay[] = []
 const openedFenceStores: Array<{ close(): void }> = []
 const temporaryDirectories: string[] = []
 afterEach(async () => {
-  for (const relay of running.splice(0)) await relay.stop()
+  for (const relay of running.splice(0)) await stopRelay(relay)
   for (const store of openedFenceStores.splice(0)) store.close()
   for (const directory of temporaryDirectories.splice(0)) {
     await rm(directory, { recursive: true, force: true })
@@ -935,7 +949,7 @@ describe("relay ownership fence", () => {
       expect(firstRelay.connectedHomes()).toEqual([])
     }
 
-    await firstRelay.stop()
+    await stopRelay(firstRelay)
     running.splice(running.indexOf(firstRelay), 1)
     firstStore.close()
     openedFenceStores.splice(openedFenceStores.indexOf(firstStore), 1)
@@ -1043,7 +1057,7 @@ describe("relay ownership fence", () => {
     })
     await expectSealedPipe(firstRelay, firstHome.socket)
 
-    await firstRelay.stop()
+    await stopRelay(firstRelay)
     running.splice(running.indexOf(firstRelay), 1)
     firstStore.close()
     openedFenceStores.splice(openedFenceStores.indexOf(firstStore), 1)
@@ -1094,7 +1108,7 @@ describe("relay ownership fence", () => {
     await retired
     expect(firstRelay.connectedHomes()).toEqual([])
 
-    await firstRelay.stop()
+    await stopRelay(firstRelay)
     running.splice(running.indexOf(firstRelay), 1)
     firstStore.close()
     openedFenceStores.splice(openedFenceStores.indexOf(firstStore), 1)
@@ -1158,7 +1172,7 @@ describe("relay ownership fence", () => {
     expect(await firstRotation).toEqual({ t: "rotated", generation: 1 })
     expect((await firstRetirement).code).toBe(4001)
 
-    await firstRelay.stop()
+    await stopRelay(firstRelay)
     running.splice(running.indexOf(firstRelay), 1)
     firstStore.close()
     openedFenceStores.splice(openedFenceStores.indexOf(firstStore), 1)
@@ -1185,7 +1199,7 @@ describe("relay ownership fence", () => {
     expect(await secondRotation).toEqual({ t: "rotated", generation: 2 })
     expect((await secondRetirement).code).toBe(4001)
 
-    await secondRelay.stop()
+    await stopRelay(secondRelay)
     running.splice(running.indexOf(secondRelay), 1)
     secondStore.close()
     openedFenceStores.splice(openedFenceStores.indexOf(secondStore), 1)
@@ -1285,7 +1299,7 @@ describe("relay ownership fence", () => {
     const loser = winner === 0 ? 1 : 0
 
     for (const relay of relays) {
-      await relay.stop()
+      await stopRelay(relay)
       running.splice(running.indexOf(relay), 1)
     }
     for (const store of stores) {
@@ -1464,12 +1478,20 @@ describe("machine relay authentication deadline", () => {
       generation: 0,
       secretDigest: await sha256Hex("machine-a-secret-long-enough"),
     })
+    const entered = deferred<void>()
+    const release = deferred<void>()
+    const decided = deferred<void>()
     const delayedAuthority = {
       authenticateExisting: async (
         candidate: Parameters<typeof registry.authenticateExisting>[0],
       ) => {
-        await Bun.sleep(75)
-        return registry.authenticateExisting(candidate)
+        entered.resolve()
+        await release.promise
+        try {
+          return await registry.authenticateExisting(candidate)
+        } finally {
+          decided.resolve()
+        }
       },
       rotate: registry.rotate,
     }
@@ -1509,14 +1531,15 @@ describe("machine relay authentication deadline", () => {
       secret: "machine-a-secret-long-enough",
     } satisfies RelayControl))
 
-    expect(await Promise.race([
-      closed,
-      Bun.sleep(500).then(() => {
-        throw new Error("machine authentication deadline did not close")
-      }),
-    ])).toEqual({ code: 4409, reason: "machine authentication timed out" })
+    /* The admitted operation's budget runs out on the clock while the
+       authority is still deciding. */
+    await entered.promise
+    await clock.advance(10)
+    expect(await closed).toEqual({ code: 4409, reason: "machine authentication timed out" })
     expect(reports).toContain("[tend relay] machine authentication timed out")
-    await Bun.sleep(100)
+    release.resolve()
+    await decided.promise
+    await Bun.sleep(25)
     expect(controls.some((control) => control.t === "hello")).toBe(false)
     await expectSealedPipeAway(
       relay,
@@ -2662,7 +2685,7 @@ describe("machine relay durable fence", () => {
     expect(await rotated).toEqual({ t: "rotated", generation: 1 })
     expect((await retired).code).toBe(4001)
 
-    await firstRelay.stop()
+    await stopRelay(firstRelay)
     running.splice(running.indexOf(firstRelay), 1)
     firstStore.close()
     openedFenceStores.splice(openedFenceStores.indexOf(firstStore), 1)

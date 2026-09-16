@@ -81,6 +81,7 @@ import {
 import { createStreamEnvelopeWriter } from "../../../../packages/protocol/src/stream-envelope"
 import { reporterOf } from "../runtime/report"
 import { withoutDraftCommentsSource } from "../boards/draft-privacy"
+import { realTimers, type Timers } from "../runtime/timers"
 
 
 /**
@@ -347,6 +348,10 @@ export const startDaemonServer = async (options: {
    *  proxy's idle limit never cuts it (the away link's edge closes after
    *  100 s of silence). Default a minute; tests shorten it. */
   keepaliveMs?: number
+  /** The clock the keepalive and the body-read bounds run on: the wall
+   *  clock in production, a test's own when it drives a heartbeat or a
+   *  bound by hand. */
+  timers?: Timers
   /** The process-local trace capture (TEL-01). When present, every RPC that
    *  carries a valid diagnostic carrier records its arrival, authorization
    *  and outcome there under the carrier's trace id. Absent, nothing is
@@ -522,6 +527,7 @@ export const startDaemonServer = async (options: {
   })
 
   const keepaliveMs = options.keepaliveMs ?? 60_000
+  const timers = options.timers ?? realTimers
   /** A stream that says "still here" whenever it has been quiet for `ms`:
    *  the line rides the stream's own envelope, so sequence discipline holds.
    *  Every arm gets one — the socket too: a reading daemon reads a remote
@@ -540,7 +546,7 @@ export const startDaemonServer = async (options: {
     ms: number,
   ): ReadableStream<Uint8Array> => {
     const reader = stream.getReader()
-    let handle: ReturnType<typeof setTimeout> | undefined
+    let handle: unknown
     let out!: ReadableStreamDefaultController<Uint8Array>
     let reading: ReturnType<typeof reader.read> | undefined
     let awaitingSource = false
@@ -548,7 +554,7 @@ export const startDaemonServer = async (options: {
     let stopped = false
     let sourceClosed = false
     const clear = () => {
-      if (handle !== undefined) clearTimeout(handle)
+      if (handle !== undefined) timers.clearTimeout(handle)
       handle = undefined
     }
     const finish = (kind: "cancel" | "close" | "error" | "source-error", reason?: unknown) => {
@@ -577,7 +583,7 @@ export const startDaemonServer = async (options: {
     const arm = () => {
       clear()
       if (stopped || sourceClosed) return
-      handle = setTimeout(() => {
+      handle = timers.setTimeout(() => {
         handle = undefined
         try {
           // Do not allocate a new envelope ahead of buffered source frames.
@@ -1112,7 +1118,7 @@ export const startDaemonServer = async (options: {
       const expire = () => { timedOut = true; void cancelBody() }
       const cancelTimeout = options.schedulePublicationBodyTimeout
         ? options.schedulePublicationBodyTimeout(expire, 5_000)
-        : (() => { const timeout = setTimeout(expire, 5_000); return () => clearTimeout(timeout) })()
+        : (() => { const timeout = timers.setTimeout(expire, 5_000); return () => timers.clearTimeout(timeout) })()
       let input: unknown
       try {
         for (;;) {
@@ -1165,7 +1171,7 @@ export const startDaemonServer = async (options: {
     const expire = () => { timedOut = true; cancellation = cancelBody() }
     const cancelTimeout = options.schedulePublicationBodyTimeout
       ? options.schedulePublicationBodyTimeout(expire, 5_000)
-      : (() => { const timeout = setTimeout(expire, 5_000); return () => clearTimeout(timeout) })()
+      : (() => { const timeout = timers.setTimeout(expire, 5_000); return () => timers.clearTimeout(timeout) })()
     let input: unknown
     try {
       for (;;) {
@@ -1285,7 +1291,7 @@ export const startDaemonServer = async (options: {
     const expire = () => { timedOut = true; cancellation = cancel() }
     const cancelTimeout = options.schedulePublicationBodyTimeout
       ? options.schedulePublicationBodyTimeout(expire, 5_000)
-      : (() => { const timer = setTimeout(expire, 5_000); return () => clearTimeout(timer) })()
+      : (() => { const timer = timers.setTimeout(expire, 5_000); return () => timers.clearTimeout(timer) })()
     let input: unknown
     let invalidStatus: 400 | 413 | undefined
     try {
