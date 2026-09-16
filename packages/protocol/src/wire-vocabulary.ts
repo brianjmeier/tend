@@ -200,7 +200,7 @@ export const WIRE_PROTOCOL_VERSION = 1
  * the daemon binary and the renderer bundle from one place; until that exists,
  * bumping the version is what marks a build as a different one.
  */
-export const TEND_BUILD_ID = "0.0.1-alpha.31"
+export const TEND_BUILD_ID = "0.0.1-alpha.32"
 
 /**
  * A build identity that is *shaped* like one, whoever's build it is. The
