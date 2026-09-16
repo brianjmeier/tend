@@ -60,7 +60,7 @@ test("each target verifies and clobbers only its own exact assets and checksum",
     expect(result.code).toBe(0)
     const upload = result.calls[1]!
     expect(upload).toContain("--clobber")
-    expect(upload.filter(name => name.includes("Tend-1.2.3-"))).toHaveLength(target.startsWith("linux") ? 3 : 1)
+    expect(upload.filter(name => name.includes("Tend-1.2.3-"))).toHaveLength(target.startsWith("linux") ? 6 : 3)
     expect(upload.some(name => name.endsWith(`SHA256SUMS-${target}`))).toBe(true)
     expect(upload.some(name => name.includes("macos-x64"))).toBe(false)
   }

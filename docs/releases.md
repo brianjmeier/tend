@@ -25,6 +25,7 @@ Every successful release gets:
 | `Tend-<version>-android-universal.apk` | Android, ARM64 / ARMv7 / x86 / x64 |
 | `TESTFLIGHT.txt` | Public TestFlight invitation link for iPhone / iPad |
 | `SHA256SUMS-<target>`, `INSTALL.txt` | Per-target checksums and installation instructions |
+| `Tend-<version>-macos-<arch>.app.tar.gz` + `.sig`, `Tend-<version>-linux-<arch>.<AppImage\|deb\|rpm>.sig` | What an installed Tend updates through (below) |
 
 One serialized job creates a missing release with generated notes. Existing
 releases and human-edited notes are left unchanged. Each desktop target then
@@ -39,6 +40,65 @@ The release page exists with `INSTALL.txt` before the first build finishes. Its
 downloads are intentionally partial while jobs are running or when one target
 fails; an asset's presence and its matching per-target checksum are the record
 that target completed. The release page does not imply every platform succeeded.
+
+## In-app updates
+
+An installed macOS or Linux Tend checks the **update channel**: `latest.json`
+on the rolling GitHub release tagged `updates`, at
+`https://github.com/brianjmeier/tend/releases/download/updates/latest.json`
+(`releases/latest/download/…` skips prereleases, and every alpha is one). The
+manifest names one signed artifact per platform key — `darwin-aarch64`,
+`darwin-x86_64`, and `linux-{x86_64,aarch64}-{appimage,deb,rpm}` — so a deb
+never receives an AppImage. macOS replaces the app bundle from the
+`.app.tar.gz`; AppImage rewrites itself; deb and rpm run `dpkg -i` / `rpm -U`
+under the system's privilege prompt. Nothing restarts silently: the user
+confirms that running agents will stop, and only a finished install asks
+for the restart.
+
+The `updater` job runs after the four desktop targets and **fails closed**:
+it writes `latest.json` only when all eight artifacts and their signatures
+are on the tagged release and every signature verifies against the public
+key committed in `tauri.conf.json`. A partial run, a wrong signing key, or an
+older tag finishing after a newer one leaves the channel where it was and
+the job red. Re-run the failed jobs to complete it.
+
+The repository is private today, so no installed app can reach the channel
+until it is public; those builds say "This build has no update channel."
+rather than claiming to be current. The `plugins.updater.endpoints` list in
+`tauri.conf.json` is committed empty for the same reason and is filled in
+when the repository goes public.
+
+### One-time updater setup
+
+1. Generate the signing key once, on your own machine:
+
+   ```sh
+   bun run tauri signer generate -w ~/.tauri/tend.key
+   ```
+
+   Back up the private key and its password. Changing the key strands every
+   installed Tend on manual downloads.
+2. Add `TAURI_SIGNING_PRIVATE_KEY` (the private key file's contents) and
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` as Actions secrets. Desktop release
+   builds refuse to run without them.
+3. Commit the public key (`~/.tauri/tend.key.pub`, one line) as
+   `plugins.updater.pubkey` in `native/tend-shell/tauri.conf.json`. `release.ts
+   check` refuses a tag while it is empty. The key is public; committing it
+   is the point.
+4. Create the rolling release once, by hand, and never move or delete it:
+
+   ```sh
+   gh release create updates --title "Update channel" --notes "latest.json for installed apps" --prerelease --target main
+   ```
+
+5. Ship a release (nothing to update to yet), then the next one: that pair is
+   the N→N+1 proof on a Mac and on each Linux format. Before the first Linux
+   release, read a built rpm's `rpm -qp --qf '%{VERSION}-%{RELEASE}'` once and
+   confirm `rpm -U` accepts alpha→alpha and alpha→stable.
+
+Local `bun run tauri:build` never signs update artifacts; only `release.ts
+build` turns `createUpdaterArtifacts` on, so alphas installed by hand keep
+building without the key.
 
 Build jobs retain intermediate Actions artifacts for seven days. The downloads
 attached to the GitHub release have no Actions-artifact expiration. A failed
@@ -228,6 +288,7 @@ Fast checks, without signing credentials or uploads:
 
 ```sh
 bun test tooling/release/ tooling/build/sidecar-artifacts.test.ts apps/mobile/test/
+cd native/tend-shell && cargo test --lib updat
 actionlint .github/workflows/release.yml
 shellcheck -x tooling/release/*.sh apps/mobile/gen-patch.sh
 ```

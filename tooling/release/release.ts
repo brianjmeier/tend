@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import { copyFile, mkdir, readFile, stat, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
+import { publishUpdaterManifest, updaterAsset, UPDATER_KEYS, type UpdaterKey } from "./updater"
 
 const root = resolve(import.meta.dir, "../..")
 const native = join(root, "native/tend-shell")
@@ -26,11 +27,21 @@ export function expectedAssets(version: string): string[] {
     .flatMap(target => targetAssets(target, version))
 }
 
+/** The update artifacts a desktop target signs beside its downloads: the
+ * `.app.tar.gz` the DMG's app updates through, and a `.sig` for each. */
+export function updaterAssets(target: PublishTarget, version: string): string[] {
+  const keys = (Object.keys(UPDATER_KEYS) as UpdaterKey[]).filter(key => UPDATER_KEYS[key].startsWith(`${target}.`))
+  return keys.flatMap(key => {
+    const asset = updaterAsset(key, version)
+    return asset.endsWith(".app.tar.gz") ? [asset, `${asset}.sig`] : [`${asset}.sig`]
+  })
+}
+
 export function targetAssets(target: PublishTarget, version: string): string[] {
   if (target === "testflight") return ["TESTFLIGHT.txt"]
   if (target === "android") return [`Tend-${version}-android-universal.apk`]
-  if (target.startsWith("macos")) return [`Tend-${version}-${target}.dmg`]
-  return ["AppImage", "deb", "rpm"].map(extension => `Tend-${version}-${target}.${extension}`)
+  if (target.startsWith("macos")) return [`Tend-${version}-${target}.dmg`, ...updaterAssets(target, version)]
+  return [...["AppImage", "deb", "rpm"].map(extension => `Tend-${version}-${target}.${extension}`), ...updaterAssets(target, version)]
 }
 
 export async function verifyAssets(directory: string, version: string, target?: PublishTarget): Promise<string> {
@@ -71,15 +82,16 @@ async function build(target: Target, version: string) {
   const prefix = `Tend-${version}-`
   if (target.startsWith("macos") || target.startsWith("linux")) {
     const mac = target.startsWith("macos")
-    const config: Record<string, unknown> = mac ? { bundle: { macOS: { signingIdentity: process.env.APPLE_SIGNING_IDENTITY } } } : {}
+    const config: Record<string, unknown> = { bundle: { createUpdaterArtifacts: true, ...(mac ? { macOS: { signingIdentity: process.env.APPLE_SIGNING_IDENTITY } } : {}) } }
+    requireEnv("TAURI_SIGNING_PRIVATE_KEY")
     if (mac) {
       requireEnv("APPLE_CERTIFICATE", "APPLE_CERTIFICATE_PASSWORD", "APPLE_SIGNING_IDENTITY", "APPLE_ID", "APPLE_PASSWORD", "APPLE_TEAM_ID")
       if (process.env.APPLE_SIGNING_IDENTITY === "-") throw new Error("Releases require a Developer ID signing identity")
     }
     await run(["bun", "run", "build:mobile"])
     await run(["bun", "run", "build:sidecar"])
-    await run(["bun", "run", "tauri", "build", "--ci", "--bundles", mac ? "dmg" : "appimage,deb,rpm", "--config", JSON.stringify(config)])
-    for (const extension of mac ? ["dmg"] : ["AppImage", "deb", "rpm"]) {
+    await run(["bun", "run", "tauri", "build", "--ci", "--bundles", mac ? "app,dmg" : "appimage,deb,rpm", "--config", JSON.stringify(config)])
+    for (const extension of mac ? ["dmg", "app.tar.gz", "app.tar.gz.sig"] : ["AppImage", "deb", "rpm", "AppImage.sig", "deb.sig", "rpm.sig"]) {
       await collect(`.cache/cargo/release/bundle/**/*.${extension}`, `${prefix}${target}.${extension}`)
     }
   } else {
@@ -90,6 +102,14 @@ async function build(target: Target, version: string) {
       : "native/tend-shell/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk",
     `${prefix}${target === "ios" ? "ios-arm64.ipa" : "android-universal.apk"}`)
   }
+}
+
+/** The shell only offers updates it can verify, so a tag must carry the
+ * key its signatures will be checked against. */
+export function updaterPublicKey(desktop: { plugins?: { updater?: { pubkey?: unknown } } }): string {
+  const pubkey = desktop.plugins?.updater?.pubkey
+  if (typeof pubkey !== "string" || !pubkey.trim()) throw new Error("Commit the updater public key in tauri.conf.json before tagging; see docs/releases.md")
+  return pubkey.trim()
 }
 
 export function validateMobileVersions(
@@ -113,6 +133,7 @@ async function validate(tag: string, mobile: boolean) {
   if (cargo.package.version !== version || !wire.includes(`export const TEND_BUILD_ID = "${version}"`)) {
     throw new Error("Desktop, Cargo and TEND_BUILD_ID versions must agree before tagging")
   }
+  updaterPublicKey(desktop)
   if (mobile) {
     const android = await Bun.file(join(native, "tauri.android.conf.json")).json()
     const ios = await Bun.file(join(native, "tauri.ios.conf.json")).json()
@@ -154,7 +175,7 @@ export async function publish(tag: string, version: string, target: PublishTarge
 
 if (import.meta.main) {
   const [command, tag, target] = Bun.argv.slice(2)
-  if (!tag || !["check", "build", "prepare", "publish"].includes(command!)) throw new Error("Usage: bun tooling/release/release.ts <check|build|prepare|publish> <tag> [macos-arm64|macos-x64|linux-x64|linux-arm64|android|ios|testflight]")
+  if (!tag || !["check", "build", "prepare", "publish", "updater"].includes(command!)) throw new Error("Usage: bun tooling/release/release.ts <check|build|prepare|publish|updater> <tag> [macos-arm64|macos-x64|linux-x64|linux-arm64|android|ios|testflight]")
   const version = await validate(tag, requiresMobileValidation(command, target))
   if (command === "build") {
     if (!targets.includes(target as Target)) throw new Error("Unknown release target")
@@ -163,6 +184,10 @@ if (import.meta.main) {
   else if (command === "publish") {
     if (![...targets.filter(each => each !== "ios"), "testflight"].includes(target as PublishTarget)) throw new Error("Unknown publish target")
     await publish(tag, version, target as PublishTarget)
+  } else if (command === "updater") {
+    requireEnv("GH_TOKEN", "GITHUB_REPOSITORY")
+    const manifest = await publishUpdaterManifest(tag, version, updaterPublicKey(await Bun.file(join(native, "tauri.conf.json")).json()), process.env.GITHUB_REPOSITORY!)
+    console.log(`Update channel now points at ${manifest.version}`)
   }
   else console.log(`Release ${version}: version checks passed`)
 }
