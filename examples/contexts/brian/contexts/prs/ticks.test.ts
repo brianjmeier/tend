@@ -395,6 +395,17 @@ describe("Fixing on", () => {
 		expect(row(tend, 2)).toMatchObject({ plate: "yours" });
 	});
 
+	test("not for a change request made at an older head — that waits for its reviewer, on Yours; the one at this head gets the worker", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [mine(1, { changesRequestedAtOlderHeadBy: ["alan"] }), mine(2, { changesRequestedBy: ["alan"] })] });
+		await tend.tick();
+		expect(started(tend).map((event) => event.pr)).toEqual([2]);
+		expect(row(tend, 1)).toMatchObject({ plate: "yours", press: null, headline: "waiting for @alan to re-review" });
+		tend.github(1, { requestedReviewers: ["alan"] });
+		await tend.tick();
+		expect(started(tend).map((event) => event.pr)).toEqual([2]);
+		expect(row(tend, 1)).toMatchObject({ plate: "yours", press: null, headline: "re-review asked of @alan" });
+	});
+
 	test("within capacity: the next worker starts when one finishes", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, capacity: 1, prs: [red(1), red(2)] });
 		await tend.tick();
@@ -459,9 +470,9 @@ describe("Reviewing on", () => {
 	test("a PR Brian's reviewer requested changes on comes back for review when the author pushes — GitHub shows no approval short while a change request stands — and not while the head he asked at is still the head, nor for another reviewer's change request", async () => {
 		const OLDER = "a".repeat(40);
 		const tend = await standing({ switches: { reviewing: "on" }, prs: [
-			{ number: 7, ci: "green", changesRequestedBy: [ME], myReviewAt: OLDER, myVerdictAt: OLDER },
+			{ number: 7, ci: "green", changesRequestedAtOlderHeadBy: [ME], myReviewAt: OLDER, myVerdictAt: OLDER },
 			{ number: 8, ci: "green", changesRequestedBy: [ME], myReviewAt: headOf(8), myVerdictAt: headOf(8) },
-			{ number: 9, ci: "green", changesRequestedBy: ["reviewer-beta"], myReviewAt: OLDER, myVerdictAt: OLDER },
+			{ number: 9, ci: "green", changesRequestedAtOlderHeadBy: ["reviewer-beta"], myReviewAt: OLDER, myVerdictAt: OLDER },
 		] });
 		expect(row(tend, 7)).toMatchObject({ plate: "needsYou", headline: "re-review due · you requested changes at aaaaaaa · head moved", press: "Review" });
 		expect(row(tend, 8)).toMatchObject({ plate: "later", headline: "reviewed at this head" });
@@ -643,7 +654,7 @@ describe("Reviewing on", () => {
 
 	describe("the author's `@brian re-review` asks him, as GitHub's re-request button does", () => {
 		const EARLIER = "d".repeat(40);
-		const reviewed = (number: number, over: Partial<WorldPull> = {}): WorldPull => ({ number, ci: "green", changesRequestedBy: [ME], myReviewAt: EARLIER, ...over });
+		const reviewed = (number: number, over: Partial<WorldPull> = {}): WorldPull => ({ number, ci: "green", changesRequestedAtOlderHeadBy: [ME], myReviewAt: EARLIER, ...over });
 
 		test("after his change request, the ask stands under Needs you as asked you, and a reviewer starts on the diff since his review", async () => {
 			const off = await standing({ prs: [reviewed(7, { rereviewAsk: {} }), reviewed(8)] });

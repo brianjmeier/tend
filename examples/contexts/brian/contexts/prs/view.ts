@@ -54,8 +54,20 @@ const always: OnFacts = () => true
 
 type GateRule = { tone: Tone; holds: OnFacts; says: (gh: GitHubFacts, me: string) => string }
 const gate = (tone: Tone, holds: OnFacts, says: GateRule["says"]): GateRule => ({ tone, holds, says })
+const mentions = (logins: string[]) => logins.map((login) => `@${login}`).join(", ")
 const threadsWord = (gh: GitHubFacts, me: string) => `${threadsAwaitingAuthor(gh, me).length} threads await you`
-const asksWord = (gh: GitHubFacts) => `asked ${gh.requestedReviewers.map((login) => `@${login}`).join(", ")}`
+const asksWord = (gh: GitHubFacts) => `asked ${mentions(gh.requestedReviewers)}`
+// A change request at an older head is the reviewer's to lift: the row waits for them, or says the re-request already went out.
+const hasStaleChangeRequest: OnFacts = (gh) => gh.changesRequestedAtOlderHeadBy.length > 0
+const rereviewWaitWord = (gh: GitHubFacts) => {
+  const isReasked = (login: string) => gh.requestedReviewers.includes(login)
+  const waitedOn = gh.changesRequestedAtOlderHeadBy.filter((login) => !isReasked(login))
+  const reasked = gh.changesRequestedAtOlderHeadBy.filter(isReasked)
+  return [
+    ...(waitedOn.length > 0 ? [`waiting for ${mentions(waitedOn)} to re-review`] : []),
+    ...(reasked.length > 0 ? [`re-review asked of ${mentions(reasked)}`] : []),
+  ].join(" · ")
+}
 const CI: GateRule[] = [
   gate("bad", (gh) => gh.isCiFailing, () => "✕ failing"),
   gate("ok", (gh) => gh.isCiGreen, () => "✓ green"),
@@ -64,6 +76,7 @@ const CI: GateRule[] = [
 const REVIEW: GateRule[] = [
   gate("bad", (gh) => gh.hasChangesRequested, () => "changes requested"),
   gate("bad", (gh, me) => threadsAwaitingAuthor(gh, me).length > 0, threadsWord),
+  gate("warn", hasStaleChangeRequest, rereviewWaitWord),
   gate("ok", (gh) => gh.isApproved, () => "approved"),
   gate("warn", (gh) => gh.requestedReviewers.length > 0, asksWord),
   gate("warn", always, () => "waiting for a review"),
@@ -92,13 +105,14 @@ export const gatesOf = (gh: GitHubFacts, me: string): Gate[] =>
 // The words are the gate's REASON in GitHub's own terms (`conflict with main`, `changes requested by @x`, `failing`) — the row prints the gate's name before them (PR lane density, 2026-09-14).
 type Next = { tone: Tone; gate: GateId; holds: OnFacts; says: (pr: PullRequest, me: string) => string }
 const ontoWord = (pr: PullRequest) => (pr.parent === null ? pr.gh.baseRef : `#${pr.parent.gh.number}`)
-const byWord = (logins: string[]) => (logins.length === 0 ? "" : ` by ${logins.map((login) => `@${login}`).join(", ")}`)
+const byWord = (logins: string[]) => (logins.length === 0 ? "" : ` by ${mentions(logins)}`)
 const NEXT: Next[] = [
   { tone: "bad",  gate: "land",   holds: wasDequeued,                                  says: (pr) => `dropped from the merge queue — ${pr.gh.dequeuedReason}` },
   { tone: "bad",  gate: "rebase", holds: (gh) => gh.hasConflicts,                      says: (pr) => `conflict with ${ontoWord(pr)}` },
   { tone: "bad",  gate: "ci",     holds: (gh) => gh.isCiFailing,                       says: () => "failing" },
-  { tone: "bad",  gate: "review", holds: (gh) => gh.hasChangesRequested,               says: (pr) => `changes requested${byWord(pr.gh.changesRequestedBy)}` },
+  { tone: "bad",  gate: "review", holds: (gh) => gh.hasChangesRequested,               says: (pr) => `changes requested${byWord(pr.gh.changesRequestedAtHeadBy)}` },
   { tone: "bad",  gate: "review", holds: (gh, me) => threadsAwaitingAuthor(gh, me).length > 0, says: (pr, me) => `answer ${threadsAwaitingAuthor(pr.gh, me).length} threads` },
+  { tone: "warn", gate: "review", holds: hasStaleChangeRequest,                        says: (pr) => rereviewWaitWord(pr.gh) },
   { tone: "warn", gate: "review", holds: (gh) => !gh.isApproved,                       says: () => "waiting for approval" },
 ]
 const LANDING: Next[] = [

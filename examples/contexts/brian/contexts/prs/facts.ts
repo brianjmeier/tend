@@ -15,7 +15,12 @@ export type GitHubFacts = {
   openedAt: number
   isDraft: boolean; isMerged: boolean; isAdr: boolean
   hasConflicts: boolean; isCiFailing: boolean; isCiGreen: boolean
-  threads: Thread[]; hasChangesRequested: boolean; changesRequestedBy: string[]; requestedReviewers: string[]
+  threads: Thread[]
+  /** A change request stands at this head: one made at an older head is the reviewer's to lift, not the author's to fix. */
+  hasChangesRequested: boolean
+  /** Whose latest review is CHANGES_REQUESTED, by whether it was made at this head or at an older one the author has since pushed past. */
+  changesRequestedAtHeadBy: string[]; changesRequestedAtOlderHeadBy: string[]
+  requestedReviewers: string[]
   approvalsShort: number
   lastCommitBy: string
   myLastReviewAt: Head | null
@@ -98,6 +103,8 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
   const isMyNudge = (comment: { author: { login: string }; body: string }) => comment.author.login === who.me && comment.body.includes(`@${who.reviewBot}`)
   const myLastNudge = node.comments.nodes.filter(isMyNudge).at(-1)
   const rollup = commit?.statusCheckRollup?.state
+  const changeRequests = node.latestReviews.nodes.filter((review) => review.state === "CHANGES_REQUESTED")
+  const isAtHead = (review: LatestReview) => review.commit?.oid === node.headRefOid
   return {
     number: node.number, title: node.title, url: node.url, author: node.author.login, head: node.headRefOid,
     headRef: node.headRefName, baseRef: node.baseRefName, baseHead: node.baseRefOid,
@@ -107,8 +114,9 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     hasConflicts: node.mergeable === "CONFLICTING",
     isCiFailing: rollup === "FAILURE" || rollup === "ERROR",
     isCiGreen: rollup === "SUCCESS",
-    hasChangesRequested: node.reviewDecision === "CHANGES_REQUESTED",
-    changesRequestedBy: node.latestReviews.nodes.filter((review) => review.state === "CHANGES_REQUESTED").flatMap((review) => review.author === null ? [] : [review.author.login]),
+    hasChangesRequested: changeRequests.some(isAtHead),
+    changesRequestedAtHeadBy: changeRequests.filter(isAtHead).flatMap((review) => loginOf(review.author)),
+    changesRequestedAtOlderHeadBy: changeRequests.filter((review) => !isAtHead(review)).flatMap((review) => loginOf(review.author)),
     approvalsShort: node.reviewDecision === "REVIEW_REQUIRED" ? 1 : 0,
     requestedReviewers: node.reviewRequests.nodes.flatMap((request) => loginOf(request.requestedReviewer)),
     lastCommitBy: commit?.author.user?.login ?? "",
@@ -182,7 +190,7 @@ const dequeuedReasonOf = (event: QueueEvent | undefined, entry: unknown, committ
 export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number): GitHubFacts => ({
   ...(previous ?? { ...NO_FACTS }), number, isMerged: true,
 })
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdictAt: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changesRequestedAtOlderHeadBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdictAt: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false }
 
 // A thread is the author's while the reviewer had the last word. Resolving is the reviewer's
 // signal, not the author's, so "unresolved" alone never means "not handled".

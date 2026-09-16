@@ -81,7 +81,7 @@ describe("others' PRs file by what Brian owes them", () => {
 	});
 
 	test("a PR he requested changes on is a re-review due once the author pushes, the headline naming the head he asked at — GitHub shows no approval short while his change request stands; at that head still, it waits with the author", () => {
-		const pushedSince = seenPr(world({ number: 3510, changesRequestedBy: [ME], myReviewAt: OLDER, myVerdictAt: OLDER, head: "c".repeat(40) }), 3510);
+		const pushedSince = seenPr(world({ number: 3510, changesRequestedAtOlderHeadBy: [ME], myReviewAt: OLDER, myVerdictAt: OLDER, head: "c".repeat(40) }), 3510);
 		expect(pushedSince).toMatchObject({ plate: "needsYou", press: "Review", headline: "re-review due · you requested changes at aaaaaaa · head moved", tone: "warn", headlineGate: "review" });
 		const stillThere = seenPr(world({ number: 3511, changesRequestedBy: [ME], myReviewAt: "c".repeat(40), myVerdictAt: "c".repeat(40), head: "c".repeat(40) }), 3511);
 		expect(stillThere).toMatchObject({ plate: "later", later: "with-author", headline: "reviewed at this head", press: null });
@@ -315,6 +315,18 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 		expect(seenPr(world(red3075()), 3075)).toMatchObject({ plate: "needsYou", press: "Fix" });
 		expect(seenPr(world(red3075({ fix: { state: "running" } })), 3075)).toMatchObject({ plate: "working", headline: "fixing", press: "Stop" });
 		expect(seenPr({ switches: { fixing: "on" }, prs: [red3075()] }, 3075)).toMatchObject({ plate: "yours", press: null });
+	});
+
+	test("a change request made at an older head is the reviewer's to lift, not his to fix: the row rests on Yours with no press, waiting for them to re-review; with the re-review already asked of them, it says so; at this head it stays Needs you with Fix", () => {
+		const waited = seenPr(world(mine(3520, { changesRequestedAtOlderHeadBy: ["alan"] })), 3520);
+		expect(waited).toMatchObject({ plate: "yours", press: null, presses: [], headline: "waiting for @alan to re-review", tone: "warn", headlineGate: "review", next: "Review · waiting for @alan to re-review" });
+		expect(waited.gates?.review).toBe("warn");
+		const reasked = seenPr(world(mine(3521, { changesRequestedAtOlderHeadBy: ["alan"], requestedReviewers: ["alan"] })), 3521);
+		expect(reasked).toMatchObject({ plate: "yours", press: null, headline: "re-review asked of @alan", tone: "warn", next: "Review · re-review asked of @alan" });
+		const atHead = seenPr(world(mine(3522, { changesRequestedBy: ["alan"] })), 3522);
+		expect(atHead).toMatchObject({ plate: "needsYou", press: "Fix", headline: "changes requested by @alan", tone: "bad" });
+		const both = seenPr(world(mine(3523, { changesRequestedBy: ["alan"], changesRequestedAtOlderHeadBy: ["reviewer-beta"] })), 3523);
+		expect(both).toMatchObject({ plate: "needsYou", press: "Fix", headline: "changes requested by @alan", then: ["Review · waiting for @reviewer-beta to re-review", "Review · waiting for approval"] });
 	});
 
 	test("a green, approved PR is Yours with Auto merge as its press; queued or armed, nothing to press", () => {

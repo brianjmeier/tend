@@ -35,7 +35,10 @@ export type Pull = {
 	approvals?: number;
 	/** Branch protection still wants an approval. */
 	isApprovalShort?: boolean;
+	/** Whose change request stands at this head. */
 	changesRequestedBy?: string[];
+	/** Whose change request was made at an older head — the author pushed since, and the reviewer has not looked again. */
+	changesRequestedAtOlderHeadBy?: string[];
 	requestedReviewers?: string[];
 	/** CI and the review bot are both done at this head. */
 	isReviewable?: boolean;

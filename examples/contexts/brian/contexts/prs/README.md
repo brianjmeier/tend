@@ -18,8 +18,10 @@ the store the Backlog context shares: what is GitHub's stays here — the query,
 the gates, the stack tree, the claims, the budget, Post and Auto merge.
 
 - **facts.ts** — GitHub's answer, reshaped. One GraphQL query (`PULLS_QUERY`)
-  returns every open PR with what the rules need: CI, conflicts, the review
-  decision, who is asked, the review threads (who opened them, in which
+  returns every open PR with what the rules need: CI, conflicts, the change
+  requests split by head (`changesRequestedAtHeadBy` · `changesRequestedAtOlderHeadBy`,
+  read off each reviewer's latest review and the commit it was made on;
+  `hasChangesRequested` is true only at this head), who is asked, the review threads (who opened them, in which
   review, with what severity badge, who had the last word), the last commit's
   author and age, the merge queue's entry and its last drop, Brian's and the
   review bot's last reviewed heads (and how Brian's stood), whether Brian
@@ -79,7 +81,10 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   without waits as a draft for Post. Every landing and hold goes to the
   ledger (`lib/ledger.ts`, `ledger/prs.jsonl` under the state root) for the
   retrospective to read a week later.
-  - **fix** (Fixing): caught up · mine · open · unclaimed · owes a fix · not handled at
+  - **fix** (Fixing): caught up · mine · open · unclaimed · owes a fix (a conflict, red
+    CI, a change request at this head, a queue drop, a thread awaiting the author — a
+    change request made at an older head owes nothing: the author pushed past it,
+    and it waits for its reviewer) · not handled at
     this head (or CI turned red at the head the fixer pushed — a fix is owed
     there once more, until the fixer's next word at that head) · parent owes
     nothing · not given up at this head · pressed or switch on → a worker with
@@ -171,6 +176,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
 | mine, muted | Muted (collapsed) | Unmute | `muted · yours to finish` |
 | mine, a draft | Your drafts | Ready for review | `draft` |
 | mine, owes a fix, nobody on it | Needs you | Fix | the Next |
+| mine, a change request at an older head and none at this one | Yours | — | `waiting for @x to re-review` · `re-review asked of @x` where the re-request already went out (asking it from the row is a follow-up; no GitHub write here) |
 | mine, the fixer pushed at this head | Landed | — | `Pushed · one-line version bump, tests green` (until CI turns red there: the fixer is woken once more, and its `nothing` takes the word off the row) |
 | mine, ready to arm | Yours | Auto merge | `ready — turn auto merge on` |
 | mine, otherwise | Yours | — | the Next |
@@ -190,7 +196,7 @@ finding is P1/P2 (Codex, which only comments).
 
 The headline's first fact wears its source's tone (`headlineTone`, R15): a
 gate's Next in the gate's tone — a conflict, red CI, a change request red;
-waiting for approval amber — an obligation on Brian (`asked you`,
+a reviewer's re-review waited on and waiting for approval amber — an obligation on Brian (`asked you`,
 `re-review due`, `asks you`, a draft to post) amber, a worker that gave up
 red, a live lane green, the rest muted; trailing facts are muted. A
 conflicted stack child says the PR it rebases onto — `rebase onto #3394 —

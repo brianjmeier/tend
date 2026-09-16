@@ -26,8 +26,8 @@ export const isClaimedByAnother = (pr: PullRequest, me: string) => isClaimAlive(
 export const isClaimedByUs = (pr: PullRequest, me: string) => isClaimAlive(pr) && pr.gh.reviewClaim!.by === me
 const isReviewedAtHead = (pr: PullRequest) => pr.gh.myLastReviewAt === pr.gh.head
 const wasDequeued = (pr: PullRequest) => pr.gh.dequeuedReason !== null
-/** My change request stands on the PR: GitHub's decision stays CHANGES_REQUESTED, short of no approval, until I look again — so a push by the author wants my review as much as an ask does. */
-export const hasMyChangeRequest = (pr: PullRequest, me: string) => pr.gh.changesRequestedBy.includes(me) && pr.gh.myLastVerdictAt !== null
+/** My change request stands on the PR, at this head or an older one: GitHub's decision stays CHANGES_REQUESTED, short of no approval, until I look again — so a push by the author wants my review as much as an ask does. */
+export const hasMyChangeRequest = (pr: PullRequest, me: string) => (pr.gh.changesRequestedAtHeadBy.includes(me) || pr.gh.changesRequestedAtOlderHeadBy.includes(me)) && pr.gh.myLastVerdictAt !== null
 /** CI turned red at the head the fixer pushed: a fix is owed there once more, until the fixer's next word at that head. */
 const isRedAtPushedHead = (pr: PullRequest) => pr.gh.isCiFailing && hasLandedAt(pr.memory, pr.gh.head, "fix")
 

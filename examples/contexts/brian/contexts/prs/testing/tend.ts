@@ -44,7 +44,7 @@ const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => {
     baseRefOid: pull.baseHead ?? BASE_HEAD,
     isDraft: pull.isDraft ?? false,
     mergeable: pull.hasConflicts ? "CONFLICTING" : "MERGEABLE",
-    reviewDecision: (pull.changesRequestedBy ?? []).length > 0 || pull.reviewBot === "changesRequested" ? "CHANGES_REQUESTED" : pull.isApproved ? "APPROVED" : pull.isApprovalShort ? "REVIEW_REQUIRED" : null,
+    reviewDecision: (pull.changesRequestedBy ?? []).length > 0 || (pull.changesRequestedAtOlderHeadBy ?? []).length > 0 || pull.reviewBot === "changesRequested" ? "CHANGES_REQUESTED" : pull.isApproved ? "APPROVED" : pull.isApprovalShort ? "REVIEW_REQUIRED" : null,
     autoMergeRequest: pull.isAutoMergeOn ? { enabledAt: iso(now) } : null,
     mergeQueueEntry: pull.isQueued ? { position: pull.queuePosition ?? 1 } : null,
     queueEvents: { nodes: pull.dequeuedReason === undefined ? [] : [{ __typename: "RemovedFromMergeQueueEvent", createdAt: iso(committedAt + MINUTE_MS), reason: pull.dequeuedReason }] },
@@ -55,8 +55,9 @@ const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => {
     myVerdicts: { nodes: pull.myVerdictAt === undefined ? [] : [{ commit: { oid: pull.myVerdictAt } }] },
     botReviews: { nodes: botReviewedAt === null ? [] : [{ commit: { oid: botReviewedAt } }] },
     latestReviews: { nodes: [
-      ...(pull.changesRequestedBy ?? []).map((login) => ({ author: { login: loginOf(login, dev) }, state: "CHANGES_REQUESTED" as const, commit: null, submittedAt: null })),
-      ...(pull.reviewBot === "changesRequested" ? [{ author: { login: bot }, state: "CHANGES_REQUESTED" as const, commit: null, submittedAt: null }] : []),
+      ...changeRequestsOf(pull.changesRequestedBy, head, dev),
+      ...changeRequestsOf(pull.changesRequestedAtOlderHeadBy, OLDER_HEAD, dev),
+      ...(pull.reviewBot === "changesRequested" ? [{ author: { login: bot }, state: "CHANGES_REQUESTED" as const, commit: { oid: head }, submittedAt: null }] : []),
       ...(pull.myReviewAt === undefined ? [] : [{ author: { login: dev }, state: "COMMENTED" as const, commit: { oid: pull.myReviewAt }, submittedAt: iso(myReviewedAt) }]),
       ...claimReviewsOf(pull, head, dev, now),
     ] },
@@ -74,6 +75,10 @@ const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => {
     },
   }
 }
+
+/** Each reviewer's standing change request, at the head it was made on. */
+const changeRequestsOf = (logins: string[] | undefined, at: string, dev: string): PullNode["latestReviews"]["nodes"] =>
+  (logins ?? []).map((login) => ({ author: { login: loginOf(login, dev) }, state: "CHANGES_REQUESTED", commit: { oid: at }, submittedAt: null }))
 
 /** The claim protocol's comments, as another agent (or we) would have left them. */
 const claimCommentsOf = (pull: WorldPull, head: string, dev: string, now: number): PullNode["comments"]["nodes"] => {
