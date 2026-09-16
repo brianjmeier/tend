@@ -18,15 +18,34 @@ import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/re
 
 import { createFakeTendClient, type TendBoardContext, type TendBoardMachinePin, type TendBoardSession, type TendContextLoadReceipt, type TendContextLoadRequest, type TendSettings, type TendInitialSources } from "../../../protocol/src/client"
 import { BUILDER_CONTEXT_ID, DOCS_HREF } from "./palette-index"
+import { installUpdatesPort, type UpdatesPort } from "../platform/updates"
 import { NEW_CONTEXT_CAPACITY, NEW_CONTEXT_STORE_KEY, readNewContextRecord, unresolvedNewContextAttempts } from "./new-context-request"
 import { BUILDER_INSTALLED, contextStanding, KEYS, machineRows, NEW_CONTEXT_ABSOLUTE, NEW_CONTEXT_AT_CAPACITY, NEW_CONTEXT_PENDING, NEW_CONTEXT_TEMPLATE, NEW_CONTEXT_UNRECORDED, newContextOffer, releaseSentence, SettingsPage } from "./SettingsPage"
 
 afterEach(() => {
   cleanup()
+  installUpdatesPort()
   /* No copy stays on record from one test to the next. */
   window.localStorage.removeItem(NEW_CONTEXT_STORE_KEY)
 })
 afterEach(() => setScreenWidth(1440))
+
+test("Updates is offered only when the desktop update port is installed", async () => {
+  const absent = mount("machines")
+  expect(absent.view.queryByRole("button", { name: "Updates" })).toBeNull()
+  absent.view.unmount()
+  const snapshot = { revision: 1, phase: "idle", currentVersion: "1.2.3" } as const
+  const port: UpdatesPort = { read: async () => snapshot, check: async () => snapshot, download: async () => snapshot, install: async () => snapshot, cancel: async () => snapshot, subscribe: async () => () => {} }
+  installUpdatesPort(port)
+  const desktop = mount("machines")
+  fireEvent.click(desktop.view.getByRole("button", { name: "Updates" }))
+  await desktop.view.findByText("1.2.3")
+  expect(desktop.view.getByRole("button", { name: "Check for updates" })).toBeTruthy()
+  desktop.view.unmount()
+  installUpdatesPort()
+  const mobile = mount("machines", { phone: true })
+  expect(mobile.view.queryByRole("button", { name: "Updates" })).toBeNull()
+})
 
 const session = (id: string, alive = true): TendBoardSession => ({
   id,

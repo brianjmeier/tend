@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { expectedAssets, releaseVersion, requiresMobileValidation, validateMobileVersions, verifyAssets } from "./release"
+import { expectedAssets, releaseVersion, requiresMobileValidation, updaterAssets, updaterPublicKey, validateMobileVersions, verifyAssets } from "./release"
 import { verifyIosProfile } from "./mobile-signing"
 
 test("release tags must name the committed app identity", () => {
@@ -11,6 +11,15 @@ test("release tags must name the committed app identity", () => {
   for (const tag of ["nightly", "../1.2.3", "v1.2.4", "--help", "v01.2.3", "1.2.3-alpha.01"]) {
     expect(() => releaseVersion(tag, "1.2.3")).toThrow()
   }
+})
+
+test("a tag carries the updater key its signatures are checked against, and each desktop target signs its own update artifacts", () => {
+  expect(() => updaterPublicKey({})).toThrow("updater public key")
+  expect(() => updaterPublicKey({ plugins: { updater: { pubkey: " " } } })).toThrow("updater public key")
+  expect(updaterPublicKey({ plugins: { updater: { pubkey: "RWT" } } })).toBe("RWT")
+  expect(updaterAssets("macos-x64", "1.2.3")).toEqual(["Tend-1.2.3-macos-x64.app.tar.gz", "Tend-1.2.3-macos-x64.app.tar.gz.sig"])
+  expect(updaterAssets("linux-x64", "1.2.3")).toEqual(["Tend-1.2.3-linux-x64.AppImage.sig", "Tend-1.2.3-linux-x64.deb.sig", "Tend-1.2.3-linux-x64.rpm.sig"])
+  expect(updaterAssets("android", "1.2.3")).toEqual([])
 })
 
 test("desktop identity is independent of mobile counters, while mobile builds still reject them", () => {
@@ -55,9 +64,13 @@ test("publication refuses missing or empty platforms and checksums the complete 
     await expect(verifyAssets(dir, "1.2.3")).rejects.toThrow("empty")
     await writeFile(join(dir, names[0]!), "artifact")
     const sums = await verifyAssets(dir, "1.2.3")
-    expect(sums.trim().split("\n")).toHaveLength(10)
+    /* Ten downloads, plus per desktop target the signed update artifacts: two
+       `.app.tar.gz` and their signatures, six Linux package signatures. */
+    expect(sums.trim().split("\n")).toHaveLength(20)
     expect(sums).toContain("c7c5c1d70c5dec4416ab6158afd0b223ef40c29b1dc1f97ed9428b94d4cadb1c")
     expect(sums).toContain("TESTFLIGHT.txt")
+    expect(sums).toContain("Tend-1.2.3-macos-arm64.app.tar.gz.sig")
+    expect(sums).toContain("Tend-1.2.3-linux-arm64.rpm.sig")
     expect(sums).not.toContain(".ipa")
   } finally {
     await rm(dir, { recursive: true, force: true })

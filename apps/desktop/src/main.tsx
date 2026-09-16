@@ -25,6 +25,8 @@ import { createTauriMainWindowVisibilityPort } from "./adapters/main-window-visi
 import { createTauriTendClient } from "./tauri-client"
 import { installScreenMark } from "../../../packages/kit/src/screen"
 import { installBoardZoomPort } from "../../../packages/renderer/src/boards/use-board-zoom"
+import { installUpdatesPort } from "../../../packages/renderer/src/platform/updates"
+import { createTauriUpdatesPort } from "./adapters/updates"
 
 const rootElement = document.querySelector("#root")
 
@@ -63,6 +65,7 @@ installDetachedWindowPort(createTauriDetachedWindowPort())
 // rather than lent to each region.
 installExternalLinkPort(createTauriExternalLinkPort())
 installMachineFileLinkPort(createTauriMachineFileLinkPort())
+installUpdatesPort(createTauriUpdatesPort())
 
 // ⌘+ / ⌘− / ⌘0: the shell's own page zoom, installed the same way. The
 // browser harness installs nothing and keeps the browser's native zoom.

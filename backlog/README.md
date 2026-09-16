@@ -105,6 +105,7 @@ Cutting and shipping a build. Setup lives in [`docs/releases.md`](../docs/releas
 | --- | --- | --- |
 | [REL-01 — Configure signing credentials and verify the first release](releases/issues/01-configure-release-credentials.md) | task | ready-for-human |
 | [REL-02 — The alpha gate runs in minutes, not half an hour](releases/issues/02-fast-alpha-gate.md) | task | ready-for-agent |
+| [REL-04 — Update Tend without manually replacing the app](releases/issues/04-app-updates.md) | task | in-progress |
 
 ## Workflow visualization
 
