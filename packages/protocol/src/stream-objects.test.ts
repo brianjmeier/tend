@@ -182,3 +182,63 @@ test("aborting a finite response during decoding discards the answer", async () 
   expect((await answer as Error).name).toBe("AbortError")
   expect(await decodeStreamObjectBytes(Buffer.concat(chunks))).toEqual(value)
 })
+
+describe("the budget's two admissions", () => {
+  const settle = () => new Promise<void>(resolve => setImmediate(resolve))
+  test("a waiter queues for room and is served in arrival order, ahead of a later one that would fit", async () => {
+    const budget = createStreamObjectBudget(1000)
+    const held = budget.reserve(800)
+    const admitted: string[] = []
+    const big = budget.reservePatient(500).then(release => { admitted.push("big"); return release })
+    const small = budget.reservePatient(100).then(release => { admitted.push("small"); return release })
+    await settle()
+    expect(admitted).toEqual([])
+    expect(budget.waitingCount).toBe(2)
+    held()
+    const releases = [await big, await small]
+    expect(admitted).toEqual(["big", "small"])
+    expect(budget.usedBytes).toBe(600)
+    for (const release of releases) release()
+    expect(budget.usedBytes).toBe(0)
+  })
+  test("an object larger than the whole budget is refused even by the waiting admission", async () => {
+    const budget = createStreamObjectBudget(1000)
+    const refused = await budget.reservePatient(1001).catch(error => error as StreamObjectError)
+    expect((refused as StreamObjectError).code).toBe("resource-limit")
+    expect(budget.waitingCount).toBe(0)
+  })
+  test("an aborted waiter leaves the queue and never takes room", async () => {
+    const budget = createStreamObjectBudget(1000)
+    const held = budget.reserve(1000)
+    const controller = new AbortController()
+    const waiter = budget.reservePatient(500, controller.signal)
+    expect(budget.waitingCount).toBe(1)
+    controller.abort()
+    expect((await waiter.catch(error => error as Error)).name).toBe("AbortError")
+    expect(budget.waitingCount).toBe(0)
+    held()
+    expect(budget.usedBytes).toBe(0)
+  })
+  test("a stream's object waits out a full budget where a one-shot answer is refused", async () => {
+    const budget = createStreamObjectBudget(20000)
+    const value = { text: "x".repeat(10000) }
+    const held = budget.reserve(19000)
+    const refusing = encodeStreamObject(value, { budget, maxObjectBytes: STREAM_BOARD_MAX_BYTES })
+    const refusal = await refusing.next().catch(error => error as StreamObjectError)
+    expect((refusal as StreamObjectError).code).toBe("resource-busy")
+    const patient = encodeStreamObject(value, { budget, maxObjectBytes: STREAM_BOARD_MAX_BYTES, whenBudgetFull: "wait" })
+    const opening = patient.next()
+    await settle()
+    expect(budget.waitingCount).toBe(1)
+    held()
+    const first = await opening
+    expect(first.done).toBe(false)
+    const seen: unknown[] = []
+    const consumer = createStreamObjectConsumer({ maxObjectBytes: STREAM_BOARD_MAX_BYTES, onObject: v => { seen.push(v) }, onFailure: e => { throw e } })
+    await consumer.receive(first.value!)
+    for (;;) { const next = await patient.next(); if (next.done) break; await consumer.receive(next.value) }
+    await consumer.closed()
+    expect(seen).toEqual([value])
+    expect(budget.usedBytes).toBe(0)
+  })
+})
