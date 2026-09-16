@@ -41,7 +41,7 @@ export type LoaderPhase = "waiting" | "settling" | "still"
 
 /** The box and the leaf inside it, px. */
 export const LOADER_SIZES: Readonly<Record<LoaderSize, { readonly box: number; readonly leaf: number }>> = {
-  xs: { box: 14, leaf: 10 },
+  xs: { box: 14, leaf: 9 },
   sm: { box: 20, leaf: 13 },
   md: { box: 30, leaf: 15 },
   lg: { box: 44, leaf: 24 },
@@ -52,6 +52,11 @@ export const LOADER_SIZES: Readonly<Record<LoaderSize, { readonly box: number; r
    hangs from 20% 100% of it. */
 const BLADE = "M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"
 const STEM = "M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"
+
+/* The wind leans the leaf right — the big gust's 14° and the drift's
+   +1.6 units — so the glyph sits left of centre by half that lean, a tenth
+   of its size, and its whole sweep stays inside the box. */
+const sweepCentring = (leaf: number): string => `translateX(${-leaf / 10}px)`
 
 const STEM_ORIGIN = "25% 90%"
 const BLADE_ORIGIN = "20% 100%"
@@ -143,7 +148,7 @@ export function Loader({
   readonly className?: string
 }) {
   const { box, leaf } = LOADER_SIZES[size]
-  const drift = useRef<HTMLSpanElement | null>(null)
+  const drift = useRef<SVGGElement | null>(null)
   const stem = useRef<SVGGElement | null>(null)
   const blade = useRef<SVGGElement | null>(null)
   /* The settle joins the wind mid-gust: the CSS animations stay on the
@@ -191,7 +196,7 @@ export function Loader({
       className={cx("inline-flex flex-none items-center justify-center", className)}
       style={{ width: box, height: box }}
     >
-      <span ref={drift} aria-hidden="true" className={cx("inline-flex", inWind && "motion-safe:animate-leaf-drift", phase === "waiting" && "motion-reduce:animate-leaf-breathe")}>
+      <span aria-hidden="true" className={cx("inline-flex", phase === "waiting" && "motion-reduce:animate-leaf-breathe")}>
         <svg
           width={leaf}
           height={leaf}
@@ -202,15 +207,19 @@ export function Loader({
           strokeLinecap="round"
           strokeLinejoin="round"
           className="overflow-visible"
+          style={{ transform: sweepCentring(leaf) }}
         >
-          <g
-            ref={stem}
-            className={cx(inWind && "motion-safe:animate-leaf-gust")}
-            style={{ transformOrigin: STEM_ORIGIN, transformBox: "view-box", transform: inWind ? undefined : `rotate(${REST.stem}deg)` } as CSSProperties}
-          >
-            <path d={STEM} />
-            <g ref={blade} className={cx(inWind && "motion-safe:animate-leaf-bend")} style={{ transformOrigin: BLADE_ORIGIN, transformBox: "view-box" } as CSSProperties}>
-              <path d={BLADE} />
+          <g ref={drift} data-leaf-part="drift" className={cx(inWind && "motion-safe:animate-leaf-drift")}>
+            <g
+              ref={stem}
+              data-leaf-part="stem"
+              className={cx(inWind && "motion-safe:animate-leaf-gust")}
+              style={{ transformOrigin: STEM_ORIGIN, transformBox: "view-box", transform: inWind ? undefined : `rotate(${REST.stem}deg)` } as CSSProperties}
+            >
+              <path d={STEM} />
+              <g ref={blade} data-leaf-part="blade" className={cx(inWind && "motion-safe:animate-leaf-bend")} style={{ transformOrigin: BLADE_ORIGIN, transformBox: "view-box" } as CSSProperties}>
+                <path d={BLADE} />
+              </g>
             </g>
           </g>
         </svg>

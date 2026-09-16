@@ -91,19 +91,19 @@ describe("the leaf", () => {
 
   test("the stem and the blade are two parts with their own anchors, moving only while waiting", () => {
     const view = render(<Loader />)
-    const [stem, blade] = view.container.querySelectorAll("svg g")
+    const [stem, blade] = view.container.querySelectorAll("[data-leaf-part=stem], [data-leaf-part=blade]")
     expect(stem?.getAttribute("style")).toContain("transform-origin: 25% 90%")
     expect(blade?.getAttribute("style")).toContain("transform-origin: 20% 100%")
     expect(stem?.getAttribute("class")).toContain("animate-leaf-gust")
     expect(blade?.getAttribute("class")).toContain("animate-leaf-bend")
     view.rerender(<Loader phase="still" />)
-    const [restingStem] = view.container.querySelectorAll("svg g")
+    const restingStem = view.container.querySelector("[data-leaf-part=stem]")
     expect(restingStem?.getAttribute("class") ?? "").not.toContain("animate-leaf-gust")
     expect(restingStem?.getAttribute("style")).toContain("rotate(-4deg)")
     /* Settling keeps the wind's classes on the parts so the settle can read
        the pose the wind left them in before it takes over. */
     view.rerender(<Loader phase="settling" />)
-    const [settlingStem] = view.container.querySelectorAll("svg g")
+    const settlingStem = view.container.querySelector("[data-leaf-part=stem]")
     expect(settlingStem?.getAttribute("class")).toContain("animate-leaf-gust")
     expect(settlingStem?.getAttribute("style") ?? "").not.toContain("rotate(-4deg)")
   })
