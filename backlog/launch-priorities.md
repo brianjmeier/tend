@@ -21,6 +21,20 @@ is the ordering. Refresh both together.
 - DK-03/04/06/07/10–12 and WB-02/03 say "built — evidence below" in their
   files. They await a closing pass, not work.
 
+## Lane 0 — agent programs (Brian, 2026-09-16, ahead of Lane A)
+
+Claude Code, Codex and OpenCode as agent programs beside pi, inspired by
+t3code as a worked example. The path is [SDK-03](sdk-generality/issues/03-agent-program-transport.md)
+(the transport contract, pi as the reference adapter, no pi names in the
+daemon) and then [AG-01](cli-first-citizen/issues/01-first-non-pi-agent.md)
+three times over. Decisions taken that night: Claude Code first, Codex
+second, OpenCode third; agent permission prompts become Tend `request`
+events, never bypassed; Tend's tools reach the programs through the
+credentialed `tend` CLI plus a guidance file, MCP later. The orchestration is
+written as `.claude/workflows/agent-programs.js` (understand → three designs
+judged → SDK-03 in four reviewed stages → adapters → morning report) and is
+not started until Brian says so.
+
 ## Lane A — launch-critical, agent-ready
 
 In order. Each is bounded and needs no product decision.
