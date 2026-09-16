@@ -6,7 +6,7 @@ import { fresh, pressed } from "./lib/lanes/lane"
 import { reasonsOf, stops } from "./lib/lanes/rules"
 import { makeLaneStore, type Acting, type Source } from "./lib/lanes/store"
 import { EMPTY_MEMORY, NO_URL, presses, STATE, SWITCHES, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
-import { isNow, stampOf } from "./rules"
+import { isNow, stampOf, stampWithComment } from "./rules"
 import type { Draft, Patch, Ticket } from "./sources/contract"
 import { asStarted, rowOf, type Row } from "./view"
 
@@ -66,7 +66,7 @@ export const makeStore = (outer: Io) => {
       const subject = core.subjectOf(id)
       if (subject === undefined) throw new Error(`${id} is no longer on the board.`)
       await io.tickets.comment(id, proposal.body)
-      await core.write(id, presses.postDone(core.memoryOf(id), stampOf(subject), "spec"))
+      await core.write(id, presses.postDone(core.memoryOf(id), stampWithComment(subject, proposal.body), "spec"))
     },
     comment: async (_id, proposal) => { await io.tickets.comment(proposal.id, proposal.text) },
     create: async (_id, proposal) => { for (const ticket of proposal.tickets) await create(ticket) },

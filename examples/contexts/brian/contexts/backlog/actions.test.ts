@@ -69,7 +69,11 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
         happened.push({ kind: "created", id, title: draft.title, parent: draft.parent ?? null })
         return id
       },
-      comment: async (id, body) => { happened.push({ kind: "commented", ticket: id, body }); return `c${happened.length}` },
+      comment: async (id, body) => {
+        happened.push({ kind: "commented", ticket: id, body })
+        listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text: `${candidate.text}\n\n${body}` } : candidate))
+        return `c${happened.length}`
+      },
       update: async (id, patch) => {
         listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch } : candidate))
         happened.push({ kind: "updated", ticket: id, patch })
