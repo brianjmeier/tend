@@ -1,7 +1,7 @@
 # CS-02 — Make the error model mechanical in Effect and Rust
 
 ID: CS-02
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-09-09
 Spec: [Core stability](../spec.md)
@@ -244,3 +244,5 @@ Verification of the review (worktree `/home/user/wt/cs-02`):
   is a parallel-run flake with a 5 s deadline: it failed 1 of 2 branch runs
   and 1 of 3 runs on clean `main`, and passes alone every time; it never ends
   the line, so the `ended` change does not reach it.
+
+2026-09-16 — Closed in the backlog sweep: every acceptance criterion above is checked, the work is merged on `main` and the review verification is recorded here; the index had still read ready-for-agent.

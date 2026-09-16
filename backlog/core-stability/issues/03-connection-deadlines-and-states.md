@@ -1,7 +1,7 @@
 # CS-03 — Put a deadline on every connection wait and name the states
 
 ID: CS-03
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-09-09
 Blocked by: [CS-01](01-diagnostics-and-fatal-errors.md)
@@ -291,3 +291,4 @@ Review verification (worktree root; `CARGO_TARGET_DIR` the shared cache):
   set).
 - `bun test apps/desktop/src/tauri-client.test.ts apps/mobile/test` — 143 pass.
 
+2026-09-16 — Closed in the backlog sweep: every acceptance criterion above is checked, the work is merged on `main` and the review verification is recorded here; the index had still read ready-for-agent.

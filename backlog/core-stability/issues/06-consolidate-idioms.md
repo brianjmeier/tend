@@ -1,7 +1,7 @@
 # CS-06 — Consolidate the stability idioms into shared modules
 
 ID: CS-06
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-09-09
 Spec: [Core stability](../spec.md)
@@ -262,3 +262,5 @@ Gates, from the worktree root, after the fix commit:
   10/10 with `--test-threads=1`, and passes alone on both checkouts.
   Environment, not this branch. `cargo clippy --lib --tests`: the warning
   list diffed against the base checkout is identical.
+
+2026-09-16 — Closed in the backlog sweep: every acceptance criterion above is checked, the work is merged on `main` and the review verification is recorded here; the index had still read ready-for-agent.
