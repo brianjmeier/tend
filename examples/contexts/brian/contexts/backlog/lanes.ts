@@ -12,7 +12,7 @@ import type { Filter, TicketSource } from "./sources/contract"
 export type { Settings } from "./settings"
 
 /** A builder delegated to another context with the ticket's ref: the session it answers stands by its `handle` until the roster names its id. */
-export type Builders = { delegate: (input: { ticket: string; goal: string; refs: Ref[]; branch: string }) => Promise<Session> }
+export type Builders = { delegate: (input: { ticket: string; goal: string; refs: Ref[] }) => Promise<Session> }
 
 export type Io = LaneIo<Report> & {
   settings: Settings
@@ -33,7 +33,7 @@ export const refOf = (subject: Subject): Ref => ({ kind: "ticket", id: subject.t
 
 /** A builder is asked for, not started: the delegation is Workers' to fulfil, and the session it answers is remembered under Start's lane by its handle. */
 const delegateBuilder = async (subject: Subject, io: Io): Promise<Outcome> => {
-  const session = await io.builders.delegate({ ticket: subject.ticket.id, goal: buildBrief(subject, io.settings), refs: [refOf(subject)], branch: branchOf(subject, io.settings) })
+  const session = await io.builders.delegate({ ticket: subject.ticket.id, goal: buildBrief(subject, io.settings), refs: [refOf(subject)] })
   const now = io.now()
   return { kind: "started", session: { ...session, running: true, startedAt: now, lastActiveAt: now }, stamp: stampOf(subject) }
 }

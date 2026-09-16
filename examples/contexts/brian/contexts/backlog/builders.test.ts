@@ -55,15 +55,15 @@ const standing = () => {
 }
 
 const delegate = (tend: ReturnType<typeof standing>, ticket = "THE-1") =>
-  tend.builders.delegate({ ticket, goal: `Build ticket ${ticket}: the thing.\nThe plan is the last spec comment.`, refs: [{ kind: "ticket", id: ticket, url: `https://linear.app/the/issue/${ticket}` }], branch: `brian/${ticket.toLowerCase()}` })
+  tend.builders.delegate({ ticket, goal: `Build ticket ${ticket}: the thing.\nThe plan is the last spec comment.`, refs: [{ kind: "ticket", id: ticket, url: `https://linear.app/the/issue/${ticket}` }] })
 
 describe("a builder asked of Workers", () => {
-  test("the ask stands in Workers' inbox with the brief, the ticket ref pointing at the Backlog's desk, and the branch; the session stands by the request's handle until Workers names it", async () => {
+  test("the ask stands in Workers' inbox with the brief, the ticket ref pointing at the Backlog's desk, and a clone of the default branch — the ticket branch is the builder's to create; the session stands by the request's handle until Workers names it", async () => {
     const tend = standing()
     const session = await delegate(tend)
     expect(session).toMatchObject({ handle: session.id, running: true })
     expect(session.id.startsWith("start-the-1-")).toBe(true)
-    expect(tend.inbox.pending("delegate")).toMatchObject([{ id: session.id, from: "backlog", to: "workers", input: { role: "frontline", goal: expect.stringContaining("Build ticket THE-1"), refs: [{ kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1", target: { context: "backlog", desk: "THE-1" } }], workspace: { mode: "isolated", repository: "monorepo", branch: "brian/the-1" } } }])
+    expect(tend.inbox.pending("delegate")).toMatchObject([{ id: session.id, from: "backlog", to: "workers", input: { role: "frontline", goal: expect.stringContaining("Build ticket THE-1"), refs: [{ kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1", target: { context: "backlog", desk: "THE-1" } }], workspace: { mode: "isolated", repository: "monorepo", branch: "main" } } }])
     expect(await tend.roster()).toMatchObject([{ id: session.id, handle: session.id, running: true }])
 
     await tend.workersAccept()
@@ -113,7 +113,7 @@ describe("a builder asked of Workers", () => {
   test("two asks for one ticket are two requests: a builder asked for again after unclear never answers to the old one", async () => {
     const tend = standing()
     const first = await delegate(tend)
-    const second = await tend.builders.delegate({ ticket: "THE-1", goal: "Build ticket THE-1: again.", refs: [], branch: "brian/the-1" })
+    const second = await tend.builders.delegate({ ticket: "THE-1", goal: "Build ticket THE-1: again.", refs: [] })
     expect(first.id).not.toBe(second.id)
     expect(tend.inbox.pending("delegate")).toHaveLength(2)
   })
