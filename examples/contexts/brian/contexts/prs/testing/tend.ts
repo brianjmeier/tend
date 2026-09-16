@@ -10,7 +10,7 @@ import type { PullNode } from "../facts"
 import type { Io } from "../lanes"
 import { currentSession, type Report, type Session } from "../memory"
 import { GitHubRateLimited, makeStore } from "../store"
-import { seenRows } from "./board"
+import { BASE_HEAD, seenRows } from "./board"
 import type { LedgerRecord } from "../lib/ledger"
 import { DEV, headOf, loginOf, NOW, type Happened, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
 
@@ -41,6 +41,7 @@ const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => {
     headRefOid: head,
     headRefName: pull.branch ?? `${author}/the-${pull.number}`,
     baseRefName: pull.base ?? "main",
+    baseRefOid: pull.baseHead ?? BASE_HEAD,
     isDraft: pull.isDraft ?? false,
     mergeable: pull.hasConflicts ? "CONFLICTING" : "MERGEABLE",
     reviewDecision: (pull.changesRequestedBy ?? []).length > 0 || pull.reviewBot === "changesRequested" ? "CHANGES_REQUESTED" : pull.isApproved ? "APPROVED" : pull.isApprovalShort ? "REVIEW_REQUIRED" : null,
@@ -323,6 +324,7 @@ export const tendOf = async (world: World) => {
         instructions: memory?.instruction == null ? [] : [memory.instruction],
         isMuted: memory?.mutedAt != null,
         landing: memory?.landing == null ? null : { land: memory.landing.land, why: memory.landing.why },
+        failedAt: memory?.failedAt ?? null,
       }
     },
     dispose: () => {},

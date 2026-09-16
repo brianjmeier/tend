@@ -63,7 +63,10 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   one under way — a start takes minutes): refresh when due (60 s → 120 s →
   240 s while the fingerprint holds; a press quickens), sync the roster,
   settle reports (told which lane's session filed), count a silent stop as a
-  failure, reap stalled sessions, run every lane in order within capacity,
+  failure — a session that had filed its report is marked `reported` while the
+  roster still shows it running, and its stop is the rest that report settled
+  to; a failure keeps the question the way it keeps the draft — reap stalled
+  sessions, run every lane in order within capacity,
   each lane reading a subject under its switch. A pending press fails on a
   stop and stands behind a wait. `press` is `on` for that one subject: it
   runs the lane past its switch and shows a refusal on the row; `tell`

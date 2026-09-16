@@ -293,6 +293,28 @@ describe("a fix worker's report", () => {
 		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Stop" });
 	});
 
+	test("a question filed while the worker is still saying its last words survives the rest that follows: the row keeps asking with Answer, no failure is counted, and the answer reaches the same worker", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3260)] });
+		await tend.tick();
+		await tend.reports.fix("sess-1", { pr: 3260, verdict: "needs-brian", questions: ["keep both columns?"] });
+		await tend.tick();
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", headline: "asks you · keep both columns?", press: "Answer" });
+		tend.worker("sess-1", "running");
+		await tend.tick();
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", headline: "asks you · keep both columns?", press: "Answer" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", headline: "asks you · keep both columns?", press: "Answer", refusal: null });
+		expect(await tend.remembered(3260)).toMatchObject({ session: "sess-1", failedAt: null });
+		expect(started(tend)).toHaveLength(1);
+		expect(spoken(tend)).toEqual([]);
+		await tend.press.answer(3260, "keep both");
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("@brian says: keep both") }]);
+		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Stop" });
+	});
+
 	test("a push: the worker rests, the row stands under Landed saying why it pushed, and nothing restarts at that head while CI decides", async () => {
 		const tend = await reported({ pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED, why: "one-line fix, tests green" }, { head: PUSHED, lastCommitBy: ME, ci: "running" });
 		expect(started(tend)).toHaveLength(1);

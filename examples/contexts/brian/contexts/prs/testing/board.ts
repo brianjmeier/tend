@@ -14,6 +14,7 @@ import { DEV, headOf, loginOf, ME, NOW, type InboxSeen, type Plate, type Remembe
 
 const OLDER_HEAD = "f".repeat(40)
 const HOUR_MS = 3_600_000
+export const BASE_HEAD = "c".repeat(40)
 
 const threadOf = (thread: Thread, dev: string): Fact => ({
   isResolved: thread.isResolved ?? false,
@@ -38,6 +39,7 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     head,
     headRef: pull.branch ?? `${author}/the-${pull.number}`,
     baseRef: pull.base ?? "main",
+    baseHead: pull.baseHead ?? BASE_HEAD,
     openedAt: now - (pull.waitingHours ?? 1) * HOUR_MS,
     isDraft: pull.isDraft ?? false,
     isMerged: pull.isMerged ?? false,
@@ -166,6 +168,12 @@ export const seenPr = (world: World, number: number): Seen => {
 export const page = (world: World): Record<Plate, number[]> => {
   const drawn = pageOf(rowsOf(world))
   return Object.fromEntries(PLATES.map((plate) => [plate, flatten(drawn[plate]).map((row) => row.number)])) as Record<Plate, number[]>
+}
+
+/** Each plate's stacks as the page draws them: the root, and the numbers nested under it in reading order. */
+export const stacks = (world: World): Record<Plate, { root: number; under: number[] }[]> => {
+  const drawn = pageOf(rowsOf(world))
+  return Object.fromEntries(PLATES.map((plate) => [plate, drawn[plate].map((node) => ({ root: node.row.number, under: flatten(node.children).map((row) => row.number) }))])) as Record<Plate, { root: number; under: number[] }[]>
 }
 
 /** What the page tells the Inbox: every row waiting on Brian's answer. */

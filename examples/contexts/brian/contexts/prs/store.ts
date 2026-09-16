@@ -4,7 +4,7 @@ import { factsOf, mergedFactsOf, PULLS_QUERY, type GitHubFacts, type PullNode } 
 import { lanes, postReview, rereviewBrief, settle, stackOrder, startReviewer, type Io } from "./lanes"
 import type { Handoff } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
-import { EMPTY_MEMORY, presses, remember, STATE, SWITCHES, type LaneName, type Memory, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
+import { EMPTY_MEMORY, presses, remember, sessionsOf, STATE, SWITCHES, type LaneName, type Memory, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
 import { isMine } from "./rules"
 import { rowOf, type Row } from "./view"
 
@@ -103,6 +103,9 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   const read = (): StoreState => ({ ...core.read(), prs: core.read().subjects, budget })
   const rows = (): Row[] => core.listed().map((pr) => rowOf(pr, io.settings.me, core.read().switches, io.now()))
+  /** The pull request whose memory holds this session, and the lane it is filed under; null when none remembers it. */
+  const subjectOfSession = (sessionId: string): { pr: number; lane: LaneName } | null =>
+    [...core.read().memories].flatMap(([pr, memory]) => sessionsOf(memory).filter(([, session]) => session.id === sessionId).map(([lane]) => ({ pr, lane })))[0] ?? null
 
   const actions = {
     fix:       (n: number, words: string | null = null) => core.actions.press(n, "fix", words),
@@ -143,5 +146,5 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     setSwitch: core.actions.setSwitch,
   }
 
-  return { read, rows, load: core.load, refresh: core.refresh, quicken: core.quicken, tick: core.tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, actions }
+  return { read, rows, load: core.load, refresh: core.refresh, quicken: core.quicken, tick: core.tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, subjectOfSession, actions }
 }

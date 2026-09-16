@@ -8,7 +8,7 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { decodeState, emptyMemory, encodeState, hasGivenUp, remember, presses, unstarted, type Memory, type Session } from "./memory"
+import { asReported, decodeState, emptyMemory, encodeState, hasGivenUp, remember, presses, unstarted, type Memory, type Session } from "./memory"
 
 type Lane = "fix" | "review" | "cleanup"
 const LANES: readonly Lane[] = ["fix", "review", "cleanup"]
@@ -113,6 +113,20 @@ describe("how a memory moves", () => {
     const woken = remember(memory, { kind: "started", session: session("s", true), stamp: "h1" }, "fix")
     expect(woken).toMatchObject({ actionError: null, failedAt: "h1", retriedAt: "h1" })
     expect(hasGivenUp(remember(woken, { kind: "failed", session: null, stamp: "h1" }, "fix"), "h1")).toBe(true)
+  })
+
+  test("a quit keeps the worker's open question the way it keeps the draft and the person's words: the failure is noted, the question still waits", () => {
+    let memory: Memory<null, Lane> = emptyMemory()
+    memory = remember(memory, { kind: "question", session: session("s"), question: "keep both columns?" }, "fix")
+    memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
+    expect(memory).toMatchObject({ question: "keep both columns?", failedAt: "h1", sessions: { fix: { id: "s", running: false } } })
+  })
+
+  test("a report's outcome marks its session as having had its say, a start clears the mark, and a retirement carries no session to mark", () => {
+    const filed = asReported<null, Lane>({ kind: "question", session: session("s", true), question: "?" })
+    expect(filed).toMatchObject({ kind: "question", session: { id: "s", reported: true } })
+    expect(asReported<null, Lane>({ kind: "failed", session: null, stamp: "h1" })).toEqual({ kind: "failed", session: null, stamp: "h1" })
+    expect(asReported<null, Lane>({ kind: "retired", session: null })).toEqual({ kind: "retired", session: null })
   })
 
   test("a press is for its lane, and a press that undoes a lane's standing work forgets its stamp", () => {

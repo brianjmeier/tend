@@ -4,8 +4,8 @@
 export type Stamp = string
 export type Key = string | number
 
-/** A session on the subject. `handle` is the request it was asked through, while the daemon has not yet named its id: the roster answers by handle until then. */
-export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; handle?: string }
+/** A session on the subject. `handle` is the request it was asked through, while the daemon has not yet named its id: the roster answers by handle until then. `reported`: it filed its report and the roster still shows it running — it is saying its last words, and the stop that follows is a rest, not a quit. */
+export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; handle?: string; reported?: boolean }
 
 /** What a worker left on the subject that outlives its session — a builder's pull request — in the shape a session wears it. */
 export type Ref = { kind: string; id: string; url?: string }
@@ -104,12 +104,18 @@ export const remember = <D, L extends string>(memory: Memory<D, L>, outcome: Out
   const settled: Memory<D, L> = { ...memory, mode: "off", pending: null, actionError: null, pressed: false, sessions, draft: null, question: null, instruction: null, failedAt: null, retriedAt: null }
   switch (outcome.kind) {
     case "started":  return { ...memory, mode: "off", pending: null, actionError: null, sessions: outcome.from === undefined ? sessions : without(sessions, outcome.from), retriedAt: memory.failedAt === outcome.stamp ? outcome.stamp : memory.retriedAt }
-    case "failed":   return { ...settled, pressed: memory.pressed && memory.retriedAt !== outcome.stamp, failedAt: outcome.stamp, retriedAt: memory.retriedAt, draft: memory.draft, instruction: memory.instruction }
+    case "failed":   return { ...settled, pressed: memory.pressed && memory.retriedAt !== outcome.stamp, failedAt: outcome.stamp, retriedAt: memory.retriedAt, draft: memory.draft, question: memory.question, instruction: memory.instruction }
     case "question": return { ...settled, question: outcome.question, instruction: memory.instruction }
     case "drafted":  return { ...settled, draft: outcome.draft, landing: withLanding(memory.landing, outcome.landing, lane, outcome.stamp) }
     case "handled":  return { ...settled, handled: { ...memory.handled, [outcome.by]: outcome.stamp }, refs: withRefs(memory.refs, outcome.refs), landing: withLanding(memory.landing, outcome.landing, outcome.by, outcome.stamp) }
     case "cleared":  return { ...settled, sessions: without(memory.sessions, lane), handled: without(memory.handled, outcome.clears), instruction: outcome.instruction, landing: null }
   }
+}
+
+/** The outcome a report settled to: its session has had its say, so the stop the roster shows next is a rest. */
+export const asReported = <D, L extends string>(outcome: Outcome<D, L>): Outcome<D, L> => {
+  if (outcome.kind === "acted" || outcome.kind === "retired" || outcome.session === null) return outcome
+  return { ...outcome, session: { ...outcome.session, reported: true } }
 }
 
 /** A start the machine refused — the clone, the disk, the spawn — is no failure of the subject's: no worker ran and nothing was judged, so failedAt and retriedAt stand as they were. The row says why; the lane tries again. */

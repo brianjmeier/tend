@@ -17,9 +17,10 @@ const pull = (given: Pull, instruction: string | null = null): PullRequest => ({
 
 describe("the fix brief", () => {
 	test("names the PR and what is wrong with it, then the judgment, then what landing and holding is for a fix: push, or commit and file ready until a person says Push it", () => {
-		const brief = fixBrief(pull({ number: 3260, author: ME, ci: "failing", hasConflicts: true }), DEV);
+		const brief = fixBrief(pull({ number: 3260, author: ME, ci: "failing", hasConflicts: true, baseHead: "a9177708e".padEnd(40, "0") }), DEV);
 		expect(brief).toContain("Fix PR #3260 (brian/the-3260 → main)");
-		expect(brief).toContain("Rebase onto main; resolve conflicts.");
+		expect(brief).toContain("GitHub reports CONFLICTING against main @ a917770: `git fetch origin main` and rebase onto FETCH_HEAD — this clone is --single-branch, so `origin/main` is not a real ref here; resolve conflicts.");
+		expect(fixBrief(pull({ number: 3260, author: ME }), DEV)).not.toContain("CONFLICTING");
 		expect(brief).toContain("CI is failing; make it green.");
 		expect(brief).toContain(LANDING_JUDGMENT);
 		expect(brief.indexOf("CI is failing")).toBeLessThan(brief.indexOf(LANDING_JUDGMENT));

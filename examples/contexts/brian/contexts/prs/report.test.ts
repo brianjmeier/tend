@@ -7,7 +7,11 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { reportOf } from "./context";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { mailboxOf, reportOf } from "./context";
 
 const HEAD = "a".repeat(40);
 
@@ -32,5 +36,23 @@ describe("a worker's report", () => {
 		expect(() => reportOf({ kind: "reviewed", head: HEAD, verdict: "APPROVE", why: "why" })).toThrow("needs `land`");
 		expect(() => reportOf({ kind: "reviewed", head: HEAD, verdict: "APPROVE", land: false })).toThrow("needs `why`");
 		expect(() => reportOf({ kind: "question" })).toThrow("needs `question`");
+	});
+});
+
+describe("the reports workers filed", () => {
+	test("wait on disk until the tick that takes them, in the order filed, one session's never another's — and a context reloaded meanwhile finds them still there", async () => {
+		const path = join(await mkdtemp(join(tmpdir(), "prs-reports-")), "state", "prs.reports.json");
+		const mailbox = mailboxOf(path);
+		await Promise.all([
+			mailbox.file("sess-1", { kind: "question", question: "Keep both migrations?" }),
+			mailbox.file("sess-2", { kind: "nothing", reason: "already green" }),
+			mailbox.file("sess-1", { kind: "failed", reason: "" }),
+		]);
+		expect(await mailbox.take("sess-3")).toBeNull();
+		const reloaded = mailboxOf(path);
+		expect(await reloaded.take("sess-1")).toEqual({ kind: "question", question: "Keep both migrations?" });
+		expect(await reloaded.take("sess-2")).toEqual({ kind: "nothing", reason: "already green" });
+		expect(await reloaded.take("sess-1")).toEqual({ kind: "failed", reason: "" });
+		expect(await reloaded.take("sess-1")).toBeNull();
 	});
 });

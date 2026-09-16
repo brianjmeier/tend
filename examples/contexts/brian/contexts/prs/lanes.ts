@@ -50,11 +50,14 @@ const REVIEW_REPORT = [
   "- kind `failed` with `reason` when you could not finish.",
 ]
 
+// The managed clone is `--single-branch`: `origin/<base>` is no ref there, and a hand-made one goes stale. The rebase is told the base's real tip and the one fetch that reaches it.
+const rebaseOnto = (pr: PullRequest) => `\`git fetch origin ${pr.gh.baseRef}\` and rebase onto FETCH_HEAD — this clone is --single-branch, so \`origin/${pr.gh.baseRef}\` is not a real ref here`
+
 export const fixBrief = (pr: PullRequest, me: string) => lines([
   `Fix PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}.`,
   "Use the `pr-fix-agent` skill. Start with `git status`; treat every finding as a hypothesis; test and typecheck the touched scope; commit only this PR's branch.",
-  pr.gh.hasConflicts && `- Rebase onto ${pr.gh.baseRef}; resolve conflicts.`,
-  pr.gh.dequeuedReason !== null && `- The merge queue dropped this PR (${pr.gh.dequeuedReason}): rebase onto ${pr.gh.baseRef}, make the queue's CI pass, then re-enable auto merge.`,
+  pr.gh.hasConflicts && `- GitHub reports CONFLICTING against ${pr.gh.baseRef} @ ${short(pr.gh.baseHead)}: ${rebaseOnto(pr)}; resolve conflicts.`,
+  pr.gh.dequeuedReason !== null && `- The merge queue dropped this PR (${pr.gh.dequeuedReason}): ${rebaseOnto(pr)}, make the queue's CI pass, then re-enable auto merge.`,
   pr.gh.isCiFailing && `- CI is failing; make it green.`,
   pr.gh.hasChangesRequested && `- A reviewer requested changes; address them.`,
   threadsAwaitingAuthor(pr.gh, me).length > 0 && `- ${threadsAwaitingAuthor(pr.gh, me).length} review threads await your reply.`,
@@ -82,7 +85,10 @@ export const rereviewBrief = (pr: PullRequest, draft: Review) => lines([
   REVIEW_LANDING,
 ])
 
-export const startWorker = (pr: PullRequest, lane: LaneName, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh()): Promise<Outcome> => startLaneWorker(pr, lane, io, brief, pr.gh.head, pr.gh.headRef, handoff)
+/** The ref a worker wears from spawn: the PR it is on, so its report can find the PR even when no memory holds the session. */
+export const refOf = (pr: PullRequest) => ({ kind: "pr", id: `#${pr.gh.number}`, url: pr.gh.url })
+
+export const startWorker = (pr: PullRequest, lane: LaneName, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh()): Promise<Outcome> => startLaneWorker(pr, lane, io, brief, pr.gh.head, pr.gh.headRef, handoff, [refOf(pr)])
 
 // A review of ours is announced before it starts — the claim other agents read — unless our own claim already stands at this head. The posted review closes it with the marker in its own body, never a second comment; a start that fails withdraws it by comment, best-effort, since a claim decays in a day by protocol.
 export const AGENT = "tend"

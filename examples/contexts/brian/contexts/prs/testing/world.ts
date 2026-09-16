@@ -23,6 +23,8 @@ export type Pull = {
 	head?: string;
 	branch?: string;
 	base?: string;
+	/** The base branch's tip, as GitHub reads it. */
+	baseHead?: string;
 	isDraft?: boolean;
 	isAdr?: boolean;
 	isMerged?: boolean;
@@ -170,4 +172,6 @@ export type Memory = {
 	instructions: string[];
 	isMuted: boolean;
 	landing: { land: boolean; why: string } | null;
+	/** The head the worker last failed or quit at; null while none did. */
+	failedAt: string | null;
 };

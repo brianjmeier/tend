@@ -147,11 +147,17 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
 - **store.ts** — the one mutable cell. `tick()`: refresh GitHub and the roster
   when due (60 s → 120 s → 240 s while nothing changes; a press quickens),
   settle the workers' reports, count a session that stopped with no report as
-  a failure, reap stalled sessions (20 minutes silent or 2 hours old), then
-  run every lane in order within capacity.
+  a failure (one that had reported was saying its last words: its stop is a
+  rest, never a failure that wipes its question), reap stalled sessions (20
+  minutes silent or 2 hours old), then run every lane in order within
+  capacity.
 - **context.ts** — the only file that knows Tend: builds `Io` from
   `gh`, the worker delegation and the sessions API, declares the actions, and
-  keeps the workers' reports until the tick that settles them.
+  keeps the workers' reports on disk (`prs.reports.json` beside the state)
+  until the tick that settles them, so a reload loses none. A report is
+  accepted only for a session some PR remembers, or one wearing the `pr` ref
+  every worker gets at spawn (the PR is then adopted under the fix lane);
+  any other is refused with the reason, never silently taken.
 
 ## What a row means
 

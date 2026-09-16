@@ -1,7 +1,7 @@
 // store.ts — the one mutable cell: a read of the source, the memories, the switches — and the tick that works them; every landing or hold a report carries goes to the ledger. Imports rules, memory, lane.
 
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo } from "./lane"
-import { decodeState, emptyMemory, encodeState, isBusy, isRunning, isStalled, landingOf, presses, remember, sessionsOf, unstarted, type Key, type LedgerSubject, type LegacyStamps, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { asReported, decodeState, emptyMemory, encodeState, isBusy, isRunning, isStalled, landingOf, presses, remember, sessionsOf, unstarted, type Key, type LedgerSubject, type LegacyStamps, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { reasonsOf, stops } from "./rules"
 
 export const CADENCE_MS = [60_000, 120_000, 240_000] as const
@@ -148,16 +148,17 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     const sessions = sessionsOf(memory).flatMap(([lane, session]): [L, Session][] => {
       const live = liveOf(session, roster)
       if (live === undefined) return []
-      return [[lane, { ...session, id: live.id, running: live.running, lastActiveAt: Math.max(live.lastActiveAt, session.lastActiveAt) }]]
+      return [[lane, { ...session, id: live.id, running: live.running, lastActiveAt: Math.max(live.lastActiveAt, session.lastActiveAt), reported: session.reported === true && live.running }]]
     })
     return { ...memory, sessions: Object.fromEntries(sessions) as Partial<Record<L, Session>> }
   }
 
-  // The sessions the roster showed stopped since the last read; the ones of our own lanes that filed no report quit on their own.
+  // The sessions the roster showed stopped since the last read; the ones of our own lanes that filed no report quit on their own. One that had filed its report was saying its last words: its stop is the rest that report settled to.
   let stoppedNow = new Map<K, Set<L>>()
   const noteStopped = (key: K, lane: L) => { stoppedNow.set(key, new Set(stoppedNow.get(key) ?? []).add(lane)) }
+  const hasQuit = (before: Session | undefined, now: Session) => before !== undefined && before.running && before.reported !== true && !now.running
   const lanesStopped = (before: Memory<D, L> | undefined, synced: Memory<D, L>): L[] =>
-    before === undefined ? [] : sessionsOf(synced).filter(([lane, session]) => isOwned(lane) && isRunning(before.sessions[lane]) && !session.running).map(([lane]) => lane)
+    before === undefined ? [] : sessionsOf(synced).filter(([lane, session]) => isOwned(lane) && hasQuit(before.sessions[lane], session)).map(([lane]) => lane)
 
   const ghostsWithASession = (open: S[], memories: Map<K, Memory<D, L>>): S[] =>
     [...memories]
@@ -225,7 +226,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L>, D, L extends string
     const standing = subjectOf(key)
     if (standing === undefined) return
     const outcome = await spec.settle(standing, report, { lane, session }, io)
-    await remembered(key, outcome, lane)
+    await remembered(key, asReported(outcome), lane)
   }
   const settleReports = async () => {
     for (const subject of state.subjects) {

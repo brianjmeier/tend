@@ -1,11 +1,11 @@
 // lane.ts — a lane is a name, a switch, a list of rules and one way to work; the rules Tend's own memory answers live here. Imports rules, memory.
 
-import { asReadBy, hasGivenUp, isBusy, isHandledBy, isHandledFor, isMutedAt, isRunning, sessionsOf, type LedgerRecord, type Mode, type Outcome, type Remembered, type Session, type Stamp } from "./memory"
+import { asReadBy, hasGivenUp, isBusy, isHandledBy, isHandledFor, isMutedAt, isRunning, sessionsOf, type LedgerRecord, type Mode, type Outcome, type Ref, type Remembered, type Session, type Stamp } from "./memory"
 import { doesPass, rule, wait, type Rule } from "./rules"
 
 export type Workers = {
-  /** The remembered session when the daemon still has it — on the board, or back from the archive — else a new one started on the goal. */
-  findOrCreate: (remembered: Session | null, input: { goal: string; branch: string }) => Promise<{ session: Session; isNew: boolean }>
+  /** The remembered session when the daemon still has it — on the board, or back from the archive — else a new one started on the goal, wearing `refs` — the subject it is on — so a report from a session no memory holds can still be matched to it. */
+  findOrCreate: (remembered: Session | null, input: { goal: string; branch: string; refs?: Ref[] }) => Promise<{ session: Session; isNew: boolean }>
   send: (session: Session, body: string) => Promise<void>
   /** Off the board, into the archive: what it said is kept, and nothing is sent to it again. */
   stop: (session: Session) => Promise<void>
@@ -73,12 +73,12 @@ export const sessionToWake = <S extends Remembered<D, L>, D, L extends string>(s
   return handed ?? { session: null }
 }
 
-export const startWorker = async <S extends Remembered<D, L>, D, L extends string, R>(subject: S, lane: L, io: LaneIo<R>, brief: string, stamp: Stamp, branch: string, handoff: Handoff<S, L> = fresh()): Promise<Outcome<D, L>> => {
+export const startWorker = async <S extends Remembered<D, L>, D, L extends string, R>(subject: S, lane: L, io: LaneIo<R>, brief: string, stamp: Stamp, branch: string, handoff: Handoff<S, L> = fresh(), refs: Ref[] = []): Promise<Outcome<D, L>> => {
   const wake = sessionToWake(subject, lane, handoff)
-  const { session, isNew } = await io.workers.findOrCreate(wake.session, { goal: brief, branch })
+  const { session, isNew } = await io.workers.findOrCreate(wake.session, { goal: brief, branch, refs })
   if (!isNew) await io.workers.send(session, brief)
   const now = io.now()
-  return { kind: "started", session: { ...session, running: true, startedAt: now, lastActiveAt: now }, stamp, ...(wake.from === undefined ? {} : { from: wake.from }) }
+  return { kind: "started", session: { ...session, running: true, reported: false, startedAt: now, lastActiveAt: now }, stamp, ...(wake.from === undefined ? {} : { from: wake.from }) }
 }
 
 export const candidates = <S extends Remembered<unknown>, D, Io>(lane: Lane<S, D, Io>, subjects: S[], me: string, order: (subjects: S[]) => S[] = (same) => same) =>

@@ -4,7 +4,7 @@
 //   (each file imports only from the ones to its left)
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 
 import { defineContext, type ActionProps, type ContextProps, type InferActionInput, type Tend } from "tend";
 
@@ -43,10 +43,33 @@ type PrsTend = Tend<PrsDraw, WorkerCard> & WorkerTend & ManagedCommandHost;
 const isWorking = (state: WorkerSummary["state"]) => state === "running" || state === "pending";
 const isGone = (state: WorkerSummary["state"]) => state === "archived" || state === "departed";
 
-/** The reports workers filed, waiting for the tick that settles them. */
-const mailbox = new Map<string, Report[]>();
-const file = (sessionId: string, report: Report) => { mailbox.set(sessionId, [...(mailbox.get(sessionId) ?? []), report]); };
-const take = (sessionId: string): Report | null => mailbox.get(sessionId)?.shift() ?? null;
+type Filed = { session: string; report: Report };
+/** The reports workers filed, kept on disk beside the state until the tick that settles them, so a reload of the context loses none; one at a time, so a filing and a taking never read the same page. */
+export const mailboxOf = (path: string) => {
+	let chain: Promise<unknown> = Promise.resolve();
+	const serially = <T>(work: () => Promise<T>): Promise<T> => {
+		const next = chain.then(work, work);
+		chain = next;
+		return next;
+	};
+	const readAll = async (): Promise<Filed[]> => {
+		try { return JSON.parse(await readFile(path, "utf8")) as Filed[]; } catch { return []; }
+	};
+	const writeAll = async (filed: Filed[]) => {
+		await mkdir(dirname(path), { recursive: true });
+		await writeFile(path, JSON.stringify(filed, null, 2));
+	};
+	return {
+		file: (session: string, report: Report) => serially(async () => { await writeAll([...(await readAll()), { session, report }]); }),
+		take: (session: string) => serially(async (): Promise<Report | null> => {
+			const filed = await readAll();
+			const index = filed.findIndex((entry) => entry.session === session);
+			if (index === -1) return null;
+			await writeAll(filed.filter((_, at) => at !== index));
+			return filed[index]!.report;
+		}),
+	};
+};
 
 const reportInput = {
 	kind: { type: "string", enum: ["pushed", "ready", "reviewed", "question", "nothing", "failed"], description: "pushed (the fix is pushed; head, summary, why), ready (the fix is committed and held for a person's eyes, not pushed; summary, why), reviewed (a verdict with findings; land says whether it is posted as filed or held as a draft, why says why), question (only a person can decide), nothing (nothing to do at this head), failed." },
@@ -85,6 +108,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 	const contextId = profile.state.contextId("prs");
 	const babysitting = babysittingOf(settings, { me: contextId, prs: contextId });
 	const repository = `${settings.owner}/${settings.repo}`;
+	const mailbox = mailboxOf(join(dirname(settings.statePath), "prs.reports.json"));
 	const runners = new WeakMap<object, ManagedCommandRunner>();
 	const gh = (tend: PrsTend, args: string[]) => {
 		const runner = runners.get(tend) ?? budgetedRunner(createManagedCommandRunner(tend));
@@ -146,7 +170,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 			});
 		},
 		workers: {
-			findOrCreate: async (remembered, { goal, branch }) => {
+			findOrCreate: async (remembered, { goal, branch, refs = [] }) => {
 				const { tend, ctx } = current();
 				const delegate = async () => {
 					const worker = await delegation.delegate(tend, workerContext(ctx), {
@@ -154,6 +178,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 						goal,
 						origin: { kind: "context", contextId: "prs", goal: goal.split("\n")[0] ?? goal },
 						workspace: { mode: "isolated", repository: managedRepositoryOf(settings.workspaceRepo), branch },
+						...(refs.length === 0 ? {} : { refs }),
 					});
 					return { id: worker.sessionId };
 				};
@@ -173,7 +198,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 				await delegation.dismiss(tend, workerContext(ctx), { sessionId: session.id });
 			},
 		},
-		reports: { take: async (session) => take(session.id) },
+		reports: { take: (session) => mailbox.take(session.id) },
 		ledger: { append: (record) => appendLedger(ledgerPath(process.env, "prs"), record) },
 	});
 
@@ -186,6 +211,18 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 			await store.load();
 		}
 		return store;
+	};
+
+	/** The PR a reporting session is on: the one whose memory holds it, else the one the ref it wears names when that PR is on the board — adopted under the fix lane, watched from that session on. */
+	const subjectOfReporter = async (standing: Store, ctx: ContextProps, sessionId: string): Promise<number | null> => {
+		const remembered = standing.subjectOfSession(sessionId);
+		if (remembered !== null) return remembered.pr;
+		const worn = ctx.sessions.find((session) => session.id === sessionId)?.refs?.find((ref) => ref.kind === "pr");
+		const pr = worn === undefined ? null : Number(worn.id.replace(/^#/, ""));
+		if (pr === null || !standing.rows().some((row) => row.number === pr)) return null;
+		const now = Date.now();
+		await standing.actions.adopt(pr, { id: sessionId, running: true, checkout: "", startedAt: now, lastActiveAt: now });
+		return pr;
 	};
 
 	const drawOf = (standing: Store): PrsDraw => {
@@ -325,11 +362,18 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 			report: {
 				description: "File the outcome of your work on the pull request: pushed, ready, reviewed, question, nothing or failed. The context acts on it on its next tick.",
 				input: reportInput,
-				run: async (_tend, input: InferActionInput<typeof reportInput>, ctx: ActionProps) => {
+				run: async (tend, input: InferActionInput<typeof reportInput>, ctx: ActionProps) => {
 					const caller = callerOf(ctx.caller);
 					if (caller.kind !== "agent") throw new Error("Only a worker files a report.");
-					file(caller.sessionId, reportOf(input));
-					return { accepted: true };
+					const report = reportOf(input);
+					const standing = await storeOf(tend as PrsTend, ctx);
+					const pr = await subjectOfReporter(standing, ctx, caller.sessionId);
+					if (pr === null) {
+						console.warn(`[prs] refused a ${report.kind} report from session ${caller.sessionId}: no pull request remembers it and it wears no pr ref.`);
+						throw new Error(`No pull request remembers session ${caller.sessionId}, so this ${report.kind} report has nowhere to settle. Say which PR you are on and ask a person to press Fix or Review on it.`);
+					}
+					await mailbox.file(caller.sessionId, report);
+					return { accepted: true, pr };
 				},
 			},
 			babysit: {

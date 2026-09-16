@@ -10,6 +10,8 @@ export type Claim = { agent: string; by: string; createdAt: number; ageMs: numbe
 
 export type GitHubFacts = {
   number: number; title: string; url: string; author: string; head: Head; headRef: string; baseRef: string
+  /** The base branch's tip as GitHub read it: the commit a rebase lands on. */
+  baseHead: Head
   openedAt: number
   isDraft: boolean; isMerged: boolean; isAdr: boolean
   hasConflicts: boolean; isCiFailing: boolean; isCiGreen: boolean
@@ -41,7 +43,7 @@ export const PULLS_QUERY = `
       pullRequests(states: OPEN, first: 25, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
         pageInfo { hasNextPage endCursor }
         nodes {
-          number title url createdAt author { login } headRefOid headRefName baseRefName isDraft mergeable reviewDecision
+          number title url createdAt author { login } headRefOid headRefName baseRefName baseRefOid isDraft mergeable reviewDecision
           autoMergeRequest { enabledAt }
           mergeQueueEntry { position }
           queueEvents: timelineItems(last: 1, itemTypes: [ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT]) {
@@ -66,7 +68,7 @@ export const PULLS_QUERY = `
   }`
 
 export type PullNode = {
-  number: number; title: string; url: string; createdAt: string; author: { login: string }; headRefOid: string; headRefName: string; baseRefName: string
+  number: number; title: string; url: string; createdAt: string; author: { login: string }; headRefOid: string; headRefName: string; baseRefName: string; baseRefOid: string
   isDraft: boolean; mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN"
   reviewDecision: "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null
   autoMergeRequest: { enabledAt: string } | null
@@ -98,7 +100,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
   const rollup = commit?.statusCheckRollup?.state
   return {
     number: node.number, title: node.title, url: node.url, author: node.author.login, head: node.headRefOid,
-    headRef: node.headRefName, baseRef: node.baseRefName,
+    headRef: node.headRefName, baseRef: node.baseRefName, baseHead: node.baseRefOid,
     openedAt: Date.parse(node.createdAt),
     isDraft: node.isDraft, isMerged: false,
     isAdr: node.labels.nodes.some((label) => label.name === "adr"),
@@ -180,7 +182,7 @@ const dequeuedReasonOf = (event: QueueEvent | undefined, entry: unknown, committ
 export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number): GitHubFacts => ({
   ...(previous ?? { ...NO_FACTS }), number, isMerged: true,
 })
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdictAt: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdictAt: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false }
 
 // A thread is the author's while the reviewer had the last word. Resolving is the reviewer's
 // signal, not the author's, so "unresolved" alone never means "not handled".
