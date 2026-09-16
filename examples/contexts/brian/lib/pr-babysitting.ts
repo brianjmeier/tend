@@ -71,25 +71,20 @@ export const createPrBabysitting = (inbox: Inbox) => {
 		if (babysitsAnotherPr(pr, sessionId)) throw new Error("This session already babysits another PR.");
 		return held;
 	};
-	/** Compaction is a courtesy to the watch ahead, never its gate: a session pi will not compact (too small, or a turn that began since the tick's glance) still moves, and the refusal is the tick's to report. */
-	const compacted = async (item: Request<Handoff>, input: Advance): Promise<string | null> => {
-		try { await input.compact(item.input.sessionId); return null; } catch (error) { return messageOf(error); }
+	type Act = (item: Request<Handoff>, input: Advance, report: (error: string) => void) => Promise<void>;
+	const move: Act = (item, input) => input.move(item.input.sessionId);
+	const adopt: Act = async (item, input) => { await input.watch(item.input); inbox.settle(item.id, { result: { sessionId: item.input.sessionId } }); };
+	const compactThen = (next: Act): Act => async (item, input, report) => {
+		try { await input.compact(item.input.sessionId); } catch (error) { report(`The session goes on uncompacted: ${messageOf(error)}`); }
+		await next(item, input, report);
 	};
-	const acts: Record<Step, (item: Request<Handoff>, input: Advance) => Promise<string | null>> = {
-		ignore: async () => null,
-		wait: async () => null,
-		revive: async (item, input) => { await input.revive(item.input.sessionId); return null; },
-		handOver: async (item, input) => {
-			const refusal = await compacted(item, input);
-			await input.move(item.input.sessionId);
-			return refusal === null ? null : `The session moves uncompacted: ${refusal}`;
-		},
-		compactAndAdopt: async (item, input) => {
-			const refusal = await compacted(item, input);
-			await acts.adopt(item, input);
-			return refusal === null ? null : `The session is watched uncompacted: ${refusal}`;
-		},
-		adopt: async (item, input) => { await input.watch(item.input); inbox.settle(item.id, { result: { sessionId: item.input.sessionId } }); return null; },
+	const acts: Record<Step, Act> = {
+		ignore: async () => {},
+		wait: async () => {},
+		revive: (item, input) => input.revive(item.input.sessionId),
+		handOver: compactThen(move),
+		compactAndAdopt: compactThen(adopt),
+		adopt,
 	};
 	return {
 		request: async (input: { pr: number; sessionId: string; source: string; prepare(): Promise<Babysitter> }) => {
@@ -106,10 +101,8 @@ export const createPrBabysitting = (inbox: Inbox) => {
 			for (const item of inbox.pending(BABYSIT).map(withHandoff)) {
 				const session = input.sessions.find((candidate) => candidate.id === item.input.sessionId) ?? null;
 				const facts: Facts = { session, isSource: input.contextId === item.input.source, isDestination: input.contextId === input.destination };
-				try {
-					const reported = await acts[stepOf(facts)](item, input);
-					if (reported !== null) errors.push({ pr: item.input.pr, error: reported });
-				} catch (error) { errors.push({ pr: item.input.pr, error: messageOf(error) }); }
+				const report = (error: string) => { errors.push({ pr: item.input.pr, error }); };
+				try { await acts[stepOf(facts)](item, input, report); } catch (error) { report(messageOf(error)); }
 			}
 			return errors;
 		}),

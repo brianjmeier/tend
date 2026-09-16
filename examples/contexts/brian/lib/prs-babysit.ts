@@ -41,6 +41,7 @@ const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, setting
 /** The handoff as one context works it: a Worker's request into PRs' inbox, and this context's part of every tick — the source compacts and moves, PRs binds the watch. */
 export const babysittingOf = (settings: Settings, contexts: Contexts) => {
 	const handoff = createPrBabysitting(requests(contexts.prs));
+	let lastReported = new Map<number, string>();
 	return {
 		request: (tend: ManagedCommandHost, ctx: Context, prNumber: number, babysitter: string) => {
 			if (!ctx.sessions.some((session) => session.id === babysitter)) throw new Error("The babysitting session must belong to this context.");
@@ -54,11 +55,11 @@ export const babysittingOf = (settings: Settings, contexts: Contexts) => {
 				},
 			});
 		},
-		/** Every tick's report lands in the daemon log: a handoff that cannot advance is otherwise a session that never leaves. */
 		advance: async (input: Omit<Advance, "contextId" | "destination">) => {
 			const reported = await handoff.advance({ ...input, contextId: contexts.me, destination: contexts.prs });
-			for (const item of reported) console.error(`[${contexts.me}] babysit #${item.pr}: ${item.error}`);
-			return reported;
+			const standing = new Map(reported.map((item) => [item.pr, item.error]));
+			for (const [pr, error] of standing) if (lastReported.get(pr) !== error) console.error(`[${contexts.me}] babysit #${pr}: ${error}`);
+			lastReported = standing;
 		},
 	};
 };
