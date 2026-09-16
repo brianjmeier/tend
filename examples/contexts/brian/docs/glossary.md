@@ -87,10 +87,44 @@ still different questions asked at different moments.
   fix lane's “fold stack”: a parent may have several children, each child has
   one parent, and each child rebases onto that immediate parent. Tend uses one
   topology for visual nesting and base-before-child fixing.
-- **Draft** — a completed review awaiting Brian in **Your call**. It holds the
-  lease until Post or Discard. It is not a GitHub draft PR.
-- **Ledger** — the durable history of settled reviews. It records outcomes, not
-  in-flight state; the board is the single authority for what is in flight.
+- **Draft** — a review, a spec or a write a worker **held**: it waits on the
+  desk under **Needs you** until Post or Discard. It is not a GitHub draft PR.
+- **Land** — a worker's finished work taking effect without a person's eyes
+  on it first: a fix is pushed, a review is posted, a spec is commented on
+  the ticket, a pull request is opened. The worker decides, by the landing
+  judgment (`lib/landing-judgment.ts`, one prompt in every lane brief), and
+  files its report with `land: true` and one specific sentence `why`. The
+  row says the reason (`pushed · <why>`, `Specced · <why>`); prs gathers
+  landed rows under the **Landed** plate until the next head. Never a
+  setting: the rail (`off · on`) says whether a lane starts, never what its
+  worker may finish.
+- **Hold** — the worker's other answer: the work is done but waits for a
+  person. A fix is committed and not pushed (`ready`, lead **Push** → the
+  worker is told `Push it.`); a review or a spec is filed with `land: false`
+  and waits as a draft (lead **Post**); a build's branch is pushed and the
+  pull request not opened (`ready`, lead **Open** → `Open the pull
+  request.`); a Backlog write (`comment` · `create` · `split` · `update`)
+  carries `hold: <why>` and waits as the ticket's one proposal. The row says
+  `<state> · held: <why>` — the worker's reason, in its words. The judgment
+  names six holds: it reaches someone · bigger than the ask · you disagree ·
+  the evidence is thin · the first time · a question is open.
+- **Ledger** — the append-only record of every landing and hold
+  (`lib/ledger.ts`): `{at, context, lane, subject: {id, url, title}, stamp,
+  land, why, session}`, one JSON line per record in
+  `$XDG_STATE_HOME/tend/ledger/<context>.jsonl`, written by the lane store
+  the moment an outcome carries a landing. Read with `readLedger(contexts,
+  since)`, oldest first. It records decisions, not in-flight state; the
+  board is the single authority for what is in flight. (Before 2026-09-15 the
+  word named the old reviewer's history of settled reviews.)
+- **Retrospective** — the loop that tunes the landing judgment
+  (`contexts/retrospective/`, manual: a **Run** press). One worker reads the
+  last seven days of both ledgers — never a record younger than a day —
+  and what happened since on GitHub, Linear and Slack: a reviewer who caught
+  what we missed, a revert, a decision of ours a person later changed, a
+  builder's gap, a scope blown past. It files findings against the seven
+  questions, proposes edits to the criteria (quoting the line, the new line,
+  the cases) for a person to post, and writes missing facts to shared memory.
+  It never edits the criteria itself.
 - **Digest** — the market read's rows (`ReviewDigest`), the name kept from the
   watchdog feed it replaced on 2026-08-28.
 - **Lease** — a cross-repository claim on a PR, honoured by every developer's

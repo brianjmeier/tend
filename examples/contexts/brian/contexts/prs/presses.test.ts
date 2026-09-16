@@ -111,7 +111,7 @@ describe("Review on a PR a session of ours already reviewed", () => {
 		const tend = await standing({ prs: [theirs({ head: REVIEWED_HEAD })] });
 		await tend.press.review(3462, "the migration is the risky part");
 		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain("Brian says: the migration is the risky part");
+		expect(started(tend)[0]!.goal).toContain("@brian says: the migration is the risky part");
 	});
 });
 
@@ -237,7 +237,7 @@ describe("what Brian types reaches the worker", () => {
 		expect(started(tend)).toEqual([]);
 		expect((await tend.remembered(3462)).instructions).toEqual(["what did you leave in the worktree?"]);
 		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain("Brian says: what did you leave in the worktree?");
+		expect(started(tend)[0]!.goal).toContain("@brian says: what did you leave in the worktree?");
 	});
 });
 
@@ -250,7 +250,7 @@ describe("a Review that cannot start yet still keeps Brian's words", () => {
 		expect((await tend.remembered(3462)).instructions).toEqual(["is the schema change backward compatible?"]);
 		tend.github(3462, { isDraft: false });
 		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain("Brian says: is the schema change backward compatible?");
+		expect(started(tend)[0]!.goal).toContain("@brian says: is the schema change backward compatible?");
 	});
 });
 
@@ -280,7 +280,7 @@ describe("Fix on a child whose parent still owes a fix", () => {
 		expect(row(tend, 2)).toMatchObject({ plate: "working", headline: "Pending fix · waiting for its parent" });
 		tend.github(1, { ci: "green" });
 		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain("Brian says: rebase onto b/1 once it is green");
+		expect(started(tend)[0]!.goal).toContain("@brian says: rebase onto b/1 once it is green");
 	});
 
 	test("Stop while queued lets the press go: nothing starts when the parent is done", async () => {

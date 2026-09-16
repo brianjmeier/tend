@@ -68,7 +68,11 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   landing judgment (`lib/landing-judgment.ts`, one prompt for every lane of
   both contexts) in place of a leash, and the worker decides whether its
   work lands or holds for Brian's eyes, filing `land` and one specific
-  sentence `why`. `settle` reads no switch: a `pushed` is landed and an
+  sentence `why`. `fixBrief` says landing is pushing and holding is a commit
+  not pushed (`ready`, until `Push it.`); `reviewBrief` and `rereviewBrief`
+  say landing is the review posted as filed and holding is `land: false`;
+  no brief carries a name — it says "a person", and Brian's words ride at
+  the end as `@<settings.me> says:`. `settle` reads no switch: a `pushed` is landed and an
   act on GitHub; a `ready` is a fix committed and held — handled at this
   head so nothing restarts — until **Push** tells the worker `Push it.` and
   it files `pushed`; a `reviewed` with `land` is posted as filed, one

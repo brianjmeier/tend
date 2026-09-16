@@ -49,10 +49,14 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
 - **briefs.ts** — what a spec worker and a builder are told: the verbs by
   name, `ask` before assuming (`to: you` · the ticket · the product channel,
   posted through the worker's own Slack tool behind its per-message
-  permission and recorded as `to: {slack}`), the leash for the lane's mode,
-  the branch, `unclear` when the scope is not pinned, `babysit` + `done` when
+  permission and recorded as `to: {slack}`), the landing judgment
+  (`lib/landing-judgment.ts`) and what landing and holding is for the lane —
+  a spec commented on the ticket or held as a draft with `land: false`; a
+  build's pull request opened, or its branch pushed and `ready` filed until
+  `Open the pull request.` — `hold: <why>` on any write on the way, the
+  branch, `unclear` when the scope is not pinned, `babysit` + `done` when
   the PR is open, `update {status: "done"}` on merge, the report as the
-  completion boundary.
+  completion boundary. No brief carries a name: it says "a person".
 - **report.ts** — `reportInput` and `reportOf`: `spec{body, land, why} ·
   done{summary, pr?, why} · ready{summary, branch, why} · nothing{reason} ·
   failed{reason} · unclear{questions}`; a missing field is refused by name.

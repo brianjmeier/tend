@@ -233,19 +233,19 @@ describe("a pressed Fix", () => {
 		expect((await tend.remembered(3260)).instructions).toEqual(["rebase onto main and squash the fixups"]);
 		tend.github(3260, { ci: "failing" });
 		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain("Brian says: rebase onto main and squash the fixups");
+		expect(started(tend)[0]!.goal).toContain("@brian says: rebase onto main and squash the fixups");
 	});
 
 	test("Brian's words ride every brief until the worker reports; a push by the worker clears them", async () => {
 		const tend = await standing({ prs: [red(3260)] });
 		await tend.press.fix(3260, "keep the migration in one commit");
 		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain("Brian says: keep the migration in one commit");
+		expect(started(tend)[0]!.goal).toContain("@brian says: keep the migration in one commit");
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		await tend.press.fix(3260);
 		await tend.tick();
-		expect(spoken(tend)[0]!.words).toContain("Brian says: keep the migration in one commit");
+		expect(spoken(tend)[0]!.words).toContain("@brian says: keep the migration in one commit");
 		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED });
 		tend.github(3260, { head: PUSHED, lastCommitBy: ME, ci: "running" });
 		await tend.tick();
@@ -257,7 +257,7 @@ describe("a pressed Fix", () => {
 		await tend.press.fix(3260, "keep the migration in one commit");
 		tend.github(3260, { head: PUSHED });
 		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain("Brian says: keep the migration in one commit");
+		expect(started(tend)[0]!.goal).toContain("@brian says: keep the migration in one commit");
 	});
 
 	test("the brief carries the landing judgment, switch on or pressed alike: the worker decides whether its fix lands or holds, never a setting", async () => {
@@ -290,7 +290,7 @@ describe("a fix worker's report", () => {
 		await tend.press.answer(3260, "keep both");
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
-		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Brian says: keep both") }]);
+		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("@brian says: keep both") }]);
 		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Stop" });
 	});
 
@@ -604,7 +604,7 @@ describe("Reviewing on", () => {
 		expect(row(tend, 7)).toMatchObject({ plate: "needsYou", headline: "asks you · is the feature flag meant to ship on?", press: "Answer" });
 		await tend.press.answer(7, "yes, on");
 		await tend.tick();
-		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Brian says: yes, on") }]);
+		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("@brian says: yes, on") }]);
 	});
 });
 

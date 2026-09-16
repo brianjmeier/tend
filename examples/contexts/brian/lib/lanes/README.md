@@ -95,10 +95,19 @@ The switch says whether a lane starts, never what its worker may finish.
 Every brief carries `lib/landing-judgment.ts` — one prompt for every lane
 of both contexts — and the worker decides whether its finished work lands
 or holds for a person's eyes, filing `land` and one specific sentence
-`why`. `settle` turns that into an outcome with a `landing`; the memory
-keeps it; the row says it; the ledger records it for the retrospective
-(`lib/ledger.ts`: `$XDG_STATE_HOME/tend/ledger/<context>.jsonl`,
-`readLedger(contexts, since)`).
+`why`. The judgment is the ruling's text verbatim — land by default; hold
+when it reaches someone, is bigger than the ask, you disagree, the evidence
+is thin, it is the first time, or a question is open — and each brief then
+says in one line what landing and holding *is* for its lane: fix — push, or
+commit without pushing and file `ready`; review and spec — posted or
+commented as filed, or filed with `land: false` and held as a draft; build
+— the pull request opened, or the branch pushed and `ready` filed. No brief
+carries a name: it says "a person", and the person's own words ride under
+`settings.me` where a sentence needs one. `settle` turns the report into an
+outcome with a `landing`; the memory keeps it; the row says it; the ledger
+records it for the retrospective (`lib/ledger.ts`:
+`$XDG_STATE_HOME/tend/ledger/<context>.jsonl`, `readLedger(contexts,
+since)`).
 
 ## The handoff seam
 

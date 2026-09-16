@@ -26,45 +26,59 @@ export { activeWorkers, candidates, withinCapacity } from "./lib/lanes/lane"
 
 const lines = (parts: Array<string | false | null>) => parts.filter((part): part is string => typeof part === "string").join("\n")
 
-const REPORT_CONTRACT = [
+// What landing and holding is for each lane, said right after the judgment. A fix lands by pushing and holds as a commit that is not pushed; a review lands by being posted and holds as a draft. The person is `settings.me` wherever a sentence needs one; no brief carries a name.
+const FIX_LANDING = "Landing here is pushing: push the branch and file `pushed`. Holding is committing without pushing: leave the commits on the branch, do not push, and file `ready` — a person reads the branch and tells you `Push it.`, and you then push and file `pushed`."
+const REVIEW_LANDING = "Landing here is the review being posted on GitHub as you filed it: file `reviewed` with `land: true`. Holding is filing `reviewed` with `land: false`: the review waits as a draft for a person to read and post."
+
+const saidBy = (me: string, instruction: string | null) => instruction !== null && `\n@${me} says: ${instruction}`
+
+const FIX_REPORT = [
   "Finish by filing `actions.prs.report` — the report is the completion boundary, never prose alone:",
-  "- kind `pushed` with `head` (the full 40-hex SHA you pushed) and `summary`;",
-  "- kind `question` with `question` when only Brian can decide — one concrete question;",
+  "- kind `pushed` with `head` (the full 40-hex SHA you pushed), `summary` and `why`;",
+  "- kind `ready` with `summary` and `why` when you held the fix — committed, not pushed;",
+  "- kind `question` with `question` when only a person can decide — one concrete question;",
   "- kind `nothing` with `reason` when there was nothing to do at this head;",
+  "- kind `failed` with `reason` when you could not finish.",
+]
+
+const REVIEW_REPORT = [
+  "Finish by filing `actions.prs.report` — the report is the completion boundary, never prose alone:",
+  "- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES | COMMENT), `summary` (the review body), `findings` (one line each), `land` and `why`;",
+  "- kind `question` with `question` when a material clarification prevents a verdict;",
   "- kind `failed` with `reason` when you could not finish.",
 ]
 
 export const fixBrief = (pr: PullRequest, me: string) => lines([
   `Fix PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}.`,
   "Use the `pr-fix-agent` skill. Start with `git status`; treat every finding as a hypothesis; test and typecheck the touched scope; commit only this PR's branch.",
-  landingJudgment(),
   pr.gh.hasConflicts && `- Rebase onto ${pr.gh.baseRef}; resolve conflicts.`,
   pr.gh.dequeuedReason !== null && `- The merge queue dropped this PR (${pr.gh.dequeuedReason}): rebase onto ${pr.gh.baseRef}, make the queue's CI pass, then re-enable auto merge.`,
   pr.gh.isCiFailing && `- CI is failing; make it green.`,
   pr.gh.hasChangesRequested && `- A reviewer requested changes; address them.`,
   threadsAwaitingAuthor(pr.gh, me).length > 0 && `- ${threadsAwaitingAuthor(pr.gh, me).length} review threads await your reply.`,
   `- Reply in every review thread you address; do not resolve human threads (resolve bot threads you fully addressed).`,
-  ...REPORT_CONTRACT,
-  pr.memory.instruction !== null && `\nBrian says: ${pr.memory.instruction}`,
+  landingJudgment(),
+  FIX_LANDING,
+  ...FIX_REPORT,
+  saidBy(me, pr.memory.instruction),
 ])
 
-export const reviewBrief = (pr: PullRequest) => lines([
+export const reviewBrief = (pr: PullRequest, me: string) => lines([
   `Review PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}.`,
   "Use the `review-pr` skill in Tend PR-context mode. Do not post to GitHub yourself; the PRs context posts.",
   pr.gh.myLastReviewAt !== null && `You reviewed ${short(pr.gh.myLastReviewAt)} before; review the diff since then.`,
   pr.gh.isAdr && `- This is an ADR: never approve — its owners read and sign it off themselves. Request changes or comment; an approving verdict is posted as a comment saying so.`,
-  "Finish by filing `actions.prs.report` — the report is the completion boundary, never prose alone:",
-  "- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES | COMMENT), `summary` (the review body), `findings` (one line each) and `needsBrian`;",
-  "- kind `question` with `question` when a material clarification prevents a verdict;",
-  "- kind `failed` with `reason` when you could not finish.",
   landingJudgment(),
-  pr.memory.instruction !== null && `\nBrian says: ${pr.memory.instruction}`,
+  REVIEW_LANDING,
+  ...REVIEW_REPORT,
+  saidBy(me, pr.memory.instruction),
 ])
 
 export const rereviewBrief = (pr: PullRequest, draft: Review) => lines([
   `Your draft review of PR #${pr.gh.number} covers head ${short(draft.head)}. The head moved from ${short(draft.head)} to ${short(pr.gh.head)}.`,
-  `Refetch, review the diff since ${short(draft.head)}, and file \`reviewed\` again at ${short(pr.gh.head)} with the findings that still hold. Do not post to GitHub yourself.`,
+  `Refetch, review the diff since ${short(draft.head)}, and file \`reviewed\` again at ${short(pr.gh.head)} with the findings that still hold, deciding afresh whether it lands or holds. Do not post to GitHub yourself.`,
   landingJudgment(),
+  REVIEW_LANDING,
 ])
 
 export const startWorker = (pr: PullRequest, lane: LaneName, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh()): Promise<Outcome> => startLaneWorker(pr, lane, io, brief, pr.gh.head, pr.gh.headRef, handoff)
@@ -117,7 +131,7 @@ export const reviewLane: Lane = {
   switch: "reviewing",
   needsWorker: true,
   rules: [...theirs, ...unclaimed, isCiGreenToReview, isReviewWanted, isNotClaimedByAnother, isNotReviewedAtHead, isNotGivenUp, isAllowed],
-  work: (pr, io, handoff) => startReviewer(pr, io, reviewBrief(pr), handoff),
+  work: (pr, io, handoff) => startReviewer(pr, io, reviewBrief(pr, io.settings.me), handoff),
 }
 
 export const cleanupLane: Lane = {

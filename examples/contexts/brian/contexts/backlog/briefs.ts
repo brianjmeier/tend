@@ -1,4 +1,4 @@
-// briefs.ts — what a spec worker and a builder are told: the verbs by name, whom to ask and how, the landing judgment, and the report as the completion boundary. Imports memory and settings (a type), lib/landing-judgment. Nothing here reaches node: safe anywhere.
+// briefs.ts — what a spec worker and a builder are told: the verbs by name, whom to ask and how, the landing judgment with what landing and holding is for the lane, `hold` on a write, and the report as the completion boundary. Imports memory and settings (a type), lib/landing-judgment. Nothing here reaches node: safe anywhere.
 
 import { landingJudgment } from "./lib/landing-judgment"
 import type { Subject } from "./memory"
@@ -13,10 +13,15 @@ const aboutOf = (subject: Subject) => `about: {kind: "ticket", id: "${subject.ti
 
 const asking = (settings: Settings, subject: Subject) => lines([
   `Ask, don't assume — \`actions.backlog.ask\` with \`${aboutOf(subject)}\` on every ask, then end your turn; the answer reaches you as mail:`,
-  "- `to: {kind: \"you\"}` when only Brian can decide.",
+  "- `to: {kind: \"you\"}` when only a person can decide.",
   `- \`to: {kind: "ticket", id: "${subject.ticket.id}"}\` to ask the reporter on the ticket; the next comment answers.`,
-  `- The product channel, ${channelOf(settings)}, for a product question: post the thread through your own Slack tool first — every post asks Brian's permission on your own dialog; accept the dialog and never work around it — then record it with \`to: {kind: "slack", channel: "${channelOf(settings)}", thread}\` and \`actions.backlog.comment\` the thread's link onto the ticket. If the Slack tool refuses or the post fails, report \`failed\` with the reason rather than skipping the thread.`,
+  `- The product channel, ${channelOf(settings)}, for a product question: post the thread through your own Slack tool first — every post asks a person's permission on your own dialog; accept the dialog and never work around it — then record it with \`to: {kind: "slack", channel: "${channelOf(settings)}", thread}\` and \`actions.backlog.comment\` the thread's link onto the ticket. If the Slack tool refuses or the post fails, report \`failed\` with the reason rather than skipping the thread.`,
 ])
+
+// What landing and holding is for each lane, said right after the judgment: a spec lands as a comment on the ticket and holds as a draft; a build lands as an open pull request and holds as a pushed branch. Every write on the way lands at once unless the worker gives `hold`. No brief carries a name: the person is `settings.me` where a sentence needs one.
+const SPEC_LANDING = "Landing here is the spec being commented on the ticket as you filed it: file `spec` with `land: true`. Holding is filing `spec` with `land: false`: the spec waits as a draft for a person to read and post."
+const BUILD_LANDING = "Landing here is opening the pull request: open it, then in the same turn `actions.workers.babysit {pr}` to watch it from this session, and file `done` with `summary`, `pr` and `why` — end your turn after both. Holding is pushing the branch without opening the pull request: file `ready` with `summary`, `branch` and `why` — a person reads the branch and tells you `Open the pull request.`, and you then open it, babysit it and file `done`."
+const HOLDING_A_WRITE = "The same judgment holds for every write you make on the way: `actions.backlog.comment`, `create`, `split` and `update` land on the ticket at once unless you give `hold` — one specific sentence why — and the write then waits for a person as the ticket's one proposal, posted or discarded on the desk."
 
 export const specBrief = (subject: Subject, settings: Settings) => lines([
   `Spec ticket ${subject.ticket.id}: ${subject.ticket.title}.`,
@@ -28,8 +33,10 @@ export const specBrief = (subject: Subject, settings: Settings) => lines([
   asking(settings, subject),
   "Never write code, and never change the ticket through Linear yourself: the Backlog posts.",
   landingJudgment(),
+  SPEC_LANDING,
+  HOLDING_A_WRITE,
   "Finish by filing `actions.backlog.report` — the report is the completion boundary, never prose alone:",
-  "- kind `spec` with `body`: the spec, in markdown; it goes onto the ticket as a comment, and the builder reads that comment as the plan.",
+  "- kind `spec` with `body`, `land` and `why`: the spec, in markdown; it goes onto the ticket as a comment, and the builder reads that comment as the plan.",
   "- kind `failed` with `reason` when you could not finish.",
   subject.memory.instruction !== null && `\n${subject.memory.instruction}`,
 ])
@@ -40,12 +47,15 @@ export const buildBrief = (subject: Subject, settings: Settings) => lines([
   `Build ticket ${subject.ticket.id}: ${subject.ticket.title}.`,
   subject.ticket.body.length > 0 && `\n${subject.ticket.body}\n`,
   "The plan is the ticket's last spec comment: read it with `actions.backlog.read` before anything else. When the scope is not pinned, file `actions.backlog.report` with kind `unclear` and concrete `questions` — the ticket goes back to Spec with them — and end your turn; do not guess. For a small thing, ask instead:",
-  `- \`actions.backlog.ask\` with \`${aboutOf(subject)}\` and \`to: {kind: "you"}\` when only Brian can decide, or \`to: {kind: "ticket", id: "${subject.ticket.id}"}\` for the reporter; end your turn and the answer reaches you as mail.`,
+  `- \`actions.backlog.ask\` with \`${aboutOf(subject)}\` and \`to: {kind: "you"}\` when only a person can decide, or \`to: {kind: "ticket", id: "${subject.ticket.id}"}\` for the reporter; end your turn and the answer reaches you as mail.`,
   `Work on branch \`${branchOf(subject, settings)}\` from the default branch; commit only this ticket's change; test and typecheck the scope you touched. Start with \`git status\`.`,
   landingJudgment(),
-  "Open the pull request when the work is on it. Then, in the same turn: `actions.workers.babysit {pr}` to watch it from this session, and file `actions.backlog.report` with kind `done`, `summary` and `pr` — end your turn after both. When the pull request merges, `actions.backlog.update` the ticket with `{status: \"done\"}`.",
+  BUILD_LANDING,
+  HOLDING_A_WRITE,
+  "When the pull request merges, `actions.backlog.update` the ticket with `{status: \"done\"}`.",
   "Finish by filing `actions.backlog.report` — the report is the completion boundary, never prose alone:",
-  "- kind `done` with `summary` and `pr` once the pull request is open;",
+  "- kind `done` with `summary`, `pr` and `why` once the pull request is open;",
+  "- kind `ready` with `summary`, `branch` and `why` when you held it — the branch pushed, the pull request not opened;",
   "- kind `unclear` with `questions` when the scope is not pinned;",
   "- kind `nothing` with `reason` when there was nothing to do;",
   "- kind `failed` with `reason` when you could not finish.",
