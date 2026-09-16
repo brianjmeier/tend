@@ -1,16 +1,17 @@
 // view.ts — a ticket's situation, and the one record the page draws from it. The plate is the source's status (page.ts's table); the situation gives the press and the headline. Imports memory, rules, lanes, page, lib/lanes.
 
-import { specLane, specModeOf, startLane } from "./lanes"
+import { specLane, startLane } from "./lanes"
 import { pressed } from "./lib/lanes/lane"
 import { pick } from "./lib/lanes/rules"
-import { currentSession, type LaneName, type Proposal, type Session, type Subject, type Switches, type WornRef } from "./memory"
+import { currentSession, hasLandedAt, isHeldAt, type Landed, type LaneName, type Proposal, type Session, type Subject, type Switches, type WornRef } from "./memory"
 import { PLATE_OF_STATUS } from "./page"
-import { hasBuilder, hasChangedSinceSpec, hasGivenUp, isMuted, isSpeccedFor, isSpeccing, ME, stops, waits, type Holds } from "./rules"
+import { hasBuilder, hasChangedSinceSpec, hasGivenUp, isMuted, isSpeccedFor, isSpeccing, ME, stampOf, stops, waits, type Holds } from "./rules"
 import type { Priority, Status } from "./sources/contract"
 
 export type Plate = "now" | "next" | "later" | "notNow"
 export type Tone = "bad" | "warn" | "ok" | "none"
-export type Press = "spec" | "start" | "go" | "answer" | "post" | "stop" | "unmute" | null
+/** `open`: the builder held its branch for Brian's eyes; Open tells it to open the pull request. */
+export type Press = "spec" | "start" | "open" | "answer" | "post" | "stop" | "unmute" | null
 /** The row's life, the kit's words: needs — a press waits on Brian, or a worker failed twice · working — a lane is on it · broken — a start the daemon refused · resting otherwise; a wait on another party rests. */
 export type RowState = "needs" | "working" | "broken" | "resting"
 
@@ -32,8 +33,8 @@ export type Row = {
   headlineTone: Tone
   press: Press
   isSpecced: boolean; changedSinceSpec: boolean
-  /** The lane waiting for Go, under ask. */
-  wants: LaneName | null
+  /** The worker's last word on landing its work — landed or held, by which lane at which stamp, and why — as the headline says it; null before any. */
+  landing: Landed<LaneName> | null
   question: string | null; draft: Proposal | null; instruction: string | null
   sessions: Partial<Record<LaneName, Session>>
   /** The session the ticket is with now: the running one, else the latest. */
@@ -48,18 +49,26 @@ const isBlocked: Holds   = (s) => s.ticket.blockedBy.length > 0
 const isInReview: Holds  = (s) => s.ticket.status === "inReview"
 /** A builder sent it back: unspecced, with the builder's questions remembered and no press or worker on it yet. */
 const isBackToSpec: Holds = (s) => !isSpeccedFor(s) && s.memory.instruction !== null && !s.memory.pressed
-const wantsTo = (lane: LaneName): Holds => (s) => s.memory.wants === lane
+/** The builder held its branch, the pull request not opened: Open tells it to. */
+const isBuildHeld: Holds = (s) => isHeldAt(s.memory, stampOf(s), "start")
+const hasBuildLanded: Holds = (s) => hasLandedAt(s.memory, stampOf(s), "start")
+const hasSpecLanded: Holds = (s) => hasLandedAt(s.memory, stampOf(s), "spec")
+/** The worker's reason after the state word, never a setting: `Build ready · held: touches the auth middleware`. */
+const heldHeadline = (word: string, s: Subject) => `${word} · held: ${s.memory.landing?.why ?? ""}`
+const prWord = (s: Subject) => s.memory.refs.find((ref) => ref.kind === "pr")?.id ?? null
+const builtHeadline = (s: Subject) => ["Built", prWord(s), s.memory.landing?.why ?? ""].filter((fact) => fact !== null && fact !== "").join(" · ")
+const speccedHeadline = (s: Subject) => (hasSpecLanded(s, ME) ? `Specced · ${s.memory.landing?.why ?? ""}` : "Specced")
 
 const blockedHeadline = (s: Subject) => `Blocked by ${s.ticket.blockedBy.join(", ")}`
 const ticketsWord = (count: number) => (count === 1 ? "a ticket" : `${count} tickets`)
-/** What waits for Post, by kind; the table ends in the spec. */
+/** What waits for Post, by kind, with the worker's reason for holding it; the table ends in the spec. */
 const DRAFT_HEADLINES: Readonly<Record<Proposal["kind"], (draft: Proposal) => string>> = {
   comment: () => "Proposes a comment",
   create: (draft) => `Proposes ${ticketsWord((draft as Extract<Proposal, { kind: "create" }>).tickets.length)}`,
   update: (draft) => `Proposes an update to ${(draft as Extract<Proposal, { kind: "update" }>).id}`,
-  spec: () => "Spec drafted",
+  spec: () => "Spec ready",
 }
-const draftHeadline = (draft: Proposal | null) => (draft === null ? "" : DRAFT_HEADLINES[draft.kind](draft))
+const draftHeadline = (draft: Proposal | null) => (draft === null ? "" : `${DRAFT_HEADLINES[draft.kind](draft)} · held: ${draft.why}`)
 
 type Situation = { holds: Holds; press: Press; headline: (s: Subject, me: string) => string; tone: Tone; state: RowState }
 
@@ -76,10 +85,10 @@ export const SITUATIONS: Situation[] = [
   { holds: (s) => isMuted(s),                press: "unmute", headline: () => "Not now",                          tone: "none", state: "resting" },
   { holds: (s) => Boolean(s.memory.pending), press: "stop",   headline: pendingHeadline,                          tone: "warn", state: "working" },
   { holds: asksYou,                          press: "answer", headline: (s) => `Asks you · ${s.memory.question}`, tone: "warn", state: "needs" },
-  { holds: wantsTo("spec"),                  press: "go",     headline: () => "Wants to spec",                    tone: "warn", state: "needs" },
-  { holds: wantsTo("start"),                 press: "go",     headline: () => "Wants to build",                   tone: "warn", state: "needs" },
   { holds: hasDraft,                         press: "post",   headline: (s) => draftHeadline(s.memory.draft),     tone: "warn", state: "needs" },
+  { holds: isBuildHeld,                      press: "open",   headline: (s) => heldHeadline("Build ready", s),    tone: "warn", state: "needs" },
   { holds: isSpeccing,                       press: "stop",   headline: () => "Speccing",                         tone: "ok",   state: "working" },
+  { holds: hasBuildLanded,                   press: null,     headline: builtHeadline,                            tone: "ok",   state: "resting" },
   { holds: isInReview,                       press: null,     headline: () => "In review",                        tone: "ok",   state: "resting" },
   { holds: hasBuilder,                       press: null,     headline: () => "Building",                         tone: "ok",   state: "working" },
   { holds: (s) => hasGivenUp(s) && !isSpeccedFor(s), press: "spec", headline: () => "Failed twice",              tone: "bad",  state: "needs" },
@@ -88,7 +97,7 @@ export const SITUATIONS: Situation[] = [
   { holds: (s) => !isSpeccedFor(s),          press: "spec",   headline: () => "No spec",                          tone: "none", state: "resting" },
   { holds: isBlocked,                        press: null,     headline: blockedHeadline,                          tone: "warn", state: "resting" },
   { holds: hasChangedSinceSpec,              press: "start",  headline: () => "Changed since spec",               tone: "warn", state: "resting" },
-  { holds: () => true,                       press: "start",  headline: () => "Specced",                          tone: "none", state: "resting" },
+  { holds: () => true,                       press: "start",  headline: speccedHeadline,                          tone: "none", state: "resting" },
 ]
 
 /** A start the daemon refused stands on a resting row as broken; a row that needs Brian or is being worked says so first. */
@@ -109,7 +118,7 @@ export const asStarted = (s: Subject): Subject => ({ ...s, ticket: { ...s.ticket
 export const rowOf = (subject: Subject, me: string, switches: Switches, now: number): Row => {
   const { ticket, memory } = subject
   const situation = pick(SITUATIONS, subject, me)
-  const speccing: Subject = { ...subject, memory: { ...memory, mode: specModeOf(switches, subject) } }
+  const speccing: Subject = { ...subject, memory: { ...memory, mode: switches.speccing } }
   const starting: Subject = asStarted({ ...subject, memory: { ...memory, mode: switches.starting } })
   const startRefusals = stops(startLane.rules, pressed(starting), me).map((rule) => rule.reason)
   const press = situation.press === "start" && startRefusals.length > 0 ? null : situation.press
@@ -124,7 +133,7 @@ export const rowOf = (subject: Subject, me: string, switches: Switches, now: num
     pending: memory.pending, actionError: memory.actionError,
     headline: situation.headline(subject, me), headlineTone: situation.tone, press,
     isSpecced: isSpeccedFor(subject), changedSinceSpec: hasChangedSinceSpec(subject),
-    wants: memory.wants,
+    landing: memory.landing,
     question: memory.question, draft: memory.draft, instruction: memory.instruction,
     sessions: memory.sessions, session: currentSession(memory),
     whyNot: {

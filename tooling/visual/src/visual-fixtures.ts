@@ -1642,14 +1642,14 @@ const s2WorkersDeskContexts: readonly TendBoardContext[] = [brianWorkersContext,
    built by fixture-views.ts from examples/contexts/brian/contexts/backlog/
    tend.view.tsx as `brian-backlog`), layout=b2ticket the desk of THE-4335.
    The draw is the one the context publishes: every row a situation — an
-   ask to Brian, a drafted spec, a proposal waiting for Go, a builder on it,
+   ask to Brian, a held spec, a build held for Open, a builder on it,
    a PR in review with its chip, a sub-issue under its root, a mute — the
    two lanes' modes, the saved filter and its choices, the read's age. */
 const BACKLOG_READ_AT = FIXTURE_NOW - 12 * 60_000
 const backlogRow = (over: Partial<DrawnRow> & Pick<DrawnRow, "id" | "title" | "status" | "plate" | "headline">): DrawnRow => ({
   url: `https://linear.app/the/issue/${over.id}`, project: "Tend", parent: null, priority: "medium", state: "resting",
   isMine: true, isMuted: false, isBlocked: false, blockedBy: [], ageHours: 5, pending: null, actionError: null,
-  headlineTone: "none", press: null, isSpecced: true, changedSinceSpec: false, wants: null,
+  headlineTone: "none", press: null, isSpecced: true, changedSinceSpec: false, landing: null,
   question: null, draft: null, instruction: null, sessions: {}, session: null, whyNot: { spec: [], start: [] },
   refs: [], ask: null, wait: null, body: "", cycle: 42, spec: null,
   ...over,
@@ -1664,13 +1664,13 @@ const backlogDraw: BacklogDrawLike = {
     backlogRow({ id: "THE-4320", title: "Rename the relay", status: "inProgress", plate: "now", priority: "medium", headline: "Specced", press: "start", ageHours: 9 }),
     backlogRow({ id: "THE-4321", title: "The relay's decoder", status: "inProgress", plate: "now", priority: "medium", parent: "THE-4320", state: "working", headline: "Building", headlineTone: "ok", sessions: { start: backlogSession("builder-4321", true) }, ageHours: 6 }),
     backlogRow({ id: "THE-4318", title: "Sent back by its builder", status: "inProgress", plate: "now", priority: "low", headline: "Back to spec", headlineTone: "warn", press: "spec", isSpecced: false, instruction: "The builder sent the ticket back to Spec with questions:\n- Which relay?", ageHours: 26 }),
-    backlogRow({ id: "THE-4277", title: "Fold the sidebar under the subject", status: "prioritized", plate: "next", priority: "high", state: "needs", headline: "Wants to build", headlineTone: "warn", press: "go", wants: "start", ageHours: 30 }),
+    backlogRow({ id: "THE-4277", title: "Fold the sidebar under the subject", status: "prioritized", plate: "next", priority: "high", state: "needs", headline: "Build ready · held: touches the auth middleware", headlineTone: "warn", press: "open", landing: { by: "start", stamp: "abc123", land: false, why: "touches the auth middleware" }, sessions: { start: backlogSession("builder-4277", false) }, ageHours: 30 }),
     backlogRow({ id: "THE-4266", title: "Retire Planner", status: "prioritized", plate: "next", priority: "medium", headline: "No spec", press: "spec", isSpecced: false, ageHours: 50 }),
     backlogRow({ id: "THE-4250", title: "A refused start", status: "prioritized", plate: "next", priority: "low", state: "broken", headline: "Specced", press: "start", actionError: "no seat free on dev-brian", ageHours: 70 }),
     backlogRow({ id: "THE-4102", title: "A ticket nobody read", status: "backlog", plate: "later", priority: "none", project: "Relay", headline: "No spec", press: "spec", isSpecced: false, ageHours: 300 }),
     backlogRow({ id: "THE-4001", title: "Not this quarter", status: "backlog", plate: "notNow", priority: "low", headline: "Not now", press: "unmute", isMuted: true, isSpecced: false, ageHours: 900 }),
   ],
-  switches: { speccing: "ask", starting: "off" },
+  switches: { speccing: "on", starting: "off" },
   sources: ["Linear · THE"],
   filter: {
     current: [{ assignee: "me", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }, { cycle: "current", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }],

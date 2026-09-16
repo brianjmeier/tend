@@ -10,10 +10,17 @@ export type Session = { id: string; running: boolean; checkout: string; startedA
 /** What a worker left on the subject that outlives its session — a builder's pull request — in the shape a session wears it. */
 export type Ref = { kind: string; id: string; url?: string }
 
-/** How far a lane may go on its own: never start · start, and always ask before posting or pushing · start and finish alone. */
-export type Mode = "off" | "ask" | "auto"
-/** How far Tend goes on one subject it is told to watch, whatever the lane's switch: ask before each push or post · finish alone. */
-export type Watch = "ask" | "auto"
+/** The rail: nothing starts by itself · the lane starts on its own, and its worker decides whether the work lands or holds. A press is `on` for that one subject. */
+export type Mode = "off" | "on"
+
+/** The agent's word on its finished work: whether it landed or held for a person's eyes, and the one specific sentence why. */
+export type Landing = { land: boolean; why: string }
+/** A landing as the memory keeps it: which lane's worker said it and at which stamp. A landed word stays on the row until the next stamp; a held one until Push, Post or Open. */
+export type Landed<L extends string = string> = Landing & { by: L; stamp: Stamp }
+
+/** One line of the ledger: a landing or a hold, by which lane on which subject, and the reason the retrospective reads a week later. */
+export type LedgerSubject = { id: string; url: string; title: string }
+export type LedgerRecord = { at: number; context: string; lane: string; subject: LedgerSubject; stamp: Stamp; land: boolean; why: string; session: string }
 
 export type Memory<D, L extends string = string> = {
   /** One session per lane: the lane that started it remembers it, and the lane that wakes it is the one told to go on. */
@@ -29,12 +36,12 @@ export type Memory<D, L extends string = string> = {
   acted: Partial<Record<L, Stamp>>
   /** When Tend last changed the subject on the source — a comment, a post, a push it was told of. The read is behind it until one begins after. */
   actedAt: number
+  /** The agent's last word on landing its work, kept so the row can say the reason and not a setting. */
+  landing: Landed<L> | null
   /** The stamp a worker last failed or quit at, and the stamp it was already woken once at: a second failure there gives up. */
   failedAt: Stamp | null
   retriedAt: Stamp | null
   mutedAt: Stamp | "*" | null
-  /** Brian's word on this one subject: Tend keeps it moving on its own, at this leash, until he says otherwise; null defers to the lane's switch. */
-  watch: Watch | null
   pending: L | null
   actionError: string | null
   pressed: boolean
@@ -42,12 +49,10 @@ export type Memory<D, L extends string = string> = {
   pressedFor: L | null
   /** The lane's mode at tick time; persisted as off. */
   mode: Mode
-  /** The lane that would start, asking first: one waiting proposal per subject, gone with a press. */
-  wants: L | null
 }
 
 export const emptyMemory = <D, L extends string = string>(): Memory<D, L> =>
-  ({ sessions: {}, question: null, instruction: null, draft: null, handled: {}, refs: [], acted: {}, actedAt: 0, failedAt: null, retriedAt: null, mutedAt: null, watch: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off", wants: null })
+  ({ sessions: {}, question: null, instruction: null, draft: null, handled: {}, refs: [], acted: {}, actedAt: 0, landing: null, failedAt: null, retriedAt: null, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off" })
 
 /** A subject as the store holds it: its memory, and when the read that produced it began — the store stamps `readAt`, so a rule can tell a read that predates Tend's last act on the subject. */
 export type Remembered<D, L extends string = string> = { memory: Memory<D, L>; readAt?: number }
@@ -55,16 +60,15 @@ export type Remembered<D, L extends string = string> = { memory: Memory<D, L>; r
 export type Outcome<D, L extends string = string> =
   /** `from`: the lane that handed the session over — it moves, one session standing in one lane. */
   | { kind: "started"; session: Session; stamp: Stamp; from?: L }
-  /** `acted`: the handling changed the subject on the source — a push — so the next read must begin after it. */
-  | { kind: "handled"; session: Session; stamp: Stamp; by: L; refs?: Ref[]; acted?: boolean }
-  | { kind: "drafted"; session: Session; draft: D }
+  /** `acted`: the handling changed the subject on the source — a push — so the next read must begin after it. `landing`: the worker's word on whether that work landed or held. */
+  | { kind: "handled"; session: Session; stamp: Stamp; by: L; refs?: Ref[]; acted?: boolean; landing?: Landing }
+  /** Held for a person's eyes: the draft waits for Post, and `landing` says why the worker held it. */
+  | { kind: "drafted"; session: Session; stamp: Stamp; draft: D; landing?: Landing }
   | { kind: "question"; session: Session; question: string }
   | { kind: "failed"; session: Session | null; stamp: Stamp }
   | { kind: "retired"; session: null }
   /** The lane acted on the source — a comment — and remembers at most the stamp it did so at. */
   | { kind: "acted"; stamp?: Stamp }
-  /** The lane would start, and asks first. */
-  | { kind: "wants"; by: L }
   /** A worker of `lane` handed the subject back to `clears`: that lane's work is undone, and its next worker is told why. */
   | { kind: "cleared"; session: Session; clears: L; instruction: string }
 
@@ -77,21 +81,30 @@ const isSameRef = (a: Ref, b: Ref) => a.kind === b.kind && a.id === b.id
 const withRefs = (standing: Ref[], added: Ref[] = []): Ref[] => [...standing.filter((ref) => !added.some((next) => isSameRef(ref, next))), ...added]
 const withSession = <L extends string>(sessions: Partial<Record<L, Session>>, lane: L, session: Session | null): Partial<Record<L, Session>> =>
   session === null ? without(sessions, lane) : { ...sessions, [lane]: session }
+/** The landing an outcome carries, filed under the lane and stamp it was said at; an outcome that says nothing leaves the last word standing. */
+const withLanding = <L extends string>(standing: Landed<L> | null, landing: Landing | undefined, by: L, stamp: Stamp): Landed<L> | null =>
+  landing === undefined ? standing : { ...landing, by, stamp }
+
+/** The landing an outcome carries, as the ledger records it; null where the outcome says nothing about landing. */
+export const landingOf = <D, L extends string>(outcome: Outcome<D, L>): (Landing & { stamp: Stamp; session: Session }) | null => {
+  if (outcome.kind !== "handled" && outcome.kind !== "drafted") return null
+  if (outcome.landing === undefined) return null
+  return { ...outcome.landing, stamp: outcome.stamp, session: outcome.session }
+}
 
 // A press stands until the lane's expected outcome; a failure keeps it for one wake at that stamp, then lets go. The session an outcome carries is filed under the lane whose worker it is.
 export const remember = <D, L extends string>(memory: Memory<D, L>, outcome: Outcome<D, L>, lane: L): Memory<D, L> => {
   if (outcome.kind === "acted") return { ...memory, mode: "off", acted: outcome.stamp === undefined ? memory.acted : { ...memory.acted, [lane]: outcome.stamp } }
-  if (outcome.kind === "wants") return { ...memory, mode: "off", wants: outcome.by }
-  if (outcome.kind === "retired") return { ...memory, mode: "off", pending: null, actionError: null, pressed: false, sessions: {}, draft: null, question: null, instruction: null, refs: [], failedAt: null, retriedAt: null }
+  if (outcome.kind === "retired") return { ...memory, mode: "off", pending: null, actionError: null, pressed: false, sessions: {}, draft: null, question: null, instruction: null, refs: [], landing: null, failedAt: null, retriedAt: null }
   const sessions = withSession(memory.sessions, lane, outcome.session)
-  const settled: Memory<D, L> = { ...memory, mode: "off", pending: null, actionError: null, pressed: false, wants: null, sessions, draft: null, question: null, instruction: null, failedAt: null, retriedAt: null }
+  const settled: Memory<D, L> = { ...memory, mode: "off", pending: null, actionError: null, pressed: false, sessions, draft: null, question: null, instruction: null, failedAt: null, retriedAt: null }
   switch (outcome.kind) {
-    case "started":  return { ...memory, mode: "off", pending: null, actionError: null, wants: null, sessions: outcome.from === undefined ? sessions : without(sessions, outcome.from), retriedAt: memory.failedAt === outcome.stamp ? outcome.stamp : memory.retriedAt }
+    case "started":  return { ...memory, mode: "off", pending: null, actionError: null, sessions: outcome.from === undefined ? sessions : without(sessions, outcome.from), retriedAt: memory.failedAt === outcome.stamp ? outcome.stamp : memory.retriedAt }
     case "failed":   return { ...settled, pressed: memory.pressed && memory.retriedAt !== outcome.stamp, failedAt: outcome.stamp, retriedAt: memory.retriedAt, draft: memory.draft, instruction: memory.instruction }
     case "question": return { ...settled, question: outcome.question, instruction: memory.instruction }
-    case "drafted":  return { ...settled, draft: outcome.draft }
-    case "handled":  return { ...settled, handled: { ...memory.handled, [outcome.by]: outcome.stamp }, refs: withRefs(memory.refs, outcome.refs) }
-    case "cleared":  return { ...settled, sessions: without(memory.sessions, lane), handled: without(memory.handled, outcome.clears), instruction: outcome.instruction }
+    case "drafted":  return { ...settled, draft: outcome.draft, landing: withLanding(memory.landing, outcome.landing, lane, outcome.stamp) }
+    case "handled":  return { ...settled, handled: { ...memory.handled, [outcome.by]: outcome.stamp }, refs: withRefs(memory.refs, outcome.refs), landing: withLanding(memory.landing, outcome.landing, outcome.by, outcome.stamp) }
+    case "cleared":  return { ...settled, sessions: without(memory.sessions, lane), handled: without(memory.handled, outcome.clears), instruction: outcome.instruction, landing: null }
   }
 }
 
@@ -100,17 +113,14 @@ export const refused = <D, L extends string>(memory: Memory<D, L>, stamp: Stamp,
   ({ ...memory, pending: null, actionError, failedAt: stamp, retriedAt: memory.failedAt === stamp ? stamp : memory.retriedAt })
 
 export const presses = {
-  /** A press is Brian's will: it ends a waiting proposal, and a press of a lane whose work stands for good (`undoes`) asks for it afresh. */
+  /** A press is Brian's will: a press of a lane whose work stands for good (`undoes`) asks for it afresh. */
   press:    <D, L extends string>(m: Memory<D, L>, lane: L, words: string | null, undoes: L | null = null): Memory<D, L> =>
-    ({ ...m, pressed: true, pressedFor: lane, instruction: words ?? m.instruction, question: null, wants: null, handled: undoes === null ? m.handled : without(m.handled, undoes) }),
+    ({ ...m, pressed: true, pressedFor: lane, instruction: words ?? m.instruction, question: null, handled: undoes === null ? m.handled : without(m.handled, undoes) }),
   /** The lane's standing work is undone: its stamp forgotten. */
   undo:     <D, L extends string>(m: Memory<D, L>, lane: L): Memory<D, L> => ({ ...m, handled: without(m.handled, lane) }),
   answer:   <D, L extends string>(m: Memory<D, L>, text: string): Memory<D, L> => ({ ...m, pressed: true, pressedFor: null, instruction: text, question: null }),
-  /** Watch and Mute are opposite words, and each press ends the other. */
-  mute:     <D, L extends string>(m: Memory<D, L>, at: Stamp | "*"): Memory<D, L> => ({ ...m, mutedAt: at, watch: null }),
+  mute:     <D, L extends string>(m: Memory<D, L>, at: Stamp | "*"): Memory<D, L> => ({ ...m, mutedAt: at }),
   unmute:   <D, L extends string>(m: Memory<D, L>): Memory<D, L> => ({ ...m, mutedAt: null }),
-  watch:    <D, L extends string>(m: Memory<D, L>, how: Watch): Memory<D, L> => ({ ...m, watch: how, mutedAt: null }),
-  unwatch:  <D, L extends string>(m: Memory<D, L>): Memory<D, L> => ({ ...m, watch: null }),
   discard:  <D, L extends string>(m: Memory<D, L>): Memory<D, L> => ({ ...m, draft: null }),
   postDone: <D, L extends string>(m: Memory<D, L>, stamp: Stamp, by: L): Memory<D, L> => ({ ...m, draft: null, handled: { ...m.handled, [by]: stamp } }),
   /** Stop forgets the running sessions of the lanes named — the ones this store owns; a resting one is kept, there is nothing to stop. */
@@ -133,6 +143,10 @@ export const isMutedAt = <D>(memory: Memory<D>, stamp: Stamp) => memory.mutedAt 
 export const isHandledBy = <D, L extends string>(memory: Memory<D, L>, stamp: Stamp, lane: L) => memory.handled[lane] === stamp
 /** The lane's work stands, whatever the stamp: specced is specced until undone. */
 export const isHandledFor = <D, L extends string>(memory: Memory<D, L>, lane: L) => memory.handled[lane] !== undefined
+/** The lane's worker landed its work at this stamp: the row says so, with the reason, until the stamp moves. */
+export const hasLandedAt = <D, L extends string>(memory: Memory<D, L>, stamp: Stamp, lane: L) => memory.landing !== null && memory.landing.land && memory.landing.by === lane && memory.landing.stamp === stamp
+/** The lane's worker holds its work at this stamp for a person's eyes: Push, Post or Open lets it go. */
+export const isHeldAt = <D, L extends string>(memory: Memory<D, L>, stamp: Stamp, lane: L) => memory.landing !== null && !memory.landing.land && memory.landing.by === lane && memory.landing.stamp === stamp
 
 export const STALL_MS = 20 * 60_000
 export const CEILING_MS = 120 * 60_000
@@ -147,9 +161,9 @@ export type PersistedState<D, W extends string> = { version: number; switches: S
 export const encodeState = <D, W extends string>(version: number, memories: Map<Key, Memory<D>>, switches: Switches<W>): string =>
   JSON.stringify({ version, switches, memories: Object.fromEntries(memories) } satisfies PersistedState<D, W>, null, 2)
 
+/** A switch as an older file spelled it — `true`, `ask` or `auto` from the three-stop rail — is on; anything else is off. */
 const modeOf = (value: unknown): Mode => {
-  if (value === true) return "ask"
-  if (value === "ask" || value === "auto") return value
+  if (value === true || value === "ask" || value === "auto" || value === "on") return "on"
   return "off"
 }
 
@@ -159,6 +173,12 @@ type LegacyMemory<L extends string> = { session?: Session | null; handledAt?: St
 export type LegacyStamps<L extends string> = Readonly<Record<string, L>>
 const isLegacy = (raw: object, stamps: LegacyStamps<string>): raw is LegacyMemory<string> => "session" in raw || "handledAt" in raw || Object.keys(stamps).some((field) => field in raw)
 
+/** Only the fields a memory has today: what an older file kept beside them — a watch, a waiting proposal — is gone with the feature. */
+const known = <D, L extends string>(raw: Record<string, unknown>): Memory<D, L> => {
+  const empty = emptyMemory<D, L>()
+  return { ...empty, ...Object.fromEntries(Object.entries(raw).filter(([field]) => field in empty)) }
+}
+
 // A session no lane claims was the lane that handled or was pressed for it, else the first legacy lane's; a stamp no lane claims was every lane's — a handler no memory names was every lane's.
 const foldLegacy = <D, L extends string>(raw: LegacyMemory<L> & Partial<Memory<D, L>> & Record<string, unknown>, lanes: readonly L[], stamps: LegacyStamps<L>): Memory<D, L> => {
   const { session, handledAt, handledBy, ...rest } = raw
@@ -167,19 +187,18 @@ const foldLegacy = <D, L extends string>(raw: LegacyMemory<L> & Partial<Memory<D
   const stamped: L[] = handledBy == null ? [...lanes] : [handledBy]
   const handled = Object.fromEntries(handledAt == null ? [] : stamped.map((lane) => [lane, handledAt])) as Partial<Record<L, Stamp>>
   const acted = Object.fromEntries(Object.entries(stamps).filter(([field]) => typeof raw[field] === "string").map(([field, lane]) => [lane, raw[field]])) as Partial<Record<L, Stamp>>
-  const kept = Object.fromEntries(Object.entries(rest).filter(([field]) => !(field in stamps)))
-  return { ...emptyMemory<D, L>(), ...kept, sessions, handled, acted }
+  return { ...known<D, L>(rest), sessions, handled, acted }
 }
 
 export type StateSpec<W extends string, K extends Key, L extends string = string> = { name: string; version: number; keyOf: (key: string) => K; switches: readonly W[]; legacyLanes?: readonly L[]; legacyStamps?: LegacyStamps<L> }
 
-// An older file's switches are read as modes (a `true` from before modes is `ask`) and its memories folded per lane; a newer file is refused rather than misread.
+// An older file's switches are read as modes (a `true`, `ask` or `auto` from before the two-stop rail is `on`) and its memories folded per lane, the fields of gone features dropped; a newer file is refused rather than misread.
 export const decodeState = <D, W extends string, K extends Key, L extends string = string>(text: string, spec: StateSpec<W, K, L>): { memories: Map<K, Memory<D, L>>; switches: Switches<W> } => {
   const raw = JSON.parse(text) as PersistedState<D, W>
   if (raw.version > spec.version) throw new Error(`${spec.name} is version ${raw.version}; this build reads ${spec.version}`)
   const lanes = spec.legacyLanes ?? []
   const stamps = spec.legacyStamps ?? {}
-  const memoryOf = (memory: object): Memory<D, L> => (isLegacy(memory, stamps) ? foldLegacy<D, L>(memory as LegacyMemory<L> & Partial<Memory<D, L>> & Record<string, unknown>, lanes, stamps) : { ...emptyMemory<D, L>(), ...memory })
+  const memoryOf = (memory: object): Memory<D, L> => (isLegacy(memory, stamps) ? foldLegacy<D, L>(memory as LegacyMemory<L> & Partial<Memory<D, L>> & Record<string, unknown>, lanes, stamps) : known<D, L>(memory as Record<string, unknown>))
   return {
     memories: new Map(Object.entries(raw.memories).map(([key, memory]) => [spec.keyOf(key), memoryOf(memory)])),
     switches: Object.fromEntries(spec.switches.map((name) => [name, modeOf(raw.switches?.[name])])) as Switches<W>,

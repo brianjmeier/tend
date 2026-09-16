@@ -6,10 +6,10 @@ import { tendOf } from "./testing/tend"
 import { DEV, ME } from "./testing/world"
 import type { Io } from "./lanes"
 
-test("non-auto reviews without a warning still wait for Post", async () => {
-  const tend = await tendOf({ switches: { reviewing: "ask" }, prs: [{ number: 1, requestedReviewers: [ME] }] })
+test("a review the reviewer holds waits for Post, whatever the switch", async () => {
+  const tend = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: 1, requestedReviewers: [ME] }] })
   await tend.tick()
-  await tend.reports.review("sess-1", { pr: 1, needsBrian: false })
+  await tend.reports.review("sess-1", { pr: 1, hold: true })
   await tend.tick()
   expect(tend.happened.filter((event) => event.kind === "posted")).toEqual([])
   expect(tend.seen()[0]).toMatchObject({ plate: "needsYou", press: "Post" })
@@ -41,7 +41,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
     github: { graphql: async () => { throw new Error("unexpected refresh") }, post: async () => {}, autoMerge: async () => {}, comment: async () => {}, setDraft: async (_n, draft) => { draftCalls.push(draft) } },
-    roster: async () => [], reports: { take: async () => null },
+    roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} },
     workers: { findOrCreate: async () => { if (fail) throw new Error("Host is offline"); return { session: { id: "worker", running: true, startedAt: 100, lastActiveAt: 100, checkout: "" }, isNew: true } }, send: async () => {}, stop: async () => {}, retire: async () => {} },
   }
   const store = makeStore(io, { prs: [{ gh, memory: EMPTY_MEMORY, parent: null }], refreshedAt: 100 })
@@ -72,7 +72,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
     github: { graphql: async () => { throw new Error("unexpected refresh") }, post: async () => {}, autoMerge: async () => {}, comment: async () => {} },
-    roster: async () => [], reports: { take: async () => null },
+    roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} },
     workers: {
       findOrCreate: async (_remembered, { branch }) => {
         if (branch === one.headRef) throw new Error("The workspace policy refuses this branch.")
@@ -82,9 +82,33 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
       send: async () => {}, stop: async () => {}, retire: async () => {},
     },
   }
-  const store = makeStore(io, { prs: [{ gh: one, memory: EMPTY_MEMORY, parent: null }, { gh: two, memory: EMPTY_MEMORY, parent: null }], switches: { fixing: "auto", reviewing: "off" }, refreshedAt: 100 })
+  const store = makeStore(io, { prs: [{ gh: one, memory: EMPTY_MEMORY, parent: null }, { gh: two, memory: EMPTY_MEMORY, parent: null }], switches: { fixing: "on", reviewing: "off" }, refreshedAt: 100 })
   await store.tick()
   expect(started).toEqual([2])
   expect(store.rows().find((row) => row.number === 1)?.actionError).toContain("The workspace policy refuses this branch.")
   expect(store.rows().find((row) => row.number === 2)).toMatchObject({ plate: "working", actionError: null })
+})
+
+// The rail was off · ask · auto until 2026-09-15, and a PR could carry Brian's watch; prs.json version 3 spelled both. Version 4 is off · on, the worker's own judgment in place of the leash.
+test("a prs.json from the three-stop rail reads ask and auto as on, drops the watch and the waiting proposal, and keeps the rest; a newer file is refused", async () => {
+  const onDisk = new Map<string, string>()
+  const ioOf = (text: string): Io => ({
+    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "b", capacity: 5, statePath: "prs.json" },
+    now: () => 100,
+    file: { read: async () => text, write: async (path, written) => { onDisk.set(path, written) } },
+    github: { graphql: async () => { throw new Error("unexpected refresh") }, post: async () => {}, autoMerge: async () => {}, comment: async () => {} },
+    roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} },
+    workers: { findOrCreate: async () => { throw new Error("no workers") }, send: async () => {}, stop: async () => {}, retire: async () => {} },
+  })
+  const store = makeStore(ioOf(JSON.stringify({
+    version: 3,
+    switches: { fixing: "ask", reviewing: "auto" },
+    memories: { "7": { ...EMPTY_MEMORY, watch: "auto", wants: "review", mutedAt: "*", handled: { fix: "h1" } } },
+  })))
+  await store.load()
+  expect(store.read().switches).toEqual({ fixing: "on", reviewing: "on" })
+  expect(store.read().memories.get(7)).toEqual({ ...EMPTY_MEMORY, mutedAt: "*", handled: { fix: "h1" } })
+  await store.actions.setSwitch("fixing", "off")
+  expect(JSON.parse(onDisk.get("prs.json")!)).toMatchObject({ version: 4, switches: { fixing: "off", reviewing: "on" } })
+  await expect(makeStore(ioOf(JSON.stringify({ version: 5, switches: {}, memories: {} }))).load()).rejects.toThrow("prs.json is version 5; this build reads 4")
 })

@@ -152,7 +152,7 @@ export function backlogCommandCenter(options: CommandCenterOptions): CommandCent
 
   const pageRows = (terms: readonly string[]): CommandCenterItem[] => {
     const rows: CommandCenterItem[] = [
-      ...(["speccing", "starting"] as const).flatMap((name) => (["off", "ask", "auto"] as const).map((mode) => ({
+      ...(["speccing", "starting"] as const).flatMap((name) => (["off", "on"] as const).map((mode) => ({
         id: `${name}:${mode}`, title: `${name === "speccing" ? "Spec" : "Start"} lane · ${mode}`, icon: (name === "speccing" ? "pencil" : "bolt") as IconName,
         checked: draw.switches[name] === mode,
         onSelect: () => { dispatch("setSwitch", { name, mode }) },
@@ -189,7 +189,7 @@ export function backlogCommandCenter(options: CommandCenterOptions): CommandCent
 
 type TicketHands = Pick<CommandCenterOptions, "dispatch" | "open" | "openPr" | "openOutside" | "copy">
 
-const PRESS_ICON: Readonly<Record<NonNullable<DrawnRow["press"]>, IconName>> = { spec: "pencil", start: "bolt", go: "play", answer: "send", post: "send", stop: "square", unmute: "bell_off" }
+const PRESS_ICON: Readonly<Record<NonNullable<DrawnRow["press"]>, IconName>> = { spec: "pencil", start: "bolt", open: "git", answer: "send", post: "send", stop: "square", unmute: "bell_off" }
 const MOVE_PLATES: readonly (keyof typeof STATUS_OF_PLATE)[] = ["now", "next", "later"]
 
 /** The highlighted row's verbs, as its ⋯ menu and its keys offer them. */

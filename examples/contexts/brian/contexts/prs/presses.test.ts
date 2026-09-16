@@ -124,7 +124,7 @@ describe("the draft carries the head the reviewer reviewed", () => {
 		await tend.press.review(3462);
 		await tend.tick();
 		tend.github(3462, { head: REVIEWED_HEAD });
-		await tend.reports.review("sess-1", { pr: 3462, head: REVIEWED_HEAD, needsBrian: true });
+		await tend.reports.review("sess-1", { pr: 3462, head: REVIEWED_HEAD, hold: true });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		expect((await tend.remembered(3462)).draft).toEqual({ head: REVIEWED_HEAD, event: "APPROVE" });
@@ -138,7 +138,7 @@ describe("the draft carries the head the reviewer reviewed", () => {
 		const tend = await standing({ prs: [theirs()] });
 		await tend.press.review(3462);
 		await tend.tick();
-		await tend.reports.review("sess-1", { pr: 3462, head: LAUNCH_HEAD, needsBrian: true });
+		await tend.reports.review("sess-1", { pr: 3462, head: LAUNCH_HEAD, hold: true });
 		await tend.tick();
 		tend.github(3462, { head: REVIEWED_HEAD });
 		await tend.tick();
@@ -153,7 +153,7 @@ describe("the draft carries the head the reviewer reviewed", () => {
 		expect(words).toContain("file `reviewed` again");
 		expect((await tend.remembered(3462)).draft).toEqual({ head: LAUNCH_HEAD, event: "APPROVE" });
 		expect(row(tend, 3462)).toMatchObject({ plate: "working", headline: "reviewing" });
-		await tend.reports.review("sess-1", { pr: 3462, head: REVIEWED_HEAD, event: "APPROVE", needsBrian: true });
+		await tend.reports.review("sess-1", { pr: 3462, head: REVIEWED_HEAD, event: "APPROVE", hold: true });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		expect((await tend.remembered(3462)).draft).toEqual({ head: REVIEWED_HEAD, event: "APPROVE" });
@@ -182,7 +182,7 @@ describe("a reviewer that has returned may still revise its draft", () => {
 
 	test("the PR's session's second report replaces its draft: the reviewed head, its own verdict", async () => {
 		const tend = await standing({ prs: [returnedWithDraft()] });
-		await tend.reports.review("sess-old", { pr: 3462, head: REVIEWED_HEAD, event: "APPROVE", needsBrian: true });
+		await tend.reports.review("sess-old", { pr: 3462, head: REVIEWED_HEAD, event: "APPROVE", hold: true });
 		await tend.tick();
 		expect((await tend.remembered(3462)).draft).toEqual({ head: REVIEWED_HEAD, event: "APPROVE" });
 		await tend.press.post(3462);
@@ -191,7 +191,7 @@ describe("a reviewer that has returned may still revise its draft", () => {
 
 	test("a report from a session that is not the PR's is never taken", async () => {
 		const tend = await standing({ prs: [returnedWithDraft()] });
-		await tend.reports.review("sess-someone-else", { pr: 3462, head: REVIEWED_HEAD, event: "APPROVE", needsBrian: true });
+		await tend.reports.review("sess-someone-else", { pr: 3462, head: REVIEWED_HEAD, event: "APPROVE", hold: true });
 		await tend.tick();
 		expect((await tend.remembered(3462)).draft).toEqual({ head: LAUNCH_HEAD, event: "REQUEST_CHANGES" });
 	});
@@ -368,7 +368,7 @@ describe("the presses that touch no worker", () => {
 	});
 
 	test("Mute on his own PR holds at every head: no worker touches it until Unmute", async () => {
-		const tend = await standing({ switches: { fixing: "ask" }, prs: [mine()] });
+		const tend = await standing({ switches: { fixing: "on" }, prs: [mine()] });
 		await tend.tick();
 		await tend.press.mute(3462);
 		tend.github(3462, { head: REVIEWED_HEAD, ci: "failing" });

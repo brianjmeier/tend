@@ -1,7 +1,7 @@
-// actions.ts — the agents' verbs over the ticket source, as pure functions over the store, the Io and the caller: read · search · comment · create · split · update. The one ask-mode rule lives here: a write by a session of one of the Backlog's own lanes, while that lane is not in auto, waits on the caller's ticket as its one proposal; any other caller — Brian, PRs' babysitter, a Workers session on the ticket — writes straight through. Imports store, lanes, memory, rules, sources/contract. No Tend import.
+// actions.ts — the agents' verbs over the ticket source, as pure functions over the store, the Io and the caller: read · search · comment · create · split · update. A write lands on the source at once; a session of one of the Backlog's own lanes may hold one for Brian's eyes (`hold`: its one-sentence why), and it waits on the caller's ticket as its one proposal until he posts or discards it. Any other caller — Brian, PRs' babysitter, a Workers session on the ticket — has no ticket to hold on and writes straight through. Imports store, lanes, memory, rules, sources/contract. No Tend import.
 
-import { specModeOf, type Io } from "./lanes"
-import { EMPTY_MEMORY, type LaneName, type Memory, type Mode, type Proposal, type Subject, type Switches } from "./memory"
+import type { Io } from "./lanes"
+import { EMPTY_MEMORY, type LaneName, type Memory, type Subject, type Write } from "./memory"
 import { hasChangedSinceSpec, isMuted, isSpeccedFor } from "./rules"
 import { PRIORITIES, STATUSES, type Draft, type Patch, type Priority, type Status, type Ticket } from "./sources/contract"
 import type { Store } from "./store"
@@ -21,25 +21,16 @@ export const laneOf = (store: Store, caller: Caller): { subject: Subject; lane: 
   })[0] ?? null
 }
 
-const MODE_OF_LANE: Readonly<Record<LaneName, (switches: Switches, subject: Subject) => Mode>> = {
-  spec: specModeOf,
-  start: (switches) => switches.starting,
-  cleanup: () => "off",
-}
-
-/** Whether the caller's writes wait for Brian: its lane is one of ours and not in auto (off is a pressed lane; it waits like ask). */
-export const isLeashed = (store: Store, caller: Caller): boolean => {
-  const at = laneOf(store, caller)
-  return at !== null && MODE_OF_LANE[at.lane](store.read().switches, at.subject) !== "auto"
-}
-
 export type Written<T> = { waits: false; result: T } | { waits: true; words: string }
 
-/** A write to the source: proposed on the caller's ticket while its lane is leashed, applied at once otherwise. */
-const write = async <T>(world: World, caller: Caller, proposal: Proposal, apply: () => Promise<T>): Promise<Written<T>> => {
-  if (!isLeashed(world.store, caller)) return { waits: false, result: await apply() }
-  const at = laneOf(world.store, caller)!
-  await world.store.actions.propose(at.subject.ticket.id, { ...proposal, by: at.lane })
+/** The caller's word on holding a write: the one-sentence why, or nothing — it lands. */
+export type Hold = string | undefined
+
+/** A write to the source: applied at once, unless a session of ours holds it — then it waits on the caller's ticket as its one proposal, with the reason. */
+const write = async <T>(world: World, caller: Caller, hold: Hold, proposal: Write, apply: () => Promise<T>): Promise<Written<T>> => {
+  const at = laneOf(world.store, caller)
+  if (hold === undefined || at === null) return { waits: false, result: await apply() }
+  await world.store.actions.propose(at.subject.ticket.id, { ...proposal, why: hold, by: at.lane })
   return { waits: true, words: `Proposed on ${at.subject.ticket.id}: it waits for Brian on the desk, who posts or discards it. End your turn.` }
 }
 
@@ -57,7 +48,7 @@ const rememberedRead = (subject: Subject) => ({
   specced: isSpeccedFor(subject),
   changedSinceSpec: hasChangedSinceSpec(subject),
   proposal: subject.memory.draft,
-  wants: subject.memory.wants,
+  landing: subject.memory.landing,
   muted: isMuted(subject),
   sessions: laneSessions(subject.memory),
 })
@@ -86,9 +77,9 @@ const someText = (value: string, what: string): string => {
   return trimmed
 }
 
-export const comment = async (world: World, caller: Caller, id: string, text: string) => {
+export const comment = async (world: World, caller: Caller, id: string, text: string, hold: Hold = undefined) => {
   const words = someText(text, "A comment")
-  return write(world, caller, { kind: "comment", id, text: words }, async () => ({ commentId: (await world.io.tickets.comment(id, words)) ?? null }))
+  return write(world, caller, hold, { kind: "comment", id, text: words }, async () => ({ commentId: (await world.io.tickets.comment(id, words)) ?? null }))
 }
 
 const draftOf = (input: { title: string; body?: string; parent?: string; priority?: string }): Draft => ({
@@ -105,16 +96,16 @@ const createAll = async (world: World, drafts: Draft[]) => {
 }
 
 /** A ticket Tend creates is Brian's; a status is a follow-up `update`. */
-export const create = async (world: World, caller: Caller, input: { title: string; body?: string; parent?: string; priority?: string }) => {
+export const create = async (world: World, caller: Caller, input: { title: string; body?: string; parent?: string; priority?: string }, hold: Hold = undefined) => {
   const draft = draftOf(input)
-  return write(world, caller, { kind: "create", tickets: [draft] }, () => createAll(world, [draft]))
+  return write(world, caller, hold, { kind: "create", tickets: [draft] }, () => createAll(world, [draft]))
 }
 
 /** One sub-issue per pull request, each under the ticket. */
-export const split = async (world: World, caller: Caller, id: string, children: { title: string; body?: string }[]) => {
+export const split = async (world: World, caller: Caller, id: string, children: { title: string; body?: string }[], hold: Hold = undefined) => {
   if (children.length === 0) throw new Error("Split into at least one sub-issue.")
   const drafts = children.map((child) => draftOf({ ...child, parent: id }))
-  return write(world, caller, { kind: "create", tickets: drafts }, () => createAll(world, drafts))
+  return write(world, caller, hold, { kind: "create", tickets: drafts }, () => createAll(world, drafts))
 }
 
 const isStatus = (value: string): value is Status => (STATUSES as readonly string[]).includes(value)
@@ -147,7 +138,7 @@ export const patchOf = (input: PatchInput): Patch => {
 }
 
 /** One write for status, priority, assignee, parent, title and body: a drag between plates, the priority menu, PRs' `done` on merge, a spec that settles a field. */
-export const update = async (world: World, caller: Caller, id: string, input: PatchInput) => {
+export const update = async (world: World, caller: Caller, id: string, input: PatchInput, hold: Hold = undefined) => {
   const patch = patchOf(input)
-  return write(world, caller, { kind: "update", id, patch }, async () => { await world.store.actions.update(id, patch); return { updated: patch } })
+  return write(world, caller, hold, { kind: "update", id, patch }, async () => { await world.store.actions.update(id, patch); return { updated: patch } })
 }

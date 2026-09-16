@@ -83,7 +83,7 @@ type Verb = { readonly id: string; readonly label: string; readonly icon: IconNa
 type Hands = { readonly openPr: (row: DrawnRow) => void; readonly openOutside: (url: string) => void; readonly copy: (text: string) => void };
 
 const FOLDED_BY_DEFAULT: readonly PlateId[] = ["later", "notNow"];
-const PRESS_ICON: Readonly<Record<NonNullable<PressId>, IconName>> = { spec: "pencil", start: "bolt", go: "play", answer: "send", post: "send", stop: "square", unmute: "bell_off" };
+const PRESS_ICON: Readonly<Record<NonNullable<PressId>, IconName>> = { spec: "pencil", start: "bolt", open: "git", answer: "send", post: "send", stop: "square", unmute: "bell_off" };
 
 /* ——— the plates' fold state, remembered per context ——— */
 

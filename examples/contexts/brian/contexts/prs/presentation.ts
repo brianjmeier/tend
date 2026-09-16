@@ -10,7 +10,7 @@ import { GATE_LABEL, type Plate, type Press, type Row, type Tone } from "./view"
 
 export { GATE_LABEL }
 
-export const PLATE_LABEL: Readonly<Record<Plate, string>> = { needsYou: "Needs you", working: "Working", yours: "Yours", volunteers: "Volunteers", later: "Later", yourDrafts: "Your drafts", muted: "Muted" }
+export const PLATE_LABEL: Readonly<Record<Plate, string>> = { needsYou: "Needs you", working: "Working", landed: "Landed", yours: "Yours", volunteers: "Volunteers", later: "Later", yourDrafts: "Your drafts", muted: "Muted" }
 
 export type PrsDrawLike = { readonly rows: readonly Row[]; readonly repository: string; readonly readAge: number | null; readonly restingUntil?: number | null; readonly switches: { readonly fixing: Mode; readonly reviewing: Mode } }
 
@@ -73,7 +73,7 @@ export const prAge = (hours: number | null | undefined): string | undefined => {
   return `${Math.max(1, Math.round(hours / 24))}d`
 }
 
-export const PRESS_LABEL: Readonly<Record<NonNullable<Press>, string>> = { fix: "Fix", review: "Review", answer: "Answer", post: "Post", autoMerge: "Auto merge", stop: "Stop", unmute: "Unmute" }
+export const PRESS_LABEL: Readonly<Record<NonNullable<Press>, string>> = { fix: "Fix", review: "Review", answer: "Answer", post: "Post", push: "Push", autoMerge: "Auto merge", stop: "Stop", unmute: "Unmute" }
 
 /** The press as ⌘K's verb, with the action and input it dispatches. Answer is no verb here — the action wants the words, which are typed on the desk, and the row's own target opens it. */
 export const verbOf = (row: Pick<Row, "number" | "press">): ContextSearchVerb | null => {
@@ -122,7 +122,7 @@ export const readWord = (drawn: Pick<PrsDrawLike, "readAge" | "restingUntil">, n
   return resting === null || resting <= now ? age : [...age, `GitHub budget spent · next read ${clockWord(resting)}`]
 }
 
-export const MODES: readonly { readonly value: Mode; readonly label: string }[] = [{ value: "off", label: "off" }, { value: "ask", label: "ask" }, { value: "auto", label: "auto" }]
+export const MODES: readonly { readonly value: Mode; readonly label: string }[] = [{ value: "off", label: "off" }, { value: "on", label: "on" }]
 const modeInput = (mode: boolean | string) => ({ mode })
 
 export const presentPullRequests: ContextPresenter = ({ draw }) => {

@@ -5,12 +5,12 @@
  * whatever code stands behind the page.
  */
 
-export type Plate = "needsYou" | "working" | "yours" | "volunteers" | "later" | "yourDrafts" | "muted";
+export type Plate = "needsYou" | "working" | "landed" | "yours" | "volunteers" | "later" | "yourDrafts" | "muted";
 export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted";
 export type Tone = "bad" | "warn" | "ok" | "none";
 export type GateId = "ci" | "review" | "rebase" | "land";
-/** How far a lane may go on its own: never start · start, and check in when the worker judges Brian should know · start and finish alone. */
-export type Mode = "off" | "ask" | "auto";
+/** The rail: nothing starts by itself · the lane starts on its own, and its worker decides whether the work lands or holds. */
+export type Mode = "off" | "on";
 
 /** `me` stands for Brian wherever a login is named. */
 export const ME = "me";
@@ -91,14 +91,15 @@ export type Remembered = {
 	isWatched?: boolean;
 	fix?: { state: FixState; reason?: string; question?: string; sessionId?: string };
 	review?: { sessionId?: string };
-	draft?: { event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT"; findings?: number; head?: string };
+	/** A review the reviewer held for Brian, and why. */
+	draft?: { event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT"; findings?: number; head?: string; why?: string };
 	hand?: string;
 	session?: Session;
 	instruction?: string;
 	/** A worker of ours pushed, reviewed or found nothing to do at this head. */
 	isHandledAtHead?: boolean;
-	/** Brian's watch on this PR: ask shows him each push or review first, auto finishes alone. */
-	watch?: "ask" | "auto";
+	/** The worker's last word on landing at this head: it pushed or posted (landed) or held its work for Brian, and why. */
+	landing?: { by: "fix" | "review"; land: boolean; why: string };
 };
 
 export type WorldPull = Pull & { remembered?: Remembered };
@@ -140,7 +141,8 @@ export type Seen = {
 	landsAfter: number | null;
 	alsoAsked: string[];
 	isMuted: boolean;
-	watch: "ask" | "auto" | null;
+	/** The worker's reason for landing or holding at this head, as the row says it; null before any. */
+	landing: { land: boolean; why: string } | null;
 	/** The red line under the row: a start that was refused, until the head moves or the next outcome. */
 	refusal: string | null;
 };
@@ -167,5 +169,5 @@ export type Memory = {
 	instructions: string[];
 	isWatched: boolean;
 	isMuted: boolean;
-	watch: "ask" | "auto" | null;
+	landing: { land: boolean; why: string } | null;
 };

@@ -170,7 +170,7 @@ describe("the Pull requests page", () => {
 		expect(screenOf(draw, "volunteers").volunteers.map((node) => node.row.number)).toEqual([3303]);
 	});
 
-	test("the two modes are header rails beside Filters, each a choice of off · ask · auto that sets its action; no strip, no Filters bar under the header", async () => {
+	test("the two modes are header rails beside Filters, each a choice of off · on that sets its action; no strip, no Filters bar under the header", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
 		/* The shell's title slot, as ContextPage lends it: the pills portal in. */
 		const slot = document.createElement("span");
@@ -184,11 +184,11 @@ describe("the Pull requests page", () => {
 		expect(pills.getByRole("button", { name: "Filters" })).toBeDefined();
 		const reviewing = within(pills.getByRole("radiogroup", { name: "Reviewing" }));
 		const fixing = within(pills.getByRole("radiogroup", { name: "Fixing" }));
-		expect(reviewing.getAllByRole("radio").map((radio) => [radio.textContent, radio.getAttribute("aria-checked")])).toEqual([["off", "true"], ["ask", "false"], ["auto", "false"]]);
+		expect(reviewing.getAllByRole("radio").map((radio) => [radio.textContent, radio.getAttribute("aria-checked")])).toEqual([["off", "true"], ["on", "false"]]);
 		expect(fixing.getByRole("radio", { name: "off" }).getAttribute("aria-checked")).toBe("true");
 		/* Each rail is named by its glyph and its word in the eyebrow voice —
 		   no ink label, no wash, no pill border — so the name cannot read as a
-		   fourth option beside off · ask · auto (R11). */
+		   third option beside off · on (R11). */
 		const railOf = (name: string) => slot.querySelector(`[data-switch="${name}"]`) as HTMLElement;
 		const nameOf = (name: string) => railOf(name).querySelector("[data-rail-name]") as HTMLElement;
 		expect(nameOf("reviewing").textContent).toBe("Review");
@@ -204,9 +204,9 @@ describe("the Pull requests page", () => {
 		expect(pills.getByRole("button", { name: "Refresh" })).toBeDefined();
 		expect(view.container.querySelector("[data-strip]")).toBeNull();
 		expect(view.container.textContent).not.toContain("switch off");
-		fireEvent.click(fixing.getByRole("radio", { name: "auto" }));
-		fireEvent.click(reviewing.getByRole("radio", { name: "ask" }));
-		await waitFor(() => expect(calls).toEqual([{ action: "fixing", input: { mode: "auto" } }, { action: "reviewing", input: { mode: "ask" } }]));
+		fireEvent.click(fixing.getByRole("radio", { name: "on" }));
+		fireEvent.click(reviewing.getByRole("radio", { name: "on" }));
+		await waitFor(() => expect(calls).toEqual([{ action: "fixing", input: { mode: "on" } }, { action: "reviewing", input: { mode: "on" } }]));
 		slot.remove();
 	});
 
@@ -267,7 +267,7 @@ describe("the Pull requests page", () => {
 		expect(within(green).getByRole("menuitem", { name: "Mute" })).toBeDefined();
 		/* The ⋯ in three groups (R9): the verbs · GitHub · Copy. */
 		expect(within(green).getAllByRole("separator")).toHaveLength(2);
-		expect(within(green).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Convert to draft", "Mute", "Watch", "Watch & push", "Open on GitHub", "Copy PR number"]);
+		expect(within(green).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Convert to draft", "Mute", "Open on GitHub", "Copy PR number"]);
 	});
 
 	test("a hover verb is offered only where the lane would take the press: Fix beside Auto merge on a green row that owes a fix, Review on a Volunteers row, neither where CI is not green or nobody asked", () => {
@@ -287,7 +287,7 @@ describe("the Pull requests page", () => {
 		expect(within(volunteer).getByRole("menuitem", { name: "Review" })).toBeDefined();
 		/* With Fixing on ask a red PR of his is Yours with no lead — the lane
 		   will take a press, so Fix stands under the pointer. */
-		const owing = pageOf(drawOf({ now: NOW, switches: { fixing: "ask" }, prs: [mine(3080, { ci: "failing", waitingHours: 7 })] }));
+		const owing = pageOf(drawOf({ now: NOW, switches: { fixing: "on" }, prs: [mine(3080, { ci: "failing", waitingHours: 7 })] }));
 		const row = plateOf(owing, "yours").querySelector('[data-pr="3080"]') as HTMLElement;
 		expect(row.querySelector("[data-lead]")).toBeNull();
 		fireEvent.click(within(row).getByRole("button", { name: "More on #3080" }));

@@ -46,8 +46,6 @@ const sessionOf = (id: string, state: "running" | "resting" | undefined, now: nu
 
 const questionsText = (questions: string[]) => ["The builder sent the ticket back to Spec with questions:", ...questions.map((question) => `- ${question}`)].join("\n")
 
-const WANTED_LANE = { spec: "spec", build: "start" } as const
-
 export const memoryOf = (given: WorldTicket, ticket: SourceTicket, world: World): Memory => {
   const remembered: Remembered = given.remembered ?? {}
   const now = nowOf(world)
@@ -60,10 +58,10 @@ export const memoryOf = (given: WorldTicket, ticket: SourceTicket, world: World)
       ...(sessions.spec === undefined ? {} : { spec: sessionOf(sessions.spec.id, sessions.spec.state, now) }),
       ...(sessions.start === undefined ? {} : { start: sessionOf(sessions.start.id, sessions.start.state, now) }),
     },
-    handled: specced ? { spec: remembered.changedSinceSpec === true ? "older" : stamp } : {},
+    handled: { ...(specced ? { spec: remembered.changedSinceSpec === true ? "older" : stamp } : {}), ...(remembered.landing === undefined ? {} : { [remembered.landing.by]: stamp }) },
     refs: remembered.pr === undefined ? [] : [{ kind: "pr", id: remembered.pr.id, ...(remembered.pr.url === undefined ? {} : { url: remembered.pr.url }) }],
-    draft: remembered.draft === undefined ? null : { kind: "spec", body: remembered.draft.body },
-    wants: remembered.proposal === undefined ? null : WANTED_LANE[remembered.proposal],
+    draft: remembered.draft === undefined ? null : { kind: "spec", body: remembered.draft.body, land: false, why: remembered.draft.why ?? "held for your eyes" },
+    landing: remembered.landing === undefined ? (remembered.draft === undefined ? null : { by: "spec", stamp, land: false, why: remembered.draft.why ?? "held for your eyes" }) : { ...remembered.landing, stamp },
     question: remembered.ask?.question ?? null,
     instruction: remembered.backToSpec === undefined ? null : questionsText(remembered.backToSpec),
     failedAt: remembered.failedTwice === true ? stamp : null,

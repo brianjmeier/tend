@@ -14,11 +14,11 @@ import { NOW, type World } from "./testing/world"
 
 const world: World = {
   now: NOW,
-  switches: { speccing: "ask", starting: "off" },
+  switches: { speccing: "on", starting: "off" },
   tickets: [
     { id: "THE-1", title: "Stream the board", status: "inProgress", priority: "high", project: "Tend", remembered: { specced: true, sessions: { start: { id: "builder-1" } } } },
     { id: "THE-2", title: "Rename the relay", status: "inProgress", priority: "medium", remembered: { specced: true, sessions: { start: { id: "builder-2" } }, ask: { question: "Keep the old name as an alias?", kind: "confirm" } } },
-    { id: "THE-3", title: "Fold the sidebar", status: "prioritized", priority: "medium", remembered: { proposal: "spec" } },
+    { id: "THE-3", title: "Fold the sidebar", status: "prioritized", priority: "medium", remembered: { landing: { by: "start", land: false, why: "touches auth" }, specced: true, sessions: { start: { id: "builder-3", state: "resting" } } } },
     { id: "THE-4", title: "Split the queue", status: "inProgress", priority: "urgent", remembered: { draft: { body: "## Spec\nSplit it." } } },
     { id: "THE-5", title: "Retire Planner", status: "backlog", remembered: { failedTwice: true } },
     { id: "THE-6", title: "A ticket nobody read", status: "backlog", priority: "low", project: "Tend" },
@@ -65,7 +65,7 @@ describe("the dot before a row", () => {
 describe("the lead", () => {
   test("is the situation's verb, and Open PR on an In review row whose builder opened one", () => {
     expect(seenTicket(world, "THE-2").lead).toBe("Answer")
-    expect(seenTicket(world, "THE-3").lead).toBe("Go")
+    expect(seenTicket(world, "THE-3").lead).toBe("Open")
     expect(seenTicket(world, "THE-4").lead).toBe("Post")
     expect(seenTicket(world, "THE-6").lead).toBe("Spec")
     expect(seenTicket(world, "THE-7").lead).toBe("Open PR")
@@ -75,7 +75,7 @@ describe("the lead", () => {
 
   test("⌘K's verb is the press with the ticket's id; Answer and Open PR are no verbs", () => {
     const rows = rowsOf(world)
-    expect(verbOf(rows.find((row) => row.id === "THE-3")!)).toEqual({ id: "go", label: "Go", action: "go", input: { id: "THE-3" } })
+    expect(verbOf(rows.find((row) => row.id === "THE-3")!)).toEqual({ id: "open", label: "Open", action: "open", input: { id: "THE-3" } })
     expect(verbOf(rows.find((row) => row.id === "THE-2")!)).toBeNull()
     expect(verbOf(rows.find((row) => row.id === "THE-7")!)).toBeNull()
   })
@@ -100,7 +100,7 @@ describe("what the shell reads", () => {
     expect(asked.state).toBe("needs")
     expect(asked.age).toBe("1h")
     expect(asked.target).toEqual({ desk: "THE-2" })
-    expect(records.find((record) => record.id === "ticket:THE-3")?.verbs).toEqual([{ id: "go", label: "Go", action: "go", input: { id: "THE-3" } }])
+    expect(records.find((record) => record.id === "ticket:THE-3")?.verbs).toEqual([{ id: "open", label: "Open", action: "open", input: { id: "THE-3" } }])
     expect(records.find((record) => record.id === "ticket:THE-7")?.keywords).toContain("#212")
     const catalog = backlogSearchCatalog(records)
     expect(catalog.map((section) => section.label)).toEqual(["Tickets", "Backlog filters"])
@@ -108,14 +108,14 @@ describe("what the shell reads", () => {
   })
 
   test("the subtitle: the source, the count, the unspecced, the lanes' modes, the read", () => {
-    expect(subtitleOf(draw, Date.parse(NOW))).toBe("Linear · THE · 10 listed · 4 no spec · spec ask · start off · read 12m ago")
+    expect(subtitleOf(draw, Date.parse(NOW))).toBe("Linear · THE · 10 listed · 3 no spec · spec on · start off · read 12m ago")
   })
 
   test("the menu: Spec lane · Start lane as controls, Refresh", () => {
     const menu = backlogMenu(draw)
     expect(menu.map((entry) => entry.label)).toEqual(["Spec lane", "Start lane", "Refresh"])
-    expect(menu[0]?.control?.value).toBe("ask")
-    expect(menu[0]?.control?.input("auto")).toEqual({ name: "speccing", mode: "auto" })
+    expect(menu[0]?.control?.value).toBe("on")
+    expect(menu[0]?.control?.input("on")).toEqual({ name: "speccing", mode: "on" })
     expect(menu[0]?.action).toBe("setSwitch")
   })
 

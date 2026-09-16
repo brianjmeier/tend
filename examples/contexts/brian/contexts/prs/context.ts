@@ -9,6 +9,7 @@ import { dirname } from "node:path";
 import { defineContext, type ActionProps, type ContextProps, type InferActionInput, type Tend } from "tend";
 
 import { callerOf } from "./lib/caller";
+import { appendLedger, ledgerPath } from "./lib/ledger";
 import { budgetedRunner, sharedRateLimitGate } from "./lib/github-budget";
 import { boardActions } from "./lib/board-actions";
 import { findOrCreateSession } from "./lib/find-or-create-session";
@@ -20,7 +21,7 @@ import type { WorkflowProfile } from "./lib/workflow-profile";
 import { babysittingOf, registerBabysitter } from "./babysit";
 import { managedRepositoryOf, settingsOf } from "./settings";
 import type { Io, Settings } from "./lanes";
-import type { Mode, Report, Switches, Verdict, Watch } from "./memory";
+import type { Mode, Report, Switches, Verdict } from "./memory";
 import { GitHubRateLimited, makeStore, type Store } from "./store";
 import { isWaitingOnBrian, type Row } from "./view";
 
@@ -48,13 +49,14 @@ const file = (sessionId: string, report: Report) => { mailbox.set(sessionId, [..
 const take = (sessionId: string): Report | null => mailbox.get(sessionId)?.shift() ?? null;
 
 const reportInput = {
-	kind: { type: "string", enum: ["pushed", "reviewed", "question", "nothing", "failed"], description: "pushed (a fix landed on the branch), reviewed (a verdict with findings), question (only Brian can decide), nothing (nothing to do at this head), failed." },
+	kind: { type: "string", enum: ["pushed", "ready", "reviewed", "question", "nothing", "failed"], description: "pushed (the fix is pushed; head, summary, why), ready (the fix is committed and held for a person's eyes, not pushed; summary, why), reviewed (a verdict with findings; land says whether it is posted as filed or held as a draft, why says why), question (only a person can decide), nothing (nothing to do at this head), failed." },
 	head: { type: "string", optional: true, description: "The full 40-hex SHA you pushed or reviewed. Required for pushed and reviewed." },
 	summary: { type: "string", optional: true, description: "What you did, or the review body." },
 	verdict: { type: "string", enum: ["APPROVE", "REQUEST_CHANGES", "COMMENT"], optional: true, description: "Required for reviewed." },
 	findings: { type: "array", items: "string", optional: true, description: "One line per finding; [] when none. Reviewed only." },
-	needsBrian: { type: "boolean", optional: true, description: "Reviewed only: true when Brian should look before it is posted." },
-	question: { type: "string", optional: true, description: "Required for question: one concrete question for Brian." },
+	land: { type: "boolean", optional: true, description: "Reviewed only: true posts the review as filed; false holds it as a draft for a person to post. Required for reviewed." },
+	why: { type: "string", optional: true, description: "One specific sentence on why the work landed or held — the fact, not the category. Required for pushed, ready and reviewed." },
+	question: { type: "string", optional: true, description: "Required for question: one concrete question." },
 	reason: { type: "string", optional: true, description: "Required for nothing and failed." },
 } as const;
 
@@ -62,11 +64,16 @@ const required = (value: string | undefined, field: string): string => {
 	if (value === undefined || value === "") throw new Error(`The report needs \`${field}\`.`);
 	return value;
 };
+const requiredFlag = (value: boolean | undefined, field: string): boolean => {
+	if (value === undefined) throw new Error(`The report needs \`${field}\`.`);
+	return value;
+};
 
 export const reportOf = (input: InferActionInput<typeof reportInput>): Report => {
 	switch (input.kind) {
-		case "pushed": return { kind: "pushed", head: required(input.head, "head"), summary: input.summary ?? "" };
-		case "reviewed": return { kind: "reviewed", head: required(input.head, "head"), summary: input.summary ?? "", verdict: required(input.verdict, "verdict") as Verdict, findings: input.findings ?? [], needsBrian: input.needsBrian ?? false };
+		case "pushed": return { kind: "pushed", head: required(input.head, "head"), summary: input.summary ?? "", why: required(input.why, "why") };
+		case "ready": return { kind: "ready", summary: input.summary ?? "", why: required(input.why, "why") };
+		case "reviewed": return { kind: "reviewed", head: required(input.head, "head"), summary: input.summary ?? "", verdict: required(input.verdict, "verdict") as Verdict, findings: input.findings ?? [], land: requiredFlag(input.land, "land"), why: required(input.why, "why") };
 		case "question": return { kind: "question", question: required(input.question, "question") };
 		case "nothing": return { kind: "nothing", reason: input.reason ?? "" };
 		case "failed": return { kind: "failed", reason: input.reason ?? "" };
@@ -167,6 +174,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 			},
 		},
 		reports: { take: async (session) => take(session.id) },
+		ledger: { append: (record) => appendLedger(ledgerPath(process.env, "prs"), record) },
 	});
 
 	let store: Store | null = null;
@@ -199,8 +207,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 	const wordsInput = { ...prInput, instruction: { type: "string", optional: true, description: "Brian's words for the worker, from the desk composer." } } as const;
 	const textInput = { ...prInput, text: { type: "string", description: "What Brian typed." } } as const;
 	const switchInput = { on: { type: "boolean", description: "true switches it on, false off." } } as const;
-	const watchInput = { ...prInput, how: { type: "string", enum: ["ask", "auto"], description: "ask: Tend keeps this pull request moving on its own and shows Brian each push or review first. auto: it pushes and posts alone." } } as const;
-	const modeInput = { mode: { type: "string", enum: ["off", "ask", "auto"], description: "off: nothing starts by itself. ask: workers start by themselves and always wait for Brian before posting reviews or pushing fixes. auto: they start and finish alone." } } as const;
+	const modeInput = { mode: { type: "string", enum: ["off", "on"], description: "off: nothing starts by itself. on: workers start by themselves, and each decides whether its work lands or holds for your eyes, saying why." } } as const;
 	const draftInput = { ...prInput, draft: { type: "boolean", description: "True to convert to draft; false to mark ready for review." } } as const;
 	const autoMergeInput = { ...prInput, ...switchInput } as const;
 
@@ -276,15 +283,10 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 				input: prInput, access: "user",
 				run: (tend, input: InferActionInput<typeof prInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.unmute(input.pr)),
 			},
-			watch: {
-				description: "Watch this pull request: Tend keeps it moving on its own whatever the lane's switch — fixing mine at every red head, reviewing theirs at every new one — until Unwatch or the merge. `how` is the leash: ask shows Brian each push or review first, auto pushes and posts alone.",
-				input: watchInput, access: "user",
-				run: (tend, input: InferActionInput<typeof watchInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.watch(input.pr, input.how as Watch)),
-			},
-			unwatch: {
-				description: "Stop watching this pull request; the lane's switch decides again.",
+			push: {
+				description: "Push the fix the worker holds: it is told to push, and files pushed.",
 				input: prInput, access: "user",
-				run: (tend, input: InferActionInput<typeof prInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.unwatch(input.pr)),
+				run: (tend, input: InferActionInput<typeof prInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.push(input.pr)),
 			},
 			post: {
 				description: "Post the drafted review at the head it reviewed.",
@@ -306,12 +308,12 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 				run: (tend, input: InferActionInput<typeof autoMergeInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.autoMerge(input.pr, input.on)),
 			},
 			fixing: {
-				description: "How far fixing goes on its own for pull requests of mine I have not put a watch on: off, ask (every one that owes a fix gets a worker, which always asks before pushing) or auto (it pushes).",
+				description: "Whether fixing starts on its own for pull requests of mine: off, or on (every one that owes a fix gets a worker, which pushes or holds the fix for my eyes and says why).",
 				input: modeInput, access: "user",
 				run: (tend, input: InferActionInput<typeof modeInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.setSwitch("fixing", input.mode as Mode)),
 			},
 			reviewing: {
-				description: "How far reviewing goes on its own for pull requests I have not put a watch on: off, ask (every one that asks me, or wants an approval with green CI, gets a reviewer, whose review always waits for my approval) or auto (reviews are posted as filed).",
+				description: "Whether reviewing starts on its own: off, or on (every pull request that asks me, or wants an approval with green CI, gets a reviewer, which posts its review or holds it for my eyes and says why).",
 				input: modeInput, access: "user",
 				run: (tend, input: InferActionInput<typeof modeInput>, ctx) => acting(tend, ctx, (standing) => standing.actions.setSwitch("reviewing", input.mode as Mode)),
 			},
@@ -321,7 +323,7 @@ export const createPrsContext = (profile: WorkflowProfile, settings: Settings = 
 				run: (tend, _input, ctx) => acting(tend, ctx, async (standing) => { standing.quicken(); await standing.tick(); }),
 			},
 			report: {
-				description: "File the outcome of your work on the pull request: pushed, reviewed, question, nothing or failed. The context acts on it on its next tick.",
+				description: "File the outcome of your work on the pull request: pushed, ready, reviewed, question, nothing or failed. The context acts on it on its next tick.",
 				input: reportInput,
 				run: async (_tend, input: InferActionInput<typeof reportInput>, ctx: ActionProps) => {
 					const caller = callerOf(ctx.caller);

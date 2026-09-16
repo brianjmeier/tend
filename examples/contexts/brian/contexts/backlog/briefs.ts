@@ -1,24 +1,12 @@
-// briefs.ts — what a spec worker and a builder are told: the verbs by name, whom to ask and how, the leash their lane's mode puts on them, and the report as the completion boundary. Imports memory and settings (a type). Nothing here reaches node: safe anywhere.
+// briefs.ts — what a spec worker and a builder are told: the verbs by name, whom to ask and how, the landing judgment, and the report as the completion boundary. Imports memory and settings (a type), lib/landing-judgment. Nothing here reaches node: safe anywhere.
 
-import type { Mode, Subject } from "./memory"
+import { landingJudgment } from "./lib/landing-judgment"
+import type { Subject } from "./memory"
 import type { Settings } from "./settings"
 
 const lines = (parts: Array<string | false | null>) => parts.filter((part): part is string => typeof part === "string").join("\n")
 
 const channelOf = (settings: Settings) => `#${settings.productChannel.replace(/^#/, "")}`
-
-/** How far the spec worker's writes go by themselves; `off` reads as `ask` — a worker under it was pressed. */
-const SPEC_LEASH: Readonly<Record<Mode, string>> = {
-  auto: "Auto: your spec goes onto the ticket as filed, and any comment, ticket or update you make lands on Linear at once.",
-  ask: "Ask: your spec, and any comment, ticket or update you make, waits for Brian on the desk as a proposal — one at a time; a second is refused until he posts or discards the first, and you hear which as mail. Never post to the ticket yourself.",
-  off: "Ask: your spec, and any comment, ticket or update you make, waits for Brian on the desk as a proposal — one at a time; a second is refused until he posts or discards the first, and you hear which as mail. Never post to the ticket yourself.",
-}
-
-const BUILD_LEASH: Readonly<Record<Mode, string>> = {
-  auto: "Auto: a comment or update you make on the ticket lands on Linear at once.",
-  ask: "Ask: a comment or update you make on the ticket waits for Brian on the desk as a proposal — one at a time, and you are not told when it lands, so never wait on it; go on with the build.",
-  off: "Ask: a comment or update you make on the ticket waits for Brian on the desk as a proposal — one at a time, and you are not told when it lands, so never wait on it; go on with the build.",
-}
 
 /** Every ask names the ticket it is about: that is what puts `Asks you` on the ticket's row, whatever the session wears. */
 const aboutOf = (subject: Subject) => `about: {kind: "ticket", id: "${subject.ticket.id}"}`
@@ -39,7 +27,7 @@ export const specBrief = (subject: Subject, settings: Settings) => lines([
   "- `actions.backlog.update` for a status, priority, parent, title or body that the spec settles; `actions.backlog.comment` for anything the ticket should carry.",
   asking(settings, subject),
   "Never write code, and never change the ticket through Linear yourself: the Backlog posts.",
-  SPEC_LEASH[subject.memory.mode],
+  landingJudgment(),
   "Finish by filing `actions.backlog.report` — the report is the completion boundary, never prose alone:",
   "- kind `spec` with `body`: the spec, in markdown; it goes onto the ticket as a comment, and the builder reads that comment as the plan.",
   "- kind `failed` with `reason` when you could not finish.",
@@ -54,7 +42,7 @@ export const buildBrief = (subject: Subject, settings: Settings) => lines([
   "The plan is the ticket's last spec comment: read it with `actions.backlog.read` before anything else. When the scope is not pinned, file `actions.backlog.report` with kind `unclear` and concrete `questions` — the ticket goes back to Spec with them — and end your turn; do not guess. For a small thing, ask instead:",
   `- \`actions.backlog.ask\` with \`${aboutOf(subject)}\` and \`to: {kind: "you"}\` when only Brian can decide, or \`to: {kind: "ticket", id: "${subject.ticket.id}"}\` for the reporter; end your turn and the answer reaches you as mail.`,
   `Work on branch \`${branchOf(subject, settings)}\` from the default branch; commit only this ticket's change; test and typecheck the scope you touched. Start with \`git status\`.`,
-  BUILD_LEASH[subject.memory.mode],
+  landingJudgment(),
   "Open the pull request when the work is on it. Then, in the same turn: `actions.workers.babysit {pr}` to watch it from this session, and file `actions.backlog.report` with kind `done`, `summary` and `pr` — end your turn after both. When the pull request merges, `actions.backlog.update` the ticket with `{status: \"done\"}`.",
   "Finish by filing `actions.backlog.report` — the report is the completion boundary, never prose alone:",
   "- kind `done` with `summary` and `pr` once the pull request is open;",
