@@ -65,6 +65,7 @@ export const createRemoteMachineSupervisor = (options: {
    *  `exhausted`; the redial itself never stops. */
   readonly graceMs?: number
   readonly report?: Report
+  readonly onLinkUp?: () => void
 }): RemoteMachineSupervisor => {
   const now = options.now ?? Date.now
   const graceMs = options.graceMs ?? RECONNECT_GRACE_MS
@@ -243,6 +244,7 @@ export const createRemoteMachineSupervisor = (options: {
     parked = undefined
     failedOpens = 0
     backoff.reset()
+    options.onLinkUp?.()
     yield* deliver({ client: deployed.right })
   })
 

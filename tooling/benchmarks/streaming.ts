@@ -24,7 +24,12 @@ const measure = async (name: string, value: unknown, compressed: boolean) => {
   let result: unknown, error: Error | undefined, records = 0, encodedBytes = 0, maxRecordBytes = 0, firstRecordMs = 0
   let peakAssemblyBytes = 0, sampledPeakRssBytes = process.memoryUsage().rss, decodeMs = 0, encodeMs = 0
   const reservations = createStreamObjectBudget()
-  const budget = { get usedBytes() { return reservations.usedBytes }, reserve(bytes: number) { const release = reservations.reserve(bytes); peakAssemblyBytes = Math.max(peakAssemblyBytes, reservations.usedBytes); return release } }
+  const sample = <T,>(release: T): T => { peakAssemblyBytes = Math.max(peakAssemblyBytes, reservations.usedBytes); return release }
+  const budget = {
+    get usedBytes() { return reservations.usedBytes },
+    reserve(bytes: number) { return sample(reservations.reserve(bytes)) },
+    async reserveOrWait(bytes: number, signal?: AbortSignal) { return sample(await reservations.reserveOrWait(bytes, signal)) },
+  }
   const consumer = createStreamObjectConsumer({ maxObjectBytes: STREAM_BOARD_MAX_BYTES, budget, onObject(v) { result = v }, onFailure(e) { error = e } })
   const start = performance.now(), iterator = encodeStreamObject(value, { maxObjectBytes: STREAM_BOARD_MAX_BYTES, ...(compressed ? { gzip: codec.gzip } : {}) })
   try {

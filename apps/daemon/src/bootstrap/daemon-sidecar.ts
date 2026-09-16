@@ -384,6 +384,7 @@ const boot = bootDaemonWithRollback({
             stateDirectory,
             issuePublication: publicationAuthority.issue,
             collectSnapshot: (directory) => collectContextTransferSnapshot(directory, runtime),
+            onLinkUp: () => publicationRelay?.rearm(),
           })
         : undefined
     if (remoteContexts !== undefined) {
