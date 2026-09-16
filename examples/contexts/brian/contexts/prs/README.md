@@ -113,7 +113,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   `<agent>` is any `[a-z0-9_-]+` (`prra` for pr-review-agent). Tend reads the
   last ten comments and each reviewer's latest review: a claim at this head
   by another login, younger than a day, not closed by its agent and with no
-  review of that login's at this head, keeps the review lane off the PR — a
+  review of that login's at this head since the claim, keeps the review lane off the PR — a
   volunteer row waits under Later as `@login's agent is reviewing`; an ask
   of Brian stays under Needs you with the agent named after it. Our own
   standing claim is not repeated; a start the daemon refuses withdraws it by

@@ -53,10 +53,10 @@ const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => {
     myVerdicts: { nodes: pull.myVerdictAt === undefined ? [] : [{ commit: { oid: pull.myVerdictAt } }] },
     botReviews: { nodes: botReviewedAt === null ? [] : [{ commit: { oid: botReviewedAt } }] },
     latestReviews: { nodes: [
-      ...(pull.changesRequestedBy ?? []).map((login) => ({ author: { login: loginOf(login, dev) }, state: "CHANGES_REQUESTED" as const, commit: null })),
-      ...(pull.reviewBot === "changesRequested" ? [{ author: { login: bot }, state: "CHANGES_REQUESTED" as const, commit: null }] : []),
-      ...(pull.myReviewAt === undefined ? [] : [{ author: { login: dev }, state: "COMMENTED" as const, commit: { oid: pull.myReviewAt } }]),
-      ...claimReviewsOf(pull, head, dev),
+      ...(pull.changesRequestedBy ?? []).map((login) => ({ author: { login: loginOf(login, dev) }, state: "CHANGES_REQUESTED" as const, commit: null, submittedAt: null })),
+      ...(pull.reviewBot === "changesRequested" ? [{ author: { login: bot }, state: "CHANGES_REQUESTED" as const, commit: null, submittedAt: null }] : []),
+      ...(pull.myReviewAt === undefined ? [] : [{ author: { login: dev }, state: "COMMENTED" as const, commit: { oid: pull.myReviewAt }, submittedAt: iso(myReviewedAt) }]),
+      ...claimReviewsOf(pull, head, dev, now),
     ] },
     comments: { nodes: [
       ...(pull.hasNudgedThisHead ? [{ author: { login: dev }, body: `@${bot} I pushed, please rereview`, createdAt: iso(committedAt + MINUTE_MS) }] : []),
@@ -88,11 +88,13 @@ const claimCommentsOf = (pull: WorldPull, head: string, dev: string, now: number
   ]
 }
 
-/** The claimer's review, landed at the head it claimed. */
-const claimReviewsOf = (pull: WorldPull, head: string, dev: string): PullNode["latestReviews"]["nodes"] => {
+/** The claimer's review, landed at the head it claimed — a minute after the claim, or a minute before it. */
+const claimReviewsOf = (pull: WorldPull, head: string, dev: string, now: number): PullNode["latestReviews"]["nodes"] => {
   const claim = pull.reviewClaim
-  if (claim === undefined || !claim.isReviewed) return []
-  return [{ author: { login: loginOf(claim.by, dev) }, state: "COMMENTED", commit: { oid: claim.atOlderHead ? OLDER_HEAD : head } }]
+  if (claim === undefined || (!claim.isReviewed && !claim.wasReviewedBeforeClaim)) return []
+  const claimedAt = now - (claim.hoursAgo ?? 1) * HOUR_MS
+  const reviewedAt = claim.wasReviewedBeforeClaim ? claimedAt - MINUTE_MS : claimedAt + MINUTE_MS
+  return [{ author: { login: loginOf(claim.by, dev) }, state: "COMMENTED", commit: { oid: claim.atOlderHead ? OLDER_HEAD : head }, submittedAt: iso(reviewedAt) }]
 }
 
 /** An ask to look again, as the author types it. */

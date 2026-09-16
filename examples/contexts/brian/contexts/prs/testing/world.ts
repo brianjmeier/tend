@@ -47,8 +47,8 @@ export type Pull = {
 	myReviewAt?: string;
 	/** The head of Brian's last approval or change request; a review that only commented is no verdict. */
 	myVerdictAt?: string;
-	/** An agent's claim comment on the review: whose, how old, whether it was closed — by a close comment, or by its review landing at that head — whether it was for an older head. */
-	reviewClaim?: { by: string; agent?: string; hoursAgo?: number; isClosed?: boolean; closedBy?: string; atOlderHead?: boolean; isReviewed?: boolean };
+	/** An agent's claim comment on the review: whose, how old, whether it was closed — by a close comment, or by its review landing at that head after the claim (a review from before it closes nothing) — whether it was for an older head. */
+	reviewClaim?: { by: string; agent?: string; hoursAgo?: number; isClosed?: boolean; closedBy?: string; atOlderHead?: boolean; isReviewed?: boolean; wasReviewedBeforeClaim?: boolean };
 	/** A comment asking Brian to look again: by the author, `@brian re-review`, after his last review — unless said otherwise. */
 	rereviewAsk?: { by?: string; words?: string; beforeMyReview?: boolean };
 	/** Brian approved an earlier head. */

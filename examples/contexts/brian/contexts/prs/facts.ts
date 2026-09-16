@@ -5,8 +5,8 @@ export type Head = string
 export type Severity = "P1" | "P2" | "P3" | null
 export type ReviewState = "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "DISMISSED" | "PENDING"
 export type Thread = { isResolved: boolean; openedBy: string; openedByBot: boolean; openedIn: ReviewState; severity: Severity; lastBy: string }
-/** Another agent's (or our own) standing claim on the review of this head: who posted it, the agent's name in the marker, and how old it is. */
-export type Claim = { agent: string; by: string; ageMs: number }
+/** Another agent's (or our own) standing claim on the review of this head: who posted it, the agent's name in the marker, when, and how old it is. */
+export type Claim = { agent: string; by: string; createdAt: number; ageMs: number }
 
 export type GitHubFacts = {
   number: number; title: string; url: string; author: string; head: Head; headRef: string; baseRef: string
@@ -53,7 +53,7 @@ export const PULLS_QUERY = `
           myReviews: reviews(author: $me, last: 1) { nodes { commit { oid } submittedAt } }
           myVerdicts: reviews(author: $me, states: [APPROVED, CHANGES_REQUESTED], last: 1) { nodes { commit { oid } } }
           botReviews: reviews(author: $bot, last: 1) { nodes { commit { oid } } }
-          latestReviews(first: 20) { nodes { author { login } state commit { oid } } }
+          latestReviews(first: 20) { nodes { author { login } state commit { oid } submittedAt } }
           comments(last: 10) { nodes { author { login } body createdAt } }
           reviewThreads(first: 100) { nodes {
             isResolved
@@ -78,7 +78,7 @@ export type PullNode = {
   myReviews: { nodes: { commit: { oid: string } | null; submittedAt: string | null }[] }
   myVerdicts: { nodes: { commit: { oid: string } | null }[] }
   botReviews: { nodes: { commit: { oid: string } | null }[] }
-  latestReviews: { nodes: { author: { login: string } | null; state: ReviewState; commit: { oid: string } | null }[] }
+  latestReviews: { nodes: { author: { login: string } | null; state: ReviewState; commit: { oid: string } | null; submittedAt: string | null }[] }
   comments: { nodes: { author: { login: string }; body: string; createdAt: string }[] }
   reviewThreads: { nodes: ThreadNode[] }
 }
@@ -119,7 +119,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     headAgeMs: who.now - committedAt,
     reviewBotReviewedAt: node.botReviews.nodes[0]?.commit?.oid ?? null,
     hasNudgedThisHead: myLastNudge !== undefined && Date.parse(myLastNudge.createdAt) > committedAt,
-    reviewClaim: claimOf(node.comments.nodes, node.headRefOid, who.now, reviewersAt(node, node.headRefOid)),
+    reviewClaim: claimOf(node.comments.nodes, node.headRefOid, who.now, node.latestReviews.nodes),
     isRereviewAsked: node.comments.nodes.some(isRereviewAskOf(node.author.login, who.me, node.myReviews.nodes[0]?.submittedAt ?? EPOCH)),
     threads: node.reviewThreads.nodes.map(threadOf),
   }
@@ -133,20 +133,21 @@ export const claimMarker = (agent: string, head: Head) => `<!-- ${agent}:claim h
 export const closeMarker = (agent: string, head: Head) => `<!-- ${agent}:close head=${head} -->`
 
 type Comment = { author: { login: string }; body: string; createdAt: string }
-const claimOf = (comments: Comment[], head: Head, now: number, reviewedAtHead: string[]): Claim | null => {
+type LatestReview = PullNode["latestReviews"]["nodes"][number]
+const claimOf = (comments: Comment[], head: Head, now: number, reviews: LatestReview[]): Claim | null => {
   const claim = comments.reduce<Claim | null>((standing, comment) => {
     const marker = MARKER.exec(comment.body)
     if (marker === null || marker[3]!.toLowerCase() !== head.toLowerCase()) return standing
     if (marker[2] === "close") return standing !== null && standing.agent === marker[1] ? null : standing
-    return { agent: marker[1]!, by: comment.author.login, ageMs: now - Date.parse(comment.createdAt) }
+    const createdAt = Date.parse(comment.createdAt)
+    return { agent: marker[1]!, by: comment.author.login, createdAt, ageMs: now - createdAt }
   }, null)
-  return claim !== null && reviewedAtHead.includes(claim.by) ? null : claim
+  return claim !== null && reviews.some(isReviewAnswering(claim, head)) ? null : claim
 }
-const reviewersAt = (node: PullNode, head: Head): string[] =>
-  node.latestReviews.nodes.filter((review) => review.commit?.oid === head).flatMap((review) => loginOf(review.author))
+const isReviewAnswering = (claim: Claim, head: Head) => (review: LatestReview) =>
+  review.commit?.oid === head && loginOf(review.author).includes(claim.by) && Date.parse(review.submittedAt ?? EPOCH) > claim.createdAt
 
-// The words pr-review-agent answers too (its REREVIEW_RE), so an author asks either agent the same way.
-const REREVIEW = /\bre-?review\b|\brereview\b|\banother round\b|\breview again\b/i
+const REREVIEW = /\bre-?review\b|\banother round\b|\breview again\b/i
 const EPOCH = "1970-01-01T00:00:00Z"
 const isRereviewAskOf = (author: string, me: string, myLastReviewedAt: string) => (comment: Comment) =>
   comment.author.login === author && Date.parse(comment.createdAt) > Date.parse(myLastReviewedAt) && new RegExp(`@${me}\\b`, "i").test(comment.body) && REREVIEW.test(comment.body)

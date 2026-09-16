@@ -515,6 +515,16 @@ describe("Reviewing ask or auto", () => {
 			expect(started(tend).map((event) => event.pr)).toEqual([7, 8, 10]);
 		});
 
+		test("a review at the claimed head closes the claim only when it came after the claim: one from before it leaves the claim held", async () => {
+			const tend = await standing({ switches: { reviewing: "ask" }, prs: [
+				asked(7, { reviewClaim: { by: "alan", wasReviewedBeforeClaim: true } }),
+				asked(8, { reviewClaim: { by: "alan", isReviewed: true } }),
+			] });
+			await tend.tick();
+			expect(started(tend).map((event) => event.pr)).toEqual([8]);
+			expect(row(tend, 7).headline).toBe("asked you · @alan's agent is reviewing");
+		});
+
 		test("a start the daemon refuses withdraws the claim, and the retry claims afresh — never two claims standing", async () => {
 			const tend = await standing({ switches: { reviewing: "auto" }, prs: [asked(7)] });
 			tend.daemonRefusesStarts("Capacity is spent.");
