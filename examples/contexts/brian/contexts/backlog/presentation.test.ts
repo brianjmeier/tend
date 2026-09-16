@@ -8,7 +8,7 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { backlogMenu, backlogRowsOf, backlogSearchCatalog, backlogSearchRecords, filterChipsOf, presentBacklog, subtitleOf, verbOf, type FilterState } from "./presentation"
+import { backlogMenu, backlogRowsOf, backlogSearchCatalog, backlogSearchRecords, detailOf, filterChipsOf, presentBacklog, stateFactOf, subtitleOf, verbOf, type FilterState } from "./presentation"
 import { drawOf, rowsOf, seen, seenTicket } from "./testing/board"
 import { NOW, type World } from "./testing/world"
 
@@ -90,6 +90,15 @@ describe("what the shell reads", () => {
     expect(rows.filter((row) => row.state === "needs").map((row) => row.id)).toEqual(["THE-4", "THE-2", "THE-3", "THE-5"])
     expect(rows.every((row) => "desk" in row.target && row.target.desk === row.id)).toBe(true)
     expect(rows.find((row) => row.id === "THE-8")?.state).toBe("working")
+  })
+
+  test("a headline splits into its state word and its detail — the worker's reason after `held:`, nothing where the state stands alone", () => {
+    const held = rowsOf(world).find((row) => row.id === "THE-3")!
+    expect(stateFactOf(held)).toBe("Build ready")
+    expect(detailOf(held)).toBe("held: touches auth")
+    const building = rowsOf(world).find((row) => row.id === "THE-1")!
+    expect(stateFactOf(building)).toBe("Building")
+    expect(detailOf(building)).toBe("")
   })
 
   test("⌘K's records carry the state word, the dot, the age, the verb and the fact card; the catalog adds one Filter… row", () => {

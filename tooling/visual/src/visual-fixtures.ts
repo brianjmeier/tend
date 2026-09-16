@@ -34,6 +34,8 @@ import type {
   DeskReveal,
 } from "../../../examples/contexts/brian/lib/desk-types"
 import type { BacklogDrawLike, DrawnRow } from "../../../examples/contexts/brian/contexts/backlog/presentation"
+import type { PrsDrawLike } from "../../../examples/contexts/brian/contexts/prs/presentation"
+import type { Row as PrRow } from "../../../examples/contexts/brian/contexts/prs/view"
 
 /* The generated draws are pinned to 2026-09-03T12:00Z; the pages print ages
    against the clock, so every ISO instant inside them slides to now. */
@@ -1643,8 +1645,10 @@ const s2WorkersDeskContexts: readonly TendBoardContext[] = [brianWorkersContext,
    tend.view.tsx as `brian-backlog`), layout=b2ticket the desk of THE-4335.
    The draw is the one the context publishes: every row a situation — an
    ask to Brian, a held spec, a build held for Open, a builder on it,
-   a PR in review with its chip, a sub-issue under its root, a mute — the
-   two lanes' modes, the saved filter and its choices, the read's age. */
+   a build the builder landed with its PR chip and its reason, a spec the
+   worker landed with its reason, a sub-issue under its root, a mute — the
+   two lanes' modes (off · on), the saved filter and its choices, the
+   read's age. */
 const BACKLOG_READ_AT = FIXTURE_NOW - 12 * 60_000
 const backlogRow = (over: Partial<DrawnRow> & Pick<DrawnRow, "id" | "title" | "status" | "plate" | "headline">): DrawnRow => ({
   url: `https://linear.app/the/issue/${over.id}`, project: "Tend", parent: null, priority: "medium", state: "resting",
@@ -1658,10 +1662,10 @@ const backlogSession = (id: string, running: boolean) => ({ id, running, checkou
 const backlogDraw: BacklogDrawLike = {
   rows: [
     backlogRow({ id: "THE-4335", title: "Deadline notifications: the scope", status: "inProgress", plate: "now", priority: "urgent", state: "needs", headline: "Asks you · Two scopes for the notifications — which one?", headlineTone: "warn", press: "answer", question: "Two scopes for the notifications — which one?", sessions: { spec: backlogSession("spec-4335", false), start: backlogSession("builder-4335", true) }, ask: { id: "ask-4335", from: "builder-4335", question: "Two scopes for the notifications — which one?", kind: "select", options: ["The narrow one", "The wide one"] }, body: "Notify the owner before a deadline lands. Two scopes were discussed: per ticket, or per project.", spec: { body: "## Spec\nOne notifier per project, fed by the board stream; a per-ticket subscription is a follow-up.", at: new Date(BACKLOG_READ_AT - 2 * 3_600_000).toISOString() }, ageHours: 1 }),
-    backlogRow({ id: "THE-4290", title: "Ship the ticket desk", status: "inReview", plate: "now", priority: "high", headline: "In review", headlineTone: "ok", refs: [{ kind: "pr", id: "#212", url: "https://github.com/acme/repo/pull/212" }], ageHours: 3 }),
+    backlogRow({ id: "THE-4290", title: "Ship the ticket desk", status: "inReview", plate: "now", priority: "high", headline: "Built · #212 · two files, tests green", headlineTone: "ok", landing: { by: "start", stamp: "def456", land: true, why: "two files, tests green" }, refs: [{ kind: "pr", id: "#212", url: "https://github.com/acme/repo/pull/212" }], sessions: { start: backlogSession("builder-4290", false) }, ageHours: 3 }),
     backlogRow({ id: "THE-4312", title: "Stream the board over the socket", status: "inProgress", plate: "now", priority: "high", state: "working", headline: "Building", headlineTone: "ok", sessions: { start: backlogSession("builder-4312", true) }, ageHours: 2 }),
-    backlogRow({ id: "THE-4301", title: "Split the queue into lanes", status: "inProgress", plate: "now", priority: "high", state: "needs", headline: "Spec drafted", headlineTone: "warn", press: "post", isSpecced: false, draft: { kind: "spec", body: "## Spec\nOne queue per lane, the reaper on each." } as DrawnRow["draft"], sessions: { spec: backlogSession("spec-4301", false) }, ageHours: 4 }),
-    backlogRow({ id: "THE-4320", title: "Rename the relay", status: "inProgress", plate: "now", priority: "medium", headline: "Specced", press: "start", ageHours: 9 }),
+    backlogRow({ id: "THE-4301", title: "Split the queue into lanes", status: "inProgress", plate: "now", priority: "high", state: "needs", headline: "Spec ready · held: 6 open questions for the reporter", headlineTone: "warn", press: "post", isSpecced: false, draft: { kind: "spec", body: "## Spec\nOne queue per lane, the reaper on each.", land: false, why: "6 open questions for the reporter" } as DrawnRow["draft"], landing: { by: "spec", stamp: "abc123", land: false, why: "6 open questions for the reporter" }, sessions: { spec: backlogSession("spec-4301", false) }, ageHours: 4 }),
+    backlogRow({ id: "THE-4320", title: "Rename the relay", status: "inProgress", plate: "now", priority: "medium", headline: "Specced · one-line rename, the ticket named the file", press: "start", landing: { by: "spec", stamp: "abc789", land: true, why: "one-line rename, the ticket named the file" }, ageHours: 9 }),
     backlogRow({ id: "THE-4321", title: "The relay's decoder", status: "inProgress", plate: "now", priority: "medium", parent: "THE-4320", state: "working", headline: "Building", headlineTone: "ok", sessions: { start: backlogSession("builder-4321", true) }, ageHours: 6 }),
     backlogRow({ id: "THE-4318", title: "Sent back by its builder", status: "inProgress", plate: "now", priority: "low", headline: "Back to spec", headlineTone: "warn", press: "spec", isSpecced: false, instruction: "The builder sent the ticket back to Spec with questions:\n- Which relay?", ageHours: 26 }),
     backlogRow({ id: "THE-4277", title: "Fold the sidebar under the subject", status: "prioritized", plate: "next", priority: "high", state: "needs", headline: "Build ready · held: touches the auth middleware", headlineTone: "warn", press: "open", landing: { by: "start", stamp: "abc123", land: false, why: "touches the auth middleware" }, sessions: { start: backlogSession("builder-4277", false) }, ageHours: 30 }),
@@ -1693,6 +1697,54 @@ const backlogContexts: readonly TendBoardContext[] = [
     ...fixtureView("brian-backlog"),
   },
 ]
+
+/* state=prs-lanes; layout=m3prs stands the examples' Pull requests page up
+   (the view built by fixture-views.ts from examples/contexts/brian/contexts/
+   prs/tend.view.tsx as `prs`), layout=g4desk the desk of #3075. The draw is
+   the one the context publishes since land or hold (2026-09-15): a fix the
+   fixer held for Brian's eyes with Push, a review the reviewer held with
+   Post, a fixer at work, a push and a posted review on the Landed plate
+   with their reasons, a red PR of his, a market ask — the two rails off ·
+   on, the read's age. */
+const PRS_LANES_NOW = FIXTURE_NOW
+const prGates = (tones: readonly [PrRow["gates"][number]["tone"], PrRow["gates"][number]["tone"], PrRow["gates"][number]["tone"], PrRow["gates"][number]["tone"]]): PrRow["gates"] => [
+  { id: "ci", tone: tones[0], facts: [tones[0] === "bad" ? "✕ failing" : tones[0] === "ok" ? "✓ green" : "running"] },
+  { id: "review", tone: tones[1], facts: [tones[1] === "ok" ? "approved" : "waiting for a review"] },
+  { id: "rebase", tone: tones[2], facts: [tones[2] === "bad" ? "brian/branch → main · conflict" : "brian/branch → main"] },
+  { id: "land", tone: tones[3], facts: [tones[3] === "ok" ? "auto merge on" : "auto merge off"] },
+]
+const prRow = (over: Partial<PrRow> & Pick<PrRow, "number" | "title" | "plate" | "headline">): PrRow => ({
+  url: `https://github.com/get-theo-ai/monorepo/pull/${over.number}`, author: "dev-brian", head: `${over.number}a1b2c3d4e5f6`, branch: `brian/the-${over.number}`, base: "main",
+  isMine: true, isDraft: false, isMuted: false, landing: null, pending: null, waits: [], actionError: null, waitingHours: 3, parent: null, alsoAsked: [],
+  laterGroup: null, headlineTone: "none", headlineGate: null, press: null, next: null, then: [], gates: prGates(["ok", "none", "ok", "none"]),
+  question: null, draft: null, session: null, instruction: null, whyNot: { fix: ["nothing owed"], review: ["yours"] },
+  ...over,
+})
+const prSession = (id: string, running: boolean): PrRow["session"] => ({ id, running, checkout: `/clones/${id}`, startedAt: PRS_LANES_NOW - 22 * 60_000, lastActiveAt: PRS_LANES_NOW - 60_000 })
+const prsLanesDraw: PrsDrawLike & { readonly inbox: readonly unknown[] } = {
+  rows: [
+    prRow({ number: 5172, title: "fix(gc): portfolio matter import tolerates empty counsel rows", plate: "needsYou", headline: "fix ready · held: touches the deadline migration", headlineTone: "warn", press: "push", landing: { by: "fix", stamp: "5172a1b2c3d4e5f6", land: false, why: "touches the deadline migration" }, next: "CI · green on the fix", then: ["Review · waiting for approval"], gates: prGates(["ok", "none", "ok", "none"]), session: prSession("fix-5172", false), waitingHours: 3 }),
+    prRow({ number: 5188, title: "refactor(auth): route scopes read the organization role once", author: "alanpog", isMine: false, plate: "needsYou", headline: "review ready · held: disagrees with the reviewer's ask", headlineTone: "warn", press: "post", landing: { by: "review", stamp: "5188a1b2c3d4e5f6", land: false, why: "disagrees with the reviewer's ask" }, draft: { kind: "reviewed", head: "5188a1b2c3d4e5f6", summary: "The scope read is right; the reviewer's ask to cache it would hide a stale role.", verdict: "COMMENT", findings: ["`roleOf` is read twice per request — once here, once in the guard."], land: false, why: "disagrees with the reviewer's ask" }, whyNot: { fix: ["not yours"], review: [] }, waitingHours: 26 }),
+    prRow({ number: 5166, title: "feat(pl): bellwether cohort view reads the MDL pipeline snapshot", plate: "needsYou", headline: "conflict with main", headlineTone: "bad", headlineGate: "rebase", press: "fix", next: "Rebase · conflict with main", then: ["Review · waiting for approval"], gates: prGates(["none", "none", "bad", "none"]), whyNot: { fix: [], review: ["yours"] }, waitingHours: 50 }),
+    prRow({ number: 5201, title: "feat(ingest): stream CCI fingerprints through the queue", author: "tiago", isMine: false, plate: "needsYou", headline: "asked you", headlineTone: "warn", headlineGate: "review", press: "review", whyNot: { fix: ["not yours"], review: [] }, waitingHours: 31 }),
+    prRow({ number: 5185, title: "feat(cci): dedupe processing units by workspace-scoped fingerprint", plate: "working", headline: "fixing", headlineTone: "ok", press: "stop", next: "CI · failing", then: [], gates: prGates(["bad", "none", "ok", "none"]), session: prSession("fix-5185", true), waitingHours: 1 }),
+    prRow({ number: 5190, title: "chore(ci): pin bun 1.3.2 in the runner image", plate: "landed", headline: "pushed · one-line bump, tests green", headlineTone: "ok", landing: { by: "fix", stamp: "5190a1b2c3d4e5f6", land: true, why: "one-line bump, tests green" }, next: "CI · running", then: ["Review · waiting for approval"], gates: prGates(["warn", "none", "ok", "none"]), session: prSession("fix-5190", false), waitingHours: 0.2 }),
+    prRow({ number: 5194, title: "docs(adr): workspace scoping for the GC portfolio", author: "mariana", isMine: false, plate: "landed", headline: "reviewed · one finding, already addressed on the thread", headlineTone: "ok", landing: { by: "review", stamp: "5194a1b2c3d4e5f6", land: true, why: "one finding, already addressed on the thread" }, session: prSession("review-5194", false), whyNot: { fix: ["not yours"], review: ["reviewed at this head"] }, waitingHours: 5 }),
+    prRow({ number: 5180, title: "feat(devservers): least-privilege sandbox-secret access", plate: "yours", headline: "ready — turn auto merge on", headlineTone: "ok", headlineGate: "land", press: "autoMerge", next: "Merge · ready — turn auto merge on", then: [], gates: prGates(["ok", "ok", "ok", "none"]), waitingHours: 9 }),
+    prRow({ number: 5203, title: "chore(ci): split the e2e matrix by product", author: "kaio", isMine: false, plate: "volunteers", headline: "", whyNot: { fix: ["not yours"], review: [] }, waitingHours: 14 }),
+    prRow({ number: 5150, title: "fix(pl): bellwether export loses the plaintiff's county", author: "kaio", isMine: false, plate: "later", laterGroup: "with-author", headline: "not asked", whyNot: { fix: ["not yours"], review: ["not asked"] }, waitingHours: 40 }),
+  ],
+  switches: { fixing: "on", reviewing: "on" },
+  repository: "get-theo-ai/monorepo",
+  readAge: 2 * 60_000,
+  restingUntil: null,
+  inbox: [],
+}
+const prsLanesContexts: readonly TendBoardContext[] = s2Contexts.map((held) =>
+  held.id === "prs"
+    ? { ...held, sessions: [s2Session("fix-5185", "fix lane · #5185", "running", since(22)), s2Session("fix-5172", "fix lane · #5172", "idle", since(3 * 60))], draw: prsLanesDraw }
+    : held,
+)
 
 /* DK-12: the same desk, with cards on its board that the desk CAN open and
    one it cannot. The Worker is on `local`; the third card names `laptop`,
@@ -2129,6 +2181,9 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   /* Brian's Backlog page (`layout=b1backlog`) and the desk of THE-4335 (`layout=b2ticket`). */
   backlog: ready(backlogContexts, "light", s2Pins, s2Inbox),
   "backlog-dark": ready(backlogContexts, "dark", s2Pins, s2Inbox),
+  /* The examples' Pull requests page since land or hold (`layout=m3prs`) and the desk of #5172 (`layout=g4desk5172`). */
+  "prs-lanes": ready(prsLanesContexts, "light", s2Pins, s2Inbox),
+  "prs-lanes-dark": ready(prsLanesContexts, "dark", s2Pins, s2Inbox),
 }
 
 export const visualStateNames: readonly string[] = Object.keys(visualStates)
@@ -2257,6 +2312,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "prs-desk": { fetchViewBundle: fetchFixtureView },
   "prs-desk-dark": { fetchViewBundle: fetchFixtureView },
   "prs-desk-3473": { fetchViewBundle: fetchFixtureView },
+  "prs-lanes": { fetchViewBundle: fetchFixtureView },
+  "prs-lanes-dark": { fetchViewBundle: fetchFixtureView },
   shell: { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   archived: { sessions: archivedSessionVerbs },
   "archived-dark": { sessions: archivedSessionVerbs },

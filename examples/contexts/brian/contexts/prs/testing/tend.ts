@@ -291,7 +291,6 @@ export const tendOf = async (world: World) => {
         checkout: session?.checkout ?? null,
         draft: memory?.draft == null ? null : { head: memory.draft.head, event: memory.draft.verdict },
         instructions: memory?.instruction == null ? [] : [memory.instruction],
-        isWatched: memory?.pressed === true || session !== null,
         isMuted: memory?.mutedAt != null,
         landing: memory?.landing == null ? null : { land: memory.landing.land, why: memory.landing.why },
       }

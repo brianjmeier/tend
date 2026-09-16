@@ -88,7 +88,6 @@ export type Session = { id: string; checkout?: string; state: WorkerState; role?
 /** What Tend remembers about it. */
 export type Remembered = {
 	muted?: "atHead" | "atOlderHead";
-	isWatched?: boolean;
 	fix?: { state: FixState; reason?: string; question?: string; sessionId?: string };
 	review?: { sessionId?: string };
 	/** A review the reviewer held for Brian, and why. */
@@ -167,7 +166,6 @@ export type Memory = {
 	checkout: string | null;
 	draft: { head: string; event: string } | null;
 	instructions: string[];
-	isWatched: boolean;
 	isMuted: boolean;
 	landing: { land: boolean; why: string } | null;
 };

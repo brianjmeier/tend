@@ -22,7 +22,7 @@ export const prsDrawOf = (draw: unknown): PrsDrawLike | null =>
 
 export type PrRowFacts = { readonly number: number; readonly title: string; readonly state: LifeState }
 
-/** The dot before a row: what needs him is amber, what works is green, what is broken is red, the rest hollow. */
+/** The dot before a row: what needs him is amber, what works is green, what is broken is red, the rest — a landed row among them — hollow. */
 export const stateOf = (row: Row): LifeState => {
   if (row.plate === "needsYou") return "needs"
   if (row.plate === "working" || row.press === "autoMerge") return "working"
@@ -39,12 +39,14 @@ export const rowsInOrder = (rows: readonly Row[]): Row[] => {
   return PLATES.flatMap((plate) => flatten(page[plate]))
 }
 
-/** The sidebar's PRs: Needs you, Working and Yours in the page's order — the market and Later stay on the page. */
+const SIDEBAR_PLATES: ReadonlySet<Plate> = new Set(["needsYou", "working", "landed", "yours", "yourDrafts"])
+
+/** The sidebar's PRs: Needs you, Working, Landed and Yours in the page's order — the market and Later stay on the page. */
 export const prRowsOf = (draw: unknown): readonly PrRowFacts[] | null => {
   const drawn = prsDrawOf(draw)
   if (drawn === null) return null
   return rowsInOrder(drawn.rows)
-    .filter((row) => row.plate === "needsYou" || row.plate === "working" || row.plate === "yours" || row.plate === "yourDrafts")
+    .filter((row) => SIDEBAR_PLATES.has(row.plate))
     .map((row) => ({ number: row.number, title: row.title, state: stateOf(row) }))
 }
 

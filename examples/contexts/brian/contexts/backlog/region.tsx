@@ -43,6 +43,7 @@ import { countOf, flatten, pageOf, PLATES, type Node } from "./page";
 import {
 	ageOf,
 	assigneeWord,
+	detailOf,
 	filterChipsOf,
 	leadWordOf,
 	MODES,
@@ -83,7 +84,11 @@ type Verb = { readonly id: string; readonly label: string; readonly icon: IconNa
 type Hands = { readonly openPr: (row: DrawnRow) => void; readonly openOutside: (url: string) => void; readonly copy: (text: string) => void };
 
 const FOLDED_BY_DEFAULT: readonly PlateId[] = ["later", "notNow"];
-const PRESS_ICON: Readonly<Record<NonNullable<PressId>, IconName>> = { spec: "pencil", start: "bolt", open: "git", answer: "send", post: "send", stop: "square", unmute: "bell_off" };
+/* Open and Post let held work go, so they wear the one glyph: the work is sent. */
+const PRESS_ICON: Readonly<Record<NonNullable<PressId>, IconName>> = { spec: "pencil", start: "bolt", open: "send", answer: "send", post: "send", stop: "square", unmute: "bell_off" };
+/* The amber dot on a row that needs him carries a halo, so it is found down a long page. */
+const HALO = "shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-amber)_22%,transparent)]";
+const dotClassOf = (state: DrawnRow["state"]): string | undefined => (state === "needs" ? HALO : undefined);
 
 /* ——— the plates' fold state, remembered per context ——— */
 
@@ -343,7 +348,7 @@ function Line({ node, depth, controls, stage, hands, folds, onFold, keys, carryi
 				{...(rowProps === null ? {} : { onPointerEnter: rowProps.onPointerEnter, onPointerMove: rowProps.onPointerMove, "data-carry-key": rowProps["data-carry-key"] })}
 			>
 				<span className={cx("flex items-center", NARROW.grip)}>{carrying === null ? null : <Grip {...carrying.carry.grip(carrying.zone, row.id, row.id)} />}</span>
-				<StateDot state={row.state} className={NARROW.dot} />
+				<StateDot state={row.state} className={cx(NARROW.dot, dotClassOf(row.state))} />
 				<PriorityBars priority={row.priority} className={NARROW.bars} />
 				<span className={cx("font-mono text-fact text-faint", NARROW.id)} onClick={(event) => event.stopPropagation()}>
 					{row.url === null ? row.id : <ExternalLink href={row.url} label={`${row.id} in Linear`} variant="visible">{row.id}</ExternalLink>}
@@ -388,7 +393,7 @@ function PhoneLine({ node, depth, stage }: { readonly node: Node; readonly depth
 	return (
 		<div data-ticket={row.id}>
 			<div data-ticket-row={row.id} data-phone-row="" className="grid min-h-[52px] grid-cols-[7px_minmax(0,1fr)] items-center gap-x-3 border-b border-line px-4 py-2" style={depth === 0 ? undefined : { paddingLeft: 16 + depth * 16 }} onClick={() => stage.open(row.id)}>
-				<StateDot state={row.state} />
+				<StateDot state={row.state} className={dotClassOf(row.state)} />
 				<span className="flex min-w-0 flex-col gap-[2px]">
 					<span className="flex min-w-0 items-baseline gap-2"><span className="font-mono text-fact text-faint">{row.id}</span><span className="truncate text-row-title font-medium text-ink">{row.title}</span></span>
 					<span className="truncate text-meta">{factsOf(row)}{ageOf(row.ageHours) === undefined ? null : <span className="text-faint"> · {ageOf(row.ageHours)}</span>}</span>
@@ -426,7 +431,7 @@ function FilterReadout({ draw }: { readonly draw: BacklogDrawLike }) {
 	);
 }
 
-/* Each lane's mode is a rail: the lane's glyph and its word in the eyebrow voice, then off · ask · auto. */
+/* Each lane's mode is a rail: the lane's glyph and its word in the eyebrow voice, then off · on — on, the lane starts by itself and its worker decides whether the work lands or holds. */
 const RAIL: Readonly<Record<"speccing" | "starting", { readonly label: string; readonly word: string; readonly icon: IconName }>> = {
 	speccing: { label: "Spec lane", word: "Spec", icon: "pencil" },
 	starting: { label: "Start lane", word: "Start", icon: "bolt" },
@@ -705,18 +710,20 @@ const NEEDS_BORDER = "border-amber";
 /** Who the ticket waits for while a lane's start is pending. */
 const PENDING_WORKER: Readonly<Record<LaneName, string>> = { spec: "spec worker", start: "builder", cleanup: "cleanup worker" };
 
-/** The desk's first card: NEXT with the state's dot in its eyebrow, the headline, the situation's words and its press — an amber border only when Brian is needed, the press quiet. */
+/** The desk's first card: NEXT with the state's dot in its eyebrow, the state fact with the headline's detail under it, the situation's words and its press — an amber border only when Brian is needed, the press quiet. */
 function NextCard({ row, controls, dispatch, stage, words, onSent }: { readonly row: DrawnRow; readonly controls: Controls; readonly dispatch: DeskProps["dispatch"]; readonly stage: Stage; readonly words: string; readonly onSent: () => void }) {
 	const state = row.state;
 	const lead = row.pending ? null : leadOf(row);
 	const press = lead === null || lead.id === "stop" ? null : lead;
 	const [refusal, setRefusal] = useState<string | null>(null);
 	const ask = row.ask ?? null;
+	const detail = detailOf(row);
 	return (
 		<div data-next="" data-state={state} className={cx("mt-5 grid grid-cols-[44px_minmax(0,1fr)_auto] items-start gap-3 rounded-card border bg-surface px-[14px] py-3 shadow-card", state === "needs" ? NEEDS_BORDER : "border-line-strong")}>
-			<span className="inline-flex items-center gap-[6px] pt-[3px] text-eyebrow font-semibold uppercase tracking-[0.05em] text-faint"><StateDot state={state} />Next</span>
+			<span className="inline-flex items-center gap-[6px] pt-[3px] text-eyebrow font-semibold uppercase tracking-[0.05em] text-faint"><StateDot state={state} className={dotClassOf(state)} />Next</span>
 			<span className="flex min-w-0 flex-col gap-2">
 				<span className="text-pane-title font-medium text-ink">{stateFactOf(row)}</span>
+				{detail === "" || ask !== null ? null : <span data-detail="" className="text-meta text-muted">{detail}</span>}
 				{row.pending === null ? null : <span role="status" className="text-meta text-muted">Pending until the {PENDING_WORKER[row.pending]} starts.</span>}
 				{ask === null ? null : (
 					<span data-ask="" className="flex min-w-0 flex-col gap-2">

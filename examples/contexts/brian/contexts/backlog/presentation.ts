@@ -87,6 +87,12 @@ export const stateFactOf = (row: Pick<Row, "headline">): string => {
   return at === -1 ? row.headline : row.headline.slice(0, at)
 }
 
+/** What follows the state fact, as one line: the worker's reason for holding or landing (`held: touches auth`), a builder's question, what a pending press waits on; empty where the headline is the state alone. */
+export const detailOf = (row: Pick<Row, "headline">): string => {
+  const at = row.headline.indexOf(FACT_BREAK)
+  return at === -1 ? "" : row.headline.slice(at + FACT_BREAK.length)
+}
+
 /** Since the ticket last changed, as rows print ages: minutes under an hour, hours to a day, days past it. */
 export const ageOf = (hours: number | null | undefined): string | undefined => {
   if (hours === null || hours === undefined || !(hours > 0)) return undefined
