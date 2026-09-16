@@ -133,7 +133,9 @@ suites today (`.github/workflows/` holds the release, fault-harness and
 streaming-performance jobs), so a green PR is your run of these:
 
 ```sh
-bun test                  # from the root
+bun run test              # the shards: core, ui, examples, in parallel (tooling/test-shards.ts)
+bun test                  # the whole tree in one process, from the root; still the law
+bun run test:gate         # real binaries, sidecars and bounds; before a bump, not every edit
 bun run check-types       # core + ui + examples
 bun run build
 bun run build:mobile

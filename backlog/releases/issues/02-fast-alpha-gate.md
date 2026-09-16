@@ -87,3 +87,21 @@ run.
 the real 22 s proof that Bun honours `idleTimeout: 0`. The packaged-daemon
 gate and the real-tree bounds are still on the plain run; moving them is
 the ticket's next slice.
+
+2026-09-16, stage 3 (the split): `bun run test` is `tooling/test-shards.ts`,
+one `bun test` per shard (core 223 files, ui 129, examples 97) spawned in
+parallel, output streamed under the shard's name, summaries merged; it
+refuses (exit 2) when a test file belongs to no shard and is not in the
+gate. `bun run test:gate` is the gate target: the packaged daemon, the
+real-socket fault harness, the runtime-resources cycle, the streaming
+benchmark, the phone home sidecar, and every `*.gate.ts`. Measured in the
+sandbox at this commit: **462.5 s wall clock** for 6,208 tests across 449
+files (core 462.5 s is the long pole; ui 78.9 s; examples 55.0 s), against
+1,051 s for the plain run at `540fff6`. The 124 failures are the sandbox's
+environment set (no sshd, no Bun 1.4.2 runtime cache, root reads anything),
+identical when the failing files run alone and sequentially. Under the
+parallel run two more failed that pass alone — `file-editor.test.tsx` (2)
+and `walking-skeleton` (1) — contention, to watch. Core is now 75 % of the
+wall clock; the next second comes from splitting core or from its own
+remaining real-tree suites. CI runs the shards on every pull request
+(`.github/workflows/tests.yml`).

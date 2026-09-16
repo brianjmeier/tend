@@ -1,4 +1,4 @@
-node_modules/
+node_modules
 dist/
 native/tend-shell/target/
 native/tend-shell/binaries/tend-daemon-*
