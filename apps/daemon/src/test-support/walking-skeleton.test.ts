@@ -23,6 +23,7 @@ import { buildProcedures, makeActionProcedureResolver } from "../transport/proce
 import {
   createTendPiExtension,
   TEND_TOOL_NAME,
+  type PiExtensionApi,
   type PiToolDefinition,
 } from "../agents/pi-extension"
 import { createSessionHost, type SessionHost } from "../sessions/session-host"
@@ -1435,10 +1436,10 @@ describe("an action over the wire — §7's complete integration", () => {
       setActiveTools: (names) => {
         active = names
       },
-      on: (event, handler) => {
+      on: ((event: string, handler: () => void | Promise<void>) => {
         if (event === "session_start") start = handler
-        else stop = handler
-      },
+        if (event === "session_shutdown") stop = handler
+      }) as PiExtensionApi["on"],
     })
     await start?.()
     expect(active).toContain(TEND_TOOL_NAME)

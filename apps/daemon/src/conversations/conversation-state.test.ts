@@ -71,6 +71,40 @@ describe("an extension's status line", () => {
   })
 })
 
+describe("the provider's last rated reply", () => {
+  const reported = (statusText: unknown) => ({
+    type: "extension_ui_request", method: "setStatus", statusKey: "tend:last-reply", statusText,
+  }) as unknown as Event
+  const reply = (outputTokens: number, responseStartedAt: number, endedAt: number) =>
+    JSON.stringify({ outputTokens, responseStartedAt, endedAt })
+
+  test("a finished reply the extension clocked becomes the conversation's last reply, and never a status line", () => {
+    const { state, coarse } = reduceConversationEvent(initialConversationState(1), reported(reply(480, 1_000, 11_000)))
+    expect(state.lastReply).toEqual({ outputTokens: 480, responseStartedAt: 1_000, endedAt: 11_000 })
+    expect(state.statusLines).toEqual({})
+    expect(coarse).toBe(false)
+  })
+
+  test("a reply too short to rate, or a malformed report, leaves the last one standing", () => {
+    const { state: rated } = reduceConversationEvent(initialConversationState(1), reported(reply(480, 1_000, 11_000)))
+    const standing = [
+      reported(reply(12, 20_000, 22_000)),
+      reported(reply(900, 30_000, 30_400)),
+      reported("{not json"),
+      reported(JSON.stringify({ outputTokens: 900 })),
+      reported(undefined),
+    ].reduce((state, event) => reduceConversationEvent(state, event).state, rated)
+    expect(standing.lastReply).toEqual(rated.lastReply)
+    expect(standing.statusLines).toEqual({})
+  })
+
+  test("the settle reconcile keeps it and a new incarnation starts without one", () => {
+    const { state } = reduceConversationEvent(initialConversationState(1), reported(reply(480, 1_000, 11_000)))
+    expect(withReconciled(state, { messages: [], stats: { cost: 1 } }).lastReply).toEqual(state.lastReply)
+    expect(initialConversationState(2).lastReply).toBeNull()
+  })
+})
+
 describe("an extension's editor widgets", () => {
   const widget = (widgetKey: unknown, widgetLines: unknown, widgetPlacement?: unknown) => ({
     type: "extension_ui_request", method: "setWidget", widgetKey, widgetLines,

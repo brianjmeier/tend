@@ -54,8 +54,16 @@ export interface PiToolDefinition {
   }>
 }
 
-type PiEventName = "session_start" | "session_shutdown"
-type PiEventHandler = () => void | Promise<void>
+export interface PiEventContext {
+  readonly ui: {
+    setStatus(key: string, text: string | undefined): void
+  }
+}
+
+export type PiMessageEventHandler = (
+  event: { readonly message: unknown },
+  context: PiEventContext,
+) => void
 
 export interface PiCommandContext {
   reload(): Promise<void>
@@ -75,7 +83,8 @@ export interface PiExtensionApi {
   getAllTools(): readonly { readonly name: string }[]
   getActiveTools(): string[]
   setActiveTools(names: string[]): void
-  on(event: PiEventName, handler: PiEventHandler): void
+  on(event: "session_start" | "session_shutdown", handler: () => void | Promise<void>): void
+  on(event: "message_start" | "message_end", handler: PiMessageEventHandler): void
 }
 
 interface TendCredential {
@@ -110,6 +119,7 @@ export interface CreateTendPiExtensionOptions {
     setTimeout(run: () => void, delayMs: number): unknown
     clearTimeout(handle: unknown): void
   }
+  readonly now?: () => number
 }
 
 class TendPiAdapterError extends Error {
@@ -202,6 +212,31 @@ const readToolDescriptors = (value: unknown): readonly ToolDescriptor[] => {
 }
 
 export const TEND_TOOL_NAME = "tend"
+
+/** Spelled here, not imported: the protocol's LAST_REPLY_STATUS_KEY, which
+ *  the adapter's contract test holds this to. */
+export const LAST_REPLY_STATUS_KEY = "tend:last-reply"
+
+/** The provider's pace is clocked in pi's own process, so nothing after it —
+ *  the RPC pipe, the daemons, ssh, the app — sits inside the window. The
+ *  window opens at the assistant's `message_start`, which pi's agent loop
+ *  emits on pi-ai's `start` (response headers in, retries done), not at the
+ *  first visible token: a hidden-reasoning model shows nothing while it
+ *  reasons, yet `usage.output` counts those tokens. An aborted or failed
+ *  reply is no measure of the provider's pace. */
+const finishedReplyOf = (
+  message: unknown,
+  responseStartedAt: number,
+  endedAt: number,
+): { readonly outputTokens: number; readonly responseStartedAt: number; readonly endedAt: number } | undefined => {
+  if (!isRecord(message) || message.stopReason === "aborted" || message.stopReason === "error") return undefined
+  const usage = message.usage
+  if (!isRecord(usage) || typeof usage.output !== "number" || !Number.isSafeInteger(usage.output)) return undefined
+  return { outputTokens: usage.output, responseStartedAt, endedAt }
+}
+
+const isAssistantMessage = (message: unknown): boolean =>
+  isRecord(message) && message.role === "assistant"
 
 /** The one tool: every catalogue entry is a `command`; each command's own
  *  input schema is spelled beside it so the model can fill `input`. The
@@ -494,8 +529,23 @@ export const createTendPiExtension = (
     clearTimeout: (handle: unknown) =>
       clearTimeout(handle as ReturnType<typeof setTimeout>),
   }
+  const now = options.now ?? Date.now
 
   return (pi: PiExtensionApi): void => {
+    let responseStartedAt: number | null = null
+    pi.on("message_start", (event) => {
+      if (isAssistantMessage(event.message)) responseStartedAt = now()
+    })
+    pi.on("message_end", (event, context) => {
+      if (!isAssistantMessage(event.message)) return
+      const endedAt = now()
+      const startedAt = responseStartedAt
+      responseStartedAt = null
+      if (startedAt === null) return
+      const reply = finishedReplyOf(event.message, startedAt, endedAt)
+      if (reply !== undefined) context.ui.setStatus(LAST_REPLY_STATUS_KEY, JSON.stringify(reply))
+    })
+
     pi.registerCommand("reload", {
       description: "Reload Pi extensions, skills, prompts, themes, and context files",
       handler: async (_args, context) => {

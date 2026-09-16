@@ -83,5 +83,6 @@ export type ConversationSnapshot = {
   model?: unknown
   thinkingLevel?: string | null
   stats?: unknown
+  lastReply?: unknown
   exit?: { code: number | null; stderrTail: string } | null
 }

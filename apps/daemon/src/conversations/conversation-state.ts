@@ -32,6 +32,12 @@ import type { ConversationSummary } from "../state/state-document"
 import type { ConversationForkMessage } from "../../../../packages/tend/src/index"
 import type { PiEvent } from "./pi-rpc-client"
 import { compactionStatus } from "../../../../packages/protocol/src/compaction-status"
+import {
+  LAST_REPLY_STATUS_KEY,
+  outputRateOf,
+  providerReplyOf,
+  type ProviderReply,
+} from "../../../../packages/protocol/src/provider-output-rate"
 
 /** A dialog pi is blocked on — pi's own request object, carried whole so
  *  the renderer can draw exactly what pi asked. `id` and `method` are the
@@ -86,6 +92,10 @@ export type ConversationState = {
   model: unknown
   thinkingLevel: string | null
   stats: unknown
+  /** The last finished reply long enough to rate the provider's output
+   *  pace by, as the agent program clocked it. A shorter reply leaves the
+   *  one before standing. */
+  lastReply: ProviderReply | null
   exit: { code: number | null; stderrTail: string } | null
 }
 
@@ -109,6 +119,7 @@ export const initialConversationState = (
   model: null,
   thinkingLevel: null,
   stats: null,
+  lastReply: null,
   exit: null,
 })
 
@@ -198,6 +209,15 @@ const reduceWidget = (state: ConversationState, event: PiEvent): Reduction | und
   }
   if (index >= 0 && sameWidget(state.widgets[index]!, replacement)) return { state, coarse: false }
   return { state: { ...state, revision: state.revision + 1, widgets }, coarse: true }
+}
+
+const parsedJson = (text: unknown): unknown => {
+  if (typeof text !== "string") return null
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
 }
 
 const queueList = (value: unknown): unknown[] =>
@@ -328,6 +348,11 @@ export const reduceConversationEvent = (
           coarse: true,
         }
       }
+      if (method === "setStatus" && event.statusKey === LAST_REPLY_STATUS_KEY) {
+        const reply = providerReplyOf(parsedJson(event.statusText))
+        if (reply === null) break
+        return { state: withFinishedReply(state, reply), coarse: false }
+      }
       if (method === "setStatus") {
         const key = typeof event.statusKey === "string" ? event.statusKey : ""
         const statusLines = { ...state.statusLines }
@@ -363,6 +388,16 @@ export const reduceConversationEvent = (
      the snapshot stays untouched. */
   return { state: { ...state, revision: state.revision + 1 }, coarse: false }
 }
+
+/** A finished reply, clocked by whichever program ran it: it becomes the
+ *  last reply only when it is long enough to rate. */
+export const withFinishedReply = (
+  state: ConversationState,
+  reply: ProviderReply,
+): ConversationState =>
+  outputRateOf(reply) === null
+    ? { ...state, revision: state.revision + 1 }
+    : { ...state, revision: state.revision + 1, lastReply: reply }
 
 /** A dialog answered: the request leaves the queue. Coarse — the card's
  *  needs-you stamp rides on this count. */

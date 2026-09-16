@@ -39,6 +39,7 @@ import type {
   PiMessage,
 } from "./chat-protocol"
 import { ladderDelay } from "../../../protocol/src/backoff"
+import { outputRateOf, providerReplyOf } from "../../../protocol/src/provider-output-rate"
 
 /* ————— the render model ————— */
 
@@ -161,6 +162,9 @@ export type ChatModel = {
   } | null
   thinkingLevel: string | null
   stats: ChatStats | null
+  /** Output tokens per second of the last finished reply long enough to
+   *  rate, clocked by the agent program at the provider's edge. */
+  outputRate: number | null
   entries: ChatEntry[]
   /** User messages pi can branch before, in transcript order. */
   forkMessages: { entryId: string; text: string }[]
@@ -423,6 +427,11 @@ const statsOf = (raw: unknown): ChatStats | null => {
   }
 }
 
+const outputRateOfSnapshot = (raw: unknown): number | null => {
+  const reply = providerReplyOf(raw)
+  return reply === null ? null : outputRateOf(reply)
+}
+
 const modelNameOf = (model: unknown): string | null => {
   if (typeof model !== "object" || model === null) return null
   const record = model as Json
@@ -557,6 +566,7 @@ export const createChatController = (
     modelIdentity: null,
     thinkingLevel: null,
     stats: null,
+    outputRate: null,
     entries: [],
     forkMessages: [],
     live: null,
@@ -861,6 +871,7 @@ export const createChatController = (
       modelIdentity: modelIdentityOf(state.model),
       thinkingLevel: state.thinkingLevel ?? null,
       stats: statsOf(state.stats),
+      outputRate: outputRateOfSnapshot(state.lastReply),
       forkMessages: forkMessagesOf(state.forkMessages),
       pendingRequests: Array.isArray(state.pendingRequests)
         ? state.pendingRequests
