@@ -1,4 +1,6 @@
-export type UpdatePhase = "unavailable" | "idle" | "checking" | "available" | "downloading" | "ready" | "installing" | "failed"
+/** `failed` is recoverable — check again; `incomplete` is the one terminal
+ * state, an installer that was entered and did not finish. */
+export type UpdatePhase = "unavailable" | "idle" | "checking" | "available" | "downloading" | "ready" | "installing" | "failed" | "incomplete"
 
 export interface UpdateSnapshot {
   readonly revision: number
@@ -9,6 +11,7 @@ export interface UpdateSnapshot {
   readonly downloaded?: number
   readonly total?: number
   readonly message?: string
+  readonly notes?: string
 }
 
 /** Native owns the checked artifact, verified bytes, and installation. */

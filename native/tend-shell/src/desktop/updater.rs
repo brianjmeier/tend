@@ -1,5 +1,7 @@
-//! Unwired operation-owner draft. The backend must provide bounded, authenticated
-//! checks/downloads; these tests establish ownership, not signature or installer proof.
+//! The one update operation a desktop has in flight, and the artifact it
+//! retains between them. The backend provides the bounded, authenticated
+//! check/download/install; this owner provides the ownership: one task at a
+//! time, an opaque token per checked artifact, install consumed once.
 
 use serde::Serialize;
 use std::future::Future;
@@ -12,8 +14,8 @@ pub type Progress = Arc<dyn Fn(u64, Option<u64>) + Send + Sync>;
 
 pub struct Checked<A> {
     pub version: String,
+    pub notes: Option<String>,
     pub artifact: A,
-    pub message: Option<String>,
 }
 
 /// Production Bytes is Vec<u8>. It is deliberately not Clone. Download must
@@ -39,6 +41,7 @@ pub enum Phase {
     Ready,
     Installing,
     Failed,
+    Incomplete,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -57,6 +60,8 @@ pub struct Snapshot {
     pub total: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
 }
 
 struct State<B: Backend> {
@@ -85,6 +90,7 @@ impl<B: Backend> State<B> {
         self.view.token = None;
         self.view.downloaded = None;
         self.view.total = None;
+        self.view.notes = None;
     }
 }
 
@@ -128,6 +134,7 @@ impl<B: Backend> Updater<B> {
                     downloaded: None,
                     total: None,
                     message: unavailable,
+                    notes: None,
                 },
                 generation: 0,
                 checked: None,
@@ -155,10 +162,11 @@ impl<B: Backend> Updater<B> {
             .map_err(|_| "An update operation is still joining.".to_string())?;
         {
             let state = self.lock()?;
-            if state.closed || state.install_entered || state.view.phase == Phase::Unavailable {
-                return Err(
-                    "Updates are unavailable or another update operation is active.".into(),
-                );
+            if state.install_entered {
+                return Err("The last installation did not finish. Reopen Tend and check its version.".into());
+            }
+            if state.closed || state.view.phase == Phase::Unavailable {
+                return Err("Updates are unavailable for this build.".into());
             }
             if matches!(
                 state.view.phase,
@@ -223,8 +231,8 @@ impl<B: Backend> Updater<B> {
                         Ok(Some(checked)) => {
                             state.checked = Some(Arc::new(checked.artifact));
                             state.view.version = Some(checked.version);
+                            state.view.notes = checked.notes;
                             state.view.token = Some(format!("update-{generation}"));
-                            state.view.message = checked.message;
                             state.view.phase = Phase::Available;
                         }
                         Ok(None) => {
@@ -351,8 +359,8 @@ impl<B: Backend> Updater<B> {
                     match result {
                         Ok(()) => (owner.installed)(),
                         Err(message) => owner.finish(generation, |state| {
-                            state.view.phase = Phase::Failed;
-                            state.view.message = Some(format!("Installation may be incomplete. Reopen Tend and check its version. {message}"));
+                            state.view.phase = Phase::Incomplete;
+                            state.view.message = Some(format!("Installation may be incomplete. Reopen Tend and check its version; if Tend is missing, reinstall it from the release page. {message}"));
                         }),
                     }
                 }
@@ -387,8 +395,10 @@ impl<B: Backend> Updater<B> {
         Ok(view)
     }
 
-    /// Call before dropping the native owner. Installation is joined, never aborted.
-    /// A canceled shutdown caller can resume by calling this method again.
+    /// Joins the operation in flight; installation is joined, never aborted.
+    /// The shell's exit path is synchronous and ends in the process, so only
+    /// tests have a caller.
+    #[cfg(test)]
     pub async fn shutdown(&self) -> Result<(), String> {
         let mut task = self.task.lock().await;
         let install = {
@@ -456,8 +466,8 @@ mod tests {
                 gate.notified().await;
                 Ok(Some(Checked {
                     version: "2.0.0".into(),
+                    notes: None,
                     artifact: (),
-                    message: None,
                 }))
             })
         }
@@ -594,11 +604,11 @@ mod tests {
         let token = ready(&owner, &backend).await;
         owner.install(&token).await.unwrap();
         backend.install_gate.notify_one();
-        let failed = phase(&owner, Phase::Failed).await;
+        let failed = phase(&owner, Phase::Incomplete).await;
         assert!(failed.message.unwrap().contains("may be incomplete"));
         assert!(failed.token.is_none());
         assert!(owner.install(&token).await.is_err());
-        assert!(owner.check().await.is_err());
+        assert!(owner.check().await.unwrap_err().contains("did not finish"));
         assert_eq!(restarts.load(Ordering::SeqCst), 0);
         assert_eq!(backend.drops.load(Ordering::SeqCst), 1);
         owner.shutdown().await.unwrap();

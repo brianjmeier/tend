@@ -4,9 +4,11 @@ import { createTauriUpdatesPort, decodeUpdateSnapshot } from "./updates"
 const idle = { revision: 1, phase: "idle", currentVersion: "1.0.0" } as const
 test("native update snapshots reject unknown fields and malformed progress or actionable state", () => {
   expect(decodeUpdateSnapshot(idle)).toEqual(idle)
+  expect(decodeUpdateSnapshot({ ...idle, phase: "incomplete", message: "Installation may be incomplete." }).phase).toBe("incomplete")
+  expect(decodeUpdateSnapshot({ ...idle, phase: "available", version: "2", token: "t", notes: "What changed" }).notes).toBe("What changed")
   for (const value of [null, { ...idle, extra: true }, { ...idle, revision: -1 },
     { ...idle, phase: "ready" }, { ...idle, phase: "downloading", version: "2", token: "t", downloaded: -1 },
-    { ...idle, downloaded: 9, total: 8 }, { ...idle, token: null }]) {
+    { ...idle, downloaded: 9, total: 8 }, { ...idle, token: null }, { ...idle, notes: "" }, { ...idle, phase: "exploded" }]) {
     expect(() => decodeUpdateSnapshot(value)).toThrow()
   }
 })

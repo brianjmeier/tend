@@ -73,8 +73,9 @@ export function UpdateSettings({ port }: { readonly port: UpdatesPort }) {
     <Plate label="Tend updates" />
     <p className="mb-3 text-muted">Current version <span className="font-mono text-ink">{snapshot?.currentVersion ?? "Loading…"}</span></p>
     {snapshot?.version === undefined ? null : <p className="mb-2">Tend {snapshot.version}</p>}
+    {snapshot?.notes === undefined || phase === "incomplete" ? null : <p className="mb-3 whitespace-pre-wrap break-words text-muted">{snapshot.notes}</p>}
     {error === undefined ? null : <p role="alert" className="mb-3">{error}</p>}
-    {snapshot?.message === undefined ? null : <p role={phase === "failed" ? "alert" : undefined} className="mb-3 whitespace-pre-wrap break-words text-muted">{snapshot.message}</p>}
+    {snapshot?.message === undefined ? null : <p role={phase === "failed" || phase === "incomplete" ? "alert" : undefined} className="mb-3 whitespace-pre-wrap break-words text-muted">{snapshot.message}</p>}
     {phase === "unavailable" && snapshot?.message === undefined ? <p>Updates are unavailable for this build.</p> : null}
     {phase === "checking" || (snapshot === undefined && error === undefined) ? <p role="status">Checking update status…</p> : null}
     {phase === "downloading" ? <div role="status" className="mb-3">

@@ -2,8 +2,8 @@ import { invoke } from "@tauri-apps/api/core"
 import { listen } from "@tauri-apps/api/event"
 import type { UpdateSnapshot, UpdatesPort } from "../../../../packages/renderer/src/platform/updates"
 
-const phases = new Set(["unavailable", "idle", "checking", "available", "downloading", "ready", "installing", "failed"])
-const fields = new Set(["revision", "phase", "currentVersion", "version", "token", "downloaded", "total", "message"])
+const phases = new Set(["unavailable", "idle", "checking", "available", "downloading", "ready", "installing", "failed", "incomplete"])
+const fields = new Set(["revision", "phase", "currentVersion", "version", "token", "downloaded", "total", "message", "notes"])
 const text = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0
 const count = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
 
@@ -13,7 +13,7 @@ export function decodeUpdateSnapshot(value: unknown): UpdateSnapshot {
   const row = value as Record<string, unknown>
   if (Object.keys(row).some(key => !fields.has(key)) || !count(row.revision) ||
     typeof row.phase !== "string" || !phases.has(row.phase) || !text(row.currentVersion)) throw refused()
-  for (const key of ["version", "token", "message"]) if (key in row && !text(row[key])) throw refused()
+  for (const key of ["version", "token", "message", "notes"]) if (key in row && !text(row[key])) throw refused()
   for (const key of ["downloaded", "total"]) if (key in row && !count(row[key])) throw refused()
   if (count(row.downloaded) && count(row.total) && row.downloaded > row.total) throw refused()
   if (["available", "downloading", "ready"].includes(row.phase) && (!text(row.version) || !text(row.token))) throw refused()
@@ -27,7 +27,7 @@ type Dependencies = {
 
 export function createTauriUpdatesPort(dependencies: Dependencies = {
   invoke,
-  listen: callback => listen<unknown>("tend:update-state", event => callback(event.payload)),
+  listen: callback => listen<unknown>("tend://update-state", event => callback(event.payload)),
 }): UpdatesPort {
   let latest: UpdateSnapshot | undefined
   const accept = (value: unknown): UpdateSnapshot => {

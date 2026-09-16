@@ -65,15 +65,24 @@ test("fresh progress defeats a late read and subscription resolves safely after 
   await waitFor(() => expect(disposed).toBe(true))
 })
 
-test("unavailable builds do not claim to be current; installer failure offers no install retry", async () => {
-  const world = fixture({ ...idle, phase: "unavailable", message: "Updates are not configured for this build." })
+test("unavailable builds do not claim to be current; an entered installer that did not finish offers nothing further", async () => {
+  const world = fixture({ ...idle, phase: "unavailable", message: "This build has no update channel." })
   const view = render(<UpdateSettings port={world.port} />)
-  await view.findByText("Updates are not configured for this build.")
+  await view.findByText("This build has no update channel.")
   expect(view.queryByRole("button", { name: "Check for updates" })).toBeNull()
-  world.emit({ ...idle, revision: 6, phase: "failed", message: "Installation may be incomplete. Reopen Tend and check its version." })
+  world.emit({ ...idle, revision: 6, phase: "incomplete", message: "Installation may be incomplete. Reopen Tend and check its version." })
   await view.findByRole("alert")
-  expect(view.queryByRole("button", { name: /install|restart|retry/i })).toBeNull()
-  expect(view.getByRole("button", { name: "Check for updates" })).toBeTruthy()
+  expect(view.queryByRole("button", { name: /install|restart|retry|check/i })).toBeNull()
+})
+
+test("a failed check or download can be checked again, and the release notes travel with the offer", async () => {
+  const world = fixture({ ...idle, revision: 3, phase: "failed", message: "The update channel could not be reached." })
+  const view = render(<UpdateSettings port={world.port} />)
+  await view.findByRole("alert")
+  world.port.check = async () => ({ ...idle, revision: 4, phase: "available", version: "2.0.0", token: "checked", notes: "What changed\n- a line" })
+  fireEvent.click(view.getByRole("button", { name: "Check for updates" }))
+  await view.findByText(/What changed/)
+  expect(view.getByRole("button", { name: "Download" })).toBeTruthy()
 })
 
 test("a new native artifact dismisses a stale confirmation", async () => {

@@ -46,6 +46,8 @@ mod stream_slots;
 mod uds;
 #[deny(clippy::let_underscore_must_use)]
 mod updater;
+#[deny(clippy::let_underscore_must_use)]
+mod updates;
 /* Mostly a test-time concern: the wire-contract ratchets read the renderer's
 and the daemon's TypeScript sources, and the shipped shell has no business
 carrying a copy of either. One value is the exception and it is why this
@@ -991,6 +993,7 @@ pub fn run() {
                 .with_state_flags(WINDOW_STATE_FLAGS)
                 .build(),
         )
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(crate::connection::Held::default())
         .invoke_handler(tauri::generate_handler![
             crate::connection::open_line,
@@ -1006,6 +1009,11 @@ pub fn run() {
             machine_file_link::native_open_machine_file,
             native_set_zoom,
             native_directory_suggestions,
+            updates::native_update_state,
+            updates::native_update_check,
+            updates::native_update_download,
+            updates::native_update_install,
+            updates::native_update_cancel,
             native_daemon_request,
             native_daemon_request_register,
             native_daemon_request_cancel,
@@ -1028,6 +1036,7 @@ pub fn run() {
                network path — so every redial starts over (CS-03). */
             rearm::spawn_rearm_watch(native_state.socket_path.clone());
             app.manage(native_state);
+            updates::install_updates(app.handle());
             show_main_window(app.handle());
             Ok(())
         })

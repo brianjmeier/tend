@@ -41,7 +41,7 @@ const SECTIONS: ReadonlyArray<readonly [SettingsSection, string, IconName]> = [
   ["phone", "Connections", "kbd"],
   ["machines", "Machines", "bolt"],
   ["keyboard", "Keyboard", "command"],
-  ["updates", "Updates", "bolt"],
+  ["updates", "Updates", "refresh"],
 ]
 
 /** Light · Dark · System (TDA-20): the saved preference; System follows
