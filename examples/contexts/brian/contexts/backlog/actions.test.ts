@@ -262,6 +262,26 @@ describe("a spec worker that lands its writes", () => {
   })
 })
 
+describe("Spec stands", () => {
+  test("Spec stands handles a changed ticket at today's text without a worker or a comment", async () => {
+    const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
+    const worker = await tend.specWorker("THE-1")
+    tend.report(worker, { kind: "spec", body: "the spec", land: true, why: "the ticket is one file" })
+    await tend.tick()
+    expect(tend.row("THE-1")).toMatchObject({ headline: "Specced · the ticket is one file", changedSinceSpec: false })
+    await tend.world.io.tickets.comment("THE-1", "what about the API?")
+    await tend.tick(5)
+    expect(tend.row("THE-1")).toMatchObject({ headline: "Changed since spec", changedSinceSpec: true })
+    const before = { comments: commented(tend).length, spec: tend.row("THE-1").sessions.spec?.id }
+    await tend.world.store.actions.keep("THE-1")
+    await tend.tick()
+    expect(tend.row("THE-1")).toMatchObject({ headline: "Specced", isSpecced: true, changedSinceSpec: false, pending: null })
+    expect(commented(tend)).toHaveLength(before.comments)
+    expect(tend.row("THE-1").sessions.spec?.id).toBe(before.spec as string)
+    expect(tend.row("THE-1").sessions.spec?.running).toBe(false)
+  })
+})
+
 describe("a builder", () => {
   test("a comment it holds waits on its ticket as a proposal; one it lands lands, the switch off or on", async () => {
     const pressed = await standing([{ id: "THE-1" }])

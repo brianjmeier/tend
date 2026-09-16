@@ -6,7 +6,7 @@ import { DAYS_FROM_HOURS } from "./lib/text"
 import type { Mode, WornRef } from "./memory"
 import { countOf, flatten, pageOf, PLATES } from "./page"
 import { PRIORITIES, STATUSES, type Priority, type Status } from "./sources/contract"
-import type { Plate, Press, Row } from "./view"
+import type { Plate, Press, Row, RowState } from "./view"
 
 /* ——— what the daemon draws ——— */
 
@@ -236,9 +236,12 @@ export const readWord = (drawn: Pick<BacklogDrawLike, "readAge" | "restingUntil"
 const isUnspecced = (row: Row) => !row.isSpecced && row.plate !== "notNow"
 const isNavigated = (row: Row) => row.plate === "now" || row.plate === "next" || row.state !== "resting"
 
-/** The sidebar's rows: Now and Next in the page's order, and any row elsewhere that needs Brian or is worked; `needs` only where the ruling puts it. */
+const SIDEBAR_RANK: Readonly<Record<RowState, number>> = { needs: 0, broken: 1, working: 2, resting: 3 }
+const byNeed = (a: Row, b: Row) => SIDEBAR_RANK[a.state] - SIDEBAR_RANK[b.state]
+
+/** The sidebar's rows: what needs Brian, then what is worked, before the rest of Now and Next and any row elsewhere that needs him; `needs` only where the ruling puts it. */
 export const backlogRowsOf = (rows: readonly DrawnRow[]) =>
-  rowsInOrder(rows).filter(isNavigated).map((row) => ({ id: row.id, title: ticketName(row), state: row.state, target: { desk: row.id } }))
+  rowsInOrder(rows).filter(isNavigated).sort(byNeed).map((row) => ({ id: row.id, title: ticketName(row), state: row.state, target: { desk: row.id } }))
 
 const modeInput = (name: "speccing" | "starting") => (mode: boolean | string) => ({ name, mode })
 

@@ -33,11 +33,13 @@ import {
 	useControls,
 	useDismiss,
 	useNow,
+	useRuntime,
 	useScreen,
 } from "tend/kit";
 
 import { AskAnswer } from "./lib/ask-answer";
 import { shapeOf } from "./lib/asks";
+import { openOutside, type OpenExternal } from "./lib/open-outside";
 import { backlogCommandCenter, ticketRows, type Folds } from "./command-center";
 import { countOf, flatten, pageOf, PLATES, type Node } from "./page";
 import {
@@ -67,9 +69,9 @@ import type { Plate as PlateId, Press as PressId, Tone } from "./view";
 
 /* The PAGE: four plates — Now · Next · Later · Not now — each row filed by
    the source's status (`plate`), Later and Not now folded with their
-   counts inline; ONE line of 40px per row — `grip · dot · priority bars ·
-   id↗ · title · refs · project · headline · age · lead · ⋯` — every column
-   but the title and the headline fixed, so nothing moves between rows or
+   counts inline; ONE line of 40px per row — `grip · dot · priority mark ·
+   id↗ · title · refs · project · status · age · lead · ⋯` — every column
+   but the title fixed, so nothing moves between rows or
    under the pointer. Sub-issues indent inside the title cell, their root
    wearing an `N inside` fold. Sorting is a write: a drop into another
    plate is a status, a drop inside one the priority band it lands in
@@ -154,9 +156,13 @@ const muteVerbsOf = (row: DrawnRow): Verb[] => {
 
 const specLabelOf = (row: DrawnRow): string => (row.isSpecced ? "Spec again" : "Spec");
 
-/** The verbs under the pointer: Spec and Start where the lead does not already offer them and the lane would take the press, Discard beside a draft, Not now or Unmute, Stop in red while the spec worker runs. */
+/** Spec stands: Brian's word that what changed since the spec is no change to it — the ticket is handled at today's text, no worker, no comment. */
+const keepVerbOf = (row: DrawnRow): Verb => ({ id: "keep", label: "Spec stands", title: "The spec covers the change: the ticket is handled at today's text, without a worker.", icon: "check", action: "keep", input: { id: row.id } });
+
+/** The verbs under the pointer: Spec and Start where the lead does not already offer them and the lane would take the press, Spec stands on a ticket changed since its spec, Discard beside a draft, Not now or Unmute, Stop in red while the spec worker runs. */
 const hoverVerbsOf = (row: DrawnRow): Verb[] => [
 	...(row.pending === null && row.press !== "spec" && row.plate !== "notNow" ? [{ id: "spec", label: specLabelOf(row), icon: "pencil" as const, action: "spec", input: { id: row.id } }] : []),
+	...(row.changedSinceSpec && row.pending === null ? [keepVerbOf(row)] : []),
 	...(row.pending === null && row.press !== "start" && row.whyNot.start.length === 0 && row.plate !== "notNow" ? [{ id: "start", label: "Start", icon: "bolt" as const, action: "start", input: { id: row.id } }] : []),
 	...(row.draft === null ? [] : [{ id: "discard", label: "Discard", icon: "x" as const, action: "discard", input: { id: row.id }, danger: true as const }]),
 	...muteVerbsOf(row),
@@ -164,6 +170,8 @@ const hoverVerbsOf = (row: DrawnRow): Verb[] => [
 ];
 
 const FACT_TONE: Readonly<Record<Tone, string>> = { bad: "text-red", warn: "text-amber", ok: "text-green", none: "text-muted" };
+/** The status column's whole text, for the tooltip where the fixed track cuts it. */
+const statusTitleOf = (row: DrawnRow): string => [row.headline, ...(row.wait === null || row.wait === undefined ? [] : [row.wait])].join(" · ");
 /** The headline: the first fact in its tone, the rest muted, a wait on another party after them. */
 const factsOf = (row: DrawnRow): ReactNode => {
 	const facts = [...row.headline.split(" · ").filter((text) => text.length > 0), ...(row.wait === null || row.wait === undefined ? [] : [row.wait])];
@@ -175,16 +183,24 @@ const factsOf = (row: DrawnRow): ReactNode => {
 	));
 };
 
-const BARS_OF: Readonly<Record<Priority, number>> = { urgent: 4, high: 3, medium: 2, low: 1, none: 0 };
-const BAR_INK: Readonly<Record<Priority, string>> = { urgent: "bg-amber", high: "bg-muted", medium: "bg-muted", low: "bg-muted", none: "bg-muted" };
+const FILLED_BARS: Readonly<Record<Exclude<Priority, "urgent">, number>> = { high: 3, medium: 2, low: 1, none: 0 };
+const BAR_HEIGHTS: readonly number[] = [5, 8, 11];
 
-/** Linear's priority as four bars: Urgent fills all four in amber, High three, Medium two, Low one, None hollow — spans, not a kit piece. */
-function PriorityBars({ priority, className }: { readonly priority: Priority; readonly className?: string }) {
-	const filled = BARS_OF[priority];
+/** Urgent's mark: an amber square with a paper bang — the one priority with colour. */
+const UrgentSquare = () => (
+	<span aria-hidden="true" className="inline-grid size-3 flex-none place-items-center rounded-[2px] bg-amber">
+		<svg width={12} height={12} viewBox="1 0 12 12" className="block">
+			<path d="M7 2.5v4.5M7 9v1" stroke="var(--color-paper)" strokeWidth="1.6" strokeLinecap="round" fill="none" />
+		</svg>
+	</span>
+);
+
+/** Linear's priority in Tend's tokens: Urgent an amber square with a bang; High, Medium and Low three grey bars with three, two and one filled; None three empty — spans, not a kit piece. */
+function PriorityMark({ priority, className }: { readonly priority: Priority; readonly className?: string }) {
 	return (
-		<span role="img" aria-label={`Priority · ${PRIORITY_WORD[priority]}`} title={PRIORITY_WORD[priority]} data-priority={priority} className={cx("inline-flex h-[12px] items-end gap-[2px]", className)}>
-			{[1, 2, 3, 4].map((bar) => (
-				<span key={bar} aria-hidden="true" className={cx("inline-block w-[3px] rounded-[1px]", bar <= filled ? BAR_INK[priority] : "bg-line-strong")} style={{ height: 3 + bar * 2 }} />
+		<span role="img" aria-label={`Priority · ${PRIORITY_WORD[priority]}`} title={PRIORITY_WORD[priority]} data-priority={priority} className={cx("inline-flex h-[12px] w-[13px] items-end gap-[2px]", className)}>
+			{priority === "urgent" ? <UrgentSquare /> : BAR_HEIGHTS.map((height, bar) => (
+				<span key={height} aria-hidden="true" className={cx("inline-block w-[3px] rounded-[1px]", bar < FILLED_BARS[priority] ? "bg-muted" : "bg-line-strong")} style={{ height }} />
 			))}
 		</span>
 	);
@@ -268,17 +284,24 @@ function FoldChip({ count, open, onToggle }: { readonly count: number; readonly 
 
 const contains = (node: Node): number => node.children.reduce((sum, child) => sum + 1 + contains(child), 0);
 
-/* The line's columns: grip 12 · dot 7 · bars 20 · id 66 · title · refs · project 120 · headline · age 32 · lead 104 · ⋯ 28, 8px apart, on one 40px line. Under 1100px the headline goes under the title and the project goes; under 640px the bars and the refs go too, the acts narrowing to the lead and ⋯. */
-const LINE = cx(
-	"group grid h-10 items-center gap-x-2 rounded-press pl-1 pr-2 outline-none hover:bg-hover focus-visible:bg-hover",
-	"grid-cols-[12px_7px_20px_66px_minmax(0,1fr)_auto_120px_minmax(0,1.1fr)_32px_104px_28px]",
-	"@max-[1100px]/backlog:h-auto @max-[1100px]/backlog:grid-cols-[12px_7px_20px_66px_minmax(0,1fr)_auto_32px_104px_28px] @max-[1100px]/backlog:grid-rows-[20px_18px] @max-[1100px]/backlog:py-[6px]",
-	"@max-[640px]/backlog:grid-cols-[12px_7px_66px_minmax(0,1fr)_32px_104px_28px]",
+/* The line's columns: grip 12 · dot 14 · mark 14 · id 66 · title · refs · project 120 · status 220 · age 32 · lead 104 · ⋯ 28, 10px apart, on one 40px line — the title the one growing track, the status fixed to its widest phrase, the marks in tracks that fit them, and whatever lines up with a column placed in the grid, never padded to it. Under 1100px the status goes under the title and the project goes; under 640px the mark and the refs go too, the acts narrowing to the lead and ⋯. */
+const COLUMNS = cx(
+	"grid gap-x-[10px] pl-[10px] pr-2",
+	"grid-cols-[12px_14px_14px_66px_minmax(0,1fr)_auto_120px_220px_32px_104px_28px]",
+	"@max-[1100px]/backlog:grid-cols-[12px_14px_14px_66px_minmax(0,1fr)_auto_32px_104px_28px]",
+	"@max-[640px]/backlog:grid-cols-[12px_14px_66px_minmax(0,1fr)_32px_104px_28px]",
 );
+const LINE = cx(
+	COLUMNS,
+	"group h-10 items-center rounded-press outline-none hover:bg-hover focus-visible:bg-hover",
+	"@max-[1100px]/backlog:h-auto @max-[1100px]/backlog:grid-rows-[20px_18px] @max-[1100px]/backlog:py-[6px]",
+);
+/* The refusal under a line stands on the same columns, from the id's. */
+const REFUSAL = "col-start-4 -col-end-1 @max-[640px]/backlog:col-start-3";
 const NARROW = {
 	grip: "@max-[1100px]/backlog:col-[1] @max-[1100px]/backlog:row-[1/3]",
 	dot: "@max-[1100px]/backlog:col-[2] @max-[1100px]/backlog:row-[1]",
-	bars: "@max-[1100px]/backlog:col-[3] @max-[1100px]/backlog:row-[1] @max-[640px]/backlog:hidden",
+	mark: "@max-[1100px]/backlog:col-[3] @max-[1100px]/backlog:row-[1] @max-[640px]/backlog:hidden",
 	id: "@max-[1100px]/backlog:col-[4] @max-[1100px]/backlog:row-[1] @max-[640px]/backlog:col-[3]",
 	title: "@max-[1100px]/backlog:col-[5] @max-[1100px]/backlog:row-[1] @max-[640px]/backlog:col-[4]",
 	refs: "@max-[1100px]/backlog:col-[6] @max-[1100px]/backlog:row-[1] @max-[640px]/backlog:hidden",
@@ -293,7 +316,7 @@ const NARROW = {
 function ColumnHeaders() {
 	return (
 		<div data-column-headers="" aria-hidden="true" className={cx(LINE, "h-5 hover:bg-transparent @max-[1100px]/backlog:grid-rows-[20px] font-mono text-fact text-faint")}>
-			<span /><span /><span className={NARROW.bars} /><span className={NARROW.id} />
+			<span /><span /><span className={NARROW.mark} /><span className={NARROW.id} />
 			<span className={NARROW.title}>Title</span>
 			<span className={NARROW.refs} />
 			<span className={NARROW.project}>Project</span>
@@ -349,9 +372,9 @@ function Line({ node, depth, controls, stage, hands, folds, onFold, keys, carryi
 			>
 				<span className={cx("flex items-center", NARROW.grip)}>{carrying === null ? null : <Grip {...carrying.carry.grip(carrying.zone, row.id, row.id)} />}</span>
 				<StateDot state={row.state} className={cx(NARROW.dot, dotClassOf(row.state))} />
-				<PriorityBars priority={row.priority} className={NARROW.bars} />
+				<PriorityMark priority={row.priority} className={NARROW.mark} />
 				<span className={cx("font-mono text-fact text-faint", NARROW.id)} onClick={(event) => event.stopPropagation()}>
-					{row.url === null ? row.id : <ExternalLink href={row.url} label={`${row.id} in Linear`} variant="visible">{row.id}</ExternalLink>}
+					{row.url === null ? row.id : <ExternalLink href={row.url} label={`${row.id} in Linear`} className="font-mono text-fact">{row.id}</ExternalLink>}
 				</span>
 				<span className={cx("flex min-w-0 items-center", NARROW.title)} style={depth === 0 ? undefined : { paddingLeft: depth * 16 }}>
 					{depth === 0 ? null : <Icon name="chevron_r" size={10} className="mr-1 flex-none text-faint" />}
@@ -362,7 +385,7 @@ function Line({ node, depth, controls, stage, hands, folds, onFold, keys, carryi
 					{pr === null ? null : <RefChip reference={pr} onOpen={() => hands.openPr(row)} />}
 				</span>
 				<span className={cx("truncate text-meta text-muted", NARROW.project)}>{row.project ?? ""}</span>
-				<span data-headline="" className={cx("flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-meta", NARROW.headline)}>
+				<span data-headline="" title={statusTitleOf(row)} className={cx("flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-meta", NARROW.headline)}>
 					{row.pending ? (
 						<span role="status" className="inline-flex items-center gap-1 text-muted"><Loader size="sm" label="Pending" /> Pending {row.pending}</span>
 					) : (
@@ -376,7 +399,7 @@ function Line({ node, depth, controls, stage, hands, folds, onFold, keys, carryi
 					{menu ? <div className="absolute right-0 top-full z-[var(--z-menu)]" onClick={(event) => { event.stopPropagation(); setMenu(false); }}><Menu items={rowMenuOf(row, controls, hands)} label={row.id} /></div> : null}
 				</span>
 			</div>
-			{refusal === undefined ? null : <div role="alert" className="pl-[113px] text-note text-red">{refusal}</div>}
+			{refusal === undefined ? null : <div role="alert" className={cx(COLUMNS, "pb-1 text-note text-red")}><span className={REFUSAL}>{refusal}</span></div>}
 		</>
 	);
 	return (
@@ -392,7 +415,7 @@ function PhoneLine({ node, depth, stage }: { readonly node: Node; readonly depth
 	const row = node.row as DrawnRow;
 	return (
 		<div data-ticket={row.id}>
-			<div data-ticket-row={row.id} data-phone-row="" className="grid min-h-[52px] grid-cols-[7px_minmax(0,1fr)] items-center gap-x-3 border-b border-line px-4 py-2" style={depth === 0 ? undefined : { paddingLeft: 16 + depth * 16 }} onClick={() => stage.open(row.id)}>
+			<div data-ticket-row={row.id} data-phone-row="" className="grid min-h-[52px] grid-cols-[14px_minmax(0,1fr)] items-center gap-x-[10px] border-b border-line px-4 py-2" style={depth === 0 ? undefined : { paddingLeft: 16 + depth * 16 }} onClick={() => stage.open(row.id)}>
 				<StateDot state={row.state} className={dotClassOf(row.state)} />
 				<span className="flex min-w-0 flex-col gap-[2px]">
 					<span className="flex min-w-0 items-baseline gap-2"><span className="font-mono text-fact text-faint">{row.id}</span><span className="truncate text-row-title font-medium text-ink">{row.title}</span></span>
@@ -470,29 +493,34 @@ export const intentOf = (row: DrawnRow, from: PlateId, to: PlateId, places: read
 
 const hasOwnKey = (event: ReactKeyboardEvent<HTMLElement>): boolean => event.target === event.currentTarget;
 
-const handsOf = (stage: Stage): Hands => ({
+const handsOf = (stage: Stage, openExternal: OpenExternal): Hands => ({
 	openPr: (row) => {
 		const pr = prRefOf(row);
 		if (pr === null) return;
 		const desk = pr.id.replace(/^#/, "");
 		if (stage.openDesk !== undefined) stage.openDesk({ context: "prs", desk }, "beside");
-		else if (pr.url !== undefined) window.open(pr.url, "_blank", "noreferrer");
+		else if (pr.url !== undefined) openOutside(openExternal, pr.url);
 	},
-	openOutside: (url) => void window.open(url, "_blank", "noreferrer"),
+	openOutside: (url) => openOutside(openExternal, url),
 	copy: (text) => void navigator.clipboard?.writeText(text),
 });
 
 export default function BacklogView({ draw, dispatch, stage, filtersOpen = false }: RegionProps<BacklogDrawLike> & { readonly filtersOpen?: boolean }) {
 	const context = useContextView();
+	const { openExternal } = useRuntime();
 	const screen = useScreen();
 	const controls = useControls(dispatch);
 	const [folded, setFolded] = useState<ReadonlySet<PlateId>>(() => readFolds(context.id));
 	const [rowFolds, setRowFolds] = useState<ReadonlySet<string>>(new Set());
 	const [focused, setFocused] = useState<string | null>(null);
 	const rows = draw?.rows ?? [];
-	const screenOf = useMemo(() => (draw === null ? null : pageOf([...draw.rows])), [draw]);
+	const drawn = useMemo(() => (draw === null ? null : pageOf([...draw.rows])), [draw]);
+	/* A tick that hands no draw keeps the page it drew last: the skeleton stands only before the first. */
+	const lastDrawn = useRef(drawn);
+	if (drawn !== null) lastDrawn.current = drawn;
+	const screenOf = lastDrawn.current;
 	const refresh = controls.state("refresh");
-	const hands = useMemo(() => handsOf(stage), [stage]);
+	const hands = useMemo(() => handsOf(stage, openExternal), [stage, openExternal]);
 	const rowById = (id: string): DrawnRow | undefined => rows.find((row) => row.id === id);
 	const togglePlate = (id: PlateId) =>
 		setFolded((held) => {
@@ -629,7 +657,7 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 					/>
 				</RegionActions>
 			)}
-			{draw === null || screenOf === null ? (
+			{screenOf === null ? (
 				<div aria-busy="true" className="flex flex-col gap-1 px-2 pt-3">
 					{[260, 340, 300].map((width) => (
 						<div key={width} className="flex h-[42px] items-center border-b border-line pl-[10px]">
@@ -831,15 +859,16 @@ const specStampOf = (row: DrawnRow, now: number): string => {
 /** What stands where no spec was posted yet. */
 const specNoteOf = (row: DrawnRow): string => (row.isSpecced ? "The spec stands on the ticket." : "Nothing posted yet — Spec writes one.");
 
-/** The posted spec: the spec worker's last comment on the ticket, and when it was posted. */
-function SpecCard({ row, now }: { readonly row: DrawnRow; readonly now: number }) {
+/** The posted spec: the spec worker's last comment on the ticket, and when it was posted — and, on a ticket changed since, Spec stands. */
+function SpecCard({ row, now, controls }: { readonly row: DrawnRow; readonly now: number; readonly controls: Controls }) {
 	const spec = row.spec ?? null;
 	return (
 		<section data-spec="" aria-label="Spec" className="mt-[22px]">
-			<div className="flex items-baseline gap-3">
+			<div className="flex items-center gap-3">
 				<h2 className="m-0 text-row-title font-semibold text-ink">Spec</h2>
 				<span className="font-mono text-fact text-faint">{specStampOf(row, now)}</span>
 				{row.changedSinceSpec ? <span className="font-mono text-fact text-amber">changed since</span> : null}
+				{row.changedSinceSpec && row.pending === null ? <><span className="flex-1" /><VerbPress verb={keepVerbOf(row)} id={row.id} controls={controls} /></> : null}
 			</div>
 			{spec === null ? <p className="m-0 mt-2 text-meta text-muted">{specNoteOf(row)}</p> : <p className="m-0 mt-2 whitespace-pre-wrap text-prose leading-[1.45] text-ink">{spec.body}</p>}
 		</section>
@@ -906,7 +935,8 @@ function TicketDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<B
 	const screen = useScreen();
 	const controls = useControls(async (action, input) => { const result = await dispatch(action, input); if (action === "notNow") stage.close(); return result; });
 	const onBoard = useMemo(() => new Set(context.sessions.map((session) => session.id)), [context.sessions]);
-	const hands = useMemo(() => handsOf(stage), [stage]);
+	const { openExternal } = useRuntime();
+	const hands = useMemo(() => handsOf(stage, openExternal), [stage, openExternal]);
 	const dispatchRef = useRef(dispatch);
 	dispatchRef.current = dispatch;
 	const [menu, setMenu] = useState(false);
@@ -935,7 +965,7 @@ function TicketDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<B
 				<span className="flex items-center gap-2 text-note text-muted">
 					<span className="font-semibold text-ink">Backlog</span>
 					<span className="text-faint">›</span>
-					{row.url === null ? <span className="font-mono">{row.id}</span> : <ExternalLink href={row.url} label={`${row.id} in Linear`} variant="visible" className="font-mono">{row.id}</ExternalLink>}
+					{row.url === null ? <span className="font-mono">{row.id}</span> : <ExternalLink href={row.url} label={`${row.id} in Linear`} className="font-mono">{row.id}</ExternalLink>}
 				</span>
 				<span data-position="" className="font-mono text-fact text-faint">{PLATE_LABEL[row.plate]} · {position} of {plateRows.length}</span>
 				<span className="flex-1" />
@@ -970,11 +1000,11 @@ function TicketDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<B
 					<NextCard row={row} controls={controls} dispatch={dispatch} stage={stage} words={words} onSent={sent} />
 					<DraftCard row={row} controls={controls} />
 					<SubIssues row={row} children={children} controls={controls} stage={stage} />
-					<SpecCard row={row} now={now} />
+					<SpecCard row={row} now={now} controls={controls} />
 					<section data-ticket-body="" aria-label="Ticket" className="mt-[22px]">
 						<div className="flex items-baseline gap-3">
 							<h2 className="m-0 text-row-title font-semibold text-ink">Ticket</h2>
-							{row.url === null ? null : <ExternalLink href={row.url} label={`Open ${row.id} in Linear`} variant="visible" className="font-mono text-fact">Open in Linear</ExternalLink>}
+							{row.url === null ? null : <ExternalLink href={row.url} label={`Open ${row.id} in Linear`} className="font-mono text-fact">Open in Linear</ExternalLink>}
 						</div>
 						<Prose>{row.body === undefined || row.body === "" ? "No description." : row.body}</Prose>
 					</section>

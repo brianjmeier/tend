@@ -177,7 +177,10 @@ sources, the filter (`current` clauses, `isDefault`, `choices`, `listed`,
 - **presentation.ts** — what the shell reads: the dot from `row.state`
   (view.ts's situation table names it: `needs` only for an ask to Brian, a
   proposal, a draft or a failure that gave up — never a wait on another
-  session), the sidebar's rows (`target: {desk: id}`),
+  session), the sidebar's rows (`target: {desk: id}` — the tickets that
+  need Brian first, then a refused start, then the ones being worked, before
+  the rest of Now and Next, each band in the page's order, so the shell's
+  six-row budget shows what is live),
   ⌘K's records with the row's verb and the one `Filter…` row, the subtitle
   (`Linear · THE · 48 listed · 19 no spec · spec ask · start off · read 12m
   ago`), the menu (Spec lane · Start lane · Refresh), `filterChipsOf` (the
@@ -197,8 +200,12 @@ sources, the filter (`current` clauses, `isDefault`, `choices`, `listed`,
   narrower.
 - **region.tsx** — the page: Now · Next · Later · Not now (the last two
   folded with `specced N · no spec M` inline), column headers on every open
-  plate, one 40px line per ticket (`grip · dot · priority bars · id↗ · title
-  · #PR · project · headline · age · lead · ⋯`), sub-issues indented inside
+  plate, one 40px line per ticket (`grip · dot · priority mark · id↗ · title
+  · #PR · project · status · age · lead · ⋯` — the title the one growing
+  column, the status fixed to its widest phrase with the whole text in its
+  tooltip, the mark Linear's: Urgent an amber square with a bang, the one
+  priority with colour, High / Medium / Low three grey bars with three, two
+  and one filled, None three empty), sub-issues indented inside
   the title cell under a root wearing `N inside`, the rails SPEC · START
   (`setSwitch {name, mode}`), the chips readout, Refresh. Sorting is a
   write: a drop into another plate is `update(id, {status})` (`notNow` into
@@ -212,7 +219,11 @@ sources, the filter (`current` clauses, `isDefault`, `choices`, `listed`,
   Sub-issues (Split) · Spec (the posted spec) · Ticket · the spec
   conversation with the crew strip in its head (`spec` inline, `builder`
   beside through `stage.openSession`, `reviewer` the PR's desk beside through
-  `stage.openDesk`), or the composer whose verb is Spec or Start.
+  `stage.openDesk`), or the composer whose verb is Spec or Start. Spec
+  stands, under ⋯ on a row changed since its spec and on the desk's Spec
+  card, is Brian's word that the change is no change to the spec: the
+  ticket is handled at today's text, the write a Post makes — no worker, no
+  comment (`store.actions.keep`).
 - **testing/** — the world the view tests speak (`world.ts`) and its way onto
   the page (`board.ts`: `drawOf` · `seen` · `page`).
 

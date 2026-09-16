@@ -147,6 +147,53 @@ describe("the Backlog page", () => {
 		expect(leadOf(view, "THE-1")).toBe("Start");
 	});
 
+	test("Urgent is the one priority with colour; High, Medium and Low are grey bars", () => {
+		const { view } = mount(drawOf(world));
+		const markOf = (id: string) => lineOf(view, id).querySelector("[data-priority]") as HTMLElement;
+		const barsOf = (mark: HTMLElement) => [...mark.querySelectorAll("span")].map((bar) => (bar.className.includes("bg-muted") ? "filled" : "empty"));
+		expect(markOf("THE-4").getAttribute("aria-label")).toBe("Priority · Urgent");
+		expect(markOf("THE-4").querySelector(".bg-amber")).not.toBeNull();
+		expect(barsOf(markOf("THE-2"))).toEqual(["filled", "filled", "filled"]);
+		expect(barsOf(markOf("THE-1"))).toEqual(["filled", "filled", "empty"]);
+		expect(barsOf(markOf("THE-9"))).toEqual(["filled", "empty", "empty"]);
+		expect(barsOf(markOf("THE-10"))).toEqual(["empty", "empty", "empty"]);
+		expect([...view.container.querySelectorAll("[data-priority] .bg-amber")].length).toBe([...view.container.querySelectorAll('[data-priority="urgent"]')].length);
+	});
+
+	test("the page stands until the first draw, and stays up when a tick hands none", () => {
+		const { view } = mount(null);
+		expect(view.container.querySelector("[aria-busy='true']")).not.toBeNull();
+		expect(view.container.querySelector("[data-backlog-page]")).toBeNull();
+		const drawn = drawOf(world);
+		const { stage } = stageOf([]);
+		const page = render(
+			<TendViewProvider runtime={runtimeOf(drawn)}>
+				<BacklogView draw={drawn} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
+			</TendViewProvider>,
+		);
+		expect(page.container.querySelector("[data-backlog-page]")).not.toBeNull();
+		page.rerender(
+			<TendViewProvider runtime={runtimeOf(null)}>
+				<BacklogView draw={null} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} />
+			</TendViewProvider>,
+		);
+		expect(page.container.querySelector("[data-backlog-page]")).not.toBeNull();
+		expect(page.container.querySelector("[aria-busy='true']")).toBeNull();
+	});
+
+	test("Spec stands, under ⋯ on a ticket changed since its spec, keeps the spec at today's text — no worker, no comment", () => {
+		const drawn = drawOf(world);
+		const changed = { ...drawn, rows: drawn.rows.map((row) => (row.id === "THE-14" ? { ...row, changedSinceSpec: true, headline: "Changed since spec" } : row)) };
+		const { view, happened } = mount(changed);
+		const line = lineOf(view, "THE-14");
+		fireEvent.click(within(line).getByRole("button", { name: "More on THE-14" }));
+		fireEvent.click(within(line).getByRole("menuitem", { name: "Spec stands" }));
+		expect(dispatched(happened)).toEqual([{ action: "keep", input: { id: "THE-14" } }]);
+		expect(within(lineOf(view, "THE-1")).queryByRole("button", { name: "More on THE-1" })).not.toBeNull();
+		fireEvent.click(within(lineOf(view, "THE-1")).getByRole("button", { name: "More on THE-1" }));
+		expect(within(lineOf(view, "THE-1")).queryByRole("menuitem", { name: "Spec stands" })).toBeNull();
+	});
+
 	test("every situation wears its lead: Answer · Open · Post · Spec · Open PR · Unmute · Start, and none while a builder builds", () => {
 		const { view } = mount(drawOf(world));
 		fireEvent.click(headerOf(view, "later"));
@@ -589,6 +636,16 @@ describe("the ticket desk", () => {
 		const body = view.container.querySelector("[data-ticket-body]") as HTMLElement;
 		expect(body.textContent).toContain("Stream every board delta.");
 		expect(within(body).getByText("Open in Linear").getAttribute("href")).toBe("https://linear.app/the/issue/THE-1");
+	});
+
+	test("the Spec card offers Spec stands on a ticket changed since its spec, and nothing on one that is not", () => {
+		const { view, happened } = mountDesk("THE-1", { tickets: tickets.map((ticket) => (ticket.id === "THE-1" ? { ...ticket, remembered: { ...ticket.remembered, changedSinceSpec: true } } : ticket)) });
+		const spec = view.container.querySelector("[data-spec]") as HTMLElement;
+		expect(spec.textContent).toContain("changed since");
+		fireEvent.click(within(spec).getByRole("button", { name: "Spec stands" }));
+		expect(dispatched(happened)).toEqual([{ action: "refresh", input: {} }, { action: "keep", input: { id: "THE-1" } }]);
+		const standing = mountDesk("THE-14");
+		expect(within(standing.view.container.querySelector("[data-spec]") as HTMLElement).queryByRole("button", { name: "Spec stands" })).toBeNull();
 	});
 
 	test("Sub-issues: Split presses Spec with the split instruction; each child opens", () => {

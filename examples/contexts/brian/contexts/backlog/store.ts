@@ -96,6 +96,12 @@ export const makeStore = (outer: Io) => {
     },
     // Open tells the builder that held its branch to open the pull request; it files `done` and the row lands. The builder is Workers' session, spoken to here on Brian's press alone.
     open:    (id: string) => core.actions.tell(id, "start", "Open the pull request."),
+    // Spec stands is Brian's word that what changed since the spec is no change to it: the ticket is handled at today's text, the write a Post makes — no worker, no comment.
+    keep:    async (id: string) => {
+      const subject = core.subjectOf(id)
+      if (subject === undefined) throw new Error(`${id} is no longer on the board.`)
+      await core.write(id, presses.postDone(core.memoryOf(id), stampOf(subject), "spec"))
+    },
     answer:  core.actions.answer,
     // Not now is a mute for good; the source keeps the ticket, Tend keeps it off the page.
     notNow:  (id: string) => core.actions.mute(id, "*"),
