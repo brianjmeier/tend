@@ -70,14 +70,18 @@ settings · presentation beside · region over the draw · tend.view wraps the d
   the finding's desk (⌘-click as a tab); one card per proposed edit that
   stands (the criterion, the line as it stands struck through, the new
   line, the cases) with **Copy** and **Discard**; the Kept card listing the
-  facts with their tags. `Desk`, keyed by the finding's id: the question as
-  the eyebrow, the severity chip, the subject as an `ExternalLink` when the
-  ledger gave it a url (plain text otherwise — none is ever built), what
-  and since in full, the run's day, **Discuss** and the discussion's word.
+  facts with their tags. `FindingHead`: the question as the eyebrow, the
+  severity chip, the subject as an `ExternalLink` when the ledger gave it a
+  url (plain text otherwise — none is ever built), what and since in full,
+  the run's day. `Desk`, keyed by the finding's id: the head over the kit's
+  `Composer` — the first words dispatch `discuss {finding, message}`, and
+  the discussion's word stands in the header when one stands off the board.
 - **tend.view.tsx** — the view module: re-exports the page and `present`,
   and wraps `Desk` so a `session:<id>` key draws that worker's conversation
-  (the run row's press, a discussion) rather than a finding that does not
-  exist.
+  (the run row's press) and a finding whose discussion stands on the board
+  draws that session's conversation under `FindingHead` — the desk is the
+  conversation; the region's own desk draws only until the first words have
+  started one.
 - **context.ts** — the only file that knows Tend. `run` (a person's, titled
   `Run retrospective`): reads both ledgers with `readLedger(["prs",
   "backlog"], since)`, cuts the window, builds the brief and asks
@@ -86,11 +90,12 @@ settings · presentation beside · region over the draw · tend.view wraps the d
   `lib/profile-workers` in an isolated clone of `workspaceRepo`, and a new
   run is filed above the old, remembering the window's subject urls.
   `discard {run, edit}` (a person's) drops one proposed edit and keeps the
-  report. `discuss {finding}` (a person's, the desk's press): one session
-  per finding — the one remembered on the run when it stands or comes back
-  from the archive, never re-prompted; otherwise one frontline session is
-  delegated with `discussionBrief`, named `Discuss · Q<n> · <subject>` and
-  remembered — answering `{session, how}` so the desk opens it beside.
+  report. `discuss {finding, message}` (a person's, the desk's composer):
+  one session per finding — the one remembered on the run when it stands or
+  comes back from the archive is told the message (prompted while its turn
+  runs, mailed and revived otherwise); otherwise one frontline session is
+  delegated with `discussionBrief`, which ends with the message, named
+  `Discuss · Q<n> · <subject>` and remembered — answering `{session, how}`.
   `report` (the worker's; refused for a person, for a discussion and for a
   session on no run) files the run's report and redraws. The loop (60 s)
   draws the file and starts nothing.
@@ -106,12 +111,16 @@ for a press that is pressed once a week, so the person's own `gh` does it.
 
 ## Discuss
 
-A finding is a row; its desk is where it is talked over. **Discuss** briefs
-one frontline session per finding with the finding, the run's whole report
-and the seven questions, and leaves what to do to the conversation: a
-ticket in this repo's `backlog/<area>/issues/`, one in ai-sharing when the
-finding is about the setup, or a fix. Pressing Discuss again opens the same
-session; the row and the desk wear its dot and word while it stands. The
+A finding is a row; its desk is its conversation, like a PR's. Opening a
+finding shows the head and a composer at once and spawns nothing; the first
+message is what starts the session — cloned and briefed with the finding,
+the run's whole report, the seven questions and the message as its opening
+words — and leaves what to do to the conversation: a ticket in this repo's
+`backlog/<area>/issues/`, one in ai-sharing when the finding is about the
+setup, or a fix. Once the draw carries the discussion the desk draws that
+session's conversation under the same head; a message sent before it does
+reaches the same session, never a second one. The row wears the
+discussion's dot and word while it stands. The
 worker's first report once failed `input: must be object` for passing a
 JSON string — the brief's contract now says so; the wire (Pi's parameter
 schema) still refuses a string before the context sees it.
@@ -133,7 +142,8 @@ report starts a new worker; Run while one is on it tells that worker again.
   both ledgers as `lib/ledger.ts` wrote them (`testing/ledger.ts`): Run
   spawns one worker whose goal carries the window's four records and not the
   one filed last night; Run again tells the same worker; the report filed
-  and drawn with the ledger's urls; Discuss one session per finding; Discard;
+  and drawn with the ledger's urls; the first words one session per finding
+  and later ones the same session; Discard;
   the file read back by a fresh context, with and without discussions.
 - `tend.view.test.tsx` — the page per situation, the finding's desk, the
   wrapped desk on a session key.

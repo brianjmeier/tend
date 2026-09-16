@@ -1,4 +1,4 @@
-// brief.ts — what the retrospective worker is told: the brief verbatim (the ruling of 2026-09-15), the settings it reads the world through, the criteria as they stand, the ledger's window inlined one record per line, and the report as its last word — and what a discussion's worker is told: one finding, the run's whole report, the seven questions and the standing instruction. Imports lib/landing-judgment, lib/lanes/memory (the record's word for no url), lib/ledger (the record's type), memory, presentation (the questions' short names), settings. No name inside: the person is "a person".
+// brief.ts — what the retrospective worker is told: the brief verbatim (the ruling of 2026-09-15), the settings it reads the world through, the criteria as they stand, the ledger's window inlined one record per line, and the report as its last word — and what a discussion's worker is told: one finding, the run's whole report, the seven questions, the standing instruction and the person's first words. Imports lib/landing-judgment, lib/lanes/memory (the record's word for no url), lib/ledger (the record's type), memory, presentation (the questions' short names), settings. No name inside: the person is "a person".
 
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { NO_URL } from "./lib/lanes/memory"
@@ -97,8 +97,8 @@ const reportLines = (report: Report, subjects: Readonly<Record<string, string>>)
 
 const questionLines = (): string[] => ["The seven questions the retrospective answers:", ...QUESTIONS.map((question) => `${question}. ${QUESTION_WORD[question]}`)]
 
-/** The discussion's goal: the finding in full, the run's whole report, the seven questions, the world, and the standing instruction — a ticket here or in ai-sharing, or a fix, decided with the person. */
-export const discussionBrief = (finding: Finding, run: Run, settings: Settings): string =>
+/** The discussion's goal: the finding in full, the run's whole report, the seven questions, the world, the standing instruction — a ticket here or in ai-sharing, or a fix, decided with the person — and the person's first words, last. */
+export const discussionBrief = (finding: Finding, run: Run, settings: Settings, words: string): string =>
   [
     `Discuss a retrospective finding: Q${finding.question} · ${finding.subject}`,
     "",
@@ -113,4 +113,7 @@ export const discussionBrief = (finding: Finding, run: Run, settings: Settings):
     settingsLines(settings),
     "",
     DISCUSSION_INSTRUCTION,
+    "",
+    "The person says:",
+    words,
   ].join("\n")

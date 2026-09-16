@@ -6,15 +6,18 @@
  * line per finding, the worst first, the severity as a chip, the row a
  * press to the finding's desk — its proposed edits as cards with Copy and
  * Discard, and the Kept card listing the facts the worker wrote to shared
- * memory. The desk: the finding in full, its subject a link when the
- * ledger gave one, Discuss opening one session per finding; a session key
- * on the wrapped desk draws the worker's conversation.
+ * memory. The desk is the finding's conversation: its head — the finding
+ * in full, its subject a link when the ledger gave one — over a composer
+ * whose first words dispatch `discuss` and start the session; the wrapped
+ * desk draws a standing discussion's conversation under the same head, and
+ * a session key the worker's.
  */
 
 import { setScreenWidth } from "./lib/test-dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 
 import { TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/kit";
 
@@ -82,19 +85,29 @@ const mount = (drawn: RetrospectiveDraw | null) => {
 	return { view, happened, slot };
 };
 
-/** The shell's conversation, as the desk would place it. */
-const Conversation = ({ sessionId }: { readonly sessionId: string }) => <div data-conversation={sessionId} />;
+/** The shell's conversation, as the desk would place it: the session, with the head the desk lends it. */
+const Conversation = ({ sessionId, head }: { readonly sessionId: string; readonly head?: ReactNode }) => <div data-conversation={sessionId}>{head}</div>;
 
-/** The finding desk as the shell mounts it: the region's own from ./region, or the wrapped one from ./tend.view that also takes a session key. */
+/** The finding desk as the shell mounts it: the region's own from ./region, or the wrapped one from ./tend.view that also takes a session key. A dispatch answers `answer`, or refuses with it when it is an Error. */
 const mountDesk = (drawn: RetrospectiveDraw, staged: string, { answer = {}, sessions = [], wrapped = false }: { answer?: object; sessions?: Session[]; wrapped?: boolean } = {}) => {
 	const happened: Happened[] = [];
 	const Mounted = wrapped ? Desk : FindingDesk;
+	const dispatch = async (action: string, input: object) => {
+		happened.push({ kind: "dispatched", action, input });
+		if (answer instanceof Error) throw answer;
+		return answer;
+	};
 	const view = render(
 		<TendViewProvider runtime={runtimeOf(drawn, sessions)}>
-			<Mounted draw={drawn} sessions={[]} frame={null} dispatch={async (action, input) => { happened.push({ kind: "dispatched", action, input }); return answer; }} stage={stageOf(happened)} staged={staged} Conversation={Conversation} />
+			<Mounted draw={drawn} sessions={[]} frame={null} dispatch={dispatch} stage={stageOf(happened)} staged={staged} Conversation={Conversation} />
 		</TendViewProvider>,
 	);
 	return { view, happened };
+};
+const composerOf = (view: ReturnType<typeof render>): HTMLTextAreaElement => view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
+const say = (view: ReturnType<typeof render>, words: string) => {
+	fireEvent.change(composerOf(view), { target: { value: words } });
+	fireEvent.keyDown(composerOf(view), { key: "Enter" });
 };
 
 afterEach(() => { for (const slot of document.querySelectorAll("[data-title-slot]")) slot.remove(); });
@@ -243,12 +256,13 @@ describe("the Retrospective page", () => {
 });
 
 describe("the finding's desk", () => {
-	test("the finding in full: the question as the eyebrow, the severity chip, the subject a link to its source when the ledger gave one, what went wrong, what happened since, the run's day — and a subject without a url is plain text", () => {
+	test("the finding in full as the head: the question as the eyebrow, the severity chip, the subject a link to its source when the ledger gave one, what went wrong, what happened since, the run's day — and a subject without a url is plain text", () => {
 		const { view } = mountDesk(drawOf([reported]), "run-1:f1");
 		const desk = view.container.querySelector("[data-desk]") as HTMLElement;
 		expect(desk.getAttribute("data-desk")).toBe("run-1:f1");
 		expect(desk.getAttribute("data-severity")).toBe("high");
 		expect(desk.textContent).toContain("Retrospective›Q2");
+		expect(desk.querySelector("[data-finding-head]")?.getAttribute("data-finding-head")).toBe("run-1:f1");
 		expect(desk.querySelector("[data-question]")?.textContent).toBe("Q2 · A PR we pushed or approved introduced a bug");
 		expect(chipsOf(desk)).toEqual([["red", "High"]]);
 		const link = desk.querySelector("a") as HTMLAnchorElement;
@@ -266,17 +280,54 @@ describe("the finding's desk", () => {
 		expect(chipsOf(plainDesk)).toEqual([["neutral", "Low"]]);
 	});
 
-	test("Discuss dispatches `discuss` with the finding's id and opens the session the context answered with beside; a finding already under discussion wears the discussion's dot and word on the desk", async () => {
+	test("a finding with no discussion draws its head over a composer and spawns nothing: no Discuss press, no dispatch, no session opened", () => {
+		const { view, happened } = mountDesk(drawOf([reported]), "run-1:f1");
+		const desk = view.container.querySelector("[data-desk]") as HTMLElement;
+		expect(desk.querySelector("[data-first-words]")?.getAttribute("data-first-words")).toBe("run-1:f1");
+		expect(desk.querySelector("[data-composer]")).not.toBeNull();
+		expect(composerOf(view).getAttribute("placeholder")).toBe("Say what you make of it — the first message starts the discussion");
+		expect(pressIn(desk, "Discuss")).toBeUndefined();
+		expect(desk.querySelector("[data-state]")).toBeNull();
+		expect(happened).toEqual([]);
+	});
+
+	test("the first words dispatch `discuss` with the finding and the message — ⏎ sends, ⇧⏎ and empty words do not — and the field clears on the answer; a refusal is said under the composer and the words stay", async () => {
 		const { view, happened } = mountDesk(drawOf([reported]), "run-1:f1", { answer: { session: "sess-d1", how: "created" } });
-		fireEvent.click(pressIn(view.container, "Discuss"));
-		expect(dispatched(happened)).toEqual([{ action: "discuss", input: { finding: "run-1:f1" } }]);
-		await waitFor(() => expect(happened.at(-1)).toEqual({ kind: "sessionOpened", id: "sess-d1", how: "beside" }));
+		fireEvent.keyDown(composerOf(view), { key: "Enter" });
+		fireEvent.change(composerOf(view), { target: { value: "Open a ticket for the relay" } });
+		fireEvent.keyDown(composerOf(view), { key: "Enter", shiftKey: true });
+		expect(dispatched(happened)).toEqual([]);
+		fireEvent.keyDown(composerOf(view), { key: "Enter" });
+		expect(dispatched(happened)).toEqual([{ action: "discuss", input: { finding: "run-1:f1", message: "Open a ticket for the relay" } }]);
+		expect(composerOf(view).disabled).toBe(true);
+		await waitFor(() => expect(composerOf(view).value).toBe(""));
+		expect(composerOf(view).disabled).toBe(false);
+		expect(happened.filter((event) => event.kind === "sessionOpened")).toEqual([]);
 		cleanup();
-		const discussed = mountDesk(drawOf([reported]), "run-1:f2");
-		const desk = discussed.view.container.querySelector("[data-desk]") as HTMLElement;
-		expect([...desk.querySelectorAll("[data-state]")].map((dot) => dot.getAttribute("data-state"))).toEqual(["working", "working"]);
-		expect(desk.textContent).toContain("Discussing");
-		expect(pressIn(desk, "Discuss")).toBeDefined();
+		const refused = mountDesk(drawOf([reported]), "run-1:f1", { answer: new Error("The clone is not ready.") });
+		say(refused.view, "Is the revert enough?");
+		await waitFor(() => expect(refused.view.container.querySelector("[role=alert]")?.textContent).toBe("The clone is not ready."));
+		expect(composerOf(refused.view).value).toBe("Is the revert enough?");
+	});
+
+	test("a finding whose discussion stands on the board is that session's conversation under the finding's head on the wrapped desk — no composer of the desk's own; one whose discussion left the board draws the composer again and says so", () => {
+		const { view, happened } = mountDesk(drawOf([reported]), "run-1:f2", { wrapped: true, sessions: [sessionOf("sess-d2")] });
+		expect(view.container.querySelector("[data-worker-desk]")?.getAttribute("data-worker-desk")).toBe("sess-d2");
+		const conversation = view.container.querySelector("[data-conversation]") as HTMLElement;
+		expect(conversation.getAttribute("data-conversation")).toBe("sess-d2");
+		expect(conversation.querySelector("[data-finding-head]")?.getAttribute("data-finding-head")).toBe("run-1:f2");
+		expect(conversation.querySelector("[data-what]")?.textContent).toBe("The migration's down step was missed");
+		expect(view.container.querySelector("[data-first-words]")).toBeNull();
+		expect(view.container.querySelector("[data-desk]")).toBeNull();
+		expect(happened).toEqual([]);
+		cleanup();
+		const gone: DrawnRun = { ...reported, findings: reported.findings.map((finding) => (finding.id === "run-1:f2" ? { ...finding, discussion: { id: "sess-d2", state: "gone" } } : finding)) };
+		const left = mountDesk(drawOf([gone]), "run-1:f2", { wrapped: true, sessions: [] });
+		expect(left.view.container.querySelector("[data-conversation]")).toBeNull();
+		expect(left.view.container.querySelector("[data-first-words]")?.getAttribute("data-first-words")).toBe("run-1:f2");
+		const desk = left.view.container.querySelector("[data-desk]") as HTMLElement;
+		expect(desk.querySelector("[data-state]")?.getAttribute("data-state")).toBe("gone");
+		expect(desk.textContent).toContain("Discussion gone");
 	});
 
 	test("a key no run drew says so, with a way back to the board; the menu's Close closes the desk", () => {

@@ -2,6 +2,7 @@ import { useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } 
 import {
 	Banner,
 	Chip,
+	Composer,
 	controlKey,
 	type Controls,
 	cx,
@@ -13,6 +14,7 @@ import {
 	type MenuItem,
 	Plate,
 	Press,
+	Refusal,
 	RegionActions,
 	type RegionProps,
 	StateWord,
@@ -31,9 +33,11 @@ import { findingOrder, latestRun, stagedFindingOf, type DrawnDiscussion, type Dr
    Findings plate — one line per finding, `severity · Q<n> · subject · what
    · since · discussion`, the row opening the finding's DESK — one card per
    proposed edit with Copy and Discard, and the Kept card listing the facts
-   the worker wrote to shared memory. The desk: the finding in full and
-   Discuss, one session per finding. The view decides; this file is kit
-   pieces over it. */
+   the worker wrote to shared memory. The desk is the finding's
+   conversation: its head (the question, the severity, the subject, what,
+   since) over a composer whose first words start the discussion's session;
+   once one stands, tend.view.tsx draws that session's conversation under
+   the same head. The view decides; this file is kit pieces over it. */
 
 type Stage = RegionProps["stage"];
 
@@ -238,10 +242,7 @@ export default function RetrospectiveView({ draw, dispatch, stage }: RegionProps
 	);
 }
 
-/* ——— the DESK: one finding, and Discuss ——— */
-
-/** The session the `discuss` action answered with, or null when it answered with none. */
-const sessionOfAnswer = (answer: object): string | null => ("session" in answer && typeof answer.session === "string" ? answer.session : null);
+/* ——— the DESK: one finding's conversation ——— */
 
 /** The subject as the desk prints it: a link when the ledger gave the subject a url, mono text otherwise — never a url made up. */
 function Subject({ finding }: { readonly finding: DrawnFinding }) {
@@ -249,20 +250,41 @@ function Subject({ finding }: { readonly finding: DrawnFinding }) {
 	return <ExternalLink href={finding.url} label={`${finding.subject} on its source`} className="font-mono text-fact"><span data-subject="">{finding.subject}</span></ExternalLink>;
 }
 
-/** Discuss: one session per finding — the first press briefs one, every later press opens it again. Beside, when the shell lends the door. */
-function DiscussPress({ finding, controls, stage }: { readonly finding: DrawnFinding; readonly controls: Controls; readonly stage: Stage }) {
+/** The finding in full, read before the words: the question as the eyebrow, the severity chip and the subject, what went wrong, what happened since, the run's day. The head of the finding's conversation, standing or not yet started. */
+export function FindingHead({ finding, run }: { readonly finding: DrawnFinding; readonly run: DrawnRun }) {
+	return (
+		<div data-finding-head={finding.id} className="mx-auto flex w-[800px] max-w-full flex-col gap-3 px-5 pb-4 pt-[26px]">
+			<span data-question="" className={EYEBROW}>Q{finding.question} · {QUESTION_WORD[finding.question]}</span>
+			<span className="flex flex-wrap items-center gap-2">
+				<SeverityChip severity={finding.severity} />
+				<Subject finding={finding} />
+			</span>
+			<p data-what="" className="m-0 text-[21px] font-semibold leading-[1.3] text-ink">{finding.what}</p>
+			<p data-since="" className="m-0 whitespace-pre-wrap text-prose leading-[1.45] text-muted">{finding.since}</p>
+			<span data-run-day="" className="text-meta text-faint">Retrospective of {dateWordOf(run.at)}</span>
+		</div>
+	);
+}
+
+/** The composer before there is a conversation: the first words start the discussion — `discuss {finding, message}` clones and briefs one session with them as its opening; until the draw carries it, every further send reaches the same session. */
+function FirstWords({ finding, controls }: { readonly finding: DrawnFinding; readonly controls: Controls }) {
+	const [words, setWords] = useState("");
 	const key = controlKey("discuss", finding.id);
 	const state = controls.state(key);
-	const press = () =>
-		controls.run(key, "discuss", { finding: finding.id }, (answer) => {
-			const session = sessionOfAnswer(answer);
-			if (session !== null) stage.openSession?.(session, "beside");
-			return "Opened";
+	const busy = state.busy === true;
+	const send = () => {
+		const message = words.trim();
+		if (message === "" || busy) return;
+		controls.run(key, "discuss", { finding: finding.id, message }, () => {
+			setWords("");
+			return "";
 		});
+	};
 	return (
-		<Press kind="primary" size="comfortable" icon="send" busy={state.busy === true} {...(state.failure === undefined ? {} : { title: state.failure })} onClick={press}>
-			Discuss
-		</Press>
+		<div data-first-words={finding.id} className="mx-auto mt-auto flex w-[800px] max-w-full flex-col gap-[6px] px-5 pb-5 pt-[22px]">
+			<Composer placeholder="Say what you make of it — the first message starts the discussion" value={words} onChange={setWords} model="" level="" disabled={busy} footer={null} padding="" onSend={send} />
+			<Refusal text={state.failure} />
+		</div>
 	);
 }
 
@@ -299,21 +321,9 @@ export function Desk({ draw, dispatch, staged, stage }: DeskProps<RetrospectiveD
 					</div>
 				) : null}
 			</div>
-			<div className="min-h-0 flex-1 overflow-y-auto">
-				<div className="mx-auto flex w-[800px] max-w-full flex-col gap-3 px-5 pb-5 pt-[26px]">
-					<span data-question="" className={EYEBROW}>Q{finding.question} · {QUESTION_WORD[finding.question]}</span>
-					<span className="flex flex-wrap items-center gap-2">
-						<SeverityChip severity={finding.severity} />
-						<Subject finding={finding} />
-					</span>
-					<p data-what="" className="m-0 text-[21px] font-semibold leading-[1.3] text-ink">{finding.what}</p>
-					<p data-since="" className="m-0 whitespace-pre-wrap text-prose leading-[1.45] text-muted">{finding.since}</p>
-					<span data-run-day="" className="text-meta text-faint">Retrospective of {dateWordOf(run.at)}</span>
-					<div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
-						<DiscussPress finding={finding} controls={controls} stage={stage} />
-						<DiscussionWord discussion={finding.discussion} />
-					</div>
-				</div>
+			<div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+				<FindingHead finding={finding} run={run} />
+				<FirstWords finding={finding} controls={controls} />
 			</div>
 		</div>
 	);

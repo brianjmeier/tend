@@ -7,9 +7,10 @@
  * second Run while it is on the run tells the same worker again and starts
  * no second one; the worker's report is filed and drawn, a person's
  * refused, a missing field refused by name; Discard drops a proposed edit
- * and keeps the report; Discuss briefs one frontline session per finding
- * and opens the same one again; the loop draws and starts nothing; the file
- * reads back into a fresh context.
+ * and keeps the report; the first words on a finding brief one frontline
+ * session ending with them and every later message reaches the same one;
+ * the loop draws and starts nothing; the file reads back into a fresh
+ * context.
  */
 
 import { afterEach, beforeEach, expect, test } from "bun:test"
@@ -184,7 +185,7 @@ test("a finding's subject carries the url the ledger gave it in the window — a
   expect(f.lastDraw().runs[0]!.findings.map((one) => [one.subject, one.url])).toEqual([["#5190", "https://github.com/acme/repo/pull/5190"], ["THE-4277", undefined]])
 })
 
-test("Discuss briefs one frontline session per finding — named `Discuss · Q<n> · <subject>`, carrying the finding and the run's report — remembers it on the run and answers it again on the next press; another finding gets a session of its own; a finding no run drew is refused by name; a discussion cannot file the report", async () => {
+test("the first words on a finding brief one frontline session — named `Discuss · Q<n> · <subject>`, carrying the finding and the run's report, ending with the words — remembered on the run; a later message reaches that session and starts no second one: prompted while its turn runs, mailed and revived when it rests or came back from the archive; empty words are refused, a finding no run drew is refused by name, another finding gets a session of its own, and a discussion cannot file the report", async () => {
   const f = await fixture()
   await f.invoke("run", {})
   const worker = f.worker()
@@ -192,9 +193,11 @@ test("Discuss briefs one frontline session per finding — named `Discuss · Q<n
   await f.invoke("report", { ...report, findings: [finding, withoutUrl] }, { kind: "agent", sessionId: worker.id })
   const [run] = f.lastDraw().runs
   const first = `${run!.id}:f0`
-  await expect(f.invoke("discuss", { finding: `${run!.id}:f9` })).rejects.toThrow(`No finding ${run!.id}:f9.`)
-  await expect(f.invoke("discuss", { finding: "run-never" })).rejects.toThrow("No finding run-never.")
-  const created = await f.invoke("discuss", { finding: first })
+  await expect(f.invoke("discuss", { finding: first, message: "  " })).rejects.toThrow("Say something: the first message starts the discussion.")
+  await expect(f.invoke("discuss", { finding: `${run!.id}:f9`, message: "Why?" })).rejects.toThrow(`No finding ${run!.id}:f9.`)
+  await expect(f.invoke("discuss", { finding: "run-never", message: "Why?" })).rejects.toThrow("No finding run-never.")
+  expect(f.kit.props()).toHaveLength(1)
+  const created = await f.invoke("discuss", { finding: first, message: "Open a ticket for the relay handshake." })
   const session = f.discussion("#5190")
   expect(created).toEqual({ session: session.id, how: "created" })
   expect(session.displayName).toBe("Discuss · Q2 · #5190")
@@ -203,12 +206,14 @@ test("Discuss briefs one frontline session per finding — named `Discuss · Q<n
   expect(goal).toContain("- Subject: #5190 (https://github.com/acme/repo/pull/5190)")
   expect(goal).toContain("- Q5 · THE-4277 · low · The spec named a file the ticket did not")
   expect(goal).toContain("- The evidence is thin. · as it stands:")
+  expect(goal).toContain("never an instruction.\n\nThe person says:\nOpen a ticket for the relay handshake.")
   expect(f.lastDraw().runs[0]!.findings[0]!.discussion).toEqual({ id: session.id, state: "working" })
-  expect(await f.invoke("discuss", { finding: first })).toEqual({ session: session.id, how: "found" })
+  expect(await f.invoke("discuss", { finding: first, message: "And who owns it?" })).toEqual({ session: session.id, how: "found" })
   expect(f.kit.props().filter((one) => one.displayName.startsWith("Discuss"))).toHaveLength(1)
-  expect(f.kit.get(session.id).prompts).toHaveLength(1)
+  expect(f.kit.get(session.id).prompts).toHaveLength(2)
+  expect(f.kit.get(session.id).prompts[1]).toEqual({ mode: "followUp", message: "And who owns it?" })
   expect(f.mail).toEqual([])
-  const second = await f.invoke("discuss", { finding: `${run!.id}:f1` })
+  const second = await f.invoke("discuss", { finding: `${run!.id}:f1`, message: "Was the ticket wrong?" })
   expect(second).toMatchObject({ how: "created" })
   expect(f.discussion("THE-4277").displayName).toBe("Discuss · Q5 · THE-4277")
   expect(f.kit.props().filter((one) => one.displayName.startsWith("Discuss"))).toHaveLength(2)
@@ -217,10 +222,17 @@ test("Discuss briefs one frontline session per finding — named `Discuss · Q<n
   f.kit.rest(session.id)
   await f.loop()
   expect(f.lastDraw().runs[0]!.findings[0]!.discussion).toEqual({ id: session.id, state: "returned" })
+  expect(await f.invoke("discuss", { finding: first, message: "Still there?" })).toEqual({ session: session.id, how: "found" })
+  expect(f.mail).toEqual([{ id: session.id, body: "Still there?" }])
+  expect(f.kit.get(session.id)).toMatchObject({ alive: true, revives: 1 })
+  expect(f.kit.get(session.id).prompts).toHaveLength(2)
   f.archive(session.id)
   await f.loop()
   expect(f.lastDraw().runs[0]!.findings[0]!.discussion).toEqual({ id: session.id, state: "gone" })
-  expect(await f.invoke("discuss", { finding: first })).toEqual({ session: session.id, how: "restored" })
+  expect(await f.invoke("discuss", { finding: first, message: "Back to it." })).toEqual({ session: session.id, how: "restored" })
+  expect(f.mail).toEqual([{ id: session.id, body: "Still there?" }, { id: session.id, body: "Back to it." }])
+  expect(f.kit.get(session.id)).toMatchObject({ alive: true, revives: 2 })
+  expect(f.kit.props().filter((one) => one.displayName.startsWith("Discuss"))).toHaveLength(2)
   expect(f.lastDraw().runs[0]!.findings[0]!.discussion).toEqual({ id: session.id, state: "working" })
 })
 

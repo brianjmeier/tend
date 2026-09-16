@@ -1,4 +1,4 @@
-// context.ts — the only file that knows Tend. Declares the context: Run (a person's press: one worker spawned with the brief, the ledger's window and the settings — no clock, nothing starts on its own), Discard on a proposed edit, Discuss on a finding (one frontline session per finding, talked with from its desk), and `report`, the worker's last word. The runs are kept in one durable file.
+// context.ts — the only file that knows Tend. Declares the context: Run (a person's press: one worker spawned with the brief, the ledger's window and the settings — no clock, nothing starts on its own), Discard on a proposed edit, Discuss on a finding (one frontline session per finding, started by the first words from its desk and told every later one until it draws), and `report`, the worker's last word. The runs are kept in one durable file.
 //
 //   memory ← report · brief · view ← context
 //   settings · presentation beside
@@ -54,11 +54,11 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
     ...ctx.sessions.map((session) => ({ id: session.id, alive: session.alive, isWorking: isWorking(ctx, session.id) })),
     ...spawned.map((id) => ({ id, alive: true, isWorking: true })),
   ]
-  /** The brief again to the worker already on the run: prompted while its turn runs; mailed and revived when it rests or came back from the archive — the same seam prs and the Backlog speak through. */
-  const tellAgain = (tend: RetrospectiveTend, ctx: ContextProps, provided: ProvidedSession, brief: string): Promise<void> =>
+  /** Words to a session already standing — the brief again to the run's worker, a message to a discussion: prompted while its turn runs; mailed and revived when it rests or came back from the archive — the same seam prs and the Backlog speak through. */
+  const tell = (tend: RetrospectiveTend, ctx: ContextProps, provided: ProvidedSession, words: string): Promise<void> =>
     provided.how === "found" && isWorking(ctx, provided.id)
-      ? promptSessionContinuation(tend.sessions, { id: provided.id, message: brief, revive: false })
-      : sendSessionContinuation(tend.sessions, { id: provided.id, body: brief, revive: true })
+      ? promptSessionContinuation(tend.sessions, { id: provided.id, message: words, revive: false })
+      : sendSessionContinuation(tend.sessions, { id: provided.id, body: words, revive: true })
 
   let state: State | null = null
   const load = async (): Promise<State> => {
@@ -87,9 +87,9 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
     return { id: worker.sessionId }
   }
 
-  /** A person's session on one finding: frontline, at the top of the Workers tree, briefed with the finding and the run's whole report. */
-  const spawnDiscussion = async (tend: RetrospectiveTend, ctx: ContextProps, run: Run, finding: Finding) => {
-    const goal = discussionBrief(finding, run, settings)
+  /** A person's session on one finding: frontline, at the top of the Workers tree, briefed with the finding, the run's whole report and the person's first words. */
+  const spawnDiscussion = async (tend: RetrospectiveTend, ctx: ContextProps, run: Run, finding: Finding, words: string) => {
+    const goal = discussionBrief(finding, run, settings, words)
     const worker = await delegation.delegate(tend, workerContext(ctx), {
       role: "frontline",
       goal,
@@ -100,8 +100,10 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
     return { id: worker.sessionId }
   }
 
-  /** One session per finding: the one remembered for it when it stands or comes back from the archive — never re-prompted, the desk opens it again — a new one otherwise, remembered on the run. */
-  const discuss = async (tend: RetrospectiveTend, ctx: ContextProps, id: string) => {
+  /** One session per finding, started by the person's first words: the one remembered for it when it stands or comes back from the archive is told the words — a new one otherwise, briefed with them and remembered on the run. */
+  const discuss = async (tend: RetrospectiveTend, ctx: ContextProps, id: string, words: string) => {
+    const message = words.trim()
+    if (message === "") throw new Error("Say something: the first message starts the discussion.")
     const standing = await load()
     const key = findingKeyOf(id)
     if (key === null) throw new Error(`No finding ${id}.`)
@@ -109,10 +111,12 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
     const finding = target?.report?.findings[key.index]
     if (target === undefined || finding === undefined) throw new Error(`No finding ${id}.`)
     const index = String(key.index)
-    const provided = await findOrCreateSession(tend.sessions, target.discussions[index] ?? null, () => spawnDiscussion(tend, ctx, target, finding))
+    const provided = await findOrCreateSession(tend.sessions, target.discussions[index] ?? null, () => spawnDiscussion(tend, ctx, target, finding, message))
     if (provided.how === "created") {
       const discussions = { ...target.discussions, [index]: provided.id }
       await save({ runs: standing.runs.map((candidate) => (candidate === target ? { ...candidate, discussions } : candidate)) })
+    } else {
+      await tell(tend, ctx, provided, message)
     }
     return { session: provided.id, how: provided.how, spawned: provided.how === "found" ? [] : [provided.id] }
   }
@@ -126,7 +130,7 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
     const pending = unreportedRun(standing)
     const provided = await findOrCreateSession(tend.sessions, pending?.session ?? null, () => spawn(tend, ctx, brief, window))
     if (pending !== null && provided.how !== "created") {
-      await tellAgain(tend, ctx, provided, brief)
+      await tell(tend, ctx, provided, brief)
       return { run: pending.id, spawned: [], records: records.length, words: "The retrospective already on the run was told to run again." }
     }
     const at = now()
@@ -136,7 +140,10 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
   }
 
   const discardInput = { run: { type: "string", description: "The run's id, as the page names it." }, edit: { type: "number", description: "The edit's index in the run's report, from 0." } } as const
-  const discussInput = { finding: { type: "string", description: "The finding's id, as the page draws it: the run's id, then `:f<index>`." } } as const
+  const discussInput = {
+    finding: { type: "string", description: "The finding's id, as the page draws it: the run's id, then `:f<index>`." },
+    message: { type: "string", description: "Your words, from the finding's composer: the first message starts the discussion; a later one reaches the session already on it." },
+  } as const
 
   return defineContext<RetrospectiveDraw, WorkerCard>({
     id: contextId,
@@ -175,10 +182,10 @@ export const createRetrospectiveContext = (profile: WorkflowProfile, settings: S
         },
       },
       discuss: {
-        description: "Discuss one finding with a session of its own: the one already on it is opened again; otherwise a frontline session is briefed with the finding, the run's whole report and the seven questions, free to open a ticket here or in ai-sharing or to propose a fix — decided in the conversation.",
+        description: "Discuss one finding with a session of its own, in your words: the first message briefs a frontline session with the finding, the run's whole report and the seven questions — free to open a ticket here or in ai-sharing or to propose a fix, decided in the conversation — and ends with what you said; a later message reaches the session already on the finding.",
         input: discussInput, access: "user",
         run: async (tend, input: InferActionInput<typeof discussInput>, ctx: ActionProps) => {
-          const { spawned, ...result } = await discuss(tend as RetrospectiveTend, ctx, input.finding)
+          const { spawned, ...result } = await discuss(tend as RetrospectiveTend, ctx, input.finding, input.message)
           await draw(tend, await load(), ctx, spawned)
           return result
         },
