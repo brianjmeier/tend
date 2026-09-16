@@ -29,7 +29,6 @@ import type { StationProps, Tend } from "../../../../packages/tend/src/index"
 
 
 import { MAXIMUM_DETAIL_LENGTH } from "./condition-narration"
-export { MAXIMUM_DETAIL_LENGTH }
 
 /** The one line of a failure that fits on a frame; the fallback is the
  *  caller's own sentence, because "The loop failed." is wrong on an

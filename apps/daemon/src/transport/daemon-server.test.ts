@@ -2493,13 +2493,10 @@ test("a kept-alive source finishing normally keeps its final bytes and releases 
     }),
     timers: heartbeat.timers,
   })
-  try {
-    expect(await (await proxyResponse(server)).text()).toBe("first\nlast\n")
-    expect(heartbeat.armed()).toBe(0)
-    await server.stop()
-    expect(source.locked).toBe(false)
-  } finally {
-  }
+  expect(await (await proxyResponse(server)).text()).toBe("first\nlast\n")
+  expect(heartbeat.armed()).toBe(0)
+  await server.stop()
+  expect(source.locked).toBe(false)
 })
 
 test("a rejecting stream cancellation cannot skip another admitted stream drain", async () => {

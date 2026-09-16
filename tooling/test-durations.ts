@@ -10,44 +10,37 @@
  * Reads the report only; writes nothing.
  */
 
-const args = process.argv.slice(2)
-const report = args.find((argument) => !argument.startsWith("--"))
-if (report === undefined) {
-  console.error("usage: bun run tooling/test-durations.ts <junit.xml> [--top N] [--json]")
-  process.exit(2)
-}
-const topIndex = args.indexOf("--top")
-const top = topIndex === -1 ? 30 : Number(args[topIndex + 1])
-const asJson = args.includes("--json")
-
 export type FileDuration = { file: string; seconds: number; tests: number; failed: number }
 
 /** One row per file from the report's `<testcase …>` elements. Attribute
  *  order is Bun's, but each attribute is read by name so order is not
- *  load-bearing. */
+ *  load-bearing. A case is self-closing unless it failed: then it carries
+ *  a `<failure>` or `<error>` child up to its closing tag. */
 export const fileDurations = (xml: string): FileDuration[] => {
   const rows = new Map<string, FileDuration>()
-  for (const match of xml.matchAll(/<testcase\b([^>]*?)\/?>/g)) {
-    const attributes = match[1]!
-    const read = (name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(attributes)?.[1]
+  for (const [, attributes, body = ""] of xml.matchAll(/<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g)) {
+    const read = (name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(attributes!)?.[1]
     const file = read("file")
     if (file === undefined) continue
     const row = rows.get(file) ?? { file, seconds: 0, tests: 0, failed: 0 }
     row.seconds += Number(read("time") ?? 0)
     row.tests += 1
-    /* A failing case carries a <failure> child, so it is not self-closing;
-       the element's own attributes say nothing about it. Counted below. */
+    if (/<(?:failure|error)\b/.test(body)) row.failed += 1
     rows.set(file, row)
-  }
-  for (const match of xml.matchAll(/<testcase\b([^>]*?)>(?:(?!<\/testcase>)[\s\S])*?<(?:failure|error)\b/g)) {
-    const file = /\bfile="([^"]*)"/.exec(match[1]!)?.[1]
-    const row = file === undefined ? undefined : rows.get(file)
-    if (row) row.failed += 1
   }
   return [...rows.values()].sort((a, b) => b.seconds - a.seconds)
 }
 
 if (import.meta.main) {
+  const args = process.argv.slice(2)
+  const report = args.find((argument) => !argument.startsWith("--"))
+  if (report === undefined) {
+    console.error("usage: bun run tooling/test-durations.ts <junit.xml> [--top N] [--json]")
+    process.exit(2)
+  }
+  const topIndex = args.indexOf("--top")
+  const top = topIndex === -1 ? 30 : Number(args[topIndex + 1])
+  const asJson = args.includes("--json")
   const rows = fileDurations(await Bun.file(report).text())
   const total = rows.reduce((sum, row) => sum + row.seconds, 0)
   const shown = rows.slice(0, top)
