@@ -106,6 +106,7 @@ export const memoryOf = (pull: WorldPull, world: World): Memory => {
     draft: draft === undefined ? null : { kind: "reviewed", head: draft.head ?? head, summary: "", verdict: draft.event, findings: Array.from({ length: draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: false, why: draft.why ?? HELD_FOR_YOUR_EYES },
     handled: { ...(remembered.isHandledAtHead ? { review: head } : {}), ...(remembered.landing === undefined ? {} : { [remembered.landing.by]: head }) },
     landing: landingOf(remembered, head),
+    ...(remembered.hasGivenUpAtHead ? { failedAt: head, retriedAt: head } : {}),
     mutedAt,
   }
 }

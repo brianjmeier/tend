@@ -99,6 +99,8 @@ export type Remembered = {
 	hand?: string;
 	session?: Session;
 	instruction?: string;
+	/** A worker of ours failed twice at this head and gave up. */
+	hasGivenUpAtHead?: boolean;
 	/** A worker of ours pushed, reviewed or found nothing to do at this head. */
 	isHandledAtHead?: boolean;
 	/** The worker's last word on landing at this head: it pushed or posted (landed) or held its work for Brian, and why. */
