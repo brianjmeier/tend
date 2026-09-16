@@ -12,6 +12,9 @@ import { encodeConversationEvents, encodeFiniteObject } from "./encoded-events"
  * `GET /v1/board/stream` is NDJSON — hello, status, then every committed
  * snapshot, coalesced to the latest when the consumer lags, because a
  * snapshot is complete state and an old one has nothing the new one lacks.
+ * `GET /v1/board/changes` is the same feed without the snapshot: one
+ * `changed` line per committed revision, for a reader that re-reads what it
+ * needs itself.
  * `POST /v1/rpc/<name>` calls a procedure: JSON message in, JSON answer
  * out, and an error is status 400 carrying the speakable message, nothing
  * more.
@@ -638,7 +641,11 @@ export const startDaemonServer = async (options: {
     })
   }
 
-  const boardStream = (source: SnapshotSource, lifetime: StreamLifetime) => {
+  /* `changes` carries no snapshot: a reader that re-reads what it needs on
+     its own — the agent extension, one per Pi child — costs the daemon one
+     short line per revision, not a full board encode through the shared
+     compression pool for each of them. */
+  const boardStream = (source: SnapshotSource, lifetime: StreamLifetime, shape: "snapshots" | "changes") => {
     const envelope = createStreamEnvelopeWriter({ daemonInstanceId, streamId: crypto.randomUUID(), buildId: TEND_BUILD_ID, ...deploymentIdentity })
     const text = new TextEncoder()
     const greeting = [
@@ -658,7 +665,9 @@ export const startDaemonServer = async (options: {
       maxObjectBytes: STREAM_BOARD_MAX_BYTES,
       // Stamp sequence only when a revision actually starts encoding. Pending
       // revisions may be coalesced before any work or wire identity is spent.
-      mapObject: snapshot => envelope.wrap({ type: "snapshot", snapshot }),
+      mapObject: shape === "snapshots"
+        ? snapshot => envelope.wrap({ type: "snapshot", snapshot })
+        : () => envelope.wrap({ type: "changed" }),
       onCancel: () => unsubscribe(),
     })
     latest.publish(source.current())
@@ -1396,14 +1405,14 @@ export const startDaemonServer = async (options: {
           },
         })
       }
-      if (pathname === "/v1/board/stream") {
+      if (pathname === "/v1/board/stream" || pathname === "/v1/board/changes") {
         return admitStream(async lifetime => {
           const source = arm === "gateway" ? gatewaySnapshots : snapshots
           /* Every arm keeps its stream alive, the socket too: a reading daemon
              reads a remote daemon through an SSH tunnel and drops a stream
              silent for five minutes (daemon-channel-client.ts). */
           return new Response(
-            boardStream(source, lifetime),
+            boardStream(source, lifetime, pathname === "/v1/board/stream" ? "snapshots" : "changes"),
             {
               headers: {
                 "cache-control": "no-store",
