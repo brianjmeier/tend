@@ -44,6 +44,8 @@ mod settings;
 mod stream_slots;
 #[deny(clippy::let_underscore_must_use)]
 mod uds;
+#[deny(clippy::let_underscore_must_use)]
+mod updater;
 /* Mostly a test-time concern: the wire-contract ratchets read the renderer's
 and the daemon's TypeScript sources, and the shipped shell has no business
 carrying a copy of either. One value is the exception and it is why this

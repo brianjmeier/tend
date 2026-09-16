@@ -30,8 +30,10 @@ import { BUILDER_CONTEXT_ID, builderInstalled, DOCS_HREF } from "./palette-index
 import { beginNewContext, newContextRequestId, readNewContextRecord, settleNewContext, writeNewContextRecord, type NewContextAttempt } from "./new-context-request"
 import { PathField } from "./PathField"
 import { PhoneSettings } from "./PhoneSettings"
+import { getUpdatesPort } from "../platform/updates"
+import { UpdateSettings } from "./UpdateSettings"
 
-export type SettingsSection = "appearance" | "contexts" | "phone" | "machines" | "keyboard"
+export type SettingsSection = "appearance" | "contexts" | "phone" | "machines" | "keyboard" | "updates"
 
 const SECTIONS: ReadonlyArray<readonly [SettingsSection, string, IconName]> = [
   ["appearance", "Appearance", "settings"],
@@ -39,6 +41,7 @@ const SECTIONS: ReadonlyArray<readonly [SettingsSection, string, IconName]> = [
   ["phone", "Connections", "kbd"],
   ["machines", "Machines", "bolt"],
   ["keyboard", "Keyboard", "command"],
+  ["updates", "Updates", "bolt"],
 ]
 
 /** Light · Dark · System (TDA-20): the saved preference; System follows
@@ -424,14 +427,18 @@ export function SettingsPage({
     phone: "",
     machines: String(machines.length),
     keyboard: String(keyCount),
+    updates: "",
   }
-  const shown = SECTIONS.filter(([id]) => !(phone && id === "keyboard"))
+  const updates = getUpdatesPort()
+  const shown = SECTIONS.filter(([id]) => !(phone && id === "keyboard") && !(id === "updates" && updates === undefined))
   const current = shown.find(([id]) => id === section)
   /* One row voice for the two lists: 34px on a pane, the phone's 44px. */
   const row = cx("flex items-center gap-3 border-b border-line text-ink", phone ? "min-h-11 px-4 py-1 text-[15px]" : "min-h-[34px] py-1 text-ui")
   const pressSize = phone ? "touch" : "sm"
   const panel = (id: SettingsSection) => {
     switch (id) {
+      case "updates":
+        return updates === undefined ? null : <UpdateSettings port={updates} />
       case "appearance":
         /* The chosen appearance wears the wash, the rest are quiet words
            (TDA-20 / TDA-40). */

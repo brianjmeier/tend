@@ -1,0 +1,60 @@
+import { invoke } from "@tauri-apps/api/core"
+import { listen } from "@tauri-apps/api/event"
+import type { UpdateSnapshot, UpdatesPort } from "../../../../packages/renderer/src/platform/updates"
+
+const phases = new Set(["unavailable", "idle", "checking", "available", "downloading", "ready", "installing", "failed"])
+const fields = new Set(["revision", "phase", "currentVersion", "version", "token", "downloaded", "total", "message"])
+const text = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0
+const count = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
+
+export function decodeUpdateSnapshot(value: unknown): UpdateSnapshot {
+  const refused = () => new Error("Tend received an invalid update status. Check for updates again.")
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw refused()
+  const row = value as Record<string, unknown>
+  if (Object.keys(row).some(key => !fields.has(key)) || !count(row.revision) ||
+    typeof row.phase !== "string" || !phases.has(row.phase) || !text(row.currentVersion)) throw refused()
+  for (const key of ["version", "token", "message"]) if (key in row && !text(row[key])) throw refused()
+  for (const key of ["downloaded", "total"]) if (key in row && !count(row[key])) throw refused()
+  if (count(row.downloaded) && count(row.total) && row.downloaded > row.total) throw refused()
+  if (["available", "downloading", "ready"].includes(row.phase) && (!text(row.version) || !text(row.token))) throw refused()
+  return { ...row } as unknown as UpdateSnapshot
+}
+
+type Dependencies = {
+  invoke(command: string, args?: Record<string, unknown>): Promise<unknown>
+  listen(listener: (payload: unknown) => void): Promise<() => void>
+}
+
+export function createTauriUpdatesPort(dependencies: Dependencies = {
+  invoke,
+  listen: callback => listen<unknown>("tend:update-state", event => callback(event.payload)),
+}): UpdatesPort {
+  let latest: UpdateSnapshot | undefined
+  const accept = (value: unknown): UpdateSnapshot => {
+    const next = decodeUpdateSnapshot(value)
+    if (latest === undefined || next.revision > latest.revision) latest = next
+    return latest
+  }
+  const command = async (name: string, args?: Record<string, unknown>) => accept(await dependencies.invoke(name, args))
+  return {
+    read: () => command("native_update_state"),
+    check: () => command("native_update_check"),
+    download: token => command("native_update_download", { token }),
+    install: token => command("native_update_install", { token }),
+    cancel: () => command("native_update_cancel"),
+    subscribe: async listener => {
+      let active = true
+      let delivered = -1
+      const release = await dependencies.listen(payload => {
+        if (!active) return
+        let next: UpdateSnapshot
+        try { next = accept(payload) } catch (error) {
+          console.error("[tend] update status refused:", error)
+          return
+        }
+        if (next.revision > delivered) { delivered = next.revision; listener(next) }
+      })
+      return () => { if (active) { active = false; release() } }
+    },
+  }
+}
