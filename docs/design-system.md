@@ -72,8 +72,8 @@ surfaces and secondary text; contrast tests retain their previous minimums,
 including the separation of human turns from the surface.
 
 `Row actionLayout="visible"` and `PrRow actionLayout="visible"` reserve ordinary
-actions in flow. `PrRow numberContent` can contain `ExternalLink variant="visible"`
-for an underlined number. Callers decide action priority and eligibility. In
+actions in flow. `PrRow numberContent` can contain `Link variant="ink"` for a
+number that links out in the one link voice. Callers decide action priority and eligibility. In
 Brian's examples the relevant next action stays visible; Rename, Archive and
 Mute belong in More. These are authored workflow choices, not Tend rules.
 Narrow row layouts respond to their container, not only the window.
