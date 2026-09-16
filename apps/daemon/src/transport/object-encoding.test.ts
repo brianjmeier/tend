@@ -19,7 +19,7 @@ test("compression admission bounds active and pending jobs, cancellation removes
   await runtime.dispose()
 })
 
-test("a board stream queues through a full pool and finishes its transfer once the pool drains; the overload is spoken once", async () => {
+test("a board stream queues through a full pool and finishes its whole transfer once the pool drains, where the refusal used to cut it short; the overload is spoken once", async () => {
   const runtime = createDaemonRuntime(); const releases: (() => void)[] = []; const spoken: string[] = []; let held = true
   const codec = createObjectEncodingRuntime({ scope: runtime.scope("services"), report: message => { spoken.push(message) },
     gzip: async (bytes, codecOptions) => { if (held) await new Promise<void>(r => releases.push(r)); return platformGzip(bytes, codecOptions) } })
@@ -33,8 +33,6 @@ test("a board stream queues through a full pool and finishes its transfer once t
   expect(spoken).toEqual(["[tend] object compression is full (2 running, 32 queued)."])
   held = false; releases.forEach(r => r()); await Promise.all(filling)
   await block; expect(settled).toBe(true)
-  /* begin, the block that queued, its successor, end — the transfer the
-     refusal used to cut short now finishes. */
   const rest = [await reader.read(), await reader.read()]
   expect(rest.every(read => read.value !== undefined)).toBe(true)
   expect(JSON.parse(new TextDecoder().decode(rest[1]!.value))).toMatchObject({ type: "end", blocks: 2 })

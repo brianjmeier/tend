@@ -102,7 +102,7 @@ test("a failed poll pass is reported to the daemon and latched, and the next pas
   expect(reports[0]).toEqual(["[tend] a source publication relay pass failed:", failure])
 })
 
-test("a peer that stays down earns a growing pause, a success forgets it, and a re-arm cuts it short", async () => {
+test("a peer that stays down earns a growing pause, a success returns the pause to the plain interval and a fresh failure starts the ladder over, and a re-arm cuts a pause short", async () => {
   const setup = await world(), mac = await setup.open(setup.mac, "local")
   const reports: [string, unknown][] = [], delays: number[] = []
   const outcomes: ("down" | "up")[] = ["down", "down", "down", "up", "down"]
@@ -133,8 +133,6 @@ test("a peer that stays down earns a growing pause, a success forgets it, and a 
   const step = async (count: number) => { await paused(count); waits.shift()!() }
   await step(1); await step(2); await step(3)
   expect(delays).toEqual([20, 40, 80])
-  /* The fourth pass succeeds: the ladder is forgotten and the pause is the
-     plain interval again, then a fresh failure starts the ladder over. */
   await step(4)
   expect(delays).toEqual([20, 40, 80, 10])
   await paused(5)

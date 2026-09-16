@@ -8,14 +8,13 @@ export const createObjectEncodingRuntime = (options: { scope: DaemonScope; gzip?
   type Job = { bytes: Uint8Array; options: Parameters<StreamCodec>[1]; abort: AbortController; resolve(value: Uint8Array): void; reject(error: unknown): void; detach(): void }
   const waiting: Job[] = [], running = new Set<Job>()
   const speak = reporterOf(options.report)
-  let closed = false, overloadSpoken = false
+  let closed = false, overloadEpisodeSpoken = false
   const cancelled = () => new DOMException("Object encoding was cancelled.", "AbortError")
   const full = () => running.size >= 2 && waiting.length >= 32
-  /* One line per overload episode, with the counts at the moment the pool
-     filled — not one per caller the episode turned away. */
-  const speakOverload = () => {
-    if (overloadSpoken) return
-    overloadSpoken = true
+  const idle = () => running.size === 0 && waiting.length === 0
+  const speakOverloadOncePerEpisode = () => {
+    if (overloadEpisodeSpoken) return
+    overloadEpisodeSpoken = true
     speak(`[tend] object compression is full (${running.size} running, ${waiting.length} queued).`, undefined)
   }
   const scope = options.scope.child(() => {
@@ -38,19 +37,15 @@ export const createObjectEncodingRuntime = (options: { scope: DaemonScope; gzip?
       finally {
         job.detach(); running.delete(job)
         if (!closed && waiting.length) start(waiting.shift()!)
-        if (!full()) overloadSpoken = false
+        if (idle()) overloadEpisodeSpoken = false
       }
     }).pipe(Effect.uninterruptible))
   }
-  /* One queue, two admissions. A full pool turns away the caller that can
-     carry the refusal — a procedure answer with a request to fail — and still
-     admits the caller that cannot: a long-lived stream, whose block is mid
-     transfer and whose object the encode budget already holds. */
   const admit = (bytes: Uint8Array, codecOptions: Parameters<StreamCodec>[1], whenFull: "refuse" | "wait") => {
     if (closed || !scope.accepting || codecOptions.signal?.aborted) return Promise.reject(cancelled())
     if (bytes.length > STREAM_BLOCK_BYTES) return Promise.reject(new StreamObjectError("resource-limit", "Object compression block exceeded its byte budget."))
     if (full()) {
-      speakOverload()
+      speakOverloadOncePerEpisode()
       if (whenFull === "refuse") return Promise.reject(new StreamObjectError("resource-busy", "Object compression is busy. Retry when active jobs finish."))
     }
     const completion = Promise.withResolvers<Uint8Array>()
@@ -67,8 +62,6 @@ export const createObjectEncodingRuntime = (options: { scope: DaemonScope; gzip?
     return completion.promise
   }
   const gzip: StreamCodec = (bytes, codecOptions) => admit(bytes, codecOptions, "refuse")
-  /** A long-lived stream's block queues through a full pool rather than losing
-   * its transfer; every waiter is served in arrival order. */
   const patient: StreamCodec = (bytes, codecOptions) => admit(bytes, codecOptions, "wait")
   return { gzip, patient, close: () => scope.close(), get activeJobs() { return running.size }, get pendingJobs() { return waiting.length } }
 }

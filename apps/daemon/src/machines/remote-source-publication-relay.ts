@@ -48,11 +48,9 @@ export const createSourcePublicationRelay = (options: {
   const report = reporterOf(options.report)
   if (!Number.isSafeInteger(interval) || interval < 0) throw new Error("The publication relay interval is invalid.")
   let active: Promise<void> | undefined, started = false, failure: unknown
-  /* A peer that stays down earns the §6 loop backoff, not a pass a second;
-     a success forgets the failures. A re-arm cuts the pause short. */
   const backoff = loopFailureBackoff(interval)
-  const rearms = options.runtime.runSync(Queue.sliding<true>(1))
-  let spokenFailure: string | undefined, failedPasses = 0, pausing = false
+  const pauseCuts = options.runtime.runSync(Queue.sliding<true>(1))
+  let spokenFailure: string | undefined, failedPasses = 0, inPause = false
   const reconciliationTriggers = new Map<string, string>()
   const connectedClients = new Map<string, DaemonChannelClient>()
   scope.own(async () => { await active?.catch(() => {}) })
@@ -152,9 +150,7 @@ export const createSourcePublicationRelay = (options: {
   const pause = (delayMs: number) => options.wait === undefined
     ? Effect.sleep(delayMs)
     : foreignPromise(signal => options.wait!(delayMs, signal).catch(error => { if (!signal.aborted) throw error }), "settled")
-  /* The outage is spoken once when it begins and once when its reason changes;
-     a pass that fails the same way is the same news. Recovery is spoken once. */
-  const speak = (error: unknown) => {
+  const speakFailureWhenItsReasonChanges = (error: unknown) => {
     const message = messageOf(error)
     if (message === spokenFailure) return
     spokenFailure = message
@@ -171,10 +167,6 @@ export const createSourcePublicationRelay = (options: {
       if (started || interval === 0) return
       if (!scope.accepting) throw new ContextLoadPendingError("Publication relay is shutting down.")
       started = true
-      /* Each pass is a foreign wait the fiber joins. `pollOnce` latches every
-         outcome for `failure()`, including a pass the relay's own shutdown
-         aborted — that one is the acknowledgement of the abort, not news, so
-         the loop leaves without speaking it. */
       scope.runFork(Effect.gen(function*() {
         while (scope.accepting) {
           const passed = yield* Effect.either(foreignPromise(() => pollOnce(), "settled"))
@@ -183,26 +175,23 @@ export const createSourcePublicationRelay = (options: {
           if (Either.isLeft(passed)) {
             failure = passed.left
             failedPasses += 1
-            speak(passed.left)
+            speakFailureWhenItsReasonChanges(passed.left)
             delayMs = backoff.next()
           } else {
             backoff.reset()
             recovered()
           }
-          pausing = true
-          yield* Effect.raceFirst(pause(delayMs), Queue.take(rearms)).pipe(
-            Effect.ensuring(Effect.sync(() => { pausing = false })),
+          inPause = true
+          yield* Effect.raceFirst(pause(delayMs), Queue.take(pauseCuts)).pipe(
+            Effect.ensuring(Effect.sync(() => { inPause = false })),
           )
         }
-      }).pipe(Effect.ensuring(Queue.shutdown(rearms))))
+      }).pipe(Effect.ensuring(Queue.shutdown(pauseCuts))))
     },
-    /** The link came back or the machine list changed: forget the pause ladder
-     *  and pass now. A pass already under way absorbs the news, so only a pause
-     *  is cut — banking a token there would buy a duplicate round. */
     rearm: () => {
       if (!scope.accepting) return
       backoff.reset()
-      if (pausing) Queue.unsafeOffer(rearms, true)
+      if (inPause) Queue.unsafeOffer(pauseCuts, true)
     },
     stop: () => scope.close(),
     failure: () => failure,
