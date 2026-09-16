@@ -75,10 +75,10 @@ export const filtersFile = (path: string) => {
 const assigneeWord = (choice: AssigneeChoice): string => (typeof choice === "string" ? choice : choice.id)
 const cycleWord = (choice: CycleChoice): string => (typeof choice === "string" ? choice : String(choice.number))
 
-/** A clause as ⌘K's chips draw it. */
+/** A clause as ⌘K's chips draw it: a facet that narrows nothing — anyone, any — is left out, the shape `clauseChosen` reads back. */
 export const clauseDrawn = (clause: Clause): FilterClause => ({
-  assignee: assigneeWord(clause.assignee),
-  cycle: cycleWord(clause.cycle),
+  ...(clause.assignee === "anyone" ? {} : { assignee: assigneeWord(clause.assignee) }),
+  ...(clause.cycle === "any" ? {} : { cycle: cycleWord(clause.cycle) }),
   status: clause.status,
   ...(clause.project.length === 0 ? {} : { project: clause.project[0] }),
 })

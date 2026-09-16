@@ -152,7 +152,6 @@ export const statusWordsOf = (statuses: readonly Status[]): string => (sameSet(s
 
 /** The cycle chip: a relative word with the cycle's number faint beside it; a literal number faint alone — a stale-able choice. */
 const cycleChipOf = (cycle: string, choices: FilterChoices | undefined): FilterChip => {
-  if (cycle === "any") return { facet: "cycle", text: "Cycle · Any" }
   if (!isRelative(cycle)) return { facet: "cycle", text: "Cycle ·", faint: cycle }
   const number = cycleNumberOf(cycle, choices)
   return { facet: "cycle", text: `Cycle · ${capitalized(cycle)}`, ...(number === undefined ? {} : { faint: number }) }

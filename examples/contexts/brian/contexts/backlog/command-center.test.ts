@@ -1,9 +1,11 @@
 /**
  * The Backlog's own ⌘K: the ruled sections in order — Needs you only while
- * something needs Brian · Filters · This ticket over the highlighted row ·
- * Page · Jump to — typing narrowing all of them, a filter word opening its
- * values inline, and every filter choice a `filters` dispatch the daemon
- * saves so the next read is narrower.
+ * something needs Brian · Filters, one section per clause with `or` between
+ * them · This ticket over the highlighted row · Page · Jump to — typing
+ * narrowing all of them, a filter word opening its values inline, and every
+ * filter choice a `filters` dispatch that narrows its one clause and carries
+ * the others as they stood, so the daemon saves it and the next read is
+ * narrower.
  */
 
 import { describe, expect, test } from "bun:test"
@@ -44,13 +46,13 @@ const standing = (over: Partial<World> = {}, highlighted: string | null = null) 
 
 describe("the sections", () => {
   test("stand in the ruled order, Needs you first while something needs Brian", () => {
-    expect(standing().sections().map((section) => section.label)).toEqual(["Needs you", "Filters", "Page", "Jump to"])
-    expect(standing({}, "THE-1").sections().map((section) => section.label)).toEqual(["Needs you", "Filters", "This ticket", "Page", "Jump to"])
+    expect(standing().sections().map((section) => section.label)).toEqual(["Needs you", "Filters", "or", "Page", "Jump to"])
+    expect(standing({}, "THE-1").sections().map((section) => section.label)).toEqual(["Needs you", "Filters", "or", "This ticket", "Page", "Jump to"])
   })
 
   test("Needs you is absent while nothing needs him", () => {
     const quiet = standing({ tickets: world.tickets.filter((ticket) => ticket.id !== "THE-2") })
-    expect(quiet.sections().map((section) => section.label)).toEqual(["Filters", "Page", "Jump to"])
+    expect(quiet.sections().map((section) => section.label)).toEqual(["Filters", "or", "Page", "Jump to"])
   })
 
   test("Needs you opens the ticket's desk", () => {
@@ -68,19 +70,22 @@ describe("the sections", () => {
 })
 
 describe("Filters", () => {
-  test("at rest lists the four facets with what stands; a facet row opens its values", () => {
-    const filters = standing().sections().find((section) => section.label === "Filters")!
-    expect(filters.rows.map((row) => `${row.title} · ${row.subtitle}`)).toEqual(["Assignee · Me", "Cycle · Current", "Status · Not done", "Project · Any"])
-    const values = filters.rows[1]!.onSelect()
-    expect(values?.title).toBe("Filter by cycle")
+  test("at rest each clause lists the four facets with what stands, a facet left out reading Anyone or Any; a facet row opens its clause's values", () => {
+    const [first, second] = standing().sections().filter((section) => section.label === "Filters" || section.label === "or")
+    expect(first!.rows.map((row) => `${row.title} · ${row.subtitle}`)).toEqual(["Assignee · Me", "Cycle · Any", "Status · Not done", "Project · Any"])
+    expect(second!.rows.map((row) => `${row.title} · ${row.subtitle}`)).toEqual(["Assignee · Anyone", "Cycle · Current", "Status · Not done", "Project · Any"])
+    expect(first!.rows[1]!.onSelect()?.title).toBe("Filter by cycle · clause 1")
+    expect(second!.rows[1]!.onSelect()?.title).toBe("Filter by cycle · clause 2")
+    expect(standing({ filter: { clauses: [{ assignee: "me" }] } }).sections().find((section) => section.label === "Filters")!.rows[1]!.onSelect()?.title).toBe("Filter by cycle")
   })
 
-  test("typing `cycle` opens the cycle's values inline — relative first with their numbers, a literal number after with its dates", () => {
-    const filters = standing().sections("cycle").find((section) => section.label === "Filters")!
-    expect(filters.rows.map((row) => row.title)).toEqual(["Current", "Next", "Previous", "Any", "41", "42", "43"])
-    expect(filters.rows[0]?.subtitle).toBe("Cycle 42")
-    expect(filters.rows[0]?.checked).toBe(true)
-    expect(filters.rows[5]?.subtitle).toBe("2026-09-08 → 2026-09-21")
+  test("typing `cycle` opens the cycle's values inline under each clause — relative first with their numbers, a literal number after with its dates — each clause's own value checked", () => {
+    const [first, second] = standing().sections("cycle").filter((section) => section.label === "Filters" || section.label === "or")
+    expect(first!.rows.map((row) => row.title)).toEqual(["Current", "Next", "Previous", "Any", "41", "42", "43"])
+    expect(first!.rows[0]?.subtitle).toBe("Cycle 42")
+    expect(first!.rows.filter((row) => row.checked).map((row) => row.title)).toEqual(["Any"])
+    expect(second!.rows.filter((row) => row.checked).map((row) => row.title)).toEqual(["Current"])
+    expect(first!.rows[5]?.subtitle).toBe("2026-09-08 → 2026-09-21")
   })
 
   test("typing `assignee` lists Me, the members, Anyone and Unassigned; `status` the statuses; `project` the projects", () => {
@@ -89,19 +94,39 @@ describe("Filters", () => {
     expect(standing().sections("project").find((section) => section.label === "Filters")?.rows.map((row) => row.title)).toEqual(["Tend", "Relay", "Any"])
   })
 
-  test("choosing a value dispatches `filters` with the next selection and keeps the center open", () => {
+  test("choosing a value narrows its one clause, dispatches `filters` with the other clauses as they stood, and keeps the center open", () => {
     const tend = standing()
     const next = tend.sections("cycle next").find((section) => section.label === "Filters")!.rows[0]!.onSelect()
-    expect(tend.happened).toEqual([{ kind: "dispatched", action: "filters", input: { clauses: [{ assignee: "me", status: NOT_DONE, cycle: "next" }, { cycle: "next", status: NOT_DONE }] } }])
+    expect(tend.happened).toEqual([{ kind: "dispatched", action: "filters", input: { clauses: [{ assignee: "me", status: NOT_DONE, cycle: "next" }, { cycle: "current", status: NOT_DONE }] } }])
     expect(next?.title).toBe("Backlog")
   })
 
+  test("removing In review on the second clause leaves its assignee Anyone; the first clause is untouched", () => {
+    const tend = standing()
+    tend.sections("status").find((section) => section.label === "or")!.rows.find((row) => row.title === "In review")!.onSelect()
+    expect(tend.happened).toEqual([{ kind: "dispatched", action: "filters", input: { clauses: [{ assignee: "me", status: NOT_DONE }, { cycle: "current", status: NOT_DONE.filter((status) => status !== "inReview") }] } }])
+  })
+
+  test("Me on the second clause names it alone; the first clause keeps its own assignee", () => {
+    const tend = standing()
+    tend.sections("assignee").find((section) => section.label === "or")!.rows.find((row) => row.title === "Me")!.onSelect()
+    expect(tend.happened).toEqual([{ kind: "dispatched", action: "filters", input: { clauses: [{ assignee: "me", status: NOT_DONE }, { cycle: "current", status: NOT_DONE, assignee: "me" }] } }])
+  })
+
+  test("the next choice composes on the last: the center stays open on the selection it dispatched, not on the draw it opened over", () => {
+    const tend = standing()
+    const afterFirst = tend.sections("status").find((section) => section.label === "or")!.rows.find((row) => row.title === "In review")!.onSelect()!
+    afterFirst.search("status").find((section) => section.label === "or")!.rows.find((row) => row.title === "Triage")!.onSelect()
+    expect(tend.happened.at(-1)).toEqual({ kind: "dispatched", action: "filters", input: { clauses: [{ assignee: "me", status: NOT_DONE }, { cycle: "current", status: ["backlog", "prioritized", "inProgress"] }] } })
+    expect(afterFirst.search("").find((section) => section.label === "Page")!.rows.find((row) => row.title === "Save as default")!.disabled).toBe(false)
+  })
+
   test("a status toggles inside the not-done set; Anyone and Any clear their facet; an empty filter grows its first clause", () => {
-    expect(chosen([{ assignee: "me", status: NOT_DONE }], "status", "inReview")).toEqual([{ assignee: "me", status: NOT_DONE.filter((status) => status !== "inReview") }])
-    expect(chosen([{ assignee: "me" }], "status", "done")).toEqual([{ assignee: "me", status: [...NOT_DONE, "done"] }])
-    expect(chosen([{ assignee: "me", cycle: "current" }], "assignee", "anyone")).toEqual([{ cycle: "current" }])
-    expect(chosen([{ cycle: "current" }], "cycle", "any")).toEqual([{}])
-    expect(chosen([], "project", "Tend")).toEqual([{ project: "Tend" }])
+    expect(chosen([{ assignee: "me", status: NOT_DONE }], 0, "status", "inReview")).toEqual([{ assignee: "me", status: NOT_DONE.filter((status) => status !== "inReview") }])
+    expect(chosen([{ assignee: "me" }], 0, "status", "done")).toEqual([{ assignee: "me", status: [...NOT_DONE, "done"] }])
+    expect(chosen([{ assignee: "me", cycle: "current" }], 0, "assignee", "anyone")).toEqual([{ cycle: "current" }])
+    expect(chosen([{ cycle: "current" }], 0, "cycle", "any")).toEqual([{}])
+    expect(chosen([], 0, "project", "Tend")).toEqual([{ project: "Tend" }])
   })
 
   test("Save as default and Reset live under Page and dispatch `filters`", () => {

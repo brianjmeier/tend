@@ -1,4 +1,4 @@
-// command-center.ts — the Backlog's own ⌘K (opened by the Filters press, `/` and the catalog's `Filter…` row): Needs you · Filters · This ticket · Page · Jump to, typing narrowing every section, a filter word opening its values inline, every filter choice a `filters` dispatch the daemon saves. Imports presentation, priority, sources/contract, lib/search-fields. Safe in a view bundle.
+// command-center.ts — the Backlog's own ⌘K (opened by the Filters press, `/` and the catalog's `Filter…` row): Needs you · Filters, one section per clause with `or` between them · This ticket · Page · Jump to, typing narrowing every section, a filter word opening its values inline, every filter choice a `filters` dispatch the daemon saves with the other clauses as they stood. Imports presentation, priority, sources/contract, lib/search-fields. Safe in a view bundle.
 
 import type { CommandCenterItem, CommandCenterMode, CommandCenterSection, IconName } from "tend/kit"
 
@@ -43,9 +43,12 @@ const withFacet = (clause: FilterClause, facet: Facet, value: string): FilterCla
   return { ...clause, [facet]: value }
 }
 
-/** Every clause takes the choice — the filter stays an OR of the same AND groups, each narrowed the same way; an empty filter grows its first clause. */
-export const chosen = (clauses: readonly FilterClause[], facet: Facet, value: string): FilterClause[] =>
-  (clauses.length === 0 ? [{}] : clauses).map((clause) => withFacet(clause, facet, value))
+/** The clauses as the page edits them: an empty filter is one clause with nothing chosen. */
+const grown = (clauses: readonly FilterClause[]): readonly FilterClause[] => (clauses.length === 0 ? [{}] : clauses)
+
+/** The one clause takes the choice; the others stand as they were, so the OR keeps each AND group its own. */
+export const chosen = (clauses: readonly FilterClause[], at: number, facet: Facet, value: string): FilterClause[] =>
+  grown(clauses).map((clause, index) => (index === at ? withFacet(clause, facet, value) : clause))
 
 const capitalized = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1)
 
@@ -56,17 +59,25 @@ const FACET_WORD: Readonly<Record<Facet, (value: string | readonly Status[]) => 
   project: (value) => String(value),
 }
 
-/** What the facet stands at, as its row's subtitle: the first clause's value in the chip's words. */
-const facetValue = (filter: FilterState, facet: Facet): string | undefined => {
-  const first = filter.current.map((clause) => clause[facet]).find((value) => value !== undefined)
-  return first === undefined ? undefined : FACET_WORD[facet](first)
+/** A facet left out narrows nothing: what its row says, and the value that reads as chosen. */
+const UNCHOSEN: Readonly<Record<Facet, { readonly word: string; readonly value: string }>> = {
+  assignee: { word: "Anyone", value: "anyone" },
+  cycle: { word: "Any", value: ANY },
+  status: { word: "Any", value: "" },
+  project: { word: "Any", value: ANY },
 }
 
-const isChosen = (filter: FilterState, facet: Facet, value: string): boolean =>
-  filter.current.some((clause) => {
-    const held = clause[facet]
-    return Array.isArray(held) ? (held as readonly string[]).includes(value) : held === value
-  })
+/** What the clause's facet stands at, as its row's subtitle, in the chip's words. */
+const facetValue = (clause: FilterClause, facet: Facet): string => {
+  const held = clause[facet]
+  return held === undefined ? UNCHOSEN[facet].word : FACET_WORD[facet](held)
+}
+
+const isChosen = (clause: FilterClause, facet: Facet, value: string): boolean => {
+  const held = clause[facet]
+  if (Array.isArray(held)) return (held as readonly string[]).includes(value)
+  return (held ?? UNCHOSEN[facet].value) === value
+}
 
 type Choice = { readonly value: string; readonly title: string; readonly subtitle?: string }
 
@@ -108,36 +119,41 @@ export function backlogCommandCenter(options: CommandCenterOptions): CommandCent
   const { draw, highlighted, folds, dispatch, open, openPr, openOutside, copy, fold } = options
   const filter = draw.filter
 
-  const choose = (facet: Facet, value: string): CommandCenterMode => {
-    dispatch("filters", { clauses: chosen(filter.current, facet, value) })
-    return backlogCommandCenter({ ...options, query: "" })
+  const clauses = grown(filter.current)
+  const clauseLabel = (at: number): string => (at === 0 ? "Filters" : "or")
+
+  /** The choice dispatched, the center stays open on that selection so the next choice composes on it, not on the draw it opened over. */
+  const choose = (at: number, facet: Facet, value: string): CommandCenterMode => {
+    const next = chosen(clauses, at, facet, value)
+    dispatch("filters", { clauses: next })
+    return backlogCommandCenter({ ...options, draw: { ...draw, filter: { ...filter, current: next, isDefault: false } }, query: "" })
   }
 
-  const valueRows = (facet: Facet, terms: readonly string[]): CommandCenterItem[] =>
+  const valueRows = (at: number, facet: Facet, terms: readonly string[]): CommandCenterItem[] =>
     CHOICES[facet](filter)
       .filter((choice) => terms.length === 0 || matches(`${choice.title} ${choice.subtitle ?? ""}`, terms))
       .map((choice) => ({
-        id: `${facet}:${choice.value}`, title: choice.title, ...(choice.subtitle === undefined ? {} : { subtitle: choice.subtitle }), icon: FACET_ICON[facet],
-        checked: isChosen(filter, facet, choice.value),
-        onSelect: () => choose(facet, choice.value),
+        id: `${at}:${facet}:${choice.value}`, title: choice.title, ...(choice.subtitle === undefined ? {} : { subtitle: choice.subtitle }), icon: FACET_ICON[facet],
+        checked: isChosen(clauses[at] as FilterClause, facet, choice.value),
+        onSelect: () => choose(at, facet, choice.value),
       }))
 
-  const facetMode = (facet: Facet): CommandCenterMode => ({
-    title: `Filter by ${facet}`,
+  const facetMode = (at: number, facet: Facet): CommandCenterMode => ({
+    title: clauses.length === 1 ? `Filter by ${facet}` : `Filter by ${facet} · clause ${at + 1}`,
     placeholder: `${FACET_LABEL[facet]}…`,
-    search: (text) => [{ label: FACET_LABEL[facet], rows: valueRows(facet, searchTerms(text)) }],
+    search: (text) => [{ label: FACET_LABEL[facet], rows: valueRows(at, facet, searchTerms(text)) }],
   })
 
-  const facetRows = (terms: readonly string[]): CommandCenterItem[] =>
+  const facetRows = (at: number, terms: readonly string[]): CommandCenterItem[] =>
     FACETS.filter((facet) => terms.length === 0 || matches(FACET_LABEL[facet], terms)).map((facet) => ({
-      id: `filter:${facet}`, title: FACET_LABEL[facet], subtitle: facetValue(filter, facet) ?? "Any", icon: FACET_ICON[facet],
-      onSelect: () => facetMode(facet),
+      id: `${at}:filter:${facet}`, title: FACET_LABEL[facet], subtitle: facetValue(clauses[at] as FilterClause, facet), icon: FACET_ICON[facet],
+      onSelect: () => facetMode(at, facet),
     }))
 
-  const filterRows = (terms: readonly string[]): CommandCenterItem[] => {
+  const filterSections = (terms: readonly string[]): CommandCenterSection[] => {
     const [word, ...rest] = terms
     const facet = FACETS.find((candidate) => candidate === word)
-    return facet === undefined ? facetRows(terms) : valueRows(facet, rest)
+    return clauses.map((_, at) => ({ label: clauseLabel(at), rows: facet === undefined ? facetRows(at, terms) : valueRows(at, facet, rest) }))
   }
 
   const needsRows = (terms: readonly string[]): CommandCenterItem[] =>
@@ -175,7 +191,7 @@ export function backlogCommandCenter(options: CommandCenterOptions): CommandCent
       const needs = needsRows(terms)
       const sections: CommandCenterSection[] = [
         ...(needs.length === 0 ? [] : [{ label: "Needs you", rows: needs }]),
-        { label: "Filters", rows: filterRows(terms) },
+        ...filterSections(terms),
         ...(highlighted === null ? [] : [{ label: "This ticket", rows: ticketRows(highlighted, terms, { dispatch, open, openPr, openOutside, copy }) }]),
         { label: "Page", rows: pageRows(terms) },
         { label: "Jump to", rows: jumpRows(terms) },

@@ -132,8 +132,8 @@ test("the loop reads the source and draws the page: rows on their plates, the sw
   expect(drawn.switches).toEqual({ speccing: "off", starting: "off" })
   expect(drawn.sources).toEqual(["Linear · THE"])
   expect(drawn.filter).toEqual({
-    current: [{ assignee: "me", cycle: "any", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }, { assignee: "anyone", cycle: "current", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }],
-    saved: [{ assignee: "me", cycle: "any", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }, { assignee: "anyone", cycle: "current", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }],
+    current: [{ assignee: "me", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }, { cycle: "current", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }],
+    saved: [{ assignee: "me", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }, { cycle: "current", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }],
     isDefault: true,
     choices: { assignees: [{ id: "u-alan", name: "Alan" }], cycles: [{ number: 42, starts: "2026-09-08", ends: "2026-09-21", relative: "current" }], projects: ["Deadlines"] },
     listed: 2,

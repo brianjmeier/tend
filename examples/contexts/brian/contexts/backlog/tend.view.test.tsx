@@ -21,7 +21,7 @@ import BacklogView from "./region";
 import { Desk } from "./tend.view";
 import { drawOf } from "./testing/board";
 import { NOW, type World, type WorldTicket } from "./testing/world";
-import type { BacklogDrawLike } from "./presentation";
+import { NOT_DONE, type BacklogDrawLike } from "./presentation";
 
 afterEach(() => { cleanup(); setScreenWidth(1440); });
 
@@ -454,14 +454,21 @@ describe("the keys", () => {
 /* ————— the Backlog's own ⌘K ————— */
 
 describe("the Backlog's ⌘K", () => {
-	test("the Filters press opens the authored mode with the ruled sections; a filter choice dispatches `filters`", () => {
+	test("the Filters press opens the authored mode with the ruled sections, a Filters section per clause; a choice narrows its one clause and dispatches every clause as it stood", () => {
 		const { view, happened, center } = mount(drawOf(world));
 		fireEvent.click(view.getByLabelText("Filters"));
 		expect(happened).toEqual([{ kind: "centerOpened", title: "Backlog" }]);
 		const sections = center()!.search("");
-		expect(sections.map((section) => section.label)).toEqual(["Needs you", "Filters", "Page", "Jump to"]);
+		expect(sections.map((section) => section.label)).toEqual(["Needs you", "Filters", "or", "Page", "Jump to"]);
 		center()!.search("assignee anyone").find((section) => section.label === "Filters")!.rows[0]!.onSelect();
 		expect(dispatched(happened)).toEqual([{ action: "filters", input: { clauses: [{ status: expect.any(Array) }, { cycle: "current", status: expect.any(Array) }] } }]);
+	});
+
+	test("removing In review on the second clause leaves its assignee Anyone and the first clause untouched", () => {
+		const { view, happened, center } = mount(drawOf(world));
+		fireEvent.click(view.getByLabelText("Filters"));
+		center()!.search("status").find((section) => section.label === "or")!.rows.find((row) => row.title === "In review")!.onSelect();
+		expect(dispatched(happened)).toEqual([{ action: "filters", input: { clauses: [{ assignee: "me", status: NOT_DONE }, { cycle: "current", status: NOT_DONE.filter((status) => status !== "inReview") }] } }]);
 	});
 
 	test("`/` on the page opens it, and This ticket stands over the focused row", () => {

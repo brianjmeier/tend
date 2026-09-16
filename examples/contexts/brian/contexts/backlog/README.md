@@ -191,13 +191,15 @@ sources, the filter (`current` clauses, `isDefault`, `choices`, `listed`,
   point, the top band at index 0, the row's own band and an empty plate →
   null) and `stepOf`, shared by a drop and ⌘↑ ⌘↓.
 - **command-center.ts** — the Backlog's own ⌘K, opened by the Filters press,
-  `/` and the catalog's `Filter…` row: Needs you (while non-empty) · Filters
-  (a facet word opens its values inline; cycle relative by default, a literal
-  number after with its dates) · This ticket (the highlighted row's verbs) ·
-  Page (the lanes' modes, Refresh, the folds, Save as default / Reset) · Jump
-  to. Every filter choice dispatches `filters {clauses}` — every clause
-  narrowed the same way — so the daemon saves it and the next read is
-  narrower.
+  `/` and the catalog's `Filter…` row: Needs you (while non-empty) · Filters,
+  one section per clause with `or` between them (a facet word opens its
+  values inline under each; cycle relative by default, a literal number after
+  with its dates) · This ticket (the highlighted row's verbs) · Page (the
+  lanes' modes, Refresh, the folds, Save as default / Reset) · Jump to. Every
+  filter choice narrows its one clause and dispatches `filters {clauses}`
+  with the others as they stood, so the daemon saves it and the next read is
+  narrower; the center stays open on the selection it dispatched, so the
+  next choice composes on it.
 - **region.tsx** — the page: Now · Next · Later · Not now (the last two
   folded with `specced N · no spec M` inline), column headers on every open
   plate, one 40px line per ticket (`grip · dot · priority glyph · id↗ · title
