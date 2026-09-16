@@ -4,7 +4,7 @@ export const meta = {
   whenToUse: 'Brian asked for Claude Code, Codex and OpenCode support (2026-09-16). Run after the LD/REL PRs; it stacks PRs off main and never merges.',
   phases: [
     { title: 'Understand', detail: 'the pi coupling in daemon and renderer, and the three programs\' wire protocols' },
-    { title: 'Design', detail: 'three independent transport designs, judged, one synthesis written to .scratch' },
+    { title: 'Design', detail: 'three transport designs; a t3code partisan, a Tend partisan and a blind judge; one synthesis' },
     { title: 'SDK-03', detail: 'transport contract, fake adapter, generic child owner, pi as the reference, host and renderer cut over' },
     { title: 'Adapters', detail: 'Claude Code first; Codex and OpenCode after, in parallel' },
     { title: 'Report', detail: 'PR links and every open question for the morning' },
@@ -68,7 +68,7 @@ const READERS = [
 ]
 
 const understanding = await parallel(READERS.map(r => () =>
-  agent(`${REPO_RULES}\n${DECISIONS}\n\n${r.prompt}\n\nReturn structured facts. Do not edit files.`, { label: `read:${r.key}`, phase: 'Understand', schema: MAP })
+  agent(`${REPO_RULES}\n${DECISIONS}\n\n${r.prompt}\n\nReturn structured facts. Do not edit files.`, { label: `read:${r.key}`, phase: 'Understand', schema: MAP, model: 'sonnet', effort: 'medium' })
     .then(m => ({ key: r.key, ...m }))))
 const map = understanding.filter(Boolean)
 log(`Understand: ${map.length}/${READERS.length} readers returned`)
@@ -101,7 +101,7 @@ const ANGLES = [
 ]
 
 const designs = await parallel(ANGLES.map(a => () =>
-  agent(`${REPO_RULES}\n${DECISIONS}\n\nWhat we know:\n${mapText}\n\nDesign SDK-03 from this angle: ${a.angle}\n\nRespect the ticket's interface as the product requirement; you may propose amendments with reasons. Name the one design choice the ticket leaves open (history: child mode or adapter file read) and choose. Do not edit files.`, { label: `design:${a.key}`, phase: 'Design', schema: DESIGN })))
+  agent(`${REPO_RULES}\n${DECISIONS}\n\nWhat we know:\n${mapText}\n\nDesign SDK-03 from this angle: ${a.angle}\n\nRespect the ticket's interface as the product requirement; you may propose amendments with reasons. Name the one design choice the ticket leaves open (history: child mode or adapter file read) and choose. Do not edit files.`, { label: `design:${a.key}`, phase: 'Design', schema: DESIGN, model: 'opus', effort: 'high' })))
 
 const JUDGE = {
   type: 'object',
@@ -115,9 +115,24 @@ const JUDGE = {
   required: ['scores', 'winner', 'graft'],
 }
 
-const judged = await agent(`${REPO_RULES}\n${DECISIONS}\n\nThree SDK-03 designs:\n${JSON.stringify(designs.filter(Boolean), null, 2)}\n\nScore each 0-10 on: no pi names left in daemon or renderer; a second adapter writable from the interface alone; every commit safe on Brian's daily driver; Claude Code's protocol fits without contortion; OpenCode's HTTP/SSE framing has a place; testable with injected time. Pick a winner and list what to graft from the others.`, { label: 'judge', phase: 'Design', schema: JUDGE })
+const t3 = map.find(m => m.key === 't3code')
+const t3Text = t3 ? `${t3.summary}\n${t3.facts.map(f => `- ${f.where}: ${f.fact}`).join('\n')}` : 'no t3code reading available'
+const designsText = JSON.stringify(designs.filter(Boolean), null, 2)
+const RUBRIC = 'Score each design 0-10 on: no pi names left in daemon or renderer; a second adapter writable from the interface alone; every commit safe on Brian\'s daily driver; Claude Code\'s protocol fits without contortion; OpenCode\'s HTTP/SSE framing has a place; testable with injected time.'
+/* Three judges, adversarial by construction (Brian, 2026-09-16): one prefers
+   what t3code did, one prefers what our designs did, and one is told nothing
+   about provenance and compares blindly. */
+const PANEL = [
+  { key: 'judge:t3code-partisan', prompt: `You are the advocate for t3code's choices. Here is how t3code drives Claude Code and Codex:\n${t3Text}\n\nHere are three designs for Tend's agent transport:\n${designsText}\n\nArgue for whatever t3code does differently and score the designs down wherever they diverge from t3code without a reason that survives scrutiny. ${RUBRIC} Then say which design wins and what it must take from t3code.` },
+  { key: 'judge:tend-partisan', prompt: `You are the advocate for Tend's own designs and its laws (docs/rebuild-plan.md: Tend interprets nothing it is handed; the daemon owns custody; adapters are pure). Here is how t3code drives Claude Code and Codex:\n${t3Text}\n\nHere are three designs for Tend's agent transport:\n${designsText}\n\nArgue for the designs, refute the t3code choices that would break Tend's laws, and concede the ones that would not. ${RUBRIC} Then say which design wins and what it should still take from t3code.` },
+  { key: 'judge:blind', prompt: `Two anonymous approaches to driving coding agents (Claude Code, Codex, OpenCode) from a host program are described below; you are not told where either comes from, and you must not guess or care.\n\nApproach ONE:\n${t3Text}\n\nApproach TWO (three variants):\n${designsText}\n\nCompare them on the merits alone. ${RUBRIC} Say what ONE does better than TWO and what TWO does better than ONE, then pick the best variant of TWO and list what it should take from ONE.` },
+]
+const verdicts = await parallel(PANEL.map(j => () =>
+  agent(`${REPO_RULES}\n${DECISIONS}\n\n${j.prompt}`, { label: j.key, phase: 'Design', schema: JUDGE, model: 'opus', effort: 'high' })
+    .then(v => ({ judge: j.key, ...v }))))
+const judged = await agent(`${REPO_RULES}\n${DECISIONS}\n\nThree judges scored three designs; one was primed for t3code, one for Tend's own designs, one was blind:\n${JSON.stringify(verdicts.filter(Boolean), null, 2)}\n\nDesigns:\n${designsText}\n\nDecide the winner by weighing the blind judge most and treating each partisan's concessions as the strongest evidence. List what to graft from the runners-up and from t3code, with the reason each survives.`, { label: 'judge:decision', phase: 'Design', schema: JUDGE, model: 'opus', effort: 'high' })
 
-const synthesis = await agent(`${REPO_RULES}\n${DECISIONS}\n\nWinning design "${judged.winner}" with grafts ${JSON.stringify(judged.graft)}. All designs:\n${JSON.stringify(designs.filter(Boolean), null, 2)}\n\nWrite the final design to .scratch/agent-programs/design.md on a new branch claude/agent-programs-design off ${base}: the interface as TypeScript, the ordered cut-over commits, what crosses the stream, the history choice, the Claude Code / Codex / OpenCode mapping tables (their frames → ConversationEvent, ConversationRequest → their commands), and the open questions for Brian. Commit and push the branch (no PR). Return the branch name and the design as text.`, { label: 'synthesis', phase: 'Design' })
+const synthesis = await agent(`${REPO_RULES}\n${DECISIONS}\n\nWinning design "${judged.winner}" with grafts ${JSON.stringify(judged.graft)}. All designs:\n${JSON.stringify(designs.filter(Boolean), null, 2)}\n\nWrite the final design to .scratch/agent-programs/design.md on a new branch claude/agent-programs-design off ${base}: the interface as TypeScript, the ordered cut-over commits, what crosses the stream, the history choice, the Claude Code / Codex / OpenCode mapping tables (their frames → ConversationEvent, ConversationRequest → their commands), and the open questions for Brian. Commit and push the branch (no PR). Return the branch name and the design as text.`, { label: 'synthesis', phase: 'Design', model: 'opus', effort: 'high' })
 log('Design written')
 
 // ---------------------------------------------------------------------------
@@ -156,13 +171,16 @@ const sdkResults = []
 for (const stage of SDK_STAGES) {
   const built = await agent(`${REPO_RULES}\n${DECISIONS}\n\nDesign:\n${synthesis}\n\nPrior stages: ${JSON.stringify(sdkResults)}\n\n${stage.prompt}`, { label: `sdk-03:${stage.key}`, phase: 'SDK-03', schema: STAGE })
   if (!built || built.blocked) { log(`SDK-03 ${stage.key} blocked: ${built ? built.blocked : 'agent lost'}`); sdkResults.push(built); break }
-  const review = await agent(`${REPO_RULES}\n${DECISIONS}\n\nAdversarially review the newest commits on branch ${built.branch} (${built.commits.join(', ')}) against the design:\n${synthesis}\n\nLook for: pi names surviving where the stage said they go; a wait on a real clock; a test skipped or weakened; the child spawned without its retirement; a public type changed without the ticket's interface saying so; behavior the daily driver would notice. Report findings with file:line. Do not edit.`, { label: `review:${stage.key}`, phase: 'SDK-03', schema: REVIEW })
+  const review = await agent(`${REPO_RULES}\n${DECISIONS}\n\nAdversarially review the newest commits on branch ${built.branch} (${built.commits.join(', ')}) against the design:\n${synthesis}\n\nLook for: pi names surviving where the stage said they go; a wait on a real clock; a test skipped or weakened; the child spawned without its retirement; a public type changed without the ticket's interface saying so; behavior the daily driver would notice. Report findings with file:line. Do not edit.`, { label: `review:${stage.key}`, phase: 'SDK-03', schema: REVIEW, model: 'opus', effort: 'high' })
   const blocking = (review ? review.findings : []).filter(f => f.severity !== 'nit')
   if (blocking.length) {
     const fixed = await agent(`${REPO_RULES}\n${DECISIONS}\n\nOn branch ${built.branch}, fix these review findings, keep gates green, commit and push:\n${JSON.stringify(blocking, null, 2)}\nIf a finding is wrong, say why instead of changing code.`, { label: `fix:${stage.key}`, phase: 'SDK-03', schema: STAGE })
     sdkResults.push({ stage: stage.key, built, review: blocking, fixed })
   } else sdkResults.push({ stage: stage.key, built, review: [] })
-  log(`SDK-03 ${stage.key}: ${blocking.length} findings`)
+  /* One /simplify pass per review stage (Brian, 2026-09-16), after the fixes. */
+  const simplified = await agent(`${REPO_RULES}\n${DECISIONS}\n\nOn branch ${built.branch}, run the /simplify skill over the commits this stage added (${built.commits.join(', ')}): reuse, simplification, efficiency and altitude cleanups only, no behavior change. Rerun the affected suites and gates, commit and push. Return what changed.`, { label: `simplify:${stage.key}`, phase: 'SDK-03', schema: STAGE, model: 'sonnet', effort: 'medium' })
+  sdkResults[sdkResults.length - 1].simplified = simplified
+  log(`SDK-03 ${stage.key}: ${blocking.length} findings, simplified`)
 }
 const sdkDone = sdkResults.length === SDK_STAGES.length && !sdkResults.some(r => !r || (r.built && r.built.blocked))
 
@@ -181,12 +199,20 @@ const adapterResults = []
 if (sdkDone) {
   const first = ADAPTERS[0]
   const claude = await agent(`${REPO_RULES}\n${DECISIONS}\n\nDesign:\n${synthesis}\n\nBranch ${first.branch} off ${SDK_BRANCH} (stacked; the PR targets ${SDK_BRANCH}). ${first.prompt} Gates green, commit, push, open the PR with the open questions in the body and the attribution lines.`, { label: `adapter:${first.key}`, phase: 'Adapters', schema: STAGE })
-  adapterResults.push({ key: first.key, built: claude })
+  const claudeReview = claude && !claude.blocked ? await agent(`${REPO_RULES}\n${DECISIONS}\n\nAdversarially review branch ${claude.branch}: the adapter must be pure (no I/O), every wait on injected time, permission requests never bypassed, no Claude names leaking into the daemon, fixtures honest about their provenance, resume through session_id proven. Report file:line. Do not edit.`, { label: `review:${first.key}`, phase: 'Adapters', schema: REVIEW, model: 'opus', effort: 'high' }) : null
+  const claudeBlocking = claudeReview ? claudeReview.findings.filter(f => f.severity !== 'nit') : []
+  const claudeFixed = claude && !claude.blocked ? await agent(`${REPO_RULES}\n${DECISIONS}\n\nOn branch ${claude.branch}, ${claudeBlocking.length ? `fix these review findings (or say why a finding is wrong):\n${JSON.stringify(claudeBlocking, null, 2)}\nthen ` : ''}run the /simplify skill over the branch's commits, rerun suites and gates, commit and push.`, { label: `fix+simplify:${first.key}`, phase: 'Adapters', schema: STAGE }) : null
+  adapterResults.push({ key: first.key, built: claude, review: claudeBlocking, fixed: claudeFixed })
   const rest = await pipeline(ADAPTERS.slice(1),
     a => agent(`${REPO_RULES}\n${DECISIONS}\n\nDesign:\n${synthesis}\n\nThe Claude Code adapter landed on ${first.branch}: ${JSON.stringify(claude)}. Branch ${a.branch} off ${first.branch} (stacked; the PR targets ${first.branch}). ${a.prompt} Gates green, commit, push, open the PR with the open questions in the body and the attribution lines.`, { label: `adapter:${a.key}`, phase: 'Adapters', schema: STAGE, isolation: 'worktree' }),
     (built, a) => built && !built.blocked
-      ? agent(`${REPO_RULES}\n${DECISIONS}\n\nAdversarially review branch ${built.branch}: the adapter must be pure (no I/O), every wait on injected time, permission requests never bypassed, no pi or Claude names leaking into the daemon, fixtures honest about their provenance. Report file:line. Do not edit.`, { label: `review:${a.key}`, phase: 'Adapters', schema: REVIEW }).then(review => ({ key: a.key, built, review }))
-      : { key: a.key, built, review: null })
+      ? agent(`${REPO_RULES}\n${DECISIONS}\n\nAdversarially review branch ${built.branch}: the adapter must be pure (no I/O), every wait on injected time, permission requests never bypassed, no pi or Claude names leaking into the daemon, fixtures honest about their provenance. Report file:line. Do not edit.`, { label: `review:${a.key}`, phase: 'Adapters', schema: REVIEW, model: 'opus', effort: 'high' }).then(review => ({ key: a.key, built, review }))
+      : { key: a.key, built, review: null },
+    r => r && r.review && r.review.findings.some(f => f.severity !== 'nit')
+      ? agent(`${REPO_RULES}\n${DECISIONS}\n\nOn branch ${r.built.branch}, fix these review findings (or say why a finding is wrong), then run the /simplify skill over the branch's commits, rerun suites and gates, commit and push:\n${JSON.stringify(r.review.findings.filter(f => f.severity !== 'nit'), null, 2)}`, { label: `fix+simplify:${r.key}`, phase: 'Adapters', schema: STAGE }).then(fixed => ({ ...r, fixed }))
+      : r && r.built && !r.built.blocked
+        ? agent(`${REPO_RULES}\n${DECISIONS}\n\nOn branch ${r.built.branch}, run the /simplify skill over the branch's commits, rerun suites and gates, commit and push. Return what changed.`, { label: `simplify:${r.key}`, phase: 'Adapters', schema: STAGE, model: 'sonnet', effort: 'medium' }).then(simplified => ({ ...r, simplified }))
+        : r)
   adapterResults.push(...rest.filter(Boolean))
 } else {
   log('SDK-03 did not finish; adapters skipped')
@@ -196,5 +222,5 @@ if (sdkDone) {
 // Report
 // ---------------------------------------------------------------------------
 phase('Report')
-const report = await agent(`Write the morning report for Brian as Markdown: one line per PR (branch, title, link, gates run), then every open question from every stage grouped by PR, then what was skipped and why. Inputs:\nDesign branch: claude/agent-programs-design\nSDK-03: ${JSON.stringify(sdkResults)}\nAdapters: ${JSON.stringify(adapterResults)}\nDo not edit files.`, { label: 'report', phase: 'Report' })
+const report = await agent(`Write the morning report for Brian as Markdown: one line per PR (branch, title, link, gates run), then every open question from every stage grouped by PR, then what was skipped and why. Inputs:\nDesign branch: claude/agent-programs-design\nSDK-03: ${JSON.stringify(sdkResults)}\nAdapters: ${JSON.stringify(adapterResults)}\nDo not edit files.`, { label: 'report', phase: 'Report', model: 'sonnet', effort: 'low' })
 return { sdkDone, sdkResults, adapterResults, report }
